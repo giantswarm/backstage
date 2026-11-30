@@ -552,8 +552,8 @@ function RequestDetails({
           </Text>
           <blockquote className={classes.says}>{view.agentSays}</blockquote>
           <Text as="p" variant="body-small" color="secondary">
-            The agent's own words: they decide nothing. Check the tool and its
-            input above.
+            The agent's own words: they decide nothing. Check the tool, and its
+            input under Show details.
           </Text>
         </div>
       )}
