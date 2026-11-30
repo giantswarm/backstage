@@ -424,24 +424,30 @@ export function UrlElicitationPanel({
               {host}
             </Text>
           )}
+          {/*
+            Decline is on the card; only when muster shows nothing here do
+            Done and Not now answer the agent.
+          */}
           {inlineRefused && (
-            <Button
-              variant="secondary"
-              size="small"
-              isDisabled={isAnswering}
-              onPress={() => answer('approve')}
-            >
-              Done
-            </Button>
+            <>
+              <Button
+                variant="secondary"
+                size="small"
+                isDisabled={isAnswering}
+                onPress={() => answer('approve')}
+              >
+                Done
+              </Button>
+              <Button
+                variant="tertiary"
+                size="small"
+                isDisabled={isAnswering}
+                onPress={() => answer('reject')}
+              >
+                Not now
+              </Button>
+            </>
           )}
-          <Button
-            variant="tertiary"
-            size="small"
-            isDisabled={isAnswering}
-            onPress={() => answer('reject')}
-          >
-            Not now
-          </Button>
         </Flex>
       </section>
     );

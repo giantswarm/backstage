@@ -249,10 +249,14 @@ const useStyles = makeStyles(theme => ({
     '& dt': { fontWeight: 600 },
     '& dd': { margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-word' },
   },
-  code: {
-    fontFamily: 'var(--bui-font-monospace, ui-monospace, monospace)',
-    fontSize: 'inherit',
+  // Section labels: the same style as a row's label.
+  label: { margin: 0, fontWeight: 600 },
+  // Secondary lines: the same size, muted.
+  note: {
+    margin: 0,
+    color: `var(--bui-fg-secondary, ${theme.palette.text.secondary})`,
   },
+  stack: { display: 'flex', flexDirection: 'column', gap: theme.spacing(0.5) },
   tag: {
     display: 'inline-block',
     marginLeft: theme.spacing(1),
@@ -262,7 +266,7 @@ const useStyles = makeStyles(theme => ({
     color: 'var(--bui-warning-fg-subdued, #8a4b00)',
   },
   says: {
-    margin: 0,
+    margin: theme.spacing(0.5, 0, 0),
     padding: theme.spacing(0.75, 1),
     border: '1px solid var(--bui-border-1, #c0c0c0)',
     borderRadius: 8,
@@ -310,13 +314,8 @@ function Value({
   const classes = useStyles();
   const text = (
     <>
-      <span className={classes.code}>{value.value}</span>
-      {value.type && (
-        <Text as="span" variant="body-small" color="secondary">
-          {' '}
-          ({value.type})
-        </Text>
-      )}
+      <span>{value.value}</span>
+      {value.type && <span className={classes.note}> ({value.type})</span>}
     </>
   );
   if (!isCollapsed(value)) {
@@ -336,15 +335,15 @@ function Value({
       }}
     >
       <summary>
-        <span className={classes.code}>{value.value.slice(0, 60)}…</span>{' '}
-        <Text as="span" variant="body-small" weight="bold">
+        <span>{value.value.slice(0, 60)}…</span>{' '}
+        <span className={classes.label}>
           {open ? 'Showing all' : 'Show all'} {value.value.length} characters
-        </Text>
+        </span>
         {!open && (
-          <Text as="span" variant="body-small" color="secondary">
+          <span className={classes.note}>
             {' '}
             ({value.value.length - 60} characters hidden)
-          </Text>
+          </span>
         )}
       </summary>
       {text}
@@ -368,12 +367,7 @@ function Values({
     <dl className={classes.fields}>
       {values.map(value => (
         <div key={value.key} style={{ display: 'contents' }}>
-          <dt>
-            {value.label}{' '}
-            <span className={classes.code} style={{ fontWeight: 400 }}>
-              {value.key}
-            </span>
-          </dt>
+          <dt>{named(value.label, value.key)}</dt>
           <dd data-testid={`${testIdPrefix}-${value.key}`}>
             <Value
               value={value}
@@ -397,7 +391,7 @@ function AskerWarning({ notice }: { notice: AskerNotice }) {
       {asker.hasDisplayName && (
         <>
           {' '}
-          (<code data-testid="approval-asker-technical">{asker.technical}</code>
+          (<span data-testid="approval-asker-technical">{asker.technical}</span>
           )
         </>
       )}
@@ -445,10 +439,40 @@ function AskerWarning({ notice }: { notice: AskerNotice }) {
   );
 }
 
+/** How muster's caller kinds read on the card. */
+const CALLER: Record<string, string> = {
+  'person bearer': 'You, with your own sign-in',
+  'actor JWT': 'An agent session acting for you',
+  delegated: 'A client acting for you with a delegated token',
+};
+
+export function callerOf(kind: string): string {
+  return CALLER[kind] ?? kind;
+}
+
+/** "Ask, set on this tool" from muster's setting and its source. */
+export function settingOf(why: ApprovalView['why']): string {
+  const setting = why.setting
+    ? why.setting.charAt(0).toUpperCase() + why.setting.slice(1)
+    : 'Ask';
+  return `${setting}, because of ${whyItAsks(why.source)}`;
+}
+
+/** "Name (technical)", or the technical name alone when it is the name. */
+function named(name: string | undefined, technical: string): string {
+  const shown = name?.trim();
+  return shown && shown !== technical ? `${shown} (${technical})` : technical;
+}
+
 /**
  * What the request shows: everything muster's page shows and the decision's
  * digest covers, as text. A field of the view is either rendered here or
  * named in the test that guards this (`InlineApproval.test.tsx`).
+ *
+ * The main part names who asks for what (agent, connector, tool, the agent's
+ * words); Show details holds how it asks (caller, setting, session, expiry,
+ * fingerprint) and the input. Every label and value has the same text style;
+ * the display name comes first, the technical name in brackets.
  */
 function RequestDetails({
   view,
@@ -466,23 +490,24 @@ function RequestDetails({
   return (
     <div className={classes.body} data-testid="approval-details">
       {notice && <AskerWarning notice={notice} />}
-      <Text as="p" variant="body-small">
-        {view.message}
-      </Text>
       <dl className={classes.fields}>
+        <dt>Agent</dt>
+        <dd data-testid="approval-agent">
+          {view.agent
+            ? named(view.agent.displayName, technicalName(view.agent))
+            : 'Not named by muster'}
+        </dd>
         {view.connector && (
           <>
             <dt>Connector</dt>
             <dd data-testid="approval-connector">
-              {view.connector.displayName}{' '}
-              <span className={classes.code}>{view.connector.server}</span>
+              {named(view.connector.displayName, view.connector.server)}
             </dd>
           </>
         )}
         <dt>{view.tool.kind === 'workflow' ? 'Workflow' : 'Tool'}</dt>
         <dd data-testid="approval-tool">
-          {view.tool.title}{' '}
-          <span className={classes.code}>{view.tool.name}</span>
+          {named(view.tool.title, view.tool.name)}
           {view.changesData && (
             <span className={classes.tag}>Changes data</span>
           )}
@@ -490,14 +515,12 @@ function RequestDetails({
       </dl>
       {view.changes && view.changes.length > 0 && (
         <>
-          <Text as="p" variant="body-small" weight="bold">
-            What changes
-          </Text>
+          <p className={classes.label}>What changes</p>
           <dl className={classes.fields}>
             {view.changes.map(change => (
               <div key={change.field} style={{ display: 'contents' }}>
                 <dt>{change.field}</dt>
-                <dd className={classes.code}>
+                <dd>
                   {change.old} → {change.new}
                 </dd>
               </div>
@@ -507,9 +530,7 @@ function RequestDetails({
       )}
       {view.preset && view.preset.length > 0 && (
         <>
-          <Text as="p" variant="body-small" weight="bold">
-            Approval settings written
-          </Text>
+          <p className={classes.label}>Approval settings written</p>
           <Values
             values={view.preset}
             section="preset"
@@ -520,9 +541,7 @@ function RequestDetails({
       )}
       {view.steps && view.steps.length > 0 && (
         <>
-          <Text as="p" variant="body-small" weight="bold">
-            Steps
-          </Text>
+          <p className={classes.label}>Steps</p>
           <ol style={{ margin: 0 }}>
             {view.steps.map(step => (
               <li
@@ -531,7 +550,7 @@ function RequestDetails({
               >
                 <span style={step.asks ? { fontWeight: 600 } : undefined}>
                   {step.workflow && `in workflow ${step.workflow}: `}
-                  {step.label} <span className={classes.code}>{step.tool}</span>
+                  {named(step.label, step.tool)}
                   {step.asks && <span className={classes.tag}>Asks</span>}
                 </span>
                 {step.arguments && step.arguments.length > 0 && (
@@ -548,30 +567,27 @@ function RequestDetails({
         </>
       )}
       {view.agentSays && (
-        <div data-testid="approval-agent-says">
-          <Text as="p" variant="body-small" weight="bold">
-            Agent says
-          </Text>
+        <div data-testid="approval-agent-says" className={classes.stack}>
+          <p className={classes.label}>Agent says</p>
           <blockquote className={classes.says}>{view.agentSays}</blockquote>
-          <Text as="p" variant="body-small" color="secondary">
-            The agent's own words: they decide nothing. Check the tool, and its
-            input under Show details.
-          </Text>
         </div>
       )}
-      <Text
-        as="p"
-        variant="body-small"
-        color="secondary"
-        data-testid="approval-why"
-      >
-        Asks because of {whyItAsks(view.why.source)} · Expires{' '}
-        {expiresIn(view.expiresAt)}
-        {view.installation ? ` · ${view.installation}` : ''}
-      </Text>
+      <div className={classes.stack}>
+        {view.agentSays && (
+          <p className={classes.note} data-testid="approval-says-note">
+            The agent&apos;s own words: they decide nothing. Check the tool, and
+            its input under Show details.
+          </p>
+        )}
+        <p className={classes.note} data-testid="approval-why">
+          Asks because of {whyItAsks(view.why.source)} · Expires{' '}
+          {expiresIn(view.expiresAt)}
+          {view.installation ? ` · ${view.installation}` : ''}
+        </p>
+      </div>
       {/*
-        Who asks and how, and the input: behind Show details,
-        hidden until the person opens them. Approve does not wait for it.
+        How it asks, and the input: behind Show details, hidden until the
+        person opens them. Approve does not wait for it.
       */}
       <div>
         <Button
@@ -585,79 +601,60 @@ function RequestDetails({
         </Button>
       </div>
       {showDetails && (
-        <div id={moreId} data-testid="approval-more">
-          <Text as="p" variant="body-small" weight="bold">
-            About this request
-          </Text>
-          <dl className={classes.fields} data-testid="approval-about">
-            <dt>Agent</dt>
-            <dd data-testid="approval-agent">
-              {view.agent ? (
-                <>
-                  {view.agent.displayName?.trim() || technicalName(view.agent)}
-                  {view.agent.displayName?.trim() && (
-                    <>
-                      {' '}
-                      <span data-testid="approval-agent-technical-name">
-                        {technicalName(view.agent)}
-                      </span>
-                    </>
-                  )}
-                </>
-              ) : (
-                'Not named by muster'
-              )}
-            </dd>
-            <dt>Caller</dt>
-            <dd data-testid="approval-caller-kind">{view.callerKind}</dd>
-            <dt>Acts for</dt>
-            <dd data-testid="approval-acts-for">
-              <span
-                title={`${view.actsFor.subject} at ${view.actsFor.issuer}`}
-                data-testid="approval-acts-for-name"
-              >
-                {view.actsFor.name || view.actsFor.subject}
-              </span>
-            </dd>
-            {view.tool.exposed && (
-              <>
-                <dt>Called as</dt>
-                <dd data-testid="approval-exposed">{view.tool.exposed}</dd>
-              </>
-            )}
-            <dt>Setting</dt>
-            <dd data-testid="approval-setting">
-              {view.why.setting} ({view.why.source})
-            </dd>
-            {view.session && (
-              <>
-                <dt>Session</dt>
-                <dd data-testid="approval-session">{view.session}</dd>
-              </>
-            )}
-            {view.client && (
-              <>
-                <dt>Client</dt>
-                <dd data-testid="approval-client">{view.client}</dd>
-              </>
-            )}
-            <dt>Expires</dt>
-            <dd data-testid="approval-expires">
-              {new Date(view.expiresAt).toLocaleString()}
-            </dd>
-            <dt>Input</dt>
-            <dd>
-              <InputBlock
-                canonical={view.canonicalArguments}
-                onOpen={() => opened.open(valueId('input', ''))}
-              />
-            </dd>
-            <dt>Fingerprint</dt>
-            <dd data-testid="approval-fingerprint">
-              SHA-256 <span className={classes.code}>{view.argumentsHash}</span>
-            </dd>
-          </dl>
-        </div>
+        <dl id={moreId} className={classes.fields} data-testid="approval-more">
+          <dt>Caller</dt>
+          <dd data-testid="approval-caller-kind">
+            {callerOf(view.callerKind)}
+          </dd>
+          <dt>Acts for</dt>
+          <dd data-testid="approval-acts-for">
+            <span
+              title={`${view.actsFor.subject} at ${view.actsFor.issuer}`}
+              data-testid="approval-acts-for-name"
+            >
+              {view.actsFor.name?.trim() || 'You'}
+            </span>
+          </dd>
+          {view.tool.exposed && (
+            <>
+              <dt>Called as</dt>
+              <dd data-testid="approval-exposed">{view.tool.exposed}</dd>
+            </>
+          )}
+          <dt>Setting</dt>
+          <dd data-testid="approval-setting">{settingOf(view.why)}</dd>
+          {view.session && (
+            <>
+              <dt>Session</dt>
+              <dd data-testid="approval-session">{view.session}</dd>
+            </>
+          )}
+          {view.client && (
+            <>
+              <dt>Client</dt>
+              <dd data-testid="approval-client">{view.client}</dd>
+            </>
+          )}
+          <dt>Expires</dt>
+          <dd data-testid="approval-expires">
+            {new Date(view.expiresAt).toLocaleString(undefined, {
+              dateStyle: 'medium',
+              timeStyle: 'short',
+            })}{' '}
+            ({expiresIn(view.expiresAt)})
+          </dd>
+          <dt>Fingerprint</dt>
+          <dd data-testid="approval-fingerprint">
+            SHA-256 {view.argumentsHash}
+          </dd>
+          <dt>Input</dt>
+          <dd>
+            <InputBlock
+              canonical={view.canonicalArguments}
+              onOpen={() => opened.open(valueId('input', ''))}
+            />
+          </dd>
+        </dl>
       )}
     </div>
   );

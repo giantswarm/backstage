@@ -187,6 +187,9 @@ const NOT_RENDERED_AS_IS: Record<string, string> = {
   'actsFor.issuer': "the tooltip of the person's name (Acts for)",
   canonicalArguments: 'the Input block lays it out, every character kept',
   id: 'the request is the link the card was opened for',
+  message:
+    "muster's sentence; the Agent, Connector and Tool rows say the same, each on its own",
+  'why.setting': 'shown capitalised in the Setting row, with why it asks',
   status: 'decides which buttons the card offers',
   digest: 'sent with the decision, the proof of what was shown',
   expiresAt: 'shown as a local time and as minutes left',
@@ -550,10 +553,11 @@ describe('InlineApproval card', () => {
     expect(screen.getByTestId('approval-tool')).toBeVisible();
     expect(screen.getByTestId('approval-agent-says')).toBeVisible();
     expect(screen.getByTestId('approval-why')).toBeVisible();
-    // About this request and the input are not there yet.
-    expect(screen.queryByText('About this request')).not.toBeInTheDocument();
+    // The agent is in the main view too.
+    expect(screen.getByTestId('approval-agent')).toBeVisible();
+    // How it asks and the input are not there yet.
     for (const id of [
-      'approval-about',
+      'approval-more',
       'approval-caller-kind',
       'approval-session',
       'approval-client',
@@ -567,7 +571,7 @@ describe('InlineApproval card', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
 
     await user.click(toggle);
-    expect(screen.getByText('About this request')).toBeVisible();
+    expect(screen.getByTestId('approval-more')).toBeVisible();
     expect(screen.getByTestId('approval-caller-kind')).toHaveTextContent(
       'caller-kind',
     );
@@ -590,7 +594,7 @@ describe('InlineApproval card', () => {
     const hide = screen.getByRole('button', { name: 'Hide details' });
     expect(hide).toHaveAttribute('aria-expanded', 'true');
     await user.click(hide);
-    expect(screen.queryByTestId('approval-about')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('approval-more')).not.toBeInTheDocument();
 
     await waitFor(() => expect(approve()).toBeEnabled());
     await user.click(approve());

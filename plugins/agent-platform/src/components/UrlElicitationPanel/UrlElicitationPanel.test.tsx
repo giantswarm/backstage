@@ -614,18 +614,20 @@ describe('UrlElicitationPanel, approval decided inline', () => {
     expect(approvals.get).toHaveBeenCalledWith(`${MUSTER}/approvals/0f3c9a`);
     // Connector: display name and server.
     expect(screen.getByTestId('approval-connector')).toHaveTextContent(
-      'PagerDuty pagerduty',
+      'PagerDuty (pagerduty)',
     );
     // Tool: display name and raw name, and that it changes data.
     expect(screen.getByTestId('approval-tool')).toHaveTextContent(
-      'Acknowledge incident acknowledge_incident',
+      'Acknowledge incident (acknowledge_incident)',
     );
     expect(screen.getByText('Changes data')).toBeInTheDocument();
     // The agent's reason, marked as its own words.
     const says = screen.getByTestId('approval-agent-says');
     expect(says).toHaveTextContent('Agent says');
     expect(says).toHaveTextContent('It is a false alarm⟨U+200B⟩, closing it.');
-    expect(says).toHaveTextContent("The agent's own words");
+    expect(screen.getByTestId('approval-says-note')).toHaveTextContent(
+      "The agent's own words",
+    );
     // Why it asks and when it expires.
     expect(screen.getByTestId('approval-why')).toHaveTextContent(
       "Asks because of the connector's setting for its tools · Expires in 4 min",
@@ -638,19 +640,18 @@ describe('UrlElicitationPanel, approval decided inline', () => {
     expect(
       screen.queryByTestId('approval-unconfirmed-agent'),
     ).not.toBeInTheDocument();
-    expect(screen.queryByTestId('approval-about')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('approval-more')).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Show details' }));
     // The full input as one block in the details, with muster's marking of
     // invisible characters.
     const input = screen.getByTestId('approval-input');
-    expect(input).toHaveTextContent('Input:');
     expect(input).toHaveTextContent('"incident": "P1⟨U+202E⟩2"');
     expect(input).toHaveTextContent(`"note": "${'x'.repeat(300)}"`);
     expect(screen.getByTestId('approval-agent')).toHaveTextContent(
       'team-a/alert-review',
     );
     expect(screen.getByTestId('approval-caller-kind')).toHaveTextContent(
-      'actor JWT',
+      'An agent session acting for you',
     );
     expect(screen.getByTestId('approval-acts-for')).toHaveTextContent(
       'ada@example.com',
@@ -681,6 +682,10 @@ describe('UrlElicitationPanel, approval decided inline', () => {
     ).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Done' }),
+    ).not.toBeInTheDocument();
+    // Decline is on the card: no second way to say no.
+    expect(
+      screen.queryByRole('button', { name: 'Not now' }),
     ).not.toBeInTheDocument();
   });
 
@@ -883,6 +888,7 @@ describe('UrlElicitationPanel, approval decided inline', () => {
       screen.queryByRole('button', { name: 'Approve' }),
     ).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Done' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Not now' })).toBeInTheDocument();
   });
 
   it('goes on with what stands when the request was decided meanwhile on muster’s page', async () => {
