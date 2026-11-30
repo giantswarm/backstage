@@ -314,6 +314,7 @@ spec:
         {{- end }}
         {{- end }}
         {{- if .Values.backstage.musterWorkloadToken.enabled }}
+        {{- include "backstage.validateMusterWorkloadToken" . }}
         - name: muster-workload-token
           projected:
             sources:

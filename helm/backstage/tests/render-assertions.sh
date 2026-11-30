@@ -504,6 +504,13 @@ render workload-token-own --set backstage.musterWorkloadToken.enabled=true --set
 expect workload-token-own 'expirationSeconds: 7200'
 expect workload-token-own 'name: own'
 render_fails workload-token-short 'expirationSeconds' --set backstage.musterWorkloadToken.enabled=true --set backstage.musterWorkloadToken.expirationSeconds=60
+render_fails workload-token-long 'expirationSeconds' --set backstage.musterWorkloadToken.enabled=true --set backstage.musterWorkloadToken.expirationSeconds=86401
+render workload-token-day --set backstage.musterWorkloadToken.enabled=true --set backstage.musterWorkloadToken.expirationSeconds=86400
+expect workload-token-day 'expirationSeconds: 86400'
+render_fails workload-token-twice-volume 'already name muster-workload-token' --set backstage.musterWorkloadToken.enabled=true --set 'backstage.extraVolumes[0].name=muster-workload-token' --set 'backstage.extraVolumes[0].emptyDir.medium=Memory'
+render_fails workload-token-twice-mount 'already name muster-workload-token' --set backstage.musterWorkloadToken.enabled=true --set 'backstage.extraVolumeMounts[0].name=muster-workload-token' --set 'backstage.extraVolumeMounts[0].mountPath=/x'
+render workload-token-injected-off --set 'backstage.extraVolumes[0].name=muster-workload-token' --set 'backstage.extraVolumes[0].emptyDir.medium=Memory'
+expect workload-token-injected-off 'name: muster-workload-token'
 
 if [ "${failed}" -ne 0 ]; then
   exit 1

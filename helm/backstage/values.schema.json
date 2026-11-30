@@ -2593,7 +2593,8 @@
                         },
                         "expirationSeconds": {
                             "type": "integer",
-                            "description": "Requested lifetime of the token in seconds; the backend re-reads the file on every request",
+                            "description": "Requested lifetime of the token in seconds, at most a day; the backend re-reads the file on every request",
+                            "maximum": 86400,
                             "minimum": 600
                         }
                     }

@@ -444,8 +444,8 @@ backstage:
     # @schema type:boolean
     # -- Project the token and set `muster.workloadTokenFile`
     enabled: false
-    # @schema type:integer;minimum:600
-    # -- Requested lifetime of the token in seconds; the backend re-reads the file on every request
+    # @schema type:integer;minimum:600;maximum:86400
+    # -- Requested lifetime of the token in seconds, at most a day; the backend re-reads the file on every request
     expirationSeconds: 3600
 
   # @schema itemRef:https://raw.githubusercontent.com/yannh/kubernetes-json-schema/refs/heads/master/v1.35.1/_definitions.json#/definitions/io.k8s.api.core.v1.Container

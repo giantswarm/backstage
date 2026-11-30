@@ -195,3 +195,18 @@ muster.workloadTokenFile, and the path the Agent Platform chart projects it to.
 {{- define "backstage.musterWorkloadTokenDir" -}}
 /var/run/secrets/muster.giantswarm.io/serviceaccount
 {{- end -}}
+
+{{/*
+Fails the render when backstage.musterWorkloadToken is on and
+backstage.extraVolumes or extraVolumeMounts already carry a volume or mount
+named muster-workload-token, as a chart that deploys the portal and projects
+the token itself does: the pod would declare it twice and the API server
+refuses it.
+*/}}
+{{- define "backstage.validateMusterWorkloadToken" -}}
+{{- range concat (.Values.backstage.extraVolumes | default list) (.Values.backstage.extraVolumeMounts | default list) -}}
+{{- if eq (toString (get (. | default dict) "name")) "muster-workload-token" -}}
+{{- fail "backstage.musterWorkloadToken.enabled is on, and backstage.extraVolumes or backstage.extraVolumeMounts already name muster-workload-token: the token is projected once; turn the value off where the chart that deploys the portal projects it, or drop the extra entries" -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
