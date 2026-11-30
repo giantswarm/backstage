@@ -359,6 +359,9 @@ describe('NewConnectorTestPage', () => {
     listServers.mockResolvedValue({
       mcpServers: [{ name: 'jira', state: 'Auth Required' }],
     });
+    getAuthStatus.mockResolvedValue({
+      servers: [{ name: 'jira', status: 'auth_required' }],
+    });
 
     await renderTestStep();
 
@@ -367,6 +370,22 @@ describe('NewConnectorTestPage', () => {
         "This connector needs your sign-in — that's normal",
       ),
     ).toBeInTheDocument();
+  });
+
+  it('offers no sign-in when the person is signed in to the connector already', async () => {
+    listServers.mockResolvedValue({
+      mcpServers: [{ name: 'jira', state: 'Auth Required' }],
+    });
+    getAuthStatus.mockResolvedValue({
+      servers: [{ name: 'jira', status: 'connected' }],
+    });
+
+    await renderTestStep();
+
+    await waitFor(() => expect(getAuthStatus).toHaveBeenCalled());
+    expect(
+      screen.queryByText("This connector needs your sign-in — that's normal"),
+    ).not.toBeInTheDocument();
   });
 
   it('says what failed when the connector does not connect', async () => {

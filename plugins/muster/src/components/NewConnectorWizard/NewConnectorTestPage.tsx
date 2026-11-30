@@ -38,7 +38,12 @@ import {
 import { useGovernanceMode } from '../../hooks/useGovernanceMode';
 import { useMusterInstance, useMusterSession } from '../MusterInstanceProvider';
 import { useNewMcpServerForm } from '../NewMcpServerFormProvider';
-import { ServerSignIn, StateBadge, severityTone } from '../shared';
+import {
+  ServerSignIn,
+  StateBadge,
+  severityTone,
+  useServerNeedsSignIn,
+} from '../shared';
 import { toolArgumentsQuery } from '../shared/hooks';
 import { useConnectorWizardLinks } from '../NewMcpServerEditGate';
 import {
@@ -199,8 +204,18 @@ export function NewConnectorTestPage() {
   const severity = mcpServerStateSeverity(serverState);
   // A sigv4 connector signs as muster's own machine identity — a 401 on it is
   // a config error, never something a sign-in fixes.
-  const authRequired =
+  const connectorAuthRequired =
     serverState === 'Auth Required' && state.authMode !== 'sigv4';
+  // The connector's state is muster's, not the person's: offer the sign-in
+  // only while muster reports this person as not signed in to it.
+  const personNeedsSignIn = useServerNeedsSignIn(
+    serverName ?? '',
+    installation,
+    {
+      enabled: Boolean(authenticated && serverName && connectorAuthRequired),
+    },
+  );
+  const authRequired = connectorAuthRequired && personNeedsSignIn === true;
   const awaitingSession = serverState === 'Awaiting Session';
   const connected = serverState === 'Connected' || serverState === 'Running';
   const failed = severity === 'error';
