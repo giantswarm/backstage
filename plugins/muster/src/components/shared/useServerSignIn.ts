@@ -187,6 +187,35 @@ export function useServerNeedsSignIn(
 }
 
 /**
+ * Whether muster positively reports the person as signed in to `serverName`
+ * (`connected`), from the shared `auth://status` read. `false` while the read
+ * is pending or failed, and for a server it does not list: a surface that
+ * hides a sign-in hides it only on this answer, never on a missing one. With
+ * `refetchIntervalMs` the read is repeated while enabled, so a sign-in made
+ * elsewhere, or a status read that failed, is picked up without a reload.
+ */
+export function useServerSignedIn(
+  serverName: string,
+  installation: string | undefined,
+  options: { enabled?: boolean; refetchIntervalMs?: number } = {},
+): boolean {
+  const musterApi = useApi(musterApiRef);
+  const enabled = (options.enabled ?? true) && Boolean(installation);
+  const { data, isError } = useQuery({
+    queryKey: authStatusQueryKey(installation),
+    queryFn: () => musterApi.getAuthStatus(installation),
+    enabled,
+    staleTime: STATUS_FRESH_MS,
+    retry: false,
+    refetchInterval: enabled ? (options.refetchIntervalMs ?? false) : false,
+  });
+  if (!enabled || isError || !data) {
+    return false;
+  }
+  return findStatus(data, serverName, false)?.status === 'connected';
+}
+
+/**
  * Muster's own `signed_out` confirmation is written for CLI users -- it ends
  * with "Use core_auth_login with server='x' to re-authenticate", an
  * instruction that reads as wrong advice next to the returning Sign in

@@ -87,14 +87,17 @@ export type SessionState = (typeof SESSION_STATES)[number];
 /**
  * What a session's newest turn came to, as its page shows it: finished, still
  * running, waiting on the person's approval of a tool call or answer to a
- * question, failed, stopped by the person, or failed because kagent lost the
- * session's runtime.
+ * question, waiting on a link from muster (its approval page, decided in the
+ * chat, or a connector sign-in), failed, stopped by the person, or failed
+ * because kagent lost the session's runtime.
  */
 export const SESSION_TURNS = [
   'completed',
   'working',
   'approval',
   'askUser',
+  'approvalLink',
+  'signInLink',
   'failed',
   'canceled',
   'runtimeLost',
@@ -513,6 +516,8 @@ const RUNTIME_OF_TURN: Record<SessionTurn, SessionState> = {
   // A runtime waiting on the person is suspended until they answer.
   approval: 'suspended',
   askUser: 'suspended',
+  approvalLink: 'suspended',
+  signInLink: 'suspended',
   failed: 'ready',
   canceled: 'ready',
   // kagent keeps a session whose runtime it lost ready: the session is
