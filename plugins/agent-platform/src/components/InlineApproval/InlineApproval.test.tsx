@@ -311,7 +311,7 @@ describe('InlineApproval card', () => {
   it('shows the input as one pretty-printed block, nested objects and arrays included', async () => {
     await renderCard(inputOf('{"a":{"b":[1,{"c":null}],"d":[]},"e":true}'));
     await openDetails();
-    expect(await screen.findByText('Input:')).toBeVisible();
+    expect(await screen.findByText('Input')).toBeVisible();
     expect((await inputBlock()).textContent).toBe(
       [
         '{',
@@ -353,11 +353,11 @@ describe('InlineApproval card', () => {
     expect(continuation?.className).not.toMatch(/key/);
   });
 
-  it('says Input: none without arguments', async () => {
+  it('says the input is none without arguments', async () => {
     await renderCard(inputOf('{}'));
     await openDetails();
     expect(await screen.findByTestId('approval-input')).toHaveTextContent(
-      'Input: none',
+      /^none$/,
     );
     expect(
       screen.getByTestId('approval-input').querySelector('pre'),
@@ -573,7 +573,7 @@ describe('InlineApproval card', () => {
     );
     expect(screen.getByTestId('approval-session')).toBeVisible();
     expect(screen.getByTestId('approval-client')).toBeVisible();
-    expect(screen.getByText('Input:')).toBeVisible();
+    expect(screen.getByText('Input')).toBeVisible();
     expect(screen.getByTestId('approval-input')).toBeVisible();
     expect(screen.getByTestId('approval-acts-for-name')).toHaveTextContent(
       'acts-name',
@@ -583,7 +583,7 @@ describe('InlineApproval card', () => {
       'acts-subject at acts-issuer',
     );
     expect(screen.getByTestId('approval-fingerprint')).toHaveTextContent(
-      'Fingerprint: SHA-256 arguments-hash',
+      'SHA-256 arguments-hash',
     );
     // No raw, unlabelled arguments next to the Input block.
     expect(screen.queryByText(FULL.canonicalArguments)).not.toBeInTheDocument();

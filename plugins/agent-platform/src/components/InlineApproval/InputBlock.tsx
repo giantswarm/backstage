@@ -377,17 +377,10 @@ export function InputBlock({
   const classes = useStyles();
   const pieces = useMemo(() => flatten(layoutInput(canonical)), [canonical]);
   if (isEmptyInput(canonical)) {
-    return (
-      <Text as="p" variant="body-small" data-testid="approval-input">
-        <strong>Input:</strong> none
-      </Text>
-    );
+    return <span data-testid="approval-input">none</span>;
   }
   return (
     <div data-testid="approval-input">
-      <Text as="p" variant="body-small" weight="bold">
-        Input:
-      </Text>
       <pre className={classes.block}>
         <Pieces pieces={pieces} onOpen={onOpen} />
       </pre>

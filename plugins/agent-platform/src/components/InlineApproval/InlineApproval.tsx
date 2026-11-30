@@ -231,11 +231,14 @@ export function useArmed(
 const useStyles = makeStyles(theme => ({
   // No inner scroll box: the card grows with the request, and Approve and
   // Decline come after all of it.
+  // One text size for the whole card body (the title above it is the only
+  // larger text); labels are bold, technical names monospace at that size.
   body: {
     display: 'flex',
     flexDirection: 'column',
     gap: theme.spacing(1),
     overflowWrap: 'anywhere',
+    fontSize: 'var(--bui-font-size-3, 0.875rem)',
   },
   fields: {
     display: 'grid',
@@ -248,7 +251,7 @@ const useStyles = makeStyles(theme => ({
   },
   code: {
     fontFamily: 'var(--bui-font-monospace, ui-monospace, monospace)',
-    fontSize: 'var(--bui-font-size-2, 12px)',
+    fontSize: 'inherit',
   },
   tag: {
     display: 'inline-block',
@@ -257,7 +260,6 @@ const useStyles = makeStyles(theme => ({
     borderRadius: 4,
     background: 'var(--bui-warning-bg-subdued, #fff4e5)',
     color: 'var(--bui-warning-fg-subdued, #8a4b00)',
-    fontSize: 'var(--bui-font-size-2, 12px)',
   },
   says: {
     margin: 0,
@@ -464,7 +466,7 @@ function RequestDetails({
   return (
     <div className={classes.body} data-testid="approval-details">
       {notice && <AskerWarning notice={notice} />}
-      <Text as="p" variant="body-medium">
+      <Text as="p" variant="body-small">
         {view.message}
       </Text>
       <dl className={classes.fields}>
@@ -643,14 +645,18 @@ function RequestDetails({
             <dd data-testid="approval-expires">
               {new Date(view.expiresAt).toLocaleString()}
             </dd>
+            <dt>Input</dt>
+            <dd>
+              <InputBlock
+                canonical={view.canonicalArguments}
+                onOpen={() => opened.open(valueId('input', ''))}
+              />
+            </dd>
+            <dt>Fingerprint</dt>
+            <dd data-testid="approval-fingerprint">
+              SHA-256 <span className={classes.code}>{view.argumentsHash}</span>
+            </dd>
           </dl>
-          <InputBlock
-            canonical={view.canonicalArguments}
-            onOpen={() => opened.open(valueId('input', ''))}
-          />
-          <Text as="p" variant="body-small" data-testid="approval-fingerprint">
-            Fingerprint: SHA-256 {view.argumentsHash}
-          </Text>
         </div>
       )}
     </div>
