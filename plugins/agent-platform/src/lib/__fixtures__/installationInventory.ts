@@ -14,6 +14,12 @@ export type InventoryAnswer = {
   without?: string[];
   /** Asked, not answered yet. */
   pending?: string[];
+  /** Answered with muster earlier; the cluster access is degraded now. */
+  degraded?: string[];
+  /** Answered with muster earlier; the cluster access session expired. */
+  signedOut?: string[];
+  /** The probe failed. */
+  failed?: string[];
   /** The installations config has not loaded: no entries yet. */
   loading?: boolean;
 };
@@ -26,28 +32,40 @@ export function inventoryOf({
   muster = [],
   without = [],
   pending = [],
+  degraded = [],
+  signedOut = [],
+  failed = [],
   loading = false,
 }: InventoryAnswer = {}): InstallationInventory {
   const entry = (
     installation: string,
     probe: InstallationProbeState,
+    accessState: InstallationInventoryEntry['accessState'] = 'healthy',
   ): InstallationInventoryEntry => ({
     installation,
     home: false,
-    accessState: 'healthy',
+    accessState,
     muted: false,
     probe,
     components: {
       kagent: false,
-      muster: muster.includes(installation),
+      muster:
+        probe === 'answered' &&
+        [...muster, ...degraded, ...signedOut].includes(installation),
       kserve: false,
       capi: false,
     },
+    ...(probe === 'failed'
+      ? { error: new Error(`${installation}: 503 Service Unavailable`) }
+      : {}),
   });
   return {
     entries: [
       ...[...muster, ...without].map(name => entry(name, 'answered')),
       ...pending.map(name => entry(name, 'pending')),
+      ...degraded.map(name => entry(name, 'answered', 'degraded')),
+      ...signedOut.map(name => entry(name, 'answered', 'session-expired')),
+      ...failed.map(name => entry(name, 'failed')),
     ],
     home: undefined,
     isLoading: loading,

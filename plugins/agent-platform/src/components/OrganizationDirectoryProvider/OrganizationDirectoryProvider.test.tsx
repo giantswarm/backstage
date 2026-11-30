@@ -219,7 +219,7 @@ describe('OrganizationDirectoryProvider', () => {
 
     expect(
       await screen.findByText(
-        'ozone: muster does not list ozone, so whether it serves organizations is unknown.',
+        'ozone: ozone runs no Muster, so the portal cannot check whether it serves organizations.',
       ),
     ).toBeInTheDocument();
     expect(api.listServers).not.toHaveBeenCalledWith('ozone');

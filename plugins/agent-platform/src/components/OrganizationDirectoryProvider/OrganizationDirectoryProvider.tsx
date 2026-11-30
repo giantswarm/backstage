@@ -15,7 +15,12 @@ import {
   useMusterServerAvailability,
 } from '@giantswarm/backstage-plugin-muster';
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- The installation inventory is gs's, shared by the whole portal.
-import { useInstallationInventory } from '@giantswarm/backstage-plugin-gs';
+import {
+  classifyInventoryFailure,
+  installationInventoryQueryKey,
+  inventoryFailureCopy,
+  useInstallationInventory,
+} from '@giantswarm/backstage-plugin-gs';
 import { isAwaitingData } from '@giantswarm/backstage-plugin-ui-react';
 
 import { AgentManagerClient } from '../../apis/AgentManagerClient';
@@ -54,7 +59,8 @@ export type OrganizationDirectoryValue = {
   /**
    * The installations it could not be learned of whether they serve
    * organizations, in muster's order, each with why. An installation that
-   * answered without organizations is not one of them.
+   * answered without organizations is not one of them, and neither is one
+   * the installation inventory says runs no muster.
    */
   uncheckedInstallations: UncheckedInstallation[];
   /**
@@ -70,8 +76,9 @@ export type OrganizationDirectoryValue = {
   /**
    * Why it could not be learned whether `installation` serves
    * organizations, if it could not: muster's installations unread, the
-   * installation not among them, or its agent-manager unreachable or
-   * unasked. Another installation's failure is not this one's.
+   * installation not among them, running no muster, its inventory unread,
+   * or its agent-manager unreachable or unasked. Another installation's
+   * failure is not this one's.
    */
   discoveryFailureOf: (installation: string) => string | undefined;
   /**
@@ -262,17 +269,31 @@ function ReadOrganizationDirectory({ children }: { children: ReactNode }) {
   const names = withMuster
     .map(installation => installation.name)
     .filter(installation => !turnedOff.includes(installation));
-  // While the inventory is read, an installation it has not said runs muster
-  // may still turn out to: it is still being read, never unchecked.
+  // What the inventory says of each other installation muster lists:
+  // - it answered without muster: never asked, never unchecked;
+  // - it may still answer: still being read, never unchecked yet;
+  // - it cannot answer (its cluster access, a failed probe): it may run
+  //   muster, so it is unchecked, with why, though muster is not asked.
   const inventoryPending = inventory.isLoading || inventory.isProbing;
-  const awaitingInventory = inventoryPending
-    ? backendInstallations
-        .map(installation => installation.name)
-        .filter(
-          installation =>
-            !turnedOff.includes(installation) && !names.includes(installation),
-        )
-    : [];
+  const inventoryEntries = new Map(
+    inventory.entries.map(entry => [entry.installation, entry]),
+  );
+  const withoutMuster: string[] = [];
+  const awaitingInventory: string[] = [];
+  const unreadByInventory: string[] = [];
+  for (const { name: installation } of backendInstallations) {
+    const entry = inventoryEntries.get(installation);
+    if (turnedOff.includes(installation) || names.includes(installation)) {
+      continue;
+    }
+    if (entry?.probe === 'answered' && !entry.components.muster) {
+      withoutMuster.push(installation);
+    } else if (inventoryPending) {
+      awaitingInventory.push(installation);
+    } else if (entry) {
+      unreadByInventory.push(installation);
+    }
+  }
   const availability = useMusterServerAvailability(AGENT_MANAGER_SERVER, names);
   const available = availability.available;
 
@@ -313,6 +334,27 @@ function ReadOrganizationDirectory({ children }: { children: ReactNode }) {
   ) => {
     installationErrors[installation] = { reason, message };
   };
+  for (const installation of unreadByInventory) {
+    const entry = inventoryEntries.get(installation)!;
+    const failure = classifyInventoryFailure(entry);
+    if (failure) {
+      noteUnchecked(
+        installation,
+        'failed',
+        `The portal could not check whether ${installation} runs Muster. ${
+          inventoryFailureCopy(failure).sentence
+        }`,
+      );
+    } else if (entry.accessState === 'session-expired') {
+      noteUnchecked(installation, 'portalSignIn');
+    } else {
+      noteUnchecked(
+        installation,
+        'failed',
+        `The portal has no working access to ${installation} now, so it could not check whether ${installation} runs Muster.`,
+      );
+    }
+  }
   for (const installation of names) {
     const presence = availability.presenceOf(installation);
     if (presence === 'unknown' && availability.failedOf(installation)) {
@@ -419,12 +461,24 @@ function ReadOrganizationDirectory({ children }: { children: ReactNode }) {
   );
   const discoverySignature = JSON.stringify({
     listingError: listingError ?? null,
-    // Once muster has listed its installations, one it does not list (or
-    // the inventory says runs no muster) is unknown, not decided:
-    // agent-manager is reached through muster only, so whether it serves
-    // organizations there cannot be learned. Without the muster plugin
-    // nothing is listed and nothing is held.
-    listed: musterInstallations.data ? names : null,
+    // Once muster has listed its installations, one it does not list is
+    // unknown, not decided: agent-manager is reached through muster only,
+    // so whether it serves organizations there cannot be learned. Without
+    // the muster plugin nothing is listed and nothing is held. Listed are
+    // the installations asked, and those the inventory could not read, in
+    // muster's order.
+    listed: musterInstallations.data
+      ? backendInstallations
+          .map(installation => installation.name)
+          .filter(
+            installation =>
+              names.includes(installation) ||
+              unreadByInventory.includes(installation),
+          )
+      : null,
+    // Unknown for good: agent-manager is reached through muster only.
+    withoutMuster,
+    unreadByInventory,
     // Not every installation muster may run on is known yet.
     awaitingInventory: awaitingInventory.length > 0,
     turnedOff: (musterInstallations.data?.installations ?? [])
@@ -453,6 +507,8 @@ function ReadOrganizationDirectory({ children }: { children: ReactNode }) {
     const discovery = JSON.parse(discoverySignature) as {
       listingError: string | null;
       listed: string[] | null;
+      withoutMuster: string[];
+      unreadByInventory: string[];
       awaitingInventory: boolean;
       turnedOff: string[];
       installationErrors: Record<
@@ -497,6 +553,9 @@ function ReadOrganizationDirectory({ children }: { children: ReactNode }) {
         if (discovery.turnedOff.includes(installation)) {
           return `${installation} is turned off in your Environments settings, so whether it serves organizations is unknown.`;
         }
+        if (discovery.withoutMuster.includes(installation)) {
+          return `${installation} runs no Muster, so the portal cannot check whether it serves organizations.`;
+        }
         if (discovery.listed && !discovery.listed.includes(installation)) {
           return `muster does not list ${installation}, so whether it serves organizations is unknown.`;
         }
@@ -507,6 +566,12 @@ function ReadOrganizationDirectory({ children }: { children: ReactNode }) {
       failureOf: installation => failures.get(installation) ?? undefined,
       recheck: async installation => {
         await Promise.all([
+          // Whether it runs muster, when the inventory could not read it.
+          discovery.unreadByInventory.includes(installation)
+            ? queryClient.invalidateQueries({
+                queryKey: installationInventoryQueryKey(installation),
+              })
+            : undefined,
           // Whether its muster lists agent-manager, when that read failed.
           queryClient.invalidateQueries({
             queryKey: musterServerListQueryKey(installation),

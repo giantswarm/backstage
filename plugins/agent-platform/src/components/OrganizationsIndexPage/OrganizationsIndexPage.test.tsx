@@ -275,6 +275,52 @@ describe('OrganizationsIndexPage', () => {
     },
   );
 
+  it('counts an installation the inventory could not read, with why, without asking it', async () => {
+    // Only gazelle is known to run muster on a cluster the portal reaches:
+    // remote's cluster access is degraded, ozone's session expired, and
+    // plain's probe failed.
+    answerInventory({
+      muster: ['gazelle'],
+      degraded: ['remote'],
+      signedOut: ['ozone'],
+      failed: ['plain'],
+    });
+    const api = await renderList(
+      PAYMENTS,
+      withInstallations(
+        ['gazelle', 'plain', 'remote', 'ozone'],
+        () => 'agent-manager',
+      ),
+    );
+
+    expect(
+      await screen.findByRole('row', { name: /payments/ }),
+    ).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole('button', {
+        name: 'Organizations could not be checked on 3 installations',
+      }),
+    );
+    const list = screen.getByRole('list', {
+      name: 'Installations not checked',
+    });
+    const [plain, remote, ozone] = within(list).getAllByRole('listitem');
+    expect(
+      within(plain).getByText(
+        /^The portal could not check whether plain runs Muster\. Reading the API groups of plain failed/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(remote).getByText(
+        'The portal has no working access to remote now, so it could not check whether remote runs Muster.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(ozone).getByText(/^Your sign-in to the portal has expired/),
+    ).toBeInTheDocument();
+    expect(askedOf(api)).toEqual(new Set(['gazelle']));
+  });
+
   it('counts nothing the inventory may still add or drop while it reads', async () => {
     // remote runs muster, which does not answer; gazelle and plain are not
     // known yet.
