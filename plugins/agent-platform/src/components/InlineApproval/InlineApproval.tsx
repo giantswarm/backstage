@@ -367,7 +367,7 @@ function Values({
     <dl className={classes.fields}>
       {values.map(value => (
         <div key={value.key} style={{ display: 'contents' }}>
-          <dt>{named(value.label, value.key)}</dt>
+          <dt>{withTechnical(value.label, value.key)}</dt>
           <dd data-testid={`${testIdPrefix}-${value.key}`}>
             <Value
               value={value}
@@ -459,7 +459,7 @@ export function settingOf(why: ApprovalView['why']): string {
 }
 
 /** "Name (technical)", or the technical name alone when it is the name. */
-function named(name: string | undefined, technical: string): string {
+function withTechnical(name: string | undefined, technical: string): string {
   const shown = name?.trim();
   return shown && shown !== technical ? `${shown} (${technical})` : technical;
 }
@@ -494,20 +494,20 @@ function RequestDetails({
         <dt>Agent</dt>
         <dd data-testid="approval-agent">
           {view.agent
-            ? named(view.agent.displayName, technicalName(view.agent))
+            ? withTechnical(view.agent.displayName, technicalName(view.agent))
             : 'Not named by muster'}
         </dd>
         {view.connector && (
           <>
             <dt>Connector</dt>
             <dd data-testid="approval-connector">
-              {named(view.connector.displayName, view.connector.server)}
+              {withTechnical(view.connector.displayName, view.connector.server)}
             </dd>
           </>
         )}
         <dt>{view.tool.kind === 'workflow' ? 'Workflow' : 'Tool'}</dt>
         <dd data-testid="approval-tool">
-          {named(view.tool.title, view.tool.name)}
+          {withTechnical(view.tool.title, view.tool.name)}
           {view.changesData && (
             <span className={classes.tag}>Changes data</span>
           )}
@@ -550,7 +550,7 @@ function RequestDetails({
               >
                 <span style={step.asks ? { fontWeight: 600 } : undefined}>
                   {step.workflow && `in workflow ${step.workflow}: `}
-                  {named(step.label, step.tool)}
+                  {withTechnical(step.label, step.tool)}
                   {step.asks && <span className={classes.tag}>Asks</span>}
                 </span>
                 {step.arguments && step.arguments.length > 0 && (
