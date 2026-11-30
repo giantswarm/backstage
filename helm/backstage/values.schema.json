@@ -2582,6 +2582,22 @@
                         "$ref": "#/$defs/_definitions.json/definitions/io.k8s.api.core.v1.Container"
                     }
                 },
+                "musterWorkloadToken": {
+                    "type": "object",
+                    "description": "The portal backend's own workload identity for muster's inline tool approval and sign-in handoff: a projected token of the portal's ServiceAccount (audience `muster`, renewed by the kubelet) at `/var/run/secrets/muster.giantswarm.io/serviceaccount/token`, named in `muster.workloadTokenFile`. muster takes it only from a ServiceAccount bound to its Role `muster-approval-decider` (bind `<release namespace>/<name>` there); off, no token is sent and the chat opens muster's approval pages instead",
+                    "additionalProperties": false,
+                    "properties": {
+                        "enabled": {
+                            "type": "boolean",
+                            "description": "Project the token and set `muster.workloadTokenFile`"
+                        },
+                        "expirationSeconds": {
+                            "type": "integer",
+                            "description": "Requested lifetime of the token in seconds; the backend re-reads the file on every request",
+                            "minimum": 600
+                        }
+                    }
+                },
                 "serverShutdownDelay": {
                     "type": "string",
                     "description": "How long the backend keeps serving after SIGTERM, with its readiness at 503, before it stops its server (`backend.lifecycle.serverShutdownDelay`). Covers the time the gateway takes to drop a terminating pod from its endpoints; without it every rollout answers requests still routed to the old pod with the gateway's \"upstream connect error\". Must stay below the pod's termination grace period (30 s)"

@@ -186,3 +186,12 @@ context.
 {{- fail (printf "database.postgresql: %d backend pods during a rollout (2 × replicas %d, terminating ones included, plus the surge) × %d connections each (%d plugins with database.postgresql.pool.max %d or their database.postgresql.pool.plugins entry, plus 2) = %d, more than maxConnections %d less superuserReservedConnections %d = %d: raise database.postgresql.maxConnections (and the CNPG instance's memory with it), or lower the pools, replicas or strategy.rollingUpdate.maxSurge" $maxPods (int .Values.replicas) $perPod (int $pg.pool.pluginsWithDatabase) (int $pg.pool.max) $needed (int $pg.maxConnections) (int $pg.superuserReservedConnections) $available) -}}
 {{- end -}}
 {{- end }}
+
+{{/*
+Where the portal's projected ServiceAccount token for muster is mounted
+(backstage.musterWorkloadToken): the muster backend's default
+muster.workloadTokenFile, and the path the Agent Platform chart projects it to.
+*/}}
+{{- define "backstage.musterWorkloadTokenDir" -}}
+/var/run/secrets/muster.giantswarm.io/serviceaccount
+{{- end -}}

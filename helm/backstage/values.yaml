@@ -439,6 +439,15 @@ backstage:
   # -- Additional volumes for the Backstage pod
   extraVolumes: []
 
+  # -- The portal backend's own workload identity for muster's inline tool approval and sign-in handoff: a projected token of the portal's ServiceAccount (audience `muster`, renewed by the kubelet) at `/var/run/secrets/muster.giantswarm.io/serviceaccount/token`, named in `muster.workloadTokenFile`. muster takes it only from a ServiceAccount bound to its Role `muster-approval-decider` (bind `<release namespace>/<name>` there); off, no token is sent and the chat opens muster's approval pages instead
+  musterWorkloadToken:
+    # @schema type:boolean
+    # -- Project the token and set `muster.workloadTokenFile`
+    enabled: false
+    # @schema type:integer;minimum:600
+    # -- Requested lifetime of the token in seconds; the backend re-reads the file on every request
+    expirationSeconds: 3600
+
   # @schema itemRef:https://raw.githubusercontent.com/yannh/kubernetes-json-schema/refs/heads/master/v1.35.1/_definitions.json#/definitions/io.k8s.api.core.v1.Container
   # -- Init containers to run before the Backstage container starts. Common use: `chown` a freshly provisioned PVC mount so the non-root Backstage user can write to it.
   initContainers: []

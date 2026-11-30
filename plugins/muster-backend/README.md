@@ -138,7 +138,8 @@ Trust, all enforced by muster:
   `X-Muster-Approval-Client`: the projected ServiceAccount token (audience
   `muster`) read on every request from `muster.workloadTokenFile`, default
   `/var/run/secrets/muster.giantswarm.io/serviceaccount/token` (mounted by the
-  Agent Platform chart). muster reviews it (TokenReview, then verb `decide` on
+  Agent Platform chart, or by this repository's chart with
+  `backstage.musterWorkloadToken.enabled`). muster reviews it (TokenReview, then verb `decide` on
   `toolapprovals.muster.giantswarm.io`, granted only to the portal's
   ServiceAccount). Without the file none is sent and muster refuses
   (`untrusted_workload`); the chat opens muster's own pages. `agentlab portal
