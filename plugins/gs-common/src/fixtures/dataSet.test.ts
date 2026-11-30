@@ -161,7 +161,9 @@ describe('createFixtureDataSet', () => {
           2 * DAY,
         );
         expect(session.state).toBe(
-          session.turn === 'approval' || session.turn === 'askUser'
+          ['approval', 'askUser', 'approvalLink', 'signInLink'].includes(
+            session.turn,
+          )
             ? 'suspended'
             : 'ready',
         );

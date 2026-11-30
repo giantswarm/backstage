@@ -27,6 +27,10 @@
 # * the server shutdown delay, without which every rollout answers the
 #   requests the gateway still routes to the stopping pod with Envoy's
 #   "upstream connect error or disconnect/reset before headers".
+# * the portal's projected workload token for muster (audience muster, a
+#   directory mount so the kubelet's renewal reaches the file, and
+#   muster.workloadTokenFile on it), without which muster refuses every
+#   inline approval decision from the portal; and none by default.
 # * the image's bundled config files ahead of the chart's own --config flags,
 #   without which an install that sets only appConfig exits at start with
 #   "Missing required config value";
@@ -473,6 +477,40 @@ if [ "${got}" != "${want}" ]; then
   echo "FAIL: startup-tuned: startupProbe is ${got}, want ${want}"
   failed=1
 fi
+
+echo "--> backstage.musterWorkloadToken: none by default; on, the projected token for audience muster and muster.workloadTokenFile on it"
+render workload-token-default
+refute workload-token-default 'muster-workload-token'
+refute workload-token-default 'APP_CONFIG_muster_workloadTokenFile'
+render workload-token --set backstage.musterWorkloadToken.enabled=true
+got=$(yq -o=json -I=0 'select(.kind == "Deployment") | .spec.template.spec.volumes[] | select(.name == "muster-workload-token")' "${work_dir}/workload-token.yaml")
+want='{"name":"muster-workload-token","projected":{"sources":[{"serviceAccountToken":{"audience":"muster","expirationSeconds":3600,"path":"token"}}]}}'
+if [ "${got}" != "${want}" ]; then
+  echo "FAIL: workload-token: the volume is ${got}, want ${want}"
+  failed=1
+fi
+got=$(yq -o=json -I=0 'select(.kind == "Deployment") | .spec.template.spec.containers[0].volumeMounts[] | select(.name == "muster-workload-token")' "${work_dir}/workload-token.yaml")
+want='{"name":"muster-workload-token","mountPath":"/var/run/secrets/muster.giantswarm.io/serviceaccount","readOnly":true}'
+if [ "${got}" != "${want}" ]; then
+  echo "FAIL: workload-token: the mount is ${got}, want ${want}"
+  failed=1
+fi
+got=$(yq -o=json -I=0 'select(.kind == "Deployment") | .spec.template.spec.containers[0].env[] | select(.name == "APP_CONFIG_muster_workloadTokenFile") | .value' "${work_dir}/workload-token.yaml")
+if [ "${got}" != '"/var/run/secrets/muster.giantswarm.io/serviceaccount/token"' ]; then
+  echo "FAIL: workload-token: muster.workloadTokenFile is ${got}, want the projected token's path"
+  failed=1
+fi
+render workload-token-own --set backstage.musterWorkloadToken.enabled=true --set backstage.musterWorkloadToken.expirationSeconds=7200 --set 'backstage.extraVolumes[0].name=own' --set 'backstage.extraVolumes[0].emptyDir.medium=Memory'
+expect workload-token-own 'expirationSeconds: 7200'
+expect workload-token-own 'name: own'
+render_fails workload-token-short 'expirationSeconds' --set backstage.musterWorkloadToken.enabled=true --set backstage.musterWorkloadToken.expirationSeconds=60
+render_fails workload-token-long 'expirationSeconds' --set backstage.musterWorkloadToken.enabled=true --set backstage.musterWorkloadToken.expirationSeconds=86401
+render workload-token-day --set backstage.musterWorkloadToken.enabled=true --set backstage.musterWorkloadToken.expirationSeconds=86400
+expect workload-token-day 'expirationSeconds: 86400'
+render_fails workload-token-twice-volume 'already name muster-workload-token' --set backstage.musterWorkloadToken.enabled=true --set 'backstage.extraVolumes[0].name=muster-workload-token' --set 'backstage.extraVolumes[0].emptyDir.medium=Memory'
+render_fails workload-token-twice-mount 'already name muster-workload-token' --set backstage.musterWorkloadToken.enabled=true --set 'backstage.extraVolumeMounts[0].name=muster-workload-token' --set 'backstage.extraVolumeMounts[0].mountPath=/x'
+render workload-token-injected-off --set 'backstage.extraVolumes[0].name=muster-workload-token' --set 'backstage.extraVolumes[0].emptyDir.medium=Memory'
+expect workload-token-injected-off 'name: muster-workload-token'
 
 if [ "${failed}" -ne 0 ]; then
   exit 1
