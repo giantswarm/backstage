@@ -40,6 +40,8 @@ type Target = {
   sessionId: string;
   taskId: string;
   agent: Agent;
+  /** The session's installation, whose muster the link turns point at. */
+  installation?: string;
   /** When the recording's last moment falls, in ms. */
   endsAt: number;
 };
@@ -328,6 +330,89 @@ function askUserTask(target: Target): V1Object {
 }
 
 /**
+ * The fixture muster of an installation, as `musterFixtureData` lists it: the
+ * link turns point at its pages, so the chat takes them for muster's own.
+ */
+export function fixtureMusterOrigin(installation = 'gazelle'): string {
+  return `https://muster.${installation}.example.com`;
+}
+
+/**
+ * A turn waiting on a link from muster (a URL elicitation): the approval
+ * recording's prompt, no tool call of its own, and the HITL request kagent
+ * sends for the link, with muster's message as the status text.
+ */
+function linkTask(
+  target: Target,
+  prompt: string,
+  request: {
+    kind: string;
+    server: string;
+    message: string;
+    url: string;
+  },
+): V1Object {
+  const task = approvalTask(target);
+  const [first] = task.history as V1Object[];
+  first.parts = [{ text: prompt }];
+  const id = `${target.taskId.slice(0, 8)}-${request.kind}`;
+  const status = task.status as V1Object & { message: V1Object };
+  return {
+    ...task,
+    artifacts: [],
+    status: {
+      ...status,
+      message: {
+        ...status.message,
+        parts: [{ text: request.message }],
+        metadata: {
+          ...(status.message.metadata as V1Object),
+          [HITL_EXTENSION_URI]: {
+            type: 'url_elicitation_request',
+            id,
+            server: request.server,
+            message: request.message,
+            url: request.url,
+            elicitation_id: id,
+          },
+        },
+      },
+    },
+  };
+}
+
+/**
+ * A turn waiting on muster's approval page for a tool call: the chat shows
+ * the request inline, with Approve and Decline (the fixture muster answers
+ * `getApproval` for any approval link).
+ */
+function approvalLinkTask(target: Target): V1Object {
+  const id = `FIXTURE${target.sessionId
+    .replace(/[^A-Za-z0-9]/g, '')
+    .slice(0, 19)
+    .toUpperCase()}`;
+  return linkTask(target, 'Merge the pull request once its checks are green.', {
+    kind: 'approval',
+    server: 'github',
+    message: 'Merge pull request in GitHub needs your approval.',
+    url: `${fixtureMusterOrigin(target.installation)}/approvals/${id}`,
+  });
+}
+
+/**
+ * A turn waiting on a connector sign-in: muster's sign-in start, which the
+ * chat opens in a new tab and which returns to the session.
+ */
+function signInLinkTask(target: Target): V1Object {
+  return linkTask(target, 'Which Miro boards did I change this week?', {
+    kind: 'sign-in',
+    server: 'miro',
+    message: 'Sign in to Miro so the agent can read your boards.',
+    url: `${fixtureMusterOrigin(target.installation)}/oauth/proxy/start?server=miro`,
+  });
+}
+
+/**
  * The prompt of a turn as the recorded stream's first frame carries it: the
  * person's message, nothing of the agent's yet.
  */
@@ -420,6 +505,8 @@ const TURNS: Record<
   working: [completedTask, workingTask],
   approval: [approvalTask],
   askUser: [askUserTask],
+  approvalLink: [completedTask, approvalLinkTask],
+  signInLink: [signInLinkTask],
   failed: [failedTask],
   canceled: [completedTask, canceledTask],
   runtimeLost: [completedTask, runtimeLostTask],
@@ -444,6 +531,7 @@ export function conversationOf(session: FixtureSession): V1Object[] {
       sessionId: session.id,
       taskId: seededTaskId(session.id, position),
       agent: session.agent,
+      installation: session.installation,
       endsAt: endsAt - (builders.length - 1 - position) * TURN_GAP_MS,
     }),
   );

@@ -834,10 +834,20 @@ export class MusterFixtureApi implements MusterApi {
 
   /**
    * Every approval link shows the same made-up request, pending until it is
-   * decided here.
+   * decided here. Its commit message is long and on several lines, so the
+   * card shows it collapsed.
    */
   async getApproval(url: string): Promise<ApprovalLookup> {
     const id = url.split('/').pop() ?? 'fixture';
+    const commitMessage = [
+      'feat: tool approval for agents',
+      '',
+      ...Array.from(
+        { length: 6 },
+        (_, n) =>
+          `- change ${n + 1}: connectors, agents and the portal ask a person before a tool that changes data runs`,
+      ),
+    ].join('\n');
     return {
       view: {
         id,
@@ -860,7 +870,18 @@ export class MusterFixtureApi implements MusterApi {
             type: 'string',
           },
           { key: 'pr', label: 'Pr', value: '42', type: 'number' },
+          {
+            key: 'commit_message',
+            label: 'Commit message',
+            value: JSON.stringify(commitMessage),
+            type: 'string',
+          },
         ],
+        agent: {
+          namespace: 'kagent',
+          name: 'release-helper',
+          displayName: 'Release Helper',
+        },
         agentSays: 'The checks are green, merging as you asked.',
         why: { setting: 'ask', source: 'connector' },
         actsFor: {
@@ -871,7 +892,11 @@ export class MusterFixtureApi implements MusterApi {
         callerKind: 'actor JWT',
         session: 'a1b2c3d4…',
         client: 'agent-platform',
-        canonicalArguments: '{"owner":"giantswarm","pr":42}',
+        canonicalArguments: JSON.stringify({
+          commit_message: commitMessage,
+          owner: 'giantswarm',
+          pr: 42,
+        }),
         argumentsHash: '0'.repeat(64),
         expiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
         digest: `fixture-${id}`,
