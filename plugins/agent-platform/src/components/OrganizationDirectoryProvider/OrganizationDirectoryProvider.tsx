@@ -5,14 +5,17 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Muster owns the shared installation query key.
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Muster owns the shared installation query key and which installations run it.
 import {
   installationErrorLine,
   isMusterAuthFailure,
   musterInstallationsQueryKey,
   musterServerListQueryKey,
+  selectMusterInstallations,
   useMusterServerAvailability,
 } from '@giantswarm/backstage-plugin-muster';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- The installation inventory is gs's, shared by the whole portal.
+import { useInstallationInventory } from '@giantswarm/backstage-plugin-gs';
 import { isAwaitingData } from '@giantswarm/backstage-plugin-ui-react';
 
 import { AgentManagerClient } from '../../apis/AgentManagerClient';
@@ -242,9 +245,34 @@ function ReadOrganizationDirectory({ children }: { children: ReactNode }) {
   // An installation the person turned off is asked nothing and is no
   // organization source: as if muster did not list it.
   const turnedOff = useTurnedOffInstallations();
-  const names = (musterInstallations.data?.installations ?? [])
+  // The backend derives a muster address for every installation it knows,
+  // whether it runs muster or not. Which do is the installation inventory's
+  // answer, by the muster plugin's own rule (`selectMusterInstallations`);
+  // without an inventory (no `gs.installations`), the backend's list is all
+  // there is. Only those are asked: one without muster cannot serve
+  // organizations to the portal, and its server list would only fail.
+  const inventory = useInstallationInventory();
+  const backendInstallations = musterInstallations.data?.installations ?? [];
+  // No entries while the installations config loads is no answer yet, not
+  // "no inventory": nothing is asked until it has loaded.
+  const withMuster =
+    inventory.isLoading && inventory.entries.length === 0
+      ? []
+      : selectMusterInstallations(backendInstallations, inventory, undefined);
+  const names = withMuster
     .map(installation => installation.name)
     .filter(installation => !turnedOff.includes(installation));
+  // While the inventory is read, an installation it has not said runs muster
+  // may still turn out to: it is still being read, never unchecked.
+  const inventoryPending = inventory.isLoading || inventory.isProbing;
+  const awaitingInventory = inventoryPending
+    ? backendInstallations
+        .map(installation => installation.name)
+        .filter(
+          installation =>
+            !turnedOff.includes(installation) && !names.includes(installation),
+        )
+    : [];
   const availability = useMusterServerAvailability(AGENT_MANAGER_SERVER, names);
   const available = availability.available;
 
@@ -363,9 +391,10 @@ function ReadOrganizationDirectory({ children }: { children: ReactNode }) {
   });
 
   const isListing = Boolean(musterApi) && isAwaitingData(musterInstallations);
-  // Each installation whose own reads are still out: its server list, its
-  // `get_info`, its `list_organizations`.
+  // Each installation whose own reads are still out: its inventory, its
+  // server list, its `get_info`, its `list_organizations`.
   const loadingInstallations = [
+    ...awaitingInventory,
     ...names.filter(
       installation =>
         availability.presenceOf(installation) === 'unknown' &&
@@ -376,6 +405,7 @@ function ReadOrganizationDirectory({ children }: { children: ReactNode }) {
   ];
   const isLoading =
     isListing ||
+    awaitingInventory.length > 0 ||
     availability.isLoading ||
     infos.some(query => isAwaitingData(query)) ||
     mine.some(query => isAwaitingData(query));
@@ -389,11 +419,14 @@ function ReadOrganizationDirectory({ children }: { children: ReactNode }) {
   );
   const discoverySignature = JSON.stringify({
     listingError: listingError ?? null,
-    // Once muster has listed its installations, one it does not list is
-    // unknown, not decided: agent-manager is reached through muster only,
-    // so whether it serves organizations there cannot be learned. Without
-    // the muster plugin nothing is listed and nothing is held.
+    // Once muster has listed its installations, one it does not list (or
+    // the inventory says runs no muster) is unknown, not decided:
+    // agent-manager is reached through muster only, so whether it serves
+    // organizations there cannot be learned. Without the muster plugin
+    // nothing is listed and nothing is held.
     listed: musterInstallations.data ? names : null,
+    // Not every installation muster may run on is known yet.
+    awaitingInventory: awaitingInventory.length > 0,
     turnedOff: (musterInstallations.data?.installations ?? [])
       .map(installation => installation.name)
       .filter(installation => turnedOff.includes(installation)),
@@ -420,6 +453,7 @@ function ReadOrganizationDirectory({ children }: { children: ReactNode }) {
     const discovery = JSON.parse(discoverySignature) as {
       listingError: string | null;
       listed: string[] | null;
+      awaitingInventory: boolean;
       turnedOff: string[];
       installationErrors: Record<
         string,
@@ -451,8 +485,11 @@ function ReadOrganizationDirectory({ children }: { children: ReactNode }) {
       listingError: discovery.listingError ?? undefined,
       uncheckedInstallations: unchecked,
       turnedOffInstallations: discovery.turnedOff,
+      // An installation the inventory may still add could yet be checked.
       noneChecked:
-        unchecked.length > 0 && unchecked.length === discovery.listed?.length,
+        !discovery.awaitingInventory &&
+        unchecked.length > 0 &&
+        unchecked.length === discovery.listed?.length,
       discoveryFailureOf: installation => {
         if (discovery.listingError) {
           return discovery.listingError;

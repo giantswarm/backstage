@@ -11,12 +11,22 @@ import {
 } from '@giantswarm/backstage-plugin-muster';
 
 import { fakeOrganizationsMuster } from '../../lib/__fixtures__/agentManagerOrganizations';
+import { answerInventory } from '../../lib/__fixtures__/installationInventory';
 import {
   OrganizationDirectoryProvider,
   organizationsUndecided,
   useOrganizationDirectory,
   useOrganizationsAvailable,
 } from './OrganizationDirectoryProvider';
+
+// Which installations run muster, as the test answers it: none known (no
+// inventory) unless a test says.
+jest.mock('@giantswarm/backstage-plugin-gs', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs'),
+  useInstallationInventory: jest.requireActual(
+    '../../lib/__fixtures__/installationInventory',
+  ).useFakeInstallationInventory,
+}));
 
 const INSTALLATIONS = ['gazelle', 'golem', 'ozone', 'kestrel'];
 
@@ -64,6 +74,8 @@ async function renderProbe(api: MusterApi, client = newQueryClient()) {
 const STILL_READING = 'The organizations are still being read.';
 
 describe('OrganizationDirectoryProvider', () => {
+  afterEach(() => answerInventory());
+
   // The profile menu's Organizations entry: hidden only where no
   // installation serves organizations, kept where a check failed, so the
   // page that explains the failure stays reachable.
@@ -168,6 +180,49 @@ describe('OrganizationDirectoryProvider', () => {
 
     expect(await screen.findByText('gazelle: decided')).toBeInTheDocument();
     expect(screen.getByText(`golem: ${STILL_READING}`)).toBeInTheDocument();
+  });
+
+  it('asks nothing while the inventory loads, and only what runs muster once it answers', async () => {
+    // muster lists gazelle and ozone; ozone runs no muster, so the address
+    // the backend derives for it answers 404.
+    const { api } = fakeOrganizationsMuster({ mine: { organizations: [] } });
+    const client = newQueryClient();
+    client.setQueryData(musterInstallationsQueryKey(), {
+      installations: [
+        { name: 'gazelle', requiresAuth: true },
+        { name: 'ozone', requiresAuth: true },
+      ],
+    });
+    Object.assign(api, {
+      listServers: jest.fn(async (installation: string) => {
+        if (installation === 'ozone') {
+          throw Object.assign(new Error('ozone: 404 Not Found'), {
+            status: 404,
+          });
+        }
+        return { mcpServers: [{ name: 'agent-manager' }] };
+      }),
+    });
+    answerInventory({ loading: true });
+    await renderProbe(api, client);
+
+    expect(screen.getByText(`gazelle: ${STILL_READING}`)).toBeInTheDocument();
+    expect(screen.getByText(`ozone: ${STILL_READING}`)).toBeInTheDocument();
+    expect(api.listServers).not.toHaveBeenCalled();
+
+    answerInventory({ muster: ['gazelle'], pending: ['ozone'] });
+
+    expect(await screen.findByText('gazelle: decided')).toBeInTheDocument();
+    expect(screen.getByText(`ozone: ${STILL_READING}`)).toBeInTheDocument();
+
+    answerInventory({ muster: ['gazelle'], without: ['ozone'] });
+
+    expect(
+      await screen.findByText(
+        'ozone: muster does not list ozone, so whether it serves organizations is unknown.',
+      ),
+    ).toBeInTheDocument();
+    expect(api.listServers).not.toHaveBeenCalledWith('ozone');
   });
 
   it("keeps deciding from muster's last list when a refetch of it fails", async () => {

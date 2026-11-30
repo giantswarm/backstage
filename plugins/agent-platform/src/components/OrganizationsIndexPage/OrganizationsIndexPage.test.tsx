@@ -27,9 +27,19 @@ import {
   fakeOrganizationsMuster,
   type OrganizationsScenario,
 } from '../../lib/__fixtures__/agentManagerOrganizations';
+import { answerInventory } from '../../lib/__fixtures__/installationInventory';
 import { organizationsRouteRef } from '../../routes';
 import { OrganizationDirectoryProvider } from '../OrganizationDirectoryProvider';
 import { OrganizationsIndexPage } from './OrganizationsIndexPage';
+
+// Which installations run muster, as the test answers it: none known (no
+// inventory) unless a test says.
+jest.mock('@giantswarm/backstage-plugin-gs', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs'),
+  useInstallationInventory: jest.requireActual(
+    '../../lib/__fixtures__/installationInventory',
+  ).useFakeInstallationInventory,
+}));
 
 /** The person's Environments setting, with the installations turned off. */
 function fakeEnvironments(off: string[]) {
@@ -82,6 +92,37 @@ function didNotAnswer(installation: string) {
   return Object.assign(new Error(`${installation} did not answer`), {
     status: 503,
   });
+}
+
+/**
+ * The answer for an installation that runs no muster: the backend still
+ * derives a muster address for it, and that address answers 404.
+ */
+function noMuster(installation: string) {
+  return Object.assign(new Error(`${installation}: 404 Not Found`), {
+    status: 404,
+  });
+}
+
+/**
+ * muster lists gazelle, plain and remote: gazelle answers, plain runs no
+ * muster, and remote's muster does not answer.
+ */
+const GAZELLE_PLAIN_REMOTE = withInstallations(
+  ['gazelle', 'plain', 'remote'],
+  installation => {
+    if (installation === 'gazelle') {
+      return 'agent-manager';
+    }
+    return installation === 'plain'
+      ? noMuster(installation)
+      : didNotAnswer(installation);
+  },
+);
+
+/** The installations whose muster was asked for its servers. */
+function askedOf(api: MusterApi): Set<string | undefined> {
+  return new Set(jest.mocked(api.listServers).mock.calls.map(([name]) => name));
 }
 
 /** The warning cards on the page (bui's Alert has no role of its own). */
@@ -195,6 +236,72 @@ async function renderList(
 }
 
 describe('OrganizationsIndexPage', () => {
+  afterEach(() => answerInventory());
+
+  it.each([
+    {
+      inventory: 'says which installations run muster',
+      answer: { muster: ['gazelle', 'remote'], without: ['plain'] },
+      asked: ['gazelle', 'remote'],
+      line: 'Organizations could not be checked on 1 installation',
+      unchecked: ['remote'],
+    },
+    {
+      inventory: 'is absent',
+      answer: {},
+      asked: ['gazelle', 'plain', 'remote'],
+      line: 'Organizations could not be checked on 2 installations',
+      unchecked: ['plain', 'remote'],
+    },
+  ])(
+    'asks the installations muster lists, those that run it where the inventory $inventory',
+    async ({ answer, asked, line, unchecked }) => {
+      answerInventory(answer);
+      const api = await renderList(PAYMENTS, GAZELLE_PLAIN_REMOTE);
+
+      expect(
+        await screen.findByRole('row', { name: /payments/ }),
+      ).toBeInTheDocument();
+      await userEvent.click(await screen.findByRole('button', { name: line }));
+      const list = screen.getByRole('list', {
+        name: 'Installations not checked',
+      });
+      expect(
+        within(list)
+          .getAllByRole('listitem')
+          .map(item => within(item).getByText(/^(plain|remote)$/).textContent),
+      ).toEqual(unchecked);
+      expect(askedOf(api)).toEqual(new Set(asked));
+    },
+  );
+
+  it('counts nothing the inventory may still add or drop while it reads', async () => {
+    // remote runs muster, which does not answer; gazelle and plain are not
+    // known yet.
+    answerInventory({ muster: ['remote'], pending: ['gazelle', 'plain'] });
+    const api = await renderList(PAYMENTS, GAZELLE_PLAIN_REMOTE);
+
+    expect(
+      await screen.findByRole('button', {
+        name: 'Organizations could not be checked on 1 installation',
+      }),
+    ).toBeInTheDocument();
+    // Not "could not check any installation": gazelle may yet be checked.
+    expect(warnings()).toHaveLength(0);
+
+    answerInventory({ muster: ['gazelle', 'remote'], without: ['plain'] });
+
+    expect(
+      await screen.findByRole('row', { name: /payments/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', {
+        name: 'Organizations could not be checked on 1 installation',
+      }),
+    ).toBeInTheDocument();
+    expect(askedOf(api)).toEqual(new Set(['gazelle', 'remote']));
+  });
+
   it('reports unavailable only after agent-manager answers without organization support', async () => {
     await renderList({}, api => {
       jest.spyOn(api, 'callTool').mockResolvedValue({
@@ -444,9 +551,7 @@ describe('OrganizationsIndexPage', () => {
     expect(
       await screen.findByText('You belong to no organization'),
     ).toBeInTheDocument();
-    const asked = () =>
-      new Set(jest.mocked(api.listServers).mock.calls.map(([name]) => name));
-    expect(asked()).toEqual(new Set(['inst-1', 'inst-2']));
+    expect(askedOf(api)).toEqual(new Set(['inst-1', 'inst-2']));
     expect(warnings()).toHaveLength(0);
     expect(
       screen.queryByRole('button', { name: /could not be checked/ }),
@@ -459,7 +564,7 @@ describe('OrganizationsIndexPage', () => {
         name: 'Organizations could not be checked on 1 installation',
       }),
     ).toBeInTheDocument();
-    expect(asked()).toEqual(new Set(['inst-1', 'inst-2', 'inst-3']));
+    expect(askedOf(api)).toEqual(new Set(['inst-1', 'inst-2', 'inst-3']));
   });
 
   it("lists the person's organizations, each linking to its page", async () => {
