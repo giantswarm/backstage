@@ -811,6 +811,50 @@ describe('UrlElicitationPanel, approval decided inline', () => {
     expect(approveButton()).toBeEnabled();
   });
 
+  it.each([
+    ['muster reads it as expired', { view: { ...VIEW, status: 'expired' } }],
+    [
+      'muster no longer finds it',
+      {
+        refusal: {
+          status: 404,
+          error: 'not_found',
+          message: 'No such request.',
+        },
+      },
+    ],
+  ])(
+    'offers Done and Not now when a decision is refused and %s',
+    async (_case, after) => {
+      const approvals = inlineApprovals({
+        get: jest
+          .fn()
+          .mockResolvedValueOnce({ view: VIEW })
+          .mockResolvedValue(after),
+        decide: jest.fn().mockResolvedValue({
+          refusal: {
+            status: 410,
+            error: 'expired',
+            message: 'The request expired.',
+          },
+        }),
+      });
+      const user = userEvent.setup();
+      await renderPanel({ approvals });
+
+      await readyToDecide(user);
+      expect(
+        screen.queryByRole('button', { name: 'Not now' }),
+      ).not.toBeInTheDocument();
+      await user.click(approveButton());
+
+      expect(
+        await screen.findByRole('button', { name: 'Not now' }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Done' })).toBeInTheDocument();
+    },
+  );
+
   it('shows the request again when it changed, and decides only the one shown then', async () => {
     const changed = {
       ...VIEW,

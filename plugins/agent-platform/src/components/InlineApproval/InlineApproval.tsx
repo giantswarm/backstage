@@ -232,7 +232,7 @@ const useStyles = makeStyles(theme => ({
   // No inner scroll box: the card grows with the request, and Approve and
   // Decline come after all of it.
   // One text size for the whole card body (the title above it is the only
-  // larger text); labels are bold, technical names monospace at that size.
+  // larger text); labels are bold, technical names in brackets.
   body: {
     display: 'flex',
     flexDirection: 'column',
@@ -248,6 +248,7 @@ const useStyles = makeStyles(theme => ({
     margin: 0,
     '& dt': { fontWeight: 600 },
     '& dd': { margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-word' },
+    '&[hidden]': { display: 'none' },
   },
   // Section labels: the same style as a row's label.
   label: { margin: 0, fontWeight: 600 },
@@ -441,7 +442,8 @@ function AskerWarning({ notice }: { notice: AskerNotice }) {
 
 /** How muster's caller kinds read on the card. */
 const CALLER: Record<string, string> = {
-  'person bearer': 'You, with your own sign-in',
+  'person bearer':
+    'Your own sign-in token, presented directly (no agent session)',
   'actor JWT': 'An agent session acting for you',
   delegated: 'A client acting for you with a delegated token',
 };
@@ -452,10 +454,11 @@ export function callerOf(kind: string): string {
 
 /** "Ask, set on this tool" from muster's setting and its source. */
 export function settingOf(why: ApprovalView['why']): string {
-  const setting = why.setting
-    ? why.setting.charAt(0).toUpperCase() + why.setting.slice(1)
-    : 'Ask';
-  return `${setting}, because of ${whyItAsks(why.source)}`;
+  const because = `because of ${whyItAsks(why.source)}`;
+  if (!why.setting) {
+    return because.charAt(0).toUpperCase() + because.slice(1);
+  }
+  return `${why.setting.charAt(0).toUpperCase()}${why.setting.slice(1)}, ${because}`;
 }
 
 /** "Name (technical)", or the technical name alone when it is the name. */
@@ -487,6 +490,7 @@ function RequestDetails({
   const notice = askerNotice(view, sessionAgent);
   const [showDetails, setShowDetails] = useState(false);
   const moreId = useId();
+  const saysId = useId();
   return (
     <div className={classes.body} data-testid="approval-details">
       {notice && <AskerWarning notice={notice} />}
@@ -568,8 +572,12 @@ function RequestDetails({
       )}
       {view.agentSays && (
         <div data-testid="approval-agent-says" className={classes.stack}>
-          <p className={classes.label}>Agent says</p>
-          <blockquote className={classes.says}>{view.agentSays}</blockquote>
+          <p className={classes.label} id={saysId}>
+            Agent says
+          </p>
+          <blockquote className={classes.says} aria-labelledby={saysId}>
+            {view.agentSays}
+          </blockquote>
         </div>
       )}
       <div className={classes.stack}>
@@ -600,62 +608,69 @@ function RequestDetails({
           {showDetails ? 'Hide details' : 'Show details'}
         </Button>
       </div>
-      {showDetails && (
-        <dl id={moreId} className={classes.fields} data-testid="approval-more">
-          <dt>Caller</dt>
-          <dd data-testid="approval-caller-kind">
-            {callerOf(view.callerKind)}
-          </dd>
-          <dt>Acts for</dt>
-          <dd data-testid="approval-acts-for">
-            <span
-              title={`${view.actsFor.subject} at ${view.actsFor.issuer}`}
-              data-testid="approval-acts-for-name"
-            >
-              {view.actsFor.name?.trim() || 'You'}
-            </span>
-          </dd>
-          {view.tool.exposed && (
-            <>
-              <dt>Called as</dt>
-              <dd data-testid="approval-exposed">{view.tool.exposed}</dd>
-            </>
-          )}
-          <dt>Setting</dt>
-          <dd data-testid="approval-setting">{settingOf(view.why)}</dd>
-          {view.session && (
-            <>
-              <dt>Session</dt>
-              <dd data-testid="approval-session">{view.session}</dd>
-            </>
-          )}
-          {view.client && (
-            <>
-              <dt>Client</dt>
-              <dd data-testid="approval-client">{view.client}</dd>
-            </>
-          )}
-          <dt>Expires</dt>
-          <dd data-testid="approval-expires">
-            {new Date(view.expiresAt).toLocaleString(undefined, {
-              dateStyle: 'medium',
-              timeStyle: 'short',
-            })}{' '}
-            ({expiresIn(view.expiresAt)})
-          </dd>
-          <dt>Fingerprint</dt>
-          <dd data-testid="approval-fingerprint">
-            SHA-256 {view.argumentsHash}
-          </dd>
-          <dt>Input</dt>
-          <dd>
-            <InputBlock
-              canonical={view.canonicalArguments}
-              onOpen={() => opened.open(valueId('input', ''))}
-            />
-          </dd>
-        </dl>
-      )}
+      <dl
+        id={moreId}
+        hidden={!showDetails}
+        className={classes.fields}
+        data-testid={showDetails ? 'approval-more' : undefined}
+      >
+        {showDetails && (
+          <>
+            <dt>Caller</dt>
+            <dd data-testid="approval-caller-kind">
+              {callerOf(view.callerKind)}
+            </dd>
+            <dt>Acts for</dt>
+            <dd data-testid="approval-acts-for">
+              <span
+                title={`${view.actsFor.subject} at ${view.actsFor.issuer}`}
+                data-testid="approval-acts-for-name"
+              >
+                {view.actsFor.name?.trim() || 'You'}
+              </span>
+            </dd>
+            {view.tool.exposed && (
+              <>
+                <dt>Called as</dt>
+                <dd data-testid="approval-exposed">{view.tool.exposed}</dd>
+              </>
+            )}
+            <dt>Setting</dt>
+            <dd data-testid="approval-setting">{settingOf(view.why)}</dd>
+            {view.session && (
+              <>
+                <dt>Session</dt>
+                <dd data-testid="approval-session">{view.session}</dd>
+              </>
+            )}
+            {view.client && (
+              <>
+                <dt>Client</dt>
+                <dd data-testid="approval-client">{view.client}</dd>
+              </>
+            )}
+            <dt>Expires</dt>
+            <dd data-testid="approval-expires">
+              {new Date(view.expiresAt).toLocaleString(undefined, {
+                dateStyle: 'medium',
+                timeStyle: 'short',
+              })}{' '}
+              ({expiresIn(view.expiresAt)})
+            </dd>
+            <dt>Fingerprint</dt>
+            <dd data-testid="approval-fingerprint">
+              SHA-256 {view.argumentsHash}
+            </dd>
+            <dt>Input</dt>
+            <dd>
+              <InputBlock
+                canonical={view.canonicalArguments}
+                onOpen={() => opened.open(valueId('input', ''))}
+              />
+            </dd>
+          </>
+        )}
+      </dl>
     </div>
   );
 }
@@ -729,6 +744,20 @@ function InlineApprovalCard({
         const lookup = await approvals.get(url);
         if ('view' in lookup) {
           setState({ phase: 'shown', view: lookup.view, notice });
+          const { status } = lookup.view;
+          if (
+            status !== 'pending' &&
+            status !== 'approved' &&
+            status !== 'declined'
+          ) {
+            // Expired (or otherwise over) and not decided: nothing to
+            // decide here, so the panel offers its own way on.
+            latest.current.onUnavailable?.({
+              status: 410,
+              error: status,
+              message: `This request is ${status}.`,
+            });
+          }
           return;
         }
         setState({ phase: 'refused', refusal: lookup.refusal });
@@ -791,6 +820,10 @@ function InlineApprovalCard({
         return;
       }
       setError(refusal.message);
+      // Expired, gone, or muster refuses this page now: read again, so the
+      // card shows what stands and the panel offers its own way on when
+      // nothing can be decided here.
+      await load();
     } catch (e) {
       setError(
         e instanceof Error ? e.message : 'The decision could not be sent.',

@@ -70,6 +70,7 @@ export {
   needsSignIn,
   signInRefusalOf,
   useServerNeedsSignIn,
+  useServerSignedIn,
   useServerSignIn,
 } from './useServerSignIn';
 export type {

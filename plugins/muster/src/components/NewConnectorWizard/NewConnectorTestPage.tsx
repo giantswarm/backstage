@@ -42,7 +42,7 @@ import {
   ServerSignIn,
   StateBadge,
   severityTone,
-  useServerNeedsSignIn,
+  useServerSignedIn,
 } from '../shared';
 import { toolArgumentsQuery } from '../shared/hooks';
 import { useConnectorWizardLinks } from '../NewMcpServerEditGate';
@@ -206,16 +206,15 @@ export function NewConnectorTestPage() {
   // a config error, never something a sign-in fixes.
   const connectorAuthRequired =
     serverState === 'Auth Required' && state.authMode !== 'sigv4';
-  // The connector's state is muster's, not the person's: offer the sign-in
-  // only while muster reports this person as not signed in to it.
-  const personNeedsSignIn = useServerNeedsSignIn(
-    serverName ?? '',
-    installation,
-    {
-      enabled: Boolean(authenticated && serverName && connectorAuthRequired),
-    },
-  );
-  const authRequired = connectorAuthRequired && personNeedsSignIn === true;
+  // The connector's state is muster's, not the person's: the sign-in is
+  // hidden only while muster positively reports this person as signed in to
+  // it. A status not read yet, or not readable, leaves it offered; the read
+  // repeats while the connector asks for a sign-in.
+  const signedIn = useServerSignedIn(serverName ?? '', installation, {
+    enabled: Boolean(authenticated && serverName && connectorAuthRequired),
+    refetchIntervalMs: TEST_POLL_INTERVAL_MS,
+  });
+  const authRequired = connectorAuthRequired && !signedIn;
   const awaitingSession = serverState === 'Awaiting Session';
   const connected = serverState === 'Connected' || serverState === 'Running';
   const failed = severity === 'error';

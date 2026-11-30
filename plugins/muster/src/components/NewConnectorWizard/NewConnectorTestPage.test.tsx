@@ -372,6 +372,30 @@ describe('NewConnectorTestPage', () => {
     ).toBeInTheDocument();
   });
 
+  it.each([
+    [
+      'the status does not list the connector',
+      () => getAuthStatus.mockResolvedValue({ servers: [] }),
+    ],
+    [
+      'the status cannot be read',
+      () => getAuthStatus.mockRejectedValue(new Error('muster unreachable')),
+    ],
+  ])('keeps the sign-in offered when %s', async (_case, arrange) => {
+    listServers.mockResolvedValue({
+      mcpServers: [{ name: 'jira', state: 'Auth Required' }],
+    });
+    arrange();
+
+    await renderTestStep();
+
+    expect(
+      await screen.findByText(
+        "This connector needs your sign-in — that's normal",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('offers no sign-in when the person is signed in to the connector already', async () => {
     listServers.mockResolvedValue({
       mcpServers: [{ name: 'jira', state: 'Auth Required' }],

@@ -7,8 +7,10 @@ import { mockIntersectionObserver } from '@giantswarm/backstage-plugin-ui-react/
 import {
   InlineApproval,
   askerNotice,
+  callerOf,
   expiresIn,
   otherAgent,
+  settingOf,
   whyItAsks,
 } from './InlineApproval';
 import type { InlineApprovals } from './InlineApproval';
@@ -73,6 +75,29 @@ describe('InlineApproval helpers', () => {
     expect(whyItAsks('builtin')).toContain('built-in');
     expect(whyItAsks('agent')).toBe("this agent's setting");
     expect(whyItAsks('new-source')).toBe('new-source setting');
+  });
+});
+
+describe('plain-language details', () => {
+  it.each([
+    [
+      'person bearer',
+      'Your own sign-in token, presented directly (no agent session)',
+    ],
+    ['actor JWT', 'An agent session acting for you'],
+    ['delegated', 'A client acting for you with a delegated token'],
+    ['something-new', 'something-new'],
+  ])('reads the caller kind %s as %s', (kind, text) => {
+    expect(callerOf(kind)).toBe(text);
+  });
+
+  it('reads the setting with why it asks', () => {
+    expect(settingOf({ setting: 'ask', source: 'tool' })).toBe(
+      "Ask, because of the tool's own setting on this connector",
+    );
+    expect(settingOf({ setting: '', source: 'agent' })).toBe(
+      "Because of this agent's setting",
+    );
   });
 });
 
@@ -282,6 +307,20 @@ describe('InlineApproval card', () => {
 
   const showDetails = () =>
     userEvent.click(screen.getByRole('button', { name: 'Show details' }));
+
+  it('names the person acted for as You when muster sends no name', async () => {
+    await renderCard(
+      approvalsFor({
+        ...FULL,
+        actsFor: { subject: 'acts-subject', issuer: 'acts-issuer' },
+      }),
+    );
+    await screen.findByText('heading-Approve this workflow?');
+    await showDetails();
+    expect(screen.getByTestId('approval-acts-for-name')).toHaveTextContent(
+      /^You$/,
+    );
+  });
 
   it('renders every field of the view the digest covers (IA-03)', async () => {
     await renderCard(approvalsFor(FULL));
@@ -542,7 +581,7 @@ describe('InlineApproval card', () => {
     expect(onDecided).toHaveBeenCalledTimes(2);
   });
 
-  it('keeps who asks and how behind Show details, and Approve does not wait for it', async () => {
+  it('keeps how it asks and the input behind Show details, and Approve does not wait for it', async () => {
     const user = userEvent.setup();
     const approvals = approvalsFor(FULL);
     await renderCard(approvals);
