@@ -10,11 +10,15 @@ import { FIXTURE_INSTALLATIONS } from '@giantswarm/backstage-plugin-gs-common';
 import {
   baseDataSet,
   inInstallation,
+  setFixtureScenarioForTests,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
 import { MCPServer } from '@giantswarm/backstage-plugin-muster';
 
 import { FIXTURE_STAFF_GROUP } from './KubernetesAuthProvidersFixtureApi';
-import { KubernetesFixtureApi } from './KubernetesFixtureApi';
+import {
+  KubernetesFixtureApi,
+  kubernetesFixtureApi,
+} from './KubernetesFixtureApi';
 
 describe('KubernetesFixtureApi', () => {
   const api = new KubernetesFixtureApi();
@@ -289,6 +293,35 @@ describe('KubernetesFixtureApi', () => {
     expect((await get('/apis', 'tarragon')).status).toBe(200);
     await expect(api.getCluster('elsewhere')).resolves.toBeUndefined();
     expect((await get('/apis', 'elsewhere')).status).toBe(404);
+  });
+
+  it('in mixed-fleet, serves fennel no muster and fails to list tarragon’s API groups', async () => {
+    setFixtureScenarioForTests('mixed-fleet');
+    try {
+      const mixed = kubernetesFixtureApi();
+      const getMixed = (path: string, clusterName: string) =>
+        mixed.proxy({ clusterName, path });
+      const groupsOf = async (clusterName: string) =>
+        (await (await getMixed('/apis', clusterName)).json()).groups.map(
+          (group: { name: string }) => group.name,
+        );
+
+      expect(await groupsOf('meadow')).toContain('muster.giantswarm.io');
+      const fennel = await groupsOf('fennel');
+      expect(fennel).toContain('api.kagent.dev');
+      expect(fennel).not.toContain('muster.giantswarm.io');
+      expect(
+        (
+          await getMixed(
+            '/apis/muster.giantswarm.io/v1alpha1/mcpservers',
+            'fennel',
+          )
+        ).status,
+      ).toBe(404);
+      expect((await getMixed('/apis', 'tarragon')).status).toBe(503);
+    } finally {
+      setFixtureScenarioForTests(undefined);
+    }
   });
 });
 
