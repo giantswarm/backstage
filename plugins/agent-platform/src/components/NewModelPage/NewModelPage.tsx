@@ -473,7 +473,7 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
   }, [
     edit,
     values,
-    namespace,
+    target,
     organization,
     replaceKey,
     makeDefault,
