@@ -6,8 +6,8 @@
  *
  * The scope is a namespace, not an organization's name: the gateway labels a
  * call with the namespace its agent runs in (`agent_namespace`), and the
- * platform's `kagent` namespace and any other namespace agents run in are
- * scopes too, though no organization. The UI names a namespace under the
+ * platform's namespace and any other namespace agents run in are scopes too,
+ * though no organization. The UI names a namespace under the
  * label "Organization" through `tenantOf`.
  */
 

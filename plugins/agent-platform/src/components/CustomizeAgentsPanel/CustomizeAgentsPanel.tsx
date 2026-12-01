@@ -47,6 +47,7 @@ import { useWarmNewAgentForm } from '../../hooks/useWarmNewAgentForm';
 import {
   ACCESS_GRANT_HINT,
   creatorOf,
+  isOwnerPending,
   ownerOf,
   OWNER_LABEL,
   tenantKindOf,
@@ -389,14 +390,21 @@ type AgentFact = {
 function ownerText(
   namespace: string,
   directory: OrganizationDirectory,
+  platform: string | undefined,
+  /** The installation's answers are still read (`isOwnerPending`). */
+  pending: boolean,
 ): string {
-  const kind = tenantKindOf(namespace, directory);
+  // An owner that cannot be named yet shows nothing until it can.
+  if (isOwnerPending(namespace, directory, pending)) {
+    return '';
+  }
+  const kind = tenantKindOf(namespace, directory, platform);
   if (kind === 'platform') {
     return '';
   }
   return kind === 'organization'
-    ? `${OWNER_LABEL}: ${ownerOf(namespace, directory)}`
-    : ownerOf(namespace, directory);
+    ? `${OWNER_LABEL}: ${ownerOf(namespace, directory, platform)}`
+    : ownerOf(namespace, directory, platform);
 }
 
 /**
@@ -433,14 +441,23 @@ function AgentListItem({
   isFavorite: boolean;
   onToggleFavorite: () => void;
 }) {
-  const { directory } = useOrganizationDirectory();
+  const { directory, platformNamespaceOf, isLoadingOf } =
+    useOrganizationDirectory();
+  const platform = platformNamespaceOf(row.installation);
   const classes = useStyles();
   const stretched = useStretchedLinkStyles();
   const status = agentStatus(row);
   // `undefined`, never `false`, on a phone: bui writes `truncate={false}` as
   // `data-truncate="false"`, which its stylesheet still truncates.
   const truncate = isPhone ? undefined : true;
-  const owner = showTenant ? ownerText(row.namespace, directory) : '';
+  const owner = showTenant
+    ? ownerText(
+        row.namespace,
+        directory,
+        platform,
+        isLoadingOf(row.installation),
+      )
+    : '';
   const ownerId = useId();
   const tagsId = useId();
   // The name's tooltip, with the owner beside it on a line of its own:
@@ -463,7 +480,7 @@ function AgentListItem({
       .join(' ') || undefined;
   const creator = creatorOf(
     row.createdBy,
-    tenantKindOf(row.namespace, directory),
+    tenantKindOf(row.namespace, directory, platform),
     row.createdByName,
   );
   const facts: AgentFact[] = [

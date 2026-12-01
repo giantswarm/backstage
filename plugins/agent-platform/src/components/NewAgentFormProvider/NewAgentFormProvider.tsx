@@ -540,6 +540,7 @@ function withOwnTenant(
   state: NewAgentFormState,
   tenant: string,
   directory: OrganizationDirectory,
+  platform: string | undefined,
 ): NewAgentFormState {
   return withTenant(
     {
@@ -547,10 +548,11 @@ function withOwnTenant(
       ownTenant: tenant,
       ownTenantByKind: {
         ...state.ownTenantByKind,
-        [tenantKindOf(tenant, directory)]: tenant,
+        [tenantKindOf(tenant, directory, platform)]: tenant,
       },
     },
     tenant,
+    platform,
   );
 }
 
@@ -560,16 +562,23 @@ function withOwnTenant(
  * preselects the tenant's default instead. EgressPolicies are the namespace's
  * own, so the picked ones go too, and so do the connectors of another
  * organization's namespace ({@link selectionForTenant}) and the
- * organization's own connectors picked.
+ * organization's own connectors picked. `platform`: the platform's namespace
+ * on the form's installation, as its `get_info` names it.
  */
 function withTenant(
   state: NewAgentFormState,
   tenant: string | undefined,
+  platform: string | undefined,
 ): NewAgentFormState {
   if (state.tenant === tenant) {
     return state;
   }
-  const toolset = selectionForTenant(state.toolset, state.tenant, tenant);
+  const toolset = selectionForTenant(
+    state.toolset,
+    state.tenant,
+    tenant,
+    platform,
+  );
   if (!state.modelConfigNamespace || state.modelConfigNamespace === tenant) {
     return { ...state, tenant, toolset, egressPolicyRefs: [], connectors: [] };
   }
@@ -681,7 +690,13 @@ export function NewAgentFormProvider({
 
   const { info: agentManagerInfo } = useAgentManagerInfo(state.installation);
   const maxInlineSelectors = useToolsetSelectorLimit(state.installation);
-  const { directory } = useOrganizationDirectory();
+  const { directory, platformNamespaceOf } = useOrganizationDirectory();
+  // The platform's namespace on an installation, as its `get_info` names it.
+  const platformOf = useCallback(
+    (installation: string | undefined) =>
+      platformNamespaceOf(installation ?? ''),
+    [platformNamespaceOf],
+  );
   // Where agent-manager serves the organization tools, the choices are the
   // organizations the person belongs to.
   const byOrganization =
@@ -788,7 +803,9 @@ export function NewAgentFormProvider({
       fieldErrors.tenant =
         state.tenantChoices?.length === 0
           ? createAgentsRefusedOn(state.installation)
-          : createAgentsRefusedIn(ownerOf(state.tenant, directory));
+          : createAgentsRefusedIn(
+              ownerOf(state.tenant, directory, platformOf(state.installation)),
+            );
     } else if (
       !edit &&
       state.installation &&
@@ -896,7 +913,12 @@ export function NewAgentFormProvider({
           toolset:
             prev.installation === installation
               ? prev.toolset
-              : selectionForTenant(prev.toolset, prev.tenant, null),
+              : selectionForTenant(
+                  prev.toolset,
+                  prev.tenant,
+                  null,
+                  platformOf(prev.installation),
+                ),
           tenantChoices: undefined,
           tenantChoicesBlocked: undefined,
           tenantChoicesUnread: undefined,
@@ -935,7 +957,11 @@ export function NewAgentFormProvider({
             tenant =
               own && choices.includes(own)
                 ? own
-                : defaultTenant(choices, directory);
+                : defaultTenant(
+                    choices,
+                    directory,
+                    platformOf(prev.installation),
+                  );
           }
           return withTenant(
             {
@@ -945,6 +971,7 @@ export function NewAgentFormProvider({
               tenantChoicesUnread: undefined,
             },
             tenant,
+            platformOf(prev.installation),
           );
         }),
       setTenantChoicesUnread: unread =>
@@ -954,17 +981,28 @@ export function NewAgentFormProvider({
             : { ...prev, tenantChoicesUnread: unread },
         ),
       selectTenant: tenant =>
-        setState(prev => withOwnTenant(prev, tenant, directory)),
+        setState(prev =>
+          withOwnTenant(prev, tenant, directory, platformOf(prev.installation)),
+        ),
       selectTenantKind: kind =>
         setState(prev => {
-          if (prev.tenant && tenantKindOf(prev.tenant, directory) === kind) {
+          const platform = platformOf(prev.installation);
+          if (
+            prev.tenant &&
+            tenantKindOf(prev.tenant, directory, platform) === kind
+          ) {
             return prev;
           }
-          const members = tenantGroups(prev.tenantChoices ?? [], directory)
-            .byKind[kind];
+          const members = tenantGroups(
+            prev.tenantChoices ?? [],
+            directory,
+            platform,
+          ).byKind[kind];
           const own = prev.ownTenantByKind?.[kind];
           const tenant = own && members.includes(own) ? own : members[0];
-          return tenant ? withOwnTenant(prev, tenant, directory) : prev;
+          return tenant
+            ? withOwnTenant(prev, tenant, directory, platform)
+            : prev;
         }),
       // The ModelConfig's namespace is the agent's, and an Agent names a
       // Harness of its own namespace, so a model in another namespace drops
@@ -1202,6 +1240,7 @@ export function NewAgentFormProvider({
     tagsOffered,
     storedTags,
     directory,
+    platformOf,
     byOrganization,
     maxInlineSelectors,
   ]);

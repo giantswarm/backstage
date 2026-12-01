@@ -8,6 +8,7 @@ import {
   modelConfigFieldErrors,
   modelNameError,
   modelConfigFormChanged,
+  isEditOwnerUndecided,
   modelConfigEditOwner,
   modelConfigFormValues,
   modelConfigOwner,
@@ -299,10 +300,67 @@ describe("an Organization's model", () => {
           labels: { 'app.kubernetes.io/managed-by': 'agent-manager' },
         },
       });
-    expect(modelConfigEditOwner(written('org-acme'), directory)).toBe(
-      undefined,
+    expect(
+      modelConfigEditOwner(written('org-acme'), {
+        directory,
+        platform: 'kagent',
+      }),
+    ).toBe(undefined);
+  });
+
+  // The installation's models are in the platform's namespace its
+  // `get_info` names: `kagent` before the change-over, `public-agents`
+  // after it. agent-manager's write in the other one is no model of the
+  // installation, so it stays agent-manager's; while none is named, so are
+  // both.
+  it.each([
+    ['kagent', 'public-agents'],
+    ['public-agents', 'kagent'],
+  ])(
+    "edits the installation's models through agent-manager in %s, not in %s",
+    (platform, other) => {
+      const written = (namespace: string) =>
+        makeModelConfig({
+          metadata: {
+            namespace,
+            labels: { 'app.kubernetes.io/managed-by': 'agent-manager' },
+          },
+        });
+      expect(
+        modelConfigEditOwner(written(platform), { directory, platform }),
+      ).toBeUndefined();
+      expect(
+        modelConfigEditOwner(written(other), { directory, platform }),
+      ).toBe('agent-manager');
+      expect(
+        modelConfigEditOwner(written(platform), {
+          directory,
+          platform: undefined,
+        }),
+      ).toBe('agent-manager');
+    },
+  );
+
+  it("holds the edit owner of agent-manager's model outside the organizations while no platform namespace is named", () => {
+    const written = (namespace: string, managedBy = 'agent-manager') =>
+      makeModelConfig({
+        metadata: {
+          namespace,
+          labels: { 'app.kubernetes.io/managed-by': managedBy },
+        },
+      });
+    expect(isEditOwnerUndecided(written('kagent'), directory, undefined)).toBe(
+      true,
     );
-    expect(modelConfigEditOwner(written('kagent'), directory)).toBe(undefined);
+    expect(isEditOwnerUndecided(written('kagent'), directory, 'kagent')).toBe(
+      false,
+    );
+    expect(
+      isEditOwnerUndecided(written('org-acme'), directory, undefined),
+    ).toBe(false);
+    expect(
+      isEditOwnerUndecided(written('kagent', 'agentlab'), directory, undefined),
+    ).toBe(false);
   });
 
   it('goes through the listener in org-* namespaces only', () => {

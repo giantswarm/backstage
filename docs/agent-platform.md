@@ -74,8 +74,16 @@ opens the agent's page, where **Use this agent** starts a session.
 
 Every agent belongs to the platform or to one organization, its owner, shown
 under the label **Owner**: the organization's plain name (`acme`) for its
-`org-acme` namespace, and "Platform" for the installation's `kagent` namespace;
-beside "Platform", an info icon (`InfoHint`, a button the keyboard reaches)
+`org-acme` namespace, and "Platform" for the installation's platform
+namespace, the one its agent-manager names in `get_info`
+(`namespaces.default`): `kagent` before the installation changes over to the
+platform public namespace, `public-agents` after it. Each installation names
+its own, so the same namespace can be the platform's on one installation and
+another namespace on the next. While an installation's `get_info` is still
+read, the agent's page shows a placeholder for the owner and the lists name
+no owner, unless the namespace is an organization already known; where it
+cannot be read, the owner is the namespace as it is (`namespace kagent`),
+never "Platform". Beside "Platform", an info icon (`InfoHint`, a button the keyboard reaches)
 says "Available to all organizations" (`OwnerValue`). (The code and
 agent-manager call this the agent's tenant; the UI never does.) The agent's
 page names it beside the overview. Where the agents belong to more than one,
@@ -985,8 +993,10 @@ one `ModelConfig`, resolved incrementally.
   `unreachableInstallations` and a warning, so an empty result is told apart
   from a failed one.
 - **A refused cluster-wide list is read namespace by namespace**
-  (`useNamespacedFallback`, which the agents list's reads use too): the platform
-  namespace, `get_info`'s `namespaces.default` and `namespaces.managed`, the
+  (`useNamespacedFallback`, which the agents list's reads use too):
+  `get_info`'s `namespaces.default`, the platform's namespace (where
+  `get_info` names none, the kagent components' namespace `kagent` instead,
+  which is never taken for the platform's), and `namespaces.managed`, the
   namespaces of the Agents the controller lists for the person, and the
   namespaces of the person's organizations as `list_organizations` names them.
   The last source is the one that names a new organization, or one the person
@@ -1621,7 +1631,8 @@ references it. Sharing is sound because every agent tracks `1.x`.
 ### Namespace
 
 The `HelmRelease`, `OCIRepository` and rendered objects land in **the selected
-`ModelConfig`'s namespace** (for example `kagent`): it exists, the platform
+`ModelConfig`'s namespace** (for example the platform's, `get_info`'s
+`namespaces.default`): it exists, the platform
 Harness watches it, and the agent sits next to its model. agent-manager accepts
 only the namespaces it manages (`get_info.namespaces.managed`).
 

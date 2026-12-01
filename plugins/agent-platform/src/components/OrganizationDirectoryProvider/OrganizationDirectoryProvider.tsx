@@ -80,6 +80,14 @@ export type OrganizationDirectoryValue = {
   signInOf: (installation: string) => AgentManagerSignIn | undefined;
   /** The person's organizations on one installation, once answered. */
   organizationsOf: (installation: string) => OrganizationListing | undefined;
+  /**
+   * The platform's namespace on `installation`: the one its agent-manager's
+   * `get_info` names (`namespaces.default`), where agents for every person
+   * and the installation's models live. `undefined` while `get_info` is read
+   * (`isLoadingOf`) and where it could not be read: then no namespace there
+   * is the platform's.
+   */
+  platformNamespaceOf: (installation: string) => string | undefined;
   /** Why an installation's organizations could not be read, if they could not. */
   failureOf: (installation: string) => string | undefined;
   /**
@@ -189,6 +197,7 @@ const EMPTY: OrganizationDirectoryValue = {
   discoveryFailureOf: () => undefined,
   signInOf: () => undefined,
   organizationsOf: () => undefined,
+  platformNamespaceOf: () => undefined,
   failureOf: () => undefined,
   recheck: async () => {},
   isLoading: false,
@@ -262,6 +271,14 @@ function ReadOrganizationDirectory({ children }: { children: ReactNode }) {
     (_, index) =>
       infos[index]?.data?.capabilities?.[ORGANIZATIONS_CAPABILITY] === true,
   );
+  // Each installation's platform namespace, as its `get_info` names it.
+  const platformNamespaces: Record<string, string> = {};
+  available.forEach((installation, index) => {
+    const platform = infos[index]?.data?.namespaces?.default;
+    if (platform) {
+      platformNamespaces[installation] = platform;
+    }
+  });
   // Never read, muster's installations leave every installation's answer
   // unknown; a failed refetch keeps the last list, which still decides.
   const listingError = musterInstallations.data
@@ -399,6 +416,7 @@ function ReadOrganizationDirectory({ children }: { children: ReactNode }) {
       .filter(installation => turnedOff.includes(installation)),
     installationErrors,
     signIns,
+    platformNamespaces,
   });
   const loadingSignature = JSON.stringify([
     isListing,
@@ -426,6 +444,7 @@ function ReadOrganizationDirectory({ children }: { children: ReactNode }) {
         { reason: UncheckedReason; message: string }
       >;
       signIns: Record<string, AgentManagerSignIn>;
+      platformNamespaces: Record<string, string>;
     };
     const unchecked = (discovery.listed ?? [])
       .filter(installation => discovery.installationErrors[installation])
@@ -467,6 +486,10 @@ function ReadOrganizationDirectory({ children }: { children: ReactNode }) {
       },
       signInOf: installation => discovery.signIns[installation],
       organizationsOf: installation => answers.get(installation) ?? undefined,
+      platformNamespaceOf: installation =>
+        Object.hasOwn(discovery.platformNamespaces, installation)
+          ? discovery.platformNamespaces[installation]
+          : undefined,
       failureOf: installation => failures.get(installation) ?? undefined,
       recheck: async installation => {
         await Promise.all([

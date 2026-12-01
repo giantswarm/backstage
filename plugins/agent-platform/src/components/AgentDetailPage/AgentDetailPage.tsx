@@ -208,7 +208,8 @@ function ReadinessBadge({ readiness }: { readiness: ReadinessPresentation }) {
 }
 
 function AgentDetailPageContent() {
-  const { directory } = useOrganizationDirectory();
+  const { directory, platformNamespaceOf, isLoadingOf } =
+    useOrganizationDirectory();
   const { installation = '', namespace = '', name = '' } = useParams();
   const buildAvatarUrl = useAgentAvatarUrl();
 
@@ -309,11 +310,22 @@ function AgentDetailPageContent() {
               undefined,
               undefined,
               directory,
+              platformNamespaceOf(installation),
+              isLoadingOf(installation),
             ),
             ...agentManagerSessionGate(availability, installation),
           }
         : undefined,
-    [agent, modelConfig, resolveServing, availability, installation, directory],
+    [
+      agent,
+      modelConfig,
+      resolveServing,
+      availability,
+      installation,
+      directory,
+      platformNamespaceOf,
+      isLoadingOf,
+    ],
   );
   const sessions = useAgentSessions(installation, namespace, name, agentRow);
 
@@ -936,6 +948,7 @@ function AgentDetailPageContent() {
           } the agents of ${tenantInSentence(
             namespace,
             directory,
+            platformNamespaceOf(installation),
           )} needs the agent-platform:editor role in its namespace, which your platform team grants.`}
         />
       )}
@@ -1057,6 +1070,7 @@ function AgentDetailPageContent() {
               // none, no Harness is marked as the platform's on a guess.
               platformHarness: agentManagerInfo?.harness?.name,
               directory,
+              platformNamespace: platformNamespaceOf(installation),
             })}
           />
         ) : undefined

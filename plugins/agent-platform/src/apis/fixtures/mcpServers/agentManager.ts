@@ -20,9 +20,7 @@ import {
   type OrganizationModelRequest,
 } from '../../../lib/organizations';
 import { DEFAULT_WORKSPACE_CAPABILITY } from '../../../lib/defaultWorkspace';
-import { MODEL_CONFIG_NAMESPACE } from '../../../lib/modelConfigs';
 import { MODEL_SETTINGS_FIELDS } from '../../../lib/modelSettings';
-import { PLATFORM_TENANT_NAMESPACE } from '../../../lib/tenants';
 import { TOOLCHAINS_CAPABILITY } from '../../../lib/toolchainManager';
 import type { ListModelConfigsAnswer } from '../../AgentManagerClient';
 import {
@@ -32,7 +30,10 @@ import {
   type AgentManagerFixtureState,
   type FixtureMemberRequest,
 } from '../agentManagerFixtureState';
-import { FIXTURE_HARNESS } from '../agentPlatformFixtureData';
+import {
+  FIXTURE_HARNESS,
+  FIXTURE_PLATFORM_NAMESPACE,
+} from '../agentPlatformFixtureData';
 import { asJson, text } from './jsonTools';
 import {
   ACCESS_ARGS,
@@ -114,7 +115,7 @@ const infoOf = (installation: string, managed: string[]): AgentManagerInfo => ({
     schemaVersion: '1.0.0',
     schemaSource: 'registry',
   },
-  namespaces: { default: PLATFORM_TENANT_NAMESPACE, managed },
+  namespaces: { default: FIXTURE_PLATFORM_NAMESPACE, managed },
   capabilities: {
     create: true,
     validate: true,
@@ -215,7 +216,7 @@ function organizationPlace(
   const { rest, organization } = split(args);
   if (!organization) {
     if (optional) {
-      return { rest, namespace: MODEL_CONFIG_NAMESPACE };
+      return { rest, namespace: FIXTURE_PLATFORM_NAMESPACE };
     }
     throw refusal('invalid_request', 'organization is required');
   }

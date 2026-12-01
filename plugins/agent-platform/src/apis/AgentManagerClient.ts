@@ -31,8 +31,7 @@ import {
 } from '../lib/agentManager';
 import type { CredentialResourceResult } from '../lib/credentialOperations';
 import { modelEndpointProblem } from '../lib/modelEndpoint';
-import { MODEL_CONFIG_NAMESPACE } from '../lib/modelConfigs';
-import { PLATFORM_TENANT_NAMESPACE } from '../lib/tenants';
+import { isPlatformNamespace } from '../lib/tenants';
 import {
   modeArgument,
   modelNamespaceRefused,
@@ -196,32 +195,45 @@ export class AgentManagerClient {
    */
   private readonly reads: OrganizationReads;
 
-  /** The organization's name whose namespace `namespace` is, if any. */
-  private organizationOf(namespace: string): Promise<string | undefined> {
-    return organizationOfNamespace(namespace, this.reads);
+  /**
+   * The organization's name whose namespace `namespace` is, if any. `info`:
+   * the `get_info` answer the caller already read, so it is not read again.
+   */
+  private organizationOf(
+    namespace: string,
+    info?: Awaited<ReturnType<OrganizationReads['info']>>,
+  ): Promise<string | undefined> {
+    return organizationOfNamespace(
+      namespace,
+      info ? { ...this.reads, info: async () => info } : this.reads,
+    );
   }
 
   /**
    * Where an agent tool acts on `namespace`: an organization's namespace by
    * the organization's name, as agent-manager takes it; any other namespace
-   * as it is. A failed read of the organizations fails the call with its
-   * own reason: sent as it is, the namespace would come back refused in
-   * words about the tool's arguments.
+   * as it is. The platform's namespace, the one `get_info` names
+   * (`namespaces.default`), needs no read of the organizations. A failed
+   * read fails the call with its own reason: sent as it is, the namespace
+   * would come back refused in words about the tool's arguments.
    */
   private async agentPlace(namespace: string): Promise<AgentPlace> {
-    if (!namespace || namespace === PLATFORM_TENANT_NAMESPACE) {
+    if (!namespace) {
       return { namespace };
     }
-    const organization = await this.organizationOf(namespace);
+    const info = await this.reads.info();
+    if (isPlatformNamespace(namespace, info.namespaces?.default)) {
+      return { namespace };
+    }
+    const organization = await this.organizationOf(namespace, info);
     return organization ? { organization } : { namespace };
   }
 
   /**
    * Where a model tool acts on `namespace`: no organization for the
    * installation's models, in the platform namespace `get_info` names
-   * (`namespaces.default`; `kagent` where it names none), the organization's
-   * name for an organization's namespace (`known`, when the caller knows
-   * it). Any other namespace is refused before the call: without an
+   * (`namespaces.default`), the organization's name for an organization's
+   * namespace (`known`, when the caller knows it). Any other namespace is refused before the call: without an
    * organization agent-manager acts on its own platform namespace's models,
    * whatever namespace the portal meant. `get_info` is read afresh here.
    */
@@ -235,10 +247,10 @@ export class AgentManagerClient {
     // Read afresh, not from the cache: a write goes where agent-manager's
     // configuration says now.
     const info = await this.getInfo();
-    if (namespace === (info.namespaces?.default || MODEL_CONFIG_NAMESPACE)) {
+    if (isPlatformNamespace(namespace, info.namespaces?.default)) {
       return {};
     }
-    const organization = await this.organizationOf(namespace);
+    const organization = await this.organizationOf(namespace, info);
     if (!organization) {
       throw new Error(modelNamespaceRefused(namespace));
     }

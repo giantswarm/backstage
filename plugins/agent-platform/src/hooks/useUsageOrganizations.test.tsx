@@ -34,6 +34,21 @@ const agentsState: { rows: AgentRow[]; isLoading: boolean } = {
   isLoading: false,
 };
 
+// The hook renders outside the plugin's providers: the platform's namespace
+// the installation's get_info names is given.
+jest.mock('../components/OrganizationDirectoryProvider', () => {
+  const actual = jest.requireActual(
+    '../components/OrganizationDirectoryProvider',
+  );
+  const { withTestPlatformNamespace } = jest.requireActual(
+    '../lib/__fixtures__/organizations',
+  );
+  return {
+    ...actual,
+    useOrganizationDirectory: () =>
+      withTestPlatformNamespace(actual.useOrganizationDirectory()),
+  };
+});
 jest.mock('../components/AgentsDataProvider', () => ({
   useAgents: () => agentsState,
 }));

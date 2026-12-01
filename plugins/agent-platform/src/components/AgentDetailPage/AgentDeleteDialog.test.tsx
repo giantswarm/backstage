@@ -18,6 +18,7 @@ import {
   ExternalUrlConsentManager,
   externalUrlConsentApiRef,
 } from '@giantswarm/backstage-plugin-ui-react';
+import { answeringInfo } from '../../lib/__testUtils__/answeringInfo';
 
 // agent-manager's answers to the empty commit dry run, as they come over MCP
 // (see `missingReleaseFile`'s test for the first).
@@ -82,7 +83,11 @@ function makeMusterApi(scenario: Scenario) {
     ],
   }));
   return {
-    api: { callTool, getAuthStatus } as unknown as MusterApi,
+    // An agent tool reads get_info first; `callTool` records only the others.
+    api: {
+      callTool: answeringInfo(callTool),
+      getAuthStatus,
+    } as unknown as MusterApi,
     callTool,
   };
 }
