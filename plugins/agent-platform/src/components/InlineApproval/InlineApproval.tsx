@@ -1,4 +1,5 @@
 import {
+  type ReactNode,
   type RefObject,
   useCallback,
   useEffect,
@@ -10,6 +11,13 @@ import {
 import { Alert, Button, Flex, Text } from '@backstage/ui';
 import { makeStyles } from '@material-ui/core';
 import { ShieldCheck, TriangleAlert } from 'lucide-react';
+import {
+  CollapsibleToggle,
+  EffectBadge,
+  type Fact,
+  FactList,
+  InfoCard,
+} from '@giantswarm/backstage-plugin-ui-react';
 import type {
   ApprovalDecisionResult,
   ApprovalLookup,
@@ -236,19 +244,9 @@ const useStyles = makeStyles(theme => ({
   body: {
     display: 'flex',
     flexDirection: 'column',
-    gap: theme.spacing(1),
+    gap: theme.spacing(1.5),
     overflowWrap: 'anywhere',
     fontSize: 'var(--bui-font-size-3, 0.875rem)',
-  },
-  fields: {
-    display: 'grid',
-    gridTemplateColumns: 'max-content minmax(0, 1fr)',
-    columnGap: theme.spacing(1.5),
-    rowGap: theme.spacing(0.5),
-    margin: 0,
-    '& dt': { fontWeight: 600 },
-    '& dd': { margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-word' },
-    '&[hidden]': { display: 'none' },
   },
   // Section labels: the same style as a row's label.
   label: { margin: 0, fontWeight: 600 },
@@ -266,6 +264,14 @@ const useStyles = makeStyles(theme => ({
     background: 'var(--bui-warning-bg-subdued, #fff4e5)',
     color: 'var(--bui-warning-fg-subdued, #8a4b00)',
   },
+  // The tool's name and its effect badge, wrapping as a pair.
+  tool: {
+    display: 'inline-flex',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: theme.spacing(1),
+    rowGap: theme.spacing(0.5),
+  },
   says: {
     margin: theme.spacing(0.5, 0, 0),
     padding: theme.spacing(0.75, 1),
@@ -277,13 +283,16 @@ const useStyles = makeStyles(theme => ({
     display: 'flex',
     gap: theme.spacing(1),
     alignItems: 'flex-start',
-    padding: theme.spacing(0.75, 1),
+    padding: 'var(--bui-space-3)',
     borderRadius: 8,
     background: 'var(--bui-warning-bg-subdued, #fff4e5)',
     color: 'var(--bui-warning-fg-subdued, #8a4b00)',
-    fontWeight: 600,
+    '& > svg': { flexShrink: 0 },
   },
-  header: {
+  warningText: { display: 'flex', flexDirection: 'column', gap: 4 },
+  warningLead: { fontWeight: 600 },
+  // The heading: the request's own words beside the shield.
+  heading: {
     display: 'flex',
     alignItems: 'flex-start',
     gap: theme.spacing(1.5),
@@ -294,6 +303,7 @@ const useStyles = makeStyles(theme => ({
   headerIcon: {
     color: `var(--bui-fg-primary, ${theme.palette.text.primary})`,
   },
+  actions: { flexWrap: 'wrap' },
 }));
 
 type Opened = {
@@ -363,25 +373,34 @@ function Values({
   opened: Opened;
   testIdPrefix?: string;
 }) {
-  const classes = useStyles();
   return (
-    <dl className={classes.fields}>
-      {values.map(value => (
-        <div key={value.key} style={{ display: 'contents' }}>
-          <dt>{withTechnical(value.label, value.key)}</dt>
-          <dd data-testid={`${testIdPrefix}-${value.key}`}>
+    <FactList
+      maxWidth={null}
+      facts={values.map(value => ({
+        label: withTechnical(value.label, value.key),
+        value: (
+          <span
+            data-testid={`${testIdPrefix}-${value.key}`}
+            style={{ whiteSpace: 'pre-wrap' }}
+          >
             <Value
               value={value}
               id={valueId(section, value.key)}
               opened={opened}
             />
-          </dd>
-        </div>
-      ))}
-    </dl>
+          </span>
+        ),
+      }))}
+    />
   );
 }
 
+/**
+ * The note when muster does not name this conversation's agent as the one
+ * that asks. Another agent can ask here: muster passes on the pages other
+ * servers link to, so the link the chat shows can be any pending request of
+ * the person's, and an agent this one hands work to asks in its own name.
+ */
 function AskerWarning({ notice }: { notice: AskerNotice }) {
   const classes = useStyles();
   const named = (asker: AskingAgent) => (
@@ -398,30 +417,45 @@ function AskerWarning({ notice }: { notice: AskerNotice }) {
       )}
     </>
   );
-  let text;
+  let lead: ReactNode;
+  let advice: ReactNode;
   switch (notice.kind) {
     case 'other':
-      text = (
+      lead = (
         <>
-          Asked by another agent, {named(notice.asker)}, not the agent of this
-          conversation.
+          Asked by another agent, {named(notice.asker)}, not by the agent of
+          this conversation.
+        </>
+      );
+      advice = (
+        <>
+          Approve only if you expect it here, for example because you asked this
+          conversation&apos;s agent to hand work to {notice.asker.name}.
+          Otherwise decline: approving lets {notice.asker.name} run the tool
+          below as you.
         </>
       );
       break;
     case 'unverified':
-      text = (
+      lead = (
         <>
-          Asked by {named(notice.asker)}: the portal cannot confirm it is the
-          agent of this conversation.
+          Asked by {named(notice.asker)}: the portal cannot confirm that this is
+          the agent of this conversation.
         </>
+      );
+      advice = (
+        <>Approve only if you expect this request here; otherwise decline.</>
       );
       break;
     default:
-      text = (
+      lead = (
         <>
-          muster does not know which agent asks: this request may not come from
-          the agent of this conversation.
+          muster does not know which agent asks, so this request may not come
+          from the agent of this conversation.
         </>
+      );
+      advice = (
+        <>Approve only if you expect this request here; otherwise decline.</>
       );
   }
   return (
@@ -435,7 +469,10 @@ function AskerWarning({ notice }: { notice: AskerNotice }) {
       }
     >
       <TriangleAlert size="1.25em" aria-hidden />
-      <span>{text}</span>
+      <span className={classes.warningText}>
+        <span className={classes.warningLead}>{lead}</span>
+        <span>{advice}</span>
+      </span>
     </div>
   );
 }
@@ -467,6 +504,11 @@ function withTechnical(name: string | undefined, technical: string): string {
   return shown && shown !== technical ? `${shown} (${technical})` : technical;
 }
 
+/** A fact whose value carries a test id, as the card's rows do. */
+function fact(label: string, testId: string, value: ReactNode): Fact {
+  return { label, value: <span data-testid={testId}>{value}</span> };
+}
+
 /**
  * What the request shows: everything muster's page shows and the decision's
  * digest covers, as text. A field of the view is either rendered here or
@@ -474,8 +516,8 @@ function withTechnical(name: string | undefined, technical: string): string {
  *
  * The main part names who asks for what (agent, connector, tool, the agent's
  * words); Show details holds how it asks (caller, setting, session, expiry,
- * fingerprint) and the input. Every label and value has the same text style;
- * the display name comes first, the technical name in brackets.
+ * fingerprint) and the input, in full. Every label and value has the same
+ * text style; the display name comes first, the technical name in brackets.
  */
 function RequestDetails({
   view,
@@ -491,49 +533,98 @@ function RequestDetails({
   const [showDetails, setShowDetails] = useState(false);
   const moreId = useId();
   const saysId = useId();
+  const main: Fact[] = [
+    fact(
+      'Agent',
+      'approval-agent',
+      view.agent
+        ? withTechnical(view.agent.displayName, technicalName(view.agent))
+        : 'Not named by muster',
+    ),
+    ...(view.connector
+      ? [
+          fact(
+            'Connector',
+            'approval-connector',
+            withTechnical(view.connector.displayName, view.connector.server),
+          ),
+        ]
+      : []),
+    fact(
+      view.tool.kind === 'workflow' ? 'Workflow' : 'Tool',
+      'approval-tool',
+      <span className={classes.tool}>
+        <span>{withTechnical(view.tool.title, view.tool.name)}</span>
+        {view.changesData && <EffectBadge effect="changes" />}
+      </span>,
+    ),
+  ];
+  const details: Fact[] = showDetails
+    ? [
+        fact('Caller', 'approval-caller-kind', callerOf(view.callerKind)),
+        fact(
+          'Acts for',
+          'approval-acts-for',
+          <span
+            title={`${view.actsFor.subject} at ${view.actsFor.issuer}`}
+            data-testid="approval-acts-for-name"
+          >
+            {view.actsFor.name?.trim() || 'You'}
+          </span>,
+        ),
+        ...(view.tool.exposed
+          ? [fact('Called as', 'approval-exposed', view.tool.exposed)]
+          : []),
+        fact('Setting', 'approval-setting', settingOf(view.why)),
+        ...(view.session
+          ? [fact('Session', 'approval-session', view.session)]
+          : []),
+        ...(view.client
+          ? [fact('Client', 'approval-client', view.client)]
+          : []),
+        ...(view.installation
+          ? [fact('Installation', 'approval-installation', view.installation)]
+          : []),
+        fact(
+          'Expires',
+          'approval-expires',
+          <>
+            {new Date(view.expiresAt).toLocaleString(undefined, {
+              dateStyle: 'medium',
+              timeStyle: 'short',
+            })}{' '}
+            ({expiresIn(view.expiresAt)})
+          </>,
+        ),
+        fact(
+          'Fingerprint',
+          'approval-fingerprint',
+          `SHA-256 ${view.argumentsHash}`,
+        ),
+        {
+          label: 'Input',
+          value: <InputBlock canonical={view.canonicalArguments} />,
+        },
+      ]
+    : [];
   return (
     <div className={classes.body} data-testid="approval-details">
       {notice && <AskerWarning notice={notice} />}
-      <dl className={classes.fields}>
-        <dt>Agent</dt>
-        <dd data-testid="approval-agent">
-          {view.agent
-            ? withTechnical(view.agent.displayName, technicalName(view.agent))
-            : 'Not named by muster'}
-        </dd>
-        {view.connector && (
-          <>
-            <dt>Connector</dt>
-            <dd data-testid="approval-connector">
-              {withTechnical(view.connector.displayName, view.connector.server)}
-            </dd>
-          </>
-        )}
-        <dt>{view.tool.kind === 'workflow' ? 'Workflow' : 'Tool'}</dt>
-        <dd data-testid="approval-tool">
-          {withTechnical(view.tool.title, view.tool.name)}
-          {view.changesData && (
-            <span className={classes.tag}>Changes data</span>
-          )}
-        </dd>
-      </dl>
+      <FactList maxWidth={null} facts={main} />
       {view.changes && view.changes.length > 0 && (
-        <>
+        <div className={classes.stack}>
           <p className={classes.label}>What changes</p>
-          <dl className={classes.fields}>
-            {view.changes.map(change => (
-              <div key={change.field} style={{ display: 'contents' }}>
-                <dt>{change.field}</dt>
-                <dd>
-                  {change.old} → {change.new}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </>
+          <FactList
+            maxWidth={null}
+            facts={view.changes.map(change => ({
+              label: change.field,
+              value: `${change.old} → ${change.new}`,
+            }))}
+          />
+        </div>
       )}
       {view.preset && view.preset.length > 0 && (
-        <>
+        <div className={classes.stack}>
           <p className={classes.label}>Approval settings written</p>
           <Values
             values={view.preset}
@@ -541,10 +632,10 @@ function RequestDetails({
             opened={opened}
             testIdPrefix="approval-preset"
           />
-        </>
+        </div>
       )}
       {view.steps && view.steps.length > 0 && (
-        <>
+        <div className={classes.stack}>
           <p className={classes.label}>Steps</p>
           <ol style={{ margin: 0 }}>
             {view.steps.map(step => (
@@ -568,7 +659,7 @@ function RequestDetails({
               </li>
             ))}
           </ol>
-        </>
+        </div>
       )}
       {view.agentSays && (
         <div data-testid="approval-agent-says" className={classes.stack}>
@@ -578,99 +669,35 @@ function RequestDetails({
           <blockquote className={classes.says} aria-labelledby={saysId}>
             {view.agentSays}
           </blockquote>
+          <p className={classes.note} data-testid="approval-says-note">
+            This is the agent&apos;s own description, and nothing checks it.
+            What will actually run is the tool above with the input under Show
+            details.
+          </p>
         </div>
       )}
-      <div className={classes.stack}>
-        {view.agentSays && (
-          <p className={classes.note} data-testid="approval-says-note">
-            The agent&apos;s own words: they decide nothing. Check the tool, and
-            its input under Show details.
-          </p>
-        )}
-        <p className={classes.note} data-testid="approval-why">
-          Asks because of {whyItAsks(view.why.source)} · Expires{' '}
-          {expiresIn(view.expiresAt)}
-          {view.installation ? ` · ${view.installation}` : ''}
-        </p>
-      </div>
       {/*
         How it asks, and the input: behind Show details, hidden until the
         person opens them. Approve does not wait for it.
       */}
       <div>
-        <Button
-          variant="tertiary"
-          size="small"
-          aria-expanded={showDetails}
-          aria-controls={moreId}
-          onPress={() => setShowDetails(open => !open)}
-        >
-          {showDetails ? 'Hide details' : 'Show details'}
-        </Button>
+        <CollapsibleToggle
+          variant="disclosure"
+          state={{
+            expanded: showDetails,
+            toggle: () => setShowDetails(open => !open),
+            viewportId: moreId,
+          }}
+          labels={{ expand: 'Show details', collapse: 'Hide details' }}
+        />
       </div>
-      <dl
+      <div
         id={moreId}
         hidden={!showDetails}
-        className={classes.fields}
         data-testid={showDetails ? 'approval-more' : undefined}
       >
-        {showDetails && (
-          <>
-            <dt>Caller</dt>
-            <dd data-testid="approval-caller-kind">
-              {callerOf(view.callerKind)}
-            </dd>
-            <dt>Acts for</dt>
-            <dd data-testid="approval-acts-for">
-              <span
-                title={`${view.actsFor.subject} at ${view.actsFor.issuer}`}
-                data-testid="approval-acts-for-name"
-              >
-                {view.actsFor.name?.trim() || 'You'}
-              </span>
-            </dd>
-            {view.tool.exposed && (
-              <>
-                <dt>Called as</dt>
-                <dd data-testid="approval-exposed">{view.tool.exposed}</dd>
-              </>
-            )}
-            <dt>Setting</dt>
-            <dd data-testid="approval-setting">{settingOf(view.why)}</dd>
-            {view.session && (
-              <>
-                <dt>Session</dt>
-                <dd data-testid="approval-session">{view.session}</dd>
-              </>
-            )}
-            {view.client && (
-              <>
-                <dt>Client</dt>
-                <dd data-testid="approval-client">{view.client}</dd>
-              </>
-            )}
-            <dt>Expires</dt>
-            <dd data-testid="approval-expires">
-              {new Date(view.expiresAt).toLocaleString(undefined, {
-                dateStyle: 'medium',
-                timeStyle: 'short',
-              })}{' '}
-              ({expiresIn(view.expiresAt)})
-            </dd>
-            <dt>Fingerprint</dt>
-            <dd data-testid="approval-fingerprint">
-              SHA-256 {view.argumentsHash}
-            </dd>
-            <dt>Input</dt>
-            <dd>
-              <InputBlock
-                canonical={view.canonicalArguments}
-                onOpen={() => opened.open(valueId('input', ''))}
-              />
-            </dd>
-          </>
-        )}
-      </dl>
+        {showDetails && <FactList maxWidth={null} facts={details} />}
+      </div>
     </div>
   );
 }
@@ -694,7 +721,19 @@ export type InlineApprovalProps = {
    * (`ARM_AFTER_MS`). Tests only.
    */
   armAfterMs?: number;
+  /** Shown at the end of the card's body, e.g. an answer that was not sent. */
+  extra?: ReactNode;
+  /**
+   * The ways on when nothing can be decided on the card (muster shows
+   * nothing here, or the request is over): in the card's footer.
+   */
+  fallbackActions?: ReactNode;
+  /** The card's frame. */
+  className?: string;
 };
+
+/** The heading of a card that shows no request (yet). */
+const PLAIN_HEADING = 'Approval request';
 
 type State =
   | { phase: 'loading' }
@@ -722,6 +761,9 @@ function InlineApprovalCard({
   onUnavailable,
   isAnswering,
   armAfterMs = ARM_AFTER_MS,
+  extra,
+  fallbackActions,
+  className,
 }: InlineApprovalProps) {
   const [state, setState] = useState<State>({ phase: 'loading' });
   const [deciding, setDeciding] = useState<'approve' | 'decline'>();
@@ -833,25 +875,31 @@ function InlineApprovalCard({
     }
   };
 
-  if (state.phase === 'loading') {
+  if (state.phase !== 'shown') {
     return (
-      <Text as="p" variant="body-small" color="secondary" role="status">
-        Loading the request…
-      </Text>
-    );
-  }
-  if (state.phase === 'refused') {
-    return (
-      <Alert
-        status={state.refusal.error === 'foreign' ? 'danger' : 'warning'}
-        title={
-          state.refusal.error === 'foreign'
-            ? 'This request is someone else’s'
-            : 'The request can’t be shown here'
-        }
-        description={state.refusal.message}
-        data-testid="approval-refused"
-      />
+      <ApprovalFrame
+        heading={PLAIN_HEADING}
+        className={className}
+        footer={fallbackActions}
+      >
+        {state.phase === 'loading' ? (
+          <Text as="p" variant="body-medium" color="secondary" role="status">
+            Loading the request…
+          </Text>
+        ) : (
+          <Alert
+            status={state.refusal.error === 'foreign' ? 'danger' : 'warning'}
+            title={
+              state.refusal.error === 'foreign'
+                ? 'This request is someone else’s'
+                : 'The request can’t be shown here'
+            }
+            description={state.refusal.message}
+            data-testid="approval-refused"
+          />
+        )}
+        {extra}
+      </ApprovalFrame>
     );
   }
 
@@ -867,7 +915,52 @@ function InlineApprovalCard({
       armAfterMs={armAfterMs}
       onDecide={decision => void decide(state.view, decision)}
       onContinue={finish}
+      extra={extra}
+      fallbackActions={fallbackActions}
+      className={className}
     />
+  );
+}
+
+/**
+ * The card: the request's heading over a rule, the request, and its
+ * decision under a rule (`InfoCard` with dividers).
+ */
+function ApprovalFrame({
+  heading,
+  footer,
+  className,
+  children,
+}: {
+  heading: string;
+  footer?: ReactNode;
+  className?: string;
+  children: ReactNode;
+}) {
+  const classes = useStyles();
+  return (
+    <InfoCard
+      dividers
+      footerAlign="start"
+      titleAs="h3"
+      className={className}
+      data-testid="approval-card"
+      title={
+        <span className={classes.heading}>
+          <ShieldCheck
+            size="1.25em"
+            aria-hidden
+            className={classes.headerIcon}
+          />
+          <span>{heading}</span>
+        </span>
+      }
+      footerActions={footer}
+    >
+      <Flex direction="column" gap="3">
+        {children}
+      </Flex>
+    </InfoCard>
   );
 }
 
@@ -885,6 +978,9 @@ function ShownApproval({
   armAfterMs,
   onDecide,
   onContinue,
+  extra,
+  fallbackActions,
+  className,
 }: {
   view: ApprovalView;
   notice?: string;
@@ -895,6 +991,9 @@ function ShownApproval({
   armAfterMs: number;
   onDecide: (decision: 'approve' | 'decline') => void;
   onContinue: (status: 'approved' | 'declined') => void;
+  extra?: ReactNode;
+  fallbackActions?: ReactNode;
+  className?: string;
 }) {
   const classes = useStyles();
   const actions = useRef<HTMLDivElement>(null);
@@ -912,14 +1011,50 @@ function ShownApproval({
   );
   const pending = view.status === 'pending';
   const busy = Boolean(deciding) || isAnswering;
+  const footer = pending ? (
+    <Flex
+      ref={actions}
+      gap="2"
+      className={classes.actions}
+      data-testid="approval-actions"
+    >
+      <Button
+        variant="primary"
+        size="small"
+        isDisabled={!armed || busy}
+        onPress={() => onDecide('approve')}
+      >
+        {deciding === 'approve' ? 'Approving…' : 'Approve'}
+      </Button>
+      <Button
+        variant="secondary"
+        size="small"
+        isDisabled={!armed || busy}
+        onPress={() => onDecide('decline')}
+      >
+        {deciding === 'decline' ? 'Declining…' : 'Decline'}
+      </Button>
+    </Flex>
+  ) : (
+    <Flex gap="2" align="center" className={classes.actions}>
+      <Text as="p" variant="body-small" role="status">
+        This request was already {view.status}.
+      </Text>
+      {(view.status === 'approved' || view.status === 'declined') && (
+        <Button
+          variant="primary"
+          size="small"
+          isDisabled={isAnswering}
+          onPress={() => onContinue(view.status as 'approved' | 'declined')}
+        >
+          Continue
+        </Button>
+      )}
+      {fallbackActions}
+    </Flex>
+  );
   return (
-    <Flex direction="column" gap="2">
-      <div className={classes.header}>
-        <ShieldCheck size="1.25em" aria-hidden className={classes.headerIcon} />
-        <Text as="p" variant="body-medium" weight="bold">
-          {view.heading}
-        </Text>
-      </div>
+    <ApprovalFrame heading={view.heading} className={className} footer={footer}>
       {notice && <Alert status="warning" description={notice} />}
       <RequestDetails view={view} sessionAgent={sessionAgent} opened={opened} />
       {error && (
@@ -929,49 +1064,7 @@ function ShownApproval({
           description={error}
         />
       )}
-      {pending ? (
-        <Flex
-          ref={actions}
-          direction="column"
-          gap="1"
-          data-testid="approval-actions"
-        >
-          <Flex gap="2" style={{ flexWrap: 'wrap' }}>
-            <Button
-              variant="primary"
-              size="small"
-              isDisabled={!armed || busy}
-              onPress={() => onDecide('approve')}
-            >
-              {deciding === 'approve' ? 'Approving…' : 'Approve'}
-            </Button>
-            <Button
-              variant="secondary"
-              size="small"
-              isDisabled={!armed || busy}
-              onPress={() => onDecide('decline')}
-            >
-              {deciding === 'decline' ? 'Declining…' : 'Decline'}
-            </Button>
-          </Flex>
-        </Flex>
-      ) : (
-        <Flex gap="2" align="center" style={{ flexWrap: 'wrap' }}>
-          <Text as="p" variant="body-small" role="status">
-            This request was already {view.status}.
-          </Text>
-          {(view.status === 'approved' || view.status === 'declined') && (
-            <Button
-              variant="primary"
-              size="small"
-              isDisabled={isAnswering}
-              onPress={() => onContinue(view.status as 'approved' | 'declined')}
-            >
-              Continue
-            </Button>
-          )}
-        </Flex>
-      )}
-    </Flex>
+      {extra}
+    </ApprovalFrame>
   );
 }

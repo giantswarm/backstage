@@ -395,7 +395,12 @@ function approvalLinkTask(target: Target): V1Object {
     kind: 'approval',
     server: 'github',
     message: 'Merge pull request in GitHub needs your approval.',
-    url: `${fixtureMusterOrigin(target.installation)}/approvals/${id}`,
+    // `fixtureAgent` tells the fixture muster which agent asks: the session's
+    // own, as muster names it from the session's binding (a real link has no
+    // such parameter).
+    url: `${fixtureMusterOrigin(target.installation)}/approvals/${id}?fixtureAgent=${encodeURIComponent(
+      `${target.agent.namespace}/${target.agent.name}`,
+    )}`,
   });
 }
 

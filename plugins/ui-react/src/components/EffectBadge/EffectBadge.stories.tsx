@@ -6,7 +6,7 @@ import { EffectBadge } from './EffectBadge';
 import { MarkerBadge } from '../MarkerBadge';
 
 const meta = {
-  title: 'Muster/EffectBadge',
+  title: 'Components/EffectBadge',
   component: EffectBadge,
   tags: ['autodocs'],
   parameters: {

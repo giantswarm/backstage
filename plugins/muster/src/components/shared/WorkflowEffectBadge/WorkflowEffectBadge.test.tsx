@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { EffectBadge } from '../EffectBadge';
+import { EffectBadge } from '@giantswarm/backstage-plugin-ui-react';
 import { WorkflowEffectBadge } from './WorkflowEffectBadge';
 
 describe('WorkflowEffectBadge', () => {

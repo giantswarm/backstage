@@ -66,8 +66,11 @@ const listRule = (narrowMedia: string) => ({
   '& > dt:last-of-type, & > dd:last-of-type': {
     borderBottom: 'none',
   },
+  // A function value, as the columns above are: JSS puts function values in
+  // a sheet of their own after the static one, where a static `1fr` here
+  // would lose to them and the list would never stack.
   [narrowMedia]: {
-    gridTemplateColumns: '1fr',
+    gridTemplateColumns: () => '1fr',
   },
 });
 

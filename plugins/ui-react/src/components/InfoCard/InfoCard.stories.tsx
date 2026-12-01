@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react';
-import { Button, Text } from '@backstage/ui';
+import { Button, Flex, Text } from '@backstage/ui';
 import { InfoCard } from './InfoCard';
 import { componentDocs } from '../../storybook/docs';
 
@@ -81,6 +81,35 @@ export const Untitled: Story = {
       description: {
         story:
           'With no `title`, the header is omitted and only the body renders.',
+      },
+    },
+  },
+};
+
+export const WithDividers: Story = {
+  args: {
+    title: 'Approve this action?',
+    dividers: true,
+    footerAlign: 'start',
+    footerActions: (
+      <Flex gap="2">
+        <Button variant="primary" size="small">
+          Approve
+        </Button>
+        <Button variant="secondary" size="small">
+          Decline
+        </Button>
+      </Flex>
+    ),
+  },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'With `dividers`, a rule from edge to edge under the header and over ' +
+          'the footer: the title heads the whole card and the footer holds its ' +
+          'decision, as on the inline approval card. `footerAlign="start"` ' +
+          'puts the actions where the eye starts the line.',
       },
     },
   },

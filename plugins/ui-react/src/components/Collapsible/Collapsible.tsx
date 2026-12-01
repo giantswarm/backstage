@@ -1,6 +1,7 @@
 import { FocusEvent, ReactNode, UIEvent } from 'react';
 import { Button } from '@backstage/ui';
 import { makeStyles } from '@material-ui/core/styles';
+import ChevronRightIcon from '@material-ui/icons/ChevronRight';
 import type { CollapsibleState } from '../../hooks';
 
 const useStyles = makeStyles({
@@ -53,6 +54,19 @@ const useStyles = makeStyles({
     '&[data-focus-visible]': {
       boxShadow: 'inset 0 0 0 2px currentColor',
     },
+  },
+  // A disclosure: the label in the text's own weight, a caret before it that
+  // points right while closed and down while open.
+  disclosure: {
+    fontWeight: 'var(--bui-font-weight-regular)' as 'normal',
+  },
+  caret: {
+    width: '1.25em',
+    height: '1.25em',
+    flexShrink: 0,
+  },
+  caretOpen: {
+    transform: 'rotate(90deg)',
   },
 });
 
@@ -129,14 +143,32 @@ export function CollapsibleViewport({
   );
 }
 
+/**
+ * What the toggle needs of the region it shows: `useCollapsible`'s state, or
+ * a plain shown/hidden pair for a region that is hidden whole, such as a
+ * *Show details* section. Without `overflows` there is always something to
+ * show.
+ */
+export type CollapsibleToggleState = Pick<
+  CollapsibleState,
+  'expanded' | 'toggle' | 'viewportId'
+> & { overflows?: boolean };
+
 export type CollapsibleToggleProps = {
-  state: CollapsibleState;
+  state: CollapsibleToggleState;
   labels: { expand: string; collapse: string };
   /**
    * The toggle sits on a filled surface, such as a chat bubble in the primary
    * colour, rather than on a page or card: it takes the surface's foreground.
    */
   onSolid?: boolean;
+  /**
+   * `disclosure`: a caret before the label, pointing right while the region
+   * is hidden and down while it shows, and the label in regular weight — for
+   * a section shown or hidden whole (*Show details*). `button`, the default,
+   * is the plain *Show more* under a cut.
+   */
+  variant?: 'button' | 'disclosure';
 };
 
 /** Shows or cuts the content again; nothing when the content fits. */
@@ -144,19 +176,36 @@ export function CollapsibleToggle({
   state,
   labels,
   onSolid = false,
+  variant = 'button',
 }: CollapsibleToggleProps) {
   const classes = useStyles();
-  if (!state.overflows) {
+  if (state.overflows === false) {
     return null;
   }
+  const disclosure = variant === 'disclosure';
+  const classNames = [
+    onSolid ? classes.onSolid : undefined,
+    disclosure ? classes.disclosure : undefined,
+  ].filter(Boolean);
   return (
     <Button
       variant="tertiary"
       size="small"
-      className={onSolid ? classes.onSolid : undefined}
+      className={classNames.length > 0 ? classNames.join(' ') : undefined}
       aria-expanded={state.expanded}
       aria-controls={state.viewportId}
       onPress={state.toggle}
+      iconStart={
+        disclosure ? (
+          <ChevronRightIcon
+            aria-hidden
+            data-testid="collapsible-caret"
+            className={`${classes.caret} ${
+              state.expanded ? classes.caretOpen : ''
+            }`}
+          />
+        ) : undefined
+      }
     >
       {state.expanded ? labels.collapse : labels.expand}
     </Button>

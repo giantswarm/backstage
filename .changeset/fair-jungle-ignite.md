@@ -1,0 +1,6 @@
+---
+'@giantswarm/backstage-plugin-agent-platform': patch
+'@giantswarm/backstage-plugin-muster': patch
+---
+
+The inline approval card has a heading over a rule and Approve and Decline in a footer under one, lists its rows with the shared fact list, marks a tool that changes things with the effect badge of the connector's tools list, and opens its details with a caret. The input under Show details is shown whole, in a code font. The card no longer offers Open in muster or names muster's host unless muster shows nothing to decide there, drops why it asks and when it expires from its summary (both remain in the details), and says in plain words that the agent's description is only its claim. The note when another agent asks says what that means and what to do.

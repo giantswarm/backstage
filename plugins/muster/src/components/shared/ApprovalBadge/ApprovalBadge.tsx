@@ -6,7 +6,10 @@ import {
   BUILT_IN_HINT,
   type ApprovalSetting,
 } from '../../../lib/toolApproval';
-import { MarkerBadge, type MarkerBadgeProps } from '../MarkerBadge';
+import {
+  MarkerBadge,
+  type MarkerBadgeProps,
+} from '@giantswarm/backstage-plugin-ui-react';
 
 const TONES: Record<ApprovalSetting, MarkerBadgeProps['tone']> = {
   Allow: 'neutral',

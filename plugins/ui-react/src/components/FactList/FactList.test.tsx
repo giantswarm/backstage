@@ -55,15 +55,28 @@ describe('FactList', () => {
     expect(normalize(explicit.innerHTML)).toBe(normalize(sideBySide.innerHTML));
   });
 
-  // jsdom applies no media queries; the rule is what can be pinned here.
+  // jsdom applies no media queries; the rule is what can be pinned here. It
+  // must come after the rule that sets the columns, or that one wins and the
+  // list never stacks: both are function values, in the dynamic sheet.
   function narrowMediaOf(container: HTMLElement): string | undefined {
-    const listClass = container.querySelector('dl')!.classList[0];
-    const css = Array.from(document.querySelectorAll('style'))
-      .map(style => style.textContent ?? '')
+    const classes = Array.from(container.querySelector('dl')!.classList);
+    // The dynamic sheet is written through the CSSOM, not as text.
+    const css = Array.from(document.styleSheets)
+      .flatMap(sheet => Array.from(sheet.cssRules))
+      .map(rule => rule.cssText)
       .join('\n');
-    return new RegExp(
-      `@media \\(max-width: ([\\d.]+)px\\) \\{\\s*\\.${listClass} \\{\\s*grid-template-columns: 1fr;`,
-    ).exec(css)?.[1];
+    for (const listClass of classes) {
+      const narrow = new RegExp(
+        `@media \\(max-width: ([\\d.]+)px\\) \\{\\s*\\.${listClass} \\{\\s*grid-template-columns: 1fr;`,
+      ).exec(css);
+      const columns = new RegExp(
+        `\\.${listClass} \\{[^}]*grid-template-columns: minmax`,
+      ).exec(css);
+      if (narrow && columns && narrow.index > columns.index) {
+        return narrow[1];
+      }
+    }
+    return undefined;
   }
 
   it('stacks each label over its value at the shell’s phone width inside the shell', () => {

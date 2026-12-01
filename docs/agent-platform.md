@@ -3313,21 +3313,29 @@ muster approval page (`/approvals/<id>`, on muster's `publicUrl` else its
 endpoint origin) shows the request inline (`InlineApproval`). The muster backend
 reads it with the person's token (`POST /api/muster/approvals/view`) and the
 card shows everything muster's view and the decision's digest cover (a test
-fails when a field is neither rendered nor deliberately left out): connector,
-tool, its arguments as one _Input:_ block (muster's canonical arguments,
-indented, every character kept; a string's `\n` stays visible and breaks the
-line; _Input: none_ without arguments; a long block is collapsed behind _Show
-all N characters_, never cut), what changes, the agent's stated reason, why it
-asks and expiry.
-"About this request" (agent, caller kind, acts for, setting, session, client)
-and the canonical arguments with their SHA-256 stay hidden until _Show details_
-is clicked. A warning names the asking agent unless muster positively names the
-conversation's agent.
+fails when a field is neither rendered nor deliberately left out). The card is
+an `InfoCard` with `dividers`: the request's heading over a rule, Approve and
+Decline in a footer under one. Its rows are `FactList`s: agent, connector and
+tool (with the `EffectBadge` when it changes things), what changes, then the
+agent's stated reason with a note that it is only the agent's claim.
+_Show details_ (`CollapsibleToggle`, `variant="disclosure"`) opens the caller
+kind, acts for, setting, session (as muster sends it: its first eight
+characters), client, installation, expiry, the SHA-256 and the _Input_ block:
+muster's canonical arguments, indented, in a code font, every character kept
+and shown in full; a string's `\n` stays visible and breaks the line; _none_
+without arguments.
+
+A warning names the asking agent unless muster positively names the
+conversation's agent (`askerNotice`). Another agent can ask here: muster passes
+on the URL elicitations of the servers behind it, so a link in the chat can be
+any pending request of the person's, and an agent the conversation's agent
+hands work to asks in its own session binding's name. The warning says to
+approve only when the request is expected here, and otherwise to decline.
 
 - _Approve_ and _Decline_ come last and decide only on click. They are inert
-  until in view for a second; _Approve_ does not wait for collapsed values to be
-  opened (the person is responsible for what they approve, and the audit
-  records it), and the digest covers the full request. Each approval link gets its own card.
+  until in view for a second; _Approve_ does not wait for _Show details_ or
+  collapsed values to be opened (the person is responsible for what they
+  approve, and the audit records it), and the digest covers the full request. Each approval link gets its own card.
 - The muster backend posts the decision (`POST /api/muster/approvals/decision`)
   with the person's token, the portal's workload token
   (`X-Muster-Approval-Client`) and the digest of the shown view. muster refuses
@@ -3337,9 +3345,10 @@ conversation's agent.
   or decided; the card says so. On success the chat answers the elicitation
   (`accept` or `decline`) and the agent continues.
 - Where muster shows nothing (portal not trusted, muster unreachable, an
-  installation other than the portal's own), the card says why and offers _Done_
-  for after deciding on muster's page. _Open in muster_ (new tab) is always the
-  secondary way; _Not now_ answers `decline`.
+  installation other than the portal's own), or the request is over, the card
+  says why and offers _Open in muster_ (new tab), _Done_ for after deciding on
+  muster's page, and _Not now_, which answers `decline`. While the card can
+  decide, it offers no second way to.
 
 **Any other URL elicitation** renders as one generic prompt: the server's
 `message` as heading (else "<server> asks you to open a page so the agent can
