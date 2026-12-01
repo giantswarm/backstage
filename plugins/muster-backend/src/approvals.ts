@@ -1,17 +1,13 @@
 import type { LoggerService } from '@backstage/backend-plugin-api';
-import type { MusterInstallationConfig } from '@giantswarm/backstage-plugin-gs-node';
+import {
+  callMusterApprovalTool,
+  type MusterInstallationConfig,
+} from '@giantswarm/backstage-plugin-gs-node';
 import { isOnMusterPages, musterPagesBase } from './handoff';
-import { workloadHeaders } from './workloadToken';
 
 /**
- * muster's decision API for a trusted client (contract-muster-approval.md
- * §5b): `GET /approvals/<id>` with the person's bearer shows the pending
- * approval (what muster's page shows, made safe the same way, and its
- * digest); `POST /approvals/<id>/decision` `{decision, digest}` decides it.
- * muster takes them only from its `approval.trustedClients` (the portal's own
- * OAuth client), only with the person's own token together with the portal
- * backend's workload token (`X-Muster-Approval-Client`), only for their
- * request.
+ * Approval links identify the request; reads and decisions use MCP tools.
+ * Both credentials belong to the current signed-in user and portal workload.
  */
 export const MUSTER_APPROVALS_PATH = '/approvals/';
 
@@ -88,36 +84,36 @@ const UNREACHABLE: ApprovalRefusal = {
 
 async function call(options: {
   installation: MusterInstallationConfig;
-  target: string;
+  tool: 'core_approval_get' | 'core_approval_decide';
+  arguments: Record<string, unknown>;
   token: string;
   workloadToken?: string;
   logger: LoggerService;
-  init: RequestInit;
   fetchFn?: typeof fetch;
 }): Promise<{ status: number; body: unknown } | undefined> {
-  const {
-    installation,
-    target,
-    token,
-    workloadToken,
-    logger,
-    init,
-    fetchFn = fetch,
-  } = options;
+  const { installation, token, workloadToken, logger } = options;
   try {
-    const response = await fetchFn(target, {
-      ...init,
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: 'application/json',
-        ...(init.body ? { 'Content-Type': 'application/json' } : {}),
-        ...workloadHeaders(workloadToken),
-      },
-      signal: AbortSignal.timeout(APPROVAL_TIMEOUT_MS),
-      redirect: 'error',
+    const body = await callMusterApprovalTool({
+      installation,
+      token,
+      workloadToken,
+      tool: options.tool,
+      arguments: options.arguments,
+      timeoutMs: APPROVAL_TIMEOUT_MS,
+      ...(options.fetchFn && { fetchFn: options.fetchFn }),
     });
-    const body = await response.json().catch(() => undefined);
-    return { status: response.status, body };
+    if (!body || typeof body !== 'object') {
+      return undefined;
+    }
+    const answer = body as Record<string, unknown>;
+    if (answer.refusal && typeof answer.refusal === 'object') {
+      const refusal = answer.refusal as Record<string, unknown>;
+      return {
+        status: typeof refusal.status === 'number' ? refusal.status : 502,
+        body: { ...refusal, status: refusal.decided },
+      };
+    }
+    return { status: 200, body: answer.view ?? answer };
   } catch (error) {
     logger.info('muster could not be reached for an approval', {
       installation: installation.name,
@@ -138,8 +134,8 @@ export async function fetchApproval(options: {
 }): Promise<ApprovalViewAnswer> {
   const answer = await call({
     ...options,
-    target: musterApprovalUrl(options.installation.url, options.id),
-    init: { method: 'GET' },
+    tool: 'core_approval_get',
+    arguments: { id: options.id },
   });
   if (!answer) {
     return { refusal: UNREACHABLE };
@@ -176,8 +172,8 @@ export async function postApprovalDecision(options: {
   const { decision, digest } = options;
   const answer = await call({
     ...options,
-    target: `${musterApprovalUrl(options.installation.url, options.id)}/decision`,
-    init: { method: 'POST', body: JSON.stringify({ decision, digest }) },
+    tool: 'core_approval_decide',
+    arguments: { id: options.id, decision, digest },
   });
   if (!answer) {
     return { refusal: UNREACHABLE };
