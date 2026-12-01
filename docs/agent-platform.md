@@ -1142,12 +1142,16 @@ agent-manager's words.
 
 **Admins.** The admins are the `Organization`'s `spec.admins`; the operator
 binds them to `agent-platform:admin` in `organization-admins`. The Members
-tab shows them, to a person who manages the organization, in an Admins
-section with Change admins (`update_organization`'s `adminGroups` and
-`adminUsers`, each replacing that kind). The member list marks an admin
-that comes from `spec.admins`. Add a member offers the editor and user
-roles only, and an admin has no Remove: admins change in the Admins section
-alone.
+tab lists the other members first, by role (Agent platform editor, Agent
+platform user), without the admins, and shows the admins, to a person who
+manages the organization, in an Admins section at the bottom, edited in
+place: each Remove and each Add sends both kinds whole to
+`update_organization` (`adminGroups` and `adminUsers`); for an organization
+applied from git that opens a pull request. Add member, under the table,
+opens a form that offers the editor and user roles only: admins change in
+the Admins section alone. Every field that takes a group or a person
+explains that it starts with the Dex connector's name and a colon; the
+portal does not check it.
 
 **Delete** asks for the organization's name, and lists what the delete
 erases as `get_organization` answers it, the organization namespace and
