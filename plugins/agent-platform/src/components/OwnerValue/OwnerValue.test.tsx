@@ -21,8 +21,11 @@ beforeEach(() => {
 });
 
 describe('OwnerValue', () => {
-  it('names an organization by its plain name, with no hint', () => {
-    render(<OwnerValue namespace="org-acme" installation="gazelle" />);
+  it('names an organization by its plain name, with no hint', async () => {
+    await renderInTestApp(
+      <OwnerValue namespace="org-acme" installation="gazelle" />,
+      { mountedRoutes: { '/organizations': organizationsRouteRef } },
+    );
 
     expect(screen.getByText('acme')).toBeInTheDocument();
     expect(screen.queryByRole('button')).toBeNull();
@@ -105,13 +108,16 @@ describe('OwnerValue', () => {
     expect(screen.queryByText(/Platform|kagent/)).toBeNull();
   });
 
-  it('names an organization it already knows while get_info is read', () => {
+  it('names an organization it already knows while get_info is read', async () => {
     mockDirectory = {
       ...TEST_ORGANIZATION_DIRECTORY,
       platformNamespaceOf: () => undefined,
       isLoadingOf: () => true,
     };
-    render(<OwnerValue namespace="org-acme" installation="gazelle" />);
+    await renderInTestApp(
+      <OwnerValue namespace="org-acme" installation="gazelle" />,
+      { mountedRoutes: { '/organizations': organizationsRouteRef } },
+    );
 
     expect(screen.getByText('acme')).toBeInTheDocument();
   });

@@ -66,10 +66,17 @@ jest.mock('../components/OrganizationDirectoryProvider', () => {
   const actual = jest.requireActual(
     '../components/OrganizationDirectoryProvider',
   );
+  const { withTestPlatformNamespace } = jest.requireActual(
+    '../lib/__fixtures__/organizations',
+  );
   return {
     ...actual,
     useOrganizationDirectory: () => {
-      const value = actual.useOrganizationDirectory();
+      // The hook renders outside the plugin's providers: the platform's
+      // namespace gazelle's get_info names is given.
+      const value = withTestPlatformNamespace(
+        actual.useOrganizationDirectory(),
+      );
       return mockDirectoryFailure
         ? { ...value, failureOf: () => mockDirectoryFailure }
         : value;
@@ -133,10 +140,15 @@ async function saveWith(
       }
       // agent-manager without commit mode, unless `answer` says otherwise:
       // the writes are live.
+      // Its platform namespace is `kagent`, unless `answer` names another.
       if (tool === 'x_agent-manager_get_info') {
         return Promise.resolve()
           .then(() => answer(tool))
-          .catch(() => ({ capabilities: {} }));
+          .catch(() => ({ capabilities: {} }))
+          .then(info => ({
+            namespaces: { default: 'kagent', managed: [] },
+            ...(info as object),
+          }));
       }
       return answer(tool);
     },

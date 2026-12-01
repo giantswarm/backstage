@@ -3,13 +3,16 @@ import type { MusterApi } from '@giantswarm/backstage-plugin-muster';
 
 import { AgentManagerError } from '../lib/agentManager';
 import { AgentManagerClient } from './AgentManagerClient';
+import { answeringInfo } from '../lib/__testUtils__/answeringInfo';
 
+/** muster with agent-manager; `callTool` records every tool but `get_info`. */
 function makeMusterApi(answer: () => Promise<unknown>) {
   const callTool = jest.fn(
     async (_name: string, _args: Record<string, unknown>, _inst?: string) =>
       answer(),
   );
-  return { api: { callTool } as unknown as MusterApi, callTool };
+  const api = { callTool: answeringInfo(callTool) };
+  return { api: api as unknown as MusterApi, callTool };
 }
 
 const REQUEST = {
@@ -519,7 +522,10 @@ describe('AgentManagerClient split updates (tool approval)', () => {
         };
       },
     );
-    const api = { callTool, describeTool: describe } as unknown as MusterApi;
+    const api = {
+      callTool: answeringInfo(callTool),
+      describeTool: describe,
+    } as unknown as MusterApi;
     return { client: new AgentManagerClient(api, 'inst-1'), callTool };
   }
 

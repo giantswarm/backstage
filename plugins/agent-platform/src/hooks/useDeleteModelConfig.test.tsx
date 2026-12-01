@@ -45,6 +45,8 @@ jest.mock('../components/OrganizationDirectoryProvider', () => ({
       ],
     ]),
     installations: ['gazelle'],
+    // The platform's namespace gazelle's get_info names.
+    platformNamespaceOf: () => 'kagent',
     isLoadingOf: () => false,
     failureOf: () => undefined,
     discoveryFailureOf: () => undefined,

@@ -10,16 +10,19 @@ import {
   type OrganizationWriteMode,
 } from '../lib/organizations';
 import { musterOrganizationsQueryKey } from '../lib/queryKeys';
+import { useOrganizationDirectory } from '../components/OrganizationDirectoryProvider';
 import { agentManagerInfoQuery } from './useAgentManager';
 import { useMusterPluginApi } from './useMusterPluginApi';
 
 /**
  * How a write of the content of the organization in `namespace` goes
- * ({@link organizationContentMode}), asked right before the write. `get_info`
- * comes first: the installation's models' namespace, the platform's it names
- * (`namespaces.default`), is no organization's, and where agent-manager
- * opens no pull requests, or serves no organization tools, the answer is
- * live and nothing more is read. Then the organization comes from `list_organizations`, the
+ * ({@link organizationContentMode}), asked right before the write. The
+ * installation's models' namespace, the platform's its `get_info` names
+ * (`namespaces.default`), is no organization's: live, and nothing is read
+ * where the directory already knows it. Otherwise `get_info` comes first:
+ * the platform's namespace again, and where agent-manager opens no pull
+ * requests, or serves no organization tools, the answer is live and nothing
+ * more is read. Then the organization comes from `list_organizations`, the
  * read the organization pages share. A namespace the listing does not name is
  * refused, nothing written: a live write there could put live content into an
  * organization applied from git.
@@ -30,8 +33,12 @@ export function useOrganizationContentMode(): (
 ) => Promise<OrganizationWriteMode> {
   const musterApi = useMusterPluginApi();
   const queryClient = useQueryClient();
+  const { platformNamespaceOf } = useOrganizationDirectory();
   return useCallback(
     async (installation: string, namespace: string) => {
+      if (isPlatformNamespace(namespace, platformNamespaceOf(installation))) {
+        return 'apply';
+      }
       if (!musterApi) {
         throw new Error('agent-manager is not reachable on this installation.');
       }
@@ -58,7 +65,7 @@ export function useOrganizationContentMode(): (
       }
       return organizationContentMode(organization, true);
     },
-    [musterApi, queryClient],
+    [musterApi, queryClient, platformNamespaceOf],
   );
 }
 
@@ -73,15 +80,22 @@ export function useOrganizationContentModeOf(
   namespace: string | undefined,
 ): OrganizationWriteMode | undefined {
   const musterApi = useMusterPluginApi();
+  const { platformNamespaceOf } = useOrganizationDirectory();
+  // The installation's models' namespace is no organization's: nothing is
+  // read where the directory already knows it.
+  const knownPlatform = isPlatformNamespace(
+    namespace ?? '',
+    platformNamespaceOf(installation ?? ''),
+  );
   const info = useQuery({
     ...agentManagerInfoQuery(musterApi, installation ?? ''),
-    enabled: Boolean(musterApi && installation && namespace),
+    enabled: Boolean(musterApi && installation && namespace && !knownPlatform),
   });
-  // The installation's models' namespace is no organization's.
   const relevant = Boolean(
     musterApi &&
     installation &&
     namespace &&
+    !knownPlatform &&
     !isPlatformNamespace(namespace, info.data?.namespaces?.default),
   );
   const commitMode = offersOrganizationPullRequests(info.data?.capabilities);

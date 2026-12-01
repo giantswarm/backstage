@@ -8,7 +8,6 @@ import {
   tenantOf,
 } from '../../lib/tenants';
 import { useOrganizationDirectory } from '../OrganizationDirectoryProvider';
-import { useUsageInstallation } from '../../hooks/useUsageInstallation';
 
 /**
  * The class name on the select's root that does not change between builds,
@@ -43,6 +42,11 @@ const useStyles = makeStyles({
 });
 
 export type OrganizationSelectProps = {
+  /**
+   * The Usage screen's installation: its `get_info` names the platform's
+   * namespace there, which reads as `None`.
+   */
+  installation: string | undefined;
   /** The namespaces on offer, in the order to show them. */
   namespaces: string[];
   /** The selected namespace, or `undefined` for every organization. */
@@ -93,14 +97,12 @@ function cutsNameShort(root: HTMLElement | null): boolean {
  * the page is actually on.
  */
 export function OrganizationSelect({
+  installation,
   namespaces,
   value,
   onChange,
 }: OrganizationSelectProps) {
   const { directory, platformNamespaceOf } = useOrganizationDirectory();
-  // The platform's namespace on the Usage screen's installation, as its
-  // `get_info` names it.
-  const { installation } = useUsageInstallation();
   const platform = installation ? platformNamespaceOf(installation) : undefined;
   const classes = useStyles();
   const offered =

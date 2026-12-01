@@ -28,6 +28,7 @@ import {
   ExternalUrlConsentManager,
   externalUrlConsentApiRef,
 } from '@giantswarm/backstage-plugin-ui-react';
+import { answeringInfo } from '../../lib/__testUtils__/answeringInfo';
 
 const PINNED = 'cb1fb768ba1d1b1e62c6e0b32c39a6b4bd3b58a1';
 const HEAD = '9f2c1a7e0b4d6c8a2e1f3b5d7c9a1b3d5e7f9a1b';
@@ -165,7 +166,11 @@ function makeMusterApi(scenario: Scenario = {}) {
       }
     },
   );
-  return { api: { callTool } as unknown as MusterApi, callTool };
+  // An agent tool reads get_info first; `callTool` records only the others.
+  return {
+    api: { callTool: answeringInfo(callTool) } as unknown as MusterApi,
+    callTool,
+  };
 }
 
 const analyticsApi = mockApis.analytics.mock();
