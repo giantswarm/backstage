@@ -129,12 +129,15 @@ describe('agentNamespacesOf', () => {
     },
   );
 
-  it('guesses no platform namespace on an empty or missing answer', () => {
+  it('reads the kagent components’ namespace on an empty or missing answer', () => {
     expect(
       agentNamespacesOf({ namespaces: { default: '', managed: [] } } as never),
-    ).toEqual([]);
-    expect(agentNamespacesOf({} as never)).toEqual([]);
-    expect(agentNamespacesOf(undefined, ['team-a'])).toEqual(['team-a']);
+    ).toEqual(['kagent']);
+    expect(agentNamespacesOf({} as never)).toEqual(['kagent']);
+    expect(agentNamespacesOf(undefined, ['team-a'])).toEqual([
+      'kagent',
+      'team-a',
+    ]);
   });
 });
 
@@ -332,9 +335,19 @@ describe('useNamespacedResources', () => {
     expect(result.current.resources).toEqual([]);
   });
 
-  it('leaves an installation unread when agent-manager fails to answer: no namespace is guessed', async () => {
+  it('reads the kagent components’ namespace when agent-manager fails to answer', async () => {
     mockGetInfo.mockRejectedValue(new Error('agent-manager is not reachable'));
     namespaces({ kagent: 'read' });
+
+    const { result } = renderNamespaced(['gazelle']);
+
+    await waitFor(() => expect(result.current.resources).toHaveLength(1));
+    expect(result.current.unreadInstallations).toEqual([]);
+  });
+
+  it('leaves an installation unread when agent-manager fails to answer and the kagent components’ namespace is empty', async () => {
+    mockGetInfo.mockRejectedValue(new Error('agent-manager is not reachable'));
+    namespaces({ kagent: 'empty' });
 
     const { result } = renderNamespaced(['gazelle']);
 
@@ -342,11 +355,10 @@ describe('useNamespacedResources', () => {
       expect(result.current.unreadInstallations).toEqual(['gazelle']),
     );
     expect(result.current.pendingInstallations).toEqual([]);
-    expect(listedNamespaces()).toEqual([]);
     expect(result.current.clustersData).toEqual([]);
   });
 
-  it('leaves an installation unread when muster could not say whether agent-manager runs: no namespace is guessed', async () => {
+  it('leaves an installation unread when muster could not say whether agent-manager runs and the kagent components’ namespace is empty', async () => {
     mockPresence = 'unknown';
     namespaces({ kagent: 'empty' });
 
@@ -359,11 +371,11 @@ describe('useNamespacedResources', () => {
     expect(result.current.clustersData).toEqual([]);
   });
 
-  it('reads an empty listed namespace as none where muster lists no agent-manager', async () => {
+  it('reads an empty kagent components’ namespace as none where muster lists no agent-manager', async () => {
     mockPresence = 'missing';
     namespaces({ kagent: 'empty' });
 
-    const { result } = renderNamespaced(['gazelle'], async () => ['kagent']);
+    const { result } = renderNamespaced(['gazelle']);
 
     await waitFor(() =>
       expect(result.current.clustersData).toEqual([
@@ -373,11 +385,11 @@ describe('useNamespacedResources', () => {
     expect(result.current.unreadInstallations).toEqual([]);
   });
 
-  it('asks no agent-manager its muster does not list, and reads the namespaces the controller lists', async () => {
+  it('asks no agent-manager its muster does not list, and reads the kagent components’ namespace', async () => {
     mockPresence = 'missing';
     namespaces({ kagent: 'read' });
 
-    const { result } = renderNamespaced(['gazelle'], async () => ['kagent']);
+    const { result } = renderNamespaced(['gazelle']);
 
     await waitFor(() => expect(result.current.resources).toHaveLength(1));
     expect(mockGetInfo).not.toHaveBeenCalled();
@@ -388,9 +400,7 @@ describe('useNamespacedResources', () => {
     mockPresence = 'missing';
     namespaces({ kagent: 'read' });
 
-    const { result, queryClient } = renderNamespaced(['gazelle'], async () => [
-      'kagent',
-    ]);
+    const { result, queryClient } = renderNamespaced(['gazelle']);
 
     await waitFor(() => expect(result.current.resources).toHaveLength(1));
     const [list] = queryClient

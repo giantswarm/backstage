@@ -272,6 +272,49 @@ describe('toAgentRow', () => {
     });
   });
 
+  // The platform's namespace is the one the installation's get_info names:
+  // `kagent` before the change-over, `public-agents` after it.
+  it.each([
+    ['kagent', 'public-agents'],
+    ['public-agents', 'kagent'],
+  ])(
+    'names an agent in %s, the platform namespace, Platform, and one in %s a namespace',
+    (platform, other) => {
+      const directory = organizationDirectory([]);
+      const ownerIn = (namespace: string) =>
+        toAgentRow(
+          makeAgent({ name: 'helper', namespace }),
+          [],
+          undefined,
+          undefined,
+          undefined,
+          directory,
+          platform,
+        ).tenant;
+      expect(ownerIn(platform)).toBe('Platform');
+      expect(ownerIn(other)).toBe(`namespace ${other}`);
+    },
+  );
+
+  it('names no owner while the installation is read, but an organization it knows', () => {
+    const organizations = organizationDirectory([
+      { namespace: 'org-acme', organization: 'acme' },
+    ]);
+    const pendingOwnerIn = (namespace: string) =>
+      toAgentRow(
+        makeAgent({ name: 'helper', namespace }),
+        [],
+        undefined,
+        undefined,
+        undefined,
+        organizations,
+        undefined,
+        true,
+      );
+    expect(pendingOwnerIn('kagent')).not.toHaveProperty('tenant');
+    expect(pendingOwnerIn('org-acme').tenant).toBe('acme');
+  });
+
   it('carries the creator’s name where one is recorded', () => {
     const agent = makeAgent({ name: 'triager', namespace: 'kagent' });
     agent.jsonData.metadata.annotations = {

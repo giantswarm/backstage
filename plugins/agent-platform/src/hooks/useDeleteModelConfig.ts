@@ -12,10 +12,16 @@ import {
 
 import { AgentManagerError } from '../lib/agentManager';
 import type { CredentialCommit } from '../lib/credentialOperations';
-import { modelConfigEditOwner } from '../lib/modelConfigs';
+import {
+  isEditOwnerUndecided,
+  modelConfigEditOwner,
+} from '../lib/modelConfigs';
 import { modeArgument } from '../lib/organizations';
 import { musterModelDeleteCheckQueryKey } from '../lib/queryKeys';
-import { useOrganizationDirectory } from '../components/OrganizationDirectoryProvider';
+import {
+  organizationsUndecided,
+  useOrganizationDirectory,
+} from '../components/OrganizationDirectoryProvider';
 import { useAgentManagerClient } from './useAgentManager';
 import {
   useOrganizationContentMode,
@@ -74,7 +80,8 @@ export function useDeleteModelConfig(modelConfig: ModelConfig | undefined) {
 
   const cluster = modelConfig?.cluster ?? '';
   const client = useAgentManagerClient(cluster);
-  const { directory, platformNamespaceOf } = useOrganizationDirectory();
+  const organizations = useOrganizationDirectory();
+  const { directory, platformNamespaceOf } = organizations;
   const name = modelConfig?.getName();
   const namespace = modelConfig?.getNamespace();
   const contentMode = useOrganizationContentMode();
@@ -127,8 +134,23 @@ export function useDeleteModelConfig(modelConfig: ModelConfig | undefined) {
   const isAllowed = deleteCheck.data === true;
   // A Flux model of an organization waits for the mode, which decides
   // whether it is offered at all.
+  // A model agent-manager wrote outside the known organizations, while the
+  // platform's namespace is not known: it may be the installation's own.
+  // While the directory reads, it waits; once that failed, it says why.
+  const platformUndecided = Boolean(
+    modelConfig &&
+    isEditOwnerUndecided(modelConfig, directory, platformNamespaceOf(cluster)),
+  );
+  const platformFailure =
+    platformUndecided && !organizations.isLoadingOf(cluster)
+      ? `Could not tell whether this is one of ${cluster}'s own models, which are deleted through agent-manager. ${
+          organizationsUndecided(organizations, cluster) ??
+          'agent-manager has not named the namespace of its models.'
+        }`
+      : undefined;
   const modePending =
-    !pageMode && Boolean(namespace && directory.has(namespace));
+    (!pageMode && Boolean(namespace && directory.has(namespace))) ||
+    (platformUndecided && !platformFailure);
   const isCheckingPermission = deleteCheck.isLoading || modePending;
   const unavailable = useMemo(
     () =>
@@ -137,7 +159,12 @@ export function useDeleteModelConfig(modelConfig: ModelConfig | undefined) {
         : undefined,
     [modelConfig, client, cluster],
   );
-  const checkError = unavailable ?? (deleteCheck.error as Error | null);
+  const undecided = useMemo(
+    () => (platformFailure ? new Error(platformFailure) : undefined),
+    [platformFailure],
+  );
+  const checkError =
+    unavailable ?? undecided ?? (deleteCheck.error as Error | null);
   const { refetch } = deleteCheck;
   const recheckDeletable = useCallback(() => {
     refetch();

@@ -8,6 +8,7 @@ import {
   modelConfigFieldErrors,
   modelNameError,
   modelConfigFormChanged,
+  isEditOwnerUndecided,
   modelConfigEditOwner,
   modelConfigFormValues,
   modelConfigOwner,
@@ -339,6 +340,28 @@ describe("an Organization's model", () => {
       ).toBe('agent-manager');
     },
   );
+
+  it("holds the edit owner of agent-manager's model outside the organizations while no platform namespace is named", () => {
+    const written = (namespace: string, managedBy = 'agent-manager') =>
+      makeModelConfig({
+        metadata: {
+          namespace,
+          labels: { 'app.kubernetes.io/managed-by': managedBy },
+        },
+      });
+    expect(isEditOwnerUndecided(written('kagent'), directory, undefined)).toBe(
+      true,
+    );
+    expect(isEditOwnerUndecided(written('kagent'), directory, 'kagent')).toBe(
+      false,
+    );
+    expect(
+      isEditOwnerUndecided(written('org-acme'), directory, undefined),
+    ).toBe(false);
+    expect(
+      isEditOwnerUndecided(written('kagent', 'agentlab'), directory, undefined),
+    ).toBe(false);
+  });
 
   it('goes through the listener in org-* namespaces only', () => {
     expect(isListenerRouted('org-acme', directory)).toBe(true);

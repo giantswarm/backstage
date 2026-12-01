@@ -62,6 +62,8 @@ const analyticsApi = mockApis.analytics.mock();
 
 /** Why the organization directory cannot answer for gazelle, when it cannot. */
 let mockDirectoryFailure: string | undefined;
+/** gazelle's get_info has named no platform namespace (it failed). */
+let mockPlatformUnknown = false;
 jest.mock('../components/OrganizationDirectoryProvider', () => {
   const actual = jest.requireActual(
     '../components/OrganizationDirectoryProvider',
@@ -77,9 +79,12 @@ jest.mock('../components/OrganizationDirectoryProvider', () => {
       const value = withTestPlatformNamespace(
         actual.useOrganizationDirectory(),
       );
-      return mockDirectoryFailure
-        ? { ...value, failureOf: () => mockDirectoryFailure }
+      const known = mockPlatformUnknown
+        ? { ...value, platformNamespaceOf: () => undefined }
         : value;
+      return mockDirectoryFailure
+        ? { ...known, failureOf: () => mockDirectoryFailure }
+        : known;
     },
   };
 });
@@ -263,6 +268,7 @@ const pending = async () => ({
 beforeEach(() => {
   analyticsApi.captureEvent.mockClear();
   mockDirectoryFailure = undefined;
+  mockPlatformUnknown = false;
 });
 
 describe('useSaveOrganizationModel', () => {
@@ -344,6 +350,17 @@ describe('useSaveOrganizationModel', () => {
       "Could not tell whether agents-payments-x7k2q is an organization's namespace or the installation's",
     );
     expect(setCalls(callTool)).toEqual([]);
+  });
+
+  it("writes no model of the installation's own where get_info named no platform namespace", async () => {
+    mockPlatformUnknown = true;
+    mockDirectoryFailure = 'Could not reach agent-manager on gazelle.';
+    const callTool = await saveWith({ values: VALUES }, pending);
+
+    expect(await screen.findByTestId('error')).toHaveTextContent(
+      'Could not tell which namespace holds the models of gazelle, so no model was written.',
+    );
+    expect(writeCalls(callTool)).toEqual([]);
   });
 
   it("still saves in the installation's namespace while the organizations cannot be read", async () => {

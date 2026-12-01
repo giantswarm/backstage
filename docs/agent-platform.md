@@ -993,8 +993,10 @@ one `ModelConfig`, resolved incrementally.
   `unreachableInstallations` and a warning, so an empty result is told apart
   from a failed one.
 - **A refused cluster-wide list is read namespace by namespace**
-  (`useNamespacedFallback`, which the agents list's reads use too): the platform
-  namespace, `get_info`'s `namespaces.default` and `namespaces.managed`, the
+  (`useNamespacedFallback`, which the agents list's reads use too):
+  `get_info`'s `namespaces.default`, the platform's namespace (where
+  `get_info` names none, the kagent components' namespace `kagent` instead,
+  which is never taken for the platform's), and `namespaces.managed`, the
   namespaces of the Agents the controller lists for the person, and the
   namespaces of the person's organizations as `list_organizations` names them.
   The last source is the one that names a new organization, or one the person

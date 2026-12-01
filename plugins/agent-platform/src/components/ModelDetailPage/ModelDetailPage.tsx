@@ -38,6 +38,7 @@ import {
 import {
   modelConfigEditOwner,
   modelConfigFormValues,
+  isEditOwnerUndecided,
   modelConfigOwner,
 } from '../../lib/modelConfigs';
 import {
@@ -320,7 +321,7 @@ export function modelFacts({
           state={defaultState}
           // An owner whose edits are saved through it (agent-manager, for an
           // organization's model) is no reason to move the mark elsewhere.
-          owner={ownerSavesEdits ? undefined : owner}
+          owner={ownerSavesEdits || platformUndecided ? undefined : owner}
         />
       ),
     });
@@ -455,8 +456,20 @@ function ModelDetailPageContent() {
   const contentMode = useOrganizationContentModeOf(installation, namespace);
   // Until that mode is known, a Flux model of an organization neither offers
   // its changes nor says Flux reverts them.
+  // Until the platform's namespace is known, a model agent-manager wrote
+  // outside the known organizations may be the installation's, saved through
+  // it: neither its changes nor that agent-manager reverts them are said.
+  const platformUndecided = Boolean(
+    modelConfig &&
+    isEditOwnerUndecided(
+      modelConfig,
+      directory,
+      platformNamespaceOf(installation),
+    ),
+  );
   const ownerPending =
-    owner === 'Flux' && !contentMode && directory.has(namespace);
+    (owner === 'Flux' && !contentMode && directory.has(namespace)) ||
+    platformUndecided;
   const ownerSavesEdits = Boolean(
     owner &&
     modelConfig &&

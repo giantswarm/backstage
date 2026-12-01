@@ -508,6 +508,25 @@ export function modelConfigOwner(modelConfig: ModelConfig): string | undefined {
 export const AGENT_MANAGER_MANAGED_BY = 'agent-manager';
 
 /**
+ * Whether a model's edit owner is not known yet: agent-manager wrote it, in
+ * a namespace no organization is known for, while the platform's namespace
+ * on its installation is not known (`platform`). It may be the
+ * installation's own model, which the portal saves through agent-manager,
+ * so it is neither withheld as agent-manager's nor offered.
+ */
+export function isEditOwnerUndecided(
+  modelConfig: ModelConfig,
+  directory: OrganizationDirectory,
+  platform: string | undefined,
+): boolean {
+  return (
+    !platform &&
+    modelConfigOwner(modelConfig) === AGENT_MANAGER_MANAGED_BY &&
+    !directory.has(modelConfig.getNamespace() ?? '')
+  );
+}
+
+/**
  * Who would revert an edit made with the portal's form ({@link
  * modelConfigOwner}), except that an organization's model agent-manager
  * wrote is no owner to step back for: the form saves an organization's model
