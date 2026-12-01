@@ -4,9 +4,9 @@ import {
   useTrackedMutation,
   type PortalEventAttributes,
 } from '@giantswarm/backstage-plugin-analytics-react';
-import { AgentManagerClient } from '../apis/AgentManagerClient';
 import { WorkspaceManagerClient } from '../apis/WorkspaceManagerClient';
 import { authorizationError } from '../lib/workspaceManager';
+import { parseToolErrorCode } from '@giantswarm/backstage-plugin-gs-common';
 import {
   AgentManagerError,
   AgentManagerNotConnectedError,
@@ -15,6 +15,7 @@ import { tenantInSentence } from '../lib/tenants';
 import type { AgentRow } from '../components/AgentsDataProvider';
 import { sessionsQueryKey, sessionStatesQueryKey } from '../lib/queryKeys';
 import { deriveSessionTitle } from '../lib/sessionTitle';
+import { useAgentManagerClients } from './useAgentManager';
 import { useMusterPluginApi } from './useMusterPluginApi';
 import { usePortalStartedRecorder } from './useSessionNotificationRecord';
 import type { OrganizationDirectory } from '../lib/organizations';
@@ -91,6 +92,31 @@ function refusalNamingTenant(
 }
 
 /**
+ * Whether a failed start was answered: agent-manager (or the workspace
+ * manager before it) refused it in its own words. Nothing is left behind by
+ * such a start: a session kagent created for it was deleted again, which
+ * spends its key at kagent ("request_id belongs to a deleted Session"), so
+ * the next press is a new submission with a new key. Only a failure without
+ * an answer (the network, a timeout, a sign-in) keeps the key, since the
+ * session may have started.
+ */
+function startWasAnswered(error: unknown): boolean {
+  if (error instanceof AgentManagerError) {
+    return ![
+      'unauthenticated',
+      'auth_required',
+      'backend_error',
+      'unknown',
+    ].includes(error.code);
+  }
+  return (
+    error instanceof Error &&
+    !(error instanceof AgentManagerNotConnectedError) &&
+    parseToolErrorCode(error.message) !== undefined
+  );
+}
+
+/**
  * Start a session with an agent: agent-manager's `start_session`, through
  * muster as the person, without a message — it creates the Session only.
  *
@@ -121,6 +147,7 @@ export function useCreateSession(
   { titleMaxLength }: UseCreateSessionOptions = {},
 ) {
   const musterApi = useMusterPluginApi();
+  const agentManagerOf = useAgentManagerClients();
   const queryClient = useQueryClient();
   const markPortalStarted = usePortalStartedRecorder();
   const { directory } = useOrganizationDirectory();
@@ -138,7 +165,7 @@ export function useCreateSession(
       toolchains,
       requestId,
     }: NewSessionRequest) => {
-      if (!musterApi) {
+      if (!musterApi || !agentManagerOf) {
         // agent-manager is reached through muster only; a portal without the
         // muster plugin has no way to start a session.
         throw new AgentManagerNotConnectedError(
@@ -168,8 +195,7 @@ export function useCreateSession(
         workspaceGrant = authorization.grant;
       }
       try {
-        const { sessionId } = await new AgentManagerClient(
-          musterApi,
+        const { sessionId } = await agentManagerOf(
           agent.installation,
         ).startSession({
           // The agent's *technical* name, the `Agent` object's name. `name` is
@@ -209,10 +235,11 @@ export function useCreateSession(
 
   const { mutateAsync, reset } = mutation;
 
-  // The key of the submission in flight, or of the last one that failed.
-  // Kept so that starting the *same* prompt with the same agent again — the
-  // natural retry after a network failure — reuses it, while a different prompt
-  // or agent is a new submission with a new key.
+  // The key of the submission in flight, or of the last one that failed
+  // without an answer. Kept so that starting the *same* prompt with the same
+  // agent again — the natural retry after a network failure — reuses it, while
+  // a different prompt or agent, or a retry after a refusal
+  // (startWasAnswered), is a new submission with a new key.
   const lastRequest = useRef<NewSessionRequest | undefined>(undefined);
 
   const createSession = useCallback(
@@ -227,7 +254,15 @@ export function useCreateSession(
           ? { ...newSession, requestId: previous.requestId }
           : { ...newSession, requestId: crypto.randomUUID() };
       lastRequest.current = request;
-      const { sessionId } = await mutateAsync(request);
+      let sessionId: string;
+      try {
+        ({ sessionId } = await mutateAsync(request));
+      } catch (error) {
+        if (startWasAnswered(error)) {
+          lastRequest.current = undefined;
+        }
+        throw error;
+      }
       // Started: the next identical prompt is a new conversation, not a retry.
       lastRequest.current = undefined;
       return sessionId;

@@ -189,6 +189,11 @@ spec:
             - name: OTEL_EXPORTER_PROMETHEUS_PORT
               value: {{ .Values.observability.metrics.port | quote }}
             {{- end }}
+            {{- if .Values.backstage.musterWorkloadToken.enabled }}
+            # The muster backend reads the projected token from here on every request.
+            - name: APP_CONFIG_muster_workloadTokenFile
+              value: {{ include "backstage.musterWorkloadTokenDir" . }}/token
+            {{- end }}
             {{- if .Values.backstage.extraEnvVars }}
             {{- include "common.tplvalues.render" ( dict "value" .Values.backstage.extraEnvVars "context" $) | nindent 12 }}
             {{- end }}
@@ -216,6 +221,12 @@ spec:
               mountPath: "/app/{{ .filename }}"
               subPath: {{ .filename }}
             {{- end }}
+            {{- end }}
+            {{- if .Values.backstage.musterWorkloadToken.enabled }}
+            # A directory mount, no subPath, so the kubelet's renewal reaches the file.
+            - name: muster-workload-token
+              mountPath: {{ include "backstage.musterWorkloadTokenDir" . }}
+              readOnly: true
             {{- end }}
             {{- if .Values.backstage.extraVolumeMounts }}
               {{- include "common.tplvalues.render" ( dict "value" .Values.backstage.extraVolumeMounts "context" $ ) | nindent 12 }}
@@ -301,6 +312,16 @@ spec:
           configMap:
             name: {{ .configMapRef }}
         {{- end }}
+        {{- end }}
+        {{- if .Values.backstage.musterWorkloadToken.enabled }}
+        {{- include "backstage.validateMusterWorkloadToken" . }}
+        - name: muster-workload-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: muster
+                  expirationSeconds: {{ .Values.backstage.musterWorkloadToken.expirationSeconds }}
+                  path: token
         {{- end }}
         {{- if .Values.backstage.extraVolumes }}
           {{- include "common.tplvalues.render" ( dict "value" .Values.backstage.extraVolumes "context" $ ) | nindent 8 }}

@@ -6,7 +6,6 @@ import {
   inInstallation,
   type AgentState,
   type FixtureDataSet,
-  type FixtureOrganization,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
 import {
   ModelConfig,
@@ -14,7 +13,10 @@ import {
 } from '@giantswarm/backstage-plugin-kubernetes-react';
 
 import type {
+  AgentApprovalChange,
+  AgentApprovalGrant,
   AgentManagerAgent,
+  AgentToolEntry,
   AgentManagerEgressPolicy,
   AgentManagerModelConfig,
   AgentManifests,
@@ -22,8 +24,10 @@ import type {
   AgentStatus,
   AgentStatusVerdict,
   AgentUpdate,
+  CommitAgentResult,
   CreateAgentResult,
   DeleteAgentResult,
+  GitOpsCommit,
   StartSessionRequest,
   StartSessionResult,
   UpdateAgentResult,
@@ -38,10 +42,12 @@ import type {
 } from '../../lib/credentialOperations';
 import {
   FIRST_ADMINS_BINDING,
+  adminsOf,
   type MemberRequest,
   type MemberResult,
   type MemberRole,
   type OrganizationAgentSessions,
+  type OrganizationCommit,
   type OrganizationConnector,
   type OrganizationCredentialReplacement,
   type OrganizationDeleteResult,
@@ -51,6 +57,11 @@ import {
   type OrganizationMember,
   type OrganizationModelRequest,
   type ListedOrganization,
+  type OrganizationAdminsUpdate,
+  type OrganizationCreateRequest,
+  type OrganizationCreateResult,
+  type OrganizationSubject,
+  type OrganizationUpdateResult,
 } from '../../lib/organizations';
 import {
   FIXTURE_HARNESS,
@@ -59,6 +70,7 @@ import {
   agentManagerAgentOf,
   agentObjectOf,
   carrierObjectOf,
+  fixtureAdminsOf,
   harnessObjectOf,
   isVertexProvider,
   listedOrganizationOf,
@@ -68,11 +80,23 @@ import {
   providerBlockOf,
   type FixtureAgentRecord,
   type FixtureModel,
+  type FixtureOrganizationState,
 } from './agentPlatformFixtureData';
 import { MODEL_CONFIG_NAMESPACE } from '../../lib/modelConfigs';
 import { DEFAULT_CACHE_TTL, providerSettings } from '../../lib/modelSettings';
 import { PLATFORM_TENANT_NAMESPACE } from '../../lib/tenants';
 import { FIXTURE_USER } from './fixtureIdentity';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- the seeded exception is on a connector of muster's fixture.
+import { musterAgentToolReportOf } from '@giantswarm/backstage-plugin-muster/fixtures';
+import {
+  grantsOfApproval,
+  refuseAllowOverAsk,
+  refuseOtherToolsArgs,
+  settleGrants,
+  takesToolApproval,
+  toolListOf,
+} from './agentApprovalFixtures';
+import { entrySelector, isApprovalSetting } from '../../lib/agentApproval';
 import { kagentFixtureState, KagentFixtureState } from './kagentFixtureState';
 
 /**
@@ -118,6 +142,36 @@ export const HELM_PLATFORM_MODEL = 'platform-default';
 export const INCOMPLETE_MODEL_INSTALLATION = 'tarragon';
 export const INCOMPLETE_MODEL = 'claude-direct';
 
+/**
+ * The installation whose agent-manager reports the `commit` capability and
+ * answers `create_organization`, `create_agent`, `update_agent` and
+ * `delete_agent` in mode commit with a pull request (and `validate_agent`
+ * with a validation), so the Create organization dialog and the New agent
+ * review offer the choice there. It must be an installation the data set
+ * keeps reachable. Nothing live comes of it:
+ * the pull request is never merged. Every other write in mode commit is
+ * refused, there too.
+ */
+export const ORGANIZATION_PULL_REQUEST_INSTALLATION = 'fennel';
+
+/** The pull request a create of `name` in mode commit opens. */
+export function organizationCreatePullRequest(
+  name: string,
+): OrganizationCommit {
+  return {
+    repository: 'example/fennel-configs',
+    base: 'main',
+    branch: `agent-manager/create-${name}_f1x7`,
+    pullRequest: 'https://github.com/example/fennel-configs/pull/41',
+    number: 41,
+    review:
+      "the platform team reviews it: the repository's CODEOWNERS names them for the organization paths, and an organization's admin cannot approve it alone",
+    liveSteps: [
+      'after the merge Flux applies the object; agent-platform-operator creates the organization namespace and binds spec.admins to agent-platform:admin there',
+    ],
+  };
+}
+
 /** The Secrets agent-manager owns, and writes, in the installation namespace. */
 const PLATFORM_CREDENTIAL_PREFIX = 'tenant-credential-';
 
@@ -128,6 +182,14 @@ const GOOGLE_PROJECT_ID = /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/;
 const GOOGLE_SERVICE_ACCOUNT_JSON = 'google-service-account-json' as const;
 
 const DAY = 24 * 60 * 60 * 1000;
+
+/**
+ * A member tool's request as the state takes it: the organization's
+ * namespace, which the fixture server finds from the organization's name.
+ */
+export type FixtureMemberRequest = Omit<MemberRequest, 'organization'> & {
+  namespace: string;
+};
 
 /** The error of a refusal, in agent-manager's words: `<code>: <message>`. */
 export function refusal(code: string, message: string): Error {
@@ -161,7 +223,29 @@ type StoredAgent = FixtureAgentRecord & {
   settledState?: AgentState;
   /** The model of the generation the controller last reported on. */
   previousModelConfig?: string;
+  /** agent-manager's own records of the agent's exceptions (tool approval). */
+  grants?: AgentApprovalGrant[];
 };
+
+/** What `set_agent_approval` declares. */
+const SET_APPROVAL_ARGS = new Set([
+  'name',
+  'namespace',
+  'organization',
+  'cluster',
+  'settings',
+  'default',
+  'expectedGeneration',
+  'mode',
+  'dryRun',
+  'force',
+  'repository',
+  'branch',
+  'path',
+]);
+
+/** Who granted the exception the data set seeds: not the guest. */
+export const SEEDED_GRANTOR = 'dana@example.com';
 
 type StoredOperation = {
   installation: string;
@@ -173,13 +257,22 @@ type StoredOperation = {
 };
 
 type InstallationState = {
-  organizations: FixtureOrganization[];
+  organizations: FixtureOrganizationState[];
   agents: Map<string, StoredAgent>;
   models: Map<string, FixtureModel>;
   members: Map<string, OrganizationMember[]>;
-  /** When the erase of an organization started, by `parent/name`. */
+  /** When the erase of an organization started, by its name. */
   erasing: Map<string, number>;
+  /** When an organization created here was written, by its name. */
+  creating: Map<string, number>;
 };
+
+/**
+ * Where an admin comes from, in agent-manager's words
+ * (`list_organization_members`' `from`).
+ */
+export const ADMINS_FROM =
+  "the Organization's spec.admins, which agent-platform-operator binds to agent-platform:admin; update_organization (adminGroups, adminUsers) changes them";
 
 /** `get_agent_status`'s verdict on an agent the release rendered. */
 const VERDICT_OF: Record<AgentState, AgentStatusVerdict> = {
@@ -231,20 +324,41 @@ function groupsFirst(members: OrganizationMember[]): OrganizationMember[] {
   ];
 }
 
-/** The members an organization starts with: two groups and the person. */
-function membersOf(organization: FixtureOrganization): OrganizationMember[] {
+/**
+ * The admins' members: the operator binds the `Organization`'s
+ * `spec.admins` to the admin role in `organization-admins`.
+ */
+function adminMembersOf(
+  admins: readonly OrganizationSubject[],
+): OrganizationMember[] {
+  return admins.map(admin => ({
+    kind: admin.kind,
+    name: admin.name,
+    role: 'admin',
+    binding: FIRST_ADMINS_BINDING,
+    from: ADMINS_FROM,
+  }));
+}
+
+/**
+ * The members an organization starts with: its admins, a group of
+ * developers and the person in their role.
+ */
+function membersOf(
+  organization: FixtureOrganizationState,
+): OrganizationMember[] {
   const member = (
     kind: string,
     name: string,
     role: MemberRole,
   ): OrganizationMember => ({ kind, name, role, binding: bindingOf(role) });
-  return [
-    member('Group', `${organization.name}-admins`, 'admin'),
+  return groupsFirst([
+    ...adminMembersOf(organization.admins ?? fixtureAdminsOf(organization)),
     member('Group', `${organization.name}-developers`, 'editor'),
-    ...(organization.role === 'none'
+    ...(organization.role === 'none' || organization.role === 'admin'
       ? []
       : [member('User', FIXTURE_USER.email, organization.role)]),
-  ];
+  ]);
 }
 
 /**
@@ -268,7 +382,12 @@ function valuesOf(agent: FixtureAgentRecord): Record<string, unknown> {
       ...(agent.iconUrl && { iconUrl: agent.iconUrl }),
       skills: agent.skills ?? [],
       plugins: agent.plugins ?? [],
-      toolset: agent.toolset ?? FIXTURE_TOOLSET,
+      ...(agent.tools
+        ? {
+            tools: agent.tools,
+            ...(agent.defaultApproval && { default: agent.defaultApproval }),
+          }
+        : { toolset: agent.toolset ?? FIXTURE_TOOLSET }),
       egress: agent.egress ?? [],
       egressPolicyRefs: agent.egressPolicyRefs ?? [],
       ...(agent.defaultWorkspace && {
@@ -346,14 +465,155 @@ function nameTaken(agent: FixtureAgentRecord): string {
   return `a HelmRelease named ${agent.name} already exists in namespace ${agent.namespace}`;
 }
 
-/** A write in mode `commit`: this agent-manager writes live only. */
-function mustBeLive(mode: unknown): void {
-  if (mode === 'commit') {
+/**
+ * Whether a write of an agent in `mode` opens a pull request rather than
+ * writing live: in mode `commit`, where agent-manager reports the `commit`
+ * capability. Elsewhere mode `commit` is refused.
+ */
+function commitsAgent(mode: unknown, installation: string): boolean {
+  if (mode !== 'commit') {
+    return false;
+  }
+  if (installation !== ORGANIZATION_PULL_REQUEST_INSTALLATION) {
     throw refusal(
       'unsupported',
       'this agent-manager writes live only: it has no commit capability',
     );
   }
+  return true;
+}
+
+/**
+ * The pull request a write of `agent` in mode commit opens: its HelmRelease
+ * file written or removed. A dry run opens none and carries the file's
+ * content instead. It is never merged, so the agent stays as it is.
+ */
+function agentCommit(
+  action: 'create' | 'update' | 'delete',
+  agent: FixtureAgentRecord,
+  dryRun: boolean,
+): CommitAgentResult {
+  const directory = `flux/agent-manager/${agent.namespace}`;
+  return {
+    mode: 'commit',
+    dryRun,
+    commit: {
+      repository: 'example/fennel-configs',
+      base: 'main',
+      directory,
+      kustomization: 'flux-giantswarm/agents',
+      prune: true,
+      branch: `agent-manager/${action}-${agent.name}_f1x7`,
+      files: [
+        {
+          path: `${directory}/${agent.name}.yaml`,
+          action,
+          ...(dryRun &&
+            action !== 'delete' && {
+              content: manifestsOf(agent).helmRelease,
+            }),
+        },
+      ],
+      ...(!dryRun && {
+        pullRequest: 'https://github.com/example/fennel-configs/pull/42',
+        number: 42,
+        author: FIXTURE_USER.email,
+      }),
+    } satisfies GitOpsCommit,
+  };
+}
+
+/**
+ * One exception the data set starts with, so the agent's Tools step, its
+ * detail and the connector's Tools tab show one, and saving shows it go: on
+ * the last ready agent whose organization's connector muster's fixture
+ * starts reviewed, an `Allow` over the connector's first asking tool,
+ * granted by someone else. The guest is no admin of an organization's
+ * connector, so a save of theirs drops it.
+ */
+function seedException(
+  installation: string,
+  agents: Map<string, StoredAgent>,
+): void {
+  for (const agent of [...agents.values()].reverse()) {
+    if (
+      agent.state !== 'ready' ||
+      agent.namespace === PLATFORM_TENANT_NAMESPACE
+    ) {
+      continue;
+    }
+    const connector = `server:${agent.namespace}/wiki`;
+    let report;
+    try {
+      report = musterAgentToolReportOf(installation, { tools: [connector] });
+    } catch {
+      continue;
+    }
+    const asking = report.find(
+      tool => tool.approval?.setting === 'ask' && tool.connectors?.length,
+    );
+    if (!asking) {
+      continue;
+    }
+    const entry = `tool:${asking.name}`;
+    agent.toolset = [...FIXTURE_TOOLSET, connector, entry];
+    agent.tools = [...FIXTURE_TOOLSET, connector, { [entry]: 'Allow' }];
+    const ref = asking.connectors![0];
+    agent.grants = [
+      {
+        entry,
+        server: ref.server,
+        namespace: ref.namespace,
+        connectorUid: ref.uid,
+        ...(ref.tool && { tools: [ref.tool] }),
+        grantedBy: SEEDED_GRANTOR,
+        grantedAt: new Date(Date.now() - 3 * DAY).toISOString(),
+        generation: agent.generation ?? 1,
+      },
+    ];
+    return;
+  }
+}
+
+/**
+ * agent-manager's stale-write refusal: the release moved past the generation
+ * the write was composed from.
+ */
+function mustBeAt(agent: StoredAgent, expected: unknown): void {
+  const now = agent.generation ?? 1;
+  if (typeof expected === 'number' && expected !== now) {
+    throw refusal(
+      'conflict',
+      `agent ${agent.namespace}/${agent.name} changed since it was read (generation ${now} now, expectedGeneration ${expected}): read it again with get_agent and apply the change to that`,
+    );
+  }
+}
+
+/**
+ * The chart an organization's older agent chart source serves: the first
+ * organization of {@link INCOMPLETE_MODEL_INSTALLATION}'s namespace, so
+ * settings there are refused as agent-manager refuses them.
+ */
+export const OLDER_CHART = '1.4.0';
+
+/** The installation states whose first organization serves {@link OLDER_CHART}. */
+const OLDER_CHART_INSTALLATIONS = new WeakSet<InstallationState>();
+
+function servesOlderChart(
+  state: InstallationState,
+  namespace: string,
+): boolean {
+  return (
+    state.organizations.find(organization => organization.namespace)
+      ?.namespace === namespace &&
+    namespace !== PLATFORM_TENANT_NAMESPACE &&
+    OLDER_CHART_INSTALLATIONS.has(state)
+  );
+}
+
+/** A list's selectors: what the chart renders as the toolset header. */
+function selectorsOf(tools: readonly AgentToolEntry[]): string[] {
+  return tools.map(entrySelector);
 }
 
 export class AgentManagerFixtureState {
@@ -470,10 +730,24 @@ export class AgentManagerFixtureState {
         key: keyNameOf('OpenAI'),
         helmRelease: 'kagent',
       });
-      state = { organizations, agents, models, members, erasing: new Map() };
+      if (takesToolApproval(installation)) {
+        seedException(installation, agents);
+      }
+      state = {
+        organizations,
+        agents,
+        models,
+        members,
+        erasing: new Map(),
+        creating: new Map(),
+      };
+      if (installation === INCOMPLETE_MODEL_INSTALLATION) {
+        OLDER_CHART_INSTALLATIONS.add(state);
+      }
       this.installations.set(installation, state);
     }
     this.finishErasures(state);
+    this.finishCreates(state);
     return state;
   }
 
@@ -503,8 +777,36 @@ export class AgentManagerFixtureState {
 
   // Organizations
 
-  private erasureKey(organization: FixtureOrganization): string {
-    return `${organization.parent}/${organization.name}`;
+  private erasureKey(organization: FixtureOrganizationState): string {
+    return organization.name;
+  }
+
+  /**
+   * Gives an organization created here its namespace and members once the
+   * operator would have reported it ready: {@link SETTLE_MS} after the
+   * create.
+   */
+  private finishCreates(state: InstallationState): void {
+    let done = false;
+    for (const [name, since] of state.creating) {
+      if (this.now() - since < SETTLE_MS) {
+        continue;
+      }
+      state.creating.delete(name);
+      const organization = state.organizations.find(
+        candidate => candidate.name === name,
+      );
+      if (!organization) {
+        continue;
+      }
+      organization.namespace = `agents-${name}`;
+      organization.state = 'ready';
+      state.members.set(organization.namespace, membersOf(organization));
+      done = true;
+    }
+    if (done) {
+      this.changed();
+    }
   }
 
   /** Drops the organizations whose erase went through its last step. */
@@ -540,7 +842,7 @@ export class AgentManagerFixtureState {
   /** An organization as agent-manager lists it, on its erase's current step. */
   private listed(
     installation: string,
-    organization: FixtureOrganization,
+    organization: FixtureOrganizationState,
   ): ListedOrganization {
     const listed = listedOrganizationOf(organization);
     const since = this.stateOf(installation).erasing.get(
@@ -559,7 +861,7 @@ export class AgentManagerFixtureState {
   private organizationIn(
     installation: string,
     namespace: string,
-  ): FixtureOrganization {
+  ): FixtureOrganizationState {
     const organization = this.stateOf(installation).organizations.find(
       candidate => candidate.namespace === namespace,
     );
@@ -576,7 +878,7 @@ export class AgentManagerFixtureState {
   private writableIn(
     installation: string,
     namespace: string,
-  ): FixtureOrganization {
+  ): FixtureOrganizationState {
     const organization = this.organizationIn(installation, namespace);
     if (organization.state === 'deleting') {
       throw refusal(
@@ -589,22 +891,18 @@ export class AgentManagerFixtureState {
 
   private organizationNamed(
     installation: string,
-    parent: string,
     name: string,
-  ): FixtureOrganization {
+  ): FixtureOrganizationState {
     const organization = this.stateOf(installation).organizations.find(
-      candidate => candidate.parent === parent && candidate.name === name,
+      candidate => candidate.name === name,
     );
     if (!organization) {
-      throw refusal(
-        'not_found',
-        `AgentPlatformOrganization ${parent}/${name} not found`,
-      );
+      throw refusal('not_found', `Organization ${name} not found`);
     }
     return organization;
   }
 
-  private mustManage(organization: FixtureOrganization): void {
+  private mustManage(organization: FixtureOrganizationState): void {
     if (!permissionsOf(organization.role).manage) {
       throw refusal(
         'forbidden',
@@ -613,7 +911,7 @@ export class AgentManagerFixtureState {
     }
   }
 
-  private mustCreateAgentsIn(organization: FixtureOrganization): void {
+  private mustCreateAgentsIn(organization: FixtureOrganizationState): void {
     if (!permissionsOf(organization.role).createAgents) {
       throw refusal(
         'forbidden',
@@ -630,9 +928,44 @@ export class AgentManagerFixtureState {
     };
   }
 
+  /**
+   * The namespace of the organization `name`, as agent-manager finds it for
+   * every tool that takes an organization by its name: refused, nothing
+   * written, while the organization does not exist or the operator has not
+   * reported its namespace.
+   */
+  organizationNamespace(installation: string, name: string): string {
+    const organization = this.stateOf(installation).organizations.find(
+      candidate => candidate.name === name,
+    );
+    if (!organization) {
+      throw refusal(
+        'not_found',
+        `organization ${name} not found; list_organizations lists yours`,
+      );
+    }
+    if (!organization.namespace) {
+      throw refusal(
+        'conflict',
+        `organization ${name} is not ready yet: agent-platform-operator has not reported its namespace (the agentPlatform entry of status.namespaces); nothing was written, try again shortly`,
+      );
+    }
+    return organization.namespace;
+  }
+
+  /** The name of the organization whose namespace `namespace` is, if any. */
+  organizationOfNamespace(
+    installation: string,
+    namespace: string,
+  ): string | undefined {
+    return this.stateOf(installation).organizations.find(
+      candidate => candidate.namespace === namespace,
+    )?.name;
+  }
+
   private erasureOf(
     installation: string,
-    organization: FixtureOrganization,
+    organization: FixtureOrganizationState,
   ): OrganizationErasure | undefined {
     const { namespace } = organization;
     if (!namespace) {
@@ -666,7 +999,8 @@ export class AgentManagerFixtureState {
         ),
       ],
       sessions: this.sessionsOf(installation, namespace),
-      kept: `The parent namespace ${organization.parent} and the organization's history in git.`,
+      organizationNamespace: `org-${organization.name}`,
+      kept: "The organization's history in git, and the session tombstones.",
     };
   }
 
@@ -692,12 +1026,8 @@ export class AgentManagerFixtureState {
     return [...counts.values()];
   }
 
-  getOrganization(
-    installation: string,
-    parent: string,
-    name: string,
-  ): OrganizationDetails {
-    const organization = this.organizationNamed(installation, parent, name);
+  getOrganization(installation: string, name: string): OrganizationDetails {
+    const organization = this.organizationNamed(installation, name);
     this.mustManage(organization);
     const { organization: details } = this.listed(installation, organization);
     const erases = this.erasureOf(installation, organization);
@@ -706,13 +1036,9 @@ export class AgentManagerFixtureState {
 
   deleteOrganization(
     installation: string,
-    request: { parent: string; name: string; confirm?: string },
+    request: { name: string; confirm?: string },
   ): OrganizationDeleteResult {
-    const organization = this.organizationNamed(
-      installation,
-      request.parent,
-      request.name,
-    );
+    const organization = this.organizationNamed(installation, request.name);
     this.mustManage(organization);
     const expected = this.erasureKey(organization);
     if (request.confirm !== expected) {
@@ -737,14 +1063,119 @@ export class AgentManagerFixtureState {
     };
   }
 
+  createOrganization(
+    installation: string,
+    request: OrganizationCreateRequest,
+  ): OrganizationCreateResult {
+    const state = this.stateOf(installation);
+    const name = request.name ?? '';
+    if (!/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(name) || name.length > 56) {
+      throw refusal(
+        'invalid_request',
+        `Organization name ${JSON.stringify(name)}: lowercase letters, digits and hyphens, at most 56 characters`,
+      );
+    }
+    if (state.organizations.some(candidate => candidate.name === name)) {
+      throw refusal(
+        'conflict',
+        `Organization ${name} exists with the Agent Platform; update_organization changes it`,
+      );
+    }
+    const admins: OrganizationSubject[] = [
+      ...(request.adminGroups ?? []).map(group => ({
+        kind: 'Group',
+        name: group,
+      })),
+      ...(request.adminUsers ?? []).map(user => ({ kind: 'User', name: user })),
+    ];
+    if (request.mode === 'commit') {
+      if (installation !== ORGANIZATION_PULL_REQUEST_INSTALLATION) {
+        throw refusal(
+          'unsupported',
+          'mode commit is not configured for organizations on this installation (no organizations repository): use mode apply',
+        );
+      }
+      // Nothing live: the organization exists once the pull request merges.
+      const commit = organizationCreatePullRequest(name);
+      return {
+        organization: {
+          name,
+          ...(request.displayName && { displayName: request.displayName }),
+          admins,
+          harnesses: [],
+          workerReplicas: 1,
+        },
+        created: false,
+        next: `merge the pull request ${commit.pullRequest}; ${commit.review}`,
+        commit,
+      };
+    }
+    const organization: FixtureOrganizationState = {
+      installation,
+      name,
+      displayName: request.displayName ?? '',
+      state: 'pending',
+      // The person who created it manages it.
+      role: 'admin',
+      admins,
+    };
+    state.organizations.push(organization);
+    state.creating.set(name, this.now());
+    this.changed();
+    return {
+      organization: this.listed(installation, organization).organization!,
+      created: true,
+      next: 'agent-platform-operator creates the organization namespace and binds spec.admins to agent-platform:admin there; list_organizations and get_organization show the namespace once it reports it',
+    };
+  }
+
+  updateOrganizationAdmins(
+    installation: string,
+    request: OrganizationAdminsUpdate,
+  ): OrganizationUpdateResult {
+    const organization = this.organizationNamed(installation, request.name);
+    this.mustManage(organization);
+    const before = this.listed(installation, organization).organization!;
+    const current = adminsOf(before.admins);
+    const groups = request.adminGroups ?? current.adminGroups;
+    const users = request.adminUsers ?? current.adminUsers;
+    organization.admins = [
+      ...groups.map(group => ({ kind: 'Group', name: group })),
+      ...users.map(user => ({ kind: 'User', name: user })),
+    ];
+    const { namespace } = organization;
+    if (namespace) {
+      const members = this.stateOf(installation).members.get(namespace) ?? [];
+      this.stateOf(installation).members.set(
+        namespace,
+        groupsFirst([
+          ...adminMembersOf(organization.admins),
+          ...members.filter(member => member.binding !== FIRST_ADMINS_BINDING),
+        ]),
+      );
+    }
+    this.changed();
+    return {
+      before,
+      after: this.listed(installation, organization).organization!,
+      changed: ['admins'],
+    };
+  }
+
   listMembers(installation: string, namespace: string): OrganizationMember[] {
     this.organizationIn(installation, namespace);
     return this.stateOf(installation).members.get(namespace) ?? [];
   }
 
-  addMember(installation: string, request: MemberRequest): MemberResult {
+  addMember(installation: string, request: FixtureMemberRequest): MemberResult {
     const organization = this.writableIn(installation, request.namespace);
     this.mustManage(organization);
+    if ((request.role as string | undefined) === 'admin') {
+      throw refusal(
+        'invalid_request',
+        `the member tools do not give or remove the admin role: the admins are ${ADMINS_FROM}`,
+      );
+    }
     const role = request.role ?? 'user';
     const member: OrganizationMember = {
       kind: request.group ? 'Group' : 'User',
@@ -767,6 +1198,7 @@ export class AgentManagerFixtureState {
       this.changed();
     }
     return {
+      organization: organization.name,
       namespace: request.namespace,
       member,
       changed: !exists,
@@ -774,16 +1206,21 @@ export class AgentManagerFixtureState {
     };
   }
 
-  removeMember(installation: string, request: MemberRequest): MemberResult {
+  removeMember(
+    installation: string,
+    request: FixtureMemberRequest,
+  ): MemberResult {
     const organization = this.writableIn(installation, request.namespace);
     this.mustManage(organization);
     const kind = request.group ? 'Group' : 'User';
     const name = request.group ?? request.user!;
     const members = this.listMembers(installation, request.namespace);
+    // An admin stays one: the admins are the Organization's spec.admins.
     const removed = members.filter(
       member =>
         member.kind === kind &&
         member.name === name &&
+        member.role !== 'admin' &&
         (request.role === undefined || member.role === request.role),
     );
     if (removed.length === 0) {
@@ -793,19 +1230,10 @@ export class AgentManagerFixtureState {
       );
     }
     const kept = members.filter(member => !removed.includes(member));
-    if (
-      removed.some(member => member.binding === FIRST_ADMINS_BINDING) &&
-      !kept.some(member => member.binding === FIRST_ADMINS_BINDING)
-    ) {
-      // Admission's refusal, in its words (pinned by OrganizationPage.test).
-      throw refusal(
-        'forbidden',
-        `RoleBinding ${request.namespace}/${FIRST_ADMINS_BINDING}: if ${FIRST_ADMINS_BINDING} would lose its last admin: add another admin first (add_organization_member role admin); a lockout is a cluster-admin's to fix`,
-      );
-    }
     this.stateOf(installation).members.set(request.namespace, kept);
     this.changed();
     return {
+      organization: organization.name,
       namespace: request.namespace,
       member: removed[0],
       changed: true,
@@ -869,7 +1297,7 @@ export class AgentManagerFixtureState {
   private modelTarget(
     installation: string,
     namespace: string,
-  ): FixtureOrganization | undefined {
+  ): FixtureOrganizationState | undefined {
     if (namespace === MODEL_CONFIG_NAMESPACE) {
       return undefined;
     }
@@ -904,7 +1332,7 @@ export class AgentManagerFixtureState {
 
   private prepare(
     installation: string,
-    organization: FixtureOrganization | undefined,
+    organization: FixtureOrganizationState | undefined,
     operation: Omit<
       CredentialOperation,
       'id' | 'version' | 'state' | 'mode' | 'organization' | 'expiresAt'
@@ -930,7 +1358,6 @@ export class AgentManagerFixtureState {
         organization: organization
           ? {
               namespace: organization.namespace,
-              parent: organization.parent,
               organization: organization.name,
             }
           : { scope: 'platform', namespace: MODEL_CONFIG_NAMESPACE },
@@ -1107,7 +1534,7 @@ export class AgentManagerFixtureState {
 
   private writeModel(
     installation: string,
-    organization: FixtureOrganization | undefined,
+    organization: FixtureOrganizationState | undefined,
     request: OrganizationModelRequest,
   ): CredentialResourceResult {
     const { namespace, name } = request;
@@ -1533,6 +1960,14 @@ export class AgentManagerFixtureState {
     };
   }
 
+  /** The agents of an installation, by namespace and name. */
+  agentRefs(installation: string): { namespace: string; name: string }[] {
+    return [...this.stateOf(installation).agents.values()].map(agent => ({
+      namespace: agent.namespace,
+      name: agent.name,
+    }));
+  }
+
   private agentsIn(
     installation: string,
     namespace?: string,
@@ -1554,8 +1989,33 @@ export class AgentManagerFixtureState {
     return agent;
   }
 
-  private agentAnswerOf(agent: FixtureAgentRecord): AgentManagerAgent {
-    return { ...agentManagerAgentOf(agent), values: valuesOf(agent) };
+  private agentAnswerOf(
+    installation: string,
+    agent: FixtureAgentRecord,
+    grants: readonly AgentApprovalGrant[] = [],
+    pending = false,
+  ): AgentManagerAgent {
+    const answer: AgentManagerAgent = {
+      ...agentManagerAgentOf(agent),
+      values: valuesOf(agent),
+      // The kagent template's binding of the agent's muster server.
+      tools: [{ server: agent.name }],
+    };
+    if (!takesToolApproval(installation)) {
+      return answer;
+    }
+    return {
+      ...answer,
+      toolSettings: agent.tools ?? agent.toolset ?? FIXTURE_TOOLSET,
+      ...(agent.defaultApproval && { defaultApproval: agent.defaultApproval }),
+      ...(grants.length > 0 && { grants: grants.map(grant => ({ ...grant })) }),
+      generation: agent.generation ?? 1,
+      approvalSettings: true,
+      // Bound to Sessions once the release ran its current generation.
+      ...(pending
+        ? { approvalEnforcement: 'pending' }
+        : { approvalEnforcement: 'enforced', approvalEnforced: true }),
+    };
   }
 
   getAgent(
@@ -1563,9 +2023,193 @@ export class AgentManagerFixtureState {
     namespace: string,
     name: string,
   ): AgentManagerAgent {
+    const stored = this.stored(installation, namespace, name);
     return this.agentAnswerOf(
-      this.view(this.stored(installation, namespace, name)),
+      installation,
+      this.view(stored),
+      stored.grants,
+      stored.settlesAt !== undefined && this.now() < stored.settlesAt,
     );
+  }
+
+  /**
+   * `list_approval_grants`: the grants of a namespace's agents, all or on one
+   * connector (muster's server key).
+   */
+  listApprovalGrants(
+    installation: string,
+    namespace: string | undefined,
+    server: string | undefined,
+  ): {
+    grants: AgentApprovalGrant[];
+    unreadable: string[];
+    unreadableCount: number;
+  } {
+    // As agent-manager's review (`list helmreleases` in the namespace): the
+    // guest reads where it manages agents. Without a namespace, every one it
+    // may read; of the others, an organization's are only counted, never
+    // named, the rest named as unreadable.
+    const readable = this.managedNamespaces(installation);
+    if (namespace !== undefined && !readable.includes(namespace)) {
+      throw refusal(
+        'forbidden',
+        `you may not list helmreleases in namespace ${namespace}`,
+      );
+    }
+    const scope = namespace ? [namespace] : readable;
+    const agents = [...this.stateOf(installation).agents.values()];
+    const others = namespace
+      ? []
+      : [
+          ...new Set(
+            agents
+              .map(agent => agent.namespace)
+              .filter(ns => !readable.includes(ns)),
+          ),
+        ].sort();
+    const organizationNamespaces = new Set(
+      this.stateOf(installation).organizations.map(
+        organization => organization.namespace,
+      ),
+    );
+    const unreadable = others.filter(ns => !organizationNamespaces.has(ns));
+    const unreadableCount = others.length - unreadable.length;
+    return {
+      grants: agents
+        .filter(agent => scope.includes(agent.namespace))
+        .flatMap(agent =>
+          (agent.grants ?? [])
+            .filter(grant => !server || grant.server === server)
+            .map(grant => ({
+              ...grant,
+              agent: { namespace: agent.namespace, name: agent.name },
+              agentDisplayName: agent.displayName,
+            })),
+        ),
+      unreadable,
+      unreadableCount,
+    };
+  }
+
+  /**
+   * `set_agent_approval`: settings on entries of the list and its default;
+   * an `Allow` over a connector's `Ask` only by its connector admin, which
+   * records a grant. The save drops the other grants the guest is no admin
+   * of, as every save does.
+   */
+  setAgentApproval(
+    installation: string,
+    args: AgentApprovalChange & {
+      namespace: string;
+      name: string;
+      mode?: string;
+    } & Record<string, unknown>,
+  ) {
+    // A grant lives on the release only: a release in git carries none.
+    if (commitsAgent(args.mode, installation)) {
+      throw refusal(
+        'unsupported',
+        'set_agent_approval writes live only here: a release in git carries no grant',
+      );
+    }
+    refuseOtherToolsArgs('set_agent_approval', args);
+    // As agent-manager: it refuses any argument it does not declare.
+    for (const key of Object.keys(args)) {
+      if (!SET_APPROVAL_ARGS.has(key)) {
+        throw refusal(
+          'invalid_request',
+          `set_agent_approval does not take ${key}`,
+        );
+      }
+    }
+    this.mustCreateAgentsIn(this.writableIn(installation, args.namespace));
+    const agent = this.stored(installation, args.namespace, args.name);
+    mustBeAt(agent, args.expectedGeneration);
+    this.mustTakeSettings(
+      installation,
+      args.namespace,
+      Object.entries(args.settings ?? {})
+        .filter(([, value]) => value)
+        .map(([selector, value]) => ({ [selector]: value as never })),
+      args.default,
+    );
+    if (args.settings === undefined && args.default === undefined) {
+      throw refusal(
+        'invalid_request',
+        'set_agent_approval needs settings or default',
+      );
+    }
+    const before = agent.tools ?? agent.toolset ?? FIXTURE_TOOLSET;
+    const named = new Set<string>();
+    const tools = [...before];
+    for (const [selector, value] of Object.entries(args.settings ?? {})) {
+      const index = tools.findIndex(entry => entrySelector(entry) === selector);
+      if (index < 0) {
+        throw refusal(
+          'invalid_request',
+          `settings: ${selector} is not an entry of the agent's tools; add it with update_agent_access first`,
+        );
+      }
+      if (value !== '' && !isApprovalSetting(value)) {
+        throw refusal(
+          'invalid_request',
+          `settings: ${selector}: must be Allow, Ask, Block or ""`,
+        );
+      }
+      tools[index] = value === '' ? selector : { [selector]: value };
+      named.add(selector);
+    }
+    let fallback = agent.defaultApproval;
+    if (args.default !== undefined) {
+      if (args.default !== '' && !isApprovalSetting(args.default)) {
+        throw refusal(
+          'invalid_request',
+          'default: must be Allow, Ask, Block or ""',
+        );
+      }
+      fallback = args.default === '' ? undefined : args.default;
+      named.add('default');
+    }
+    const generation = (agent.generation ?? 1) + 1;
+    const granted = grantsOfApproval(
+      installation,
+      tools,
+      fallback,
+      named,
+      generation,
+    );
+    const { kept, dropped } = settleGrants(
+      installation,
+      (agent.grants ?? []).filter(
+        grant =>
+          !granted.some(
+            next => next.entry === grant.entry && next.server === grant.server,
+          ),
+      ),
+      tools,
+      fallback,
+      generation,
+    );
+    agent.tools = tools;
+    agent.toolset = selectorsOf(tools);
+    agent.defaultApproval = fallback;
+    agent.grants = [...kept, ...granted];
+    agent.generation = generation;
+    agent.writtenAt = this.now();
+    this.changed();
+    return {
+      agent: { namespace: agent.namespace, name: agent.name },
+      tools,
+      default: fallback ?? null,
+      before: { tools: before, default: null },
+      toolSettings: tools,
+      defaultApproval: fallback,
+      grants: agent.grants,
+      dropped,
+      sessionsUpdated: true,
+      warnings: [],
+      dryRun: false,
+    };
   }
 
   getAgentStatus(
@@ -1689,7 +2333,9 @@ export class AgentManagerFixtureState {
       iconUrl: spec.iconUrl,
       skills: spec.skills ?? [],
       plugins: spec.plugins ?? [],
-      toolset: spec.toolset ?? [],
+      toolset: spec.tools ? selectorsOf(spec.tools) : (spec.toolset ?? []),
+      ...(spec.tools && { tools: spec.tools }),
+      ...(spec.default && { defaultApproval: spec.default }),
       egress: spec.egress ?? [],
       egressPolicyRefs: spec.egressPolicyRefs ?? [],
       connectors: spec.connectors ?? [],
@@ -1714,8 +2360,72 @@ export class AgentManagerFixtureState {
     };
   }
 
+  /** `create_agent`'s and `validate_agent`'s checks of the tool list. */
+  /**
+   * agent-manager's refusal of settings for a namespace whose agent chart
+   * source serves a chart without them.
+   */
+  private mustTakeSettings(
+    installation: string,
+    namespace: string,
+    tools: readonly AgentToolEntry[] | undefined,
+    fallback: unknown,
+  ): void {
+    const hasSettings =
+      (tools ?? []).some(entry => typeof entry !== 'string') ||
+      (fallback !== undefined && fallback !== '');
+    if (
+      hasSettings &&
+      servesOlderChart(this.stateOf(installation), namespace)
+    ) {
+      throw refusal(
+        'unsupported',
+        `the agent chart ${OLDER_CHART} has no tool approval settings (tools, default); use a chart that has them`,
+      );
+    }
+  }
+
+  private checkCreateList(installation: string, spec: AgentSpec): void {
+    if (!takesToolApproval(installation)) {
+      if (spec.tools !== undefined || spec.default !== undefined) {
+        throw refusal(
+          'invalid_request',
+          'create_agent does not take tools or default',
+        );
+      }
+      return;
+    }
+    if (spec.tools !== undefined && spec.toolset !== undefined) {
+      throw refusal(
+        'invalid_request',
+        'pass tools or toolset (deprecated), not both',
+      );
+    }
+    if (spec.tools !== undefined) {
+      toolListOf(spec.tools);
+    }
+    this.mustTakeSettings(
+      installation,
+      spec.namespace,
+      spec.tools,
+      spec.default,
+    );
+    if (spec.default !== undefined && !isApprovalSetting(spec.default)) {
+      throw refusal('invalid_request', 'default: must be Allow, Ask or Block');
+    }
+    refuseAllowOverAsk(
+      installation,
+      'create_agent',
+      [],
+      spec.tools ?? [],
+      spec.default,
+      true,
+    );
+  }
+
   validateAgent(installation: string, spec: AgentSpec): ValidateAgentResult {
     this.organizationIn(installation, spec.namespace);
+    this.checkCreateList(installation, spec);
     return this.validation(
       installation,
       this.recordOf(installation, spec),
@@ -1726,9 +2436,10 @@ export class AgentManagerFixtureState {
   createAgent(
     installation: string,
     spec: AgentSpec & { mode?: string },
-  ): CreateAgentResult {
-    mustBeLive(spec.mode);
+  ): CreateAgentResult | CommitAgentResult {
+    const commits = commitsAgent(spec.mode, installation);
     this.mustCreateAgentsIn(this.writableIn(installation, spec.namespace));
+    this.checkCreateList(installation, spec);
     const record = this.recordOf(installation, spec);
     if (
       this.stateOf(installation).agents.has(keyOf(spec.namespace, spec.name))
@@ -1738,6 +2449,9 @@ export class AgentManagerFixtureState {
     const validation = this.validation(installation, record, 'create');
     if (!validation.valid) {
       throw refusal('invalid_request', validation.errors!.join('; '));
+    }
+    if (commits) {
+      return agentCommit('create', record, false);
     }
     this.stateOf(installation).agents.set(keyOf(spec.namespace, spec.name), {
       ...record,
@@ -1775,7 +2489,10 @@ export class AgentManagerFixtureState {
       iconUrl: updated(agent.iconUrl, update.iconUrl),
       skills: update.skills ?? agent.skills,
       plugins: update.plugins ?? agent.plugins,
-      toolset: update.toolset ?? agent.toolset,
+      toolset: update.tools
+        ? selectorsOf(update.tools)
+        : (update.toolset ?? agent.toolset),
+      tools: update.tools ?? (update.toolset ? undefined : agent.tools),
       egress: update.egress ?? agent.egress,
       egressPolicyRefs: update.egressPolicyRefs ?? agent.egressPolicyRefs,
       connectors: update.connectors ?? agent.connectors,
@@ -1790,23 +2507,69 @@ export class AgentManagerFixtureState {
     };
   }
 
+  /** `update_agent_access`'s check: it never grants. */
+  private checkAccessList(
+    installation: string,
+    agent: StoredAgent,
+    update: AgentUpdate,
+  ): void {
+    if (!takesToolApproval(installation) || update.tools === undefined) {
+      return;
+    }
+    if (update.toolset !== undefined) {
+      throw refusal(
+        'invalid_request',
+        'pass tools or toolset (deprecated), not both',
+      );
+    }
+    this.mustTakeSettings(
+      installation,
+      agent.namespace,
+      update.tools,
+      undefined,
+    );
+    refuseAllowOverAsk(
+      installation,
+      'update_agent_access',
+      agent.tools ?? agent.toolset ?? [],
+      toolListOf(update.tools),
+      agent.defaultApproval,
+      false,
+    );
+  }
+
   validateUpdate(
     installation: string,
     update: AgentUpdate & { mode?: string },
   ): ValidateAgentResult {
-    mustBeLive(update.mode);
+    commitsAgent(update.mode, installation);
     const agent = this.stored(installation, update.namespace, update.name);
+    this.checkAccessList(installation, agent, update);
     return this.validation(installation, this.merged(agent, update), 'update');
   }
 
+  /**
+   * `update_agent`, and `update_agent_access` (`tool`) on an agent-manager
+   * with tool approval: each refuses the other's fields in its words, and
+   * every save drops the grants the guest is no connector admin of.
+   */
   updateAgent(
     installation: string,
-    update: AgentUpdate & { mode?: string },
-  ): UpdateAgentResult {
-    mustBeLive(update.mode);
+    update: AgentUpdate & { mode?: string; dryRun?: boolean },
+    tool: 'update_agent' | 'update_agent_access' = 'update_agent',
+  ): UpdateAgentResult | (UpdateAgentResult & CommitAgentResult) {
+    const commits = commitsAgent(update.mode, installation);
+    if (takesToolApproval(installation)) {
+      refuseOtherToolsArgs(tool, update as Record<string, unknown>);
+    }
     this.mustCreateAgentsIn(this.writableIn(installation, update.namespace));
     const agent = this.stored(installation, update.namespace, update.name);
-    const next = this.merged(agent, update);
+    if (takesToolApproval(installation)) {
+      mustBeAt(agent, update.expectedGeneration);
+    }
+    this.checkAccessList(installation, agent, update);
+    const { expectedGeneration: _expected, ...fields } = update;
+    const next = this.merged(agent, fields);
     const validation = this.validation(installation, next, 'update');
     if (!validation.valid) {
       throw refusal('invalid_request', validation.errors!.join('; '));
@@ -1814,6 +2577,17 @@ export class AgentManagerFixtureState {
     const before = valuesOf(agent);
     const after = valuesOf(next);
     const changed = changedPaths(before, after);
+    if (commits) {
+      return {
+        agent: this.getAgent(installation, agent.namespace, agent.name),
+        before,
+        after,
+        changed,
+        manifests: validation.manifests,
+        requestedBy: FIXTURE_USER.email,
+        ...agentCommit('update', next, update.dryRun === true),
+      };
+    }
     if (changed.length > 0 || update.refreshSkills) {
       const current = this.view(agent);
       // What the agent settles in after the writes before this one, which
@@ -1838,6 +2612,23 @@ export class AgentManagerFixtureState {
       );
       this.changed();
     }
+    // Any save settles the grants, a save that changed nothing too.
+    let dropped: UpdateAgentResult['dropped'];
+    const saved = this.stateOf(installation).agents.get(
+      keyOf(agent.namespace, agent.name),
+    );
+    if (saved && (saved.grants ?? []).length > 0) {
+      const settled = settleGrants(
+        installation,
+        saved.grants ?? [],
+        saved.tools ?? saved.toolset ?? [],
+        saved.defaultApproval,
+        saved.generation ?? 1,
+      );
+      saved.grants = settled.kept;
+      dropped = settled.dropped;
+      this.changed();
+    }
     return {
       agent: this.getAgent(installation, agent.namespace, agent.name),
       before,
@@ -1845,6 +2636,9 @@ export class AgentManagerFixtureState {
       changed,
       manifests: validation.manifests,
       requestedBy: FIXTURE_USER.email,
+      ...(dropped && dropped.length > 0 && { dropped }),
+      sessionsUpdated: true,
+      warnings: [],
     };
   }
 
@@ -1853,16 +2647,26 @@ export class AgentManagerFixtureState {
     namespace: string,
     name: string,
     mode?: string,
-  ): DeleteAgentResult {
-    mustBeLive(mode);
+  ): DeleteAgentResult | CommitAgentResult {
+    const commits = commitsAgent(mode, installation);
     this.mustCreateAgentsIn(this.writableIn(installation, namespace));
     const agent = this.stored(installation, namespace, name);
+    if (commits) {
+      return agentCommit('delete', agent, false);
+    }
     this.stateOf(installation).agents.delete(keyOf(namespace, name));
     this.changed();
     const others = this.agentsIn(installation, namespace);
     return {
       name,
       namespace,
+      ...(agent.grants?.length && {
+        dropped: agent.grants.map(grant => ({
+          entry: grant.entry,
+          server: grant.server,
+          reason: 'agent deleted',
+        })),
+      }),
       helmReleaseDeleted: true,
       agentDeleted: agent.release === 'ready',
       remoteMcpServerDeleted: agent.release === 'ready',
