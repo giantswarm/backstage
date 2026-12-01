@@ -53,7 +53,7 @@ export const APPROVAL_SETTING_LABELS: Record<ApprovalSetting, string> = {
 export const APPROVAL_SETTING_HINTS: Record<ApprovalSetting, string> = {
   Allow: 'Runs without asking.',
   Ask: 'Asks first.',
-  Block: 'Not usable by any agent.',
+  Block: 'Not usable by anyone.',
 };
 
 /** Under the connector's rule. */

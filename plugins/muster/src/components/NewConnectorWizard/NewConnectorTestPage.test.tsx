@@ -1414,7 +1414,7 @@ describe('NewConnectorTestPage: Test & Tools', () => {
     ).toHaveAccessibleDescription('Runs without asking.');
     expect(
       within(pills('add_comment')).getByRole('radio', { name: 'Disable' }),
-    ).toHaveAccessibleDescription('Not usable by any agent.');
+    ).toHaveAccessibleDescription('Not usable by anyone.');
   });
 
   it('warns with the reason where approvals cannot be answered, and keeps the settings', async () => {
