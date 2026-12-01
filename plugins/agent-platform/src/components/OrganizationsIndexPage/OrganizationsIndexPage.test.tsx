@@ -139,10 +139,10 @@ function gravelerSignInLost(ssoStatus: Record<string, unknown> = {}) {
 async function openTheOneUnchecked(): Promise<HTMLElement> {
   await userEvent.click(
     await screen.findByRole('button', {
-      name: 'Organizations could not be checked on 1 installation',
+      name: 'Organizations could not be checked on 1 environment',
     }),
   );
-  const list = screen.getByRole('list', { name: 'Installations not checked' });
+  const list = screen.getByRole('list', { name: 'Environments not checked' });
   expect(within(list).getAllByRole('listitem')).toHaveLength(1);
   return list;
 }
@@ -223,7 +223,7 @@ describe('OrganizationsIndexPage', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('puts the installations it could not check behind one closed line, under the organizations', async () => {
+  it('puts the environments it could not check behind one closed line', async () => {
     const failing = Array.from({ length: 14 }, (_, i) => `remote-${i + 1}`);
     // remote-1 answers once it is asked again.
     let remoteOneUp = false;
@@ -243,7 +243,7 @@ describe('OrganizationsIndexPage', () => {
       await screen.findByRole('row', { name: /payments/ }),
     ).toBeInTheDocument();
     const line = screen.getByRole('button', {
-      name: 'Organizations could not be checked on 14 installations',
+      name: 'Organizations could not be checked on 14 environments',
     });
     expect(line).toHaveAttribute('aria-expanded', 'false');
     expect(warnings()).toHaveLength(0);
@@ -252,12 +252,12 @@ describe('OrganizationsIndexPage', () => {
 
     expect(line).toHaveAttribute('aria-expanded', 'true');
     const list = screen.getByRole('list', {
-      name: 'Installations not checked',
+      name: 'Environments not checked',
     });
     const first = within(list).getAllByRole('listitem')[0];
     expect(within(first).getByText('remote-1')).toBeInTheDocument();
     expect(
-      within(first).getByText('Muster on this installation did not answer.'),
+      within(first).getByText('Muster on this environment did not answer.'),
     ).toBeInTheDocument();
 
     remoteOneUp = true;
@@ -267,7 +267,7 @@ describe('OrganizationsIndexPage', () => {
 
     expect(
       await screen.findByRole('button', {
-        name: 'Organizations could not be checked on 13 installations',
+        name: 'Organizations could not be checked on 13 environments',
       }),
     ).toBeInTheDocument();
     expect(within(list).queryByText('remote-1')).not.toBeInTheDocument();
@@ -283,7 +283,7 @@ describe('OrganizationsIndexPage', () => {
 
     await userEvent.click(
       await screen.findByRole('button', {
-        name: 'Organizations could not be checked on 1 installation',
+        name: 'Organizations could not be checked on 1 environment',
       }),
     );
 
@@ -379,12 +379,12 @@ describe('OrganizationsIndexPage', () => {
 
     await userEvent.click(
       await screen.findByRole('button', {
-        name: 'Organizations could not be checked on 1 installation',
+        name: 'Organizations could not be checked on 1 environment',
       }),
     );
 
     const list = screen.getByRole('list', {
-      name: 'Installations not checked',
+      name: 'Environments not checked',
     });
     expect(within(list).getByText('remote')).toBeInTheDocument();
     expect(within(list).queryByText('quiet')).not.toBeInTheDocument();
@@ -401,13 +401,13 @@ describe('OrganizationsIndexPage', () => {
 
     expect(
       await screen.findByText(
-        'Could not check any installation for organizations',
+        'Could not check any environment for organizations',
       ),
     ).toBeInTheDocument();
     expect(warnings()).toHaveLength(1);
     expect(
       within(warnings()[0]).getByText(
-        /Sign in to Muster for the installation you use/,
+        /Sign in to Muster for the environment you use/,
       ),
     ).toBeInTheDocument();
     expect(
@@ -416,12 +416,12 @@ describe('OrganizationsIndexPage', () => {
 
     await userEvent.click(
       screen.getByRole('button', {
-        name: 'Organizations could not be checked on 3 installations',
+        name: 'Organizations could not be checked on 3 environments',
       }),
     );
     expect(
       screen.getAllByText(
-        'You are not signed in to Muster for this installation.',
+        'You are not signed in to Muster for this environment.',
       ),
     ).toHaveLength(3);
   });
@@ -456,33 +456,80 @@ describe('OrganizationsIndexPage', () => {
 
     expect(
       await screen.findByRole('button', {
-        name: 'Organizations could not be checked on 1 installation',
+        name: 'Organizations could not be checked on 1 environment',
       }),
     ).toBeInTheDocument();
     expect(asked()).toEqual(new Set(['inst-1', 'inst-2', 'inst-3']));
   });
 
-  it("lists the person's organizations, each linking to its page", async () => {
-    await renderList({
-      mine: {
-        organizations: [
-          {
-            namespace: 'agents-payments-x7k2q',
-            organization: 'payments',
-          },
-        ],
+  it("lists the person's organizations of every environment in one table, by name, descending", async () => {
+    await renderList(
+      {
+        mine: {
+          organizations: [
+            { namespace: 'agents-analytics-a1b2c', organization: 'analytics' },
+            { namespace: 'agents-payments-x7k2q', organization: 'payments' },
+            { namespace: 'agents-billing-d3e4f', organization: 'billing' },
+          ],
+        },
+        // The one the person manages.
+        organization: {
+          name: 'billing',
+          namespace: 'agents-billing-d3e4f',
+          harnesses: [],
+          workerReplicas: 1,
+          ready: { status: 'True' },
+        },
       },
-    });
-
-    // A bui list row is the link: it carries its target as `data-href`.
-    expect(
-      await screen.findByRole('row', { name: /payments/ }),
-    ).toHaveAttribute('data-href', '/organizations/gazelle/payments');
-    // The name is a link a person can see, to the same page.
-    expect(screen.getByRole('link', { name: 'payments' })).toHaveAttribute(
-      'href',
-      '/organizations/gazelle/payments',
+      withInstallations(['gazelle', 'meadow'], () => 'agent-manager'),
     );
+
+    const table = await screen.findByRole('grid');
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map(header => header.textContent),
+    ).toEqual(['Name', 'Environment', 'Your role']);
+    const rows = within(table)
+      .getAllByRole('row')
+      .slice(1)
+      .map(row => Array.from(row.children).map(cell => cell.textContent));
+    // Admin where the person manages it; no label yet for the other roles.
+    expect(rows).toEqual([
+      [expect.stringMatching(/^payments/), 'gazelle', ''],
+      [expect.stringMatching(/^payments/), 'meadow', ''],
+      ['billing', 'gazelle', 'Admin'],
+      ['billing', 'meadow', 'Admin'],
+      [expect.stringMatching(/^analytics/), 'gazelle', ''],
+      [expect.stringMatching(/^analytics/), 'meadow', ''],
+    ]);
+    // The name links to the organization; the namespace shows nowhere.
+    expect(
+      within(table).getAllByRole('link', { name: 'billing' })[0],
+    ).toHaveAttribute('href', '/organizations/gazelle/billing');
+    expect(table).not.toHaveTextContent(/agents-/);
+    expect(
+      screen.queryByRole('heading', { name: 'gazelle' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('puts the note on the environments it could not check above the table', async () => {
+    await renderList(
+      PAYMENTS,
+      withInstallations(['gazelle', 'remote'], installation =>
+        installation === 'remote'
+          ? didNotAnswer(installation)
+          : 'agent-manager',
+      ),
+    );
+
+    const table = await screen.findByRole('grid');
+    const note = screen.getByRole('button', {
+      name: 'Organizations could not be checked on 1 environment',
+    });
+    expect(
+      note.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it('marks an organization the operator has not reported ready', async () => {
@@ -498,7 +545,7 @@ describe('OrganizationsIndexPage', () => {
 
     expect(
       await screen.findByRole('row', { name: /payments/ }),
-    ).toHaveTextContent(/not ready yet/);
+    ).toHaveTextContent(/Not ready yet/);
   });
 
   it('offers Create organization only where the person may create an Organization', async () => {
