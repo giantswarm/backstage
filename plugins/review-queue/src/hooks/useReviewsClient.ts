@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { useApiHolder } from '@backstage/core-plugin-api';
 import { useInstallationScope } from '@giantswarm/backstage-plugin-gs';
 import {
@@ -64,7 +64,7 @@ export function useGithubInstallation(): GithubInstallation {
       ),
     );
   const isLoading = isLoadingInstallations || availability.isLoading;
-  return {
+  const current: GithubInstallation = {
     installation,
     serverName:
       (installation && availability.registeredNameOf(installation)) ||
@@ -73,6 +73,14 @@ export function useGithubInstallation(): GithubInstallation {
     isMissing: !isLoading && installation === undefined,
     error: availability.error ?? availability.installationsError,
   };
+  // Once settled, the pick stays while a list is read again: muster re-polls
+  // a list that failed (a 503), and it is pending while it does. Loading
+  // again would unmount the whole tab and cancel its reads.
+  const settled = useRef<GithubInstallation | undefined>(undefined);
+  if (!isLoading) {
+    settled.current = current;
+  }
+  return settled.current ?? current;
 }
 
 // One client per installation for the page's life, so every section shares
