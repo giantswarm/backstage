@@ -3332,11 +3332,15 @@ The current person's bearer and projected workload token are HTTP headers only;
 they do not enter tool arguments or a shared MCP client cache. Muster retains
 ownership, digest, expiry and one-time decision enforcement.
 The backend validates the tools' structured `view`, `status` and `refusal`
-answers. One ten-second deadline covers discovery, initialization, the operation
+answers, including required display fields and nested entries in the shared
+approval view contract. A malformed view offers browser recovery instead of
+reaching the card. One ten-second deadline covers discovery, initialization, the operation
 and session cleanup. Authentication failures, HTTP errors, protocol failures,
 invalid answers and timeouts retain distinct refusal reasons. After an
 unconfirmed decision, use _Open in muster_ to check the request before deciding
 again; the backend never retries it.
+The card says _Could not confirm the decision_ when it has no confirmed outcome;
+a lost response does not establish that the decision was refused.
 "About this request" (agent, caller kind, acts for, setting, session, client)
 and the canonical arguments with their SHA-256 stay hidden until _Show details_
 is clicked. A warning names the asking agent unless muster positively names the

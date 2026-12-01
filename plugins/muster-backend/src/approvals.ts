@@ -1,19 +1,16 @@
+import type {
+  ApprovalLookup,
+  ApprovalDecisionResult,
+} from '@giantswarm/backstage-plugin-gs-common';
 import type { LoggerService } from '@backstage/backend-plugin-api';
 import {
   callMusterApprovalTool,
-  type MusterApprovalRefusal,
-  type MusterApprovalViewAnswer,
-  type MusterApprovalDecisionAnswer,
   type MusterInstallationConfig,
 } from '@giantswarm/backstage-plugin-gs-node';
 import { isOnMusterPages, musterPagesBase } from './handoff';
 
 /** The deadline for discovery, the approval operation and session cleanup. */
 export const APPROVAL_TIMEOUT_MS = 10_000;
-
-export type ApprovalRefusal = MusterApprovalRefusal;
-export type ApprovalViewAnswer = MusterApprovalViewAnswer;
-export type ApprovalDecisionAnswer = MusterApprovalDecisionAnswer;
 
 type ApprovalOptions = {
   installation: MusterInstallationConfig;
@@ -54,7 +51,7 @@ export function approvalIdOf(
 /** Reads the person's pending approval `id` from the installation's muster. */
 export async function fetchApproval(
   options: ApprovalOptions,
-): Promise<ApprovalViewAnswer> {
+): Promise<ApprovalLookup> {
   const answer = await callMusterApprovalTool({
     ...options,
     personToken: options.token,
@@ -78,7 +75,7 @@ export async function decideApproval(
     decision: 'approve' | 'decline';
     digest: string;
   },
-): Promise<ApprovalDecisionAnswer> {
+): Promise<ApprovalDecisionResult> {
   const answer = await callMusterApprovalTool({
     ...options,
     personToken: options.token,

@@ -4,6 +4,7 @@ import type { BackstageCredentials } from '@backstage/backend-plugin-api';
 import type { CatalogService } from '@backstage/plugin-catalog-node';
 import { catalogServiceMock } from '@backstage/plugin-catalog-node/testUtils';
 import type { JsonObject } from '@backstage/types';
+import type { ApprovalView } from '@giantswarm/backstage-plugin-gs-common';
 import express from 'express';
 import request from 'supertest';
 import {
@@ -22,7 +23,22 @@ import { workloadInstallationOf } from './workloadToken';
 
 const ID = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const PAGE = `https://muster.gazelle.example/approvals/${ID}`;
-const VIEW = { id: ID, status: 'pending', digest: 'd1', heading: 'Approve?' };
+const VIEW: ApprovalView = {
+  id: ID,
+  status: 'pending',
+  digest: 'd1',
+  heading: 'Approve?',
+  message: 'A tool needs approval.',
+  tool: { title: 'Update', name: 'update', kind: 'tool' },
+  changesData: true,
+  arguments: [],
+  why: { setting: 'ask', source: 'connector' },
+  actsFor: { subject: 'person', issuer: 'https://issuer.example' },
+  callerKind: 'person bearer',
+  canonicalArguments: '{}',
+  argumentsHash: 'arguments-hash',
+  expiresAt: '2026-12-01T12:00:00Z',
+};
 
 function answer(status: number, body: unknown = {}): Response {
   return { status, json: async () => body } as Response;
@@ -305,6 +321,26 @@ describe('approval routes', () => {
     ['view', { view: null }],
     ['view', { view: [] }],
     ['view', { view: { digest: 1 } }],
+    ['view', { view: { digest: 'd1', status: 'pending' } }],
+    ['view', { view: { ...VIEW, tool: null } }],
+    ['view', { view: { ...VIEW, why: {} } }],
+    ['view', { view: { ...VIEW, actsFor: [] } }],
+    ['view', { view: { ...VIEW, arguments: [null] } }],
+    [
+      'view',
+      { view: { ...VIEW, changes: [{ field: 'name', old: 1, new: 'x' }] } },
+    ],
+    [
+      'view',
+      {
+        view: {
+          ...VIEW,
+          steps: [
+            { id: 'one', label: 'One', tool: 'update', arguments: [null] },
+          ],
+        },
+      },
+    ],
     ['view', { status: 'approved' }],
     ['view', { view: VIEW, refusal: [] }],
     ['decision', null],

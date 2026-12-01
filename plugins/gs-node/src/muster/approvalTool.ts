@@ -8,25 +8,16 @@ import {
   type CallToolResult,
   type InputRequiredResult,
 } from '@modelcontextprotocol/client';
+import {
+  isApprovalView,
+  type ApprovalLookup,
+  type ApprovalDecisionResult,
+} from '@giantswarm/backstage-plugin-gs-common';
 import { describeMcpFailure, isUnauthorizedTransportError } from '../mcp';
 import type { MusterInstallationConfig } from './MusterMcpClient';
 import { createMusterFetch } from './musterFetch';
 
-export const MUSTER_CLIENT_WORKLOAD_HEADER = 'X-Muster-Approval-Client';
-
-export type MusterApprovalRefusal = {
-  status: number;
-  error: string;
-  message: string;
-  decided?: string;
-};
-
-export type MusterApprovalViewAnswer =
-  | { view: Record<string, unknown> & { digest: string } }
-  | { refusal: MusterApprovalRefusal };
-
-export type MusterApprovalDecisionAnswer =
-  { status: 'approved' | 'declined' } | { refusal: MusterApprovalRefusal };
+export const MUSTER_APPROVAL_WORKLOAD_TOKEN_HEADER = 'X-Muster-Approval-Client';
 
 type ApprovalOptions = {
   installation: MusterInstallationConfig;
@@ -55,7 +46,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function approvalAnswer(
   result: CallToolResult | InputRequiredResult,
   tool: ApprovalGetOptions['tool'] | ApprovalDecideOptions['tool'],
-): MusterApprovalViewAnswer | MusterApprovalDecisionAnswer {
+): ApprovalLookup | ApprovalDecisionResult {
   const body =
     !isInputRequiredResult(result) && 'structuredContent' in result
       ? result.structuredContent
@@ -90,11 +81,9 @@ function approvalAnswer(
       if (
         tool === 'core_approval_get' &&
         !('status' in body) &&
-        isRecord(body.view) &&
-        typeof body.view.digest === 'string' &&
-        body.view.digest.length > 0
+        isApprovalView(body.view)
       ) {
-        return { view: { ...body.view, digest: body.view.digest } };
+        return { view: body.view };
       }
       if (
         tool === 'core_approval_decide' &&
@@ -117,21 +106,21 @@ function approvalAnswer(
 
 export function callMusterApprovalTool(
   options: ApprovalGetOptions,
-): Promise<MusterApprovalViewAnswer>;
+): Promise<ApprovalLookup>;
 export function callMusterApprovalTool(
   options: ApprovalDecideOptions,
-): Promise<MusterApprovalDecisionAnswer>;
+): Promise<ApprovalDecisionResult>;
 /** MCP clients and sessions are isolated; HTTP connections may be pooled. */
 export async function callMusterApprovalTool(
   options: ApprovalGetOptions | ApprovalDecideOptions,
-): Promise<MusterApprovalViewAnswer | MusterApprovalDecisionAnswer> {
+): Promise<ApprovalLookup | ApprovalDecisionResult> {
   const signal = AbortSignal.timeout(options.timeoutMs);
   const fetchFn = options.fetchFn ?? approvalFetch;
   const headers = new Headers(options.installation.headers);
   headers.set('Authorization', `Bearer ${options.personToken}`);
-  headers.delete(MUSTER_CLIENT_WORKLOAD_HEADER);
+  headers.delete(MUSTER_APPROVAL_WORKLOAD_TOKEN_HEADER);
   if (options.workloadToken) {
-    headers.set(MUSTER_CLIENT_WORKLOAD_HEADER, options.workloadToken);
+    headers.set(MUSTER_APPROVAL_WORKLOAD_TOKEN_HEADER, options.workloadToken);
   }
   const transport = new StreamableHTTPClientTransport(
     new URL(options.installation.url),
