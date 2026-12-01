@@ -24,7 +24,6 @@ import {
   kagentAgentNamespacesQueryKey,
   musterAgentManagerInfoQueryKey,
 } from '../lib/queryKeys';
-import { PLATFORM_TENANT_NAMESPACE } from '../lib/tenants';
 import { organizationsQuery } from './organizationsQuery';
 import { useAgentManagerAvailability } from './useAgentManager';
 import { useMusterPluginApi } from './useMusterPluginApi';
@@ -80,13 +79,14 @@ export type NamespacedResources<R> = {
 };
 
 /**
- * The namespaces to read an installation's kagent resources in: the platform
- * namespace, where the platform's own agents and models live,
- * agent-manager's default and managed namespaces, where agents land (managed:
- * the ones the person may create in), the namespaces of the Agents the
+ * The namespaces to read an installation's kagent resources in:
+ * agent-manager's default namespace, the platform's, where its own agents and
+ * models live, and its managed namespaces, where agents land (managed: the
+ * ones the person may create in), the namespaces of the Agents the
  * controller lets the person list (`listed`, their tenants that hold one),
  * and the namespaces of the person's organizations (`organizations`, as
- * `list_organizations` names them).
+ * `list_organizations` names them). Without `get_info` (`info`), only the
+ * last two: the platform's namespace is not known.
  */
 export function agentNamespacesOf(
   info: AgentManagerInfo | undefined,
@@ -96,7 +96,6 @@ export function agentNamespacesOf(
   const namespaces = info?.namespaces;
   return Array.from(
     new Set([
-      PLATFORM_TENANT_NAMESPACE,
       namespaces?.default,
       ...(namespaces?.managed ?? []),
       ...listed,
@@ -222,7 +221,7 @@ export function useNamespacedResources<R extends KubeObject<any>>(
   // An installation's namespaces are known once agent-manager (its
   // `get_info`, and its `list_organizations` where it serves organizations)
   // and the controller answered, or once they are known not to answer: then
-  // the platform namespace alone.
+  // the controller's alone.
   const namespacesKnown = (index: number) => {
     if (kagentApi && isAwaitingData(listed[index])) {
       return false;
@@ -234,10 +233,10 @@ export function useNamespacedResources<R extends KubeObject<any>>(
     return presence !== 'unknown' || !agentManager.isLoading;
   };
 
-  // Known, but only as the platform namespace because muster could not say
-  // which namespaces agents land in: its agent-manager info read failed, or
-  // its server list did. An empty answer then is no answer -- the agents may
-  // be in the namespaces it could not name -- so it leaves the installation
+  // Known, but only as the controller's because muster could not say which
+  // namespaces agents land in: its agent-manager info read failed, or its
+  // server list did. An empty answer then is no answer -- the agents may be
+  // in the namespaces it could not name -- so it leaves the installation
   // unread rather than read with none.
   const namespacesGuessed = (index: number) => {
     if (!musterApi || listedOf(index).length > 0) {

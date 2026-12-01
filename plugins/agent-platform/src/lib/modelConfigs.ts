@@ -9,20 +9,13 @@ import {
   type OrganizationWriteMode,
 } from './organizations';
 import { modelEndpointProblem } from './modelEndpoint';
+import { isPlatformNamespace } from './tenants';
 import {
   INITIAL_MODEL_SETTINGS,
   modelSettingsChanged,
   type ModelSettingsValues,
   storedModelSettings,
 } from './modelSettings';
-
-/**
- * Where portal-created ModelConfigs (and their key Secrets) go: the namespace
- * the kagent chart installs its runtime and default ModelConfig into. Agents
- * are composed by agent-manager and deployed into their ModelConfig's
- * namespace, so this is also where portal-created agents land.
- */
-export const MODEL_CONFIG_NAMESPACE = 'kagent';
 
 /**
  * Whether a ModelConfig in `namespace` goes through the platform's LLM
@@ -524,6 +517,12 @@ export function modelConfigEditOwner(
   modelConfig: ModelConfig,
   directory: OrganizationDirectory,
   /**
+   * The platform's namespace on the model's installation (`get_info`'s
+   * `namespaces.default`), where agent-manager writes the installation's
+   * models; `undefined` while unknown.
+   */
+  platform: string | undefined,
+  /**
    * How the organization's content is written
    * (`useOrganizationContentModeOf`): in mode commit a model Flux applies from
    * the organization's git path is no owner to step back for either, since
@@ -535,7 +534,7 @@ export function modelConfigEditOwner(
   const namespace = modelConfig.getNamespace() ?? '';
   if (
     owner === AGENT_MANAGER_MANAGED_BY &&
-    (namespace === MODEL_CONFIG_NAMESPACE ||
+    (isPlatformNamespace(namespace, platform) ||
       isListenerRouted(namespace, directory))
   ) {
     return undefined;

@@ -299,11 +299,40 @@ describe("an Organization's model", () => {
           labels: { 'app.kubernetes.io/managed-by': 'agent-manager' },
         },
       });
-    expect(modelConfigEditOwner(written('org-acme'), directory)).toBe(
+    expect(modelConfigEditOwner(written('org-acme'), directory, 'kagent')).toBe(
       undefined,
     );
-    expect(modelConfigEditOwner(written('kagent'), directory)).toBe(undefined);
   });
+
+  // The installation's models are in the platform's namespace its
+  // `get_info` names: `kagent` before the change-over, `public-agents`
+  // after it. agent-manager's write in the other one is no model of the
+  // installation, so it stays agent-manager's; while none is named, so are
+  // both.
+  it.each([
+    ['kagent', 'public-agents'],
+    ['public-agents', 'kagent'],
+  ])(
+    "edits the installation's models through agent-manager in %s, not in %s",
+    (platform, other) => {
+      const written = (namespace: string) =>
+        makeModelConfig({
+          metadata: {
+            namespace,
+            labels: { 'app.kubernetes.io/managed-by': 'agent-manager' },
+          },
+        });
+      expect(
+        modelConfigEditOwner(written(platform), directory, platform),
+      ).toBeUndefined();
+      expect(modelConfigEditOwner(written(other), directory, platform)).toBe(
+        'agent-manager',
+      );
+      expect(
+        modelConfigEditOwner(written(platform), directory, undefined),
+      ).toBe('agent-manager');
+    },
+  );
 
   it('goes through the listener in org-* namespaces only', () => {
     expect(isListenerRouted('org-acme', directory)).toBe(true);

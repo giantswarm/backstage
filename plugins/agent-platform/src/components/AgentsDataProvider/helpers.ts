@@ -47,6 +47,7 @@ import { harnessChoiceOf, harnessTitle } from '../../lib/harnesses';
 import {
   CREATED_BY_ANNOTATION,
   CREATED_BY_NAME_ANNOTATION,
+  isOwnerPending,
   ownerOf,
 } from '../../lib/tenants';
 import {
@@ -291,6 +292,7 @@ export type AgentRow = {
   /**
    * The tenant the agent belongs to, as its owner ({@link ownerOf} its
    * namespace): `Platform`, the organization's name, or `namespace <name>`.
+   * Absent while it cannot be named yet ({@link isOwnerPending}).
    */
   tenant?: string;
   /**
@@ -386,7 +388,10 @@ export type ResolveModelServing = (
  * toolset read off the agent's own carrier; without them it does not. With
  * `harnesses`, the installation's Harnesses, it carries its Harness's title.
  * Its owner is named by `organizations`, which namespace is which
- * organization as agent-manager answered it.
+ * organization as agent-manager answered it, and `platform`, the platform's
+ * namespace its `get_info` names on the agent's installation; while those
+ * are still read there (`ownerPending`), an agent of a namespace no
+ * organization is known for has no owner yet.
  */
 export function toAgentRow(
   agent: Agent,
@@ -396,6 +401,8 @@ export function toAgentRow(
     Pick<RemoteMCPServer, 'getAnnotations'>)[],
   harnesses?: readonly Harness[],
   organizations: OrganizationDirectory = EMPTY_ORGANIZATION_DIRECTORY,
+  platform?: string,
+  ownerPending = false,
 ): AgentRow {
   const installation = agent.cluster;
   const namespace = agent.getNamespace() ?? '';
@@ -477,7 +484,9 @@ export function toAgentRow(
     ...(agent.getTemplateRef() ? { templateRef: agent.getTemplateRef() } : {}),
     readiness: agent.getReadiness(),
     readinessMessage: agent.getReadinessMessage(),
-    tenant: ownerOf(namespace, organizations),
+    ...(isOwnerPending(namespace, organizations, ownerPending)
+      ? {}
+      : { tenant: ownerOf(namespace, organizations, platform) }),
     ...(createdBy ? { createdBy } : {}),
     ...(createdByName ? { createdByName } : {}),
     ...(createdAt ? { createdAt } : {}),

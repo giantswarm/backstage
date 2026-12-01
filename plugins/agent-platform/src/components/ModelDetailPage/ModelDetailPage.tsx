@@ -416,7 +416,7 @@ function ModelDetailPageContent() {
   // answered.
   const toastApi = useApi(toastApiRef);
   const { modelConfigsFor, isLoading: isLoadingModels } = useModelConfigs();
-  const { directory } = useOrganizationDirectory();
+  const { directory, platformNamespaceOf } = useOrganizationDirectory();
   const defaultState = useMemo<ModelDefaultState | undefined>(() => {
     if (!modelConfig || isLoadingModels) {
       return undefined;
@@ -432,7 +432,11 @@ function ModelDetailPageContent() {
       otherMarks: markedIn(namespaceModels, namespace).filter(
         mark => mark !== name,
       ),
-      where: tenantInSentence(namespace, directory),
+      where: tenantInSentence(
+        namespace,
+        directory,
+        platformNamespaceOf(installation),
+      ),
     };
   }, [
     modelConfig,
@@ -441,6 +445,7 @@ function ModelDetailPageContent() {
     installation,
     namespace,
     directory,
+    platformNamespaceOf,
     name,
   ]);
   // An organization's model agent-manager wrote is edited, and made the

@@ -112,7 +112,7 @@ function EditAgentWizard({
  * opens the form, and the review reports the save's own answer.
  */
 export function EditAgentPage() {
-  const { directory } = useOrganizationDirectory();
+  const { directory, platformNamespaceOf } = useOrganizationDirectory();
   const { installation = '', namespace = '', name = '' } = useParams();
   const agentDetailLink = useRouteRef(agentDetailRouteRef);
   const detailHref = agentDetailLink?.({ installation, namespace, name });
@@ -252,6 +252,7 @@ export function EditAgentPage() {
         description={`Changing the agents of ${tenantInSentence(
           namespace,
           directory,
+          platformNamespaceOf(installation),
         )} needs the agent-platform:editor role in its namespace, which your platform team grants.`}
         actions={backLink}
       />

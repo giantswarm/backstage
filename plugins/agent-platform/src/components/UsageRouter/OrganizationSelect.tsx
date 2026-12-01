@@ -8,6 +8,7 @@ import {
   tenantOf,
 } from '../../lib/tenants';
 import { useOrganizationDirectory } from '../OrganizationDirectoryProvider';
+import { useUsageInstallation } from '../../hooks/useUsageInstallation';
 
 /**
  * The class name on the select's root that does not change between builds,
@@ -60,9 +61,10 @@ export type OrganizationSelectProps = {
 function describe(
   namespace: string,
   directory: OrganizationDirectory,
+  platform: string | undefined,
   sharesItsName: boolean,
 ): string | undefined {
-  switch (tenantKindOf(namespace, directory)) {
+  switch (tenantKindOf(namespace, directory, platform)) {
     case 'platform':
       return 'Platform: agents available to every organization';
     case 'organization':
@@ -95,7 +97,11 @@ export function OrganizationSelect({
   value,
   onChange,
 }: OrganizationSelectProps) {
-  const { directory } = useOrganizationDirectory();
+  const { directory, platformNamespaceOf } = useOrganizationDirectory();
+  // The platform's namespace on the Usage screen's installation, as its
+  // `get_info` names it.
+  const { installation } = useUsageInstallation();
+  const platform = installation ? platformNamespaceOf(installation) : undefined;
   const classes = useStyles();
   const offered =
     value !== undefined && !namespaces.includes(value)
@@ -103,9 +109,9 @@ export function OrganizationSelect({
       : namespaces;
   const labelled = offered.map(namespace => ({
     namespace,
-    label: tenantOf(namespace, directory),
+    label: tenantOf(namespace, directory, platform),
   }));
-  const sharingAName = namespacesSharingAName(offered, directory);
+  const sharingAName = namespacesSharingAName(offered, directory, platform);
   const selectedLabel =
     labelled.find(option => option.namespace === value)?.label ??
     ALL_ORGANIZATIONS_LABEL;
@@ -137,6 +143,7 @@ export function OrganizationSelect({
               description: describe(
                 namespace,
                 directory,
+                platform,
                 sharingAName.has(namespace),
               ),
             })),

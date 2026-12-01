@@ -1001,18 +1001,23 @@ describe('selectionForTenant', () => {
     'server:agents-risk-p3m9z/wiki',
     'tool:x_agents-payments-x7k2q_wiki_search',
     'tool:x_kagent_list_agents',
+    'tool:x_public-agents_notes_read',
     'preset:read-only',
   ];
 
+  // `platform`: the platform's namespace get_info names on the installation,
+  // `kagent` before the change-over, `public-agents` after it.
   it.each([
     [
       'another organization',
       'agents-payments-x7k2q',
       'agents-risk-p3m9z',
+      'kagent',
       [
         'server:github',
         'server:agents-risk-p3m9z/wiki',
         'tool:x_kagent_list_agents',
+        'tool:x_public-agents_notes_read',
         'preset:read-only',
       ],
     ],
@@ -1021,11 +1026,42 @@ describe('selectionForTenant', () => {
       'an organization, from the platform',
       'kagent',
       'agents-payments-x7k2q',
+      'kagent',
       [
         'server:github',
         'server:agents-payments-x7k2q/wiki',
         'tool:x_agents-payments-x7k2q_wiki_search',
         'tool:x_kagent_list_agents',
+        'tool:x_public-agents_notes_read',
+        'preset:read-only',
+      ],
+    ],
+    [
+      'an organization, from the platform after the change-over',
+      'public-agents',
+      'agents-payments-x7k2q',
+      'public-agents',
+      [
+        'server:github',
+        'server:agents-payments-x7k2q/wiki',
+        'tool:x_agents-payments-x7k2q_wiki_search',
+        'tool:x_kagent_list_agents',
+        'tool:x_public-agents_notes_read',
+        'preset:read-only',
+      ],
+    ],
+    [
+      // The namespace left may be the platform's: no tool goes by its name.
+      'another organization, with no platform namespace named',
+      'agents-payments-x7k2q',
+      'agents-risk-p3m9z',
+      undefined,
+      [
+        'server:github',
+        'server:agents-risk-p3m9z/wiki',
+        'tool:x_agents-payments-x7k2q_wiki_search',
+        'tool:x_kagent_list_agents',
+        'tool:x_public-agents_notes_read',
         'preset:read-only',
       ],
     ],
@@ -1033,13 +1069,27 @@ describe('selectionForTenant', () => {
       'another installation',
       'agents-payments-x7k2q',
       null,
-      ['server:github', 'tool:x_kagent_list_agents', 'preset:read-only'],
+      'kagent',
+      [
+        'server:github',
+        'tool:x_kagent_list_agents',
+        'tool:x_public-agents_notes_read',
+        'preset:read-only',
+      ],
     ],
-    ['no namespace yet', 'agents-payments-x7k2q', undefined, selection],
+    [
+      'no namespace yet',
+      'agents-payments-x7k2q',
+      undefined,
+      'kagent',
+      selection,
+    ],
   ])(
     'keeps for %s only what the agent there is offered',
-    (_, leaving, tenant, kept) => {
-      expect(selectionForTenant(selection, leaving, tenant)).toEqual(kept);
+    (_, leaving, tenant, platform, kept) => {
+      expect(selectionForTenant(selection, leaving, tenant, platform)).toEqual(
+        kept,
+      );
     },
   );
 });

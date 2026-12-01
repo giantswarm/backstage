@@ -387,16 +387,21 @@ type AgentFact = {
  * (`namespace sre-team`).
  */
 function ownerText(
-  namespace: string,
+  row: Pick<AgentRow, 'namespace' | 'tenant'>,
   directory: OrganizationDirectory,
+  platform: string | undefined,
 ): string {
-  const kind = tenantKindOf(namespace, directory);
+  // An owner that cannot be named yet shows nothing until it can.
+  if (row.tenant === undefined) {
+    return '';
+  }
+  const kind = tenantKindOf(row.namespace, directory, platform);
   if (kind === 'platform') {
     return '';
   }
   return kind === 'organization'
-    ? `${OWNER_LABEL}: ${ownerOf(namespace, directory)}`
-    : ownerOf(namespace, directory);
+    ? `${OWNER_LABEL}: ${ownerOf(row.namespace, directory, platform)}`
+    : ownerOf(row.namespace, directory, platform);
 }
 
 /**
@@ -433,14 +438,15 @@ function AgentListItem({
   isFavorite: boolean;
   onToggleFavorite: () => void;
 }) {
-  const { directory } = useOrganizationDirectory();
+  const { directory, platformNamespaceOf } = useOrganizationDirectory();
+  const platform = platformNamespaceOf(row.installation);
   const classes = useStyles();
   const stretched = useStretchedLinkStyles();
   const status = agentStatus(row);
   // `undefined`, never `false`, on a phone: bui writes `truncate={false}` as
   // `data-truncate="false"`, which its stylesheet still truncates.
   const truncate = isPhone ? undefined : true;
-  const owner = showTenant ? ownerText(row.namespace, directory) : '';
+  const owner = showTenant ? ownerText(row, directory, platform) : '';
   const ownerId = useId();
   const tagsId = useId();
   // The name's tooltip, with the owner beside it on a line of its own:
@@ -463,7 +469,7 @@ function AgentListItem({
       .join(' ') || undefined;
   const creator = creatorOf(
     row.createdBy,
-    tenantKindOf(row.namespace, directory),
+    tenantKindOf(row.namespace, directory, platform),
     row.createdByName,
   );
   const facts: AgentFact[] = [
@@ -842,7 +848,10 @@ function useAgentListFilters(
   // Main's `singleHarness` rule (#2858): one Harness for every agent shows no
   // Harness fact; the filter follows the shared rule, which agrees.
   const showHarness = harnesses.size > 1;
-  const tenantCount = new Set(rows.map(row => row.tenant)).size;
+  // An owner not named yet is none of them.
+  const tenantCount = new Set(
+    rows.flatMap(row => (row.tenant === undefined ? [] : [row.tenant])),
+  ).size;
   // "Created by me": the creator agent-manager recorded against the person as
   // agent-manager names them (their email) on the agent's installation.
   const capabilitiesFor = useKagentCapabilitiesMap(installations);

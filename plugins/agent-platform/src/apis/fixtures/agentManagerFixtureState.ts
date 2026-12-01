@@ -78,13 +78,12 @@ import {
   permissionsOf,
   providerBlockKey,
   providerBlockOf,
+  FIXTURE_PLATFORM_NAMESPACE,
   type FixtureAgentRecord,
   type FixtureModel,
   type FixtureOrganizationState,
 } from './agentPlatformFixtureData';
-import { MODEL_CONFIG_NAMESPACE } from '../../lib/modelConfigs';
 import { DEFAULT_CACHE_TTL, providerSettings } from '../../lib/modelSettings';
-import { PLATFORM_TENANT_NAMESPACE } from '../../lib/tenants';
 import { FIXTURE_USER } from './fixtureIdentity';
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- the seeded exception is on a connector of muster's fixture.
 import { musterAgentToolReportOf } from '@giantswarm/backstage-plugin-muster/fixtures';
@@ -538,7 +537,7 @@ function seedException(
   for (const agent of [...agents.values()].reverse()) {
     if (
       agent.state !== 'ready' ||
-      agent.namespace === PLATFORM_TENANT_NAMESPACE
+      agent.namespace === FIXTURE_PLATFORM_NAMESPACE
     ) {
       continue;
     }
@@ -606,7 +605,7 @@ function servesOlderChart(
   return (
     state.organizations.find(organization => organization.namespace)
       ?.namespace === namespace &&
-    namespace !== PLATFORM_TENANT_NAMESPACE &&
+    namespace !== FIXTURE_PLATFORM_NAMESPACE &&
     OLDER_CHART_INSTALLATIONS.has(state)
   );
 }
@@ -720,8 +719,8 @@ export class AgentManagerFixtureState {
           keyMissing: true,
         });
       }
-      models.set(keyOf(MODEL_CONFIG_NAMESPACE, HELM_PLATFORM_MODEL), {
-        namespace: MODEL_CONFIG_NAMESPACE,
+      models.set(keyOf(FIXTURE_PLATFORM_NAMESPACE, HELM_PLATFORM_MODEL), {
+        namespace: FIXTURE_PLATFORM_NAMESPACE,
         name: HELM_PLATFORM_MODEL,
         provider: 'OpenAI',
         model: 'gpt-4.1',
@@ -1298,7 +1297,7 @@ export class AgentManagerFixtureState {
     installation: string,
     namespace: string,
   ): FixtureOrganizationState | undefined {
-    if (namespace === MODEL_CONFIG_NAMESPACE) {
+    if (namespace === FIXTURE_PLATFORM_NAMESPACE) {
       return undefined;
     }
     const organization = this.writableIn(installation, namespace);
@@ -1360,7 +1359,7 @@ export class AgentManagerFixtureState {
               namespace: organization.namespace,
               organization: organization.name,
             }
-          : { scope: 'platform', namespace: MODEL_CONFIG_NAMESPACE },
+          : { scope: 'platform', namespace: FIXTURE_PLATFORM_NAMESPACE },
         result,
       },
       apply,
@@ -1554,7 +1553,7 @@ export class AgentManagerFixtureState {
     ) {
       throw refusal(
         'invalid_request',
-        `endpoint, insecureSkipTLSVerify and noCredential apply only to installation models (namespace ${MODEL_CONFIG_NAMESPACE})`,
+        `endpoint, insecureSkipTLSVerify and noCredential apply only to installation models (namespace ${FIXTURE_PLATFORM_NAMESPACE})`,
       );
     }
     if (existing) {
@@ -1696,7 +1695,7 @@ export class AgentManagerFixtureState {
         ...(model.projectID && { projectID: model.projectID }),
         ...(model.location && { location: model.location }),
       }));
-    if (namespace === MODEL_CONFIG_NAMESPACE) {
+    if (namespace === FIXTURE_PLATFORM_NAMESPACE) {
       return models;
     }
     return [
@@ -2728,7 +2727,7 @@ export class AgentManagerFixtureState {
       .flatMap(organization =>
         organization.namespace ? [organization.namespace] : [],
       );
-    return [PLATFORM_TENANT_NAMESPACE, ...organizations.sort()];
+    return [FIXTURE_PLATFORM_NAMESPACE, ...organizations.sort()];
   }
 
   /**

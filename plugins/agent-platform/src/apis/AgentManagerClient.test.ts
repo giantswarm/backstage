@@ -390,6 +390,28 @@ describe('AgentManagerClient addresses an organization by its name', () => {
     },
   );
 
+  // The platform's namespace is the one get_info names: `kagent` before the
+  // change-over, `public-agents` after it. An agent there is addressed by its
+  // namespace without a read of the organizations; the other one is a
+  // namespace like any other.
+  it.each([
+    ['kagent', 'public-agents'],
+    ['public-agents', 'kagent'],
+  ])(
+    'an agent tool in %s, the platform namespace, reads no organizations; in %s it does',
+    async (platform, other) => {
+      const { client, argsOf } = withPayments(platform);
+      await client.getAgent(platform, 'helper');
+      expect(argsOf('list_organizations')).toEqual([]);
+      await client.getAgent(other, 'helper');
+      expect(argsOf('list_organizations')).toHaveLength(1);
+      expect(argsOf('get_agent')).toEqual([
+        { namespace: platform, name: 'helper' },
+        { namespace: other, name: 'helper' },
+      ]);
+    },
+  );
+
   it('fails an agent tool with the reason the organizations could not be read', async () => {
     const callTool = jest.fn(async (name: string) => {
       if (name === 'x_agent-manager_get_info') {
@@ -412,7 +434,7 @@ describe('AgentManagerClient addresses an organization by its name', () => {
   });
 
   it('a model tool names the organization, or none for the installation, and refuses any other namespace', async () => {
-    const { client, argsOf } = withPayments();
+    const { client, argsOf } = withPayments('kagent');
     await client.deleteModel('agents-payments', 'claude', { dryRun: true });
     await client.deleteModel('kagent', 'claude', { dryRun: true });
     await expect(client.deleteModel('team-x', 'claude')).rejects.toThrow(

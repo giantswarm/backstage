@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { AgentManagerClient } from '../apis/AgentManagerClient';
-import { MODEL_CONFIG_NAMESPACE } from '../lib/modelConfigs';
+import { isPlatformNamespace } from '../lib/tenants';
 import {
   offersOrganizationPullRequests,
   organizationContentMode,
@@ -15,11 +15,11 @@ import { useMusterPluginApi } from './useMusterPluginApi';
 
 /**
  * How a write of the content of the organization in `namespace` goes
- * ({@link organizationContentMode}), asked right before the write. The
- * installation's models' namespace is no organization's: live, nothing read.
- * Otherwise `get_info` comes first: where agent-manager opens no pull
- * requests, or serves no organization tools, the answer is live and nothing
- * more is read. Then the organization comes from `list_organizations`, the
+ * ({@link organizationContentMode}), asked right before the write. `get_info`
+ * comes first: the installation's models' namespace, the platform's it names
+ * (`namespaces.default`), is no organization's, and where agent-manager
+ * opens no pull requests, or serves no organization tools, the answer is
+ * live and nothing more is read. Then the organization comes from `list_organizations`, the
  * read the organization pages share. A namespace the listing does not name is
  * refused, nothing written: a live write there could put live content into an
  * organization applied from git.
@@ -32,16 +32,16 @@ export function useOrganizationContentMode(): (
   const queryClient = useQueryClient();
   return useCallback(
     async (installation: string, namespace: string) => {
-      if (namespace === MODEL_CONFIG_NAMESPACE) {
-        return 'apply';
-      }
       if (!musterApi) {
         throw new Error('agent-manager is not reachable on this installation.');
       }
       const info = await queryClient.fetchQuery(
         agentManagerInfoQuery(musterApi, installation),
       );
-      if (!offersOrganizationPullRequests(info.capabilities)) {
+      if (
+        isPlatformNamespace(namespace, info.namespaces?.default) ||
+        !offersOrganizationPullRequests(info.capabilities)
+      ) {
         return 'apply';
       }
       const listing = await queryClient.fetchQuery({
@@ -73,16 +73,17 @@ export function useOrganizationContentModeOf(
   namespace: string | undefined,
 ): OrganizationWriteMode | undefined {
   const musterApi = useMusterPluginApi();
+  const info = useQuery({
+    ...agentManagerInfoQuery(musterApi, installation ?? ''),
+    enabled: Boolean(musterApi && installation && namespace),
+  });
+  // The installation's models' namespace is no organization's.
   const relevant = Boolean(
     musterApi &&
     installation &&
     namespace &&
-    namespace !== MODEL_CONFIG_NAMESPACE,
+    !isPlatformNamespace(namespace, info.data?.namespaces?.default),
   );
-  const info = useQuery({
-    ...agentManagerInfoQuery(musterApi, installation ?? ''),
-    enabled: relevant,
-  });
   const commitMode = offersOrganizationPullRequests(info.data?.capabilities);
   const listing = useQuery({
     queryKey: musterOrganizationsQueryKey(installation ?? ''),

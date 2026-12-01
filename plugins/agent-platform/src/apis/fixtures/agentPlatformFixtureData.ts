@@ -54,6 +54,15 @@ import { runtimeLostFailure } from './kagentConversations';
 /** The Harness every fixture agent runs on. */
 export const FIXTURE_HARNESS = 'kagent';
 
+/**
+ * The platform's namespace the fixture agent-manager's `get_info` names
+ * (`namespaces.default`), where it keeps the installation's models: that of
+ * an installation before the platform public namespace's change-over. Data
+ * of the fixture, as an installation answers it; the portal reads it from
+ * `get_info` only.
+ */
+export const FIXTURE_PLATFORM_NAMESPACE = 'kagent';
+
 /** The ModelConfig every fixture agent reads. */
 export const FIXTURE_MODEL_CONFIG = 'default';
 

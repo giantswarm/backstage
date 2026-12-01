@@ -74,6 +74,8 @@ function refusalNamingTenant(
   error: unknown,
   agent: AgentRow,
   directory: OrganizationDirectory,
+  /** The platform's namespace on the agent's installation. */
+  platform: string | undefined,
 ): unknown {
   if (
     !(error instanceof AgentManagerError) ||
@@ -87,6 +89,7 @@ function refusalNamingTenant(
     `You may not start a session with ${agent.name}: it belongs to ${tenantInSentence(
       agent.namespace,
       directory,
+      platform,
     )}, and you have no access to its agents on ${agent.installation}. Ask your platform team for the agent-platform:user role in its namespace. (${error.message})`,
   );
 }
@@ -150,7 +153,7 @@ export function useCreateSession(
   const agentManagerOf = useAgentManagerClients();
   const queryClient = useQueryClient();
   const markPortalStarted = usePortalStartedRecorder();
-  const { directory } = useOrganizationDirectory();
+  const { directory, platformNamespaceOf } = useOrganizationDirectory();
 
   const mutation = useTrackedMutation({
     event: (_result, { workspace }: NewSessionRequest) => ({
@@ -209,7 +212,12 @@ export function useCreateSession(
         });
         return { sessionId };
       } catch (error) {
-        throw refusalNamingTenant(error, agent, directory);
+        throw refusalNamingTenant(
+          error,
+          agent,
+          directory,
+          platformNamespaceOf(agent.installation),
+        );
       }
     },
     onSuccess: ({ sessionId }, { agent }) => {

@@ -28,12 +28,13 @@ const KIND_ORDER = { platform: 0, organization: 1, namespace: 2 } as const;
 function sortNamespaces(
   namespaces: Iterable<string>,
   directory: OrganizationDirectory,
+  platform: string | undefined,
 ): string[] {
   return [...namespaces]
     .map(namespace => ({
       namespace,
-      order: KIND_ORDER[tenantKindOf(namespace, directory)],
-      label: tenantOf(namespace, directory),
+      order: KIND_ORDER[tenantKindOf(namespace, directory, platform)],
+      label: tenantOf(namespace, directory, platform),
     }))
     .sort((a, b) => a.order - b.order || a.label.localeCompare(b.label))
     .map(({ namespace }) => namespace);
@@ -66,7 +67,9 @@ export function useUsageOrganizations(
     keepPreviousAnswer: true,
   });
   const { rows: agents, isLoading: isLoadingAgents } = useAgents();
-  const { directory } = useOrganizationDirectory();
+  const { directory, platformNamespaceOf } = useOrganizationDirectory();
+  // The platform's namespace on the installation, as its `get_info` names it.
+  const platform = installation ? platformNamespaceOf(installation) : undefined;
 
   // The hold is for the clock alone. A list held across a change of
   // installation or window is another scope's, and an organization picked
@@ -99,8 +102,8 @@ export function useUsageOrganizations(
         }
       }
     }
-    return sortNamespaces(set, directory);
-  }, [seenResult, agents, installation, directory]);
+    return sortNamespaces(set, directory, platform);
+  }, [seenResult, agents, installation, directory, platform]);
 
   return {
     namespaces,
