@@ -3326,6 +3326,21 @@ indented, every character kept; a string's `\n` stays visible and breaks the
 line; _Input: none_ without arguments; a long block is collapsed behind _Show
 all N characters_, never cut), what changes, the agent's stated reason, why it
 asks and expiry.
+The backend uses `core_approval_get` and `core_approval_decide` through the
+installation's MCP `call_tool`, with a separate client for each interaction.
+The current person's bearer and projected workload token are HTTP headers only;
+they do not enter tool arguments or a shared MCP client cache. Muster retains
+ownership, digest, expiry and one-time decision enforcement.
+The backend validates the tools' structured `view`, `status` and `refusal`
+answers, including required display fields and nested entries in the shared
+approval view contract. A malformed view offers browser recovery instead of
+reaching the card. One ten-second deadline covers discovery, initialization, the operation
+and session cleanup. Authentication failures, HTTP errors, protocol failures,
+invalid answers and timeouts retain distinct refusal reasons. After an
+unconfirmed decision, use _Open in muster_ to check the request before deciding
+again; the backend never retries it.
+The card says _Could not confirm the decision_ when it has no confirmed outcome;
+a lost response does not establish that the decision was refused.
 "About this request" (agent, caller kind, acts for, setting, session, client)
 and the canonical arguments with their SHA-256 stay hidden until _Show details_
 is clicked. A warning names the asking agent unless muster positively names the
@@ -3347,6 +3362,20 @@ conversation's agent.
   installation other than the portal's own), the card says why and offers _Done_
   for after deciding on muster's page. _Open in muster_ (new tab) is always the
   secondary way; _Not now_ answers `decline`.
+
+Deploy Muster's MCP approval tools before this portal backend. An older Muster,
+a hidden tool or an MCP refusal does not trigger a retry through its HTTP
+decision endpoint; the existing _Open in muster_ browser flow remains available.
+The card, kagent's A2A pause/resume and the normal connector sign-in flow keep
+their existing roles. These application tools do not claim an upstream MCP
+approval exchange or human-presence guarantee.
+
+The main-login path still presents the portal's OIDC ID token through the
+platform's trusted-issuer configuration. Moving this path and connectors to
+resource-bound OAuth access tokens is tracked in
+[giantswarm/giantswarm#39584](https://github.com/giantswarm/giantswarm/issues/39584).
+Using MCP tools does not complete that migration or establish full compliance
+with the [MCP authorization profile](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization#access-token-usage).
 
 **Any other URL elicitation** renders as one generic prompt: the server's
 `message` as heading (else "<server> asks you to open a page so the agent can
