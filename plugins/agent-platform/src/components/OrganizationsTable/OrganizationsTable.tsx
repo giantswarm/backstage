@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Cell,
@@ -20,6 +20,8 @@ export type OrganizationRow = {
   /** `<installation>/<name>`: a name is unique on one installation only. */
   id: string;
   installation: string;
+  /** The organization's name. */
+  name: string;
   /** The display name, else the name. */
   label: string;
   href?: string;
@@ -36,9 +38,15 @@ function roleLabel(row: OrganizationRow): string {
   return row.isAdmin ? 'Admin' : '';
 }
 
+/** The table's accessible name. */
+export const TABLE_LABEL = 'Your organizations';
+
 const BY_NAME: SortDescriptor = { column: 'name', direction: 'descending' };
 
-/** Sorts by the column, then by name and environment, ascending. */
+/**
+ * Sorts by the column, then, ascending, by the label the table shows (the
+ * display name, else the name), the name and the environment.
+ */
 export function sortOrganizationsBy(
   rows: OrganizationRow[],
   sort: SortDescriptor,
@@ -55,12 +63,15 @@ export function sortOrganizationsBy(
         return row.label;
     }
   };
-  return [...rows].sort((a, b) => {
-    const primary =
-      value(a).localeCompare(value(b), undefined, { sensitivity: 'base' }) *
-      factor;
-    return primary !== 0 ? primary : a.id.localeCompare(b.id);
-  });
+  const compare = (x: string, y: string) =>
+    x.localeCompare(y, undefined, { sensitivity: 'base' });
+  return [...rows].sort(
+    (a, b) =>
+      compare(value(a), value(b)) * factor ||
+      compare(a.label, b.label) ||
+      a.name.localeCompare(b.name) ||
+      a.installation.localeCompare(b.installation),
+  );
 }
 
 /**
@@ -93,6 +104,14 @@ const NAME_TWO_LINES = {
  */
 export function OrganizationsTable({ rows }: { rows: OrganizationRow[] }) {
   const navigate = useNavigate();
+  const rootRef = useRef<HTMLDivElement>(null);
+  // bui's Table names its grid "Data table" and passes no name of its own
+  // through: name it here, after every render, as a remount resets it.
+  useLayoutEffect(() => {
+    rootRef.current
+      ?.querySelector('[role="grid"]')
+      ?.setAttribute('aria-label', TABLE_LABEL);
+  });
   const isPhone = usePhoneLayout();
 
   const columnConfig = useMemo<ColumnConfig<OrganizationRow>[]>(
@@ -160,17 +179,19 @@ export function OrganizationsTable({ rows }: { rows: OrganizationRow[] }) {
   });
 
   return (
-    <Table<OrganizationRow>
-      {...tableProps}
-      columnConfig={columnConfig}
-      rowConfig={{
-        // The whole row opens the organization too, as the models table's.
-        onClick: row => {
-          if (row.href) {
-            navigate(row.href);
-          }
-        },
-      }}
-    />
+    <div ref={rootRef}>
+      <Table<OrganizationRow>
+        {...tableProps}
+        columnConfig={columnConfig}
+        rowConfig={{
+          // The whole row opens the organization too, as the models table's.
+          onClick: row => {
+            if (row.href) {
+              navigate(row.href);
+            }
+          },
+        }}
+      />
+    </div>
   );
 }

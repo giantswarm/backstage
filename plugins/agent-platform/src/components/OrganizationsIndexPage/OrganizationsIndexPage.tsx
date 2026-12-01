@@ -24,7 +24,10 @@ import {
   UncheckedInstallations,
   useConnectorsHref,
 } from './UncheckedInstallations';
-import { OrganizationsTable, type OrganizationRow } from './OrganizationsTable';
+import {
+  OrganizationsTable,
+  type OrganizationRow,
+} from '../OrganizationsTable';
 
 /**
  * Who can add a person to an organization, when agent-manager's answer does
@@ -93,6 +96,7 @@ export function OrganizationsIndexPage() {
     (organizationsOf(installation)?.organizations ?? []).map(organization => ({
       id: `${installation}/${organization.name}`,
       installation,
+      name: organization.name,
       label: organization.displayName || organization.name,
       href: detailRoute?.({ installation, name: organization.name }),
       notReady: !organization.deleting && !isOrganizationReady(organization),

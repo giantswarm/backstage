@@ -484,7 +484,9 @@ describe('OrganizationsIndexPage', () => {
       withInstallations(['gazelle', 'meadow'], () => 'agent-manager'),
     );
 
-    const table = await screen.findByRole('grid');
+    const table = await screen.findByRole('grid', {
+      name: 'Your organizations',
+    });
     expect(
       within(table)
         .getAllByRole('columnheader')
@@ -523,7 +525,9 @@ describe('OrganizationsIndexPage', () => {
       ),
     );
 
-    const table = await screen.findByRole('grid');
+    const table = await screen.findByRole('grid', {
+      name: 'Your organizations',
+    });
     const note = screen.getByRole('button', {
       name: 'Organizations could not be checked on 1 environment',
     });
