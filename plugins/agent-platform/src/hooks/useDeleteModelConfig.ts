@@ -279,13 +279,17 @@ export function useDeleteModelConfig(modelConfig: ModelConfig | undefined) {
        * Why agent-manager's dry run could not say whether this person may
        * delete the model (not a refusal: that withholds the affordance).
        */
-      checkError: modelConfig && !owner ? checkError : null,
+      // An undecided owner withholds it too, and says why once the
+      // directory failed (`platformFailure`).
+      checkError:
+        modelConfig && (!owner || platformUndecided) ? checkError : null,
       recheckDeletable,
       /**
        * The tool that owns the CR (`'Helm'`, `'Flux'`, `'agentlab'`, …), when
-       * that is what withholds the affordance — for the page to explain.
+       * that is what withholds the affordance — for the page to explain. None
+       * while it may be the installation's own model (`isEditOwnerUndecided`).
        */
-      owner,
+      owner: platformUndecided ? undefined : owner,
       deleteModelConfig,
       isDeleting: mutation.isPending,
       error: mutation.error as Error | null,
@@ -296,6 +300,7 @@ export function useDeleteModelConfig(modelConfig: ModelConfig | undefined) {
     [
       modelConfig,
       owner,
+      platformUndecided,
       isAllowed,
       isCheckingPermission,
       checkError,
