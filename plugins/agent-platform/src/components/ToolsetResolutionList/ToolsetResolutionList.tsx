@@ -229,7 +229,7 @@ export type ToolsetResolutionListProps = {
   /** What to say when the toolset resolves to nothing at all. */
   emptyText?: string;
   /**
-   * A cell at each row's end: the agent's approval of the tool (its pills on
+   * A cell at each row's end: the agent's approval of the tool (its options on
    * the Tools step, its badge on the agent's page).
    */
   trailingOf?: (tool: ToolSummary) => ReactNode;

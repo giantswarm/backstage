@@ -369,7 +369,8 @@ Instances tab. muster's own page has no Details tab.
 #### Tool approval
 
 muster decides per tool whether a call runs (**Allow**), asks a person to
-confirm the exact call first (**Ask**) or is hidden and refused (**Block**),
+confirm the exact call first (**Ask**) or is hidden and refused (**Disable**,
+muster's value `Block`),
 from the MCPServer's `spec.approval`: a `rule` for tools without their own
 entry (new ones included) and an entry per tool. The portal shows what muster
 reports (`approval {setting, source, new, unavailable}` and `connectorAdmin` per
@@ -377,13 +378,19 @@ tool from `filter_tools`, `approval` on `core_mcpserver_list`) and writes
 explicit settings; it decides nothing.
 
 - **Wizard step 3, Test & Tools** (`…/new/verify`, `…/<connector>/edit/verify`):
-  a connector admin (`connectorAdmin`) gets presets (_Recommended_: read-only
-  tools Allow, the rest Ask, rule Ask; _Allow all_; _Ask all_), the rule for new
-  tools and `Allow · Ask · Block` pills per tool; everyone else sees badges.
-  The rule takes _Block_ (hides tools added later) where
+  headed _Tool permissions_ while it shows the tool settings, on any installation,
+  else _Test the connection_ (connecting or waiting for a sign-in included);
+  the heading is decided once that is known and does not change in between. A
+  connector admin (`connectorAdmin`) gets presets (_Recommended_: read-only tools Allow, the rest Ask, rule Ask; _Allow all_;
+  _Ask all_) as a `SegmentedToggleGroup` that applies a preset only on a press,
+  the rule for new tools and `Allow · Ask · Disable` per tool, each a
+  `SegmentedRadioGroup` (ui-react); everyone else sees badges. Every listed
+  tool shows at once. The portal labels muster's `Block` _Disable_ everywhere;
+  the stored value stays `Block`. The rule takes _Disable_ (hides tools added
+  later) where
   `core_mcpserver_set_approval`'s `approval.rule` enum does. _Done_ saves every
   tool explicitly (`{name, approval: {rule, tools}}`), nothing on an unchanged
-  reviewed connector. A changed row shows _Edited, was Ask_ and can be reset.
+  reviewed connector.
 - **Reviewed or not**: only settings with tools' own entries are reviewed; they
   open as saved, tools without an entry marked _New_, blocked tools as rows of
   their own. Otherwise the step opens on the preset the governance mode picks:
@@ -391,7 +398,7 @@ explicit settings; it decides nothing.
   unknown (with a note; never _Allow all_ on a guess). A create's preset is
   stored as its rule alone, so such a connector opens on that preset (Ask →
   _Recommended_, Allow → _Allow all_) expanded against the listed tools; a
-  stored _Block_ rule is kept, never loosened.
+  stored `Block` rule is kept, never loosened.
 - **Governance mode**: `governance` on `core_mcpserver_list` (muster-backend's
   `/servers`), read by `governanceModeOf`
   (`plugins/muster/src/lib/governanceMode.ts`), else `/server-info`; an older
@@ -426,7 +433,7 @@ for an older agent-manager or muster, or a chart without `approvalSettings`.
 muster decides; the portal composes the list, reads muster's report and writes
 through agent-manager.
 
-- **Tools step, _How it asks_** (`AgentApprovalSettings`): pills for the list's
+- **Tools step, _How it asks_** (`AgentApprovalSettings`): options for the list's
   default, each whole connector (`server:` entries) and each tool, showing what
   applies now (`filter_tools` with `agentTools`, `useAgentApprovalReport`).
   _Allow_ over a connector's _Ask_ is disabled for anyone not that connector's
@@ -3334,6 +3341,22 @@ any pending request of the person's, and an agent the conversation's agent
 hands work to asks in its own session binding's name. The warning says to
 approve only when the request is expected here, and otherwise to decline.
 
+The backend uses `core_approval_get` and `core_approval_decide` through the
+installation's MCP `call_tool`, with a separate client for each interaction.
+The current person's bearer and projected workload token are HTTP headers only;
+they do not enter tool arguments or a shared MCP client cache. Muster retains
+ownership, digest, expiry and one-time decision enforcement.
+The backend validates the tools' structured `view`, `status` and `refusal`
+answers, including required display fields and nested entries in the shared
+approval view contract. A malformed view offers browser recovery instead of
+reaching the card. One ten-second deadline covers discovery, initialization, the operation
+and session cleanup. Authentication failures, HTTP errors, protocol failures,
+invalid answers and timeouts retain distinct refusal reasons. After an
+unconfirmed decision, use _Open in muster_ to check the request before deciding
+again; the backend never retries it.
+The card says _Could not confirm the decision_ when it has no confirmed outcome;
+a lost response does not establish that the decision was refused.
+
 - _Approve_ and _Decline_ come last and decide only on click. They are inert
   until in view for a second; _Approve_ does not wait for _More details_ or
   collapsed values to be opened (the person is responsible for what they
@@ -3360,6 +3383,20 @@ approve only when the request is expected here, and otherwise to decline.
   session's own agent; the one on the other installations ("Hand the merge to
   the release helper once the checks are green.") by another agent, which
   shows the card's note on another agent.
+
+Deploy Muster's MCP approval tools before this portal backend. An older Muster,
+a hidden tool or an MCP refusal does not trigger a retry through its HTTP
+decision endpoint; the existing _Open in muster_ browser flow remains available.
+The card, kagent's A2A pause/resume and the normal connector sign-in flow keep
+their existing roles. These application tools do not claim an upstream MCP
+approval exchange or human-presence guarantee.
+
+The main-login path still presents the portal's OIDC ID token through the
+platform's trusted-issuer configuration. Moving this path and connectors to
+resource-bound OAuth access tokens is tracked in
+[giantswarm/giantswarm#39584](https://github.com/giantswarm/giantswarm/issues/39584).
+Using MCP tools does not complete that migration or establish full compliance
+with the [MCP authorization profile](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization#access-token-usage).
 
 **Any other URL elicitation** renders as one generic prompt: the server's
 `message` as heading (else "<server> asks you to open a page so the agent can

@@ -21,7 +21,7 @@ export type ApprovalSetting = 'Allow' | 'Ask' | 'Block';
  */
 export type ApprovalRule = 'Allow' | 'Ask' | 'Block';
 
-/** The settings in the order the pills show them. */
+/** The settings in the order the options show them. */
 export const APPROVAL_SETTINGS: readonly ApprovalSetting[] = [
   'Allow',
   'Ask',
@@ -39,19 +39,29 @@ export const APPROVAL_RULES: readonly ApprovalRule[] = [
   'Block',
 ];
 
-/** Each setting in one short sentence, wherever its pill or badge shows. */
+/**
+ * Each setting as the portal's UI names it. muster's value `Block` reads
+ * *Disable*; the values stay muster's.
+ */
+export const APPROVAL_SETTING_LABELS: Record<ApprovalSetting, string> = {
+  Allow: 'Allow',
+  Ask: 'Ask',
+  Block: 'Disable',
+};
+
+/** Each setting in one short sentence, wherever its option or badge shows. */
 export const APPROVAL_SETTING_HINTS: Record<ApprovalSetting, string> = {
   Allow: 'Runs without asking.',
   Ask: 'Asks first.',
-  Block: "Hidden. Can't be used.",
+  Block: 'Not usable by anyone.',
 };
 
 /** Under the connector's rule. */
 export const APPROVAL_RULE_HINT = 'New tools follow this rule.';
 
-/** Under the connector's rule when it is *Block*. */
+/** Under the connector's rule when it is *Disable* (`Block`). */
 export const APPROVAL_RULE_BLOCK_HINT =
-  "New tools follow this rule: they are hidden and can't be used until someone sets them.";
+  "New tools follow this rule: they are disabled and can't be used until someone sets them.";
 
 /**
  * The rule's choices `core_mcpserver_set_approval` takes, from its input
@@ -245,7 +255,7 @@ export function sameDraft(a: ApprovalDraft, b: ApprovalDraft): boolean {
 
 /**
  * The preset whose expansion the draft equals for the listed tools, if any:
- * the preset pill then shows selected. Entries for unlisted tools do not
+ * the preset option then shows selected. Entries for unlisted tools do not
  * count, as a preset cannot know them.
  */
 export function matchingPreset(

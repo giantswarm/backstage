@@ -10,6 +10,7 @@
 
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Approvals are what muster reports for an agent's tool list.
 import {
+  APPROVAL_SETTING_HINTS,
   BUILT_IN_HINT,
   reportedSetting,
   type AgentToolsArgument,
@@ -31,6 +32,18 @@ export const AGENT_APPROVAL_SETTINGS: readonly AgentApprovalSetting[] = [
   'Ask',
   'Block',
 ];
+
+/**
+ * What each setting means for one agent: muster's words, except that a
+ * *Disable* (`Block`) here keeps the tool from this agent only.
+ */
+export const AGENT_APPROVAL_SETTING_HINTS: Record<
+  AgentApprovalSetting,
+  string
+> = {
+  ...APPROVAL_SETTING_HINTS,
+  Block: 'Not usable by this agent.',
+};
 
 /** The settings being edited: per entry (by selector), and the default. */
 export type AgentApprovalDraft = {
@@ -474,7 +487,7 @@ export function exceptionsNote(
 }
 
 /**
- * Why a tool's *Allow* pill cannot be picked, or undefined when it can. An
+ * Why a tool's *Allow* option cannot be picked, or undefined when it can. An
  * `Allow` never lifts a built-in or a governance `Ask`, and
  * over a connector's `Ask` it is an exception only that connector's admins
  * grant, live (a release in git carries none).
@@ -545,7 +558,7 @@ export function platformAskCount(
 }
 
 /**
- * The setting a tool's pills show: its own entry's in the draft, else what
+ * The setting a tool's options show: its own entry's in the draft, else what
  * muster reports for the agent.
  */
 export function shownSetting(
@@ -576,14 +589,14 @@ export function approvalCounts(
   return counts;
 }
 
-/** "3 run, 2 ask first, 1 blocked": what an agent's tools do, in one line. */
+/** "3 run, 2 ask first, 1 disabled": what an agent's tools do, in one line. */
 export function approvalSummary(
   counts: Record<AgentApprovalSetting, number>,
 ): string {
   const parts = [
     counts.Allow > 0 && `${counts.Allow} run without asking`,
     counts.Ask > 0 && `${counts.Ask} ask first`,
-    counts.Block > 0 && `${counts.Block} blocked`,
+    counts.Block > 0 && `${counts.Block} disabled`,
   ].filter((part): part is string => Boolean(part));
   return parts.length === 0 ? 'No tools' : parts.join(', ');
 }

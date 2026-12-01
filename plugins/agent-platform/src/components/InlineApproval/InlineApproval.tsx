@@ -21,11 +21,11 @@ import {
 import type {
   ApprovalDecisionResult,
   ApprovalLookup,
-  ApprovalRefusal,
+  ApprovalFailure,
   ApprovalStepView,
   ApprovalValue,
   ApprovalView,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-gs-common';
 import { InputBlock } from './InputBlock';
 
 /** How the chat reads and decides the person's pending approvals. */
@@ -711,13 +711,13 @@ export type InlineApprovalProps = {
    */
   onDecided: (status: 'approved' | 'declined') => void;
   /** muster shows nothing here (not trusted, unreachable, ...). */
-  onUnavailable?: (refusal: ApprovalRefusal) => void;
+  onUnavailable?: (refusal: ApprovalFailure) => void;
   /**
    * muster refused a decision, or it could not be sent, for a reason a
    * retry on the card may not fix (unavailable, an untrusted workload, ...):
    * the panel offers its own ways on beside Approve and Decline.
    */
-  onDecisionFailed?: (refusal: ApprovalRefusal) => void;
+  onDecisionFailed?: (refusal: ApprovalFailure) => void;
   /** Whether the chat is sending an answer now. */
   isAnswering: boolean;
   /**
@@ -744,7 +744,7 @@ const PLAIN_HEADING = 'Approval request';
 type State =
   | { phase: 'loading' }
   | { phase: 'shown'; view: ApprovalView; notice?: string }
-  | { phase: 'refused'; refusal: ApprovalRefusal };
+  | { phase: 'refused'; refusal: ApprovalFailure };
 
 /**
  * A pending approval of muster, shown in the chat with everything muster's
@@ -1079,7 +1079,7 @@ function ShownApproval({
       {error && (
         <Alert
           status="danger"
-          title="Nothing was decided"
+          title="Could not confirm the decision"
           description={error}
         />
       )}

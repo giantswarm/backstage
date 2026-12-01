@@ -8,7 +8,7 @@ import { useLocation } from 'react-router-dom';
 
 import type { PendingConfirmation } from '../../lib/kagentHitl';
 import { URL_ELICITATION_STORAGE_KEY } from '../../lib/urlElicitationChannel';
-import type { ApprovalView } from '@giantswarm/backstage-plugin-muster';
+import type { ApprovalView } from '@giantswarm/backstage-plugin-gs-common';
 import type { InlineApprovals, SessionAgent } from '../InlineApproval';
 import {
   ElicitationReturnNotice,
@@ -828,7 +828,7 @@ describe('UrlElicitationPanel, approval decided inline', () => {
       await user.click(approveButton());
 
       expect(
-        await screen.findByText('Nothing was decided'),
+        await screen.findByText('Could not confirm the decision'),
       ).toBeInTheDocument();
       expect(
         screen.getByText('Approval is unavailable right now.'),
@@ -865,7 +865,10 @@ describe('UrlElicitationPanel, approval decided inline', () => {
     await readyToDecide(user);
     await user.click(declineButton());
 
-    expect(await screen.findByText('Network down.')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Could not confirm the decision'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Network down.')).toBeInTheDocument();
     await waitFor(() => expect(declineButton()).toBeEnabled());
     expect(
       screen.getByRole('button', {

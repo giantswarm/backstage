@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { renderInTestApp } from '@backstage/frontend-test-utils';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ApprovalView } from '@giantswarm/backstage-plugin-muster';
+import type { ApprovalView } from '@giantswarm/backstage-plugin-gs-common';
 import { mockIntersectionObserver } from '@giantswarm/backstage-plugin-ui-react/testUtils';
 import {
   InlineApproval,
@@ -706,5 +706,60 @@ describe('InlineApproval card', () => {
     expect(screen.getByTestId('approval-caller-kind')).toHaveTextContent(
       'caller-kind',
     );
+  });
+
+  it.each(['timeout', 'unreachable', 'protocol_error', 'invalid_result'])(
+    'reports an unconfirmed %s outcome without repeating the decision',
+    async reason => {
+      const approvals = approvalsFor(FULL);
+      approvals.decide.mockResolvedValue({
+        refusal: {
+          status: 502,
+          error: reason,
+          message: 'Check the request in muster before deciding again.',
+        },
+      });
+      const { onDecided } = await renderCard(approvals);
+      await waitFor(() => expect(approve()).toBeEnabled());
+      await userEvent.click(approve());
+      expect(
+        await screen.findByText('Could not confirm the decision'),
+      ).toBeVisible();
+      expect(screen.queryByText('Nothing was decided')).not.toBeInTheDocument();
+      expect(approvals.decide).toHaveBeenCalledTimes(1);
+      expect(onDecided).not.toHaveBeenCalled();
+    },
+  );
+
+  it('shows the specific reason when muster refuses a decision', async () => {
+    const approvals = approvalsFor(FULL);
+    approvals.decide.mockResolvedValue({
+      refusal: {
+        status: 403,
+        error: 'untrusted_workload',
+        message: 'This client did not prove its own identity.',
+      },
+    });
+    await renderCard(approvals);
+    await waitFor(() => expect(approve()).toBeEnabled());
+    await userEvent.click(approve());
+    expect(
+      await screen.findByText('This client did not prove its own identity.'),
+    ).toBeVisible();
+    expect(approvals.decide).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not claim a decision was refused when its response was lost', async () => {
+    const approvals = approvalsFor(FULL);
+    approvals.decide.mockRejectedValue(new Error('The response was lost.'));
+    const { onDecided } = await renderCard(approvals);
+    await waitFor(() => expect(approve()).toBeEnabled());
+    await userEvent.click(approve());
+    expect(
+      await screen.findByText('Could not confirm the decision'),
+    ).toBeVisible();
+    expect(screen.getByText('The response was lost.')).toBeVisible();
+    expect(approvals.decide).toHaveBeenCalledTimes(1);
+    expect(onDecided).not.toHaveBeenCalled();
   });
 });
