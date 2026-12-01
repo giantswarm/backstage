@@ -1,4 +1,4 @@
-import { useCallback, useId, useMemo, useState } from 'react';
+import { memo, useCallback, useId, useMemo, useRef, useState } from 'react';
 import { Button, Flex, Text, VisuallyHidden } from '@backstage/ui';
 import { makeStyles } from '@material-ui/core';
 import { Pencil } from 'lucide-react';
@@ -6,7 +6,8 @@ import {
   CatalogNoMatch,
   countNoun,
   isSearchableList,
-  SegmentedRadioGroup,
+  SegmentedToggleGroup,
+  useCompactLayout,
   type CatalogFacet,
 } from '@giantswarm/backstage-plugin-ui-react';
 
@@ -61,8 +62,11 @@ function rowMatches(row: ApprovalRow, query: string): boolean {
   );
 }
 
-/** Phone width: a row's control wraps under the tool's name. */
-const NARROW = '@media (max-width: 599.95px)';
+/**
+ * The list's width below which a row's control wraps under the tool's name:
+ * a name column of about 220px beside a control of about 260px.
+ */
+const LIST_MIN_WIDTH = 520;
 
 const useStyles = makeStyles({
   section: {
@@ -97,8 +101,7 @@ const useStyles = makeStyles({
     rowGap: 4,
   },
   // The header and the rows share two columns (subgrid), so "Setting" starts
-  // where the controls do. At phone width a row's control wraps under its
-  // name instead, and the header names the tools only.
+  // where the controls do.
   table: {
     display: 'grid',
     gridTemplateColumns: 'minmax(0, 1fr) auto',
@@ -108,10 +111,6 @@ const useStyles = makeStyles({
       display: 'grid',
       gridTemplateColumns: 'subgrid',
     },
-    [NARROW]: {
-      display: 'block',
-      '& > *': { display: 'block' },
-    },
   },
   toolHeader: {
     fontSize: 'var(--bui-font-size-2)',
@@ -119,9 +118,6 @@ const useStyles = makeStyles({
     paddingBottom: 6,
     paddingLeft: 10,
     borderBottom: '1px solid var(--bui-border-1)',
-    [NARROW]: {
-      '& > :last-child': { display: 'none' },
-    },
   },
   tool: {
     gridColumn: '1 / -1',
@@ -132,7 +128,14 @@ const useStyles = makeStyles({
     padding: '11px 0 11px 10px',
     borderBottom: '1px solid var(--bui-border-1)',
     fontSize: 'var(--bui-font-size-3)',
-    [NARROW]: {
+  },
+  // Narrower than LIST_MIN_WIDTH (measured on the list, not the viewport): a
+  // row's control wraps under its name, and the header names the tools only.
+  narrow: {
+    display: 'block',
+    '& > *': { display: 'block' },
+    '& $toolHeader > :last-child': { display: 'none' },
+    '& $tool': {
       display: 'flex',
       flexWrap: 'wrap',
       columnGap: 12,
@@ -272,6 +275,80 @@ function rowDescription(row: ApprovalRow): string | undefined {
   return row.summary;
 }
 
+type ToolRowProps = {
+  row: ApprovalRow;
+  /** The setting the row shows: the draft's while editing. */
+  setting: ApprovalSetting;
+  /** The setting to reset to, while editing; undefined for none. */
+  saved: ApprovalSetting | undefined;
+  editing: boolean;
+  unmatched: boolean;
+  hintIds: Readonly<Record<ApprovalSetting, string>>;
+  onChange: (key: string, setting: ApprovalSetting) => void;
+  onReset: (key: string) => void;
+};
+
+/**
+ * One tool's row. Memoised with stable callbacks, so a change re-renders
+ * only the rows whose setting, saved setting or match changed, not every
+ * row's radio group.
+ */
+const ToolRow = memo(function ToolRow({
+  row,
+  setting,
+  saved,
+  editing,
+  unmatched,
+  hintIds,
+  onChange,
+  onReset,
+}: ToolRowProps) {
+  const classes = useStyles();
+  const changed = editing && saved !== undefined && saved !== setting;
+  const description = rowDescription(row);
+  return (
+    <div
+      role="listitem"
+      className={[classes.tool, changed && classes.toolEdited]
+        .filter(Boolean)
+        .join(' ')}
+    >
+      <span className={classes.toolText}>
+        <RowMarkers row={row} unmatched={unmatched} />
+        {description && (
+          <Text variant="body-small" color="secondary">
+            {description}
+          </Text>
+        )}
+      </span>
+      <span className={classes.toolSetting}>
+        {editing ? (
+          <>
+            <ApprovalRadioGroup
+              aria-label={`Approval for ${row.key}`}
+              hintIds={hintIds}
+              options={APPROVAL_SETTINGS}
+              value={setting}
+              onChange={next => onChange(row.key, next)}
+            />
+            {changed && saved !== undefined && (
+              <EditedMarker
+                was={saved}
+                tool={row.key}
+                onReset={() => onReset(row.key)}
+              />
+            )}
+          </>
+        ) : (
+          <ApprovalBadge
+            setting={row.reported ? reportedSetting(row.reported) : setting}
+          />
+        )}
+      </span>
+    </div>
+  );
+});
+
 /**
  * The tool approval half of the connector wizard's *Test & Tools* step, and
  * the same settings read-only for a person who is not a connector admin.
@@ -331,10 +408,20 @@ export function ToolApprovalEditor({
       setSticky({ key: listKey, rows: new Set([...(stuck ?? []), ...keys]) });
     }
   };
-  const changeTool = (key: string, setting: ApprovalSetting) => {
-    keepListed([key]);
-    approval.setTool(key, setting);
-  };
+  // The rows' callbacks stay the same function across renders, reading the
+  // latest state through a ref, so a memoised row is not re-rendered for them.
+  const latest = useRef({ keepListed, approval });
+  latest.current = { keepListed, approval };
+  const changeTool = useCallback((key: string, setting: ApprovalSetting) => {
+    latest.current.keepListed([key]);
+    latest.current.approval.setTool(key, setting);
+  }, []);
+  const resetTool = useCallback((key: string) => {
+    latest.current.keepListed([key]);
+    latest.current.approval.resetTool(key);
+  }, []);
+  const [measureList, narrow] = useCompactLayout(LIST_MIN_WIDTH);
+  const presetLabelId = useId();
   const matching = useMemo(() => new Set(shown.map(row => row.key)), [shown]);
   const visibleRows = useMemo(
     () =>
@@ -370,9 +457,13 @@ export function ToolApprovalEditor({
 
   // Each option is described by its setting's line here.
   const legendId = useId();
-  const hintIds = Object.fromEntries(
-    APPROVAL_SETTINGS.map(setting => [setting, `${legendId}-${setting}`]),
-  ) as Record<ApprovalSetting, string>;
+  const hintIds = useMemo(
+    () =>
+      Object.fromEntries(
+        APPROVAL_SETTINGS.map(setting => [setting, `${legendId}-${setting}`]),
+      ) as Record<ApprovalSetting, string>,
+    [legendId],
+  );
   const legend = (
     <ul className={classes.legend} aria-label="What the settings mean">
       {APPROVAL_SETTINGS.map(setting => (
@@ -388,65 +479,30 @@ export function ToolApprovalEditor({
 
   const list = (
     <div>
-      <div className={classes.table}>
+      <div
+        ref={measureList}
+        className={[classes.table, narrow && classes.narrow]
+          .filter(Boolean)
+          .join(' ')}
+      >
         <div className={classes.toolHeader}>
           <span>Tool</span>
           <span>Setting</span>
         </div>
         <div role="list" aria-label="Tool settings">
-          {visibleRows.map(row => {
-            const setting = draft.tools[row.key] ?? draft.rule;
-            const saved = reference(row.key);
-            const changed = editing && saved !== undefined && saved !== setting;
-            const description = rowDescription(row);
-            return (
-              <div
-                key={row.key}
-                role="listitem"
-                className={[classes.tool, changed && classes.toolEdited]
-                  .filter(Boolean)
-                  .join(' ')}
-              >
-                <span className={classes.toolText}>
-                  <RowMarkers row={row} unmatched={!matching.has(row.key)} />
-                  {description && (
-                    <Text variant="body-small" color="secondary">
-                      {description}
-                    </Text>
-                  )}
-                </span>
-                <span className={classes.toolSetting}>
-                  {editing ? (
-                    <>
-                      <ApprovalRadioGroup
-                        aria-label={`Approval for ${row.key}`}
-                        hintIds={hintIds}
-                        options={APPROVAL_SETTINGS}
-                        value={setting}
-                        onChange={next => changeTool(row.key, next)}
-                      />
-                      {changed && saved !== undefined && (
-                        <EditedMarker
-                          was={saved}
-                          tool={row.key}
-                          onReset={() => {
-                            keepListed([row.key]);
-                            approval.resetTool(row.key);
-                          }}
-                        />
-                      )}
-                    </>
-                  ) : (
-                    <ApprovalBadge
-                      setting={
-                        row.reported ? reportedSetting(row.reported) : setting
-                      }
-                    />
-                  )}
-                </span>
-              </div>
-            );
-          })}
+          {visibleRows.map(row => (
+            <ToolRow
+              key={row.key}
+              row={row}
+              setting={draft.tools[row.key] ?? draft.rule}
+              saved={editing ? reference(row.key) : undefined}
+              editing={editing}
+              unmatched={!matching.has(row.key)}
+              hintIds={hintIds}
+              onChange={changeTool}
+              onReset={resetTool}
+            />
+          ))}
         </div>
       </div>
       {rows.length === 0 && (
@@ -495,14 +551,14 @@ export function ToolApprovalEditor({
       {heading}
       {toolbar}
       <div className={classes.control}>
-        <Text variant="body-medium" weight="bold" id="tool-approval-preset">
+        <Text variant="body-medium" weight="bold" id={presetLabelId}>
           {isNarrowed
             ? `Set the ${countNoun(shown.length, 'shown tool')} to`
             : 'Start from'}
         </Text>
         {isNarrowed ? (
           <ScopedPresets
-            labelledBy="tool-approval-preset"
+            labelledBy={presetLabelId}
             disabled={shown.length === 0}
             onApply={next => {
               // Only the tools the search and filter match; a row that stops
@@ -513,8 +569,8 @@ export function ToolApprovalEditor({
             }}
           />
         ) : (
-          <SegmentedRadioGroup<ApprovalPreset>
-            aria-labelledby="tool-approval-preset"
+          <SegmentedToggleGroup<ApprovalPreset>
+            aria-labelledby={presetLabelId}
             value={preset}
             onChange={next => approval.applyPreset(next)}
             options={APPROVAL_PRESETS.map(option => ({
@@ -533,7 +589,7 @@ export function ToolApprovalEditor({
       {legend}
       <div className={classes.rule}>
         <div className={classes.control}>
-          <Text variant="body-medium" weight="bold" id="tool-approval-rule">
+          <Text variant="body-medium" weight="bold">
             New tools
           </Text>
           <ApprovalRadioGroup

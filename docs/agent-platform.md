@@ -378,11 +378,14 @@ tool from `filter_tools`, `approval` on `core_mcpserver_list`) and writes
 explicit settings; it decides nothing.
 
 - **Wizard step 3, Test & Tools** (`…/new/verify`, `…/<connector>/edit/verify`):
-  headed _Tool permissions_ where the governance mode is `governed`, else _Test
-  the connection_. A connector admin (`connectorAdmin`) gets presets
+  headed _Tool permissions_ on a `governed` installation once the tool settings
+  show, else _Test the connection_ (connecting or waiting for a sign-in
+  included); the heading is decided once the mode is read and does not change
+  in between. A connector admin (`connectorAdmin`) gets presets
   (_Recommended_: read-only tools Allow, the rest Ask, rule Ask; _Allow all_;
-  _Ask all_), the rule for new tools and `Allow · Ask · Disable` per tool, each
-  a `SegmentedRadioGroup` (ui-react); everyone else sees badges. Every listed
+  _Ask all_) as a `SegmentedToggleGroup` that applies a preset only on a press,
+  the rule for new tools and `Allow · Ask · Disable` per tool, each a
+  `SegmentedRadioGroup` (ui-react); everyone else sees badges. Every listed
   tool shows at once. The portal labels muster's `Block` _Disable_ everywhere;
   the stored value stays `Block`. The rule takes _Disable_ (hides tools added
   later) where

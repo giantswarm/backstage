@@ -1,56 +1,6 @@
 import type { ReactNode } from 'react';
 import { Radio, RadioGroup } from '@backstage/ui';
-import { makeStyles } from '@material-ui/core';
-
-const useStyles = makeStyles({
-  // bui's styles sit in a cascade layer, so these unlayered rules win.
-  group: {
-    display: 'inline-flex',
-    flex: 'none',
-    maxWidth: '100%',
-    '& .bui-RadioGroupContent': {
-      display: 'inline-flex',
-      flexDirection: 'row',
-      gap: 0,
-      padding: 'var(--bui-space-0_5)',
-      background: 'var(--bui-bg-neutral-2)',
-      border: '1px solid var(--bui-border-1)',
-      borderRadius: 'var(--bui-radius-3)',
-    },
-  },
-  // The same box, weight and color whether chosen or not: only the radio's
-  // dot says which one is.
-  option: {
-    padding: 'var(--bui-space-1) var(--bui-space-3)',
-    borderRadius: 'var(--bui-radius-2)',
-    fontSize: 'var(--bui-font-size-3)',
-    fontWeight: 'var(--bui-font-weight-regular)' as unknown as number,
-    lineHeight: 1.43,
-    whiteSpace: 'nowrap',
-    '&[data-hovered]:not([data-disabled])': {
-      background: 'var(--bui-bg-neutral-3)',
-    },
-    // The focus ring goes round the whole option, not only its dot.
-    '&[data-focus-visible]': {
-      outline: '2px solid var(--bui-ring)',
-      outlineOffset: -2,
-    },
-    '&[data-focus-visible]:before': {
-      outline: 'none',
-    },
-  },
-  separated: {
-    '& + &': {
-      borderTopLeftRadius: 0,
-      borderBottomLeftRadius: 0,
-      boxShadow: 'inset 1px 0 0 var(--bui-border-1)',
-    },
-    '&:has(+ &)': {
-      borderTopRightRadius: 0,
-      borderBottomRightRadius: 0,
-    },
-  },
-});
+import { useSegmentedStyles } from './useSegmentedStyles';
 
 export type SegmentedRadioOption<T extends string> = {
   value: T;
@@ -78,7 +28,11 @@ export type SegmentedRadioGroupProps<T extends string> = {
 /**
  * A short choice of a few plain labels as one row of radio options in a
  * shared frame, e.g. a tool's `Allow · Ask · Disable`. A radio group for
- * keyboard (arrow keys) and screen readers, built on bui's `RadioGroup`. A
+ * keyboard (arrow keys) and screen readers, built on bui's `RadioGroup`:
+ * moving the focus with the arrow keys chooses, so use it only where a
+ * choice is cheap to undo. Where choosing does something to other settings
+ * (a preset that fills a list), use {@link SegmentedToggleGroup}, which
+ * looks the same and needs a press. A
  * choice, not an action: it does not look like a button, and an option keeps
  * its width, weight and color when chosen; its radio dot shows the choice.
  */
@@ -92,7 +46,7 @@ export function SegmentedRadioGroup<T extends string>({
   separators,
   className,
 }: SegmentedRadioGroupProps<T>) {
-  const classes = useStyles();
+  const classes = useSegmentedStyles();
   const optionClass = [classes.option, separators && classes.separated]
     .filter(Boolean)
     .join(' ');
@@ -102,7 +56,7 @@ export function SegmentedRadioGroup<T extends string>({
       aria-labelledby={ariaLabelledBy}
       aria-describedby={ariaDescribedBy}
       orientation="horizontal"
-      className={[classes.group, className].filter(Boolean).join(' ')}
+      className={[classes.radioGroup, className].filter(Boolean).join(' ')}
       value={value ?? null}
       onChange={next => {
         if (next !== value) {

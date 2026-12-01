@@ -77,6 +77,10 @@ const useStyles = makeStyles({
     fontSize: 14,
     '& svg': { width: 18, height: 18, flex: 'none' },
   },
+  // A heading not decided yet keeps its place, so nothing below moves.
+  heldHeading: {
+    visibility: 'hidden',
+  },
   code: {
     fontFamily: 'monospace',
     overflowWrap: 'anywhere',
@@ -273,6 +277,28 @@ export function NewConnectorTestPage() {
   const view = canSave && admin !== false ? 'edit' : 'read';
   const save = useSaveToolApproval();
 
+  // The heading, decided once the mode is known and kept until the next
+  // decision, so it never shows one title and then flips: *Tool permissions*
+  // on a governed installation once the tool settings are shown, *Test the
+  // connection* otherwise, connecting or waiting for a sign-in included.
+  // Until the first decision it holds its place, invisible.
+  const toolsFirstRead = toolsQuery.isFetching && !toolsQuery.data;
+  let decidedTitle: string | undefined;
+  if (modeSettled) {
+    if (mode !== 'governed') {
+      decidedTitle = 'Test the connection';
+    } else if (settingsOffered && canSave !== undefined) {
+      decidedTitle = 'Tool permissions';
+    } else if (!toolsFirstRead && !(settingsOffered && canSave === undefined)) {
+      decidedTitle = 'Test the connection';
+    }
+  }
+  const shownTitle = useRef<string | undefined>(undefined);
+  if (decidedTitle) {
+    shownTitle.current = decidedTitle;
+  }
+  const title = shownTitle.current;
+
   // With no row to write (every tool hidden, none stored), a save holds the
   // rule alone, and only a changed rule is worth one.
   const savesSomething =
@@ -395,7 +421,13 @@ export function NewConnectorTestPage() {
   return (
     <ConnectorWizardFrame step="test" onBack={onBack}>
       <WizardStepHeading
-        title={mode === 'governed' ? 'Tool permissions' : 'Test the connection'}
+        title={
+          title ?? (
+            <span className={classes.heldHeading} aria-hidden>
+              Test the connection
+            </span>
+          )
+        }
       >
         The connector <span className={classes.code}>{serverName}</span> is
         registered on <strong>{installation}</strong>, tested as you. You can

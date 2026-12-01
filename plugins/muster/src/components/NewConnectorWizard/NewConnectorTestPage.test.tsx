@@ -127,7 +127,8 @@ async function renderTestStep() {
   await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
   await screen.findByText('How do people sign in?');
   await userEvent.click(screen.getByRole('button', { name: 'Add connector' }));
-  await screen.findByText('Test the connection');
+  // The step's intro: its heading waits for the governance mode.
+  await screen.findByText(/tested as you/);
   return result;
 }
 
@@ -347,6 +348,26 @@ describe('NewConnectorTestPage', () => {
     expect(badges()).toBe(200);
     expect(screen.getByText('tool_200')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Show / })).toBeNull();
+  });
+
+  it('keeps Test the connection on a governed platform while the connector waits for a sign-in', async () => {
+    listServers.mockResolvedValue({
+      mcpServers: [{ name: 'jira', state: 'Auth Required' }],
+      governance: 'governed',
+    });
+    getAuthStatus.mockResolvedValue({
+      servers: [{ name: 'jira', status: 'auth_required' }],
+    });
+
+    await renderTestStep();
+
+    await screen.findByText(
+      "This connector needs your sign-in — that's normal",
+    );
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Test the connection' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Tool permissions')).not.toBeInTheDocument();
   });
 
   it('offers the one-time sign-in when the connector reports Auth Required', async () => {
@@ -614,13 +635,55 @@ describe('NewConnectorTestPage: Test & Tools', () => {
     },
   );
 
-  it('fills every pill from a preset, marks a changed row and resets it', async () => {
+  it('applies a preset only on a press, never by moving the focus through Start from', async () => {
+    connectedWith(approvalTools());
+
+    await renderTestStep();
+    await screen.findByText('Everything runs.');
+    // A tool set by hand: no preset is chosen.
+    await userEvent.click(
+      within(pills('get_issue')).getByRole('radio', { name: 'Ask' }),
+    );
+    const before = [
+      'search_issues',
+      'get_issue',
+      'add_comment',
+      'create_issue',
+    ].map(name => chosen(pills(name)));
+
+    const presets = screen.getByRole('group', { name: 'Start from' });
+    expect(within(presets).queryByRole('radio')).toBeNull();
+    within(presets).getByRole('button', { name: 'Recommended' }).focus();
+    await userEvent.keyboard('{ArrowRight}{ArrowRight}{ArrowLeft}{ArrowDown}');
+    await userEvent.tab();
+
+    expect(
+      ['search_issues', 'get_issue', 'add_comment', 'create_issue'].map(name =>
+        chosen(pills(name)),
+      ),
+    ).toEqual(before);
+    for (const button of within(presets).getAllByRole('button')) {
+      expect(button).toHaveAttribute('aria-pressed', 'false');
+    }
+
+    // Enter on a preset applies it.
+    expect(
+      within(presets).getByRole('button', { name: 'Allow all' }),
+    ).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    expect(chosen(pills('get_issue'))).toBe('Allow');
+    expect(
+      within(presets).getByRole('button', { name: 'Allow all' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('fills every option from a preset, marks a changed row and resets it', async () => {
     connectedWith(approvalTools());
 
     await renderTestStep();
     await screen.findByText('Everything runs.');
 
-    await userEvent.click(screen.getByRole('radio', { name: 'Ask all' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Ask all' }));
     expect(screen.getByText('Everything asks.')).toBeInTheDocument();
     for (const name of ['search_issues', 'get_issue', 'add_comment']) {
       expect(chosen(pills(name))).toBe('Ask');
