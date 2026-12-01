@@ -4,16 +4,7 @@ import {
   useApi,
   useRouteRef,
 } from '@backstage/frontend-plugin-api';
-import {
-  Accordion,
-  AccordionGroup,
-  AccordionPanel,
-  AccordionTrigger,
-  Button,
-  Flex,
-  Link,
-  Text,
-} from '@backstage/ui';
+import { Button, Flex, Link, Text } from '@backstage/ui';
 import { makeStyles } from '@material-ui/core';
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- The sign-in to a connector is muster's.
 import {
@@ -24,7 +15,7 @@ import {
 } from '@giantswarm/backstage-plugin-muster';
 import {
   countNoun,
-  useSimpleAccordionStyles,
+  SimpleAccordion,
 } from '@giantswarm/backstage-plugin-ui-react';
 
 import { AGENT_MANAGER_SERVER } from '../../lib/agentManager';
@@ -40,7 +31,7 @@ const useStyles = makeStyles(theme => ({
     flexDirection: 'column',
     gap: theme.spacing(2),
   },
-  // A long installation name or error wraps rather than widening the page.
+  // A long environment name or error wraps rather than widening the page.
   item: {
     overflowWrap: 'anywhere',
     minWidth: 0,
@@ -58,13 +49,13 @@ export function useConnectorsHref(installation?: string): string | undefined {
     : serversRoute();
 }
 
-/** The disclosure's one line: how many installations could not be checked. */
+/** The disclosure's one line: how many environments could not be checked. */
 export function uncheckedSummary(count: number): string {
-  return `Organizations could not be checked on ${countNoun(count, 'installation')}`;
+  return `Organizations could not be checked on ${countNoun(count, 'environment')}`;
 }
 
 /**
- * The installations that could not be checked for organizations, behind one
+ * The environments that could not be checked for organizations, behind one
  * line closed by default: each with why, in plain words, and what the person
  * can do about it there. Its rows mount only while it is open, so the
  * connector sign-ins in them read nothing until then.
@@ -76,40 +67,31 @@ export function UncheckedInstallations({
   unchecked: UncheckedInstallation[];
   recheck: (installation: string) => Promise<void>;
 }) {
-  const accordion = useSimpleAccordionStyles();
   const classes = useStyles();
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
   if (unchecked.length === 0) {
     return null;
   }
-  const id = 'unchecked-installations';
   return (
-    <AccordionGroup
-      className={accordion.group}
-      expandedKeys={expanded}
-      onExpandedChange={next => setExpanded(new Set(next as Set<string>))}
+    <SimpleAccordion
+      outlined
+      lazy
+      headingLevel={2}
+      title={
+        // Body text, not a title: a note above the organizations, not a
+        // section of its own.
+        <Text variant="body-medium" color="secondary">
+          {uncheckedSummary(unchecked.length)}
+        </Text>
+      }
     >
-      <Accordion id={id}>
-        {/* Body text, not a title: a line under the organizations, not a
-            section of its own. */}
-        <AccordionTrigger level={2}>
-          <Text variant="body-medium" color="secondary">
-            {uncheckedSummary(unchecked.length)}
-          </Text>
-        </AccordionTrigger>
-        <AccordionPanel>
-          {expanded.has(id) ? (
-            <ul className={classes.list} aria-label="Installations not checked">
-              {unchecked.map(entry => (
-                <li key={entry.installation} className={classes.item}>
-                  <UncheckedInstallationRow entry={entry} recheck={recheck} />
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </AccordionPanel>
-      </Accordion>
-    </AccordionGroup>
+      <ul className={classes.list} aria-label="Environments not checked">
+        {unchecked.map(entry => (
+          <li key={entry.installation} className={classes.item}>
+            <UncheckedInstallationRow entry={entry} recheck={recheck} />
+          </li>
+        ))}
+      </ul>
+    </SimpleAccordion>
   );
 }
 
@@ -179,15 +161,15 @@ function reasonText(
 ): string {
   switch (reason) {
     case 'musterSignIn':
-      return 'You are not signed in to Muster for this installation.';
+      return 'You are not signed in to Muster for this environment.';
     case 'portalSignIn':
       return 'Your sign-in to the portal has expired. Sign in to the portal again, then check again.';
     case 'unreachable':
-      return 'The portal cannot reach Muster on this installation.';
+      return 'The portal cannot reach Muster on this environment.';
     case 'noAnswer':
-      return 'Muster on this installation did not answer.';
+      return 'Muster on this environment did not answer.';
     case 'sharedIdentity':
-      return 'The portal reaches Muster on this installation without a per-user sign-in. Organizations are read as you, so they cannot be read here.';
+      return 'The portal reaches Muster on this environment without a per-user sign-in. Organizations are read as you, so they cannot be read here.';
     default:
       return message;
   }
@@ -236,7 +218,7 @@ function ConnectorSignInReason({
     return (
       <>
         <Text variant="body-small">
-          The portal&apos;s connection to this installation has no valid sign-in
+          The portal&apos;s connection to this environment has no valid sign-in
           for {label} now. {label} uses your portal sign-in and has no sign-in
           of its own: sign out of the portal and sign in again, then check
           again.
@@ -267,7 +249,7 @@ function ConnectorSignInReason({
     return (
       <>
         <Text variant="body-small">
-          You have not signed in to the {label} connector on this installation.
+          You have not signed in to the {label} connector on this environment.
         </Text>
         {serverSignIn}
         {actions()}
@@ -278,7 +260,7 @@ function ConnectorSignInReason({
     <>
       <Text variant="body-small">
         The portal has no valid sign-in to the {label} connector on this
-        installation.
+        environment.
       </Text>
       {actions()}
     </>
