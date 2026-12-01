@@ -369,7 +369,8 @@ Instances tab. muster's own page has no Details tab.
 #### Tool approval
 
 muster decides per tool whether a call runs (**Allow**), asks a person to
-confirm the exact call first (**Ask**) or is hidden and refused (**Block**),
+confirm the exact call first (**Ask**) or is hidden and refused (**Disable**,
+muster's value `Block`),
 from the MCPServer's `spec.approval`: a `rule` for tools without their own
 entry (new ones included) and an entry per tool. The portal shows what muster
 reports (`approval {setting, source, new, unavailable}` and `connectorAdmin` per
@@ -377,10 +378,14 @@ tool from `filter_tools`, `approval` on `core_mcpserver_list`) and writes
 explicit settings; it decides nothing.
 
 - **Wizard step 3, Test & Tools** (`…/new/verify`, `…/<connector>/edit/verify`):
-  a connector admin (`connectorAdmin`) gets presets (_Recommended_: read-only
-  tools Allow, the rest Ask, rule Ask; _Allow all_; _Ask all_), the rule for new
-  tools and `Allow · Ask · Block` pills per tool; everyone else sees badges.
-  The rule takes _Block_ (hides tools added later) where
+  headed _Tool permissions_ where the governance mode is `governed`, else _Test
+  the connection_. A connector admin (`connectorAdmin`) gets presets
+  (_Recommended_: read-only tools Allow, the rest Ask, rule Ask; _Allow all_;
+  _Ask all_), the rule for new tools and `Allow · Ask · Disable` per tool, each
+  a `SegmentedRadioGroup` (ui-react); everyone else sees badges. Every listed
+  tool shows at once. The portal labels muster's `Block` _Disable_ everywhere;
+  the stored value stays `Block`. The rule takes _Disable_ (hides tools added
+  later) where
   `core_mcpserver_set_approval`'s `approval.rule` enum does. _Done_ saves every
   tool explicitly (`{name, approval: {rule, tools}}`), nothing on an unchanged
   reviewed connector. A changed row shows _Edited, was Ask_ and can be reset.
@@ -391,7 +396,7 @@ explicit settings; it decides nothing.
   unknown (with a note; never _Allow all_ on a guess). A create's preset is
   stored as its rule alone, so such a connector opens on that preset (Ask →
   _Recommended_, Allow → _Allow all_) expanded against the listed tools; a
-  stored _Block_ rule is kept, never loosened.
+  stored `Block` rule is kept, never loosened.
 - **Governance mode**: `governance` on `core_mcpserver_list` (muster-backend's
   `/servers`), read by `governanceModeOf`
   (`plugins/muster/src/lib/governanceMode.ts`), else `/server-info`; an older
@@ -426,7 +431,7 @@ for an older agent-manager or muster, or a chart without `approvalSettings`.
 muster decides; the portal composes the list, reads muster's report and writes
 through agent-manager.
 
-- **Tools step, _How it asks_** (`AgentApprovalSettings`): pills for the list's
+- **Tools step, _How it asks_** (`AgentApprovalSettings`): options for the list's
   default, each whole connector (`server:` entries) and each tool, showing what
   applies now (`filter_tools` with `agentTools`, `useAgentApprovalReport`).
   _Allow_ over a connector's _Ask_ is disabled for anyone not that connector's

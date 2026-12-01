@@ -386,10 +386,10 @@ describe('ConnectorToolsTab: tool approval', () => {
     ).toBeNull();
   });
 
-  it('says that tools added later are hidden when the rule is Block', async () => {
+  it('says that tools added later are disabled when the rule is Block', async () => {
     await renderApprovalTab(reviewedTools(), { newToolsRule: 'Block' });
 
-    expect(screen.getByText('Block for new tools')).toBeInTheDocument();
+    expect(screen.getByText('Disabled for new tools')).toBeInTheDocument();
   });
 
   it('lists the tools the connector blocks, apart and with no page to open', async () => {
@@ -398,13 +398,13 @@ describe('ConnectorToolsTab: tool approval', () => {
     });
 
     const blocked = row('delete_project');
-    expect(within(blocked).getByText('Block')).toBeInTheDocument();
+    expect(within(blocked).getByText('Disable')).toBeInTheDocument();
     expect(
-      within(blocked).getByText(/Hidden from everyone/),
+      within(blocked).getByText(/Disabled for everyone/),
     ).toBeInTheDocument();
     expect(within(blocked).queryByRole('link')).toBeNull();
     // A blocked badge never reads like Ask: its own tone and icon.
-    expect(within(blocked).getByText('Block').className).not.toBe(
+    expect(within(blocked).getByText('Disable').className).not.toBe(
       within(row('tool_001')).getByText('Ask').className,
     );
   });
@@ -437,8 +437,8 @@ describe('ConnectorToolsTab: tool approval', () => {
       within(await screen.findByRole('listbox'))
         .getAllByRole('option')
         .map(option => option.textContent),
-    ).toEqual(['Allow 3', 'Ask 7', 'Block 1']);
-    await userEvent.click(screen.getByRole('option', { name: 'Block 1' }));
+    ).toEqual(['Allow 3', 'Ask 7', 'Disable 1']);
+    await userEvent.click(screen.getByRole('option', { name: 'Disable 1' }));
     await userEvent.keyboard('{Escape}');
     expect(screen.getByText('delete_project')).toBeInTheDocument();
     expect(screen.queryByText('tool_001')).toBeNull();

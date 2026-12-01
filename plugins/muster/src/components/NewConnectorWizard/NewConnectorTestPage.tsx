@@ -97,7 +97,7 @@ export function toolCountsLine(tools: ToolSummary[]): string {
  * so this is a live status panel, not a gate: it follows the CR and the
  * per-session runtime view until the connector is connected, then lists what
  * it offers — each tool with whether it only reads or changes things, and
- * its approval setting (`ToolApprovalEditor`): pills for a connector admin,
+ * its approval setting (`ToolApprovalEditor`): options for a connector admin,
  * pre-filled by the preset the governance mode picks on a connector nobody
  * reviewed (*Recommended*, with a note, when the mode cannot be read) or
  * by the preset a create stored as a rule alone; the settings read-only for
@@ -394,7 +394,9 @@ export function NewConnectorTestPage() {
 
   return (
     <ConnectorWizardFrame step="test" onBack={onBack}>
-      <WizardStepHeading title="Test the connection">
+      <WizardStepHeading
+        title={mode === 'governed' ? 'Tool permissions' : 'Test the connection'}
+      >
         The connector <span className={classes.code}>{serverName}</span> is
         registered on <strong>{installation}</strong>, tested as you. You can
         leave any time and finish later on the connector&apos;s page.

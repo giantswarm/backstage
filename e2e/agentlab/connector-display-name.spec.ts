@@ -218,7 +218,11 @@ test.describe('a connector added through the wizard', () => {
     await connectToMuster(admin, signInStep);
     await admin.getByRole('radio', { name: 'No sign-in' }).click();
     await admin.getByRole('button', { name: 'Add connector' }).click();
-    await expect(admin.getByText('Test the connection')).toBeVisible({
+    await expect(
+      admin.getByRole('heading', {
+        name: /^(Test the connection|Tool permissions)$/,
+      }),
+    ).toBeVisible({
       timeout: 60_000,
     });
     await expect.poll(displayNameAnnotation).toBe(TYPED);
@@ -238,7 +242,11 @@ test.describe('a connector added through the wizard', () => {
     const save = admin.getByRole('button', { name: 'Save changes' });
     await continueTo(admin, save);
     await save.click();
-    await expect(admin.getByText('Test the connection')).toBeVisible({
+    await expect(
+      admin.getByRole('heading', {
+        name: /^(Test the connection|Tool permissions)$/,
+      }),
+    ).toBeVisible({
       timeout: 60_000,
     });
     await expect.poll(displayNameAnnotation).toBe(RENAMED);

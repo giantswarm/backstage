@@ -36,6 +36,7 @@ export * from './ExternalButtonLink';
 export * from './ExternalCellText';
 export * from './ExternalLink';
 export * from './ExternalUrlConsentDialog';
+export * from './SegmentedRadioGroup';
 export * from './SelectableCard';
 export * from './Gate';
 export * from './GitOpsManagedLabel';

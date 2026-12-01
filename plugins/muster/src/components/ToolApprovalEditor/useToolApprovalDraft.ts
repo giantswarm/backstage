@@ -55,7 +55,7 @@ export type ToolApprovalDraft = {
   /** A save would change what muster stores (always, for a first review). */
   dirty: boolean;
   /**
-   * Fills the pills with the preset: every tool and the rule, or, given
+   * Fills the options with the preset: every tool and the rule, or, given
    * `keys`, only those tools, leaving every other tool and the rule as
    * they are (a list narrowed by a search or filter).
    */
@@ -67,7 +67,7 @@ export type ToolApprovalDraft = {
 
 /**
  * The connector wizard's approval draft. A preset is a shortcut: picking one
- * fills every tool's pill and the rule, and what is saved is the explicit
+ * fills every tool's option and the rule, and what is saved is the explicit
  * setting of each tool. A connector without settings opens on the preset the
  * governance mode pre-selects; one whose settings hold only a rule (muster
  * stores a create's preset that way, before the connector lists tools) on

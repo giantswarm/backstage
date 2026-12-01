@@ -76,7 +76,7 @@ export function useAgentApprovalReport(
       return { ...page!, tools };
     },
     retry: false,
-    // Keeps the last report while a pill change is read again, so the rows
+    // Keeps the last report while an option change is read again, so the rows
     // do not flash away under the pointer.
     placeholderData: previous => previous,
   });

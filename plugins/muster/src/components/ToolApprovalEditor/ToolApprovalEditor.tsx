@@ -1,20 +1,12 @@
 import { useCallback, useId, useMemo, useState } from 'react';
-import {
-  Button,
-  Flex,
-  Text,
-  VisuallyHidden,
-  ToggleButton,
-  ToggleButtonGroup,
-} from '@backstage/ui';
+import { Button, Flex, Text, VisuallyHidden } from '@backstage/ui';
 import { makeStyles } from '@material-ui/core';
-import CheckIcon from '@material-ui/icons/Check';
 import { Pencil } from 'lucide-react';
 import {
   CatalogNoMatch,
   countNoun,
   isSearchableList,
-  ShowMore,
+  SegmentedRadioGroup,
   type CatalogFacet,
 } from '@giantswarm/backstage-plugin-ui-react';
 
@@ -28,13 +20,14 @@ import {
   type ApprovalRule,
   type ApprovalSetting,
   APPROVAL_SETTING_HINTS,
+  APPROVAL_SETTING_LABELS,
   APPROVAL_SETTINGS,
   reportedSetting,
   type ApprovalPreset,
 } from '../../lib/toolApproval';
 import {
   ApprovalBadge,
-  ApprovalPills,
+  ApprovalRadioGroup,
   EffectBadge,
   MarkerBadge,
   toolApprovalFacet,
@@ -43,12 +36,6 @@ import {
   useToolListFilter,
 } from '../shared';
 import type { ApprovalRow, ToolApprovalDraft } from './useToolApprovalDraft';
-
-/**
- * How many tools the list shows first, and how many each *Show more* adds,
- * as the Test step's preview did.
- */
-const TOOL_PAGE = 6;
 
 /**
  * The same "What it does" dropdown as the connector's Tools tab; a tool muster
@@ -74,6 +61,9 @@ function rowMatches(row: ApprovalRow, query: string): boolean {
   );
 }
 
+/** Phone width: a row's control wraps under the tool's name. */
+const NARROW = '@media (max-width: 599.95px)';
+
 const useStyles = makeStyles({
   section: {
     display: 'flex',
@@ -90,6 +80,13 @@ const useStyles = makeStyles({
     columnGap: 12,
     rowGap: 6,
   },
+  // The rule's hint on a line of its own, and room before the list.
+  rule: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 'var(--bui-space-1)',
+    marginBottom: 'var(--bui-space-3)',
+  },
   legend: {
     margin: 0,
     padding: 0,
@@ -99,25 +96,47 @@ const useStyles = makeStyles({
     columnGap: 16,
     rowGap: 4,
   },
+  // The header and the rows share two columns (subgrid), so "Setting" starts
+  // where the controls do. At phone width a row's control wraps under its
+  // name instead, and the header names the tools only.
+  table: {
+    display: 'grid',
+    gridTemplateColumns: 'minmax(0, 1fr) auto',
+    columnGap: 12,
+    '& > *': {
+      gridColumn: '1 / -1',
+      display: 'grid',
+      gridTemplateColumns: 'subgrid',
+    },
+    [NARROW]: {
+      display: 'block',
+      '& > *': { display: 'block' },
+    },
+  },
   toolHeader: {
-    display: 'flex',
-    justifyContent: 'space-between',
-    fontSize: 12,
+    fontSize: 'var(--bui-font-size-2)',
     color: 'var(--bui-fg-secondary)',
     paddingBottom: 6,
     paddingLeft: 10,
     borderBottom: '1px solid var(--bui-border-1)',
+    [NARROW]: {
+      '& > :last-child': { display: 'none' },
+    },
   },
-  // The pills wrap under the name at phone width rather than squeezing it.
   tool: {
-    display: 'flex',
-    flexWrap: 'wrap',
+    gridColumn: '1 / -1',
+    display: 'grid',
+    gridTemplateColumns: 'subgrid',
     alignItems: 'center',
-    columnGap: 12,
     rowGap: 8,
     padding: '11px 0 11px 10px',
     borderBottom: '1px solid var(--bui-border-1)',
-    fontSize: 14,
+    fontSize: 'var(--bui-font-size-3)',
+    [NARROW]: {
+      display: 'flex',
+      flexWrap: 'wrap',
+      columnGap: 12,
+    },
   },
   // An unsaved change: an accent edge on the row, in the warning
   // tone. Decorative; the "Edited" text carries the meaning.
@@ -127,12 +146,10 @@ const useStyles = makeStyles({
   editedGroup: {
     display: 'flex',
     flexWrap: 'wrap',
-    justifyContent: 'flex-end',
     alignItems: 'center',
     columnGap: 4,
     width: 0,
     minWidth: '100%',
-    textAlign: 'right',
   },
   edited: {
     display: 'inline-flex',
@@ -165,7 +182,7 @@ const useStyles = makeStyles({
     alignSelf: 'flex-start',
     display: 'flex',
     flexDirection: 'column',
-    alignItems: 'flex-end',
+    alignItems: 'flex-start',
     gap: 4,
   },
 });
@@ -173,7 +190,7 @@ const useStyles = makeStyles({
 export type ToolApprovalEditorProps = {
   approval: ToolApprovalDraft;
   /**
-   * `edit` for a connector admin: presets, the rule and a pill group per
+   * `edit` for a connector admin: presets, the rule and an option group per
    * tool. `read` for everyone else: each tool's setting as a badge, no
    * controls at all.
    */
@@ -227,18 +244,19 @@ function EditedMarker({
   onReset: () => void;
 }) {
   const classes = useStyles();
-  const hint = `Unsaved change: this tool was ${was}. Reset puts it back.`;
+  const label = APPROVAL_SETTING_LABELS[was];
+  const hint = `Unsaved change: this tool was ${label}. Reset puts it back.`;
   return (
     <span className={classes.editedGroup}>
       <span className={classes.edited} title={hint}>
         <Pencil aria-hidden />
-        <span>Edited, was {was}</span>
+        <span>Edited, was {label}</span>
         <VisuallyHidden>{`. ${hint}`}</VisuallyHidden>
       </span>
       <Button
         size="small"
         variant="tertiary"
-        aria-label={`Reset ${tool} to ${was}`}
+        aria-label={`Reset ${tool} to ${label}`}
         onPress={onReset}
       >
         Reset
@@ -249,7 +267,7 @@ function EditedMarker({
 
 function rowDescription(row: ApprovalRow): string | undefined {
   if (!row.listed) {
-    return 'Not listed by the connector right now. Blocked tools are hidden from every list.';
+    return 'Not listed by the connector right now. Disabled tools are hidden from every list.';
   }
   return row.summary;
 }
@@ -257,7 +275,7 @@ function rowDescription(row: ApprovalRow): string | undefined {
 /**
  * The tool approval half of the connector wizard's *Test & Tools* step, and
  * the same settings read-only for a person who is not a connector admin.
- * Picking a preset fills every tool's pill and the rule; what is saved is
+ * Picking a preset fills every tool's option and the rule; what is saved is
  * the explicit setting of each tool. A row the person changed from the
  * saved setting (or, on a first review, from the preset's fill) is marked
  * *Edited, was Ask* under its setting and can be reset.
@@ -281,7 +299,7 @@ export function ToolApprovalEditor({
   );
   // What a row shows as its setting: the draft's while editing, what muster
   // reports in the read-only view. The facet reads it, so its counts follow
-  // the pills.
+  // the options.
   const settingOf = useCallback(
     (row: ApprovalRow): ApprovalSetting =>
       !editing && row.reported
@@ -301,7 +319,7 @@ export function ToolApprovalEditor({
 
   // A row whose setting is changed while a filter is active stays listed
   // (it may no longer match) until the search or a filter changes, so the
-  // pill just clicked does not take its row away.
+  // option just clicked does not take its row away.
   const listKey = `${filters.key}|${query}`;
   const [sticky, setSticky] = useState<{ key: string; rows: Set<string> }>({
     key: listKey,
@@ -342,15 +360,15 @@ export function ToolApprovalEditor({
       <h3 className={classes.heading}>
         <Text variant="title-x-small">Tools</Text>
       </h3>
-      <Text variant="body-small" color="secondary">
+      <Text variant="body-medium" color="secondary">
         {editing
-          ? 'Choose which tools run, which ask a person first and which are hidden. Muster applies this to everyone who uses the connector: people, agents and their clients.'
-          : 'Which tools run, which ask a person first and which are hidden, for everyone who uses the connector.'}
+          ? 'Decide which tools need approval, or disable entire tools.'
+          : 'Which tools run, which ask a person first and which are disabled, for everyone who uses the connector.'}
       </Text>
     </Flex>
   );
 
-  // Each pill is described by its setting's line here.
+  // Each option is described by its setting's line here.
   const legendId = useId();
   const hintIds = Object.fromEntries(
     APPROVAL_SETTINGS.map(setting => [setting, `${legendId}-${setting}`]),
@@ -360,7 +378,7 @@ export function ToolApprovalEditor({
       {APPROVAL_SETTINGS.map(setting => (
         <li key={setting}>
           <Text variant="body-small" color="secondary">
-            <strong>{setting}</strong> —{' '}
+            <strong>{APPROVAL_SETTING_LABELS[setting]}</strong> –{' '}
             <span id={hintIds[setting]}>{APPROVAL_SETTING_HINTS[setting]}</span>
           </Text>
         </li>
@@ -370,15 +388,72 @@ export function ToolApprovalEditor({
 
   const list = (
     <div>
-      <div className={classes.toolHeader}>
-        <span>Tool</span>
-        <span>Setting</span>
+      <div className={classes.table}>
+        <div className={classes.toolHeader}>
+          <span>Tool</span>
+          <span>Setting</span>
+        </div>
+        <div role="list" aria-label="Tool settings">
+          {visibleRows.map(row => {
+            const setting = draft.tools[row.key] ?? draft.rule;
+            const saved = reference(row.key);
+            const changed = editing && saved !== undefined && saved !== setting;
+            const description = rowDescription(row);
+            return (
+              <div
+                key={row.key}
+                role="listitem"
+                className={[classes.tool, changed && classes.toolEdited]
+                  .filter(Boolean)
+                  .join(' ')}
+              >
+                <span className={classes.toolText}>
+                  <RowMarkers row={row} unmatched={!matching.has(row.key)} />
+                  {description && (
+                    <Text variant="body-small" color="secondary">
+                      {description}
+                    </Text>
+                  )}
+                </span>
+                <span className={classes.toolSetting}>
+                  {editing ? (
+                    <>
+                      <ApprovalRadioGroup
+                        aria-label={`Approval for ${row.key}`}
+                        hintIds={hintIds}
+                        options={APPROVAL_SETTINGS}
+                        value={setting}
+                        onChange={next => changeTool(row.key, next)}
+                      />
+                      {changed && saved !== undefined && (
+                        <EditedMarker
+                          was={saved}
+                          tool={row.key}
+                          onReset={() => {
+                            keepListed([row.key]);
+                            approval.resetTool(row.key);
+                          }}
+                        />
+                      )}
+                    </>
+                  ) : (
+                    <ApprovalBadge
+                      setting={
+                        row.reported ? reportedSetting(row.reported) : setting
+                      }
+                    />
+                  )}
+                </span>
+              </div>
+            );
+          })}
+        </div>
       </div>
       {rows.length === 0 && (
         <Text as="p" variant="body-small" color="secondary">
           {editing
-            ? 'Muster lists no tools for this connector right now: blocked tools are hidden from every listing. The rule for new tools applies to each tool it lists later.'
-            : 'Muster lists no tools for this connector right now: blocked tools are hidden from every listing.'}
+            ? 'Muster lists no tools for this connector right now: disabled tools are hidden from every listing. The rule for new tools applies to each tool it lists later.'
+            : 'Muster lists no tools for this connector right now: disabled tools are hidden from every listing.'}
         </Text>
       )}
       {rows.length > 0 && visibleRows.length === 0 && (
@@ -389,71 +464,6 @@ export function ToolApprovalEditor({
           onClearFilters={filters.clear}
         />
       )}
-      <ShowMore
-        key={listKey}
-        items={visibleRows}
-        initial={TOOL_PAGE}
-        noun="tool"
-      >
-        {visible => (
-          <div role="list" aria-label="Tool settings">
-            {visible.map(row => {
-              const setting = draft.tools[row.key] ?? draft.rule;
-              const saved = reference(row.key);
-              const changed =
-                editing && saved !== undefined && saved !== setting;
-              const description = rowDescription(row);
-              return (
-                <div
-                  key={row.key}
-                  role="listitem"
-                  className={[classes.tool, changed && classes.toolEdited]
-                    .filter(Boolean)
-                    .join(' ')}
-                >
-                  <span className={classes.toolText}>
-                    <RowMarkers row={row} unmatched={!matching.has(row.key)} />
-                    {description && (
-                      <Text variant="body-small" color="secondary">
-                        {description}
-                      </Text>
-                    )}
-                  </span>
-                  <span className={classes.toolSetting}>
-                    {editing ? (
-                      <>
-                        <ApprovalPills
-                          aria-label={`Approval for ${row.key}`}
-                          hintIds={hintIds}
-                          options={APPROVAL_SETTINGS}
-                          value={setting}
-                          onChange={next => changeTool(row.key, next)}
-                        />
-                        {changed && saved !== undefined && (
-                          <EditedMarker
-                            was={saved}
-                            tool={row.key}
-                            onReset={() => {
-                              keepListed([row.key]);
-                              approval.resetTool(row.key);
-                            }}
-                          />
-                        )}
-                      </>
-                    ) : (
-                      <ApprovalBadge
-                        setting={
-                          row.reported ? reportedSetting(row.reported) : setting
-                        }
-                      />
-                    )}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </ShowMore>
       {hidden > 0 && (
         <Text as="p" variant="body-small" color="secondary">
           {editing
@@ -485,7 +495,7 @@ export function ToolApprovalEditor({
       {heading}
       {toolbar}
       <div className={classes.control}>
-        <Text variant="body-small" weight="bold" id="tool-approval-preset">
+        <Text variant="body-medium" weight="bold" id="tool-approval-preset">
           {isNarrowed
             ? `Set the ${countNoun(shown.length, 'shown tool')} to`
             : 'Start from'}
@@ -503,31 +513,15 @@ export function ToolApprovalEditor({
             }}
           />
         ) : (
-          <ToggleButtonGroup
+          <SegmentedRadioGroup<ApprovalPreset>
             aria-labelledby="tool-approval-preset"
-            selectionMode="single"
-            disallowEmptySelection
-            selectedKeys={preset ? [preset] : []}
-            onSelectionChange={keys => {
-              const next = [...keys][0] as ApprovalPreset | undefined;
-              if (next) {
-                approval.applyPreset(next);
-              }
-            }}
-          >
-            {APPROVAL_PRESETS.map(option => (
-              <ToggleButton
-                key={option}
-                id={option}
-                size="small"
-                iconStart={
-                  option === preset ? <CheckIcon aria-hidden /> : undefined
-                }
-              >
-                {APPROVAL_PRESET_LABELS[option]}
-              </ToggleButton>
-            ))}
-          </ToggleButtonGroup>
+            value={preset}
+            onChange={next => approval.applyPreset(next)}
+            options={APPROVAL_PRESETS.map(option => ({
+              value: option,
+              label: APPROVAL_PRESET_LABELS[option],
+            }))}
+          />
         )}
         <Text variant="body-small" color="secondary">
           {isNarrowed
@@ -537,21 +531,23 @@ export function ToolApprovalEditor({
         </Text>
       </div>
       {legend}
-      <div className={classes.control}>
-        <Text variant="body-small" weight="bold">
-          New tools
-        </Text>
-        <ApprovalPills
-          aria-label="Rule for new tools"
-          hintIds={hintIds}
-          options={
-            ruleOptions.includes(draft.rule)
-              ? ruleOptions
-              : [...ruleOptions, draft.rule]
-          }
-          value={draft.rule}
-          onChange={approval.setRule}
-        />
+      <div className={classes.rule}>
+        <div className={classes.control}>
+          <Text variant="body-medium" weight="bold" id="tool-approval-rule">
+            New tools
+          </Text>
+          <ApprovalRadioGroup
+            aria-label="Rule for new tools"
+            hintIds={hintIds}
+            options={
+              ruleOptions.includes(draft.rule)
+                ? ruleOptions
+                : [...ruleOptions, draft.rule]
+            }
+            value={draft.rule}
+            onChange={approval.setRule}
+          />
+        </div>
         <Text variant="body-small" color="secondary">
           {draft.rule === 'Block'
             ? APPROVAL_RULE_BLOCK_HINT
