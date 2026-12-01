@@ -462,7 +462,7 @@ describe('OrganizationsIndexPage', () => {
     expect(asked()).toEqual(new Set(['inst-1', 'inst-2', 'inst-3']));
   });
 
-  it("lists the person's organizations of every environment in one table, by name, descending", async () => {
+  it("lists the person's organizations of every environment in one table, by name", async () => {
     await renderList(
       {
         mine: {
@@ -498,12 +498,12 @@ describe('OrganizationsIndexPage', () => {
       .map(row => Array.from(row.children).map(cell => cell.textContent));
     // Admin where the person manages it; no label yet for the other roles.
     expect(rows).toEqual([
-      [expect.stringMatching(/^payments/), 'gazelle', ''],
-      [expect.stringMatching(/^payments/), 'meadow', ''],
-      ['billing', 'gazelle', 'Admin'],
-      ['billing', 'meadow', 'Admin'],
       [expect.stringMatching(/^analytics/), 'gazelle', ''],
       [expect.stringMatching(/^analytics/), 'meadow', ''],
+      ['billing', 'gazelle', 'Admin'],
+      ['billing', 'meadow', 'Admin'],
+      [expect.stringMatching(/^payments/), 'gazelle', ''],
+      [expect.stringMatching(/^payments/), 'meadow', ''],
     ]);
     // The name links to the organization; the namespace shows nowhere.
     expect(

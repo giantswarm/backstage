@@ -41,7 +41,7 @@ function roleLabel(row: OrganizationRow): string {
 /** The table's accessible name. */
 export const TABLE_LABEL = 'Your organizations';
 
-const BY_NAME: SortDescriptor = { column: 'name', direction: 'descending' };
+const BY_NAME: SortDescriptor = { column: 'name', direction: 'ascending' };
 
 /**
  * Sorts by the column, then, ascending, by the label the table shows (the
@@ -80,6 +80,7 @@ export function sortOrganizationsBy(
  */
 const NAME_ONE_LINE = {
   display: 'block',
+  minWidth: 0,
   maxWidth: '100%',
   overflow: 'hidden',
   textOverflow: 'ellipsis',
@@ -97,8 +98,22 @@ const NAME_TWO_LINES = {
 } as const;
 
 /**
+ * The status follows the name on its line, and moves to a line of its own
+ * only where the cell has no room for both: a name longer than the cell
+ * takes the first line whole, shortened as above.
+ */
+const NAME_AND_STATUS = {
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  columnGap: 'var(--bui-space-2)',
+  minWidth: 0,
+} as const;
+const STATUS = { flexShrink: 0, whiteSpace: 'nowrap' } as const;
+
+/**
  * The person's organizations on every environment, in one table: the name
- * (a link to the organization, with "Not ready yet" under it while the
+ * (a link to the organization, with "Not ready yet" after it while the
  * operator sets it up), the environment and the person's role. Three
  * columns fit at phone width, so the table stays a table there.
  */
@@ -125,28 +140,32 @@ export function OrganizationsTable({ rows }: { rows: OrganizationRow[] }) {
         minWidth: 120,
         cell: row => (
           <Cell>
-            {row.href ? (
-              <Link
-                href={row.href}
-                title={row.label}
-                style={isPhone ? NAME_TWO_LINES : NAME_ONE_LINE}
-                onPointerDown={stopRowPress}
-                onPointerUp={stopRowPress}
-                onClick={stopRowPress}
-              >
-                {row.label}
-              </Link>
-            ) : (
-              <span
-                title={row.label}
-                style={isPhone ? NAME_TWO_LINES : NAME_ONE_LINE}
-              >
-                {row.label}
-              </span>
-            )}
-            {row.notReady && (
-              <StatusDot tone="warning" label="Not ready yet" wrap />
-            )}
+            <div style={NAME_AND_STATUS}>
+              {row.href ? (
+                <Link
+                  href={row.href}
+                  title={row.label}
+                  style={isPhone ? NAME_TWO_LINES : NAME_ONE_LINE}
+                  onPointerDown={stopRowPress}
+                  onPointerUp={stopRowPress}
+                  onClick={stopRowPress}
+                >
+                  {row.label}
+                </Link>
+              ) : (
+                <span
+                  title={row.label}
+                  style={isPhone ? NAME_TWO_LINES : NAME_ONE_LINE}
+                >
+                  {row.label}
+                </span>
+              )}
+              {row.notReady && (
+                <span style={STATUS}>
+                  <StatusDot tone="warning" label="Not ready yet" />
+                </span>
+              )}
+            </div>
           </Cell>
         ),
       },
