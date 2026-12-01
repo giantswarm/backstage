@@ -302,7 +302,8 @@ export function UrlElicitationPanel({
       }),
     [onAnswer, pending.taskId, pending.askedIn],
   );
-  // muster showed nothing to decide here: the page and Done remain.
+  // muster showed nothing to decide here, or refused a decision made here:
+  // the page, Done and Not now remain, so the person is never stuck.
   const [inlineRefused, setInlineRefused] = useState(false);
 
   // muster returned from a page this tab opened for this elicitation, in
@@ -403,7 +404,8 @@ export function UrlElicitationPanel({
 
   if (inline && approvals) {
     // Decided on the card itself; only when muster shows nothing to decide
-    // here does the card offer muster's page, then Done and Not now.
+    // here, or refused a decision, does the card offer muster's page, then
+    // Done and Not now (beside Approve and Decline while still pending).
     const fallbackActions = inlineRefused ? (
       <Flex align="center" gap="2" style={{ flexWrap: 'wrap' }}>
         <Button variant="secondary" size="small" onPress={() => void open()}>
@@ -439,6 +441,7 @@ export function UrlElicitationPanel({
           isAnswering={isAnswering}
           className={classes.approvalFrame}
           onUnavailable={() => setInlineRefused(true)}
+          onDecisionFailed={() => setInlineRefused(true)}
           onDecided={status =>
             status === 'approved'
               ? answer('approve', 'Approved.')

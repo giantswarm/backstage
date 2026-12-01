@@ -791,28 +791,88 @@ describe('UrlElicitationPanel, approval decided inline', () => {
     expect(onAnswer).not.toHaveBeenCalled();
   });
 
-  it("shows muster's refusal of a decision and answers nothing", async () => {
-    const approvals = inlineApprovals({
-      decide: jest.fn().mockResolvedValue({
+  it.each([
+    [
+      'muster is unavailable',
+      {
         refusal: {
           status: 503,
           error: 'unavailable',
           message: 'Approval is unavailable right now.',
         },
-      }),
+      },
+    ],
+    [
+      "muster does not trust the portal's workload",
+      {
+        refusal: {
+          status: 403,
+          error: 'untrusted_workload',
+          message: 'Approval is unavailable right now.',
+        },
+      },
+    ],
+  ])(
+    "shows muster's refusal of a decision when %s, answers nothing, and offers a retry and muster's page",
+    async (_case, refused) => {
+      const approvals = inlineApprovals({
+        decide: jest.fn().mockResolvedValue(refused),
+      });
+      const user = userEvent.setup();
+      const { onAnswer } = await renderPanel({ approvals });
+
+      await readyToDecide(user);
+      expect(
+        screen.queryByRole('button', { name: /Open in muster/ }),
+      ).not.toBeInTheDocument();
+      await user.click(approveButton());
+
+      expect(
+        await screen.findByText('Nothing was decided'),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText('Approval is unavailable right now.'),
+      ).toBeInTheDocument();
+      expect(onAnswer).not.toHaveBeenCalled();
+      // Still pending: Approve and Decline for a retry, and the ways on.
+      await waitFor(() => expect(approveButton()).toBeEnabled());
+      expect(declineButton()).toBeEnabled();
+      await user.click(
+        screen.getByRole('button', {
+          name: 'Open in muster (opens in a new tab)',
+        }),
+      );
+      await waitFor(() =>
+        expect(tabGoesTo).toHaveBeenCalledWith(`${MUSTER}/approvals/0f3c9a`),
+      );
+      await user.click(screen.getByRole('button', { name: 'Done' }));
+      expect(onAnswer).toHaveBeenLastCalledWith(
+        expect.objectContaining({ decision: 'approve', text: 'Done.' }),
+      );
+      expect(
+        screen.getByRole('button', { name: 'Not now' }),
+      ).toBeInTheDocument();
+    },
+  );
+
+  it('offers a retry and the ways on when a decision cannot be sent', async () => {
+    const approvals = inlineApprovals({
+      decide: jest.fn().mockRejectedValue(new Error('Network down.')),
     });
     const user = userEvent.setup();
-    const { onAnswer } = await renderPanel({ approvals });
+    await renderPanel({ approvals });
 
     await readyToDecide(user);
-    await user.click(approveButton());
+    await user.click(declineButton());
 
-    expect(await screen.findByText('Nothing was decided')).toBeInTheDocument();
+    expect(await screen.findByText('Network down.')).toBeInTheDocument();
+    await waitFor(() => expect(declineButton()).toBeEnabled());
     expect(
-      screen.getByText('Approval is unavailable right now.'),
+      screen.getByRole('button', {
+        name: 'Open in muster (opens in a new tab)',
+      }),
     ).toBeInTheDocument();
-    expect(onAnswer).not.toHaveBeenCalled();
-    expect(approveButton()).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Not now' })).toBeInTheDocument();
   });
 
   it.each([
@@ -960,6 +1020,42 @@ describe('UrlElicitationPanel, approval decided inline', () => {
       expect(onAnswer).toHaveBeenCalledWith(
         expect.objectContaining({ decision: 'reject', text: 'Declined.' }),
       ),
+    );
+  });
+
+  it('offers Continue only for a request already decided, whatever an earlier load said', async () => {
+    const approvals = inlineApprovals({
+      get: jest
+        .fn()
+        .mockResolvedValueOnce({
+          refusal: {
+            status: 502,
+            error: 'unreachable',
+            message: 'muster could not be reached.',
+          },
+        })
+        .mockResolvedValue({ view: { ...VIEW, status: 'approved' } }),
+    });
+    const user = userEvent.setup();
+    const { onAnswer } = await renderPanel({ approvals });
+
+    expect(
+      await screen.findByRole('button', { name: 'Not now' }),
+    ).toBeInTheDocument();
+    // Back from muster's page: the card reads the request again.
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+
+    expect(
+      await screen.findByText('This request was already approved.'),
+    ).toBeInTheDocument();
+    for (const name of ['Not now', 'Done', /Open in muster/]) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    }
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(onAnswer).toHaveBeenLastCalledWith(
+      expect.objectContaining({ decision: 'approve', text: 'Approved.' }),
     );
   });
 

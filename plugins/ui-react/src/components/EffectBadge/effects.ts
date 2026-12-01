@@ -12,6 +12,15 @@ export const TOOL_EFFECT_HINTS: Record<ToolEffect, string> = {
 };
 
 /**
+ * What each effect means for a workflow: muster marks one read-only only when
+ * every tool its steps can reach is.
+ */
+export const WORKFLOW_EFFECT_BADGE_HINTS: Record<ToolEffect, string> = {
+  reads: 'This workflow only reads: every step does.',
+  changes: 'This workflow can change things: at least one step can.',
+};
+
+/**
  * A tool's effect in words: the one vocabulary of the effect badge, the
  * "What it does" filter and the approval card, for a workflow's derived
  * effect too.

@@ -98,6 +98,10 @@ const useStyles = makeStyles({
   value: {
     overflowWrap: 'anywhere',
   },
+  // Values shown as sent: line breaks and repeated spaces kept.
+  preserved: {
+    whiteSpace: 'pre-wrap',
+  },
   // Plain text in a custom value (a fragment of text and `Mono`) follows the
   // list's size instead of the page's.
   smallValue: { fontSize: FONT_SIZE['body-small'] },
@@ -159,6 +163,12 @@ export interface FactListProps {
    * labels are captions over the value, in a narrow column.
    */
   size?: 'small' | 'medium';
+  /**
+   * Keep each value's line breaks and repeated spaces as they are
+   * (`white-space: pre-wrap`), for values that must read exactly as sent,
+   * such as what a person approves. Defaults to false: whitespace collapses.
+   */
+  preserveWhitespace?: boolean;
 }
 
 /**
@@ -189,12 +199,14 @@ export const FactList = ({
   maxWidth = 720,
   stacked = false,
   size,
+  preserveWhitespace = false,
 }: FactListProps) => {
   const classes = useStyles({
     labelWidth,
     maxWidth: maxWidth ?? undefined,
   });
   const inShell = useShellScope();
+  const preserved = preserveWhitespace ? ` ${classes.preserved}` : '';
 
   if (stacked) {
     return (
@@ -207,7 +219,9 @@ export const FactList = ({
                   {fact.label}
                 </Text>
               </dt>
-              <dd className={`${classes.stackedValue} ${classes.smallValue}`}>
+              <dd
+                className={`${classes.stackedValue} ${classes.smallValue}${preserved}`}
+              >
                 <FactValue value={fact.value} />
               </dd>
             </Fragment>
@@ -241,7 +255,7 @@ export const FactList = ({
                 variant === 'body-medium'
                   ? classes.mediumValue
                   : classes.smallValue
-              }`}
+              }${preserved}`}
             >
               <FactValue value={fact.value} />
             </dd>

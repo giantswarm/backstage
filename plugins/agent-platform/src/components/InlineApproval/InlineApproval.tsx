@@ -376,19 +376,18 @@ function Values({
   return (
     <FactList
       maxWidth={null}
+      preserveWhitespace
       facts={values.map(value => ({
         label: withTechnical(value.label, value.key),
+        // A `div`: a collapsed value is a `<details>`, flow content.
         value: (
-          <span
-            data-testid={`${testIdPrefix}-${value.key}`}
-            style={{ whiteSpace: 'pre-wrap' }}
-          >
+          <div data-testid={`${testIdPrefix}-${value.key}`}>
             <Value
               value={value}
               id={valueId(section, value.key)}
               opened={opened}
             />
-          </span>
+          </div>
         ),
       }))}
     />
@@ -555,7 +554,12 @@ function RequestDetails({
       'approval-tool',
       <span className={classes.tool}>
         <span>{withTechnical(view.tool.title, view.tool.name)}</span>
-        {view.changesData && <EffectBadge effect="changes" />}
+        {view.changesData && (
+          <EffectBadge
+            effect="changes"
+            subject={view.tool.kind === 'workflow' ? 'workflow' : 'tool'}
+          />
+        )}
       </span>,
     ),
   ];
@@ -610,12 +614,13 @@ function RequestDetails({
   return (
     <div className={classes.body} data-testid="approval-details">
       {notice && <AskerWarning notice={notice} />}
-      <FactList maxWidth={null} facts={main} />
+      <FactList maxWidth={null} preserveWhitespace facts={main} />
       {view.changes && view.changes.length > 0 && (
         <div className={classes.stack}>
           <p className={classes.label}>What changes</p>
           <FactList
             maxWidth={null}
+            preserveWhitespace
             facts={view.changes.map(change => ({
               label: change.field,
               value: `${change.old} → ${change.new}`,
@@ -671,8 +676,9 @@ function RequestDetails({
           </blockquote>
           <p className={classes.note} data-testid="approval-says-note">
             This is the agent&apos;s own description, and nothing checks it.
-            What will actually run is the tool above with the input under Show
-            details.
+            What will actually run is the{' '}
+            {view.tool.kind === 'workflow' ? 'workflow' : 'tool'} above with the
+            input under Show details.
           </p>
         </div>
       )}
@@ -696,7 +702,9 @@ function RequestDetails({
         hidden={!showDetails}
         data-testid={showDetails ? 'approval-more' : undefined}
       >
-        {showDetails && <FactList maxWidth={null} facts={details} />}
+        {showDetails && (
+          <FactList maxWidth={null} preserveWhitespace facts={details} />
+        )}
       </div>
     </div>
   );
@@ -714,6 +722,12 @@ export type InlineApprovalProps = {
   onDecided: (status: 'approved' | 'declined') => void;
   /** muster shows nothing here (not trusted, unreachable, ...). */
   onUnavailable?: (refusal: ApprovalRefusal) => void;
+  /**
+   * muster refused a decision, or it could not be sent, for a reason a
+   * retry on the card may not fix (unavailable, an untrusted workload, ...):
+   * the panel offers its own ways on beside Approve and Decline.
+   */
+  onDecisionFailed?: (refusal: ApprovalRefusal) => void;
   /** Whether the chat is sending an answer now. */
   isAnswering: boolean;
   /**
@@ -724,8 +738,10 @@ export type InlineApprovalProps = {
   /** Shown at the end of the card's body, e.g. an answer that was not sent. */
   extra?: ReactNode;
   /**
-   * The ways on when nothing can be decided on the card (muster shows
-   * nothing here, or the request is over): in the card's footer.
+   * The ways on when the card cannot decide (muster shows nothing here, the
+   * request is over, or muster refused a decision): in the card's footer,
+   * beside Approve and Decline while the request is pending. Never for a
+   * request already approved or declined, which offers Continue only.
    */
   fallbackActions?: ReactNode;
   /** The card's frame. */
@@ -759,6 +775,7 @@ function InlineApprovalCard({
   sessionAgent,
   onDecided,
   onUnavailable,
+  onDecisionFailed,
   isAnswering,
   armAfterMs = ARM_AFTER_MS,
   extra,
@@ -769,8 +786,8 @@ function InlineApprovalCard({
   const [deciding, setDeciding] = useState<'approve' | 'decline'>();
   const [error, setError] = useState<string>();
   const decided = useRef(false);
-  const latest = useRef({ onDecided, onUnavailable });
-  latest.current = { onDecided, onUnavailable };
+  const latest = useRef({ onDecided, onUnavailable, onDecisionFailed });
+  latest.current = { onDecided, onUnavailable, onDecisionFailed };
 
   const finish = useCallback((status: 'approved' | 'declined') => {
     if (decided.current) {
@@ -862,14 +879,23 @@ function InlineApprovalCard({
         return;
       }
       setError(refusal.message);
+      // A retry may meet the same refusal (unavailable, an untrusted
+      // workload): the panel offers its own ways on beside Approve and
+      // Decline, so the person is never stuck.
+      latest.current.onDecisionFailed?.(refusal);
       // Expired, gone, or muster refuses this page now: read again, so the
       // card shows what stands and the panel offers its own way on when
       // nothing can be decided here.
       await load();
     } catch (e) {
-      setError(
-        e instanceof Error ? e.message : 'The decision could not be sent.',
-      );
+      const message =
+        e instanceof Error ? e.message : 'The decision could not be sent.';
+      setError(message);
+      latest.current.onDecisionFailed?.({
+        status: 0,
+        error: 'unreachable',
+        message,
+      });
     } finally {
       setDeciding(undefined);
     }
@@ -1034,13 +1060,18 @@ function ShownApproval({
       >
         {deciding === 'decline' ? 'Declining…' : 'Decline'}
       </Button>
+      {fallbackActions}
     </Flex>
   ) : (
     <Flex gap="2" align="center" className={classes.actions}>
       <Text as="p" variant="body-small" role="status">
         This request was already {view.status}.
       </Text>
-      {(view.status === 'approved' || view.status === 'declined') && (
+      {/*
+        Decided already: Continue goes on with what stands. Done or Not now
+        beside it would answer the agent against muster's decision.
+      */}
+      {view.status === 'approved' || view.status === 'declined' ? (
         <Button
           variant="primary"
           size="small"
@@ -1049,8 +1080,9 @@ function ShownApproval({
         >
           Continue
         </Button>
+      ) : (
+        fallbackActions
       )}
-      {fallbackActions}
     </Flex>
   );
   return (

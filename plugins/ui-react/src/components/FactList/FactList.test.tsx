@@ -126,4 +126,22 @@ describe('FactList', () => {
     });
     expect(variantOf('AL2023')).toBe('body-small');
   });
+
+  it.each([false, true])(
+    'keeps line breaks and repeated spaces only when asked to (stacked: %s)',
+    stacked => {
+      const sent = [{ label: 'Message', value: 'line one\nline  two' }];
+      const whiteSpaceOf = (container: HTMLElement) =>
+        getComputedStyle(container.querySelector('dd')!).whiteSpace;
+
+      const plain = render(<FactList facts={sent} stacked={stacked} />);
+      expect(whiteSpaceOf(plain.container)).not.toBe('pre-wrap');
+      plain.unmount();
+
+      const kept = render(
+        <FactList facts={sent} stacked={stacked} preserveWhitespace />,
+      );
+      expect(whiteSpaceOf(kept.container)).toBe('pre-wrap');
+    },
+  );
 });

@@ -628,11 +628,57 @@ describe('InlineApproval card', () => {
     );
   });
 
-  it('says the agent’s words are only its claim', async () => {
-    await renderCard(approvalsFor(FULL));
+  it('says the agent’s words are only its claim, naming a tool a tool', async () => {
+    await renderCard(
+      approvalsFor({ ...FULL, tool: { ...FULL.tool, kind: 'tool' } }),
+    );
     expect(await screen.findByTestId('approval-says-note')).toHaveTextContent(
       'What will actually run is the tool above with the input under Show details.',
     );
+    expect(
+      within(screen.getByTestId('approval-tool')).getByTitle(
+        /^This tool can change things/,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('names a workflow a workflow, in the note and on the effect badge', async () => {
+    await renderCard(approvalsFor(FULL));
+    expect(await screen.findByTestId('approval-says-note')).toHaveTextContent(
+      'What will actually run is the workflow above with the input under Show details.',
+    );
+    const tool = screen.getByTestId('approval-tool');
+    expect(
+      within(tool).getByTitle(/^This workflow can change things/),
+    ).toBeInTheDocument();
+    expect(tool).not.toHaveTextContent(/This tool/);
+  });
+
+  it('shows line breaks and repeated spaces in values as sent', async () => {
+    await renderCard(
+      approvalsFor({
+        ...FULL,
+        changes: [{ field: 'motd', old: 'a\nb', new: 'two  spaces' }],
+      }),
+    );
+    await openDetails();
+    const lists = screen.getByTestId('approval-card').querySelectorAll('dl');
+    expect(lists.length).toBeGreaterThan(1);
+    for (const list of Array.from(lists)) {
+      for (const value of Array.from(list.querySelectorAll(':scope > dd'))) {
+        expect(getComputedStyle(value).whiteSpace).toBe('pre-wrap');
+      }
+    }
+    const change = screen.getByText(/two {2}spaces/, { normalizer: s => s });
+    expect(change.textContent).toBe('a\nb → two  spaces');
+  });
+
+  it('holds a collapsed value in flow content', async () => {
+    await renderCard(approvalsFor(FULL));
+    const value = await screen.findByTestId(
+      'approval-step-step-id-argument-step-arg-key',
+    );
+    expect(value.tagName).toBe('DIV');
   });
 
   it('warns when muster names no agent (IA-05)', async () => {

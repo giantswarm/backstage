@@ -3347,8 +3347,17 @@ approve only when the request is expected here, and otherwise to decline.
 - Where muster shows nothing (portal not trusted, muster unreachable, an
   installation other than the portal's own), or the request is over, the card
   says why and offers _Open in muster_ (new tab), _Done_ for after deciding on
-  muster's page, and _Not now_, which answers `decline`. While the card can
-  decide, it offers no second way to.
+  muster's page, and _Not now_, which answers `decline`. After muster refuses
+  a decision for a reason a retry may not fix (unavailable, an untrusted
+  workload, the decision could not be sent), the card offers the same three
+  beside _Approve_ and _Decline_, which stay for a retry. Until then, while
+  the card can decide, it offers no second way to. A request muster already
+  approved or declined offers _Continue_ only.
+- Fixture mode: the approval-link session on the first fixture installation
+  ("Merge the pull request once its checks are green.") is asked by the
+  session's own agent; the one on the other installations ("Hand the merge to
+  the release helper once the checks are green.") by another agent, which
+  shows the card's note on another agent.
 
 **Any other URL elicitation** renders as one generic prompt: the server's
 `message` as heading (else "<server> asks you to open a page so the agent can
