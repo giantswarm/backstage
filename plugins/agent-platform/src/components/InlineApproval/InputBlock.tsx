@@ -181,7 +181,7 @@ function flatten(lines: InputToken[][]): InputToken[] {
 
 /**
  * The tool's input as one block: muster's canonical arguments, pretty
- * printed, in full. It sits behind *Show details* already, so whoever opens
+ * printed, in full. It sits behind *More details* already, so whoever opens
  * it sees every key and every character; Approve does not wait for it.
  */
 export function InputBlock({ canonical }: { canonical: string }) {

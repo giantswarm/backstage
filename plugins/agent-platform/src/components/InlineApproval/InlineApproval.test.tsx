@@ -306,7 +306,7 @@ describe('InlineApproval card', () => {
   const decline = () => screen.getByRole('button', { name: 'Decline' });
 
   const showDetails = () =>
-    userEvent.click(screen.getByRole('button', { name: 'Show details' }));
+    userEvent.click(screen.getByRole('button', { name: 'More details' }));
 
   it('names the person acted for as You when muster sends no name', async () => {
     await renderCard(
@@ -345,7 +345,7 @@ describe('InlineApproval card', () => {
     approvalsFor({ ...FULL, canonicalArguments });
   const openDetails = async () =>
     userEvent.click(
-      await screen.findByRole('button', { name: 'Show details' }),
+      await screen.findByRole('button', { name: 'More details' }),
     );
   const inputBlock = async () =>
     (await screen.findByTestId('approval-input')).querySelector('pre')!;
@@ -518,13 +518,13 @@ describe('InlineApproval card', () => {
     expect(onDecided).toHaveBeenCalledTimes(2);
   });
 
-  it('keeps how it asks and the input behind Show details, and Approve does not wait for it', async () => {
+  it('keeps how it asks and the input folded under More details, and Approve does not wait for it', async () => {
     const user = userEvent.setup();
     const approvals = approvalsFor(FULL);
     await renderCard(approvals);
     await screen.findByText('heading-Approve this workflow?');
     // The main view: connector, tool and the agent's reason; nobody acts on
-    // why it asks or when it expires, which are under Show details.
+    // why it asks or when it expires, which are under More details.
     expect(screen.getByTestId('approval-connector')).toBeVisible();
     expect(screen.getByTestId('approval-tool')).toBeVisible();
     expect(screen.getByTestId('approval-agent-says')).toBeVisible();
@@ -545,15 +545,13 @@ describe('InlineApproval card', () => {
       expect(screen.queryByTestId(id)).not.toBeInTheDocument();
     }
     expect(screen.queryByText(FULL.canonicalArguments)).not.toBeInTheDocument();
-    const toggle = screen.getByRole('button', { name: 'Show details' });
+    // The shared Technical details fold-out, closed, as a heading's trigger.
+    const toggle = screen.getByRole('button', { name: 'More details' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    const caret = screen.getByTestId('collapsible-caret');
-    expect(caret.getAttribute('class')).not.toMatch(/caretOpen/);
+    expect(toggle.closest('h2')).not.toBeNull();
 
     await user.click(toggle);
-    expect(
-      screen.getByTestId('collapsible-caret').getAttribute('class'),
-    ).toMatch(/caretOpen/);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByTestId('approval-more')).toBeVisible();
     expect(screen.getByTestId('approval-caller-kind')).toHaveTextContent(
       'caller-kind',
@@ -578,9 +576,8 @@ describe('InlineApproval card', () => {
     expect(screen.getByTestId('approval-expires')).toBeVisible();
     // No raw, unlabelled arguments next to the Input block.
     expect(screen.queryByText(FULL.canonicalArguments)).not.toBeInTheDocument();
-    const hide = screen.getByRole('button', { name: 'Hide details' });
-    expect(hide).toHaveAttribute('aria-expanded', 'true');
-    await user.click(hide);
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByTestId('approval-more')).not.toBeInTheDocument();
 
     await waitFor(() => expect(approve()).toBeEnabled());
@@ -628,12 +625,28 @@ describe('InlineApproval card', () => {
     );
   });
 
+  it('sizes the heading icon to the heading and spaces the agent’s words on bui tokens', async () => {
+    await renderCard(approvalsFor(FULL));
+    const heading = await screen.findByRole('heading', {
+      name: 'heading-Approve this workflow?',
+    });
+    const icon = heading.querySelector('svg')!;
+    expect(icon).toHaveAttribute('width', '20');
+    expect(icon).toHaveAttribute('height', '20');
+    const says = getComputedStyle(
+      within(screen.getByTestId('approval-agent-says')).getByRole('blockquote'),
+    );
+    expect(says.paddingTop).toBe('var(--bui-space-3)');
+    expect(says.paddingBottom).toBe('var(--bui-space-3)');
+    expect(says.marginBottom).toBe('var(--bui-space-1_5)');
+  });
+
   it('says the agent’s words are only its claim, naming a tool a tool', async () => {
     await renderCard(
       approvalsFor({ ...FULL, tool: { ...FULL.tool, kind: 'tool' } }),
     );
     expect(await screen.findByTestId('approval-says-note')).toHaveTextContent(
-      'What will actually run is the tool above with the input under Show details.',
+      'What will actually run is the tool above with the input under More details.',
     );
     expect(
       within(screen.getByTestId('approval-tool')).getByTitle(
@@ -645,7 +658,7 @@ describe('InlineApproval card', () => {
   it('names a workflow a workflow, in the note and on the effect badge', async () => {
     await renderCard(approvalsFor(FULL));
     expect(await screen.findByTestId('approval-says-note')).toHaveTextContent(
-      'What will actually run is the workflow above with the input under Show details.',
+      'What will actually run is the workflow above with the input under More details.',
     );
     const tool = screen.getByTestId('approval-tool');
     expect(

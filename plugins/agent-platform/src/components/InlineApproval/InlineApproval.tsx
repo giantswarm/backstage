@@ -12,7 +12,7 @@ import { Alert, Button, Flex, Text } from '@backstage/ui';
 import { makeStyles } from '@material-ui/core';
 import { ShieldCheck, TriangleAlert } from 'lucide-react';
 import {
-  CollapsibleToggle,
+  TechnicalDetailsFoldOut,
   EffectBadge,
   type Fact,
   FactList,
@@ -273,8 +273,14 @@ const useStyles = makeStyles(theme => ({
     rowGap: theme.spacing(0.5),
   },
   says: {
-    margin: theme.spacing(0.5, 0, 0),
-    padding: theme.spacing(0.75, 1),
+    marginTop: 'var(--bui-space-1)',
+    marginBottom: 'var(--bui-space-1_5)',
+    marginLeft: 0,
+    marginRight: 0,
+    paddingTop: 'var(--bui-space-3)',
+    paddingBottom: 'var(--bui-space-3)',
+    paddingLeft: 'var(--bui-space-2)',
+    paddingRight: 'var(--bui-space-2)',
     border: '1px solid var(--bui-border-1, #c0c0c0)',
     borderRadius: 8,
     whiteSpace: 'pre-wrap',
@@ -514,7 +520,7 @@ function fact(label: string, testId: string, value: ReactNode): Fact {
  * named in the test that guards this (`InlineApproval.test.tsx`).
  *
  * The main part names who asks for what (agent, connector, tool, the agent's
- * words); Show details holds how it asks (caller, setting, session, expiry,
+ * words); More details holds how it asks (caller, setting, session, expiry,
  * fingerprint) and the input, in full. Every label and value has the same
  * text style; the display name comes first, the technical name in brackets.
  */
@@ -529,8 +535,6 @@ function RequestDetails({
 }) {
   const classes = useStyles();
   const notice = askerNotice(view, sessionAgent);
-  const [showDetails, setShowDetails] = useState(false);
-  const moreId = useId();
   const saysId = useId();
   const main: Fact[] = [
     fact(
@@ -563,54 +567,50 @@ function RequestDetails({
       </span>,
     ),
   ];
-  const details: Fact[] = showDetails
-    ? [
-        fact('Caller', 'approval-caller-kind', callerOf(view.callerKind)),
-        fact(
-          'Acts for',
-          'approval-acts-for',
-          <span
-            title={`${view.actsFor.subject} at ${view.actsFor.issuer}`}
-            data-testid="approval-acts-for-name"
-          >
-            {view.actsFor.name?.trim() || 'You'}
-          </span>,
-        ),
-        ...(view.tool.exposed
-          ? [fact('Called as', 'approval-exposed', view.tool.exposed)]
-          : []),
-        fact('Setting', 'approval-setting', settingOf(view.why)),
-        ...(view.session
-          ? [fact('Session', 'approval-session', view.session)]
-          : []),
-        ...(view.client
-          ? [fact('Client', 'approval-client', view.client)]
-          : []),
-        ...(view.installation
-          ? [fact('Installation', 'approval-installation', view.installation)]
-          : []),
-        fact(
-          'Expires',
-          'approval-expires',
-          <>
-            {new Date(view.expiresAt).toLocaleString(undefined, {
-              dateStyle: 'medium',
-              timeStyle: 'short',
-            })}{' '}
-            ({expiresIn(view.expiresAt)})
-          </>,
-        ),
-        fact(
-          'Fingerprint',
-          'approval-fingerprint',
-          `SHA-256 ${view.argumentsHash}`,
-        ),
-        {
-          label: 'Input',
-          value: <InputBlock canonical={view.canonicalArguments} />,
-        },
-      ]
-    : [];
+  const details: Fact[] = [
+    fact('Caller', 'approval-caller-kind', callerOf(view.callerKind)),
+    fact(
+      'Acts for',
+      'approval-acts-for',
+      <span
+        title={`${view.actsFor.subject} at ${view.actsFor.issuer}`}
+        data-testid="approval-acts-for-name"
+      >
+        {view.actsFor.name?.trim() || 'You'}
+      </span>,
+    ),
+    ...(view.tool.exposed
+      ? [fact('Called as', 'approval-exposed', view.tool.exposed)]
+      : []),
+    fact('Setting', 'approval-setting', settingOf(view.why)),
+    ...(view.session
+      ? [fact('Session', 'approval-session', view.session)]
+      : []),
+    ...(view.client ? [fact('Client', 'approval-client', view.client)] : []),
+    ...(view.installation
+      ? [fact('Installation', 'approval-installation', view.installation)]
+      : []),
+    fact(
+      'Expires',
+      'approval-expires',
+      <>
+        {new Date(view.expiresAt).toLocaleString(undefined, {
+          dateStyle: 'medium',
+          timeStyle: 'short',
+        })}{' '}
+        ({expiresIn(view.expiresAt)})
+      </>,
+    ),
+    fact(
+      'Fingerprint',
+      'approval-fingerprint',
+      `SHA-256 ${view.argumentsHash}`,
+    ),
+    {
+      label: 'Input',
+      value: <InputBlock canonical={view.canonicalArguments} />,
+    },
+  ];
   return (
     <div className={classes.body} data-testid="approval-details">
       {notice && <AskerWarning notice={notice} />}
@@ -678,34 +678,20 @@ function RequestDetails({
             This is the agent&apos;s own description, and nothing checks it.
             What will actually run is the{' '}
             {view.tool.kind === 'workflow' ? 'workflow' : 'tool'} above with the
-            input under Show details.
+            input under More details.
           </p>
         </div>
       )}
       {/*
-        How it asks, and the input: behind Show details, hidden until the
-        person opens them. Approve does not wait for it.
+        How it asks, and the input: folded away under More details (the
+        create flow's review step's fold-out), which mounts them only while
+        open. Approve does not wait for it.
       */}
-      <div>
-        <CollapsibleToggle
-          variant="disclosure"
-          state={{
-            expanded: showDetails,
-            toggle: () => setShowDetails(open => !open),
-            viewportId: moreId,
-          }}
-          labels={{ expand: 'Show details', collapse: 'Hide details' }}
-        />
-      </div>
-      <div
-        id={moreId}
-        hidden={!showDetails}
-        data-testid={showDetails ? 'approval-more' : undefined}
-      >
-        {showDetails && (
+      <TechnicalDetailsFoldOut defaultExpanded={false} title="More details">
+        <div data-testid="approval-more">
           <FactList maxWidth={null} preserveWhitespace facts={details} />
-        )}
-      </div>
+        </div>
+      </TechnicalDetailsFoldOut>
     </div>
   );
 }
@@ -973,11 +959,8 @@ function ApprovalFrame({
       data-testid="approval-card"
       title={
         <span className={classes.heading}>
-          <ShieldCheck
-            size="1.25em"
-            aria-hidden
-            className={classes.headerIcon}
-          />
+          {/* 20px: the size of the heading's text, not 1.25em of it. */}
+          <ShieldCheck size={20} aria-hidden className={classes.headerIcon} />
           <span>{heading}</span>
         </span>
       }

@@ -636,7 +636,7 @@ describe('UrlElicitationPanel, approval decided inline', () => {
       /Asks because|Expires in/,
     );
     // The agent is the conversation's own: no warning. Who asks, as what
-    // and for whom is behind Show details.
+    // and for whom is behind More details.
     expect(
       screen.queryByTestId('approval-other-agent'),
     ).not.toBeInTheDocument();
@@ -644,7 +644,7 @@ describe('UrlElicitationPanel, approval decided inline', () => {
       screen.queryByTestId('approval-unconfirmed-agent'),
     ).not.toBeInTheDocument();
     expect(screen.queryByTestId('approval-more')).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Show details' }));
+    await userEvent.click(screen.getByRole('button', { name: 'More details' }));
     // The full input as one block in the details, with muster's marking of
     // invisible characters.
     const input = screen.getByTestId('approval-input');
@@ -954,7 +954,7 @@ describe('UrlElicitationPanel, approval decided inline', () => {
       ),
     ).toBeInTheDocument();
     expect(onAnswer).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: 'Show details' }));
+    await user.click(screen.getByRole('button', { name: 'More details' }));
     expect(screen.getByTestId('approval-input')).not.toHaveTextContent(
       '"note"',
     );

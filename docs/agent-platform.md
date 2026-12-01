@@ -3318,7 +3318,8 @@ an `InfoCard` with `dividers`: the request's heading over a rule, Approve and
 Decline in a footer under one. Its rows are `FactList`s: agent, connector and
 tool (with the `EffectBadge` when it changes things), what changes, then the
 agent's stated reason with a note that it is only the agent's claim.
-_Show details_ (`CollapsibleToggle`, `variant="disclosure"`) opens the caller
+_More details_ (`TechnicalDetailsFoldOut`, closed at first, its content
+mounted only while open) holds the caller
 kind, acts for, setting, session (as muster sends it: its first eight
 characters), client, installation, expiry, the SHA-256 and the _Input_ block:
 muster's canonical arguments, indented, in a code font, every character kept
@@ -3333,7 +3334,7 @@ hands work to asks in its own session binding's name. The warning says to
 approve only when the request is expected here, and otherwise to decline.
 
 - _Approve_ and _Decline_ come last and decide only on click. They are inert
-  until in view for a second; _Approve_ does not wait for _Show details_ or
+  until in view for a second; _Approve_ does not wait for _More details_ or
   collapsed values to be opened (the person is responsible for what they
   approve, and the audit records it), and the digest covers the full request. Each approval link gets its own card.
 - The muster backend posts the decision (`POST /api/muster/approvals/decision`)
