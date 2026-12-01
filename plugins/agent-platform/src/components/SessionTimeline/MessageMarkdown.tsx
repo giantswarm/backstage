@@ -198,7 +198,11 @@ function MarkdownLink({
     url.origin !== window.location.origin ||
     /^\/+api(?:\/|$)/.test(url.pathname)
   ) {
-    return <ExternalLink href={href}>{children}</ExternalLink>;
+    return (
+      <ExternalLink href={href} display="inline">
+        {children}
+      </ExternalLink>
+    );
   }
   // One leading slash: `//host` in a router link would leave the portal.
   const pathname = url.pathname.replace(/^\/{2,}/, '/');

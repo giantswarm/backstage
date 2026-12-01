@@ -3367,6 +3367,16 @@ continue."), _Open_ naming the link's full host, _Done_ (`accept`) and _Not now_
 links go through the external URL consent dialog. The prompt decides nothing;
 the agent retries the call.
 
+**The agent's link message.** kagent also writes the wait into the
+conversation as the agent's message ("<agent> asks you to open a link to
+continue." and the whole link). While the card decides a muster approval
+here, the session page leaves that message out (`inlineApprovalMessageId`):
+the card says all of it, and the raw link would be a second way to decide.
+Everywhere else the link stays, and a link in agent prose wraps with the
+sentence (`ExternalLink display="inline"`; `WithNewTabHint` lets a long last
+word such as a bare URL break, holding only its last characters to the
+new-tab icon), so a long link never widens the page.
+
 **Return and sign-in handoff.** A link to muster's sign-in start
 (`/oauth/proxy/start`) with an `elicitation_id` opens with `redirect` set to the
 session page plus `elicitationReturn=<random value>` and the `elicitationId`;

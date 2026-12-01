@@ -365,7 +365,13 @@ function linkTask(
       ...status,
       message: {
         ...status.message,
-        parts: [{ text: request.message }],
+        // As a live installation words it: the agent's sentence, then the
+        // whole link, one unbroken word that must never widen the page.
+        parts: [
+          {
+            text: `${target.agent.name} asks you to open a link to continue.\n\n${request.url}`,
+          },
+        ],
         metadata: {
           ...(status.message.metadata as V1Object),
           [HITL_EXTENSION_URI]: {
