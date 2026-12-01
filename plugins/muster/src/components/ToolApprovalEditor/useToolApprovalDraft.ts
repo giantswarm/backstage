@@ -47,11 +47,6 @@ export type ToolApprovalDraft = {
   draft: ApprovalDraft;
   /** The preset whose fill the draft equals, if any. */
   preset: ApprovalPreset | undefined;
-  /**
-   * What a row's *Changed* compares with and its reset returns to: the
-   * saved setting on a reviewed connector, else the preset's fill.
-   */
-  reference: (key: string) => ApprovalSetting | undefined;
   /** A save would change what muster stores (always, for a first review). */
   dirty: boolean;
   /**
@@ -62,7 +57,6 @@ export type ToolApprovalDraft = {
   applyPreset: (preset: ApprovalPreset, keys?: readonly string[]) => void;
   setRule: (rule: ApprovalRule) => void;
   setTool: (key: string, setting: ApprovalSetting) => void;
-  resetTool: (key: string) => void;
 };
 
 /**
@@ -157,7 +151,6 @@ export function useToolApprovalDraft({
     }),
     [base, ruleEdit, edits],
   );
-  const referenceDraft = saved ?? base;
 
   const applyPreset = useCallback(
     (preset: ApprovalPreset, keys?: readonly string[]) => {
@@ -182,32 +175,15 @@ export function useToolApprovalDraft({
       setEdits(previous => ({ ...previous, [key]: setting })),
     [],
   );
-  const resetTool = useCallback(
-    (key: string) => {
-      const value = referenceDraft.tools[key];
-      setEdits(previous => {
-        const next = { ...previous };
-        if (value === undefined || base.tools[key] === value) {
-          delete next[key];
-        } else {
-          next[key] = value;
-        }
-        return next;
-      });
-    },
-    [referenceDraft, base],
-  );
 
   return {
     rows,
     reviewed,
     draft,
     preset: matchingPreset(draft, rows),
-    reference: key => referenceDraft.tools[key],
     dirty: !saved || !sameDraft(draft, saved),
     applyPreset,
     setRule: setRuleEdit,
     setTool,
-    resetTool,
   };
 }

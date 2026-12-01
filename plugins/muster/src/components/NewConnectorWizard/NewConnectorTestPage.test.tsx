@@ -206,7 +206,9 @@ describe('NewConnectorTestPage', () => {
     await renderWizard('/customize/connectors/new/verify');
 
     expect(await screen.findByText('Connect an app')).toBeInTheDocument();
-    expect(screen.queryByText('Test the connection')).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/^(Test the connection|Tool permissions)$/),
+    ).not.toBeInTheDocument();
   });
 
   it('follows the connector while it is still connecting', async () => {
@@ -350,7 +352,7 @@ describe('NewConnectorTestPage', () => {
     expect(screen.queryByRole('button', { name: /^Show / })).toBeNull();
   });
 
-  it('keeps Test the connection on a governed platform while the connector waits for a sign-in', async () => {
+  it('keeps Test the connection while the connector waits for a sign-in', async () => {
     listServers.mockResolvedValue({
       mcpServers: [{ name: 'jira', state: 'Auth Required' }],
       governance: 'governed',
@@ -548,8 +550,9 @@ describe('NewConnectorTestPage: Test & Tools', () => {
     expect(await screen.findByText('Everything runs.')).toBeInTheDocument();
     expect(chosen(pills('add_comment'))).toBe('Allow');
     expect(chosen(pills('search_issues'))).toBe('Allow');
+    // The tool settings are the step's work on any installation.
     expect(
-      screen.getByRole('heading', { level: 2, name: 'Test the connection' }),
+      screen.getByRole('heading', { level: 2, name: 'Tool permissions' }),
     ).toBeInTheDocument();
     expect(screen.getByText('New tools follow this rule.')).toBeInTheDocument();
 
@@ -583,7 +586,6 @@ describe('NewConnectorTestPage: Test & Tools', () => {
     expect(
       await screen.findByText('Read-only tools run. The rest ask.'),
     ).toBeInTheDocument();
-    // The tool settings are the step's work where the platform governs them.
     expect(
       screen.getByRole('heading', { level: 2, name: 'Tool permissions' }),
     ).toBeInTheDocument();
@@ -677,7 +679,7 @@ describe('NewConnectorTestPage: Test & Tools', () => {
     ).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('fills every option from a preset, marks a changed row and resets it', async () => {
+  it('fills every option from a preset, and saves a tool set apart from it', async () => {
     connectedWith(approvalTools());
 
     await renderTestStep();
@@ -690,43 +692,16 @@ describe('NewConnectorTestPage: Test & Tools', () => {
     }
 
     // A tool set apart from the preset: no preset is chosen any more, and
-    // the row says so and can go back.
+    // no row carries an edit marker.
     await userEvent.click(
       within(pills('create_issue')).getByRole('radio', { name: 'Disable' }),
     );
     expect(chosen(pills('create_issue'))).toBe('Block');
-    expect(screen.getByText('Edited, was Ask')).toBeInTheDocument();
-    // The marker and Reset sit under the control, in its container, which
-    // holds the same control as on an unedited row.
-    const editedRow = screen
-      .getByRole('button', { name: 'Reset create_issue to Ask' })
-      .closest('[role="listitem"]') as HTMLElement;
-    const plainRow = pills('get_issue').closest(
-      '[role="listitem"]',
-    ) as HTMLElement;
-    const settingBox = (row: HTMLElement, name: string) =>
-      within(row).getByRole('radiogroup', { name: `Approval for ${name}` })
-        .parentElement as HTMLElement;
-    const editedBox = settingBox(editedRow, 'create_issue');
-    expect(editedBox.className).toBe(
-      settingBox(plainRow, 'get_issue').className,
-    );
-    expect(editedBox).toContainElement(screen.getByText('Edited, was Ask'));
-    expect(
-      within(editedRow).getByText('create_issue').parentElement,
-    ).not.toContainElement(screen.getByText('Edited, was Ask'));
     expect(
       screen.getByText('Your own settings. A preset fills every tool again.'),
     ).toBeInTheDocument();
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Reset create_issue to Ask' }),
-    );
-    expect(chosen(pills('create_issue'))).toBe('Ask');
     expect(screen.queryByText(/^Edited, was/)).not.toBeInTheDocument();
-
-    await userEvent.click(
-      within(pills('create_issue')).getByRole('radio', { name: 'Disable' }),
-    );
+    expect(screen.queryByRole('button', { name: /^Reset / })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(setApprovalCalls()).toHaveLength(1));
     expect(setApprovalCalls()[0][1]).toEqual({
@@ -785,17 +760,10 @@ describe('NewConnectorTestPage: Test & Tools', () => {
     await userEvent.click(
       within(pills('add_comment')).getByRole('radio', { name: 'Allow' }),
     );
-    expect(screen.getByText('Edited, was Ask')).toBeInTheDocument();
-    // Edit state is plain text beside the setting with its own explanation,
-    // not a badge, and no tool effect reads "Changed".
-    expect(
-      screen.getByText(/Unsaved change: this tool was Ask/),
-    ).toBeInTheDocument();
-    expect(screen.getByTitle(/Unsaved change: this tool was Ask/)).toBeTruthy();
+    expect(chosen(pills('add_comment'))).toBe('Allow');
+    // An unsaved change carries no marker, and no tool effect reads "Changed".
+    expect(screen.queryByText(/^Edited, was/)).not.toBeInTheDocument();
     expect(screen.queryByText('Changed')).not.toBeInTheDocument();
-    expect(
-      screen.getByText('Edited, was Ask').closest('.bui-Badge'),
-    ).toBeNull();
 
     await userEvent.click(screen.getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(setApprovalCalls()).toHaveLength(1));
@@ -984,7 +952,7 @@ describe('NewConnectorTestPage: Test & Tools', () => {
     expect(
       await screen.findByText('The tool settings changed meanwhile'),
     ).toBeInTheDocument();
-    expect(screen.getByText('Test the connection')).toBeInTheDocument();
+    expect(screen.getByText('Tool permissions')).toBeInTheDocument();
   });
 
   it('sends no expectedGeneration to a muster whose set_approval does not take it', async () => {
@@ -1090,7 +1058,9 @@ describe('NewConnectorTestPage: Test & Tools', () => {
     await screen.findByRole('radiogroup', { name: 'Rule for new tools' });
     await userEvent.click(screen.getByRole('button', { name: 'Done' }));
     await waitFor(() =>
-      expect(screen.queryByText('Test the connection')).not.toBeInTheDocument(),
+      expect(
+        screen.queryByText(/^(Test the connection|Tool permissions)$/),
+      ).not.toBeInTheDocument(),
     );
     expect(setApprovalCalls()).toHaveLength(0);
   });
@@ -1111,7 +1081,9 @@ describe('NewConnectorTestPage: Test & Tools', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Done' }));
 
     await waitFor(() =>
-      expect(screen.queryByText('Test the connection')).not.toBeInTheDocument(),
+      expect(
+        screen.queryByText(/^(Test the connection|Tool permissions)$/),
+      ).not.toBeInTheDocument(),
     );
     expect(setApprovalCalls()).toHaveLength(0);
   });
@@ -1382,7 +1354,9 @@ describe('NewConnectorTestPage: Test & Tools', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Done' }));
     await waitFor(() =>
-      expect(screen.queryByText('Test the connection')).not.toBeInTheDocument(),
+      expect(
+        screen.queryByText(/^(Test the connection|Tool permissions)$/),
+      ).not.toBeInTheDocument(),
     );
     expect(setApprovalCalls()).toHaveLength(0);
   });
@@ -1463,12 +1437,14 @@ describe('NewConnectorTestPage: Test & Tools', () => {
     ).toBeInTheDocument();
     // Said plainly, not as the apiserver's words.
     expect(screen.getByText(/don't have rights to edit/)).toBeInTheDocument();
-    expect(screen.getByText('Test the connection')).toBeInTheDocument();
+    expect(screen.getByText('Tool permissions')).toBeInTheDocument();
 
     callTool.mockResolvedValue({});
     await userEvent.click(screen.getByRole('button', { name: 'Done' }));
     await waitFor(() =>
-      expect(screen.queryByText('Test the connection')).not.toBeInTheDocument(),
+      expect(
+        screen.queryByText(/^(Test the connection|Tool permissions)$/),
+      ).not.toBeInTheDocument(),
     );
     expect(setApprovalCalls()).toHaveLength(2);
   });
@@ -1528,7 +1504,9 @@ describe('NewConnectorTestPage: Test & Tools', () => {
     expect(screen.queryByRole('region', { name: 'Tool settings' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Done' }));
     await waitFor(() =>
-      expect(screen.queryByText('Test the connection')).not.toBeInTheDocument(),
+      expect(
+        screen.queryByText(/^(Test the connection|Tool permissions)$/),
+      ).not.toBeInTheDocument(),
     );
     expect(setApprovalCalls()).toHaveLength(0);
   });

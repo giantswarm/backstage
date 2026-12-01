@@ -129,7 +129,7 @@ export function NewConnectorTestPage() {
     reset,
   } = useNewMcpServerForm();
   const { mcpServers, mcpServersUpdatedAt, retry } = useMusterInstance();
-  const { authenticated } = useMusterSession();
+  const { authenticated, pending: sessionPending } = useMusterSession();
 
   const installation = state.installation;
   const serverName = registeredName;
@@ -177,7 +177,7 @@ export function NewConnectorTestPage() {
   // after this tab becomes visible again, shows where it got to (no read on
   // becoming visible on top: the client keeps focus refetches off and
   // `staleTime` at 0). Not after muster refused the person either.
-  const { data: runtimeData } = useQuery({
+  const { data: runtimeData, isPending: runtimePending } = useQuery({
     queryKey: musterServerListQueryKey(installation),
     queryFn: () => musterApi.listServers(installation),
     enabled: Boolean(installation && serverName),
@@ -227,15 +227,16 @@ export function NewConnectorTestPage() {
   // The connector's tools, read from the same aggregated catalogue agents use.
   const prefix = cr?.getToolNamePrefix() ?? `x_${serverName}`;
   const pattern = `${prefix}_*`;
+  const toolsEnabled = Boolean(
+    authenticated &&
+    installation &&
+    serverName &&
+    (connected || (toolsCount ?? 0) > 0),
+  );
   const toolsQuery = useQuery({
     queryKey: ['muster', 'server-tools', installation, pattern],
     queryFn: () => musterApi.filterTools({ installation, pattern, limit: 200 }),
-    enabled: Boolean(
-      authenticated &&
-      installation &&
-      serverName &&
-      (connected || (toolsCount ?? 0) > 0),
-    ),
+    enabled: toolsEnabled,
   });
   const tools = useMemo(() => toolsQuery.data?.tools ?? [], [toolsQuery.data]);
   // muster answers one page (the 200 asked for); its total counts every match,
@@ -277,21 +278,24 @@ export function NewConnectorTestPage() {
   const view = canSave && admin !== false ? 'edit' : 'read';
   const save = useSaveToolApproval();
 
-  // The heading, decided once the mode is known and kept until the next
-  // decision, so it never shows one title and then flips: *Tool permissions*
-  // on a governed installation once the tool settings are shown, *Test the
-  // connection* otherwise, connecting or waiting for a sign-in included.
-  // Until the first decision it holds its place, invisible.
-  const toolsFirstRead = toolsQuery.isFetching && !toolsQuery.data;
+  // The heading, decided once it is known whether the step shows the tool
+  // settings, and kept until the next decision, so it never shows one title
+  // and then flips: *Tool permissions* while the tool settings show (on any
+  // installation), *Test the connection* otherwise, connecting or waiting for
+  // a sign-in included. Until the first decision it holds its place,
+  // invisible.
+  // Not known yet while the session, the connector's state, the first read
+  // of its tools or whether muster can save them is still being asked.
+  const undecided =
+    sessionPending ||
+    runtimePending ||
+    (toolsEnabled && toolsQuery.isPending) ||
+    (settingsOffered && canSave === undefined);
   let decidedTitle: string | undefined;
-  if (modeSettled) {
-    if (mode !== 'governed') {
-      decidedTitle = 'Test the connection';
-    } else if (settingsOffered && canSave !== undefined) {
-      decidedTitle = 'Tool permissions';
-    } else if (!toolsFirstRead && !(settingsOffered && canSave === undefined)) {
-      decidedTitle = 'Test the connection';
-    }
+  if (settingsOffered && canSave !== undefined) {
+    decidedTitle = 'Tool permissions';
+  } else if (!undecided) {
+    decidedTitle = 'Test the connection';
   }
   const shownTitle = useRef<string | undefined>(undefined);
   if (decidedTitle) {

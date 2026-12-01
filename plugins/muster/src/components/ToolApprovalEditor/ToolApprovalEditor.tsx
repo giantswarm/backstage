@@ -1,7 +1,6 @@
 import { memo, useCallback, useId, useMemo, useRef, useState } from 'react';
-import { Button, Flex, Text, VisuallyHidden } from '@backstage/ui';
+import { Button, Flex, Text } from '@backstage/ui';
 import { makeStyles } from '@material-ui/core';
-import { Pencil } from 'lucide-react';
 import {
   CatalogNoMatch,
   countNoun,
@@ -84,6 +83,14 @@ const useStyles = makeStyles({
     columnGap: 12,
     rowGap: 6,
   },
+  // Room above and below Start from's control row.
+  presetControl: {
+    margin: 'var(--bui-space-1) 0',
+  },
+  // Room above and below New tools' control row.
+  ruleControl: {
+    padding: 'var(--bui-space-1) 0',
+  },
   // The rule's hint on a line of its own, and room before the list.
   rule: {
     display: 'flex',
@@ -141,28 +148,6 @@ const useStyles = makeStyles({
       columnGap: 12,
     },
   },
-  // An unsaved change: an accent edge on the row, in the warning
-  // tone. Decorative; the "Edited" text carries the meaning.
-  toolEdited: {
-    boxShadow: 'inset 3px 0 0 var(--bui-fg-warning)',
-  },
-  editedGroup: {
-    display: 'flex',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    columnGap: 4,
-    width: 0,
-    minWidth: '100%',
-  },
-  edited: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: 4,
-    fontSize: 12,
-    // Primary text on the surface: contrast holds in light and dark.
-    color: 'var(--bui-fg-primary)',
-    '& svg': { width: 12, height: 12 },
-  },
   // An unbroken snake_case tool name wraps inside its column.
   toolText: {
     flex: '1 1 220px',
@@ -172,14 +157,15 @@ const useStyles = makeStyles({
     minWidth: 0,
     overflowWrap: 'anywhere',
   },
+  // A little room between the name's line and the description under it.
   markers: {
     display: 'flex',
     flexWrap: 'wrap',
     alignItems: 'center',
     gap: 6,
+    marginBottom: 3,
   },
-  // The control keeps its place on every row; the edit marker stacks under
-  // it without widening the column (zero basis, as wide as the control).
+  // The control keeps its place on every row.
   toolSetting: {
     flex: 'none',
     alignSelf: 'flex-start',
@@ -206,8 +192,7 @@ export type ToolApprovalEditorProps = {
 
 /**
  * A tool's markers beside its name: what it does (a property of the tool),
- * New, and why it is listed. An unsaved change is not here: it is edit state
- * and sits under the setting ({@link EditedMarker}).
+ * New, and why it is listed.
  */
 function RowMarkers({
   row,
@@ -231,43 +216,6 @@ function RowMarkers({
   );
 }
 
-/**
- * The edit state of a row: this setting differs from the saved one (or, on a
- * first review, from the preset's fill) and is not saved yet. Plain text with
- * a pencil and a small Reset, as one line under the control it describes, not
- * a badge like the tool's effect.
- */
-function EditedMarker({
-  was,
-  tool,
-  onReset,
-}: {
-  was: ApprovalSetting;
-  tool: string;
-  onReset: () => void;
-}) {
-  const classes = useStyles();
-  const label = APPROVAL_SETTING_LABELS[was];
-  const hint = `Unsaved change: this tool was ${label}. Reset puts it back.`;
-  return (
-    <span className={classes.editedGroup}>
-      <span className={classes.edited} title={hint}>
-        <Pencil aria-hidden />
-        <span>Edited, was {label}</span>
-        <VisuallyHidden>{`. ${hint}`}</VisuallyHidden>
-      </span>
-      <Button
-        size="small"
-        variant="tertiary"
-        aria-label={`Reset ${tool} to ${label}`}
-        onPress={onReset}
-      >
-        Reset
-      </Button>
-    </span>
-  );
-}
-
 function rowDescription(row: ApprovalRow): string | undefined {
   if (!row.listed) {
     return 'Not listed by the connector right now. Disabled tools are hidden from every list.';
@@ -279,40 +227,29 @@ type ToolRowProps = {
   row: ApprovalRow;
   /** The setting the row shows: the draft's while editing. */
   setting: ApprovalSetting;
-  /** The setting to reset to, while editing; undefined for none. */
-  saved: ApprovalSetting | undefined;
   editing: boolean;
   unmatched: boolean;
   hintIds: Readonly<Record<ApprovalSetting, string>>;
   onChange: (key: string, setting: ApprovalSetting) => void;
-  onReset: (key: string) => void;
 };
 
 /**
  * One tool's row. Memoised with stable callbacks, so a change re-renders
- * only the rows whose setting, saved setting or match changed, not every
+ * only the rows whose setting or match changed, not every
  * row's radio group.
  */
 const ToolRow = memo(function ToolRow({
   row,
   setting,
-  saved,
   editing,
   unmatched,
   hintIds,
   onChange,
-  onReset,
 }: ToolRowProps) {
   const classes = useStyles();
-  const changed = editing && saved !== undefined && saved !== setting;
   const description = rowDescription(row);
   return (
-    <div
-      role="listitem"
-      className={[classes.tool, changed && classes.toolEdited]
-        .filter(Boolean)
-        .join(' ')}
-    >
+    <div role="listitem" className={classes.tool}>
       <span className={classes.toolText}>
         <RowMarkers row={row} unmatched={unmatched} />
         {description && (
@@ -323,22 +260,13 @@ const ToolRow = memo(function ToolRow({
       </span>
       <span className={classes.toolSetting}>
         {editing ? (
-          <>
-            <ApprovalRadioGroup
-              aria-label={`Approval for ${row.key}`}
-              hintIds={hintIds}
-              options={APPROVAL_SETTINGS}
-              value={setting}
-              onChange={next => onChange(row.key, next)}
-            />
-            {changed && saved !== undefined && (
-              <EditedMarker
-                was={saved}
-                tool={row.key}
-                onReset={() => onReset(row.key)}
-              />
-            )}
-          </>
+          <ApprovalRadioGroup
+            aria-label={`Approval for ${row.key}`}
+            hintIds={hintIds}
+            options={APPROVAL_SETTINGS}
+            value={setting}
+            onChange={next => onChange(row.key, next)}
+          />
         ) : (
           <ApprovalBadge
             setting={row.reported ? reportedSetting(row.reported) : setting}
@@ -353,9 +281,7 @@ const ToolRow = memo(function ToolRow({
  * The tool approval half of the connector wizard's *Test & Tools* step, and
  * the same settings read-only for a person who is not a connector admin.
  * Picking a preset fills every tool's option and the rule; what is saved is
- * the explicit setting of each tool. A row the person changed from the
- * saved setting (or, on a first review, from the preset's fill) is marked
- * *Edited, was Ask* under its setting and can be reset.
+ * the explicit setting of each tool.
  */
 export function ToolApprovalEditor({
   approval,
@@ -364,7 +290,7 @@ export function ToolApprovalEditor({
   ruleOptions = APPROVAL_RULES,
 }: ToolApprovalEditorProps) {
   const classes = useStyles();
-  const { rows, draft, preset, reference } = approval;
+  const { rows, draft, preset } = approval;
   const editing = view === 'edit';
 
   // Search and filters only narrow what is listed: the draft keeps every
@@ -415,10 +341,6 @@ export function ToolApprovalEditor({
   const changeTool = useCallback((key: string, setting: ApprovalSetting) => {
     latest.current.keepListed([key]);
     latest.current.approval.setTool(key, setting);
-  }, []);
-  const resetTool = useCallback((key: string) => {
-    latest.current.keepListed([key]);
-    latest.current.approval.resetTool(key);
   }, []);
   const [measureList, narrow] = useCompactLayout(LIST_MIN_WIDTH);
   const presetLabelId = useId();
@@ -495,12 +417,10 @@ export function ToolApprovalEditor({
               key={row.key}
               row={row}
               setting={draft.tools[row.key] ?? draft.rule}
-              saved={editing ? reference(row.key) : undefined}
               editing={editing}
               unmatched={!matching.has(row.key)}
               hintIds={hintIds}
               onChange={changeTool}
-              onReset={resetTool}
             />
           ))}
         </div>
@@ -550,7 +470,7 @@ export function ToolApprovalEditor({
     <section className={classes.section} aria-label="Tool settings">
       {heading}
       {toolbar}
-      <div className={classes.control}>
+      <div className={`${classes.control} ${classes.presetControl}`}>
         <Text variant="body-medium" weight="bold" id={presetLabelId}>
           {isNarrowed
             ? `Set the ${countNoun(shown.length, 'shown tool')} to`
@@ -588,7 +508,7 @@ export function ToolApprovalEditor({
       </div>
       {legend}
       <div className={classes.rule}>
-        <div className={classes.control}>
+        <div className={`${classes.control} ${classes.ruleControl}`}>
           <Text variant="body-medium" weight="bold">
             New tools
           </Text>

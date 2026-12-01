@@ -378,11 +378,10 @@ tool from `filter_tools`, `approval` on `core_mcpserver_list`) and writes
 explicit settings; it decides nothing.
 
 - **Wizard step 3, Test & Tools** (`…/new/verify`, `…/<connector>/edit/verify`):
-  headed _Tool permissions_ on a `governed` installation once the tool settings
-  show, else _Test the connection_ (connecting or waiting for a sign-in
-  included); the heading is decided once the mode is read and does not change
-  in between. A connector admin (`connectorAdmin`) gets presets
-  (_Recommended_: read-only tools Allow, the rest Ask, rule Ask; _Allow all_;
+  headed _Tool permissions_ while it shows the tool settings, on any installation,
+  else _Test the connection_ (connecting or waiting for a sign-in included);
+  the heading is decided once that is known and does not change in between. A
+  connector admin (`connectorAdmin`) gets presets (_Recommended_: read-only tools Allow, the rest Ask, rule Ask; _Allow all_;
   _Ask all_) as a `SegmentedToggleGroup` that applies a preset only on a press,
   the rule for new tools and `Allow · Ask · Disable` per tool, each a
   `SegmentedRadioGroup` (ui-react); everyone else sees badges. Every listed
@@ -391,7 +390,7 @@ explicit settings; it decides nothing.
   later) where
   `core_mcpserver_set_approval`'s `approval.rule` enum does. _Done_ saves every
   tool explicitly (`{name, approval: {rule, tools}}`), nothing on an unchanged
-  reviewed connector. A changed row shows _Edited, was Ask_ and can be reset.
+  reviewed connector.
 - **Reviewed or not**: only settings with tools' own entries are reviewed; they
   open as saved, tools without an entry marked _New_, blocked tools as rows of
   their own. Otherwise the step opens on the preset the governance mode picks:
