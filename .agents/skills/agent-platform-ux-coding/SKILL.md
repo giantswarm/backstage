@@ -285,8 +285,8 @@ A page built from a mockup or design canvas also follows the
 - Numbers, durations and bytes: `formatCount`, `formatSeconds` and
   `formatBytes` in `agent-platform-common/src/formatNumbers.ts`. Relative dates:
   `getRelativeDate` (`ui-react`). Absolute local dates, all in `ui-react`:
-  `DateComponent`, `formatLocalDate` and `formatLocalDateFull`; in a compact
-  list cell, `formatLocalTime` (`14:05`) and `formatLocalDay` (`16 Oct`, with
+  `DateComponent`, `formatLocalDate` and `formatLocalDateFull` follow browser locale and local time; in a compact
+  list cell, `formatLocalTime` and `formatLocalDay` (with
   the year when it is not this one). `formatSeconds` is the one duration
   format — "420 ms", "1.2 s", "3 s", "18 s", "2 min 30 s", "1 h 5 min";
   milliseconds go through `formatMilliseconds`. Never print raw milliseconds or floor to
@@ -336,7 +336,7 @@ A page built from a mockup or design canvas also follows the
 | Gateway-priced money           | **Spend** ("Est. spend" when converted); every tile says whose                                                                            | Cost, Spend (estimated)                                |
 | Token-based estimate           | **Est. cost**                                                                                                                             | Estimated cost                                         |
 | Runtime-reported money         | **Reported cost**                                                                                                                         |                                                        |
-| ModelConfig verdict            | `modelStatus`: Not accepted (`Accepted` False), Incomplete (`ResolvedRefs` False), Pending                                                | "Not accepted" for a missing key                       |
+| ModelConfig verdict            | Configured (`Accepted` and `ResolvedRefs` True), Not accepted (`Accepted` False), Incomplete (`ResolvedRefs` False), Pending                  | Ready for configuration alone; "Not accepted" for a missing key |
 | Served-model readiness         | `SERVED_MODEL_READINESS` labels: Ready, Not serving, Pending, Idle                                                                        | Serving already, Not running, Available (on Customize) |
 | A session with no turn running | **Idle**                                                                                                                                  | Finished                                               |
 | Starting from an agent         | **Start a session** ("New session" stays the nav, home and Sessions entry); the agent page's header button alone reads **Use this agent** | Use this agent anywhere else                           |

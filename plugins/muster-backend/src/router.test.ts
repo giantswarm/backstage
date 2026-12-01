@@ -1025,6 +1025,7 @@ describe('createRouter', () => {
               name: 'gazelle',
               url: 'https://muster-internal.gazelle.example.test/mcp',
               authProvider: 'mcp-muster',
+              publicUrl: 'https://muster.example.example.test',
             },
           ],
         },
@@ -1038,6 +1039,7 @@ describe('createRouter', () => {
           {
             name: 'gazelle',
             endpoint: 'https://muster-internal.gazelle.example.test/mcp',
+            publicUrl: 'https://muster.example.example.test',
             requiresAuth: true,
             reachable: true,
           },
@@ -1132,6 +1134,31 @@ describe('createRouter', () => {
     expect(filterTools).toHaveBeenCalledWith({ toolset, limit: 1000 }, {});
     expect(response.body.toolset).toEqual(toolset);
   });
+
+  it("forwards an agent's tool list as agentTools for approval reporting", async () => {
+    const agentTools = {
+      tools: ['server:github', { 'tool:x_github_merge': 'Allow' }],
+      default: 'Ask',
+      grants: [{ entry: 'tool:x_github_merge', server: 'github', uid: 'u1' }],
+    };
+    filterTools.mockResolvedValue({ tools: [] });
+    const response = await request(app)
+      .post('/tools/filter?limit=500')
+      .send({ agentTools });
+    expect(response.status).toBe(200);
+    expect(filterTools).toHaveBeenCalledWith({ agentTools, limit: 500 }, {});
+  });
+
+  it.each([{ agentTools: [] }, { agentTools: { tools: 'server:x' } }])(
+    'rejects a malformed agentTools $agentTools',
+    async ({ agentTools }) => {
+      const response = await request(app)
+        .post('/tools/filter')
+        .send({ agentTools });
+      expect(response.status).toBe(400);
+      expect(filterTools).not.toHaveBeenCalled();
+    },
+  );
 
   it.each([{ toolset: null }, { toolset: 'preset:none' }, { toolset: [1] }])(
     'rejects a malformed JSON toolset $toolset',
@@ -1238,17 +1265,17 @@ describe('createRouter', () => {
   });
 
   it("surfaces muster's unknown-preset refusal as the request error", async () => {
-    // gs-node's client turns an `isError` meta-tool result into a thrown Error
-    // carrying muster's text; the frontend shows that text verbatim.
     filterTools.mockRejectedValue(
-      new Error(
+      new MusterToolError(
         'toolset [preset:foo] names unknown preset "foo"; known presets: read-only, none, full',
+        [],
+        { tool: 'filter_tools', installation: 'gazelle' },
       ),
     );
 
     const response = await request(app).get('/tools/filter?toolset=preset:foo');
 
-    expect(response.status).toBe(500);
+    expect(response.status).toBe(422);
     expect(response.body.error.message).toContain('unknown preset "foo"');
   });
 
@@ -2169,6 +2196,28 @@ describe('createRouter', () => {
 
       expect(response.status).toBe(401);
       expect(response.body.error.reason).toBe('server_sign_in_required');
+    });
+
+    it('passes on the provider Apps muster asks the person to grant', async () => {
+      callTool.mockRejectedValue(
+        new MusterAuthRequiredError(
+          'workspace-manager',
+          'https://muster.example/start?s=1',
+          [
+            "auth_required: server 'workspace-manager' needs your grant of a provider App for this call.",
+          ],
+          [{ app: 'github', authUrl: 'https://muster.example/start?s=1' }],
+        ),
+      );
+
+      const response = await create();
+
+      expect(response.status).toBe(401);
+      expect(response.body.error).toMatchObject({
+        reason: 'server_sign_in_required',
+        server: 'workspace-manager',
+        apps: [{ app: 'github', authUrl: 'https://muster.example/start?s=1' }],
+      });
     });
 
     it("keeps muster's expired-token answer a 401", async () => {

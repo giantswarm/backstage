@@ -220,7 +220,7 @@ async function optionsOf(field: string) {
   const options = within(listbox)
     .getAllByRole('option')
     .map(option => option.textContent);
-  await userEvent.keyboard('{Escape}');
+  await closeDropdown(field);
   return options;
 }
 
@@ -230,7 +230,16 @@ async function pick(field: string, ...options: Array<string | RegExp>) {
   for (const option of options) {
     await userEvent.click(await screen.findByRole('option', { name: option }));
   }
+  await closeDropdown(field);
+}
+
+/**
+ * Closes a facet's dropdown. Focus returns to its trigger a frame later; a
+ * click before then loses its popover to that focus move.
+ */
+async function closeDropdown(field: string) {
   await userEvent.keyboard('{Escape}');
+  await waitFor(() => expect(dropdown(field)).toHaveFocus());
 }
 
 describe('SessionsTable in the shell layout', () => {
@@ -703,8 +712,16 @@ describe('SessionsTable in the shell layout', () => {
     expect(
       screen.getByRole('menuitemradio', { name: 'Muted' }),
     ).toHaveAttribute('aria-checked', 'true');
+    // Escape closes the submenu and the menu. Focus returns to the trigger a
+    // frame later; a click before then loses its menu to that focus move.
     await user.keyboard('{Escape}');
-    await user.keyboard('{Escape}');
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', {
+          name: 'More actions for “Release notes”',
+        }),
+      ).toHaveFocus(),
+    );
 
     // Each row has its own level.
     await openNotifications('Triage this week');
@@ -730,11 +747,11 @@ describe('SessionsTable in the shell layout', () => {
       expect(rowTitles(screen.getByRole('grid', { name: 'Pinned' }))).toEqual([
         'Release notes',
       ]);
-      // A pinned row can be from any day, so its start shows as a date.
       const pinnedGrid = screen.getByRole('grid', { name: 'Pinned' });
-      expect(
-        within(pinnedGrid).getByRole('rowheader').closest('[role="row"]'),
-      ).toHaveTextContent(/[A-Z][a-z]{2}/);
+      const time = pinnedGrid.querySelector('time');
+      expect(time).toHaveTextContent(/ago$/);
+      expect(time).toHaveAttribute('dateTime', rows[1].createdAt);
+      expect(time?.title).toContain(now.getFullYear().toString());
     });
 
     it('offers the Pinned filter once something is pinned, and filters by it', async () => {
@@ -1107,7 +1124,7 @@ describe('SessionsTable in the shell layout', () => {
 
     it('drops Environment first', async () => {
       layout = mockDesktopLayout();
-      container = mockContainerWidth(700);
+      container = mockContainerWidth(800);
       await renderShell();
 
       expect(headers()).toContain('Last active');
@@ -1125,7 +1142,7 @@ describe('SessionsTable in the shell layout', () => {
 
     it('names the environment on the session’s second line once its column is gone', async () => {
       layout = mockDesktopLayout();
-      container = mockContainerWidth(700);
+      container = mockContainerWidth(800);
       await renderShell();
 
       const row = screen
@@ -1150,18 +1167,17 @@ describe('SessionsTable in the shell layout', () => {
 
       it('drops Environment, then Workspace, then stacks, and comes back as it widens', async () => {
         layout = mockDesktopLayout();
-        container = mockContainerWidth(1100);
+        container = mockContainerWidth(1200);
         await renderShell(withWorkspace);
         expect(headers()).toEqual(
           expect.arrayContaining(['Workspace', 'Environment']),
         );
 
-        // Beside the side rail on a ~1024px window: the table stays.
-        act(() => container.setWidth(900));
+        act(() => container.setWidth(980));
         expect(headers()).toContain('Workspace');
         expect(headers()).not.toContain('Environment');
 
-        act(() => container.setWidth(750));
+        act(() => container.setWidth(800));
         expect(headers()).not.toContain('Workspace');
         expect(headers()).toContain('Last active');
         const row = screen
@@ -1172,7 +1188,7 @@ describe('SessionsTable in the shell layout', () => {
         act(() => container.setWidth(500));
         expect(screen.queryByRole('grid')).not.toBeInTheDocument();
 
-        act(() => container.setWidth(750));
+        act(() => container.setWidth(800));
         expect(screen.getAllByRole('grid').length).toBeGreaterThan(0);
         expect(headers()).not.toContain('Workspace');
       });

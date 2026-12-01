@@ -8,6 +8,7 @@ import {
 import {
   CLIENT_CAPABILITIES_META_KEY,
   type CallToolRequest,
+  type CallToolResult,
   Client as SdkClient,
   type InputRequiredResult,
   isInputRequiredResult,
@@ -21,6 +22,8 @@ import {
   musterServerOfTool,
   MUSTER_INPUT_REQUIRED_STATUS,
   type MusterInputAnswer,
+  type MusterProviderAppGrant,
+  musterProviderAppGrantsOf,
   type MusterUrlElicitation,
   readJwtClaims,
   serverInfoIconOf,
@@ -115,6 +118,14 @@ export interface MusterInstallationConfig extends MusterServerConfig {
    * then to the only prometheus-ish server.
    */
   prometheusServer?: string;
+  /**
+   * Where this muster serves its own pages (approval page, sign-in start):
+   * its `aggregator.oauth.mcpClient.publicUrl`. Set only when that is not on
+   * the host of `url`, e.g. a `url` that reaches muster from inside the
+   * cluster; the portal trusts a URL elicitation's link to those pages by it
+   * (otherwise by `url`'s origin).
+   */
+  publicUrl?: string;
   /**
    * Where the entry came from: `derived` from a `gs.installations` entry's
    * `baseDomain`, `configured` in `muster.installations` (or the legacy
@@ -355,17 +366,21 @@ function interruptedOf(meta: unknown, text: string | undefined): boolean {
 /**
  * The server an errored result is muster's auth_required answer for, and the
  * sign-in link it carries: `structuredContent: {status: "auth_required",
- * server, authUrl?}`, on the result or on the wrapped result in its text.
+ * server, authUrl?, apps?}`, on the result or on the wrapped result in its
+ * text. `apps` names the provider Apps the call needs the person's grant of,
+ * when that, not a sign-in to the server, is what muster asks for.
  */
 function authRequiredOf(
   structuredContent: unknown,
   text: string | undefined,
-): { server: string; authUrl?: string } | undefined {
+):
+  | { server: string; authUrl?: string; apps: MusterProviderAppGrant[] }
+  | undefined {
   const structured = (structuredContent ??
     (text === undefined
       ? undefined
       : innerResultOf(text)?.structuredContent)) as
-    | { status?: unknown; server?: unknown; authUrl?: unknown }
+    | { status?: unknown; server?: unknown; authUrl?: unknown; apps?: unknown }
     | null
     | undefined;
   if (
@@ -378,7 +393,11 @@ function authRequiredOf(
     typeof structured.authUrl === 'string' && structured.authUrl !== ''
       ? structured.authUrl
       : undefined;
-  return { server: structured.server, authUrl };
+  return {
+    server: structured.server,
+    authUrl,
+    apps: musterProviderAppGrantsOf(structured.apps),
+  };
 }
 
 /**
@@ -391,6 +410,7 @@ function authRequiredOf(
  *   names them;
  * - `connector_refused` -- muster refused a connector write
  *   ({@link CONNECTOR_REFUSALS});
+ * - `toolset_refused` -- filter_tools refused the selected toolset;
  * - `interrupted` -- the muster replica serving the call shut down (a
  *   rollout); the caller may send it again;
  * - `timeout` -- the MCP server gave no answer within muster's timeout for it;
@@ -406,6 +426,7 @@ export type MusterToolErrorKind =
   | McpToolRefusal
   | McpToolFailure
   | 'connector_refused'
+  | 'toolset_refused'
   | 'interrupted'
   | 'timeout'
   | 'client_not_connected'
@@ -445,6 +466,7 @@ export const MUSTER_TOOL_ERROR_STATUS: Record<MusterToolErrorKind, number> = {
   unsupported: 400,
   does_not_fit: 422,
   connector_refused: 422,
+  toolset_refused: 422,
   interrupted: 503,
   timeout: 504,
   client_not_connected: 503,
@@ -461,6 +483,8 @@ export const MUSTER_TOOL_ERROR_STATUS: Record<MusterToolErrorKind, number> = {
 const CONNECTOR_WRITE_TOOLS = new Set([
   'core_mcpserver_create',
   'core_mcpserver_update',
+  'core_mcpserver_connect',
+  'core_mcpserver_set_approval',
   'core_mcpserver_validate',
 ]);
 
@@ -482,7 +506,12 @@ const CONNECTOR_WRITE_TOOLS = new Set([
  *   server describes the issuer differently, the stored client belongs to
  *   another authorization server, a server outside muster's namespace);
  * - an admission policy denied the MCPServer (`ValidatingAdmissionPolicy …
- *   denied request: …`, e.g. a Secret its writer may not get).
+ *   denied request: …`, e.g. a Secret its writer may not get);
+ * - `core_mcpserver_set_approval`'s `expectedGeneration` is stale (`conflict:
+ *   MCP server 'x' changed since it was read …`);
+ * - a split write was sent another write's arguments (`core_mcpserver_update
+ *   does not take url: use core_mcpserver_connect …`), refused before
+ *   anything is written.
  *
  * A failure in the same breath as a refusal stays a failure: a server left
  * behind because removing it failed too.
@@ -495,6 +524,8 @@ const CONNECTOR_REFUSALS = [
   /^Cannot (create|update) MCP server '[^']*': /,
   /^Cannot store the client credentials of MCP server '[^']*'(, so it was not (created|updated))?: (Permission denied: your user may not |Secret "[^"]*" already exists in namespace )/,
   /ValidatingAdmissionPolicy '[^']*' with binding '[^']*' denied request: /,
+  /^core_mcpserver_[a-z_]+ does not take [^:]+: use core_mcpserver_/,
+  /^conflict: MCP server '[^']*' changed since it was read /,
 ];
 const CONNECTOR_FAILURES = [/Removing the server failed too/];
 
@@ -516,6 +547,8 @@ const MUSTER_FAILURES: Array<[RegExp, MusterToolErrorKind]> = [
   ],
 ];
 
+const TOOLSET_REFUSALS = [/^toolset \[/, /^toolset encodes to /];
+
 /**
  * The kind of a tool's error, from its message; undefined when unknown.
  * `interrupted` is muster's structured mark of a rollout's interruption
@@ -528,6 +561,12 @@ export function musterToolErrorKindOf(
 ): MusterToolErrorKind | undefined {
   if (options.interrupted) {
     return 'interrupted';
+  }
+  if (
+    tool === 'filter_tools' &&
+    TOOLSET_REFUSALS.some(pattern => pattern.test(message))
+  ) {
+    return 'toolset_refused';
   }
   const server = musterServerOfTool(tool);
   const serverRefusal = mcpToolRefusalOf(server, message);
@@ -617,6 +656,8 @@ export class MusterAuthRequiredError extends MusterToolError {
     override readonly server: string,
     readonly authUrl: string | undefined,
     [message, ...details]: string[],
+    /** The provider Apps to grant, when muster asks for those. */
+    readonly apps: MusterProviderAppGrant[] = [],
   ) {
     super(
       message ?? `auth_required: server '${server}' requires authentication`,
@@ -831,7 +872,10 @@ export class MusterMcpClient {
     try {
       return await call();
     } catch (error) {
-      if (error instanceof MusterAuthRequiredError) {
+      // A provider App grant is not a sign-in to the server: it is not
+      // held, so a reload or a second tab gets muster's answer with its Apps,
+      // and the call after the grant reaches muster.
+      if (error instanceof MusterAuthRequiredError && error.apps.length === 0) {
         this.signIns.remember(caller, toolName, {
           server: error.server,
           authUrl: error.authUrl,
@@ -1007,14 +1051,27 @@ export class MusterMcpClient {
         );
       }
 
-      const result: unknown = await tool.execute(args, {
-        toolCallId: `muster-backend-${metaTool}`,
-        messages: [],
-        // ai@7 added a required `context` field to ToolExecutionOptions
-        // (formerly experimental_context). Muster meta-tools carry no tool
-        // context, so pass undefined.
-        context: undefined,
-      });
+      const signal =
+        metaTool === 'filter_tools' ? AbortSignal.timeout(5_000) : undefined;
+      let result: unknown;
+      try {
+        result = await tool.execute(args, {
+          toolCallId: `muster-backend-${metaTool}`,
+          messages: [],
+          ...(signal ? { abortSignal: signal } : {}),
+          context: undefined,
+        });
+      } catch (error) {
+        if (signal?.aborted) {
+          throw this.toolError(
+            "no answer within the server's timeout of 5s",
+            [],
+            metaTool,
+            false,
+          );
+        }
+        throw error;
+      }
       return result;
     });
   }
@@ -1255,6 +1312,21 @@ export class MusterMcpClient {
     });
     this.noteAuthTool(toolName, args, options, {});
     return content;
+  }
+
+  /** The complete call_tool result, including its envelope and native media. */
+  async callToolResult(
+    toolName: string,
+    args: Record<string, unknown>,
+    options?: MusterCallOptions,
+  ): Promise<CallToolResult> {
+    const result = await this.gated(toolName, options, async () => {
+      const answer = await this.executeCallTool(toolName, args, options);
+      this.unwrapCallTool(answer, toolName);
+      return answer as CallToolResult;
+    });
+    this.noteAuthTool(toolName, args, options, {});
+    return result;
   }
 
   /**
@@ -1511,6 +1583,7 @@ export class MusterMcpClient {
           authRequired.server,
           authRequired.authUrl,
           texts,
+          authRequired.apps,
         );
       }
       const [message, ...details] = texts;

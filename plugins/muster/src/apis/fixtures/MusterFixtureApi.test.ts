@@ -7,6 +7,10 @@ import {
 import { parseTransportDetection } from '../../lib/transportDetection';
 import { fixtureToolNames } from './fixtureToolNames';
 import { FixtureToolMissingError, MusterFixtureApi } from './MusterFixtureApi';
+import {
+  MusterUnauthorizedError,
+  musterUnauthorizedInfoOf,
+} from '../musterUnauthorized';
 import { connectorKeyOf } from './musterFixtureData';
 
 describe('MusterFixtureApi', () => {
@@ -33,6 +37,36 @@ describe('MusterFixtureApi', () => {
       ).resolves.toEqual(expect.objectContaining({ tools: expect.any(Array) }));
     }
     await expect(api.signIn()).resolves.toBe(true);
+  });
+
+  it("answers a server's grant_required with muster's 401 naming the Apps", async () => {
+    const granting = new MusterFixtureApi([
+      {
+        server: 'workspace-manager',
+        tools: {
+          authorize_workspace: () => ({
+            outcome: 'connect_required',
+            status: 'grant_required',
+            apps: ['github'],
+          }),
+          list_providers: () => ({ providers: [] }),
+        },
+      },
+    ]);
+
+    const error = await granting
+      .callTool('x_workspace-manager_authorize_workspace', {}, 'meadow')
+      .catch(e => e);
+    expect(error).toBeInstanceOf(MusterUnauthorizedError);
+    expect(musterUnauthorizedInfoOf(error)).toEqual({
+      reason: 'server_sign_in_required',
+      server: 'workspace-manager',
+      installation: 'meadow',
+      apps: [{ app: 'github', authUrl: expect.stringContaining('app=github') }],
+    });
+    await expect(
+      granting.callTool('x_workspace-manager_list_providers', {}, 'meadow'),
+    ).resolves.toEqual({ providers: [] });
   });
 
   it('refuses the unreachable installation’s reads, as muster-backend does', async () => {
@@ -117,6 +151,25 @@ describe('MusterFixtureApi', () => {
     }
   });
 
+  it("splits the edit's arguments between update and connect as muster does", async () => {
+    const argumentsOf = async (tool: string) =>
+      Object.keys(
+        (await api.describeTool(tool, 'meadow')).inputSchema?.properties ?? {},
+      );
+
+    const update = await argumentsOf('core_mcpserver_update');
+    const connect = await argumentsOf('core_mcpserver_connect');
+
+    expect(update).not.toEqual(
+      expect.arrayContaining([expect.stringMatching(/^(url|type|auth)$/)]),
+    );
+    expect(connect).toEqual(
+      expect.arrayContaining(['name', 'type', 'url', 'auth', 'requestMeta']),
+    );
+    expect(connect).not.toContain('description');
+    expect(connect).not.toContain('displayName');
+  });
+
   it('names the tools it answers', () => {
     expect([
       ...fixtureToolNames([
@@ -128,6 +181,8 @@ describe('MusterFixtureApi', () => {
       'core_mcpserver_validate',
       'core_mcpserver_create',
       'core_mcpserver_update',
+      'core_mcpserver_connect',
+      'core_mcpserver_set_approval',
       'core_mcpserver_delete',
       'core_service_start',
       'core_service_stop',
@@ -236,9 +291,15 @@ describe('MusterFixtureApi', () => {
           serving.includes(connector),
         );
       }
+      // Every tool but the ones its settings block, which muster hides.
+      const { mcpServers } = await api.listServers('fennel');
+      const blocked = Object.values(
+        mcpServers?.find(s => s.name === serving[0].name)?.approval?.tools ??
+          {},
+      ).filter(setting => setting === 'Block').length;
       expect(
         tools?.filter(t => t.server === connectorKeyOf(serving[0])),
-      ).toHaveLength(serving[0].toolsCount);
+      ).toHaveLength(serving[0].toolsCount - blocked);
       const available = inInstallation(data.workflows, 'fennel').filter(
         w => w.state === 'available',
       );
@@ -489,7 +550,10 @@ describe('MusterFixtureApi', () => {
       );
       await expect(
         api.filterTools({ installation: 'fennel', toolset: ['preset:gone'] }),
-      ).rejects.toThrow('unknown preset "gone"');
+      ).rejects.toMatchObject({
+        message: 'unknown preset "gone"',
+        status: 422,
+      });
     });
   });
 

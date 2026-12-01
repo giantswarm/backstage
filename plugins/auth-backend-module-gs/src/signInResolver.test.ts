@@ -65,7 +65,7 @@ describe('customSignInResolver', () => {
     });
   });
 
-  describe.each(['giantswarm-simple-oidc', 'giantswarm-graveler-oidc'])(
+  describe.each(['giantswarm-graveler-oidc', 'giantswarm-gazelle-oidc'])(
     'a person federated through %s',
     federatingConnector => {
       function federated(upstreamSubject: string, userinfo: object) {
@@ -127,6 +127,42 @@ describe('customSignInResolver', () => {
         expect(ctx.signInWithCatalogUser).toHaveBeenCalledWith({
           filter: { 'spec.profile.email': 'user@giantswarm.io' },
         });
+      });
+
+      it.each(['giantswarm-ad', 'giantswarm-github'])(
+        'refuses an unverified email without a username after %s upstream',
+        async upstreamConnector => {
+          const ctx = makeContext();
+
+          await expect(
+            resolve(
+              federated(dexSubject('u7', upstreamConnector), {
+                email: 'user@giantswarm.io',
+                email_verified: false,
+              }),
+              ctx,
+            ),
+          ).rejects.toThrow(NotAllowedError);
+          expect(ctx.signInWithCatalogUser).not.toHaveBeenCalled();
+          expect(ctx.issueToken).not.toHaveBeenCalled();
+        },
+      );
+
+      it('refuses a staff identity absent from the catalog', async () => {
+        const ctx = makeContext();
+        const error = new NotFoundError('User not found');
+        ctx.signInWithCatalogUser.mockRejectedValue(error);
+
+        await expect(
+          resolve(
+            federated(dexSubject('u8', 'giantswarm-ad'), {
+              email: 'user@giantswarm.io',
+              email_verified: true,
+            }),
+            ctx,
+          ),
+        ).rejects.toBe(error);
+        expect(ctx.issueToken).not.toHaveBeenCalled();
       });
 
       it.each([
@@ -256,6 +292,24 @@ describe('customSignInResolver', () => {
         email,
       };
     }
+
+    it.each(['customer-gazelle-oidc', 'giantswarm-gazelle-oidc-untrusted'])(
+      'keeps an identity from %s outside the catalog',
+      async connector => {
+        const upstreamSubject = dexSubject('u9', 'giantswarm-ad');
+        const ref = await issuedRef({
+          sub: dexSubject(upstreamSubject, connector),
+          federated_claims: {
+            connector_id: connector,
+            user_id: upstreamSubject,
+          },
+          email: 'user@giantswarm.io',
+          email_verified: true,
+        });
+
+        expect(parseEntityRef(ref).namespace).toBe('oidc');
+      },
+    );
 
     it('never resolves into the namespace of the Giant Swarm catalog users', async () => {
       const ref = await issuedRef(

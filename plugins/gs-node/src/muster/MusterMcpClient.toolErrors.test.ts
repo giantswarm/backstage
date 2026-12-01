@@ -9,6 +9,7 @@ import {
   musterServerOfTool,
   musterToolErrorKindOf,
 } from './MusterMcpClient';
+import { toMusterUnauthorizedError } from './musterUnauthorized';
 
 const SECRET = 'do-not-leak-this-secret';
 
@@ -61,6 +62,39 @@ async function toolError(
 }
 
 describe('MusterMcpClient tool errors', () => {
+  it.each([
+    'toolset [] is empty; use "preset:none"',
+    'toolset [tool:x] has 129 selectors, more than the 128 allowed inline; define a preset',
+    'toolset encodes to 9000 bytes, more than the 8192 allowed inline; define a preset',
+    'toolset [preset:foo] names unknown preset "foo"; known presets: read-only, none, full',
+    'toolset [toolset:shared] selector "toolset:shared" is reserved for shared toolsets',
+    'toolset [label:a=b] selector "label:a=b" is allowed inside presets only',
+    'toolset [bad] selector "bad" is malformed; expected preset:<name>, server:<name>, workflow:<name> or tool:<name>',
+  ])('classifies the filter_tools refusal %s', async message => {
+    const { client, logger } = buildClient({
+      content: [{ type: 'text', text: message }],
+      isError: true,
+    });
+    await expect(
+      client.filterTools({ toolset: ['preset:foo'] }),
+    ).rejects.toMatchObject({
+      kind: 'toolset_refused',
+      status: 422,
+      message,
+    });
+    expect(logger.error).not.toHaveBeenCalled();
+    expect(musterToolErrorKindOf(message, 'x_other_tool')).toBeUndefined();
+  });
+
+  it('keeps unexpected filter_tools failures as server errors', async () => {
+    const { client } = buildClient({
+      content: [{ type: 'text', text: 'unexpected failure' }],
+      isError: true,
+    });
+    const error = await client.filterTools({}).catch(failure => failure);
+    expect(error).toBeInstanceOf(MusterToolError);
+    expect(error).not.toHaveProperty('status');
+  });
   it('names the tool, its server and the installation, never the arguments', async () => {
     const { error } = await toolError(
       "Tool execution failed: no answer within the server's timeout of 30s: context deadline exceeded",
@@ -191,6 +225,27 @@ describe('MusterMcpClient tool errors', () => {
     ).not.toHaveProperty('status');
   });
 
+  it.each(['core_mcpserver_update', 'core_mcpserver_connect'])(
+    "answers %s's refusal of another split write's arguments 422",
+    async tool => {
+      const refusal = `${tool} does not take url: use core_mcpserver_connect or core_mcpserver_set_approval`;
+
+      expect((await toolError(refusal, tool)).error).toMatchObject({
+        kind: 'connector_refused',
+        status: 422,
+      });
+    },
+  );
+
+  it("answers set_approval's stale expectedGeneration 422", async () => {
+    const refusal =
+      "conflict: MCP server 'jira' changed since it was read (generation 4 now, expectedGeneration 3): read it again with core_mcpserver_get and apply the change to what it holds now";
+
+    expect(
+      (await toolError(refusal, 'core_mcpserver_set_approval')).error,
+    ).toMatchObject({ kind: 'connector_refused', status: 422 });
+  });
+
   it("keeps muster's sign-in a 401", async () => {
     const { client } = buildClient({
       content: [
@@ -209,6 +264,55 @@ describe('MusterMcpClient tool errors', () => {
 
     expect(error).toBeInstanceOf(MusterAuthRequiredError);
     expect(error.status).toBe(401);
+  });
+
+  it("keeps the provider Apps muster's grant answer names", async () => {
+    // muster's answer to a call of a server that receives the person's
+    // provider App grants, made without them (its provider_app_signin.go).
+    const text =
+      "auth_required: server 'workspace-manager' needs your grant of a provider App for this call. Sign in once per App, then call again:\n- github: https://muster.example/oauth/proxy/start?state=s1";
+    const { client } = buildClient({
+      content: [{ type: 'text', text }],
+      structuredContent: {
+        status: 'auth_required',
+        server: 'workspace-manager',
+        authUrl: 'https://muster.example/oauth/proxy/start?state=s1',
+        apps: [
+          {
+            app: 'github',
+            authUrl: 'https://muster.example/oauth/proxy/start?state=s1',
+          },
+          { app: 'chatgpt', userCode: 'ABCD', verificationUrl: 'https://x' },
+        ],
+      },
+      isError: true,
+    });
+
+    const error = (await client
+      .callTool('x_workspace-manager_authorize_workspace', {})
+      .catch(e => e)) as MusterAuthRequiredError;
+
+    expect(error).toBeInstanceOf(MusterAuthRequiredError);
+    expect(error.server).toBe('workspace-manager');
+    expect(error.apps).toEqual([
+      {
+        app: 'github',
+        authUrl: 'https://muster.example/oauth/proxy/start?state=s1',
+      },
+      { app: 'chatgpt' },
+    ]);
+
+    const unauthorized = toMusterUnauthorizedError(error, {
+      installation: 'gazelle',
+    });
+    expect(unauthorized).toMatchObject({
+      reason: 'server_sign_in_required',
+      server: 'workspace-manager',
+      apps: error.apps,
+    });
+    expect(unauthorized?.message).toContain('github, chatgpt');
+    // Frontends that read no `reason` match this phrase.
+    expect(unauthorized?.message).toMatch(/requires authentication/);
   });
 
   it.each([

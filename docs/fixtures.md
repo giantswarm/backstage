@@ -148,6 +148,13 @@ create its models (`ModelConfig`), so Add a model offers an organization
 as owner only to them. Their cluster access is healthy from the start. Any
 other request, a write among them, fails with a 501 and a console error.
 Their Mimir is the fixture one (`mimirEnabled: true`, see "Mimir").
+The guest's token for each (`KubernetesAuthProvidersFixtureApi`, next to the
+fixture Kubernetes API) is an unsigned JWT in the group
+`fixture-giantswarm-staff`, which `gs.adminGroups` in
+`app-config.fixtures.yaml` lists: the guest is Giant Swarm staff in every
+scenario, so the pages show what only staff see, such as the Teleport
+commands and a cluster page's SSH access tab. What anyone else sees, the
+pages' unit tests check.
 
 If the backend fails with "Invalid app bundle schema", a production build of
 the app in `packages/app/dist` predates a config schema change: delete the
@@ -180,15 +187,38 @@ check (`core_mcpserver_validate`, which passes), and the writes to
 connectors. The catalogue describes them all, the definition tools
 with the arguments the flow asks about (`displayName`, `tags`).
 
-The connector writes (`core_mcpserver_create`, `_update`, `_delete`,
-`core_service_start`, `_stop`, `_restart`) are kept in memory until the page
+The connector writes (`core_mcpserver_create`, `_update`, `_connect`,
+`_set_approval`, `_delete`, `core_service_start`, `_stop`, `_restart`) are
+kept in memory until the page
 reloads, in one state per scenario that every muster read takes its data
 from (`plugins/muster/src/apis/fixtures/musterFixtureState.ts`): the
 `MCPServer` and `Workflow` objects, the servers list, the connector names,
 the person's sign-in status, the catalogue with its workflows and presets,
 the executions and the usage. An installation's reads are worked out again
-only after a write there.
+only after a write there. `_update` and `_connect` take muster's split
+arguments and refuse each other's in muster's words before writing
+(`core_mcpserver_update does not take url: use core_mcpserver_connect …`).
 
+- Tool approval: the first connected connector of muster's own namespace in
+  each installation and every organization's connected connector (`wiki`) start
+  reviewed (_Recommended_; muster's own also with delete tools blocked and a
+  _New_ last tool); all others are not reviewed. The guest is connector admin of
+  muster's own connectors only. `core_mcpserver_set_approval` and a create's
+  `preset` write `spec.approval`. Governance mode on `core_mcpserver_list`: the
+  first installation is trusted, the second governed. `filter_tools` with
+  `agentTools` reports an agent's list as muster does.
+- An agent's tool approval: agent-manager (not on `fennel`, which has no
+  `update_agent_access`, `set_agent_approval` or `list_approval_grants`)
+  answers `toolSettings`, takes `tools` and `default` on `create_agent`, splits
+  `update_agent` from `update_agent_access`, and refuses an `Allow` over a
+  connector's `Ask` except through `set_agent_approval` for a connector the
+  guest administers. Every save drops grants on connectors the guest does not
+  administer. Writes refuse a stale `expectedGeneration` with `conflict`.
+  `approvalEnforcement` is `pending` until a write settled, then `enforced`;
+  `tarragon`'s first organization serves an older chart (`unsupported`). The
+  last ready agent of an organization starts with an exception on its `wiki`
+  connector granted by `dana@example.com`. On the second installation's muster
+  tools that ask also report `approval.unavailable`.
 - A workflow's steps call the tools they were written against, from the data
   set's serving connectors; it is available while a serving connector offers
   each of them. Deleting, turning off or failing a connector makes the
@@ -297,21 +327,34 @@ uses and whose key Secret is missing, so kagent reports it Incomplete. `fennel`'
 model credential operations: its `set_organization_model` schema lacks the
 model fields, so the portal refuses every model write there.
 
-Each organization lists four connectors (`list_organization_connectors`), one
+Each organization lists five connectors (`list_organization_connectors`), one
 in each state the agent form tells apart: `issue-tracker` and `docs-search`
-ready, `deepwiki` with its credential missing and not accepted by kagent, and
-`helpdesk`, an agent's muster binding (`managedBy: Helm`), which the form does
-not offer. `create_agent`, `update_agent` and `validate_agent` take
-`connectors`, refuse a name the organization lacks or a muster binding as
-agent-manager does, and `get_agent` reads them back. `fennel`'s agent-manager
-also predates `connectors`: its `create_agent` and `update_agent` schemas lack
-them, so the Tools step does not offer the organization's connectors there.
+ready, `deepwiki` with its credential missing and not accepted by kagent,
+`status-page`, which another Helm chart renders (`managedBy: Helm`), and
+`helpdesk`, an agent's muster binding (`musterBindingOf`), which neither the
+form nor the Connectors tab shows. `create_agent`, `update_agent` and
+`validate_agent` take `connectors`, refuse a name the organization lacks or a
+muster binding as agent-manager does, and `get_agent` reads them back. The
+agent-manager reports version 3.3.4. `fennel`'s reports 3.2.0: it sends no
+`musterBindingOf`, so the portal hides every Helm-rendered connector there
+(`status-page` too), and its `create_agent` and `update_agent` schemas lack
+`connectors`, so the Tools step does not offer the organization's connectors
+there.
 
 `set_organization_model`, `replace_organization_credential` and
 `start_session` honour their idempotency key (`requestId`): a retry answers
 what the first call answered. This agent-manager writes live only: it reports
 no `commit` capability, and a write in mode `commit` is refused as
-`unsupported`.
+`unsupported`. On `fennel` it reports the `commit` capability, so the Create
+organization dialog and the New agent review offer a pull request there:
+`create_organization`, `create_agent`, `update_agent` and `delete_agent` in
+mode `commit` answer a pull request and write nothing live, since the pull
+request is never merged. `validate_agent` in mode `commit` answers as it does
+live, and the dry run of `update_agent` in mode `commit` answers the values
+and the pull request's files, without a pull request. Edit agent, Delete agent
+and Update agents of a skill offer a pull request only for an agent applied
+from git, and no fixture agent is, so they write live on `fennel` too. Every
+other write in mode `commit` is refused there too.
 
 `start_session` creates the session in kagent's fixture (see "kagent"), so
 the session page it leads to opens it and sends the first prompt.
@@ -387,7 +430,9 @@ agent-manager.
   the person granted and one they have not, which one workspace of each
   installation selects from; the access check before a Session answers
   granted, refused (a repository the person cannot read, a workspace not
-  synced yet or being deleted) or connect_required (that workspace). The
+  synced yet or being deleted) or connect_required (that workspace), which
+  the fixture muster answers as the real one does: its `auth_required` 401
+  naming the Apps to grant, never the manager's answer. The
   repository picker pages, searches and filters the owners' repositories
   from the manager's own listing, whatever the person's grant, and the
   preview resolves a selection as workspace-manager does. Creating, editing,
@@ -506,6 +551,27 @@ the rates of Your sessions) reads, and the series of its clusters' nodes
 node, with the `nodepool` label on `kube_node_labels`, and Karpenter's per
 node and per pool, which the cluster pages' Node pools tab and worker figures
 read. Those are gauges, one point each from the time the node or pool started.
+It also answers the Gateway API and Envoy Gateway series of each ready
+workload cluster (`gatewayApiSeries` in gs-common), which the cluster page's
+Gateways tabs read: the bundle's Gateway `giantswarm-default` with its http
+and https listeners, a team's `payments-internal` Gateway, and `legacy-edge`,
+accepted but not programmed; a set of HTTPRoutes in the states the tabs show
+(a weighted split, a backend in another namespace, a route whose ResolvedRefs
+is false, one with no status, one on two Gateways that the second does not
+accept, one attached through a ListenerSet that was not accepted, one with no
+backends); and Envoy Gateway policies (accepted, invalid, on a Gateway, on a
+route, and one whose target is gone). Every third ready workload
+cluster runs older bundles: no conditions, no backends and no policy target
+or status, so the tab shows them as not available. In `many` the first ready
+workload cluster has 150 routes and 12 more Gateways, in `long-names` a cluster with a name of 60
+characters or more gives its routes, their namespaces and backends, and the
+policies on those routes names of up to 63 characters, as does the
+`payments-internal` Gateway (`giantswarm-default`, its namespace and the
+routes and policies there keep theirs), and the management cluster and clusters being created or deleted have
+no Gateway. To see a cluster page without Mimir, which has no Gateways tab,
+start the server with a config that turns Mimir off for one installation,
+`yarn fixtures start --config <file>` with
+`gs: { installations: { tarragon: { mimirEnabled: false } } }` in the file.
 Each installation's series are built once per data set, and a selector with a
 metric name looks only at that metric's series. The series are derived from the data set
 (`gatewayUsage.ts` in gs-common): the ready agents of ready organizations,
@@ -570,7 +636,7 @@ Kubernetes objects. It follows the page's scenario
 
 | Scenario     | What the Plans fixtures serve                                                                                                                                                                                                                                                                                        |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `base`       | One plans repository, `example/bumblebee-plans` (Hive's default team's), with three open plans and two merged ones; the magazine's Now (four lanes, plans to review, blockers, other teams' work), three weeks of History and six knowledge documents. Names are made up, epic titles are public roadmap issues.     |
+| `base`       | One plans repository, `example/bumblebee-plans` (Hive's default team's), with three open plans and two merged ones; the magazine's Now (four lanes, plans to review, blockers, other teams' work), three weeks of History and eight knowledge documents. Names are made up, epic titles are public roadmap issues.   |
 | `empty`      | The same repository and the team's data set, with nothing in them: no open or merged plans, lanes without cards, no plans to review, nothing moved and no knowledge documents.                                                                                                                                       |
 | `many`       | A plans repository for each of Hive's teams (a picker in the header for all teams), 300 open and 300 merged plans, 200 comments and 120 review comments on each plan, 75 cards in each lane of Now, 120 plans to review, 100 other teams' cards, 150 groups in History and 100 knowledge documents in each category. |
 | `long-names` | The base data with every title as long as GitHub allows (256 characters, in whole words), every login as long (39), every plan folder, branch and knowledge document's file name as long as git allows a path segment (255), and people and customers named in 80 characters of whole words.                         |
@@ -602,6 +668,32 @@ A status move changes the board until the page reloads; linking or unlinking
 a sub-issue fails. The layout check's spec for the pages is
 `.agents/skills/layout-check/specs/roadmap.mjs`.
 
+### Reviews
+
+Hive's Reviews tab (the review-queue plugin) reads GitHub through muster's
+`github` server, so it has no flag of its own: with `muster.fixtures`, the
+fixture `MusterApi` answers its `x_github_search_pull_requests` and
+`x_github_pull_request_read` calls, and the Post to Slack dialog's
+`x_slack_search_channels` and `x_slack_send_message`, from the plugin's
+fixture servers (`plugins/review-queue/src/apis/fixtures/`). The fixture Slack
+knows `#team-bumblebee`, `#team-shield`, `#team-shield-alerts` and
+`#standup-shield`, and refuses a send to any other channel as Slack does
+(`channel_not_found`). The tab follows Hive; turn
+Hive on with its extensions:
+
+```bash
+yarn fixtures start --enable page:plans --enable api:plans
+```
+
+| Scenario     | The PRs                                                                                                                                                                                                                                                                               |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `base`       | Twelve PRs across the sections with every CI, review and merge value (a merge state GitHub is still computing stays "Checking"), a GitHub App and a Giant Swarm bot, a draft, and a request that names you. Hive's Up team answers GitHub's rate refusal, for the rate-limited state. |
+| `empty`      | No PRs: every section is collapsed and says why.                                                                                                                                                                                                                                      |
+| `many`       | 143 PRs waiting on you (one page of 100 and a link to the rest), 120 on Team Bumblebee, 60 you reviewed and 40 of yours.                                                                                                                                                              |
+| `long-names` | The base PRs with GitHub's longest title (256 characters), login (39) and repository name (100), and a long label.                                                                                                                                                                    |
+| `loading`    | No call answers.                                                                                                                                                                                                                                                                      |
+| `error`      | muster's errors (see "Scenarios"): on `meadow`, where the tab reads, the sign-in to GitHub.                                                                                                                                                                                           |
+
 ### Objects in the Kubernetes API
 
 The pages read some objects from the installation's Kubernetes API, not from
@@ -627,6 +719,12 @@ handler of a fixture MCP server, and lists those servers as connected and their
 tools in the catalogue. A call no handler answers fails with "Fixture mode has
 no handler for the tool …", in the console and as the page's error state, never
 as an empty result: add the handler.
+
+A handler answers as the MCP server does, and the fixture `MusterApi` answers
+as muster does: an answer of `status: "grant_required"` with `apps` (a manager
+that needs the person's grant of a provider App) never reaches the page, but
+fails the call with muster-backend's 401, `server_sign_in_required` with
+`error.apps`, as muster's `auth_required` error does on an installation.
 
 A plugin contributes its servers with an extension that attaches to
 `FIXTURE_MCP_SERVERS.attachTo` (`api:muster/muster`, input `fixtureServers`)
@@ -664,7 +762,8 @@ them. A test fails:
   resolves.
 
 A pull request that calls a new tool adds its handler, or lists it. The guard
-covers the Agent Platform and muster pages only. bot-prs also calls tools
+covers the Agent Platform and muster pages only; review-queue's own test
+(`mcpServers.test.ts`) holds its fixture server to the tools it calls. bot-prs also calls tools
 through muster (`MargeClient`), but it has no fixture mode and is outside the
 first scope of fixture mode (giantswarm/giantswarm#39251), so nothing checks
 its calls.
@@ -706,7 +805,19 @@ modules and tests import (`giantswarm/no-fixture-imports` fails on any other imp
   revision) and GitRepository per GitOps repository and a Release per release
   the clusters run (`gsKubernetesObjectsOf` in
   `@giantswarm/backstage-plugin-gs/fixtures`), which the Clusters pages and the
-  Platform section's list and cluster pages read. The cluster pages' tool
+  Platform section's list and cluster pages read. Each management cluster has
+  RBAC bindings (`rbacBuilders.ts`, from a seed of each installation's own),
+  which gs maps onto RoleBinding and ClusterRoleBinding objects for the
+  cluster pages' RBAC tabs: in every installation the system ones Kubernetes
+  brings along (`system:` subjects, service accounts in `kube-system`); in
+  `meadow` and `tarragon` also the platform team's groups and a person with
+  `cluster-admin` and `read-all` cluster-wide, an automation service account,
+  and per organization of the workload clusters its admins' group and a
+  person, a deployer service account and its readers' group (who read the
+  next organization's namespace too), then three people with `view` in an
+  organization's namespace (`rbacSubjects`: 150 in `many`, none at all in
+  `empty`). `fennel` has only the system ones, so the tab's "only system
+  subjects" state shows there. The cluster pages' tool
   links are `gs.clusterDetails.resources` of `app-config.fixtures.yaml`, at
   made-up addresses; the fixture installations have no base domain, so the
   login command is not shown. The classic Deployments list shows the

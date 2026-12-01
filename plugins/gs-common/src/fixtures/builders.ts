@@ -87,14 +87,17 @@ export type SessionState = (typeof SESSION_STATES)[number];
 /**
  * What a session's newest turn came to, as its page shows it: finished, still
  * running, waiting on the person's approval of a tool call or answer to a
- * question, failed, stopped by the person, or failed because kagent lost the
- * session's runtime.
+ * question, waiting on a link from muster (its approval page, decided in the
+ * chat, or a connector sign-in), failed, stopped by the person, or failed
+ * because kagent lost the session's runtime.
  */
 export const SESSION_TURNS = [
   'completed',
   'working',
   'approval',
   'askUser',
+  'approvalLink',
+  'signInLink',
   'failed',
   'canceled',
   'runtimeLost',
@@ -119,8 +122,6 @@ export type FixtureOrganization = {
   installation: string;
   name: string;
   displayName: string;
-  /** The parent namespace the organization lives in. */
-  parent: string;
   /** The organization namespace; absent while `pending`. */
   namespace?: string;
   state: OrganizationState;
@@ -208,8 +209,8 @@ export const MINUTE = 60 * 1000;
 export const HOUR = 60 * MINUTE;
 export const DAY = 24 * HOUR;
 
-/** The parent namespace organizations live in. */
-export const ORGANIZATION_PARENT = 'agents';
+/** The prefix of an organization namespace's name. */
+export const ORGANIZATION_NAMESPACE_PREFIX = 'agents';
 
 /**
  * Makes `count` items per parent, each taking the next of `states` (counted
@@ -335,16 +336,21 @@ export function buildOrganizations(
     },
     (installation, state, nameLength) => {
       const organization = name(nameLength);
+      // The namespace's name is the operator's to choose and the portal's
+      // only to read: the data set keeps its suffixed names, which the
+      // gateway's usage figures are derived from.
       const suffix = hex(context, 5);
       return {
         installation: installation.name,
         name: organization.name,
         displayName: organization.displayName,
-        parent: ORGANIZATION_PARENT,
         ...(state !== 'pending' && {
-          namespace: `${ORGANIZATION_PARENT}-${fitName(
+          namespace: `${ORGANIZATION_NAMESPACE_PREFIX}-${fitName(
             organization.name,
-            MAX_NAME_LENGTH - ORGANIZATION_PARENT.length - suffix.length - 2,
+            MAX_NAME_LENGTH -
+              ORGANIZATION_NAMESPACE_PREFIX.length -
+              suffix.length -
+              2,
           )}-${suffix}`,
         }),
         state,
@@ -510,6 +516,8 @@ const RUNTIME_OF_TURN: Record<SessionTurn, SessionState> = {
   // A runtime waiting on the person is suspended until they answer.
   approval: 'suspended',
   askUser: 'suspended',
+  approvalLink: 'suspended',
+  signInLink: 'suspended',
   failed: 'ready',
   canceled: 'ready',
   // kagent keeps a session whose runtime it lost ready: the session is
