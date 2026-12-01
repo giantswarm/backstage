@@ -10,7 +10,7 @@ import {
   MusterMcpClient,
   ReachabilityCache,
 } from '@giantswarm/backstage-plugin-gs-node';
-import { approvalIdOf, musterApprovalUrl } from './approvals';
+import { approvalIdOf } from './approvals';
 import { createRouter, MUSTER_AUTH_HEADER } from './router';
 import {
   OTHER_PERSON_TOKEN,
@@ -48,26 +48,19 @@ function protocolFetch(fetchFn: typeof fetch): typeof fetch {
     } else if (message.method === 'tools/call') {
       const response = await fetchFn(String(input), init);
       const payload = await response.json();
-      let body = payload;
-      if (response.status !== 200) {
-        body = {
-          refusal: {
-            ...payload,
-            status: response.status,
-            decided: payload.status,
-          },
-        };
-      } else if (message.params.arguments.name === 'core_approval_get') {
-        body = { view: payload };
-      }
       const inner = {
-        content: [{ type: 'text', text: JSON.stringify(body) }],
-        structuredContent: body,
-        isError: response.status !== 200,
+        content: [{ type: 'text', text: JSON.stringify(payload) }],
+        structuredContent: payload,
+        isError:
+          payload !== null &&
+          typeof payload === 'object' &&
+          'refusal' in payload,
       };
       result = {
         resultType: 'complete',
         content: [{ type: 'text', text: JSON.stringify(inner) }],
+        structuredContent: payload,
+        isError: inner.isError,
       };
     } else {
       return new Response(null, { status: 202 });
@@ -105,12 +98,6 @@ describe('approval helpers', () => {
         publicUrl: 'https://pages.example/m',
       }),
     ).toBe(ID);
-  });
-
-  it("calls muster's approval resource next to the MCP endpoint", () => {
-    expect(musterApprovalUrl('https://muster.gazelle.example/mcp', ID)).toBe(
-      `https://muster.gazelle.example/approvals/${ID}`,
-    );
   });
 });
 
@@ -154,7 +141,7 @@ describe('approval routes', () => {
   }
 
   it("shows the approval muster shows the person's client", async () => {
-    const fetchFn = jest.fn().mockResolvedValue(answer(200, VIEW));
+    const fetchFn = jest.fn().mockResolvedValue(answer(200, { view: VIEW }));
     const { app } = await buildApp(fetchFn);
 
     const response = await request(app)
@@ -180,9 +167,12 @@ describe('approval routes', () => {
 
   it('sends no workload header without a workload token, and muster refuses', async () => {
     const fetchFn = jest.fn().mockResolvedValue(
-      answer(403, {
-        error: 'untrusted_workload',
-        message: 'This client did not prove its own identity',
+      answer(200, {
+        refusal: {
+          status: 403,
+          error: 'untrusted_workload',
+          message: 'This client did not prove its own identity',
+        },
       }),
     );
     const { app } = await buildApp(fetchFn, 'dex', null);
@@ -203,11 +193,11 @@ describe('approval routes', () => {
 
   it("passes muster's refusal on", async () => {
     const { app } = await buildApp(
-      jest
-        .fn()
-        .mockResolvedValue(
-          answer(403, { error: 'foreign', message: 'someone else' }),
-        ),
+      jest.fn().mockResolvedValue(
+        answer(200, {
+          refusal: { status: 403, error: 'foreign', message: 'someone else' },
+        }),
+      ),
     );
 
     const response = await request(app)
@@ -253,11 +243,16 @@ describe('approval routes', () => {
 
   it('says what stands when the request was already decided', async () => {
     const { app } = await buildApp(
-      jest
-        .fn()
-        .mockResolvedValue(
-          answer(409, { error: 'decided', status: 'declined', message: 'x' }),
-        ),
+      jest.fn().mockResolvedValue(
+        answer(200, {
+          refusal: {
+            status: 409,
+            error: 'decided',
+            decided: 'declined',
+            message: 'x',
+          },
+        }),
+      ),
     );
 
     const response = await request(app)
@@ -288,6 +283,67 @@ describe('approval routes', () => {
     expect(response.body.refusal).toEqual(
       expect.objectContaining({ status: 502, error: 'unreachable' }),
     );
+  });
+
+  it('returns a declined decision unchanged', async () => {
+    const { app } = await buildApp(
+      jest.fn().mockResolvedValue(answer(200, { status: 'declined' })),
+    );
+
+    const response = await request(app)
+      .post('/approvals/decision?installation=gazelle')
+      .set(MUSTER_AUTH_HEADER, PERSON_TOKEN)
+      .send({ url: PAGE, decision: 'decline', digest: 'd1' });
+
+    expect(response.body).toEqual({ status: 'declined' });
+  });
+
+  it.each([
+    ['view', null],
+    ['view', []],
+    ['view', {}],
+    ['view', { view: null }],
+    ['view', { view: [] }],
+    ['view', { view: { digest: 1 } }],
+    ['view', { status: 'approved' }],
+    ['view', { view: VIEW, refusal: [] }],
+    ['decision', null],
+    ['decision', []],
+    ['decision', {}],
+    ['decision', { status: 'pending' }],
+    ['decision', { view: VIEW }],
+    ['decision', { status: 'approved', refusal: null }],
+    ['decision', { status: 'approved', refusal: [] }],
+    ['decision', { refusal: { status: 200, error: 'bad', message: 'bad' } }],
+    ['decision', { refusal: { status: 403.5, error: 'bad', message: 'bad' } }],
+    ['decision', { refusal: { status: 600, error: 'bad', message: 'bad' } }],
+    ['decision', { refusal: { status: 403, error: '', message: 'bad' } }],
+    ['decision', { refusal: { status: 403, error: 'bad', message: '' } }],
+    [
+      'decision',
+      { refusal: { status: 403, error: 'bad', message: 'bad', decided: 1 } },
+    ],
+  ])('refuses malformed %s result %j without retrying', async (route, body) => {
+    const fetchFn = jest.fn().mockResolvedValue(answer(200, body));
+    const { app } = await buildApp(fetchFn);
+
+    const response = await request(app)
+      .post(`/approvals/${route}?installation=gazelle`)
+      .set(MUSTER_AUTH_HEADER, PERSON_TOKEN)
+      .send({ url: PAGE, decision: 'approve', digest: 'd1' });
+
+    expect(response.body).toEqual({
+      refusal: {
+        status: 502,
+        error:
+          body !== null && typeof body === 'object' && 'refusal' in body
+            ? 'tool_error'
+            : 'invalid_result',
+        message:
+          'Muster did not return a valid approval answer. Use Open in muster to check this request before deciding again.',
+      },
+    });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
   });
 
   it('refuses links that are no approval page of the installation, and bad decisions', async () => {
@@ -382,7 +438,7 @@ describe('whose token the approval routes and the handoff present', () => {
         JSON.parse(String(init?.body)).params.arguments.name ===
           'core_approval_decide'
           ? { status: 'approved' }
-          : VIEW,
+          : { view: VIEW },
       );
     }) as jest.Mock & typeof fetch;
 
