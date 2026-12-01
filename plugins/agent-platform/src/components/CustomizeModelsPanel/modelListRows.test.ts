@@ -16,7 +16,7 @@ function model(namespace: string): ModelRow {
     provider: 'Anthropic',
     model: 'claude-sonnet',
     endpoint: '',
-    readiness: 'ready',
+    readiness: 'accepted',
   };
 }
 

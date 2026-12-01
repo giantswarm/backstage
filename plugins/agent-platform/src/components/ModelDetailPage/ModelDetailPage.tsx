@@ -278,6 +278,7 @@ export function modelFacts({
   owner,
   ownerSavesEdits,
   ownerPending,
+  ownerUndecided = false,
   editsByPullRequest,
   defaultState,
 }: {
@@ -291,6 +292,12 @@ export function modelFacts({
   ownerSavesEdits?: boolean;
   /** Whether `owner` takes edits made here is still being read. */
   ownerPending?: boolean;
+  /**
+   * `owner` is agent-manager and the model may be the installation's own
+   * (`isEditOwnerUndecided`): no sentence names it as where the default is
+   * set.
+   */
+  ownerUndecided?: boolean;
   /** Edits made here open a pull request (`modelConfigEditOwner`). */
   editsByPullRequest?: boolean;
   /** Whether it is the default, once the namespace's models are read. */
@@ -321,7 +328,7 @@ export function modelFacts({
           state={defaultState}
           // An owner whose edits are saved through it (agent-manager, for an
           // organization's model) is no reason to move the mark elsewhere.
-          owner={ownerSavesEdits || platformUndecided ? undefined : owner}
+          owner={ownerSavesEdits || ownerUndecided ? undefined : owner}
         />
       ),
     });
@@ -669,6 +676,7 @@ function ModelDetailPageContent() {
     owner,
     ownerSavesEdits,
     ownerPending,
+    ownerUndecided: platformUndecided,
     editsByPullRequest,
     defaultState,
   });
