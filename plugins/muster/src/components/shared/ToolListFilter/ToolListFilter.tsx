@@ -9,6 +9,7 @@ import {
   useCatalogFilters,
 } from '@giantswarm/backstage-plugin-ui-react';
 import {
+  APPROVAL_SETTING_LABELS,
   APPROVAL_SETTINGS,
   type ApprovalSetting,
 } from '../../../lib/toolApproval';
@@ -52,7 +53,7 @@ export function toolEffectFacet<T>(
 }
 
 /**
- * The "Approval" dropdown: Allow, Ask, Block. `settingOf` says what an item
+ * The "Approval" dropdown: Allow, Ask, Disable (`Block`). `settingOf` says what an item
  * is set to (what the row shows), or undefined where nothing is reported. One
  * definition for the connector's Tools tab and the tool settings.
  */
@@ -63,6 +64,7 @@ export function toolApprovalFacet<T>(
     id: 'approval',
     label: 'Approval',
     value: settingOf,
+    optionLabel: id => APPROVAL_SETTING_LABELS[id as ApprovalSetting] ?? id,
     order: APPROVAL_SETTINGS,
   };
 }

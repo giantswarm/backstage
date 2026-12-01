@@ -27,6 +27,7 @@ import { useMusterToolCatalogue } from '../../hooks/useMusterToolCatalogue';
 import { useToolsetResolution } from '../../hooks/useToolsetResolution';
 import { useAgentApproval } from '../../hooks/useAgentApproval';
 import {
+  AGENT_APPROVAL_SETTING_HINTS,
   APPROVAL_NOT_ENFORCED_NOTE,
   reportSummary,
 } from '../../lib/agentApproval';
@@ -400,6 +401,11 @@ export function AgentToolsetCard({ agent }: { agent: Agent }) {
                       <ApprovalBadge
                         setting={reportedSetting(reported)}
                         builtIn={reported.source === 'builtin'}
+                        hint={
+                          AGENT_APPROVAL_SETTING_HINTS[
+                            reportedSetting(reported)
+                          ]
+                        }
                       />
                     </span>
                   );
