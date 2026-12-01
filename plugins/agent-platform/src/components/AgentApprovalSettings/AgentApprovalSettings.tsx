@@ -2,10 +2,10 @@ import { useId, useMemo } from 'react';
 import { reportedSetting } from '@giantswarm/backstage-plugin-muster';
 import { Alert, Button, Flex, Text } from '@backstage/ui';
 import { makeStyles } from '@material-ui/core';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Approval pills and settings are muster's.
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- The approval options and settings are muster's.
 import {
-  APPROVAL_SETTING_HINTS,
-  ApprovalPills,
+  APPROVAL_SETTING_LABELS,
+  ApprovalRadioGroup,
   type ApprovalSetting,
   type ToolSummary,
 } from '@giantswarm/backstage-plugin-muster';
@@ -15,6 +15,7 @@ import type { AgentApprovalReport } from '../../hooks/useAgentApprovalReport';
 import type { ServerInfo } from '../../lib/toolset';
 import { parseSelector, selectorForTool } from '../../lib/toolset';
 import {
+  AGENT_APPROVAL_SETTING_HINTS,
   AGENT_APPROVAL_SETTINGS,
   APPROVAL_NOT_ENFORCED_NOTE,
   APPROVAL_PENDING_NOTE,
@@ -78,8 +79,8 @@ export type AgentApprovalSettingsProps = {
   pending?: boolean;
 };
 
-/** A tool's pills, at its row's end, with why *Allow* cannot be picked. */
-function ToolPills({
+/** A tool's options, at its row's end, with why *Allow* cannot be picked. */
+function ToolOptions({
   tool,
   draft,
   hintIds,
@@ -103,7 +104,7 @@ function ToolPills({
     viaGit,
   });
   // A built-in, governance or unreadable Ask holds whatever the agent says:
-  // the pills show what muster reports and never offer Allow, even where a
+  // the options show what muster reports and never offer Allow, even where a
   // stored entry says Allow.
   const floor = isPlatformAsk(tool);
   let value = shownSetting(tool, draft);
@@ -119,7 +120,7 @@ function ToolPills({
     tool.approval?.source !== 'agent-exception';
   return (
     <span className={classes.cell}>
-      <ApprovalPills
+      <ApprovalRadioGroup
         aria-label={`Approval for ${tool.name}`}
         options={AGENT_APPROVAL_SETTINGS}
         value={value}
@@ -156,7 +157,7 @@ function ToolPills({
 
 /**
  * A row for an entry covering many tools — a whole connector, or the
- * list's default — with its pills, why Allow cannot be picked (the group's
+ * list's default — with its options, why Allow cannot be picked (the group's
  * description) and, for an Allow that lifts a connector's Ask, that it is
  * an exception.
  */
@@ -201,7 +202,7 @@ function EntryRow({
         )}
       </Flex>
       <span className={classes.cell}>
-        <ApprovalPills
+        <ApprovalRadioGroup
           aria-label={groupLabel}
           options={AGENT_APPROVAL_SETTINGS}
           value={value}
@@ -246,7 +247,7 @@ function isPlatformAsk(tool: Pick<ToolSummary, 'approval'>): boolean {
 
 /**
  * Whether an Allow on a whole connector or the default lifts a connector's
- * Ask among these tools: an exception, said beside its pills.
+ * Ask among these tools: an exception, said beside its options.
  */
 function liftsConnectorAsk(tools: readonly ToolSummary[]): boolean {
   return tools.some(
@@ -260,7 +261,7 @@ function liftsConnectorAsk(tools: readonly ToolSummary[]): boolean {
 /**
  * *How it asks* on the Tools step (tool approval): the list's
  * default on top, then each whole connector the agent has and each tool it
- * resolves to, with `Allow · Ask · Block` pills showing what applies now.
+ * resolves to, with `Allow · Ask · Disable` options showing what applies now.
  * The words are muster's settings' everywhere; muster decides. *Allow* over
  * a connector's `Ask` is an exception only that connector's admins can give
  * (`connectorAdmin`), and nothing lifts a built-in or a governance `Ask`.
@@ -373,7 +374,7 @@ export function AgentApprovalSettings({
           servers={servers}
           emptyText="The selection resolves to no tools for you right now."
           trailingOf={tool => (
-            <ToolPills
+            <ToolOptions
               tool={tool}
               draft={draft}
               hintIds={hintIds}
@@ -401,7 +402,8 @@ export function AgentApprovalSettings({
           {AGENT_APPROVAL_SETTINGS.map(setting => (
             <li key={setting} id={hintIds[setting]}>
               <Text variant="body-small">
-                <strong>{setting}</strong> — {APPROVAL_SETTING_HINTS[setting]}
+                <strong>{APPROVAL_SETTING_LABELS[setting]}</strong> –{' '}
+                {AGENT_APPROVAL_SETTING_HINTS[setting]}
               </Text>
             </li>
           ))}

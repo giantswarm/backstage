@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { mockServices } from '@backstage/backend-test-utils';
 import {
   DEFAULT_WORKLOAD_TOKEN_FILE,
-  MUSTER_CLIENT_WORKLOAD_HEADER,
+  MUSTER_APPROVAL_WORKLOAD_TOKEN_HEADER,
   workloadHeaders,
   workloadTokenSource,
 } from './workloadToken';
@@ -55,7 +55,7 @@ describe('workloadTokenSource', () => {
 
   it('adds the header only with a token', () => {
     expect(workloadHeaders('t')).toEqual({
-      [MUSTER_CLIENT_WORKLOAD_HEADER]: 't',
+      [MUSTER_APPROVAL_WORKLOAD_TOKEN_HEADER]: 't',
     });
     expect(workloadHeaders(undefined)).toEqual({});
   });

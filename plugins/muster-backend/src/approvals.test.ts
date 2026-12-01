@@ -4,13 +4,14 @@ import type { BackstageCredentials } from '@backstage/backend-plugin-api';
 import type { CatalogService } from '@backstage/plugin-catalog-node';
 import { catalogServiceMock } from '@backstage/plugin-catalog-node/testUtils';
 import type { JsonObject } from '@backstage/types';
+import type { ApprovalView } from '@giantswarm/backstage-plugin-gs-common';
 import express from 'express';
 import request from 'supertest';
 import {
   MusterMcpClient,
   ReachabilityCache,
 } from '@giantswarm/backstage-plugin-gs-node';
-import { approvalIdOf, musterApprovalUrl } from './approvals';
+import { approvalIdOf } from './approvals';
 import { createRouter, MUSTER_AUTH_HEADER } from './router';
 import {
   OTHER_PERSON_TOKEN,
@@ -22,10 +23,72 @@ import { workloadInstallationOf } from './workloadToken';
 
 const ID = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const PAGE = `https://muster.gazelle.example/approvals/${ID}`;
-const VIEW = { id: ID, status: 'pending', digest: 'd1', heading: 'Approve?' };
+const VIEW: ApprovalView = {
+  id: ID,
+  status: 'pending',
+  digest: 'd1',
+  heading: 'Approve?',
+  message: 'A tool needs approval.',
+  tool: { title: 'Update', name: 'update', kind: 'tool' },
+  changesData: true,
+  arguments: [],
+  why: { setting: 'ask', source: 'connector' },
+  actsFor: { subject: 'person', issuer: 'https://issuer.example' },
+  callerKind: 'person bearer',
+  canonicalArguments: '{}',
+  argumentsHash: 'arguments-hash',
+  expiresAt: '2026-12-01T12:00:00Z',
+};
 
 function answer(status: number, body: unknown = {}): Response {
   return { status, json: async () => body } as Response;
+}
+
+function protocolFetch(fetchFn: typeof fetch): typeof fetch {
+  return async (input, init) => {
+    if (String(input).endsWith('/handoff-tickets')) {
+      return fetchFn(input, init);
+    }
+    if (init?.method !== 'POST') {
+      return new Response(null, { status: 405 });
+    }
+    const message = JSON.parse(String(init.body));
+    let result: unknown;
+    if (message.method === 'server/discover') {
+      result = {
+        resultType: 'complete',
+        supportedVersions: ['2026-07-28'],
+        capabilities: { tools: {} },
+        serverInfo: { name: 'muster', version: 'test' },
+      };
+    } else if (message.method === 'tools/call') {
+      const response = await fetchFn(String(input), init);
+      const payload = await response.json();
+      const inner = {
+        content: [{ type: 'text', text: JSON.stringify(payload) }],
+        structuredContent: payload,
+        isError:
+          payload !== null &&
+          typeof payload === 'object' &&
+          'refusal' in payload,
+      };
+      result = {
+        resultType: 'complete',
+        content: [{ type: 'text', text: JSON.stringify(inner) }],
+        structuredContent: payload,
+        isError: inner.isError,
+      };
+    } else {
+      return new Response(null, { status: 202 });
+    }
+    return new Response(
+      JSON.stringify({ jsonrpc: '2.0', id: message.id, result }),
+      {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      },
+    );
+  };
 }
 
 describe('approval helpers', () => {
@@ -51,12 +114,6 @@ describe('approval helpers', () => {
         publicUrl: 'https://pages.example/m',
       }),
     ).toBe(ID);
-  });
-
-  it("calls muster's approval resource next to the MCP endpoint", () => {
-    expect(musterApprovalUrl('https://muster.gazelle.example/mcp', ID)).toBe(
-      `https://muster.gazelle.example/approvals/${ID}`,
-    );
   });
 });
 
@@ -90,7 +147,7 @@ describe('approval routes', () => {
       reachability: new ReachabilityCache({
         probe: async () => ({ reachable: true, checkedAt: 0 }),
       }),
-      handoffFetch: fetchFn,
+      handoffFetch: protocolFetch(fetchFn),
       workloadToken: async () => workload ?? undefined,
     });
     const app = express();
@@ -100,7 +157,7 @@ describe('approval routes', () => {
   }
 
   it("shows the approval muster shows the person's client", async () => {
-    const fetchFn = jest.fn().mockResolvedValue(answer(200, VIEW));
+    const fetchFn = jest.fn().mockResolvedValue(answer(200, { view: VIEW }));
     const { app } = await buildApp(fetchFn);
 
     const response = await request(app)
@@ -112,21 +169,26 @@ describe('approval routes', () => {
     expect(response.body).toEqual({ view: VIEW });
     expect(response.headers['cache-control']).toBe('no-store');
     const [target, init] = fetchFn.mock.calls[0];
-    expect(target).toBe(PAGE);
+    expect(target).toBe('https://muster.gazelle.example/mcp');
     expect(init).toEqual(
-      expect.objectContaining({ method: 'GET', redirect: 'error' }),
+      expect.objectContaining({ method: 'POST', redirect: 'error' }),
     );
-    expect(init.headers.Authorization).toBe(`Bearer ${PERSON_TOKEN}`);
-    expect(init.headers['X-Muster-Approval-Client']).toBe(
+    expect(new Headers(init.headers).get('Authorization')).toBe(
+      `Bearer ${PERSON_TOKEN}`,
+    );
+    expect(new Headers(init.headers).get('X-Muster-Approval-Client')).toBe(
       'portal-workload-token',
     );
   });
 
   it('sends no workload header without a workload token, and muster refuses', async () => {
     const fetchFn = jest.fn().mockResolvedValue(
-      answer(403, {
-        error: 'untrusted_workload',
-        message: 'This client did not prove its own identity',
+      answer(200, {
+        refusal: {
+          status: 403,
+          error: 'untrusted_workload',
+          message: 'This client did not prove its own identity',
+        },
       }),
     );
     const { app } = await buildApp(fetchFn, 'dex', null);
@@ -137,7 +199,9 @@ describe('approval routes', () => {
       .send({ url: PAGE, decision: 'approve', digest: 'd1' });
 
     const [, init] = fetchFn.mock.calls[0];
-    expect(init.headers).not.toHaveProperty('X-Muster-Approval-Client');
+    expect(new Headers(init.headers).has('X-Muster-Approval-Client')).toBe(
+      false,
+    );
     expect(response.body.refusal).toEqual(
       expect.objectContaining({ status: 403, error: 'untrusted_workload' }),
     );
@@ -145,11 +209,11 @@ describe('approval routes', () => {
 
   it("passes muster's refusal on", async () => {
     const { app } = await buildApp(
-      jest
-        .fn()
-        .mockResolvedValue(
-          answer(403, { error: 'foreign', message: 'someone else' }),
-        ),
+      jest.fn().mockResolvedValue(
+        answer(200, {
+          refusal: { status: 403, error: 'foreign', message: 'someone else' },
+        }),
+      ),
     );
 
     const response = await request(app)
@@ -175,25 +239,36 @@ describe('approval routes', () => {
 
     expect(response.body).toEqual({ status: 'approved' });
     const [target, init] = fetchFn.mock.calls[0];
-    expect(target).toBe(`${PAGE}/decision`);
+    expect(target).toBe('https://muster.gazelle.example/mcp');
     expect(init.method).toBe('POST');
-    expect(JSON.parse(init.body)).toEqual({
-      decision: 'approve',
-      digest: 'd1',
+    expect(JSON.parse(init.body).params.arguments).toEqual({
+      name: 'core_approval_decide',
+      arguments: {
+        id: ID,
+        decision: 'approve',
+        digest: 'd1',
+      },
     });
-    expect(init.headers.Authorization).toBe(`Bearer ${PERSON_TOKEN}`);
-    expect(init.headers['X-Muster-Approval-Client']).toBe(
+    expect(new Headers(init.headers).get('Authorization')).toBe(
+      `Bearer ${PERSON_TOKEN}`,
+    );
+    expect(new Headers(init.headers).get('X-Muster-Approval-Client')).toBe(
       'portal-workload-token',
     );
   });
 
   it('says what stands when the request was already decided', async () => {
     const { app } = await buildApp(
-      jest
-        .fn()
-        .mockResolvedValue(
-          answer(409, { error: 'decided', status: 'declined', message: 'x' }),
-        ),
+      jest.fn().mockResolvedValue(
+        answer(200, {
+          refusal: {
+            status: 409,
+            error: 'decided',
+            decided: 'declined',
+            message: 'x',
+          },
+        }),
+      ),
     );
 
     const response = await request(app)
@@ -224,6 +299,87 @@ describe('approval routes', () => {
     expect(response.body.refusal).toEqual(
       expect.objectContaining({ status: 502, error: 'unreachable' }),
     );
+  });
+
+  it('returns a declined decision unchanged', async () => {
+    const { app } = await buildApp(
+      jest.fn().mockResolvedValue(answer(200, { status: 'declined' })),
+    );
+
+    const response = await request(app)
+      .post('/approvals/decision?installation=gazelle')
+      .set(MUSTER_AUTH_HEADER, PERSON_TOKEN)
+      .send({ url: PAGE, decision: 'decline', digest: 'd1' });
+
+    expect(response.body).toEqual({ status: 'declined' });
+  });
+
+  it.each([
+    ['view', null],
+    ['view', []],
+    ['view', {}],
+    ['view', { view: null }],
+    ['view', { view: [] }],
+    ['view', { view: { digest: 1 } }],
+    ['view', { view: { digest: 'd1', status: 'pending' } }],
+    ['view', { view: { ...VIEW, tool: null } }],
+    ['view', { view: { ...VIEW, why: {} } }],
+    ['view', { view: { ...VIEW, actsFor: [] } }],
+    ['view', { view: { ...VIEW, arguments: [null] } }],
+    [
+      'view',
+      { view: { ...VIEW, changes: [{ field: 'name', old: 1, new: 'x' }] } },
+    ],
+    [
+      'view',
+      {
+        view: {
+          ...VIEW,
+          steps: [
+            { id: 'one', label: 'One', tool: 'update', arguments: [null] },
+          ],
+        },
+      },
+    ],
+    ['view', { status: 'approved' }],
+    ['view', { view: VIEW, refusal: [] }],
+    ['decision', null],
+    ['decision', []],
+    ['decision', {}],
+    ['decision', { status: 'pending' }],
+    ['decision', { view: VIEW }],
+    ['decision', { status: 'approved', refusal: null }],
+    ['decision', { status: 'approved', refusal: [] }],
+    ['decision', { refusal: { status: 200, error: 'bad', message: 'bad' } }],
+    ['decision', { refusal: { status: 403.5, error: 'bad', message: 'bad' } }],
+    ['decision', { refusal: { status: 600, error: 'bad', message: 'bad' } }],
+    ['decision', { refusal: { status: 403, error: '', message: 'bad' } }],
+    ['decision', { refusal: { status: 403, error: 'bad', message: '' } }],
+    [
+      'decision',
+      { refusal: { status: 403, error: 'bad', message: 'bad', decided: 1 } },
+    ],
+  ])('refuses malformed %s result %j without retrying', async (route, body) => {
+    const fetchFn = jest.fn().mockResolvedValue(answer(200, body));
+    const { app } = await buildApp(fetchFn);
+
+    const response = await request(app)
+      .post(`/approvals/${route}?installation=gazelle`)
+      .set(MUSTER_AUTH_HEADER, PERSON_TOKEN)
+      .send({ url: PAGE, decision: 'approve', digest: 'd1' });
+
+    expect(response.body).toEqual({
+      refusal: {
+        status: 502,
+        error:
+          body !== null && typeof body === 'object' && 'refusal' in body
+            ? 'tool_error'
+            : 'invalid_result',
+        message:
+          'Muster did not return a valid approval answer. Use Open in muster to check this request before deciding again.',
+      },
+    });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
   });
 
   it('refuses links that are no approval page of the installation, and bad decisions', async () => {
@@ -297,7 +453,7 @@ describe('whose token the approval routes and the handoff present', () => {
       reachability: new ReachabilityCache({
         probe: async () => ({ reachable: true, checkedAt: 0 }),
       }),
-      handoffFetch: options.fetchFn,
+      handoffFetch: protocolFetch(options.fetchFn),
       workloadToken: async () => 'portal-workload-token',
       ...(options.catalog && { catalog: options.catalog }),
     });
@@ -308,14 +464,17 @@ describe('whose token the approval routes and the handoff present', () => {
   }
 
   const viewOrTicket = () =>
-    jest.fn(async (input: string | URL | Request) => {
+    jest.fn(async (input: string | URL | Request, init?: RequestInit) => {
       const target = String(input);
       if (target.endsWith('/handoff-tickets')) {
         return answer(201, { ticket: 'T1' });
       }
       return answer(
         200,
-        target.endsWith('/decision') ? { status: 'approved' } : VIEW,
+        JSON.parse(String(init?.body)).params.arguments.name ===
+          'core_approval_decide'
+          ? { status: 'approved' }
+          : { view: VIEW },
       );
     }) as jest.Mock & typeof fetch;
 
@@ -495,11 +654,15 @@ describe('whose token the approval routes and the handoff present', () => {
         .send({ url: PAGE })
         .expect(200);
 
-      expect(fetchFn.mock.calls[0][0]).toBe(PAGE);
+      expect(fetchFn.mock.calls[0][0]).toBe(
+        'https://muster.gazelle.example/mcp',
+      );
       expect(
-        (fetchFn.mock.calls[0] as unknown as [string, RequestInit])[1]
-          .headers as Record<string, string>,
-      ).toHaveProperty('X-Muster-Approval-Client', 'portal-workload-token');
+        new Headers(
+          (fetchFn.mock.calls[0] as unknown as [string, RequestInit])[1]
+            .headers,
+        ).get('X-Muster-Approval-Client'),
+      ).toBe('portal-workload-token');
     });
 
     it('asks no other muster, and says why', async () => {
