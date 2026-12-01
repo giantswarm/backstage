@@ -3318,7 +3318,8 @@ an `InfoCard` with `dividers`: the request's heading over a rule, Approve and
 Decline in a footer under one. Its rows are `FactList`s: agent, connector and
 tool (with the `EffectBadge` when it changes things), what changes, then the
 agent's stated reason with a note that it is only the agent's claim.
-_More details_ (`TechnicalDetailsFoldOut`, closed at first, its content
+_More details_ (`TechnicalDetailsFoldOut` with `onSurface`: outlined, on the
+card's own surface rather than bui's darker next level; closed at first, its content
 mounted only while open) holds the caller
 kind, acts for, setting, session (as muster sends it: its first eight
 characters), client, installation, expiry, the SHA-256 and the _Input_ block:

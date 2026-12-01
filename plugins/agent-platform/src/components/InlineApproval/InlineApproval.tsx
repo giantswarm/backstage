@@ -687,7 +687,11 @@ function RequestDetails({
         create flow's review step's fold-out), which mounts them only while
         open. Approve does not wait for it.
       */}
-      <TechnicalDetailsFoldOut defaultExpanded={false} title="More details">
+      <TechnicalDetailsFoldOut
+        defaultExpanded={false}
+        title="More details"
+        onSurface
+      >
         <div data-testid="approval-more">
           <FactList maxWidth={null} preserveWhitespace facts={details} />
         </div>
