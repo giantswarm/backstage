@@ -1,7 +1,9 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { identityApiRef, useApi } from '@backstage/frontend-plugin-api';
 import { makeStyles } from '@material-ui/core';
 import { Alert, Button, Flex, Text, TextField } from '@backstage/ui';
 import {
+  ConfirmDialog,
   FactList,
   PageSection,
   useFieldValidation,
@@ -10,17 +12,20 @@ import {
 import { useAgentManagerInfo } from '../../hooks/useAgentManager';
 import { useOrganizationAdminsUpdate } from '../../hooks/useOrganization';
 import {
-  adminsOf,
   CONNECTOR_PREFIX_HINT,
   CONTENT_PULL_REQUEST_NEXT,
   CONTENT_PULL_REQUEST_UNCHANGED,
   organizationContentMode,
+  sameAdmins,
   type ListedOrganization,
   type OrganizationAdmins,
+  type OrganizationCommit,
 } from '../../lib/organizations';
 import { PullRequestOutcome } from '../PullRequestOutcome';
 
 type AdminKind = 'group' | 'person';
+
+type AdminRef = { kind: AdminKind; name: string };
 
 const KEY: Record<AdminKind, keyof OrganizationAdmins> = {
   group: 'adminGroups',
@@ -48,6 +53,38 @@ const useStyles = makeStyles({
     overflowWrap: 'anywhere',
   },
 });
+
+/**
+ * The signed-in person's email, as their profile gives it, to tell them
+ * apart among the admins. Absent until read, and where the profile has none.
+ */
+function useOwnEmail(): string | undefined {
+  const identityApi = useApi(identityApiRef);
+  const [email, setEmail] = useState<string>();
+  useEffect(() => {
+    let cancelled = false;
+    identityApi
+      .getProfileInfo()
+      .then(info => {
+        if (!cancelled) setEmail(info.email?.trim() || undefined);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [identityApi]);
+  return email;
+}
+
+/** A person admin's name is the email, with or without a connector prefix. */
+function isOwnEntry(admin: AdminRef, email: string | undefined): boolean {
+  if (admin.kind !== 'person' || !email) {
+    return false;
+  }
+  const name = admin.name.toLowerCase();
+  const own = email.toLowerCase();
+  return name === own || name.endsWith(`:${own}`);
+}
 
 /** The field and button that add one admin of a kind. */
 function AddAdmin({
@@ -127,8 +164,8 @@ function AdminNames({
   names: string[];
   mayChange: boolean;
   isDisabled: boolean;
-  /** The name a pending write removes. */
-  removing?: string;
+  /** The admin a pending write removes. */
+  removing?: AdminRef;
   changesDisabledBy?: string;
   onRemove: (name: string) => void;
   onAdd: (name: string, onAdded: () => void) => void;
@@ -155,7 +192,9 @@ function AdminNames({
                   aria-describedby={changesDisabledBy}
                   onPress={() => onRemove(name)}
                 >
-                  {removing === name ? 'Removing…' : 'Remove'}
+                  {removing?.kind === kind && removing.name === name
+                    ? 'Removing…'
+                    : 'Remove'}
                 </Button>
               )}
             </li>
@@ -181,40 +220,72 @@ function AdminNames({
 
 /**
  * The organization's admins, as its `Organization` names them
- * (`spec.admins`, the summary `list_organizations` gives a person who
- * manages it), edited in place by that person: each add and each remove
- * sends both kinds whole to `update_organization`. A refusal is
- * agent-manager's, shown in its words. The operator then binds them to
- * `agent-platform:admin` in the organization namespace. For an organization
- * applied from git, a change opens a pull request and nothing is bound until
- * it is merged.
+ * (`spec.admins`): from the summary `list_organizations` gives a person who
+ * manages it, else from the members that come from it. Everyone who reads
+ * the organization sees them; the person who manages it edits them in
+ * place: each add and each remove sends both kinds whole to
+ * `update_organization`. A refusal is agent-manager's, shown in its words.
+ * The operator then binds them to `agent-platform:admin` in the
+ * organization namespace. For an organization applied from git a change
+ * opens a pull request; until the admins agent-manager reports change, the
+ * section shows it and takes no other change, so a second pull request,
+ * built from the same `spec.admins`, cannot undo the first.
  */
 export function OrganizationAdminsSection({
   installation,
+  name,
+  admins: current,
   organization,
   changesDisabledBy,
 }: {
   installation: string;
-  organization: ListedOrganization;
+  /** The organization's name, which `update_organization` takes. */
+  name: string;
+  admins: OrganizationAdmins;
+  /** The organization as `list_organizations` lists it to a person who manages it. */
+  organization?: ListedOrganization;
   changesDisabledBy?: string;
 }) {
-  const current = adminsOf(organization.organization?.admins);
-  const mayChange = organization.permissions.manage;
-  const update = useOrganizationAdminsUpdate(installation, organization.name);
+  const mayChange = organization?.permissions.manage === true;
+  const update = useOrganizationAdminsUpdate(installation, name);
   const info = useAgentManagerInfo(installation);
   const fromGit =
     organizationContentMode(
       organization,
       info.info?.capabilities?.commit === true,
     ) === 'commit';
-  const isDisabled = changesDisabledBy !== undefined || update.isPending;
-  const [removing, setRemoving] = useState<string>();
+  const [removing, setRemoving] = useState<AdminRef>();
+  // The admin the person is asked to confirm the removal of.
+  const [confirming, setConfirming] = useState<AdminRef>();
+  const ownEmail = useOwnEmail();
+  // The pull request a change opened, and the admins it was made from.
+  const [opened, setOpened] = useState<{
+    commit: OrganizationCommit;
+    from: OrganizationAdmins;
+  }>();
+  const waiting =
+    opened && sameAdmins(opened.from, current) ? opened.commit : undefined;
+  const pullRequest = waiting ?? update.data?.commit;
+  const isDisabled =
+    changesDisabledBy !== undefined || update.isPending || Boolean(waiting);
 
-  const write = (admins: OrganizationAdmins, onSuccess?: () => void) => {
+  const write = (
+    admins: OrganizationAdmins,
+    onSuccess?: (commit: OrganizationCommit | undefined) => void,
+  ) => {
+    if (!organization) {
+      return;
+    }
+    const from = current;
     update.mutate(
       { organization, ...admins },
       {
-        onSuccess: () => onSuccess?.(),
+        onSuccess: result => {
+          if (result.commit && !result.commit.unchanged) {
+            setOpened({ commit: result.commit, from });
+          }
+          onSuccess?.(result.commit);
+        },
         onSettled: () => setRemoving(undefined),
       },
     );
@@ -233,15 +304,14 @@ export function OrganizationAdminsSection({
         isDisabled={isDisabled}
         removing={removing}
         changesDisabledBy={changesDisabledBy}
-        onRemove={name => {
-          setRemoving(name);
-          write({
-            ...current,
-            [KEY[kind]]: namesOf(kind).filter(other => other !== name),
-          });
+        onRemove={removed => {
+          update.reset();
+          setConfirming({ kind, name: removed });
         }}
-        onAdd={(name, onAdded) =>
-          write({ ...current, [KEY[kind]]: [...namesOf(kind), name] }, onAdded)
+        onAdd={(added, onAdded) =>
+          write({ ...current, [KEY[kind]]: [...namesOf(kind), added] }, () =>
+            onAdded(),
+          )
         }
       />
     ),
@@ -252,28 +322,106 @@ export function OrganizationAdminsSection({
       title="Admins"
       description="Admins manage everything related to an organization, including membership."
     >
-      {mayChange && fromGit && (
+      {mayChange && fromGit && !waiting && (
         <Text variant="body-medium" color="secondary">
           This organization is applied from git: a change of its admins opens a
           pull request, and nothing changes until it is merged.
         </Text>
       )}
       <FactList facts={[fact('group'), fact('person')]} labelWidth={120} />
-      {update.error && (
+      {update.error && !confirming && (
         <Alert
           status="danger"
           title="Could not change the admins"
           description={update.error.message}
         />
       )}
-      {update.data?.commit && (
+      {waiting && (
+        <Text variant="body-medium" color="secondary">
+          The admins can be changed again once this pull request is merged and
+          applied.
+        </Text>
+      )}
+      {pullRequest && (
         <PullRequestOutcome
-          commit={update.data.commit}
+          commit={pullRequest}
           next={CONTENT_PULL_REQUEST_NEXT}
           unchanged={CONTENT_PULL_REQUEST_UNCHANGED}
           testId="organization-admins-pull-request"
         />
       )}
+      <ConfirmDialog
+        // Closed when the changes turn off: its confirm would write.
+        isOpen={confirming !== undefined && changesDisabledBy === undefined}
+        onOpenChange={open => {
+          if (!open) {
+            setConfirming(undefined);
+          }
+        }}
+        title={
+          confirming
+            ? `Remove ${confirming.kind} "${confirming.name}" as admin?`
+            : ''
+        }
+        confirmLabel="Remove"
+        busyLabel="Removing…"
+        destructive
+        isBusy={update.isPending}
+        isDone={Boolean(update.data?.commit)}
+        error={
+          update.error && confirming ? (
+            <>
+              <strong>{confirming.name} was not removed.</strong>{' '}
+              {update.error.message}
+            </>
+          ) : undefined
+        }
+        onConfirm={() => {
+          if (!confirming) {
+            return;
+          }
+          const { kind, name: removed } = confirming;
+          setRemoving(confirming);
+          write(
+            {
+              ...current,
+              [KEY[kind]]: namesOf(kind).filter(other => other !== removed),
+            },
+            commit => {
+              // In mode commit the dialog stays with the pull request.
+              if (!commit) setConfirming(undefined);
+            },
+          );
+        }}
+      >
+        {confirming && (
+          <Flex direction="column" gap="3">
+            <Text>
+              {confirming.name} is then no longer an admin of this organization.
+            </Text>
+            {isOwnEntry(confirming, ownEmail) && (
+              <Text weight="bold">
+                This is you: you lose your admin rights in this organization,
+                unless one of its admin groups includes you.
+              </Text>
+            )}
+            {current.adminGroups.length + current.adminUsers.length === 1 && (
+              <Text weight="bold">
+                This is the last admin: no one is left to manage the
+                organization or its members.
+              </Text>
+            )}
+            {update.data?.commit && (
+              <PullRequestOutcome
+                commit={update.data.commit}
+                next={CONTENT_PULL_REQUEST_NEXT}
+                unchanged={CONTENT_PULL_REQUEST_UNCHANGED}
+                testId="organization-admin-removal-pull-request"
+              />
+            )}
+          </Flex>
+        )}
+      </ConfirmDialog>
     </PageSection>
   );
 }

@@ -449,6 +449,13 @@ export const MEMBER_ROLE_LABELS: Record<MemberRole, string> = {
   user: 'Agent platform user',
 };
 
+/** What each role may do, under its label in the role select. */
+export const MEMBER_ROLE_DESCRIPTIONS: Record<MemberRole, string> = {
+  admin: 'Manages the organization',
+  editor: 'Creates agents',
+  user: 'Uses agents',
+};
+
 /** A role's label; a role the portal does not know is shown as it comes. */
 export function memberRoleLabel(role: string): string {
   return MEMBER_ROLE_LABELS[role as MemberRole] ?? role;
@@ -531,6 +538,24 @@ export function adminsOf(
       .filter(subject => subject.kind === kind)
       .map(subject => subject.name);
   return { adminGroups: of('Group'), adminUsers: of('User') };
+}
+
+/**
+ * The admins as `list_organization_members` lists them: the members that
+ * come from `spec.admins` (`from`), for a reader who is given no summary of
+ * the `Organization`.
+ */
+export function adminsOfMembers(
+  members: readonly OrganizationMember[],
+): OrganizationAdmins {
+  return adminsOf(members.filter(member => member.from));
+}
+
+/** Whether two admin lists hold the same names, in any order. */
+export function sameAdmins(a: OrganizationAdmins, b: OrganizationAdmins) {
+  const same = (x: string[], y: string[]) =>
+    x.length === y.length && x.every(name => y.includes(name));
+  return same(a.adminGroups, b.adminGroups) && same(a.adminUsers, b.adminUsers);
 }
 
 /**

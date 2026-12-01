@@ -1,5 +1,8 @@
 import { Route, Routes, useLocation } from 'react-router-dom';
-import { analyticsApiRef } from '@backstage/frontend-plugin-api';
+import {
+  analyticsApiRef,
+  identityApiRef,
+} from '@backstage/frontend-plugin-api';
 import { mockApis, renderInTestApp } from '@backstage/frontend-test-utils';
 import { TestApiProvider } from '@backstage/test-utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -112,7 +115,11 @@ function LocationProbe() {
   );
 }
 
-async function renderPage(tab: string, scenario: OrganizationsScenario) {
+async function renderPage(
+  tab: string,
+  scenario: OrganizationsScenario,
+  { email }: { email?: string } = {},
+) {
   const { api, callTool } = fakeOrganizationsMuster(scenario);
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -126,6 +133,7 @@ async function renderPage(tab: string, scenario: OrganizationsScenario) {
           fakeOrganizationAccess(scenario.access, scenario.modelKeys),
         ],
         [analyticsApiRef, analyticsApi],
+        [identityApiRef, mockApis.identity({ email })],
       ]}
     >
       <QueryClientProvider client={queryClient}>
@@ -762,6 +770,47 @@ describe('OrganizationPage', () => {
     expect(within(table).getByText('Agent platform user')).toBeInTheDocument();
   });
 
+  it('keeps an admin binding that does not come from the admins in the table, without Remove', async () => {
+    await renderPage('', {
+      ...SCENARIO,
+      members: [
+        {
+          kind: 'ServiceAccount',
+          name: 'robot',
+          namespace: 'agents-payments',
+          role: 'admin',
+          binding: 'robot-admin',
+        },
+      ],
+    });
+
+    const table = await screen.findByRole('grid');
+    expect(within(table).getByText('robot')).toBeInTheDocument();
+    expect(within(table).getByText('Admin')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Remove robot/ })).toBeNull();
+  });
+
+  it.each([
+    [
+      'with admins',
+      [
+        {
+          kind: 'Group',
+          name: 'payments-leads',
+          role: 'admin' as const,
+          binding: 'organization-admins',
+          from: "the Organization's spec.admins",
+        },
+      ],
+      'No group or person is a member yet, besides the admins.',
+    ],
+    ['without admins', [], 'No group or person is a member yet.'],
+  ])('says there is no member %s', async (_case, members, text) => {
+    await renderPage('', { ...SCENARIO, members });
+
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
   it('shows the add form only on demand, and Cancel closes and clears it', async () => {
     const user = userEvent.setup();
     await renderPage('', SCENARIO);
@@ -829,10 +878,11 @@ describe('OrganizationPage', () => {
     ).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Role/ }));
     const options = await screen.findAllByRole('option');
-    expect(options.map(option => option.textContent)).toEqual([
-      'Agent platform editor',
-      'Agent platform user',
-    ]);
+    expect(options).toHaveLength(2);
+    expect(options[0]).toHaveTextContent('Agent platform editor');
+    expect(options[0]).toHaveTextContent('Creates agents');
+    expect(options[1]).toHaveTextContent('Agent platform user');
+    expect(options[1]).toHaveTextContent('Uses agents');
   });
 
   it("shows agent-manager's refusal of an added member in its words", async () => {
@@ -940,7 +990,7 @@ describe('OrganizationPage', () => {
       );
     });
 
-    it('removes an admin in place, sending what is left of each kind', async () => {
+    it('removes an admin once confirmed, sending what is left of each kind', async () => {
       const user = userEvent.setup();
       const { callTool } = await renderPage('', {
         ...SCENARIO,
@@ -952,6 +1002,13 @@ describe('OrganizationPage', () => {
           name: 'Remove lead@example.com as admin',
         }),
       );
+      const dialog = await screen.findByRole('dialog', {
+        name: 'Remove person "lead@example.com" as admin?',
+      });
+      expect(toolCalls(callTool, 'update_organization')).toEqual([]);
+      expect(within(dialog).queryByText(/This is you/)).toBeNull();
+      expect(within(dialog).queryByText(/the last admin/)).toBeNull();
+      await user.click(within(dialog).getByRole('button', { name: 'Remove' }));
 
       await waitFor(() =>
         expect(toolCalls(callTool, 'update_organization')).toEqual([
@@ -1009,7 +1066,7 @@ describe('OrganizationPage', () => {
       expect(field).toHaveValue('new@example.com');
     });
 
-    it('opens a pull request for an organization applied from git, and says so', async () => {
+    it('opens a pull request for an organization applied from git, and takes no other change until it is applied', async () => {
       const user = userEvent.setup();
       const { callTool } = await renderPage('', {
         ...SCENARIO,
@@ -1032,15 +1089,41 @@ describe('OrganizationPage', () => {
           name: 'Remove lead@example.com as admin',
         }),
       );
+      const dialog = await screen.findByRole('dialog');
+      await user.click(within(dialog).getByRole('button', { name: 'Remove' }));
 
       await waitFor(() =>
         expect(toolCalls(callTool, 'update_organization')).toEqual([
           expect.objectContaining({ adminUsers: [], mode: 'commit' }),
         ]),
       );
+      // The dialog stays with the pull request, as a member removal does.
+      expect(
+        await within(dialog).findByTestId(
+          'organization-admin-removal-pull-request',
+        ),
+      ).toHaveTextContent('Pull request #7 opened');
+      await user.click(
+        within(dialog).getAllByRole('button', { name: 'Close' })[0],
+      );
+      await waitFor(() =>
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+      );
+
       expect(
         await within(section).findByTestId('organization-admins-pull-request'),
       ).toHaveTextContent('Pull request #7 opened');
+      expect(
+        within(section).getByText(
+          'The admins can be changed again once this pull request is merged and applied.',
+        ),
+      ).toBeInTheDocument();
+      // The admins agent-manager reports are unchanged until it is merged.
+      for (const button of within(section).getAllByRole('button', {
+        name: /^Remove |^Add admin/,
+      })) {
+        expect(button).toBeDisabled();
+      }
     });
 
     it('offers no change of the admins to a person who does not manage the organization', async () => {
@@ -1051,8 +1134,66 @@ describe('OrganizationPage', () => {
       });
 
       const section = await screen.findByRole('region', { name: 'Admins' });
+      expect(within(section).getByText('payments-leads')).toBeInTheDocument();
       expect(within(section).queryByRole('button')).toBeNull();
       expect(within(section).queryByRole('textbox')).toBeNull();
+    });
+
+    it('shows a member the admins from the member list, read-only', async () => {
+      await renderPage('', {
+        ...SCENARIO,
+        access: { rolebindings: false, modelconfigs: false, secrets: false },
+        members: [
+          {
+            kind: 'Group',
+            name: 'payments-leads',
+            role: 'admin',
+            binding: 'organization-admins',
+            from: "the Organization's spec.admins",
+          },
+          ...SCENARIO.members!.filter(member => member.role !== 'admin'),
+        ],
+      });
+
+      const section = await screen.findByRole('region', { name: 'Admins' });
+      expect(
+        within(
+          within(section).getByRole('list', { name: 'Admin groups' }),
+        ).getByText('payments-leads'),
+      ).toBeInTheDocument();
+      expect(within(section).getByText('None')).toBeInTheDocument();
+      expect(within(section).queryByRole('button')).toBeNull();
+      expect(
+        within(screen.getByRole('grid')).queryByText('payments-leads'),
+      ).toBeNull();
+    });
+
+    it('warns in the confirmation when the admin is the person, and the last one', async () => {
+      const user = userEvent.setup();
+      await renderPage(
+        '',
+        {
+          ...SCENARIO,
+          organization: {
+            ...MANAGED,
+            admins: [{ kind: 'User', name: 'dex:Lead@example.com' }],
+          },
+        },
+        { email: 'lead@example.com' },
+      );
+
+      await user.click(
+        await screen.findByRole('button', {
+          name: 'Remove dex:Lead@example.com as admin',
+        }),
+      );
+      const dialog = await screen.findByRole('dialog');
+      expect(
+        within(dialog).getByText(/This is you: you lose your admin rights/),
+      ).toBeInTheDocument();
+      expect(
+        within(dialog).getByText(/This is the last admin/),
+      ).toBeInTheDocument();
     });
   });
 

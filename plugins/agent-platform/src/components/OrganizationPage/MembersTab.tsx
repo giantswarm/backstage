@@ -30,6 +30,9 @@ import {
   CONTENT_PULL_REQUEST_UNCHANGED,
   CONNECTOR_PREFIX_HINT,
   MEMBER_FORM_ROLES,
+  adminsOf,
+  adminsOfMembers,
+  MEMBER_ROLE_DESCRIPTIONS,
   memberKindLabel,
   memberRoleLabel,
   type ListedOrganization,
@@ -171,6 +174,7 @@ function AddMember({
           options={MEMBER_FORM_ROLES.map(id => ({
             id,
             label: memberRoleLabel(id),
+            description: MEMBER_ROLE_DESCRIPTIONS[id],
           }))}
           onSelectionChange={key => {
             if (key) {
@@ -274,8 +278,20 @@ export function MembersTab({
     }
   }, [adding]);
   const classes = useStyles();
-  // The admins have a section of their own.
-  const rows = (members.data ?? []).filter(member => member.role !== 'admin');
+  // The admins from `spec.admins` have a section of their own; another
+  // admin binding (a ServiceAccount, one made by hand) stays in the table.
+  const rows = (members.data ?? []).filter(member => !member.from);
+  // From the summary of a person who manages the organization, else from
+  // the members, so every reader sees whom to ask.
+  let admins;
+  if (listed?.organization) {
+    admins = adminsOf(listed.organization.admins);
+  } else if (members.data) {
+    admins = adminsOfMembers(members.data);
+  }
+  const anyAdmin =
+    admins !== undefined &&
+    admins.adminGroups.length + admins.adminUsers.length > 0;
 
   const columns: ColumnConfig<MemberRow>[] = [
     {
@@ -303,10 +319,12 @@ export function MembersTab({
       defaultWidth: '1fr',
       // "Remove" whole, on a phone too.
       minWidth: 100,
-      // Only a group or a person is removed here; another subject (a
-      // ServiceAccount) where it was bound.
+      // Only a group or a person is removed here, as an editor or a user;
+      // another subject (a ServiceAccount) where it was bound.
       cell: row =>
-        access.members && (row.kind === 'Group' || row.kind === 'User') ? (
+        access.members &&
+        row.role !== 'admin' &&
+        (row.kind === 'Group' || row.kind === 'User') ? (
           <Cell>
             <Button
               size="small"
@@ -342,7 +360,9 @@ export function MembersTab({
   } else if (rows.length === 0) {
     body = (
       <Text color="secondary">
-        No group or person is a member yet, besides the admins.
+        {anyAdmin
+          ? 'No group or person is a member yet, besides the admins.'
+          : 'No group or person is a member yet.'}
       </Text>
     );
   } else {
@@ -453,12 +473,14 @@ export function MembersTab({
           </Flex>
         )}
       </ConfirmDialog>
-      {listed?.organization && (
+      {admins && (
         <>
           <hr className={classes.divider} />
           <OrganizationAdminsSection
             installation={installation}
-            organization={listed}
+            name={organization.organization}
+            admins={admins}
+            organization={listed?.organization ? listed : undefined}
             changesDisabledBy={changesDisabledBy}
           />
         </>
