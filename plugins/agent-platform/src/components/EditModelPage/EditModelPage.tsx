@@ -56,12 +56,11 @@ function editBlocker(
     return `Could not tell whether this model belongs to an organization, whose models are saved through agent-manager. Try again once agent-manager answers. ${undecided}`;
   }
   // An organization's model agent-manager wrote is edited through it.
-  const owner = modelConfigEditOwner(
-    modelConfig,
+  const owner = modelConfigEditOwner(modelConfig, {
     directory,
     platform,
     contentMode,
-  );
+  });
   if (owner) {
     return `This model is asserted by ${owner}, which would revert portal edits on its next run. Change it where ${owner} is configured.`;
   }

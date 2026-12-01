@@ -515,20 +515,26 @@ export const AGENT_MANAGER_MANAGED_BY = 'agent-manager';
  */
 export function modelConfigEditOwner(
   modelConfig: ModelConfig,
-  directory: OrganizationDirectory,
-  /**
-   * The platform's namespace on the model's installation (`get_info`'s
-   * `namespaces.default`), where agent-manager writes the installation's
-   * models; `undefined` while unknown.
-   */
-  platform: string | undefined,
-  /**
-   * How the organization's content is written
-   * (`useOrganizationContentModeOf`): in mode commit a model Flux applies from
-   * the organization's git path is no owner to step back for either, since
-   * agent-manager changes it by pull request.
-   */
-  contentMode?: OrganizationWriteMode,
+  {
+    directory,
+    platform,
+    contentMode,
+  }: {
+    directory: OrganizationDirectory;
+    /**
+     * The platform's namespace on the model's installation (`get_info`'s
+     * `namespaces.default`), where agent-manager writes the installation's
+     * models; `undefined` while unknown.
+     */
+    platform: string | undefined;
+    /**
+     * How the organization's content is written
+     * (`useOrganizationContentModeOf`): in mode commit a model Flux applies
+     * from the organization's git path is no owner to step back for either,
+     * since agent-manager changes it by pull request.
+     */
+    contentMode?: OrganizationWriteMode;
+  },
 ): string | undefined {
   const owner = modelConfigOwner(modelConfig);
   const namespace = modelConfig.getNamespace() ?? '';

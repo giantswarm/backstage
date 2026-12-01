@@ -74,7 +74,7 @@ export function useDeleteModelConfig(modelConfig: ModelConfig | undefined) {
 
   const cluster = modelConfig?.cluster ?? '';
   const client = useAgentManagerClient(cluster);
-  const { directory } = useOrganizationDirectory();
+  const { directory, platformNamespaceOf } = useOrganizationDirectory();
   const name = modelConfig?.getName();
   const namespace = modelConfig?.getNamespace();
   const contentMode = useOrganizationContentMode();
@@ -83,7 +83,11 @@ export function useDeleteModelConfig(modelConfig: ModelConfig | undefined) {
     namespace,
   );
   const owner = modelConfig
-    ? modelConfigEditOwner(modelConfig, directory, pageMode)
+    ? modelConfigEditOwner(modelConfig, {
+        directory,
+        platform: platformNamespaceOf(cluster),
+        contentMode: pageMode,
+      })
     : undefined;
 
   const deleteCheck = useQuery({

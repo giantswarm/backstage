@@ -32,6 +32,17 @@ export const TEST_ORGANIZATIONS: OrganizationNamespace[] = [
  */
 export const TEST_PLATFORM_NAMESPACE = 'kagent';
 
+/**
+ * A directory as a component test reads it, with the platform's namespace
+ * {@link TEST_PLATFORM_NAMESPACE} on every installation: a page rendered
+ * outside the plugin's providers reads no `get_info` for it.
+ */
+export function withTestPlatformNamespace(
+  value: OrganizationDirectoryValue,
+): OrganizationDirectoryValue {
+  return { ...value, platformNamespaceOf: () => TEST_PLATFORM_NAMESPACE };
+}
+
 /** `useOrganizationDirectory`'s answer with {@link TEST_ORGANIZATIONS}. */
 export const TEST_ORGANIZATION_DIRECTORY: OrganizationDirectoryValue = {
   directory: organizationDirectory(TEST_ORGANIZATIONS),

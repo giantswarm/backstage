@@ -460,7 +460,11 @@ function ModelDetailPageContent() {
   const ownerSavesEdits = Boolean(
     owner &&
     modelConfig &&
-    !modelConfigEditOwner(modelConfig, directory, contentMode),
+    !modelConfigEditOwner(modelConfig, {
+      directory,
+      platform: platformNamespaceOf(installation),
+      contentMode,
+    }),
   );
   const editsByPullRequest = ownerSavesEdits && owner === 'Flux';
   const settingDefault = useSetDefaultModelConfig();

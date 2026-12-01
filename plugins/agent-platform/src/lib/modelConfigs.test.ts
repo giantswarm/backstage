@@ -299,9 +299,12 @@ describe("an Organization's model", () => {
           labels: { 'app.kubernetes.io/managed-by': 'agent-manager' },
         },
       });
-    expect(modelConfigEditOwner(written('org-acme'), directory, 'kagent')).toBe(
-      undefined,
-    );
+    expect(
+      modelConfigEditOwner(written('org-acme'), {
+        directory,
+        platform: 'kagent',
+      }),
+    ).toBe(undefined);
   });
 
   // The installation's models are in the platform's namespace its
@@ -323,13 +326,16 @@ describe("an Organization's model", () => {
           },
         });
       expect(
-        modelConfigEditOwner(written(platform), directory, platform),
+        modelConfigEditOwner(written(platform), { directory, platform }),
       ).toBeUndefined();
-      expect(modelConfigEditOwner(written(other), directory, platform)).toBe(
-        'agent-manager',
-      );
       expect(
-        modelConfigEditOwner(written(platform), directory, undefined),
+        modelConfigEditOwner(written(other), { directory, platform }),
+      ).toBe('agent-manager');
+      expect(
+        modelConfigEditOwner(written(platform), {
+          directory,
+          platform: undefined,
+        }),
       ).toBe('agent-manager');
     },
   );

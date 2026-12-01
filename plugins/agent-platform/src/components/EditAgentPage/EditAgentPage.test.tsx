@@ -144,6 +144,20 @@ jest.mock('../NewAgentToolsPage', () => ({
   },
 }));
 jest.mock('../AgentAvatarPreview', () => ({ AgentAvatarPreview: () => null }));
+
+// The page renders outside the plugin's providers: the directory reads no
+// `get_info`, so it is given the platform's namespace agent-manager names.
+jest.mock('../OrganizationDirectoryProvider', () => {
+  const actual = jest.requireActual('../OrganizationDirectoryProvider');
+  const { withTestPlatformNamespace } = jest.requireActual(
+    '../../lib/__fixtures__/organizations',
+  );
+  return {
+    ...actual,
+    useOrganizationDirectory: () =>
+      withTestPlatformNamespace(actual.useOrganizationDirectory()),
+  };
+});
 // The skills step reads the fleet's agents for its Usage filter (T60); the
 // filters have their own suite, so here no agent is known.
 jest.mock('../AgentsDataProvider', () => ({
