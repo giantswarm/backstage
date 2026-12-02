@@ -29,6 +29,7 @@ import { OrganizationDirectoryProvider } from '../OrganizationDirectoryProvider'
 import { useOwnerField } from './hooks/useOwnerField';
 
 const INSTALLATION = 'meadow';
+const PERSON = 'user:default/alice';
 const NOW = Date.parse('2026-11-14T12:00:00Z');
 
 // The environment's ModelConfigs as the cluster lists them to the person:
@@ -168,8 +169,6 @@ async function openFor(
   );
   return { listed, target };
 }
-
-const PERSON = 'user:default/alice';
 
 const form = () => screen.getByRole('status', { name: 'form' });
 
