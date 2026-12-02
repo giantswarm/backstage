@@ -1,3 +1,4 @@
+import { render, screen } from '@testing-library/react';
 import type { ToolSummary } from '@giantswarm/backstage-plugin-muster';
 
 import type { CatalogueGroup } from '../../lib/toolset';
@@ -75,8 +76,13 @@ describe('catalogueEffect', () => {
       id: 'effect',
       label: 'What it does',
       options: [
-        { id: 'reads', label: 'Reads', count: 2 },
-        { id: 'changes', label: 'Changes things', count: 3 },
+        { id: 'reads', label: 'Reads', count: 2, content: expect.anything() },
+        {
+          id: 'changes',
+          label: 'Changes things',
+          count: 3,
+          content: expect.anything(),
+        },
       ],
       selected: [],
     });
@@ -91,6 +97,18 @@ describe('catalogueEffect', () => {
         { id: 'changes', label: 'Changes things', count: 0 },
       ],
     });
+  });
+
+  it('draws each option as the effect badge, without its hint', () => {
+    const options = effectDimension(CATALOGUE, CATALOGUE, 'all')!.options;
+    render(<>{options.map(option => option.content)}</>);
+    expect(
+      screen.getByText('Reads').querySelector('.lucide-eye'),
+    ).not.toBeNull();
+    expect(
+      screen.getByText('Changes things').querySelector('.lucide-zap'),
+    ).not.toBeNull();
+    expect(screen.queryByTitle(/This tool/)).toBeNull();
   });
 
   it('reads one picked kind as that kind, none or both as everything', () => {

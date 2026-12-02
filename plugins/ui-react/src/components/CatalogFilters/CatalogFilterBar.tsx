@@ -110,9 +110,11 @@ function FilterDropdown({
         >
           {/* Read as "acme/skills 31": the space is collapsed in the row. */}
           <span style={OPTION_STYLE}>
-            <span style={OPTION_LABEL_STYLE} title={option.label}>
-              {option.label}
-            </span>{' '}
+            {option.content ?? (
+              <span style={OPTION_LABEL_STYLE} title={option.label}>
+                {option.label}
+              </span>
+            )}{' '}
             <span style={OPTION_COUNT_STYLE}>{option.count}</span>
           </span>
         </SelectItem>
