@@ -4,6 +4,7 @@ import {
   createFixtureDataSet,
   FIXTURE_AGENT_MODEL,
   FIXTURE_PERSON_EMAIL,
+  fixturePublicAgentsOf,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
 import { encodeKagentAgentId } from '@giantswarm/backstage-plugin-agent-platform-common';
 import {
@@ -16,6 +17,7 @@ import {
   todayPartialRange,
   tokenRateQueries,
 } from '../../lib/llmUsageQueries';
+import { publicNamespacesOf, usageLinesOf } from '../../lib/usageOrganization';
 import { agentManagerFixtureState } from './agentManagerFixtureState';
 import { FIXTURE_USER } from './fixtureIdentity';
 import { fixtureModelCost } from './fixtureModelCost';
@@ -104,6 +106,37 @@ describe('the gateway metrics in fixture mode', () => {
       const models = state.listModelConfigs('fennel', namespace);
       expect(models.find(m => m.default)?.model).toBe(FIXTURE_AGENT_MODEL);
     }
+  });
+
+  it("charges an organization's public line to it, as its list_organizations names the public namespace", async () => {
+    // The organization the person is an admin of on meadow shares an agent
+    // in its public namespace, which others run.
+    const [own] = fixturePublicAgentsOf(data.organizations, 'meadow');
+    const listing = agentManagerFixtureState().listOrganizations('meadow');
+    const organization = listing.organizations.find(
+      listed => listed.name === own.organization,
+    )!;
+    const lines = usageLinesOf(
+      organization.namespace,
+      publicNamespacesOf(listing),
+    );
+    expect(lines).toEqual({
+      private: organization.namespace,
+      public: own.namespace,
+    });
+
+    const spend = async (org: string | string[]) =>
+      total(
+        (await query('meadow', llmUsageQueriesFor({ days: 30, org }).cost)).data
+          .result,
+      );
+    const publicLine = await spend(lines!.public);
+    expect(publicLine).toBeGreaterThan(0);
+    // The page's query over both lines is the sum of the two.
+    expect(await spend([lines!.private, lines!.public])).toBeCloseTo(
+      (await spend(lines!.private)) + publicLine,
+      9,
+    );
   });
 
   it('gives the person the cost Usage · Cost shows them', async () => {

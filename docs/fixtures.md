@@ -605,7 +605,13 @@ the ones with sessions, call the organization's default model
 (`FIXTURE_AGENT_MODEL`, the default ModelConfig's model) at its list price;
 the person (`FIXTURE_PERSON_EMAIL`) through their sessions on the days each
 ran, and two teammates on most working days of the 100 days before, busier
-in some weeks than others; on `meadow` a share of one agent's calls names no one. Cost, tokens
+in some weeks than others; on `meadow` a share of one agent's calls names no one. The
+teammates also run the public agents (`fixturePublicAgentsOf` in gs-common,
+which agent-manager's fixture lists too): `triage-desk` in the public namespace
+of the first organization the person is an admin of, so Usage · Cost narrowed
+to that organization shows its private and its public line, and
+`onboarding-guide` in `quince`'s, which stays a namespace of its own because
+`list_organizations` does not name it. Cost, tokens
 by type, calls, durations, output speed, the inference listener's statuses
 and price lookups all count the same calls. Each series starts on the day of
 its first call, as the gateway creates it.
