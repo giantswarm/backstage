@@ -1286,7 +1286,16 @@ acts on the organization namespace.
     `set_organization_model` and `replace_organization_credential`; the key
     is entered on the credential form. The client also finds a public
     namespace's organization in `list_organizations` for a model write that
-    names the namespace alone.
+    names the namespace alone. Each row links to the model's own page, which
+    shows the Public badge and offers **Edit**, **Set as default** and
+    **Delete** where the person's access review and agent-manager's dry run
+    allow them, as for a model of the organization namespace: the page's
+    checks (`modelOrganizationOf`, which `modelConfigEditOwner`,
+    `isListenerRouted` and `isEditOwnerUndecided` read) take a namespace for
+    a public one only where `list_organizations` names it as the
+    `publicNamespace` of one of the person's organizations, never by its
+    name, and every write goes out with `organization` and `public: true`
+    (`modelPlaceArguments`).
   - **Move.** **Move to public** on an organization agent, and **Move to
     <organization>** on a public one, call `move_agent` (`to: public` or
     `private`) where the reviews allow creating HelmReleases in the target
