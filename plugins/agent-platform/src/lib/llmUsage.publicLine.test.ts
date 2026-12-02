@@ -85,7 +85,7 @@ describe("an organization's public line, across every organization", () => {
       [
         'agents-acme',
         'acme',
-        'agents-acme and its public namespace',
+        'Private and public · agents-acme',
         'public-agents-acme',
         5,
         500,

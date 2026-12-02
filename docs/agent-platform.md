@@ -621,7 +621,8 @@ shown yet.
   namespace; each
   row carries its model calls, tokens, spend and share of spend. An
   organization's row also counts its public namespace (see "Public agents"),
-  and says so under its name. A row opens
+  and reads "Private and public" before the namespace under its name. A row
+  opens
   the same page narrowed to that organization. Narrowed to an organization
   with a public namespace, every figure is the organization's two lines
   together, and the **Private and public** table splits its spend into the

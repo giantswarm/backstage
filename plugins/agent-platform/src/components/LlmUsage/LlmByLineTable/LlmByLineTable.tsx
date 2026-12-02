@@ -77,11 +77,12 @@ export function LlmByLineTable({
             title={USAGE_LINE_LABELS[line.kind]}
             description={line.namespace}
           >
+            {/* Both lines in the same cell layout, the badge's or not. */}
             {line.kind === 'public' ? (
               <span>
                 <PublicBadge owner={owner} noun="spend" />
               </span>
-            ) : undefined}
+            ) : null}
           </NameCell>
         ),
       },

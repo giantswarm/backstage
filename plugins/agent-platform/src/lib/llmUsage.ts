@@ -679,8 +679,9 @@ export function reduceByOrganization(options: {
       ...identity,
       ...(publicNamespace && {
         publicNamespace,
-        // Under the name: that the row is both lines, not the namespace alone.
-        description: `${identity.description ?? namespace} and its public namespace`,
+        // Under the name, first, as a cut line keeps its start: that the
+        // row is both lines, as the narrowed view's card names them.
+        description: `Private and public · ${identity.description ?? namespace}`,
       }),
       tokens: tokensByNamespace.get(namespace) ?? 0,
       calls: callsByNamespace.get(namespace) ?? 0,
