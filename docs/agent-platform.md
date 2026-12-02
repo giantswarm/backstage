@@ -1263,11 +1263,14 @@ acts on the organization namespace.
   that the organization shares the connector with everyone and that it may
   use the organization's credentials; it is not marked as the
   organization's own, which stays for the agent's own organization
-  namespace. A change of the agent's owner keeps it. Where the person may
-  not list MCPServers cluster-wide, `useMusterServers` lists them in each
-  public namespace the listing names; a namespace whose list is refused or
-  fails adds nothing and shows no error. The agent page's Toolset names
-  the organization and the badge beside such a selector.
+  namespace. A change of the agent's owner keeps it, with the tools picked
+  one by one from it (`tool:x_<public namespace>_…`, its Read-only), and so
+  do **Choose another owner** and **New public agent** on the same
+  environment; another environment drops both (`selectionForTenant`). Where
+  the person may not list MCPServers cluster-wide, `useMusterServers` lists
+  them in each public namespace the listing names; a namespace whose list is
+  refused or fails adds nothing and shows no error. The agent page's
+  Toolset names the organization and the badge beside such a selector.
 - **The organization's page.** Its Agents tab lists the organization
   namespace's agents and, apart from them and with the Public badge, the
   public namespace's (`list_agents` with `organization`, and `public: true`
