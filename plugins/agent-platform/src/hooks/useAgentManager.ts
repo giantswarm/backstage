@@ -22,6 +22,7 @@ import {
   ORGANIZATIONS_STALE_TIME,
   organizationsQuery,
 } from './organizationsQuery';
+import { publicAgentsQuery } from './publicAgentsQuery';
 import { useMusterPluginApi } from './useMusterPluginApi';
 import {
   useMusterServerAvailability,
@@ -47,9 +48,9 @@ export function useAgentManagerClient(
 /**
  * Makes agent-manager clients for any installation, as
  * {@link useAgentManagerClient} makes one: each tells an organization's
- * namespace by the cached `get_info` and `list_organizations`, the entries
- * the organization pages and the directory share. `undefined` without the
- * muster plugin.
+ * namespaces by the cached `get_info`, `list_organizations` and
+ * `list_agents` with `public: true`, the entries the organization pages and
+ * the directory share. `undefined` without the muster plugin.
  */
 export function useAgentManagerClients():
   ((installation: string) => AgentManagerClient) | undefined {
@@ -71,6 +72,10 @@ export function useAgentManagerClients():
             listing: () =>
               queryClient.fetchQuery(
                 organizationsQuery(musterApi, installation),
+              ),
+            publicListing: () =>
+              queryClient.fetchQuery(
+                publicAgentsQuery(musterApi, installation),
               ),
           }
         : undefined;

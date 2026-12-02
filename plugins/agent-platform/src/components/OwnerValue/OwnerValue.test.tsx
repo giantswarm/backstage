@@ -122,6 +122,53 @@ describe('OwnerValue', () => {
     expect(screen.getByText('acme')).toBeInTheDocument();
   });
 
+  it.each([
+    ['links it for a person its listing names', true],
+    ['names it without a link for anyone else', false],
+  ])(
+    "names a public agent's organization with the Public badge and what it means, and %s",
+    async (_case, listed) => {
+      mockDirectory = {
+        ...TEST_ORGANIZATION_DIRECTORY,
+        publicOwnerOf: (installation, namespace) =>
+          installation === 'gazelle' && namespace === 'share-3fa'
+            ? { organization: 'quince', displayName: 'Quince', member: false }
+            : undefined,
+        organizationsOf: () => ({
+          organizations: listed
+            ? [
+                {
+                  name: 'quince',
+                  namespace: 'agents-quince',
+                  permissions: { manage: true, member: false },
+                },
+              ]
+            : [],
+        }),
+      };
+      await renderInTestApp(
+        <ShellScopeProvider>
+          <OwnerValue namespace="share-3fa" installation="gazelle" />
+        </ShellScopeProvider>,
+        { mountedRoutes: { '/organizations': organizationsRouteRef } },
+      );
+
+      expect(screen.getByText('Public')).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'quince' }) !== null).toBe(
+        listed,
+      );
+      expect(screen.getByText(/^quince/)).toBeInTheDocument();
+      await userEvent.click(
+        screen.getByRole('button', { name: 'What Public means' }),
+      );
+      expect(
+        await screen.findByRole('dialog', { name: 'What Public means' }),
+      ).toHaveTextContent(
+        "Public: Quince shares this agent with everyone on the environment. It may use Quince's credentials.",
+      );
+    },
+  );
+
   it('names the namespace, never Platform, where get_info could not be read', () => {
     mockDirectory = {
       ...TEST_ORGANIZATION_DIRECTORY,

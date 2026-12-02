@@ -366,6 +366,19 @@ export function musterOrganizationsQueryKey(installation: string) {
   ] as const;
 }
 
+/**
+ * `list_agents` with `public: true` on one installation: the agents of every
+ * public namespace, and the public namespaces with their organizations.
+ */
+export function musterPublicAgentsQueryKey(installation: string) {
+  return [
+    'muster',
+    'agent-platform',
+    'agent-manager-public-agents',
+    installation,
+  ] as const;
+}
+
 /** `get_organization` of one organization. */
 export function musterOrganizationQueryKey(installation: string, name: string) {
   return [
