@@ -479,6 +479,9 @@ export const TOUCH_GAP_MIN = 8;
  */
 const FACING_MIN = 8;
 
+/** Fractional box positions put an 8px gap at 7.9px: rounding, not layout. */
+const SUBPIXEL = 0.5;
+
 /**
  * Two boxes with a surface of their own (a background that differs from
  * what is behind them, a border all round, or a shadow: alerts, cards,
@@ -505,10 +508,10 @@ export function touchingRule(layout) {
       const gapX = Math.max(q.x - right(p), p.x - right(q));
       let direction;
       let gap;
-      if (facingX >= FACING_MIN && gapY >= -TOLERANCE && gapY < TOUCH_GAP_MIN) {
+      if (facingX >= FACING_MIN && gapY >= -TOLERANCE && gapY < TOUCH_GAP_MIN - SUBPIXEL) {
         direction = 'stacked';
         gap = gapY;
-      } else if (facingY >= FACING_MIN && gapX >= -TOLERANCE && gapX < TOUCH_GAP_MIN) {
+      } else if (facingY >= FACING_MIN && gapX >= -TOLERANCE && gapX < TOUCH_GAP_MIN - SUBPIXEL) {
         direction = 'side by side';
         gap = gapX;
       } else {

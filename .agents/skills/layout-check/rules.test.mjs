@@ -1019,7 +1019,8 @@ test('touching: not with a proper gap, at a corner, or far apart', () => {
   const surfaces = [
     surface('Alert', box(0, 0, 900, 60)),
     surface('Alert 16px below', box(0, 76, 900, 60)),
-    surface(`Card ${TOUCH_GAP_MIN}px beside`, box(900 + TOUCH_GAP_MIN, 0, 200, 60)),
+    // The least gap, a fraction of a pixel short where boxes sit at fractions.
+    surface(`Card ${TOUCH_GAP_MIN}px beside`, box(900 + TOUCH_GAP_MIN - 0.2, 0, 200, 60)),
     // Meeting the first alert at its bottom left corner only.
     surface('Corner', box(-100, 60, 100, 10)),
   ];
