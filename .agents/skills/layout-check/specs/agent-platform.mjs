@@ -386,6 +386,25 @@ export default [
     '/edit',
   ]),
   {
+    // At phone width the page's side column folds under "Details", an
+    // accordion whose panel is a role=group the touching rule still checks.
+    name: 'Agent · Details open',
+    path: '/customize/agents',
+    widths: [375],
+    setup: openFirst('/customize/agents/'),
+    states: [
+      {
+        name: 'Details open',
+        run: async ({ page, skip }) => {
+          const details = page.getByRole('button', { name: 'Details', exact: true });
+          if (!(await shows(details))) skip('no Details fold-out');
+          await details.click();
+        },
+        shift: false,
+      },
+    ],
+  },
+  {
     name: 'New session dialog with toolchains',
     path: '/customize/agents',
     setup: openFirst('/customize/agents/'),

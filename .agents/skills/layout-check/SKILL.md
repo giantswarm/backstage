@@ -191,21 +191,28 @@ finding is right as it is.
   content box, vertically always, horizontally where the control centres
   its content. The text's own box is compared, not its wrapper's;
   something absolutely positioned inside (a badge) is left out.
-- **touching**: two boxes with a surface of their own (a background that
-  differs from what is behind them, a border all round, or a box shadow:
-  alerts, cards, callouts, banners) sit less than 8px apart, stacked or side
-  by side, facing each other over 8px or more. 8px is bui's
-  `--bui-space-2`, the smallest gap the shell puts between such boxes (an
-  alert above the field it is about); pages stack their content 16px or
-  20px apart, stat tiles 12px on a phone. Left out: boxes smaller than
-  48×28px (badges, dots), boxes nested in each other, of another layer or
-  placed over the page, table cells and rows, controls and what is inside
-  them (a link styled as a card counts), boxes in a group meant to join
-  (`role` group, radiogroup, toolbar, tablist or menubar; a button group,
+- **touching**: two boxes with a surface of their own (a background
+  colour that differs from what is behind them, a border all round, or a
+  box shadow that paints: alerts, cards, callouts, banners) sit less than
+  8px apart, stacked or side by side, facing each other over 8px or more,
+  or overlap by more than 2px each way (reported as overlapping). 8px is
+  bui's `--bui-space-2`, the smallest gap the shell puts between such boxes
+  (an alert above the field it is about); pages stack their content 16px
+  or 20px apart, stat tiles 12px on a phone. A colour with an alpha of 0
+  paints nothing in any notation (`rgba(…, 0)`, `oklch(… / 0)`,
+  `color(… / 0)`); a background image alone (a cover, a gradient) and a
+  skeleton are no surface. Left out: boxes smaller than 48×28px (badges,
+  dots), boxes nested in each other, of another layer or placed over the
+  page, table cells and rows, controls and what is inside them (a link
+  styled as a card counts), boxes in a group of controls meant to join (a
+  `role=group` whose children are controls or control-sized boxes holding
+  one; `role` radiogroup, toolbar, tablist or menubar; a button group,
   input group or segmented control by its class), and a field's own box
-  (an input with its attached button), which its form spaces. Where boxes
-  inside two touching boxes touch too, only the outer pair is reported, and
-  one box touching a row of boxes (an alert on stat tiles) is one finding.
+  (an input with its attached button), which its form spaces. Any other
+  `role=group`, such as an accordion's open panel, is checked. Where boxes
+  inside two touching boxes touch too, only the outer pair is reported. A
+  box touching two or more boxes on one side (an alert on a row of stat
+  tiles, or under one) is one finding, naming the closest and the count.
   The fix belongs where the page stacks its content: a `Flex` with a `gap`
   around the alert and what follows it, not a margin on the alert.
 - **shift**: from one state to the next, a control outside lists, tables

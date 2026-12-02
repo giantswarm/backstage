@@ -1005,24 +1005,48 @@ export function collectLayout(options) {
   }
 
   // Boxes with a surface of their own, for the touching rule: a background
-  // that differs from what is behind them, a border all round, or a shadow
-  // (alerts, cards, callouts, banners). Left out: what is too small to be a
-  // box (a badge, a dot), controls and what is in them (a link styled as a
-  // card is a box, what is inside it is not), anything in a table (cells and
-  // rows join by design), boxes in a group of controls meant to join (a
-  // button group, a toolbar, tabs), and a field's own box (an input with its
-  // attached button): fields are spaced by their form.
+  // colour that differs from what is behind them, a border all round, or a
+  // shadow (alerts, cards, callouts, banners). A background image alone is
+  // none (a cover image, a gradient strip), and neither is a skeleton. Left
+  // out: what is too small to be a box (a badge, a dot), controls and what
+  // is in them (a link styled as a card is a box, what is inside it is
+  // not), anything in a table (cells and rows join by design), boxes in a
+  // group of controls meant to join (a button group, a segmented control,
+  // an input group, a toolbar, tabs, radio cards), and a field's own box (an
+  // input with its attached button): fields are spaced by their form. A
+  // `role=group` that holds other things (an accordion's or disclosure's
+  // panel) is checked like the rest of the page.
   const FIELD =
     'input:not([type=hidden]):not([type=checkbox]):not([type=radio]), textarea, select, [role=combobox], [role=searchbox], [role=textbox], [role=spinbutton]';
   const NOT_LINK_CONTROL = CONTROL.split(', ')
     .filter(sel => sel !== 'a[href]' && sel !== '[role=link]')
     .join(', ');
   const JOINED =
-    '[role=group], [role=radiogroup], [role=toolbar], [role=tablist], [role=menubar], [class*=ButtonGroup], [class*=InputGroup], [class*=Segmented]';
+    '[role=radiogroup], [role=toolbar], [role=tablist], [role=menubar], [class*=ButtonGroup], [class*=InputGroup], [class*=Segmented]';
+  const NOT_SURFACE = 'img, svg, video, canvas, picture, iframe, [class*=Skeleton], [aria-busy=true]';
   const SURFACE_MIN_W = 48;
   const SURFACE_MIN_H = 28;
+  /** No paint: `transparent`, or an alpha of 0 in any notation. */
   const transparent = c =>
-    !c || c === 'transparent' || /rgba\([^)]*,\s*0\)$/.test(c);
+    !c ||
+    c === 'transparent' ||
+    /^(?:rgba|hsla)\((?:[^,]*,){3}\s*0(?:\.0*)?%?\s*\)$/.test(c) ||
+    /\/\s*0(?:\.0*)?%?\s*\)$/.test(c);
+  /**
+   * Whether a `role=group` is a group of controls meant to join: each of
+   * its children a control, or a box no taller than a control holding one.
+   */
+  const controlGroup = memo(g => {
+    const children = [...g.children].filter(visible);
+    return (
+      children.length > 0 &&
+      children.every(
+        c =>
+          c.matches(CONTROL) ||
+          (rectOf(c).height <= 48 && [...c.querySelectorAll(CONTROL)].some(laidOut)),
+      )
+    );
+  });
   /** The colour painted behind `el`: its nearest ancestor's background. */
   const backdropOf = memo(el => {
     for (let e = el.parentElement; e; e = e.parentElement) {
@@ -1031,13 +1055,21 @@ export function collectLayout(options) {
     }
     return 'rgb(255, 255, 255)';
   });
+  /** Whether a `box-shadow` paints: a colour with alpha and a length. */
+  const paintsShadow = value =>
+    Boolean(value) &&
+    value !== 'none' &&
+    value.split(/,(?![^(]*\))/).some(shadow => {
+      const color = /(?:rgba?|hsla?|oklch|oklab|lch|lab|color)\([^)]*\)|transparent/.exec(shadow);
+      const lengths = shadow.replace(color ? color[0] : '', '').match(/-?[\d.]+px/g) ?? [];
+      return (!color || !transparent(color[0])) && lengths.some(l => parseFloat(l) !== 0);
+    });
   /** What makes `el` a box of its own, or undefined. */
   const surfaceOf = el => {
     const s = style(el);
     if (!transparent(s.backgroundColor) && s.backgroundColor !== backdropOf(el)) {
       return 'background';
     }
-    if (s.backgroundImage !== 'none') return 'background';
     const bordered = ['Top', 'Right', 'Bottom', 'Left'].every(
       side =>
         px(s[`border${side}Width`]) > 0 &&
@@ -1045,7 +1077,7 @@ export function collectLayout(options) {
         !transparent(s[`border${side}Color`]),
     );
     if (bordered) return 'border';
-    if (s.boxShadow && s.boxShadow !== 'none') return 'shadow';
+    if (paintsShadow(s.boxShadow)) return 'shadow';
     return undefined;
   };
   const surfaceEls = new Map();
@@ -1059,6 +1091,9 @@ export function collectLayout(options) {
     if (el.parentElement?.closest('a[href], [role=link]')) continue;
     if (el.closest(`${TABLE}, ${CELL}, ${ROW}`)) continue;
     if (el.closest(JOINED)) continue;
+    const group = el.closest('[role=group]');
+    if (group && controlGroup(group)) continue;
+    if (el.closest(NOT_SURFACE)) continue;
     const kind = surfaceOf(el);
     if (!kind) continue;
     const field = [...el.querySelectorAll(FIELD)].find(visible);

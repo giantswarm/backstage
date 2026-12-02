@@ -483,13 +483,16 @@ const FACING_MIN = 8;
 const SUBPIXEL = 0.5;
 
 /**
- * Two boxes with a surface of their own (a background that differs from
- * what is behind them, a border all round, or a shadow: alerts, cards,
+ * Two boxes with a surface of their own (a background colour that differs
+ * from what is behind them, a border all round, or a shadow: alerts, cards,
  * callouts, banners) that sit closer than `TOUCH_GAP_MIN`, stacked or side
- * by side. Not boxes nested in each other, of different layers, or placed
- * over their neighbours; the collector leaves out table cells and rows,
- * controls, joined groups of controls and fields' own boxes. Where boxes
- * inside two touching boxes touch too, the outer pair is reported alone.
+ * by side, or overlap by more than `TOLERANCE` each way. Not boxes nested in
+ * each other, of different layers, or placed over their neighbours; the
+ * collector leaves out table cells and rows, controls, groups of controls
+ * meant to join and fields' own boxes. Where boxes inside two touching
+ * boxes touch too, the outer pair is reported alone. A box that touches two
+ * or more boxes on one side (an alert over a row of stat tiles, or under
+ * one) is one finding, naming the closest of them.
  */
 export function touchingRule(layout) {
   const surfaces = layout.surfaces ?? [];
@@ -506,23 +509,24 @@ export function touchingRule(layout) {
       const facingY = Math.min(bottom(p), bottom(q)) - Math.max(p.y, q.y);
       const gapY = Math.max(q.y - bottom(p), p.y - bottom(q));
       const gapX = Math.max(q.x - right(p), p.x - right(q));
-      let direction;
-      let gap;
-      if (facingX >= FACING_MIN && gapY >= -TOLERANCE && gapY < TOUCH_GAP_MIN - SUBPIXEL) {
-        direction = 'stacked';
-        gap = gapY;
-      } else if (facingY >= FACING_MIN && gapX >= -TOLERANCE && gapX < TOUCH_GAP_MIN - SUBPIXEL) {
-        direction = 'side by side';
-        gap = gapX;
+      let pair;
+      if (facingX > TOLERANCE && facingY > TOLERANCE) {
+        // Overlapping, the worse case of touching: across its thinner side.
+        pair = {
+          direction: facingY <= facingX ? 'stacked' : 'side',
+          gap: -Math.min(facingX, facingY),
+          overlap: { w: facingX, h: facingY },
+        };
+      } else if (facingX >= FACING_MIN && gapY < TOUCH_GAP_MIN - SUBPIXEL) {
+        pair = { direction: 'stacked', gap: Math.max(0, gapY) };
+      } else if (facingY >= FACING_MIN && gapX < TOUCH_GAP_MIN - SUBPIXEL) {
+        pair = { direction: 'side', gap: Math.max(0, gapX) };
       } else {
         continue;
       }
       // Top or left first, as a person reads them.
-      const [first, second] =
-        direction === 'stacked'
-          ? p.y <= q.y ? [a, b] : [b, a]
-          : p.x <= q.x ? [a, b] : [b, a];
-      pairs.push({ first, second, direction, gap: Math.max(0, gap) });
+      const aFirst = pair.direction === 'stacked' ? centerY(p) <= centerY(q) : centerX(p) <= centerX(q);
+      pairs.push({ ...pair, first: aFirst ? a : b, second: aFirst ? b : a });
     }
   }
   const within = (s, outer) => s.id === outer.id || s.ancestors.includes(outer.id);
@@ -535,25 +539,68 @@ export function touchingRule(layout) {
             (within(pair.first, other.second) && within(pair.second, other.first))),
       ),
   );
-  // One box touching a row of boxes (an alert over stat tiles) is one finding.
-  const groups = new Map();
+  // The boxes each box touches on each of its sides: one touching two or
+  // more on a side is reported once, with them.
+  const sides = new Map();
   for (const pair of outer) {
-    const key = `${pair.first.id}|${pair.direction}`;
-    const group = groups.get(key);
-    if (group) group.push(pair);
-    else groups.set(key, [pair]);
+    for (const [own, side] of [
+      [pair.first, 'after'],
+      [pair.second, 'before'],
+    ]) {
+      const key = `${own.id}|${pair.direction}|${side}`;
+      if (!sides.has(key)) sides.set(key, { own, side, direction: pair.direction, pairs: [] });
+      sides.get(key).pairs.push(pair);
+    }
   }
-  return [...groups.values()].map(group => {
-    const { first, second, direction } = group[0];
-    const gap = Math.min(...group.map(p => p.gap));
-    const more = group.length - 1;
-    const others = more > 0 ? ` and ${more} more box${more > 1 ? 'es' : ''} beside it` : '';
-    return {
-      rule: 'touching',
-      message: `and ${second.role} "${second.name}"${others} sit ${Math.round(gap)}px apart, ${direction}: boxes with a surface of their own need at least ${TOUCH_GAP_MIN}px between them`,
-      elements: [element(first, first.box), element(second, second.box)],
-    };
-  });
+  const reported = new Set();
+  const findings = [];
+  const groups = [...sides.values()]
+    .filter(g => g.pairs.length > 1)
+    .sort((g, h) => h.pairs.length - g.pairs.length);
+  for (const group of groups) {
+    const rest = group.pairs.filter(p => !reported.has(p));
+    if (rest.length < 2) continue;
+    for (const p of rest) reported.add(p);
+    findings.push(touchingFinding({ ...group, pairs: rest }));
+  }
+  for (const pair of outer) {
+    if (reported.has(pair)) continue;
+    findings.push(
+      touchingFinding({ own: pair.first, side: 'after', direction: pair.direction, pairs: [pair] }),
+    );
+  }
+  return findings;
+}
+
+/**
+ * One finding of `touchingRule`: `own` touches the boxes of `pairs`, all on
+ * its `side` ('after': below it or to its right), named by the closest.
+ */
+function touchingFinding({ own, side, direction, pairs }) {
+  const [closest] = [...pairs].sort((p, q) => p.gap - q.gap);
+  const other = closest.first === own ? closest.second : closest.first;
+  const where =
+    direction === 'side' ? 'beside' : side === 'after' ? 'above' : 'below';
+  const name = `${other.role} "${other.name}"`;
+  const what = closest.overlap
+    ? `overlaps ${name} by ${Math.round(closest.overlap.w)}×${Math.round(closest.overlap.h)}px`
+    : `sits ${Math.round(closest.gap)}px ${where} ${name}`;
+  const count = pairs.length;
+  const line =
+    direction === 'side'
+      ? 'in the column beside it'
+      : `in the row ${side === 'after' ? 'below' : 'above'} it`;
+  let others = '';
+  if (count > 1) {
+    others = closest.overlap
+      ? `, one of ${count} boxes ${line}`
+      : `, the ${count > 2 ? 'closest' : 'closer'} of ${count} boxes ${line}`;
+  }
+  return {
+    rule: 'touching',
+    message: `${what}${others}: boxes with a surface of their own need at least ${TOUCH_GAP_MIN}px between them`,
+    elements: [element(own, own.box), element(other, other.box)],
+  };
 }
 
 /** A control cut off by an ancestor that hides its overflow. */

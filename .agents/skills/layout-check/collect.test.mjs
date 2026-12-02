@@ -154,17 +154,70 @@ const alerts =
 const alertOverCards =
   '<div class="alert" role="alert">Could not check</div><div class="row"><article class="card">Spend</article><article class="card">Tokens</article><article class="card">Model calls</article></div>';
 
-test('touching: alerts stacked with no gap, an alert on a row of cards', options, async () => {
+test('touching: alerts stacked with no gap, an alert on a row of cards, a row of cards on an alert', options, async () => {
   const stacked = touchingRule(await measure(boxesPage(alerts)));
   assert.equal(stacked.length, 1);
-  assert.match(stacked[0].message, /^and alert "Agents cannot use this model" sit 0px apart, stacked/);
+  assert.match(stacked[0].message, /^sits 0px above alert "Agents cannot use this model":/);
   const cards = touchingRule(await measure(boxesPage(alertOverCards)));
   // The cards sit side by side with no gap too: one finding for each pair.
   assert.equal(cards.filter(f => f.elements[0].name === 'Could not check').length, 1);
   assert.match(
     cards.find(f => f.elements[0].name === 'Could not check').message,
-    /^and article "Spend" and 2 more boxes beside it sit 0px apart, stacked/,
+    /^sits 0px above article "Spend", the closest of 3 boxes in the row below it:/,
   );
+  const below = touchingRule(
+    await measure(
+      boxesPage(
+        '<div class="row"><article class="card">Spend</article><article class="card">Tokens</article><article class="card">Model calls</article></div><div class="alert" role="alert">Could not check</div>',
+      ),
+    ),
+  );
+  assert.equal(below.filter(f => f.elements[0].name === 'Could not check').length, 1);
+  assert.match(
+    below.find(f => f.elements[0].name === 'Could not check').message,
+    /^sits 0px below article "Spend", the closest of 3 boxes in the row above it:/,
+  );
+});
+
+test('touching: alerts touching in an open accordion panel are reported', options, async () => {
+  // bui's AccordionPanel is react-aria's DisclosurePanel: a role=group.
+  const layout = await measure(
+    boxesPage(`<div role="group" class="react-aria-DisclosurePanel bui-AccordionPanel">${alerts}</div>`),
+  );
+  assert.equal(touchingRule(layout).length, 1);
+});
+
+test('touching: a colour with no alpha paints nothing, whatever its notation', options, async () => {
+  const swatch = (name, background) =>
+    `<div style="height: 40px; background: ${background}">${name}</div>`;
+  const layout = await measure(
+    boxesPage(
+      [
+        swatch('transparent', 'transparent'),
+        swatch('rgba', 'rgba(10, 20, 0, 0)'),
+        swatch('oklch', 'oklch(0.5 0.1 200 / 0)'),
+        swatch('oklch percent', 'oklch(0.97 0.01 90 / 0%)'),
+        swatch('color', 'color(srgb 1 0 0 / 0)'),
+        swatch('color-mix', 'color-mix(in srgb, transparent, transparent)'),
+        swatch('rgb', 'rgb(10, 20, 0)'),
+        swatch('oklch half', 'oklch(0.97 0.02 80 / 50%)'),
+      ].join(''),
+      16,
+    ),
+  );
+  assert.deepEqual(layout.surfaces.map(s => s.name), ['rgb', 'oklch half']);
+});
+
+test('touching: a background image, a skeleton or a shadow of no paint is no surface', options, async () => {
+  const layout = await measure(
+    boxesPage(`
+<div style="height: 60px; background-image: linear-gradient(90deg, #eee, #ddd)">Cover</div>
+<div class="bui-Skeleton" style="height: 60px; background: #eee"></div>
+<div style="height: 60px; box-shadow: 0 0 0 0 rgba(0, 0, 0, 0.2)">No shadow</div>
+<div style="height: 60px; box-shadow: 0 2px 4px oklch(0 0 0 / 0)">Shadow of no colour</div>
+<div style="height: 60px; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2)">Shadow</div>`),
+  );
+  assert.deepEqual(layout.surfaces.map(s => s.name), ['Shadow']);
 });
 
 test('touching: none 16px apart', options, async () => {
@@ -178,7 +231,7 @@ test('touching: a box painted like what is behind it has no surface', options, a
   assert.deepEqual(layout.surfaces.map(s => s.name), ['Alert']);
 });
 
-test('touching: not table rows and cells, joined controls, or fields side by side', options, async () => {
+test('touching: not table rows and cells, joined groups of controls, or fields side by side', options, async () => {
   const html = `
 <table style="border-collapse: collapse; width: 100%">
   <thead><tr><th>Name</th><th>Size</th></tr></thead>
@@ -188,7 +241,11 @@ test('touching: not table rows and cells, joined controls, or fields side by sid
   </tbody>
 </table>
 <div role="group" aria-label="View" class="row">
-  <div class="card" style="height: 32px">List</div><div class="card" style="height: 32px">Grid</div>
+  <label class="card" style="box-sizing: border-box; height: 32px; padding: 4px"><input type="radio" name="view"> List</label>
+  <label class="card" style="box-sizing: border-box; height: 32px; padding: 4px"><input type="radio" name="view"> Grid</label>
+</div>
+<div class="ButtonGroup row">
+  <div class="card" style="box-sizing: border-box; height: 32px; padding: 4px">Day</div><div class="card" style="box-sizing: border-box; height: 32px; padding: 4px">Week</div>
 </div>
 <div class="row">
   <div class="field" style="flex: 1"><input aria-label="Search"></div>
