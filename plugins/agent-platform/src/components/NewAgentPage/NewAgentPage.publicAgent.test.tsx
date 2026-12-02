@@ -282,7 +282,7 @@ describe('New agent: an agent of an organization’s public namespace', () => {
     await waitFor(() =>
       expect(form()).toHaveTextContent(`tenant=${target.namespace} error=`),
     );
-    await waitFor(() => expect(directory()).toHaveTextContent('read'));
+    await waitFor(() => expect(directory()).toHaveTextContent(/^read$/));
     await user.click(screen.getByRole('button', { name: 'Pick connectors' }));
     const picked = `server:${QUINCE_PUBLIC}/handbook | server:${target.namespace}/notes | tool:x_${target.namespace}_wiki_search`;
     expect(toolset().textContent).toBe(picked);
@@ -315,7 +315,7 @@ describe('New agent: an agent of an organization’s public namespace', () => {
     await waitFor(() =>
       expect(form()).toHaveTextContent(/tenant=agents-\S+ error=$/),
     );
-    await waitFor(() => expect(directory()).toHaveTextContent('read'));
+    await waitFor(() => expect(directory()).toHaveTextContent(/^read$/));
     await user.click(screen.getByRole('button', { name: 'Pick connectors' }));
 
     await user.click(screen.getByRole('button', { name: 'New public agent' }));
