@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { render, screen } from '@testing-library/react';
 import type { ToolSummary } from '@giantswarm/backstage-plugin-muster';
 
@@ -101,7 +102,13 @@ describe('catalogueEffect', () => {
 
   it('draws each option as the effect badge, without its hint', () => {
     const options = effectDimension(CATALOGUE, CATALOGUE, 'all')!.options;
-    render(<>{options.map(option => option.content)}</>);
+    render(
+      <>
+        {options.map(option => (
+          <Fragment key={option.id}>{option.content}</Fragment>
+        ))}
+      </>,
+    );
     expect(
       screen.getByText('Reads').querySelector('.lucide-eye'),
     ).not.toBeNull();

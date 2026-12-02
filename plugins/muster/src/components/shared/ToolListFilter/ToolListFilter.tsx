@@ -51,7 +51,7 @@ export function toolEffectFacet<T>(
     value: effectOf,
     optionLabel: id => TOOL_EFFECT_LABELS[id as ToolEffect] ?? id,
     optionContent: id =>
-      id in TOOL_EFFECT_LABELS ? (
+      Object.hasOwn(TOOL_EFFECT_LABELS, id) ? (
         <EffectBadge effect={id as ToolEffect} hint={false} />
       ) : undefined,
     order: ['reads', 'changes'],
