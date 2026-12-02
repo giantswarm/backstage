@@ -1146,7 +1146,9 @@ tab lists the other members first, by role (Agent platform editor, Agent
 platform user), without the admins that come from `spec.admins`, and
 shows those in an Admins section at the bottom, to everyone who reads the
 organization (from the member list where the person does not manage it).
-The person who manages it edits them in place: each Add, and each Remove
+The person who manages it edits them in place: Add group and Add person
+open a field for one admin, which Cancel, Escape and a successful add
+close. Each add, and each Remove
 once confirmed (with a warning for their own entry and for the last
 admin), sends both kinds whole to `update_organization` (`adminGroups` and
 `adminUsers`). For an organization applied from git that opens a pull

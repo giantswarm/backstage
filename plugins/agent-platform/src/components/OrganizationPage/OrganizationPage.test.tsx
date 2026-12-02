@@ -172,6 +172,25 @@ beforeEach(() => {
   analyticsApi.captureEvent.mockClear();
 });
 
+/** The Members section, apart from the Admins section's buttons of the same name. */
+function membersRegion() {
+  return screen.getByRole('region', { name: 'Members' });
+}
+
+/** Opens the field that adds an admin of `kind`, in the Admins section. */
+async function openAdminField(
+  user: ReturnType<typeof userEvent.setup>,
+  section: HTMLElement,
+  kind: 'group' | 'person',
+) {
+  await user.click(
+    within(section).getByRole('button', { name: `Add ${kind} as admin` }),
+  );
+  return within(section).getByRole('textbox', {
+    name: kind === 'group' ? /^Admin group/ : /^Admin person/,
+  });
+}
+
 /** Opens the Add member form under the members table. */
 async function openAddMember(user = userEvent.setup()) {
   await user.click(await screen.findByRole('button', { name: 'Add member' }));
@@ -639,7 +658,9 @@ describe('OrganizationPage', () => {
     expect(within(kind).getByRole('radio', { name: 'Group' })).toBeChecked();
 
     await user.type(screen.getByRole('textbox', { name: /^Group/ }), 'sre');
-    await user.click(screen.getByRole('button', { name: 'Add group' }));
+    await user.click(
+      within(membersRegion()).getByRole('button', { name: 'Add group' }),
+    );
 
     await waitFor(() =>
       expect(toolCalls(callTool, 'add_organization_member')).toEqual([
@@ -659,7 +680,9 @@ describe('OrganizationPage', () => {
     const { callTool } = await renderPage('', SCENARIO);
 
     await openAddMember(user);
-    await user.click(screen.getByRole('button', { name: 'Add group' }));
+    await user.click(
+      within(membersRegion()).getByRole('button', { name: 'Add group' }),
+    );
 
     expect(
       await screen.findByText("Enter the group's name."),
@@ -695,7 +718,9 @@ describe('OrganizationPage', () => {
       screen.getByRole('textbox', { name: /^Person/ }),
       'joe@example.com',
     );
-    await user.click(screen.getByRole('button', { name: 'Add person' }));
+    await user.click(
+      within(membersRegion()).getByRole('button', { name: 'Add person' }),
+    );
 
     await waitFor(() =>
       expect(toolCalls(callTool, 'add_organization_member')).toEqual([
@@ -840,7 +865,9 @@ describe('OrganizationPage', () => {
 
     await openAddMember(user);
     await user.type(screen.getByRole('textbox', { name: /^Group/ }), 'sre');
-    await user.click(screen.getByRole('button', { name: 'Add group' }));
+    await user.click(
+      within(membersRegion()).getByRole('button', { name: 'Add group' }),
+    );
 
     expect(
       await screen.findByRole('button', { name: 'Add member' }),
@@ -895,7 +922,9 @@ describe('OrganizationPage', () => {
 
     await openAddMember(user);
     await user.type(screen.getByRole('textbox', { name: /^Group/ }), 'sre');
-    await user.click(screen.getByRole('button', { name: 'Add group' }));
+    await user.click(
+      within(membersRegion()).getByRole('button', { name: 'Add group' }),
+    );
 
     expect(
       await screen.findByText(/do not give or remove the admin role/),
@@ -952,17 +981,10 @@ describe('OrganizationPage', () => {
       });
 
       const section = await screen.findByRole('region', { name: 'Admins' });
-      const field = within(section).getByRole('textbox', {
-        name: /Add a group/,
-      });
+      // The fields open on demand.
+      expect(within(section).queryByRole('textbox')).toBeNull();
+      const field = await openAdminField(user, section, 'group');
       expect(field).toHaveAccessibleDescription(
-        expect.stringContaining(
-          'the identifier is customer-ad:platform-admins',
-        ),
-      );
-      expect(
-        within(section).getByRole('textbox', { name: /Add a person/ }),
-      ).toHaveAccessibleDescription(
         expect.stringContaining(
           'the identifier is customer-ad:platform-admins',
         ),
@@ -981,7 +1003,13 @@ describe('OrganizationPage', () => {
           },
         ]),
       );
-      await waitFor(() => expect(field).toHaveValue(''));
+      // A successful add closes the field, back on the button that opened it.
+      await waitFor(() =>
+        expect(within(section).queryByRole('textbox')).toBeNull(),
+      );
+      expect(
+        within(section).getByRole('button', { name: 'Add group as admin' }),
+      ).toHaveFocus();
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       expect(analyticsApi.captureEvent).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1030,7 +1058,7 @@ describe('OrganizationPage', () => {
 
       const section = await screen.findByRole('region', { name: 'Admins' });
       await user.type(
-        within(section).getByRole('textbox', { name: /Add a group/ }),
+        await openAdminField(user, section, 'group'),
         'payments-leads',
       );
       await user.click(
@@ -1052,9 +1080,12 @@ describe('OrganizationPage', () => {
       });
 
       const section = await screen.findByRole('region', { name: 'Admins' });
-      const field = within(section).getByRole('textbox', {
-        name: /Add a person/,
-      });
+      const field = await openAdminField(user, section, 'person');
+      expect(field).toHaveAccessibleDescription(
+        expect.stringContaining(
+          'the identifier is customer-ad:platform-admins',
+        ),
+      );
       await user.type(field, 'new@example.com');
       await user.click(
         within(section).getByRole('button', { name: 'Add admin person' }),
@@ -1063,8 +1094,48 @@ describe('OrganizationPage', () => {
       expect(
         await within(section).findByText(/you may not update organizations/),
       ).toBeInTheDocument();
+      // A failed add leaves the field open with what was typed.
       expect(field).toHaveValue('new@example.com');
     });
+
+    it.each([
+      [
+        'Cancel',
+        async (
+          user: ReturnType<typeof userEvent.setup>,
+          section: HTMLElement,
+        ) =>
+          user.click(within(section).getByRole('button', { name: 'Cancel' })),
+      ],
+      [
+        'Escape',
+        async (user: ReturnType<typeof userEvent.setup>) =>
+          user.keyboard('{Escape}'),
+      ],
+    ])(
+      'opens an admin field with focus, and %s closes and clears it, back on its button',
+      async (_how, closeIt) => {
+        const user = userEvent.setup();
+        await renderPage('', { ...SCENARIO, organization: MANAGED });
+
+        const section = await screen.findByRole('region', { name: 'Admins' });
+        const field = await openAdminField(user, section, 'person');
+        expect(field).toHaveFocus();
+        expect(
+          within(section).queryByRole('button', {
+            name: 'Add person as admin',
+          }),
+        ).toBeNull();
+        await user.type(field, 'new@example.com');
+        await closeIt(user, section);
+
+        expect(within(section).queryByRole('textbox')).toBeNull();
+        expect(
+          within(section).getByRole('button', { name: 'Add person as admin' }),
+        ).toHaveFocus();
+        expect(await openAdminField(user, section, 'person')).toHaveValue('');
+      },
+    );
 
     it('opens a pull request for an organization applied from git, and takes no other change until it is applied', async () => {
       const user = userEvent.setup();
@@ -1120,7 +1191,7 @@ describe('OrganizationPage', () => {
       ).toBeInTheDocument();
       // The admins agent-manager reports are unchanged until it is merged.
       for (const button of within(section).getAllByRole('button', {
-        name: /^Remove |^Add admin/,
+        name: /^Remove |^Add /,
       })) {
         expect(button).toBeDisabled();
       }
@@ -2586,7 +2657,9 @@ describe('OrganizationPage', () => {
       const page = await renderPage('', scenario);
       await openAddMember(user);
       await user.type(screen.getByRole('textbox', { name: /^Group/ }), 'sre');
-      await user.click(screen.getByRole('button', { name: 'Add group' }));
+      await user.click(
+        within(membersRegion()).getByRole('button', { name: 'Add group' }),
+      );
       await waitFor(() =>
         expect(
           toolCalls(page.callTool, 'add_organization_member'),
@@ -2824,7 +2897,9 @@ describe('OrganizationPage', () => {
       const alert = await screen.findByText(sentence);
       expect(alert).toBeInTheDocument();
       expect(screen.getByText('Could not add the group')).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Add group' })).toBeEnabled();
+      expect(
+        within(membersRegion()).getByRole('button', { name: 'Add group' }),
+      ).toBeEnabled();
     });
   });
 });

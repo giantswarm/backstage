@@ -86,24 +86,98 @@ function isOwnEntry(admin: AdminRef, email: string | undefined): boolean {
   return name === own || name.endsWith(`:${own}`);
 }
 
-/** The field and button that add one admin of a kind. */
+/**
+ * Add group or Add person, which opens the field that adds one admin of that
+ * kind, with its submit and Cancel. Cancel, Escape and a successful add
+ * close it and return focus to the button; a failed add leaves it open.
+ */
 function AddAdmin({
   kind,
   current,
   isDisabled,
+  isBusy,
   changesDisabledBy,
   onAdd,
 }: {
   kind: AdminKind;
   current: string[];
   isDisabled: boolean;
+  /** A write of the admins is under way. */
+  isBusy: boolean;
   changesDisabledBy?: string;
   onAdd: (name: string, onAdded: () => void) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  const closed = useRef(false);
+  useEffect(() => {
+    if (!open && closed.current) {
+      closed.current = false;
+      opener.current?.focus();
+    }
+  }, [open]);
+  const close = () => {
+    closed.current = true;
+    setOpen(false);
+  };
+  const noun = kind === 'group' ? 'group' : 'person';
+
+  if (!open) {
+    return (
+      <div>
+        <Button
+          ref={opener}
+          variant="secondary"
+          size="small"
+          aria-label={`Add ${noun} as admin`}
+          isDisabled={isDisabled}
+          aria-describedby={changesDisabledBy}
+          onPress={() => setOpen(true)}
+        >
+          {`Add ${noun}`}
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <AddAdminField
+      kind={kind}
+      current={current}
+      isDisabled={isDisabled}
+      isBusy={isBusy}
+      changesDisabledBy={changesDisabledBy}
+      onAdd={name => onAdd(name, close)}
+      onCancel={close}
+    />
+  );
+}
+
+/** The open field of {@link AddAdmin}: emptied whenever it closes. */
+function AddAdminField({
+  kind,
+  current,
+  isDisabled,
+  isBusy,
+  changesDisabledBy,
+  onAdd,
+  onCancel,
+}: {
+  kind: AdminKind;
+  current: string[];
+  isDisabled: boolean;
+  isBusy: boolean;
+  changesDisabledBy?: string;
+  onAdd: (name: string) => void;
+  onCancel: () => void;
 }) {
   const [name, setName] = useState('');
   const scope = useRef<HTMLDivElement>(null);
   const validation = useFieldValidation(scope);
+  useEffect(() => {
+    scope.current?.querySelector<HTMLInputElement>('input')?.focus();
+  }, []);
   const trimmed = name.trim();
+  const noun = kind === 'group' ? 'group' : 'person';
   let error: string | undefined;
   if (!trimmed) {
     error = `Enter the ${kind === 'group' ? "group's name" : "person's user name"}.`;
@@ -112,9 +186,20 @@ function AddAdmin({
   }
 
   return (
-    <Flex direction="column" gap="2" align="start" ref={scope}>
+    <Flex
+      direction="column"
+      gap="2"
+      align="start"
+      ref={scope}
+      onKeyDown={event => {
+        if (event.key === 'Escape' && !isBusy) {
+          event.stopPropagation();
+          onCancel();
+        }
+      }}
+    >
       <TextField
-        label={kind === 'group' ? 'Add a group' : 'Add a person'}
+        label={kind === 'group' ? 'Admin group' : 'Admin person'}
         description={
           kind === 'group'
             ? `An identity provider group, as the cluster sees it. ${CONNECTOR_PREFIX_HINT}`
@@ -126,35 +211,43 @@ function AddAdmin({
         onChange={setName}
         {...validation.textFieldProps(`admin-${kind}`, error)}
       />
-      <Button
-        variant="secondary"
-        size="small"
-        aria-label={kind === 'group' ? 'Add admin group' : 'Add admin person'}
-        isDisabled={isDisabled}
-        aria-describedby={changesDisabledBy}
-        onPress={() => {
-          if (error) {
-            validation.reveal();
-            return;
-          }
-          onAdd(trimmed, () => {
-            setName('');
-            validation.reset();
-          });
-        }}
-      >
-        Add
-      </Button>
+      <Flex gap="2">
+        <Button
+          variant="secondary"
+          size="small"
+          isDisabled={isBusy}
+          onPress={onCancel}
+        >
+          Cancel
+        </Button>
+        <Button
+          variant="primary"
+          size="small"
+          aria-label={`Add admin ${noun}`}
+          isDisabled={isDisabled}
+          aria-describedby={changesDisabledBy}
+          onPress={() => {
+            if (error) {
+              validation.reveal();
+              return;
+            }
+            onAdd(trimmed);
+          }}
+        >
+          {isBusy ? 'Adding…' : 'Add'}
+        </Button>
+      </Flex>
     </Flex>
   );
 }
 
-/** The admins of one kind, each with Remove, and the field to add one. */
+/** The admins of one kind, each with Remove, and Add to add one. */
 function AdminNames({
   kind,
   names,
   mayChange,
   isDisabled,
+  isBusy,
   removing,
   changesDisabledBy,
   onRemove,
@@ -164,6 +257,7 @@ function AdminNames({
   names: string[];
   mayChange: boolean;
   isDisabled: boolean;
+  isBusy: boolean;
   /** The admin a pending write removes. */
   removing?: AdminRef;
   changesDisabledBy?: string;
@@ -210,6 +304,7 @@ function AdminNames({
           kind={kind}
           current={names}
           isDisabled={isDisabled}
+          isBusy={isBusy}
           changesDisabledBy={changesDisabledBy}
           onAdd={onAdd}
         />
@@ -302,6 +397,7 @@ export function OrganizationAdminsSection({
         names={namesOf(kind)}
         mayChange={mayChange}
         isDisabled={isDisabled}
+        isBusy={update.isPending}
         removing={removing}
         changesDisabledBy={changesDisabledBy}
         onRemove={removed => {
