@@ -1413,6 +1413,41 @@ describe('CustomizeAgentsPanel filters (T49, T64)', () => {
     ]);
   });
 
+  it('names the organization of a public agent with the Public badge, which says it may use the organization’s credentials', async () => {
+    mockAgents = {
+      rows: [
+        // Another organization's public agent, alone in the list: its owner
+        // shows all the same, since it is not the person's own.
+        row({
+          name: 'Onboarding guide',
+          technicalName: 'onboarding-guide',
+          namespace: 'share-3fa',
+          tenant: 'quince',
+          publicOwner: {
+            organization: 'quince',
+            displayName: 'Quince',
+            member: false,
+          },
+        }),
+      ],
+      isLoading: false,
+      hasInstallations: true,
+      unreachableInstallations: [],
+    };
+    await renderPanel();
+
+    const guide = rowOf('Onboarding guide');
+    expect(nameLineOf(guide)).toHaveTextContent('Owner: quincePublic');
+    const description =
+      "Public: Quince shares this agent with everyone on the environment. It may use Quince's credentials.";
+    const link = within(guide).getByRole('link', { name: 'Onboarding guide' });
+    expect(link).toHaveAccessibleDescription(`Owner: quince ${description}`);
+    expect(link).toHaveAttribute(
+      'title',
+      `Onboarding guide\nOwner: quince\n${description}`,
+    );
+  });
+
   it('names another namespace as it is, an organization as its filter option does, and no owner where there is only one', async () => {
     const billing = row({
       name: 'Billing',

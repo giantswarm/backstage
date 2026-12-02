@@ -36,6 +36,7 @@ import { useAgentManagerAvailability } from '../../hooks/useAgentManager';
 import {
   kagentAgentNamespacesQueryKey,
   musterAgentManagerInfoQueryKey,
+  musterPublicAgentsQueryKey,
 } from '../../lib/queryKeys';
 import { useNamespacedFallback } from '../../hooks/useNamespacedResources';
 import { useModelConfigs } from '../ModelConfigsProvider';
@@ -53,6 +54,7 @@ import {
   TRANSITIONAL_REFETCH_INTERVAL_MS,
   sortAgentRows,
   toAgentRow,
+  withPublicAgents,
 } from './helpers';
 import { useOrganizationDirectory } from '../OrganizationDirectoryProvider';
 
@@ -140,6 +142,11 @@ const AgentsContext = createContext<AgentsContextValue | undefined>(undefined);
  * references are resolved against the ModelConfigs queried by
  * {@link ModelConfigsProvider}, so this must be mounted inside one. Each row's
  * toolset is read off the agent's carrier `RemoteMCPServer`, listed alongside.
+ *
+ * The public agents of every organization join them, from agent-manager's
+ * `list_agents` with `public: true` as the organization directory reads it:
+ * each names its organization and carries the Public badge, once, however
+ * many reads hold it (`withPublicAgents`).
  */
 /**
  * The Agents list's interval: {@link getAgentsRefetchInterval}, tightened to
@@ -158,6 +165,8 @@ export function AgentsDataProvider({ children }: { children: ReactNode }) {
     directory: organizations,
     platformNamespaceOf,
     isLoadingOf,
+    publicOwnerOf,
+    publicAgentsOf,
   } = useOrganizationDirectory();
   const allInstallations = installations.map(installation => installation.name);
 
@@ -501,15 +510,25 @@ export function AgentsDataProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scopedInstallationsKey]);
 
+  // The installations in scope with a public agent agent-manager lists:
+  // they have rows even where their own read holds none.
+  const publicInstallations = scopedInstallations.filter(
+    cluster => publicAgentsOf(cluster).length > 0,
+  );
+  const publicInstallationsKey = publicInstallations.join(',');
+
   // Sessions start through agent-manager as the person, so an agent on an
   // installation where that cannot happen carries the reason, and every
   // session picker leaves it out (`isStartableAgent`). Asked only of the
   // installations that have agents: no other row needs the answer.
-  const agentManager = useAgentManagerAvailability(
-    Object.keys(agentsByInstallation).filter(
-      cluster => agentsByInstallation[cluster].length > 0,
-    ),
-  );
+  const agentManager = useAgentManagerAvailability([
+    ...new Set([
+      ...Object.keys(agentsByInstallation).filter(
+        cluster => agentsByInstallation[cluster].length > 0,
+      ),
+      ...publicInstallations,
+    ]),
+  ]);
 
   // Everything an installation's agent read is made of: its Agent lists,
   // cluster-wide and per namespace (one key prefix), and muster's and the
@@ -540,17 +559,26 @@ export function AgentsDataProvider({ children }: { children: ReactNode }) {
         queryClient.invalidateQueries({
           queryKey: kagentAgentNamespacesQueryKey(installation),
         }),
+        queryClient.invalidateQueries({
+          queryKey: musterPublicAgentsQueryKey(installation),
+        }),
       ]),
     ]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queryClient, scopedInstallationsKey]);
 
   const value = useMemo<AgentsContextValue>(() => {
+    const clusters = [
+      ...new Set([
+        ...Object.keys(agentsByInstallation),
+        ...(publicInstallationsKey ? publicInstallationsKey.split(',') : []),
+      ]),
+    ];
     const rows = sortAgentRows(
-      Object.entries(agentsByInstallation).flatMap(([cluster, agents]) => {
+      clusters.flatMap(cluster => {
         const sessionGate = agentManagerSessionGate(agentManager, cluster);
-        return agents.map(agent => ({
-          ...toAgentRow(
+        const read = (agentsByInstallation[cluster] ?? []).map(agent =>
+          toAgentRow(
             agent,
             modelConfigsFor(cluster),
             resolveServing,
@@ -562,11 +590,17 @@ export function AgentsDataProvider({ children }: { children: ReactNode }) {
             platformNamespaceOf(cluster),
             isLoadingOf(cluster),
           ),
-          ...sessionGate,
-        }));
+        );
+        return withPublicAgents(
+          read,
+          cluster,
+          publicAgentsOf(cluster),
+          namespace => publicOwnerOf(cluster, namespace),
+        ).map(row => ({ ...row, ...sessionGate }));
       }),
       home,
     );
+    const hasRows = new Set(rows.map(row => row.installation));
 
     // Surface only the genuinely actionable case: a currently-healthy cluster we
     // have *nothing* for. Intersecting with the scoped (healthy) set means a
@@ -583,8 +617,9 @@ export function AgentsDataProvider({ children }: { children: ReactNode }) {
     const unreachableInstallations = unlisted.filter(
       cluster => !refused.has(cluster),
     );
-    const noAccessInstallations = unlisted.filter(cluster =>
-      refused.has(cluster),
+    // Public agents of the installation are agents the person may use there.
+    const noAccessInstallations = unlisted.filter(
+      cluster => refused.has(cluster) && !hasRows.has(cluster),
     );
 
     // The fleet-wide query reports "loading" until every installation settles,
@@ -667,6 +702,9 @@ export function AgentsDataProvider({ children }: { children: ReactNode }) {
     organizations,
     platformNamespaceOf,
     isLoadingOf,
+    publicOwnerOf,
+    publicAgentsOf,
+    publicInstallationsKey,
   ]);
 
   return (

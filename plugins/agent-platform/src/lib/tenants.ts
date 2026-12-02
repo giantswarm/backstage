@@ -201,6 +201,16 @@ export function ownerOf(
   if (organization === undefined) {
     return `namespace ${namespace}`;
   }
+  return organizationAsOwner(organization);
+}
+
+/**
+ * An organization, by its name, as a value under the label "Owner": its plain
+ * name, or `organization <name>` where the plain name would read as the
+ * platform. {@link ownerOf} names an organization namespace's owner by it,
+ * and an agent of an organization's public namespace has that owner too.
+ */
+export function organizationAsOwner(organization: string): string {
   return organization.toLowerCase() === PLATFORM_LABEL.toLowerCase()
     ? `organization ${organization}`
     : organization;

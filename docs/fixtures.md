@@ -278,6 +278,15 @@ namespaces of the organizations whose role lets the person create agents
 there, except one being erased: Add a model reads its owners from them
 (narrowed by the access reviews above), and the agent lists read agents from
 them. The New agent form takes its owners from `list_organizations` instead.
+Every organization with a namespace has a public namespace
+(`public-agents-<name>`), which `list_organizations` names as
+`publicNamespace`. The first organization the person is an admin of shares
+`triage-desk` there, and `quince`, an organization `list_organizations` does
+not list, shares `onboarding-guide`, whose first session shows the notice
+before a public agent's session. `list_agents` with `public: true` answers
+both and names those two public namespaces only; the agent tools reach them
+with `organization` and `public: true` and refuse their namespace by the
+state, not by its name.
 Each namespace's default model carries the
 `agent-platform.giantswarm.io/is-default-model-config` annotation, as
 `list_model_configs` reports it (`default`), and the mark moves with

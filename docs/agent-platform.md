@@ -1183,6 +1183,49 @@ none of its content until the operator reports its namespace. The
 credential form's HTTP API and the Kubernetes proxy still take the
 namespace.
 
+### Public agents
+
+Every organization has a public namespace beside its organization namespace,
+where its admins share agents with every person on the installation
+(giantswarm/giantswarm#39343). The portal names a public namespace's
+organization only from agent-manager's answers, never from the namespace's
+name: `publicNamespace` of `list_organizations` for the person's own
+organizations, and `list_agents` with `public: true` and no `organization`
+for every other one. That listing names only the public namespaces that hold
+an agent or an MCP server, so an empty one shows nowhere. The organization
+directory (`OrganizationDirectoryProvider`) reads both and answers
+`publicOwnerOf` and `publicAgentsOf`, apart from its `directory` of
+organization namespaces: a tool that takes an organization from `directory`
+acts on the organization namespace.
+
+- **The agent lists.** The namespaced read of Agents also reads the public
+  namespaces `list_agents` names, and the public agents join the rows
+  (`withPublicAgents`): one row for each agent, from the read where it holds
+  the agent, from `list_agents`' summary otherwise. Such a row names its
+  organization as its owner ("Owner: <organization>", also where the list
+  has one owner) and carries the **Public** badge. What the badge means,
+  that the organization shares the agent with everyone and that it may use
+  the organization's credentials, is the name's tooltip and the link's
+  description. The agent's page names the organization with the badge and
+  an info icon that says the same; the name links to the organization's
+  page only where the person's organizations list it.
+- **The tools.** `AgentManagerClient` sends every agent tool on a public
+  namespace, `start_session` included, with `organization` and
+  `public: true`, never with `namespace`, which agent-manager refuses. Where
+  `list_agents` cannot be read, no namespace is public: the call goes with
+  the namespace, and agent-manager refuses it with the organization's name.
+- **The notice.** Before a person's first session on a public agent of an
+  organization they are not a member of, `useCreateSession` asks first
+  (`PublicAgentNotice`, which the organization directory hosts): the
+  organization, the agent's tools as they resolve for the person, and that
+  the agent acts as them, with their rights. **Start session** starts it;
+  **Cancel** starts nothing and keeps the prompt. A member
+  (`list_organizations`' `member`) and a person with a session of the agent
+  on the installation get no notice. The decision reads the answers that
+  place the start, not a page's snapshot, and the start goes where it was
+  decided. Where membership or the sessions cannot be read, the notice
+  shows; where the page cannot show it, nothing starts.
+
 ### The serving layer (Model hosting)
 
 **Model hosting** (Customize → Models → Model hosting) shows what is served, or

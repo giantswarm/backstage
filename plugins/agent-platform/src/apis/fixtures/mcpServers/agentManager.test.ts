@@ -22,6 +22,9 @@ import { FIXTURE_PLATFORM_NAMESPACE } from '../agentPlatformFixtureData';
 import {
   AgentManagerFixtureState,
   ERASURE_STEPS,
+  FOREIGN_ORGANIZATION,
+  FOREIGN_PUBLIC_AGENT,
+  OWN_PUBLIC_AGENT,
   HELM_PLATFORM_MODEL,
   INCOMPLETE_MODEL,
   INCOMPLETE_MODEL_INSTALLATION,
@@ -112,6 +115,74 @@ describe('the fixture agent-manager', () => {
     await expect(
       call('list_organization_members', { organization: 'nobody' }),
     ).rejects.toThrow(/^not_found: organization nobody not found/);
+  });
+
+  it('lists the public agents of every organization, and names only the public namespaces that share one', async () => {
+    const { client, organizationWith } = setup();
+    const { organizations } = await client.listOrganizations();
+    const own = organizations.find(
+      organization => organization.name === organizationWith('admin').name,
+    )!;
+    const empty = organizations.find(
+      organization => organization.name === organizationWith('user').name,
+    )!;
+
+    const listing = await client.listPublicAgents();
+
+    expect(
+      listing.agents.map(agent => [agent.organization, agent.name]),
+    ).toEqual(
+      expect.arrayContaining([
+        [own.name, OWN_PUBLIC_AGENT],
+        [FOREIGN_ORGANIZATION.name, FOREIGN_PUBLIC_AGENT],
+      ]),
+    );
+    const named = listing.publicNamespaces.map(entry => entry.namespace);
+    expect(named).toContain(own.publicNamespace);
+    // Every organization has a public namespace; an empty one is named
+    // nowhere, and the person's listing names no organization they are not in.
+    expect(empty.publicNamespace).toBeDefined();
+    expect(named).not.toContain(empty.publicNamespace);
+    expect(organizations.map(organization => organization.name)).not.toContain(
+      FOREIGN_ORGANIZATION.name,
+    );
+  });
+
+  it('reaches a public namespace by its organization and public, and refuses the namespace', async () => {
+    const { client, server } = setup();
+    const call = (tool: string, args: Record<string, unknown>) =>
+      musterApiOf(server).callTool(
+        `x_agent-manager_${tool}`,
+        args,
+        INSTALLATION,
+      );
+    const [guide] = (await client.listPublicAgents()).agents.filter(
+      agent => agent.name === FOREIGN_PUBLIC_AGENT,
+    );
+
+    await expect(
+      call('get_agent', {
+        organization: FOREIGN_ORGANIZATION.name,
+        public: true,
+        name: FOREIGN_PUBLIC_AGENT,
+      }),
+    ).resolves.toMatchObject({
+      organization: FOREIGN_ORGANIZATION.name,
+      public: true,
+      namespace: guide.namespace,
+    });
+    await expect(
+      call('get_agent', { namespace: guide.namespace, name: guide.name }),
+    ).rejects.toThrow(
+      `invalid_request: namespace ${guide.namespace} is the public namespace of organization ${FOREIGN_ORGANIZATION.name}`,
+    );
+    // The client places the start where agent-manager takes it.
+    const started = await client.startSession({
+      namespace: guide.namespace,
+      name: guide.name,
+      requestId: 'request-public',
+    });
+    expect(started.sessionId).toMatch(/^[0-9a-f-]{36}$/);
   });
 
   it('lists the organizations of the installation with what the person may do', async () => {

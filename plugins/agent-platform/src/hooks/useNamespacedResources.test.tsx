@@ -35,10 +35,12 @@ jest.mock('./useAgentManager', () => ({
 
 const mockGetInfo = jest.fn();
 const mockListOrganizations = jest.fn();
+const mockListPublicAgents = jest.fn();
 jest.mock('../apis/AgentManagerClient', () => ({
   AgentManagerClient: jest.fn().mockImplementation(() => ({
     getInfo: () => mockGetInfo(),
     listOrganizations: () => mockListOrganizations(),
+    listPublicAgents: () => mockListPublicAgents(),
   })),
 }));
 
@@ -146,8 +148,38 @@ describe('useNamespacedResources', () => {
     mockFetchResourceList.mockReset();
     mockGetInfo.mockReset();
     mockListOrganizations.mockReset();
+    mockListPublicAgents.mockReset();
+    mockListPublicAgents.mockResolvedValue({
+      agents: [],
+      publicNamespaces: [],
+    });
     mockMusterApi = {};
     mockPresence = 'available';
+  });
+
+  it('reads the public namespaces agent-manager names, whose agents every person may list', async () => {
+    mockGetInfo.mockResolvedValue({
+      namespaces: { default: 'kagent', managed: [] },
+      capabilities: { organizations: true },
+    });
+    mockListOrganizations.mockResolvedValue({ organizations: [] });
+    mockListPublicAgents.mockResolvedValue({
+      agents: [],
+      publicNamespaces: [{ namespace: 'share-3fa', organization: 'quince' }],
+    });
+    namespaces({ kagent: 'read', 'share-3fa': 'read' });
+
+    // The controller does not name it.
+    const { result } = renderNamespaced(['gazelle'], async () => []);
+
+    await waitFor(() =>
+      expect(result.current.pendingInstallations).toEqual([]),
+    );
+    expect(listedNamespaces()).toEqual(['kagent', 'share-3fa']);
+    expect(result.current.resources.map(mc => mc.getNamespace())).toEqual([
+      'kagent',
+      'share-3fa',
+    ]);
   });
 
   it('waits for the person’s organizations, then reads their namespaces, which agent-manager’s managed list and the Agents do not name yet', async () => {
