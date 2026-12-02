@@ -676,7 +676,7 @@ function ShellFilterBar({
   showAgents: boolean;
   showEnvironments: boolean;
 }) {
-  const { directory } = useOrganizationDirectory();
+  const { directory, platformNamespaceOf } = useOrganizationDirectory();
   // A standing Environment pick keeps its dropdown, even once the list hides
   // its Environment column (one environment left answering), so it can be
   // undone.
@@ -689,8 +689,16 @@ function ShellFilterBar({
         showAgents,
         showEnvironments: offersEnvironments,
         directory,
+        platformOf: platformNamespaceOf,
       }),
-    [rows, showStates, showAgents, offersEnvironments, directory],
+    [
+      rows,
+      showStates,
+      showAgents,
+      offersEnvironments,
+      directory,
+      platformNamespaceOf,
+    ],
   );
   // Known undercount (platform follow-up, list-scale-inventory #7): the
   // backend evaluates states only for the newest sessions per installation

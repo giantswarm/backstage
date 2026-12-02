@@ -126,7 +126,7 @@ function topAgentRows(usage: LlmUsage): TopAgentsRow[] {
  * place a reader needs it.
  */
 export function UsageOverviewPage() {
-  const { directory } = useOrganizationDirectory();
+  const { directory, platformNamespaceOf } = useOrganizationDirectory();
   const classes = useStyles();
   const { window, days } = useUsageWindow();
   const month = window.kind === 'month' ? window.month : undefined;
@@ -143,8 +143,12 @@ export function UsageOverviewPage() {
     org: namespace,
     dailyCalls: true,
   });
+  // The platform's namespace on the installation, as its `get_info` names it.
+  const platform = view.installation
+    ? platformNamespaceOf(view.installation)
+    : undefined;
   const whose = namespace
-    ? `the model use of ${tenantInSentence(namespace, directory)}`
+    ? `the model use of ${tenantInSentence(namespace, directory, platform)}`
     : "everyone's model use";
   const costRoute = useRouteRef(usageCostRouteRef);
   // The Cost link keeps the screen's scope, as the tabs do.
@@ -278,7 +282,9 @@ export function UsageOverviewPage() {
                 windowDays={usage.windowDays}
                 windowLabel={windowNoun}
                 narrowedTo={
-                  namespace ? tenantInSentence(namespace, directory) : undefined
+                  namespace
+                    ? tenantInSentence(namespace, directory, platform)
+                    : undefined
                 }
               />
             </UsageCard>

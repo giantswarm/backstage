@@ -553,7 +553,8 @@ function organizationKey(labels: Record<string, string>): string {
  * D8). Each namespace reads as `tenantOf` names it under "Organization": an
  * organization namespace as the organization, by the labels agent-manager
  * answered for it (`organizations`), a Giant Swarm organization's
- * `org-<name>` namespace as that organization, the `kagent` namespace as the
+ * `org-<name>` namespace as that organization, the installation's platform
+ * namespace (`platformNamespace`, as its `get_info` names it) as the
  * platform (no organization), any other namespace by its name; traffic in
  * no namespace reads as `unknownLabel`. No
  * join is needed: the namespace is the identity.
@@ -565,6 +566,11 @@ export function reduceByOrganization(options: {
   unknownLabel: string;
   /** Which namespace is which organization, as agent-manager answered. */
   organizations?: OrganizationDirectory;
+  /**
+   * The platform's namespace on the installation (`get_info`'s
+   * `namespaces.default`); none reads as the platform while it is unknown.
+   */
+  platformNamespace?: string;
 }): LlmOrganizationRow[] {
   const {
     cost,
@@ -572,6 +578,7 @@ export function reduceByOrganization(options: {
     calls,
     unknownLabel,
     organizations: directory = EMPTY_ORGANIZATION_DIRECTORY,
+    platformNamespace,
   } = options;
 
   const costByNamespace = sumBy(cost, organizationKey);
@@ -588,6 +595,7 @@ export function reduceByOrganization(options: {
   const sharingAName = namespacesSharingAName(
     [...keys].filter(namespace => namespace !== ''),
     directory,
+    platformNamespace,
   );
   const rows: LlmOrganizationRow[] = [];
   for (const namespace of keys) {
@@ -599,6 +607,7 @@ export function reduceByOrganization(options: {
         namespace,
         unknownLabel,
         directory,
+        platformNamespace,
         sharingAName.has(namespace),
       ),
       tokens: tokensByNamespace.get(namespace) ?? 0,
@@ -624,15 +633,16 @@ function identifyOrganization(
   namespace: string,
   unknownLabel: string,
   directory: OrganizationDirectory,
+  platform: string | undefined,
   sharesItsName: boolean,
 ): Pick<LlmOrganizationRow, 'kind' | 'label' | 'description'> {
   if (namespace === '') {
     return { kind: 'unattributed', label: unknownLabel };
   }
-  const kind = tenantKindOf(namespace, directory);
+  const kind = tenantKindOf(namespace, directory, platform);
   return {
     kind,
-    label: tenantOf(namespace, directory),
+    label: tenantOf(namespace, directory, platform),
     // The organization's name is not its namespace, so the namespace goes
     // under it, as it does under a name another row reads too; for the
     // platform and any other namespace the label says it.
@@ -1074,6 +1084,8 @@ export function buildLlmUsage(options: {
   dataBeforePreviousWindow?: boolean;
   /** Which namespace is which organization, as agent-manager answered. */
   organizations?: OrganizationDirectory;
+  /** The installation's platform namespace, as {@link reduceByOrganization} takes it. */
+  platformNamespace?: string;
 }): LlmUsage {
   const { cost, tokens, calls } = options;
 
@@ -1106,6 +1118,7 @@ export function buildLlmUsage(options: {
     calls,
     unknownLabel: options.unknownAgentLabel,
     organizations: options.organizations,
+    platformNamespace: options.platformNamespace,
   });
 
   const modelLabel = (labels: Record<string, string>) =>

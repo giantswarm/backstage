@@ -154,7 +154,11 @@ function agentsRefetchInterval(query: Query<KubeObjectInterface[]>): number {
 
 export function AgentsDataProvider({ children }: { children: ReactNode }) {
   const { installations } = useInstallations();
-  const { directory: organizations } = useOrganizationDirectory();
+  const {
+    directory: organizations,
+    platformNamespaceOf,
+    isLoadingOf,
+  } = useOrganizationDirectory();
   const allInstallations = installations.map(installation => installation.name);
 
   // Only query installations whose inventory has the `api.kagent.dev` API group and
@@ -555,6 +559,8 @@ export function AgentsDataProvider({ children }: { children: ReactNode }) {
             carriersByInstallation[cluster],
             harnessesByInstallation[cluster],
             organizations,
+            platformNamespaceOf(cluster),
+            isLoadingOf(cluster),
           ),
           ...sessionGate,
         }));
@@ -659,6 +665,8 @@ export function AgentsDataProvider({ children }: { children: ReactNode }) {
     inventoryFailuresKey,
     retry,
     organizations,
+    platformNamespaceOf,
+    isLoadingOf,
   ]);
 
   return (

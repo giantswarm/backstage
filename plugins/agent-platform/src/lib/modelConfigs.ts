@@ -9,20 +9,13 @@ import {
   type OrganizationWriteMode,
 } from './organizations';
 import { modelEndpointProblem } from './modelEndpoint';
+import { isPlatformNamespace } from './tenants';
 import {
   INITIAL_MODEL_SETTINGS,
   modelSettingsChanged,
   type ModelSettingsValues,
   storedModelSettings,
 } from './modelSettings';
-
-/**
- * Where portal-created ModelConfigs (and their key Secrets) go: the namespace
- * the kagent chart installs its runtime and default ModelConfig into. Agents
- * are composed by agent-manager and deployed into their ModelConfig's
- * namespace, so this is also where portal-created agents land.
- */
-export const MODEL_CONFIG_NAMESPACE = 'kagent';
 
 /**
  * Whether a ModelConfig in `namespace` goes through the platform's LLM
@@ -515,6 +508,25 @@ export function modelConfigOwner(modelConfig: ModelConfig): string | undefined {
 export const AGENT_MANAGER_MANAGED_BY = 'agent-manager';
 
 /**
+ * Whether a model's edit owner is not known yet: agent-manager wrote it, in
+ * a namespace no organization is known for, while the platform's namespace
+ * on its installation is not known (`platform`). It may be the
+ * installation's own model, which the portal saves through agent-manager,
+ * so it is neither withheld as agent-manager's nor offered.
+ */
+export function isEditOwnerUndecided(
+  modelConfig: ModelConfig,
+  directory: OrganizationDirectory,
+  platform: string | undefined,
+): boolean {
+  return (
+    !platform &&
+    modelConfigOwner(modelConfig) === AGENT_MANAGER_MANAGED_BY &&
+    !directory.has(modelConfig.getNamespace() ?? '')
+  );
+}
+
+/**
  * Who would revert an edit made with the portal's form ({@link
  * modelConfigOwner}), except that an organization's model agent-manager
  * wrote is no owner to step back for: the form saves an organization's model
@@ -522,20 +534,32 @@ export const AGENT_MANAGER_MANAGED_BY = 'agent-manager';
  */
 export function modelConfigEditOwner(
   modelConfig: ModelConfig,
-  directory: OrganizationDirectory,
-  /**
-   * How the organization's content is written
-   * (`useOrganizationContentModeOf`): in mode commit a model Flux applies from
-   * the organization's git path is no owner to step back for either, since
-   * agent-manager changes it by pull request.
-   */
-  contentMode?: OrganizationWriteMode,
+  {
+    directory,
+    platform,
+    contentMode,
+  }: {
+    directory: OrganizationDirectory;
+    /**
+     * The platform's namespace on the model's installation (`get_info`'s
+     * `namespaces.default`), where agent-manager writes the installation's
+     * models; `undefined` while unknown.
+     */
+    platform: string | undefined;
+    /**
+     * How the organization's content is written
+     * (`useOrganizationContentModeOf`): in mode commit a model Flux applies
+     * from the organization's git path is no owner to step back for either,
+     * since agent-manager changes it by pull request.
+     */
+    contentMode?: OrganizationWriteMode;
+  },
 ): string | undefined {
   const owner = modelConfigOwner(modelConfig);
   const namespace = modelConfig.getNamespace() ?? '';
   if (
     owner === AGENT_MANAGER_MANAGED_BY &&
-    (namespace === MODEL_CONFIG_NAMESPACE ||
+    (isPlatformNamespace(namespace, platform) ||
       isListenerRouted(namespace, directory))
   ) {
     return undefined;

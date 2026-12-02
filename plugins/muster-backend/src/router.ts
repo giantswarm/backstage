@@ -56,7 +56,7 @@ import {
 } from './workloadToken';
 import { assertOwnToken } from './ownToken';
 import type { CatalogService } from '@backstage/plugin-catalog-node';
-import { approvalIdOf, fetchApproval, postApprovalDecision } from './approvals';
+import { approvalIdOf, fetchApproval, decideApproval } from './approvals';
 
 const EXECUTION_STATUSES = ['inprogress', 'completed', 'failed'] as const;
 
@@ -1238,7 +1238,7 @@ export async function createRouter(
       return;
     }
     res.json(
-      await postApprovalDecision({
+      await decideApproval({
         installation,
         id,
         decision,

@@ -13,11 +13,11 @@ import { ShieldCheck, TriangleAlert } from 'lucide-react';
 import type {
   ApprovalDecisionResult,
   ApprovalLookup,
-  ApprovalRefusal,
+  ApprovalFailure,
   ApprovalStepView,
   ApprovalValue,
   ApprovalView,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-gs-common';
 import { InputBlock } from './InputBlock';
 
 /** How the chat reads and decides the person's pending approvals. */
@@ -686,7 +686,7 @@ export type InlineApprovalProps = {
    */
   onDecided: (status: 'approved' | 'declined') => void;
   /** muster shows nothing here (not trusted, unreachable, ...). */
-  onUnavailable?: (refusal: ApprovalRefusal) => void;
+  onUnavailable?: (refusal: ApprovalFailure) => void;
   /** Whether the chat is sending an answer now. */
   isAnswering: boolean;
   /**
@@ -699,7 +699,7 @@ export type InlineApprovalProps = {
 type State =
   | { phase: 'loading' }
   | { phase: 'shown'; view: ApprovalView; notice?: string }
-  | { phase: 'refused'; refusal: ApprovalRefusal };
+  | { phase: 'refused'; refusal: ApprovalFailure };
 
 /**
  * A pending approval of muster, shown in the chat with everything muster's
@@ -925,7 +925,7 @@ function ShownApproval({
       {error && (
         <Alert
           status="danger"
-          title="Nothing was decided"
+          title="Could not confirm the decision"
           description={error}
         />
       )}

@@ -100,4 +100,39 @@ describe('SimpleAccordion', () => {
     expect(styled).toContainElement(button);
     expect(styled).not.toBe(button);
   });
+
+  it('draws an outline only when outlined', () => {
+    const { rerender } = render(
+      <SimpleAccordion title="Raw data">
+        <p>Payload.</p>
+      </SimpleAccordion>,
+    );
+    const accordion = () =>
+      trigger('Raw data').closest('.bui-Accordion') as HTMLElement;
+    expect(getComputedStyle(accordion()).borderRadius).toBe('');
+
+    rerender(
+      <SimpleAccordion title="Raw data" outlined>
+        <p>Payload.</p>
+      </SimpleAccordion>,
+    );
+    // jsdom drops a border shorthand that holds a var(): the radius stands
+    // in for the outline.
+    expect(getComputedStyle(accordion()).borderRadius).toBe('12px');
+  });
+
+  it('mounts lazy content only while open', async () => {
+    render(
+      <SimpleAccordion title="Raw data" lazy>
+        <p>Payload.</p>
+      </SimpleAccordion>,
+    );
+    expect(screen.queryByText('Payload.')).not.toBeInTheDocument();
+
+    await userEvent.click(trigger('Raw data'));
+    expect(screen.getByText('Payload.')).toBeInTheDocument();
+
+    await userEvent.click(trigger('Raw data'));
+    expect(screen.queryByText('Payload.')).not.toBeInTheDocument();
+  });
 });

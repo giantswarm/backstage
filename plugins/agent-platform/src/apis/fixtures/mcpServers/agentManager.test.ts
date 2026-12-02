@@ -18,6 +18,7 @@ import { AgentManagerClient } from '../../AgentManagerClient';
 import { credentialOperationErrorCode } from '../../AgentManagerCredentialsApi';
 import { musterApiOf } from '../../../lib/__testUtils__/musterApiOf';
 import { AgentManagerCredentialsFixtureApi } from '../AgentManagerCredentialsFixtureApi';
+import { FIXTURE_PLATFORM_NAMESPACE } from '../agentPlatformFixtureData';
 import {
   AgentManagerFixtureState,
   ERASURE_STEPS,
@@ -29,7 +30,6 @@ import {
   SETTLE_MS,
   UNUSED_VERTEX_MODEL,
 } from '../agentManagerFixtureState';
-import { MODEL_CONFIG_NAMESPACE } from '../../../lib/modelConfigs';
 import {
   agentManagerFixtureServer,
   WITHOUT_MODEL_OPERATIONS,
@@ -926,7 +926,7 @@ it("asks for a Vertex AI model's new key as a service-account JSON", async () =>
 it("writes the installation's models in platform scope", async () => {
   const { client, credentials, state } = setup();
   const result = await client.setOrganizationModel({
-    namespace: MODEL_CONFIG_NAMESPACE,
+    namespace: FIXTURE_PLATFORM_NAMESPACE,
     name: 'claude',
     provider: 'Anthropic',
     model: 'claude-sonnet-4-6',
@@ -938,7 +938,7 @@ it("writes the installation's models in platform scope", async () => {
   const read = await credentials.getOperation(INSTALLATION, operation);
   expect(read.operation.organization).toEqual({
     scope: 'platform',
-    namespace: MODEL_CONFIG_NAMESPACE,
+    namespace: FIXTURE_PLATFORM_NAMESPACE,
   });
   const [pair] = read.operation.result!.credentials!;
   expect(pair.secret).toBe('tenant-credential-claude');
@@ -947,13 +947,13 @@ it("writes the installation's models in platform scope", async () => {
   ]);
   expect(
     state
-      .listModelConfigs(INSTALLATION, MODEL_CONFIG_NAMESPACE)
+      .listModelConfigs(INSTALLATION, FIXTURE_PLATFORM_NAMESPACE)
       .map(model => model.name),
   ).toEqual([HELM_PLATFORM_MODEL, 'claude']);
 
   await expect(
     client.setOrganizationModel({
-      namespace: MODEL_CONFIG_NAMESPACE,
+      namespace: FIXTURE_PLATFORM_NAMESPACE,
       name: 'local',
       provider: 'Ollama',
       model: 'llama3',
@@ -963,7 +963,7 @@ it("writes the installation's models in platform scope", async () => {
     }),
   ).resolves.toMatchObject({ created: true });
   await expect(
-    client.deleteModel(MODEL_CONFIG_NAMESPACE, 'claude'),
+    client.deleteModel(FIXTURE_PLATFORM_NAMESPACE, 'claude'),
   ).resolves.toMatchObject({ deleted: true });
 });
 
@@ -984,7 +984,7 @@ it('keeps endpoint and noCredential to installation models', async () => {
 it("refuses to move the default off, edit, delete or replace the key of the installation's Helm-managed model", async () => {
   const { client, state } = setup();
   await client.setOrganizationModel({
-    namespace: MODEL_CONFIG_NAMESPACE,
+    namespace: FIXTURE_PLATFORM_NAMESPACE,
     name: 'local',
     provider: 'Ollama',
     model: 'llama3',
@@ -994,25 +994,25 @@ it("refuses to move the default off, edit, delete or replace the key of the inst
   for (const write of [
     () =>
       client.setOrganizationModel({
-        namespace: MODEL_CONFIG_NAMESPACE,
+        namespace: FIXTURE_PLATFORM_NAMESPACE,
         name: 'local',
         default: true,
         requestId: 'request-2',
       }),
     () =>
       client.setOrganizationModel({
-        namespace: MODEL_CONFIG_NAMESPACE,
+        namespace: FIXTURE_PLATFORM_NAMESPACE,
         name: HELM_PLATFORM_MODEL,
         model: 'gpt-4.1-mini',
         requestId: 'request-3',
       }),
-    () => client.deleteModel(MODEL_CONFIG_NAMESPACE, HELM_PLATFORM_MODEL),
+    () => client.deleteModel(FIXTURE_PLATFORM_NAMESPACE, HELM_PLATFORM_MODEL),
   ]) {
     await expect(write()).rejects.toMatchObject({ code: 'gitops_owned' });
   }
   await expect(
     client.replaceOrganizationCredential({
-      namespace: MODEL_CONFIG_NAMESPACE,
+      namespace: FIXTURE_PLATFORM_NAMESPACE,
       secret: 'kagent-openai',
       key: 'OPENAI_API_KEY',
       requestId: 'request-4',
@@ -1082,10 +1082,10 @@ it('writes and reports the model settings as agent-manager does', async () => {
   const { client, state } = setup();
   const listed = () =>
     state
-      .listModelConfigs(INSTALLATION, MODEL_CONFIG_NAMESPACE)
+      .listModelConfigs(INSTALLATION, FIXTURE_PLATFORM_NAMESPACE)
       .find(model => model.name === 'claude');
   await client.setOrganizationModel({
-    namespace: MODEL_CONFIG_NAMESPACE,
+    namespace: FIXTURE_PLATFORM_NAMESPACE,
     name: 'claude',
     provider: 'Anthropic',
     model: 'claude-sonnet-4-6',
@@ -1098,7 +1098,7 @@ it('writes and reports the model settings as agent-manager does', async () => {
   expect(listed()).not.toHaveProperty('maxTokens');
 
   await client.setOrganizationModel({
-    namespace: MODEL_CONFIG_NAMESPACE,
+    namespace: FIXTURE_PLATFORM_NAMESPACE,
     name: 'claude',
     maxTokens: 4096,
     requestId: 'request-2',
@@ -1106,7 +1106,7 @@ it('writes and reports the model settings as agent-manager does', async () => {
   expect(listed()).toMatchObject({ maxTokens: 4096, promptCaching: true });
 
   await client.setOrganizationModel({
-    namespace: MODEL_CONFIG_NAMESPACE,
+    namespace: FIXTURE_PLATFORM_NAMESPACE,
     name: 'claude',
     maxTokens: 0,
     promptCaching: false,
@@ -1119,7 +1119,7 @@ it('writes and reports the model settings as agent-manager does', async () => {
   // A refused setting changes nothing, also the settings beside it.
   await expect(
     client.setOrganizationModel({
-      namespace: MODEL_CONFIG_NAMESPACE,
+      namespace: FIXTURE_PLATFORM_NAMESPACE,
       name: 'claude',
       maxTokens: 2048,
       cacheTTL: '2h',
@@ -1130,7 +1130,7 @@ it('writes and reports the model settings as agent-manager does', async () => {
 
   await expect(
     client.setOrganizationModel({
-      namespace: MODEL_CONFIG_NAMESPACE,
+      namespace: FIXTURE_PLATFORM_NAMESPACE,
       name: 'local',
       provider: 'Ollama',
       model: 'llama3',

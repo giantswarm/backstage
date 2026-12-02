@@ -9,7 +9,6 @@ import {
   preparedCredentialOperation,
 } from '../lib/credentialOperations';
 import {
-  MODEL_CONFIG_NAMESPACE,
   isVertexAIProvider,
   modelConfigFormChanged,
   modelConfigFormValues,
@@ -36,7 +35,7 @@ import { credentialRequestErrorMessage } from '../lib/credentialRequestErrors';
 import { PortalSessionEndedError } from '../lib/portalSession';
 import { useOrganizationDirectory } from '../components/OrganizationDirectoryProvider';
 import { invalidateModelReads } from './defaultModelWrites';
-import { modelScopeRefusal } from './modelScope';
+import { modelScopeRefusal, platformModelsUnknown } from './modelScope';
 import { modelKeyReference } from './modelKeyReference';
 import { useAgentManagerClient } from './useAgentManager';
 import { useEnsureModelOperations } from './useEnsureModelOperations';
@@ -144,8 +143,15 @@ export function useSaveOrganizationModel(installation: string | undefined) {
           'agent-manager is not reachable on this installation. Models are saved through it.',
         );
       }
+      // A model of no organization is the installation's, in the platform's
+      // namespace its `get_info` names: never written on a guess.
       const namespace =
-        organization?.namespace ?? requestedNamespace ?? MODEL_CONFIG_NAMESPACE;
+        organization?.namespace ??
+        requestedNamespace ??
+        organizations.platformNamespaceOf(installation);
+      if (!namespace) {
+        throw new Error(platformModelsUnknown(organizations, installation));
+      }
       // The organization, by its name, as the model tools take it: the one
       // given, or the one the listing names for the namespace.
       const organizationName =
@@ -369,11 +375,13 @@ export function useSaveOrganizationModel(installation: string | undefined) {
       if (!installation || !wrote) {
         return undefined;
       }
-      return invalidateModelReads(
-        queryClient,
-        installation,
-        organization?.namespace ?? namespace ?? MODEL_CONFIG_NAMESPACE,
-      );
+      const written =
+        organization?.namespace ??
+        namespace ??
+        organizations.platformNamespaceOf(installation);
+      return written
+        ? invalidateModelReads(queryClient, installation, written)
+        : undefined;
     },
   });
 
