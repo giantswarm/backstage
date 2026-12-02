@@ -4100,6 +4100,21 @@ the change becomes a pull request. Update skills then dry-runs with
 `change: skillsRefreshed`) and shows the pull request. Without the capability,
 all three are withheld.
 
+An agent whose Flux labels name a Kustomization that cannot confirm them (it
+is gone, has no inventory yet, or cannot be read) is `managed: 'unconfirmed'`:
+Flux may apply its release, so agent-manager refuses live writes. The portal
+offers no write for it at all, a pull request included, whatever the `commit`
+capability says, and the same for a `managed` value it does not know
+(`isOwnershipUncertain`): Edit, Update skills, Change Harness, Delete, the
+organization's Move, the skill page's update of its agents and the egress
+alert's edit link are withheld. An info alert above the tabs says why in plain
+words, with agent-manager's `helmRelease.gitOpsUnconfirmed` under "What
+agent-manager reports", open, since it names the Kustomization to pass on (an
+unknown value's is folded); a deep link into `EditAgentPage` gets the same
+sentence (`agentManagerAbsenceReason`). The set is "uncertain", wider than
+agent-manager's one value: a later pull request for `unconfirmed` takes it out
+of the set, and an unknown value stays read-only.
+
 Withheld actions are left out of the menu, not shown disabled; the Overview's
 "Managed through GitOps" card explains. `agentManagerAbsenceReason` remains for
 a deep link into `EditAgentPage`.
