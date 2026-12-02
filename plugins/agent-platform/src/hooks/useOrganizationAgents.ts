@@ -57,8 +57,8 @@ export function useOrganizationAgents(
     queryFn: () => client!.listOrganizationAgents(organization, isPublic),
     staleTime: 30_000,
     retry: false,
-    refetchInterval: query =>
-      query.state.data?.some(agent => agent.deleting || agent.exists === false)
+    refetchInterval: read =>
+      read.state.data?.some(agent => agent.deleting || agent.exists === false)
         ? TRANSITIONAL_AGENTS_INTERVAL_MS
         : false,
   });
