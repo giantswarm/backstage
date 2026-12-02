@@ -166,7 +166,9 @@ The fixture `MusterApi` serves each installation's muster from the data set:
 its connectors (MCP servers) in every state muster knows, live and in the
 person's sign-in status (`auth://status`), and one connector, `wiki`, in each
 ready organization's namespace, which muster names `<namespace>/<name>` and
-whose tools it names `x_<namespace>_wiki_<tool>`; the catalogue, with the tools,
+whose tools it names `x_<namespace>_wiki_<tool>`, and one, `handbook`, in the
+public namespace of `quince` (agent-manager's fixture below), which the Tools
+step offers every agent with the Public badge; the catalogue, with the tools,
 resources and prompts of the connectors that serve the session (Connected and
 Running), the available workflows' `workflow_<name>` tools (an unavailable
 workflow has none, as muster lists no invalid one) and muster's own `core_*`
@@ -283,7 +285,8 @@ Every organization with a namespace has a public namespace
 `publicNamespace`. The first organization the person is an admin of shares
 `triage-desk` there, and `quince`, an organization `list_organizations` does
 not list, shares `onboarding-guide`, whose first session shows the notice
-before a public agent's session. `list_agents` with `public: true` answers
+before a public agent's session; `quince`'s public namespace also holds
+muster's `handbook` connector. `list_agents` with `public: true` answers
 both and names those two public namespaces only; the agent tools reach them
 with `organization` and `public: true` and refuse their namespace by the
 state, not by its name.

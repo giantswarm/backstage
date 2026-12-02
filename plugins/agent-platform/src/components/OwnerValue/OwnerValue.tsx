@@ -1,13 +1,9 @@
 import { useRouteRef } from '@backstage/frontend-plugin-api';
-import { Badge, Link, Skeleton } from '@backstage/ui';
+import { Link, Skeleton } from '@backstage/ui';
 import { InfoHint } from '@giantswarm/backstage-plugin-ui-react';
 
 import { organizationDetailRouteRef } from '../../routes';
 import type { OrganizationNamespace } from '../../lib/organizations';
-import {
-  PUBLIC_BADGE,
-  publicBadgeDescription,
-} from '../../lib/publicNamespaces';
 import {
   isOwnerPending,
   isPlatformNamespace,
@@ -16,6 +12,7 @@ import {
   ownerOf,
 } from '../../lib/tenants';
 import { useOrganizationDirectory } from '../OrganizationDirectoryProvider';
+import { PublicBadge } from '../PublicBadge';
 
 /** What an agent owned by the platform means. */
 export const PLATFORM_OWNER_HINT = 'Available to all organizations';
@@ -93,10 +90,7 @@ export function OwnerValue({
         ) : (
           label
         )}{' '}
-        <Badge size="small">{PUBLIC_BADGE}</Badge>{' '}
-        <InfoHint label="What Public means" size="medium">
-          {publicBadgeDescription(publicOwner)}
-        </InfoHint>
+        <PublicBadge owner={publicOwner} />
       </span>
     );
   }

@@ -165,16 +165,44 @@ export function publicOwnerName(owner: PublicOwner): string {
   return owner.displayName || owner.organization;
 }
 
-/** The badge an agent of a public namespace carries. */
+/** The badge an agent or a connector of a public namespace carries. */
 export const PUBLIC_BADGE = 'Public';
 
 /**
  * What the Public badge says, for its tooltip and its accessible
- * description: who shares the agent, and that it may use the organization's
- * credentials (security review SR3: a static credential in a public
- * namespace is used by every person who runs its agents).
+ * description: who shares the agent or the connector (`noun`), and that it
+ * may use the organization's credentials (security review SR3: a static
+ * credential in a public namespace is used by every person who runs its
+ * agents).
  */
-export function publicBadgeDescription(owner: PublicOwner): string {
+export function publicBadgeDescription(
+  owner: PublicOwner,
+  noun: 'agent' | 'connector' = 'agent',
+): string {
   const name = publicOwnerName(owner);
-  return `Public: ${name} shares this agent with everyone on the environment. It may use ${name}'s credentials.`;
+  return `Public: ${name} shares this ${noun} with everyone on the environment. It may use ${name}'s credentials.`;
+}
+
+/**
+ * The namespace in muster's key of a server outside muster's own namespace
+ * (`<namespace>/<name>`); `undefined` for the bare key of one of muster's
+ * own servers.
+ */
+export function namespaceOfServerKey(key: string): string | undefined {
+  const separator = key.indexOf('/');
+  return separator > 0 ? key.slice(0, separator) : undefined;
+}
+
+/**
+ * The owner of the muster server `key` when it is a server of a public
+ * namespace, as `ownerOfNamespace` names the namespace's organization (the
+ * organization directory's `publicOwnerOf`, from agent-manager's answers);
+ * `undefined` for any other server.
+ */
+export function publicServerOwnerOf(
+  key: string,
+  ownerOfNamespace: (namespace: string) => PublicOwner | undefined,
+): PublicOwner | undefined {
+  const namespace = namespaceOfServerKey(key);
+  return namespace === undefined ? undefined : ownerOfNamespace(namespace);
 }

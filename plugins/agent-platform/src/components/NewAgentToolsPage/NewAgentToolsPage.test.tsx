@@ -59,6 +59,20 @@ jest.mock('@giantswarm/backstage-plugin-kubernetes-react', () => ({
   useResources: (...args: unknown[]) => mockUseResources(...args),
 }));
 
+// The organization directory the plugin's routes mount; none by default, as
+// a page outside it reads. A test sets what agent-manager names.
+let mockDirectory: Record<string, unknown> | undefined;
+jest.mock('../OrganizationDirectoryProvider', () => {
+  const actual = jest.requireActual('../OrganizationDirectoryProvider');
+  return {
+    ...actual,
+    useOrganizationDirectory: () => ({
+      ...actual.useOrganizationDirectory(),
+      ...mockDirectory,
+    }),
+  };
+});
+
 function mcpServer(
   name: string,
   spec: Record<string, unknown>,
@@ -508,6 +522,11 @@ async function renderStep(
     agents?: Agent[];
     /** The wizard's state when it opens, for the edit-mode round trip. */
     toolset?: string[];
+    /**
+     * The installation the wizard opens on, as an edit does: its toolset
+     * then keeps the servers of an organization's namespace.
+     */
+    installation?: string;
     chatOnly?: boolean;
     /** The installation's MCPServer CRs, when not {@link SERVER_CRS}. */
     servers?: MCPServer[];
@@ -550,6 +569,7 @@ async function renderStep(
             options.toolset
               ? {
                   ...BASE_STATE,
+                  installation: options.installation,
                   toolset: options.toolset,
                   toolsChatOnly: options.chatOnly ?? false,
                 }
@@ -1238,6 +1258,86 @@ describe('NewAgentToolsPage', () => {
       expect(
         screen.queryByRole('group', { name: 'Connector Payments wiki' }),
       ).toBeNull();
+    });
+  });
+
+  describe("the public namespaces' connectors", () => {
+    // Public namespaces whose names say nothing of their organization:
+    // agent-manager names `quince`'s and the agent's own organization's.
+    const QUINCE_PUBLIC = 'shared-zz9';
+    const PAYMENTS_PUBLIC = 'shared-ab1';
+    const owners: Record<string, { organization: string; member: boolean }> =
+      {
+        [QUINCE_PUBLIC]: { organization: 'quince', member: false },
+        [PAYMENTS_PUBLIC]: { organization: 'payments', member: true },
+      };
+    const servers = [
+      ...SERVER_CRS,
+      organizationServer(PAYMENTS, 'Payments wiki'),
+      organizationServer(QUINCE_PUBLIC, 'Quince wiki'),
+      organizationServer(PAYMENTS_PUBLIC, 'Payments shared wiki'),
+    ];
+
+    beforeEach(() => {
+      mockDirectory = {
+        publicOwnerOf: (installation: string, namespace: string) =>
+          installation === 'gazelle' ? owners[namespace] : undefined,
+      };
+    });
+    afterEach(() => {
+      mockDirectory = undefined;
+    });
+
+    it("offers another organization's and the agent's own organization's public connectors with their organization and the Public badge, not as the organization's own; All selects one by muster's key", async () => {
+      const { api } = makeMusterApi({
+        signedIn: false,
+        evaluatesToolsets: true,
+      });
+      await renderStep({ api, servers, tenants: [PAYMENTS] });
+      const user = userEvent.setup();
+      await connectorsListed();
+
+      for (const [name, organization] of [
+        ['Quince wiki', 'quince'],
+        ['Payments shared wiki', 'payments'],
+      ]) {
+        const card = connector(name);
+        expect(card).toHaveTextContent(`Owner: ${organization}`);
+        expect(within(card).getByText('Public')).toBeInTheDocument();
+        expect(
+          within(card).getByRole('button', { name: 'What Public means' }),
+        ).toBeInTheDocument();
+        expect(
+          within(card).queryByText("The organization's own connector"),
+        ).toBeNull();
+      }
+      expect(
+        within(connector('Payments wiki')).getByText(
+          "The organization's own connector",
+        ),
+      ).toBeInTheDocument();
+
+      await ownPicks(user);
+      await user.click(access('Quince wiki', 'All'));
+      expect(toolsetOutput()).toBe(`server:${QUINCE_PUBLIC}/wiki`);
+    });
+
+    it('reads a saved public connector back as chosen', async () => {
+      const { api } = makeMusterApi({
+        signedIn: false,
+        evaluatesToolsets: true,
+      });
+      await renderStep({
+        api,
+        servers,
+        tenants: [PAYMENTS],
+        installation: 'gazelle',
+        toolset: [`server:${QUINCE_PUBLIC}/wiki`],
+      });
+      await connectorsListed();
+
+      expect(access('Quince wiki', 'All')).toBeChecked();
+      expect(toolsetOutput()).toBe(`server:${QUINCE_PUBLIC}/wiki`);
     });
   });
 

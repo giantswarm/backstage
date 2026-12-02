@@ -49,6 +49,7 @@ import {
   pluginId,
   SelectedPlugin,
 } from '../../lib/plugins';
+import { publicServerOwnerOf } from '../../lib/publicNamespaces';
 import { withoutSignInTool } from '../../lib/signInTool';
 import {
   normalizeSelection,
@@ -541,6 +542,7 @@ function withOwnTenant(
   tenant: string,
   directory: OrganizationDirectory,
   platform: string | undefined,
+  isPublicServer: (key: string) => boolean,
 ): NewAgentFormState {
   return withTenant(
     {
@@ -553,6 +555,7 @@ function withOwnTenant(
     },
     tenant,
     platform,
+    isPublicServer,
   );
 }
 
@@ -561,14 +564,16 @@ function withOwnTenant(
  * Harness it brought) of another namespace is dropped, and the model picker
  * preselects the tenant's default instead. EgressPolicies are the namespace's
  * own, so the picked ones go too, and so do the connectors of another
- * organization's namespace ({@link selectionForTenant}) and the
- * organization's own connectors picked. `platform`: the platform's namespace
- * on the form's installation, as its `get_info` names it.
+ * organization's namespace ({@link selectionForTenant}), but not those of a
+ * public namespace (`isPublicServer`), and the organization's own connectors
+ * picked. `platform`: the platform's namespace on the form's installation,
+ * as its `get_info` names it.
  */
 function withTenant(
   state: NewAgentFormState,
   tenant: string | undefined,
   platform: string | undefined,
+  isPublicServer: (key: string) => boolean,
 ): NewAgentFormState {
   if (state.tenant === tenant) {
     return state;
@@ -578,6 +583,7 @@ function withTenant(
     state.tenant,
     tenant,
     platform,
+    isPublicServer,
   );
   if (!state.modelConfigNamespace || state.modelConfigNamespace === tenant) {
     return { ...state, tenant, toolset, egressPolicyRefs: [], connectors: [] };
@@ -690,12 +696,22 @@ export function NewAgentFormProvider({
 
   const { info: agentManagerInfo } = useAgentManagerInfo(state.installation);
   const maxInlineSelectors = useToolsetSelectorLimit(state.installation);
-  const { directory, platformNamespaceOf } = useOrganizationDirectory();
+  const { directory, platformNamespaceOf, publicOwnerOf } =
+    useOrganizationDirectory();
   // The platform's namespace on an installation, as its `get_info` names it.
   const platformOf = useCallback(
     (installation: string | undefined) =>
       platformNamespaceOf(installation ?? ''),
     [platformNamespaceOf],
+  );
+  // Whether a muster server of an installation is a public namespace's, as
+  // agent-manager names the namespace's organization.
+  const publicServerOf = useCallback(
+    (installation: string | undefined) => (key: string) =>
+      publicServerOwnerOf(key, namespace =>
+        publicOwnerOf(installation ?? '', namespace),
+      ) !== undefined,
+    [publicOwnerOf],
   );
   // Where agent-manager serves the organization tools, the choices are the
   // organizations the person belongs to.
@@ -972,6 +988,7 @@ export function NewAgentFormProvider({
             },
             tenant,
             platformOf(prev.installation),
+            publicServerOf(prev.installation),
           );
         }),
       setTenantChoicesUnread: unread =>
@@ -982,7 +999,13 @@ export function NewAgentFormProvider({
         ),
       selectTenant: tenant =>
         setState(prev =>
-          withOwnTenant(prev, tenant, directory, platformOf(prev.installation)),
+          withOwnTenant(
+            prev,
+            tenant,
+            directory,
+            platformOf(prev.installation),
+            publicServerOf(prev.installation),
+          ),
         ),
       selectTenantKind: kind =>
         setState(prev => {
@@ -1001,7 +1024,13 @@ export function NewAgentFormProvider({
           const own = prev.ownTenantByKind?.[kind];
           const tenant = own && members.includes(own) ? own : members[0];
           return tenant
-            ? withOwnTenant(prev, tenant, directory, platform)
+            ? withOwnTenant(
+                prev,
+                tenant,
+                directory,
+                platform,
+                publicServerOf(prev.installation),
+              )
             : prev;
         }),
       // The ModelConfig's namespace is the agent's, and an Agent names a
@@ -1241,6 +1270,7 @@ export function NewAgentFormProvider({
     storedTags,
     directory,
     platformOf,
+    publicServerOf,
     byOrganization,
     maxInlineSelectors,
   ]);

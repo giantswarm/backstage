@@ -1231,6 +1231,20 @@ acts on the organization namespace.
   read, the notice shows; where the page cannot show it, nothing starts.
   While this is decided the start counts as under way, and a second press of
   the same submission answers the first.
+- **The toolset picker.** The Tools step offers muster's own servers, the
+  servers of the agent's own namespace, and the servers of every public
+  namespace `list_agents` names (`connectorsForTenant`), the agent's own
+  organization's among them. A toolset names such a server as
+  `server:<public namespace>/<name>`. Its card names its organization
+  ("Owner: <organization>") with the Public badge, whose info icon says
+  that the organization shares the connector with everyone and that it may
+  use the organization's credentials; it is not marked as the
+  organization's own, which stays for the agent's own organization
+  namespace. A change of the agent's owner keeps it. Where the person may
+  not list MCPServers cluster-wide, `useMusterServers` lists them in each
+  public namespace the listing names; a namespace whose list is refused or
+  fails adds nothing and shows no error. The agent page's Toolset names
+  the organization and the badge beside such a selector.
 
 ### The serving layer (Model hosting)
 

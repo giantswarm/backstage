@@ -1,7 +1,9 @@
 import { dump } from 'js-yaml';
 import {
   FIXTURE_AGENT_MODEL,
+  FOREIGN_ORGANIZATION,
   fixtureDataSet,
+  fixturePublicNamespaceOf,
   onFixtureScenarioReset,
   inInstallation,
   type AgentState,
@@ -280,13 +282,10 @@ type InstallationState = {
 /**
  * The organization the fixture person is no member of, on every
  * installation: `list_organizations` does not list it, and its public
- * namespace shares {@link FOREIGN_PUBLIC_AGENT} with everyone. A single word,
- * so no generated organization has its name.
+ * namespace shares {@link FOREIGN_PUBLIC_AGENT} and a connector with
+ * everyone (the data set's, `@giantswarm/backstage-plugin-gs-common`).
  */
-export const FOREIGN_ORGANIZATION = {
-  name: 'quince',
-  displayName: 'Quince',
-} as const;
+export { FOREIGN_ORGANIZATION };
 
 /** The public agent of {@link FOREIGN_ORGANIZATION}: its start shows the notice. */
 export const FOREIGN_PUBLIC_AGENT = 'onboarding-guide';
@@ -303,9 +302,7 @@ export const OWN_PUBLIC_AGENT = 'triage-desk';
  * Only the state reads it: the fixture server finds a namespace's
  * organization by the state, never by this name.
  */
-function publicNamespaceName(organization: string): string {
-  return `public-agents-${organization}`;
-}
+const publicNamespaceName = fixturePublicNamespaceOf;
 
 /**
  * Where an admin comes from, in agent-manager's words
@@ -1163,8 +1160,9 @@ export class AgentManagerFixtureState {
   /**
    * `list_agents` with `public: true` and no `organization`: the agents of
    * every public namespace, each with its organization, and the public
-   * namespaces that hold one (the fixture's hold no MCP server). An empty
-   * public namespace is named nowhere.
+   * namespaces that hold one or a muster MCP server (the data set's
+   * connectors of the public namespaces). An empty public namespace is named
+   * nowhere.
    */
   listPublicAgents(installation: string): {
     agents: (PublicAgentSummary & { public: true })[];
@@ -1202,7 +1200,17 @@ export class AgentManagerFixtureState {
           a.namespace.localeCompare(b.namespace) ||
           a.name.localeCompare(b.name),
       );
-    const publicNamespaces = [...new Set(agents.map(agent => agent.namespace))]
+    const withServers = inInstallation(
+      this.data.organizationConnectors ?? [],
+      installation,
+    ).flatMap(connector =>
+      connector.namespace && state.publicNamespaces.has(connector.namespace)
+        ? [connector.namespace]
+        : [],
+    );
+    const publicNamespaces = [
+      ...new Set([...agents.map(agent => agent.namespace), ...withServers]),
+    ]
       .sort()
       .map(namespace => ({
         namespace,

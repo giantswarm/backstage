@@ -580,6 +580,64 @@ describe('buildCatalogue', () => {
     ]);
   });
 
+  it("names a public namespace's server by its organization, not as the organization's own, whether a CR, a tool or the sign-in list names it", () => {
+    const quince = { organization: 'quince', member: false };
+    // The directory names `shared-zz9` public; its name says nothing.
+    const publicOwnerOf = (key: string) =>
+      key.startsWith('shared-zz9/') ? quince : undefined;
+    const registered = buildCatalogue(
+      [
+        tool('x_shared-zz9_notes_read', {
+          server: 'shared-zz9/notes',
+          kind: 'tool',
+        }),
+        tool('x_agents-acme_wiki_read', {
+          server: 'agents-acme/wiki',
+          kind: 'tool',
+        }),
+      ],
+      [
+        {
+          name: 'shared-zz9/handbook',
+          group: 'registered',
+          toolNamePrefix: 'x_shared-zz9_handbook',
+          oauth: false,
+        },
+      ],
+      ['shared-zz9/calendar'],
+      publicOwnerOf,
+    ).flatMap(group => group.servers);
+
+    expect(
+      registered.map(({ name, publicOwner, organizationOwn }) => ({
+        name,
+        publicOwner,
+        organizationOwn,
+      })),
+    ).toEqual([
+      {
+        name: 'agents-acme/wiki',
+        publicOwner: undefined,
+        organizationOwn: true,
+      },
+      {
+        name: 'shared-zz9/calendar',
+        publicOwner: quince,
+        organizationOwn: undefined,
+      },
+      {
+        name: 'shared-zz9/handbook',
+        publicOwner: quince,
+        organizationOwn: undefined,
+      },
+      {
+        name: 'shared-zz9/notes',
+        publicOwner: quince,
+        organizationOwn: undefined,
+      },
+    ]);
+  });
+
   it('attributes tools by prefix on an aggregator that reports no server field', () => {
     const groups = buildCatalogue(
       [tool('x_kubernetes_get_pods'), tool('core_service_list')],
@@ -1090,6 +1148,44 @@ describe('selectionForTenant', () => {
       expect(selectionForTenant(selection, leaving, tenant, platform)).toEqual(
         kept,
       );
+    },
+  );
+
+  // A public namespace's name says nothing of its organization: the
+  // directory names it public, from agent-manager's answers.
+  const isPublicServer = (key: string) => key.startsWith('shared-zz9/');
+
+  const withPublic = [
+    'server:shared-zz9/handbook',
+    'server:agents-payments-x7k2q/wiki',
+  ];
+
+  it.each([
+    [
+      'another organization',
+      'agents-payments-x7k2q',
+      'agents-risk-p3m9z',
+      ['server:shared-zz9/handbook'],
+    ],
+    [
+      'the organization first picked',
+      undefined,
+      'agents-risk-p3m9z',
+      ['server:shared-zz9/handbook'],
+    ],
+    ['another installation', 'agents-payments-x7k2q', null, []],
+  ])(
+    "keeps a public namespace's server for %s only while the installation stays",
+    (_, leaving, tenant, kept) => {
+      expect(
+        selectionForTenant(
+          withPublic,
+          leaving,
+          tenant,
+          'kagent',
+          isPublicServer,
+        ),
+      ).toEqual(kept);
     },
   );
 });
