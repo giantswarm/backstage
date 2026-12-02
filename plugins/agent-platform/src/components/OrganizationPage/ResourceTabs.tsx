@@ -404,13 +404,18 @@ function ModelsSection({
 }) {
   const off = changesDisabledBy !== undefined;
   const isPublic = publicOwner !== undefined;
-  const models = useAgentManagerModelConfigs(installation, namespace);
+  const access = useOrganizationAccess(installation, namespace);
+  // The public namespace's models are read only for a person who may add
+  // one there: nobody else sees them.
+  const models = useAgentManagerModelConfigs(
+    installation,
+    isPublic && !access.models ? '' : namespace,
+  );
   const request = useOrganizationCredentialRequest(installation, {
     ...organization,
     namespace,
     ...(isPublic ? { public: true } : {}),
   });
-  const access = useOrganizationAccess(installation, namespace);
   // The settings show where the installation's agent-manager takes and
   // reports them; an older one reports none.
   const settings = useModelSettingsSupport(installation) === true;

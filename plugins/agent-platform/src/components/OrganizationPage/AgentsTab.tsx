@@ -243,9 +243,12 @@ export function AgentsTab({
 
   let newPublicAgent;
   if (showsPublic && newAgentLink && publicNamespace) {
-    // An empty public namespace has no model to run an agent on yet.
+    // An empty public namespace has no model to run an agent on yet. A read
+    // that failed says nothing either way: the form reads the models again.
     const noModel =
-      !publicModels.isLoading && publicModels.modelConfigs.length === 0;
+      !publicModels.isLoading &&
+      !publicModels.failure &&
+      publicModels.modelConfigs.length === 0;
     const create = (describedBy?: string) => (
       <Button
         variant="secondary"

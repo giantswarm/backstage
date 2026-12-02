@@ -183,7 +183,7 @@ describe("OrganizationPage: the organization's public namespace", () => {
   });
 
   it('shows a person who is no admin no public agents, no move and no public model', async () => {
-    await renderPage('user', '/agents');
+    const { callTool } = await renderPage('user', '/agents');
 
     await section('Organization agents');
     expect(await screen.findAllByRole('row')).not.toHaveLength(0);
@@ -199,6 +199,16 @@ describe("OrganizationPage: the organization's public namespace", () => {
     await section('Models');
     expect(screen.queryByRole('region', { name: 'Public models' })).toBeNull();
     expect(screen.queryByText('No public model yet')).toBeNull();
+    // Nothing of the public namespace is read for them.
+    expect(
+      callTool.mock.calls.filter(
+        ([name, args]) =>
+          (name === 'x_agent-manager_list_model_configs' ||
+            name === 'x_agent-manager_list_agents') &&
+          args.organization !== undefined &&
+          args.public === true,
+      ),
+    ).toEqual([]);
   });
 
   it('moves an agent to the public namespace after its dry run, and Cancel moves nothing', async () => {
