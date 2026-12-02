@@ -78,13 +78,12 @@ import {
   permissionsOf,
   providerBlockKey,
   providerBlockOf,
+  FIXTURE_PLATFORM_NAMESPACE,
   type FixtureAgentRecord,
   type FixtureModel,
   type FixtureOrganizationState,
 } from './agentPlatformFixtureData';
-import { MODEL_CONFIG_NAMESPACE } from '../../lib/modelConfigs';
 import { DEFAULT_CACHE_TTL, providerSettings } from '../../lib/modelSettings';
-import { PLATFORM_TENANT_NAMESPACE } from '../../lib/tenants';
 import { FIXTURE_USER } from './fixtureIdentity';
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- the seeded exception is on a connector of muster's fixture.
 import { musterAgentToolReportOf } from '@giantswarm/backstage-plugin-muster/fixtures';
@@ -98,6 +97,10 @@ import {
 } from './agentApprovalFixtures';
 import { entrySelector, isApprovalSetting } from '../../lib/agentApproval';
 import { kagentFixtureState, KagentFixtureState } from './kagentFixtureState';
+import type {
+  PublicAgentSummary,
+  PublicNamespace,
+} from '../../lib/publicNamespaces';
 
 /**
  * agent-manager's state in fixture mode (docs/fixtures.md): the base data
@@ -258,6 +261,13 @@ type StoredOperation = {
 
 type InstallationState = {
   organizations: FixtureOrganizationState[];
+  /**
+   * Each public namespace, with the organization whose it is: one for every
+   * organization with a namespace, and the one of
+   * {@link FOREIGN_ORGANIZATION}, which no listing of the person's
+   * organizations names.
+   */
+  publicNamespaces: Map<string, string>;
   agents: Map<string, StoredAgent>;
   models: Map<string, FixtureModel>;
   members: Map<string, OrganizationMember[]>;
@@ -266,6 +276,36 @@ type InstallationState = {
   /** When an organization created here was written, by its name. */
   creating: Map<string, number>;
 };
+
+/**
+ * The organization the fixture person is no member of, on every
+ * installation: `list_organizations` does not list it, and its public
+ * namespace shares {@link FOREIGN_PUBLIC_AGENT} with everyone. A single word,
+ * so no generated organization has its name.
+ */
+export const FOREIGN_ORGANIZATION = {
+  name: 'quince',
+  displayName: 'Quince',
+} as const;
+
+/** The public agent of {@link FOREIGN_ORGANIZATION}: its start shows the notice. */
+export const FOREIGN_PUBLIC_AGENT = 'onboarding-guide';
+
+/**
+ * The public agent of the first organization the person is an admin of: a
+ * member's, so its start shows no notice. The other organizations' public
+ * namespaces stay empty, and are named nowhere.
+ */
+export const OWN_PUBLIC_AGENT = 'triage-desk';
+
+/**
+ * An organization's public namespace, as the fixture's operator names it.
+ * Only the state reads it: the fixture server finds a namespace's
+ * organization by the state, never by this name.
+ */
+function publicNamespaceName(organization: string): string {
+  return `public-agents-${organization}`;
+}
 
 /**
  * Where an admin comes from, in agent-manager's words
@@ -538,7 +578,7 @@ function seedException(
   for (const agent of [...agents.values()].reverse()) {
     if (
       agent.state !== 'ready' ||
-      agent.namespace === PLATFORM_TENANT_NAMESPACE
+      agent.namespace === FIXTURE_PLATFORM_NAMESPACE
     ) {
       continue;
     }
@@ -606,7 +646,7 @@ function servesOlderChart(
   return (
     state.organizations.find(organization => organization.namespace)
       ?.namespace === namespace &&
-    namespace !== PLATFORM_TENANT_NAMESPACE &&
+    namespace !== FIXTURE_PLATFORM_NAMESPACE &&
     OLDER_CHART_INSTALLATIONS.has(state)
   );
 }
@@ -674,8 +714,65 @@ export class AgentManagerFixtureState {
           },
         ]),
       );
+      const publicNamespaces = new Map<string, string>(
+        [
+          ...organizations
+            .filter(organization => organization.namespace)
+            .map(organization => organization.name),
+          FOREIGN_ORGANIZATION.name,
+        ].map(name => [publicNamespaceName(name), name]),
+      );
+      const ownPublic = organizations.find(
+        organization =>
+          organization.state === 'ready' && organization.role === 'admin',
+      );
+      const publicAgents: StoredAgent[] = [
+        ...(ownPublic
+          ? [
+              {
+                installation,
+                organization: ownPublic.name,
+                namespace: publicNamespaceName(ownPublic.name),
+                name: OWN_PUBLIC_AGENT,
+                displayName: 'Triage desk',
+                description: `Sorts the requests ${ownPublic.displayName} receives from other teams.`,
+              },
+            ]
+          : []),
+        {
+          installation,
+          organization: FOREIGN_ORGANIZATION.name,
+          namespace: publicNamespaceName(FOREIGN_ORGANIZATION.name),
+          name: FOREIGN_PUBLIC_AGENT,
+          displayName: 'Onboarding guide',
+          description: `Answers questions about working with ${FOREIGN_ORGANIZATION.displayName}.`,
+        },
+      ].map(agent => ({
+        ...agent,
+        state: 'ready' as const,
+        release: 'ready' as const,
+        modelConfig: FIXTURE_MODEL_CONFIG,
+        toolset: [...FIXTURE_TOOLSET],
+      }));
+      for (const agent of publicAgents) {
+        agents.set(keyOf(agent.namespace, agent.name), agent);
+      }
       const models = new Map<string, FixtureModel>();
       const members = new Map<string, OrganizationMember[]>();
+      // The public namespace's own model, where it shares an agent.
+      for (const namespace of new Set(
+        publicAgents.map(agent => agent.namespace),
+      )) {
+        models.set(keyOf(namespace, FIXTURE_MODEL_CONFIG), {
+          namespace,
+          name: FIXTURE_MODEL_CONFIG,
+          provider: 'OpenAI',
+          model: FIXTURE_AGENT_MODEL,
+          default: true,
+          secret: `${FIXTURE_MODEL_CONFIG}-model-key`,
+          key: keyNameOf('OpenAI'),
+        });
+      }
       for (const organization of organizations) {
         if (!organization.namespace) {
           continue;
@@ -720,8 +817,8 @@ export class AgentManagerFixtureState {
           keyMissing: true,
         });
       }
-      models.set(keyOf(MODEL_CONFIG_NAMESPACE, HELM_PLATFORM_MODEL), {
-        namespace: MODEL_CONFIG_NAMESPACE,
+      models.set(keyOf(FIXTURE_PLATFORM_NAMESPACE, HELM_PLATFORM_MODEL), {
+        namespace: FIXTURE_PLATFORM_NAMESPACE,
         name: HELM_PLATFORM_MODEL,
         provider: 'OpenAI',
         model: 'gpt-4.1',
@@ -735,6 +832,7 @@ export class AgentManagerFixtureState {
       }
       state = {
         organizations,
+        publicNamespaces,
         agents,
         models,
         members,
@@ -801,6 +899,7 @@ export class AgentManagerFixtureState {
       }
       organization.namespace = `agents-${name}`;
       organization.state = 'ready';
+      state.publicNamespaces.set(publicNamespaceName(name), name);
       state.members.set(organization.namespace, membersOf(organization));
       done = true;
     }
@@ -824,14 +923,23 @@ export class AgentManagerFixtureState {
         other => other !== organization,
       );
       const { namespace } = organization;
+      const publicNamespace = this.publicNamespaceOf(state, organization.name);
       if (namespace) {
+        state.members.delete(namespace);
+      }
+      for (const erased of [namespace, publicNamespace]) {
+        if (!erased) {
+          continue;
+        }
         for (const [key, agent] of state.agents) {
-          if (agent.namespace === namespace) state.agents.delete(key);
+          if (agent.namespace === erased) state.agents.delete(key);
         }
         for (const [key, model] of state.models) {
-          if (model.namespace === namespace) state.models.delete(key);
+          if (model.namespace === erased) state.models.delete(key);
         }
-        state.members.delete(namespace);
+      }
+      if (publicNamespace) {
+        state.publicNamespaces.delete(publicNamespace);
       }
     }
     if (done.length > 0) {
@@ -844,10 +952,16 @@ export class AgentManagerFixtureState {
     installation: string,
     organization: FixtureOrganizationState,
   ): ListedOrganization {
-    const listed = listedOrganizationOf(organization);
-    const since = this.stateOf(installation).erasing.get(
-      this.erasureKey(organization),
-    );
+    const state = this.stateOf(installation);
+    const publicNamespace = this.publicNamespaceOf(state, organization.name);
+    const listed: ListedOrganization = {
+      ...listedOrganizationOf(organization),
+      ...(publicNamespace && { publicNamespace }),
+    };
+    if (publicNamespace && listed.organization) {
+      listed.organization = { ...listed.organization, publicNamespace };
+    }
+    const since = state.erasing.get(this.erasureKey(organization));
     if (since !== undefined && listed.organization) {
       const step = Math.min(
         Math.floor((this.now() - since) / SETTLE_MS),
@@ -887,6 +1001,47 @@ export class AgentManagerFixtureState {
       );
     }
     return organization;
+  }
+
+  /**
+   * Refuses a write of an agent in `namespace` the person may not make: in
+   * an organization namespace, the editor role; in a public namespace, its
+   * organization's admins only, as agent-platform-operator binds no member
+   * there. Neither while the organization is being erased.
+   */
+  private mustWriteAgentsIn(installation: string, namespace: string): void {
+    const state = this.stateOf(installation);
+    const owner = state.publicNamespaces.get(namespace);
+    if (owner === undefined) {
+      this.mustCreateAgentsIn(this.writableIn(installation, namespace));
+      return;
+    }
+    const organization = state.organizations.find(
+      candidate => candidate.name === owner,
+    );
+    if (!organization || !permissionsOf(organization.role).manage) {
+      throw refusal(
+        'forbidden',
+        `${FIXTURE_USER.email} may not write agents in the public namespace of the organization ${owner}: only its admins do.`,
+      );
+    }
+    if (organization.state === 'deleting') {
+      throw refusal(
+        'conflict',
+        `the organization ${organization.name} is being erased`,
+      );
+    }
+  }
+
+  /**
+   * Refuses a namespace that is neither an organization namespace nor a
+   * public namespace, as agent-manager refuses an organization it does not
+   * know.
+   */
+  private mustKnowNamespace(installation: string, namespace: string): void {
+    if (!this.stateOf(installation).publicNamespaces.has(namespace)) {
+      this.organizationIn(installation, namespace);
+    }
   }
 
   private organizationNamed(
@@ -961,6 +1116,99 @@ export class AgentManagerFixtureState {
     return this.stateOf(installation).organizations.find(
       candidate => candidate.namespace === namespace,
     )?.name;
+  }
+
+  /** The public namespace of the organization `name`, if it has one. */
+  private publicNamespaceOf(
+    state: InstallationState,
+    name: string,
+  ): string | undefined {
+    for (const [namespace, organization] of state.publicNamespaces) {
+      if (organization === name) {
+        return namespace;
+      }
+    }
+    return undefined;
+  }
+
+  /**
+   * The public namespace of the organization `name`, as agent-manager finds
+   * it for a tool called with `organization` and `public: true`: every
+   * person reaches it, member or not. Refused while the organization has
+   * none.
+   */
+  publicNamespace(installation: string, name: string): string {
+    const namespace = this.publicNamespaceOf(this.stateOf(installation), name);
+    if (!namespace) {
+      throw refusal(
+        'not_found',
+        `organization ${name} not found; list_agents with public: true lists the public namespaces you may read`,
+      );
+    }
+    return namespace;
+  }
+
+  /**
+   * The organization whose public namespace `namespace` is, by the
+   * namespace's labels as agent-manager reads them; `undefined` for any
+   * other namespace.
+   */
+  organizationOfPublicNamespace(
+    installation: string,
+    namespace: string,
+  ): string | undefined {
+    return this.stateOf(installation).publicNamespaces.get(namespace);
+  }
+
+  /**
+   * `list_agents` with `public: true` and no `organization`: the agents of
+   * every public namespace, each with its organization, and the public
+   * namespaces that hold one (the fixture's hold no MCP server). An empty
+   * public namespace is named nowhere.
+   */
+  listPublicAgents(installation: string): {
+    agents: (PublicAgentSummary & { public: true })[];
+    publicNamespaces: PublicNamespace[];
+    public: true;
+  } {
+    const state = this.stateOf(installation);
+    const agents = [...state.agents.values()]
+      .filter(agent => state.publicNamespaces.has(agent.namespace))
+      .map(stored => {
+        const answer = this.getAgent(
+          installation,
+          stored.namespace,
+          stored.name,
+        );
+        return {
+          name: answer.name,
+          namespace: answer.namespace,
+          organization: state.publicNamespaces.get(stored.namespace)!,
+          public: true as const,
+          ...(answer.displayName && { displayName: answer.displayName }),
+          ...(answer.description && { description: answer.description }),
+          ...(answer.tags && { tags: answer.tags }),
+          ...(answer.modelConfig && { modelConfig: answer.modelConfig }),
+          ...(answer.harness && { harness: answer.harness }),
+          ...(answer.toolset && { toolset: answer.toolset }),
+          ...(answer.defaultWorkspace && {
+            defaultWorkspace: answer.defaultWorkspace,
+          }),
+          ready: answer.ready,
+        };
+      })
+      .sort(
+        (a, b) =>
+          a.namespace.localeCompare(b.namespace) ||
+          a.name.localeCompare(b.name),
+      );
+    const publicNamespaces = [...new Set(agents.map(agent => agent.namespace))]
+      .sort()
+      .map(namespace => ({
+        namespace,
+        organization: state.publicNamespaces.get(namespace)!,
+      }));
+    return { agents, publicNamespaces, public: true };
   }
 
   private erasureOf(
@@ -1253,7 +1501,7 @@ export class AgentManagerFixtureState {
     installation: string,
     namespace: string,
   ): AgentManagerEgressPolicy[] {
-    this.organizationIn(installation, namespace);
+    this.mustKnowNamespace(installation, namespace);
     return egressPoliciesOf(namespace);
   }
 
@@ -1298,7 +1546,7 @@ export class AgentManagerFixtureState {
     installation: string,
     namespace: string,
   ): FixtureOrganizationState | undefined {
-    if (namespace === MODEL_CONFIG_NAMESPACE) {
+    if (namespace === FIXTURE_PLATFORM_NAMESPACE) {
       return undefined;
     }
     const organization = this.writableIn(installation, namespace);
@@ -1360,7 +1608,7 @@ export class AgentManagerFixtureState {
               namespace: organization.namespace,
               organization: organization.name,
             }
-          : { scope: 'platform', namespace: MODEL_CONFIG_NAMESPACE },
+          : { scope: 'platform', namespace: FIXTURE_PLATFORM_NAMESPACE },
         result,
       },
       apply,
@@ -1554,7 +1802,7 @@ export class AgentManagerFixtureState {
     ) {
       throw refusal(
         'invalid_request',
-        `endpoint, insecureSkipTLSVerify and noCredential apply only to installation models (namespace ${MODEL_CONFIG_NAMESPACE})`,
+        `endpoint, insecureSkipTLSVerify and noCredential apply only to installation models (namespace ${FIXTURE_PLATFORM_NAMESPACE})`,
       );
     }
     if (existing) {
@@ -1696,7 +1944,7 @@ export class AgentManagerFixtureState {
         ...(model.projectID && { projectID: model.projectID }),
         ...(model.location && { location: model.location }),
       }));
-    if (namespace === MODEL_CONFIG_NAMESPACE) {
+    if (namespace === FIXTURE_PLATFORM_NAMESPACE) {
       return models;
     }
     return [
@@ -2122,7 +2370,7 @@ export class AgentManagerFixtureState {
         );
       }
     }
-    this.mustCreateAgentsIn(this.writableIn(installation, args.namespace));
+    this.mustWriteAgentsIn(installation, args.namespace);
     const agent = this.stored(installation, args.namespace, args.name);
     mustBeAt(agent, args.expectedGeneration);
     this.mustTakeSettings(
@@ -2424,7 +2672,7 @@ export class AgentManagerFixtureState {
   }
 
   validateAgent(installation: string, spec: AgentSpec): ValidateAgentResult {
-    this.organizationIn(installation, spec.namespace);
+    this.mustKnowNamespace(installation, spec.namespace);
     this.checkCreateList(installation, spec);
     return this.validation(
       installation,
@@ -2438,7 +2686,7 @@ export class AgentManagerFixtureState {
     spec: AgentSpec & { mode?: string },
   ): CreateAgentResult | CommitAgentResult {
     const commits = commitsAgent(spec.mode, installation);
-    this.mustCreateAgentsIn(this.writableIn(installation, spec.namespace));
+    this.mustWriteAgentsIn(installation, spec.namespace);
     this.checkCreateList(installation, spec);
     const record = this.recordOf(installation, spec);
     if (
@@ -2562,7 +2810,7 @@ export class AgentManagerFixtureState {
     if (takesToolApproval(installation)) {
       refuseOtherToolsArgs(tool, update as Record<string, unknown>);
     }
-    this.mustCreateAgentsIn(this.writableIn(installation, update.namespace));
+    this.mustWriteAgentsIn(installation, update.namespace);
     const agent = this.stored(installation, update.namespace, update.name);
     if (takesToolApproval(installation)) {
       mustBeAt(agent, update.expectedGeneration);
@@ -2649,7 +2897,7 @@ export class AgentManagerFixtureState {
     mode?: string,
   ): DeleteAgentResult | CommitAgentResult {
     const commits = commitsAgent(mode, installation);
-    this.mustCreateAgentsIn(this.writableIn(installation, namespace));
+    this.mustWriteAgentsIn(installation, namespace);
     const agent = this.stored(installation, namespace, name);
     if (commits) {
       return agentCommit('delete', agent, false);
@@ -2728,7 +2976,7 @@ export class AgentManagerFixtureState {
       .flatMap(organization =>
         organization.namespace ? [organization.namespace] : [],
       );
-    return [PLATFORM_TENANT_NAMESPACE, ...organizations.sort()];
+    return [FIXTURE_PLATFORM_NAMESPACE, ...organizations.sort()];
   }
 
   /**
@@ -2765,15 +3013,18 @@ export class AgentManagerFixtureState {
 
   /**
    * The namespaces kagent lists Agents in for the person: their
-   * organizations' namespaces that hold an agent.
+   * organizations' namespaces and every public namespace that hold an
+   * agent.
    */
   agentNamespaces(installation: string): string[] {
     const state = this.stateOf(installation);
-    const member = new Set(
-      state.organizations
+    const member = new Set([
+      ...state.organizations
         .filter(organization => organization.role !== 'none')
         .map(organization => organization.namespace),
-    );
+      // Every person may list the agents of every public namespace.
+      ...state.publicNamespaces.keys(),
+    ]);
     return [
       ...new Set(
         [...state.agents.values()]
@@ -2809,6 +3060,14 @@ export class AgentManagerFixtureState {
           ? [harnessObjectOf(organization.namespace, at)]
           : [],
       ),
+      // The curated Harness the operator copies into a public namespace.
+      ...[
+        ...new Set(
+          [...state.agents.values()]
+            .map(agent => agent.namespace)
+            .filter(namespace => state.publicNamespaces.has(namespace)),
+        ),
+      ].map(namespace => harnessObjectOf(namespace, at)),
       ...[...state.models.values()].map(model =>
         modelConfigObjectOf(model, at),
       ),

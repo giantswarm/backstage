@@ -31,6 +31,8 @@ const mockCallTool = jest.fn();
 jest.mock('./useMusterPluginApi', () => ({
   useMusterPluginApi: () => ({ callTool: mockCallTool }),
 }));
+let mockPlatform: string | undefined = 'kagent';
+let mockPlatformLoading = false;
 const ORGANIZATION_NAMESPACE = 'agents-payments-x7k2q';
 jest.mock('../components/OrganizationDirectoryProvider', () => ({
   ...jest.requireActual('../components/OrganizationDirectoryProvider'),
@@ -45,7 +47,10 @@ jest.mock('../components/OrganizationDirectoryProvider', () => ({
       ],
     ]),
     installations: ['gazelle'],
-    isLoadingOf: () => false,
+    // The platform's namespace gazelle's get_info names, unless a case says
+    // it is still read or could not be read.
+    platformNamespaceOf: () => mockPlatform,
+    isLoadingOf: () => mockPlatformLoading,
     failureOf: () => undefined,
     discoveryFailureOf: () => undefined,
   }),
@@ -173,6 +178,8 @@ beforeEach(() => {
   mockFetchResourceList.mockReset();
   mockWithoutClient = false;
   mockCallTool.mockReset();
+  mockPlatform = 'kagent';
+  mockPlatformLoading = false;
 });
 
 describe('useDeleteModelConfig', () => {
@@ -204,6 +211,38 @@ describe('useDeleteModelConfig', () => {
     expect(mockDeleteModel).toHaveBeenCalledWith(NAMESPACE, 'qwen3', {
       dryRun: true,
     });
+  });
+
+  // A model agent-manager wrote in kagent may be the installation's own: while
+  // the platform's namespace is not known, it is neither offered nor
+  // withheld as agent-manager's.
+  const writtenByAgentManager = () =>
+    makeModelConfig({
+      labels: { 'app.kubernetes.io/managed-by': 'agent-manager' },
+    });
+
+  it('waits on an agent-manager model while the platform namespace is read', () => {
+    mockPlatform = undefined;
+    mockPlatformLoading = true;
+    const { result } = setup({ modelConfig: writtenByAgentManager() });
+
+    expect(result.current.isCheckingDeletable).toBe(true);
+    expect(result.current.isDeletable).toBe(false);
+    expect(result.current.owner).toBeUndefined();
+    expect(result.current.checkError).toBeNull();
+    expect(mockDeleteModel).not.toHaveBeenCalled();
+  });
+
+  it('says why an agent-manager model is not offered where the platform namespace could not be read', () => {
+    mockPlatform = undefined;
+    const { result } = setup({ modelConfig: writtenByAgentManager() });
+
+    expect(result.current.isDeletable).toBe(false);
+    expect(result.current.owner).toBeUndefined();
+    expect(result.current.checkError?.message).toMatch(
+      /^Could not tell whether this is one of .+'s own models/,
+    );
+    expect(mockDeleteModel).not.toHaveBeenCalled();
   });
 
   it('says why when the dry run fails without a refusal, and checks again', async () => {

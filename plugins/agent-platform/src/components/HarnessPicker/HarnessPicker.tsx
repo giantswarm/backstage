@@ -38,7 +38,7 @@ import { useOrganizationDirectory } from '../OrganizationDirectoryProvider';
  * warning.
  */
 export function HarnessPicker() {
-  const { directory } = useOrganizationDirectory();
+  const { directory, platformNamespaceOf } = useOrganizationDirectory();
   const { state, edit, selectHarness } = useNewAgentForm();
   const {
     installation,
@@ -131,6 +131,7 @@ export function HarnessPicker() {
           description={`The agents of ${tenantInSentence(
             tenant,
             directory,
+            platformNamespaceOf(installation ?? ''),
           )} run on the platform Harness.`}
         />
         {dropNotice}

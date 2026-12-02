@@ -131,6 +131,11 @@ export type OrganizationsScenario = {
   commitMode?: boolean;
   /** `get_info`'s `version`; none, as from a build that is no release. */
   agentManagerVersion?: string;
+  /**
+   * `list_agents` with `public: true`: the public agents of every
+   * organization; none when left out.
+   */
+  publicListing?: unknown;
 };
 
 /** `create_organization`'s `next`: what the operator does after the write. */
@@ -360,6 +365,14 @@ export function fakeOrganizationsMuster(scenario: OrganizationsScenario) {
             );
           }
           return listedOrganizations(scenario);
+        case 'x_agent-manager_list_agents':
+          return (
+            scenario.publicListing ?? {
+              public: true,
+              agents: [],
+              publicNamespaces: [],
+            }
+          );
         case 'x_agent-manager_get_organization':
           if (scenario.organizationErased) {
             throw new Error('not_found: get Organization payments');

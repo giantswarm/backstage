@@ -15,7 +15,6 @@ import {
 import {
   isListenerRouted,
   LISTENER_PROVIDERS,
-  MODEL_CONFIG_NAMESPACE,
   modelConfigEditOwner,
   modelConfigFormValues,
 } from '../../lib/modelConfigs';
@@ -23,6 +22,7 @@ import type {
   OrganizationDirectory,
   OrganizationWriteMode,
 } from '../../lib/organizations';
+import { isPlatformNamespace } from '../../lib/tenants';
 import { useOrganizationContentModeOf } from '../../hooks/useOrganizationContentMode';
 import {
   organizationsUndecided,
@@ -41,17 +41,26 @@ function editBlocker(
   modelConfig: ModelConfig,
   mayUpdate: boolean,
   directory: OrganizationDirectory,
+  /** The platform's namespace on the installation, as `get_info` names it. */
+  platform: string | undefined,
   /** Why it cannot be told whether the namespace is an organization's. */
   undecided?: string,
   /** How the organization's content is written (`modelConfigEditOwner`). */
   contentMode?: OrganizationWriteMode,
 ): string | undefined {
   // An organization's model must not be saved as the platform's.
-  if (undecided && modelConfig.getNamespace() !== MODEL_CONFIG_NAMESPACE) {
+  if (
+    undecided &&
+    !isPlatformNamespace(modelConfig.getNamespace() ?? '', platform)
+  ) {
     return `Could not tell whether this model belongs to an organization, whose models are saved through agent-manager. Try again once agent-manager answers. ${undecided}`;
   }
   // An organization's model agent-manager wrote is edited through it.
-  const owner = modelConfigEditOwner(modelConfig, directory, contentMode);
+  const owner = modelConfigEditOwner(modelConfig, {
+    directory,
+    platform,
+    contentMode,
+  });
   if (owner) {
     return `This model is asserted by ${owner}, which would revert portal edits on its next run. Change it where ${owner} is configured.`;
   }
@@ -156,6 +165,7 @@ export function EditModelPage() {
       modelConfig,
       mayUpdate,
       directory,
+      organizations.platformNamespaceOf(installation),
       organizationsUndecided(organizations, installation),
       contentMode,
     );

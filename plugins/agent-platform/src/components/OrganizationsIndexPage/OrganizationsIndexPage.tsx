@@ -1,14 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouteRef } from '@backstage/frontend-plugin-api';
-import { Alert, Button, Flex, Link, List, ListRow, Text } from '@backstage/ui';
+import { Alert, Button, Flex, Link, Text } from '@backstage/ui';
 import {
   countNoun,
   EmptyStateCard,
   joinNames,
-  PageSection,
   ShellPage,
   ShellPageFactsSkeleton,
-  usePhoneLayout,
 } from '@giantswarm/backstage-plugin-ui-react';
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- muster names the connector.
 import { useConnectorLabel } from '@giantswarm/backstage-plugin-muster';
@@ -26,6 +24,10 @@ import {
   UncheckedInstallations,
   useConnectorsHref,
 } from './UncheckedInstallations';
+import {
+  OrganizationsTable,
+  type OrganizationRow,
+} from '../OrganizationsTable';
 
 /**
  * Who can add a person to an organization, when agent-manager's answer does
@@ -34,28 +36,6 @@ import {
 const NO_ORGANIZATION_HINT =
   'An admin of an organization adds you, or someone with the agent-platform:organizations-admin role creates one with you as its first admin.';
 
-/**
- * On a desktop, bui's `truncate`, held to the label's width: the Link is an
- * inline block, which otherwise grows past it with a long name. As
- * AgentUsageList's rows.
- */
-const NAME_ONE_LINE = { maxWidth: '100%' } as const;
-
-/**
- * At phone width the name wraps to two lines, then an ellipsis: a phone has
- * no hover to read the rest. As AgentUsageList's rows.
- */
-const NAME_TWO_LINES = {
-  minWidth: 0,
-  maxWidth: '100%',
-  overflowWrap: 'anywhere',
-  display: '-webkit-box',
-  WebkitLineClamp: 2,
-  WebkitBoxOrient: 'vertical',
-  overflow: 'hidden',
-  whiteSpace: 'normal',
-} as const;
-
 /** `text` with its first letter capitalized, as a sentence starts. */
 function sentence(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -63,8 +43,8 @@ function sentence(text: string): string {
 
 /**
  * The organizations the signed-in person manages or belongs to, on every
- * installation whose agent-manager serves the organization tools: the place
- * everyone uses agents through. A person in none is told who can add them,
+ * installation whose agent-manager serves the organization tools, in one
+ * table: the place everyone uses agents through. A person in none is told who can add them,
  * in agent-manager's words.
  */
 export function OrganizationsIndexPage() {
@@ -79,7 +59,6 @@ export function OrganizationsIndexPage() {
     isLoading,
   } = useOrganizationDirectory();
   const detailRoute = useRouteRef(organizationDetailRouteRef);
-  const isPhone = usePhoneLayout();
   const frame = { documentTitle: 'Organizations' };
   const [creatable, setCreatable] = useState<Record<string, boolean>>({});
   const [creating, setCreating] = useState(false);
@@ -91,16 +70,6 @@ export function OrganizationsIndexPage() {
           : { ...current, [installation]: allowed },
       ),
     [],
-  );
-
-  // The installations whose check failed sit behind one quiet line, under
-  // what could be read: an installation the person never uses must not
-  // stack a warning above their organizations.
-  const unchecked = (
-    <UncheckedInstallations
-      unchecked={uncheckedInstallations}
-      recheck={recheck}
-    />
   );
 
   // An installation whose check failed is shown once, in the disclosure:
@@ -123,6 +92,17 @@ export function OrganizationsIndexPage() {
   const none = answered
     .map(installation => organizationsOf(installation)?.none)
     .find(Boolean);
+  const rows: OrganizationRow[] = answered.flatMap(installation =>
+    (organizationsOf(installation)?.organizations ?? []).map(organization => ({
+      id: `${installation}/${organization.name}`,
+      installation,
+      name: organization.name,
+      label: organization.displayName || organization.name,
+      href: detailRoute?.({ installation, name: organization.name }),
+      notReady: !organization.deleting && !isOrganizationReady(organization),
+      isAdmin: organization.permissions.manage,
+    })),
+  );
   // Where the person may create an `Organization`: only an installation
   // whose organizations could be read is offered.
   const createOn = answered.filter(installation => creatable[installation]);
@@ -157,24 +137,30 @@ export function OrganizationsIndexPage() {
         {listingError && (
           <Alert
             status="warning"
-            title="Could not read the installations"
+            title="Could not read the environments"
             description={listingError}
           />
         )}
         {!listingError && noneChecked && (
           <NoneCheckedAlert unchecked={uncheckedInstallations} />
         )}
+        {/* The environments whose check failed sit behind one quiet,
+            closed line above the organizations. */}
+        <UncheckedInstallations
+          unchecked={uncheckedInstallations}
+          recheck={recheck}
+        />
         {nothingAnswered && isLoading && <ShellPageFactsSkeleton />}
         {nothingAnswered &&
           !isLoading &&
           !listingError &&
           !noneChecked &&
           installations.length > 0 && (
-            // An installation serves organizations, and the read of them
+            // An environment serves organizations, and the read of them
             // failed: not "not available". Where, and why, is in the list.
             <EmptyStateCard
               title="Your organizations could not be read"
-              description="An installation serves organizations, but the portal could not read yours there. The list below says why, and what helps."
+              description="An environment serves organizations, but the portal could not read yours there. The list above says why, and what helps."
             />
           )}
         {nothingAnswered &&
@@ -187,7 +173,7 @@ export function OrganizationsIndexPage() {
               description={[
                 uncheckedInstallations.length === 0
                   ? "No environment's agent-manager serves organizations to this portal yet."
-                  : 'No installation that answered serves organizations to this portal. The ones that could not be checked are listed below.',
+                  : 'No environment that answered serves organizations to this portal. The ones that could not be checked are listed above.',
                 // Named nowhere: only that some are off, and where.
                 turnedOffInstallations.length > 0 &&
                   'The environments you turned off in Profile and settings, Environments, are not checked.',
@@ -202,63 +188,7 @@ export function OrganizationsIndexPage() {
             description={sentence(none ?? NO_ORGANIZATION_HINT)}
           />
         )}
-        {answered.map(installation => {
-          const answer = organizationsOf(installation);
-          if (!answer || answer.organizations.length === 0) {
-            return null;
-          }
-          return (
-            <PageSection key={installation} title={installation}>
-              <List aria-label={`Your organizations on ${installation}`}>
-                {answer.organizations.map(organization => {
-                  const id = organization.name;
-                  const href = detailRoute?.({
-                    installation,
-                    name: organization.name,
-                  });
-                  const label = organization.displayName || organization.name;
-                  return (
-                    <ListRow
-                      key={id}
-                      id={id}
-                      href={href}
-                      textValue={label}
-                      description={[
-                        organization.namespace,
-                        !organization.deleting &&
-                        !isOrganizationReady(organization)
-                          ? 'not ready yet'
-                          : undefined,
-                        organization.permissions.manage
-                          ? 'you manage it'
-                          : undefined,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    >
-                      {/* The name is a real link, as AgentUsageList's rows
-                          have: it looks like one, and opens in a new tab.
-                          The row's own href still opens it on a press. */}
-                      {href ? (
-                        <Link
-                          href={href}
-                          truncate={isPhone ? undefined : true}
-                          title={isPhone ? undefined : label}
-                          style={isPhone ? NAME_TWO_LINES : NAME_ONE_LINE}
-                        >
-                          {label}
-                        </Link>
-                      ) : (
-                        label
-                      )}
-                    </ListRow>
-                  );
-                })}
-              </List>
-            </PageSection>
-          );
-        })}
-        {unchecked}
+        {rows.length > 0 && <OrganizationsTable rows={rows} />}
       </Flex>
     </ShellPage>
   );
@@ -288,17 +218,17 @@ function NoneCheckedAlert({
   const where =
     unchecked.length === 1
       ? unchecked[0].installation
-      : `any of ${countNoun(unchecked.length, 'installation')}`;
+      : `any of ${countNoun(unchecked.length, 'environment')}`;
   return (
     <Alert
       status="warning"
-      title="Could not check any installation for organizations"
+      title="Could not check any environment for organizations"
       description={
         <Flex direction="column" gap="2">
           <Text variant="body-small">
             The portal could not check {where} for organizations.
             {musterSignIn &&
-              ' Sign in to Muster for the installation you use on the Connectors page, then open the list below and check it again.'}
+              ' Sign in to Muster for the environment you use on the Connectors page, then open the list below and check it again.'}
             {!musterSignIn &&
               connectorSignIns.length > 0 &&
               // Whether a sign-in to the connector helps, or a new sign-in

@@ -12,6 +12,11 @@
  */
 
 import { listOf } from './listOf';
+import {
+  publicOwnerOf,
+  type PublicAgentListing,
+  type PublicOwner,
+} from './publicNamespaces';
 
 /** `get_info`'s capability for the organization tools. */
 export const ORGANIZATIONS_CAPABILITY = 'organizations';
@@ -56,6 +61,12 @@ export type OrganizationSummary = {
   displayName?: string;
   /** The organization namespace, once the operator reported it. */
   namespace?: string;
+  /**
+   * The organization's public namespace, where it shares agents with every
+   * person on the installation (`lib/publicNamespaces.ts`), once the
+   * operator reported it. Absent from an agent-manager older than it.
+   */
+  publicNamespace?: string;
   /**
    * `spec.admins`: the groups and people the organization is handed to,
    * whom the operator binds to `agent-platform:admin` in its namespace.
@@ -340,6 +351,8 @@ export type ListedOrganization = {
   displayName?: string;
   /** The organization namespace, once the operator created it. */
   namespace?: string;
+  /** The organization's public namespace, once the operator created it. */
+  publicNamespace?: string;
   orphaned?: OrganizationCondition;
   deleting?: boolean;
   permissions: OrganizationPermissions;
@@ -383,7 +396,57 @@ export type OrganizationReads = {
     namespaces?: { default?: string };
   }>;
   listing: () => Promise<OrganizationListing>;
+  /**
+   * `list_agents` with `public: true`, which names the public namespaces of
+   * the organizations the person is no member of. Absent: the client reads
+   * it itself, uncached.
+   */
+  publicListing?: () => Promise<PublicAgentListing>;
 };
+
+/**
+ * Where an agent tool acts on a namespace, as agent-manager takes it: an
+ * organization's namespace by the organization's name, its public namespace
+ * by the name and `public: true`, any other namespace as it is.
+ */
+export type AgentPlace =
+  { namespace: string } | { organization: string; public?: true };
+
+/**
+ * Where an agent tool acts on `namespace`, and the public namespace's owner
+ * when it is one. Only where the installation serves organizations: its
+ * organization namespaces from `list_organizations`, its public namespaces
+ * from `publicNamespace` there and, for the organizations the person is no
+ * member of, from `list_agents` with `public: true`. A failed `get_info` or
+ * `list_organizations` fails the call with its own reason. A failed public
+ * listing names no public namespace: the namespace then goes as it is, and
+ * agent-manager refuses a public one with its organization's name, so nothing
+ * is written to a namespace the portal could not name.
+ */
+export async function agentPlaceOf(
+  namespace: string,
+  reads: Required<OrganizationReads>,
+): Promise<{ place: AgentPlace; owner?: PublicOwner }> {
+  const info = await reads.info();
+  if (info.capabilities?.[ORGANIZATIONS_CAPABILITY] !== true) {
+    return { place: { namespace } };
+  }
+  const listing = await reads.listing();
+  const organization = listing.organizations.find(
+    listed => listed.namespace === namespace,
+  );
+  if (organization) {
+    return { place: { organization: organization.name } };
+  }
+  let owner = publicOwnerOf(namespace, listing, undefined);
+  if (!owner) {
+    const publicListing = await reads.publicListing().catch(() => undefined);
+    owner = publicOwnerOf(namespace, listing, publicListing);
+  }
+  return owner
+    ? { place: { organization: owner.organization, public: true }, owner }
+    : { place: { namespace } };
+}
 
 /**
  * The name of the organization whose namespace `namespace` is, as

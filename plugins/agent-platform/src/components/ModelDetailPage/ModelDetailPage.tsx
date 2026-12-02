@@ -38,6 +38,7 @@ import {
 import {
   modelConfigEditOwner,
   modelConfigFormValues,
+  isEditOwnerUndecided,
   modelConfigOwner,
 } from '../../lib/modelConfigs';
 import {
@@ -277,6 +278,7 @@ export function modelFacts({
   owner,
   ownerSavesEdits,
   ownerPending,
+  ownerUndecided = false,
   editsByPullRequest,
   defaultState,
 }: {
@@ -290,6 +292,12 @@ export function modelFacts({
   ownerSavesEdits?: boolean;
   /** Whether `owner` takes edits made here is still being read. */
   ownerPending?: boolean;
+  /**
+   * `owner` is agent-manager and the model may be the installation's own
+   * (`isEditOwnerUndecided`): no sentence names it as where the default is
+   * set.
+   */
+  ownerUndecided?: boolean;
   /** Edits made here open a pull request (`modelConfigEditOwner`). */
   editsByPullRequest?: boolean;
   /** Whether it is the default, once the namespace's models are read. */
@@ -320,7 +328,7 @@ export function modelFacts({
           state={defaultState}
           // An owner whose edits are saved through it (agent-manager, for an
           // organization's model) is no reason to move the mark elsewhere.
-          owner={ownerSavesEdits ? undefined : owner}
+          owner={ownerSavesEdits || ownerUndecided ? undefined : owner}
         />
       ),
     });
@@ -416,7 +424,7 @@ function ModelDetailPageContent() {
   // answered.
   const toastApi = useApi(toastApiRef);
   const { modelConfigsFor, isLoading: isLoadingModels } = useModelConfigs();
-  const { directory } = useOrganizationDirectory();
+  const { directory, platformNamespaceOf } = useOrganizationDirectory();
   const defaultState = useMemo<ModelDefaultState | undefined>(() => {
     if (!modelConfig || isLoadingModels) {
       return undefined;
@@ -432,7 +440,11 @@ function ModelDetailPageContent() {
       otherMarks: markedIn(namespaceModels, namespace).filter(
         mark => mark !== name,
       ),
-      where: tenantInSentence(namespace, directory),
+      where: tenantInSentence(
+        namespace,
+        directory,
+        platformNamespaceOf(installation),
+      ),
     };
   }, [
     modelConfig,
@@ -441,6 +453,7 @@ function ModelDetailPageContent() {
     installation,
     namespace,
     directory,
+    platformNamespaceOf,
     name,
   ]);
   // An organization's model agent-manager wrote is edited, and made the
@@ -450,12 +463,28 @@ function ModelDetailPageContent() {
   const contentMode = useOrganizationContentModeOf(installation, namespace);
   // Until that mode is known, a Flux model of an organization neither offers
   // its changes nor says Flux reverts them.
+  // Until the platform's namespace is known, a model agent-manager wrote
+  // outside the known organizations may be the installation's, saved through
+  // it: neither its changes nor that agent-manager reverts them are said.
+  const platformUndecided = Boolean(
+    modelConfig &&
+    isEditOwnerUndecided(
+      modelConfig,
+      directory,
+      platformNamespaceOf(installation),
+    ),
+  );
   const ownerPending =
-    owner === 'Flux' && !contentMode && directory.has(namespace);
+    (owner === 'Flux' && !contentMode && directory.has(namespace)) ||
+    platformUndecided;
   const ownerSavesEdits = Boolean(
     owner &&
     modelConfig &&
-    !modelConfigEditOwner(modelConfig, directory, contentMode),
+    !modelConfigEditOwner(modelConfig, {
+      directory,
+      platform: platformNamespaceOf(installation),
+      contentMode,
+    }),
   );
   const editsByPullRequest = ownerSavesEdits && owner === 'Flux';
   const settingDefault = useSetDefaultModelConfig();
@@ -647,6 +676,7 @@ function ModelDetailPageContent() {
     owner,
     ownerSavesEdits,
     ownerPending,
+    ownerUndecided: platformUndecided,
     editsByPullRequest,
     defaultState,
   });

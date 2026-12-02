@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { AgentManagerClient } from '../apis/AgentManagerClient';
-import { MODEL_CONFIG_NAMESPACE } from '../lib/modelConfigs';
+import { isPlatformNamespace } from '../lib/tenants';
 import {
   offersOrganizationPullRequests,
   organizationContentMode,
@@ -10,14 +10,17 @@ import {
   type OrganizationWriteMode,
 } from '../lib/organizations';
 import { musterOrganizationsQueryKey } from '../lib/queryKeys';
+import { useOrganizationDirectory } from '../components/OrganizationDirectoryProvider';
 import { agentManagerInfoQuery } from './useAgentManager';
 import { useMusterPluginApi } from './useMusterPluginApi';
 
 /**
  * How a write of the content of the organization in `namespace` goes
  * ({@link organizationContentMode}), asked right before the write. The
- * installation's models' namespace is no organization's: live, nothing read.
- * Otherwise `get_info` comes first: where agent-manager opens no pull
+ * installation's models' namespace, the platform's its `get_info` names
+ * (`namespaces.default`), is no organization's: live, and nothing is read
+ * where the directory already knows it. Otherwise `get_info` comes first:
+ * the platform's namespace again, and where agent-manager opens no pull
  * requests, or serves no organization tools, the answer is live and nothing
  * more is read. Then the organization comes from `list_organizations`, the
  * read the organization pages share. A namespace the listing does not name is
@@ -30,9 +33,10 @@ export function useOrganizationContentMode(): (
 ) => Promise<OrganizationWriteMode> {
   const musterApi = useMusterPluginApi();
   const queryClient = useQueryClient();
+  const { platformNamespaceOf } = useOrganizationDirectory();
   return useCallback(
     async (installation: string, namespace: string) => {
-      if (namespace === MODEL_CONFIG_NAMESPACE) {
+      if (isPlatformNamespace(namespace, platformNamespaceOf(installation))) {
         return 'apply';
       }
       if (!musterApi) {
@@ -41,7 +45,10 @@ export function useOrganizationContentMode(): (
       const info = await queryClient.fetchQuery(
         agentManagerInfoQuery(musterApi, installation),
       );
-      if (!offersOrganizationPullRequests(info.capabilities)) {
+      if (
+        isPlatformNamespace(namespace, info.namespaces?.default) ||
+        !offersOrganizationPullRequests(info.capabilities)
+      ) {
         return 'apply';
       }
       const listing = await queryClient.fetchQuery({
@@ -58,7 +65,7 @@ export function useOrganizationContentMode(): (
       }
       return organizationContentMode(organization, true);
     },
-    [musterApi, queryClient],
+    [musterApi, queryClient, platformNamespaceOf],
   );
 }
 
@@ -73,16 +80,24 @@ export function useOrganizationContentModeOf(
   namespace: string | undefined,
 ): OrganizationWriteMode | undefined {
   const musterApi = useMusterPluginApi();
+  const { platformNamespaceOf } = useOrganizationDirectory();
+  // The installation's models' namespace is no organization's: nothing is
+  // read where the directory already knows it.
+  const knownPlatform = isPlatformNamespace(
+    namespace ?? '',
+    platformNamespaceOf(installation ?? ''),
+  );
+  const info = useQuery({
+    ...agentManagerInfoQuery(musterApi, installation ?? ''),
+    enabled: Boolean(musterApi && installation && namespace && !knownPlatform),
+  });
   const relevant = Boolean(
     musterApi &&
     installation &&
     namespace &&
-    namespace !== MODEL_CONFIG_NAMESPACE,
+    !knownPlatform &&
+    !isPlatformNamespace(namespace, info.data?.namespaces?.default),
   );
-  const info = useQuery({
-    ...agentManagerInfoQuery(musterApi, installation ?? ''),
-    enabled: relevant,
-  });
   const commitMode = offersOrganizationPullRequests(info.data?.capabilities);
   const listing = useQuery({
     queryKey: musterOrganizationsQueryKey(installation ?? ''),

@@ -22,6 +22,7 @@ import {
   type SessionEntryPoint,
   type UseCreateSessionOptions,
 } from './useCreateSession';
+import { answeringInfo } from '../lib/__testUtils__/answeringInfo';
 
 // The organizations agent-manager names for the person
 // (`list_organizations`).
@@ -55,7 +56,8 @@ const callTool = jest.fn(
     return { session: { id: sessionsByRequest.get(requestId) } };
   },
 );
-const musterApi = { callTool } as unknown as MusterApi;
+// An agent tool reads get_info first; `callTool` records only the others.
+const musterApi = { callTool: answeringInfo(callTool) } as unknown as MusterApi;
 
 /** The arguments of each `start_session` call, in order. */
 function startCalls() {

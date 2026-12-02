@@ -9,11 +9,18 @@ import type { KubeObjectInterface } from '@giantswarm/backstage-plugin-kubernete
 
 import { agentManagerFixtureState } from './agentManagerFixtureState';
 
+export {
+  FOREIGN_PUBLIC_AGENT,
+  OWN_PUBLIC_AGENT,
+} from './agentManagerFixtureState';
+
 /**
  * The agent-platform objects of an installation, as its Kubernetes API lists
  * them: each organization namespace's Harness and models, each agent's Agent
- * and carrier `RemoteMCPServer`, with what agent-manager's fixture wrote
- * since the page loaded. The same array while nothing changed.
+ * and carrier `RemoteMCPServer`, the data set's and the public agents' of
+ * {@link OWN_PUBLIC_AGENT} and {@link FOREIGN_PUBLIC_AGENT} beside them,
+ * with what agent-manager's fixture wrote since the page loaded. The same
+ * array while nothing changed.
  */
 export function agentPlatformKubernetesObjectsOf(
   installation: string,

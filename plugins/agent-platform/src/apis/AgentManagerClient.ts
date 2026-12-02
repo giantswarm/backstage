@@ -31,14 +31,21 @@ import {
 } from '../lib/agentManager';
 import type { CredentialResourceResult } from '../lib/credentialOperations';
 import { modelEndpointProblem } from '../lib/modelEndpoint';
-import { MODEL_CONFIG_NAMESPACE } from '../lib/modelConfigs';
-import { PLATFORM_TENANT_NAMESPACE } from '../lib/tenants';
+import { isPlatformNamespace } from '../lib/tenants';
 import {
+  agentPlaceOf,
   modeArgument,
   modelNamespaceRefused,
   organizationOfNamespace,
+  type AgentPlace,
   type OrganizationReads,
 } from '../lib/organizations';
+import {
+  NO_PUBLIC_LISTING,
+  publicListingOf,
+  type PublicAgentListing,
+  type PublicOwner,
+} from '../lib/publicNamespaces';
 import type {
   MemberRequest,
   MemberResult,
@@ -159,9 +166,6 @@ function erasureOf(erases: OrganizationErasure): OrganizationErasure {
   };
 }
 
-/** How an agent tool is told where it acts. */
-type AgentPlace = { organization: string } | { namespace: string };
-
 /** `list_model_configs`' answer, as the client reads it. */
 export type ListModelConfigsAnswer = {
   modelConfigs?: AgentManagerModelConfig[];
@@ -183,45 +187,69 @@ export class AgentManagerClient {
     readonly installation: string,
     reads?: OrganizationReads,
   ) {
-    this.reads = reads ?? {
+    this.reads = {
       info: () => this.getInfo(),
       listing: () => this.listOrganizations(),
+      publicListing: () => this.listPublicAgents(),
+      ...reads,
     };
   }
 
   /**
-   * `get_info` and `list_organizations`, which tell an organization's
-   * namespace and the installation's own; cached where the caller has a
-   * cache, read afresh otherwise.
+   * `get_info`, `list_organizations` and `list_agents` with `public: true`,
+   * which tell an organization's namespaces and the installation's own;
+   * cached where the caller has a cache, read afresh otherwise.
    */
-  private readonly reads: OrganizationReads;
+  private readonly reads: Required<OrganizationReads>;
 
-  /** The organization's name whose namespace `namespace` is, if any. */
-  private organizationOf(namespace: string): Promise<string | undefined> {
-    return organizationOfNamespace(namespace, this.reads);
+  /**
+   * The organization's name whose namespace `namespace` is, if any. `info`:
+   * the `get_info` answer the caller already read, so it is not read again.
+   */
+  private organizationOf(
+    namespace: string,
+    info?: Awaited<ReturnType<OrganizationReads['info']>>,
+  ): Promise<string | undefined> {
+    return organizationOfNamespace(
+      namespace,
+      info ? { ...this.reads, info: async () => info } : this.reads,
+    );
   }
 
   /**
-   * Where an agent tool acts on `namespace`: an organization's namespace by
-   * the organization's name, as agent-manager takes it; any other namespace
-   * as it is. A failed read of the organizations fails the call with its
-   * own reason: sent as it is, the namespace would come back refused in
-   * words about the tool's arguments.
+   * Where an agent tool acts on `namespace`, and the owner of a public
+   * namespace: an organization's namespace by the organization's name, as
+   * agent-manager takes it; an organization's public namespace by the name
+   * and `public: true`; any other namespace as it is (`agentPlaceOf`). The
+   * platform's namespace, the one `get_info` names (`namespaces.default`),
+   * needs no read of the organizations. A failed read of `get_info` or
+   * `list_organizations` fails the call with its own reason: sent as it is,
+   * the namespace would come back refused in words about the tool's
+   * arguments.
    */
-  private async agentPlace(namespace: string): Promise<AgentPlace> {
-    if (!namespace || namespace === PLATFORM_TENANT_NAMESPACE) {
-      return { namespace };
+  async findPlace(
+    namespace: string,
+  ): Promise<{ place: AgentPlace; owner?: PublicOwner }> {
+    if (!namespace) {
+      return { place: { namespace } };
     }
-    const organization = await this.organizationOf(namespace);
-    return organization ? { organization } : { namespace };
+    const info = await this.reads.info();
+    if (isPlatformNamespace(namespace, info.namespaces?.default)) {
+      return { place: { namespace } };
+    }
+    return agentPlaceOf(namespace, { ...this.reads, info: async () => info });
+  }
+
+  /** Where an agent tool acts on `namespace` ({@link findPlace}). */
+  private async agentPlace(namespace: string): Promise<AgentPlace> {
+    return (await this.findPlace(namespace)).place;
   }
 
   /**
    * Where a model tool acts on `namespace`: no organization for the
    * installation's models, in the platform namespace `get_info` names
-   * (`namespaces.default`; `kagent` where it names none), the organization's
-   * name for an organization's namespace (`known`, when the caller knows
-   * it). Any other namespace is refused before the call: without an
+   * (`namespaces.default`), the organization's name for an organization's
+   * namespace (`known`, when the caller knows it). Any other namespace is refused before the call: without an
    * organization agent-manager acts on its own platform namespace's models,
    * whatever namespace the portal meant. `get_info` is read afresh here.
    */
@@ -235,10 +263,10 @@ export class AgentManagerClient {
     // Read afresh, not from the cache: a write goes where agent-manager's
     // configuration says now.
     const info = await this.getInfo();
-    if (namespace === (info.namespaces?.default || MODEL_CONFIG_NAMESPACE)) {
+    if (isPlatformNamespace(namespace, info.namespaces?.default)) {
       return {};
     }
-    const organization = await this.organizationOf(namespace);
+    const organization = await this.organizationOf(namespace, info);
     if (!organization) {
       throw new Error(modelNamespaceRefused(namespace));
     }
@@ -618,11 +646,17 @@ export class AgentManagerClient {
    */
   async startSession(
     request: StartSessionRequest,
+    /**
+     * Where the caller already found the agent ({@link findPlace}), so the
+     * session starts where the caller checked it (the notice before a public
+     * agent's first session); read here otherwise.
+     */
+    place?: AgentPlace,
   ): Promise<StartSessionResult & { sessionId: string }> {
     const result = await this.call<StartSessionResult>(
       AGENT_MANAGER_TOOLS.startSession,
       {
-        ...(await this.agentPlace(request.namespace)),
+        ...(place ?? (await this.agentPlace(request.namespace))),
         name: request.name,
         ...(request.message ? { message: request.message } : {}),
         requestId: request.requestId,
@@ -644,6 +678,32 @@ export class AgentManagerClient {
       );
     }
     return { ...result, sessionId };
+  }
+
+  /**
+   * `list_agents` with `public: true` and no `organization`: the agents of
+   * every public namespace the person may list, each with its organization,
+   * and the public namespaces that hold an agent or an MCP server. An
+   * agent-manager without public namespaces names none: it answers without
+   * `public: true` (`publicListingOf`), or refuses the argument or the
+   * listing (`invalid_request`, `unsupported`).
+   */
+  async listPublicAgents(): Promise<PublicAgentListing> {
+    let answer: unknown;
+    try {
+      answer = await this.call<unknown>(AGENT_MANAGER_TOOLS.listAgents, {
+        public: true,
+      });
+    } catch (error) {
+      if (
+        error instanceof AgentManagerError &&
+        (error.code === 'invalid_request' || error.code === 'unsupported')
+      ) {
+        return NO_PUBLIC_LISTING;
+      }
+      throw error;
+    }
+    return publicListingOf(answer);
   }
 
   /**
