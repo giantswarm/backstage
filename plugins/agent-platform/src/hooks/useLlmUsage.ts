@@ -161,14 +161,13 @@ export function useLlmUsage(
     () => (lines ? [lines.private, lines.public] : org),
     [lines, org],
   );
-  // Narrowed, the queries wait until the installation's organizations are
-  // read: before, its public line is unknown, and the organization's figures
-  // would first show without it. A failed read names no public namespace,
-  // and the scope is the namespace alone, as before public namespaces.
+  // The queries wait until the installation's organizations are read: before,
+  // no public line is known, so an organization's figures, narrowed to it or
+  // its row across every organization, would first show without its public
+  // line and then change. A failed read names no public namespace, and every
+  // namespace is its own, as before public namespaces.
   const scopeUndecided =
-    org !== undefined &&
-    installation !== undefined &&
-    isLoadingOf(installation);
+    installation !== undefined && isLoadingOf(installation);
   // The clock, snapped: a month still being written grows its range with it,
   // and the query keys must hold still across a render (see
   // `todayPartialRange`). A days window and a past month never read it.

@@ -636,17 +636,49 @@ describe("useLlmUsage narrowed to an organization's two lines", () => {
     expect(result.current.usage).not.toHaveProperty('lines');
   });
 
-  it("waits for the installation's organizations before it reads an organization's figures", () => {
+  it("waits for the installation's organizations before it reads any figure", () => {
     organizationsState.isLoading = true;
 
     const narrowed = renderHook(() =>
       useLlmUsage('gazelle', { days: 7, org: 'agents-acme' }),
     );
     expect(narrowed.result.current.isLoading).toBe(true);
-    expect(issued.size).toBe(0);
-
-    // Every organization's figures need no public namespace named.
+    // Across every organization too: an organization's row would first
+    // show without its public line, then change.
     const all = renderHook(() => useLlmUsage('gazelle', { days: 7 }));
-    expect(all.result.current.isLoading).toBe(false);
+    expect(all.result.current.isLoading).toBe(true);
+    expect(issued.size).toBe(0);
+  });
+
+  it("charges the public namespace to its organization's row across every organization", () => {
+    organizationsState.listing = {
+      organizations: [
+        {
+          name: 'acme',
+          namespace: 'agents-acme',
+          publicNamespace: 'public-agents-acme',
+          permissions,
+        },
+      ],
+    };
+    answers.set(llmUsageQueriesFor({ days: 7 }).cost, [
+      {
+        metric: { agent_namespace: 'agents-acme', agent: 'a' },
+        value: [1, '3'],
+      },
+      {
+        metric: { agent_namespace: 'public-agents-acme', agent: 'b' },
+        value: [1, '2'],
+      },
+    ]);
+
+    const { result } = renderHook(() => useLlmUsage('gazelle', { days: 7 }));
+
+    expect(
+      result.current.usage?.byOrganization.map(row => [
+        row.namespace,
+        row.costUsd,
+      ]),
+    ).toEqual([['agents-acme', 5]]);
   });
 });

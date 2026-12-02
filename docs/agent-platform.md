@@ -1321,9 +1321,11 @@ acts on the organization namespace.
   it as the organization's `publicNamespace` (`publicNamespacesOf` in
   `lib/usageOrganization.ts`): the By organization row and the Organization
   select fold it into the organization, and the organization's narrowed
-  queries match both namespaces (`agent_namespace=~"<namespace>|<public
-namespace>"`). They wait for that listing before they run, so an
-  organization's figures never show first without its public line. Any
+  queries match both namespaces
+  (`agent_namespace=~"<namespace>|<public namespace>"`). Overview and Cost,
+  narrowed or not, and the select's
+  options wait for that listing, so an organization's figures never show
+  first without its public line and then change. Any
   other public namespace, one of an organization the person is not a
   member of (`list_agents` names its organization, but not its organization
   namespace) or one no listing names, stays a namespace of its own, by its

@@ -142,13 +142,12 @@ export type LlmOrganizationRow = {
    * caller's word for unattributed traffic.
    */
   label: string;
-  /** The line under the label: the namespace, where the label is not it. */
-  description?: string;
   /**
-   * The organization's public namespace, when the row's figures include its
-   * spend: the organization is the cost centre of both its lines.
+   * The line under the label: the namespace, where the label is not it,
+   * after "Private and public" where the row includes the organization's
+   * public namespace.
    */
-  publicNamespace?: string;
+  description?: string;
   tokens: number;
   calls: number;
   /** As {@link LlmAgentRow.costUsd}: `undefined` when nothing was priced. */
@@ -670,15 +669,11 @@ export function reduceByOrganization(options: {
       platformNamespace,
       sharingAName.has(namespace),
     );
-    const publicNamespace = withPublicLine.has(namespace)
-      ? publicNamespaces.get(namespace)
-      : undefined;
     rows.push({
       id: namespace || 'unattributed',
       namespace,
       ...identity,
-      ...(publicNamespace && {
-        publicNamespace,
+      ...(withPublicLine.has(namespace) && {
         // Under the name, first, as a cut line keeps its start: that the
         // row is both lines, as the narrowed view's card names them.
         description: `Private and public · ${identity.description ?? namespace}`,

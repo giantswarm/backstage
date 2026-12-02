@@ -77,7 +77,7 @@ export function useUsageOrganizations(
     keepPreviousAnswer: true,
   });
   const { rows: agents, isLoading: isLoadingAgents } = useAgents();
-  const { directory, platformNamespaceOf, organizationsOf } =
+  const { directory, platformNamespaceOf, organizationsOf, isLoadingOf } =
     useOrganizationDirectory();
   // The platform's namespace on the installation, as its `get_info` names it.
   const platform = installation ? platformNamespaceOf(installation) : undefined;
@@ -100,7 +100,15 @@ export function useUsageOrganizations(
   const heldFromAnotherScope =
     seen.isPlaceholderData && answeredScope.current !== scope;
 
-  const seenResult = heldFromAnotherScope ? undefined : seen.data?.data?.result;
+  // While the installation's organizations are read, which public namespace
+  // is whose is unknown: no option is offered that would then fold into its
+  // organization.
+  const organizationsUndecided =
+    installation !== undefined && isLoadingOf(installation);
+  const seenResult =
+    heldFromAnotherScope || organizationsUndecided
+      ? undefined
+      : seen.data?.data?.result;
   const namespaces = useMemo(() => {
     const set = new Set<string>();
     // A public namespace offers its organization.
@@ -114,7 +122,7 @@ export function useUsageOrganizations(
     }
     // The roster is every installation's; only this installation's agents
     // run in this page's organizations, and without one there is none.
-    if (installation !== undefined) {
+    if (installation !== undefined && !organizationsUndecided) {
       for (const agent of agents) {
         if (agent.installation === installation) {
           add(agent.namespace);
@@ -122,12 +130,23 @@ export function useUsageOrganizations(
       }
     }
     return sortNamespaces(set, directory, platform);
-  }, [seenResult, agents, installation, directory, platform, charged]);
+  }, [
+    seenResult,
+    agents,
+    installation,
+    organizationsUndecided,
+    directory,
+    platform,
+    charged,
+  ]);
 
   return {
     namespaces,
     isLoading:
       Boolean(installation) &&
-      (seen.isLoading || heldFromAnotherScope || isLoadingAgents),
+      (seen.isLoading ||
+        heldFromAnotherScope ||
+        organizationsUndecided ||
+        isLoadingAgents),
   };
 }

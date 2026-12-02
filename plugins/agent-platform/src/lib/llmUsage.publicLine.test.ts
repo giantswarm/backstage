@@ -75,7 +75,6 @@ describe("an organization's public line, across every organization", () => {
         row.namespace,
         row.label,
         row.description,
-        row.publicNamespace,
         row.costUsd,
         row.tokens,
         row.calls,
@@ -86,24 +85,14 @@ describe("an organization's public line, across every organization", () => {
         'agents-acme',
         'acme',
         'Private and public · agents-acme',
-        'public-agents-acme',
         5,
         500,
         5,
         50,
       ],
-      ['agents-beta', 'beta', 'agents-beta', undefined, 4, 400, 4, 40],
+      ['agents-beta', 'beta', 'agents-beta', 4, 400, 4, 40],
       // Not guessed from its name: a namespace of its own, as before.
-      [
-        'public-agents-beta',
-        'public-agents-beta',
-        undefined,
-        undefined,
-        1,
-        100,
-        1,
-        10,
-      ],
+      ['public-agents-beta', 'public-agents-beta', undefined, 1, 100, 1, 10],
     ]);
   });
 
