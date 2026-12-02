@@ -562,22 +562,22 @@ const SESSION_STATE_SHOWS: Record<SessionState, SessionShows> = {
   suspended: {
     title: 'Runtime suspended',
     shows:
-      'A finished turn on a runtime kagent suspended; a new message resumes it.',
+      'A finished turn, idle; kagent reports the runtime suspended, and a new message resumes it.',
   },
   creating: {
     title: 'Runtime starting',
     shows:
-      'No turn yet: kagent is still creating the runtime and refuses a message.',
+      'No messages yet: kagent is still creating the runtime, and refuses a message until it is ready.',
   },
   failed: {
     title: 'Runtime failed',
     shows:
-      'A finished turn on a runtime that failed (the worker stopped answering); kagent refuses a message.',
+      'A finished turn, idle; kagent reports the runtime failed (its worker stopped answering), and refuses a message.',
   },
   deleting: {
     title: 'Runtime being deleted',
     shows:
-      'A finished turn on a runtime kagent is deleting; it refuses a message.',
+      'A finished turn, idle; kagent is deleting the runtime, and refuses a message.',
   },
 };
 
@@ -591,17 +591,17 @@ const SESSION_TURN_SHOWS: Record<SessionTurn, SessionShows> = {
   working: {
     title: 'Turn running',
     shows:
-      'The agent still writing its reply: the stream stays open, and Stop cancels the turn.',
+      'The agent still writing its reply, Working…: the stream stays open, and Stop the turn cancels it.',
   },
   approval: {
     title: 'Approval pending',
     shows:
-      "A tool call waiting on the person's approval, with Approve and Reject in the chat.",
+      "A tool call waiting on the person's decision, with Allow and Decline in the chat.",
   },
   askUser: {
     title: 'Questions pending',
     shows:
-      'The agent asks two questions, one with choices and one in free text, and waits for the answers.',
+      'The agent asks two questions, one with choices and one in free text, one at a time, and waits for the answers.',
   },
   approvalLink: {
     title: 'Approval link pending',
@@ -611,21 +611,22 @@ const SESSION_TURN_SHOWS: Record<SessionTurn, SessionShows> = {
   signInLink: {
     title: 'Sign-in pending',
     shows:
-      "A connector's sign-in through muster (Miro), which opens in a new tab and returns to the session.",
+      "A connector's sign-in through muster (Miro): Open (in a new tab), Done and Not now in the chat.",
   },
   failed: {
     title: 'Turn failed',
     shows:
-      "The model provider refused the turn: the provider's error, no reply.",
+      'The model provider refused the turn: Could not get an answer from the model, with its technical details.',
   },
   canceled: {
     title: 'Turn stopped',
-    shows: 'A turn the person stopped while the agent wrote its reply.',
+    shows:
+      'A turn the person stopped while the agent wrote its reply: This turn was canceled.',
   },
   runtimeLost: {
     title: 'Runtime lost',
     shows:
-      "kagent lost the session's runtime: the newest turn failed with a timeout, and the session reports the loss.",
+      "kagent lost the session's runtime: the newest turn failed with a timeout, the session cannot continue, and Continue in a new session offers a way on.",
   },
 };
 
@@ -635,9 +636,9 @@ const SESSION_TURN_SHOWS: Record<SessionTurn, SessionShows> = {
  * agent-platform's `kagentConversations.ts`).
  */
 const OTHER_AGENT_APPROVAL_LINK: SessionShows = {
-  title: 'Approval link from another agent',
+  title: "Other agent's approval",
   shows:
-    "muster's approval page for a tool call another agent asks for, in the chat with Approve and Decline and a note naming that agent.",
+    "muster's approval page for a tool call another agent (Release Helper) asks for, in the chat with Approve and Decline and a note naming that agent.",
 };
 
 /** The sessions of each installation, by their user message. */
