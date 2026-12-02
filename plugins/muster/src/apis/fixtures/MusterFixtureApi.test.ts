@@ -293,11 +293,11 @@ describe('MusterFixtureApi', () => {
       expect(tools?.some(t => t.annotations?.readOnlyHint === false)).toBe(
         true,
       );
-      for (const tool of tools ?? []) {
-        if (annotationsOf.has(tool.name)) {
-          expect(tool.annotations).toEqual(annotationsOf.get(tool.name));
-        }
-      }
+      const listed = (tools ?? []).filter(tool => annotationsOf.has(tool.name));
+      expect(listed.length).toBeGreaterThan(0);
+      expect(listed.map(tool => tool.annotations)).toEqual(
+        listed.map(tool => annotationsOf.get(tool.name)),
+      );
     });
 
     it('catalogues the serving connectors’ tools and the workflows', async () => {
