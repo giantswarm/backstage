@@ -220,8 +220,8 @@ export function AgentToolsetCard({ agent }: { agent: Agent }) {
     (selector: string) => {
       const parsed = parseSelector(selector);
       return parsed?.kind === 'server'
-        ? publicServerOwnerOf(parsed.name, namespace =>
-            publicOwnerOf(installation, namespace),
+        ? publicServerOwnerOf(parsed.name, serverNamespace =>
+            publicOwnerOf(installation, serverNamespace),
           )
         : undefined;
     },

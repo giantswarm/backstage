@@ -103,7 +103,12 @@ describe('useMusterServers in public namespaces', () => {
     expect(result.current.isUnavailable).toBe(false);
     expect(
       mockFetchResourceList.mock.calls.map(([options]) => options.namespace),
-    ).toEqual(['shared-zz9', 'shared-empty', 'shared-refused', 'shared-broken']);
+    ).toEqual([
+      'shared-zz9',
+      'shared-empty',
+      'shared-refused',
+      'shared-broken',
+    ]);
   });
 
   it('reads no namespace on its own where the cluster-wide list answers', async () => {

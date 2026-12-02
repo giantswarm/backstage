@@ -323,8 +323,7 @@ export function selectionForTenant(
       return (
         !isOrganizationServerKey(parsed.name) ||
         (tenant !== null &&
-          (isPublicServer(parsed.name) ||
-            parsed.name.startsWith(`${tenant}/`)))
+          (isPublicServer(parsed.name) || parsed.name.startsWith(`${tenant}/`)))
       );
     }
     return !(

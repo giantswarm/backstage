@@ -1266,11 +1266,10 @@ describe('NewAgentToolsPage', () => {
     // agent-manager names `quince`'s and the agent's own organization's.
     const QUINCE_PUBLIC = 'shared-zz9';
     const PAYMENTS_PUBLIC = 'shared-ab1';
-    const owners: Record<string, { organization: string; member: boolean }> =
-      {
-        [QUINCE_PUBLIC]: { organization: 'quince', member: false },
-        [PAYMENTS_PUBLIC]: { organization: 'payments', member: true },
-      };
+    const owners: Record<string, { organization: string; member: boolean }> = {
+      [QUINCE_PUBLIC]: { organization: 'quince', member: false },
+      [PAYMENTS_PUBLIC]: { organization: 'payments', member: true },
+    };
     const servers = [
       ...SERVER_CRS,
       organizationServer(PAYMENTS, 'Payments wiki'),
