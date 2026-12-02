@@ -48,6 +48,7 @@ import {
 } from '../../lib/contextWindows';
 import { modelStatus } from '../../lib/customize';
 import { markedIn, defaultIn, listed } from '../../lib/defaultModel';
+import { publicNamespaceInSentence } from '../../lib/publicNamespaces';
 import { tenantInSentence } from '../../lib/tenants';
 import { useSetDefaultModelConfig } from '../../hooks/useSetDefaultModelConfig';
 import { useOrganizationContentModeOf } from '../../hooks/useOrganizationContentMode';
@@ -433,6 +434,11 @@ function ModelDetailPageContent() {
   // namespace, and carries the Public badge.
   const listing = organizationsOf(installation);
   const modelOrganization = modelOrganizationOf(namespace, directory, listing);
+  // A public model's place by its organization, as the listing names it:
+  // the other places' sentence knows no public namespace.
+  const publicPlace = modelOrganization?.publicOwner
+    ? publicNamespaceInSentence(modelOrganization.publicOwner)
+    : undefined;
   const defaultState = useMemo<ModelDefaultState | undefined>(() => {
     if (!modelConfig || isLoadingModels) {
       return undefined;
@@ -448,11 +454,13 @@ function ModelDetailPageContent() {
       otherMarks: markedIn(namespaceModels, namespace).filter(
         mark => mark !== name,
       ),
-      where: tenantInSentence(
-        namespace,
-        directory,
-        platformNamespaceOf(installation),
-      ),
+      where:
+        publicPlace ??
+        tenantInSentence(
+          namespace,
+          directory,
+          platformNamespaceOf(installation),
+        ),
     };
   }, [
     modelConfig,
@@ -462,6 +470,7 @@ function ModelDetailPageContent() {
     namespace,
     directory,
     platformNamespaceOf,
+    publicPlace,
     name,
   ]);
   // An organization's model agent-manager wrote, in its organization

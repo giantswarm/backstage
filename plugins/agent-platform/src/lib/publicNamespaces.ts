@@ -166,6 +166,15 @@ export function publicOwnerName(owner: PublicOwner): string {
   return owner.displayName || owner.organization;
 }
 
+/**
+ * A public namespace inside a sentence, as a model's page names the place
+ * whose new agents start with its default model: `the public namespace of
+ * <organization>`.
+ */
+export function publicNamespaceInSentence(owner: PublicOwner): string {
+  return `the public namespace of ${publicOwnerName(owner)}`;
+}
+
 /** The badge an agent or a connector of a public namespace carries. */
 export const PUBLIC_BADGE = 'Public';
 

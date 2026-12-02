@@ -9,10 +9,7 @@ import {
   type CredentialCommit,
   preparedCredentialOperation,
 } from '../lib/credentialOperations';
-import {
-  modelOrganizationOf,
-  modelPlaceArguments,
-} from '../lib/modelConfigs';
+import { modelOrganizationOf, modelPlaceArguments } from '../lib/modelConfigs';
 import { modeArgument } from '../lib/organizations';
 import { modelCredentialsRouteRef } from '../routes';
 import { invalidateModelReads } from './defaultModelWrites';

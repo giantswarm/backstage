@@ -1296,7 +1296,15 @@ describe('ModelDetailPage', () => {
       expect(screen.getByText('Public')).toBeInTheDocument();
       const facts = screen.getByRole('region', { name: 'Model details' });
       expect(
-        within(facts).getByText('Edits made here are saved through agent-manager.'),
+        within(facts).getByText(
+          'Edits made here are saved through agent-manager.',
+        ),
+      ).toBeInTheDocument();
+      // The place by its organization, never by the namespace's name.
+      expect(
+        within(facts).getByText(
+          'The public namespace of acme has no default model.',
+        ),
       ).toBeInTheDocument();
       const setDefault = screen.getByRole('button', { name: 'Set as default' });
       expect(setDefault).toBeEnabled();
@@ -1304,6 +1312,11 @@ describe('ModelDetailPage', () => {
       expect(mockSetDefault).toHaveBeenCalledWith({
         modelConfig: expect.objectContaining({ cluster: 'inst-1' }),
       });
+      await waitFor(() =>
+        expect(toasts.getToasts().map(toast => toast.description)).toEqual([
+          'New agents for the public namespace of acme start with it. Agents that already run on another model keep it.',
+        ]),
+      );
 
       await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
       expect(

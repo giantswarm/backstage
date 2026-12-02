@@ -21,7 +21,10 @@ import {
   serviceAccountKeySummary,
   validateModelConfigForm,
 } from './modelConfigs';
-import { organizationDirectory, type OrganizationListing } from './organizations';
+import {
+  organizationDirectory,
+  type OrganizationListing,
+} from './organizations';
 
 // The organization agent-manager names `org-acme` as; the namespace's name
 // says nothing.
@@ -376,7 +379,11 @@ describe("an Organization's model", () => {
           labels: { 'app.kubernetes.io/managed-by': managedBy },
         },
       });
-    const undecided = (namespace: string, platform?: string, managedBy?: string) =>
+    const undecided = (
+      namespace: string,
+      platform?: string,
+      managedBy?: string,
+    ) =>
       isEditOwnerUndecided(
         written(namespace, managedBy),
         directory,
@@ -468,7 +475,9 @@ describe("a model of an organization's public namespace", () => {
   ] as const)(
     'is no organization’s in a namespace %s',
     (_case, namespace, listing) => {
-      expect(modelOrganizationOf(namespace, directory, listing)).toBeUndefined();
+      expect(
+        modelOrganizationOf(namespace, directory, listing),
+      ).toBeUndefined();
       expect(isListenerRouted(namespace, directory, listing)).toBe(false);
       expect(
         modelConfigEditOwner(model(namespace, byAgentManager), {
