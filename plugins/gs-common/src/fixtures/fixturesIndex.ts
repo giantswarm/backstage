@@ -3,8 +3,9 @@ import { createFixtureDataSet, type FixtureDataSet } from './dataSet';
 /**
  * The index of seeded states (docs/fixtures-index.md): per page, one row per
  * state an item of the base data set shows (its `shows` note), with the
- * item's name and the path that opens it. `yarn fixtures index` writes it;
- * `fixturesIndex.test.ts` fails when the committed file differs.
+ * item's name and the path that opens it. `yarn fixtures index` writes it,
+ * formatted by Prettier; `fixturesIndex.test.ts` fails when the committed
+ * file differs.
  */
 
 /** One state on a page: what shows it, what it shows, where. */
@@ -68,27 +69,28 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
   },
 ];
 
-/** A markdown table cell: its pipes escaped. */
-function cell(text: string): string {
-  return text.replace(/\|/g, '\\|');
+/** A markdown table cell: on one line, its pipes escaped. */
+export function tableCell(text: string): string {
+  return text.replace(/\s*\n\s*/g, ' ').replace(/\|/g, '\\|');
 }
 
-/** A markdown table with its columns padded, as Prettier writes one. */
+/**
+ * A markdown table, unpadded: Prettier pads its columns by the text's
+ * display width, which `yarn fixtures index` leaves to it.
+ */
 function table(header: string[], rows: string[][]): string[] {
-  const all = [header, ...rows].map(row => row.map(cell));
-  const widths = header.map((_, column) =>
-    Math.max(3, ...all.map(row => row[column].length)),
-  );
-  const line = (row: string[]) =>
-    `| ${row.map((text, column) => text.padEnd(widths[column])).join(' | ')} |`;
+  const line = (row: string[]) => `| ${row.map(tableCell).join(' | ')} |`;
   return [
-    line(all[0]),
-    `| ${widths.map(width => '-'.repeat(width)).join(' | ')} |`,
-    ...all.slice(1).map(line),
+    line(header),
+    `| ${header.map(() => '---').join(' | ')} |`,
+    ...rows.map(line),
   ];
 }
 
-/** The index's markdown, from the base data set unless another is given. */
+/**
+ * The index's markdown, from the base data set unless another is given, as
+ * Prettier reads it: `yarn fixtures index` writes it through Prettier.
+ */
 export function fixturesIndexMarkdown(
   data: FixtureDataSet = createFixtureDataSet(),
   pages: readonly FixtureIndexPage[] = FIXTURE_INDEX_PAGES,

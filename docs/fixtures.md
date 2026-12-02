@@ -410,8 +410,10 @@ from kagent.
   canceled, and failed because kagent lost the session's runtime (reported on
   the session too). A session whose `message` is `long` has a user message
   of more than ten lines on its newest turn (`LONG_USER_MESSAGE`), which the
-  timeline collapses behind Show more. The states no v1 recording has are derived from one, with
-  the words of the older recordings of that state. About one agent in three
+  timeline collapses behind Show more, and the agent's answer to it
+  (`LONG_USER_MESSAGE_REPLY`), without an attachment or tool calls. The
+  states no v1 recording has are derived from one, with the words of the
+  older recordings of that state. About one agent in three
   (`reportsCost`, by its name) has a runtime that reports a cost, as the
   claude harness does: its turns' usage carries `costUsd`, so Usage · Your
   sessions shows the Reported cost column, with and without a figure.
@@ -903,7 +905,8 @@ mapper in the same pull request, and the base data set gets the state.
 [`fixtures-index.md`](fixtures-index.md) lists, per page, each state the base
 data set shows, with the name of an item that shows it and its path (without
 the host: fixture mode picks its port). It is generated: write it with
-`yarn fixtures index`, never by hand. It is made of the `shows` notes of the
+`yarn fixtures index`, never by hand; the script formats it as Prettier
+does, so committing it changes nothing. It is made of the `shows` notes of the
 items (`FixtureShows` in `plugins/gs-common/src/fixtures/builders.ts`): one
 sentence a tester looking for the state recognizes, which the builder sets
 next to the item's name, from the state it gives the item. The first item
@@ -920,12 +923,15 @@ that adds notes:
 2. Adds its page to `FIXTURE_INDEX_PAGES` in
    `plugins/gs-common/src/fixtures/fixturesIndex.ts`: a title, the route
    template and how an item's path is made.
-3. Adds the check that each of its items has a note to
-   `fixturesIndex.test.ts`, and runs `yarn fixtures index`.
+3. Adds the check of its notes to `fixturesIndex.test.ts`, and runs
+   `yarn fixtures index`.
 
+The record type requires the note, so an item cannot lack one.
 `fixturesIndex.test.ts` fails when the committed index differs from the
-generated one, and when a seeded session of `base`, `many` or `long-names`
-has no note.
+generated one (formatted by Prettier), and when the notes of the seeded
+sessions of `base`, `many` or `long-names` don't say something distinct: each
+is a sentence, sessions of one kind share one note, and in `base` each note
+belongs to one session name.
 
 ### The layout check
 

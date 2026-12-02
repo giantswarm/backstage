@@ -558,15 +558,26 @@ export const LONG_USER_MESSAGE = [
   'It worked last week, and nothing changed in the chart since.',
 ].join('\n');
 
-/** What a seeded session's user message shows, put on its newest turn's prompt. */
+/** The agent's answer to {@link LONG_USER_MESSAGE}. */
+export const LONG_USER_MESSAGE_REPLY =
+  'The containers start, and then the readiness probe finds nothing listening on port 8080: every sixth worker gives up with "connection refused". The image changed while the chart did not, so check which port the new image listens on and set the probe to it, or give the service more time before the first probe.';
+
+/**
+ * A completed turn on {@link LONG_USER_MESSAGE}: the person's message alone
+ * (no attachment, no tool calls) and the agent's answer to it, with the
+ * recorded answer's usage and times.
+ */
 function withMessage(task: V1Object, session: FixtureSession): V1Object {
   if (session.message !== 'long') {
     return task;
   }
-  const [prompt, ...rest] = task.history as V1Object[];
+  const [prompt] = task.history as V1Object[];
+  const artifacts = task.artifacts as V1Object[];
+  const answer = artifacts[artifacts.length - 1];
   return {
     ...task,
-    history: [{ ...prompt, parts: [{ text: LONG_USER_MESSAGE }] }, ...rest],
+    history: [{ ...prompt, parts: [{ text: LONG_USER_MESSAGE }] }],
+    artifacts: [{ ...answer, parts: [{ text: LONG_USER_MESSAGE_REPLY }] }],
   };
 }
 

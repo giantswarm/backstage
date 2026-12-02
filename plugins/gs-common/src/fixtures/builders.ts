@@ -646,13 +646,26 @@ const SESSION_MESSAGE_SHOWS: Record<SessionMessage, SessionShows> = {
   long: {
     title: 'Long user message',
     shows:
-      'A user message of more than ten lines, cut to ten with Show more, and Show less once opened.',
+      "A user message of more than ten lines, cut to ten with Show more and Show less once opened, and the agent's answer to it; no attachment.",
   },
 };
 
+/** The titles of the seeded sessions, before any drawn words or number. */
+export const SESSION_TITLES: readonly string[] = [
+  ...new Set(
+    [
+      ...Object.values(SESSION_STATE_SHOWS),
+      ...Object.values(SESSION_TURN_SHOWS),
+      OTHER_AGENT_APPROVAL_LINK,
+      ...Object.values(SESSION_MESSAGE_SHOWS),
+    ].map(shows => shows.title),
+  ),
+];
+
 /**
- * A seeded session's title: what it shows, then, for a least length, the
- * words of the name drawn for it until the title is that long.
+ * A seeded session's title: what it shows, then, for a length of at least
+ * `nameLength`, the words of the name drawn for it until the title is that
+ * long.
  */
 function sessionTitle(
   shows: SessionShows,
