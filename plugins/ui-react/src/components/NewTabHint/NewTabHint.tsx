@@ -29,20 +29,33 @@ export const NewTabHint = () => (
 const NO_WRAP = { whiteSpace: 'nowrap' } as const;
 
 /**
+ * A last word longer than this (a bare URL, an identifier) may itself wrap:
+ * held whole on one line, it would be wider than a phone and widen the page.
+ * Only its last {@link HELD_TAIL} characters then stay with the icon.
+ */
+export const LONG_WORD = 24;
+const HELD_TAIL = 4;
+
+/**
  * A link's or button's text followed by `NewTabHint`, the icon held to the
  * text's last word so a line never breaks between them and leaves the icon
- * on a line of its own. Text that is not a plain string is followed by the
- * hint as it is.
+ * on a line of its own. A long last word (a URL) breaks where its container
+ * lets it (`overflow-wrap`), with the icon held to its last characters. Text
+ * that is not a plain string is followed by the hint as it is.
  */
 export const WithNewTabHint = ({ children }: { children: ReactNode }) => {
   if (typeof children === 'string') {
     const match = children.match(/^([\s\S]*\s)?(\S+)\s*$/);
     if (match) {
+      const word = match[2];
+      const long = word.length > LONG_WORD;
+      const held = long ? word.slice(-HELD_TAIL) : word;
       return (
         <>
           {match[1]}
+          {long && word.slice(0, -HELD_TAIL)}
           <span style={NO_WRAP}>
-            {match[2]}
+            {held}
             <NewTabHint />
           </span>
         </>

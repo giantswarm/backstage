@@ -20,10 +20,10 @@ import {
 } from '@backstage/ui';
 import { makeStyles } from '@material-ui/core';
 import {
+  EffectBadge,
   PHONE_MEDIA,
   useTouchInput,
 } from '@giantswarm/backstage-plugin-ui-react';
-import { EffectBadge } from '@giantswarm/backstage-plugin-muster';
 import ChevronLeftIcon from '@material-ui/icons/ChevronLeft';
 import ChevronRightIcon from '@material-ui/icons/ChevronRight';
 import SecurityIcon from '@material-ui/icons/Security';

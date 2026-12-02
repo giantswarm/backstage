@@ -30,6 +30,21 @@ const useStyles = makeStyles({
     display: 'flex',
     justifyContent: 'flex-end',
   },
+  footerStart: {
+    justifyContent: 'flex-start',
+  },
+  // Header, body and footer as three bands: a rule from edge to edge under
+  // the header and over the footer, and the body padded on both, which bui
+  // drops next to a header or footer.
+  dividedHeader: {
+    borderBottom: '1px solid var(--bui-border-1)',
+  },
+  dividedBody: {
+    paddingBlock: 'var(--bui-space-3)',
+  },
+  dividedFooter: {
+    borderTop: '1px solid var(--bui-border-1)',
+  },
 });
 
 export interface InfoCardProps {
@@ -38,6 +53,17 @@ export interface InfoCardProps {
   titleAs?: 'h2' | 'h3' | 'h4';
   headerActions?: ReactNode;
   footerActions?: ReactNode;
+  /** Where the footer's actions sit. Defaults to `end`. */
+  footerAlign?: 'start' | 'end';
+  /**
+   * A rule from edge to edge under the header and over the footer, so the
+   * title reads as the heading of the whole card and the footer's actions
+   * as its conclusion rather than one more item of the body: a card that
+   * asks for a decision. Defaults to false.
+   */
+  dividers?: boolean;
+  /** The card's root, e.g. for a test or a landmark name. */
+  'data-testid'?: string;
   children?: ReactNode;
   className?: string;
 }
@@ -48,15 +74,20 @@ export function InfoCard(props: InfoCardProps) {
     titleAs = 'h3',
     headerActions,
     footerActions,
+    footerAlign = 'end',
+    dividers = false,
     children,
     className,
   } = props;
   const classes = useStyles();
 
   return (
-    <Card className={classNames(classes.root, className)}>
+    <Card
+      className={classNames(classes.root, className)}
+      data-testid={props['data-testid']}
+    >
       {title && (
-        <CardHeader>
+        <CardHeader className={dividers ? classes.dividedHeader : undefined}>
           <Flex justify="between" align="center">
             <Text
               as={titleAs}
@@ -74,9 +105,18 @@ export function InfoCard(props: InfoCardProps) {
           </Flex>
         </CardHeader>
       )}
-      <CardBody>{children}</CardBody>
+      <CardBody className={dividers ? classes.dividedBody : undefined}>
+        {children}
+      </CardBody>
       {footerActions && (
-        <CardFooter className={classes.footer}>{footerActions}</CardFooter>
+        <CardFooter
+          className={classNames(classes.footer, {
+            [classes.footerStart]: footerAlign === 'start',
+            [classes.dividedFooter]: dividers,
+          })}
+        >
+          {footerActions}
+        </CardFooter>
       )}
     </Card>
   );
