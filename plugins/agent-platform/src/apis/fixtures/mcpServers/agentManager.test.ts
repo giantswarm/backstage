@@ -185,6 +185,30 @@ describe('the fixture agent-manager', () => {
     expect(started.sessionId).toMatch(/^[0-9a-f-]{36}$/);
   });
 
+  it("lets an organization's admin change and delete its public agent, and nobody else write another organization's", async () => {
+    const { client } = setup();
+    const { agents } = await client.listPublicAgents();
+    const own = agents.find(agent => agent.name === OWN_PUBLIC_AGENT)!;
+    const foreign = agents.find(agent => agent.name === FOREIGN_PUBLIC_AGENT)!;
+
+    await expect(
+      client.updateAgent({
+        namespace: own.namespace,
+        name: own.name,
+        description: 'Sorts every request.',
+      }),
+    ).resolves.toMatchObject({ changed: ['agent.description'] });
+    await expect(
+      client.deleteAgent(foreign.namespace, foreign.name),
+    ).rejects.toMatchObject({
+      code: 'forbidden',
+      message: expect.stringContaining('only its admins do'),
+    });
+    await expect(
+      client.deleteAgent(own.namespace, own.name),
+    ).resolves.toBeDefined();
+  });
+
   it('lists the organizations of the installation with what the person may do', async () => {
     const { client, data } = setup();
     const { organizations } = await client.listOrganizations();

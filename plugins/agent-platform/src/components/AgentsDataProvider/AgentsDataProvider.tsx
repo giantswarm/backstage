@@ -146,7 +146,8 @@ const AgentsContext = createContext<AgentsContextValue | undefined>(undefined);
  * The public agents of every organization join them, from agent-manager's
  * `list_agents` with `public: true` as the organization directory reads it:
  * each names its organization and carries the Public badge, once, however
- * many reads hold it (`withPublicAgents`).
+ * many reads hold it (`withPublicAgents`). Its summaries make rows only on
+ * an installation whose own read has not answered.
  */
 /**
  * The Agents list's interval: {@link getAgentsRefetchInterval}, tightened to
@@ -510,10 +511,14 @@ export function AgentsDataProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scopedInstallationsKey]);
 
-  // The installations in scope with a public agent agent-manager lists:
-  // they have rows even where their own read holds none.
+  // The installations in scope whose own read of Agents has not answered (or
+  // failed) and whose public agents agent-manager lists: they have rows from
+  // its summaries until the read answers. Once it has, the read decides, so
+  // a summary cached from before an agent was deleted brings no row back:
+  // the read covers every public namespace the listing names.
   const publicInstallations = scopedInstallations.filter(
-    cluster => publicAgentsOf(cluster).length > 0,
+    cluster =>
+      !(cluster in agentsByInstallation) && publicAgentsOf(cluster).length > 0,
   );
   const publicInstallationsKey = publicInstallations.join(',');
 
@@ -594,7 +599,7 @@ export function AgentsDataProvider({ children }: { children: ReactNode }) {
         return withPublicAgents(
           read,
           cluster,
-          publicAgentsOf(cluster),
+          cluster in agentsByInstallation ? [] : publicAgentsOf(cluster),
           namespace => publicOwnerOf(cluster, namespace),
         ).map(row => ({ ...row, ...sessionGate }));
       }),

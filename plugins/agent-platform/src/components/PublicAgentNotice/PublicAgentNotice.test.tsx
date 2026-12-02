@@ -20,6 +20,16 @@ jest.mock('../../hooks/useToolsetResolution', () => ({
 jest.mock('../../hooks/useMusterServers', () => ({
   useMusterServers: () => ({ servers: [] }),
 }));
+// agent-manager's `get_agent`, for a row that carries no toolset.
+let agentRead: { agent?: { toolset?: string[] }; isLoading: boolean };
+jest.mock('../../hooks/useAgentManagerAgent', () => ({
+  useAgentManagerAgent: (
+    _installation: string,
+    _namespace: string,
+    _name: string,
+    options: { enabled: boolean },
+  ) => (options.enabled ? agentRead : { isLoading: false }),
+}));
 
 const RESOLVED: ToolsetResolution = {
   tools: [
@@ -35,6 +45,8 @@ const RESOLVED: ToolsetResolution = {
 const DECLARED: PublicAgentNoticeRequest = {
   agent: {
     name: 'Onboarding guide',
+    technicalName: 'onboarding-guide',
+    namespace: 'share-c07',
     installation: 'gazelle',
     toolset: {
       state: 'declared',
@@ -77,6 +89,7 @@ async function openNotice(request: PublicAgentNoticeRequest = DECLARED) {
 
 beforeEach(() => {
   resolution = RESOLVED;
+  agentRead = { isLoading: false };
 });
 
 describe('PublicAgentNoticeProvider', () => {
@@ -117,7 +130,19 @@ describe('PublicAgentNoticeProvider', () => {
     ).toBeDisabled();
   });
 
+  it('reads the toolset from agent-manager for a row that carries none, and lists its tools', async () => {
+    agentRead = { agent: { toolset: ['server:github'] }, isLoading: false };
+    const dialog = await openNotice({
+      ...DECLARED,
+      agent: { ...DECLARED.agent, toolset: undefined },
+    });
+
+    expect(dialog).toHaveTextContent('x_github_search_issues');
+    expect(screen.getByRole('button', { name: 'Start session' })).toBeEnabled();
+  });
+
   it('says so when the agent’s tools cannot be read, rather than listing none', async () => {
+    // Neither its carrier nor agent-manager could be read.
     const dialog = await openNotice({
       ...DECLARED,
       agent: {

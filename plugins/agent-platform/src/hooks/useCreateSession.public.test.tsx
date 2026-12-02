@@ -1,5 +1,5 @@
 import { PropsWithChildren } from 'react';
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { analyticsApiRef, storageApiRef } from '@backstage/core-plugin-api';
 import { mockApis, TestApiProvider } from '@backstage/test-utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -35,13 +35,16 @@ jest.mock('../components/PublicAgentNotice', () => ({
 const LUMEN_PUBLIC = 'share-3fa';
 const PAYMENTS_PUBLIC = 'share-91c';
 
+/** How many `list_organizations` calls fail first, as a timeout would. */
+let listingFailures = 0;
+
 /**
  * agent-manager on gazelle: the person belongs to payments, whose public
  * namespace is theirs, and is no member of lumen, whose public namespace
  * `list_agents` names.
  */
 const callTool = jest.fn(
-  async (name: string, _args: Record<string, unknown>): Promise<unknown> => {
+  async (name: string, args: Record<string, unknown>): Promise<unknown> => {
     switch (name) {
       case 'x_agent-manager_get_info':
         return {
@@ -49,6 +52,10 @@ const callTool = jest.fn(
           namespaces: { default: 'kagent', managed: [] },
         };
       case 'x_agent-manager_list_organizations':
+        if (listingFailures > 0) {
+          listingFailures -= 1;
+          throw new Error('backend_error: the API server did not answer');
+        }
         return {
           organizations: [
             {
@@ -69,7 +76,7 @@ const callTool = jest.fn(
           ],
         };
       case 'x_agent-manager_start_session':
-        return { session: { id: 'new-session-id' } };
+        return { session: { id: `session-of-${String(args.requestId)}` } };
       default:
         throw new Error(`unexpected tool ${name}`);
     }
@@ -122,6 +129,7 @@ function startCalls() {
 }
 
 beforeEach(() => {
+  listingFailures = 0;
   confirm.mockReset();
   confirm.mockResolvedValue(true);
   callTool.mockClear();
@@ -155,7 +163,7 @@ describe('useCreateSession on a public agent', () => {
         agent,
         owner: { organization: 'lumen', member: false },
       });
-      expect(sessionId).toBe('new-session-id');
+      expect(sessionId).toMatch(/^session-of-/);
       expect(startCalls()).toEqual([
         expect.objectContaining({
           organization: 'lumen',
@@ -217,5 +225,61 @@ describe('useCreateSession on a public agent', () => {
 
     expect(confirm).not.toHaveBeenCalled();
     expect(startCalls()).toHaveLength(1);
+  });
+
+  it('starts nothing, and says why, where it cannot read where the agent is', async () => {
+    // Read again by the start, a later answer would place the public agent
+    // with no notice decided.
+    listingFailures = 1;
+    const { result } = renderWith(noSessions);
+
+    await act(async () => {
+      await expect(
+        result.current.createSession({
+          agent: agentIn(LUMEN_PUBLIC),
+          prompt: 'How do I join?',
+        }),
+      ).rejects.toThrow('the API server did not answer');
+    });
+
+    expect(confirm).not.toHaveBeenCalled();
+    expect(startCalls()).toEqual([]);
+    expect(result.current.error?.message).toMatch(
+      'the API server did not answer',
+    );
+  });
+
+  it('is under way while the notice is open; a second press of it answers the first, another submission gets its own session', async () => {
+    let answer: (start: boolean) => void = () => {};
+    confirm.mockImplementationOnce(
+      () =>
+        new Promise<boolean>(resolve => {
+          answer = resolve;
+        }),
+    );
+    const { result } = renderWith(noSessions);
+    const agent = agentIn(LUMEN_PUBLIC);
+
+    let first!: Promise<string>;
+    let again!: Promise<string>;
+    await act(async () => {
+      first = result.current.createSession({ agent, prompt: 'How do I join?' });
+    });
+    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
+    expect(result.current.isCreating).toBe(true);
+    let other!: Promise<string>;
+    await act(async () => {
+      again = result.current.createSession({ agent, prompt: 'How do I join?' });
+      other = result.current.createSession({ agent, prompt: 'Who runs it?' });
+    });
+    await act(async () => {
+      answer(true);
+      await Promise.all([first, again, other]);
+    });
+
+    expect(await again).toBe(await first);
+    expect(await other).not.toBe(await first);
+    expect(startCalls()).toHaveLength(2);
+    expect(result.current.isCreating).toBe(false);
   });
 });

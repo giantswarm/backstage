@@ -1003,6 +1003,47 @@ export class AgentManagerFixtureState {
     return organization;
   }
 
+  /**
+   * Refuses a write of an agent in `namespace` the person may not make: in
+   * an organization namespace, the editor role; in a public namespace, its
+   * organization's admins only, as agent-platform-operator binds no member
+   * there. Neither while the organization is being erased.
+   */
+  private mustWriteAgentsIn(installation: string, namespace: string): void {
+    const state = this.stateOf(installation);
+    const owner = state.publicNamespaces.get(namespace);
+    if (owner === undefined) {
+      this.mustCreateAgentsIn(this.writableIn(installation, namespace));
+      return;
+    }
+    const organization = state.organizations.find(
+      candidate => candidate.name === owner,
+    );
+    if (!organization || !permissionsOf(organization.role).manage) {
+      throw refusal(
+        'forbidden',
+        `${FIXTURE_USER.email} may not write agents in the public namespace of the organization ${owner}: only its admins do.`,
+      );
+    }
+    if (organization.state === 'deleting') {
+      throw refusal(
+        'conflict',
+        `the organization ${organization.name} is being erased`,
+      );
+    }
+  }
+
+  /**
+   * Refuses a namespace that is neither an organization namespace nor a
+   * public namespace, as agent-manager refuses an organization it does not
+   * know.
+   */
+  private mustKnowNamespace(installation: string, namespace: string): void {
+    if (!this.stateOf(installation).publicNamespaces.has(namespace)) {
+      this.organizationIn(installation, namespace);
+    }
+  }
+
   private organizationNamed(
     installation: string,
     name: string,
@@ -1460,7 +1501,7 @@ export class AgentManagerFixtureState {
     installation: string,
     namespace: string,
   ): AgentManagerEgressPolicy[] {
-    this.organizationIn(installation, namespace);
+    this.mustKnowNamespace(installation, namespace);
     return egressPoliciesOf(namespace);
   }
 
@@ -2329,7 +2370,7 @@ export class AgentManagerFixtureState {
         );
       }
     }
-    this.mustCreateAgentsIn(this.writableIn(installation, args.namespace));
+    this.mustWriteAgentsIn(installation, args.namespace);
     const agent = this.stored(installation, args.namespace, args.name);
     mustBeAt(agent, args.expectedGeneration);
     this.mustTakeSettings(
@@ -2631,7 +2672,7 @@ export class AgentManagerFixtureState {
   }
 
   validateAgent(installation: string, spec: AgentSpec): ValidateAgentResult {
-    this.organizationIn(installation, spec.namespace);
+    this.mustKnowNamespace(installation, spec.namespace);
     this.checkCreateList(installation, spec);
     return this.validation(
       installation,
@@ -2645,7 +2686,7 @@ export class AgentManagerFixtureState {
     spec: AgentSpec & { mode?: string },
   ): CreateAgentResult | CommitAgentResult {
     const commits = commitsAgent(spec.mode, installation);
-    this.mustCreateAgentsIn(this.writableIn(installation, spec.namespace));
+    this.mustWriteAgentsIn(installation, spec.namespace);
     this.checkCreateList(installation, spec);
     const record = this.recordOf(installation, spec);
     if (
@@ -2769,7 +2810,7 @@ export class AgentManagerFixtureState {
     if (takesToolApproval(installation)) {
       refuseOtherToolsArgs(tool, update as Record<string, unknown>);
     }
-    this.mustCreateAgentsIn(this.writableIn(installation, update.namespace));
+    this.mustWriteAgentsIn(installation, update.namespace);
     const agent = this.stored(installation, update.namespace, update.name);
     if (takesToolApproval(installation)) {
       mustBeAt(agent, update.expectedGeneration);
@@ -2856,7 +2897,7 @@ export class AgentManagerFixtureState {
     mode?: string,
   ): DeleteAgentResult | CommitAgentResult {
     const commits = commitsAgent(mode, installation);
-    this.mustCreateAgentsIn(this.writableIn(installation, namespace));
+    this.mustWriteAgentsIn(installation, namespace);
     const agent = this.stored(installation, namespace, name);
     if (commits) {
       return agentCommit('delete', agent, false);

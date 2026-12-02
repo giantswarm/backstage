@@ -1200,8 +1200,10 @@ acts on the organization namespace.
 
 - **The agent lists.** The namespaced read of Agents also reads the public
   namespaces `list_agents` names, and the public agents join the rows
-  (`withPublicAgents`): one row for each agent, from the read where it holds
-  the agent, from `list_agents`' summary otherwise. Such a row names its
+  (`withPublicAgents`): one row for each agent, from the read, and from
+  `list_agents`' summary only on an installation whose own read has not
+  answered or failed, so a cached summary never brings back an agent the read
+  no longer holds. Such a row names its
   organization as its owner ("Owner: <organization>", also where the list
   has one owner) and carries the **Public** badge. What the badge means,
   that the organization shares the agent with everyone and that it may use
@@ -1217,14 +1219,18 @@ acts on the organization namespace.
 - **The notice.** Before a person's first session on a public agent of an
   organization they are not a member of, `useCreateSession` asks first
   (`PublicAgentNotice`, which the organization directory hosts): the
-  organization, the agent's tools as they resolve for the person, and that
+  organization, the agent's tools as they resolve for the person (its
+  toolset as its row carries it, else as `get_agent` answers it), and that
   the agent acts as them, with their rights. **Start session** starts it;
   **Cancel** starts nothing and keeps the prompt. A member
   (`list_organizations`' `member`) and a person with a session of the agent
   on the installation get no notice. The decision reads the answers that
   place the start, not a page's snapshot, and the start goes where it was
-  decided. Where membership or the sessions cannot be read, the notice
-  shows; where the page cannot show it, nothing starts.
+  decided. Where the agent's place or the person's membership cannot be
+  read, nothing starts and the reason shows; where the sessions cannot be
+  read, the notice shows; where the page cannot show it, nothing starts.
+  While this is decided the start counts as under way, and a second press of
+  the same submission answers the first.
 
 ### The serving layer (Model hosting)
 

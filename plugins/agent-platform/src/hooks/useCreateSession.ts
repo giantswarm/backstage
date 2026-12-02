@@ -121,22 +121,16 @@ async function hasSessionOf(
  * organization the person is not known to be a member of, and with which
  * they have no session yet. Resolves with where the start goes, or rejects
  * with {@link SessionStartCancelledError} on Cancel. A failed read of where
- * the agent is decides nothing here: the start reads it again and fails with
- * its reason.
+ * the agent is fails the start with its reason: read again by the start, it
+ * could place a public agent no notice was decided for.
  */
 async function passNotice(
   client: AgentManagerClient,
   agent: AgentRow,
   confirm: ConfirmPublicAgent | undefined,
   hasSession: () => Promise<boolean>,
-): Promise<AgentPlace | undefined> {
-  let found: { place: AgentPlace; owner?: PublicOwner };
-  try {
-    found = await client.findPlace(agent.namespace);
-  } catch {
-    return undefined;
-  }
-  const { place, owner } = found;
+): Promise<AgentPlace> {
+  const { place, owner } = await client.findPlace(agent.namespace);
   if (!owner || owner.member === true || (await hasSession())) {
     return place;
   }
@@ -262,9 +256,13 @@ export function useCreateSession(
     useOrganizationDirectory();
   const confirmPublicAgent = usePublicAgentNotice();
   const kagentApi = useApiHolder().get(kagentApiRef);
-  // A failure before the start's own call (the notice could not be shown),
-  // which the mutation's `error` does not hold.
+  // A failure before the start's own call (where the agent is could not be
+  // read, the notice could not be shown), which the mutation's `error` does
+  // not hold.
   const [noticeError, setNoticeError] = useState<Error | null>(null);
+  // Where the agent is, and whether the notice shows, is being decided: the
+  // start is under way though its call has not gone out.
+  const [isDeciding, setDeciding] = useState(false);
 
   const mutation = useTrackedMutation({
     event: (_result, { workspace }: NewSessionRequest) => ({
@@ -365,15 +363,19 @@ export function useCreateSession(
   // a different prompt or agent, or a retry after a refusal
   // (startWasAnswered), is a new submission with a new key.
   const lastRequest = useRef<NewSessionRequest | undefined>(undefined);
-  // The start under way: a second press while it runs, the notice open
-  // included, answers it rather than asking or starting again.
-  const underWay = useRef<Promise<string> | undefined>(undefined);
+  // The start under way and what it was asked: a second press of the same
+  // submission while it runs, the notice open included, answers it rather
+  // than asking or starting again.
+  const underWay = useRef<{ key: string; run: Promise<string> } | undefined>(
+    undefined,
+  );
 
   const start = useCallback(
     async (newSession: NewSession) => {
       setNoticeError(null);
       let place: AgentPlace | undefined;
       if (agentManagerOf) {
+        setDeciding(true);
         try {
           place = await passNotice(
             agentManagerOf(newSession.agent.installation),
@@ -386,6 +388,8 @@ export function useCreateSession(
             setNoticeError(error as Error);
           }
           throw error;
+        } finally {
+          setDeciding(false);
         }
       }
       const previous = lastRequest.current;
@@ -416,13 +420,21 @@ export function useCreateSession(
 
   const createSession = useCallback(
     (newSession: NewSession): Promise<string> => {
-      if (underWay.current) {
-        return underWay.current;
+      const key = JSON.stringify([
+        newSession.agent.id,
+        newSession.prompt,
+        newSession.title,
+        newSession.workspace,
+        newSession.toolchains,
+      ]);
+      if (underWay.current?.key === key) {
+        return underWay.current.run;
       }
       const run = start(newSession);
-      underWay.current = run;
+      const entry = { key, run };
+      underWay.current = entry;
       const settle = () => {
-        if (underWay.current === run) {
+        if (underWay.current === entry) {
           underWay.current = undefined;
         }
       };
@@ -440,11 +452,18 @@ export function useCreateSession(
   return useMemo(
     () => ({
       createSession,
-      isCreating: mutation.isPending,
+      isCreating: mutation.isPending || isDeciding,
       error: (mutation.error as Error | null) ?? noticeError,
       reset: resetAll,
     }),
-    [createSession, mutation.isPending, mutation.error, noticeError, resetAll],
+    [
+      createSession,
+      mutation.isPending,
+      isDeciding,
+      mutation.error,
+      noticeError,
+      resetAll,
+    ],
   );
 }
 
