@@ -11,6 +11,10 @@ import {
   type CreateAgentResult,
 } from '../lib/agentManager';
 import { markAgentDeployed } from '../lib/pendingAgentCreations';
+import {
+  musterOrganizationsAgentsQueryKey,
+  musterPublicAgentsQueryKey,
+} from '../lib/queryKeys';
 import { useAgentManagerClient } from './useAgentManager';
 
 /**
@@ -106,10 +110,20 @@ export function useCreateAgent(
       markAgentDeployed(installation, spec);
       // Every api.kagent.dev list on this installation, keyed the way the
       // kubernetes-react read hooks key them; the roster re-reads on its next
-      // render and the detail page reads fresh anyway.
-      return queryClient.invalidateQueries({
-        queryKey: ['cluster', installation, 'list', 'api.kagent.dev'],
-      });
+      // render and the detail page reads fresh anyway. So do an
+      // organization's own lists, and the public listing, which names a
+      // public namespace only once it holds an agent.
+      return Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ['cluster', installation, 'list', 'api.kagent.dev'],
+        }),
+        queryClient.invalidateQueries({
+          queryKey: musterOrganizationsAgentsQueryKey(installation),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: musterPublicAgentsQueryKey(installation),
+        }),
+      ]);
     },
     [queryClient, installation],
   );

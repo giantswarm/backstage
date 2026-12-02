@@ -566,7 +566,7 @@ describe('the fixture agent-manager', () => {
     ).toBe('complete');
   });
 
-  it('reports the platform and the organizations the person may create agents in as managed', async () => {
+  it('reports the platform, the organizations the person may create agents in and the public namespaces of those they are an admin of as managed', async () => {
     const { client, data, organizationWith } = setup();
     const deleting = data.organizations.find(
       organization =>
@@ -574,6 +574,16 @@ describe('the fixture agent-manager', () => {
         organization.state === 'deleting',
     )!;
     const { namespaces } = await client.getInfo();
+    const publicOf = async (name: string) =>
+      (await client.listOrganizations()).organizations.find(
+        organization => organization.name === name,
+      )?.publicNamespace;
+    expect(namespaces.managed).toContain(
+      await publicOf(organizationWith('admin').name),
+    );
+    expect(namespaces.managed).not.toContain(
+      await publicOf(organizationWith('editor').name),
+    );
 
     expect(namespaces.default).toBe('kagent');
     expect(namespaces.managed[0]).toBe('kagent');

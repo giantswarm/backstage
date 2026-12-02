@@ -227,16 +227,18 @@ function agentPlace(
 }
 
 /**
- * Where an organization tool acts: the organization, by its name. The tools
- * bind their arguments strictly, so the namespace they once took is
- * refused. With `optional` (the model tools), no organization is the
- * installation's models.
+ * Where an organization tool acts: the organization, by its name, and with
+ * `public: true` its public namespace. The tools bind their arguments
+ * strictly, so the namespace they once took is refused. With `optional`
+ * (the model tools), no organization is the installation's models. The
+ * member tools (`members`) refuse `public: true`: an organization's members
+ * are those of its organization namespace.
  */
 function organizationPlace(
   state: AgentManagerFixtureState,
   installation: string,
   args: Record<string, unknown>,
-  optional = false,
+  how: { optional?: boolean; members?: boolean } = {},
 ): Placed {
   if (Object.hasOwn(args, 'namespace')) {
     throw refusal(
@@ -244,12 +246,32 @@ function organizationPlace(
       'unknown argument namespace: pass organization, the name of the Organization',
     );
   }
-  const { rest, organization } = split(args);
+  const { rest, organization, public: isPublic } = split(args);
+  if (isPublic && how.members) {
+    throw refusal(
+      'invalid_request',
+      "public: an organization's members are those of its organization namespace; the public namespace has no members of its own",
+    );
+  }
   if (!organization) {
-    if (optional) {
+    if (isPublic) {
+      throw refusal(
+        'invalid_request',
+        'public: true needs organization: the organization whose public namespace the call reaches',
+      );
+    }
+    if (how.optional) {
       return { rest, namespace: FIXTURE_PLATFORM_NAMESPACE };
     }
     throw refusal('invalid_request', 'organization is required');
+  }
+  if (isPublic) {
+    return {
+      rest,
+      namespace: state.publicNamespace(installation, organization),
+      organization,
+      public: true,
+    };
   }
   return {
     rest,
@@ -308,7 +330,9 @@ export function agentManagerFixtureServer(
         args as OrganizationAdminsUpdate,
       ),
     [AGENT_MANAGER_TOOLS.listOrganizationMembers]: (args, { installation }) => {
-      const at = organizationPlace(state(), installation, args);
+      const at = organizationPlace(state(), installation, args, {
+        members: true,
+      });
       return naming(
         { members: state().listMembers(installation, at.namespace) },
         at.organization,
@@ -316,7 +340,9 @@ export function agentManagerFixtureServer(
       );
     },
     [AGENT_MANAGER_TOOLS.addOrganizationMember]: (args, { installation }) => {
-      const at = organizationPlace(state(), installation, args);
+      const at = organizationPlace(state(), installation, args, {
+        members: true,
+      });
       return state().addMember(installation, {
         ...at.rest,
         namespace: at.namespace,
@@ -326,7 +352,9 @@ export function agentManagerFixtureServer(
       args,
       { installation },
     ) => {
-      const at = organizationPlace(state(), installation, args);
+      const at = organizationPlace(state(), installation, args, {
+        members: true,
+      });
       return state().removeMember(installation, {
         ...at.rest,
         namespace: at.namespace,
@@ -350,7 +378,9 @@ export function agentManagerFixtureServer(
       };
     },
     [AGENT_MANAGER_TOOLS.setOrganizationModel]: (args, { installation }) => {
-      const at = organizationPlace(state(), installation, args, true);
+      const at = organizationPlace(state(), installation, args, {
+        optional: true,
+      });
       return naming(
         state().setOrganizationModel(installation, {
           ...at.rest,
@@ -364,7 +394,9 @@ export function agentManagerFixtureServer(
       args,
       { installation },
     ) => {
-      const at = organizationPlace(state(), installation, args, true);
+      const at = organizationPlace(state(), installation, args, {
+        optional: true,
+      });
       return naming(
         state().deleteOrganizationObject(installation, {
           namespace: at.namespace,
@@ -380,7 +412,9 @@ export function agentManagerFixtureServer(
       args,
       { installation },
     ) => {
-      const at = organizationPlace(state(), installation, args, true);
+      const at = organizationPlace(state(), installation, args, {
+        optional: true,
+      });
       return naming(
         state().replaceCredential(installation, {
           ...at.rest,
@@ -524,16 +558,39 @@ export function agentManagerFixtureServer(
       );
     },
     // `list_agents` with `public: true` alone: the agents of every public
-    // namespace. The portal reads no other list from agent-manager.
+    // namespace; with `organization` (and `public: true`), those of one of
+    // the organization's namespaces. The portal reads no other list from
+    // agent-manager.
     [AGENT_MANAGER_TOOLS.listAgents]: (args, { installation }) => {
-      if (args.public !== true || args.organization !== undefined) {
+      if (typeof args.organization === 'string') {
+        const at = agentPlace(state(), installation, args);
+        return naming(
+          { agents: state().listAgentsIn(installation, at.namespace) },
+          at.organization,
+          at.public,
+        );
+      }
+      if (args.public !== true) {
         throw refusal(
           'invalid_request',
-          'fixture mode answers list_agents with public: true alone',
+          'fixture mode answers list_agents with organization or public: true',
         );
       }
       return state().listPublicAgents(installation);
     },
+    // `move_agent`: both namespaces of the organization, by its name; `to`
+    // in place of `public`.
+    [AGENT_MANAGER_TOOLS.moveAgent]: (args, { installation }) =>
+      naming(
+        state().moveAgent(installation, {
+          organization: text(args, 'organization'),
+          name: text(args, 'name'),
+          to: typeof args.to === 'string' ? args.to : '',
+          ...(typeof args.mode === 'string' && { mode: args.mode }),
+          dryRun: args.dryRun === true,
+        }),
+        text(args, 'organization'),
+      ),
     [AGENT_MANAGER_TOOLS.startSession]: (args, { installation }) => {
       const at = agentPlace(state(), installation, args);
       return naming(
