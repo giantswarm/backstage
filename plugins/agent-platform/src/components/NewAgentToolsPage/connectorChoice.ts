@@ -404,7 +404,8 @@ export function needsIndividualTools(
       return level === ACCESS_OWN_PICKS;
     }
     if (group.key.startsWith('connector:')) {
-      const bucket = buckets.get(group.title);
+      // By the name the key carries: the title is its display name.
+      const bucket = buckets.get(group.key.slice('connector:'.length));
       return !bucket || connectorState(bucket, selected).choice === 'partial';
     }
     return true;
