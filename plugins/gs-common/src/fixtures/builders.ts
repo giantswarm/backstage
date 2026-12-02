@@ -462,6 +462,53 @@ export function buildOrganizationConnectors(
 }
 
 /**
+ * The organization the fixture person is no member of, on every
+ * installation: no listing of the person's organizations names it, and its
+ * public namespace shares an agent (agent-manager's fixture) and a connector
+ * ({@link buildPublicConnectors}) with everyone. A single word, so no
+ * generated organization has its name.
+ */
+export const FOREIGN_ORGANIZATION = {
+  name: 'quince',
+  displayName: 'Quince',
+} as const;
+
+/**
+ * An organization's public namespace, as the fixture's operator names it.
+ * Only the fixtures read it: the portal finds a namespace's organization from
+ * agent-manager's answers, never by this name.
+ */
+export function fixturePublicNamespaceOf(organization: string): string {
+  return `public-agents-${organization}`;
+}
+
+/**
+ * The connectors of the public namespaces: one in the public namespace of
+ * {@link FOREIGN_ORGANIZATION} on every installation, which muster serves to
+ * every person and the toolset picker offers every agent. Drawn from no
+ * random number, so adding them left every other list as it was.
+ */
+export function buildPublicConnectors(
+  installations: readonly FixtureInstallation[],
+  settings: BuilderSettings<ConnectorState> = {},
+): FixtureConnector[] {
+  if (settings.count === 0) {
+    return [];
+  }
+  const { name, displayName } = FOREIGN_ORGANIZATION;
+  return installations.map(installation => ({
+    installation: installation.name,
+    namespace: fixturePublicNamespaceOf(name),
+    name: 'handbook',
+    displayName: `${displayName} handbook`,
+    description: `How to work with ${displayName}, shared with everyone.`,
+    url: `https://handbook.${name}.example.com/mcp`,
+    state: 'Connected' as const,
+    toolsCount: 4,
+  }));
+}
+
+/**
  * The agents that can run sessions: the ready agents of ready organizations.
  * An agent that never became ready has none, and an organization that is
  * orphaned or erased has its workers stopped.

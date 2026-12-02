@@ -16,6 +16,7 @@ import {
   StatusDot,
 } from '@giantswarm/backstage-plugin-ui-react';
 
+import { OWNER_LABEL, organizationAsOwner } from '../../lib/tenants';
 import {
   bucketLabel,
   countNoun,
@@ -33,6 +34,7 @@ import {
   readOnlySelectors,
   unlistedPicks,
 } from './connectorChoice';
+import { PublicBadge } from '../PublicBadge';
 
 /** Connectors shown before *Show more*: a few rows of the two-column grid. */
 export const INITIAL_CONNECTORS = 12;
@@ -181,6 +183,17 @@ function ConnectorCard({
     >
       <Flex direction="column" gap="1" className={classes.name}>
         <Text weight="bold">{name}</Text>
+        {bucket.publicOwner && (
+          // A public namespace's connector, which its organization shares
+          // with everyone: the organization, as the agent lists name the
+          // owner of a public agent, and the Public badge.
+          <Text variant="body-small" color="secondary">
+            {`${OWNER_LABEL}: ${organizationAsOwner(
+              bucket.publicOwner.organization,
+            )}`}{' '}
+            <PublicBadge owner={bucket.publicOwner} noun="connector" />
+          </Text>
+        )}
         {bucket.organizationOwn && (
           // The organization page's words: its connectors "of its own",
           // apart from the platform's shared ones.

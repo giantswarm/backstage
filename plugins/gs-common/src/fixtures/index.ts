@@ -9,6 +9,8 @@ export {
   AGENT_STATES,
   CONNECTOR_STATES,
   DAY,
+  FOREIGN_ORGANIZATION,
+  fixturePublicNamespaceOf,
   MINUTE,
   SESSION_TURNS,
   type AgentState,

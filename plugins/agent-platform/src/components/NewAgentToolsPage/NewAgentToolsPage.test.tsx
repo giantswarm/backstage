@@ -2,7 +2,7 @@ import { ReactNode, useEffect, useState } from 'react';
 import { renderInTestApp } from '@backstage/frontend-test-utils';
 import { TestApiProvider } from '@backstage/test-utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { UserEvent } from '@testing-library/user-event';
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- The wizard reads its connector catalogue through the Muster API.
 import {
@@ -58,6 +58,37 @@ jest.mock('@giantswarm/backstage-plugin-kubernetes-react', () => ({
   ...jest.requireActual('@giantswarm/backstage-plugin-kubernetes-react'),
   useResources: (...args: unknown[]) => mockUseResources(...args),
 }));
+
+// The organization directory the plugin's routes mount; none by default, as
+// a page outside it reads. A test sets what agent-manager names, and
+// `answerDirectory` changes it while the page is open.
+let mockDirectory: Record<string, unknown> | undefined;
+const mockDirectoryReaders = new Set<() => void>();
+jest.mock('../OrganizationDirectoryProvider', () => {
+  const actual = jest.requireActual('../OrganizationDirectoryProvider');
+  const { useSyncExternalStore } = jest.requireActual('react');
+  return {
+    ...actual,
+    useOrganizationDirectory: () => {
+      const answer = useSyncExternalStore(
+        (reader: () => void) => {
+          mockDirectoryReaders.add(reader);
+          return () => mockDirectoryReaders.delete(reader);
+        },
+        () => mockDirectory,
+      );
+      return { ...actual.useOrganizationDirectory(), ...answer };
+    },
+  };
+});
+
+/** What the organization directory answers from now on, to every reader. */
+function answerDirectory(answer: Record<string, unknown> | undefined) {
+  act(() => {
+    mockDirectory = answer;
+    mockDirectoryReaders.forEach(reader => reader());
+  });
+}
 
 function mcpServer(
   name: string,
@@ -508,6 +539,11 @@ async function renderStep(
     agents?: Agent[];
     /** The wizard's state when it opens, for the edit-mode round trip. */
     toolset?: string[];
+    /**
+     * The installation the wizard opens on, as an edit does: its toolset
+     * then keeps the servers of an organization's namespace.
+     */
+    installation?: string;
     chatOnly?: boolean;
     /** The installation's MCPServer CRs, when not {@link SERVER_CRS}. */
     servers?: MCPServer[];
@@ -550,6 +586,7 @@ async function renderStep(
             options.toolset
               ? {
                   ...BASE_STATE,
+                  installation: options.installation,
                   toolset: options.toolset,
                   toolsChatOnly: options.chatOnly ?? false,
                 }
@@ -1238,6 +1275,114 @@ describe('NewAgentToolsPage', () => {
       expect(
         screen.queryByRole('group', { name: 'Connector Payments wiki' }),
       ).toBeNull();
+    });
+  });
+
+  describe("the public namespaces' connectors", () => {
+    // Public namespaces whose names say nothing of their organization:
+    // agent-manager names `quince`'s and the agent's own organization's.
+    const QUINCE_PUBLIC = 'shared-zz9';
+    const PAYMENTS_PUBLIC = 'shared-ab1';
+    const owners: Record<string, { organization: string; member: boolean }> = {
+      [QUINCE_PUBLIC]: { organization: 'quince', member: false },
+      [PAYMENTS_PUBLIC]: { organization: 'payments', member: true },
+    };
+    const servers = [
+      ...SERVER_CRS,
+      organizationServer(PAYMENTS, 'Payments wiki'),
+      organizationServer(QUINCE_PUBLIC, 'Quince wiki'),
+      organizationServer(PAYMENTS_PUBLIC, 'Payments shared wiki'),
+    ];
+
+    const answered = {
+      publicOwnerOf: (installation: string, namespace: string) =>
+        installation === 'gazelle' ? owners[namespace] : undefined,
+    };
+
+    beforeEach(() => {
+      mockDirectory = answered;
+    });
+    afterEach(() => {
+      mockDirectory = undefined;
+    });
+
+    it("offers another organization's and the agent's own organization's public connectors with their organization and the Public badge, not as the organization's own; All selects one by muster's key", async () => {
+      const { api } = makeMusterApi({
+        signedIn: false,
+        evaluatesToolsets: true,
+      });
+      await renderStep({ api, servers, tenants: [PAYMENTS] });
+      const user = userEvent.setup();
+      await connectorsListed();
+
+      for (const [name, organization] of [
+        ['Quince wiki', 'quince'],
+        ['Payments shared wiki', 'payments'],
+      ]) {
+        const card = connector(name);
+        expect(card).toHaveTextContent(`Owner: ${organization}`);
+        expect(within(card).getByText('Public')).toBeInTheDocument();
+        expect(
+          within(card).getByRole('button', { name: 'What Public means' }),
+        ).toBeInTheDocument();
+        expect(
+          within(card).queryByText("The organization's own connector"),
+        ).toBeNull();
+      }
+      expect(
+        within(connector('Payments wiki')).getByText(
+          "The organization's own connector",
+        ),
+      ).toBeInTheDocument();
+
+      await ownPicks(user);
+      await user.click(access('Quince wiki', 'All'));
+      expect(toolsetOutput()).toBe(`server:${QUINCE_PUBLIC}/wiki`);
+    });
+
+    it('keeps a saved public connector while the directory reads the installation, then reads it back as chosen, the individual tools closed', async () => {
+      // `list_agents` with `public: true` has not answered: no namespace is
+      // known to be public yet, and the owner is picked meanwhile.
+      mockDirectory = {
+        isLoadingOf: () => true,
+        publicOwnerOf: () => undefined,
+      };
+      const { api } = makeMusterApi({
+        signedIn: false,
+        evaluatesToolsets: true,
+      });
+      // A connector without a display name, which its card names by
+      // muster's key.
+      const handbook = new MCPServer(
+        {
+          apiVersion: 'muster.giantswarm.io/v1alpha1',
+          kind: 'MCPServer',
+          metadata: { name: 'handbook', namespace: QUINCE_PUBLIC },
+          spec: { type: 'streamable-http' },
+          status: { state: 'Connected' },
+        } as never,
+        'gazelle',
+      );
+      const saved = `server:${QUINCE_PUBLIC}/handbook`;
+      await renderStep({
+        api,
+        servers: [...servers, handbook],
+        tenants: [PAYMENTS],
+        installation: 'gazelle',
+        toolset: [saved],
+      });
+      await connectorsListed();
+      expect(toolsetOutput()).toBe(saved);
+
+      answerDirectory(answered);
+
+      await waitFor(() =>
+        expect(access(`${QUINCE_PUBLIC}/handbook`, 'All')).toBeChecked(),
+      );
+      expect(individualToggle()).toHaveTextContent(
+        'Choose individual tools instead',
+      );
+      expect(toolsetOutput()).toBe(saved);
     });
   });
 
