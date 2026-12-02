@@ -811,6 +811,11 @@ export type OrganizationModelRequest = {
   namespace: string;
   /** The organization of `namespace`, by its name, when the caller knows it. */
   organization?: string;
+  /**
+   * `namespace` is that organization's public namespace: the call goes out
+   * with `public: true`.
+   */
+  public?: boolean;
   name: string;
   provider?: string;
   model?: string;
@@ -837,9 +842,13 @@ export type OrganizationModelRequest = {
  * the models, connectors or egress policies that read it.
  */
 export type OrganizationCredentialReplacement = {
-  /** As {@link OrganizationModelRequest}'s `namespace` and `organization`. */
+  /**
+   * As {@link OrganizationModelRequest}'s `namespace`, `organization` and
+   * `public`.
+   */
   namespace: string;
   organization?: string;
+  public?: boolean;
   /** The credential Secret, by name. */
   secret: string;
   /** The key of that Secret the objects read. */

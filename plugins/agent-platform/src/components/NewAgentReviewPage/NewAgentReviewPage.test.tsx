@@ -1178,6 +1178,31 @@ describe('NewAgentReviewPage', () => {
     ).toBeInTheDocument();
   });
 
+  it("says plainly what a public pull request needs when the organization's folder has no kustomization file", async () => {
+    const user = userEvent.setup();
+    await renderReview({
+      info: { capabilities: { ...INFO.capabilities, commit: true } },
+      // agent-manager's refusal of a public write in mode commit.
+      createError: new Error(
+        "conflict: the content path organizations/acme in example/configs has no kustomization file (kustomization.yaml, kustomization.yml, Kustomization): Flux then generates its kustomization from every file and subdirectory, so the organization's own Kustomization would apply the public path organizations/acme/public into the organization namespace too. Add a kustomization.yaml to organizations/acme that lists its files and directories and not public/, then call again; nothing was written",
+      ),
+    });
+
+    await screen.findByTestId('code-agent.yaml');
+    const commit = await screen.findByRole('button', {
+      name: 'Propose as pull request instead',
+    });
+    await waitFor(() => expect(commit).toBeEnabled());
+    await user.click(commit);
+
+    expect(
+      await screen.findByText(
+        "Nothing was written. The organization's folder organizations/acme in example/configs has no kustomization.yaml, so a pull request cannot add anything public to it yet. Someone who can change example/configs adds a kustomization.yaml to organizations/acme that lists its files and folders but not public/. Then try again.",
+      ),
+    ).toBeInTheDocument();
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
   it('offers the connect step when the muster session is not connected to agent-manager', async () => {
     await renderReview({
       validateError: new Error(

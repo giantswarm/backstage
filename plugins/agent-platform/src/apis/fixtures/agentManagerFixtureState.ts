@@ -45,6 +45,7 @@ import type {
 import {
   FIRST_ADMINS_BINDING,
   adminsOf,
+  isAppliedFromGit,
   type MemberRequest,
   type MemberResult,
   type MemberRole,
@@ -103,6 +104,7 @@ import type {
   PublicAgentSummary,
   PublicNamespace,
 } from '../../lib/publicNamespaces';
+import type { AgentMoveResult, OrganizationAgent } from '../../lib/agentMoves';
 
 /**
  * agent-manager's state in fixture mode (docs/fixtures.md): the base data
@@ -502,6 +504,9 @@ function nameTaken(agent: FixtureAgentRecord): string {
   return `a HelmRelease named ${agent.name} already exists in namespace ${agent.namespace}`;
 }
 
+/** The repository the commit installation's agent-manager opens pull requests in. */
+const FIXTURE_CONFIGS_REPOSITORY = 'example/fennel-configs';
+
 /**
  * Whether a write of an agent in `mode` opens a pull request rather than
  * writing live: in mode `commit`, where agent-manager reports the `commit`
@@ -535,7 +540,7 @@ function agentCommit(
     mode: 'commit',
     dryRun,
     commit: {
-      repository: 'example/fennel-configs',
+      repository: FIXTURE_CONFIGS_REPOSITORY,
       base: 'main',
       directory,
       kustomization: 'flux-giantswarm/agents',
@@ -1557,8 +1562,28 @@ export class AgentManagerFixtureState {
     if (namespace === FIXTURE_PLATFORM_NAMESPACE) {
       return undefined;
     }
-    const organization = this.writableIn(installation, namespace);
+    // A public namespace's model is written by its organization's admins.
+    const owner = this.stateOf(installation).publicNamespaces.get(namespace);
+    const organization =
+      owner === undefined
+        ? this.writableIn(installation, namespace)
+        : this.writableNamed(installation, owner);
     this.mustManage(organization);
+    return organization;
+  }
+
+  /** An organization, by its name, whose namespaces may still be written. */
+  private writableNamed(
+    installation: string,
+    name: string,
+  ): FixtureOrganizationState {
+    const organization = this.organizationNamed(installation, name);
+    if (organization.state === 'deleting') {
+      throw refusal(
+        'conflict',
+        `the organization ${organization.name} is being erased`,
+      );
+    }
     return organization;
   }
 
@@ -1613,7 +1638,9 @@ export class AgentManagerFixtureState {
         mode: 'apply',
         organization: organization
           ? {
-              namespace: organization.namespace,
+              // The organization's namespace the write is in: its own, or
+              // its public namespace.
+              namespace: operation.result?.namespace ?? organization.namespace,
               organization: organization.name,
             }
           : { scope: 'platform', namespace: FIXTURE_PLATFORM_NAMESPACE },
@@ -2695,6 +2722,9 @@ export class AgentManagerFixtureState {
   ): CreateAgentResult | CommitAgentResult {
     const commits = commitsAgent(spec.mode, installation);
     this.mustWriteAgentsIn(installation, spec.namespace);
+    if (commits) {
+      this.mustBeKustomized(installation, spec.namespace);
+    }
     this.checkCreateList(installation, spec);
     const record = this.recordOf(installation, spec);
     if (
@@ -2935,6 +2965,180 @@ export class AgentManagerFixtureState {
   }
 
   /**
+   * `list_agents` with `organization` (and `public: true`): the agents of
+   * one of the organization's namespaces, each as agent-manager summarizes
+   * it. Its organization namespace lists to its members and managers only;
+   * its public namespace to every person.
+   */
+  listAgentsIn(installation: string, namespace: string): OrganizationAgent[] {
+    const state = this.stateOf(installation);
+    if (!state.publicNamespaces.has(namespace)) {
+      const organization = this.organizationIn(installation, namespace);
+      const permissions = permissionsOf(organization.role);
+      if (!permissions.member && !permissions.manage) {
+        throw refusal(
+          'not_found',
+          `organization ${organization.name} not found; list_organizations lists yours`,
+        );
+      }
+    }
+    return this.agentsIn(installation, namespace)
+      .map(agent => {
+        const answer = agentManagerAgentOf(agent);
+        return {
+          name: answer.name,
+          namespace: answer.namespace,
+          exists: answer.exists,
+          ...(answer.displayName && { displayName: answer.displayName }),
+          ...(answer.description && { description: answer.description }),
+          ready: answer.ready,
+          managed: answer.managed,
+        };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  /**
+   * Refuses a write in mode commit into an organization's public path
+   * while its content path has no kustomization file, in agent-manager's
+   * words (`ContentNotKustomized`). An organization created in mode apply
+   * has none: here, every organization of the data set but those applied
+   * from git (Missing from git, Pending erase), whose content path has one.
+   */
+  private mustBeKustomized(installation: string, namespace: string): void {
+    const owner = this.stateOf(installation).publicNamespaces.get(namespace);
+    if (owner === undefined) {
+      return;
+    }
+    const organization = this.organizationNamed(installation, owner);
+    if (isAppliedFromGit(listedOrganizationOf(organization))) {
+      return;
+    }
+    const content = `organizations/${owner}`;
+    throw refusal(
+      'conflict',
+      `the content path ${content} in ${FIXTURE_CONFIGS_REPOSITORY} has no kustomization file (kustomization.yaml, kustomization.yml, Kustomization): Flux then generates its kustomization from every file and subdirectory, so the organization's own Kustomization would apply the public path ${content}/public into the organization namespace too. Add a kustomization.yaml to ${content} that lists its files and directories and not public/, then call again; nothing was written`,
+    );
+  }
+
+  /**
+   * `move_agent`: moves an organization's agent between its organization
+   * namespace and its public namespace, as agent-manager does. The writes
+   * of both namespaces are the person's (an admin of the organization);
+   * the target must not hold the name and must hold the agent's model. The
+   * dry run, and the move, name the person's own sessions that end and say
+   * that every other person's end too: an organization's admin may not count
+   * them. On a move to the public namespace, the tool list's selectors of an
+   * MCP server outside the public namespaces are named. In mode commit the
+   * answer is a pull request and nothing moves.
+   */
+  moveAgent(
+    installation: string,
+    request: {
+      organization: string;
+      name: string;
+      to: string;
+      mode?: string;
+      dryRun?: boolean;
+    },
+  ): AgentMoveResult {
+    if (request.to !== 'public' && request.to !== 'private') {
+      throw refusal(
+        'invalid_request',
+        'to is required: public moves the agent from the organization namespace to its public namespace, private moves it back; nothing was read',
+      );
+    }
+    const commits = commitsAgent(request.mode, installation);
+    const own = this.organizationNamespace(installation, request.organization);
+    const shared = this.publicNamespace(installation, request.organization);
+    const toPublic = request.to === 'public';
+    const [from, to] = toPublic ? [own, shared] : [shared, own];
+    this.mustWriteAgentsIn(installation, from);
+    this.mustWriteAgentsIn(installation, to);
+    const agent = this.stored(installation, from, request.name);
+    const state = this.stateOf(installation);
+    if (state.agents.has(keyOf(to, request.name))) {
+      throw refusal(
+        'conflict',
+        `a HelmRelease named ${request.name} already exists in namespace ${to}; the agent moves only into a namespace where its name is free; nothing was written`,
+      );
+    }
+    const model = agent.modelConfig ?? FIXTURE_MODEL_CONFIG;
+    if (!state.models.has(keyOf(to, model))) {
+      throw refusal(
+        'conflict',
+        `ModelConfig ${to}/${model} not found; move_agent takes the agent's values unchanged, so the target namespace ${to} must hold what they name: change the agent, or add it there, first; nothing was written`,
+      );
+    }
+    if (commits) {
+      this.mustBeKustomized(installation, shared);
+    }
+    const yours = this.kagent()
+      .listSessions(installation)
+      .filter(
+        session =>
+          session.agent?.namespace === from &&
+          session.agent?.name === request.name,
+      )
+      .map(session => ({
+        id: session.sessionId,
+        ...(session.title && { name: session.title }),
+        state: (session.state ?? 'unknown').toUpperCase(),
+      }));
+    const privateServers = toPublic
+      ? (agent.toolset ?? FIXTURE_TOOLSET).filter(selector => {
+          const [kind, rest = ''] = selector.split(':', 2);
+          if (kind === 'server' && rest.includes('/')) {
+            return !state.publicNamespaces.has(rest.split('/')[0]);
+          }
+          return (
+            kind === 'tool' &&
+            state.organizations.some(
+              organization =>
+                organization.namespace &&
+                rest.startsWith(`x_${organization.namespace}_`),
+            )
+          );
+        })
+      : [];
+    const result: AgentMoveResult = {
+      name: request.name,
+      from: { namespace: from, public: !toPublic },
+      to: { namespace: to, public: toPublic },
+      moved: false,
+      sessions: {
+        yours,
+        others: null,
+        othersUnavailable: `the Sessions of every other person who ran the agent go too, and are not counted: kagent answered PermissionDenied: ${FIXTURE_USER.email} may not list sessions in the whole cluster`,
+        note: `kagent deletes every Session of the agent's Agent in ${from} with it, running and stopped ones: yours, and those of every other person who ran the agent`,
+      },
+      ...(privateServers.length > 0 && {
+        privateServers,
+        warnings: [
+          `the agent's tool list names MCP servers outside the public namespaces and muster's own namespace (${privateServers.join(', ')}): a person who is no member of their namespace gets none of their tools, so the agent works for them in part. move_agent moves no MCP server: create the server in the public namespace (the credential is entered again) and change the tool list with update_agent_access`,
+        ],
+      }),
+      mode: commits ? 'commit' : 'apply',
+      dryRun: request.dryRun === true,
+    };
+    if (request.dryRun) {
+      return result;
+    }
+    if (commits) {
+      const { commit } = agentCommit(
+        'create',
+        { ...this.view(agent), namespace: to },
+        false,
+      );
+      return { ...result, moved: true, commit };
+    }
+    state.agents.delete(keyOf(from, request.name));
+    state.agents.set(keyOf(to, request.name), { ...agent, namespace: to });
+    this.changed();
+    return { ...result, moved: true };
+  }
+
+  /**
    * Starts a session: creates it in kagent's fixture, which serves it from
    * then on, and answers its id.
    */
@@ -2971,20 +3175,30 @@ export class AgentManagerFixtureState {
 
   /**
    * The namespaces `get_info` reports as `managed`, where the person may
-   * create agents: the platform's, and the namespaces of their organizations
-   * whose role allows it, except one being erased.
+   * create agents: the platform's, the namespaces of their organizations
+   * whose role allows it, and the public namespaces of those they are an
+   * admin of, except one being erased.
    */
   managedNamespaces(installation: string): string[] {
-    const organizations = this.stateOf(installation)
-      .organizations.filter(
-        organization =>
-          permissionsOf(organization.role).createAgents &&
-          organization.state !== 'deleting',
-      )
+    const state = this.stateOf(installation);
+    const writable = state.organizations.filter(
+      organization => organization.state !== 'deleting',
+    );
+    const organizations = writable
+      .filter(organization => permissionsOf(organization.role).createAgents)
       .flatMap(organization =>
         organization.namespace ? [organization.namespace] : [],
       );
-    return [FIXTURE_PLATFORM_NAMESPACE, ...organizations.sort()];
+    const shared = writable
+      .filter(organization => permissionsOf(organization.role).manage)
+      .flatMap(organization => {
+        const namespace = this.publicNamespaceOf(state, organization.name);
+        return namespace ? [namespace] : [];
+      });
+    return [
+      FIXTURE_PLATFORM_NAMESPACE,
+      ...[...organizations, ...shared].sort(),
+    ];
   }
 
   /**
@@ -3002,7 +3216,24 @@ export class AgentManagerFixtureState {
       namespace,
     }: { verb?: string; group?: string; resource?: string; namespace?: string },
   ): boolean | undefined {
-    const organization = this.stateOf(installation).organizations.find(
+    const state = this.stateOf(installation);
+    // A public namespace: agent-platform-operator binds its organization's
+    // admins there, and every person only to use its agents.
+    const owner = namespace ? state.publicNamespaces.get(namespace) : undefined;
+    if (owner !== undefined) {
+      if (verb === 'get' || verb === 'list' || verb === 'watch') {
+        return true;
+      }
+      const organization = state.organizations.find(
+        candidate => candidate.name === owner,
+      );
+      return Boolean(
+        organization &&
+        permissionsOf(organization.role).manage &&
+        organization.state !== 'deleting',
+      );
+    }
+    const organization = state.organizations.find(
       candidate => candidate.namespace && candidate.namespace === namespace,
     );
     if (

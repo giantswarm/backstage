@@ -1,0 +1,143 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useTrackedMutation } from '@giantswarm/backstage-plugin-analytics-react';
+import { isAwaitingData } from '@giantswarm/backstage-plugin-ui-react';
+
+import type {
+  AgentMoveRequest,
+  AgentMoveResult,
+  OrganizationAgent,
+} from '../lib/agentMoves';
+import {
+  musterAgentMoveDryRunQueryKey,
+  musterOrganizationAgentsQueryKey,
+  musterPublicAgentsQueryKey,
+} from '../lib/queryKeys';
+import { useAgentManagerClient } from './useAgentManager';
+import {
+  classifyReadFailure,
+  type AgentManagerReadFailure,
+} from './useAgentManagerAgent';
+
+/** A read of one of an organization's agent lists. */
+export type OrganizationAgentsRead = {
+  agents: OrganizationAgent[] | undefined;
+  isLoading: boolean;
+  failure?: AgentManagerReadFailure;
+};
+
+/**
+ * The agents of one of an organization's namespaces, by the organization's
+ * name (`list_agents` with `organization`, and `public: true` for its public
+ * namespace), as the person. Not asked while `enabled` is false.
+ */
+export function useOrganizationAgents(
+  installation: string,
+  organization: string,
+  isPublic: boolean,
+  enabled = true,
+): OrganizationAgentsRead {
+  const client = useAgentManagerClient(installation);
+  const on = Boolean(client) && enabled;
+  const query = useQuery({
+    queryKey: musterOrganizationAgentsQueryKey(
+      installation,
+      organization,
+      isPublic,
+    ),
+    enabled: on,
+    queryFn: () => client!.listOrganizationAgents(organization, isPublic),
+    staleTime: 30_000,
+    retry: false,
+  });
+  return {
+    agents: query.data,
+    isLoading: on && isAwaitingData(query),
+    failure: query.error ? classifyReadFailure(query.error) : undefined,
+  };
+}
+
+/**
+ * `move_agent`'s dry run, asked afresh each time a move's dialog opens: what
+ * the move ends and what stays behind, written nowhere. Kept under its own
+ * key and dropped once the dialog closes.
+ */
+export function useAgentMoveDryRun(
+  installation: string,
+  request: Omit<AgentMoveRequest, 'dryRun'> | undefined,
+) {
+  const client = useAgentManagerClient(installation);
+  const enabled = Boolean(client && request);
+  const query = useQuery({
+    queryKey: musterAgentMoveDryRunQueryKey(
+      installation,
+      request?.organization ?? '',
+      request?.name ?? '',
+      request?.to ?? '',
+    ),
+    enabled,
+    queryFn: () => client!.moveAgent({ ...request!, dryRun: true }),
+    refetchOnMount: 'always',
+    gcTime: 0,
+    retry: false,
+  });
+  return {
+    data: query.isFetching ? undefined : query.data,
+    isLoading: enabled && (query.isFetching || isAwaitingData(query)),
+    error: query.isFetching ? null : query.error,
+  };
+}
+
+/**
+ * `move_agent` as the person. Once it moved the agent live, both of the
+ * organization's lists are read again, and every list of public agents; a
+ * pull request changes nothing until it is merged.
+ */
+export function useAgentMove(installation: string) {
+  const client = useAgentManagerClient(installation);
+  const queryClient = useQueryClient();
+  return useTrackedMutation<AgentMoveResult, Error, AgentMoveRequest>({
+    event: (result, request) =>
+      result.moved
+        ? {
+            name: 'AgentPlatform.agentMoved',
+            attributes: {
+              to: request.to,
+              mode: request.mode === 'commit' ? 'commit' : 'apply',
+            },
+          }
+        : null,
+    mutationFn: request => {
+      if (!client) {
+        throw new Error('agent-manager is not reachable on this installation.');
+      }
+      return client.moveAgent(request);
+    },
+    onSuccess: (result, request) => {
+      if (result.commit) {
+        return undefined;
+      }
+      return Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: musterOrganizationAgentsQueryKey(
+            installation,
+            request.organization,
+            true,
+          ),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: musterOrganizationAgentsQueryKey(
+            installation,
+            request.organization,
+            false,
+          ),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: musterPublicAgentsQueryKey(installation),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ['cluster', installation, 'list', 'api.kagent.dev'],
+        }),
+      ]);
+    },
+  });
+}

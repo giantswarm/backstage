@@ -1,5 +1,11 @@
+import { classifyAgentManagerError } from './agentManager';
 import type { OrganizationListing } from './organizations';
-import { publicListingOf, publicOwnerOf } from './publicNamespaces';
+import {
+  contentNotKustomized,
+  publicListingOf,
+  publicOwnerOf,
+  publicWriteRefusal,
+} from './publicNamespaces';
 
 describe('publicListingOf', () => {
   it('keeps an agent only in a public namespace the answer names for its organization', () => {
@@ -105,5 +111,35 @@ describe('publicOwnerOf', () => {
       publicOwnerOf('agents-payments', listing, publicListing),
     ).toBeUndefined();
     expect(publicOwnerOf('share-ffe', listing, publicListing)).toBeUndefined();
+  });
+});
+
+describe('contentNotKustomized', () => {
+  // agent-manager's exact answer over MCP (internal/agents/commit.go
+  // ContentNotKustomized, wrapped by internal/api/mcp.go errResult) as of
+  // giantswarm/agent-manager@af553db. The portal recognises this refusal only
+  // by its wording: when agent-manager rewords it, this test is where to
+  // update the pattern, and the page falls back to agent-manager's words.
+  const WIRE =
+    "conflict: the content path organizations/acme in giantswarm/gazelle-configs has no kustomization file (kustomization.yaml, kustomization.yml, Kustomization): Flux then generates its kustomization from every file and subdirectory, so the organization's own Kustomization would apply the public path organizations/acme/public into the organization namespace too. Add a kustomization.yaml to organizations/acme that lists its files and directories and not public/, then call again; nothing was written";
+
+  it("says plainly what agent-manager's refusal asks for, with the folder and the repository", () => {
+    const error = classifyAgentManagerError(new Error(WIRE));
+    expect(publicWriteRefusal(error)).toBe(
+      "Nothing was written. The organization's folder organizations/acme in giantswarm/gazelle-configs has no kustomization.yaml, so a pull request cannot add anything public to it yet. Someone who can change giantswarm/gazelle-configs adds a kustomization.yaml to organizations/acme that lists its files and folders but not public/. Then try again.",
+    );
+  });
+
+  it("keeps any other refusal in agent-manager's words", () => {
+    const message = WIRE.replace(/^conflict: /, '');
+    expect(
+      contentNotKustomized({ code: 'invalid_request', message }),
+    ).toBeUndefined();
+    const other = classifyAgentManagerError(
+      new Error('conflict: a HelmRelease named triage already exists'),
+    );
+    expect(publicWriteRefusal(other)).toBe(
+      'a HelmRelease named triage already exists',
+    );
   });
 });

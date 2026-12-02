@@ -49,7 +49,11 @@ import {
   pluginId,
   SelectedPlugin,
 } from '../../lib/plugins';
-import { publicServerOwnerOf } from '../../lib/publicNamespaces';
+import {
+  publicAgentRefused,
+  publicServerOwnerOf,
+  type PublicAgentTarget,
+} from '../../lib/publicNamespaces';
 import { withoutSignInTool } from '../../lib/signInTool';
 import {
   normalizeSelection,
@@ -108,6 +112,14 @@ export type NewAgentFormState = {
    * created in -- the namespace its model, Harness and release live in.
    */
   tenant?: string;
+  /**
+   * Creating only: the public namespace of an organization its page started
+   * the agent in (New public agent). While set, it is the one place offered
+   * on its installation, and the Owner field says so with the Public badge;
+   * Choose another owner clears it, as does another environment and Start
+   * over. Part of the draft, so a reload keeps it.
+   */
+  publicAgent?: PublicAgentTarget;
   /**
    * Creating only: the tenant the person last picked themselves, so another
    * environment that offers it too picks it again instead of its default.
@@ -287,6 +299,12 @@ export type NewAgentFormContextValue = TagsFieldUpdaters & {
   setTenantChoices: (choices: string[], blocked?: string[]) => void;
   /** Sets {@link NewAgentFormState.tenantChoicesUnread}. */
   setTenantChoicesUnread: (unread: TenantChoicesUnread | undefined) => void;
+  /**
+   * Creates the agent in an organization's public namespace (its
+   * installation picked with it), or, with `undefined`, offers the owners of
+   * the person's organizations again.
+   */
+  setPublicAgent: (target: PublicAgentTarget | undefined) => void;
   /** Picks the tenant; a model of another namespace is dropped. */
   selectTenant: (tenant: string) => void;
   /**
@@ -812,6 +830,15 @@ export function NewAgentFormProvider({
     // the create call gets its own answer.
     if (
       !edit &&
+      state.publicAgent &&
+      state.installation === state.publicAgent.installation &&
+      state.tenantChoices?.length === 0
+    ) {
+      // agent-manager does not list the public namespace among those the
+      // person may create agents in: only the organization's admins may.
+      fieldErrors.tenant = publicAgentRefused(state.publicAgent.organization);
+    } else if (
+      !edit &&
       state.installation &&
       state.tenant &&
       state.tenantChoicesBlocked?.includes(state.tenant)
@@ -929,6 +956,11 @@ export function NewAgentFormProvider({
         setState(prev => ({
           ...prev,
           installation,
+          // A public namespace is one installation's.
+          publicAgent:
+            prev.publicAgent?.installation === installation
+              ? prev.publicAgent
+              : undefined,
           toolset:
             prev.installation === installation
               ? prev.toolset
@@ -1000,6 +1032,42 @@ export function NewAgentFormProvider({
             ? prev
             : { ...prev, tenantChoicesUnread: unread },
         ),
+      setPublicAgent: target =>
+        setState(prev => {
+          if (
+            prev.publicAgent?.namespace === target?.namespace &&
+            prev.publicAgent?.installation === target?.installation
+          ) {
+            return prev;
+          }
+          // The choices are read again for the new target: until then
+          // nothing is picked, so the agent goes nowhere unseen.
+          const next = {
+            ...prev,
+            publicAgent: target,
+            tenantChoices: undefined,
+            tenantChoicesBlocked: undefined,
+            tenantChoicesUnread: undefined,
+          };
+          if (!target || prev.installation === target.installation) {
+            return withTenant(
+              next,
+              undefined,
+              platformOf(prev.installation),
+              publicServerOf(prev.installation),
+            );
+          }
+          return {
+            ...withTenant(
+              next,
+              undefined,
+              platformOf(prev.installation),
+              publicServerOf(prev.installation),
+            ),
+            installation: target.installation,
+            defaultWorkspace: '',
+          };
+        }),
       selectTenant: tenant =>
         setState(prev =>
           withOwnTenant(

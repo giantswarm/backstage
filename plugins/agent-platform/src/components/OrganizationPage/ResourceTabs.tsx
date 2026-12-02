@@ -7,6 +7,7 @@ import {
   CellText,
   type ColumnConfig,
   Flex,
+  Link,
   Table,
   Tag,
   TagGroup,
@@ -33,6 +34,7 @@ import {
 import { credentialRequestErrorMessage } from '../../lib/credentialRequestErrors';
 import type {
   AgentManagerEgressPolicy,
+  AgentManagerError,
   AgentManagerModelConfig,
 } from '../../lib/agentManager';
 import {
@@ -55,6 +57,12 @@ import {
   type OrganizationConnector,
   type OrganizationNamespace,
 } from '../../lib/organizations';
+import {
+  contentNotKustomized,
+  publicWriteRefusal,
+  type PublicOwner,
+} from '../../lib/publicNamespaces';
+import { PublicBadge } from '../PublicBadge';
 import { PullRequestOutcome } from '../PullRequestOutcome';
 import { WrappingCellText } from './WrappingCellText';
 import { modelDetailRouteRef } from '../../routes';
@@ -84,6 +92,16 @@ function openedPullRequest(
   request: ReturnType<typeof useOrganizationCredentialRequest>,
 ): boolean {
   return Boolean(request.data?.commit && !request.data.form);
+}
+
+/**
+ * A credential request's refusal: the public path's missing kustomization
+ * file in plain words, any other as the credential form words it.
+ */
+function credentialRefusalMessage(error: Error): string {
+  return contentNotKustomized(error as AgentManagerError)
+    ? publicWriteRefusal(error)
+    : credentialRequestErrorMessage(error);
 }
 
 type TabProps = {
@@ -138,12 +156,15 @@ function AddModelDialog({
   onOpenChange,
   request,
   settings,
+  isPublic = false,
 }: {
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
   request: ReturnType<typeof useOrganizationCredentialRequest>;
   /** Whether to offer the model's settings. */
   settings: boolean;
+  /** The model is the public namespace's. */
+  isPublic?: boolean;
 }) {
   const [name, setName] = useState('');
   const [settingsValues, setSettingsValues] = useState<ModelSettingsValues>(
@@ -186,12 +207,16 @@ function AddModelDialog({
     <ConfirmDialog
       isOpen={isOpen}
       onOpenChange={close}
-      title="Add a model"
+      title={isPublic ? 'Add a public model' : 'Add a model'}
       confirmLabel="Continue to the key"
       busyLabel="Preparing…"
       isBusy={request.isPending}
       isDone={openedPullRequest(request)}
-      error={hasSettingError ? undefined : request.error?.message}
+      error={
+        hasSettingError || !request.error
+          ? undefined
+          : publicWriteRefusal(request.error)
+      }
       onConfirm={() => {
         if (nameError || modelError) {
           validation.reveal();
@@ -293,7 +318,7 @@ function ReplaceCredentialDialog({
       isBusy={request.isPending}
       isDone={openedPullRequest(request)}
       error={
-        request.error ? credentialRequestErrorMessage(request.error) : undefined
+        request.error ? credentialRefusalMessage(request.error) : undefined
       }
       onConfirm={() =>
         target &&
@@ -317,24 +342,75 @@ function ReplaceCredentialDialog({
 }
 
 /**
- * An organization's models, as agent-manager reads its ModelConfigs
- * (`list_model_configs`), with the default mark agent-manager resolves.
- * Every organization brings its own key: Add model asks agent-manager for
- * the model, which prepares a credential request, and the person enters the
- * key on the Dev Portal's credential form, where it is never shown back.
+ * An organization's models: those of its organization namespace, and, apart
+ * from them, those of its public namespace, which its public agents run on.
+ * The public ones show where the person's access review allows writing them
+ * there: today the organization's admins.
  */
 export function ModelsTab({
   installation,
   organization,
+  publicNamespace,
+  owner,
   changesDisabledBy,
-}: WritingTabProps) {
-  const off = changesDisabledBy !== undefined;
-  const models = useAgentManagerModelConfigs(
-    installation,
-    organization.namespace,
+}: WritingTabProps & {
+  /** The organization's public namespace, from `list_organizations`. */
+  publicNamespace?: string;
+  /** The organization as the Public badge names it. */
+  owner?: PublicOwner;
+}) {
+  return (
+    <Flex direction="column" gap="5">
+      <ModelsSection
+        installation={installation}
+        organization={organization}
+        namespace={organization.namespace}
+        changesDisabledBy={changesDisabledBy}
+      />
+      {publicNamespace && owner && (
+        <ModelsSection
+          installation={installation}
+          organization={organization}
+          namespace={publicNamespace}
+          publicOwner={owner}
+          changesDisabledBy={changesDisabledBy}
+        />
+      )}
+    </Flex>
   );
-  const request = useOrganizationCredentialRequest(installation, organization);
-  const access = useOrganizationAccess(installation, organization.namespace);
+}
+
+/**
+ * The models of one of the organization's namespaces, as agent-manager reads
+ * its ModelConfigs (`list_model_configs`), with the default mark
+ * agent-manager resolves. Every organization brings its own key: Add model
+ * asks agent-manager for the model, which prepares a credential request, and
+ * the person enters the key on the Dev Portal's credential form, where it is
+ * never shown back. With `publicOwner`, the public namespace's: every call
+ * goes out with `public: true`, and nothing shows to a person whose access
+ * review does not allow adding a model there.
+ */
+function ModelsSection({
+  installation,
+  organization,
+  namespace,
+  publicOwner,
+  changesDisabledBy,
+}: WritingTabProps & {
+  /** The section's namespace: the organization's, or its public one. */
+  namespace: string;
+  /** The organization, when `namespace` is its public namespace. */
+  publicOwner?: PublicOwner;
+}) {
+  const off = changesDisabledBy !== undefined;
+  const isPublic = publicOwner !== undefined;
+  const models = useAgentManagerModelConfigs(installation, namespace);
+  const request = useOrganizationCredentialRequest(installation, {
+    ...organization,
+    namespace,
+    ...(isPublic ? { public: true } : {}),
+  });
+  const access = useOrganizationAccess(installation, namespace);
   // The settings show where the installation's agent-manager takes and
   // reports them; an older one reports none.
   const settings = useModelSettingsSupport(installation) === true;
@@ -356,6 +432,7 @@ export function ModelsTab({
         }}
         request={request}
         settings={settings}
+        isPublic={isPublic}
       />
       <ReplaceCredentialDialog
         target={off ? undefined : replacing}
@@ -378,12 +455,17 @@ export function ModelsTab({
     </Button>
   ) : undefined;
 
+  // The public namespace's models are its admins' alone: nothing shows to
+  // anybody else.
+  if (isPublic && !access.models) {
+    return null;
+  }
   if (models.isLoading || access.isLoading || models.failure) {
     return (
       <ReadState
         isLoading={models.isLoading || access.isLoading}
         failure={models.failure}
-        noun="models"
+        noun={isPublic ? 'public models' : 'models'}
       />
     );
   }
@@ -391,7 +473,11 @@ export function ModelsTab({
     // With the changes off no model is added any more; the status alert
     // above says why.
     let emptyDescription: string | undefined;
-    if (!off) {
+    if (isPublic) {
+      emptyDescription = off
+        ? undefined
+        : 'Public agents run on a public model, with the organization’s own key. Add one before you create a public agent. The key is entered once and never shown back.';
+    } else if (!off) {
       emptyDescription = access.models
         ? 'Add a model with your own key to run agents. The key is entered once and never shown back.'
         : 'An admin of the organization adds a model with its own key to run agents.';
@@ -399,7 +485,11 @@ export function ModelsTab({
     return (
       <>
         <EmptyStateCard
-          title="This organization has no model yet"
+          title={
+            isPublic
+              ? 'No public model yet'
+              : 'This organization has no model yet'
+          }
           description={emptyDescription}
           actions={addModel}
         />
@@ -414,17 +504,35 @@ export function ModelsTab({
       label: 'Name',
       isRowHeader: true,
       defaultWidth: '2fr',
-      cell: row => (
-        <CellText
-          title={row.displayName || row.name}
-          description={row.displayName ? row.name : undefined}
-          href={modelDetailLink?.({
-            installation,
-            namespace: organization.namespace,
-            name: row.name,
-          })}
-        />
-      ),
+      cell: row => {
+        const href = modelDetailLink?.({
+          installation,
+          namespace,
+          name: row.name,
+        });
+        if (!publicOwner) {
+          return (
+            <CellText
+              title={row.displayName || row.name}
+              description={row.displayName ? row.name : undefined}
+              href={href}
+            />
+          );
+        }
+        // The badge's own button sits beside the name: no whole-cell link.
+        return (
+          <Cell>
+            <Flex align="center" gap="2" style={{ flexWrap: 'wrap' }}>
+              {href ? (
+                <Link href={href}>{row.displayName || row.name}</Link>
+              ) : (
+                <Text>{row.displayName || row.name}</Text>
+              )}
+              <PublicBadge owner={publicOwner} noun="model" />
+            </Flex>
+          </Cell>
+        );
+      },
     },
     {
       id: 'model',
@@ -520,12 +628,17 @@ export function ModelsTab({
 
   return (
     <PageSection
-      title="Models"
-      description="The models the organization's agents run on, each with the organization's own key."
+      title={isPublic ? 'Public models' : 'Models'}
+      description={
+        isPublic
+          ? "The models the organization's public agents run on, each with the organization's own key."
+          : "The models the organization's agents run on, each with the organization's own key."
+      }
       action={addModel}
     >
       <Flex direction="column" gap="3">
-        {!hasDefault && (
+        {/* The public namespace holds no curated agent to run on its default. */}
+        {!hasDefault && !isPublic && (
           <Alert
             status="warning"
             title="No default model"
