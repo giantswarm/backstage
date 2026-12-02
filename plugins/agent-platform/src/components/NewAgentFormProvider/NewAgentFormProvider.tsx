@@ -49,6 +49,11 @@ import {
   pluginId,
   SelectedPlugin,
 } from '../../lib/plugins';
+import {
+  publicAgentRefused,
+  publicServerOwnerOf,
+  type PublicAgentTarget,
+} from '../../lib/publicNamespaces';
 import { withoutSignInTool } from '../../lib/signInTool';
 import {
   normalizeSelection,
@@ -107,6 +112,14 @@ export type NewAgentFormState = {
    * created in -- the namespace its model, Harness and release live in.
    */
   tenant?: string;
+  /**
+   * Creating only: the public namespace of an organization its page started
+   * the agent in (New public agent). While set, it is the one place offered
+   * on its installation, and the Owner field says so with the Public badge;
+   * Choose another owner clears it, as does another environment and Start
+   * over. Part of the draft, so a reload keeps it.
+   */
+  publicAgent?: PublicAgentTarget;
   /**
    * Creating only: the tenant the person last picked themselves, so another
    * environment that offers it too picks it again instead of its default.
@@ -286,6 +299,12 @@ export type NewAgentFormContextValue = TagsFieldUpdaters & {
   setTenantChoices: (choices: string[], blocked?: string[]) => void;
   /** Sets {@link NewAgentFormState.tenantChoicesUnread}. */
   setTenantChoicesUnread: (unread: TenantChoicesUnread | undefined) => void;
+  /**
+   * Creates the agent in an organization's public namespace (its
+   * installation picked with it), or, with `undefined`, offers the owners of
+   * the person's organizations again.
+   */
+  setPublicAgent: (target: PublicAgentTarget | undefined) => void;
   /** Picks the tenant; a model of another namespace is dropped. */
   selectTenant: (tenant: string) => void;
   /**
@@ -528,7 +547,10 @@ function hasCreateInput(state: NewAgentFormState): boolean {
     state.selectedSkills.length > 0 ||
     state.selectedPlugins.length > 0 ||
     state.toolset.length > 0 ||
-    state.toolsChatOnly !== initialState.toolsChatOnly
+    state.toolsChatOnly !== initialState.toolsChatOnly ||
+    // Chosen on an organization's page (New public agent): kept as a draft,
+    // so a reload creates the agent where it was started.
+    state.publicAgent !== undefined
   );
 }
 
@@ -540,6 +562,8 @@ function withOwnTenant(
   state: NewAgentFormState,
   tenant: string,
   directory: OrganizationDirectory,
+  platform: string | undefined,
+  isPublicServer: (key: string) => boolean,
 ): NewAgentFormState {
   return withTenant(
     {
@@ -547,10 +571,12 @@ function withOwnTenant(
       ownTenant: tenant,
       ownTenantByKind: {
         ...state.ownTenantByKind,
-        [tenantKindOf(tenant, directory)]: tenant,
+        [tenantKindOf(tenant, directory, platform)]: tenant,
       },
     },
     tenant,
+    platform,
+    isPublicServer,
   );
 }
 
@@ -559,17 +585,27 @@ function withOwnTenant(
  * Harness it brought) of another namespace is dropped, and the model picker
  * preselects the tenant's default instead. EgressPolicies are the namespace's
  * own, so the picked ones go too, and so do the connectors of another
- * organization's namespace ({@link selectionForTenant}) and the
- * organization's own connectors picked.
+ * organization's namespace ({@link selectionForTenant}), but not those of a
+ * public namespace (`isPublicServer`), and the organization's own connectors
+ * picked. `platform`: the platform's namespace on the form's installation,
+ * as its `get_info` names it.
  */
 function withTenant(
   state: NewAgentFormState,
   tenant: string | undefined,
+  platform: string | undefined,
+  isPublicServer: (key: string) => boolean,
 ): NewAgentFormState {
   if (state.tenant === tenant) {
     return state;
   }
-  const toolset = selectionForTenant(state.toolset, state.tenant, tenant);
+  const toolset = selectionForTenant(
+    state.toolset,
+    state.tenant,
+    tenant,
+    platform,
+    isPublicServer,
+  );
   if (!state.modelConfigNamespace || state.modelConfigNamespace === tenant) {
     return { ...state, tenant, toolset, egressPolicyRefs: [], connectors: [] };
   }
@@ -681,7 +717,26 @@ export function NewAgentFormProvider({
 
   const { info: agentManagerInfo } = useAgentManagerInfo(state.installation);
   const maxInlineSelectors = useToolsetSelectorLimit(state.installation);
-  const { directory } = useOrganizationDirectory();
+  const { directory, platformNamespaceOf, publicOwnerOf, isLoadingOf } =
+    useOrganizationDirectory();
+  // The platform's namespace on an installation, as its `get_info` names it.
+  const platformOf = useCallback(
+    (installation: string | undefined) =>
+      platformNamespaceOf(installation ?? ''),
+    [platformNamespaceOf],
+  );
+  // Whether a muster server of an installation is a public namespace's, as
+  // agent-manager names the namespace's organization, and so stays when the
+  // owner changes. While the directory still reads the installation, any
+  // server may be one: it stays rather than go without a word.
+  const publicServerOf = useCallback(
+    (installation: string | undefined) => (key: string) =>
+      isLoadingOf(installation ?? '') ||
+      publicServerOwnerOf(key, namespace =>
+        publicOwnerOf(installation ?? '', namespace),
+      ) !== undefined,
+    [publicOwnerOf, isLoadingOf],
+  );
   // Where agent-manager serves the organization tools, the choices are the
   // organizations the person belongs to.
   const byOrganization =
@@ -778,6 +833,15 @@ export function NewAgentFormProvider({
     // the create call gets its own answer.
     if (
       !edit &&
+      state.publicAgent &&
+      state.installation === state.publicAgent.installation &&
+      state.tenantChoices?.length === 0
+    ) {
+      // agent-manager does not list the public namespace among those the
+      // person may create agents in: only the organization's admins may.
+      fieldErrors.tenant = publicAgentRefused(state.publicAgent.organization);
+    } else if (
+      !edit &&
       state.installation &&
       state.tenant &&
       state.tenantChoicesBlocked?.includes(state.tenant)
@@ -788,7 +852,9 @@ export function NewAgentFormProvider({
       fieldErrors.tenant =
         state.tenantChoices?.length === 0
           ? createAgentsRefusedOn(state.installation)
-          : createAgentsRefusedIn(ownerOf(state.tenant, directory));
+          : createAgentsRefusedIn(
+              ownerOf(state.tenant, directory, platformOf(state.installation)),
+            );
     } else if (
       !edit &&
       state.installation &&
@@ -893,10 +959,20 @@ export function NewAgentFormProvider({
         setState(prev => ({
           ...prev,
           installation,
+          // A public namespace is one installation's.
+          publicAgent:
+            prev.publicAgent?.installation === installation
+              ? prev.publicAgent
+              : undefined,
           toolset:
             prev.installation === installation
               ? prev.toolset
-              : selectionForTenant(prev.toolset, prev.tenant, null),
+              : selectionForTenant(
+                  prev.toolset,
+                  prev.tenant,
+                  null,
+                  platformOf(prev.installation),
+                ),
           tenantChoices: undefined,
           tenantChoicesBlocked: undefined,
           tenantChoicesUnread: undefined,
@@ -935,7 +1011,11 @@ export function NewAgentFormProvider({
             tenant =
               own && choices.includes(own)
                 ? own
-                : defaultTenant(choices, directory);
+                : defaultTenant(
+                    choices,
+                    directory,
+                    platformOf(prev.installation),
+                  );
           }
           return withTenant(
             {
@@ -945,6 +1025,8 @@ export function NewAgentFormProvider({
               tenantChoicesUnread: undefined,
             },
             tenant,
+            platformOf(prev.installation),
+            publicServerOf(prev.installation),
           );
         }),
       setTenantChoicesUnread: unread =>
@@ -953,18 +1035,77 @@ export function NewAgentFormProvider({
             ? prev
             : { ...prev, tenantChoicesUnread: unread },
         ),
-      selectTenant: tenant =>
-        setState(prev => withOwnTenant(prev, tenant, directory)),
-      selectTenantKind: kind =>
+      setPublicAgent: target =>
         setState(prev => {
-          if (prev.tenant && tenantKindOf(prev.tenant, directory) === kind) {
+          if (
+            prev.publicAgent?.namespace === target?.namespace &&
+            prev.publicAgent?.installation === target?.installation
+          ) {
             return prev;
           }
-          const members = tenantGroups(prev.tenantChoices ?? [], directory)
-            .byKind[kind];
+          // Another place: what belonged to the one before goes, as on a
+          // change of environment, the selectors of its namespace among
+          // them. The choices are read again for the new place: until then
+          // nothing is picked, so the agent goes nowhere unseen.
+          return {
+            ...prev,
+            publicAgent: target,
+            installation: target?.installation ?? prev.installation,
+            toolset: selectionForTenant(
+              prev.toolset,
+              prev.tenant,
+              null,
+              platformOf(prev.installation),
+            ),
+            tenantChoices: undefined,
+            tenantChoicesBlocked: undefined,
+            tenantChoicesUnread: undefined,
+            tenant: undefined,
+            defaultWorkspace: '',
+            egressPolicyRefs: [],
+            connectors: [],
+            modelConfigName: undefined,
+            modelConfigNamespace: undefined,
+            modelDisplayName: undefined,
+            harness: undefined,
+            droppedHarness: prev.harness?.name ?? prev.droppedHarness,
+          };
+        }),
+      selectTenant: tenant =>
+        setState(prev =>
+          withOwnTenant(
+            prev,
+            tenant,
+            directory,
+            platformOf(prev.installation),
+            publicServerOf(prev.installation),
+          ),
+        ),
+      selectTenantKind: kind =>
+        setState(prev => {
+          const platform = platformOf(prev.installation);
+          if (
+            prev.tenant &&
+            tenantKindOf(prev.tenant, directory, platform) === kind
+          ) {
+            return prev;
+          }
+          const members = tenantGroups(
+            prev.tenantChoices ?? [],
+            directory,
+            platform,
+          ).byKind[kind];
           const own = prev.ownTenantByKind?.[kind];
           const tenant = own && members.includes(own) ? own : members[0];
-          return tenant ? withOwnTenant(prev, tenant, directory) : prev;
+          return tenant
+            ? withOwnTenant(
+                prev,
+                tenant,
+                directory,
+                platform,
+                publicServerOf(prev.installation),
+              )
+            : prev;
         }),
       // The ModelConfig's namespace is the agent's, and an Agent names a
       // Harness of its own namespace, so a model in another namespace drops
@@ -1202,6 +1343,8 @@ export function NewAgentFormProvider({
     tagsOffered,
     storedTags,
     directory,
+    platformOf,
+    publicServerOf,
     byOrganization,
     maxInlineSelectors,
   ]);

@@ -131,7 +131,10 @@ export function useLlmUsage(
     dailyCalls = false,
     byPerson = false,
   } = options;
-  const { directory } = useOrganizationDirectory();
+  const { directory, platformNamespaceOf } = useOrganizationDirectory();
+  const platformNamespace = installation
+    ? platformNamespaceOf(installation)
+    : undefined;
   // The clock, snapped: a month still being written grows its range with it,
   // and the query keys must hold still across a render (see
   // `todayPartialRange`). A days window and a past month never read it.
@@ -491,9 +494,11 @@ export function useLlmUsage(
       dataBeforeWindow: hasDataBeforeWindow,
       dataBeforePreviousWindow: hasDataBeforePreviousWindow,
       organizations: directory,
+      platformNamespace,
     });
   }, [
     directory,
+    platformNamespace,
     enabled,
     isLoading,
     isError,

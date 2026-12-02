@@ -769,6 +769,7 @@ export function agentFacts({
   isReadingHarness = false,
   platformHarness,
   directory = EMPTY_ORGANIZATION_DIRECTORY,
+  platformNamespace,
 }: {
   agent: Agent;
   installation: string;
@@ -784,6 +785,8 @@ export function agentFacts({
   platformHarness?: string;
   /** Which namespace is which organization, for who created the agent. */
   directory?: OrganizationDirectory;
+  /** The platform's namespace on the installation, as `get_info` names it. */
+  platformNamespace?: string;
 }): Fact[] {
   const failure = agent.getFailure();
   const created = agent.getCreatedTimestamp();
@@ -831,7 +834,7 @@ export function agentFacts({
   const createdBy = agent.getAnnotations()?.[CREATED_BY_ANNOTATION]?.trim();
   const creator = creatorOf(
     createdBy,
-    tenantKindOf(agent.getNamespace() ?? '', directory),
+    tenantKindOf(agent.getNamespace() ?? '', directory, platformNamespace),
     agent.getAnnotations()?.[CREATED_BY_NAME_ANNOTATION]?.trim(),
   );
   if (creator) {

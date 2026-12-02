@@ -89,6 +89,7 @@ import {
 import { useMusterPages } from '../../hooks/useMusterPages';
 import { useMusterHandoff } from '../../hooks/useMusterHandoff';
 import { useMusterApprovals } from '../../hooks/useMusterApprovals';
+import { inlineApprovalMessageId } from '../../lib/urlElicitation';
 import { SessionComposer } from '../SessionComposer';
 import {
   ChatGptConnectDialog,
@@ -918,12 +919,33 @@ function SessionDetail() {
     agentNamespace: agent?.namespace,
     createdAt: row?.createdAt,
   });
+  // The agent's message that asks to open muster's approval page ("… asks you
+  // to open a link to continue." and the link) when the card below decides
+  // that approval here: the card says all of it, and the raw link is a second
+  // way to decide, as Open in muster was.
+  const hiddenMessageId = inlineApprovalMessageId(
+    pendingConfirmation,
+    musterPages,
+    approvals !== undefined,
+  );
   const shownTimeline = useMemo(
     () => ({
       ...timelineWithLive,
-      items: withEgressRefusals(shownItems, egressRefusals, tasks),
+      items: withEgressRefusals(
+        hiddenMessageId
+          ? shownItems.filter(
+              item =>
+                !(
+                  item.kind === 'agent-message' &&
+                  item.messageId === hiddenMessageId
+                ),
+            )
+          : shownItems,
+        egressRefusals,
+        tasks,
+      ),
     }),
-    [timelineWithLive, shownItems, egressRefusals, tasks],
+    [timelineWithLive, shownItems, egressRefusals, tasks, hiddenMessageId],
   );
   // What a refusal's alert offers for this agent: read once there is one
   // that needs it, since it takes agent-manager's reading of the agent and

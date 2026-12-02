@@ -3,6 +3,8 @@ import { resolve } from 'path';
 import { ConfigReader } from '@backstage/config';
 import { loadConfig } from '@backstage/config-loader';
 import {
+  FOREIGN_PUBLIC_AGENT,
+  OWN_PUBLIC_AGENT,
   portalSkillRepositories,
   portalSkillSourceOf,
 } from '@giantswarm/backstage-plugin-agent-platform/fixtures';
@@ -148,12 +150,17 @@ describe('KubernetesFixtureApi', () => {
     const agents = (
       await (await get('/apis/api.kagent.dev/v1alpha3/agents')).json()
     ).items.map((item: { metadata: { name: string } }) => item.metadata.name);
-    // An agent whose release failed renders no Agent.
+    // An agent whose release failed renders no Agent. Beside the data set's,
+    // the public agents agent-manager's fixture shares (docs/fixtures.md,
+    // "agent-manager").
     expect(agents.sort()).toEqual(
-      inInstallation(data.agents, 'meadow')
-        .filter(agent => agent.release === 'ready')
-        .map(agent => agent.name)
-        .sort(),
+      [
+        ...inInstallation(data.agents, 'meadow')
+          .filter(agent => agent.release === 'ready')
+          .map(agent => agent.name),
+        OWN_PUBLIC_AGENT,
+        FOREIGN_PUBLIC_AGENT,
+      ].sort(),
     );
     const carriers = (
       await (await get('/apis/api.kagent.dev/v1alpha3/remotemcpservers')).json()

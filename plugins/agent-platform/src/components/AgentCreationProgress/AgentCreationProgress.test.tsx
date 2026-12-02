@@ -13,6 +13,7 @@ import {
   MAX_REVISION_WAIT_MS,
 } from '../../hooks/useAgentStatus';
 import { AgentCreationProgress } from './AgentCreationProgress';
+import { answeringInfo } from '../../lib/__testUtils__/answeringInfo';
 
 let mockLocationState: unknown;
 const mockNavigate = jest.fn();
@@ -27,7 +28,8 @@ jest.mock('react-router-dom', () => ({
 }));
 
 const callTool = jest.fn();
-const musterApi = { callTool } as unknown as MusterApi;
+// An agent tool reads get_info first; `callTool` records only the others.
+const musterApi = { callTool: answeringInfo(callTool) } as unknown as MusterApi;
 
 const HANDOFF = {
   installation: 'gazelle',

@@ -14,7 +14,11 @@ export function createLimiter(concurrency: number): Limiter {
     new Promise<T>((resolve, reject) => {
       const run = () => {
         active++;
-        task().then(resolve, reject).finally(next);
+        // A task that throws before it returns a promise (a cancelled read)
+        // rejects like one that fails later, and frees its turn.
+        new Promise<T>(start => start(task()))
+          .then(resolve, reject)
+          .finally(next);
       };
       if (active < concurrency) {
         run();

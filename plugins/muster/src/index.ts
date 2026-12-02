@@ -24,6 +24,7 @@ export type {
   MusterApi,
   ApprovalDecisionResult,
   ApprovalLookup,
+  ApprovalFailure,
   ApprovalRefusal,
   ApprovalView,
   ApprovalValue,

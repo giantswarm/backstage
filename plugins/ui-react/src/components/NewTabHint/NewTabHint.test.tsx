@@ -40,4 +40,15 @@ describe('WithNewTabHint', () => {
     );
     expect(container.textContent).toBe('1234 (opens in a new tab)');
   });
+
+  it('lets a long last word, a bare URL, wrap and holds only its end to the icon', () => {
+    const url =
+      'https://muster.example.com/approvals/FIXTUREFBE596E205D394017EA';
+    const { container } = render(
+      <WithNewTabHint>{`Open ${url}`}</WithNewTabHint>,
+    );
+    const held = container.querySelector('span[style*="nowrap"]')!;
+    expect(held.firstChild?.textContent).toBe('17EA');
+    expect(container.textContent).toBe(`Open ${url} (opens in a new tab)`);
+  });
 });

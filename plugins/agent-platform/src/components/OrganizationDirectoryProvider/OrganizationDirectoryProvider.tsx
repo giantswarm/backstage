@@ -16,6 +16,7 @@ import {
 import { isAwaitingData } from '@giantswarm/backstage-plugin-ui-react';
 
 import { AgentManagerClient } from '../../apis/AgentManagerClient';
+import { publicAgentsQuery } from '../../hooks/publicAgentsQuery';
 import {
   AGENT_MANAGER_SERVER,
   AgentManagerNotConnectedError,
@@ -25,6 +26,7 @@ import { useTurnedOffInstallations } from '../../hooks/useTurnedOffInstallations
 import {
   musterAgentManagerInfoQueryKey,
   musterOrganizationsQueryKey,
+  musterPublicAgentsQueryKey,
 } from '../../lib/queryKeys';
 import {
   EMPTY_ORGANIZATION_DIRECTORY,
@@ -34,6 +36,13 @@ import {
   type OrganizationNamespace,
   type OrganizationListing,
 } from '../../lib/organizations';
+import {
+  publicOwnerOf,
+  type PublicAgentListing,
+  type PublicAgentSummary,
+  type PublicOwner,
+} from '../../lib/publicNamespaces';
+import { PublicAgentNoticeProvider } from '../PublicAgentNotice';
 
 export type OrganizationDirectoryValue = {
   /** Which organization each namespace is, on every installation read. */
@@ -80,6 +89,34 @@ export type OrganizationDirectoryValue = {
   signInOf: (installation: string) => AgentManagerSignIn | undefined;
   /** The person's organizations on one installation, once answered. */
   organizationsOf: (installation: string) => OrganizationListing | undefined;
+  /**
+   * The platform's namespace on `installation`: the one its agent-manager's
+   * `get_info` names (`namespaces.default`), where agents for every person
+   * and the installation's models live. `undefined` while `get_info` is read
+   * (`isLoadingOf`) and where it could not be read: then no namespace there
+   * is the platform's.
+   */
+  platformNamespaceOf: (installation: string) => string | undefined;
+  /**
+   * The organization whose public namespace `namespace` is on
+   * `installation`, and whether the person is a member of it, as
+   * agent-manager names it (`publicOwnerOf`): `undefined` for any other
+   * namespace, and while its answers are read. Never from the namespace's
+   * name, and apart from `directory`, which holds organization namespaces
+   * only: a tool that takes an organization from there acts on the
+   * organization namespace.
+   */
+  publicOwnerOf: (
+    installation: string,
+    namespace: string,
+  ) => PublicOwner | undefined;
+  /**
+   * The agents of every public namespace on `installation` the person may
+   * list, as `list_agents` with `public: true` answered them; none while it
+   * is read, where it failed, and where the installation has no public
+   * namespaces.
+   */
+  publicAgentsOf: (installation: string) => PublicAgentSummary[];
   /** Why an installation's organizations could not be read, if they could not. */
   failureOf: (installation: string) => string | undefined;
   /**
@@ -189,6 +226,9 @@ const EMPTY: OrganizationDirectoryValue = {
   discoveryFailureOf: () => undefined,
   signInOf: () => undefined,
   organizationsOf: () => undefined,
+  platformNamespaceOf: () => undefined,
+  publicOwnerOf: () => undefined,
+  publicAgentsOf: () => [],
   failureOf: () => undefined,
   recheck: async () => {},
   isLoading: false,
@@ -201,9 +241,15 @@ const OrganizationDirectoryContext =
 /**
  * Reads, on every installation whose agent-manager reports the
  * `organizations` capability, the organizations the signed-in person manages
- * or belongs to (`list_organizations`, as the person). What every page below names
- * an agent's organization by: the namespace's labels, as agent-manager
- * answers them, never the namespace's name.
+ * or belongs to (`list_organizations`, as the person), and the public
+ * namespaces of every organization that share an agent or an MCP server
+ * (`list_agents` with `public: true`). What every page below names an
+ * agent's organization by: the namespace's labels, as agent-manager answers
+ * them, never the namespace's name.
+ *
+ * It also holds the notice before a person's first session on another
+ * organization's public agent (`PublicAgentNoticeProvider`), so every page
+ * that starts a session has it.
  *
  * Outside it, no namespace is an organization: a page names it as a
  * namespace.
@@ -262,6 +308,14 @@ function ReadOrganizationDirectory({ children }: { children: ReactNode }) {
     (_, index) =>
       infos[index]?.data?.capabilities?.[ORGANIZATIONS_CAPABILITY] === true,
   );
+  // Each installation's platform namespace, as its `get_info` names it.
+  const platformNamespaces: Record<string, string> = {};
+  available.forEach((installation, index) => {
+    const platform = infos[index]?.data?.namespaces?.default;
+    if (platform) {
+      platformNamespaces[installation] = platform;
+    }
+  });
   // Never read, muster's installations leave every installation's answer
   // unknown; a failed refetch keeps the last list, which still decides.
   const listingError = musterInstallations.data
@@ -342,6 +396,15 @@ function ReadOrganizationDirectory({ children }: { children: ReactNode }) {
       retry: false,
     })),
   });
+  // The public namespaces of every organization, where agent-manager serves
+  // organizations. A failure names none: their agents are then named by
+  // their namespace, and agent-manager refuses a call that names one.
+  const publics = useQueries({
+    queries: supported.map(installation => ({
+      ...publicAgentsQuery(musterApi, installation),
+      enabled: Boolean(musterApi),
+    })),
+  });
   supported.forEach((installation, index) => {
     const error = mine[index]?.error;
     if (!error) {
@@ -373,18 +436,26 @@ function ReadOrganizationDirectory({ children }: { children: ReactNode }) {
     ),
     ...available.filter((_, index) => isAwaitingData(infos[index])),
     ...supported.filter((_, index) => isAwaitingData(mine[index])),
+    ...supported.filter((_, index) => isAwaitingData(publics[index])),
   ];
   const isLoading =
     isListing ||
     availability.isLoading ||
     infos.some(query => isAwaitingData(query)) ||
-    mine.some(query => isAwaitingData(query));
+    mine.some(query => isAwaitingData(query)) ||
+    publics.some(query => isAwaitingData(query));
   // Keyed on contents: `useQueries` returns fresh arrays every render.
   const signature = JSON.stringify(
     supported.map((installation, index) => [
       installation,
       mine[index]?.data ?? null,
       mine[index]?.error ? String(mine[index].error.message) : null,
+    ]),
+  );
+  const publicSignature = JSON.stringify(
+    supported.map((installation, index) => [
+      installation,
+      publics[index]?.data ?? null,
     ]),
   );
   const discoverySignature = JSON.stringify({
@@ -399,6 +470,7 @@ function ReadOrganizationDirectory({ children }: { children: ReactNode }) {
       .filter(installation => turnedOff.includes(installation)),
     installationErrors,
     signIns,
+    platformNamespaces,
   });
   const loadingSignature = JSON.stringify([
     isListing,
@@ -417,6 +489,13 @@ function ReadOrganizationDirectory({ children }: { children: ReactNode }) {
     const failures = new Map(
       entries.map(([installation, , failure]) => [installation, failure]),
     );
+    const publicListings = new Map(
+      (
+        JSON.parse(publicSignature) as [string, PublicAgentListing | null][]
+      ).flatMap(([installation, listing]) =>
+        listing ? [[installation, listing] as const] : [],
+      ),
+    );
     const discovery = JSON.parse(discoverySignature) as {
       listingError: string | null;
       listed: string[] | null;
@@ -426,6 +505,7 @@ function ReadOrganizationDirectory({ children }: { children: ReactNode }) {
         { reason: UncheckedReason; message: string }
       >;
       signIns: Record<string, AgentManagerSignIn>;
+      platformNamespaces: Record<string, string>;
     };
     const unchecked = (discovery.listed ?? [])
       .filter(installation => discovery.installationErrors[installation])
@@ -467,6 +547,18 @@ function ReadOrganizationDirectory({ children }: { children: ReactNode }) {
       },
       signInOf: installation => discovery.signIns[installation],
       organizationsOf: installation => answers.get(installation) ?? undefined,
+      platformNamespaceOf: installation =>
+        Object.hasOwn(discovery.platformNamespaces, installation)
+          ? discovery.platformNamespaces[installation]
+          : undefined,
+      publicOwnerOf: (installation, namespace) =>
+        publicOwnerOf(
+          namespace,
+          answers.get(installation) ?? undefined,
+          publicListings.get(installation),
+        ),
+      publicAgentsOf: installation =>
+        publicListings.get(installation)?.agents ?? [],
       failureOf: installation => failures.get(installation) ?? undefined,
       recheck: async installation => {
         await Promise.all([
@@ -480,16 +572,26 @@ function ReadOrganizationDirectory({ children }: { children: ReactNode }) {
           queryClient.refetchQueries({
             queryKey: musterOrganizationsQueryKey(installation),
           }),
+          queryClient.refetchQueries({
+            queryKey: musterPublicAgentsQueryKey(installation),
+          }),
         ]);
       },
       isLoading,
       isLoadingOf: installation => listing || loading.includes(installation),
     };
-  }, [signature, discoverySignature, loadingSignature, isLoading, queryClient]);
+  }, [
+    signature,
+    publicSignature,
+    discoverySignature,
+    loadingSignature,
+    isLoading,
+    queryClient,
+  ]);
 
   return (
     <OrganizationDirectoryContext.Provider value={value}>
-      {children}
+      <PublicAgentNoticeProvider>{children}</PublicAgentNoticeProvider>
     </OrganizationDirectoryContext.Provider>
   );
 }

@@ -29,7 +29,13 @@ const mockDescribeTool = jest.fn(async () => ({
 }));
 jest.mock('./useMusterPluginApi', () => ({
   useMusterPluginApi: () => ({
-    callTool: mockCallTool,
+    // get_info names gazelle's platform namespace beside what a case answers.
+    callTool: async (name: string, ...rest: unknown[]) => {
+      const answer = await mockCallTool(name, ...rest);
+      return name === 'x_agent-manager_get_info'
+        ? { namespaces: { default: 'kagent', managed: [] }, ...answer }
+        : answer;
+    },
     describeTool: mockDescribeTool,
   }),
 }));
@@ -39,6 +45,8 @@ jest.mock('../components/OrganizationDirectoryProvider', () => ({
   useOrganizationDirectory: () => ({
     directory: new Map(),
     installations: ['gazelle'],
+    // The platform's namespace gazelle's get_info names.
+    platformNamespaceOf: () => 'kagent',
     isLoadingOf: () => false,
     failureOf: () => mockDirectoryFailure,
     discoveryFailureOf: () => undefined,

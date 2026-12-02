@@ -42,6 +42,11 @@ const useStyles = makeStyles({
 });
 
 export type OrganizationSelectProps = {
+  /**
+   * The Usage screen's installation: its `get_info` names the platform's
+   * namespace there, which reads as `None`.
+   */
+  installation: string | undefined;
   /** The namespaces on offer, in the order to show them. */
   namespaces: string[];
   /** The selected namespace, or `undefined` for every organization. */
@@ -60,9 +65,10 @@ export type OrganizationSelectProps = {
 function describe(
   namespace: string,
   directory: OrganizationDirectory,
+  platform: string | undefined,
   sharesItsName: boolean,
 ): string | undefined {
-  switch (tenantKindOf(namespace, directory)) {
+  switch (tenantKindOf(namespace, directory, platform)) {
     case 'platform':
       return 'Platform: agents available to every organization';
     case 'organization':
@@ -91,11 +97,13 @@ function cutsNameShort(root: HTMLElement | null): boolean {
  * the page is actually on.
  */
 export function OrganizationSelect({
+  installation,
   namespaces,
   value,
   onChange,
 }: OrganizationSelectProps) {
-  const { directory } = useOrganizationDirectory();
+  const { directory, platformNamespaceOf } = useOrganizationDirectory();
+  const platform = installation ? platformNamespaceOf(installation) : undefined;
   const classes = useStyles();
   const offered =
     value !== undefined && !namespaces.includes(value)
@@ -103,9 +111,9 @@ export function OrganizationSelect({
       : namespaces;
   const labelled = offered.map(namespace => ({
     namespace,
-    label: tenantOf(namespace, directory),
+    label: tenantOf(namespace, directory, platform),
   }));
-  const sharingAName = namespacesSharingAName(offered, directory);
+  const sharingAName = namespacesSharingAName(offered, directory, platform);
   const selectedLabel =
     labelled.find(option => option.namespace === value)?.label ??
     ALL_ORGANIZATIONS_LABEL;
@@ -137,6 +145,7 @@ export function OrganizationSelect({
               description: describe(
                 namespace,
                 directory,
+                platform,
                 sharingAName.has(namespace),
               ),
             })),

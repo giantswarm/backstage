@@ -66,7 +66,7 @@ export function NewAgentPage() {
 }
 
 function NewAgentPageContent() {
-  const { directory } = useOrganizationDirectory();
+  const { directory, platformNamespaceOf } = useOrganizationDirectory();
   const classes = useStyles();
   const navigate = useNavigate();
   const links = useAgentWizardLinks();
@@ -216,7 +216,9 @@ function NewAgentPageContent() {
         : state.harness.name;
   }
   const defaultsSummary = `${runtimeName} runtime${
-    !pairInMain && owner.sole ? `, owner ${ownerOf(owner.sole, directory)}` : ''
+    !pairInMain && owner.sole
+      ? `, owner ${ownerOf(owner.sole, directory, platformNamespaceOf(state.installation ?? ''))}`
+      : ''
   }${
     state.defaultWorkspace
       ? `, default workspace ${state.defaultWorkspace}`

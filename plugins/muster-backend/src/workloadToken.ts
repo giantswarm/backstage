@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import type { Config } from '@backstage/config';
 import type { LoggerService } from '@backstage/backend-plugin-api';
+import { MUSTER_APPROVAL_WORKLOAD_TOKEN_HEADER } from '@giantswarm/backstage-plugin-gs-node';
 
 /**
  * The header that carries the portal backend's own workload identity to
@@ -10,7 +11,7 @@ import type { LoggerService } from '@backstage/backend-plugin-api';
  * person's portal token that reached a browser, a forwarding server or an
  * agent runtime decides nothing on its own.
  */
-export const MUSTER_CLIENT_WORKLOAD_HEADER = 'X-Muster-Approval-Client';
+export { MUSTER_APPROVAL_WORKLOAD_TOKEN_HEADER };
 
 /**
  * Where the portal's pod mounts that token by default: the Agent Platform
@@ -61,9 +62,9 @@ export function workloadTokenSource(
 
 /** The workload header for a muster request, when there is a token. */
 export function workloadHeaders(token: string | undefined): {
-  [MUSTER_CLIENT_WORKLOAD_HEADER]?: string;
+  [MUSTER_APPROVAL_WORKLOAD_TOKEN_HEADER]?: string;
 } {
-  return token ? { [MUSTER_CLIENT_WORKLOAD_HEADER]: token } : {};
+  return token ? { [MUSTER_APPROVAL_WORKLOAD_TOKEN_HEADER]: token } : {};
 }
 
 /**

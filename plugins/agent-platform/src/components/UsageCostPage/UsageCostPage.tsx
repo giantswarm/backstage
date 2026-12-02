@@ -68,7 +68,7 @@ const useStyles = makeStyles((theme: Theme) => ({
  * measured, not estimated. Never a fleet total, and the tile says so.
  */
 export function UsageCostPage() {
-  const { directory } = useOrganizationDirectory();
+  const { directory, platformNamespaceOf } = useOrganizationDirectory();
   const classes = useStyles();
   // The window: days back from today, or one calendar month, the chargeback
   // view (giantswarm/backstage#2672): a month also reads the by-person rows.
@@ -96,7 +96,11 @@ export function UsageCostPage() {
   // table takes the reader: the same page, narrowed to that organization.
   // Unattributed traffic has no namespace to narrow to.
   const scope = namespace
-    ? tenantInSentence(namespace, directory)
+    ? tenantInSentence(
+        namespace,
+        directory,
+        platformNamespaceOf(installation ?? ''),
+      )
     : 'every organization';
   const hrefForOrganization = (row: LlmOrganizationRow) =>
     row.kind === 'unattributed'

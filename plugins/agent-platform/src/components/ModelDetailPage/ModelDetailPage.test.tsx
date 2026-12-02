@@ -76,14 +76,19 @@ jest.mock('../../hooks/useOrganizationContentMode', () => ({
 }));
 
 // The organizations agent-manager names, where a case needs them (`org-acme`
-// is one); otherwise the provider's own answer.
+// is one); otherwise the provider's own answer, with the platform's
+// namespace `get_info` names.
 let mockDirectory: unknown;
 jest.mock('../OrganizationDirectoryProvider', () => {
   const actual = jest.requireActual('../OrganizationDirectoryProvider');
+  const { withTestPlatformNamespace } = jest.requireActual(
+    '../../lib/__fixtures__/organizations',
+  );
   return {
     ...actual,
     useOrganizationDirectory: () =>
-      mockDirectory ?? actual.useOrganizationDirectory(),
+      mockDirectory ??
+      withTestPlatformNamespace(actual.useOrganizationDirectory()),
   };
 });
 

@@ -2,6 +2,7 @@ import {
   HITL_EXTENSION_URI,
   RUNTIME_LOST_REASON,
 } from '@giantswarm/backstage-plugin-agent-platform-common';
+import { FIXTURE_INSTALLATION } from '@giantswarm/backstage-plugin-gs-common';
 import {
   attachmentPngV2,
   sessionRuntimeLost,
@@ -364,7 +365,13 @@ function linkTask(
       ...status,
       message: {
         ...status.message,
-        parts: [{ text: request.message }],
+        // As a live installation words it: the agent's sentence, then the
+        // whole link, one unbroken word that must never widen the page.
+        parts: [
+          {
+            text: `${target.agent.name} asks you to open a link to continue.\n\n${request.url}`,
+          },
+        ],
         metadata: {
           ...(status.message.metadata as V1Object),
           [HITL_EXTENSION_URI]: {
@@ -384,18 +391,40 @@ function linkTask(
 /**
  * A turn waiting on muster's approval page for a tool call: the chat shows
  * the request inline, with Approve and Decline (the fixture muster answers
- * `getApproval` for any approval link).
+ * `getApproval` for any approval link). On the first fixture installation
+ * the session's own agent asks; on the others the link is another agent's
+ * request (a sub-agent's, or one a server passed on), so the card's note on
+ * another agent can be seen too.
  */
 function approvalLinkTask(target: Target): V1Object {
   const id = `FIXTURE${target.sessionId
     .replace(/[^A-Za-z0-9]/g, '')
     .slice(0, 19)
     .toUpperCase()}`;
+  const page = `${fixtureMusterOrigin(target.installation)}/approvals/${id}`;
+  if (target.installation !== FIXTURE_INSTALLATION) {
+    // No `fixtureAgent`: the fixture muster names an agent of its own.
+    return linkTask(
+      target,
+      'Hand the merge to the release helper once the checks are green.',
+      {
+        kind: 'approval',
+        server: 'github',
+        message: 'Merge pull request in GitHub needs your approval.',
+        url: page,
+      },
+    );
+  }
   return linkTask(target, 'Merge the pull request once its checks are green.', {
     kind: 'approval',
     server: 'github',
     message: 'Merge pull request in GitHub needs your approval.',
-    url: `${fixtureMusterOrigin(target.installation)}/approvals/${id}`,
+    // `fixtureAgent` tells the fixture muster which agent asks: the session's
+    // own, as muster names it from the session's binding (a real link has no
+    // such parameter).
+    url: `${page}?fixtureAgent=${encodeURIComponent(
+      `${target.agent.namespace}/${target.agent.name}`,
+    )}`,
   });
 }
 

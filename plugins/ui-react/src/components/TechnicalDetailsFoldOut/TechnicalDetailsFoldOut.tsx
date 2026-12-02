@@ -26,6 +26,12 @@ const useStyles = makeStyles({
     border: `${BORDER_WIDTH}px solid var(--bui-border-1)`,
     borderRadius: 12,
   },
+  // The surface it sits on, not bui's one step up: inside a card that step
+  // is a darker grey than the card around it. Unlayered, so it wins over
+  // bui's `data-bg` rule.
+  onSurface: {
+    backgroundColor: 'transparent',
+  },
 });
 
 export type TechnicalDetailsFoldOutProps = {
@@ -47,6 +53,13 @@ export type TechnicalDetailsFoldOutProps = {
    * own (a tool's "Input schema"). Defaults to "Technical details".
    */
   title?: string;
+  /**
+   * Keep the fill of the surface it sits on, with only the outline, instead
+   * of bui's next surface level: for a fold-out inside a card, where that
+   * level is a darker grey than the card. Defaults to false: the page's
+   * fold-outs keep bui's fill.
+   */
+  onSurface?: boolean;
   children: ReactNode;
 };
 
@@ -78,6 +91,7 @@ export const TechnicalDetailsFoldOut = forwardRef<
     defaultExpanded,
     followDefaultExpanded = false,
     title = 'Technical details',
+    onSurface = false,
     children,
   },
   ref,
@@ -132,7 +146,9 @@ export const TechnicalDetailsFoldOut = forwardRef<
   return (
     <div ref={rootRef}>
       <Accordion
-        className={`${classes.foldOut} ${spacing.group}`}
+        className={`${classes.foldOut} ${spacing.group}${
+          onSurface ? ` ${classes.onSurface}` : ''
+        }`}
         isExpanded={isExpanded}
         onExpandedChange={toggle}
       >
