@@ -432,6 +432,7 @@ describe('builder settings', () => {
       connectors: { count: 7 },
       sessions: { count: 4 },
       turnSessions: { count: 2 },
+      messageSessions: { count: 3 },
       workflows: { count: 1 },
       executions: { count: 6 },
     });
@@ -439,7 +440,7 @@ describe('builder settings', () => {
     expect(data.organizations).toHaveLength(2 * 3);
     expect(data.agents).toHaveLength(2 * 3 * 5);
     expect(data.connectors).toHaveLength(2 * 7);
-    expect(data.sessions).toHaveLength(2 * 3 * 5 * 4 + 2 * 2);
+    expect(data.sessions).toHaveLength(2 * 3 * 5 * 4 + 2 * 2 + 2 * 3);
     expect(data.workflows).toHaveLength(2);
     expect(data.executions).toHaveLength(2 * 6);
   });
@@ -462,6 +463,7 @@ describe('builder settings', () => {
       connectors: { nameLength: 50 },
       sessions: { nameLength: 80 },
       turnSessions: { nameLength: 80 },
+      messageSessions: { nameLength: 80 },
       workflows: { nameLength: 30 },
     });
     expect(data.installations.slice(0, 3).map(i => i.name)).toEqual([
@@ -482,9 +484,9 @@ describe('builder settings', () => {
       expect(connector.name.length).toBeGreaterThanOrEqual(50);
     }
     for (const session of data.sessions) {
-      // Whole words, not cut at the name's limit.
+      // What it shows, then whole words, not cut at the name's limit.
       expect(session.title.length).toBeGreaterThanOrEqual(MAX_NAME_LENGTH);
-      expect(session.title).toMatch(/^([A-Z][a-z]+)( [A-Z][a-z]+)*$/);
+      expect(session.title).toMatch(/^[A-Z][a-z-]+( [A-Za-z-]+)* [A-Z][a-z]+$/);
     }
     for (const agent of data.agents) {
       expect(agent.displayName.toLowerCase().replace(/ /g, '-')).toMatch(

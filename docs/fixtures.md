@@ -32,7 +32,12 @@ checkout:
 yarn fixtures start     # prints the portal's URL once it answers
 yarn fixtures status    # the running server's state, as JSON
 yarn fixtures stop
+yarn fixtures index     # writes docs/fixtures-index.md; needs no server
 ```
+
+To find the page that shows a state (an approval pending, a running turn, a
+long user message), look it up in [`fixtures-index.md`](fixtures-index.md),
+the index of seeded states: see "The index of seeded states".
 
 - The ports come from the operating system, never 3000 or 7007;
   `FIXTURES_APP_PORT` and `FIXTURES_BACKEND_PORT` choose them instead. Both
@@ -403,7 +408,9 @@ from kagent.
   prompt), working (a reply being written, kept current), waiting on an
   approval or on answers to questions, failed (the model provider's refusal),
   canceled, and failed because kagent lost the session's runtime (reported on
-  the session too). The states no v1 recording has are derived from one, with
+  the session too). A session whose `message` is `long` has a user message
+  of more than ten lines on its newest turn (`LONG_USER_MESSAGE`), which the
+  timeline collapses behind Show more. The states no v1 recording has are derived from one, with
   the words of the older recordings of that state. About one agent in three
   (`reportsCost`, by its name) has a runtime that reports a cost, as the
   claude harness does: its turns' usage carries `costUsd`, so Usage · Your
@@ -856,7 +863,12 @@ modules and tests import (`giantswarm/no-fixture-imports` fails on any other imp
   says what its newest turn came to; besides the sessions of each agent, every
   installation has one session per turn state (`SESSION_TURNS`, the
   `turnSessions` setting), moved in the last two days, drawn after every other
-  list so adding them changed none. Each installation's
+  list so adding them changed none, and one per kind of user message
+  (`SESSION_MESSAGES`, the `messageSessions` setting: a long one), drawn after
+  the clusters. Each session is named after what it shows ("Approval
+  pending", "Runtime lost"), numbered where an installation has several
+  ("Turn completed 2"); in `long-names` drawn words follow until the name is 63
+  characters long. Each installation's
   muster has three toolset presets made from its connectors and workflows
   (`buildToolsetPresets`, which draws no numbers): one that resolves in full,
   one that builds on `preset:read-only`, and one whose selectors match nothing
@@ -885,6 +897,35 @@ modules and tests import (`giantswarm/no-fixture-imports` fails on any other imp
 
 A page that reads a new field or shows a new state extends a builder or a
 mapper in the same pull request, and the base data set gets the state.
+
+### The index of seeded states
+
+[`fixtures-index.md`](fixtures-index.md) lists, per page, each state the base
+data set shows, with the name of an item that shows it and its path (without
+the host: fixture mode picks its port). It is generated: write it with
+`yarn fixtures index`, never by hand. It is made of the `shows` notes of the
+items (`FixtureShows` in `plugins/gs-common/src/fixtures/builders.ts`): one
+sentence a tester looking for the state recognizes, which the builder sets
+next to the item's name, from the state it gives the item. The first item
+of each note on an installation the portal reaches gives the path.
+
+So far the sessions carry notes, and their names say what they show. An area
+that adds notes:
+
+1. Adds `FixtureShows` to its record type and sets `shows` in its builder,
+   next to the name, from a table keyed by the state it gives the item, as
+   `SESSION_STATE_SHOWS` and `SESSION_TURN_SHOWS` do for sessions. A name
+   that tests, e2e specs, the layout check or pull requests refer to stays as
+   it is.
+2. Adds its page to `FIXTURE_INDEX_PAGES` in
+   `plugins/gs-common/src/fixtures/fixturesIndex.ts`: a title, the route
+   template and how an item's path is made.
+3. Adds the check that each of its items has a note to
+   `fixturesIndex.test.ts`, and runs `yarn fixtures index`.
+
+`fixturesIndex.test.ts` fails when the committed index differs from the
+generated one, and when a seeded session of `base`, `many` or `long-names`
+has no note.
 
 ### The layout check
 

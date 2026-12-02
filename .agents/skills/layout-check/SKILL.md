@@ -53,7 +53,9 @@ yarn fixtures stop
 ```
 
 - `--page` takes a concrete path, never a route template
-  (`/sessions/:installation/:sessionId`, `/*`): the check refuses one, and
+  (`/sessions/:installation/:sessionId`, `/*`): take the path of a seeded
+  state from [`docs/fixtures-index.md`](../../../docs/fixtures-index.md).
+  The check refuses a template, and
   any page that shows the portal's 404 page or a "… not found" heading,
   as could not check, and so is a page that crashed, after loading or after
   any state: it shows the portal's error panel ("Error in app", "Error in

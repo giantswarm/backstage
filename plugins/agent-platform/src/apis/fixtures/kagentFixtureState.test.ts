@@ -20,7 +20,9 @@ import {
   FIXTURE_QUESTIONS,
   FIXTURE_REPLY,
   FRAME_MS,
+  LONG_USER_MESSAGE,
 } from './kagentConversations';
+import { USER_MESSAGE_LINES } from '../../components/SessionTimeline/UserMessage/UserMessage';
 import { KagentFixtureApi } from './KagentFixtureApi';
 import {
   hitlRequestOf,
@@ -137,6 +139,21 @@ describe('KagentFixtureState: the seeded sessions', () => {
         declaredType: 'image/png',
       }),
     ]);
+  });
+
+  it('puts a user message longer than the timeline shows on the long message session', () => {
+    const { data, state } = setup();
+    const { id } = data.sessions.find(
+      session =>
+        session.installation === INSTALLATION && session.message === 'long',
+    )!;
+    const texts = allParts(state.listSessionTasks(INSTALLATION, id)).map(
+      part => (part as { text?: string }).text,
+    );
+    expect(texts).toContain(LONG_USER_MESSAGE);
+    expect(LONG_USER_MESSAGE.split('\n').length).toBeGreaterThan(
+      2 * USER_MESSAGE_LINES,
+    );
   });
 
   it('reads the confirmations a turn waits on', () => {

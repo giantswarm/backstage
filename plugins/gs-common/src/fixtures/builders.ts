@@ -1,9 +1,10 @@
-import { FIXTURE_INSTALLATIONS } from '../fixtureMode';
+import { FIXTURE_INSTALLATION, FIXTURE_INSTALLATIONS } from '../fixtureMode';
 import {
   createNamer,
   fitName,
   fixtureSentence,
   MAX_NAME_LENGTH,
+  type FixtureName,
 } from './names';
 import type { FixtureRandom } from './random';
 
@@ -105,6 +106,24 @@ export const SESSION_TURNS = [
 /** A session's newest turn; `none` for a session that has run none. */
 export type SessionTurn = (typeof SESSION_TURNS)[number] | 'none';
 
+/**
+ * What a seeded session's conversation shows besides its newest turn's
+ * state: `long`, a user message long enough for the timeline to collapse it.
+ */
+export const SESSION_MESSAGES = ['long'] as const;
+export type SessionMessage = (typeof SESSION_MESSAGES)[number];
+
+/**
+ * What a seeded item demonstrates, for the index of seeded states
+ * (docs/fixtures-index.md, `yarn fixtures index`): one sentence a tester
+ * looking for that state recognizes. A builder sets it next to the item's
+ * name, from the state it gives the item.
+ */
+export type FixtureShows = {
+  /** One sentence, starting with what the page shows. */
+  shows: string;
+};
+
 /** Whether muster offers a workflow (`WorkflowListItem.available`). */
 export const WORKFLOW_STATES = ['available', 'unavailable'] as const;
 export type WorkflowState = (typeof WORKFLOW_STATES)[number];
@@ -160,15 +179,18 @@ export type FixtureConnector = {
   toolsCount: number;
 };
 
-export type FixtureSession = {
+export type FixtureSession = FixtureShows & {
   installation: string;
   /** kagent's session id: opaque, here a UUID. */
   id: string;
+  /** Says what the session shows (`shows`), in the base data set. */
   title: string;
   agent: { namespace: string; name: string };
   state: SessionState;
   /** What its newest turn came to; its conversation ends with it. */
   turn: SessionTurn;
+  /** What its newest turn's user message shows, if anything particular. */
+  message?: SessionMessage;
   /** RFC 3339. */
   createdAt: string;
   updatedAt: string;
@@ -527,6 +549,141 @@ export function runnableAgents(
   );
 }
 
+/** A seeded session's title and note, by what it shows. */
+type SessionShows = { title: string; shows: string };
+
+/** The sessions of each agent, by their runtime's state. */
+const SESSION_STATE_SHOWS: Record<SessionState, SessionShows> = {
+  ready: {
+    title: 'Turn completed',
+    shows:
+      'A finished turn: tool calls the person approved, the answer, and a PNG attached to the prompt.',
+  },
+  suspended: {
+    title: 'Runtime suspended',
+    shows:
+      'A finished turn on a runtime kagent suspended; a new message resumes it.',
+  },
+  creating: {
+    title: 'Runtime starting',
+    shows:
+      'No turn yet: kagent is still creating the runtime and refuses a message.',
+  },
+  failed: {
+    title: 'Runtime failed',
+    shows:
+      'A finished turn on a runtime that failed (the worker stopped answering); kagent refuses a message.',
+  },
+  deleting: {
+    title: 'Runtime being deleted',
+    shows:
+      'A finished turn on a runtime kagent is deleting; it refuses a message.',
+  },
+};
+
+/** The sessions of each installation, by their newest turn. */
+const SESSION_TURN_SHOWS: Record<SessionTurn, SessionShows> = {
+  none: {
+    title: 'No turn yet',
+    shows: 'A session with no turn yet, on a ready runtime.',
+  },
+  completed: SESSION_STATE_SHOWS.ready,
+  working: {
+    title: 'Turn running',
+    shows:
+      'The agent still writing its reply: the stream stays open, and Stop cancels the turn.',
+  },
+  approval: {
+    title: 'Approval pending',
+    shows:
+      "A tool call waiting on the person's approval, with Approve and Reject in the chat.",
+  },
+  askUser: {
+    title: 'Questions pending',
+    shows:
+      'The agent asks two questions, one with choices and one in free text, and waits for the answers.',
+  },
+  approvalLink: {
+    title: 'Approval link pending',
+    shows:
+      "muster's approval page for a tool call the session's own agent asks for, in the chat with Approve and Decline.",
+  },
+  signInLink: {
+    title: 'Sign-in pending',
+    shows:
+      "A connector's sign-in through muster (Miro), which opens in a new tab and returns to the session.",
+  },
+  failed: {
+    title: 'Turn failed',
+    shows:
+      "The model provider refused the turn: the provider's error, no reply.",
+  },
+  canceled: {
+    title: 'Turn stopped',
+    shows: 'A turn the person stopped while the agent wrote its reply.',
+  },
+  runtimeLost: {
+    title: 'Runtime lost',
+    shows:
+      "kagent lost the session's runtime: the newest turn failed with a timeout, and the session reports the loss.",
+  },
+};
+
+/**
+ * The approval link's session outside {@link FIXTURE_INSTALLATION}, where
+ * the link is another agent's request (`approvalLinkTask` in
+ * agent-platform's `kagentConversations.ts`).
+ */
+const OTHER_AGENT_APPROVAL_LINK: SessionShows = {
+  title: 'Approval link from another agent',
+  shows:
+    "muster's approval page for a tool call another agent asks for, in the chat with Approve and Decline and a note naming that agent.",
+};
+
+/** The sessions of each installation, by their user message. */
+const SESSION_MESSAGE_SHOWS: Record<SessionMessage, SessionShows> = {
+  long: {
+    title: 'Long user message',
+    shows:
+      'A user message of more than ten lines, cut to ten with Show more, and Show less once opened.',
+  },
+};
+
+/**
+ * A seeded session's title: what it shows, then, for a least length, the
+ * words of the name drawn for it until the title is that long.
+ */
+function sessionTitle(
+  shows: SessionShows,
+  drawn: FixtureName,
+  nameLength: number,
+): string {
+  let title = shows.title;
+  for (const word of drawn.displayName.split(' ')) {
+    if (title.length >= nameLength) {
+      break;
+    }
+    title += ` ${word}`;
+  }
+  return title;
+}
+
+/**
+ * Numbers the repeated titles of each installation's sessions, the second
+ * one `2` and so on, so a list tells them apart.
+ */
+export function numberRepeatedTitles(
+  sessions: readonly FixtureSession[],
+): FixtureSession[] {
+  const seen = new Map<string, number>();
+  return sessions.map(session => {
+    const key = `${session.installation}/${session.title}`;
+    const n = (seen.get(key) ?? 0) + 1;
+    seen.set(key, n);
+    return n > 1 ? { ...session, title: `${session.title} ${n}` } : session;
+  });
+}
+
 /** kagent sessions, `count` with each agent that can run them (`runnableAgents`). */
 export function buildSessions(
   context: BuilderContext,
@@ -541,10 +698,15 @@ export function buildSessions(
     { count: 3, states: SESSION_STATES },
     (agent, state, nameLength) => {
       const created = context.random.int(1, 30 * DAY);
+      // Drawn in this order since before the titles said what they show, so
+      // the ids stayed as they were.
+      const id = uuid(context);
+      const shows = SESSION_STATE_SHOWS[state];
       return {
         installation: agent.installation,
-        id: uuid(context),
-        title: title(nameLength).displayName,
+        id,
+        title: sessionTitle(shows, title(nameLength), nameLength),
+        shows: shows.shows,
         agent: { namespace: agent.namespace, name: agent.name },
         state,
         turn: state === 'creating' ? 'none' : 'completed',
@@ -608,15 +770,66 @@ export function buildTurnSessions(
       const moved = context.random.int(MINUTE, 2 * DAY);
       // Created before every turn of its conversation, earlier ones included.
       const created = moved + context.random.int(HOUR, 3 * DAY);
+      const id = uuid(context);
+      const shows =
+        turn === 'approvalLink' && installation.name !== FIXTURE_INSTALLATION
+          ? OTHER_AGENT_APPROVAL_LINK
+          : SESSION_TURN_SHOWS[turn];
       return {
         installation: installation.name,
-        id: uuid(context),
-        title: title(nameLength).displayName,
+        id,
+        title: sessionTitle(shows, title(nameLength), nameLength),
+        shows: shows.shows,
         agent: { namespace: agent.namespace, name: agent.name },
         state: RUNTIME_OF_TURN[turn],
         turn,
         createdAt: isoAgo(context, created),
         updatedAt: isoAgo(context, turn === 'working' ? 0 : moved),
+      };
+    },
+  );
+}
+
+/**
+ * Sessions whose newest turn's user message shows something of its own
+ * (`SESSION_MESSAGES`), `count` per installation with a ready agent of a
+ * ready organization: a completed turn, moved in the last two days. Drawn
+ * after every other list, so adding them changed none.
+ */
+export function buildMessageSessions(
+  context: BuilderContext,
+  installations: readonly FixtureInstallation[],
+  agents: readonly FixtureAgent[],
+  organizations: readonly FixtureOrganization[],
+  settings: BuilderSettings<SessionMessage> = {},
+): FixtureSession[] {
+  const title = createNamer(context.random);
+  const runnable = runnableAgents(agents, organizations);
+  return each(
+    installations.filter(installation =>
+      runnable.some(agent => agent.installation === installation.name),
+    ),
+    settings,
+    { count: SESSION_MESSAGES.length, states: SESSION_MESSAGES },
+    (installation, message, nameLength, index) => {
+      const candidates = runnable.filter(
+        agent => agent.installation === installation.name,
+      );
+      const agent = candidates[index % candidates.length];
+      const moved = context.random.int(MINUTE, 2 * DAY);
+      const created = moved + context.random.int(HOUR, 3 * DAY);
+      const shows = SESSION_MESSAGE_SHOWS[message];
+      return {
+        installation: installation.name,
+        id: uuid(context),
+        title: sessionTitle(shows, title(nameLength), nameLength),
+        shows: shows.shows,
+        agent: { namespace: agent.namespace, name: agent.name },
+        state: 'ready',
+        turn: 'completed',
+        message,
+        createdAt: isoAgo(context, created),
+        updatedAt: isoAgo(context, moved),
       };
     },
   );

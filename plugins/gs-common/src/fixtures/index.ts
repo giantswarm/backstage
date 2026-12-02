@@ -12,6 +12,7 @@ export {
   FOREIGN_ORGANIZATION,
   fixturePublicNamespaceOf,
   MINUTE,
+  SESSION_MESSAGES,
   SESSION_TURNS,
   type AgentState,
   type ConnectorState,
@@ -21,9 +22,11 @@ export {
   type FixtureInstallation,
   type FixtureOrganization,
   type FixtureSession,
+  type FixtureShows,
   type FixtureToolsetPreset,
   type FixtureWorkflow,
   type OrganizationRole,
+  type SessionMessage,
   type SessionTurn,
 } from './builders';
 export {
