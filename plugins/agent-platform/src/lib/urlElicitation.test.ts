@@ -1,5 +1,6 @@
 import {
   elicitationHref,
+  inlineApprovalMessageId,
   linkHost,
   musterPageKind,
   musterPagesOf,
@@ -150,5 +151,53 @@ describe('urlElicitation', () => {
     const a = newReturnNonce();
     expect(a).toMatch(/^[0-9a-f]{32}$/);
     expect(newReturnNonce()).not.toBe(a);
+  });
+
+  describe('inlineApprovalMessageId', () => {
+    const waitingOn = (url: string) => ({
+      asks: 'url',
+      askedIn: 'status-1',
+      elicitation: { url },
+    });
+
+    it("names the agent's message asking for muster's approval page when the card decides it", () => {
+      expect(
+        inlineApprovalMessageId(
+          waitingOn(`${MUSTER}/approvals/0f3c9a`),
+          PAGES,
+          true,
+        ),
+      ).toBe('status-1');
+    });
+
+    it('keeps the message where the card cannot decide, or for any other link', () => {
+      const approval = waitingOn(`${MUSTER}/approvals/0f3c9a`);
+      expect(inlineApprovalMessageId(approval, PAGES, false)).toBeUndefined();
+      expect(
+        inlineApprovalMessageId(approval, undefined, true),
+      ).toBeUndefined();
+      expect(
+        inlineApprovalMessageId(
+          waitingOn(`${MUSTER}/oauth/proxy/start?server=miro`),
+          PAGES,
+          true,
+        ),
+      ).toBeUndefined();
+      expect(
+        inlineApprovalMessageId(
+          waitingOn('https://elsewhere.example.io/approvals/0f3c9a'),
+          PAGES,
+          true,
+        ),
+      ).toBeUndefined();
+      expect(
+        inlineApprovalMessageId(
+          { asks: 'input', askedIn: 'status-1' },
+          PAGES,
+          true,
+        ),
+      ).toBeUndefined();
+      expect(inlineApprovalMessageId(undefined, PAGES, true)).toBeUndefined();
+    });
   });
 });

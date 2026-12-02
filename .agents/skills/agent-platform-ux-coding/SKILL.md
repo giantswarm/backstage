@@ -163,7 +163,7 @@ A page built from a mockup or design canvas also follows the
 - State is a `StatusDot` plus a label from the shared vocabularies:
   `SESSION_STATE_LABELS` (`agent-platform-common`), `SERVED_MODEL_READINESS`
   (`agent-platform/src/lib/serving.ts`), `TOOL_EFFECT_LABELS` with one
-  `EffectBadge` renderer (muster). Do not hand-draw dots or add a new state
+  `EffectBadge` renderer (ui-react). Do not hand-draw dots or add a new state
   word.
 
 ### Dialogs, pages and feedback

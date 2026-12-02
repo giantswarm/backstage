@@ -1,6 +1,6 @@
 import { HintTooltip } from '@giantswarm/backstage-plugin-ui-react';
 import type { ToolEffect } from '../../../lib/toolAnnotations';
-import { EffectBadge } from '../EffectBadge';
+import { EffectBadge } from '@giantswarm/backstage-plugin-ui-react';
 
 /**
  * What a workflow's effect promises: muster marks its `workflow_<name>` tool
