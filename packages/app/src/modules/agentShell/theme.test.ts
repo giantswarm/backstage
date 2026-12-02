@@ -414,6 +414,10 @@ describe('agent-shell.css button fills', () => {
     );
     // A tertiary icon button (a close, a more-actions menu) stays unfilled.
     expect(css).not.toMatch(/\.bui-ButtonIcon\[data-variant='tertiary'\]/);
+    // So does a dialog's close, a tertiary bui Button holding an icon.
+    expect(css).toMatch(
+      /\.bui-Button\[data-variant='tertiary'\]\[name='close'\]\[slot='close'\] \{\s*--bg: transparent;\s*\}/,
+    );
   });
 });
 

@@ -171,9 +171,9 @@ html[data-agent-shell]
  * link, and every secondary icon button, takes a fill instead: the primary's
  * hue, much lighter, on the page and in a card alike. A row of [Edit]
  * [Cancel] [Copy] so shows three boxes, whatever their variants. A tertiary
- * icon button (a dialog's close, a more-actions menu, a dismiss) stays
- * unfilled: it stands alone, and its icon marks it; one that sits in a row of
- * filled buttons is made secondary in its component. A destructive button
+ * icon button (a more-actions menu, a dismiss) and a dialog's close stay
+ * unfilled: each stands alone, and its icon marks it. An icon button that
+ * sits in a row of filled buttons is made secondary in its component. A destructive button
  * keeps bui's red, filled; a disabled one keeps its fill and drops the hover.
  * On a grey surface a button keeps bui's next step up, tertiary too. The
  * colours follow the nearest theme mode, like the links': a toast's buttons
@@ -228,6 +228,12 @@ html[data-agent-shell] [data-theme-mode='dark'] {
       [data-destructive='true']
     ) {
     --bg: var(--bui-bg-neutral-4);
+  }
+
+  /* A dialog's close: bui draws it as a tertiary button holding an icon. */
+  html[data-agent-shell]
+    .bui-Button[data-variant='tertiary'][name='close'][slot='close'] {
+    --bg: transparent;
   }
 
   html[data-agent-shell]
