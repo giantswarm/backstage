@@ -20,6 +20,7 @@ import {
   type MusterApi,
 } from '@giantswarm/backstage-plugin-muster';
 import { PageHeaderActionsProvider } from '@giantswarm/backstage-plugin-ui-react';
+import { mockPhoneLayout } from '@giantswarm/backstage-plugin-ui-react/testUtils';
 
 import { AgentManagerFixtureState } from '../../apis/fixtures/agentManagerFixtureState';
 import { agentManagerFixtureServer } from '../../apis/fixtures/mcpServers/agentManager';
@@ -181,6 +182,29 @@ describe("OrganizationPage: the organization's public namespace", () => {
     expect(within(shared).getByText('Public')).toBeInTheDocument();
     expect(within(shared).queryByText(ownAgent)).toBeNull();
     expect(agentsIn(publicNamespace)).toEqual(['triage-desk']);
+  });
+
+  it('leaves the description out at phone width, and says under the name where an agent is on its way', async () => {
+    const layout = mockPhoneLayout();
+    try {
+      const { state, namespace } = await renderPage('admin', '/agents');
+      const own = await section('Organization agents');
+      await within(own).findAllByRole('button', { name: /^Move to public: / });
+
+      expect(
+        within(own).queryByRole('columnheader', { name: 'Description' }),
+      ).toBeNull();
+      // The data set's agent whose release has not rendered it yet.
+      const pending = state
+        .listAgentsIn(INSTALLATION, namespace)
+        .filter(agent => agent.exists === false);
+      expect(pending).not.toHaveLength(0);
+      expect(within(own).getAllByText('Not running yet')).toHaveLength(
+        pending.length,
+      );
+    } finally {
+      layout.restore();
+    }
   });
 
   it('shows a person who is no admin no public agents, no move and no public model', async () => {

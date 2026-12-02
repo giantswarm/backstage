@@ -16,6 +16,7 @@ import {
   DisabledAction,
   PageSection,
   tableRowId,
+  usePhoneLayout,
 } from '@giantswarm/backstage-plugin-ui-react';
 
 import { useAgentManagerInfo } from '../../hooks/useAgentManager';
@@ -36,6 +37,14 @@ import { PublicBadge } from '../PublicBadge';
 import { MoveAgentDialog, type AgentMoveTarget } from './MoveAgentDialog';
 
 type AgentRow = OrganizationAgent & { id: string };
+
+/** Where an agent is on its way, if it is: its release going or not rendered yet. */
+function stateOf(agent: OrganizationAgent): string | undefined {
+  if (agent.deleting) {
+    return 'Being removed';
+  }
+  return agent.exists === false ? 'Not running yet' : undefined;
+}
 
 /** A list's state before its rows: reading, or why it could not be read. */
 function ListState({
@@ -86,6 +95,9 @@ function AgentList({
   changesDisabledBy?: string;
 }) {
   const agentLink = useRouteRef(agentDetailRouteRef);
+  // At phone width the name and the move take the row: the description is
+  // on the agent's page.
+  const isPhone = usePhoneLayout();
   const columns: ColumnConfig<AgentRow>[] = [
     {
       id: 'name',
@@ -103,7 +115,10 @@ function AgentList({
           return (
             <CellText
               title={title}
-              description={row.displayName ? row.name : undefined}
+              description={
+                (isPhone ? stateOf(row) : undefined) ??
+                (row.displayName ? row.name : undefined)
+              }
               href={href}
             />
           );
@@ -120,20 +135,21 @@ function AgentList({
         );
       },
     },
-    {
-      id: 'description',
-      label: 'Description',
-      defaultWidth: '3fr',
-      cell: row => {
-        let state: string | undefined;
-        if (row.deleting) {
-          state = 'Being removed';
-        } else if (row.exists === false) {
-          state = 'Not running yet';
-        }
-        return <CellText title={row.description || '—'} description={state} />;
-      },
-    },
+    ...(isPhone
+      ? []
+      : [
+          {
+            id: 'description',
+            label: 'Description',
+            defaultWidth: '3fr',
+            cell: (row: AgentRow) => (
+              <CellText
+                title={row.description || '—'}
+                description={stateOf(row)}
+              />
+            ),
+          } satisfies ColumnConfig<AgentRow>,
+        ]),
     {
       id: 'move',
       label: '',
