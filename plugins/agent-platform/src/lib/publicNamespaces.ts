@@ -16,6 +16,7 @@
  * `public: true`: agent-manager refuses `namespace: <public namespace>`.
  */
 
+import type { AgentManagerErrorCode } from './agentManager';
 import type { OrganizationListing } from './organizations';
 
 /** A public namespace, with the organization whose it is. */
@@ -177,9 +178,13 @@ export const PUBLIC_BADGE = 'Public';
  */
 export function publicBadgeDescription(
   owner: PublicOwner,
-  noun: 'agent' | 'connector' = 'agent',
+  noun: 'agent' | 'connector' | 'model' = 'agent',
 ): string {
   const name = publicOwnerName(owner);
+  // A public model is no shared choice: the public agents run on it.
+  if (noun === 'model') {
+    return `Public: ${name}'s public agents run on this model, with ${name}'s key, for everyone on the environment.`;
+  }
   return `Public: ${name} shares this ${noun} with everyone on the environment. It may use ${name}'s credentials.`;
 }
 
@@ -205,4 +210,109 @@ export function publicServerOwnerOf(
 ): PublicOwner | undefined {
   const namespace = namespaceOfServerKey(key);
   return namespace === undefined ? undefined : ownerOfNamespace(namespace);
+}
+
+/**
+ * agent-manager's refusal of a write into an organization's public path in
+ * mode commit while the organization's content path has no kustomization
+ * file (`ContentNotKustomized` in its internal/agents/commit.go): Flux would
+ * then apply the public path into the organization namespace too. An
+ * organization created in mode apply has none.
+ */
+export type ContentNotKustomized = {
+  /** The organization's content path, e.g. `organizations/acme`. */
+  contentPath: string;
+  /** The repository, `owner/name`. */
+  repository: string;
+};
+
+// agent-manager reports this refusal only as a `conflict` in prose, so the
+// message is parsed; the test pins agent-manager's exact wording. A rewording
+// there leaves agent-manager's own words, nothing worse.
+const CONTENT_NOT_KUSTOMIZED =
+  /the content path (\S+) in (\S+) has no kustomization file/;
+
+/**
+ * Whether a refusal is agent-manager's missing kustomization file of the
+ * content path, and of which path and repository; `undefined` for any other
+ * refusal, which keeps its own words.
+ */
+export function contentNotKustomized(
+  failure: { code?: AgentManagerErrorCode; message: string } | undefined,
+): ContentNotKustomized | undefined {
+  if (failure?.code !== 'conflict') {
+    return undefined;
+  }
+  const match = failure.message.match(CONTENT_NOT_KUSTOMIZED);
+  return match ? { contentPath: match[1], repository: match[2] } : undefined;
+}
+
+/**
+ * {@link contentNotKustomized} in plain words, for every public write that
+ * opens a pull request: a create, a model and a move.
+ */
+export function contentNotKustomizedReason(
+  refusal: ContentNotKustomized,
+): string {
+  return `Nothing was written. The organization's folder ${refusal.contentPath} in ${refusal.repository} has no kustomization.yaml, so a pull request cannot add anything public to it yet. Someone who can change ${refusal.repository} adds a kustomization.yaml to ${refusal.contentPath} that lists its files and folders but not public/. Then try again.`;
+}
+
+/**
+ * The plain words of a public write's refusal: the missing kustomization
+ * file said simply, any other refusal in agent-manager's own words.
+ */
+export function publicWriteRefusal(error: unknown): string {
+  const failure =
+    error instanceof Error
+      ? {
+          code: (error as { code?: AgentManagerErrorCode }).code,
+          message: error.message,
+        }
+      : { message: String(error) };
+  const refusal = contentNotKustomized(failure);
+  return refusal ? contentNotKustomizedReason(refusal) : failure.message;
+}
+
+/**
+ * Where the New agent form creates an agent that an organization's page
+ * started in its public namespace: the installation, the organization and
+ * its public namespace, as `list_organizations` names it.
+ */
+export type PublicAgentTarget = {
+  installation: string;
+  organization: string;
+  namespace: string;
+};
+
+/**
+ * The router state the organization's page opens the New agent form with,
+ * for an agent of its public namespace. In the state rather than the
+ * address: the form's address is the create's own, never a query.
+ */
+export function newPublicAgentState(target: PublicAgentTarget): {
+  publicAgent: PublicAgentTarget;
+} {
+  return { publicAgent: target };
+}
+
+/** The public target of {@link newPublicAgentState}, if `state` holds one. */
+export function publicAgentTargetOf(
+  state: unknown,
+): PublicAgentTarget | undefined {
+  if (!isRecord(state) || !isRecord(state.publicAgent)) {
+    return undefined;
+  }
+  const { installation, organization, namespace } = state.publicAgent;
+  return nonEmpty(installation) && nonEmpty(organization) && nonEmpty(namespace)
+    ? { installation, organization, namespace }
+    : undefined;
+}
+
+/**
+ * The New agent form's problem when agent-manager does not offer the public
+ * namespace an organization's page started the agent in: the person may not
+ * create agents there.
+ */
+export function publicAgentRefused(organization: string): string {
+  return `You may not create public agents for ${organization}: only its admins may. Choose another owner, or ask an admin of ${organization}.`;
 }

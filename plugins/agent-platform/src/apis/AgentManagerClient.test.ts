@@ -608,6 +608,101 @@ describe('AgentManagerClient addresses an organization by its name', () => {
       { organization: 'payments' },
     ]);
   });
+
+  it("creates in the person's organization's public namespace while it is still empty, live and by pull request", async () => {
+    // The public listing names no empty public namespace: list_organizations'
+    // publicNamespace does.
+    const { client, argsOf } = withPayments();
+    await client.createAgent({ ...SPEC, namespace: PAYMENTS_PUBLIC });
+    await client.commitAgent({ ...SPEC, namespace: PAYMENTS_PUBLIC });
+    const [live, committed] = argsOf('create_agent');
+    expect(live).toMatchObject({ organization: 'payments', public: true });
+    expect(committed).toMatchObject({
+      organization: 'payments',
+      public: true,
+      mode: 'commit',
+    });
+    expect(live).not.toHaveProperty('namespace');
+    expect(committed).not.toHaveProperty('namespace');
+  });
+
+  it("writes the public namespace's model and key with public, said by the caller or found in list_organizations", async () => {
+    const { client, argsOf } = withPayments('kagent');
+    await client.setOrganizationModel({
+      namespace: PAYMENTS_PUBLIC,
+      organization: 'payments',
+      public: true,
+      name: 'sonnet',
+      requestId: 'r-1',
+    });
+    await client.replaceOrganizationCredential({
+      namespace: PAYMENTS_PUBLIC,
+      organization: 'payments',
+      public: true,
+      secret: 'sonnet-model-key',
+      key: 'ANTHROPIC_API_KEY',
+      requestId: 'r-2',
+    });
+    // The model's own page knows the namespace alone.
+    await client.deleteModel(PAYMENTS_PUBLIC, 'sonnet', { dryRun: true });
+    expect(argsOf('set_organization_model')).toEqual([
+      {
+        organization: 'payments',
+        public: true,
+        name: 'sonnet',
+        requestId: 'r-1',
+      },
+    ]);
+    expect(argsOf('replace_organization_credential')).toEqual([
+      {
+        organization: 'payments',
+        public: true,
+        secret: 'sonnet-model-key',
+        key: 'ANTHROPIC_API_KEY',
+        requestId: 'r-2',
+      },
+    ]);
+    expect(argsOf('delete_organization_object')).toEqual([
+      {
+        organization: 'payments',
+        public: true,
+        name: 'sonnet',
+        kind: 'model',
+        dryRun: true,
+      },
+    ]);
+  });
+
+  it('lists either namespace of an organization by its name, and moves an agent with to alone', async () => {
+    const { client, argsOf } = withPayments();
+    await client.listOrganizationAgents('payments', false);
+    await client.listOrganizationAgents('payments', true);
+    await client.moveAgent({
+      organization: 'payments',
+      name: 'helper',
+      to: 'public',
+      dryRun: true,
+    });
+    await client.moveAgent({
+      organization: 'payments',
+      name: 'helper',
+      to: 'private',
+      mode: 'commit',
+    });
+    expect(argsOf('list_agents')).toEqual([
+      { organization: 'payments' },
+      { organization: 'payments', public: true },
+    ]);
+    expect(argsOf('move_agent')).toEqual([
+      { organization: 'payments', name: 'helper', to: 'public', dryRun: true },
+      {
+        organization: 'payments',
+        name: 'helper',
+        to: 'private',
+        mode: 'commit',
+      },
+    ]);
+  });
 });
 
 describe('AgentManagerClient split updates (tool approval)', () => {

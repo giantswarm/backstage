@@ -10,8 +10,8 @@ import {
 export type PublicBadgeProps = {
   /** The organization whose public namespace shares it. */
   owner: PublicOwner;
-  /** What it shares: an agent or a connector. */
-  noun?: 'agent' | 'connector';
+  /** What it is: an agent, a connector, or the model public agents run on. */
+  noun?: 'agent' | 'connector' | 'model';
 };
 
 /**

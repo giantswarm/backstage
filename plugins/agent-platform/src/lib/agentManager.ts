@@ -72,6 +72,7 @@ export const AGENT_MANAGER_TOOLS = {
   listEgressPolicies: 'list_egress_policies',
   startSession: 'start_session',
   listAgents: 'list_agents',
+  moveAgent: 'move_agent',
   listOrganizations: 'list_organizations',
   getOrganization: 'get_organization',
   createOrganization: 'create_organization',

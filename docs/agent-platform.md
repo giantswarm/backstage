@@ -1152,12 +1152,23 @@ agent-manager's words.
 
 **Admins.** The admins are the `Organization`'s `spec.admins`; the operator
 binds them to `agent-platform:admin` in `organization-admins`. The Members
-tab shows them, to a person who manages the organization, in an Admins
-section with Change admins (`update_organization`'s `adminGroups` and
-`adminUsers`, each replacing that kind). The member list marks an admin
-that comes from `spec.admins`. Add a member offers the editor and user
-roles only, and an admin has no Remove: admins change in the Admins section
-alone.
+tab lists the other members first, by role (Agent platform editor, Agent
+platform user), without the admins that come from `spec.admins`, and
+shows those in an Admins section at the bottom, to everyone who reads the
+organization (from the member list where the person does not manage it).
+The person who manages it edits them in place: Add group and Add person
+open a field for one admin, which Cancel, Escape and a successful add
+close. Each add, and each Remove
+once confirmed (with a warning for their own entry and for the last
+admin), sends both kinds whole to `update_organization` (`adminGroups` and
+`adminUsers`). For an organization applied from git that opens a pull
+request, and the section takes no other change until the admins
+agent-manager reports differ, so a second pull request cannot undo the
+first. Add member, under the table,
+opens a form that offers the editor and user roles only: admins change in
+the Admins section alone. Every field that takes a group or a person
+explains that it starts with the Dex connector's name and a colon; the
+portal does not check it.
 
 **Delete** asks for the organization's name, and lists what the delete
 erases as `get_organization` answers it, the organization namespace and
@@ -1245,6 +1256,52 @@ acts on the organization namespace.
   public namespace the listing names; a namespace whose list is refused or
   fails adds nothing and shows no error. The agent page's Toolset names
   the organization and the badge beside such a selector.
+- **The organization's page.** Its Agents tab lists the organization
+  namespace's agents and, apart from them and with the Public badge, the
+  public namespace's (`list_agents` with `organization`, and `public: true`
+  for the public one; agent-manager lists a release before its Agent
+  renders, so a moved or created agent shows where it is at once). The
+  Models tab shows the public namespace's models as **Public models**,
+  apart from the organization's. The public namespace is the one
+  `list_organizations` names as `publicNamespace`, also while it is empty.
+  The public sections and their controls show where the person's
+  SelfSubjectAccessReviews in the public namespace allow them: create
+  HelmReleases for the public agents and **New public agent**
+  (`usePublicNamespaceAccess`), create ModelConfigs for the public models and
+  **Add model**, update Secrets for **Replace key** (`useOrganizationAccess`
+  in the public namespace). Today these are the organization's admins;
+  anybody else sees the page as before, and nothing of the public namespace
+  is read for them.
+  - **New public agent** opens the New agent form with the public namespace
+    as its place (`newPublicAgentState`, in the router state, never the
+    address). The form holds it (`publicAgent`, kept in the draft) and
+    offers that place alone where `get_info` lists it as `managed`; the
+    Owner field says so with the badge, and **Choose another owner** offers
+    the person's organizations again. The create goes out with
+    `organization` and `public: true`, live or by pull request. While the
+    public namespace has no model, the button is off and says to add a
+    public model first.
+  - **Public models.** Add model and Replace key are the organization's
+    model and credential flow with `public: true` on
+    `set_organization_model` and `replace_organization_credential`; the key
+    is entered on the credential form. The client also finds a public
+    namespace's organization in `list_organizations` for a model write that
+    names the namespace alone.
+  - **Move.** **Move to public** on an organization agent, and **Move to
+    <organization>** on a public one, call `move_agent` (`to: public` or
+    `private`) where the reviews allow creating HelmReleases in the target
+    and deleting them in the source. Its dialog shows the move's dry run
+    first: the person's own sessions that end, that every other person's
+    end too (counted where kagent lets the person list them, a platform
+    admin), the connectors the tool list names outside the public
+    namespaces, and agent-manager's notes. **Move agent** moves it;
+    **Cancel** moves nothing. An agent applied from git moves by pull
+    request. A refused dry run offers no Move agent.
+  - A public write in mode commit that agent-manager refuses because the
+    organization's content path has no kustomization file (an organization
+    created directly has none) shows that in plain words, with the folder
+    and the repository (`contentNotKustomized`), on the create, the model
+    and the move alike.
 
 ### The serving layer (Model hosting)
 

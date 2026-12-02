@@ -30,11 +30,20 @@ import {
   tenantKindOf,
   type TenantKind,
 } from '../../../lib/tenants';
+import {
+  publicOwnerName,
+  type PublicOwner,
+} from '../../../lib/publicNamespaces';
 import { useNewAgentForm } from '../../NewAgentFormProvider';
 import { LabelledField } from '../../LabelledField';
+import { PublicBadge } from '../../PublicBadge';
 import { useOrganizationDirectory } from '../../OrganizationDirectoryProvider';
 
 const DESCRIPTION = 'Who can use the agent, and whose editors can change it.';
+
+/** The field when an organization's page started a public agent. */
+const PUBLIC_DESCRIPTION =
+  'A public agent of the organization: every person on the environment finds it and runs it as themselves, and its admins change it.';
 
 /** The field where the choices are the person's organizations. */
 const ORGANIZATION_LABEL = 'Organization';
@@ -109,8 +118,14 @@ export type OwnerField = {
 export function useOwnerField({
   errorFor = quiet,
 }: OwnerFieldOptions = {}): OwnerField {
-  const { state, edit, fieldErrors, selectTenant, selectTenantKind } =
-    useNewAgentForm();
+  const {
+    state,
+    edit,
+    fieldErrors,
+    selectTenant,
+    selectTenantKind,
+    setPublicAgent,
+  } = useNewAgentForm();
   const installation = edit ? undefined : state.installation;
   // For Check again only: the form takes the answer itself
   // (`useTenantChoicesSync`, mounted by every step).
@@ -182,6 +197,62 @@ export function useOwnerField({
 
   if (!installation) {
     return { inMain: false, field: null };
+  }
+  // An agent an organization's page started in its public namespace: that
+  // place alone, said with the Public badge, and a way back to the person's
+  // organizations.
+  const publicAgent =
+    state.publicAgent?.installation === installation
+      ? state.publicAgent
+      : undefined;
+  if (publicAgent && managed) {
+    const listed = mine?.organizations.find(
+      organization => organization.name === publicAgent.organization,
+    );
+    const owner: PublicOwner = {
+      organization: publicAgent.organization,
+      ...(listed?.displayName ? { displayName: listed.displayName } : {}),
+      member: listed?.permissions.member === true,
+    };
+    const name = publicOwnerName(owner);
+    const chooseAnother = (
+      <div>
+        <Button
+          size="small"
+          variant="tertiary"
+          onPress={() => setPublicAgent(undefined)}
+        >
+          Choose another owner
+        </Button>
+      </div>
+    );
+    return {
+      inMain: true,
+      field: (
+        <LabelledField label={label} description={PUBLIC_DESCRIPTION}>
+          {managed.length === 0 ? (
+            // Refused: a blocked Continue focuses the group and reads why.
+            blockGroup(
+              <Flex direction="column" gap="2">
+                <Alert
+                  status="warning"
+                  title={`You may not create public agents for ${name}`}
+                  description={`Only ${name}'s admins create its public agents.`}
+                />
+                {blockError.message}
+              </Flex>,
+              true,
+            )
+          ) : (
+            <Text as="p">
+              <strong>{name}</strong>, shared with everyone on {installation}{' '}
+              <PublicBadge owner={owner} />
+            </Text>
+          )}
+          {chooseAnother}
+        </LabelledField>
+      ),
+    };
   }
   if (!managed) {
     // Still reading, or agent-manager did not answer (or answered without

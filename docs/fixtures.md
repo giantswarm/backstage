@@ -275,9 +275,10 @@ person's role in each, their members, models, connectors and egress policies,
 and their agents, read back as `get_agent` reads them and listed as `Agent`
 objects, each with its carrier `RemoteMCPServer` (the toolset), beside each
 organization namespace's models (`ModelConfig`) and platform `Harness`.
-`get_info` reports as `managed` the platform's namespace (`kagent`) and the
+`get_info` reports as `managed` the platform's namespace (`kagent`), the
 namespaces of the organizations whose role lets the person create agents
-there, except one being erased: Add a model reads its owners from them
+there and the public namespaces of those they are an admin of, except one
+being erased: Add a model reads its owners from them
 (narrowed by the access reviews above), and the agent lists read agents from
 them. The New agent form takes its owners from `list_organizations` instead.
 Every organization with a namespace has a public namespace
@@ -289,7 +290,20 @@ before a public agent's session; `quince`'s public namespace also holds
 muster's `handbook` connector. `list_agents` with `public: true` answers
 both and names those two public namespaces only; the agent tools reach them
 with `organization` and `public: true` and refuse their namespace by the
-state, not by its name.
+state, not by its name. `list_agents` with `organization` (and
+`public: true`) lists one of an organization's namespaces. The model tools
+take `public: true` for the public namespace, written by the organization's
+admins only, and the member tools refuse it. `get_info`'s `managed` lists
+the public namespaces of the organizations the person is an admin of, and
+the access reviews of a public namespace allow its admins every write and
+every person a read. `move_agent` moves an agent between an organization's
+two namespaces for its admins: its dry run names the person's sessions of
+the agent and says that every other person's go too, uncounted; it refuses
+a name the target holds and a model the target lacks. On `fennel`, a public
+write in mode commit (a create or a move) is refused, as agent-manager does,
+because the content path of an organization created directly has no
+kustomization file; an organization applied from git (Missing from git,
+Pending erase) has one and gets the pull request.
 Each namespace's default model carries the
 `agent-platform.giantswarm.io/is-default-model-config` annotation, as
 `list_model_configs` reports it (`default`), and the mark moves with

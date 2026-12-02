@@ -7,6 +7,7 @@ import {
   offersOrganizationPullRequests,
   organizationContentMode,
   organizationModeUnknown,
+  type ListedOrganization,
   type OrganizationWriteMode,
 } from '../lib/organizations';
 import { musterOrganizationsQueryKey } from '../lib/queryKeys';
@@ -23,7 +24,9 @@ import { useMusterPluginApi } from './useMusterPluginApi';
  * the platform's namespace again, and where agent-manager opens no pull
  * requests, or serves no organization tools, the answer is live and nothing
  * more is read. Then the organization comes from `list_organizations`, the
- * read the organization pages share. A namespace the listing does not name is
+ * read the organization pages share: its organization namespace, or its
+ * public namespace (`publicNamespace`), whose content goes the way the
+ * organization's does. A namespace the listing does not name is
  * refused, nothing written: a live write there could put live content into an
  * organization applied from git.
  */
@@ -57,8 +60,8 @@ export function useOrganizationContentMode(): (
           new AgentManagerClient(musterApi, installation).listOrganizations(),
         staleTime: 60_000,
       });
-      const organization = listing.organizations.find(
-        listed => listed.namespace === namespace,
+      const organization = listing.organizations.find(listed =>
+        isOrganizationsNamespace(listed, namespace),
       );
       if (!organization) {
         throw new Error(organizationModeUnknown(namespace));
@@ -123,7 +126,20 @@ export function useOrganizationContentModeOf(
     return undefined;
   }
   return organizationContentMode(
-    listing.data.organizations.find(listed => listed.namespace === namespace),
+    listing.data.organizations.find(listed =>
+      isOrganizationsNamespace(listed, namespace ?? ''),
+    ),
     true,
   );
+}
+
+/**
+ * Whether `namespace` is one of the organization's two: its organization
+ * namespace or its public namespace, whose content goes the same way.
+ */
+function isOrganizationsNamespace(
+  listed: Pick<ListedOrganization, 'namespace' | 'publicNamespace'>,
+  namespace: string,
+): boolean {
+  return listed.namespace === namespace || listed.publicNamespace === namespace;
 }

@@ -75,7 +75,12 @@ export type CredentialRequest =
  */
 export function useOrganizationCredentialRequest(
   installation: string,
-  organization: OrganizationNamespace,
+  /**
+   * The organization the request is for, with its organization namespace;
+   * with `public`, its public namespace instead, whose model and key its
+   * admins set.
+   */
+  organization: OrganizationNamespace & { public?: boolean },
 ) {
   const client = useAgentManagerClient(installation);
   const ensureModelOperations = useEnsureModelOperations();
@@ -92,6 +97,9 @@ export function useOrganizationCredentialRequest(
       throw new Error('agent-manager is not reachable on this installation.');
     }
     const { namespace } = organization;
+    // The public namespace goes out with `public: true`, by its
+    // organization's name, as every organization tool takes it.
+    const place = organization.public ? { public: true } : {};
     const requestId = crypto.randomUUID();
     const mode = modeArgument(await contentMode(installation, namespace));
     switch (request.kind) {
@@ -102,6 +110,7 @@ export function useOrganizationCredentialRequest(
           return await client.setOrganizationModel({
             namespace,
             organization: organization.organization,
+            ...place,
             name: request.name,
             displayName: request.displayName,
             provider: request.provider,
@@ -140,6 +149,7 @@ export function useOrganizationCredentialRequest(
         return client.replaceOrganizationCredential({
           namespace,
           organization: organization.organization,
+          ...place,
           secret,
           key,
           requestId,
@@ -150,6 +160,7 @@ export function useOrganizationCredentialRequest(
         return client.replaceOrganizationCredential({
           namespace,
           organization: organization.organization,
+          ...place,
           secret: request.secret,
           key: request.key,
           requestId,

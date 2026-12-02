@@ -36,6 +36,7 @@ import {
   agentPlaceOf,
   modeArgument,
   modelNamespaceRefused,
+  ORGANIZATIONS_CAPABILITY,
   organizationOfNamespace,
   type AgentPlace,
   type OrganizationReads,
@@ -43,9 +44,15 @@ import {
 import {
   NO_PUBLIC_LISTING,
   publicListingOf,
+  publicOwnerOf,
   type PublicAgentListing,
   type PublicOwner,
 } from '../lib/publicNamespaces';
+import type {
+  AgentMoveRequest,
+  AgentMoveResult,
+  OrganizationAgent,
+} from '../lib/agentMoves';
 import type {
   MemberRequest,
   MemberResult,
@@ -249,16 +256,22 @@ export class AgentManagerClient {
    * Where a model tool acts on `namespace`: no organization for the
    * installation's models, in the platform namespace `get_info` names
    * (`namespaces.default`), the organization's name for an organization's
-   * namespace (`known`, when the caller knows it). Any other namespace is refused before the call: without an
-   * organization agent-manager acts on its own platform namespace's models,
-   * whatever namespace the portal meant. `get_info` is read afresh here.
+   * namespace (`known`, when the caller knows it), and the name with
+   * `public: true` for its public namespace (`isPublic` with `known`, or the
+   * `publicNamespace` of the person's own organizations). Any other namespace
+   * is refused before the call: without an organization agent-manager acts on
+   * its own platform namespace's models, whatever namespace the portal meant.
+   * `get_info` is read afresh here.
    */
   private async modelPlace(
     namespace: string,
     known?: string,
-  ): Promise<{ organization?: string }> {
+    isPublic?: boolean,
+  ): Promise<{ organization?: string; public?: true }> {
     if (known) {
-      return { organization: known };
+      return isPublic
+        ? { organization: known, public: true }
+        : { organization: known };
     }
     // Read afresh, not from the cache: a write goes where agent-manager's
     // configuration says now.
@@ -267,10 +280,22 @@ export class AgentManagerClient {
       return {};
     }
     const organization = await this.organizationOf(namespace, info);
-    if (!organization) {
-      throw new Error(modelNamespaceRefused(namespace));
+    if (organization) {
+      return { organization };
     }
-    return { organization };
+    // The public namespace of one of the person's own organizations: its
+    // admins write its models. Only `list_organizations` names it here.
+    if (info.capabilities?.[ORGANIZATIONS_CAPABILITY] === true) {
+      const owner = publicOwnerOf(
+        namespace,
+        await this.reads.listing(),
+        undefined,
+      );
+      if (owner) {
+        return { organization: owner.organization, public: true };
+      }
+    }
+    throw new Error(modelNamespaceRefused(namespace));
   }
 
   private splitUpdates?: Promise<boolean>;
@@ -856,10 +881,13 @@ export class AgentManagerClient {
   ): Promise<CredentialResourceResult> {
     const endpointProblem = modelEndpointProblem(request.endpoint ?? '');
     if (endpointProblem) throw new Error(endpointProblem);
-    const { namespace, organization, ...rest } = request;
+    const { namespace, organization, public: isPublic, ...rest } = request;
     return this.call<CredentialResourceResult>(
       AGENT_MANAGER_TOOLS.setOrganizationModel,
-      { ...(await this.modelPlace(namespace, organization)), ...rest },
+      {
+        ...(await this.modelPlace(namespace, organization, isPublic)),
+        ...rest,
+      },
     );
   }
 
@@ -876,12 +904,18 @@ export class AgentManagerClient {
       mode?: 'commit';
       /** The organization of `namespace`, by its name, when known. */
       organization?: string;
+      /** `namespace` is that organization's public namespace. */
+      public?: boolean;
     } = {},
   ): Promise<CredentialResourceResult> {
     return this.call<CredentialResourceResult>(
       AGENT_MANAGER_TOOLS.deleteOrganizationObject,
       {
-        ...(await this.modelPlace(namespace, options.organization)),
+        ...(await this.modelPlace(
+          namespace,
+          options.organization,
+          options.public,
+        )),
         name,
         kind: 'model',
         ...(options.dryRun ? { dryRun: true } : {}),
@@ -898,10 +932,48 @@ export class AgentManagerClient {
   async replaceOrganizationCredential(
     request: OrganizationCredentialReplacement,
   ): Promise<CredentialResourceResult> {
-    const { namespace, organization, ...rest } = request;
+    const { namespace, organization, public: isPublic, ...rest } = request;
     return this.call<CredentialResourceResult>(
       AGENT_MANAGER_TOOLS.replaceOrganizationCredential,
-      { ...(await this.modelPlace(namespace, organization)), ...rest },
+      {
+        ...(await this.modelPlace(namespace, organization, isPublic)),
+        ...rest,
+      },
     );
+  }
+
+  /**
+   * The agents of one of an organization's namespaces, by the organization's
+   * name: `list_agents` with `organization`, and `public: true` for its
+   * public namespace. agent-manager lists each Agent with its release, and a
+   * release that has not rendered its Agent yet, so a moved or created agent
+   * shows where it is at once.
+   */
+  async listOrganizationAgents(
+    organization: string,
+    isPublic: boolean,
+  ): Promise<OrganizationAgent[]> {
+    const result = await this.call<{ agents?: OrganizationAgent[] }>(
+      AGENT_MANAGER_TOOLS.listAgents,
+      { organization, ...(isPublic ? { public: true } : {}) },
+    );
+    return result.agents ?? [];
+  }
+
+  /**
+   * `move_agent`: moves an organization's agent from its organization
+   * namespace to its public namespace (`to: public`) or back, as the person.
+   * With `dryRun` agent-manager checks the move and answers what it ends,
+   * writing nothing. It takes `to`, not `public`: a move acts in both
+   * namespaces.
+   */
+  moveAgent(request: AgentMoveRequest): Promise<AgentMoveResult> {
+    return this.call<AgentMoveResult>(AGENT_MANAGER_TOOLS.moveAgent, {
+      organization: request.organization,
+      name: request.name,
+      to: request.to,
+      ...(request.mode ? { mode: request.mode } : {}),
+      ...(request.dryRun ? { dryRun: true } : {}),
+    });
   }
 }
