@@ -619,13 +619,24 @@ shown yet.
   below), with the namespace under the name where it is an organization's or
   two rows read the same, and Unattributed for calls the gateway placed in no
   namespace; each
-  row carries its model calls, tokens, spend and share of spend. A row opens
-  the same page narrowed to that organization. In a calendar month, Cost
+  row carries its model calls, tokens, spend and share of spend. An
+  organization's row also counts its public namespace (see "Public agents"),
+  and reads "Private and public" before the namespace under its name. A row
+  opens
+  the same page narrowed to that organization. Narrowed to an organization
+  with a public namespace, every figure is the organization's two lines
+  together, and the **Private and public** table splits its spend into the
+  private line (its organization namespace) and the public line (its public
+  namespace, with the Public badge): model calls, tokens, spend and each
+  line's share of the organization's spend. In a calendar month, Cost
   also shows a **By person** table: spend, tokens and share of spend by the
   gateway's `user` label, the person the runtime ran the turn for (an email),
   with the calls it named nobody for as "No person recorded" (the Claude
   harness sends no person, and an environment may switch the label off).
-  One organization, one month, by agent and by person is the chargeback view.
+  Narrowed to an organization with a public namespace, there is one such
+  table for each line, **Private line by person** and **Public line by
+  person**. One organization, one month, by agent and by person is the
+  chargeback view.
 - **Connectors** — every caller's tool calls from muster's metrics. Only where
   the muster plugin is registered. Each connector in its table links to that
   connector's Usage tab on the selected installation and window; an instance
@@ -647,7 +658,8 @@ show the person's own session figures.
 **Organization.** The scope bar's Organization select, shown on Overview and
 Cost from two organizations on, narrows every gateway figure to one
 organization's agents, by the namespace they run in (the gateway's
-`agent_namespace` label). It travels in the URL as `?organization=<namespace>`
+`agent_namespace` label), and its public namespace's: the organization is the
+cost centre of both. It travels in the URL as `?organization=<namespace>`
 and is left out for every organization. Its options are the namespaces the
 gateway recorded calls for in the window, so a removed organization keeps its
 spend, plus the namespaces the roster's agents run in; a deep link to any other
@@ -1302,6 +1314,23 @@ acts on the organization namespace.
     created directly has none) shows that in plain words, with the folder
     and the repository (`contentNotKustomized`), on the create, the model
     and the move alike.
+- **Usage.** The organization is the cost centre of its public namespace
+  too: its spend has a private and a public line, each by person in a
+  calendar month (see "Usage"). The Usage page charges a public namespace to
+  its organization only where the installation's `list_organizations` names
+  it as the organization's `publicNamespace` (`publicNamespacesOf` in
+  `lib/usageOrganization.ts`): the By organization row and the Organization
+  select fold it into the organization, and the organization's narrowed
+  queries match both namespaces
+  (`agent_namespace=~"<namespace>|<public namespace>"`). Overview and Cost,
+  narrowed or not, and the select's
+  options wait for that listing, so an organization's figures never show
+  first without its public line and then change. Any
+  other public namespace, one of an organization the person is not a
+  member of (`list_agents` names its organization, but not its organization
+  namespace) or one no listing names, stays a namespace of its own, by its
+  name. Who sees what does not change: the page shows every organization's
+  spend to everyone who can read the environment's metrics, as before.
 
 ### The serving layer (Model hosting)
 

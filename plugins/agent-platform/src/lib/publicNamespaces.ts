@@ -170,6 +170,13 @@ export function publicOwnerName(owner: PublicOwner): string {
 export const PUBLIC_BADGE = 'Public';
 
 /**
+ * What of a public namespace a Public badge is on: an agent, a connector, the
+ * model its agents run on, or the spend of its agents (the Usage page's
+ * public line).
+ */
+export type PublicBadgeNoun = 'agent' | 'connector' | 'model' | 'spend';
+
+/**
  * What the Public badge says, for its tooltip and its accessible
  * description: who shares the agent or the connector (`noun`), and that it
  * may use the organization's credentials (security review SR3: a static
@@ -178,12 +185,16 @@ export const PUBLIC_BADGE = 'Public';
  */
 export function publicBadgeDescription(
   owner: PublicOwner,
-  noun: 'agent' | 'connector' | 'model' = 'agent',
+  noun: PublicBadgeNoun = 'agent',
 ): string {
   const name = publicOwnerName(owner);
   // A public model is no shared choice: the public agents run on it.
   if (noun === 'model') {
     return `Public: ${name}'s public agents run on this model, with ${name}'s key, for everyone on the environment.`;
+  }
+  // The Usage page's public line: what those agents cost, and whose it is.
+  if (noun === 'spend') {
+    return `Public: what the agents ${name} shares with everyone on the environment spent, whoever ran them. It counts toward ${name}'s spend.`;
   }
   return `Public: ${name} shares this ${noun} with everyone on the environment. It may use ${name}'s credentials.`;
 }
