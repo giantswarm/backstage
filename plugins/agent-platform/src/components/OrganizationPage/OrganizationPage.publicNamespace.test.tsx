@@ -145,6 +145,7 @@ async function renderPage(
     candidate => candidate.name === organization.name,
   )!;
   return {
+    data,
     state,
     callTool,
     organization,
@@ -213,16 +214,27 @@ describe("OrganizationPage: the organization's public namespace", () => {
 
   it('moves an agent to the public namespace after its dry run, and Cancel moves nothing', async () => {
     const user = userEvent.setup();
-    const { state, callTool, agentsIn, namespace, publicNamespace } =
+    const { data, state, callTool, agentsIn, namespace, publicNamespace } =
       await renderPage('admin', '/agents');
-    // One that runs on the model the public namespace holds too.
-    const first = state
+    const sessionsOf = (name: string) =>
+      data.sessions.filter(
+        session =>
+          session.installation === INSTALLATION &&
+          session.agent.namespace === namespace &&
+          session.agent.name === name,
+      );
+    // One that runs on the model the public namespace holds too, with the
+    // most sessions of the person's.
+    const [first] = state
       .listAgentsIn(INSTALLATION, namespace)
-      .find(
+      .filter(
         listed =>
           state.getAgent(INSTALLATION, namespace, listed.name).modelConfig ===
           'default',
-      )!;
+      )
+      .sort((a, b) => sessionsOf(b.name).length - sessionsOf(a.name).length);
+    const sessions = sessionsOf(first.name);
+    expect(sessions.length).toBeGreaterThan(1);
     const agent = first.name;
     const label = first.displayName ?? agent;
     const own = await section('Organization agents');
@@ -237,10 +249,14 @@ describe("OrganizationPage: the organization's public namespace", () => {
       ),
     ).toBeInTheDocument();
     expect(
-      within(dialog).getByText(
-        /^(You have no session|Your \d+ sessions?) with it/,
-      ),
+      within(dialog).getByText(`Your ${sessions.length} sessions with it end.`),
     ).toBeInTheDocument();
+    // Each of them by its name and state, before anything moves.
+    for (const session of sessions) {
+      expect(
+        within(dialog).getByText(`${session.title} (${session.state})`),
+      ).toBeInTheDocument();
+    }
     expect(
       within(dialog).getByText(/Everyone on meadow can then find and run it/),
     ).toBeInTheDocument();

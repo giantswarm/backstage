@@ -26,9 +26,18 @@ export type OrganizationAgentsRead = {
 };
 
 /**
+ * How often a list is read again while one of its agents is on its way: its
+ * release is being uninstalled, or has not rendered its Agent yet, as right
+ * after a move or a create.
+ */
+export const TRANSITIONAL_AGENTS_INTERVAL_MS = 5_000;
+
+/**
  * The agents of one of an organization's namespaces, by the organization's
  * name (`list_agents` with `organization`, and `public: true` for its public
- * namespace), as the person. Not asked while `enabled` is false.
+ * namespace), as the person. Not asked while `enabled` is false. Read again
+ * every {@link TRANSITIONAL_AGENTS_INTERVAL_MS} while an agent is on its
+ * way, so both lists settle where the agent ends up.
  */
 export function useOrganizationAgents(
   installation: string,
@@ -48,6 +57,10 @@ export function useOrganizationAgents(
     queryFn: () => client!.listOrganizationAgents(organization, isPublic),
     staleTime: 30_000,
     retry: false,
+    refetchInterval: query =>
+      query.state.data?.some(agent => agent.deleting || agent.exists === false)
+        ? TRANSITIONAL_AGENTS_INTERVAL_MS
+        : false,
   });
   return {
     agents: query.data,
