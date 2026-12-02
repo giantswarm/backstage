@@ -147,6 +147,9 @@ describe('agentShellLightColors', () => {
       inputBorderHover: '#b9c8d2',
       inputFocusBorder: '#0088db',
       inputFocusHalo: 'rgba(0, 159, 255, 0.15)',
+      buttonBackground: '#eaf0f6',
+      buttonBackgroundHover: '#dfe9f1',
+      buttonBackgroundPressed: '#d5e2ec',
     });
   });
 
@@ -357,6 +360,62 @@ function buiTokens(mode: 'light' | 'dark'): Record<string, string> {
     ]),
   );
 }
+
+// The fill of the shell's non-primary buttons (agent-shell.css).
+describe('agent-shell.css button fills', () => {
+  const fills = (palette: {
+    buttonBackground: string;
+    buttonBackgroundHover: string;
+    buttonBackgroundPressed: string;
+  }) => [
+    palette.buttonBackground,
+    palette.buttonBackgroundHover,
+    palette.buttonBackgroundPressed,
+  ];
+
+  it('keeps a button’s label at 4.5:1 or more on its fill, in every state', () => {
+    for (const fill of fills(agentShellLightColors)) {
+      expect(contrast(agentShellLightColors.text, fill)).toBeGreaterThanOrEqual(
+        4.5,
+      );
+    }
+    // bui's dark theme draws a button's label white.
+    for (const fill of fills(agentShellDarkColors)) {
+      expect(contrast('#ffffff', fill)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('sets the fills by theme mode, from the palette tables', () => {
+    const css = shellCss();
+    for (const [mode, palette] of [
+      ['light', agentShellLightColors],
+      ['dark', agentShellDarkColors],
+    ] as const) {
+      expect(css).toMatch(
+        new RegExp(
+          `html\\[data-agent-shell\\] \\[data-theme-mode='${mode}'\\] \\{\\s*--agent-shell-button-bg: ${palette.buttonBackground};\\s*--agent-shell-button-bg-hover: ${palette.buttonBackgroundHover};\\s*--agent-shell-button-bg-pressed: ${palette.buttonBackgroundPressed};`,
+        ),
+      );
+    }
+  });
+
+  it('fills secondary and tertiary buttons and button links, and secondary icon buttons only', () => {
+    const css = shellCss();
+    const rule = css.match(
+      /html\[data-agent-shell\]\s*:is\(\s*:is\(\.bui-Button, \.bui-ButtonLink\):is\(\s*\[data-variant='secondary'\],\s*\[data-variant='tertiary'\]\s*\),\s*\.bui-ButtonIcon\[data-variant='secondary'\]\s*\):not\(\s*\[data-destructive='true'\],[^)]*\) \{([^}]*)\}/,
+    );
+    expect(rule).not.toBeNull();
+    expect(rule![1]).toContain('--bg: var(--agent-shell-button-bg);');
+    expect(rule![1]).toContain(
+      '--bg-hover: var(--agent-shell-button-bg-hover);',
+    );
+    expect(rule![1]).toContain(
+      '--bg-active: var(--agent-shell-button-bg-pressed);',
+    );
+    // A tertiary icon button (a close, a more-actions menu) stays unfilled.
+    expect(css).not.toMatch(/\.bui-ButtonIcon\[data-variant='tertiary'\]/);
+  });
+});
 
 // The one rule for text links (agent-shell.css). Colour and underline both
 // mark a link: the colour against the surface it sits on (4.5:1, as text),

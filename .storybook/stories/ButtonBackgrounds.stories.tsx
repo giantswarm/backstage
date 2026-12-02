@@ -20,81 +20,31 @@ import FileCopyOutlined from '@material-ui/icons/FileCopyOutlined';
 import MoreHorizIcon from '@material-ui/icons/MoreHoriz';
 
 /*
- * Candidates for the fill of the agent shell's non-primary buttons. Each is
- * the primary button's hue (#002645, 207°) at a much higher lightness in the
- * light theme, and at a low lightness in the dark one (which the shell
- * reaches inside a toast), with a hover and a pressed step.
+ * The fill agent-shell.css gives the shell's non-primary buttons, beside the
+ * look bui gives them without it. The "before" column restores bui's fills
+ * here, for the story only: unlayered, so it wins over the shell's layered
+ * rule. Its scene has no grey surface, so it restores the page's and a
+ * card's fills only.
  */
-type Candidate = {
-  id: string;
-  name: string;
-  description: string;
-  light?: { rest: string; hover: string; pressed: string };
-  dark?: { rest: string; hover: string; pressed: string };
-};
-
-const CANDIDATES: Candidate[] = [
-  {
-    id: 'baseline',
-    name: 'Today',
-    description:
-      'bui as the shell sets it: secondary fills with the page colour on the page, #f0f4f6 in a card; tertiary has no fill.',
-  },
-  {
-    id: 'a',
-    name: 'A · 96.5%',
-    description: 'A whisper of blue grey, a little cooler than #f0f4f6.',
-    light: { rest: '#f3f6fa', hover: '#e8eff5', pressed: '#dde8f0' },
-    dark: { rest: '#384957', hover: '#405364', pressed: '#485e70' },
-  },
-  {
-    id: 'b',
-    name: 'B · 94%',
-    description: 'Light blue grey; the edge shows on white without a border.',
-    light: { rest: '#eaf0f6', hover: '#dfe9f1', pressed: '#d5e2ec' },
-    dark: { rest: '#3e5160', hover: '#465b6d', pressed: '#4e6679' },
-  },
-  {
-    id: 'c',
-    name: 'C · 91.5%',
-    description: 'Clearly a filled control, still quieter than the input edge.',
-    light: { rest: '#e2eaf1', hover: '#d7e3ec', pressed: '#cddbe7' },
-    dark: { rest: '#44596a', hover: '#4c6376', pressed: '#546d83' },
-  },
-  {
-    id: 'd',
-    name: 'D · 89%',
-    description: 'The strongest: reads as a button from across the page.',
-    light: { rest: '#dae4ec', hover: '#d0dce7', pressed: '#c6d5e2' },
-    dark: { rest: '#4a6073', hover: '#526b80', pressed: '#5a758c' },
-  },
-];
-
-/*
- * The rule the shell would carry in agent-shell.css, scoped here to one
- * candidate's column. Secondary (and, with the control, tertiary) buttons,
- * icon buttons and button links take the fill on the page and in a card; a
- * destructive one keeps bui's danger colours, a disabled one keeps its fill
- * without the hover, and a button on a grey surface keeps bui's step.
- */
-function candidateCss(tertiary: boolean): string {
-  const variants = tertiary
-    ? "[data-variant='secondary'], [data-variant='tertiary']"
-    : "[data-variant='secondary']";
-  const target = `.button-bg-candidate :is(.bui-Button, .bui-ButtonIcon, .bui-ButtonLink):is(${variants}):not([data-destructive='true'], [data-on-bg='neutral-2'], [data-on-bg='neutral-3'])`;
-  return `
-@layer components {
-  ${target} {
-    --bg: var(--candidate-button-bg);
-    --bg-hover: var(--candidate-button-bg-hover);
-    --bg-active: var(--candidate-button-bg-pressed);
-  }
-  ${target}:is([data-disabled='true'], [data-ispending='true']) {
-    --bg-hover: var(--bg);
-    --bg-active: var(--bg);
-  }
-}`;
+const BEFORE_CSS = `
+.button-bg-before :is(.bui-Button, .bui-ButtonLink, .bui-ButtonIcon)[data-variant='secondary']:not([data-destructive='true']) {
+  --bg: var(--bui-bg-neutral-1);
+  --bg-hover: var(--bui-bg-neutral-1-hover);
+  --bg-active: var(--bui-bg-neutral-1-pressed);
 }
+.button-bg-before :is(.bui-Button, .bui-ButtonLink, .bui-ButtonIcon)[data-variant='secondary'][data-on-bg='neutral-1']:not([data-destructive='true']) {
+  --bg: var(--bui-bg-neutral-2);
+  --bg-hover: var(--bui-bg-neutral-2-hover);
+  --bg-active: var(--bui-bg-neutral-2-pressed);
+}
+.button-bg-before :is(.bui-Button, .bui-ButtonLink)[data-variant='tertiary'] {
+  --bg: transparent;
+}
+.button-bg-before :is(.bui-Button, .bui-ButtonLink, .bui-ButtonIcon):is([data-disabled='true'], [data-ispending='true']) {
+  --bg-hover: var(--bg);
+  --bg-active: var(--bg);
+}
+`;
 
 function Scene() {
   return (
@@ -194,45 +144,39 @@ function Scene() {
   );
 }
 
-function CandidateColumn({
-  candidate,
+function StateColumn({
+  state,
   mode,
 }: {
-  candidate: Candidate;
+  state: 'before' | 'after';
   mode: 'light' | 'dark';
 }) {
-  const colours = mode === 'light' ? candidate.light : candidate.dark;
-  const style = {
+  const style: CSSProperties = {
     padding: 'var(--bui-space-4)',
     background: 'var(--bui-bg-app)',
     color: 'var(--bui-fg-primary)',
     border: '1px solid var(--bui-border-1)',
     borderRadius: 'var(--bui-radius-3)',
-    ...(colours && {
-      '--candidate-button-bg': colours.rest,
-      '--candidate-button-bg-hover': colours.hover,
-      '--candidate-button-bg-pressed': colours.pressed,
-    }),
-  } as CSSProperties;
+  };
   return (
     <section
-      aria-label={`${candidate.name}, ${mode}`}
-      data-candidate={candidate.id}
-      // Light is the body's own mode, which carries the shell's tokens; marking
-      // the column light again would bring back bui's defaults.
+      aria-label={`${state === 'before' ? 'Before' : 'After'}, ${mode}`}
+      data-state={state}
+      // Light is the body's own mode, which carries the shell's tokens;
+      // marking the column light again would bring back bui's defaults.
       data-theme-mode={mode === 'dark' ? 'dark' : undefined}
-      className={colours ? 'button-bg-candidate' : undefined}
+      className={state === 'before' ? 'button-bg-before' : undefined}
       style={style}
     >
       <Flex direction="column" gap="4">
         <Flex direction="column" gap="1">
           <Text as="p" weight="bold">
-            {candidate.name}
+            {state === 'before' ? 'Before' : 'After'}
           </Text>
           <Text as="p" variant="body-small" color="secondary">
-            {colours
-              ? `${colours.rest} · hover ${colours.hover} · pressed ${colours.pressed}`
-              : candidate.description}
+            {state === 'before'
+              ? 'bui’s fills: the page’s colour for secondary, none for tertiary.'
+              : 'The shell’s fill on secondary and tertiary buttons and secondary icon buttons.'}
           </Text>
         </Flex>
         <Scene />
@@ -255,40 +199,23 @@ function Grid({ children }: { children: ReactNode }) {
   );
 }
 
-type Args = { tertiaryFilled: boolean };
-
-function Comparison({ tertiaryFilled }: Args) {
+function Comparison() {
   return (
     <Flex direction="column" gap="6">
-      <style>{candidateCss(tertiaryFilled)}</style>
-      <Flex direction="column" gap="2">
-        <Text as="h2" variant="title-small" weight="bold">
-          Light (the shell)
-        </Text>
-        <Grid>
-          {CANDIDATES.map(candidate => (
-            <CandidateColumn
-              key={candidate.id}
-              candidate={candidate}
-              mode="light"
-            />
-          ))}
-        </Grid>
-      </Flex>
-      <Flex direction="column" gap="2">
-        <Text as="h2" variant="title-small" weight="bold">
-          Dark (what a toast shows)
-        </Text>
-        <Grid>
-          {CANDIDATES.map(candidate => (
-            <CandidateColumn
-              key={candidate.id}
-              candidate={candidate}
-              mode="dark"
-            />
-          ))}
-        </Grid>
-      </Flex>
+      <style>{BEFORE_CSS}</style>
+      {(['light', 'dark'] as const).map(mode => (
+        <Flex key={mode} direction="column" gap="2">
+          <Text as="h2" variant="title-small" weight="bold">
+            {mode === 'light'
+              ? 'Light (the shell)'
+              : 'Dark (what a toast shows)'}
+          </Text>
+          <Grid>
+            <StateColumn state="before" mode={mode} />
+            <StateColumn state="after" mode={mode} />
+          </Grid>
+        </Flex>
+      ))}
     </Flex>
   );
 }
@@ -296,20 +223,13 @@ function Comparison({ tertiaryFilled }: Args) {
 const meta = {
   title: 'Agent shell/Button backgrounds',
   component: Comparison,
-  args: { tertiaryFilled: true },
-  argTypes: {
-    tertiaryFilled: {
-      name: 'Fill tertiary buttons too',
-      control: 'boolean',
-    },
-  },
   parameters: {
     agentShell: true,
     layout: 'fullscreen',
     docs: {
       description: {
         component:
-          'Candidate fills for the non-primary buttons of the agent shell, side by side with today’s look, in the shell’s light theme and in the dark one a toast shows.',
+          'The agent shell fills every secondary and tertiary button and button link, and every secondary icon button, so a button’s box shows and lines up with the content beside it. A tertiary icon button (a close, a more-actions menu) stays unfilled. Before and after, in the shell’s light theme and in the dark one a toast shows.',
       },
     },
   },
@@ -318,4 +238,6 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Candidates: Story = {};
+export const BeforeAndAfter: Story = {
+  name: 'Before and after',
+};
