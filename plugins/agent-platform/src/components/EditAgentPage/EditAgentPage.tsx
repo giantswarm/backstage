@@ -23,7 +23,11 @@ import { useAgentManagerAgent } from '../../hooks/useAgentManagerAgent';
 import { useCloseHref } from '../../hooks/useCloseHref';
 import { useSkillCatalog } from '../../hooks/useSkillCatalog';
 import { formStateOfAgent } from '../../lib/agentEdit';
-import type { AgentManagerAgent, WriteMode } from '../../lib/agentManager';
+import {
+  ownershipUnconfirmedReason,
+  type AgentManagerAgent,
+  type WriteMode,
+} from '../../lib/agentManager';
 import type { DiscoveredSkill } from '../../lib/skills';
 import type { DiscoveredPlugin } from '../../lib/plugins';
 import { musterAgentManagerAgentQueryKey } from '../../lib/queryKeys';
@@ -147,6 +151,8 @@ export function EditAgentPage() {
     isUnavailable: availability.isUnavailable,
     isGitOpsOwned,
     isPlatformOwned: agent?.managed === 'platform',
+    // Read-only, so no form and no pull request, whatever `canCommit` says.
+    ownershipUnconfirmed: ownershipUnconfirmedReason(agent?.managed),
     canCommit,
     isVerdictPending: isLoading || (isGitOpsOwned && isInfoLoading),
   };

@@ -201,7 +201,13 @@ jest.mock('../../hooks/useAgentManager', () => ({
 // `get_agent`, which the page reads for one thing only: whether agent-manager
 // can write to this agent at all (`managed`). Undefined is the unread case —
 // not connected, refused, still in flight — where the actions stay offered.
-let managerAgent: { managed: string; releaseWithheld?: string } | undefined;
+let managerAgent:
+  | {
+      managed: string;
+      releaseWithheld?: string;
+      helmRelease?: { gitOpsUnconfirmed?: string };
+    }
+  | undefined;
 let isReadingManagerAgent = false;
 
 jest.mock('../../hooks/useAgentManagerAgent', () => ({
@@ -2589,6 +2595,59 @@ describe('AgentDetailPage: the frame and the plain Overview', () => {
         screen.getAllByRole('menuitem').map(item => item.textContent),
       ).toEqual(['View manifest']);
     });
+
+    const UNCONFIRMED_REASON =
+      'agent-manager cannot confirm that the Flux Kustomization flux-giantswarm/agents, which the release’s labels name, applies it (not found): Flux may apply it, so mode apply refuses it';
+
+    it.each([
+      [
+        // Flux labels whose Kustomization cannot confirm them: agent-manager
+        // would take a pull request, which this portal does not offer.
+        'unconfirmed',
+        UNCONFIRMED_REASON,
+        /^Flux may apply its release, .* read-only here\. Ask your platform team to check that Kustomization\.$/,
+        UNCONFIRMED_REASON,
+      ],
+      // A newer agent-manager's value: read-only, never written on a guess.
+      [
+        'flux-maybe',
+        undefined,
+        /^agent-manager reports an ownership that this portal does not know, so it is read-only here\.$/,
+        'managed: flux-maybe',
+      ],
+    ])(
+      'offers no Edit, Update skills, menu writes or pull request for an agent managed %s, and says why',
+      async (managed, gitOpsUnconfirmed, lead, managerSays) => {
+        withAgentManager(managed);
+        managerAgent = { managed, helmRelease: { gitOpsUnconfirmed } };
+        canCommit = true;
+        stubResources({ resource: makeAgent() });
+
+        await renderShell();
+
+        expect(
+          screen.getByText('You can use this agent, not change it'),
+        ).toBeInTheDocument();
+        expect(screen.getByText(lead)).toBeInTheDocument();
+        await userEvent.click(
+          screen.getByRole('button', { name: 'What agent-manager reports' }),
+        );
+        expect(screen.getByText(managerSays)).toBeVisible();
+
+        expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+        expect(
+          screen.queryByRole('button', {
+            name: 'Update all skills to latest…',
+          }),
+        ).toBeNull();
+        await userEvent.click(
+          screen.getByRole('button', { name: 'Agent actions' }),
+        );
+        expect(
+          screen.getAllByRole('menuitem').map(item => item.textContent),
+        ).toEqual(['View manifest']);
+      },
+    );
 
     it('offers a user of the agent’s namespace no Edit, and says whose editors may change the agent', async () => {
       withAgentManager();

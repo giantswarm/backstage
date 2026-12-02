@@ -81,4 +81,9 @@ describe('moveModeOf', () => {
     expect(moveModeOf('platform')).toBeUndefined();
     expect(moveModeOf('none')).toBeUndefined();
   });
+
+  it('never moves an agent whose ownership is unconfirmed or unknown to the portal', () => {
+    expect(moveModeOf('unconfirmed')).toBeUndefined();
+    expect(moveModeOf('flux-maybe')).toBeUndefined();
+  });
 });

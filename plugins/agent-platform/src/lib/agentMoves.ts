@@ -9,7 +9,11 @@
  * Shapes as `MoveResult` in agent-manager's internal/agents/move.go.
  */
 
-import type { GitOpsCommit, WriteMode } from './agentManager';
+import {
+  isOwnershipUnconfirmed,
+  type GitOpsCommit,
+  type WriteMode,
+} from './agentManager';
 
 /** Where the agent goes: the public namespace, or the organization namespace. */
 export type AgentMoveTarget = 'public' | 'private';
@@ -134,11 +138,16 @@ export function othersUncountedReason(
 /**
  * How the move of an agent goes, as its other writes do: by pull request for
  * one applied from git (`gitops`), live for any other. A platform agent or a
- * bare Agent is not moved: agent-manager refuses both in every mode.
+ * bare Agent is not moved: agent-manager refuses both in every mode. Nor is
+ * one whose ownership the portal cannot tell (`isOwnershipUnconfirmed`),
+ * which is read-only here.
  */
 export function moveModeOf(
   managed: string | undefined,
 ): 'apply' | 'commit' | undefined {
+  if (isOwnershipUnconfirmed(managed)) {
+    return undefined;
+  }
   switch (managed) {
     case 'gitops':
       return 'commit';

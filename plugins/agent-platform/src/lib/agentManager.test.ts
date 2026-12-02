@@ -5,6 +5,7 @@ import {
   awaitsDefaultModel,
   classifyAgentManagerError,
   helmInstallCommand,
+  isOwnershipUnconfirmed,
   isSettledVerdict,
   looksNotConnected,
   codingEgressRefusal,
@@ -295,5 +296,24 @@ describe('awaitsDefaultModel', () => {
 
   it('does not hold before agent-manager has answered', () => {
     expect(awaitsDefaultModel(undefined)).toBe(false);
+  });
+});
+
+describe('isOwnershipUnconfirmed', () => {
+  // The one allowlist every write surface reads: a value it does not name
+  // gets no write path, live or by pull request.
+  it.each([
+    ['unconfirmed', true],
+    // A newer agent-manager's value: read-only, never written on a guess.
+    ['flux-maybe', true],
+    ['helmrelease', false],
+    ['gitops', false],
+    ['platform', false],
+    ['none', false],
+    ['unknown', false],
+    // Not read, or no answer: the writes stay offered, as before.
+    [undefined, false],
+  ])('%s: %s', (managed, unconfirmed) => {
+    expect(isOwnershipUnconfirmed(managed)).toBe(unconfirmed);
   });
 });
