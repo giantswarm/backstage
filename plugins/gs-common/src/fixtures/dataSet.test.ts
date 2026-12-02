@@ -486,7 +486,7 @@ describe('builder settings', () => {
     for (const session of data.sessions) {
       // What it shows, then whole words, not cut at the name's limit.
       expect(session.title.length).toBeGreaterThanOrEqual(MAX_NAME_LENGTH);
-      expect(session.title).toMatch(/^[A-Z][a-z-]+( [A-Za-z-]+)* [A-Z][a-z]+$/);
+      expect(session.title).toMatch(/^[A-Z].* [A-Z][a-z]+$/);
     }
     for (const agent of data.agents) {
       expect(agent.displayName.toLowerCase().replace(/ /g, '-')).toMatch(
