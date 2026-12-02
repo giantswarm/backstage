@@ -788,8 +788,13 @@ export type AgentManagedBy =
  * pull request either, never a write path on a guess. Not for an agent whose
  * reading settled without an answer (`undefined`): its writes stay offered,
  * and agent-manager refuses on confirm if it must.
+ *
+ * "Uncertain", not "unconfirmed": agent-manager's `unconfirmed` is one value,
+ * this set is wider. Giving `unconfirmed` a pull request later means taking
+ * it out of this set, never giving the set one: a value the portal does not
+ * know stays read-only.
  */
-export function isOwnershipUnconfirmed(managed: string | undefined): boolean {
+export function isOwnershipUncertain(managed: string | undefined): boolean {
   switch (managed) {
     case undefined:
     case 'helmrelease':
@@ -804,15 +809,15 @@ export function isOwnershipUnconfirmed(managed: string | undefined): boolean {
 }
 
 /**
- * Why an agent whose ownership is unconfirmed (`isOwnershipUnconfirmed`) is
+ * Why an agent whose ownership is uncertain (`isOwnershipUncertain`) is
  * read-only, in one sentence: for `unconfirmed`, that Flux may apply its
  * release but its Kustomization cannot confirm it; for a value this portal
  * does not know, just that. Absent for any other agent.
  */
-export function ownershipUnconfirmedReason(
+export function ownershipUncertainReason(
   managed: string | undefined,
 ): string | undefined {
-  if (!isOwnershipUnconfirmed(managed)) {
+  if (!isOwnershipUncertain(managed)) {
     return undefined;
   }
   return managed === 'unconfirmed'

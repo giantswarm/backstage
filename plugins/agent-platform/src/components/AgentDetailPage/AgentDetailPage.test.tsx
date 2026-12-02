@@ -2602,11 +2602,13 @@ describe('AgentDetailPage: the frame and the plain Overview', () => {
     it.each([
       [
         // Flux labels whose Kustomization cannot confirm them: agent-manager
-        // would take a pull request, which this portal does not offer.
+        // would take a pull request, which this portal does not offer. Its
+        // reason names the Kustomization to pass on, so it shows unfolded.
         'unconfirmed',
         UNCONFIRMED_REASON,
-        /^Flux may apply its release, .* read-only here\. Ask your platform team to check that Kustomization\.$/,
+        /^Flux may apply its release, .* read-only here\. Ask your platform team to check the Kustomization that agent-manager names below\.$/,
         UNCONFIRMED_REASON,
+        false,
       ],
       // A newer agent-manager's value: read-only, never written on a guess.
       [
@@ -2614,10 +2616,11 @@ describe('AgentDetailPage: the frame and the plain Overview', () => {
         undefined,
         /^agent-manager reports an ownership that this portal does not know, so it is read-only here\.$/,
         'managed: flux-maybe',
+        true,
       ],
     ])(
       'offers no Edit, Update skills, menu writes or pull request for an agent managed %s, and says why',
-      async (managed, gitOpsUnconfirmed, lead, managerSays) => {
+      async (managed, gitOpsUnconfirmed, lead, managerSays, folded) => {
         withAgentManager(managed);
         managerAgent = { managed, helmRelease: { gitOpsUnconfirmed } };
         canCommit = true;
@@ -2629,9 +2632,13 @@ describe('AgentDetailPage: the frame and the plain Overview', () => {
           screen.getByText('You can use this agent, not change it'),
         ).toBeInTheDocument();
         expect(screen.getByText(lead)).toBeInTheDocument();
-        await userEvent.click(
-          screen.getByRole('button', { name: 'What agent-manager reports' }),
-        );
+        const fold = screen.getByRole('button', {
+          name: 'What agent-manager reports',
+        });
+        expect(fold).toHaveAttribute('aria-expanded', String(!folded));
+        if (folded) {
+          await userEvent.click(fold);
+        }
         expect(screen.getByText(managerSays)).toBeVisible();
 
         expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();

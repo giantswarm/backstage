@@ -24,7 +24,7 @@ import { useCloseHref } from '../../hooks/useCloseHref';
 import { useSkillCatalog } from '../../hooks/useSkillCatalog';
 import { formStateOfAgent } from '../../lib/agentEdit';
 import {
-  ownershipUnconfirmedReason,
+  ownershipUncertainReason,
   type AgentManagerAgent,
   type WriteMode,
 } from '../../lib/agentManager';
@@ -152,7 +152,7 @@ export function EditAgentPage() {
     isGitOpsOwned,
     isPlatformOwned: agent?.managed === 'platform',
     // Read-only, so no form and no pull request, whatever `canCommit` says.
-    ownershipUnconfirmed: ownershipUnconfirmedReason(agent?.managed),
+    ownershipUncertain: ownershipUncertainReason(agent?.managed),
     canCommit,
     isVerdictPending: isLoading || (isGitOpsOwned && isInfoLoading),
   };

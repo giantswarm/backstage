@@ -5,7 +5,7 @@ import {
   awaitsDefaultModel,
   classifyAgentManagerError,
   helmInstallCommand,
-  isOwnershipUnconfirmed,
+  isOwnershipUncertain,
   isSettledVerdict,
   looksNotConnected,
   codingEgressRefusal,
@@ -299,7 +299,7 @@ describe('awaitsDefaultModel', () => {
   });
 });
 
-describe('isOwnershipUnconfirmed', () => {
+describe('isOwnershipUncertain', () => {
   // The one allowlist every write surface reads: a value it does not name
   // gets no write path, live or by pull request.
   it.each([
@@ -314,6 +314,6 @@ describe('isOwnershipUnconfirmed', () => {
     // Not read, or no answer: the writes stay offered, as before.
     [undefined, false],
   ])('%s: %s', (managed, unconfirmed) => {
-    expect(isOwnershipUnconfirmed(managed)).toBe(unconfirmed);
+    expect(isOwnershipUncertain(managed)).toBe(unconfirmed);
   });
 });

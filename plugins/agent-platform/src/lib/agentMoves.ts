@@ -10,7 +10,7 @@
  */
 
 import {
-  isOwnershipUnconfirmed,
+  isOwnershipUncertain,
   type GitOpsCommit,
   type WriteMode,
 } from './agentManager';
@@ -139,13 +139,13 @@ export function othersUncountedReason(
  * How the move of an agent goes, as its other writes do: by pull request for
  * one applied from git (`gitops`), live for any other. A platform agent or a
  * bare Agent is not moved: agent-manager refuses both in every mode. Nor is
- * one whose ownership the portal cannot tell (`isOwnershipUnconfirmed`),
+ * one whose ownership the portal cannot tell (`isOwnershipUncertain`),
  * which is read-only here.
  */
 export function moveModeOf(
   managed: string | undefined,
 ): 'apply' | 'commit' | undefined {
-  if (isOwnershipUnconfirmed(managed)) {
+  if (isOwnershipUncertain(managed)) {
     return undefined;
   }
   switch (managed) {
