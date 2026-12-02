@@ -1,8 +1,9 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
-import { renderInTestApp } from '@backstage/frontend-test-utils';
+import { identityApiRef } from '@backstage/frontend-plugin-api';
+import { mockApis, renderInTestApp } from '@backstage/frontend-test-utils';
 import { TestApiProvider } from '@backstage/test-utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { screen, waitFor } from '@testing-library/react';
+import { cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   createFixtureDataSet,
@@ -23,11 +24,33 @@ import {
 } from '../../lib/publicNamespaces';
 import { NewAgentFormProvider, useNewAgentForm } from '../NewAgentFormProvider';
 import { NewAgentStep } from '../NewAgentStep';
+import { ModelConfigPicker } from '../ModelConfigPicker';
 import { OrganizationDirectoryProvider } from '../OrganizationDirectoryProvider';
 import { useOwnerField } from './hooks/useOwnerField';
 
 const INSTALLATION = 'meadow';
 const NOW = Date.parse('2026-11-14T12:00:00Z');
+
+// The environment's ModelConfigs as the cluster lists them to the person:
+// those of the namespaces agent-manager names as managed, the public
+// namespace of an organization they are an admin of among them.
+let mockListed: { name: string; namespace: string }[] = [];
+jest.mock('../ModelConfigsProvider', () => ({
+  useModelConfigs: () => ({
+    isLoading: false,
+    unreachableInstallations: [],
+    modelConfigsFor: () =>
+      mockListed.map(mc => ({
+        getName: () => mc.name,
+        getNamespace: () => mc.namespace,
+        getDisplayName: () => mc.name,
+        getDisplayNameAnnotation: () => undefined,
+        isPersonalChatGptLogin: () => false,
+        getModel: () => 'gpt-5',
+        getProvider: () => 'OpenAI',
+      })),
+  }),
+}));
 
 // The portal's installations: the form's warm-up reads them.
 jest.mock('@giantswarm/backstage-plugin-gs', () => ({
@@ -38,7 +61,10 @@ jest.mock('@giantswarm/backstage-plugin-gs', () => ({
   useHomeInstallation: () => ({ home: undefined, isLoading: false }),
 }));
 
-/** The Owner field as the Details step places it, and what the form holds. */
+/**
+ * The Owner field and the model picker as the Details step places them, and
+ * what the form holds.
+ */
 function Step() {
   const { state, fieldErrors } = useNewAgentForm();
   // Every problem shows at once, as after a blocked Continue.
@@ -46,10 +72,14 @@ function Step() {
   return (
     <>
       {owner.field}
+      <ModelConfigPicker />
       <output aria-label="form">
         {`installation=${state.installation ?? ''} tenant=${
           state.tenant ?? ''
         } error=${fieldErrors.tenant ?? ''}`}
+      </output>
+      <output aria-label="model">
+        {`${state.modelConfigNamespace ?? ''}/${state.modelConfigName ?? ''}`}
       </output>
     </>
   );
@@ -59,7 +89,10 @@ function Step() {
  * The Details step, opened by an organization's page with New public agent
  * for the public namespace of the person's organization of `role`.
  */
-async function openFor(role: OrganizationRole) {
+async function openFor(
+  role: OrganizationRole,
+  { reopen = false }: { reopen?: boolean } = {},
+) {
   const data = createFixtureDataSet({ now: NOW });
   const state = new AgentManagerFixtureState(data, () => NOW);
   const musterApi = {
@@ -88,6 +121,13 @@ async function openFor(role: OrganizationRole) {
     organization: listed.name,
     namespace: listed.publicNamespace!,
   };
+  mockListed = state
+    .managedNamespaces(INSTALLATION)
+    .flatMap(namespace =>
+      state
+        .listModelConfigs(INSTALLATION, namespace)
+        .map(model => ({ name: model.name, namespace })),
+    );
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -95,7 +135,7 @@ async function openFor(role: OrganizationRole) {
     <TestApiProvider apis={[[musterApiRef, musterApi]]}>
       <QueryClientProvider client={queryClient}>
         <OrganizationDirectoryProvider>
-          <NewAgentFormProvider>
+          <NewAgentFormProvider persistDraft>
             <Routes>
               <Route
                 path="/start"
@@ -120,12 +160,22 @@ async function openFor(role: OrganizationRole) {
         </OrganizationDirectoryProvider>
       </QueryClientProvider>
     </TestApiProvider>,
-    { initialRouteEntries: ['/start'] },
+    {
+      // Reopened: the form's own address, as a reload brings it back.
+      initialRouteEntries: [reopen ? '/new' : '/start'],
+      apis: [[identityApiRef, mockApis.identity({ userEntityRef: PERSON })]],
+    },
   );
   return { listed, target };
 }
 
+const PERSON = 'user:default/alice';
+
 const form = () => screen.getByRole('status', { name: 'form' });
+
+beforeEach(() => {
+  window.sessionStorage.clear();
+});
 
 describe('New agent: an agent of an organization’s public namespace', () => {
   it('creates it in the public namespace the organization’s page started it in, said with the Public badge', async () => {
@@ -141,6 +191,25 @@ describe('New agent: an agent of an organization’s public namespace', () => {
       expect(form()).toHaveTextContent(
         `installation=${INSTALLATION} tenant=${target.namespace} error=`,
       ),
+    );
+    // Its model is the public namespace's own, never the organization's.
+    await waitFor(() =>
+      expect(screen.getByRole('status', { name: 'model' })).toHaveTextContent(
+        `${target.namespace}/default`,
+      ),
+    );
+  });
+
+  it('keeps the public place over a reload, with nothing typed yet', async () => {
+    const { target } = await openFor('admin');
+    await screen.findByText(/shared with everyone/);
+    cleanup();
+
+    await openFor('admin', { reopen: true });
+
+    expect(await screen.findByText(/shared with everyone/)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(form()).toHaveTextContent(`tenant=${target.namespace} error=`),
     );
   });
 

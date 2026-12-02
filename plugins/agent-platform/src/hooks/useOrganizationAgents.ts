@@ -33,11 +33,19 @@ export type OrganizationAgentsRead = {
 export const TRANSITIONAL_AGENTS_INTERVAL_MS = 5_000;
 
 /**
+ * How many answers of a list it is read again for, five minutes' worth: a
+ * release that failed never renders its Agent, and is not read for as long
+ * as the tab stays open. A write's own invalidation reads it again anyway.
+ */
+export const TRANSITIONAL_AGENTS_MAX_READS = 60;
+
+/**
  * The agents of one of an organization's namespaces, by the organization's
  * name (`list_agents` with `organization`, and `public: true` for its public
  * namespace), as the person. Not asked while `enabled` is false. Read again
  * every {@link TRANSITIONAL_AGENTS_INTERVAL_MS} while an agent is on its
- * way, so both lists settle where the agent ends up.
+ * way, so both lists settle where the agent ends up, for
+ * {@link TRANSITIONAL_AGENTS_MAX_READS} answers at most.
  */
 export function useOrganizationAgents(
   installation: string,
@@ -58,6 +66,7 @@ export function useOrganizationAgents(
     staleTime: 30_000,
     retry: false,
     refetchInterval: read =>
+      read.state.dataUpdateCount < TRANSITIONAL_AGENTS_MAX_READS &&
       read.state.data?.some(agent => agent.deleting || agent.exists === false)
         ? TRANSITIONAL_AGENTS_INTERVAL_MS
         : false,

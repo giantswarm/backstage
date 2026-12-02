@@ -547,7 +547,10 @@ function hasCreateInput(state: NewAgentFormState): boolean {
     state.selectedSkills.length > 0 ||
     state.selectedPlugins.length > 0 ||
     state.toolset.length > 0 ||
-    state.toolsChatOnly !== initialState.toolsChatOnly
+    state.toolsChatOnly !== initialState.toolsChatOnly ||
+    // Chosen on an organization's page (New public agent): kept as a draft,
+    // so a reload creates the agent where it was started.
+    state.publicAgent !== undefined
   );
 }
 
