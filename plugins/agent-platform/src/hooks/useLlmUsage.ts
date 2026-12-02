@@ -25,6 +25,7 @@ import {
   windowDaysOf,
   type LlmUsageQueryOptions,
 } from '../lib/llmUsageQueries';
+import { publicNamespacesOf, usageLinesOf } from '../lib/usageOrganization';
 import type { UsageWindow } from '../lib/usageWindow';
 import { useOrganizationDirectory } from '../components/OrganizationDirectoryProvider';
 
@@ -49,7 +50,13 @@ export type LlmUsageView = {
   isAvailable: boolean | undefined;
 };
 
-export type LlmUsageOptions = LlmUsageQueryOptions & {
+export type LlmUsageOptions = Omit<LlmUsageQueryOptions, 'org'> & {
+  /**
+   * The organization scope: one namespace (`?organization=`), or every
+   * organization when absent. An organization namespace with a public
+   * namespace covers both, its two lines.
+   */
+  org?: string;
   /**
    * Also query the spend over the window before this one, reported as
    * `usage.totals.previousCostUsd` when the data reaches back to that
@@ -131,10 +138,37 @@ export function useLlmUsage(
     dailyCalls = false,
     byPerson = false,
   } = options;
-  const { directory, platformNamespaceOf } = useOrganizationDirectory();
+  const { directory, platformNamespaceOf, organizationsOf, isLoadingOf } =
+    useOrganizationDirectory();
   const platformNamespace = installation
     ? platformNamespaceOf(installation)
     : undefined;
+  // The organizations' public namespaces on the installation, as its
+  // `list_organizations` names them: the listing is the directory's own
+  // object, which holds still across renders while its answer does.
+  const listing = installation ? organizationsOf(installation) : undefined;
+  const publicNamespaces = useMemo(
+    () => publicNamespacesOf(listing),
+    [listing],
+  );
+  // Narrowed to an organization with a public namespace, the scope is its two
+  // lines: every figure is the organization's, the sum of both.
+  const lines = useMemo(
+    () => usageLinesOf(org, publicNamespaces),
+    [org, publicNamespaces],
+  );
+  const scopeNamespaces = useMemo(
+    () => (lines ? [lines.private, lines.public] : org),
+    [lines, org],
+  );
+  // Narrowed, the queries wait until the installation's organizations are
+  // read: before, its public line is unknown, and the organization's figures
+  // would first show without it. A failed read names no public namespace,
+  // and the scope is the namespace alone, as before public namespaces.
+  const scopeUndecided =
+    org !== undefined &&
+    installation !== undefined &&
+    isLoadingOf(installation);
   // The clock, snapped: a month still being written grows its range with it,
   // and the query keys must hold still across a render (see
   // `todayPartialRange`). A days window and a past month never read it.
@@ -150,21 +184,33 @@ export function useLlmUsage(
         : { kind: 'month', month },
     [month, windowDays],
   );
-  const enabled = Boolean(installation);
+  const enabled = Boolean(installation) && !scopeUndecided;
   const installationName = installation ?? '';
   const llmUsageQueries = useMemo(
-    () => llmUsageQueriesFor({ days: windowDays, org, month, now: nowSnapped }),
-    [windowDays, org, month, nowSnapped],
+    () =>
+      llmUsageQueriesFor({
+        days: windowDays,
+        org: scopeNamespaces,
+        month,
+        now: nowSnapped,
+      }),
+    [windowDays, scopeNamespaces, month, nowSnapped],
   );
   const personQueries = useMemo(
-    () => byPersonQueriesFor({ days: windowDays, org, month, now: nowSnapped }),
-    [windowDays, org, month, nowSnapped],
+    () =>
+      byPersonQueriesFor({
+        days: windowDays,
+        org: scopeNamespaces,
+        month,
+        now: nowSnapped,
+      }),
+    [windowDays, scopeNamespaces, month, nowSnapped],
   );
   // A month still being written has no previous window to compare with.
   const hasPrevious = llmUsageQueries.previousCost !== undefined;
   const llmUsageRangeQueries = useMemo(
-    () => llmUsageRangeQueriesFor({ org }),
-    [org],
+    () => llmUsageRangeQueriesFor({ org: scopeNamespaces }),
+    [scopeNamespaces],
   );
 
   // Snapped to UTC midnight, so it is stable for the whole day and cannot
@@ -205,7 +251,9 @@ export function useLlmUsage(
   // (`CLOCK_SNAP_SECONDS`), not per render — which is why these two stay out
   // of the blocking `isLoading` below.
   const todayRange = todayPartialRange();
-  const todayQueries = todayPartialQueries(todayRange, { org });
+  const todayQueries = todayPartialQueries(todayRange, {
+    org: scopeNamespaces,
+  });
 
   // The ten window queries, from here to `unpricedLookups`, re-key with the
   // clock in a month still being written (`usageWindowSpec`). Each holds its
@@ -374,7 +422,7 @@ export function useLlmUsage(
     (rangeEnabled && dailyCalls && callsPerDay.isPlaceholderData) ||
     (byPerson &&
       (costByPerson.isPlaceholderData || tokensByPerson.isPlaceholderData));
-  const scope = `${installationName}\n${org ?? ''}\n${month ?? `${windowDays}d`}`;
+  const scope = `${installationName}\n${lines ? `${lines.private}|${lines.public}` : (org ?? '')}\n${month ?? `${windowDays}d`}`;
   const answeredScope = useRef(scope);
   useEffect(() => {
     if (enabled && !anyHeld && cost.data !== undefined) {
@@ -398,6 +446,7 @@ export function useLlmUsage(
   // worth gating the page on; `keepPreviousAnswer` holds the last answer while they
   // refetch.
   const isLoading =
+    scopeUndecided ||
     heldFromAnotherScope ||
     cost.isLoading ||
     tokens.isLoading ||
@@ -495,10 +544,14 @@ export function useLlmUsage(
       dataBeforePreviousWindow: hasDataBeforePreviousWindow,
       organizations: directory,
       platformNamespace,
+      publicNamespaces,
+      lines,
     });
   }, [
     directory,
     platformNamespace,
+    publicNamespaces,
+    lines,
     enabled,
     isLoading,
     isError,

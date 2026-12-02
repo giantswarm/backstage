@@ -6,6 +6,7 @@ import {
   todayPartialQueries,
   todayPartialRange,
 } from '../lib/llmUsageQueries';
+import type { OrganizationListing } from '../lib/organizations';
 import { previousUsageMonth, usageMonthOf } from '../lib/usageWindow';
 import { useLlmUsage } from './useLlmUsage';
 
@@ -69,6 +70,29 @@ jest.mock('../components/AgentsDataProvider', () => ({
   useAgents: () => ({ rows: [] }),
 }));
 
+/**
+ * The installation's `list_organizations` answer, and whether it is still
+ * read: none by default, as outside the plugin's providers.
+ */
+const organizationsState: {
+  listing: OrganizationListing | undefined;
+  isLoading: boolean;
+} = { listing: undefined, isLoading: false };
+
+jest.mock('../components/OrganizationDirectoryProvider', () => {
+  const actual = jest.requireActual(
+    '../components/OrganizationDirectoryProvider',
+  );
+  return {
+    ...actual,
+    useOrganizationDirectory: () => ({
+      ...actual.useOrganizationDirectory(),
+      organizationsOf: () => organizationsState.listing,
+      isLoadingOf: () => organizationsState.isLoading,
+    }),
+  };
+});
+
 jest.mock('@backstage/frontend-plugin-api', () => ({
   ...jest.requireActual('@backstage/frontend-plugin-api'),
   useRouteRef: () => undefined,
@@ -80,6 +104,8 @@ beforeEach(() => {
   held.clear();
   issued.clear();
   answers.clear();
+  organizationsState.listing = undefined;
+  organizationsState.isLoading = false;
 });
 
 describe('useLlmUsage', () => {
@@ -559,5 +585,68 @@ describe('useLlmUsage over a calendar month', () => {
     rerender({ org: 'org-acme' });
     expect(result.current.isLoading).toBe(false);
     expect(result.current.usage).toBeDefined();
+  });
+});
+
+describe("useLlmUsage narrowed to an organization's two lines", () => {
+  const permissions = { manage: false, member: true };
+  const lines = ['agents-acme', 'public-agents-acme'];
+
+  it('covers the public namespace list_organizations names for the organization, and reports both lines', () => {
+    organizationsState.listing = {
+      organizations: [
+        {
+          name: 'acme',
+          namespace: 'agents-acme',
+          publicNamespace: 'public-agents-acme',
+          permissions,
+        },
+      ],
+    };
+
+    const { result } = renderHook(() =>
+      useLlmUsage('gazelle', { days: 7, org: 'agents-acme' }),
+    );
+
+    expect(issued).toContain(llmUsageQueriesFor({ days: 7, org: lines }).cost);
+    expect(issued).toContain(
+      llmUsageRangeQueriesFor({ org: lines }).costPerDayByModel,
+    );
+    expect(issued).not.toContain(
+      llmUsageQueriesFor({ days: 7, org: 'agents-acme' }).cost,
+    );
+    expect(result.current.usage?.lines?.map(line => line.namespace)).toEqual(
+      lines,
+    );
+  });
+
+  it('covers the namespace alone where the listing names no public namespace for it', () => {
+    organizationsState.listing = {
+      organizations: [{ name: 'acme', namespace: 'agents-acme', permissions }],
+    };
+
+    const { result } = renderHook(() =>
+      useLlmUsage('gazelle', { days: 7, org: 'agents-acme' }),
+    );
+
+    expect(issued).toContain(
+      llmUsageQueriesFor({ days: 7, org: 'agents-acme' }).cost,
+    );
+    expect(result.current.usage).toBeDefined();
+    expect(result.current.usage).not.toHaveProperty('lines');
+  });
+
+  it("waits for the installation's organizations before it reads an organization's figures", () => {
+    organizationsState.isLoading = true;
+
+    const narrowed = renderHook(() =>
+      useLlmUsage('gazelle', { days: 7, org: 'agents-acme' }),
+    );
+    expect(narrowed.result.current.isLoading).toBe(true);
+    expect(issued.size).toBe(0);
+
+    // Every organization's figures need no public namespace named.
+    const all = renderHook(() => useLlmUsage('gazelle', { days: 7 }));
+    expect(all.result.current.isLoading).toBe(false);
   });
 });
