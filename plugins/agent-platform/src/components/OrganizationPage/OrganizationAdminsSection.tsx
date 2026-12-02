@@ -52,6 +52,11 @@ const useStyles = makeStyles({
     minWidth: 0,
     overflowWrap: 'anywhere',
   },
+  // With Add and its field, the fact list's own padding leaves the last
+  // control close to the rule under it: one more step, open or closed.
+  editable: {
+    paddingBottom: 'var(--bui-space-2)',
+  },
 });
 
 /**
@@ -266,7 +271,11 @@ function AdminNames({
 }) {
   const classes = useStyles();
   return (
-    <Flex direction="column" gap="3">
+    <Flex
+      direction="column"
+      gap="3"
+      className={mayChange ? classes.editable : undefined}
+    >
       {names.length > 0 ? (
         <ul
           className={classes.names}
