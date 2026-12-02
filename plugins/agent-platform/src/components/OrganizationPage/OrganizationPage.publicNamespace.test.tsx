@@ -341,17 +341,22 @@ describe("OrganizationPage: the organization's public namespace", () => {
     ).toBeInTheDocument();
   });
 
-  it('shows the public model with its badge, and adds one there with public', async () => {
+  it('shows the public model with its badge, linked to its page, and adds one there with public', async () => {
     const user = userEvent.setup();
     const { callTool, organization, publicNamespace } = await renderPage(
       'admin',
       '/models',
     );
     const shared = await section('Public models');
-    expect(await within(shared).findByText('default')).toBeInTheDocument();
+    // Its own page, where an admin edits it, makes it the default or
+    // deletes it.
+    expect(
+      await within(shared).findByRole('link', { name: 'default' }),
+    ).toHaveAttribute(
+      'href',
+      `/customize/models/${INSTALLATION}/${publicNamespace}/default`,
+    );
     expect(within(shared).getByText('Public')).toBeInTheDocument();
-    // The model's own page offers an organization namespace's changes only.
-    expect(within(shared).queryByRole('link', { name: 'default' })).toBeNull();
 
     await user.click(within(shared).getByRole('button', { name: 'Add model' }));
     const dialog = await screen.findByRole('dialog', {

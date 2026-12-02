@@ -580,7 +580,10 @@ export function providerBlockOf(
 /**
  * A model as the `ModelConfig` object the pages list, accepted and resolved
  * (but for a missing key Secret, `keyMissing`), the namespace's default
- * annotated as agent-manager marks it.
+ * annotated as agent-manager marks it. agent-manager labels what it writes as
+ * its own (`app.kubernetes.io/managed-by`), as Helm labels the models it
+ * renders: the model page saves agent-manager's model of an organization, or
+ * of its public namespace, through agent-manager.
  */
 export function modelConfigObjectOf(
   model: FixtureModel,
@@ -604,9 +607,11 @@ export function modelConfigObjectOf(
           'meta.helm.sh/release-namespace': model.namespace,
         }),
       },
-      ...(model.helmRelease && {
-        labels: { 'app.kubernetes.io/managed-by': 'Helm' },
-      }),
+      labels: {
+        'app.kubernetes.io/managed-by': model.helmRelease
+          ? 'Helm'
+          : 'agent-manager',
+      },
     },
     spec: {
       provider: model.provider,
