@@ -6,6 +6,7 @@ import {
   CollapsibleViewport,
   useCollapsible,
 } from '@giantswarm/backstage-plugin-ui-react';
+import { STABLE_CLASS_NAMES } from '../../../lib/stableClassNames';
 
 /**
  * How much of a user message shows before *Show more*, in lines of its own
@@ -113,7 +114,10 @@ export function UserMessage({
 
   return (
     <div className={classes.userRow} data-testid="timeline-user-message">
-      <div className={classes.userBubble} data-testid="user-message-bubble">
+      <div
+        className={`${STABLE_CLASS_NAMES.solidSurface} ${classes.userBubble}`}
+        data-testid="user-message-bubble"
+      >
         <span className={classes.srOnly}>You</span>
         <CollapsibleViewport state={collapsible}>
           <pre className={classes.userText}>{text}</pre>
