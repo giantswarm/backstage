@@ -1,6 +1,6 @@
 // Tests of the measurement, on small static pages in Playwright's Chromium:
 // what a cell counts as used, text squeezed to no width, tables wider than
-// their box. Run with: node --test .agents/skills/layout-check/collect.test.mjs
+// their box, boxes with a surface of their own. Run with: node --test .agents/skills/layout-check/collect.test.mjs
 //
 // They need the repository's dependencies and Chromium
 // (`yarn playwright install chromium`), and skip where those are missing,
@@ -13,7 +13,7 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 
 import { collectLayout } from './collect.mjs';
-import { squeezedColumns, tableFitRule, tableScrollRule } from './rules.mjs';
+import { squeezedColumns, tableFitRule, tableScrollRule, touchingRule } from './rules.mjs';
 
 const root = path.resolve(import.meta.dirname, '../../..');
 
@@ -134,6 +134,73 @@ test('a table wider than its scroll box: its own width, not the box\'s content',
     tableScrollRule(layout)[0].message,
     '(columns "Name", "Size") scrolls sideways: 600px of table in a 450px box, 150px out of view',
   );
+});
+
+/** A page of boxes in a 600px column, `gap` px apart. */
+const boxesPage = (html, gap = 0) => `<!doctype html>
+<style>
+  body { margin: 0; font: 14px/20px sans-serif; background: #fff; }
+  .stack { display: flex; flex-direction: column; gap: ${gap}px; width: 600px; padding: 16px; }
+  .row { display: flex; gap: ${gap}px; }
+  .alert { padding: 12px; background: #fff4e5; }
+  .card { flex: 1; padding: 12px; height: 72px; border: 1px solid #ddd; border-radius: 8px; }
+  .field { display: flex; height: 32px; border: 1px solid #aaa; }
+  .field input { border: 0; flex: 1; }
+</style>
+<div class="stack">${html}</div>`;
+
+const alerts =
+  '<div class="alert" role="alert">Could not check whether you can delete this model</div><div class="alert" role="alert">Agents cannot use this model</div>';
+const alertOverCards =
+  '<div class="alert" role="alert">Could not check</div><div class="row"><article class="card">Spend</article><article class="card">Tokens</article><article class="card">Model calls</article></div>';
+
+test('touching: alerts stacked with no gap, an alert on a row of cards', options, async () => {
+  const stacked = touchingRule(await measure(boxesPage(alerts)));
+  assert.equal(stacked.length, 1);
+  assert.match(stacked[0].message, /^and alert "Agents cannot use this model" sit 0px apart, stacked/);
+  const cards = touchingRule(await measure(boxesPage(alertOverCards)));
+  // The cards sit side by side with no gap too: one finding for each pair.
+  assert.equal(cards.filter(f => f.elements[0].name === 'Could not check').length, 1);
+  assert.match(
+    cards.find(f => f.elements[0].name === 'Could not check').message,
+    /^and article "Spend" and 2 more boxes beside it sit 0px apart, stacked/,
+  );
+});
+
+test('touching: none 16px apart', options, async () => {
+  assert.deepEqual(touchingRule(await measure(boxesPage(alerts + alertOverCards, 16))), []);
+});
+
+test('touching: a box painted like what is behind it has no surface', options, async () => {
+  const layout = await measure(
+    boxesPage('<div style="background: #fff; height: 60px">Plain</div><div class="alert">Alert</div>'),
+  );
+  assert.deepEqual(layout.surfaces.map(s => s.name), ['Alert']);
+});
+
+test('touching: not table rows and cells, joined controls, or fields side by side', options, async () => {
+  const html = `
+<table style="border-collapse: collapse; width: 100%">
+  <thead><tr><th>Name</th><th>Size</th></tr></thead>
+  <tbody>
+    <tr style="background: #f4f4f4"><td style="border: 1px solid #ddd; height: 40px">rowan</td><td style="border: 1px solid #ddd">1 GiB</td></tr>
+    <tr style="background: #eaeaea"><td style="border: 1px solid #ddd; height: 40px">thyme</td><td style="border: 1px solid #ddd">2 GiB</td></tr>
+  </tbody>
+</table>
+<div role="group" aria-label="View" class="row">
+  <div class="card" style="height: 32px">List</div><div class="card" style="height: 32px">Grid</div>
+</div>
+<div class="row">
+  <div class="field" style="flex: 1"><input aria-label="Search"></div>
+  <button style="height: 34px; width: 80px; border: 1px solid #aaa; background: #eee">Search</button>
+</div>
+<div class="row" style="gap: 4px">
+  <div class="field" style="flex: 1"><input aria-label="Name"></div>
+  <div class="field" style="flex: 1"><input aria-label="Namespace"></div>
+</div>`;
+  const layout = await measure(boxesPage(html));
+  assert.deepEqual(layout.surfaces, []);
+  assert.deepEqual(touchingRule(layout), []);
 });
 
 before(() => {

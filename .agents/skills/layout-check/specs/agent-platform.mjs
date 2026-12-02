@@ -488,6 +488,14 @@ export default [
     '/used-by',
     '/edit',
   ]).map(p => ({ ...p, setup: openFirstModel(p.name) })),
+  // The model whose key Secret is missing, in a namespace no organization
+  // owns: its delete check fails, so an alert stands above the tab's first
+  // box (Overview's readiness alert, Usage's tiles).
+  ...['', '/usage'].map(tab => ({
+    name: `Model · incomplete${tab ? ` ${tab}` : ''}`,
+    path: '/customize/models',
+    setup: openModelNamed('claude-direct', tab),
+  })),
   { name: 'Add a model', path: '/customize/models/new' },
   { name: 'Model hosting', path: '/customize/models/hosting' },
   { name: 'Hosting capacity', path: '/customize/models/hosting/capacity' },
@@ -619,6 +627,21 @@ function openFirstModel(name) {
       return;
     }
     await openFirst('/customize/models/', tab)(step);
+  };
+}
+
+/** The page of the first model called `model` the list links, with `tab`. */
+function openModelNamed(model, tab) {
+  return async ({ page, skip }) => {
+    const href = await page.evaluate(
+      m =>
+        [...document.querySelectorAll('a[href^="/customize/models/"]')]
+          .map(a => a.getAttribute('href').split('?')[0])
+          .find(h => h.endsWith(`/${m}`)),
+      model,
+    );
+    if (!href) skip(`no model ${model} listed`);
+    await page.goto(new URL(href + tab, page.url()).href);
   };
 }
 

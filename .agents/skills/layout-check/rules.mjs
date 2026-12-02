@@ -463,6 +463,96 @@ export function tableScrollRule(layout) {
     });
 }
 
+/**
+ * The least gap between two boxes with a surface of their own: 8px, bui's
+ * `--bui-space-2`, the smallest gap the shell puts between such boxes (an
+ * alert above the field it is about). Pages stack their content 16px or
+ * 20px apart (`gap="4"`, `gap="5"`), and the stat tiles sit 12px apart on a
+ * phone; less than 8px reads as one box run into the next.
+ */
+export const TOUCH_GAP_MIN = 8;
+
+/**
+ * How far two boxes must face each other, in px, to be neighbours: stacked,
+ * they share this much width; side by side, this much height. Boxes meeting
+ * at a corner are no pair.
+ */
+const FACING_MIN = 8;
+
+/**
+ * Two boxes with a surface of their own (a background that differs from
+ * what is behind them, a border all round, or a shadow: alerts, cards,
+ * callouts, banners) that sit closer than `TOUCH_GAP_MIN`, stacked or side
+ * by side. Not boxes nested in each other, of different layers, or placed
+ * over their neighbours; the collector leaves out table cells and rows,
+ * controls, joined groups of controls and fields' own boxes. Where boxes
+ * inside two touching boxes touch too, the outer pair is reported alone.
+ */
+export function touchingRule(layout) {
+  const surfaces = layout.surfaces ?? [];
+  const pairs = [];
+  for (let i = 0; i < surfaces.length; i++) {
+    const a = surfaces[i];
+    for (let j = i + 1; j < surfaces.length; j++) {
+      const b = surfaces[j];
+      if (a.layer !== b.layer || a.placed !== b.placed) continue;
+      if (a.ancestors.includes(b.id) || b.ancestors.includes(a.id)) continue;
+      const p = a.box;
+      const q = b.box;
+      const facingX = Math.min(right(p), right(q)) - Math.max(p.x, q.x);
+      const facingY = Math.min(bottom(p), bottom(q)) - Math.max(p.y, q.y);
+      const gapY = Math.max(q.y - bottom(p), p.y - bottom(q));
+      const gapX = Math.max(q.x - right(p), p.x - right(q));
+      let direction;
+      let gap;
+      if (facingX >= FACING_MIN && gapY >= -TOLERANCE && gapY < TOUCH_GAP_MIN) {
+        direction = 'stacked';
+        gap = gapY;
+      } else if (facingY >= FACING_MIN && gapX >= -TOLERANCE && gapX < TOUCH_GAP_MIN) {
+        direction = 'side by side';
+        gap = gapX;
+      } else {
+        continue;
+      }
+      // Top or left first, as a person reads them.
+      const [first, second] =
+        direction === 'stacked'
+          ? p.y <= q.y ? [a, b] : [b, a]
+          : p.x <= q.x ? [a, b] : [b, a];
+      pairs.push({ first, second, direction, gap: Math.max(0, gap) });
+    }
+  }
+  const within = (s, outer) => s.id === outer.id || s.ancestors.includes(outer.id);
+  const outer = pairs.filter(
+    pair =>
+      !pairs.some(
+        other =>
+          other !== pair &&
+          ((within(pair.first, other.first) && within(pair.second, other.second)) ||
+            (within(pair.first, other.second) && within(pair.second, other.first))),
+      ),
+  );
+  // One box touching a row of boxes (an alert over stat tiles) is one finding.
+  const groups = new Map();
+  for (const pair of outer) {
+    const key = `${pair.first.id}|${pair.direction}`;
+    const group = groups.get(key);
+    if (group) group.push(pair);
+    else groups.set(key, [pair]);
+  }
+  return [...groups.values()].map(group => {
+    const { first, second, direction } = group[0];
+    const gap = Math.min(...group.map(p => p.gap));
+    const more = group.length - 1;
+    const others = more > 0 ? ` and ${more} more box${more > 1 ? 'es' : ''} beside it` : '';
+    return {
+      rule: 'touching',
+      message: `and ${second.role} "${second.name}"${others} sit ${Math.round(gap)}px apart, ${direction}: boxes with a surface of their own need at least ${TOUCH_GAP_MIN}px between them`,
+      elements: [element(first, first.box), element(second, second.box)],
+    };
+  });
+}
+
 /** A control cut off by an ancestor that hides its overflow. */
 export function clippedRule(layout) {
   return layout.items
@@ -567,6 +657,7 @@ export const RULES = {
   centering: centeringRule,
   'table-fit': tableFitRule,
   'table-scroll': tableScrollRule,
+  touching: touchingRule,
 };
 
 /** Every rule on one measurement; `shift` needs two and runs separately. */

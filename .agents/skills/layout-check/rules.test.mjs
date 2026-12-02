@@ -25,6 +25,8 @@ import {
   isShortValue,
   tableFitRule,
   truncationRule,
+  touchingRule,
+  TOUCH_GAP_MIN,
 } from './rules.mjs';
 
 const layout = (overrides = {}) => ({
@@ -958,4 +960,105 @@ test('crashMessageOf: uncaught errors, error boundaries and extensions that thre
   );
   assert.equal(crashMessageOf({ type: 'pageerror', text: 'ResizeObserver loop completed with undelivered notifications.' }), null);
   assert.equal(crashMessageOf({ type: 'console', text: 'Failed to load resource: the server responded with a status of 503' }), null);
+});
+
+const surface = (name, b, extra = {}) => ({
+  id: nextId++,
+  role: extra.role ?? 'div',
+  name,
+  path: 'div > div.bui-Alert',
+  box: b,
+  kind: 'background',
+  layer: 0,
+  placed: 0,
+  ancestors: [],
+  ...extra,
+});
+
+test('touching: two alerts stacked with no gap', () => {
+  const findings = touchingRule(
+    layout({
+      surfaces: [
+        surface('Could not check whether you can delete this model', box(272, 210, 960, 63)),
+        surface('Agents cannot use this model', box(272, 273, 960, 63)),
+      ],
+    }),
+  );
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].rule, 'touching');
+  assert.match(findings[0].message, /^and div "Agents cannot use this model" sit 0px apart, stacked: .* at least 8px/);
+  assert.equal(findings[0].elements[0].name, 'Could not check whether you can delete this model');
+});
+
+test('touching: an alert on a row of cards is one finding, top box first', () => {
+  const findings = touchingRule(
+    layout({
+      surfaces: [
+        surface('Spend', box(272, 273, 309, 96), { role: 'article' }),
+        surface('Tokens', box(597, 273, 309, 96), { role: 'article' }),
+        surface('Model calls', box(923, 273, 309, 96), { role: 'article' }),
+        surface('Could not check', box(272, 210, 960, 63)),
+      ],
+    }),
+  );
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].elements[0].name, 'Could not check');
+  assert.match(findings[0].message, /^and article "Spend" and 2 more boxes beside it sit 0px apart, stacked/);
+});
+
+test('touching: cards side by side closer than the least gap', () => {
+  const findings = touchingRule(
+    layout({ surfaces: [surface('Tokens', box(330, 0, 300, 96)), surface('Spend', box(0, 0, 326, 96))] }),
+  );
+  assert.equal(findings.length, 1);
+  assert.match(findings[0].message, /^and div "Tokens" sit 4px apart, side by side/);
+  assert.equal(findings[0].elements[0].name, 'Spend');
+});
+
+test('touching: not with a proper gap, at a corner, or far apart', () => {
+  const surfaces = [
+    surface('Alert', box(0, 0, 900, 60)),
+    surface('Alert 16px below', box(0, 76, 900, 60)),
+    surface(`Card ${TOUCH_GAP_MIN}px beside`, box(900 + TOUCH_GAP_MIN, 0, 200, 60)),
+    // Meeting the first alert at its bottom left corner only.
+    surface('Corner', box(-100, 60, 100, 10)),
+  ];
+  assert.deepEqual(touchingRule(layout({ surfaces })), []);
+});
+
+test('touching: not between boxes nested in each other, of other layers or placed over the page', () => {
+  const card = surface('Card', box(0, 0, 400, 200));
+  const surfaces = [
+    card,
+    // A callout inside the card, flush with its top.
+    surface('Callout', box(0, 0, 400, 60), { ancestors: [card.id] }),
+    surface('Menu', box(0, 200, 400, 120), { layer: 7 }),
+    surface('Badge', box(0, 200, 60, 30), { placed: 9 }),
+  ];
+  assert.deepEqual(touchingRule(layout({ surfaces })), []);
+});
+
+test('touching: where boxes inside two touching boxes touch too, the outer pair alone', () => {
+  const a = surface('Card A', box(0, 0, 400, 100));
+  const b = surface('Card B', box(0, 100, 400, 100));
+  const findings = touchingRule(
+    layout({
+      surfaces: [
+        a,
+        b,
+        surface('A footer', box(0, 60, 400, 40), { ancestors: [a.id] }),
+        surface('B header', box(0, 100, 400, 40), { ancestors: [b.id] }),
+      ],
+    }),
+  );
+  assert.equal(findings.length, 1);
+  assert.deepEqual(findings[0].elements.map(e => e.name), ['Card A', 'Card B']);
+});
+
+test('checkLayout: runs touching', () => {
+  const findings = checkLayout(
+    layout({ surfaces: [surface('A', box(0, 0, 300, 60)), surface('B', box(0, 62, 300, 60))] }),
+    ['touching'],
+  );
+  assert.equal(findings.length, 1);
 });
