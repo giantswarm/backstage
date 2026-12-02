@@ -209,25 +209,35 @@ export function useMusterServers(
     { enabled: Boolean(installation) },
   );
   const shared = usePublicNamespaceServers(installation, errors.length > 0);
-  const crs = useMemo(
+  // Each with muster's key for it, read from muster.
+  const keyed = useMusterKeyedServers(clusterWide);
+  // A public namespace is never muster's, so muster keys its servers
+  // `<namespace>/<name>`. Keyed here, apart from the rule that finds
+  // muster's namespace from the servers it names: with only public servers
+  // read, a public server named like one of muster's own would pass for it.
+  const resources = useMemo(
     () =>
       shared.resources.length === 0
-        ? clusterWide
+        ? keyed
         : [
-            ...clusterWide,
-            ...shared.resources.filter(
-              server =>
-                !clusterWide.some(
-                  read =>
-                    read.getNamespace() === server.getNamespace() &&
-                    read.getName() === server.getName(),
+            ...keyed,
+            ...shared.resources
+              .filter(
+                server =>
+                  !clusterWide.some(
+                    read =>
+                      read.getNamespace() === server.getNamespace() &&
+                      read.getName() === server.getName(),
+                  ),
+              )
+              .map(server =>
+                server.withMusterKey(
+                  `${server.getNamespace()}/${server.getName()}`,
                 ),
-            ),
+              ),
           ],
-    [clusterWide, shared.resources],
+    [keyed, clusterWide, shared.resources],
   );
-  // Each with muster's key for it, read from muster.
-  const resources = useMusterKeyedServers(crs);
 
   const servers = useMemo(() => resources.map(serverInfoOf), [resources]);
   const labels = useMemo(() => connectorLabels(servers), [servers]);

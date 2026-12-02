@@ -1,8 +1,9 @@
 import { PropsWithChildren } from 'react';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { kubernetesApiRef } from '@backstage/plugin-kubernetes-react';
 import { TestApiProvider } from '@backstage/test-utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { musterApiRef } from '@giantswarm/backstage-plugin-muster';
 
 import { musterPublicAgentsQueryKey } from '../lib/queryKeys';
 import { useMusterServers } from './useMusterServers';
@@ -44,7 +45,7 @@ function mcpServerJson(namespace: string, name: string) {
   };
 }
 
-function renderServers() {
+function renderServers(musterApi?: object) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -53,7 +54,12 @@ function renderServers() {
     PUBLIC_LISTING,
   );
   const wrapper = ({ children }: PropsWithChildren) => (
-    <TestApiProvider apis={[[kubernetesApiRef, {}]]}>
+    <TestApiProvider
+      apis={[
+        [kubernetesApiRef, {}],
+        ...(musterApi ? [[musterApiRef, musterApi] as const] : []),
+      ]}
+    >
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     </TestApiProvider>
   );
@@ -108,6 +114,34 @@ describe('useMusterServers in public namespaces', () => {
       'shared-empty',
       'shared-refused',
       'shared-broken',
+    ]);
+  });
+
+  it("keys a public server muster's way even where muster's names hold one of its own of the same name", async () => {
+    // muster's answer of the names it serves, read before the public
+    // namespace shared this server: its own `handbook`, not
+    // `shared-zz9/handbook`.
+    const listConnectorNames = jest.fn(async () => ({
+      servers: [{ name: 'handbook' }],
+    }));
+    mockUseResources.mockReturnValue({
+      resources: [],
+      isLoading: false,
+      errors: [
+        {
+          cluster: 'gazelle',
+          error: named('ForbiddenError', 'mcpservers is forbidden'),
+        },
+      ],
+    });
+
+    const { result } = renderServers({ listConnectorNames });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    // Time for muster's names to be read, were they asked.
+    await act(() => new Promise(resolve => setTimeout(resolve, 50)));
+    expect(result.current.servers.map(server => server.name)).toEqual([
+      'shared-zz9/handbook',
     ]);
   });
 

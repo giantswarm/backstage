@@ -696,7 +696,7 @@ export function NewAgentFormProvider({
 
   const { info: agentManagerInfo } = useAgentManagerInfo(state.installation);
   const maxInlineSelectors = useToolsetSelectorLimit(state.installation);
-  const { directory, platformNamespaceOf, publicOwnerOf } =
+  const { directory, platformNamespaceOf, publicOwnerOf, isLoadingOf } =
     useOrganizationDirectory();
   // The platform's namespace on an installation, as its `get_info` names it.
   const platformOf = useCallback(
@@ -705,13 +705,16 @@ export function NewAgentFormProvider({
     [platformNamespaceOf],
   );
   // Whether a muster server of an installation is a public namespace's, as
-  // agent-manager names the namespace's organization.
+  // agent-manager names the namespace's organization, and so stays when the
+  // owner changes. While the directory still reads the installation, any
+  // server may be one: it stays rather than go without a word.
   const publicServerOf = useCallback(
     (installation: string | undefined) => (key: string) =>
+      isLoadingOf(installation ?? '') ||
       publicServerOwnerOf(key, namespace =>
         publicOwnerOf(installation ?? '', namespace),
       ) !== undefined,
-    [publicOwnerOf],
+    [publicOwnerOf, isLoadingOf],
   );
   // Where agent-manager serves the organization tools, the choices are the
   // organizations the person belongs to.
