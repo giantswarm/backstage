@@ -310,6 +310,8 @@ describe("OrganizationPage: the organization's public namespace", () => {
     const shared = await section('Public models');
     expect(await within(shared).findByText('default')).toBeInTheDocument();
     expect(within(shared).getByText('Public')).toBeInTheDocument();
+    // The model's own page offers an organization namespace's changes only.
+    expect(within(shared).queryByRole('link', { name: 'default' })).toBeNull();
 
     await user.click(within(shared).getByRole('button', { name: 'Add model' }));
     const dialog = await screen.findByRole('dialog', {

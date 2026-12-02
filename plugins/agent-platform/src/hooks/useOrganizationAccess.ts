@@ -68,21 +68,18 @@ export type PublicNamespaceAccess = {
    * and delete them in the public namespace.
    */
   moveToPrivate: boolean;
-  /** Add models there: create ModelConfigs in the public namespace. */
-  models: boolean;
-  /** Replace a key there: replace the public namespace's Secrets. */
-  credentials: boolean;
   /** A review is still out: every right reads `false` until it answers. */
   isLoading: boolean;
 };
 
 /**
- * Asks the API server, with the person's token, what they may do with an
- * organization's public namespace, so its page offers only that: today the
- * organization's admins, whom agent-platform-operator binds there, may write
- * it. A move writes both namespaces, so it needs both reviews. Fails closed
- * while a review is out or failed, and without a public namespace; the
- * write itself is agent-manager's to decide.
+ * Asks the API server, with the person's token, what they may do with the
+ * agents of an organization's public namespace, so its page offers only
+ * that: today the organization's admins, whom agent-platform-operator binds
+ * there, may write it. A move writes both namespaces, so it needs both
+ * reviews. Fails closed while a review is out or failed, and without a
+ * public namespace; the write itself is agent-manager's to decide. Its
+ * models and keys are {@link useOrganizationAccess}'s, in that namespace.
  */
 export function usePublicNamespaceAccess(
   installation: string,
@@ -116,40 +113,11 @@ export function usePublicNamespaceAccess(
     release('delete', namespace),
     { enabled },
   );
-  const models = useSelfSubjectAccessReview(
-    installation,
-    {
-      group: ModelConfig.group,
-      resource: ModelConfig.plural,
-      namespace: publicNamespace ?? '',
-      verb: 'create',
-    },
-    { enabled },
-  );
-  const credentials = useSelfSubjectAccessReview(
-    installation,
-    {
-      group: '',
-      resource: 'secrets',
-      namespace: publicNamespace ?? '',
-      verb: 'update',
-    },
-    { enabled },
-  );
-  const reviews = [
-    createPublic,
-    deletePublic,
-    createPrivate,
-    deletePrivate,
-    models,
-    credentials,
-  ];
+  const reviews = [createPublic, deletePublic, createPrivate, deletePrivate];
   return {
     createAgents: enabled && createPublic.allowed,
     moveToPublic: enabled && createPublic.allowed && deletePrivate.allowed,
     moveToPrivate: enabled && createPrivate.allowed && deletePublic.allowed,
-    models: enabled && models.allowed,
-    credentials: enabled && credentials.allowed,
     isLoading: enabled && reviews.some(review => review.isLoading),
   };
 }

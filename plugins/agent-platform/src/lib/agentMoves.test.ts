@@ -1,6 +1,7 @@
 import {
   moveModeOf,
   othersMovedSessions,
+  othersUncountedReason,
   yourMovedSessions,
   type AgentMoveSessions,
 } from './agentMoves';
@@ -37,7 +38,7 @@ describe('the sessions a move ends', () => {
   it.each([
     [
       sessions({ others: null, othersUnavailable: 'kagent refused' }),
-      'Every other person’s sessions with it end too. They are not counted here: you may not list other people’s sessions.',
+      'Every other person’s sessions with it end too. They are not counted here.',
     ],
     [
       sessions({ others: { running: 0, stopped: 0 } }),
@@ -51,6 +52,26 @@ describe('the sessions a move ends', () => {
   ])("states every other person's: %#", (answer, sentence) =>
     expect(othersMovedSessions(answer)).toBe(sentence),
   );
+});
+
+describe('othersUncountedReason', () => {
+  it("gives agent-manager's reason without its lead-in, and none where the others are counted", () => {
+    expect(
+      othersUncountedReason(
+        sessions({
+          othersUnavailable:
+            'the Sessions of every other person who ran the agent go too, and are not counted: kagent answered PermissionDenied: you may not list sessions in the whole cluster',
+        }),
+      ),
+    ).toBe(
+      'Not counted because kagent answered PermissionDenied: you may not list sessions in the whole cluster.',
+    );
+    expect(
+      othersUncountedReason(
+        sessions({ others: { running: 1, stopped: 0 }, othersUnavailable: '' }),
+      ),
+    ).toBeUndefined();
+  });
 });
 
 describe('moveModeOf', () => {

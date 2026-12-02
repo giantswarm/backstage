@@ -231,11 +231,18 @@ export function useOwnerField({
       field: (
         <LabelledField label={label} description={PUBLIC_DESCRIPTION}>
           {managed.length === 0 ? (
-            <Alert
-              status="warning"
-              title={`You may not create public agents for ${name}`}
-              description={fieldErrors.tenant}
-            />
+            // Refused: a blocked Continue focuses the group and reads why.
+            blockGroup(
+              <Flex direction="column" gap="2">
+                <Alert
+                  status="warning"
+                  title={`You may not create public agents for ${name}`}
+                  description={`Only ${name}'s admins create its public agents.`}
+                />
+                {blockError.message}
+              </Flex>,
+              true,
+            )
           ) : (
             <Text as="p">
               <strong>{name}</strong>, shared with everyone on {installation}{' '}

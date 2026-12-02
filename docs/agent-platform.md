@@ -1254,11 +1254,13 @@ acts on the organization namespace.
   apart from the organization's. The public namespace is the one
   `list_organizations` names as `publicNamespace`, also while it is empty.
   The public sections and their controls show where the person's
-  SelfSubjectAccessReviews in the public namespace allow them
-  (`usePublicNamespaceAccess`): create HelmReleases for the public agents
-  and **New public agent**, create ModelConfigs for the public models and
-  **Add model**, update Secrets for **Replace key**. Today these are the
-  organization's admins; anybody else sees the page as before.
+  SelfSubjectAccessReviews in the public namespace allow them: create
+  HelmReleases for the public agents and **New public agent**
+  (`usePublicNamespaceAccess`), create ModelConfigs for the public models and
+  **Add model**, update Secrets for **Replace key** (`useOrganizationAccess`
+  in the public namespace). Today these are the organization's admins;
+  anybody else sees the page as before, and nothing of the public namespace
+  is read for them.
   - **New public agent** opens the New agent form with the public namespace
     as its place (`newPublicAgentState`, in the router state, never the
     address). The form holds it (`publicAgent`, kept in the draft) and

@@ -12,9 +12,11 @@ import {
 } from '../../hooks/useOrganizationAgents';
 import {
   othersMovedSessions,
+  othersUncountedReason,
   yourMovedSessions,
   type AgentMoveRequest,
   type AgentMoveResult,
+  type AgentMoveSessions,
 } from '../../lib/agentMoves';
 import { publicWriteRefusal } from '../../lib/publicNamespaces';
 import { CommitOutcome } from '../CommitOutcome';
@@ -24,6 +26,48 @@ export type AgentMoveTarget = Omit<AgentMoveRequest, 'dryRun'> & {
   /** The agent as the page names it. */
   label: string;
 };
+
+/** How many of the person's own sessions a list shows before "and N more". */
+const LISTED_SESSIONS = 10;
+
+/**
+ * The sessions a move ends: the person's own, each by its name and state,
+ * and every other person's, counted where agent-manager could count them,
+ * else with its reason.
+ */
+function MovedSessions({ sessions }: { sessions: AgentMoveSessions }) {
+  const yours = sessions.yours ?? [];
+  const reason = othersUncountedReason(sessions);
+  return (
+    <Flex direction="column" gap="1">
+      <Text>{yourMovedSessions(sessions)}</Text>
+      {yours.length > 0 && (
+        <ul style={{ margin: 0, paddingInlineStart: '1.25rem' }}>
+          {yours.slice(0, LISTED_SESSIONS).map(session => (
+            <li key={session.id}>
+              <Text variant="body-small">
+                {session.name || session.id} ({session.state.toLowerCase()})
+              </Text>
+            </li>
+          ))}
+          {yours.length > LISTED_SESSIONS && (
+            <li>
+              <Text variant="body-small">
+                and {yours.length - LISTED_SESSIONS} more
+              </Text>
+            </li>
+          )}
+        </ul>
+      )}
+      <Text>{othersMovedSessions(sessions)}</Text>
+      {reason && (
+        <Text variant="body-small" color="secondary">
+          {reason}
+        </Text>
+      )}
+    </Flex>
+  );
+}
 
 /**
  * What the move's dry run says beyond the sessions: the connectors a public
@@ -126,10 +170,7 @@ export function MoveAgentDialog({
             ? `Everyone on ${installation} can then find and run it, each person as themselves. It may use ${organizationLabel}'s credentials.`
             : `Only the members of ${organizationLabel} can then run it.`}
         </Text>
-        <Flex direction="column" gap="1">
-          <Text>{yourMovedSessions(dryRun.data.sessions)}</Text>
-          <Text>{othersMovedSessions(dryRun.data.sessions)}</Text>
-        </Flex>
+        <MovedSessions sessions={dryRun.data.sessions} />
         <MoveFindings result={dryRun.data} />
         {target?.mode === 'commit' && !done && (
           <Text color="secondary">

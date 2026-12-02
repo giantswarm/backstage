@@ -88,9 +88,10 @@ export function useAgentMoveDryRun(
 }
 
 /**
- * `move_agent` as the person. Once it moved the agent live, both of the
- * organization's lists are read again, and every list of public agents; a
- * pull request changes nothing until it is merged.
+ * `move_agent` as the person. Once it ran live, both of the organization's
+ * lists are read again, and every list of public agents: a move refused
+ * after it wrote the target leaves the agent in both namespaces, which the
+ * lists then show. A pull request changes nothing until it is merged.
  */
 export function useAgentMove(installation: string) {
   const client = useAgentManagerClient(installation);
@@ -112,8 +113,8 @@ export function useAgentMove(installation: string) {
       }
       return client.moveAgent(request);
     },
-    onSuccess: (result, request) => {
-      if (result.commit) {
+    onSettled: (result, _error, request) => {
+      if (result?.commit || request.mode === 'commit') {
         return undefined;
       }
       return Promise.all([

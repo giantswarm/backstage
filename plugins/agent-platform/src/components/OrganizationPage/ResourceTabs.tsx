@@ -7,7 +7,6 @@ import {
   CellText,
   type ColumnConfig,
   Flex,
-  Link,
   Table,
   Tag,
   TagGroup,
@@ -510,29 +509,26 @@ function ModelsSection({
       isRowHeader: true,
       defaultWidth: '2fr',
       cell: row => {
-        const href = modelDetailLink?.({
-          installation,
-          namespace,
-          name: row.name,
-        });
         if (!publicOwner) {
           return (
             <CellText
               title={row.displayName || row.name}
               description={row.displayName ? row.name : undefined}
-              href={href}
+              href={modelDetailLink?.({
+                installation,
+                namespace,
+                name: row.name,
+              })}
             />
           );
         }
-        // The badge's own button sits beside the name: no whole-cell link.
+        // No link: a model's own page tells an organization's model only by
+        // its organization namespace, so it would offer a public model's
+        // changes to nobody. Its badge sits beside its name.
         return (
           <Cell>
             <Flex align="center" gap="2" style={{ flexWrap: 'wrap' }}>
-              {href ? (
-                <Link href={href}>{row.displayName || row.name}</Link>
-              ) : (
-                <Text>{row.displayName || row.name}</Text>
-              )}
+              <Text>{row.displayName || row.name}</Text>
               <PublicBadge owner={publicOwner} noun="model" />
             </Flex>
           </Cell>

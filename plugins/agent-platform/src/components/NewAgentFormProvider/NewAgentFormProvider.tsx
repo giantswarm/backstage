@@ -1040,32 +1040,32 @@ export function NewAgentFormProvider({
           ) {
             return prev;
           }
-          // The choices are read again for the new target: until then
+          // Another place: what belonged to the one before goes, as on a
+          // change of environment, the selectors of its namespace among
+          // them. The choices are read again for the new place: until then
           // nothing is picked, so the agent goes nowhere unseen.
-          const next = {
+          return {
             ...prev,
             publicAgent: target,
+            installation: target?.installation ?? prev.installation,
+            toolset: selectionForTenant(
+              prev.toolset,
+              prev.tenant,
+              null,
+              platformOf(prev.installation),
+            ),
             tenantChoices: undefined,
             tenantChoicesBlocked: undefined,
             tenantChoicesUnread: undefined,
-          };
-          if (!target || prev.installation === target.installation) {
-            return withTenant(
-              next,
-              undefined,
-              platformOf(prev.installation),
-              publicServerOf(prev.installation),
-            );
-          }
-          return {
-            ...withTenant(
-              next,
-              undefined,
-              platformOf(prev.installation),
-              publicServerOf(prev.installation),
-            ),
-            installation: target.installation,
+            tenant: undefined,
             defaultWorkspace: '',
+            egressPolicyRefs: [],
+            connectors: [],
+            modelConfigName: undefined,
+            modelConfigNamespace: undefined,
+            modelDisplayName: undefined,
+            harness: undefined,
+            droppedHarness: prev.harness?.name ?? prev.droppedHarness,
           };
         }),
       selectTenant: tenant =>

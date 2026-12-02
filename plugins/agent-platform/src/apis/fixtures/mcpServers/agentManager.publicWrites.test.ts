@@ -133,6 +133,48 @@ describe("the fixture agent-manager's public namespaces", () => {
     await expect(model(user)).rejects.toMatchObject({ code: 'forbidden' });
   });
 
+  it('creates an agent live in an empty public namespace once it has a model', async () => {
+    const { client, credentials, organizationWith, installation } =
+      await setup();
+    // Missing from git: still its admins'; its public namespace is empty,
+    // so only list_organizations names it.
+    const empty = organizationWith('admin', 'orphaned');
+    expect(
+      (await client.listPublicAgents()).publicNamespaces.map(
+        entry => entry.namespace,
+      ),
+    ).not.toContain(empty.publicNamespace);
+    const operation = preparedCredentialOperation(
+      await client.setOrganizationModel({
+        namespace: empty.publicNamespace,
+        organization: empty.name,
+        public: true,
+        name: 'default',
+        provider: 'OpenAI',
+        model: 'gpt-5',
+        requestId: 'request-model',
+      }),
+    )!;
+    const read = await credentials.getOperation(installation, operation);
+    const [pair] = read.operation.result!.credentials!;
+    await credentials.saveOperation(installation, operation, read.etag, [
+      { secret: pair.secret, key: pair.key, value: 'a value' },
+    ]);
+
+    await client.createAgent(spec(empty.publicNamespace, 'first-public'));
+
+    expect(
+      (await client.listOrganizationAgents(empty.name, true)).map(
+        agent => agent.name,
+      ),
+    ).toEqual(['first-public']);
+    expect(
+      (await client.listPublicAgents()).publicNamespaces.map(
+        entry => entry.namespace,
+      ),
+    ).toContain(empty.publicNamespace);
+  });
+
   it('refuses public on the member tools: an organization’s members are its organization namespace’s', async () => {
     const { server, organizationWith, installation } = await setup();
     await expect(

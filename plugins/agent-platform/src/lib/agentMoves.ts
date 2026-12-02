@@ -101,8 +101,10 @@ export function yourMovedSessions(sessions: AgentMoveSessions): string {
  */
 export function othersMovedSessions(sessions: AgentMoveSessions): string {
   const { others } = sessions;
+  // Not counted: agent-manager says why (`othersUnavailable`), which the
+  // dialog shows beside this.
   if (!others) {
-    return 'Every other person’s sessions with it end too. They are not counted here: you may not list other people’s sessions.';
+    return 'Every other person’s sessions with it end too. They are not counted here.';
   }
   const total = others.running + others.stopped;
   if (total === 0) {
@@ -110,6 +112,23 @@ export function othersMovedSessions(sessions: AgentMoveSessions): string {
   }
   const noun = total === 1 ? 'session' : 'sessions';
   return `${total} ${noun} of other people end too: ${others.running} running, ${others.stopped} stopped.`;
+}
+
+/**
+ * Why every other person's sessions are not counted, as agent-manager says
+ * it, without its lead-in that the dialog's sentence says already.
+ */
+export function othersUncountedReason(
+  sessions: AgentMoveSessions,
+): string | undefined {
+  if (sessions.others || !sessions.othersUnavailable) {
+    return undefined;
+  }
+  const reason = sessions.othersUnavailable
+    .replace(/^.*are not counted:\s*/, '')
+    .replace(/\.$/, '')
+    .trim();
+  return reason ? `Not counted because ${reason}.` : undefined;
 }
 
 /**
