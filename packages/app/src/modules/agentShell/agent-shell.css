@@ -170,14 +170,21 @@ html[data-agent-shell]
  * content it lines up with. Every secondary and tertiary button and button
  * link, and every secondary icon button, takes a fill instead: the primary's
  * hue, much lighter, on the page and in a card alike. A row of [Edit]
- * [Cancel] [Copy] so shows three boxes, whatever their variants. A tertiary
- * icon button (a more-actions menu, a dismiss) and a dialog's close stay
- * unfilled: each stands alone, and its icon marks it. An icon button that
- * sits in a row of filled buttons is made secondary in its component. A destructive button
- * keeps bui's red, filled; a disabled one keeps its fill and drops the hover.
- * On a grey surface a button keeps bui's next step up, tertiary too. The
- * colours follow the nearest theme mode, like the links': a toast's buttons
- * sit on bui's dark surfaces.
+ * [Cancel] [Copy] so shows three boxes, whatever their variants. A destructive
+ * button keeps bui's red, filled; a disabled one keeps its fill and drops the
+ * hover. On a grey surface a button keeps bui's next step up, tertiary too.
+ * The colours follow the nearest theme mode, like the links': a toast's
+ * buttons sit on bui's dark surfaces.
+ *
+ * Left as bui draws them, hover and press included:
+ * - a tertiary icon button (a more-actions menu, a dismiss): it stands alone,
+ *   and its icon marks it. One that sits in a row of filled buttons is made
+ *   secondary in its component;
+ * - a dialog's close, a tertiary bui button holding an icon;
+ * - the composer's controls, which read as part of its box (ComposerFrame);
+ * - a button on a solid surface (`agent-platform-solid-surface`, the user's
+ *   message bubble), which takes the surface's foreground: a light fill
+ *   would put that light text on a light box.
  * Inside bui's components layer, so a component's unlayered overrides win.
  */
 html[data-agent-shell] [data-theme-mode='light'] {
@@ -203,7 +210,10 @@ html[data-agent-shell] [data-theme-mode='dark'] {
     ):not(
       [data-destructive='true'],
       [data-on-bg='neutral-2'],
-      [data-on-bg='neutral-3']
+      [data-on-bg='neutral-3'],
+      [name='close'][slot='close'],
+      .agent-platform-composer *,
+      .agent-platform-solid-surface *
     ) {
     --bg: var(--agent-shell-button-bg);
     --bg-hover: var(--agent-shell-button-bg-hover);
@@ -215,7 +225,10 @@ html[data-agent-shell] [data-theme-mode='dark'] {
       .bui-Button,
       .bui-ButtonLink
     )[data-variant='tertiary'][data-on-bg='neutral-2']:not(
-      [data-destructive='true']
+      [data-destructive='true'],
+      [name='close'][slot='close'],
+      .agent-platform-composer *,
+      .agent-platform-solid-surface *
     ) {
     --bg: var(--bui-bg-neutral-3);
   }
@@ -225,23 +238,25 @@ html[data-agent-shell] [data-theme-mode='dark'] {
       .bui-Button,
       .bui-ButtonLink
     )[data-variant='tertiary'][data-on-bg='neutral-3']:not(
-      [data-destructive='true']
+      [data-destructive='true'],
+      [name='close'][slot='close'],
+      .agent-platform-composer *,
+      .agent-platform-solid-surface *
     ) {
     --bg: var(--bui-bg-neutral-4);
   }
 
-  /* A dialog's close: bui draws it as a tertiary button holding an icon. */
   html[data-agent-shell]
-    .bui-Button[data-variant='tertiary'][name='close'][slot='close'] {
-    --bg: transparent;
-  }
-
-  html[data-agent-shell]
-    .bui-Button[data-variant='tertiary'][data-destructive='true'] {
+    .bui-Button[data-variant='tertiary'][data-destructive='true']:not(
+      .agent-platform-composer *,
+      .agent-platform-solid-surface *
+    ) {
     --bg: var(--bui-bg-danger);
     --bg-hover: var(--bg-danger-hover);
   }
 
+  /* More specific than the fill, so a disabled button's hover and press stay
+     its fill. */
   html[data-agent-shell]
     :is(
       :is(.bui-Button, .bui-ButtonLink):is(
@@ -249,7 +264,14 @@ html[data-agent-shell] [data-theme-mode='dark'] {
         [data-variant='tertiary']
       ),
       .bui-ButtonIcon[data-variant='secondary']
-    ):is([data-disabled='true'], [data-ispending='true']) {
+    ):is([data-disabled='true'], [data-ispending='true']):not(
+      [data-destructive='true'],
+      [data-on-bg='neutral-2'],
+      [data-on-bg='neutral-3'],
+      [name='close'][slot='close'],
+      .agent-platform-composer *,
+      .agent-platform-solid-surface *
+    ) {
     --bg-hover: var(--bg);
     --bg-active: var(--bg);
   }

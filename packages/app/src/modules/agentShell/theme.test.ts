@@ -414,10 +414,20 @@ describe('agent-shell.css button fills', () => {
     );
     // A tertiary icon button (a close, a more-actions menu) stays unfilled.
     expect(css).not.toMatch(/\.bui-ButtonIcon\[data-variant='tertiary'\]/);
-    // So does a dialog's close, a tertiary bui Button holding an icon.
-    expect(css).toMatch(
-      /\.bui-Button\[data-variant='tertiary'\]\[name='close'\]\[slot='close'\] \{\s*--bg: transparent;\s*\}/,
-    );
+  });
+
+  it('leaves bui’s look to a dialog’s close, the composer’s controls and a solid surface’s buttons', () => {
+    // The fill, and the disabled rule after it, leave out the same buttons,
+    // so they keep bui's own fill, hover and press.
+    const exemptions = [
+      ...shellCss().matchAll(
+        /\):not\(\s*\[data-destructive='true'\],\s*\[data-on-bg='neutral-2'\],\s*\[data-on-bg='neutral-3'\],([^)]*)\) \{/g,
+      ),
+    ].map(match => match[1].replace(/\s+/g, ' ').trim());
+    expect(exemptions).toEqual([
+      "[name='close'][slot='close'], .agent-platform-composer *, .agent-platform-solid-surface *",
+      "[name='close'][slot='close'], .agent-platform-composer *, .agent-platform-solid-surface *",
+    ]);
   });
 });
 
