@@ -67,6 +67,26 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
         path: `/sessions/${session.installation}/${session.id}`,
       })),
   },
+  {
+    title: 'Workflow',
+    route: '/customize/workflows/:installation/:name',
+    rows: data =>
+      firstOfEachNote(data, data.workflows, workflow => ({
+        name: workflow.name,
+        path: `/customize/workflows/${workflow.installation}/${workflow.name}`,
+      })),
+  },
+  {
+    title: 'Cluster',
+    route: '/platform/clusters/:installation/:namespace/:name',
+    rows: data =>
+      firstOfEachNote(data, data.clusters, cluster => ({
+        name: cluster.name,
+        // The namespace of an organization's clusters, as Giant Swarm names
+        // it; the management cluster's organization is `giantswarm`.
+        path: `/platform/clusters/${cluster.installation}/org-${cluster.organization}/${cluster.name}`,
+      })),
+  },
 ];
 
 /** A markdown table cell: on one line, its pipes escaped. */

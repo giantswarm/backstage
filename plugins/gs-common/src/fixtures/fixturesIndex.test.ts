@@ -8,7 +8,11 @@ import path from 'path';
 import { FIXTURE_INSTALLATION } from '../fixtureMode';
 import { SESSION_MESSAGES, SESSION_TURNS } from './builders';
 import { baseDataSet, createFixtureDataSet } from './dataSet';
-import { fixturesIndexMarkdown, tableCell } from './fixturesIndex';
+import {
+  FIXTURE_INDEX_PAGES,
+  fixturesIndexMarkdown,
+  tableCell,
+} from './fixturesIndex';
 import { scenarioDataSet } from './scenarios';
 
 /**
@@ -47,10 +51,10 @@ describe('the index of seeded states', () => {
     const [session] = data.sessions;
     const shows = 'Wide 漢字 and 🌼 | a pipe,\nand a second line.';
     const markdown = prettier(
-      fixturesIndexMarkdown({
-        ...data,
-        sessions: [{ ...session, shows }],
-      }),
+      fixturesIndexMarkdown(
+        { ...data, sessions: [{ ...session, shows }] },
+        FIXTURE_INDEX_PAGES.filter(page => page.title === 'Session'),
+      ),
     );
     const rows = markdown.split('\n').filter(line => line.startsWith('| '));
     expect(rows).toHaveLength(2 + 1);
@@ -124,6 +128,73 @@ describe('the index of seeded states', () => {
         'Long user message',
       ]),
     );
+  });
+
+  it.each(['base', 'many', 'long-names'] as const)(
+    'has one sentence for each kind of workflow and of cluster of %s',
+    scenario => {
+      const { workflows, clusters } = scenarioDataSet(scenario);
+      for (const item of [...workflows, ...clusters]) {
+        expect(item.shows).toMatch(/^\S.*\.$/);
+      }
+      const notes = new Map<string, Set<string>>();
+      for (const w of workflows) {
+        const kind = `${w.state}/${w.gitops}/${Boolean(w.category)}/${w.tags.length}`;
+        notes.set(kind, new Set([...(notes.get(kind) ?? []), w.shows]));
+      }
+      expect([...notes.values()].filter(set => set.size > 1)).toEqual([]);
+    },
+  );
+
+  it('lists a workflow and a cluster of every note, on an installation the portal reaches', () => {
+    const data = createFixtureDataSet();
+    const reached = data.installations
+      .filter(installation => installation.state === 'reachable')
+      .map(installation => installation.name);
+    const index = fixturesIndexMarkdown(data);
+    const items = [...data.workflows, ...data.clusters].filter(item =>
+      reached.includes(item.installation),
+    );
+    for (const item of items) {
+      expect(index).toContain(tableCell(item.shows));
+    }
+  });
+
+  it('seeds every workflow and cluster state on the reached installations', () => {
+    const { workflows, clusters, installations } = baseDataSet();
+    const reachable = installations
+      .filter(installation => installation.state === 'reachable')
+      .map(installation => installation.name);
+    const reached = (item: { installation: string }) =>
+      reachable.includes(item.installation);
+    const workflowNotes = workflows.filter(reached).map(w => w.shows);
+    for (const part of [
+      'Every step',
+      'Validation warning',
+      'as GitOps',
+      'as manually added',
+    ]) {
+      expect(workflowNotes.some(note => note.includes(part))).toBe(true);
+    }
+    // The first installation alone shows every kind of cluster.
+    const clusterNotes = clusters
+      .filter(cluster => cluster.installation === FIXTURE_INSTALLATION)
+      .map(cluster => cluster.shows);
+    for (const part of [
+      'Management cluster',
+      'Creating',
+      'Deleting',
+      'managed through GitOps (GitOps delivery)',
+      'applied by hand',
+      'GPU nodes',
+      'on Azure',
+      'end of life',
+      'Karpenter',
+      'a node not ready',
+      'older bundles',
+    ]) {
+      expect(clusterNotes.some(note => note.includes(part))).toBe(true);
+    }
   });
 
   it('seeds a session of every turn and every message on the first installation', () => {

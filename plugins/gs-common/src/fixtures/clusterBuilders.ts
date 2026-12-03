@@ -5,6 +5,7 @@ import {
   each,
   type FixtureInstallation,
   type FixtureOrganization,
+  type FixtureShows,
   HOUR,
   isoAgo,
 } from './builders';
@@ -88,7 +89,7 @@ export type FixtureClusterPool = FixtureClusterPoolBase &
  * installation's management cluster, or a workload cluster of an
  * organization. The GPU clusters of model hosting are workload clusters too.
  */
-export type FixtureCluster = {
+export type FixtureCluster = FixtureShows & {
   installation: string;
   name: string;
   kind: 'management' | 'workload';
@@ -156,6 +157,9 @@ function releaseOf(version: string): (typeof RELEASES)[number] {
       .find(r => Number(r.release.split('.')[0]) <= major) ?? RELEASES[0]
   );
 }
+
+/** The description of model hosting's GPU clusters. */
+const GPU_CLUSTER_DESCRIPTION = 'GPU nodes for model hosting';
 
 const REGIONS = ['eu-central-1', 'eu-west-1', 'us-east-1'];
 
@@ -464,7 +468,7 @@ export function buildClusters(
     pools: pools(context, cluster, state, count, options),
   });
 
-  const management: FixtureCluster[] =
+  const management: ClusterRecord[] =
     settings.managementClusters === false
       ? []
       : installations.map(installation => ({
@@ -520,7 +524,7 @@ export function buildClusters(
       count: 6,
       states: ['ready', 'ready', 'creating', 'ready', 'ready', 'deleting'],
     },
-    (installation, state, nameLength, index): FixtureCluster => {
+    (installation, state, nameLength, index): ClusterRecord => {
       const cluster = name(nameLength);
       const release = RELEASES[index % RELEASES.length];
       const organization = organizationOf(installation.name);
@@ -571,14 +575,14 @@ export function buildClusters(
     },
   );
 
-  const gpu = gpuClusters.map((cluster): FixtureCluster => ({
+  const gpu = gpuClusters.map((cluster): ClusterRecord => ({
     installation: cluster.installation,
     name: cluster.name,
     kind: 'workload',
     provider: 'aws',
     organization: cluster.organization,
     state: 'ready',
-    description: 'GPU nodes for model hosting',
+    description: GPU_CLUSTER_DESCRIPTION,
     releaseVersion: cluster.releaseVersion,
     kubernetesVersion: releaseOf(cluster.releaseVersion).kubernetes,
     appVersion: releaseOf(cluster.releaseVersion).app,
@@ -602,7 +606,7 @@ export function buildClusters(
   const azure =
     settings.clusters?.count === 0
       ? []
-      : installations.map((installation): FixtureCluster => {
+      : installations.map((installation): ClusterRecord => {
           const random = createRandom(hashOf(`${installation.name}/azure`));
           const azureName = createNamer(random);
           // Unique in its installation, as cluster names are.
@@ -657,5 +661,93 @@ export function buildClusters(
           };
         });
 
-  return [...management, ...workload, ...gpu, ...azure];
+  return withClusterNotes([...management, ...workload, ...gpu, ...azure]);
+}
+
+/** A cluster before its note, which says what the others around it make it. */
+type ClusterRecord = Omit<FixtureCluster, 'shows'>;
+
+/**
+ * The ready workload clusters of an installation, in the order of the list:
+ * those whose Gateways tab has metrics.
+ */
+export function gatewayClustersOf<T extends ClusterRecord>(
+  clusters: readonly T[],
+  installation: string,
+): T[] {
+  return clusters.filter(
+    cluster =>
+      cluster.installation === installation &&
+      cluster.kind === 'workload' &&
+      cluster.state === 'ready',
+  );
+}
+
+/**
+ * Whether the cluster at this place of {@link gatewayClustersOf} runs older
+ * observability and Gateway API bundles: every third one does.
+ */
+export function hasOlderGatewayBundles(index: number): boolean {
+  return index % 3 === 2;
+}
+
+/** What a cluster's page shows first, by what the cluster is. */
+const CLUSTER_SHOWS = {
+  management:
+    'Management cluster of the environment, managed through GitOps, with the RBAC tab only a management cluster has',
+  creating: 'Creating: no node pools and no nodes yet',
+  deleting:
+    'Deleting: the notice that the cluster is being deleted, its node pools still listed',
+  gpu: 'A workload cluster of GPU nodes, which model hosting serves from',
+  azure: 'A workload cluster on Azure, its node pools Azure machine pools',
+  gitOps: 'A workload cluster managed through GitOps (GitOps delivery)',
+  byHand: 'A workload cluster applied by hand, with no GitOps delivery',
+} as const;
+
+/**
+ * Each cluster's note: what its page shows first, then what its Kubernetes
+ * version, node pools and Gateways tab add. The release and the pools come
+ * from its place in the list, a node not ready from the seed.
+ */
+function withClusterNotes(clusters: ClusterRecord[]): FixtureCluster[] {
+  const olderBundles = new Set<ClusterRecord>();
+  for (const installation of new Set(clusters.map(c => c.installation))) {
+    gatewayClustersOf(clusters, installation).forEach((cluster, index) => {
+      if (hasOlderGatewayBundles(index)) {
+        olderBundles.add(cluster);
+      }
+    });
+  }
+  return clusters.map(cluster => {
+    let kind: keyof typeof CLUSTER_SHOWS;
+    if (cluster.kind === 'management') {
+      kind = 'management';
+    } else if (cluster.state !== 'ready') {
+      kind = cluster.state;
+    } else if (cluster.description === GPU_CLUSTER_DESCRIPTION) {
+      kind = 'gpu';
+    } else if (cluster.provider === 'azure') {
+      kind = 'azure';
+    } else {
+      kind = cluster.gitOpsRepository ? 'gitOps' : 'byHand';
+    }
+    const parts: string[] = [CLUSTER_SHOWS[kind]];
+    if (cluster.releaseVersion === RELEASES[0].release) {
+      parts.push(
+        `Kubernetes ${RELEASES[0].kubernetes.replace(/\.\d+$/, '')} past its end of life (EOL)`,
+      );
+    }
+    if (cluster.pools.some(pool => pool.kind === 'karpenter')) {
+      parts.push('a Karpenter node pool');
+    }
+    if (cluster.pools.some(pool => pool.nodes.some(node => !node.ready))) {
+      parts.push('a node not ready');
+    }
+    if (olderBundles.has(cluster)) {
+      parts.push(
+        'a Gateways tab without route conditions or policy status (older bundles)',
+      );
+    }
+    return { ...cluster, shows: `${parts.join('; ')}.` };
+  });
 }

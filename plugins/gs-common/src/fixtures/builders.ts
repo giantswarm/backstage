@@ -196,7 +196,7 @@ export type FixtureSession = FixtureShows & {
   updatedAt: string;
 };
 
-export type FixtureWorkflow = {
+export type FixtureWorkflow = FixtureShows & {
   installation: string;
   name: string;
   description: string;
@@ -905,6 +905,24 @@ export function buildMessageSessions(
   );
 }
 
+/** What a workflow's page shows of its state, the start of its note. */
+const WORKFLOW_STATE_SHOWS: Record<WorkflowState, string> = {
+  available: 'Every step calls a tool a connector offers',
+  unavailable:
+    'Validation warning: its last step calls a tool no connector offers',
+};
+
+/**
+ * What the Workflows list shows of a workflow's source, category and tags,
+ * by {@link workflowGrouping}'s place in the list: the end of its note.
+ */
+const WORKFLOW_GROUPING_SHOWS = [
+  'listed as GitOps, with a category and two tags',
+  'listed as manually added, with one tag',
+  'listed as GitOps, with a category and no tags',
+  'listed as manually added, with neither a category nor tags',
+] as const;
+
 /** muster workflows, `count` in each installation. */
 export function buildWorkflows(
   context: BuilderContext,
@@ -922,6 +940,7 @@ export function buildWorkflows(
       description: fixtureSentence(context.random),
       state,
       ...workflowGrouping(index, nameLength),
+      shows: `${WORKFLOW_STATE_SHOWS[state]}; ${WORKFLOW_GROUPING_SHOWS[index % 4]}.`,
     }),
   );
 }
