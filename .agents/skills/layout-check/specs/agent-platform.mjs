@@ -119,6 +119,10 @@ const sortBy = value => ({
   },
 });
 
+/** The agent page's Update all skills to latest… dialog. */
+const updateSkillsDialog = page =>
+  page.getByRole('dialog', { name: /^Update all skills of / });
+
 /** Opens Update all skills to latest… from the agent page's Agent actions. */
 const openUpdateSkills = async ({ page, skip }) => {
   const actions = page.getByRole('button', { name: 'Agent actions' });
@@ -129,7 +133,7 @@ const openUpdateSkills = async ({ page, skip }) => {
   });
   if (!(await shows(item))) skip('Update all skills to latest… is not offered');
   await item.click();
-  await page.getByRole('dialog').waitFor();
+  await updateSkillsDialog(page).waitFor();
 };
 
 /** Turns on every column of the Platform section's clusters list. */
@@ -490,19 +494,13 @@ export default [
         name: 'writes withdrawn',
         run: async step => {
           const { page } = step;
-          // Close, where the first open was late enough to read it again.
-          await page
-            .getByRole('dialog')
-            .getByRole('button', { name: /^(Cancel|Close)$/ })
-            .click();
-          await page.getByRole('dialog').waitFor({ state: 'detached' });
+          const dialog = updateSkillsDialog(page);
+          await page.keyboard.press('Escape');
+          await dialog.waitFor({ state: 'detached' });
           // The page's reading of the agent is stale after 15 seconds.
           await page.waitForTimeout(16000);
           await openUpdateSkills(step);
-          await page
-            .getByRole('dialog')
-            .getByText('You can no longer change this agent')
-            .waitFor();
+          await dialog.getByText('You can no longer change this agent').waitFor();
         },
         // The dialog offers only Close now.
         shift: false,
