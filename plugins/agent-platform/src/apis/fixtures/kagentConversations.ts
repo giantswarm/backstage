@@ -541,6 +541,46 @@ const TURNS: Record<
   runtimeLost: [completedTask, runtimeLostTask],
 };
 
+/**
+ * The user message of a session whose message is `long`: a question and a
+ * pasted log, more lines than the timeline shows before Show more.
+ */
+export const LONG_USER_MESSAGE = [
+  'The nightly rollout of the bramble service failed again. Here is the log of the last run; what goes wrong, and what should I change?',
+  '',
+  ...Array.from({ length: 18 }, (_, i) => {
+    const minute = String(i * 3).padStart(2, '0');
+    return i % 6 === 5
+      ? `02:${minute}:14 ERROR bramble-worker-${i}: readiness probe failed: connection refused on :8080`
+      : `02:${minute}:07 INFO bramble-worker-${i}: pulled image, starting container (attempt ${(i % 3) + 1})`;
+  }),
+  '',
+  'It worked last week, and nothing changed in the chart since.',
+].join('\n');
+
+/** The agent's answer to {@link LONG_USER_MESSAGE}. */
+export const LONG_USER_MESSAGE_REPLY =
+  'The containers start, and then the readiness probe finds nothing listening on port 8080: every sixth worker gives up with "connection refused". The image changed while the chart did not, so check which port the new image listens on and set the probe to it, or give the service more time before the first probe.';
+
+/**
+ * A completed turn on {@link LONG_USER_MESSAGE}: the person's message alone
+ * (no attachment, no tool calls) and the agent's answer to it, with the
+ * recorded answer's usage and times.
+ */
+function withMessage(task: V1Object, session: FixtureSession): V1Object {
+  if (session.message !== 'long') {
+    return task;
+  }
+  const [prompt] = task.history as V1Object[];
+  const artifacts = task.artifacts as V1Object[];
+  const answer = artifacts[artifacts.length - 1];
+  return {
+    ...task,
+    history: [{ ...prompt, parts: [{ text: LONG_USER_MESSAGE }] }],
+    artifacts: [{ ...answer, parts: [{ text: LONG_USER_MESSAGE_REPLY }] }],
+  };
+}
+
 /** How long before the next turn a seeded turn ended. */
 const TURN_GAP_MS = 20 * MINUTE;
 
@@ -555,7 +595,7 @@ export function conversationOf(session: FixtureSession): V1Object[] {
   }
   const builders = TURNS[session.turn];
   const endsAt = Date.parse(session.updatedAt);
-  return builders.map((build, position) =>
+  const tasks = builders.map((build, position) =>
     build({
       sessionId: session.id,
       taskId: seededTaskId(session.id, position),
@@ -563,6 +603,10 @@ export function conversationOf(session: FixtureSession): V1Object[] {
       installation: session.installation,
       endsAt: endsAt - (builders.length - 1 - position) * TURN_GAP_MS,
     }),
+  );
+  const newest = tasks.length - 1;
+  return tasks.map((task, position) =>
+    position === newest ? withMessage(task, session) : task,
   );
 }
 

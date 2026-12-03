@@ -6,6 +6,7 @@ import {
   INSTALLATION_STATES,
   ORGANIZATION_STATES,
   SESSION_STATES,
+  SESSION_TITLES,
   SESSION_TURNS,
   DAY,
   WORKFLOW_STATES,
@@ -23,7 +24,7 @@ import {
   HOSTED_MODEL_STATES,
   MODEL_BACKEND_STATES,
 } from './hostingBuilders';
-import { MAX_NAME_LENGTH } from './names';
+import { capitalize, MAX_NAME_LENGTH, WORDS } from './names';
 import { scenarioDataSet } from './scenarios';
 
 const now = Date.parse('2026-11-14T12:00:00Z');
@@ -432,6 +433,7 @@ describe('builder settings', () => {
       connectors: { count: 7 },
       sessions: { count: 4 },
       turnSessions: { count: 2 },
+      messageSessions: { count: 3 },
       workflows: { count: 1 },
       executions: { count: 6 },
     });
@@ -439,7 +441,7 @@ describe('builder settings', () => {
     expect(data.organizations).toHaveLength(2 * 3);
     expect(data.agents).toHaveLength(2 * 3 * 5);
     expect(data.connectors).toHaveLength(2 * 7);
-    expect(data.sessions).toHaveLength(2 * 3 * 5 * 4 + 2 * 2);
+    expect(data.sessions).toHaveLength(2 * 3 * 5 * 4 + 2 * 2 + 2 * 3);
     expect(data.workflows).toHaveLength(2);
     expect(data.executions).toHaveLength(2 * 6);
   });
@@ -462,6 +464,7 @@ describe('builder settings', () => {
       connectors: { nameLength: 50 },
       sessions: { nameLength: 80 },
       turnSessions: { nameLength: 80 },
+      messageSessions: { nameLength: 80 },
       workflows: { nameLength: 30 },
     });
     expect(data.installations.slice(0, 3).map(i => i.name)).toEqual([
@@ -481,10 +484,21 @@ describe('builder settings', () => {
     for (const connector of data.connectors) {
       expect(connector.name.length).toBeGreaterThanOrEqual(50);
     }
+    const words = new Set<string>(WORDS.map(capitalize));
     for (const session of data.sessions) {
-      // Whole words, not cut at the name's limit.
+      // What it shows, then whole words, not cut at the name's limit, and
+      // at most the number of a repeated title.
       expect(session.title.length).toBeGreaterThanOrEqual(MAX_NAME_LENGTH);
-      expect(session.title).toMatch(/^([A-Z][a-z]+)( [A-Z][a-z]+)*$/);
+      const shows = SESSION_TITLES.find(title =>
+        session.title.startsWith(`${title} `),
+      );
+      expect(shows).toBeDefined();
+      const rest = session.title.slice(shows!.length + 1).split(' ');
+      if (/^\d+$/.test(rest[rest.length - 1])) {
+        rest.pop();
+      }
+      expect(rest.length).toBeGreaterThan(0);
+      expect(rest.filter(word => !words.has(word))).toEqual([]);
     }
     for (const agent of data.agents) {
       expect(agent.displayName.toLowerCase().replace(/ /g, '-')).toMatch(

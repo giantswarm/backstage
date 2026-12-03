@@ -15,6 +15,7 @@ export {
   fixturePublicNamespaceOf,
   OWN_PUBLIC_AGENT,
   MINUTE,
+  SESSION_MESSAGES,
   SESSION_TURNS,
   type AgentState,
   type ConnectorState,
@@ -25,9 +26,11 @@ export {
   type FixtureOrganization,
   type FixturePublicAgent,
   type FixtureSession,
+  type FixtureShows,
   type FixtureToolsetPreset,
   type FixtureWorkflow,
   type OrganizationRole,
+  type SessionMessage,
   type SessionTurn,
 } from './builders';
 export {

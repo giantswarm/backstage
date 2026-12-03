@@ -5,11 +5,13 @@ import {
   buildPublicConnectors,
   buildExecutions,
   buildInstallations,
+  buildMessageSessions,
   buildOrganizations,
   buildSessions,
   buildToolsetPresets,
   buildTurnSessions,
   buildWorkflows,
+  numberRepeatedTitles,
   type AgentBuilderSettings,
   type BuilderSettings,
   type ConnectorState,
@@ -24,6 +26,7 @@ import {
   type FixtureWorkflow,
   type InstallationState,
   type OrganizationState,
+  type SessionMessage,
   type SessionState,
   type SessionTurn,
   type WorkflowState,
@@ -122,6 +125,11 @@ export type FixtureDataSetSettings = {
    * whose newest turn takes each state, beside `sessions`.
    */
   turnSessions?: BuilderSettings<SessionTurn>;
+  /**
+   * Per installation with a ready agent of a ready organization: sessions
+   * whose user message shows something of its own, beside the others.
+   */
+  messageSessions?: BuilderSettings<SessionMessage>;
   /** Per installation. */
   workflows?: BuilderSettings<WorkflowState>;
   /** Per workflow. */
@@ -229,6 +237,14 @@ export function createFixtureDataSet(
     hosting.gpuClusters,
     settings,
   );
+  // Drawn after the clusters, so adding them left every list above as it was.
+  const messageSessions = buildMessageSessions(
+    context,
+    installations,
+    agents,
+    organizations,
+    settings.messageSessions,
+  );
   return {
     now: context.now,
     installations,
@@ -239,7 +255,11 @@ export function createFixtureDataSet(
       ...buildOrganizationConnectors(organizations, settings.connectors),
       ...buildPublicConnectors(installations, settings.connectors),
     ],
-    sessions: [...sessions, ...turnSessions],
+    sessions: numberRepeatedTitles([
+      ...sessions,
+      ...turnSessions,
+      ...messageSessions,
+    ]),
     workflows,
     executions,
     toolsetPresets: buildToolsetPresets(installations, connectors, workflows),
