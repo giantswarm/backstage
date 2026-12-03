@@ -1,4 +1,5 @@
 import { fixtureClusterNamespaceOf } from './clusterBuilders';
+import { FIXTURE_INSTALLATIONS } from '../fixtureMode';
 import { createFixtureDataSet, type FixtureDataSet } from './dataSet';
 
 /**
@@ -21,8 +22,11 @@ export type FixtureIndexRow = {
 /** A page of the index: its heading, its route and its rows. */
 export type FixtureIndexPage = {
   title: string;
-  /** The route template, as the app mounts the page. */
-  route: string;
+  /**
+   * The route template, as the app mounts the page; absent for a group whose
+   * rows each name the page that shows their state.
+   */
+  route?: string;
   rows: (data: FixtureDataSet) => FixtureIndexRow[];
 };
 
@@ -45,9 +49,24 @@ function firstOfEachNote<T extends { installation: string; shows: string }>(
   row: (item: T) => Omit<FixtureIndexRow, 'shows'>,
 ): FixtureIndexRow[] {
   const served = reachable(data);
+  return firstOfEach(
+    items.filter(item => served.has(item.installation)),
+    row,
+  );
+}
+
+/**
+ * The first item of each note, in the order of the list, from every
+ * installation: for a page whose items on an unreachable installation show
+ * a state of their own.
+ */
+function firstOfEach<T extends { shows: string }>(
+  items: readonly T[],
+  row: (item: T) => Omit<FixtureIndexRow, 'shows'>,
+): FixtureIndexRow[] {
   const rows = new Map<string, FixtureIndexRow>();
   for (const item of items) {
-    if (served.has(item.installation) && !rows.has(item.shows)) {
+    if (!rows.has(item.shows)) {
       rows.set(item.shows, { ...row(item), shows: item.shows });
     }
   }
@@ -85,6 +104,35 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
         name: cluster.name,
         path: `/platform/clusters/${cluster.installation}/${fixtureClusterNamespaceOf(cluster)}/${cluster.name}`,
       })),
+  },
+  {
+    title: 'Organization',
+    route: '/organizations/:installation/:name',
+    rows: data =>
+      firstOfEach(data.organizations, organization => ({
+        name: organization.displayName,
+        path: `/organizations/${organization.installation}/${organization.name}`,
+      })),
+  },
+  {
+    // An installation has no page of its own in fixture mode: each row opens
+    // the page where its state shows.
+    title: 'Installations',
+    rows: data =>
+      data.installations
+        .filter(installation =>
+          (FIXTURE_INSTALLATIONS as readonly string[]).includes(
+            installation.name,
+          ),
+        )
+        .map(installation => ({
+          name: installation.name,
+          shows: installation.shows,
+          path:
+            installation.state === 'reachable'
+              ? `/customize/connectors?installation=${installation.name}`
+              : '/organizations',
+        })),
   },
 ];
 
@@ -126,8 +174,7 @@ export function fixturesIndexMarkdown(
       '',
       `## ${page.title}`,
       '',
-      `\`${page.route}\``,
-      '',
+      ...(page.route ? [`\`${page.route}\``, ''] : []),
       ...table(
         ['Name', 'Shows', 'Path'],
         page.rows(data).map(row => [row.name, row.shows, `\`${row.path}\``]),
