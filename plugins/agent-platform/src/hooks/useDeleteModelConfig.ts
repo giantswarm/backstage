@@ -15,9 +15,14 @@ import type { CredentialCommit } from '../lib/credentialOperations';
 import {
   isEditOwnerUndecided,
   modelConfigEditOwner,
+  modelOrganizationOf,
+  modelPlaceArguments,
 } from '../lib/modelConfigs';
 import { modeArgument } from '../lib/organizations';
-import { musterModelDeleteCheckQueryKey } from '../lib/queryKeys';
+import {
+  musterAgentManagerModelConfigsQueryKey,
+  musterModelDeleteCheckQueryKey,
+} from '../lib/queryKeys';
 import {
   organizationsUndecided,
   useOrganizationDirectory,
@@ -67,7 +72,9 @@ export class AgentManagerUnavailableError extends Error {
  * request that removes the model's file, and the answer carries it
  * (`commit`); the model stays until it is merged. That mode also lets a model
  * Flux applies from the organization's path be deleted
- * (`modelConfigEditOwner`).
+ * (`modelConfigEditOwner`). A model of the organization's public namespace
+ * is deleted, and checked, by the organization's name with `public: true`
+ * (`modelOrganizationOf`).
  *
  * Call this from inside the plugin's `QueryClientProvider` — from the page,
  * not the actions element handed to `useProvidePageHeaderActions` (see
@@ -84,6 +91,13 @@ export function useDeleteModelConfig(modelConfig: ModelConfig | undefined) {
   const { directory, platformNamespaceOf } = organizations;
   const name = modelConfig?.getName();
   const namespace = modelConfig?.getNamespace();
+  // The person's organizations here, which name the public namespaces of
+  // their own.
+  const listing = organizations.organizationsOf(cluster);
+  // How agent-manager's tools take the model's organization, if it has one.
+  const place = modelPlaceArguments(
+    modelOrganizationOf(namespace ?? '', directory, listing),
+  );
   const contentMode = useOrganizationContentMode();
   const pageMode = useOrganizationContentModeOf(
     modelConfig ? cluster : undefined,
@@ -92,6 +106,7 @@ export function useDeleteModelConfig(modelConfig: ModelConfig | undefined) {
   const owner = modelConfig
     ? modelConfigEditOwner(modelConfig, {
         directory,
+        listing,
         platform: platformNamespaceOf(cluster),
         contentMode: pageMode,
       })
@@ -108,7 +123,7 @@ export function useDeleteModelConfig(modelConfig: ModelConfig | undefined) {
       try {
         await client!.deleteModel(namespace!, name!, {
           dryRun: true,
-          organization: directory.get(namespace!)?.organization,
+          ...place,
           ...modeArgument(await contentMode(cluster, namespace!)),
         });
       } catch (error) {
@@ -139,7 +154,12 @@ export function useDeleteModelConfig(modelConfig: ModelConfig | undefined) {
   // While the directory reads, it waits; once that failed, it says why.
   const platformUndecided = Boolean(
     modelConfig &&
-    isEditOwnerUndecided(modelConfig, directory, platformNamespaceOf(cluster)),
+    isEditOwnerUndecided(
+      modelConfig,
+      directory,
+      platformNamespaceOf(cluster),
+      listing,
+    ),
   );
   const platformFailure =
     platformUndecided && !organizations.isLoadingOf(cluster)
@@ -149,7 +169,7 @@ export function useDeleteModelConfig(modelConfig: ModelConfig | undefined) {
         }`
       : undefined;
   const modePending =
-    (!pageMode && Boolean(namespace && directory.has(namespace))) ||
+    (!pageMode && place.organization !== undefined) ||
     (platformUndecided && !platformFailure);
   const isCheckingPermission = deleteCheck.isLoading || modePending;
   const unavailable = useMemo(
@@ -247,10 +267,17 @@ export function useDeleteModelConfig(modelConfig: ModelConfig | undefined) {
         throw new Error('agent-manager is not reachable on this installation.');
       }
       const result = await client.deleteModel(namespace, name, {
-        organization: directory.get(namespace)?.organization,
+        ...place,
         ...modeArgument(await contentMode(cluster, namespace)),
       });
-      await invalidateReads([gvk]);
+      await Promise.all([
+        invalidateReads([gvk]),
+        // The organization page lists the namespace's models through
+        // agent-manager: its row goes too.
+        queryClient.invalidateQueries({
+          queryKey: musterAgentManagerModelConfigsQueryKey(cluster, namespace),
+        }),
+      ]);
       // A pull request deletes nothing until it is merged.
       return {
         deleted: Boolean(result.deleted),

@@ -7,6 +7,7 @@ import {
   CellText,
   type ColumnConfig,
   Flex,
+  Link,
   Table,
   Tag,
   TagGroup,
@@ -18,6 +19,8 @@ import {
   ConfirmDialog,
   EmptyStateCard,
   PageSection,
+  StatusDot,
+  StatusHint,
   tableRowId,
   useFieldValidation,
 } from '@giantswarm/backstage-plugin-ui-react';
@@ -31,6 +34,7 @@ import {
   useOrganizationCredentialRequest,
 } from '../../hooks/useOrganizationCredentialRequest';
 import { credentialRequestErrorMessage } from '../../lib/credentialRequestErrors';
+import { reportedModelStatus } from '../../lib/customize';
 import type {
   AgentManagerEgressPolicy,
   AgentManagerError,
@@ -509,26 +513,27 @@ function ModelsSection({
       isRowHeader: true,
       defaultWidth: '2fr',
       cell: row => {
+        const href = modelDetailLink?.({
+          installation,
+          namespace,
+          name: row.name,
+        });
+        const title = row.displayName || row.name;
         if (!publicOwner) {
           return (
             <CellText
-              title={row.displayName || row.name}
+              title={title}
               description={row.displayName ? row.name : undefined}
-              href={modelDetailLink?.({
-                installation,
-                namespace,
-                name: row.name,
-              })}
+              href={href}
             />
           );
         }
-        // No link: a model's own page tells an organization's model only by
-        // its organization namespace, so it would offer a public model's
-        // changes to nobody. Its badge sits beside its name.
+        // A public model's name keeps its badge beside it: the cell holds
+        // the badge's own button, so it is no link as a whole.
         return (
           <Cell>
             <Flex align="center" gap="2" style={{ flexWrap: 'wrap' }}>
-              <Text>{row.displayName || row.name}</Text>
+              {href ? <Link href={href}>{title}</Link> : <Text>{title}</Text>}
               <PublicBadge owner={publicOwner} noun="model" />
             </Flex>
           </Cell>
@@ -581,19 +586,24 @@ function ModelsSection({
       ),
     },
     {
-      id: 'accepted',
-      label: 'Accepted',
+      id: 'status',
+      label: 'Status',
       defaultWidth: '2fr',
-      // The header whole beside the Settings column.
-      minWidth: 110,
+      // "Not accepted" whole, with its dot and hint, as on Customize › Models.
+      minWidth: 152,
       cell: row => {
-        let title = 'Unknown';
-        if (row.accepted === true) {
-          title = 'Yes';
-        } else if (row.accepted === false) {
-          title = 'No';
-        }
-        return <CellText title={title} description={row.message} />;
+        const status = reportedModelStatus(row);
+        return (
+          <Cell>
+            <Flex align="center" gap="1" style={{ flexWrap: 'nowrap' }}>
+              <StatusDot tone={status.tone} label={status.label} />
+              <StatusHint
+                subject={row.displayName || row.name}
+                explanation={status.detail}
+              />
+            </Flex>
+          </Cell>
+        );
       },
     },
     {

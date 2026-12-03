@@ -673,6 +673,53 @@ describe('useSaveOrganizationModel', () => {
     expect(analyticsApi.captureEvent).not.toHaveBeenCalled();
   });
 
+  it("writes a model of the organization's public namespace by its name with public, its new key too", async () => {
+    const PAYMENTS_PUBLIC = { ...PAYMENTS, namespace: 'payments-shared-x7k2q' };
+    const publicSonnet = new ModelConfig(
+      {
+        ...SONNET.jsonData,
+        metadata: {
+          name: 'claude-sonnet',
+          namespace: PAYMENTS_PUBLIC.namespace,
+        },
+      } as ModelConfigInterface,
+      'gazelle',
+    );
+    const callTool = await saveWith(
+      {
+        organization: { ...PAYMENTS_PUBLIC, public: true },
+        values: VALUES,
+        original: publicSonnet,
+        replaceKey: true,
+      },
+      async tool =>
+        tool === 'x_agent-manager_replace_organization_credential'
+          ? replaced()
+          : present(),
+    );
+
+    // The key is entered on the public namespace's credential form.
+    expect(await screen.findByTestId('answer')).toHaveTextContent(
+      `/credentials/gazelle/${PAYMENTS_PUBLIC.namespace}/${CREDENTIAL_OPERATION}`,
+    );
+    // Never the name alone: that acts on the organization namespace.
+    const place = { organization: PAYMENTS.organization, public: true };
+    expect(writeCalls(callTool)).toEqual([
+      [
+        'x_agent-manager_set_organization_model',
+        expect.objectContaining({ ...place, name: 'claude-sonnet' }),
+        'gazelle',
+        expect.anything(),
+      ],
+      [
+        'x_agent-manager_replace_organization_credential',
+        expect.objectContaining(place),
+        'gazelle',
+        expect.anything(),
+      ],
+    ]);
+  });
+
   it('asks for each new key with a fresh requestId, so a refused replacement starts again', async () => {
     const callTool = await saveWith(
       {

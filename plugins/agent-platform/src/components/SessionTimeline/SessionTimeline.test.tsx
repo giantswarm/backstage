@@ -1832,6 +1832,9 @@ describe('SessionTimeline — a long user message', () => {
     const bubble = screen.getByTestId('user-message-bubble');
     expect(bubble).toContainElement(toggle);
     expect(region).not.toContainElement(toggle);
+    // Marked as a solid surface, which the agent shell's button fill leaves
+    // out: the toggle takes the bubble's light foreground.
+    expect(bubble).toHaveClass('agent-platform-solid-surface');
     expect(
       region.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();

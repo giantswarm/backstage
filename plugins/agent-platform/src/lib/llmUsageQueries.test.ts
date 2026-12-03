@@ -1,5 +1,6 @@
 import { counterIncrease } from '@giantswarm/backstage-plugin-agent-platform-common';
 import {
+  byPersonQueriesFor,
   dailyRangeWindow,
   llmUsageQueriesFor,
   llmUsageRangeQueriesFor,
@@ -205,6 +206,29 @@ describe('llmUsageQueriesFor', () => {
     );
     expect(llmUsageQueriesFor({ days: 90 }).dataBeforePreviousWindow).toContain(
       '[7d] offset 180d',
+    );
+  });
+
+  it("restricts them to an organization's two lines, each namespace matched as it is", () => {
+    const lines = ['agents-acme', 'public-agents-acme'];
+    const only = '{agent_namespace=~"agents-acme|public-agents-acme"}';
+
+    expect(llmUsageQueriesFor({ org: lines }).cost).toContain(only);
+    expect(llmUsageRangeQueriesFor({ org: lines }).costPerDayByModel).toContain(
+      only,
+    );
+    // A name cannot widen the match: its regex characters are literal.
+    expect(llmUsageQueriesFor({ org: ['agents-acme', 'x|.*'] }).cost).toContain(
+      '{agent_namespace=~"agents-acme|x\\\\|\\\\.\\\\*"}',
+    );
+    // Each line keeps its own persons.
+    const person = byPersonQueriesFor({ org: lines });
+    expect(person.cost).toMatch(/^sum by \(agent_namespace, user\) /);
+    expect(person.tokens).toMatch(
+      /^sum by \(agent_namespace, user, gen_ai_token_type\) /,
+    );
+    expect(byPersonQueriesFor({ org: 'agents-acme' }).cost).toMatch(
+      /^sum by \(user\) /,
     );
   });
 

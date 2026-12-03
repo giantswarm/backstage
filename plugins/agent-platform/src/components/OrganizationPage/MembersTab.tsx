@@ -65,12 +65,12 @@ const useStyles = makeStyles({
   // and the agent shell paints every field box white with an edge: a
   // disabled one then looks like an active one next to the greyed radios
   // and button. It takes the look of a disabled bui secondary button (the
-  // Remove buttons) instead: a raised neutral fill, no edge, the disabled
-  // text colour.
+  // Remove buttons) instead: the buttons' fill (the agent shell's, bui's
+  // raised neutral outside it), no edge, the disabled text colour.
   form: {
     '& .bui-Input[data-disabled], & .bui-SelectTrigger[data-disabled]': {
       opacity: 1,
-      backgroundColor: 'var(--bui-bg-neutral-2)',
+      backgroundColor: 'var(--agent-shell-button-bg, var(--bui-bg-neutral-2))',
       boxShadow: 'none',
       color: 'var(--bui-fg-disabled)',
       cursor: 'not-allowed',

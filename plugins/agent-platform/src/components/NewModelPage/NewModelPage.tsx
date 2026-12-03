@@ -46,6 +46,7 @@ import {
   modelConfigFormValues,
   ModelConfigFormValues,
   modelConfigEditOwner,
+  modelOrganizationOf,
   type ModelProvider,
   providersFor,
 } from '../../lib/modelConfigs';
@@ -203,6 +204,11 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
   const platform = installation
     ? organizationDirectory.platformNamespaceOf(installation)
     : undefined;
+  // The person's organizations there, which name the public namespaces of
+  // their own: an edited model there is its organization's.
+  const listing = installation
+    ? organizationDirectory.organizationsOf(installation)
+    : undefined;
   // Edit of an organization's model: whether to ask for a new key.
   const [replaceKey, setReplaceKey] = useState(false);
 
@@ -247,10 +253,11 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
   } else if (!edit && installation && !target) {
     heldReason = platformModelsUnknown(organizationDirectory, installation);
   }
-  const routed = isListenerRouted(namespace, directory);
+  const routed = isListenerRouted(namespace, directory, listing);
   // An organization's model is saved through agent-manager, never with a
   // Secret written from here; the platform's with the person's own writes.
-  const organization = directory.get(namespace);
+  // One of its public namespace is saved with `public: true`.
+  const organization = modelOrganizationOf(namespace, directory, listing);
   // An organization's model has its settings (token limit, prompt caching)
   // where the installation's agent-manager takes them; elsewhere they stay
   // hidden and are never sent.
@@ -267,11 +274,11 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
   // and nothing more is saved from it.
   const [pullRequest, setPullRequest] = useState<CredentialCommit>();
   const providers = useMemo<readonly ModelProvider[]>(() => {
-    const offered = providersFor(namespace, directory);
+    const offered = providersFor(namespace, directory, listing);
     return offered.includes(initialValues.provider) || !edit
       ? offered
       : [...offered, initialValues.provider];
-  }, [namespace, edit, initialValues.provider, directory]);
+  }, [namespace, edit, initialValues.provider, directory, listing]);
   // A provider the new place does not offer gives way to its first one.
   // The listener is a routed model's endpoint, so a typed one goes too.
   useEffect(() => {
@@ -313,7 +320,7 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
   const markOwner = namespaceModels
     .filter(isMarkedDefault)
     // agent-manager moves the mark of an organization's model itself.
-    .map(mc => modelConfigEditOwner(mc, { directory, platform }))
+    .map(mc => modelConfigEditOwner(mc, { directory, listing, platform }))
     .find(Boolean);
   const [makeDefault, setMakeDefault] = useState(false);
 

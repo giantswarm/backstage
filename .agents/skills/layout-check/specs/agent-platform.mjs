@@ -386,6 +386,25 @@ export default [
     '/edit',
   ]),
   {
+    // At phone width the page's side column folds under "Details", an
+    // accordion whose panel is a role=group the touching rule still checks.
+    name: 'Agent · Details open',
+    path: '/customize/agents',
+    widths: [375],
+    setup: openFirst('/customize/agents/'),
+    states: [
+      {
+        name: 'Details open',
+        run: async ({ page, skip }) => {
+          const details = page.getByRole('button', { name: 'Details', exact: true });
+          if (!(await shows(details))) skip('no Details fold-out');
+          await details.click();
+        },
+        shift: false,
+      },
+    ],
+  },
+  {
     name: 'New session dialog with toolchains',
     path: '/customize/agents',
     setup: openFirst('/customize/agents/'),
@@ -488,6 +507,14 @@ export default [
     '/used-by',
     '/edit',
   ]).map(p => ({ ...p, setup: openFirstModel(p.name) })),
+  // The model whose key Secret is missing, in a namespace no organization
+  // owns: its delete check fails, so an alert stands above the tab's first
+  // box (Overview's readiness alert, Usage's tiles).
+  ...['', '/usage'].map(tab => ({
+    name: `Model · incomplete${tab ? ` ${tab}` : ''}`,
+    path: '/customize/models',
+    setup: openModelNamed('claude-direct', tab),
+  })),
   { name: 'Add a model', path: '/customize/models/new' },
   { name: 'Model hosting', path: '/customize/models/hosting' },
   { name: 'Hosting capacity', path: '/customize/models/hosting/capacity' },
@@ -619,6 +646,21 @@ function openFirstModel(name) {
       return;
     }
     await openFirst('/customize/models/', tab)(step);
+  };
+}
+
+/** The page of the first model called `model` the list links, with `tab`. */
+function openModelNamed(model, tab) {
+  return async ({ page, skip }) => {
+    const href = await page.evaluate(
+      m =>
+        [...document.querySelectorAll('a[href^="/customize/models/"]')]
+          .map(a => a.getAttribute('href').split('?')[0])
+          .find(h => h.endsWith(`/${m}`)),
+      model,
+    );
+    if (!href) skip(`no model ${model} listed`);
+    await page.goto(new URL(href + tab, page.url()).href);
   };
 }
 

@@ -163,7 +163,7 @@ export const ConditionsList = ({
     failures[0];
 
   return (
-    <Flex direction="column" gap="1">
+    <Flex direction="column" gap="2">
       {sorted.map(condition => {
         const failing = isFailing(condition);
         const actions = renderActions?.(condition);
