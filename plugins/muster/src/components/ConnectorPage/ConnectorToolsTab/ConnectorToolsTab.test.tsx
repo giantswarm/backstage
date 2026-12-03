@@ -237,6 +237,17 @@ describe('ConnectorToolsTab', () => {
         .getAllByRole('option')
         .map(option => option.textContent),
     ).toEqual(['Reads 100', 'Changes things 200']);
+    // Each option is the effect badge the rows carry, icon included.
+    expect(
+      screen
+        .getByRole('option', { name: 'Reads 100' })
+        .querySelector('.bui-Badge svg.lucide-eye'),
+    ).not.toBeNull();
+    expect(
+      screen
+        .getByRole('option', { name: 'Changes things 200' })
+        .querySelector('.bui-Badge svg.lucide-zap'),
+    ).not.toBeNull();
     await userEvent.keyboard('{Escape}');
 
     await userEvent.click(

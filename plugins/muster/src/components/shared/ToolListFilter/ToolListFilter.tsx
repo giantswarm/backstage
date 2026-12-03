@@ -3,6 +3,7 @@ import { Box, SearchField } from '@backstage/ui';
 import { makeStyles } from '@material-ui/core';
 import {
   CatalogFilterBar,
+  EffectBadge,
   type CatalogFacet,
   type CatalogFilterSelection,
   type CatalogFilters,
@@ -34,7 +35,8 @@ const useStyles = makeStyles({
 });
 
 /**
- * The "What it does" dropdown, as the wizard's catalogue draws it (T81).
+ * The "What it does" dropdown, as the wizard's catalogue draws it (T81):
+ * each option is the effect badge, with its count.
  * `effectOf` says what an item does, or undefined for one that counts
  * nowhere (a blocked tool: muster lists none, so nothing is known of it).
  * One definition for the connector's Tools tab and the tool settings, so
@@ -48,6 +50,10 @@ export function toolEffectFacet<T>(
     label: 'What it does',
     value: effectOf,
     optionLabel: id => TOOL_EFFECT_LABELS[id as ToolEffect] ?? id,
+    optionContent: id =>
+      Object.hasOwn(TOOL_EFFECT_LABELS, id) ? (
+        <EffectBadge effect={id as ToolEffect} hint={false} />
+      ) : undefined,
     order: ['reads', 'changes'],
   };
 }
