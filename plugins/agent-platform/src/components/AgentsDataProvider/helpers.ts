@@ -47,6 +47,8 @@ import { harnessChoiceOf, harnessTitle } from '../../lib/harnesses';
 import {
   CREATED_BY_ANNOTATION,
   CREATED_BY_NAME_ANNOTATION,
+  isOwnerPending,
+  organizationAsOwner,
   ownerOf,
 } from '../../lib/tenants';
 import {
@@ -56,8 +58,13 @@ import {
 import {
   DEFAULT_TOOLCHAINS_ANNOTATION,
   defaultToolchainsOf,
+  parseToolchainEntry,
   type ToolchainPick,
 } from '../../lib/toolchainManager';
+import type {
+  PublicAgentSummary,
+  PublicOwner,
+} from '../../lib/publicNamespaces';
 import {
   EMPTY_ORGANIZATION_DIRECTORY,
   type OrganizationDirectory,
@@ -291,8 +298,16 @@ export type AgentRow = {
   /**
    * The tenant the agent belongs to, as its owner ({@link ownerOf} its
    * namespace): `Platform`, the organization's name, or `namespace <name>`.
+   * Absent while it cannot be named yet ({@link isOwnerPending}).
    */
   tenant?: string;
+  /**
+   * The organization whose public namespace the agent is in, as
+   * agent-manager names it: every person on the installation may run the
+   * agent, which carries the Public badge, and its {@link tenant} is that
+   * organization. Absent for any other agent, and while that is not known.
+   */
+  publicOwner?: PublicOwner;
   /**
    * Who created the agent ({@link CREATED_BY_ANNOTATION}, the caller's email
    * agent-manager recorded): for display and the "created by me" filter only.
@@ -386,7 +401,10 @@ export type ResolveModelServing = (
  * toolset read off the agent's own carrier; without them it does not. With
  * `harnesses`, the installation's Harnesses, it carries its Harness's title.
  * Its owner is named by `organizations`, which namespace is which
- * organization as agent-manager answered it.
+ * organization as agent-manager answered it, and `platform`, the platform's
+ * namespace its `get_info` names on the agent's installation; while those
+ * are still read there (`ownerPending`), an agent of a namespace no
+ * organization is known for has no owner yet.
  */
 export function toAgentRow(
   agent: Agent,
@@ -396,6 +414,8 @@ export function toAgentRow(
     Pick<RemoteMCPServer, 'getAnnotations'>)[],
   harnesses?: readonly Harness[],
   organizations: OrganizationDirectory = EMPTY_ORGANIZATION_DIRECTORY,
+  platform?: string,
+  ownerPending = false,
 ): AgentRow {
   const installation = agent.cluster;
   const namespace = agent.getNamespace() ?? '';
@@ -477,7 +497,9 @@ export function toAgentRow(
     ...(agent.getTemplateRef() ? { templateRef: agent.getTemplateRef() } : {}),
     readiness: agent.getReadiness(),
     readinessMessage: agent.getReadinessMessage(),
-    tenant: ownerOf(namespace, organizations),
+    ...(isOwnerPending(namespace, organizations, ownerPending)
+      ? {}
+      : { tenant: ownerOf(namespace, organizations, platform) }),
     ...(createdBy ? { createdBy } : {}),
     ...(createdByName ? { createdByName } : {}),
     ...(createdAt ? { createdAt } : {}),
@@ -490,6 +512,188 @@ export function toAgentRow(
       ? { toolset: toolsetOfAgent(agent, MUSTER_MCP_SERVER_NAME, carriers) }
       : {}),
   };
+}
+
+/**
+ * A row as an agent of a public namespace: its owner is the organization
+ * that shares it, named by agent-manager, never by the namespace.
+ */
+export function withPublicOwner(row: AgentRow, owner: PublicOwner): AgentRow {
+  return {
+    ...row,
+    tenant: organizationAsOwner(owner.organization),
+    publicOwner: owner,
+  };
+}
+
+/**
+ * A summary's readiness, as the row's readiness says it: the Agent's
+ * verdict, or Not ready where the agent's release reports a failure (a first
+ * install that failed renders no Agent to give a verdict), with the
+ * release's own words for the status's info.
+ */
+function readinessOfSummary(
+  agent: PublicAgentSummary,
+): Pick<AgentRow, 'readiness' | 'readinessMessage'> {
+  if (agent.ready === true) {
+    return { readiness: 'ready' };
+  }
+  if (agent.ready === false || agent.releaseReason) {
+    return {
+      readiness: 'notReady',
+      ...(agent.releaseMessage
+        ? { readinessMessage: agent.releaseMessage }
+        : {}),
+    };
+  }
+  return { readiness: 'pending' };
+}
+
+/**
+ * A public agent as a row, from `list_agents`' summary alone: for an agent
+ * of a public namespace the installation's own read of Agents does not hold
+ * ({@link publicAgentsToJoin}). It names what the summary says: no skills,
+ * no Harness title, and the model by its ModelConfig's name; the agent's
+ * page reads the agent itself.
+ */
+export function toPublicAgentRow(
+  agent: PublicAgentSummary,
+  installation: string,
+  owner: PublicOwner,
+): AgentRow {
+  const { namespace, name } = agent;
+  const defaultWorkspace = defaultWorkspaceName(agent.defaultWorkspace);
+  const defaultToolchains = agent.defaultToolchainsImplicit
+    ? []
+    : (agent.defaultToolchains ?? []).map(parseToolchainEntry);
+  let toolset: DeclaredToolset;
+  if (agent.toolset?.length) {
+    toolset = { state: 'declared', selectors: agent.toolset, carrier: name };
+  } else if (agent.implicitFullAccess) {
+    toolset = { state: 'implicit-full', carrier: name };
+  } else {
+    toolset = { state: 'no-gateway' };
+  }
+  return withPublicOwner(
+    {
+      id: `${installation}/${namespace}/${name}`,
+      installation,
+      namespace,
+      name: agent.displayName || name,
+      technicalName: name,
+      description: agent.description ?? '',
+      tags: agent.tags ?? [],
+      ...(agent.modelConfig
+        ? {
+            model: agent.modelConfig,
+            modelConfigId: `${installation}/${namespace}/${agent.modelConfig}`,
+          }
+        : {}),
+      ...(agent.harness ? { harness: agent.harness } : {}),
+      skillCount: 0,
+      ...readinessOfSummary(agent),
+      ...(agent.createdBy ? { createdBy: agent.createdBy } : {}),
+      ...(agent.createdByName ? { createdByName: agent.createdByName } : {}),
+      ...(defaultWorkspace ? { defaultWorkspace } : {}),
+      ...(defaultToolchains.length > 0 ? { defaultToolchains } : {}),
+      toolset,
+    },
+    owner,
+  );
+}
+
+/**
+ * What an installation's read of Agents says about the summaries of its
+ * public listing ({@link publicAgentsToJoin}).
+ */
+export type PublicJoinContext = {
+  /**
+   * The installation's answered read: the namespaces it answered in, where
+   * it read namespace by namespace (absent: every namespace, a cluster-wide
+   * list). `undefined` until the read has answered.
+   */
+  read?: { namespaces?: readonly string[] };
+  /** When the installation's public listing answered (its `dataUpdatedAt`). */
+  listedAt: number;
+  /**
+   * The agents the read held and then lost while the list is mounted, by id
+   * (`<installation>/<namespace>/<name>`), each with the `listedAt` of the
+   * listing at the loss: a summary of one from that listing or an older one
+   * is older than the loss.
+   */
+  lost: Readonly<Record<string, number>>;
+};
+
+/**
+ * The public agents of `installation` whose summaries may make rows of
+ * their own ({@link withPublicAgents}): where the installation's read cannot
+ * speak for the agent, and the summary is not older than what the read saw.
+ *
+ * - A release being uninstalled makes none.
+ * - An agent the read lost (deleted while the list is mounted) makes none
+ *   from the listing it was lost under or an older one, whatever namespace
+ *   it is in: only a listing that answered after the loss names it again.
+ * - Before the read has answered, every other summary may.
+ * - Once it has, a summary may where the read did not answer in its
+ *   namespace (refused, or not read yet), or where agent-manager says the
+ *   release has rendered no Agent (`exists: false`: a first install still
+ *   running or failed), which no read of Agents holds. An Agent that exists
+ *   in a namespace the read answered in is the read's to show.
+ */
+export function publicAgentsToJoin(
+  installation: string,
+  summaries: readonly PublicAgentSummary[],
+  { read, listedAt, lost }: PublicJoinContext,
+): PublicAgentSummary[] {
+  return summaries.filter(agent => {
+    if (agent.deleting) {
+      return false;
+    }
+    const id = `${installation}/${agent.namespace}/${agent.name}`;
+    if (Object.hasOwn(lost, id) && listedAt <= lost[id]) {
+      return false;
+    }
+    if (
+      !read ||
+      (read.namespaces && !read.namespaces.includes(agent.namespace))
+    ) {
+      return true;
+    }
+    return agent.exists === false;
+  });
+}
+
+/**
+ * The rows of one installation's read of Agents with its public agents: a
+ * row of a public namespace names its organization ({@link withPublicOwner}),
+ * and a public agent the read does not hold joins as a row of its own
+ * ({@link toPublicAgentRow}), from the summaries {@link publicAgentsToJoin}
+ * keeps. Each agent is one row, by its id, however
+ * many answers name it: the read's row wins, since it holds the whole agent.
+ * `publicOwnerOf` names the public namespace's owner; agents of a namespace
+ * it names no owner for are not public rows.
+ */
+export function withPublicAgents(
+  rows: readonly AgentRow[],
+  installation: string,
+  publicAgents: readonly PublicAgentSummary[],
+  publicOwnerOf: (namespace: string) => PublicOwner | undefined,
+): AgentRow[] {
+  const read = rows.map(row => {
+    const owner = publicOwnerOf(row.namespace);
+    return owner ? withPublicOwner(row, owner) : row;
+  });
+  const ids = new Set(read.map(row => row.id));
+  const joined = publicAgents.flatMap(agent => {
+    const owner = publicOwnerOf(agent.namespace);
+    const id = `${installation}/${agent.namespace}/${agent.name}`;
+    if (!owner || ids.has(id)) {
+      return [];
+    }
+    ids.add(id);
+    return [toPublicAgentRow(agent, installation, owner)];
+  });
+  return [...read, ...joined];
 }
 
 /**

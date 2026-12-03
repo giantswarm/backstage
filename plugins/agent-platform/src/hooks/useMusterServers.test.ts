@@ -188,6 +188,30 @@ describe('connectorsForTenant', () => {
     },
   );
 
+  it("offers every agent the connectors of a public namespace, with their tools and sign-in, and still no other organization's", () => {
+    // The directory names `shared-zz9` public; its name says nothing.
+    const isPublicServer = (key: string) => key.startsWith('shared-zz9/');
+    const offered = connectorsForTenant(
+      [...servers, serverInfoOf(mcpServer('shared-zz9', 'handbook'))],
+      [...tools, { name: 'x_shared-zz9_handbook_read' } as ToolSummary],
+      'agents-payments-x7k2q',
+      ['shared-zz9/calendar', 'agents-risk-p3m9z/notes'],
+      isPublicServer,
+    );
+
+    expect(offered.servers.map(server => server.name)).toEqual([
+      'github',
+      'agents-payments-x7k2q/wiki',
+      'shared-zz9/handbook',
+    ]);
+    expect(offered.tools.map(tool => tool.name)).toEqual([
+      'x_github_list_issues',
+      'x_agents-payments-x7k2q_wiki_search',
+      'x_shared-zz9_handbook_read',
+    ]);
+    expect(offered.serversRequiringAuth).toEqual(['shared-zz9/calendar']);
+  });
+
   it("offers the platform's agents the shared connectors only", () => {
     expect(
       connectorsForTenant(servers, tools, 'kagent').servers.map(

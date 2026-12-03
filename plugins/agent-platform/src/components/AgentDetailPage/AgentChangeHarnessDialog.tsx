@@ -29,6 +29,7 @@ import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
 import { MissingReleaseFileAlert } from '../MissingReleaseFileAlert';
 import { SelectableCard, SelectableCardGrid } from '../SelectableCard';
 import { ValidationRefusal } from '../ValidationRefusal';
+import { AgentWritesWithdrawnAlert } from './AgentWritesWithdrawnAlert';
 
 const useStyles = makeStyles(theme => ({
   // Holds the line under the cards at the loading indicator's height, so the
@@ -53,6 +54,12 @@ export type AgentChangeHarnessDialogProps = {
    * opens the dialog.
    */
   mode?: WriteMode;
+  /**
+   * Set by the page once a fresh read leaves it no write for the agent while
+   * the dialog is open, as in the Update skills dialog: nothing is written,
+   * live or by pull request.
+   */
+  readOnly?: { reason?: string };
   /** The page's `useUpdateAgent`, shared with Update skills and Edit. */
   updating: UpdateAgentState;
   /** The agent's edit page, where a refused check is fixed. */
@@ -102,6 +109,7 @@ export function AgentChangeHarnessDialog({
   isOpen,
   onOpenChange,
   mode = 'apply',
+  readOnly,
   updating,
   editHref,
   onChanged,
@@ -118,6 +126,9 @@ export function AgentChangeHarnessDialog({
   const [commitResult, setCommitResult] = useState<CommitAgentResult>();
   const isCommitted = commitResult?.commit !== undefined;
   const viaPullRequest = mode === 'commit';
+  // The writes a fresh read took away while the dialog is open; a pull
+  // request it already opened stays as it is shown.
+  const withdrawn = isCommitted ? undefined : readOnly;
 
   const change = useMemo<AgentUpdate | undefined>(
     () =>
@@ -130,6 +141,7 @@ export function AgentChangeHarnessDialog({
 
   const opensPullRequest =
     viaPullRequest &&
+    !withdrawn?.reason &&
     Boolean(validated.result) &&
     !failure &&
     violations.length === 0;
@@ -160,7 +172,8 @@ export function AgentChangeHarnessDialog({
     !isChecking &&
     !isRefused &&
     !missing &&
-    !isCommitted;
+    !isCommitted &&
+    !withdrawn;
 
   const onConfirm = async () => {
     if (!canConfirm || !selected || !target) {
@@ -215,7 +228,7 @@ export function AgentChangeHarnessDialog({
       confirmLabel={viaPullRequest ? 'Open pull request' : 'Change Harness'}
       busyLabel={viaPullRequest ? 'Opening pull request…' : 'Changing…'}
       isBusy={updating.isUpdating || updating.isCommitting}
-      isDone={isCommitted || Boolean(missing)}
+      isDone={isCommitted || Boolean(missing) || Boolean(withdrawn?.reason)}
       isConfirmDisabled={!canConfirm}
       error={
         updating.failure && !notConnected && !missing
@@ -226,13 +239,16 @@ export function AgentChangeHarnessDialog({
       width="min(90vw, 720px)"
     >
       <Flex direction="column" gap="3">
+        {withdrawn?.reason && (
+          <AgentWritesWithdrawnAlert reason={withdrawn.reason} />
+        )}
         <Text variant="body-medium">
           The agent keeps its name, address and Sessions. Running Sessions stay
           on {harnessTitle(current)} until you delete them; new Sessions start
           on {target ? harnessTitle(target) : 'the new runtime'} once its
           revision is Ready.
         </Text>
-        {viaPullRequest && !missing && (
+        {viaPullRequest && !missing && !withdrawn?.reason && (
           <Text variant="body-medium">
             This agent is applied from GitOps, so agent-manager opens a pull
             request as you. The agent moves once it is merged.
@@ -264,7 +280,11 @@ export function AgentChangeHarnessDialog({
                 key={choice.name}
                 role="radio"
                 selected={choice.name === (selected ?? currentName)}
-                disabled={choice.name === currentName || isCommitted}
+                disabled={
+                  choice.name === currentName ||
+                  isCommitted ||
+                  Boolean(withdrawn?.reason)
+                }
                 ariaLabel={`${harnessTitle(choice)}, Harness ${choice.name}${
                   choice.name === currentName ? ', current runtime' : ''
                 }`}

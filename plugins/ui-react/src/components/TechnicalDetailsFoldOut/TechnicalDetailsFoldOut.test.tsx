@@ -47,6 +47,33 @@ describe('TechnicalDetailsFoldOut', () => {
     ).toBeNull();
   });
 
+  it('keeps the fill of the surface it sits on only when asked to', () => {
+    // jsdom loads no bui stylesheet, so the rule is what can be pinned: a
+    // class of the fold-out that clears bui's fill.
+    const clearsFill = () => {
+      const classes = Array.from(
+        trigger().closest('.bui-Accordion')!.classList,
+      );
+      return Array.from(document.styleSheets)
+        .flatMap(sheet => Array.from(sheet.cssRules))
+        .some(
+          rule =>
+            classes.some(c => rule.cssText.startsWith(`.${c} {`)) &&
+            /background-color: transparent/.test(rule.cssText),
+        );
+    };
+    const { unmount } = renderFoldOut(false);
+    expect(clearsFill()).toBe(false);
+    unmount();
+
+    render(
+      <TechnicalDetailsFoldOut defaultExpanded={false} onSurface>
+        <p>The conditions</p>
+      </TechnicalDetailsFoldOut>,
+    );
+    expect(clearsFill()).toBe(true);
+  });
+
   it('only seeds the first render by default, as on the agent page', () => {
     const { rerender } = renderFoldOut(false);
 

@@ -25,6 +25,24 @@ export const TEST_ORGANIZATIONS: OrganizationNamespace[] = [
   organization,
 }));
 
+/**
+ * The platform's namespace a component test's agent-manager names in
+ * `get_info` (`namespaces.default`): that of an installation before the
+ * change-over to the platform public namespace.
+ */
+export const TEST_PLATFORM_NAMESPACE = 'kagent';
+
+/**
+ * A directory as a component test reads it, with the platform's namespace
+ * {@link TEST_PLATFORM_NAMESPACE} on every installation: a page rendered
+ * outside the plugin's providers reads no `get_info` for it.
+ */
+export function withTestPlatformNamespace(
+  value: OrganizationDirectoryValue,
+): OrganizationDirectoryValue {
+  return { ...value, platformNamespaceOf: () => TEST_PLATFORM_NAMESPACE };
+}
+
 /** `useOrganizationDirectory`'s answer with {@link TEST_ORGANIZATIONS}. */
 export const TEST_ORGANIZATION_DIRECTORY: OrganizationDirectoryValue = {
   directory: organizationDirectory(TEST_ORGANIZATIONS),
@@ -36,6 +54,9 @@ export const TEST_ORGANIZATION_DIRECTORY: OrganizationDirectoryValue = {
   discoveryFailureOf: () => undefined,
   signInOf: () => undefined,
   organizationsOf: () => undefined,
+  platformNamespaceOf: () => TEST_PLATFORM_NAMESPACE,
+  publicOwnerOf: () => undefined,
+  publicAgentsOf: () => [],
   failureOf: () => undefined,
   recheck: async () => {},
   isLoadingOf: () => false,

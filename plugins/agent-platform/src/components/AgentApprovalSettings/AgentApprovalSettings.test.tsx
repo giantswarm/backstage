@@ -78,10 +78,7 @@ describe('AgentApprovalSettings', () => {
       name: 'Approval for x_github_merge',
     });
     expect(within(pills).getByRole('radio', { name: 'Allow' })).toBeDisabled();
-    expect(within(pills).getByRole('radio', { name: 'Ask' })).toHaveAttribute(
-      'aria-checked',
-      'true',
-    );
+    expect(within(pills).getByRole('radio', { name: 'Ask' })).toBeChecked();
     expect(
       screen.getAllByText('Only GitHub admins can allow this.').length,
     ).toBeGreaterThan(0);
@@ -142,10 +139,7 @@ describe('AgentApprovalSettings', () => {
     const pills = screen.getByRole('radiogroup', {
       name: 'Approval for x_platform_deploy',
     });
-    expect(within(pills).getByRole('radio', { name: 'Ask' })).toHaveAttribute(
-      'aria-checked',
-      'true',
-    );
+    expect(within(pills).getByRole('radio', { name: 'Ask' })).toBeChecked();
     expect(within(pills).getByRole('radio', { name: 'Allow' })).toBeDisabled();
     expect(screen.queryByText(/An exception for this agent/)).toBeNull();
   });
@@ -187,7 +181,7 @@ describe('AgentApprovalSettings', () => {
     await userEvent.click(
       within(
         screen.getByRole('radiogroup', { name: 'Default approval' }),
-      ).getByRole('radio', { name: 'Block' }),
+      ).getByRole('radio', { name: 'Disable' }),
     );
     expect(onChange).toHaveBeenLastCalledWith({
       settings: {},

@@ -21,6 +21,12 @@ import {
   type TenantKind,
 } from './tenants';
 import {
+  chargedNamespaces,
+  NO_PUBLIC_NAMESPACES,
+  type PublicNamespaces,
+  type UsageLineNamespaces,
+} from './usageOrganization';
+import {
   usageDataStart,
   type UsageDataStart,
   type UsageWindow,
@@ -136,7 +142,11 @@ export type LlmOrganizationRow = {
    * caller's word for unattributed traffic.
    */
   label: string;
-  /** The line under the label: the namespace, where the label is not it. */
+  /**
+   * The line under the label: the namespace, where the label is not it,
+   * after "Private and public" where the row includes the organization's
+   * public namespace.
+   */
   description?: string;
   tokens: number;
   calls: number;
@@ -144,6 +154,32 @@ export type LlmOrganizationRow = {
   costUsd: number | undefined;
   /** Percentage of the window's total spend. `undefined` when nothing was priced. */
   sharePct: number | undefined;
+};
+
+/**
+ * An organization's two lines of spend: `private`, its organization
+ * namespace, and `public`, the public namespace where it shares agents with
+ * everyone on the installation.
+ */
+export type LlmUsageLineKind = 'private' | 'public';
+
+/**
+ * One line of an organization's spend, over the same vectors as the rest of
+ * the page narrowed to it, so the two lines add up to its tiles.
+ */
+export type LlmUsageLine = {
+  id: LlmUsageLineKind;
+  kind: LlmUsageLineKind;
+  /** The line's namespace, the gateway's `agent_namespace`. */
+  namespace: string;
+  tokens: number;
+  calls: number;
+  /** As {@link LlmAgentRow.costUsd}: `undefined` when nothing was priced. */
+  costUsd: number | undefined;
+  /** Percentage of the organization's spend. `undefined` when nothing was priced. */
+  sharePct: number | undefined;
+  /** The line's spend by person, when the view asked for the by-person rows. */
+  byPerson?: LlmPersonRow[];
 };
 
 /** A person the gateway named, or the calls it named nobody for. */
@@ -254,6 +290,11 @@ export type LlmUsage = {
   byOrganization: LlmOrganizationRow[];
   /** The same traffic by the person behind the calls, when the view asked for it. */
   byPerson?: LlmPersonRow[];
+  /**
+   * The organization's private and public line, in that order, when the
+   * view is narrowed to an organization with a public namespace.
+   */
+  lines?: LlmUsageLine[];
   /** Every agent and model pair, for a breakdown of one agent or one model. */
   byAgentModel: LlmAgentModelRow[];
   costPerDay: LlmDailySeries;
@@ -550,10 +591,15 @@ function organizationKey(labels: Record<string, string>): string {
 /**
  * Roll the same three vectors up by the namespace the agents run in: the
  * organization's tenant, which is the cost centre (giantswarm/giantswarm#36698,
- * D8). Each namespace reads as `tenantOf` names it under "Organization": an
+ * D8). An organization's public namespace (`publicNamespaces`, as
+ * `list_organizations` names it) is charged to its organization namespace, so
+ * its row is the organization's two lines, as its narrowed view's scope
+ * covers both; a public namespace no listing names stays a row of its own.
+ * Each namespace reads as `tenantOf` names it under "Organization": an
  * organization namespace as the organization, by the labels agent-manager
  * answered for it (`organizations`), a Giant Swarm organization's
- * `org-<name>` namespace as that organization, the `kagent` namespace as the
+ * `org-<name>` namespace as that organization, the installation's platform
+ * namespace (`platformNamespace`, as its `get_info` names it) as the
  * platform (no organization), any other namespace by its name; traffic in
  * no namespace reads as `unknownLabel`. No
  * join is needed: the namespace is the identity.
@@ -565,6 +611,13 @@ export function reduceByOrganization(options: {
   unknownLabel: string;
   /** Which namespace is which organization, as agent-manager answered. */
   organizations?: OrganizationDirectory;
+  /**
+   * The platform's namespace on the installation (`get_info`'s
+   * `namespaces.default`); none reads as the platform while it is unknown.
+   */
+  platformNamespace?: string;
+  /** Each organization namespace's public namespace, as agent-manager named it. */
+  publicNamespaces?: PublicNamespaces;
 }): LlmOrganizationRow[] {
   const {
     cost,
@@ -572,11 +625,27 @@ export function reduceByOrganization(options: {
     calls,
     unknownLabel,
     organizations: directory = EMPTY_ORGANIZATION_DIRECTORY,
+    platformNamespace,
+    publicNamespaces = NO_PUBLIC_NAMESPACES,
   } = options;
 
-  const costByNamespace = sumBy(cost, organizationKey);
-  const tokensByNamespace = sumTokensBy(tokens, organizationKey);
-  const callsByNamespace = sumBy(calls, organizationKey);
+  // A public namespace's traffic is its organization's.
+  const charged = chargedNamespaces(publicNamespaces);
+  const chargedKey = (labels: Record<string, string>) => {
+    const namespace = organizationKey(labels);
+    return charged.get(namespace) ?? namespace;
+  };
+  // The organization namespaces whose rows take a public namespace's traffic.
+  const withPublicLine = new Set<string>();
+  for (const sample of [...(cost ?? []), ...(tokens ?? []), ...(calls ?? [])]) {
+    const organization = charged.get(organizationKey(sample.metric ?? {}));
+    if (organization !== undefined) {
+      withPublicLine.add(organization);
+    }
+  }
+  const costByNamespace = sumBy(cost, chargedKey);
+  const tokensByNamespace = sumTokensBy(tokens, chargedKey);
+  const callsByNamespace = sumBy(calls, chargedKey);
   const totalCost = optionalSum(costByNamespace);
 
   const keys = new Set([
@@ -588,19 +657,27 @@ export function reduceByOrganization(options: {
   const sharingAName = namespacesSharingAName(
     [...keys].filter(namespace => namespace !== ''),
     directory,
+    platformNamespace,
   );
   const rows: LlmOrganizationRow[] = [];
   for (const namespace of keys) {
     const costUsd = optionalTotal(costByNamespace, namespace);
+    const identity = identifyOrganization(
+      namespace,
+      unknownLabel,
+      directory,
+      platformNamespace,
+      sharingAName.has(namespace),
+    );
     rows.push({
       id: namespace || 'unattributed',
       namespace,
-      ...identifyOrganization(
-        namespace,
-        unknownLabel,
-        directory,
-        sharingAName.has(namespace),
-      ),
+      ...identity,
+      ...(withPublicLine.has(namespace) && {
+        // Under the name, first, as a cut line keeps its start: that the
+        // row is both lines, as the narrowed view's card names them.
+        description: `Private and public · ${identity.description ?? namespace}`,
+      }),
       tokens: tokensByNamespace.get(namespace) ?? 0,
       calls: callsByNamespace.get(namespace) ?? 0,
       costUsd,
@@ -624,15 +701,16 @@ function identifyOrganization(
   namespace: string,
   unknownLabel: string,
   directory: OrganizationDirectory,
+  platform: string | undefined,
   sharesItsName: boolean,
 ): Pick<LlmOrganizationRow, 'kind' | 'label' | 'description'> {
   if (namespace === '') {
     return { kind: 'unattributed', label: unknownLabel };
   }
-  const kind = tenantKindOf(namespace, directory);
+  const kind = tenantKindOf(namespace, directory, platform);
   return {
     kind,
-    label: tenantOf(namespace, directory),
+    label: tenantOf(namespace, directory, platform),
     // The organization's name is not its namespace, so the namespace goes
     // under it, as it does under a name another row reads too; for the
     // platform and any other namespace the label says it.
@@ -684,6 +762,63 @@ export function reduceByPerson(options: {
       b.tokens - a.tokens ||
       a.label.localeCompare(b.label),
   );
+}
+
+/**
+ * An organization's two lines (`lines`) from the vectors of its narrowed
+ * view, which cover both its namespaces: each line its namespace's calls,
+ * tokens and spend, its share of the organization's spend, and, where the
+ * by-person vectors were read (grouped by `agent_namespace` too), its spend by
+ * person. Both lines always, the private one first: a line with no calls
+ * reads as none rather than vanishing.
+ */
+export function reduceUsageLines(options: {
+  cost: MimirMetricSample[] | undefined;
+  tokens: MimirMetricSample[] | undefined;
+  calls: MimirMetricSample[] | undefined;
+  lines: UsageLineNamespaces;
+  costByPerson?: MimirMetricSample[];
+  tokensByPerson?: MimirMetricSample[];
+  unknownPersonLabel: string;
+}): LlmUsageLine[] {
+  const { cost, tokens, calls, lines } = options;
+  const costByNamespace = sumBy(cost, organizationKey);
+  const tokensByNamespace = sumTokensBy(tokens, organizationKey);
+  const callsByNamespace = sumBy(calls, organizationKey);
+  const totalCost = optionalSum(
+    new Map(
+      [...costByNamespace].filter(
+        ([namespace]) =>
+          namespace === lines.private || namespace === lines.public,
+      ),
+    ),
+  );
+  const byPerson = options.costByPerson || options.tokensByPerson;
+  const inNamespace =
+    (namespace: string) => (samples: MimirMetricSample[] | undefined) =>
+      samples?.filter(sample => sample.metric?.agent_namespace === namespace);
+
+  return (['private', 'public'] as const).map(kind => {
+    const namespace = lines[kind];
+    const only = inNamespace(namespace);
+    const costUsd = optionalTotal(costByNamespace, namespace);
+    return {
+      id: kind,
+      kind,
+      namespace,
+      tokens: tokensByNamespace.get(namespace) ?? 0,
+      calls: callsByNamespace.get(namespace) ?? 0,
+      costUsd,
+      sharePct: percent(costUsd, totalCost),
+      ...(byPerson && {
+        byPerson: reduceByPerson({
+          cost: only(options.costByPerson),
+          tokens: only(options.tokensByPerson),
+          unknownLabel: options.unknownPersonLabel,
+        }),
+      }),
+    };
+  });
 }
 
 /**
@@ -1074,6 +1209,15 @@ export function buildLlmUsage(options: {
   dataBeforePreviousWindow?: boolean;
   /** Which namespace is which organization, as agent-manager answered. */
   organizations?: OrganizationDirectory;
+  /** The installation's platform namespace, as {@link reduceByOrganization} takes it. */
+  platformNamespace?: string;
+  /** Each organization namespace's public namespace, as {@link reduceByOrganization} takes it. */
+  publicNamespaces?: PublicNamespaces;
+  /**
+   * The scope's two lines, when the view is narrowed to an organization with
+   * a public namespace and its vectors cover both namespaces.
+   */
+  lines?: UsageLineNamespaces;
 }): LlmUsage {
   const { cost, tokens, calls } = options;
 
@@ -1106,7 +1250,10 @@ export function buildLlmUsage(options: {
     calls,
     unknownLabel: options.unknownAgentLabel,
     organizations: options.organizations,
+    platformNamespace: options.platformNamespace,
+    publicNamespaces: options.publicNamespaces,
   });
+  const unknownPersonLabel = options.unknownPersonLabel ?? 'No person recorded';
 
   const modelLabel = (labels: Record<string, string>) =>
     labels.gen_ai_response_model || options.unknownModelLabel;
@@ -1181,7 +1328,18 @@ export function buildLlmUsage(options: {
       byPerson: reduceByPerson({
         cost: options.costByPerson,
         tokens: options.tokensByPerson,
-        unknownLabel: options.unknownPersonLabel ?? 'No person recorded',
+        unknownLabel: unknownPersonLabel,
+      }),
+    }),
+    ...(options.lines && {
+      lines: reduceUsageLines({
+        cost,
+        tokens,
+        calls,
+        lines: options.lines,
+        costByPerson: options.costByPerson,
+        tokensByPerson: options.tokensByPerson,
+        unknownPersonLabel,
       }),
     }),
     byAgentModel: reduceByAgentModel({ cost, tokens, calls }),

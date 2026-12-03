@@ -20,11 +20,14 @@ import {
   formatFinding,
   overflowRule,
   overlapRule,
+  overlapsOnPurpose,
   rowsOf,
   shiftRule,
   isShortValue,
   tableFitRule,
   truncationRule,
+  touchingRule,
+  TOUCH_GAP_MIN,
 } from './rules.mjs';
 
 const layout = (overrides = {}) => ({
@@ -958,4 +961,204 @@ test('crashMessageOf: uncaught errors, error boundaries and extensions that thre
   );
   assert.equal(crashMessageOf({ type: 'pageerror', text: 'ResizeObserver loop completed with undelivered notifications.' }), null);
   assert.equal(crashMessageOf({ type: 'console', text: 'Failed to load resource: the server responded with a status of 503' }), null);
+});
+
+const surface = (name, b, extra = {}) => ({
+  id: nextId++,
+  role: extra.role ?? 'div',
+  name,
+  path: 'div > div.bui-Alert',
+  box: b,
+  kind: 'background',
+  layer: 0,
+  placed: 0,
+  ancestors: [],
+  ...extra,
+});
+
+test('touching: two alerts stacked with no gap', () => {
+  const findings = touchingRule(
+    layout({
+      surfaces: [
+        surface('Could not check whether you can delete this model', box(272, 210, 960, 63)),
+        surface('Agents cannot use this model', box(272, 273, 960, 63)),
+      ],
+    }),
+  );
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].rule, 'touching');
+  assert.equal(
+    findings[0].message,
+    'sits 0px above div "Agents cannot use this model": boxes with a surface of their own need at least 8px between them',
+  );
+  assert.equal(findings[0].elements[0].name, 'Could not check whether you can delete this model');
+});
+
+const tiles = y => [
+  surface('Spend', box(272, y, 309, 96), { role: 'article' }),
+  surface('Tokens', box(597, y, 309, 96), { role: 'article' }),
+  surface('Model calls', box(923, y, 309, 96), { role: 'article' }),
+];
+
+test('touching: an alert on a row of cards is one finding', () => {
+  const findings = touchingRule(
+    layout({ surfaces: [...tiles(273), surface('Could not check', box(272, 210, 960, 63))] }),
+  );
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].elements[0].name, 'Could not check');
+  assert.match(
+    findings[0].message,
+    /^sits 0px above article "Spend", the closest of 3 boxes in the row below it:/,
+  );
+});
+
+test('touching: a row of cards above one alert is one finding too', () => {
+  const findings = touchingRule(
+    layout({ surfaces: [...tiles(0), surface('Could not check', box(272, 96, 960, 63))] }),
+  );
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].elements[0].name, 'Could not check');
+  assert.match(
+    findings[0].message,
+    /^sits 0px below article "Spend", the closest of 3 boxes in the row above it:/,
+  );
+});
+
+test('touching: names the box the gap belongs to, and counts the rest', () => {
+  const findings = touchingRule(
+    layout({
+      surfaces: [
+        surface('Spend', box(272, 0, 309, 90), { role: 'article' }),
+        surface('Model calls', box(597, 0, 309, 94), { role: 'article' }),
+        surface('Alert', box(272, 96, 960, 63)),
+      ],
+    }),
+  );
+  assert.equal(findings.length, 1);
+  assert.deepEqual(findings[0].elements.map(e => e.name), ['Alert', 'Model calls']);
+  assert.match(findings[0].message, /^sits 2px below article "Model calls", the closer of 2 boxes in the row above it:/);
+});
+
+test('touching: cards side by side closer than the least gap', () => {
+  const findings = touchingRule(
+    layout({ surfaces: [surface('Tokens', box(330, 0, 300, 96)), surface('Spend', box(0, 0, 326, 96))] }),
+  );
+  assert.equal(findings.length, 1);
+  assert.match(findings[0].message, /^sits 4px beside div "Tokens":/);
+  assert.equal(findings[0].elements[0].name, 'Spend');
+});
+
+test('touching: a stack of cards beside a tall box is a column, not a row', () => {
+  const findings = touchingRule(
+    layout({
+      surfaces: [
+        surface('Details', box(0, 0, 300, 400)),
+        surface('Card 1', box(304, 0, 300, 100)),
+        surface('Card 2', box(304, 116, 300, 100)),
+      ],
+    }),
+  );
+  assert.equal(findings.length, 1);
+  assert.match(findings[0].message, /^sits 4px beside div "Card 1", the closer of 2 boxes in the column beside it:/);
+});
+
+test('touching: boxes that overlap are reported as overlapping', () => {
+  const findings = touchingRule(
+    layout({
+      surfaces: [
+        // Pulled 4px into the card below by a negative margin.
+        surface('Alert', box(0, 0, 600, 64)),
+        surface('Card', box(0, 60, 600, 100)),
+      ],
+    }),
+  );
+  assert.equal(findings.length, 1);
+  assert.match(findings[0].message, /^overlaps div "Card" by 600×4px:/);
+});
+
+test('touching: borders that meet by a pixel or two touch, they do not overlap', () => {
+  const findings = touchingRule(
+    layout({ surfaces: [surface('A', box(0, 0, 600, 64)), surface('B', box(0, 63, 600, 64))] }),
+  );
+  assert.match(findings[0].message, /^sits 0px above div "B":/);
+});
+
+test('touching: not with a proper gap, at a corner, or far apart', () => {
+  const surfaces = [
+    surface('Alert', box(0, 0, 900, 60)),
+    surface('Alert 16px below', box(0, 76, 900, 60)),
+    // The least gap, a fraction of a pixel short where boxes sit at fractions.
+    surface(`Card ${TOUCH_GAP_MIN}px beside`, box(900 + TOUCH_GAP_MIN - 0.2, 0, 200, 60)),
+    // Meeting the first alert at its bottom left corner only.
+    surface('Corner', box(-100, 60, 100, 10)),
+  ];
+  assert.deepEqual(touchingRule(layout({ surfaces })), []);
+});
+
+test('touching: not between boxes nested in each other, of other layers or placed over the page', () => {
+  const card = surface('Card', box(0, 0, 400, 200));
+  const surfaces = [
+    card,
+    // A callout inside the card, flush with its top.
+    surface('Callout', box(0, 0, 400, 60), { ancestors: [card.id] }),
+    surface('Menu', box(0, 200, 400, 120), { layer: 7 }),
+    surface('Badge', box(0, 200, 60, 30), { placed: 9 }),
+  ];
+  assert.deepEqual(touchingRule(layout({ surfaces })), []);
+});
+
+test('touching: where boxes inside two touching boxes touch too, the outer pair alone', () => {
+  const a = surface('Card A', box(0, 0, 400, 100));
+  const b = surface('Card B', box(0, 100, 400, 100));
+  const findings = touchingRule(
+    layout({
+      surfaces: [
+        a,
+        b,
+        surface('A footer', box(0, 60, 400, 40), { ancestors: [a.id] }),
+        surface('B header', box(0, 100, 400, 40), { ancestors: [b.id] }),
+      ],
+    }),
+  );
+  assert.equal(findings.length, 1);
+  assert.deepEqual(findings[0].elements.map(e => e.name), ['Card A', 'Card B']);
+});
+
+test('checkLayout: runs touching', () => {
+  const findings = checkLayout(
+    layout({ surfaces: [surface('A', box(0, 0, 300, 60)), surface('B', box(0, 62, 300, 60))] }),
+    ['touching'],
+  );
+  assert.equal(findings.length, 1);
+});
+
+test('overlap: not elements in different children of a stack that overlaps them on purpose', () => {
+  const stack = index => ({ stack: { id: 90, index } });
+  // Two connector avatars of an agent card, the second pulled 6px over the first.
+  const first = item('icon', box(89, 829, 24, 24), stack(0));
+  const second = item('icon', box(107, 829, 24, 24), stack(1));
+  assert.deepEqual(overlapRule(layout({ items: [first, second] })), []);
+});
+
+test('overlap: still reported outside such a stack, or within one child of it', () => {
+  const far = [
+    item('control', box(0, 0, 80, 32), { stack: { id: 91, index: 0 } }),
+    item('control', box(70, 0, 80, 32), { stack: { id: 92, index: 1 } }),
+  ];
+  assert.equal(overlapRule(layout({ items: far })).length, 1);
+  const same = [
+    item('control', box(0, 0, 80, 32), { stack: { id: 91, index: 0 } }),
+    item('control', box(70, 0, 80, 32), { stack: { id: 91, index: 0 } }),
+  ];
+  assert.equal(overlapRule(layout({ items: same })).length, 1);
+  assert.equal(overlapsOnPurpose({}, {}), false);
+});
+
+test('touching: not boxes in different children of a stack that overlaps them on purpose', () => {
+  const surfaces = [
+    surface('Card 1', box(0, 0, 300, 100), { stack: { id: 92, index: 0 } }),
+    // A deck of cards, each pulled 12px under the one before.
+    surface('Card 2', box(0, 88, 300, 100), { stack: { id: 92, index: 1 } }),
+  ];
+  assert.deepEqual(touchingRule(layout({ surfaces })), []);
 });

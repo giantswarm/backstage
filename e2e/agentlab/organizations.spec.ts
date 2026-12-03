@@ -426,13 +426,15 @@ function fact(page: Page, term: string) {
 }
 
 /**
- * The Organizations list's row of an organization, by the link to its page:
- * a row shows the organization's display name where it has one (the lab's
- * `default` shows as "Lab"), so its name alone does not find it.
+ * The Organizations table's row of an organization on the lab's
+ * environment, by the link to its page: a row shows the organization's
+ * display name where it has one (the lab's `default` shows as "Lab"), so its
+ * name alone does not find it. The link's path names the environment, so
+ * the same organization on another one is not matched.
  */
 function organizationRow(page: Page, name: string) {
   return page
-    .getByRole('grid', { name: `Your organizations on ${lab.installation}` })
+    .getByRole('grid', { name: 'Your organizations' })
     .getByRole('row')
     .filter({ has: page.locator(`a[href$="${organizationPath(name)}"]`) });
 }

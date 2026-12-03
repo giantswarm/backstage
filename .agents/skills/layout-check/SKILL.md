@@ -1,6 +1,6 @@
 ---
 name: layout-check
-description: Measure portal pages for layout bugs in a headless browser of your own, against fixture mode — overflow and sideways scrolling, tables that scroll sideways in their card or squeeze a column beside columns with room to spare, overlapping elements, misaligned rows, text squeezed or cut off, controls that move or resize between states, and content off its control's centre — at several widths, in the fixture scenarios and the states a spec steps through. Use on every page your pull request changes, before asking for review, and to check a layout fix.
+description: Measure portal pages for layout bugs in a headless browser of your own, against fixture mode — overflow and sideways scrolling, tables that scroll sideways in their card or squeeze a column beside columns with room to spare, overlapping elements, alerts and cards that touch with no gap, misaligned rows, text squeezed or cut off, controls that move or resize between states, and content off its control's centre — at several widths, in the fixture scenarios and the states a spec steps through. Use on every page your pull request changes, before asking for review, and to check a layout fix.
 ---
 
 # Layout check
@@ -24,7 +24,7 @@ the full Chromium renders on the GPU but was measured no faster (#3563).
 | `rules.mjs` | The rules, pure functions over the measurement. |
 | `rules.test.mjs` | Their tests: `node --test .agents/skills/layout-check/rules.test.mjs`. CI runs them (`.github/workflows/skill-tests.yaml`). |
 | `layout-check.test.mjs` | Tests of the command that need no browser, run the same way. |
-| `collect.test.mjs` | Tests of the measurement on small static pages in Playwright's Chromium (what a cell's content takes, text squeezed to no width, tables wider than their box): `node --test .agents/skills/layout-check/collect.test.mjs`. They need the repository's dependencies and Chromium, and skip without them, except with `LAYOUT_CHECK_BROWSER=required`, which makes a missing browser fail them: CI's skill-tests workflow runs them so in a job of their own that installs both. |
+| `collect.test.mjs` | Tests of the measurement on small static pages in Playwright's Chromium (what a cell's content takes, text squeezed to no width, tables wider than their box, which boxes have a surface of their own): `node --test .agents/skills/layout-check/collect.test.mjs`. They need the repository's dependencies and Chromium, and skip without them, except with `LAYOUT_CHECK_BROWSER=required`, which makes a missing browser fail them: CI's skill-tests workflow runs them so in a job of their own that installs both. |
 | `specs/agent-platform.mjs` | Every Agent Platform and muster page of the shell, with the states that broke before. |
 | `specs/plans.mjs` | Hive's pages of the plans plugin (Now, History, Plans and a plan's review, Knowledge). Start fixture mode with `--enable page:plans --enable api:plans`, which turns Hive on. |
 | `specs/roadmap.mjs` | The Roadmap pages (Hive's Roadmap tab). Start fixture mode with `--enable page:plans --enable api:plans --enable page:roadmap --enable api:roadmap`. |
@@ -125,6 +125,12 @@ finding is right as it is.
   dialog, popover, tooltip, menu, a fixed or sticky bar) is a layer of its
   own; something absolutely positioned (a badge on a button) may overlap
   its neighbours; a box inside another (an icon in a field) is no overlap.
+  Nor are elements that overlap on purpose, in different children of an
+  avatar stack (by its class, `AvatarGroup` or `AvatarStack`) or of a
+  uniform stack: two or more children of one size, each after the first
+  pulled over the one before by the same negative margin (the connector
+  avatars of an agent card). A one-off pull, such as an alert pulled into
+  the card below it, still counts.
 - **alignment**: in a row of controls (a flex row whose children are rows of
   controls, not cards with text), a control sits between two rows of
   similar controls beside it, or lines up with none of its row's top,
@@ -191,6 +197,32 @@ finding is right as it is.
   content box, vertically always, horizontally where the control centres
   its content. The text's own box is compared, not its wrapper's;
   something absolutely positioned inside (a badge) is left out.
+- **touching**: two boxes with a surface of their own (a background
+  colour that differs from what is behind them, a border all round, or a
+  box shadow that paints: alerts, cards, callouts, banners) sit less than
+  8px apart, stacked or side by side, facing each other over 8px or more,
+  or overlap by more than 2px each way (reported as overlapping). 8px is
+  bui's `--bui-space-2`, the smallest gap the shell puts between such boxes
+  (an alert above the field it is about); pages stack their content 16px
+  or 20px apart, stat tiles 12px on a phone. A colour with an alpha of 0
+  paints nothing in any notation (`rgba(…, 0)`, `oklch(… / 0)`,
+  `color(… / 0)`); a background image alone (a cover, a gradient) and a
+  skeleton are no surface. Left out: boxes smaller than 48×28px (badges,
+  dots), boxes nested in each other, of another layer or placed over the
+  page, table cells and rows, controls and what is inside them (a link
+  styled as a card counts), boxes in a group of controls meant to join (a
+  `role=group` whose children are controls or control-sized boxes holding
+  one; `role` radiogroup, toolbar, tablist or menubar; a button group,
+  input group or segmented control by its class), and a field's own box
+  (an input with its attached button), which its form spaces. Any other
+  `role=group`, such as an accordion's open panel, is checked. Boxes that
+  overlap on purpose (a negative margin, an avatar stack: see `overlap`)
+  are no finding either. Where boxes
+  inside two touching boxes touch too, only the outer pair is reported. A
+  box touching two or more boxes on one side (an alert on a row of stat
+  tiles, or under one) is one finding, naming the closest and the count.
+  The fix belongs where the page stacks its content: a `Flex` with a `gap`
+  around the alert and what follows it, not a margin on the alert.
 - **shift**: from one state to the next, a control outside lists, tables
   and overlays changes size, or moves sideways. Controls are matched by
   role, name and their place among the controls of that role and name. Moving down or up is not a

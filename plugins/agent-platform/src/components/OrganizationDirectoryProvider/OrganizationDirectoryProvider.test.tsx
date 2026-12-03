@@ -120,6 +120,62 @@ describe('OrganizationDirectoryProvider', () => {
     },
   );
 
+  it('names the organization of every public namespace that shares an agent, and its agents', async () => {
+    const { api } = fakeOrganizationsMuster({
+      mine: {
+        organizations: [
+          { namespace: 'agents-payments', organization: 'payments' },
+        ],
+      },
+      publicListing: {
+        public: true,
+        agents: [
+          {
+            name: 'guide',
+            namespace: 'share-3fa',
+            organization: 'quince',
+            public: true,
+            ready: true,
+          },
+        ],
+        publicNamespaces: [{ namespace: 'share-3fa', organization: 'quince' }],
+      },
+    });
+    function Public() {
+      const { isLoading, publicOwnerOf, publicAgentsOf } =
+        useOrganizationDirectory();
+      if (isLoading) {
+        return null;
+      }
+      const owner = publicOwnerOf('gazelle', 'share-3fa');
+      return (
+        <p>
+          {`share-3fa: ${owner?.organization}, member ${owner?.member}; ` +
+            `agents-payments: ${
+              publicOwnerOf('gazelle', 'agents-payments')?.organization
+            }; agents: ${publicAgentsOf('gazelle')
+              .map(agent => agent.name)
+              .join(',')}`}
+        </p>
+      );
+    }
+    await renderInTestApp(
+      <TestApiProvider apis={[[musterApiRef, api]]}>
+        <QueryClientProvider client={newQueryClient()}>
+          <OrganizationDirectoryProvider>
+            <Public />
+          </OrganizationDirectoryProvider>
+        </QueryClientProvider>
+      </TestApiProvider>,
+    );
+
+    expect(
+      await screen.findByText(
+        'share-3fa: quince, member false; agents-payments: undefined; agents: guide',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("keeps each installation's discovery failure to that installation", async () => {
     // gazelle serves organizations, golem's muster has no per-user sign-in,
     // and ozone runs no agent-manager.

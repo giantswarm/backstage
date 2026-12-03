@@ -177,7 +177,9 @@ The fixture `MusterApi` serves each installation's muster from the data set:
 its connectors (MCP servers) in every state muster knows, live and in the
 person's sign-in status (`auth://status`), and one connector, `wiki`, in each
 ready organization's namespace, which muster names `<namespace>/<name>` and
-whose tools it names `x_<namespace>_wiki_<tool>`; the catalogue, with the tools,
+whose tools it names `x_<namespace>_wiki_<tool>`, and one, `handbook`, in the
+public namespace of `quince` (agent-manager's fixture below), which the Tools
+step offers every agent with the Public badge; the catalogue, with the tools,
 resources and prompts of the connectors that serve the session (Connected and
 Running), the available workflows' `workflow_<name>` tools (an unavailable
 workflow has none, as muster lists no invalid one) and muster's own `core_*`
@@ -284,11 +286,35 @@ person's role in each, their members, models, connectors and egress policies,
 and their agents, read back as `get_agent` reads them and listed as `Agent`
 objects, each with its carrier `RemoteMCPServer` (the toolset), beside each
 organization namespace's models (`ModelConfig`) and platform `Harness`.
-`get_info` reports as `managed` the platform's namespace (`kagent`) and the
+`get_info` reports as `managed` the platform's namespace (`kagent`), the
 namespaces of the organizations whose role lets the person create agents
-there, except one being erased: Add a model reads its owners from them
+there and the public namespaces of those they are an admin of, except one
+being erased: Add a model reads its owners from them
 (narrowed by the access reviews above), and the agent lists read agents from
 them. The New agent form takes its owners from `list_organizations` instead.
+Every organization with a namespace has a public namespace
+(`public-agents-<name>`), which `list_organizations` names as
+`publicNamespace`. The first organization the person is an admin of shares
+`triage-desk` there, and `quince`, an organization `list_organizations` does
+not list, shares `onboarding-guide`, whose first session shows the notice
+before a public agent's session; `quince`'s public namespace also holds
+muster's `handbook` connector. `list_agents` with `public: true` answers
+both and names those two public namespaces only; the agent tools reach them
+with `organization` and `public: true` and refuse their namespace by the
+state, not by its name. `list_agents` with `organization` (and
+`public: true`) lists one of an organization's namespaces. The model tools
+take `public: true` for the public namespace, written by the organization's
+admins only, and the member tools refuse it. `get_info`'s `managed` lists
+the public namespaces of the organizations the person is an admin of, and
+the access reviews of a public namespace allow its admins every write and
+every person a read. `move_agent` moves an agent between an organization's
+two namespaces for its admins: its dry run names the person's sessions of
+the agent and says that every other person's go too, uncounted; it refuses
+a name the target holds and a model the target lacks. On `fennel`, a public
+write in mode commit (a create or a move) is refused, as agent-manager does,
+because the content path of an organization created directly has no
+kustomization file; an organization applied from git (Missing from git,
+Pending erase) has one and gets the pull request.
 Each namespace's default model carries the
 `agent-platform.giantswarm.io/is-default-model-config` annotation, as
 `list_model_configs` reports it (`default`), and the mark moves with
@@ -334,7 +360,10 @@ Each installation's `kagent` namespace has `platform-default`, its default,
 which a Helm release renders: agent-manager refuses to change it, delete it or
 move the default off it (`gitops_owned`). On `tarragon`, whose namespaces are no
 organization, the first namespace also has `claude-direct`, which no agent
-uses and whose key Secret is missing, so kagent reports it Incomplete. `fennel`'s agent-manager predates
+uses and whose key Secret is missing, so kagent reports it Incomplete and
+`list_model_configs` reports it with `resolvedRefs: false`; no organization
+model has a missing key, so an organization's Models tab shows no Incomplete
+model in fixture mode. `fennel`'s agent-manager predates
 model credential operations: its `set_organization_model` schema lacks the
 model fields, so the portal refuses every model write there.
 
@@ -364,8 +393,19 @@ request is never merged. `validate_agent` in mode `commit` answers as it does
 live, and the dry run of `update_agent` in mode `commit` answers the values
 and the pull request's files, without a pull request. Edit agent, Delete agent
 and Update agents of a skill offer a pull request only for an agent applied
-from git, and no fixture agent is, so they write live on `fennel` too. Every
-other write in mode `commit` is refused there too.
+from git, and no fixture agent is, so they write live on `fennel` too, but for
+one agent there that they do not write at all. Its release carries the Flux
+labels of a Kustomization that is gone (`flux-giantswarm/agents`), so
+agent-manager reports it `managed: unconfirmed`, with its reason in
+`helmRelease.gitOpsUnconfirmed`, and refuses `update_agent` and `delete_agent`
+in mode apply (`gitops_owned`) and in mode commit (`conflict`: it finds no
+target of its own, and the fixture takes no named one), as agent-manager
+does. It is the ready agent of the ready organization the person is an
+editor of (`seedUnconfirmed`), and no
+test writes to it: its page says it is read-only and why, with no Edit,
+Update skills, Change Harness, Delete or pull request, and its edit page says
+it cannot be edited from here. Every other write in mode `commit` is refused
+there too.
 
 `start_session` creates the session in kagent's fixture (see "kagent"), so
 the session page it leads to opens it and sends the first prompt.
@@ -590,7 +630,13 @@ the ones with sessions, call the organization's default model
 (`FIXTURE_AGENT_MODEL`, the default ModelConfig's model) at its list price;
 the person (`FIXTURE_PERSON_EMAIL`) through their sessions on the days each
 ran, and two teammates on most working days of the 100 days before, busier
-in some weeks than others; on `meadow` a share of one agent's calls names no one. Cost, tokens
+in some weeks than others; on `meadow` a share of one agent's calls names no one. The
+teammates also run the public agents (`fixturePublicAgentsOf` in gs-common,
+which agent-manager's fixture lists too): `triage-desk` in the public namespace
+of the first organization the person is an admin of, so Usage · Cost narrowed
+to that organization shows its private and its public line, and
+`onboarding-guide` in `quince`'s, which stays a namespace of its own because
+`list_organizations` does not name it. Cost, tokens
 by type, calls, durations, output speed, the inference listener's statuses
 and price lookups all count the same calls. Each series starts on the day of
 its first call, as the gateway creates it.
@@ -837,7 +883,9 @@ modules and tests import (`giantswarm/no-fixture-imports` fails on any other imp
   organizations of each installation (admin, editor, user, so the New agent form's "needs the
   editor role" shows), manages the orphaned, pending-erase and deleting ones and is no
   member of the pending one. Only ready agents of ready organizations have
-  sessions, and one pending agent has a failed release. Each session's `turn`
+  sessions, and one pending agent has a failed release. agent-manager's
+  fixture reports one ready agent on `fennel` as `managed: unconfirmed`, so
+  its page shows it read-only (see "agent-manager"). Each session's `turn`
   says what its newest turn came to; besides the sessions of each agent, every
   installation has one session per turn state (`SESSION_TURNS`, the
   `turnSessions` setting), moved in the last two days, drawn after every other

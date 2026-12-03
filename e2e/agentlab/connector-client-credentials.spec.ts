@@ -310,7 +310,11 @@ test.describe('a connector whose client is typed into the wizard', () => {
     }
     await typeClient(admin, fixture.clientId, fixture.clientSecret);
     await admin.getByRole('button', { name: 'Add connector' }).click();
-    await expect(admin.getByText('Test the connection')).toBeVisible({
+    await expect(
+      admin.getByRole('heading', {
+        name: /^(Test the connection|Tool permissions)$/,
+      }),
+    ).toBeVisible({
       timeout: 60_000,
     });
 
@@ -359,7 +363,11 @@ test.describe('a connector whose client is typed into the wizard', () => {
     await group.getByRole('button', { name: 'Replace', exact: true }).click();
     await typeClient(admin, fixture.clientId, fixture.clientSecret);
     await admin.getByRole('button', { name: 'Save changes' }).click();
-    await expect(admin.getByText('Test the connection')).toBeVisible({
+    await expect(
+      admin.getByRole('heading', {
+        name: /^(Test the connection|Tool permissions)$/,
+      }),
+    ).toBeVisible({
       timeout: 60_000,
     });
 

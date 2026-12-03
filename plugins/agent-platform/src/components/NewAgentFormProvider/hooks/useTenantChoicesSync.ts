@@ -91,10 +91,24 @@ export function useTenantChoicesSync(): TenantChoicesSync {
   // agent-manager does not send is not known, and keeps the organization a
   // choice (`mayCreateAgentsIn`).
   const memberships = mine ? organizationTenantChoices(mine) : undefined;
-  const choices = byOrganization
-    ? memberships?.choices
-    : info?.namespaces?.managed;
-  const blocked = memberships?.blocked;
+  // An agent an organization's page started in its public namespace goes
+  // there alone, where agent-manager lists it among the places the person
+  // may create agents in (an access review as the person); else nowhere.
+  const publicAgent =
+    state.publicAgent && state.publicAgent.installation === installation
+      ? state.publicAgent
+      : undefined;
+  let choices: string[] | undefined;
+  if (publicAgent) {
+    if (info?.namespaces?.managed?.includes(publicAgent.namespace)) {
+      choices = [publicAgent.namespace];
+    } else if (info) {
+      choices = [];
+    }
+  } else {
+    choices = byOrganization ? memberships?.choices : info?.namespaces?.managed;
+  }
+  const blocked = publicAgent ? undefined : memberships?.blocked;
   // Both lists in one key, so a change of either is taken.
   const choicesKey =
     choices === undefined
@@ -136,7 +150,7 @@ export function useTenantChoicesSync(): TenantChoicesSync {
     isPending:
       Boolean(installation) &&
       (isLoading ||
-        (byOrganization && !mine && !organizationsFailed) ||
+        (byOrganization && !publicAgent && !mine && !organizationsFailed) ||
         isTaking),
   };
 }

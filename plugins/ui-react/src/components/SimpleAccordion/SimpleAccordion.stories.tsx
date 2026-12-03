@@ -28,7 +28,10 @@ const meta = {
           extra:
             'Each instance is its own `AccordionGroup`, so sections expand ' +
             'independently. `defaultExpanded` is read on mount only — give the ' +
-            'element a React `key` that changes with its content to re-seed it.',
+            'element a React `key` that changes with its content to re-seed it. ' +
+            '`outlined` draws the line of `TechnicalDetailsFoldOut` around a ' +
+            'section that stands on its own on a page; `lazy` mounts the ' +
+            'content only while it is open.',
         }),
       },
     },
@@ -79,6 +82,20 @@ export const NodeTitle: Story = {
       </Box>
     ),
     children: <Text>Deployment is not ready, 0/1 pods are ready.</Text>,
+  },
+};
+
+export const Outlined: Story = {
+  name: 'Outlined',
+  args: {
+    title: (
+      <Text variant="body-medium" color="secondary">
+        Organizations could not be checked on 1 environment
+      </Text>
+    ),
+    children: <Text>The portal cannot reach Muster on this environment.</Text>,
+    outlined: true,
+    headingLevel: 2,
   },
 };
 

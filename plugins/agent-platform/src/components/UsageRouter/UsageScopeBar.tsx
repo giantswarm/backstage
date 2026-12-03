@@ -103,6 +103,7 @@ export function UsageScopeBar() {
       <EnvironmentSelect component="kagent" />
       {offersOrganizations && (
         <OrganizationSelect
+          installation={installation}
           namespaces={namespaces}
           value={namespace}
           onChange={setNamespace}

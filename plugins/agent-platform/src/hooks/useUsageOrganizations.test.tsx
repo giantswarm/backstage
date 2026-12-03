@@ -1,5 +1,6 @@
 import { renderHook } from '@testing-library/react';
 import type { AgentRow } from '../components/AgentsDataProvider';
+import type { OrganizationListing } from '../lib/organizations';
 import { useUsageOrganizations } from './useUsageOrganizations';
 
 const mimirState: {
@@ -34,6 +35,30 @@ const agentsState: { rows: AgentRow[]; isLoading: boolean } = {
   isLoading: false,
 };
 
+/** The installation's `list_organizations` answer; none by default. */
+const organizationsState: {
+  listing: OrganizationListing | undefined;
+  isLoading: boolean;
+} = { listing: undefined, isLoading: false };
+
+// The hook renders outside the plugin's providers: the platform's namespace
+// the installation's get_info names is given, and its organizations.
+jest.mock('../components/OrganizationDirectoryProvider', () => {
+  const actual = jest.requireActual(
+    '../components/OrganizationDirectoryProvider',
+  );
+  const { withTestPlatformNamespace } = jest.requireActual(
+    '../lib/__fixtures__/organizations',
+  );
+  return {
+    ...actual,
+    useOrganizationDirectory: () => ({
+      ...withTestPlatformNamespace(actual.useOrganizationDirectory()),
+      organizationsOf: () => organizationsState.listing,
+      isLoadingOf: () => organizationsState.isLoading,
+    }),
+  };
+});
 jest.mock('../components/AgentsDataProvider', () => ({
   useAgents: () => agentsState,
 }));
@@ -60,6 +85,8 @@ describe('useUsageOrganizations', () => {
     mimirState.lastOptions = undefined;
     agentsState.rows = [];
     agentsState.isLoading = false;
+    organizationsState.listing = undefined;
+    organizationsState.isLoading = false;
   });
 
   it('offers a list held across the clock, not one held from another installation', () => {
@@ -109,6 +136,40 @@ describe('useUsageOrganizations', () => {
       // By the name the select shows: `org-zulu` reads as `zulu`.
       'team-x',
       'org-zulu',
+    ]);
+  });
+
+  it('offers an organization once for its two lines, and a namespace only named like a public one as it is', () => {
+    const permissions = { manage: false, member: true };
+    organizationsState.listing = {
+      organizations: [
+        {
+          name: 'acme',
+          namespace: 'org-acme',
+          publicNamespace: 'public-agents-acme',
+          permissions,
+        },
+        { name: 'beta', namespace: 'org-beta', permissions },
+      ],
+    };
+    // Only the public line spent; beta's look-alike no listing names.
+    mimirState.data = seen('public-agents-acme', 'public-agents-beta');
+    agentsState.rows = [agent('gazelle', 'public-agents-acme')];
+    // While the organizations are read, no option is offered that would
+    // then fold into its organization.
+    organizationsState.isLoading = true;
+
+    const { result, rerender } = renderHook(() =>
+      useUsageOrganizations('gazelle', { kind: 'days', days: 30 }),
+    );
+    expect(result.current.namespaces).toEqual([]);
+    expect(result.current.isLoading).toBe(true);
+
+    organizationsState.isLoading = false;
+    rerender();
+    expect(result.current.namespaces).toEqual([
+      'org-acme',
+      'public-agents-beta',
     ]);
   });
 

@@ -18,18 +18,22 @@ import { AgentManagerClient } from '../../AgentManagerClient';
 import { credentialOperationErrorCode } from '../../AgentManagerCredentialsApi';
 import { musterApiOf } from '../../../lib/__testUtils__/musterApiOf';
 import { AgentManagerCredentialsFixtureApi } from '../AgentManagerCredentialsFixtureApi';
+import { FIXTURE_PLATFORM_NAMESPACE } from '../agentPlatformFixtureData';
 import {
   AgentManagerFixtureState,
   ERASURE_STEPS,
+  FOREIGN_ORGANIZATION,
+  FOREIGN_PUBLIC_AGENT,
+  OWN_PUBLIC_AGENT,
   HELM_PLATFORM_MODEL,
   INCOMPLETE_MODEL,
   INCOMPLETE_MODEL_INSTALLATION,
   OPERATION_TTL_MS,
   ORGANIZATION_PULL_REQUEST_INSTALLATION,
   SETTLE_MS,
+  UNCONFIRMED_AGENT_INSTALLATION,
   UNUSED_VERTEX_MODEL,
 } from '../agentManagerFixtureState';
-import { MODEL_CONFIG_NAMESPACE } from '../../../lib/modelConfigs';
 import {
   agentManagerFixtureServer,
   WITHOUT_MODEL_OPERATIONS,
@@ -112,6 +116,98 @@ describe('the fixture agent-manager', () => {
     await expect(
       call('list_organization_members', { organization: 'nobody' }),
     ).rejects.toThrow(/^not_found: organization nobody not found/);
+  });
+
+  it('lists the public agents of every organization, and names only the public namespaces that share one', async () => {
+    const { client, organizationWith } = setup();
+    const { organizations } = await client.listOrganizations();
+    const own = organizations.find(
+      organization => organization.name === organizationWith('admin').name,
+    )!;
+    const empty = organizations.find(
+      organization => organization.name === organizationWith('user').name,
+    )!;
+
+    const listing = await client.listPublicAgents();
+
+    expect(
+      listing.agents.map(agent => [agent.organization, agent.name]),
+    ).toEqual(
+      expect.arrayContaining([
+        [own.name, OWN_PUBLIC_AGENT],
+        [FOREIGN_ORGANIZATION.name, FOREIGN_PUBLIC_AGENT],
+      ]),
+    );
+    const named = listing.publicNamespaces.map(entry => entry.namespace);
+    expect(named).toContain(own.publicNamespace);
+    // Every organization has a public namespace; an empty one is named
+    // nowhere, and the person's listing names no organization they are not in.
+    expect(empty.publicNamespace).toBeDefined();
+    expect(named).not.toContain(empty.publicNamespace);
+    expect(organizations.map(organization => organization.name)).not.toContain(
+      FOREIGN_ORGANIZATION.name,
+    );
+  });
+
+  it('reaches a public namespace by its organization and public, and refuses the namespace', async () => {
+    const { client, server } = setup();
+    const call = (tool: string, args: Record<string, unknown>) =>
+      musterApiOf(server).callTool(
+        `x_agent-manager_${tool}`,
+        args,
+        INSTALLATION,
+      );
+    const [guide] = (await client.listPublicAgents()).agents.filter(
+      agent => agent.name === FOREIGN_PUBLIC_AGENT,
+    );
+
+    await expect(
+      call('get_agent', {
+        organization: FOREIGN_ORGANIZATION.name,
+        public: true,
+        name: FOREIGN_PUBLIC_AGENT,
+      }),
+    ).resolves.toMatchObject({
+      organization: FOREIGN_ORGANIZATION.name,
+      public: true,
+      namespace: guide.namespace,
+    });
+    await expect(
+      call('get_agent', { namespace: guide.namespace, name: guide.name }),
+    ).rejects.toThrow(
+      `invalid_request: namespace ${guide.namespace} is the public namespace of organization ${FOREIGN_ORGANIZATION.name}`,
+    );
+    // The client places the start where agent-manager takes it.
+    const started = await client.startSession({
+      namespace: guide.namespace,
+      name: guide.name,
+      requestId: 'request-public',
+    });
+    expect(started.sessionId).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it("lets an organization's admin change and delete its public agent, and nobody else write another organization's", async () => {
+    const { client } = setup();
+    const { agents } = await client.listPublicAgents();
+    const own = agents.find(agent => agent.name === OWN_PUBLIC_AGENT)!;
+    const foreign = agents.find(agent => agent.name === FOREIGN_PUBLIC_AGENT)!;
+
+    await expect(
+      client.updateAgent({
+        namespace: own.namespace,
+        name: own.name,
+        description: 'Sorts every request.',
+      }),
+    ).resolves.toMatchObject({ changed: ['agent.description'] });
+    await expect(
+      client.deleteAgent(foreign.namespace, foreign.name),
+    ).rejects.toMatchObject({
+      code: 'forbidden',
+      message: expect.stringContaining('only its admins do'),
+    });
+    await expect(
+      client.deleteAgent(own.namespace, own.name),
+    ).resolves.toBeDefined();
   });
 
   it('lists the organizations of the installation with what the person may do', async () => {
@@ -395,6 +491,62 @@ describe('the fixture agent-manager', () => {
     ).rejects.toMatchObject({ code: 'not_found' });
   });
 
+  it('reports one agent whose Flux labels it cannot confirm, with its reason, and refuses its writes as agent-manager does', async () => {
+    const { server, state } = setup();
+    const client = new AgentManagerClient(
+      musterApiOf(server),
+      UNCONFIRMED_AGENT_INSTALLATION,
+    );
+    const answers = await Promise.all(
+      state
+        .agentRefs(UNCONFIRMED_AGENT_INSTALLATION)
+        .map(ref => client.getAgent(ref.namespace, ref.name)),
+    );
+    const unconfirmed = answers.filter(
+      answer => answer.managed === 'unconfirmed',
+    );
+    expect(unconfirmed).toHaveLength(1);
+    const [agent] = unconfirmed;
+    expect(agent.helmRelease).toMatchObject({
+      gitOpsOwned: false,
+      gitOpsUnconfirmed: expect.stringMatching(
+        /^agent-manager cannot confirm that the Flux Kustomization flux-giantswarm\/agents, .*: Flux may apply it, so mode apply refuses it$/,
+      ),
+    });
+    const { organizations } = await client.listOrganizations();
+    const organization = organizations.find(
+      listed => listed.namespace === agent.namespace,
+    )!;
+    expect(
+      await client.listOrganizationAgents(organization.name, false),
+    ).toContainEqual(
+      expect.objectContaining({ name: agent.name, managed: 'unconfirmed' }),
+    );
+
+    // Refused as Flux's, not as the person's: they may write there. Live,
+    // Flux may undo the write; as a pull request, agent-manager finds no
+    // target of its own and none is named.
+    const update = {
+      namespace: agent.namespace,
+      name: agent.name,
+      description: 'Changed.',
+    };
+    await expect(client.updateAgent(update)).rejects.toMatchObject({
+      code: 'gitops_owned',
+    });
+    await expect(
+      client.deleteAgent(agent.namespace, agent.name),
+    ).rejects.toMatchObject({ code: 'gitops_owned' });
+    for (const write of [
+      () => client.dryRunCommitUpdateAgent(update),
+      () => client.commitUpdateAgent(update),
+      () => client.commitDeleteAgent(agent.namespace, agent.name),
+    ]) {
+      await expect(write()).rejects.toMatchObject({ code: 'conflict' });
+    }
+    expect(await client.getAgent(agent.namespace, agent.name)).toEqual(agent);
+  });
+
   it('creates an organization that turns ready, and changes its admins', async () => {
     const { client, advance } = setup();
 
@@ -471,7 +623,7 @@ describe('the fixture agent-manager', () => {
     ).toBe('complete');
   });
 
-  it('reports the platform and the organizations the person may create agents in as managed', async () => {
+  it('reports the platform, the organizations the person may create agents in and the public namespaces of those they are an admin of as managed', async () => {
     const { client, data, organizationWith } = setup();
     const deleting = data.organizations.find(
       organization =>
@@ -479,6 +631,16 @@ describe('the fixture agent-manager', () => {
         organization.state === 'deleting',
     )!;
     const { namespaces } = await client.getInfo();
+    const publicOf = async (name: string) =>
+      (await client.listOrganizations()).organizations.find(
+        organization => organization.name === name,
+      )?.publicNamespace;
+    expect(namespaces.managed).toContain(
+      await publicOf(organizationWith('admin').name),
+    );
+    expect(namespaces.managed).not.toContain(
+      await publicOf(organizationWith('editor').name),
+    );
 
     expect(namespaces.default).toBe('kagent');
     expect(namespaces.managed[0]).toBe('kagent');
@@ -926,7 +1088,7 @@ it("asks for a Vertex AI model's new key as a service-account JSON", async () =>
 it("writes the installation's models in platform scope", async () => {
   const { client, credentials, state } = setup();
   const result = await client.setOrganizationModel({
-    namespace: MODEL_CONFIG_NAMESPACE,
+    namespace: FIXTURE_PLATFORM_NAMESPACE,
     name: 'claude',
     provider: 'Anthropic',
     model: 'claude-sonnet-4-6',
@@ -938,7 +1100,7 @@ it("writes the installation's models in platform scope", async () => {
   const read = await credentials.getOperation(INSTALLATION, operation);
   expect(read.operation.organization).toEqual({
     scope: 'platform',
-    namespace: MODEL_CONFIG_NAMESPACE,
+    namespace: FIXTURE_PLATFORM_NAMESPACE,
   });
   const [pair] = read.operation.result!.credentials!;
   expect(pair.secret).toBe('tenant-credential-claude');
@@ -947,13 +1109,13 @@ it("writes the installation's models in platform scope", async () => {
   ]);
   expect(
     state
-      .listModelConfigs(INSTALLATION, MODEL_CONFIG_NAMESPACE)
+      .listModelConfigs(INSTALLATION, FIXTURE_PLATFORM_NAMESPACE)
       .map(model => model.name),
   ).toEqual([HELM_PLATFORM_MODEL, 'claude']);
 
   await expect(
     client.setOrganizationModel({
-      namespace: MODEL_CONFIG_NAMESPACE,
+      namespace: FIXTURE_PLATFORM_NAMESPACE,
       name: 'local',
       provider: 'Ollama',
       model: 'llama3',
@@ -963,7 +1125,7 @@ it("writes the installation's models in platform scope", async () => {
     }),
   ).resolves.toMatchObject({ created: true });
   await expect(
-    client.deleteModel(MODEL_CONFIG_NAMESPACE, 'claude'),
+    client.deleteModel(FIXTURE_PLATFORM_NAMESPACE, 'claude'),
   ).resolves.toMatchObject({ deleted: true });
 });
 
@@ -984,7 +1146,7 @@ it('keeps endpoint and noCredential to installation models', async () => {
 it("refuses to move the default off, edit, delete or replace the key of the installation's Helm-managed model", async () => {
   const { client, state } = setup();
   await client.setOrganizationModel({
-    namespace: MODEL_CONFIG_NAMESPACE,
+    namespace: FIXTURE_PLATFORM_NAMESPACE,
     name: 'local',
     provider: 'Ollama',
     model: 'llama3',
@@ -994,25 +1156,25 @@ it("refuses to move the default off, edit, delete or replace the key of the inst
   for (const write of [
     () =>
       client.setOrganizationModel({
-        namespace: MODEL_CONFIG_NAMESPACE,
+        namespace: FIXTURE_PLATFORM_NAMESPACE,
         name: 'local',
         default: true,
         requestId: 'request-2',
       }),
     () =>
       client.setOrganizationModel({
-        namespace: MODEL_CONFIG_NAMESPACE,
+        namespace: FIXTURE_PLATFORM_NAMESPACE,
         name: HELM_PLATFORM_MODEL,
         model: 'gpt-4.1-mini',
         requestId: 'request-3',
       }),
-    () => client.deleteModel(MODEL_CONFIG_NAMESPACE, HELM_PLATFORM_MODEL),
+    () => client.deleteModel(FIXTURE_PLATFORM_NAMESPACE, HELM_PLATFORM_MODEL),
   ]) {
     await expect(write()).rejects.toMatchObject({ code: 'gitops_owned' });
   }
   await expect(
     client.replaceOrganizationCredential({
-      namespace: MODEL_CONFIG_NAMESPACE,
+      namespace: FIXTURE_PLATFORM_NAMESPACE,
       secret: 'kagent-openai',
       key: 'OPENAI_API_KEY',
       requestId: 'request-4',
@@ -1082,10 +1244,10 @@ it('writes and reports the model settings as agent-manager does', async () => {
   const { client, state } = setup();
   const listed = () =>
     state
-      .listModelConfigs(INSTALLATION, MODEL_CONFIG_NAMESPACE)
+      .listModelConfigs(INSTALLATION, FIXTURE_PLATFORM_NAMESPACE)
       .find(model => model.name === 'claude');
   await client.setOrganizationModel({
-    namespace: MODEL_CONFIG_NAMESPACE,
+    namespace: FIXTURE_PLATFORM_NAMESPACE,
     name: 'claude',
     provider: 'Anthropic',
     model: 'claude-sonnet-4-6',
@@ -1098,7 +1260,7 @@ it('writes and reports the model settings as agent-manager does', async () => {
   expect(listed()).not.toHaveProperty('maxTokens');
 
   await client.setOrganizationModel({
-    namespace: MODEL_CONFIG_NAMESPACE,
+    namespace: FIXTURE_PLATFORM_NAMESPACE,
     name: 'claude',
     maxTokens: 4096,
     requestId: 'request-2',
@@ -1106,7 +1268,7 @@ it('writes and reports the model settings as agent-manager does', async () => {
   expect(listed()).toMatchObject({ maxTokens: 4096, promptCaching: true });
 
   await client.setOrganizationModel({
-    namespace: MODEL_CONFIG_NAMESPACE,
+    namespace: FIXTURE_PLATFORM_NAMESPACE,
     name: 'claude',
     maxTokens: 0,
     promptCaching: false,
@@ -1119,7 +1281,7 @@ it('writes and reports the model settings as agent-manager does', async () => {
   // A refused setting changes nothing, also the settings beside it.
   await expect(
     client.setOrganizationModel({
-      namespace: MODEL_CONFIG_NAMESPACE,
+      namespace: FIXTURE_PLATFORM_NAMESPACE,
       name: 'claude',
       maxTokens: 2048,
       cacheTTL: '2h',
@@ -1130,7 +1292,7 @@ it('writes and reports the model settings as agent-manager does', async () => {
 
   await expect(
     client.setOrganizationModel({
-      namespace: MODEL_CONFIG_NAMESPACE,
+      namespace: FIXTURE_PLATFORM_NAMESPACE,
       name: 'local',
       provider: 'Ollama',
       model: 'llama3',

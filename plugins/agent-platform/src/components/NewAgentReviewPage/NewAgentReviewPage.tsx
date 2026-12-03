@@ -34,6 +34,7 @@ import { useValidateAgent } from '../../hooks/useValidateAgent';
 import { useConnectorsRefusal } from '../../hooks/useConnectorsRefusal';
 import {
   helmInstallCommand,
+  type AgentManagerErrorCode,
   type CommitAgentResult,
 } from '../../lib/agentManager';
 import { agentSpecOf } from '../../lib/agentSpec';
@@ -77,6 +78,25 @@ import {
 import { VALIDATION_REFUSAL_COPY } from '../../lib/egressCopy';
 import { useFormHarnessRuntime } from '../../hooks/useFormHarnessRuntime';
 import { ValidationRefusal } from '../ValidationRefusal';
+import { useOrganizationDirectory } from '../OrganizationDirectoryProvider';
+import { PublicBadge } from '../PublicBadge';
+import {
+  contentNotKustomized,
+  contentNotKustomizedReason,
+  publicOwnerName,
+} from '../../lib/publicNamespaces';
+
+/**
+ * A refused create in plain words where it is the public path's missing
+ * kustomization file, else in agent-manager's.
+ */
+function refusalDescription(failure: {
+  code?: AgentManagerErrorCode;
+  message: string;
+}): string {
+  const refusal = contentNotKustomized(failure);
+  return refusal ? contentNotKustomizedReason(refusal) : failure.message;
+}
 
 /** The headline for a refused write, by agent-manager's code. */
 function refusalTitle(code: CreateAgentFailure['code']): string {
@@ -224,6 +244,11 @@ function CreateAgentReview() {
     Boolean(state.approval?.default);
   const approvalUnknown = draftHasSettings && approval.support === 'unread';
   const namespace = spec.namespace;
+  // An organization's public namespace, which its page started the agent in.
+  const { publicOwnerOf } = useOrganizationDirectory();
+  const publicOwner = state.installation
+    ? publicOwnerOf(state.installation, namespace)
+    : undefined;
 
   // The platform Harness the runtime field shows, for its summary row.
   const { platformChoice } = useRuntimeChoices();
@@ -560,7 +585,7 @@ function CreateAgentReview() {
             <Alert
               status="danger"
               title={refusalTitle(creation.failure.code)}
-              description={creation.failure.message}
+              description={refusalDescription(creation.failure)}
             />
           )}
         {creation.failure?.kind === 'error' && (
@@ -661,6 +686,12 @@ function CreateAgentReview() {
               <SummaryItem label="Namespace">
                 <span className={classes.code}>{namespace}</span>
               </SummaryItem>
+              {publicOwner && (
+                <SummaryItem label="Owner">
+                  {publicOwnerName(publicOwner)}, shared with everyone{' '}
+                  <PublicBadge owner={publicOwner} />
+                </SummaryItem>
+              )}
               <SummaryItem label="Model">
                 <span className={classes.code}>{spec.modelConfig}</span>
               </SummaryItem>

@@ -15,14 +15,15 @@ import {
 import {
   isListenerRouted,
   LISTENER_PROVIDERS,
-  MODEL_CONFIG_NAMESPACE,
   modelConfigEditOwner,
   modelConfigFormValues,
 } from '../../lib/modelConfigs';
 import type {
   OrganizationDirectory,
+  OrganizationListing,
   OrganizationWriteMode,
 } from '../../lib/organizations';
+import { isPlatformNamespace } from '../../lib/tenants';
 import { useOrganizationContentModeOf } from '../../hooks/useOrganizationContentMode';
 import {
   organizationsUndecided,
@@ -41,17 +42,33 @@ function editBlocker(
   modelConfig: ModelConfig,
   mayUpdate: boolean,
   directory: OrganizationDirectory,
+  /**
+   * The person's organizations on the installation, which name the public
+   * namespaces of their own.
+   */
+  listing: OrganizationListing | undefined,
+  /** The platform's namespace on the installation, as `get_info` names it. */
+  platform: string | undefined,
   /** Why it cannot be told whether the namespace is an organization's. */
   undecided?: string,
   /** How the organization's content is written (`modelConfigEditOwner`). */
   contentMode?: OrganizationWriteMode,
 ): string | undefined {
   // An organization's model must not be saved as the platform's.
-  if (undecided && modelConfig.getNamespace() !== MODEL_CONFIG_NAMESPACE) {
+  if (
+    undecided &&
+    !isPlatformNamespace(modelConfig.getNamespace() ?? '', platform)
+  ) {
     return `Could not tell whether this model belongs to an organization, whose models are saved through agent-manager. Try again once agent-manager answers. ${undecided}`;
   }
-  // An organization's model agent-manager wrote is edited through it.
-  const owner = modelConfigEditOwner(modelConfig, directory, contentMode);
+  // An organization's model agent-manager wrote, in its organization
+  // namespace or its public namespace, is edited through it.
+  const owner = modelConfigEditOwner(modelConfig, {
+    directory,
+    listing,
+    platform,
+    contentMode,
+  });
   if (owner) {
     return `This model is asserted by ${owner}, which would revert portal edits on its next run. Change it where ${owner} is configured.`;
   }
@@ -60,7 +77,7 @@ function editBlocker(
   }
   const provider = modelConfig.getProvider();
   if (
-    isListenerRouted(modelConfig.getNamespace() ?? '', directory) &&
+    isListenerRouted(modelConfig.getNamespace() ?? '', directory, listing) &&
     !LISTENER_PROVIDERS.some(offered => offered === provider)
   ) {
     return `An organization's models use Anthropic or OpenAI through the platform's LLM gateway, and this one uses ${provider}. Manage it with kubectl.`;
@@ -156,6 +173,8 @@ export function EditModelPage() {
       modelConfig,
       mayUpdate,
       directory,
+      organizations.organizationsOf(installation),
+      organizations.platformNamespaceOf(installation),
       organizationsUndecided(organizations, installation),
       contentMode,
     );

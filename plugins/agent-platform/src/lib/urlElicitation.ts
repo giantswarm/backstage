@@ -118,6 +118,29 @@ export function musterPageKind(
 }
 
 /**
+ * The id of the agent's message that asks the person to open muster's
+ * approval page ("… asks you to open a link to continue." and the link),
+ * when the chat decides that approval on its card (`InlineApproval`): the
+ * card says all of it, and the raw link would be a second way to decide.
+ * `undefined` for any other wait, or when the card cannot decide it here.
+ */
+export function inlineApprovalMessageId(
+  pending:
+    | { asks: string; askedIn?: string; elicitation?: { url: string } }
+    | null
+    | undefined,
+  pages: MusterPages | undefined,
+  decidesInline: boolean,
+): string | undefined {
+  if (!pending || pending.asks !== 'url' || !decidesInline) {
+    return undefined;
+  }
+  return musterPageKind(pending.elicitation?.url, pages) === 'approval'
+    ? pending.askedIn
+    : undefined;
+}
+
+/**
  * The link to open: to muster's connector sign-in start, with an
  * `elicitationId` to come back with, the link with `redirect` to `back`,
  * which carries `nonce` and the `elicitationId`; otherwise (an approval page

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { errorApiRef, useApi, SessionState } from '@backstage/core-plugin-api';
 import { kubernetesApiRef } from '@backstage/plugin-kubernetes-react';
+import { isSessionExpiredError } from '@giantswarm/backstage-plugin-kubernetes-react';
 import { gsAuthProvidersApiRef } from '../../apis/auth';
 import { ClusterTokenError } from '../../apis/auth/DefaultAuthConnector';
 import { clusterAccessStatusApiRef } from '../../apis/clusterAccessStatus';
@@ -88,16 +89,19 @@ export function classifyProbeResponse(
 }
 
 /**
- * Maps a thrown probe error to an outcome. A broker token mint failure
- * (`ClusterTokenError`) was already recorded with its precise state, so it is
- * skipped; transient apiserver/network errors are retried while attempts remain.
+ * Maps a thrown probe error to an outcome. A token that could not be had is
+ * skipped and never retried: either a broker mint failure (`ClusterTokenError`)
+ * or the session-expired error the optional token path ends with when the mint
+ * failed. The cluster token provider already recorded its precise state, and a
+ * retry would only send the same failing refresh again. Transient apiserver and
+ * network errors are retried while attempts remain.
  */
 export function classifyProbeError(
   error: unknown,
   attempt: number,
   maxRetries: number,
 ): ProbeOutcome {
-  if (error instanceof ClusterTokenError) {
+  if (error instanceof ClusterTokenError || isSessionExpiredError(error)) {
     return { kind: 'skip' };
   }
   if (attempt < maxRetries) {
@@ -260,12 +264,47 @@ export function ClusterAccessConnector() {
       });
     };
 
+    // A refresh tick first asks the main session once, silently. Without it
+    // every installation's mint would refresh the dead session on its own,
+    // a burst per tick for as long as the tab stays open; with it a tab whose
+    // session is gone sends one refresh per tick and probes nothing.
+    const mainAuthApi = authProvidersApi.getMainAuthApi();
+    let paused = false;
+    const tick = async () => {
+      let token: string | undefined;
+      try {
+        token = await mainAuthApi.getIdToken({ optional: true });
+      } catch {
+        token = undefined;
+      }
+      if (cancelled) {
+        return;
+      }
+      paused = !token;
+      if (!paused) {
+        connectAll();
+      }
+    };
+
+    // A sign-in resumes the probes at once instead of at the next tick.
+    const sessionSubscription = mainAuthApi
+      .sessionState$()
+      .subscribe(sessionState => {
+        if (paused && sessionState === SessionState.SignedIn) {
+          paused = false;
+          connectAll();
+        }
+      });
+
     connectAll();
-    const interval = setInterval(connectAll, REFRESH_INTERVAL_MS);
+    const interval = setInterval(() => {
+      void tick();
+    }, REFRESH_INTERVAL_MS);
 
     return () => {
       cancelled = true;
       clearInterval(interval);
+      sessionSubscription.unsubscribe();
     };
   }, [kubernetesApi, authProvidersApi, statusApi, muted, authProvidersReady]);
 

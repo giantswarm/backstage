@@ -4,7 +4,11 @@ import type { CatalogFacet } from '@giantswarm/backstage-plugin-ui-react';
 import { type CustomizeStatus, modelStatus } from '../../lib/customize';
 import { providerName } from '../../lib/modelConfigs';
 import type { OrganizationDirectory } from '../../lib/organizations';
-import { ownerDisplayOf, tenantKindOf } from '../../lib/tenants';
+import {
+  isOwnerPending,
+  ownerDisplayOf,
+  tenantKindOf,
+} from '../../lib/tenants';
 import type { ModelRow } from '../ModelsTable';
 
 /**
@@ -37,19 +41,33 @@ export type ModelListRow = ModelRow & {
   resourceName?: string;
 };
 
-/** The row as the list shows it, before the list compares its rows. */
+/**
+ * The row as the list shows it, before the list compares its rows. `platform`:
+ * the platform's namespace on the row's installation, as its `get_info`
+ * names it; while that and its organizations are still read there
+ * (`ownerPending`), a model of a namespace no organization is known for
+ * shows no owner yet ({@link isOwnerPending}).
+ */
 export function toModelListRow(
   row: ModelRow,
   directory: OrganizationDirectory,
   use: ModelUse,
+  platform: string | undefined,
+  ownerPending = false,
 ): ModelListRow {
+  const pending = isOwnerPending(row.namespace, directory, ownerPending);
   const ownerIsNamespace =
-    tenantKindOf(row.namespace, directory) === 'namespace';
+    !pending &&
+    tenantKindOf(row.namespace, directory, platform) === 'namespace';
+  let owner = '';
+  if (ownerIsNamespace) {
+    owner = row.namespace;
+  } else if (!pending) {
+    owner = ownerDisplayOf(row.namespace, directory, platform);
+  }
   return {
     ...row,
-    owner: ownerIsNamespace
-      ? row.namespace
-      : ownerDisplayOf(row.namespace, directory),
+    owner,
     ownerIsNamespace,
     ownerIsAmbiguous: false,
     providerName: providerName(row.provider),
@@ -80,7 +98,9 @@ export function distinguishModelRows(rows: ModelListRow[]): ModelListRow[] {
     modelsByName.set(name, (modelsByName.get(name) ?? 0) + 1);
   }
   return rows.map(row => {
+    // An owner not named yet reads like no other.
     const ownerIsAmbiguous =
+      row.owner !== '' &&
       (namespacesByOwner.get(row.owner.toLowerCase())?.size ?? 0) > 1;
     const shared = (modelsByName.get(sameModelKey(row)) ?? 0) > 1;
     return ownerIsAmbiguous || shared
@@ -122,7 +142,7 @@ export function modelFacets(
       id: 'owner',
       label: 'Owner',
       value: row => row.namespace,
-      optionLabel: namespace => ownerLabels.get(namespace) ?? namespace,
+      optionLabel: namespace => ownerLabels.get(namespace) || namespace,
     },
     {
       id: 'provider',

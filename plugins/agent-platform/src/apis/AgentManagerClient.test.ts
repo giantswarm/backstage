@@ -3,13 +3,16 @@ import type { MusterApi } from '@giantswarm/backstage-plugin-muster';
 
 import { AgentManagerError } from '../lib/agentManager';
 import { AgentManagerClient } from './AgentManagerClient';
+import { answeringInfo } from '../lib/__testUtils__/answeringInfo';
 
+/** muster with agent-manager; `callTool` records every tool but `get_info`. */
 function makeMusterApi(answer: () => Promise<unknown>) {
   const callTool = jest.fn(
     async (_name: string, _args: Record<string, unknown>, _inst?: string) =>
       answer(),
   );
-  return { api: { callTool } as unknown as MusterApi, callTool };
+  const api = { callTool: answeringInfo(callTool) };
+  return { api: api as unknown as MusterApi, callTool };
 }
 
 const REQUEST = {
@@ -270,9 +273,25 @@ const SPEC = {
 };
 const UPDATE = { namespace: 'agents-payments', name: 'helper', tags: [] };
 
+// The public namespaces carry names the portal cannot read an organization
+// from: agent-manager's answers name it.
+const PAYMENTS_PUBLIC = 'share-91c';
+const LUMEN_PUBLIC = 'share-3fa';
+
 describe('AgentManagerClient addresses an organization by its name', () => {
-  /** agent-manager with one organization, payments, in agents-payments. */
-  function withPayments(platformNamespace?: string) {
+  /**
+   * agent-manager with one organization of the person, payments, in
+   * agents-payments with its public namespace, and the public namespace of
+   * lumen, which the person is no member of.
+   */
+  function withPayments(
+    platformNamespace?: string,
+    publicListing: () => unknown = () => ({
+      public: true,
+      agents: [],
+      publicNamespaces: [{ namespace: LUMEN_PUBLIC, organization: 'lumen' }],
+    }),
+  ) {
     const callTool = jest.fn(
       async (name: string, _args: Record<string, unknown>, _inst?: string) => {
         switch (name) {
@@ -289,10 +308,13 @@ describe('AgentManagerClient addresses an organization by its name', () => {
                 {
                   name: 'payments',
                   namespace: 'agents-payments',
+                  publicNamespace: PAYMENTS_PUBLIC,
                   permissions: { manage: true, member: true },
                 },
               ],
             };
+          case 'x_agent-manager_list_agents':
+            return publicListing();
           case 'x_agent-manager_start_session':
             return { session: { id: 'sess-1' } };
           default:
@@ -319,6 +341,16 @@ describe('AgentManagerClient addresses an organization by its name', () => {
     ],
     ['the platform namespace', 'kagent', { namespace: 'kagent' }],
     ['a namespace of no organization', 'team-x', { namespace: 'team-x' }],
+    [
+      "the person's organization's public namespace",
+      PAYMENTS_PUBLIC,
+      { organization: 'payments', public: true },
+    ],
+    [
+      "another organization's public namespace",
+      LUMEN_PUBLIC,
+      { organization: 'lumen', public: true },
+    ],
   ])('an agent tool in %s', async (_case, namespace, place) => {
     const { client, argsOf } = withPayments();
     await client.getAgent(namespace, 'helper');
@@ -390,6 +422,107 @@ describe('AgentManagerClient addresses an organization by its name', () => {
     },
   );
 
+  it.each<[string, string, (client: AgentManagerClient) => Promise<unknown>]>([
+    [
+      'get_agent',
+      'get_agent',
+      client => client.getAgent(LUMEN_PUBLIC, 'helper'),
+    ],
+    [
+      'update_agent',
+      'update_agent',
+      client => client.updateAgent({ ...UPDATE, namespace: LUMEN_PUBLIC }),
+    ],
+    [
+      'delete_agent',
+      'delete_agent',
+      client => client.deleteAgent(LUMEN_PUBLIC, 'helper'),
+    ],
+    [
+      'start_session',
+      'start_session',
+      client => client.startSession({ ...REQUEST, namespace: LUMEN_PUBLIC }),
+    ],
+  ])(
+    '%s in a public namespace names its organization and public, never the namespace',
+    async (_case, tool, call) => {
+      const { client, argsOf } = withPayments();
+      await call(client);
+      const [args] = argsOf(tool);
+      expect(args).toMatchObject({ organization: 'lumen', public: true });
+      expect(args).not.toHaveProperty('namespace');
+    },
+  );
+
+  it('names the owner of a public namespace, and whether the person is a member', async () => {
+    const { client } = withPayments();
+    await expect(client.findPlace(PAYMENTS_PUBLIC)).resolves.toEqual({
+      place: { organization: 'payments', public: true },
+      owner: { organization: 'payments', member: true },
+    });
+    await expect(client.findPlace(LUMEN_PUBLIC)).resolves.toEqual({
+      place: { organization: 'lumen', public: true },
+      owner: { organization: 'lumen', member: false },
+    });
+    await expect(client.findPlace('agents-payments')).resolves.toEqual({
+      place: { organization: 'payments' },
+    });
+  });
+
+  it.each<[string, () => unknown]>([
+    [
+      'it fails',
+      () => {
+        throw new Error('backend_error: the API server did not answer');
+      },
+    ],
+    [
+      'agent-manager is older than public namespaces',
+      () => ({ agents: [{ name: 'helper', namespace: 'kagent' }] }),
+    ],
+    [
+      'agent-manager refuses the listing',
+      () => {
+        throw new Error(
+          'unsupported: this installation serves no organizations',
+        );
+      },
+    ],
+  ])(
+    'sends a namespace as it is where the public listing names none, because %s',
+    async (_case, publicListing) => {
+      // agent-manager then refuses a public namespace with its organization:
+      // the portal never guesses one from the name.
+      const { client, argsOf } = withPayments(undefined, publicListing);
+      await client.getAgent(LUMEN_PUBLIC, 'helper');
+      expect(argsOf('get_agent')).toEqual([
+        { namespace: LUMEN_PUBLIC, name: 'helper' },
+      ]);
+    },
+  );
+
+  // The platform's namespace is the one get_info names: `kagent` before the
+  // change-over, `public-agents` after it. An agent there is addressed by its
+  // namespace without a read of the organizations; the other one is a
+  // namespace like any other.
+  it.each([
+    ['kagent', 'public-agents'],
+    ['public-agents', 'kagent'],
+  ])(
+    'an agent tool in %s, the platform namespace, reads no organizations; in %s it does',
+    async (platform, other) => {
+      const { client, argsOf } = withPayments(platform);
+      await client.getAgent(platform, 'helper');
+      expect(argsOf('list_organizations')).toEqual([]);
+      await client.getAgent(other, 'helper');
+      expect(argsOf('list_organizations')).toHaveLength(1);
+      expect(argsOf('get_agent')).toEqual([
+        { namespace: platform, name: 'helper' },
+        { namespace: other, name: 'helper' },
+      ]);
+    },
+  );
+
   it('fails an agent tool with the reason the organizations could not be read', async () => {
     const callTool = jest.fn(async (name: string) => {
       if (name === 'x_agent-manager_get_info') {
@@ -412,7 +545,7 @@ describe('AgentManagerClient addresses an organization by its name', () => {
   });
 
   it('a model tool names the organization, or none for the installation, and refuses any other namespace', async () => {
-    const { client, argsOf } = withPayments();
+    const { client, argsOf } = withPayments('kagent');
     await client.deleteModel('agents-payments', 'claude', { dryRun: true });
     await client.deleteModel('kagent', 'claude', { dryRun: true });
     await expect(client.deleteModel('team-x', 'claude')).rejects.toThrow(
@@ -475,6 +608,101 @@ describe('AgentManagerClient addresses an organization by its name', () => {
       { organization: 'payments' },
     ]);
   });
+
+  it("creates in the person's organization's public namespace while it is still empty, live and by pull request", async () => {
+    // The public listing names no empty public namespace: list_organizations'
+    // publicNamespace does.
+    const { client, argsOf } = withPayments();
+    await client.createAgent({ ...SPEC, namespace: PAYMENTS_PUBLIC });
+    await client.commitAgent({ ...SPEC, namespace: PAYMENTS_PUBLIC });
+    const [live, committed] = argsOf('create_agent');
+    expect(live).toMatchObject({ organization: 'payments', public: true });
+    expect(committed).toMatchObject({
+      organization: 'payments',
+      public: true,
+      mode: 'commit',
+    });
+    expect(live).not.toHaveProperty('namespace');
+    expect(committed).not.toHaveProperty('namespace');
+  });
+
+  it("writes the public namespace's model and key with public, said by the caller or found in list_organizations", async () => {
+    const { client, argsOf } = withPayments('kagent');
+    await client.setOrganizationModel({
+      namespace: PAYMENTS_PUBLIC,
+      organization: 'payments',
+      public: true,
+      name: 'sonnet',
+      requestId: 'r-1',
+    });
+    await client.replaceOrganizationCredential({
+      namespace: PAYMENTS_PUBLIC,
+      organization: 'payments',
+      public: true,
+      secret: 'sonnet-model-key',
+      key: 'ANTHROPIC_API_KEY',
+      requestId: 'r-2',
+    });
+    // The model's own page knows the namespace alone.
+    await client.deleteModel(PAYMENTS_PUBLIC, 'sonnet', { dryRun: true });
+    expect(argsOf('set_organization_model')).toEqual([
+      {
+        organization: 'payments',
+        public: true,
+        name: 'sonnet',
+        requestId: 'r-1',
+      },
+    ]);
+    expect(argsOf('replace_organization_credential')).toEqual([
+      {
+        organization: 'payments',
+        public: true,
+        secret: 'sonnet-model-key',
+        key: 'ANTHROPIC_API_KEY',
+        requestId: 'r-2',
+      },
+    ]);
+    expect(argsOf('delete_organization_object')).toEqual([
+      {
+        organization: 'payments',
+        public: true,
+        name: 'sonnet',
+        kind: 'model',
+        dryRun: true,
+      },
+    ]);
+  });
+
+  it('lists either namespace of an organization by its name, and moves an agent with to alone', async () => {
+    const { client, argsOf } = withPayments();
+    await client.listOrganizationAgents('payments', false);
+    await client.listOrganizationAgents('payments', true);
+    await client.moveAgent({
+      organization: 'payments',
+      name: 'helper',
+      to: 'public',
+      dryRun: true,
+    });
+    await client.moveAgent({
+      organization: 'payments',
+      name: 'helper',
+      to: 'private',
+      mode: 'commit',
+    });
+    expect(argsOf('list_agents')).toEqual([
+      { organization: 'payments' },
+      { organization: 'payments', public: true },
+    ]);
+    expect(argsOf('move_agent')).toEqual([
+      { organization: 'payments', name: 'helper', to: 'public', dryRun: true },
+      {
+        organization: 'payments',
+        name: 'helper',
+        to: 'private',
+        mode: 'commit',
+      },
+    ]);
+  });
 });
 
 describe('AgentManagerClient split updates (tool approval)', () => {
@@ -497,7 +725,10 @@ describe('AgentManagerClient split updates (tool approval)', () => {
         };
       },
     );
-    const api = { callTool, describeTool: describe } as unknown as MusterApi;
+    const api = {
+      callTool: answeringInfo(callTool),
+      describeTool: describe,
+    } as unknown as MusterApi;
     return { client: new AgentManagerClient(api, 'inst-1'), callTool };
   }
 

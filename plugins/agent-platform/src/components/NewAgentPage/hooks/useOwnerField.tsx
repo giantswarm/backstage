@@ -30,11 +30,20 @@ import {
   tenantKindOf,
   type TenantKind,
 } from '../../../lib/tenants';
+import {
+  publicOwnerName,
+  type PublicOwner,
+} from '../../../lib/publicNamespaces';
 import { useNewAgentForm } from '../../NewAgentFormProvider';
 import { LabelledField } from '../../LabelledField';
+import { PublicBadge } from '../../PublicBadge';
 import { useOrganizationDirectory } from '../../OrganizationDirectoryProvider';
 
 const DESCRIPTION = 'Who can use the agent, and whose editors can change it.';
+
+/** The field when an organization's page started a public agent. */
+const PUBLIC_DESCRIPTION =
+  'A public agent of the organization: every person on the environment finds it and runs it as themselves, and its admins change it.';
 
 /** The field where the choices are the person's organizations. */
 const ORGANIZATION_LABEL = 'Organization';
@@ -109,14 +118,28 @@ export type OwnerField = {
 export function useOwnerField({
   errorFor = quiet,
 }: OwnerFieldOptions = {}): OwnerField {
-  const { state, edit, fieldErrors, selectTenant, selectTenantKind } =
-    useNewAgentForm();
+  const {
+    state,
+    edit,
+    fieldErrors,
+    selectTenant,
+    selectTenantKind,
+    setPublicAgent,
+  } = useNewAgentForm();
   const installation = edit ? undefined : state.installation;
   // For Check again only: the form takes the answer itself
   // (`useTenantChoicesSync`, mounted by every step).
   const { info, canRead, refetch } = useAgentManagerInfo(installation);
-  const { directory, organizationsOf, failureOf, recheck } =
-    useOrganizationDirectory();
+  const {
+    directory,
+    organizationsOf,
+    failureOf,
+    recheck,
+    platformNamespaceOf,
+  } = useOrganizationDirectory();
+  // The platform's namespace on the form's installation, as its `get_info`
+  // names it: the Platform choice.
+  const platform = platformNamespaceOf(state.installation ?? '');
   // Where agent-manager serves the organization tools, the choices are the
   // organizations the person belongs to (`useTenantChoicesSync`), and the
   // field is named for them.
@@ -175,6 +198,62 @@ export function useOwnerField({
   if (!installation) {
     return { inMain: false, field: null };
   }
+  // An agent an organization's page started in its public namespace: that
+  // place alone, said with the Public badge, and a way back to the person's
+  // organizations.
+  const publicAgent =
+    state.publicAgent?.installation === installation
+      ? state.publicAgent
+      : undefined;
+  if (publicAgent && managed) {
+    const listed = mine?.organizations.find(
+      organization => organization.name === publicAgent.organization,
+    );
+    const owner: PublicOwner = {
+      organization: publicAgent.organization,
+      ...(listed?.displayName ? { displayName: listed.displayName } : {}),
+      member: listed?.permissions.member === true,
+    };
+    const name = publicOwnerName(owner);
+    const chooseAnother = (
+      <div>
+        <Button
+          size="small"
+          variant="tertiary"
+          onPress={() => setPublicAgent(undefined)}
+        >
+          Choose another owner
+        </Button>
+      </div>
+    );
+    return {
+      inMain: true,
+      field: (
+        <LabelledField label={label} description={PUBLIC_DESCRIPTION}>
+          {managed.length === 0 ? (
+            // Refused: a blocked Continue focuses the group and reads why.
+            blockGroup(
+              <Flex direction="column" gap="2">
+                <Alert
+                  status="warning"
+                  title={`You may not create public agents for ${name}`}
+                  description={`Only ${name}'s admins create its public agents.`}
+                />
+                {blockError.message}
+              </Flex>,
+              true,
+            )
+          ) : (
+            <Text as="p">
+              <strong>{name}</strong>, shared with everyone on {installation}{' '}
+              <PublicBadge owner={owner} />
+            </Text>
+          )}
+          {chooseAnother}
+        </LabelledField>
+      ),
+    };
+  }
   if (!managed) {
     // Still reading, or agent-manager did not answer (or answered without
     // a list, where no owner is asked for). Nothing, rather than a line that
@@ -225,7 +304,7 @@ export function useOwnerField({
           status="warning"
           title={`You may not create agents in your organizations on ${installation}`}
           description={`You belong to ${listOf(
-            blocked.map(namespace => ownerOf(namespace, directory)),
+            blocked.map(namespace => ownerOf(namespace, directory, platform)),
           )}, where you may use agents but not create them. Creating agents needs the editor role in an organization, which its admins can give you.`}
         />
       );
@@ -269,7 +348,7 @@ export function useOwnerField({
       sole: managed[0],
       field: (
         <Text as="p" variant="body-small" color="secondary">
-          {label}: <strong>{ownerOf(managed[0], directory)}</strong>,{' '}
+          {label}: <strong>{ownerOf(managed[0], directory, platform)}</strong>,{' '}
           {byOrganization
             ? `the only organization you belong to on ${installation}.`
             : `the only one you may create agents for on ${installation}.`}
@@ -280,11 +359,11 @@ export function useOwnerField({
 
   // The kinds offered are those of the choices; the blocked organizations
   // only join the Organization dropdown, after the ones the person may pick.
-  const { kinds, byKind } = tenantGroups(managed, directory);
+  const { kinds, byKind } = tenantGroups(managed, directory, platform);
   const offersKind = kinds.length > 1;
   // One is always picked once there are choices (`setTenantChoices`).
   const pickedKind = state.tenant
-    ? tenantKindOf(state.tenant, directory)
+    ? tenantKindOf(state.tenant, directory, platform)
     : kinds[0];
   // The kind whose dropdown shows: the one chosen, or the only one.
   const dropdownKind = offersKind ? pickedKind : kinds[0];
@@ -319,7 +398,7 @@ export function useOwnerField({
               label:
                 dropdownKind === 'namespace'
                   ? namespace
-                  : ownerOf(namespace, directory),
+                  : ownerOf(namespace, directory, platform),
               // Shown, not picked: the reason is the option's description,
               // so it is read with it, not told by its colour alone.
               ...(isBlocked
@@ -349,7 +428,9 @@ export function useOwnerField({
               color="secondary"
             >
               {createAgentsBlockedIn(
-                blocked.map(namespace => ownerOf(namespace, directory)),
+                blocked.map(namespace =>
+                  ownerOf(namespace, directory, platform),
+                ),
               )}
             </Text>
           ) : null)}

@@ -33,7 +33,8 @@ import {
   type ToolsetPreset,
 } from '@giantswarm/backstage-plugin-muster';
 import { countNoun, INITIAL_ROWS } from '@giantswarm/backstage-plugin-ui-react';
-import { PLATFORM_TENANT_NAMESPACE } from './tenants';
+import { namespaceOfServerKey, type PublicOwner } from './publicNamespaces';
+import { isPlatformNamespace } from './tenants';
 
 /** The request header the Generic chart renders a toolset into. */
 export const TOOLSET_HEADER = 'X-Muster-Toolset';
@@ -287,41 +288,83 @@ export function normalizeSelection(selectors: string[]): string[] {
 }
 
 /**
+ * Whether a namespace of an installation is an organization's public
+ * namespace, as agent-manager names the namespace's organization: `undefined`
+ * while that is not known yet.
+ */
+export type PublicNamespaceCheck = (namespace: string) => boolean | undefined;
+
+/**
+ * The namespace in the name muster gives a tool of a server outside its own
+ * namespace, `x_<namespace>_<segment>_…` (a namespace has no `_`); for one of
+ * muster's own servers, the first segment of its prefix.
+ */
+function namespaceOfToolName(name: string): string | undefined {
+  const end = name.indexOf('_', 2);
+  return name.startsWith('x_') && end > 2 ? name.slice(2, end) : undefined;
+}
+
+/**
  * The selection an agent keeps when its namespace changes from `leaving` to
  * `tenant`: without the servers of another namespace than `tenant`
  * (`server:<namespace>/<name>`), which its agents alone are offered, nor the
  * tools picked one by one from the servers of the organization it leaves
  * (`tool:x_<leaving>_…`; muster refuses a shared server whose exposed names
- * start like that), except the platform's namespace, whose name a shared
- * server's tools may start with. `tenant` `null` is no namespace of this
- * installation, for an agent moved to another one: every organization's
- * servers go. The selection as it is while no namespace is chosen
- * (`undefined`), when every server is offered.
+ * start like that), except the platform's namespace (`platform`, as the
+ * installation's `get_info` names it), whose name a shared server's tools may
+ * start with. While the platform's namespace is unknown no tool goes by its
+ * name: the namespace left may be the platform's. `tenant` `null` is no
+ * namespace of this installation, for an agent moved to another one: every
+ * organization's servers go. The selection as it is while no namespace is
+ * chosen (`undefined`), when every server is offered.
+ *
+ * A public namespace's connectors (`isPublicNamespace`) are offered in every
+ * namespace, so they stay while the installation does, the tools picked one
+ * by one from them too, also from the public namespace left; while it is not
+ * known whether a namespace is public, its servers stay. On another
+ * installation they go: the tools of every namespace known to be public, by
+ * the namespace in their name, as well as the servers.
  */
 export function selectionForTenant(
   selectors: string[],
   leaving: string | undefined,
   tenant: string | null | undefined,
+  platform: string | undefined,
+  isPublicNamespace: PublicNamespaceCheck = () => false,
 ): string[] {
   if (tenant === undefined || leaving === tenant) {
     return selectors;
   }
   const leftTools =
-    leaving && leaving !== PLATFORM_TENANT_NAMESPACE
+    leaving &&
+    platform &&
+    !isPlatformNamespace(leaving, platform) &&
+    (tenant === null || isPublicNamespace(leaving) !== true)
       ? `x_${leaving}_`
       : undefined;
   const kept = selectors.filter(selector => {
     const parsed = parseSelector(selector);
     if (parsed?.kind === 'server') {
+      const namespace = namespaceOfServerKey(parsed.name);
       return (
         !isOrganizationServerKey(parsed.name) ||
-        (tenant !== null && parsed.name.startsWith(`${tenant}/`))
+        (tenant !== null &&
+          (parsed.name.startsWith(`${tenant}/`) ||
+            (namespace !== undefined &&
+              isPublicNamespace(namespace) !== false)))
       );
     }
+    if (parsed?.kind !== 'tool') {
+      return true;
+    }
+    if (leftTools && parsed.name.startsWith(leftTools)) {
+      return false;
+    }
+    const namespace = namespaceOfToolName(parsed.name);
     return !(
-      parsed?.kind === 'tool' &&
-      leftTools &&
-      parsed.name.startsWith(leftTools)
+      tenant === null &&
+      namespace !== undefined &&
+      isPublicNamespace(namespace) === true
     );
   });
   return kept.length === selectors.length ? selectors : kept;
@@ -750,9 +793,16 @@ export interface ServerBucket {
   tags?: string[];
   /**
    * A server of an organization's own namespace (muster keys it
-   * `<namespace>/<name>`), not one of muster's shared servers.
+   * `<namespace>/<name>`), not one of muster's shared servers nor one of a
+   * public namespace.
    */
   organizationOwn?: boolean;
+  /**
+   * The organization whose public namespace the server is in, which shares
+   * it with everyone: as agent-manager names the namespace's organization,
+   * never from its name.
+   */
+  publicOwner?: PublicOwner;
 }
 
 /** A bucket's name as people read it: its display name, else its name. */
@@ -850,12 +900,28 @@ export function hasEntries(group: CatalogueGroup): boolean {
  * they cannot browse themselves. Tools muster attributes to a server no CR
  * describes still appear (under Registered connectors) so nothing is hidden.
  * Empty groups are dropped.
+ *
+ * A server of a public namespace carries its organization
+ * (`publicOwnerOf`, by muster's key) and is not the organization's own; any
+ * other server outside muster's namespace (`<namespace>/<name>`) is.
  */
 export function buildCatalogue(
   tools: ToolSummary[],
   servers: ServerInfo[],
   serversRequiringAuth: string[],
+  publicOwnerOf?: (key: string) => PublicOwner | undefined,
 ): CatalogueGroup[] {
+  // A public namespace's server is checked first: an agent of a public
+  // namespace has that namespace as its own.
+  const ownershipOf = (
+    key: string,
+  ): Pick<ServerBucket, 'organizationOwn' | 'publicOwner'> => {
+    const publicOwner = publicOwnerOf?.(key);
+    if (publicOwner) {
+      return { publicOwner };
+    }
+    return isOrganizationServerKey(key) ? { organizationOwn: true } : {};
+  };
   const groups = new Map<PickerGroupKey, CatalogueGroup>();
   const group = (key: PickerGroupKey): CatalogueGroup => {
     const existing = groups.get(key);
@@ -924,7 +990,7 @@ export function buildCatalogue(
       toolNamePrefixes: [server.toolNamePrefix],
       unknownServer: false,
       ...(server.tags?.length ? { tags: [...server.tags] } : {}),
-      ...(isOrganizationServerKey(name) ? { organizationOwn: true } : {}),
+      ...ownershipOf(name),
       group: server.group,
     });
   }
@@ -948,7 +1014,7 @@ export function buildCatalogue(
         needsSignIn: needsAuth.has(surface),
         canSignIn: needsAuth.has(surface),
         unknownServer: true,
-        ...(isOrganizationServerKey(surface) ? { organizationOwn: true } : {}),
+        ...ownershipOf(surface),
         group: 'registered',
       };
       buckets.set(surface, bucket);
@@ -967,7 +1033,7 @@ export function buildCatalogue(
         needsSignIn: true,
         canSignIn: true,
         unknownServer: true,
-        ...(isOrganizationServerKey(name) ? { organizationOwn: true } : {}),
+        ...ownershipOf(name),
         group: 'registered',
       });
     }

@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import {
   QueryClient,
@@ -8,6 +8,11 @@ import {
 import type { AgentReadiness } from '@giantswarm/backstage-plugin-kubernetes-react';
 import type { InstallationInventoryEntry } from '@giantswarm/backstage-plugin-gs';
 import { markAgentDeployed } from '../../lib/pendingAgentCreations';
+import { musterPublicAgentsQueryKey } from '../../lib/queryKeys';
+import type {
+  PublicAgentSummary,
+  PublicOwner,
+} from '../../lib/publicNamespaces';
 import { buildResourceErrors } from '../resourceErrorFixtures';
 import { AgentsDataProvider, useAgents } from './AgentsDataProvider';
 
@@ -82,6 +87,57 @@ jest.mock('../../hooks/useAgentManager', () => ({
   }),
 }));
 
+// The public agents agent-manager lists per installation (`list_agents` with
+// `public: true`) when it is asked, and the organization of each public
+// namespace. The organization directory's `publicAgentsOf` answers the
+// listing as last read into the query cache (`readPublicListings` stands for
+// the directory's own read), so a summary changes only when it is read again.
+let mockPublic: {
+  agents: Record<string, PublicAgentSummary[]>;
+  owners: Record<string, PublicOwner>;
+} = { agents: {}, owners: {} };
+const mockListPublicAgents = jest.fn();
+const listPublicAgents = async (installation: string) => ({
+  agents: mockPublic.agents[installation] ?? [],
+  publicNamespaces: [],
+});
+jest.mock('../../hooks/useMusterPluginApi', () => ({
+  useMusterPluginApi: () => ({}),
+}));
+jest.mock('../../hooks/publicAgentsQuery', () => {
+  const { musterPublicAgentsQueryKey: keyOf } = jest.requireActual(
+    '../../lib/queryKeys',
+  );
+  return {
+    publicAgentsQuery: (_musterApi: unknown, installation: string) => ({
+      queryKey: keyOf(installation),
+      queryFn: () => mockListPublicAgents(installation),
+      staleTime: 60_000,
+      retry: false,
+    }),
+  };
+});
+jest.mock('../OrganizationDirectoryProvider', () => {
+  const actual = jest.requireActual('../OrganizationDirectoryProvider');
+  const { useQueryClient } = jest.requireActual('@tanstack/react-query');
+  const { musterPublicAgentsQueryKey: keyOf } = jest.requireActual(
+    '../../lib/queryKeys',
+  );
+  return {
+    ...actual,
+    useOrganizationDirectory: () => {
+      const client = useQueryClient();
+      return {
+        ...actual.useOrganizationDirectory(),
+        publicAgentsOf: (installation: string) =>
+          client.getQueryData(keyOf(installation))?.agents ?? [],
+        publicOwnerOf: (_installation: string, namespace: string) =>
+          mockPublic.owners[namespace],
+      };
+    },
+  };
+});
+
 jest.mock('../ModelConfigsProvider', () => ({
   useModelConfigs: () => ({ modelConfigsFor: () => [], isLoading: false }),
 }));
@@ -129,6 +185,8 @@ type MockNamespacedAgents = {
   data: unknown[];
   /** The RemoteMCPServers (toolset carriers) its namespaces answer with. */
   carriers?: unknown[];
+  /** The namespaces whose Agent lists answered; others refused. */
+  namespaces?: string[];
 };
 // One marked refused refused the list in every namespace (no tenant binds
 // the person there).
@@ -167,6 +225,9 @@ jest.mock('../../hooks/useNamespacedResources', () => {
             : carriersOf(cluster).map(() => ({
                 metadata: { name: 'carrier', resourceVersion: '1' },
               })),
+          ...(agentsRead && readOf(cluster).namespaces
+            ? { namespaces: readOf(cluster).namespaces }
+            : {}),
         })),
         pendingInstallations: forbidden.filter(
           cluster => answer(cluster) === 'pending',
@@ -184,6 +245,8 @@ jest.mock('../../hooks/useNamespacedResources', () => {
 
 type AgentSpec = {
   name: string;
+  /** Default `team-a`. */
+  namespace?: string;
   resourceVersion?: string;
   description?: string;
   readiness?: AgentReadiness;
@@ -195,7 +258,7 @@ type AgentSpec = {
 function fakeAgent(cluster: string, spec: AgentSpec) {
   return {
     cluster,
-    getNamespace: () => 'team-a',
+    getNamespace: () => spec.namespace ?? 'team-a',
     getName: () => spec.name,
     getDisplayName: () => spec.name,
     getDescription: () => spec.description ?? '',
@@ -266,6 +329,16 @@ function inventoryEntry(
 }
 
 let queryClient: QueryClient;
+
+/** The directory's read of every listing in `mockPublic`. */
+function readPublicListings() {
+  for (const installation of Object.keys(mockPublic.agents)) {
+    queryClient.setQueryData(musterPublicAgentsQueryKey(installation), {
+      agents: mockPublic.agents[installation],
+      publicNamespaces: [],
+    });
+  }
+}
 const wrapper = ({ children }: { children: ReactNode }) => (
   <QueryClientProvider client={queryClient}>
     <AgentsDataProvider>{children}</AgentsDataProvider>
@@ -281,6 +354,9 @@ describe('AgentsDataProvider', () => {
     mockUseResources.mockReset();
     mockNamespacedRead = {};
     mockAgentManagerPresence = {};
+    mockPublic = { agents: {}, owners: {} };
+    mockListPublicAgents.mockReset();
+    mockListPublicAgents.mockImplementation(listPublicAgents);
     mockConfigInstallations = ['alpha', 'beta', 'gaggle'];
     mockKagent = {
       installations: ['alpha', 'beta', 'gaggle'],
@@ -450,6 +526,224 @@ describe('AgentsDataProvider', () => {
     expect(hook.current.rows).toHaveLength(1);
     expect(hook.current.isLoading).toBe(false);
     expect(hook.current.isLoadingMore).toBe(false);
+  });
+
+  it('lists the public agents of an installation its own read holds none of, and none of an Agent its answered read does not hold', async () => {
+    // Every namespace of grizzly refused the person's read, and its
+    // agent-manager lists a public agent there. alpha's read answered
+    // without `gone`, which a cached summary still names as an Agent.
+    mockUseResources.mockReturnValue(
+      result({ succeeded: { alpha: ['a1'] }, failed: ['grizzly'] }),
+    );
+    mockKagent = { installations: ['alpha', 'grizzly'], isProbing: false };
+    mockNamespacedRead = { grizzly: 'refused' };
+    mockAgentManagerPresence = { grizzly: 'sharedIdentity' };
+    const summary = (name: string): PublicAgentSummary => ({
+      name,
+      namespace: 'share-3fa',
+      organization: 'quince',
+      ready: true,
+      exists: true,
+    });
+    mockPublic = {
+      agents: { alpha: [summary('gone')], grizzly: [summary('guide')] },
+      owners: { 'share-3fa': { organization: 'quince', member: false } },
+    };
+    readPublicListings();
+
+    const { result: hook } = renderUseAgents();
+
+    await waitFor(() =>
+      expect(hook.current.rows.map(row => row.id)).toEqual([
+        'alpha/team-a/a1',
+        'grizzly/share-3fa/guide',
+      ]),
+    );
+    expect(hook.current.rows[1]).toMatchObject({
+      tenant: 'quince',
+      publicOwner: { organization: 'quince' },
+      // The session gate of its installation, as every row there has it.
+      sessionBlocker: expect.stringContaining('no per-user sign-in'),
+    });
+    expect(hook.current.noAccessInstallations).toEqual([]);
+  });
+
+  it('lists the public agents an answered read cannot hold, and brings back none deleted while the list is open', async () => {
+    // alpha's read, namespace by namespace, answered in team-a and share-3fa
+    // and was refused in share-b07. agent-manager lists `starter` in
+    // share-3fa, whose first install failed (no Agent object), `retired`
+    // there, from before its release rendered, and `locked` in share-b07.
+    mockKagent = { installations: ['alpha'], isProbing: false };
+    mockUseResources.mockReturnValue(result({ failed: ['alpha'] }));
+    const readHolding = (names: string[], namespaces: string[]) => ({
+      agents: names.map(name =>
+        fakeAgent('alpha', { name, namespace: 'share-3fa' }),
+      ),
+      data: names.map(name => ({ metadata: { name, resourceVersion: '1' } })),
+      namespaces,
+    });
+    mockNamespacedRead = {
+      alpha: readHolding(['retired'], ['team-a', 'share-3fa']),
+    };
+    const summary = (
+      fields: Partial<PublicAgentSummary> & { name: string },
+    ): PublicAgentSummary => ({
+      namespace: 'share-3fa',
+      organization: 'quince',
+      ready: null,
+      exists: false,
+      ...fields,
+    });
+    mockPublic = {
+      agents: {
+        alpha: [
+          summary({
+            name: 'starter',
+            releaseReason: 'InstallFailed',
+            releaseMessage:
+              'Helm install failed: timed out waiting for the condition',
+          }),
+          summary({ name: 'retired' }),
+          summary({
+            name: 'locked',
+            namespace: 'share-b07',
+            organization: 'lumen',
+            ready: true,
+            exists: true,
+          }),
+        ],
+      },
+      owners: {
+        'share-3fa': { organization: 'quince', member: false },
+        'share-b07': { organization: 'lumen', member: false },
+      },
+    };
+    readPublicListings();
+
+    const { result: hook, rerender } = renderUseAgents();
+    const ids = () => hook.current.rows.map(row => row.id);
+
+    await waitFor(() =>
+      expect(ids()).toEqual([
+        'alpha/share-b07/locked',
+        'alpha/share-3fa/retired',
+        'alpha/share-3fa/starter',
+      ]),
+    );
+    // As agent-manager reports it.
+    expect(hook.current.rows[2]).toMatchObject({
+      readiness: 'notReady',
+      readinessMessage:
+        'Helm install failed: timed out waiting for the condition',
+      publicOwner: { organization: 'quince' },
+    });
+
+    // `retired` is deleted: the read no longer holds it. The listing is
+    // read again at once, and that read fails, so the cached summary still
+    // names it.
+    mockListPublicAgents.mockRejectedValue(new Error('muster did not answer'));
+    mockNamespacedRead = { alpha: readHolding([], ['team-a', 'share-3fa']) };
+    rerender();
+    await waitFor(() =>
+      expect(mockListPublicAgents).toHaveBeenCalledWith('alpha'),
+    );
+    await waitFor(() =>
+      expect(ids()).toEqual([
+        'alpha/share-b07/locked',
+        'alpha/share-3fa/starter',
+      ]),
+    );
+
+    // share-3fa now refuses the person's read too: the read cannot speak
+    // for it, and still the summary brings `retired` back nowhere.
+    mockNamespacedRead = { alpha: readHolding([], ['team-a']) };
+    rerender();
+    await waitFor(() =>
+      expect(ids()).toEqual([
+        'alpha/share-b07/locked',
+        'alpha/share-3fa/starter',
+      ]),
+    );
+  });
+
+  it('reads the public listing again every minute, so rows from summaries follow it, and names a lost agent again only from a listing read after the loss', async () => {
+    jest.useFakeTimers();
+    try {
+      // alpha's read answered in share-3fa and holds `guide`; agent-manager
+      // lists it, and `starter`, whose first install is still running.
+      mockKagent = { installations: ['alpha'], isProbing: false };
+      mockUseResources.mockReturnValue(result({ failed: ['alpha'] }));
+      const readHolding = (names: string[]) => ({
+        agents: names.map(name =>
+          fakeAgent('alpha', { name, namespace: 'share-3fa' }),
+        ),
+        data: names.map(name => ({
+          metadata: { name, resourceVersion: '1' },
+        })),
+        namespaces: ['share-3fa'],
+      });
+      mockNamespacedRead = { alpha: readHolding(['guide']) };
+      const summary = (
+        fields: Partial<PublicAgentSummary> & { name: string },
+      ): PublicAgentSummary => ({
+        namespace: 'share-3fa',
+        organization: 'quince',
+        ready: null,
+        exists: false,
+        ...fields,
+      });
+      const failed = {
+        releaseReason: 'InstallFailed',
+        releaseMessage: 'Helm install failed',
+      };
+      mockPublic = {
+        agents: {
+          alpha: [
+            summary({ name: 'guide', ready: true, exists: true }),
+            summary({ name: 'starter' }),
+          ],
+        },
+        owners: { 'share-3fa': { organization: 'quince', member: false } },
+      };
+      readPublicListings();
+      const { result: hook, rerender } = renderUseAgents();
+      const rowsNow = () =>
+        hook.current.rows.map(row => [row.technicalName, row.readiness]);
+      await waitFor(() =>
+        expect(rowsNow()).toEqual([
+          ['guide', 'ready'],
+          ['starter', 'pending'],
+        ]),
+      );
+
+      // The first install fails.
+      mockPublic.agents.alpha = [
+        summary({ name: 'guide', ready: true, exists: true }),
+        summary({ name: 'starter', ...failed }),
+      ];
+      await act(() => jest.advanceTimersByTimeAsync(60_000));
+      await waitFor(() =>
+        expect(rowsNow()).toEqual([
+          ['guide', 'ready'],
+          ['starter', 'notReady'],
+        ]),
+      );
+
+      // `guide` is deleted, and made again under its name, and its first
+      // install fails too; `starter` is uninstalled. The read lost `guide`
+      // before the listing answered that.
+      mockNamespacedRead = { alpha: readHolding([]) };
+      rerender();
+      await waitFor(() => expect(rowsNow()).toEqual([['starter', 'notReady']]));
+      mockPublic.agents.alpha = [
+        summary({ name: 'guide', ...failed }),
+        summary({ name: 'starter', ...failed, deleting: true }),
+      ];
+      await act(() => jest.advanceTimersByTimeAsync(60_000));
+      await waitFor(() => expect(rowsNow()).toEqual([['guide', 'notReady']]));
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('tells an installation where no namespace may be read apart from one that could not be read', async () => {
