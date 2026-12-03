@@ -6,7 +6,11 @@ import fs from 'fs';
 import path from 'path';
 
 import { FIXTURE_INSTALLATION } from '../fixtureMode';
-import { SESSION_MESSAGES, SESSION_TURNS } from './builders';
+import {
+  ORGANIZATION_STATES,
+  SESSION_MESSAGES,
+  SESSION_TURNS,
+} from './builders';
 import { baseDataSet, createFixtureDataSet } from './dataSet';
 import {
   FIXTURE_INDEX_PAGES,
@@ -180,6 +184,74 @@ describe('the index of seeded states', () => {
       'older bundles',
     ]) {
       expect(clusterNotes.some(note => note.includes(part))).toBe(true);
+    }
+  });
+
+  it.each(['base', 'many', 'long-names'] as const)(
+    'has one sentence for each kind of organization and installation of %s',
+    scenario => {
+      const { organizations, installations } = scenarioDataSet(scenario);
+      const stateOf = new Map(installations.map(i => [i.name, i.state]));
+      const notes = new Map<string, Set<string>>();
+      const note = (kind: string, shows: string) => {
+        expect(shows).toMatch(/^\S.*\.$/);
+        notes.set(kind, new Set([...(notes.get(kind) ?? []), shows]));
+      };
+      for (const o of organizations) {
+        note(
+          `organization/${stateOf.get(o.installation)}/${o.state}/${o.role}`,
+          o.shows,
+        );
+      }
+      for (const i of installations) {
+        note(`installation/${i.state}`, i.shows);
+      }
+      expect([...notes.values()].filter(set => set.size > 1)).toEqual([]);
+    },
+  );
+
+  it('gives each kind of organization and installation of the base data set a note of its own', () => {
+    const { organizations, installations } = baseDataSet();
+    const stateOf = new Map(installations.map(i => [i.name, i.state]));
+    const kinds = new Map<string, Set<string>>();
+    const kind = (shows: string, of: string) =>
+      kinds.set(shows, new Set([...(kinds.get(shows) ?? []), of]));
+    for (const o of organizations) {
+      kind(
+        o.shows,
+        stateOf.get(o.installation) === 'reachable'
+          ? `${o.state}/${o.role}`
+          : 'unreachable',
+      );
+    }
+    for (const i of installations) {
+      kind(i.shows, `installation/${i.state}`);
+    }
+    expect([...kinds.values()].filter(set => set.size > 1)).toEqual([]);
+  });
+
+  it('lists an organization of every note and every installation', () => {
+    const data = createFixtureDataSet();
+    const index = fixturesIndexMarkdown(data);
+    for (const item of [...data.organizations, ...data.installations]) {
+      expect(index).toContain(tableCell(item.shows));
+    }
+  });
+
+  it('seeds an organization in every state, and one the person is each role in, on the first installation', () => {
+    const own = baseDataSet().organizations.filter(
+      organization => organization.installation === FIXTURE_INSTALLATION,
+    );
+    for (const state of ORGANIZATION_STATES) {
+      expect(own.some(organization => organization.state === state)).toBe(true);
+    }
+    for (const role of ['admin', 'editor', 'user'] as const) {
+      expect(
+        own.some(
+          organization =>
+            organization.state === 'ready' && organization.role === role,
+        ),
+      ).toBe(true);
     }
   });
 
