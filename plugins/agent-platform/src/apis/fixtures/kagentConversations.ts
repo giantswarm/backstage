@@ -563,21 +563,60 @@ export const LONG_USER_MESSAGE_REPLY =
   'The containers start, and then the readiness probe finds nothing listening on port 8080: every sixth worker gives up with "connection refused". The image changed while the chart did not, so check which port the new image listens on and set the probe to it, or give the service more time before the first probe.';
 
 /**
- * A completed turn on {@link LONG_USER_MESSAGE}: the person's message alone
- * (no attachment, no tool calls) and the agent's answer to it, with the
- * recorded answer's usage and times.
+ * The user message of a session whose message is `codeBlock`: asking for an
+ * agent, which the answer drafts.
+ */
+export const CODE_BLOCK_USER_MESSAGE =
+  'Create an agent that reviews the release notes of the bramble service before each release.';
+
+/**
+ * The agent's answer to {@link CODE_BLOCK_USER_MESSAGE}: the system prompt
+ * it is about to create the agent with, as a fenced block of long lines, one
+ * of them a URL with no space to break at.
+ */
+export const CODE_BLOCK_REPLY = [
+  'Here is the system prompt I would give the new agent. Tell me what to change, or say "create it" and I will.',
+  '',
+  '```text',
+  'You are the release notes reviewer of the bramble service. Before each release you read the draft release notes and the pull requests merged since the previous release, and you report what is missing, wrong or unclear.',
+  '',
+  'For each finding:',
+  '  - Quote the line of the release notes it is about, or say that a pull request is not mentioned at all, with its number and title.',
+  '  - Say in one sentence why it matters to someone who runs the service, and propose the corrected line.',
+  '',
+  'Read the conventions at https://docs.example.com/bramble/release-notes/conventions/writing-for-operators-who-upgrade-between-minor-versions before the first review.',
+  'Never edit the release notes yourself; the release manager decides.',
+  '```',
+  '',
+  'It will use the GitHub connector to read the pull requests.',
+].join('\n');
+
+/** The texts of a session's newest turn, for its `message`. */
+const MESSAGE_TEXTS: Record<
+  NonNullable<FixtureSession['message']>,
+  { prompt: string; answer: string }
+> = {
+  long: { prompt: LONG_USER_MESSAGE, answer: LONG_USER_MESSAGE_REPLY },
+  codeBlock: { prompt: CODE_BLOCK_USER_MESSAGE, answer: CODE_BLOCK_REPLY },
+};
+
+/**
+ * A completed turn on a session's `message`: the person's message alone (no
+ * attachment, no tool calls) and the agent's answer to it, with the recorded
+ * answer's usage and times.
  */
 function withMessage(task: V1Object, session: FixtureSession): V1Object {
-  if (session.message !== 'long') {
+  if (!session.message) {
     return task;
   }
+  const texts = MESSAGE_TEXTS[session.message];
   const [prompt] = task.history as V1Object[];
   const artifacts = task.artifacts as V1Object[];
   const answer = artifacts[artifacts.length - 1];
   return {
     ...task,
-    history: [{ ...prompt, parts: [{ text: LONG_USER_MESSAGE }] }],
-    artifacts: [{ ...answer, parts: [{ text: LONG_USER_MESSAGE_REPLY }] }],
+    history: [{ ...prompt, parts: [{ text: texts.prompt }] }],
+    artifacts: [{ ...answer, parts: [{ text: texts.answer }] }],
   };
 }
 

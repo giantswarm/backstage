@@ -108,9 +108,10 @@ export type SessionTurn = (typeof SESSION_TURNS)[number] | 'none';
 
 /**
  * What a seeded session's conversation shows besides its newest turn's
- * state: `long`, a user message long enough for the timeline to collapse it.
+ * state: `long`, a user message long enough for the timeline to collapse it;
+ * `codeBlock`, an answer with a code block of lines too long for its width.
  */
-export const SESSION_MESSAGES = ['long'] as const;
+export const SESSION_MESSAGES = ['long', 'codeBlock'] as const;
 export type SessionMessage = (typeof SESSION_MESSAGES)[number];
 
 /**
@@ -941,6 +942,11 @@ const SESSION_MESSAGE_SHOWS: Record<SessionMessage, SessionShows> = {
     title: 'Long user message',
     shows:
       "A user message of more than ten lines, cut to ten with Show more and Show less once opened, and the agent's answer to it; no attachment.",
+  },
+  codeBlock: {
+    title: 'Long code lines',
+    shows:
+      "The agent's answer presents a new agent's system prompt in a code block whose lines are longer than the timeline is wide, wrapped instead of scrolling sideways.",
   },
 };
 
