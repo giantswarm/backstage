@@ -397,13 +397,15 @@ const WORKSPACE_SHOWS: Record<WorkspaceState, string> = {
   syncing: 'Synchronizing: a synchronization runs',
   failed:
     'Failed: Details says why the last synchronization failed (the provider answered 502)',
-  pending: 'Not synchronized yet: no repositories listed',
-  deleting: 'Deleting: no new session starts on it',
+  pending:
+    'Not synchronized yet: no repositories listed, and a session on it is refused until the first synchronization ends',
+  deleting: 'Deleting: no new session starts on it, as it is being deleted',
 };
 
 /**
- * A workspace's note: its state, and what a session's start on it meets
- * when it selects from a provider the person has not granted, or a
+ * A workspace's note: its state, and, on one a session can start on (synced
+ * and not being deleted, as workspace-manager checks first), what the start
+ * meets when it selects from a provider the person has not granted, or a
  * repository they cannot read.
  */
 function workspaceShows(
@@ -411,6 +413,9 @@ function workspaceShows(
   sources: readonly FixtureWorkspaceSource[],
   repositories: readonly FixtureRepository[],
 ): string {
+  if (state === 'pending' || state === 'deleting') {
+    return `${WORKSPACE_SHOWS[state]}.`;
+  }
   const ungranted = sources.find(
     source =>
       !FIXTURE_PROVIDERS.find(provider => provider.name === source.provider)
@@ -445,8 +450,10 @@ const TOOLCHAIN_SOURCE_SHOWS: Record<
     added
       ? 'Offered, added by a person: its toolchains are listed above the sources.'
       : "Offered, from the installation's configuration: its toolchains are listed above the sources.",
-  pending: () =>
-    'Waiting for approval: added by a person, it offers its toolchains once an owner of the installation approves it.',
+  pending: added =>
+    added
+      ? 'Waiting for approval, added by a person: it offers its toolchains once an owner of the installation approves it.'
+      : "Waiting for approval, from the installation's configuration: it offers its toolchains once an owner of the installation approves it.",
   unreachable: () =>
     "Offered, but its toolchains could not be read: the toolchain-manager's GitHub App does not reach it with your sign-in.",
 };

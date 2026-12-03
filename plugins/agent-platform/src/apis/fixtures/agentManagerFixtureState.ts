@@ -9,6 +9,7 @@ import {
   OWN_PUBLIC_AGENT,
   onFixtureScenarioReset,
   inInstallation,
+  ORGANIZATION_PULL_REQUEST_INSTALLATION,
   UNCONFIRMED_AGENT_INSTALLATION,
   type AgentState,
   type FixtureDataSet,
@@ -161,9 +162,10 @@ export const INCOMPLETE_MODEL = 'claude-direct';
  * review offer the choice there. It must be an installation the data set
  * keeps reachable. Nothing live comes of it:
  * the pull request is never merged. Every other write in mode commit is
- * refused, there too.
+ * refused, there too. The data set names it, as it places the agent whose
+ * Flux labels agent-manager cannot confirm there.
  */
-export const ORGANIZATION_PULL_REQUEST_INSTALLATION = 'fennel';
+export { ORGANIZATION_PULL_REQUEST_INSTALLATION };
 
 /** The pull request a create of `name` in mode commit opens. */
 export function organizationCreatePullRequest(
@@ -571,33 +573,43 @@ function agentCommit(
 
 /**
  * One exception the data set starts with, so the agent's Tools step, its
- * detail and the connector's Tools tab show one, and saving shows it go: on
- * the agent the data set marks (`seeded: 'approvalException'`, the last
- * ready agent of a ready organization, whose connector muster's fixture
- * starts reviewed), an `Allow` over the connector's first asking tool,
- * granted by someone else. The guest is no admin of an organization's
+ * detail and the connector's Tools tab show one, and saving shows it go: an
+ * `Allow` over the first asking tool of the agent's organization connector,
+ * which muster's fixture starts reviewed, granted by someone else. On the
+ * agent the data set marks (`seeded` has `approvalException`), whose note
+ * says so; should muster's report not offer one there, on the last ready
+ * agent whose connector does. The guest is no admin of an organization's
  * connector, so a save of theirs drops it.
  */
 function seedException(
   installation: string,
   agents: Map<string, StoredAgent>,
 ): void {
-  for (const agent of agents.values()) {
-    if (agent.seeded !== 'approvalException') {
-      continue;
-    }
+  const ready = [...agents.values()]
+    .reverse()
+    .filter(
+      agent =>
+        agent.state === 'ready' &&
+        agent.namespace !== FIXTURE_PLATFORM_NAMESPACE,
+    );
+  const marked = (agent: StoredAgent) =>
+    Boolean(agent.seeded?.includes('approvalException'));
+  for (const agent of [
+    ...ready.filter(marked),
+    ...ready.filter(candidate => !marked(candidate)),
+  ]) {
     const connector = `server:${agent.namespace}/wiki`;
     let report;
     try {
       report = musterAgentToolReportOf(installation, { tools: [connector] });
     } catch {
-      return;
+      continue;
     }
     const asking = report.find(
       tool => tool.approval?.setting === 'ask' && tool.connectors?.length,
     );
     if (!asking) {
-      return;
+      continue;
     }
     const entry = `tool:${asking.name}`;
     agent.toolset = [...FIXTURE_TOOLSET, connector, entry];
@@ -620,9 +632,9 @@ function seedException(
 }
 
 /**
- * Where agent-manager reports one agent `managed: 'unconfirmed'`: the
- * installation that reports the `commit` capability, so its page shows that
- * no pull request is offered for it either. The data set names it and marks
+ * Where agent-manager reports one agent `managed: 'unconfirmed'`:
+ * {@link ORGANIZATION_PULL_REQUEST_INSTALLATION}, so its page shows that no
+ * pull request is offered for it either. The data set names it and marks
  * the agent.
  */
 export { UNCONFIRMED_AGENT_INSTALLATION };
@@ -649,8 +661,8 @@ function goneKustomizationOf(agent: FixtureAgentRecord): string {
  * such an agent has none.
  */
 function seedUnconfirmed(agents: Map<string, StoredAgent>): void {
-  const agent = [...agents.values()].find(
-    candidate => candidate.seeded === 'gitOpsUnconfirmed',
+  const agent = [...agents.values()].find(candidate =>
+    candidate.seeded?.includes('gitOpsUnconfirmed'),
   );
   if (!agent) {
     return;

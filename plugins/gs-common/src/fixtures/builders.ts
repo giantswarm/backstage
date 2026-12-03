@@ -170,7 +170,7 @@ export type FixtureAgent = FixtureShows & {
    */
   release: ReleaseState;
   /** What agent-manager's fixture seeds on it, if anything. */
-  seeded?: AgentSeed;
+  seeded?: AgentSeed[];
 };
 
 export type FixtureConnector = FixtureShows & {
@@ -462,21 +462,38 @@ export function buildAgents(
 }
 
 /**
+ * The installation whose agent-manager reports the `commit` capability and
+ * writes an organization's changes through pull requests.
+ */
+export const ORGANIZATION_PULL_REQUEST_INSTALLATION: string =
+  FIXTURE_INSTALLATIONS[1];
+
+/**
+ * The installation whose agent-manager is an older one: it predates model
+ * credential operations, organization connectors and tool approval.
+ */
+export const OLDER_AGENT_MANAGER_INSTALLATION: string =
+  FIXTURE_INSTALLATIONS[1];
+
+/**
  * The installation where agent-manager's fixture reports one agent's Flux
  * labels unconfirmed (`managed: 'unconfirmed'`): the one that writes through
- * pull requests.
+ * pull requests, so its page shows that no pull request is offered for it
+ * either.
  */
-export const UNCONFIRMED_AGENT_INSTALLATION: string = FIXTURE_INSTALLATIONS[1];
+export const UNCONFIRMED_AGENT_INSTALLATION =
+  ORGANIZATION_PULL_REQUEST_INSTALLATION;
 
 /**
  * The installation whose agent-manager predates tool approval, so none of
  * its agents has an approval exception.
  */
-export const WITHOUT_TOOL_APPROVAL: string = FIXTURE_INSTALLATIONS[1];
+export const WITHOUT_TOOL_APPROVAL = OLDER_AGENT_MANAGER_INSTALLATION;
 
 /**
  * Marks the agents agent-manager's fixture seeds something on, and gives
- * them its note: on {@link UNCONFIRMED_AGENT_INSTALLATION}, the first ready
+ * them its note (an agent seeded both ways keeps the read-only one, which
+ * its page leads with): on {@link UNCONFIRMED_AGENT_INSTALLATION}, the first ready
  * agent of the first ready organization the person is an editor of, whose
  * role would let them change it otherwise; on every other installation, the
  * last ready agent of a ready organization, which an exception over its
@@ -488,8 +505,8 @@ function seedAgents(
 ): void {
   const seed = (agent: FixtureAgent | undefined, seeded: AgentSeed) => {
     if (agent) {
-      agent.seeded = seeded;
-      agent.shows = AGENT_SEED_SHOWS[seeded];
+      agent.seeded = [...(agent.seeded ?? []), seeded];
+      agent.shows = AGENT_SEED_SHOWS[agent.seeded[0]];
     }
   };
   for (const installation of new Set(agents.map(a => a.installation))) {

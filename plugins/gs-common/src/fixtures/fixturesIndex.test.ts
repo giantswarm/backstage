@@ -178,11 +178,11 @@ describe('the index of seeded states', () => {
         .map(agent => [agent.state, agent.seeded]);
       expect(seeded).toEqual([
         ...(name === UNCONFIRMED_AGENT_INSTALLATION
-          ? [['ready', 'gitOpsUnconfirmed']]
+          ? [['ready', ['gitOpsUnconfirmed']]]
           : []),
         ...(name === WITHOUT_TOOL_APPROVAL
           ? []
-          : [['ready', 'approvalException']]),
+          : [['ready', ['approvalException']]]),
       ]);
     }
   });
