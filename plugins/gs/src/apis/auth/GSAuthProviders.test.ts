@@ -701,6 +701,35 @@ describe('GSAuthProviders cluster-token mint', () => {
       'http://backend/api/auth/cluster-token/c',
     ]);
   });
+
+  it.each([
+    [
+      'broker_client_invalid',
+      'The portal could not authenticate to the token broker',
+    ],
+    ['exchange_failed', 'Token exchange failed'],
+  ])('reports %s as a cluster connection failure', async (reason, message) => {
+    const { api, statusApi } = createMintApi({
+      sessionAlive: true,
+      hasUserGesture: () => false,
+    });
+    const respond = fetchSpy.getMockImplementation()!;
+    fetchSpy.mockImplementation(async (input, init) =>
+      String(input).includes('/api/auth/cluster-token/')
+        ? new Response(JSON.stringify({ reason }), { status: 502 })
+        : respond(input, init),
+    );
+
+    const clusterApi = await api.getKubernetesAuthApi('oidc-b');
+    await expect(clusterApi!.getIdToken()).rejects.toMatchObject({
+      name: 'ClusterTokenError',
+      reason,
+    });
+
+    expect(statusApi.recordDegraded).toHaveBeenCalledWith('b', message);
+    expect(statusApi.recordSessionExpired).not.toHaveBeenCalled();
+    expect(signInPrompts).not.toHaveBeenCalled();
+  });
 });
 
 describe('GSAuthProviders lasting ID tokens', () => {

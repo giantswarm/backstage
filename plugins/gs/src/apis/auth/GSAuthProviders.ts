@@ -61,6 +61,8 @@ function mainProviderDisplayName(providerName: string): string {
 const CLUSTER_TOKEN_ERROR_MESSAGES: Record<ClusterTokenErrorReason, string> = {
   'session-expired': SESSION_EXPIRED_MESSAGE,
   subject_invalid: 'Your session was rejected, sign in again.',
+  broker_client_invalid:
+    'The portal could not authenticate to the token broker',
   broker_unreachable: 'Token broker is unreachable',
   broker_unavailable:
     'Token broker is briefly unavailable -- try again shortly',
@@ -73,6 +75,7 @@ const CLUSTER_TOKEN_ERROR_REASONS: ReadonlySet<string> = new Set([
   'broker_unavailable',
   'exchange_failed',
   'subject_invalid',
+  'broker_client_invalid',
 ]);
 
 /**
