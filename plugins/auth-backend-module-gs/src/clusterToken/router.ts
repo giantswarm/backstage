@@ -372,8 +372,9 @@ export function createClusterTokenRouter(
         };
       }
 
-      // RFC 6749 §5.2 has no error code for an outage; the status is the signal.
-      if (response.status === 503) {
+      // RFC 6749 §5.2 has no error code for an outage or a rate limit; the
+      // status is the signal.
+      if (response.status === 503 || response.status === 429) {
         logger.warn(
           'Cluster token exchange failed: token broker temporarily unavailable',
           { ...meta, reason: 'broker_unavailable' },
@@ -385,12 +386,14 @@ export function createClusterTokenRouter(
         };
       }
 
-      // RFC 8693 §2.2.2 uses invalid_request for both malformed requests and
-      // invalid subject tokens, so it cannot identify an expired session.
-      // Dex answers a subject token its connector refuses with access_denied.
+      // RFC 8693 §2.2.2 answers an invalid or unacceptable subject token with
+      // invalid_request, which is what muster (mcp-oauth) sends. Dex sends
+      // access_denied for a subject token its connector refuses, and
+      // invalid_request only for a malformed request.
       const subjectRejected =
         oauthError === 'invalid_grant' ||
         oauthError === 'invalid_token' ||
+        (endpoint.kind === 'muster' && oauthError === 'invalid_request') ||
         (endpoint.kind === 'dex' && oauthError === 'access_denied');
       if (subjectRejected) {
         logger.info(
@@ -518,7 +521,9 @@ export function createClusterTokenRouter(
       const now = Date.now();
       pruneExpired(now);
 
-      const cacheKey = `${userEntityRef}:${installation}`;
+      // The subject token's hash is part of the key, so a token minted for one
+      // portal session is never handed to another session of the same person.
+      const cacheKey = exchangeKey(userEntityRef, installation, subjectToken);
       const cached = tokenCache.get(cacheKey);
       const lastsLongEnough = (token: CachedToken) =>
         token.expiresAt - now > EXPIRY_SKEW_SECONDS * 1000 &&
@@ -533,7 +538,7 @@ export function createClusterTokenRouter(
       }
 
       const answer = await exchanges.read(
-        exchangeKey(userEntityRef, installation, subjectToken),
+        cacheKey,
         () =>
           exchange({
             endpoint,

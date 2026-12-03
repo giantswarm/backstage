@@ -531,15 +531,59 @@ describe('createClusterTokenRouter', () => {
     expect(logger.info).toHaveBeenCalledTimes(1);
   });
 
+  it('maps muster’s RFC 8693 invalid_request to subject_invalid', async () => {
+    // What mcp-oauth answers for a subject token it rejects
+    // (handler/token_exchange.go), as RFC 8693 §2.2.2 requires.
+    mockBrokerResponse(
+      {
+        error: 'invalid_request',
+        error_description: 'subject token invalid or rejected',
+      },
+      { status: 400 },
+    );
+    const response = await request(buildApp()!)
+      .post('/cluster-token/golem')
+      .set(SUBJECT_TOKEN_HEADER, 'subject-token');
+
+    expect(response.body.reason).toBe('subject_invalid');
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it('maps a rate-limited exchange to broker_unavailable', async () => {
+    mockBrokerResponse({ error: 'rate_limit_exceeded' }, { status: 429 });
+    const response = await request(buildApp()!)
+      .post('/cluster-token/golem')
+      .set(SUBJECT_TOKEN_HEADER, 'subject-token');
+
+    expect(response.body.reason).toBe('broker_unavailable');
+  });
+
+  it('never hands a cluster token minted for one session to another', async () => {
+    const fetchSpy = mockBrokerResponse({
+      access_token: 'mc-token',
+      expires_in: 1800,
+    });
+    const app = buildApp()!;
+
+    await request(app)
+      .post('/cluster-token/golem')
+      .set(SUBJECT_TOKEN_HEADER, 'first-session');
+    await request(app)
+      .post('/cluster-token/golem')
+      .set(SUBJECT_TOKEN_HEADER, 'second-session');
+
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
   it.each([
-    [{ error: 'invalid_request' }, 400],
-    [{ error: 'unknown' }, 401],
+    [DEX_ONLY_CONFIG, 'gaggle', { error: 'invalid_request' }, 400],
+    [BROKER_CONFIG, 'golem', { error: 'unknown' }, 401],
   ])(
-    'does not infer an expired subject from ambiguous error %j',
-    async (body, status) => {
+    'does not infer an expired subject from an ambiguous error (%#)',
+    async (configData, installation, body, status) => {
       mockBrokerResponse(body, { status });
-      const response = await request(buildApp()!)
-        .post('/cluster-token/golem')
+      const response = await request(buildApp(configData)!)
+        .post(`/cluster-token/${installation}`)
         .set(SUBJECT_TOKEN_HEADER, 'subject-token');
 
       expect(response.status).toBe(502);

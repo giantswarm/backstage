@@ -65,6 +65,8 @@ const CLUSTER_TOKEN_ERROR_MESSAGES: Record<ClusterTokenErrorReason, string> = {
   broker_timeout: 'Token broker did not answer in time -- try again shortly',
   broker_unavailable:
     'Token broker is briefly unavailable -- try again shortly',
+  broker_client_invalid:
+    'The portal could not authenticate to the token broker -- contact your platform team',
   exchange_failed: 'Token exchange failed',
   unknown: 'Cluster access failed',
 };
@@ -73,6 +75,7 @@ const CLUSTER_TOKEN_ERROR_REASONS: ReadonlySet<string> = new Set([
   'broker_unreachable',
   'broker_timeout',
   'broker_unavailable',
+  'broker_client_invalid',
   'exchange_failed',
   'subject_invalid',
 ]);

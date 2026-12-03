@@ -93,16 +93,17 @@ broker responses are cached; transport failures and timeouts are retried on the
 next request. The broker gets 10 seconds for the complete response, including
 its body. A timeout answers `broker_timeout`.
 
-The failure cache uses a SHA-256 hash of the subject token, so a refreshed token
-or a new sign-in bypasses a previous failure. Successful cluster tokens retain
-their existing per-person, per-installation cache and lifetime checks.
+The token and failure caches are keyed by person, installation and a SHA-256
+hash of the subject token, so a refreshed token or a new sign-in bypasses a
+previous failure and never receives a cluster token minted for another session.
 
 `broker_timeout`, `broker_unreachable`, `broker_unavailable`,
 `broker_client_invalid`, `subject_invalid` and `exchange_failed` are portal
 error reasons, not OAuth error codes or MCP protocol fields. The route is a
 portal API that calls an RFC 8693 token endpoint. Dex's `connector_id` is an
 upstream Dex extension. A rejected subject token (`invalid_grant`,
-`invalid_token`, or Dex's `access_denied`) logs at `info`; every broker fault
+`invalid_token`, muster's RFC 8693 `invalid_request`, or Dex's `access_denied`)
+logs at `info`; a 429 or 503 answers `broker_unavailable`; every broker fault
 logs at `warn` (`docs/logging.md`). Logs omit broker response bodies and
 credentials.
 
