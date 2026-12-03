@@ -556,6 +556,7 @@ describe('builder settings', () => {
       toolchains: [],
       skillRepositories: [],
       modelBackends: [],
+      models: [],
       gpuClusters: [],
       gpuPools: [],
       cacheClaims: [],

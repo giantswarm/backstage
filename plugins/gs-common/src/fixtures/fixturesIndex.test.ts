@@ -8,7 +8,12 @@ import path from 'path';
 import { FIXTURE_INSTALLATION } from '../fixtureMode';
 import { SESSION_MESSAGES, SESSION_TURNS } from './builders';
 import { baseDataSet, createFixtureDataSet } from './dataSet';
-import { fixturesIndexMarkdown, tableCell } from './fixturesIndex';
+import {
+  FIXTURE_INDEX_PAGES,
+  fixturesIndexMarkdown,
+  tableCell,
+} from './fixturesIndex';
+import { UNLISTED_DOWNLOAD_SHOWS } from './hostingBuilders';
 import { scenarioDataSet } from './scenarios';
 
 /**
@@ -32,6 +37,34 @@ function prettier(markdown: string): string {
   );
 }
 
+/**
+ * The seeded items of models and model hosting, each with what makes two of
+ * them the same kind on their page.
+ */
+function modelItems(data: ReturnType<typeof scenarioDataSet>) {
+  const cache = new Map(
+    data.gpuClusters.map(c => [`${c.installation}/${c.name}`, c.cache]),
+  );
+  const kind = new Map(
+    data.modelBackends.map(b => [`${b.installation}/${b.name}`, b]),
+  );
+  return {
+    models: data.models.map(m => ({ item: m, kind: m.state })),
+    modelBackends: data.modelBackends.map(b => ({ item: b, kind: b.state })),
+    gpuClusters: data.gpuClusters.map(c => ({ item: c, kind: `${c.cache}` })),
+    gpuPools: data.gpuPools.map(p => ({ item: p, kind: p.state })),
+    cacheClaims: data.cacheClaims.map(c => ({ item: c, kind: c.state })),
+    hostedModels: data.hostedModels.map(m => {
+      const backend = kind.get(`${m.installation}/${m.backend}`);
+      const cached = cache.get(`${m.installation}/${backend?.cluster}`);
+      return {
+        item: m,
+        kind: `${backend?.kind}/${m.state}/${backend?.kind === 'kserve' && cached}`,
+      };
+    }),
+  };
+}
+
 /** A session's title without the number a repeated one gets. */
 const titleOf = (title: string) => title.replace(/ \d+$/, '');
 
@@ -47,10 +80,10 @@ describe('the index of seeded states', () => {
     const [session] = data.sessions;
     const shows = 'Wide 漢字 and 🌼 | a pipe,\nand a second line.';
     const markdown = prettier(
-      fixturesIndexMarkdown({
-        ...data,
-        sessions: [{ ...session, shows }],
-      }),
+      fixturesIndexMarkdown(
+        { ...data, sessions: [{ ...session, shows }] },
+        FIXTURE_INDEX_PAGES.filter(page => page.title === 'Session'),
+      ),
     );
     const rows = markdown.split('\n').filter(line => line.startsWith('| '));
     expect(rows).toHaveLength(2 + 1);
@@ -79,6 +112,57 @@ describe('the index of seeded states', () => {
       }
     },
   );
+
+  it.each(['base', 'many', 'long-names', 'empty'] as const)(
+    'has one sentence for each kind of model and model hosting item of %s, in each installation',
+    scenario => {
+      const data = scenarioDataSet(scenario);
+      for (const [list, items] of Object.entries(modelItems(data))) {
+        for (const { name } of data.installations) {
+          const notes = new Map<string, Set<string>>();
+          for (const { item, kind } of items) {
+            expect([list, item.shows]).toEqual([
+              list,
+              expect.stringMatching(/^\S.*\.$/),
+            ]);
+            if (item.installation === name) {
+              notes.set(
+                kind,
+                new Set([...(notes.get(kind) ?? []), item.shows]),
+              );
+            }
+          }
+          expect([
+            list,
+            [...notes.values()].filter(set => set.size > 1),
+          ]).toEqual([list, []]);
+        }
+      }
+    },
+  );
+
+  it('lists a model and a model hosting item of every note, on an installation that shows it', () => {
+    const data = createFixtureDataSet();
+    const index = fixturesIndexMarkdown(data);
+    // Model hosting is read through muster: an installation whose muster
+    // the portal cannot reach shows none of it. The model pages read the
+    // cluster.
+    const shown = (item: { installation: string; shows: string }) =>
+      item.shows !== UNLISTED_DOWNLOAD_SHOWS &&
+      ('namespace' in item ||
+        data.installations.some(
+          i => i.name === item.installation && i.state === 'reachable',
+        ));
+    const notes = Object.values(modelItems(data))
+      .flat()
+      .map(({ item }) => item)
+      .filter(shown)
+      .map(item => item.shows);
+    expect(notes.length).toBeGreaterThan(0);
+    for (const shows of notes) {
+      expect(index).toContain(tableCell(shows));
+    }
+  });
 
   it('gives each note of the base data set one session name, in each installation', () => {
     const { sessions, installations } = baseDataSet();

@@ -348,8 +348,11 @@ in an organization being erased) and kept in memory until the page reloads:
 - deleting a model (`delete_organization_object`), and its dry run, which
   decides whether the model page offers the deletion.
 
-Each organization has two models: `default`, which its agents use, and
-`gemini-vertex` on Vertex AI, which none uses, so its deletion completes.
+The data set seeds the models (`models`, from
+`plugins/gs-common/src/fixtures/modelBuilders.ts`), and agent-manager's fixture
+serves them. Each organization has two models: `default`, which its agents
+use, and `gemini-vertex` on Vertex AI, which none uses, so its deletion
+completes. Each public namespace that shares an agent has a `default`.
 Each installation's `kagent` namespace has `platform-default`, its default,
 which a Helm release renders: agent-manager refuses to change it, delete it or
 move the default off it (`gitops_owned`). On `tarragon`, whose namespaces are no
@@ -934,8 +937,11 @@ sentence a tester looking for the state recognizes, which the builder sets
 next to the item's name, from the state it gives the item. The first item
 of each note on an installation the portal reaches gives the path.
 
-So far the sessions carry notes, and their names say what they show. An area
-that adds notes:
+So far the sessions, the models and model hosting carry notes; the sessions'
+names say what they show. The model pages read the models from the cluster,
+so the index takes a model of an installation whose muster the portal cannot
+reach too; model hosting, read through muster, only from the installations
+it reaches. An area that adds notes:
 
 1. Adds `FixtureShows` to its record type and sets `shows` in its builder,
    next to the name, from a table keyed by the state it gives the item, as
@@ -953,7 +959,9 @@ The record type requires the note, so an item cannot lack one.
 generated one (formatted by Prettier), and when the notes of the seeded
 sessions of `base`, `many` or `long-names` don't say something distinct: each
 is a sentence, sessions of one kind share one note, and in `base` each note
-belongs to one session name.
+belongs to one session name. Likewise for the models and model hosting's
+backends, served models, GPU clusters, pools and cache claims, in `empty`
+too, and the index lists each of their notes in `base`.
 
 ### The layout check
 

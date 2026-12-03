@@ -1,6 +1,11 @@
 import { dump } from 'js-yaml';
 import {
   FIXTURE_AGENT_MODEL,
+  HELM_PLATFORM_MODEL,
+  INCOMPLETE_MODEL,
+  INCOMPLETE_MODEL_INSTALLATION,
+  UNUSED_VERTEX_MODEL,
+  type FixtureModelConfig,
   FOREIGN_ORGANIZATION,
   FOREIGN_PUBLIC_AGENT,
   fixtureDataSet,
@@ -137,20 +142,17 @@ export const OPERATION_TTL_MS = 30 * 60 * 1000;
 /** The model the agents the data set builds as failed read: none has it. */
 export const RETIRED_MODEL_CONFIG = 'retired';
 
-/** The Vertex AI model each organization has and no agent uses. */
-export const UNUSED_VERTEX_MODEL = 'gemini-vertex';
-
-/** The installation's default model, which its Helm release renders. */
-export const HELM_PLATFORM_MODEL = 'platform-default';
-
 /**
- * Where the one model whose key Secret is missing lives: in the first
- * namespace of this installation, which no organization is, so
- * Customize › Models shows an Incomplete model, unused, owned by a bare
- * namespace.
+ * The models the data set seeds by name (`modelBuilders.ts` in gs-common):
+ * the Vertex AI model no agent uses, the installation's Helm-rendered
+ * default, and the model whose key Secret is missing, on its installation.
  */
-export const INCOMPLETE_MODEL_INSTALLATION = 'tarragon';
-export const INCOMPLETE_MODEL = 'claude-direct';
+export {
+  HELM_PLATFORM_MODEL,
+  INCOMPLETE_MODEL,
+  INCOMPLETE_MODEL_INSTALLATION,
+  UNUSED_VERTEX_MODEL,
+};
 
 /**
  * The installation whose agent-manager reports the `commit` capability and
@@ -828,76 +830,18 @@ export class AgentManagerFixtureState {
       for (const agent of publicAgents) {
         agents.set(keyOf(agent.namespace, agent.name), agent);
       }
-      const models = new Map<string, FixtureModel>();
+      const models = new Map<string, FixtureModel>(
+        inInstallation(this.data.models, installation).map(model => [
+          keyOf(model.namespace, model.name),
+          fixtureModelOf(model),
+        ]),
+      );
       const members = new Map<string, OrganizationMember[]>();
-      // The public namespace's own model, where it shares an agent.
-      for (const namespace of new Set(
-        publicAgents.map(agent => agent.namespace),
-      )) {
-        models.set(keyOf(namespace, FIXTURE_MODEL_CONFIG), {
-          namespace,
-          name: FIXTURE_MODEL_CONFIG,
-          provider: 'OpenAI',
-          model: FIXTURE_AGENT_MODEL,
-          default: true,
-          secret: `${FIXTURE_MODEL_CONFIG}-model-key`,
-          key: keyNameOf('OpenAI'),
-        });
-      }
       for (const organization of organizations) {
-        if (!organization.namespace) {
-          continue;
+        if (organization.namespace) {
+          members.set(organization.namespace, membersOf(organization));
         }
-        models.set(keyOf(organization.namespace, FIXTURE_MODEL_CONFIG), {
-          namespace: organization.namespace,
-          name: FIXTURE_MODEL_CONFIG,
-          provider: 'OpenAI',
-          model: FIXTURE_AGENT_MODEL,
-          default: true,
-          secret: `${FIXTURE_MODEL_CONFIG}-model-key`,
-          key: keyNameOf('OpenAI'),
-          maxTokens: 8192,
-        });
-        models.set(keyOf(organization.namespace, UNUSED_VERTEX_MODEL), {
-          namespace: organization.namespace,
-          name: UNUSED_VERTEX_MODEL,
-          displayName: 'Gemini on Vertex AI',
-          provider: 'GeminiVertexAI',
-          model: 'gemini-2.5-flash',
-          default: false,
-          secret: `${UNUSED_VERTEX_MODEL}-model-key`,
-          key: keyNameOf('GeminiVertexAI'),
-          projectID: 'fixture-models',
-          location: 'europe-west1',
-        });
-        members.set(organization.namespace, membersOf(organization));
       }
-      const firstNamespace = organizations.find(
-        organization => organization.namespace,
-      )?.namespace;
-      if (installation === INCOMPLETE_MODEL_INSTALLATION && firstNamespace) {
-        models.set(keyOf(firstNamespace, INCOMPLETE_MODEL), {
-          namespace: firstNamespace,
-          name: INCOMPLETE_MODEL,
-          displayName: 'Claude Sonnet',
-          provider: 'Anthropic',
-          model: 'claude-sonnet-4-5',
-          default: false,
-          secret: `${INCOMPLETE_MODEL}-model-key`,
-          key: keyNameOf('Anthropic'),
-          keyMissing: true,
-        });
-      }
-      models.set(keyOf(FIXTURE_PLATFORM_NAMESPACE, HELM_PLATFORM_MODEL), {
-        namespace: FIXTURE_PLATFORM_NAMESPACE,
-        name: HELM_PLATFORM_MODEL,
-        provider: 'OpenAI',
-        model: 'gpt-4.1',
-        default: true,
-        secret: 'kagent-openai',
-        key: keyNameOf('OpenAI'),
-        helmRelease: 'kagent',
-      });
       if (takesToolApproval(installation)) {
         seedException(installation, agents);
       }
@@ -3534,4 +3478,53 @@ onFixtureScenarioReset(() => {
 export function agentManagerFixtureState(): AgentManagerFixtureState {
   state ??= new AgentManagerFixtureState();
   return state;
+}
+
+/** A seeded model as agent-manager's fixture keeps it, by what it is. */
+function fixtureModelOf(model: FixtureModelConfig): FixtureModel {
+  const { namespace, name, displayName } = model;
+  const named = { namespace, name, ...(displayName && { displayName }) };
+  switch (model.state) {
+    case 'unused':
+      return {
+        ...named,
+        provider: 'GeminiVertexAI',
+        model: 'gemini-2.5-flash',
+        default: false,
+        secret: `${name}-model-key`,
+        key: keyNameOf('GeminiVertexAI'),
+        projectID: 'fixture-models',
+        location: 'europe-west1',
+      };
+    case 'incomplete':
+      return {
+        ...named,
+        provider: 'Anthropic',
+        model: 'claude-sonnet-4-5',
+        default: false,
+        secret: `${name}-model-key`,
+        key: keyNameOf('Anthropic'),
+        keyMissing: true,
+      };
+    case 'platform':
+      return {
+        ...named,
+        provider: 'OpenAI',
+        model: 'gpt-4.1',
+        default: true,
+        secret: 'kagent-openai',
+        key: keyNameOf('OpenAI'),
+        helmRelease: 'kagent',
+      };
+    default:
+      return {
+        ...named,
+        provider: 'OpenAI',
+        model: FIXTURE_AGENT_MODEL,
+        default: true,
+        secret: `${name}-model-key`,
+        key: keyNameOf('OpenAI'),
+        ...(model.state === 'organizationDefault' && { maxTokens: 8192 }),
+      };
+  }
 }

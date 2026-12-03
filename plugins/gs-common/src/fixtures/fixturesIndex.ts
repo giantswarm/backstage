@@ -1,4 +1,9 @@
 import { createFixtureDataSet, type FixtureDataSet } from './dataSet';
+import {
+  FIXTURE_SERVING_PRESETS,
+  UNLISTED_DOWNLOAD_SHOWS,
+  type FixtureHostedModel,
+} from './hostingBuilders';
 
 /**
  * The index of seeded states (docs/fixtures-index.md): per page, one row per
@@ -53,6 +58,46 @@ function firstOfEachNote<T extends { installation: string; shows: string }>(
   return [...rows.values()];
 }
 
+/** The first item of each note, in the order of the list, wherever it is. */
+function firstOfEachNoteAnywhere<T extends { shows: string }>(
+  items: readonly T[],
+  row: (item: T) => Omit<FixtureIndexRow, 'shows'>,
+): FixtureIndexRow[] {
+  const rows = new Map<string, FixtureIndexRow>();
+  for (const item of items) {
+    if (!rows.has(item.shows)) {
+      rows.set(item.shows, { ...row(item), shows: item.shows });
+    }
+  }
+  return [...rows.values()];
+}
+
+/** Model hosting's address, scoped to one installation by its Environment selector. */
+const HOSTING = '/customize/models/hosting';
+const scoped = (path: string, installation: string) =>
+  `${path}?installation=${installation}`;
+
+/**
+ * A hosted model as Running models names it: a KServe download by its
+ * Hugging Face repository, anything else by its own name.
+ */
+function hostedModelName(data: FixtureDataSet, model: FixtureHostedModel) {
+  const kserve = data.modelBackends.some(
+    b =>
+      b.installation === model.installation &&
+      b.name === model.backend &&
+      b.kind === 'kserve',
+  );
+  const download =
+    model.state === 'downloading' || model.state === 'pullFailed';
+  return (
+    (kserve &&
+      download &&
+      FIXTURE_SERVING_PRESETS.find(p => p.name === model.preset)?.model) ||
+    model.name
+  );
+}
+
 /**
  * The pages of the index. An area whose items carry notes adds its page
  * here.
@@ -66,6 +111,58 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
         name: session.title,
         path: `/sessions/${session.installation}/${session.id}`,
       })),
+  },
+  {
+    title: 'Model',
+    route: '/customize/models/:installation/:namespace/:name',
+    // The model pages read the ModelConfigs from the cluster, so a model of
+    // an installation whose muster the portal cannot reach opens too.
+    rows: data =>
+      firstOfEachNoteAnywhere(data.models, model => ({
+        name: model.displayName ?? model.name,
+        path: `/customize/models/${model.installation}/${model.namespace}/${model.name}`,
+      })),
+  },
+  {
+    title: 'Model hosting: Running models',
+    route: HOSTING,
+    rows: data => [
+      ...firstOfEachNote(data, data.modelBackends, backend => ({
+        name: backend.kind === 'kserve' ? 'KServe' : 'Ollama',
+        path: scoped(HOSTING, backend.installation),
+      })),
+      ...firstOfEachNote(
+        data,
+        data.hostedModels.filter(m => m.shows !== UNLISTED_DOWNLOAD_SHOWS),
+        model => ({
+          name: hostedModelName(data, model),
+          path: scoped(HOSTING, model.installation),
+        }),
+      ),
+    ],
+  },
+  {
+    title: 'Model hosting: GPU pools',
+    route: `${HOSTING}/capacity`,
+    rows: data =>
+      firstOfEachNote(data, data.gpuPools, pool => ({
+        name: pool.name,
+        path: scoped(`${HOSTING}/capacity`, pool.installation),
+      })),
+  },
+  {
+    title: 'Model hosting: Model cache',
+    route: `${HOSTING}/cache`,
+    rows: data => [
+      ...firstOfEachNote(data, data.gpuClusters, cluster => ({
+        name: cluster.name,
+        path: scoped(`${HOSTING}/cache`, cluster.installation),
+      })),
+      ...firstOfEachNote(data, data.cacheClaims, claim => ({
+        name: claim.name,
+        path: scoped(`${HOSTING}/cache`, claim.installation),
+      })),
+    ],
   },
 ];
 

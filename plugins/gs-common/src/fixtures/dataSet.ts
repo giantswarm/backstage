@@ -53,6 +53,7 @@ import {
   type FixtureHostingData,
   type FixtureHostingSettings,
 } from './hostingBuilders';
+import { buildModels, type FixtureModelConfig } from './modelBuilders';
 import {
   buildClusters,
   type FixtureCluster,
@@ -103,6 +104,8 @@ export type FixtureDataSet = {
   clusters: FixtureCluster[];
   /** The RBAC bindings of each installation's management cluster. */
   rbacBindings: FixtureRbacBinding[];
+  /** The models (ModelConfigs) of each installation's namespaces. */
+  models: FixtureModelConfig[];
 } & FixtureHostingData;
 
 /** The settings of a data set: the seed, "now", and each builder's. */
@@ -272,6 +275,7 @@ export function createFixtureDataSet(
     clusters,
     // Each installation's from a seed of its own: they draw nothing here.
     rbacBindings: buildRbacBindings(context, installations, clusters, settings),
+    models: buildModels(installations, organizations),
     ...hosting,
   };
 }
