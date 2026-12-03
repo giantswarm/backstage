@@ -5,6 +5,7 @@ import {
   oidcAuthenticator,
   OidcAuthResult,
 } from '@backstage/plugin-auth-backend-module-oidc-provider';
+import { oauthTokenErrorCode } from '../oauth2/errors';
 
 type OidcContext = ReturnType<typeof oidcAuthenticator.initialize>;
 type DiscoveryPromise = OidcContext['promise'];
@@ -143,12 +144,26 @@ export const gsOidcAuthenticator: OAuthAuthenticator<
  * error's name. Messages are left out, as openid-client puts claim values in
  * some of them.
  */
+const REFRESH_ERROR_NAMES = new Set([
+  'Error',
+  'TypeError',
+  'OPError',
+  'RPError',
+  'AuthenticationError',
+  'InputError',
+  'AggregateError',
+  'TimeoutError',
+]);
+
 function refreshFailureReason(error: unknown): string {
-  const oauthError = (error as { error?: unknown } | undefined)?.error;
-  if (typeof oauthError === 'string') {
+  const oauthError = oauthTokenErrorCode(
+    (error as { error?: unknown } | null)?.error,
+  );
+  if (oauthError) {
     return oauthError;
   }
-  return error instanceof Error ? error.name : 'unknown';
+  const name = error instanceof Error ? error.name : undefined;
+  return name && REFRESH_ERROR_NAMES.has(name) ? name : 'unknown';
 }
 
 /**

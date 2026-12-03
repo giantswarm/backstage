@@ -83,13 +83,28 @@ gs:
     # Optional. Usually unset -- the broker's per-audience config owns the scope.
     # scope: ...
     # Optional. How long a failed exchange is answered again without asking the
-    # broker, per person, installation and session. 0s turns it off.
+    # broker, per person, installation and subject token. 0s turns it off.
     # failedExchangeTtl: 30s
 ```
 
-Concurrent requests for one person and installation share one exchange. The
-broker gets 10 seconds to answer; a timeout answers `broker_timeout` and is not
-kept.
+Concurrent requests for the same person, installation and subject token share
+one exchange. These are local, in-memory caches per backend process. Only failed
+broker responses are cached; transport failures and timeouts are retried on the
+next request. The broker gets 10 seconds for the complete response, including
+its body. A timeout answers `broker_timeout`.
+
+The failure cache uses a SHA-256 hash of the subject token, so a refreshed token
+or a new sign-in bypasses a previous failure. Successful cluster tokens retain
+their existing per-person, per-installation cache and lifetime checks.
+
+`broker_timeout`, `broker_unreachable`, `broker_unavailable`,
+`broker_client_invalid`, `subject_invalid` and `exchange_failed` are portal
+error reasons, not OAuth error codes or MCP protocol fields. The route is a
+portal API that calls an RFC 8693 token endpoint. Dex's `connector_id` is an
+upstream Dex extension. A rejected subject token (`invalid_grant`,
+`invalid_token`, or Dex's `access_denied`) logs at `info`; every broker fault
+logs at `warn` (`docs/logging.md`). Logs omit broker response bodies and
+credentials.
 
 ### Without muster: a Dex target per installation
 

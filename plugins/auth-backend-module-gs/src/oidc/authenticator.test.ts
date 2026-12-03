@@ -308,4 +308,24 @@ describe('logRefreshFailures', () => {
 
     expect(logger.info).not.toHaveBeenCalled();
   });
+
+  it.each([
+    { error: 'refresh-token-value for ada@example.com' },
+    Object.assign(new Error('secret'), {
+      name: 'ada@example.com',
+      error: 'refresh-token-value',
+    }),
+    null,
+  ])('does not log unrecognized issuer error values: %j', async failure => {
+    const authenticator = withRefresh(jest.fn().mockRejectedValue(failure));
+
+    await expect(authenticator.refresh(refreshInput, ctx)).rejects.toBe(
+      failure,
+    );
+
+    expect(logger.info).toHaveBeenCalledWith('Session refresh failed', {
+      provider: 'oidc-main',
+      reason: 'unknown',
+    });
+  });
 });

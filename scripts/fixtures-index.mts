@@ -14,10 +14,17 @@ import { format, resolveConfig } from 'prettier';
 
 import { fixturesIndexMarkdown } from '../plugins/gs-common/src/fixtures/fixturesIndex.ts';
 
-const file = path.resolve(import.meta.dirname, '../docs/fixtures-index.md');
-const options = await resolveConfig(file);
-fs.writeFileSync(
-  file,
-  await format(fixturesIndexMarkdown(), { ...options, filepath: file }),
-);
-console.log(`Wrote ${path.relative(process.cwd(), file)}.`);
+async function main() {
+  const file = path.resolve(import.meta.dirname, '../docs/fixtures-index.md');
+  const options = await resolveConfig(file);
+  fs.writeFileSync(
+    file,
+    await format(fixturesIndexMarkdown(), { ...options, filepath: file }),
+  );
+  console.log(`Wrote ${path.relative(process.cwd(), file)}.`);
+}
+
+main().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

@@ -2,15 +2,9 @@
 const DEFAULT_MAX_ENTRIES = 500;
 
 /**
- * Answers by key, each kept for as long as `keepFor` says, and one load per
- * key at a time: requests for a key whose load is running wait for it. An
- * answer `keepFor` gives 0 (or less) is shared only by the requests already
- * waiting on it; a load that throws is not stored, and every waiter sees its
- * error. Without a key nothing is shared: `load` runs.
- *
- * Not `coreServices.cache`: that stores serialised values with no way to
- * share a load in flight, which is most of what this saves; the answers are
- * per process and short-lived.
+ * In-memory TTL cache with one pending load per key. A zero TTL shares the
+ * result only with pending reads. Rejections are never retained. An undefined
+ * key bypasses caching and request coalescing. State is local to this process.
  */
 export class SharedCallCache<T> {
   private readonly entries = new Map<string, { value: T; expires: number }>();
