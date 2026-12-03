@@ -352,6 +352,45 @@ export function collectLayout(options) {
   const items = [];
 
   /**
+   * Containers that overlap their children on purpose: an avatar stack by
+   * its class, or a row or column where a child is pulled over its
+   * neighbour by a negative margin.
+   */
+  const STACK_CLASS = /AvatarGroup|AvatarStack/;
+  const negativeMargin = e => {
+    const s = style(e);
+    return [s.marginTop, s.marginRight, s.marginBottom, s.marginLeft].some(
+      m => (parseFloat(m) || 0) < 0,
+    );
+  };
+  const overlapsOnPurpose = memo(
+    p =>
+      [...p.classList].some(c => STACK_CLASS.test(c)) ||
+      [...p.children].some(negativeMargin),
+  );
+  /**
+   * Where `el` sits in the nearest such container: the container, the index
+   * of the child `el` is in, and whether that child has a negative margin.
+   * Two elements in neighbouring children of one container, one of them
+   * pulled by a negative margin (or any two in an avatar stack), overlap on
+   * purpose.
+   */
+  const stackOf = el => {
+    for (let a = el; a && a.parentElement && a !== body; a = a.parentElement) {
+      const p = a.parentElement;
+      if (overlapsOnPurpose(p)) {
+        return {
+          id: idOf(p),
+          index: [...p.children].indexOf(a),
+          pulled: negativeMargin(a),
+          avatars: [...p.classList].some(c => STACK_CLASS.test(c)),
+        };
+      }
+    }
+    return undefined;
+  };
+
+  /**
    * The nearest absolutely positioned element at or above `el` within its
    * layer: something placed over its neighbours on purpose (a badge on a
    * button, an icon in a field).
@@ -375,6 +414,7 @@ export function collectLayout(options) {
       layer: layer ? idOf(layer) : 0,
       placed: placed ? idOf(placed) : 0,
       rects,
+      stack: stackOf(el),
       ...extra,
     });
   };
@@ -1116,6 +1156,7 @@ export function collectLayout(options) {
       layer: layer ? idOf(layer) : 0,
       placed: placed ? idOf(placed) : 0,
       ancestors,
+      stack: stackOf(el),
     });
   }
 

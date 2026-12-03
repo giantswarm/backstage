@@ -40,6 +40,20 @@ const verticalOverlap = (a, b) =>
 
 const element = ({ role, name, path }, box) => ({ role, name, path, box });
 
+/**
+ * Whether two elements overlap on purpose: they sit in neighbouring
+ * children of one container where one of the two children is pulled over
+ * the other by a negative margin, or anywhere in an avatar stack. The
+ * collector records `stack`: `{ id, index, pulled, avatars }`.
+ */
+export function overlapsOnPurpose(a, b) {
+  const p = a.stack;
+  const q = b.stack;
+  if (!p || !q || p.id !== q.id || p.index === q.index) return false;
+  if (p.avatars) return true;
+  return Math.abs(p.index - q.index) === 1 && (p.pulled || q.pulled);
+}
+
 /** The page scrolls sideways, or a control or icon sticks out of the viewport. */
 export function overflowRule(layout) {
   const findings = [];
@@ -80,6 +94,8 @@ export function overlapRule(layout) {
       if (a.ancestors.includes(b.id) || b.ancestors.includes(a.id)) continue;
       // Placed over its neighbours on purpose: a badge, an icon in a field.
       if (a.placed !== b.placed) continue;
+      // Pulled over its neighbour on purpose: an avatar stack.
+      if (overlapsOnPurpose(a, b)) continue;
       for (const ra of a.rects) {
         let hit;
         for (const rb of b.rects) {
@@ -503,6 +519,7 @@ export function touchingRule(layout) {
       const b = surfaces[j];
       if (a.layer !== b.layer || a.placed !== b.placed) continue;
       if (a.ancestors.includes(b.id) || b.ancestors.includes(a.id)) continue;
+      if (overlapsOnPurpose(a, b)) continue;
       const p = a.box;
       const q = b.box;
       const facingX = Math.min(right(p), right(q)) - Math.max(p.x, q.x);

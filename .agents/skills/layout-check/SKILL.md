@@ -125,6 +125,11 @@ finding is right as it is.
   dialog, popover, tooltip, menu, a fixed or sticky bar) is a layer of its
   own; something absolutely positioned (a badge on a button) may overlap
   its neighbours; a box inside another (an icon in a field) is no overlap.
+  Nor are elements that overlap on purpose: in neighbouring children of one
+  container where one child is pulled over the other by a negative margin
+  (the connector avatars of an agent card), or anywhere in an avatar stack
+  by its class (`AvatarGroup`, `AvatarStack`). Children of such a container
+  that are not neighbours, or that no negative margin pulls, still count.
 - **alignment**: in a row of controls (a flex row whose children are rows of
   controls, not cards with text), a control sits between two rows of
   similar controls beside it, or lines up with none of its row's top,
@@ -209,7 +214,9 @@ finding is right as it is.
   one; `role` radiogroup, toolbar, tablist or menubar; a button group,
   input group or segmented control by its class), and a field's own box
   (an input with its attached button), which its form spaces. Any other
-  `role=group`, such as an accordion's open panel, is checked. Where boxes
+  `role=group`, such as an accordion's open panel, is checked. Boxes that
+  overlap on purpose (a negative margin, an avatar stack: see `overlap`)
+  are no finding either. Where boxes
   inside two touching boxes touch too, only the outer pair is reported. A
   box touching two or more boxes on one side (an alert on a row of stat
   tiles, or under one) is one finding, naming the closest and the count.

@@ -20,6 +20,7 @@ import {
   formatFinding,
   overflowRule,
   overlapRule,
+  overlapsOnPurpose,
   rowsOf,
   shiftRule,
   isShortValue,
@@ -1129,4 +1130,34 @@ test('checkLayout: runs touching', () => {
     ['touching'],
   );
   assert.equal(findings.length, 1);
+});
+
+test('overlap: not avatars pulled over their neighbour by a negative margin, or in an avatar stack', () => {
+  const stack = (index, pulled, avatars = false) => ({ stack: { id: 90, index, pulled, avatars } });
+  // Two connector avatars of an agent card, the second pulled 6px over the first.
+  const first = item('icon', box(89, 829, 24, 24), stack(0, false));
+  const second = item('icon', box(107, 829, 24, 24), stack(1, true));
+  assert.deepEqual(overlapRule(layout({ items: [first, second] })), []);
+  // In an avatar stack by its class, whatever the margins.
+  const a = item('icon', box(0, 0, 24, 24), stack(0, false, true));
+  const c = item('icon', box(10, 0, 24, 24), stack(2, false, true));
+  assert.deepEqual(overlapRule(layout({ items: [a, c] })), []);
+});
+
+test('overlap: still reported in such a container between children not neighbours, or with no pull', () => {
+  const stack = (index, pulled) => ({ stack: { id: 91, index, pulled, avatars: false } });
+  const far = [item('control', box(0, 0, 80, 32), stack(0, false)), item('control', box(70, 0, 80, 32), stack(2, true))];
+  assert.equal(overlapRule(layout({ items: far })).length, 1);
+  const unpulled = [item('control', box(0, 0, 80, 32), stack(0, false)), item('control', box(70, 0, 80, 32), stack(1, false))];
+  assert.equal(overlapRule(layout({ items: unpulled })).length, 1);
+  assert.equal(overlapsOnPurpose({}, {}), false);
+});
+
+test('touching: not boxes pulled over their neighbour by a negative margin', () => {
+  const surfaces = [
+    surface('Card 1', box(0, 0, 300, 100), { stack: { id: 92, index: 0, pulled: false, avatars: false } }),
+    // A deck of cards, each pulled 12px under the one before.
+    surface('Card 2', box(0, 88, 300, 100), { stack: { id: 92, index: 1, pulled: true, avatars: false } }),
+  ];
+  assert.deepEqual(touchingRule(layout({ surfaces })), []);
 });

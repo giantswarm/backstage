@@ -13,7 +13,7 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 
 import { collectLayout } from './collect.mjs';
-import { squeezedColumns, tableFitRule, tableScrollRule, touchingRule } from './rules.mjs';
+import { overlapRule, squeezedColumns, tableFitRule, tableScrollRule, touchingRule } from './rules.mjs';
 
 const root = path.resolve(import.meta.dirname, '../../..');
 
@@ -258,6 +258,25 @@ test('touching: not table rows and cells, joined groups of controls, or fields s
   const layout = await measure(boxesPage(html));
   assert.deepEqual(layout.surfaces, []);
   assert.deepEqual(touchingRule(layout), []);
+});
+
+test('overlap and touching: an avatar stack overlaps on purpose', options, async () => {
+  const avatar = (label, color) =>
+    `<span style="display: flex; margin-left: -6px"><span role="img" aria-label="${label}" style="display: block; width: 24px; height: 24px; border-radius: 12px; background: ${color}; border: 2px solid #fff"></span></span>`;
+  const pulled = await measure(`<!doctype html><body style="margin: 0; padding: 16px">
+<span role="group" aria-label="Connectors" style="display: flex; padding-left: 6px">${avatar('Read-only tools', '#555')}${avatar('Moss Tansy wiki', '#a73')}${avatar('Rowan docs', '#37a')}</span>`);
+  assert.equal(pulled.items.filter(i => i.kind === 'icon').length, 3);
+  assert.deepEqual(overlapRule(pulled), []);
+  const byClass = await measure(`<!doctype html><body style="margin: 0; padding: 16px">
+<div class="MuiAvatarGroup-root" style="display: flex"><div style="width: 60px; height: 60px; border: 2px solid #ddd; background: #eee"></div><div style="width: 60px; height: 60px; border: 2px solid #ddd; background: #eee; transform: translateX(-12px)"></div></div>`);
+  assert.equal(byClass.surfaces.length, 2);
+  assert.deepEqual(touchingRule(byClass), []);
+});
+
+test('overlap: two controls overlapping with no negative margin are still reported', options, async () => {
+  const layout = await measure(`<!doctype html><body style="margin: 0">
+<div style="display: flex; width: 120px"><button style="flex: none; width: 80px">Save draft</button><button style="flex: none; width: 80px; position: relative; left: -40px">Publish</button></div>`);
+  assert.ok(overlapRule(layout).some(f => /Save draft/.test(f.elements[0].name) && /Publish/.test(f.elements[1].name)));
 });
 
 before(() => {
