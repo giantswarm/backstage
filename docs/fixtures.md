@@ -1015,11 +1015,24 @@ to use it when you start a session in the repo, and then runs it. The toolbar
 syncs its annotations to the server when the server answers as the page
 loads; reload the page after starting it.
 
+The server is one per machine, on a fixed port: the first Claude Code session
+to start it serves every session and every checkout's fixture mode. Each
+annotation carries its page's URL, and each checkout's fixture mode has ports
+of its own, so filter by URL to read one checkout's annotations. When the
+session that started the server exits, the server goes with it, and the other
+sessions' agentation tools fail until a new session starts it again:
+restarting a session fixes it.
+
 The toolbar loads in development builds with `gs.fixtures: true` only, and a
 production build leaves it out
-(`packages/app/src/modules/app/AgentationToolbar/`). It renders into a
-container react-aria counts as its top layer, as it does its toasts, so an
-open modal neither makes the toolbar inert nor closes when you click it.
+(`packages/app/src/modules/app/AgentationToolbar/`);
+`scripts/check-bundle-fixtures.mjs` fails CI if its code reaches one. It
+renders into a container react-aria counts as its top layer, as it does its
+toasts, so an open react-aria or bui modal neither makes the toolbar inert nor
+closes when you click it. The MUI dialogs the portal still has, such as the
+MCP sign-in dialog (`McpAuthDialog`), pull the focus back into themselves, so
+a note can't be typed while one is open. The layout check leaves the toolbar
+out.
 
 The CSS path of an element inside a dialog can name an id react-aria
 generates, which changes when the dialog opens again; the source file and the

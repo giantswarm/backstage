@@ -33,6 +33,8 @@ export const AgentationToolbar = () => {
     if (!enabled) return undefined;
     const element = document.createElement('div');
     element.setAttribute('data-react-aria-top-layer', 'true');
+    // Not part of the portal's layout: the layout check leaves it out.
+    element.setAttribute('data-layout-check', 'ignore');
     document.body.appendChild(element);
     setContainer(element);
     return () => element.remove();
@@ -41,10 +43,18 @@ export const AgentationToolbar = () => {
   // Given an endpoint, the toolbar checks it every 10 seconds, so it gets one
   // only when the server runs as the page loads.
   useEffect(() => {
-    if (!enabled) return;
-    fetch(`${MCP_ENDPOINT}/health`)
-      .then(response => setEndpoint(response.ok ? MCP_ENDPOINT : null))
-      .catch(() => setEndpoint(null));
+    if (!enabled) return undefined;
+    let active = true;
+    // As long as agentation-mcp's own `doctor` waits.
+    fetch(`${MCP_ENDPOINT}/health`, { signal: AbortSignal.timeout(2000) })
+      .then(response => response.ok)
+      .catch(() => false)
+      .then(ok => {
+        if (active) setEndpoint(ok ? MCP_ENDPOINT : null);
+      });
+    return () => {
+      active = false;
+    };
   }, [enabled]);
 
   if (!LazyAgentation || !container || endpoint === undefined) {
