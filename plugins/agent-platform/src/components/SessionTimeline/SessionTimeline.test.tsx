@@ -245,29 +245,58 @@ describe('SessionTimeline', () => {
     expect(panelFor(call)).toHaveTextContent('cluster-triage');
   });
 
-  it('starts the summary open while the agent is still working on it', async () => {
-    // Progress is what the reader is watching for; the run folds when the
-    // turn ends.
+  it('keeps the summary folded while the agent works on it, counting its steps', async () => {
     const timeline = timelineFor(tasksV099);
-    const firstTurn = {
-      ...timeline,
-      items: timeline.items.filter(
-        item => item.taskIndex === 0 && item.id !== '0:6:5',
-      ),
-    };
-    await renderInTestApp(
-      <SessionTimeline
-        timeline={firstTurn}
-        agentName="Issue tracker"
-        isAgentWorking
-      />,
+    const work = timeline.items.filter(
+      item =>
+        item.taskIndex === 0 &&
+        item.id !== '0:6:5' &&
+        (item.kind === 'reasoning' ||
+          item.kind === 'tool-call' ||
+          item.kind === 'agent-call'),
     );
+    const prompt = timeline.items.filter(
+      item => item.taskIndex === 0 && item.kind === 'user-message',
+    );
+    // Up to the first call: the first moment the run folds.
+    const first = work.findIndex(item => item.kind === 'tool-call') + 1;
+    let update: (count: number, working: boolean) => void = () => {};
+    function Harness() {
+      const [state, setState] = useState({ count: first, working: true });
+      update = (count, working) => setState({ count, working });
+      return (
+        <SessionTimeline
+          timeline={{
+            ...timeline,
+            items: [...prompt, ...work.slice(0, state.count)],
+          }}
+          agentName="Issue tracker"
+          isAgentWorking={state.working}
+        />
+      );
+    }
+    await renderInTestApp(<Harness />);
+    const summary = () =>
+      screen.getByTestId('timeline-work-summary').firstChild;
 
-    expect(
-      screen.getByRole('button', { name: /Used 2 tools/ }),
-    ).toHaveAttribute('aria-expanded', 'true');
-    // Open means mounted: the live run's calls are on the page as they land.
+    expect(summary()).toHaveAttribute('aria-expanded', 'false');
+    expect(summary()).toHaveTextContent(`· ${first} step`);
+
+    // The count moves as the agent's steps land, still folded.
+    expect(work.length).toBeGreaterThan(first);
+    act(() => update(work.length, true));
+    expect(summary()).toHaveAttribute('aria-expanded', 'false');
+    expect(summary()).toHaveTextContent(`· ${work.length} steps`);
+
+    // Opened mid-run, it shows the calls so far.
+    await userEvent.click(summary() as HTMLElement);
+    expect(summary()).toHaveAttribute('aria-expanded', 'true');
     expect(toolTrigger()).toBeVisible();
+
+    // The turn ends: the count goes, and the reader's choice stays.
+    act(() => update(work.length, false));
+    expect(summary()).toHaveAttribute('aria-expanded', 'true');
+    expect(summary()).not.toHaveTextContent('step');
   });
 
   it('renders an approval readably, with its proposed call one fold-out away', async () => {
@@ -1643,7 +1672,7 @@ describe('SessionTimeline — at 3 turns and at 300 (T39)', () => {
 
   it('keeps the newest turn live when the window hides older ones', async () => {
     // The newest run is found by its place in the whole session, not in the
-    // window, so a working agent's progress still starts open.
+    // window, so a working agent's progress still counts its steps.
     const timeline = sessionOf(300);
     const working = {
       ...timeline,
@@ -1659,11 +1688,11 @@ describe('SessionTimeline — at 3 turns and at 300 (T39)', () => {
 
     const summaries = screen.getAllByRole('button', { name: /Used 2 tools/ });
     expect(summaries).toHaveLength(RECENT_TURNS);
-    expect(summaries[summaries.length - 1]).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    );
-    expect(summaries[0]).toHaveAttribute('aria-expanded', 'false');
+    expect(summaries[summaries.length - 1]).toHaveTextContent('steps');
+    expect(summaries[0]).not.toHaveTextContent('steps');
+    for (const summary of summaries) {
+      expect(summary).toHaveAttribute('aria-expanded', 'false');
+    }
   });
 });
 

@@ -885,7 +885,7 @@ const SESSION_TURN_SHOWS: Record<SessionTurn, SessionShows> = {
   working: {
     title: 'Turn running',
     shows:
-      'The agent still writing its reply, Working…: the stream stays open, and Stop the turn cancels it.',
+      'The agent at work, Working…: its tool calls land one by one under a folded summary that counts the steps, the stream stays open, and Stop the turn cancels it.',
   },
   approval: {
     title: 'Approval pending',

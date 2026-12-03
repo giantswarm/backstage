@@ -39,6 +39,8 @@ import {
   FRAME_MS,
   runtimeLostText,
   streamedTurn,
+  WORKING_STEP_MS,
+  workingToolFrames,
   type Agent,
   type V1Object,
 } from './kagentConversations';
@@ -85,7 +87,10 @@ type StoredSession = {
   record: SessionRecordWire;
   /** A2A v1 tasks, oldest first. */
   tasks: V1Object[];
-  /** The task that keeps running without frames, the seeded running turn. */
+  /**
+   * The task that keeps running, the seeded running turn: its calls land
+   * ({@link workingToolFrames}), and then it runs on without frames.
+   */
   keepsWorking?: string;
   /** The next frame of each turn being replayed, by task. */
   timers: Map<string, ReturnType<typeof setTimeout>>;
@@ -381,6 +386,24 @@ export class KagentFixtureState {
         }),
       );
       this.installations.set(installation, sessions);
+      for (const [sessionId, session] of sessions) {
+        if (session.keepsWorking) {
+          const seeded = this.data.sessions.find(
+            candidate => candidate.id === sessionId,
+          )!;
+          this.run(
+            session,
+            session.keepsWorking,
+            workingToolFrames({
+              sessionId,
+              taskId: session.keepsWorking,
+              agent: seeded.agent,
+              startsAt: this.now(),
+            }),
+            WORKING_STEP_MS,
+          );
+        }
+      }
     }
     return sessions;
   }
@@ -671,11 +694,12 @@ export class KagentFixtureState {
     }
   }
 
-  /** Replays `frames` as task `taskId`'s turn, one per {@link FRAME_MS}. */
+  /** Replays `frames` as task `taskId`'s turn, one per `every` ms. */
   private run(
     session: StoredSession,
     taskId: string,
     frames: V1Object[],
+    every: number = FRAME_MS,
   ): void {
     this.touch(session);
     let next = 0;
@@ -696,7 +720,7 @@ export class KagentFixtureState {
       }
       this.emit(session, taskId, frame);
       if (next < frames.length) {
-        session.timers.set(taskId, setTimeout(step, FRAME_MS));
+        session.timers.set(taskId, setTimeout(step, every));
       } else {
         session.timers.delete(taskId);
       }
