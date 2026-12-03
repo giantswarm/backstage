@@ -154,3 +154,59 @@ Where fixture mode's base data set shows each state, by page: the item's name, w
 | meadow   | Reachable: Customize · Connectors lists its connectors, Connected, Sign in needed, Failed and Deactivated among them.                  | `/customize/connectors?installation=meadow` |
 | fennel   | Reachable: Customize · Connectors lists its connectors, Connected, Sign in needed, Failed and Deactivated among them.                  | `/customize/connectors?installation=fennel` |
 | tarragon | Not reachable: Organizations could not be checked on it, as the portal cannot reach Muster there, and its pages say it did not answer. | `/organizations`                            |
+
+## Model
+
+`/customize/models/:installation/:namespace/:name`
+
+| Name                | Shows                                                                                                                                                     | Path                                                                  |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| default             | An organization's default model, Configured and used by its agents, with spend per day on Usage.                                                          | `/customize/models/meadow/agents-bramble-heather-c333b/default`       |
+| Gemini on Vertex AI | A Configured Vertex AI model no agent uses: Set as default, Used by (0), and a note that Usage does not meter Vertex AI.                                  | `/customize/models/meadow/agents-bramble-heather-c333b/gemini-vertex` |
+| default             | The default model of your organization's public namespace: Public, and Edit, saved through agent-manager.                                                 | `/customize/models/meadow/public-agents-bramble-heather/default`      |
+| default             | The default model of another organization's public namespace: no Edit, and a note that agent-manager would revert edits.                                  | `/customize/models/meadow/public-agents-quince/default`               |
+| platform-default    | The installation's default model in its platform namespace, managed by Helm: no Edit, and a note that Helm would revert edits.                            | `/customize/models/meadow/kagent/platform-default`                    |
+| default             | A model on an installation whose muster the portal cannot reach: Could not check whether you can delete this model, and the owner shown as its namespace. | `/customize/models/tarragon/agents-poppy-chicory-e9ec4/default`       |
+| Claude Sonnet       | An Incomplete model: Agents cannot use this model, as the API key it needs cannot be found; Usage shows no calls.                                         | `/customize/models/tarragon/agents-poppy-chicory-e9ec4/claude-direct` |
+
+## Model hosting: Running models
+
+`/customize/models/hosting`
+
+| Name                  | Shows                                                                                           | Path                                            |
+| --------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| KServe                | A KServe backend, Registered by cluster-manager, with its endpoint and Remove backend.          | `/customize/models/hosting?installation=meadow` |
+| Ollama                | An Ollama host, Registered from the portal, with its version and endpoint.                      | `/customize/models/hosting?installation=meadow` |
+| Ollama                | An Ollama host that does not answer: no version beside Ollama, and only its failed pull listed. | `/customize/models/hosting?installation=fennel` |
+| qwen3-4b-instruct     | A model served on KServe: Ready on a GPU node, with its endpoint and model config.              | `/customize/models/hosting?installation=meadow` |
+| qwen3-8b-fp8          | A model starting on KServe: Pending, its LLMInferenceService has not reported yet.              | `/customize/models/hosting?installation=meadow` |
+| llama-3-1-8b-instruct | Weights in the model cache, not serving: Available, Not loaded, on the node that holds them.    | `/customize/models/hosting?installation=meadow` |
+| gpt-oss-20b           | A model failing on KServe: Not ready · CrashLoopBackOff, with no model config.                  | `/customize/models/hosting?installation=meadow` |
+| google/gemma-3-12b-it | A download from Hugging Face under way: Downloading, at 42 %.                                   | `/customize/models/hosting?installation=meadow` |
+| qwen3:8b              | A model pulled on an Ollama host and not loaded: Idle, Not loaded, with its model config.       | `/customize/models/hosting?installation=meadow` |
+| llama3.2:3b           | A model loaded on an Ollama host: Ready, in memory, with its model config.                      | `/customize/models/hosting?installation=meadow` |
+| gemma3:12b            | A pull that failed on an Ollama host: Not ready, Download failed.                               | `/customize/models/hosting?installation=meadow` |
+
+## Model hosting: GPU pools
+
+`/customize/models/hosting/capacity`
+
+| Name                          | Shows                                                             | Path                                                     |
+| ----------------------------- | ----------------------------------------------------------------- | -------------------------------------------------------- |
+| moss-thistle-primrose-campion | A pool ready, its nodes running, with its node size and cost now. | `/customize/models/hosting/capacity?installation=meadow` |
+| moss-thistle-alder-reed       | A pool scaling: some of its nodes still coming up.                | `/customize/models/hosting/capacity?installation=meadow` |
+| moss-thistle-aster-fern       | A pool creating, no node running yet, at $0.00/h now.             | `/customize/models/hosting/capacity?installation=meadow` |
+| bramble-moss-foxglove-hazel   | A pool failed: its nodes never joined, at $0.00/h now.            | `/customize/models/hosting/capacity?installation=fennel` |
+| bramble-moss-thistle-alder    | A pool removing…, its nodes still running.                        | `/customize/models/hosting/capacity?installation=fennel` |
+
+## Model hosting: Model cache
+
+`/customize/models/hosting/cache`
+
+| Name           | Shows                                                                                          | Path                                                  |
+| -------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| moss-thistle   | A GPU cluster with a model cache: its mounted, kept and pending claims.                        | `/customize/models/hosting/cache?installation=meadow` |
+| bramble-moss   | A GPU cluster without a model cache: No cluster keeps a model cache, where it is the only one. | `/customize/models/hosting/cache?installation=fennel` |
+| hf-cache       | The claim the cluster serves from (hf-cache): Mounted by the serving slice, with its volume.   | `/customize/models/hosting/cache?installation=meadow` |
+| hf-cache-eae03 | A claim kept beside the mounted one: Kept, the serving slice mounts another claim.             | `/customize/models/hosting/cache?installation=meadow` |
+| hf-cache-ce9f4 | A claim Pending, with no volume bound yet.                                                     | `/customize/models/hosting/cache?installation=meadow` |

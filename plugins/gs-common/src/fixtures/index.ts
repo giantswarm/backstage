@@ -78,6 +78,18 @@ export {
   type FixtureServingPreset,
 } from './hostingBuilders';
 export {
+  buildModels,
+  FIXTURE_MODEL_CONFIG,
+  FIXTURE_PLATFORM_NAMESPACE,
+  HELM_PLATFORM_MODEL,
+  INCOMPLETE_MODEL,
+  INCOMPLETE_MODEL_INSTALLATION,
+  MODEL_STATES,
+  UNUSED_VERTEX_MODEL,
+  type FixtureModelConfig,
+  type ModelState,
+} from './modelBuilders';
+export {
   counterIncreaseOf,
   counterValueAt,
   FIXTURE_AGENT_MODEL,

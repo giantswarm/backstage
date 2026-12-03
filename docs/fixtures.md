@@ -359,8 +359,11 @@ in an organization being erased) and kept in memory until the page reloads:
 - deleting a model (`delete_organization_object`), and its dry run, which
   decides whether the model page offers the deletion.
 
-Each organization has two models: `default`, which its agents use, and
-`gemini-vertex` on Vertex AI, which none uses, so its deletion completes.
+The data set seeds the models (`models`, from
+`plugins/gs-common/src/fixtures/modelBuilders.ts`), and agent-manager's fixture
+serves them. Each organization has two models: `default`, which its agents
+use, and `gemini-vertex` on Vertex AI, which none uses, so its deletion
+completes. Each public namespace that shares an agent has a `default`.
 Each installation's `kagent` namespace has `platform-default`, its default,
 which a Helm release renders: agent-manager refuses to change it, delete it or
 move the default off it (`gitops_owned`). On `tarragon`, whose namespaces are no
@@ -972,7 +975,11 @@ Organizations for the unreachable one. Its muster's governance mode
 (`governance` on the installation, which muster's fixture reports) is no
 state a page shows, only the preset the new-connector wizard's Test & Tools
 step starts a connector on, so its note leaves it out: `meadow` and
-`tarragon` are trusted, `fennel` governed. An area that adds notes:
+`tarragon` are trusted, `fennel` governed. The models and model hosting carry
+notes as well. The model pages read the models from the cluster, so the index
+takes a model of an installation whose muster the portal cannot reach too;
+model hosting, read through muster, only from the installations it reaches.
+An area that adds notes:
 
 1. Adds `FixtureShows` to its record type and sets `shows` in its builder,
    next to the name, from a table keyed by the state it gives the item, as
@@ -1001,7 +1008,10 @@ and when an organization's or an installation's note is not a sentence, items
 of one kind differ in their notes, a note of the base data set belongs to
 more than one kind, or the index leaves one out. A test in muster and one in
 gs open each Workflow and Cluster path of the index against the objects their
-fixture APIs serve.
+fixture APIs serve. Likewise for the models and model hosting's
+backends, served models, GPU clusters, pools and cache claims, in `empty`
+too, and the index lists each of their notes in `base`, and none of an item
+Running models has no row for.
 
 ### The layout check
 
