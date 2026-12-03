@@ -7,6 +7,7 @@ import {
 } from '@backstage/backend-plugin-api';
 import { Config } from '@backstage/config';
 import { InputError, NotFoundError } from '@backstage/errors';
+import { createHash } from 'crypto';
 // The header the frontend forwards the user's main Dex ID token in, which the
 // broker exchanges for a per-management-cluster token. Backstage does not
 // expose provider sessions server-side, so the token travels alongside the
@@ -33,6 +34,40 @@ const EXPIRY_SKEW_SECONDS = 240;
 
 /** Fallback lifetime when the broker response carries no expires_in. */
 const DEFAULT_EXPIRES_IN_SECONDS = 300;
+
+/**
+ * Deadline for one broker exchange, the same per-installation deadline the
+ * gs backend's management cluster versions read uses.
+ */
+const BROKER_TIMEOUT_MS = 15_000;
+
+/**
+ * How long a failed exchange is answered from the failure cache, unless
+ * `gs.clusterTokenBroker.failureCacheTtlSeconds` says otherwise (`0` turns
+ * the cache off).
+ */
+const DEFAULT_FAILURE_CACHE_TTL_SECONDS = 30;
+
+/** What the route answers for a failed exchange. */
+type ExchangeFailure = {
+  status: number;
+  error: string;
+  reason: string;
+};
+
+type CachedFailure = {
+  failure: ExchangeFailure;
+  expiresAt: number;
+};
+
+type ExchangeOutcome =
+  | { ok: true; token: CachedToken; expiresInSeconds: number }
+  | { ok: false; failure: ExchangeFailure };
+
+/** SHA-256 of the subject token, so no cache key holds the token itself. */
+function subjectTokenHash(subjectToken: string): string {
+  return createHash('sha256').update(subjectToken).digest('base64url');
+}
 
 type CachedToken = {
   token: string;
@@ -143,6 +178,12 @@ export interface ClusterTokenRouterOptions {
  * when one is configured. Exchanged tokens are returned to the frontend as
  * short-lived credentials and are never persisted.
  *
+ * Concurrent requests for one person, installation and subject token share
+ * one exchange, which times out after 15 seconds. A failed exchange other
+ * than a timeout is answered from memory for
+ * `gs.clusterTokenBroker.failureCacheTtlSeconds` (default 30, `0` turns it
+ * off), keyed by person, installation and the subject token's SHA-256.
+ *
  * Returns undefined when no broker is configured (`gs.clusterTokenBroker`).
  */
 export function createClusterTokenRouter(
@@ -172,7 +213,13 @@ export function createClusterTokenRouter(
     );
   }
 
+  const failureCacheTtlMs =
+    (brokerConfig.getOptionalNumber('failureCacheTtlSeconds') ??
+      DEFAULT_FAILURE_CACHE_TTL_SECONDS) * 1000;
+
   const tokenCache = new Map<string, CachedToken>();
+  const failureCache = new Map<string, CachedFailure>();
+  const inFlight = new Map<string, Promise<ExchangeOutcome>>();
 
   const pruneExpired = (now: number) => {
     for (const [key, value] of tokenCache) {
@@ -180,6 +227,281 @@ export function createClusterTokenRouter(
         tokenCache.delete(key);
       }
     }
+    for (const [key, value] of failureCache) {
+      if (value.expiresAt <= now) {
+        failureCache.delete(key);
+      }
+    }
+  };
+
+  /**
+   * One exchange at the broker. Caches its own outcome: a token in
+   * `tokenCache`, a failure other than a timeout in `failureCache`. Failure
+   * logs carry the installation, the broker and the reason, never the subject
+   * token, the issued token, the person or the broker's response body.
+   */
+  const exchange = async (args: {
+    installation: string;
+    audience: string;
+    endpoint: TokenEndpoint;
+    dexTarget: DexTarget | undefined;
+    subjectToken: string;
+    cacheKey: string;
+    failureKey: string;
+    userEntityRef: string;
+  }): Promise<ExchangeOutcome> => {
+    const {
+      installation,
+      audience,
+      endpoint,
+      dexTarget,
+      subjectToken,
+      cacheKey,
+      failureKey,
+      userEntityRef,
+    } = args;
+
+    const fail = (
+      message: string,
+      failure: ExchangeFailure,
+      meta: Record<string, unknown> = {},
+      cache = true,
+    ): ExchangeOutcome => {
+      logger.warn(message, {
+        installation,
+        broker: endpoint.kind,
+        reason: failure.reason,
+        ...meta,
+      });
+      if (cache && failureCacheTtlMs > 0) {
+        failureCache.set(failureKey, {
+          failure,
+          expiresAt: Date.now() + failureCacheTtlMs,
+        });
+      }
+      return { ok: false, failure };
+    };
+
+    const params = new URLSearchParams({
+      grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+      subject_token: subjectToken,
+      subject_token_type: ID_TOKEN_TYPE,
+    });
+    if (dexTarget) {
+      // Dex picks the upstream by connector_id and ignores `audience`; the
+      // audience of the issued id_token comes from the cross-client scope.
+      // An id_token, since Dex's default access token is opaque to the
+      // kube-apiserver.
+      params.set('connector_id', dexTarget.connectorId);
+      params.set('scope', dexTarget.scopes);
+      params.set('requested_token_type', ID_TOKEN_TYPE);
+    } else {
+      params.set('audience', audience);
+      if (scope) {
+        params.set('scope', scope);
+      }
+    }
+
+    const signal = AbortSignal.timeout(BROKER_TIMEOUT_MS);
+    const timedOut = (error: unknown) => {
+      const name = (error as { name?: unknown } | null)?.name;
+      return signal.aborted || name === 'TimeoutError' || name === 'AbortError';
+    };
+    const timeoutFailure = () =>
+      fail(
+        'Cluster token exchange failed: token broker did not answer in time',
+        {
+          status: 502,
+          error: 'Token broker did not answer in time',
+          reason: 'broker_unavailable',
+        },
+        { timeoutMs: BROKER_TIMEOUT_MS },
+        false,
+      );
+
+    let response: Response;
+    try {
+      response = await fetch(endpoint.tokenUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          Authorization: `Basic ${Buffer.from(
+            `${endpoint.clientId}:${endpoint.clientSecret}`,
+          ).toString('base64')}`,
+        },
+        body: params.toString(),
+        signal,
+      });
+    } catch (error) {
+      if (timedOut(error)) {
+        return timeoutFailure();
+      }
+      // A broker fault, not a user problem. Keep the installation out of the
+      // message so the winston->Sentry bridge groups every installation's
+      // outage into a single issue instead of one per installation.
+      return fail(
+        'Cluster token exchange failed: token broker unreachable',
+        {
+          status: 502,
+          error: 'Token broker is unreachable',
+          reason: 'broker_unreachable',
+        },
+        {
+          error: String(error),
+          // undici puts the actionable code (ECONNREFUSED/ENOTFOUND) on
+          // error.cause; String(error) alone collapses to "TypeError: fetch
+          // failed", which would make every outage cause look identical.
+          cause:
+            error instanceof Error && error.cause !== undefined
+              ? String(error.cause)
+              : null,
+        },
+      );
+    }
+
+    if (!response.ok) {
+      let body: string;
+      try {
+        body = await response.text();
+      } catch (error) {
+        if (timedOut(error)) {
+          return timeoutFailure();
+        }
+        body = '';
+      }
+      tokenCache.delete(cacheKey);
+
+      const oauthError = parseOAuthError(body);
+
+      // The high-cardinality installation goes into structured metadata,
+      // never the log message. The Sentry transport fingerprints
+      // `warn`/`error` on the message text, so a constant message per root
+      // cause collapses a broker fault into one Sentry issue rather than one
+      // per installation. The response body stays out: an OAuth
+      // error_description can name the person.
+      const meta = {
+        status: response.status,
+        oauthError: oauthError ?? null,
+      };
+
+      // OAuth `invalid_client` means the portal could not authenticate
+      // ITSELF to the broker (e.g. its confidential client record in muster
+      // was wiped, or the Dex target's client secret is wrong),
+      // not that the user's subject token was rejected. This is a broker
+      // outage that hits every cluster at once and must not be reported to
+      // users as an expired session.
+      if (oauthError === 'invalid_client') {
+        return fail(
+          'Cluster token exchange failed: portal could not authenticate to the broker (invalid_client)',
+          {
+            status: 502,
+            error: 'Token exchange failed',
+            reason: 'broker_client_invalid',
+          },
+          meta,
+        );
+      }
+
+      // A 503 means the broker could not serve the request for a moment
+      // (its token store or identity provider unreachable, OIDC discovery
+      // pending after a restart), not that it rejected the exchange. The
+      // token endpoint has no OAuth error code for an outage (RFC 6749
+      // §5.2), so the status is the signal. It hits every installation at
+      // once and clears by itself, so it gets its own message: one Sentry
+      // issue per broker outage, apart from genuine rejections.
+      if (response.status === 503) {
+        return fail(
+          'Cluster token exchange failed: token broker temporarily unavailable',
+          {
+            status: 502,
+            error: 'Token broker is temporarily unavailable',
+            reason: 'broker_unavailable',
+          },
+          meta,
+        );
+      }
+
+      // An OAuth invalid_grant/invalid_token/invalid_request (or a bare 401
+      // that is not invalid_client) means the forwarded subject token was
+      // rejected: the user's main session, not the cluster, is the problem.
+      // The failure cache is keyed by the subject token's hash, so the
+      // next sign-in exchanges again at once.
+      const subjectRejected =
+        response.status === 401 ||
+        oauthError === 'invalid_grant' ||
+        oauthError === 'invalid_token' ||
+        oauthError === 'invalid_request';
+      if (subjectRejected) {
+        return fail(
+          'Cluster token exchange rejected: subject token invalid or expired',
+          {
+            status: 502,
+            error: 'Token exchange failed',
+            reason: 'subject_invalid',
+          },
+          meta,
+        );
+      }
+
+      // Everything else is a broker-side exchange failure, e.g.
+      // `invalid_target`, where the audience/installation is not served by
+      // the broker. The frontend asks only for installations marked covered
+      // (`clusterTokenAudience` or a Dex target), so this is a registration
+      // gap in the broker.
+      return fail(
+        'Cluster token exchange failed: broker rejected the exchange',
+        {
+          status: 502,
+          error: 'Token exchange failed',
+          reason: 'exchange_failed',
+        },
+        meta,
+      );
+    }
+
+    let tokenResponse: { access_token?: string; expires_in?: number };
+    try {
+      tokenResponse = (await response.json()) as typeof tokenResponse;
+    } catch (error) {
+      if (timedOut(error)) {
+        return timeoutFailure();
+      }
+      tokenResponse = {};
+    }
+    if (!tokenResponse.access_token) {
+      return fail(
+        'Cluster token exchange failed: broker returned no access_token',
+        {
+          status: 502,
+          error: 'Token exchange failed',
+          reason: 'exchange_failed',
+        },
+      );
+    }
+
+    const now = Date.now();
+    const expiresInSeconds =
+      tokenResponse.expires_in ?? DEFAULT_EXPIRES_IN_SECONDS;
+    // The token's own lifetime when it says: a broker that hands out a
+    // token it cached itself reports only what is left of it in
+    // expires_in. What is left is still measured on this backend's clock
+    // (now + expires_in), so no clock but the issuer's enters the lifetime.
+    const token: CachedToken = {
+      token: tokenResponse.access_token,
+      lifetimeMs:
+        (jwtLifetimeSeconds(tokenResponse.access_token) ?? expiresInSeconds) *
+        1000,
+      expiresAt: now + expiresInSeconds * 1000,
+    };
+    tokenCache.set(cacheKey, token);
+
+    logger.debug(
+      `Minted cluster token for ${userEntityRef} on installation "${installation}" (${
+        dexTarget ? `Dex ${dexTarget.tokenUrl}` : `audience "${audience}"`
+      }, expires in ${expiresInSeconds}s)`,
+    );
+
+    return { ok: true, token, expiresInSeconds };
   };
 
   const router = Router();
@@ -223,11 +545,11 @@ export function createClusterTokenRouter(
       pruneExpired(now);
 
       const cacheKey = `${userEntityRef}:${installation}`;
-      const cached = tokenCache.get(cacheKey);
       const lastsLongEnough = (token: CachedToken) =>
         token.expiresAt - now > EXPIRY_SKEW_SECONDS * 1000 &&
         (minLifetimeLeft === undefined ||
           token.expiresAt - now >= minLifetimeLeft * token.lifetimeMs);
+      const cached = tokenCache.get(cacheKey);
       if (cached && lastsLongEnough(cached)) {
         res.json({
           token: cached.token,
@@ -236,191 +558,43 @@ export function createClusterTokenRouter(
         return;
       }
 
-      const params = new URLSearchParams({
-        grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
-        subject_token: subjectToken,
-        subject_token_type: ID_TOKEN_TYPE,
-      });
-      if (dexTarget) {
-        // Dex picks the upstream by connector_id and ignores `audience`; the
-        // audience of the issued id_token comes from the cross-client scope.
-        // An id_token, since Dex's default access token is opaque to the
-        // kube-apiserver.
-        params.set('connector_id', dexTarget.connectorId);
-        params.set('scope', dexTarget.scopes);
-        params.set('requested_token_type', ID_TOKEN_TYPE);
-      } else {
-        params.set('audience', audience);
-        if (scope) {
-          params.set('scope', scope);
-        }
+      // Keyed by the subject token's hash, never the token: a new sign-in
+      // brings a new subject token and is never answered from here.
+      const failureKey = `${cacheKey}:${subjectTokenHash(subjectToken)}`;
+      const cachedFailure = failureCache.get(failureKey);
+      if (cachedFailure) {
+        const { status, error, reason } = cachedFailure.failure;
+        res.status(status).json({ error, reason });
+        return;
       }
 
-      let response: Response;
-      try {
-        response = await fetch(endpoint.tokenUrl, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
-            Authorization: `Basic ${Buffer.from(
-              `${endpoint.clientId}:${endpoint.clientSecret}`,
-            ).toString('base64')}`,
-          },
-          body: params.toString(),
-        });
-      } catch (error) {
-        // A broker fault, not a user problem. Keep the installation out of the
-        // message so the winston->Sentry bridge groups every installation's
-        // outage into a single issue instead of one per installation.
-        logger.warn('Cluster token exchange failed: token broker unreachable', {
+      // Concurrent requests for one person, installation and subject token
+      // share one broker exchange.
+      let outcome = inFlight.get(failureKey);
+      if (!outcome) {
+        outcome = exchange({
           installation,
-          broker: endpoint.kind,
-          error: String(error),
-          // undici puts the actionable code (ECONNREFUSED/ENOTFOUND) on
-          // error.cause; String(error) alone collapses to "TypeError: fetch
-          // failed", which would make every outage cause look identical.
-          cause:
-            error instanceof Error && error.cause !== undefined
-              ? String(error.cause)
-              : null,
-        });
-        res.status(502).json({
-          error: 'Token broker is unreachable',
-          reason: 'broker_unreachable',
-        });
+          audience,
+          endpoint,
+          dexTarget,
+          subjectToken,
+          cacheKey,
+          failureKey,
+          userEntityRef,
+        }).finally(() => inFlight.delete(failureKey));
+        inFlight.set(failureKey, outcome);
+      }
+      const result = await outcome;
+
+      if (!result.ok) {
+        const { status, error, reason } = result.failure;
+        res.status(status).json({ error, reason });
         return;
       }
-
-      if (!response.ok) {
-        const body = await response.text().catch(() => '');
-        tokenCache.delete(cacheKey);
-
-        const oauthError = parseOAuthError(body);
-
-        // The high-cardinality installation and raw body go into structured
-        // metadata, never the log message. The Sentry transport fingerprints
-        // `warn`/`error` on the message text, so a constant message per root
-        // cause collapses a broker fault into one Sentry issue rather than one
-        // per installation.
-        const meta = {
-          installation,
-          broker: endpoint.kind,
-          status: response.status,
-          oauthError: oauthError ?? null,
-          body,
-        };
-
-        // OAuth `invalid_client` means the portal could not authenticate
-        // ITSELF to the broker (e.g. its confidential client record in muster
-        // was wiped, or the Dex target's client secret is wrong),
-        // not that the user's subject token was rejected. This is a broker
-        // outage that hits every cluster at once and must not be reported to
-        // users as an expired session. Genuinely actionable -> stays at `warn`.
-        if (oauthError === 'invalid_client') {
-          logger.warn(
-            'Cluster token exchange failed: portal could not authenticate to the broker (invalid_client)',
-            meta,
-          );
-          res.status(502).json({
-            error: 'Token exchange failed',
-            reason: 'broker_client_invalid',
-          });
-          return;
-        }
-
-        // A 503 means the broker could not serve the request for a moment
-        // (its token store or identity provider unreachable, OIDC discovery
-        // pending after a restart), not that it rejected the exchange. The
-        // token endpoint has no OAuth error code for an outage (RFC 6749
-        // §5.2), so the status is the signal. It hits every installation at
-        // once and clears by itself, so it gets its own message: one Sentry
-        // issue per broker outage, apart from genuine rejections.
-        if (response.status === 503) {
-          logger.warn(
-            'Cluster token exchange failed: token broker temporarily unavailable',
-            meta,
-          );
-          res.status(502).json({
-            error: 'Token broker is temporarily unavailable',
-            reason: 'broker_unavailable',
-          });
-          return;
-        }
-
-        // An OAuth invalid_grant/invalid_token/invalid_request (or a bare 401
-        // that is not invalid_client) means the forwarded subject token was
-        // rejected -- i.e. the user's main session, not the cluster, is the
-        // problem. This is routine (expired sessions) and already handled with
-        // 0 user impact, so it logs at `debug` and stays out of Sentry.
-        const subjectRejected =
-          response.status === 401 ||
-          oauthError === 'invalid_grant' ||
-          oauthError === 'invalid_token' ||
-          oauthError === 'invalid_request';
-        if (subjectRejected) {
-          logger.debug(
-            'Cluster token exchange rejected: subject token invalid or expired',
-            meta,
-          );
-          res.status(502).json({
-            error: 'Token exchange failed',
-            reason: 'subject_invalid',
-          });
-          return;
-        }
-
-        // Everything else is a broker-side exchange failure -- e.g.
-        // `invalid_target`, where the audience/installation is not served by
-        // the broker. The frontend asks only for installations marked covered
-        // (`clusterTokenAudience` or a Dex target), so this is a registration
-        // gap in the broker. Actionable -> stays at `warn`.
-        logger.warn(
-          'Cluster token exchange failed: broker rejected the exchange',
-          meta,
-        );
-        res.status(502).json({
-          error: 'Token exchange failed',
-          reason: 'exchange_failed',
-        });
-        return;
-      }
-
-      const tokenResponse = (await response.json()) as {
-        access_token?: string;
-        expires_in?: number;
-      };
-      if (!tokenResponse.access_token) {
-        logger.warn(
-          'Cluster token exchange failed: broker returned no access_token',
-          { installation, broker: endpoint.kind },
-        );
-        res
-          .status(502)
-          .json({ error: 'Token exchange failed', reason: 'exchange_failed' });
-        return;
-      }
-
-      const expiresInSeconds =
-        tokenResponse.expires_in ?? DEFAULT_EXPIRES_IN_SECONDS;
-      // The token's own lifetime when it says: a broker that hands out a
-      // token it cached itself reports only what is left of it in
-      // expires_in. What is left is still measured on this backend's clock
-      // (now + expires_in), so no clock but the issuer's enters the lifetime.
-      tokenCache.set(cacheKey, {
-        token: tokenResponse.access_token,
-        lifetimeMs:
-          (jwtLifetimeSeconds(tokenResponse.access_token) ?? expiresInSeconds) *
-          1000,
-        expiresAt: now + expiresInSeconds * 1000,
+      res.json({
+        token: result.token.token,
+        expiresInSeconds: result.expiresInSeconds,
       });
-
-      logger.debug(
-        `Minted cluster token for ${userEntityRef} on installation "${installation}" (${
-          dexTarget ? `Dex ${dexTarget.tokenUrl}` : `audience "${audience}"`
-        }, expires in ${expiresInSeconds}s)`,
-      );
-
-      res.json({ token: tokenResponse.access_token, expiresInSeconds });
     },
   );
 

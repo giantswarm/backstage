@@ -215,6 +215,14 @@ export interface Config {
        * @visibility backend
        */
       scope?: string;
+      /**
+       * Seconds a failed cluster token exchange is answered from memory for
+       * the same person, installation and subject token, so a failing
+       * installation is not asked again on every page. A timeout is not
+       * cached; `0` turns the cache off. Default 30.
+       * @visibility backend
+       */
+      failureCacheTtlSeconds?: number;
     };
 
     /**

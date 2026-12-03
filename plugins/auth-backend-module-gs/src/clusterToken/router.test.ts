@@ -93,6 +93,13 @@ function mockBrokerResponse(
   );
 }
 
+async function waitForCalls(mock: jest.Mock | jest.SpyInstance, count: number) {
+  for (let i = 0; i < 100 && mock.mock.calls.length < count; i++) {
+    await new Promise(r => setTimeout(r, 5));
+  }
+  expect(mock.mock.calls.length).toBeGreaterThanOrEqual(count);
+}
+
 describe('createClusterTokenRouter', () => {
   beforeEach(() => {
     // Clear accumulated call records (but keep mock implementations) so each
@@ -389,10 +396,14 @@ describe('createClusterTokenRouter', () => {
       error: 'Token exchange failed',
       reason: 'subject_invalid',
     });
-    // A rejected subject token is a routine, already-handled outcome; it must
-    // NOT reach Sentry (which the winston bridge forwards at `warn`).
-    expect(logger.warn).not.toHaveBeenCalled();
-    expect(logger.debug).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Cluster token exchange rejected: subject token invalid or expired',
+      expect.objectContaining({
+        installation: 'golem',
+        reason: 'subject_invalid',
+      }),
+    );
   });
 
   it('maps a broker client-auth failure to a broker_client_invalid reason', async () => {
@@ -439,8 +450,7 @@ describe('createClusterTokenRouter', () => {
       error: 'Token exchange failed',
       reason: 'subject_invalid',
     });
-    expect(logger.warn).not.toHaveBeenCalled();
-    expect(logger.debug).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenCalledTimes(1);
   });
 
   it('maps an unreachable broker to 502', async () => {
@@ -472,6 +482,229 @@ describe('createClusterTokenRouter', () => {
       }),
     );
   });
+  describe('single-flight', () => {
+    function deferredBroker() {
+      let resolve!: () => void;
+      const released = new Promise<void>(r => {
+        resolve = r;
+      });
+      const fetchSpy = jest
+        .spyOn(global, 'fetch')
+        .mockImplementation(async () => {
+          await released;
+          return new Response(
+            JSON.stringify({ access_token: 'mc-token', expires_in: 1800 }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        });
+      return { fetchSpy, release: resolve };
+    }
+
+    function asUser(userEntityRef: string) {
+      (httpAuth.credentials as jest.Mock).mockImplementationOnce(async () => ({
+        principal: { type: 'user', userEntityRef },
+      }));
+    }
+
+    it('makes one broker call for concurrent requests of one person', async () => {
+      const { fetchSpy, release } = deferredBroker();
+      const app = buildApp()!;
+
+      const first = request(app)
+        .post('/cluster-token/golem')
+        .set(SUBJECT_TOKEN_HEADER, 'subject-token')
+        .then(r => r);
+      const second = request(app)
+        .post('/cluster-token/golem')
+        .set(SUBJECT_TOKEN_HEADER, 'subject-token')
+        .then(r => r);
+      await waitForCalls(httpAuth.credentials as jest.Mock, 2);
+      release();
+
+      const [a, b] = await Promise.all([first, second]);
+      expect(a.status).toBe(200);
+      expect(b.status).toBe(200);
+      expect(a.body.token).toBe('mc-token');
+      expect(b.body.token).toBe('mc-token');
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('makes one broker call per person', async () => {
+      const { fetchSpy, release } = deferredBroker();
+      const app = buildApp()!;
+
+      asUser('user:default/alice');
+      asUser('user:default/bob');
+      const first = request(app)
+        .post('/cluster-token/golem')
+        .set(SUBJECT_TOKEN_HEADER, 'alice-token')
+        .then(r => r);
+      const second = request(app)
+        .post('/cluster-token/golem')
+        .set(SUBJECT_TOKEN_HEADER, 'bob-token')
+        .then(r => r);
+      await waitForCalls(fetchSpy, 2);
+      release();
+
+      const [a, b] = await Promise.all([first, second]);
+      expect(a.status).toBe(200);
+      expect(b.status).toBe(200);
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('bounds the broker call with a timeout signal', async () => {
+      const fetchSpy = mockBrokerResponse({
+        access_token: 'mc-token',
+        expires_in: 1800,
+      });
+
+      await request(buildApp()!)
+        .post('/cluster-token/golem')
+        .set(SUBJECT_TOKEN_HEADER, 'subject-token');
+
+      const [, init] = fetchSpy.mock.calls[0];
+      expect(init.signal).toBeInstanceOf(AbortSignal);
+    });
+  });
+
+  describe('failure cache', () => {
+    function failingBroker(): jest.SpyInstance {
+      return jest.spyOn(global, 'fetch').mockImplementation(
+        async () =>
+          new Response(
+            JSON.stringify({
+              error: 'invalid_target',
+              error_description: 'audience not served for user:default/mock',
+            }),
+            { status: 400, headers: { 'Content-Type': 'application/json' } },
+          ),
+      );
+    }
+
+    it('answers a repeated failure from the cache', async () => {
+      const fetchSpy = failingBroker();
+      const app = buildApp()!;
+
+      const first = await request(app)
+        .post('/cluster-token/golem')
+        .set(SUBJECT_TOKEN_HEADER, 'subject-token');
+      const second = await request(app)
+        .post('/cluster-token/golem')
+        .set(SUBJECT_TOKEN_HEADER, 'subject-token');
+
+      expect(first.status).toBe(502);
+      expect(second.status).toBe(502);
+      expect(second.body).toEqual(first.body);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+    });
+
+    it('exchanges again for a new subject token', async () => {
+      const fetchSpy = failingBroker();
+      const app = buildApp()!;
+
+      await request(app)
+        .post('/cluster-token/golem')
+        .set(SUBJECT_TOKEN_HEADER, 'subject-token');
+      await request(app)
+        .post('/cluster-token/golem')
+        .set(SUBJECT_TOKEN_HEADER, 'new-subject-token');
+
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps installations apart', async () => {
+      const fetchSpy = failingBroker();
+      const app = buildApp()!;
+
+      await request(app)
+        .post('/cluster-token/golem')
+        .set(SUBJECT_TOKEN_HEADER, 'subject-token');
+      await request(app)
+        .post('/cluster-token/gaggle')
+        .set(SUBJECT_TOKEN_HEADER, 'subject-token');
+
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('exchanges again once the failure expires', async () => {
+      const fetchSpy = failingBroker();
+      const app = buildApp()!;
+      const now = Date.now();
+      const clock = jest.spyOn(Date, 'now').mockReturnValue(now);
+
+      await request(app)
+        .post('/cluster-token/golem')
+        .set(SUBJECT_TOKEN_HEADER, 'subject-token');
+      clock.mockReturnValue(now + 30_001);
+      await request(app)
+        .post('/cluster-token/golem')
+        .set(SUBJECT_TOKEN_HEADER, 'subject-token');
+
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('is off with a TTL of 0', async () => {
+      const fetchSpy = failingBroker();
+      const app = buildApp({
+        gs: {
+          ...BROKER_CONFIG.gs,
+          clusterTokenBroker: {
+            ...BROKER_CONFIG.gs.clusterTokenBroker,
+            failureCacheTtlSeconds: 0,
+          },
+        },
+      })!;
+
+      await request(app)
+        .post('/cluster-token/golem')
+        .set(SUBJECT_TOKEN_HEADER, 'subject-token');
+      await request(app)
+        .post('/cluster-token/golem')
+        .set(SUBJECT_TOKEN_HEADER, 'subject-token');
+
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not cache a timeout', async () => {
+      const fetchSpy = jest
+        .spyOn(global, 'fetch')
+        .mockRejectedValue(
+          new DOMException('The operation timed out.', 'TimeoutError'),
+        );
+      const app = buildApp()!;
+
+      const first = await request(app)
+        .post('/cluster-token/golem')
+        .set(SUBJECT_TOKEN_HEADER, 'subject-token');
+      await request(app)
+        .post('/cluster-token/golem')
+        .set(SUBJECT_TOKEN_HEADER, 'subject-token');
+
+      expect(first.status).toBe(502);
+      expect(first.body.reason).toBe('broker_unavailable');
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Cluster token exchange failed: token broker did not answer in time',
+        expect.objectContaining({ installation: 'golem' }),
+      );
+    });
+
+    it('logs no token or identity value', async () => {
+      failingBroker();
+
+      await request(buildApp()!)
+        .post('/cluster-token/golem')
+        .set(SUBJECT_TOKEN_HEADER, 'subject-token');
+
+      const logged = JSON.stringify((logger.warn as jest.Mock).mock.calls);
+      expect(logged).toContain('golem');
+      expect(logged).toContain('exchange_failed');
+      expect(logged).not.toContain('subject-token');
+      expect(logged).not.toContain('user:default/mock');
+    });
+  });
+
   describe('with a Dex target', () => {
     it("exchanges at the installation's Dex for an id_token", async () => {
       const fetchSpy = mockBrokerResponse({
