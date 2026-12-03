@@ -5,6 +5,8 @@ import {
 } from '@giantswarm/backstage-plugin-agent-platform-common';
 import { TAGS_ANNOTATION } from '@giantswarm/backstage-plugin-gs-common';
 import {
+  FIXTURE_MODEL_CONFIG,
+  FIXTURE_PLATFORM_NAMESPACE,
   inInstallation,
   type AgentState,
   type FixtureAgent,
@@ -57,15 +59,11 @@ export const FIXTURE_HARNESS = 'kagent';
 
 /**
  * The platform's namespace the fixture agent-manager's `get_info` names
- * (`namespaces.default`), where it keeps the installation's models: that of
- * an installation before the platform public namespace's change-over. Data
- * of the fixture, as an installation answers it; the portal reads it from
- * `get_info` only.
+ * (`namespaces.default`), where it keeps the installation's models, and the
+ * ModelConfig every fixture agent reads: the data set's. The portal reads
+ * the namespace from `get_info` only.
  */
-export const FIXTURE_PLATFORM_NAMESPACE = 'kagent';
-
-/** The ModelConfig every fixture agent reads. */
-export const FIXTURE_MODEL_CONFIG = 'default';
+export { FIXTURE_MODEL_CONFIG, FIXTURE_PLATFORM_NAMESPACE };
 
 /** The toolset of the agents the data set builds. */
 export const FIXTURE_TOOLSET = ['preset:read-only'];

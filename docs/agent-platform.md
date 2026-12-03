@@ -1277,7 +1277,13 @@ acts on the organization namespace.
   namespace. A change of the agent's owner keeps it, with the tools picked
   one by one from it (`tool:x_<public namespace>_…`, its Read-only), and so
   do **Choose another owner** and **New public agent** on the same
-  environment; another environment drops both (`selectionForTenant`). Where
+  environment; another environment drops both (`selectionForTenant`). The
+  form records the public namespaces of the tools picked one by one once the
+  organization directory names them (`publicToolNamespaces`, kept in the
+  draft), so another environment drops them also where the directory cannot
+  say at that moment that their namespace is public: it still reads the
+  environment left, that read failed, or the installation inventory cannot
+  read it. Where
   the person may not list MCPServers cluster-wide, `useMusterServers` lists
   them in each public namespace the listing names; a namespace whose list is
   refused or fails adds nothing and shows no error. The agent page's
@@ -2362,8 +2368,7 @@ it again. Content counts as new only when it grows below the visible part by
 more than 8px, including what streams in during the reader's own scroll and
 what grows inside the sent turn's room, and not when the reader changed it:
 disclosures in the conversation (`aria-expanded` — _Show more_, the tool activity rows — and
-markdown `<summary>` folds) as they are pressed, a control elsewhere that calls
-`markReaderChange` (the tool activity switch), and the window getting
+markdown `<summary>` folds) as they are pressed, and the window getting
 narrower or wider. Status rows are not content: the conversation's end is
 measured above the Working row, a lost stream's row and a stall
 (`SessionTimeline`'s `STATUS_ROW_ATTRIBUTE`), so the button waits for reply
@@ -2621,24 +2626,19 @@ summary (`segmentTurn`, `summarizeWork` in `SessionTimeline/helpers.ts`):
 tools counted by name, calls by call, `load_skill` as skills, delegations as
 agents; no duration, since kagent records no per-call timing. A single call
 folds too (T40). Approvals, questions, messages, attachments and turn endings
-never fold. A summary is open while its run is in progress and collapsed after.
+never fold. A summary starts folded, also while its run is in progress: the
+folded line then turns and counts the steps as they land ("Used 2 tools · 5
+steps"), and opening it shows the steps so far, which keep coming. Opened or
+closed by the reader, it stays so when the turn ends.
 
 **Technical detail is a fold-out in place, never a view-wide toggle** (PO,
 2026-10-10). A row outside a summary reads plainly (`humanizeToolName`) and
 folds out its exact call. The pending approval card always shows the exact
 arguments Allow would run.
 
-**"Show tool activity" hides the work, not detail** (PO, S9). One small
-switch at the end of the header's meta line, after "Started …", on by default
-and stored per person (`useShowToolActivity`, key `showToolActivity` in the
-`agent-platform` bucket). Off, the timeline keeps
-messages, attachments, turn endings, questions and the approval the session is
-waiting on (`openApprovalId`: the newest one, unanswered, while the session
-awaits input), and drops work summaries, lone reasoning and every other
-permission request (`isConversationSegment`). A turn left empty shows no
-marker; the "Working…" row stays. The conversation and the switch wait for the
-stored choice (cached for the app load, the default after 3 s), so the work
-never shows and then hides.
+**Tool activity is always there, folded** (PO). There is no switch to hide
+it: the folded summary line is quiet enough on its own. A stored
+`showToolActivity` value from the switch the page once had is ignored.
 
 **The composer is docked** (T40): `position: sticky` at the end of the
 conversation column, offset by `--agent-shell-mobile-bar-height` on phones, and
@@ -2915,11 +2915,9 @@ minutes.
 
 Once everything above the conversation has scrolled out of view, the header
 turns into one compact row at the top of the view: the session's name in a
-smaller font, its state, the agent, "Show tool activity", the pin and the
-actions menu. The environment and the start date are left out
-(`ShellPageExpandedOnly`); scrolling back up restores the full header. At
-phone width the switch is left out too: beside the state and the agent it
-wraps the row to a third line over the conversation.
+smaller font, its state, the agent, the pin and the actions menu. The
+environment and the start date are left out (`ShellPageExpandedOnly`);
+scrolling back up restores the full header.
 
 It is `ShellPage`'s `compactHeader` option, so another long page can opt in.
 It is the same header, not a copy: the h1 (the rename button) and the actions
@@ -2934,15 +2932,10 @@ leaves out. A `scroll-margin-top` on everything but the header keeps
 whatever is scrolled into view below the compact row, and its fade is off
 under `prefers-reduced-motion`. It is a margin on the content rather than a
 `scroll-padding-top` on the document: padding counts the stuck header's own
-top as hidden, so pressing the switch, whose input react-aria focuses on
-every press, scrolled the page to the top for a frame and back, a flicker.
+top as hidden, so focusing a control in it scrolls the page to the top for a
+frame and back, a flicker.
 
-The switch stays usable mid-session: toggling it adds or removes work
-summaries above and below the place being read, so `useReadingAnchor` records
-the first entry in view that survives the toggle (a message or a turn marker,
-never a work summary) and its offset, turns the browser's scroll anchoring off
-for that change, and scrolls back by however far the entry moved, before
-paint. The header, its spacer and the sentinel are `overflow-anchor: none`:
+The header, its spacer and the sentinel are `overflow-anchor: none`:
 anchored on the sticky header, the browser would scroll the page when it turns
 back into the expanded header, which turns it compact again, a flicker. The
 compact header also expands only once the content's start is 24px back in

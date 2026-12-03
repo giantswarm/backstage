@@ -7,10 +7,11 @@ import {
   RoleBinding,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
 import {
+  FIXTURE_INDEX_PAGES,
+  fixtureDataSet,
   inInstallation,
   setFixtureScenarioForTests,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
-import { fixtureDataSet } from '@giantswarm/backstage-plugin-gs-common/fixtures';
 import { collectClusterData } from '../../../components/clusters/ClustersDataProvider/utils';
 import { buildRbacSubjectRows } from '../../../components/clusters/cluster-details/ClusterRBAC/utils';
 import { gsKubernetesObjectsOf } from './clusterObjects';
@@ -176,5 +177,23 @@ describe('gsKubernetesObjectsOf', () => {
   it('serves no cluster in the empty scenario', () => {
     setFixtureScenarioForTests('empty');
     expect(gsKubernetesObjectsOf('meadow')).toEqual([]);
+  });
+});
+
+describe('the index of seeded states', () => {
+  it('opens a cluster the fixture Kubernetes API serves at every cluster path', () => {
+    const page = FIXTURE_INDEX_PAGES.find(p => p.title === 'Cluster')!;
+    const rows = page.rows(fixtureDataSet());
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      const [installation, namespace, name] = row.path
+        .replace(/^\/platform\/clusters\//, '')
+        .split('/');
+      const cluster = gsKubernetesObjectsOf(installation).find(
+        o => o.kind === 'Cluster' && o.metadata.name === name,
+      );
+      expect(cluster?.metadata.namespace).toBe(namespace);
+      expect(row.name).toBe(name);
+    }
   });
 });

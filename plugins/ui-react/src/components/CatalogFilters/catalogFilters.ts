@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 /**
  * Faceted filters over a catalog list (the shell's Customize tabs, and the
  * skill step of the agent wizard): each facet reads one value off an item,
@@ -19,6 +21,12 @@ export type CatalogFacet<T> = {
   value: (item: T) => string | readonly string[] | undefined;
   /** How a value reads in the dropdown; the value itself by default. */
   optionLabel?: (value: string) => string;
+  /**
+   * How a value is drawn in the dropdown's list, where it has a look of its
+   * own elsewhere (a tool's effect badge); its label by default. The label
+   * still names it for search, typeahead and the trigger.
+   */
+  optionContent?: (value: string) => ReactNode;
   /**
    * The order the options are offered in. Values it does not name follow, by
    * label. Without it: the most common value first, then by label.
@@ -45,6 +53,8 @@ export type CatalogFilterSelection = Readonly<
 export type CatalogFilterOption = {
   id: string;
   label: string;
+  /** How the option is drawn in the list, when not as its label. */
+  content?: ReactNode;
   /** How many items this option keeps, under the search and other picks. */
   count: number;
 };
@@ -202,6 +212,7 @@ export function catalogFilterDimensions<T>(
     const options = [...ids].map(id => ({
       id,
       label: facet.optionLabel?.(id) ?? id,
+      ...(facet.optionContent ? { content: facet.optionContent(id) } : {}),
       count: counts.get(id) ?? 0,
     }));
     dimensions.push({

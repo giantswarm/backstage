@@ -133,6 +133,7 @@ export {
   useMusterInstance,
   useMusterInstallations,
   musterInstallationsQueryKey,
+  selectMusterInstallations,
 } from './components/MusterInstanceProvider';
 export type {
   MusterInstance,

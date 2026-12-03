@@ -2,6 +2,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
@@ -57,6 +58,7 @@ import { withoutSignInTool } from '../../lib/signInTool';
 import {
   normalizeSelection,
   type PublicNamespaceCheck,
+  publicToolNamespaces,
   selectionForTenant,
   toggleSelector,
   toolsetProblems,
@@ -222,6 +224,16 @@ export type NewAgentFormState = {
    * (`declaredToolset`), so `preset:none` itself never sits in this list.
    */
   toolset: string[];
+  /**
+   * The namespaces of the tools picked one by one (`tool:x_<namespace>_…`)
+   * that the organization directory has named public while the form held
+   * them, on the form's environment: another environment drops those tools
+   * also where the directory cannot say it at that moment (it still reads
+   * the environment left, that read failed, or the installation inventory
+   * cannot read it). Only added to while the environment stays; part of the
+   * draft, so a restored one keeps it. Not part of the agent.
+   */
+  publicToolNamespaces?: string[];
   /**
    * The Tools step's *Nothing outside the chat*: the toolset is empty and the
    * step's selection below is turned off until another access level is
@@ -741,6 +753,32 @@ export function NewAgentFormProvider({
       },
     [publicOwnerOf, isLoadingOf],
   );
+  // The same check on a change of environment, for the one left: a namespace
+  // whose picked tools the form recorded as public (`publicToolNamespaces`)
+  // is public, whatever the directory can say now.
+  const publicNamespaceLeftOf = useCallback(
+    (prev: NewAgentFormState): PublicNamespaceCheck => {
+      const isPublic = publicNamespaceOf(prev.installation);
+      return namespace =>
+        prev.publicToolNamespaces?.includes(namespace) || isPublic(namespace);
+    },
+    [publicNamespaceOf],
+  );
+  // Records the public namespaces of the tools picked one by one
+  // (`publicToolNamespaces`) once the directory names them: when a tool is
+  // picked, or later, when the directory has read the installation.
+  useEffect(() => {
+    setState(prev => {
+      const recorded = publicToolNamespaces(
+        prev.toolset,
+        prev.publicToolNamespaces,
+        publicNamespaceOf(prev.installation),
+      );
+      return recorded === prev.publicToolNamespaces
+        ? prev
+        : { ...prev, publicToolNamespaces: recorded };
+    });
+  }, [publicNamespaceOf, state.toolset, state.installation]);
   // Where agent-manager serves the organization tools, the choices are the
   // organizations the person belongs to.
   const byOrganization =
@@ -977,8 +1015,12 @@ export function NewAgentFormProvider({
                   prev.tenant,
                   null,
                   platformOf(prev.installation),
-                  publicNamespaceOf(prev.installation),
+                  publicNamespaceLeftOf(prev),
                 ),
+          publicToolNamespaces:
+            prev.installation === installation
+              ? prev.publicToolNamespaces
+              : undefined,
           tenantChoices: undefined,
           tenantChoicesBlocked: undefined,
           tenantChoicesUnread: undefined,
@@ -1059,6 +1101,7 @@ export function NewAgentFormProvider({
           // place: until then nothing is picked, so the agent goes nowhere
           // unseen.
           const installation = target?.installation ?? prev.installation;
+          const sameInstallation = installation === prev.installation;
           return {
             ...prev,
             publicAgent: target,
@@ -1066,10 +1109,15 @@ export function NewAgentFormProvider({
             toolset: selectionForTenant(
               prev.toolset,
               prev.tenant,
-              installation === prev.installation ? target?.namespace : null,
+              sameInstallation ? target?.namespace : null,
               platformOf(prev.installation),
-              publicNamespaceOf(prev.installation),
+              sameInstallation
+                ? publicNamespaceOf(prev.installation)
+                : publicNamespaceLeftOf(prev),
             ),
+            publicToolNamespaces: sameInstallation
+              ? prev.publicToolNamespaces
+              : undefined,
             tenantChoices: undefined,
             tenantChoicesBlocked: undefined,
             tenantChoicesUnread: undefined,
@@ -1358,6 +1406,7 @@ export function NewAgentFormProvider({
     directory,
     platformOf,
     publicNamespaceOf,
+    publicNamespaceLeftOf,
     byOrganization,
     maxInlineSelectors,
   ]);
