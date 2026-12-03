@@ -1,3 +1,4 @@
+import type { AgentManagedBy } from './agentManager';
 import {
   egressRemedyKind,
   isDefinedOutsideAgentManager,
@@ -97,6 +98,24 @@ describe('egressRemedyKind', () => {
         agent: { namespace: 'kagent', managed: 'platform' },
       }),
     ).toBe('neutral');
+  });
+
+  it('offers no edit, nor a pull request, for an agent whose ownership is unconfirmed or unknown to the portal', () => {
+    // Even for a person who may update its release where agent-manager commits.
+    for (const managed of ['unconfirmed', 'flux-maybe']) {
+      expect(
+        egressRemedyKind({
+          ...editable,
+          canCommit: true,
+          mayUpdate: true,
+          agent: {
+            namespace: 'team',
+            managed: managed as AgentManagedBy,
+            helmRelease,
+          },
+        }),
+      ).toBe('neutral');
+    }
   });
 
   it('says an agent from Git outside agent-manager’s directory is changed there', () => {

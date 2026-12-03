@@ -50,21 +50,30 @@ const SPEND = [4, 2, 3, 1, 0.5];
 const TOKENS = [400_000, 200_000, 300_000, 100_000, 50_000];
 const CALLS = [40, 20, 30, 10, 5];
 
-/** The organization matcher a narrowed query carries, if any. */
-function narrowedTo(query: string): string | undefined {
-  return /agent_namespace="([^"]+)"/.exec(query)?.[1];
+/**
+ * The namespaces a narrowed query's organization matcher names, if any: one
+ * by equality, or an organization's two lines as a regular expression of
+ * the two (`agent_namespace=~"<namespace>|<public namespace>"`).
+ */
+function narrowedTo(query: string): string[] | undefined {
+  const one = /agent_namespace="([^"]+)"/.exec(query)?.[1];
+  if (one !== undefined) {
+    return [one];
+  }
+  return /agent_namespace=~"([^"]+)"/.exec(query)?.[1].split('|');
 }
 
 function perAgent(
   values: number[],
   labels: Record<string, string>,
-  only: string | undefined,
+  only: string[] | undefined,
 ): Series[] {
   return AGENTS.map((agent, index) => ({
     labels: { ...agent, ...labels },
     value: values[index],
   })).filter(
-    series => only === undefined || series.labels.agent_namespace === only,
+    series =>
+      only === undefined || only.includes(series.labels.agent_namespace),
   );
 }
 

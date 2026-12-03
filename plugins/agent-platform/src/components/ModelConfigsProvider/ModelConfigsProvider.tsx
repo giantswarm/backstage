@@ -12,6 +12,7 @@ import {
   useResources,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
 import {
+  ALL_INSTALLATIONS,
   applyInstallationScope,
   useInstallationInventory,
   useInstallations,
@@ -71,8 +72,19 @@ const ModelConfigsContext = createContext<ModelConfigsContextValue | undefined>(
  * Shared by the installation select (to only offer usable installations) and
  * the model picker (to list a selected installation's models) so the fleet is
  * only queried once.
+ *
+ * `pinnedOver`: an installation the reads take instead of one the section's
+ * scope pins, such as the place an organization's page starts a public agent
+ * in, on another installation than Customize is pinned to. Under every
+ * installation the scope already covers it and stays as it is.
  */
-export function ModelConfigsProvider({ children }: { children: ReactNode }) {
+export function ModelConfigsProvider({
+  children,
+  pinnedOver,
+}: {
+  children: ReactNode;
+  pinnedOver?: string;
+}) {
   const { installations } = useInstallations();
   const allInstallations = installations.map(installation => installation.name);
 
@@ -83,7 +95,11 @@ export function ModelConfigsProvider({ children }: { children: ReactNode }) {
   // unreachable/forbidden ones (each of which otherwise hangs for the full
   // proxy timeout and retries before settling, dominating the tail).
   const inventory = useInstallationInventory();
-  const { scope, home } = useInstallationScope();
+  const { scope: sectionScope, home } = useInstallationScope();
+  const scope =
+    pinnedOver && sectionScope !== ALL_INSTALLATIONS
+      ? pinnedOver
+      : sectionScope;
   const scopedInstallations = applyInstallationScope(
     inventory.installationsWith('kagent'),
     scope,

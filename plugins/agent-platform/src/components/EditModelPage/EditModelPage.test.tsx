@@ -8,6 +8,7 @@ import {
 } from '@giantswarm/backstage-plugin-kubernetes-react';
 import { PageHeaderActionsProvider } from '@giantswarm/backstage-plugin-ui-react';
 
+import type { OrganizationListing } from '../../lib/organizations';
 import { customizeExternalRouteRef, modelsRouteRef } from '../../routes';
 import { EditModelPage } from './EditModelPage';
 
@@ -58,11 +59,14 @@ jest.mock('../../hooks/useModelNamespaces', () => ({
 // a case says otherwise).
 let mockDirectoryFailure: string | undefined;
 let mockFailingInstallation = 'inst-1';
+// The person's organizations (`list_organizations`), where a case names them.
+let mockListing: OrganizationListing | undefined;
 jest.mock('../OrganizationDirectoryProvider', () => ({
   ...jest.requireActual('../OrganizationDirectoryProvider'),
   useOrganizationDirectory: () => ({
     ...jest.requireActual('../../lib/__fixtures__/organizations')
       .TEST_ORGANIZATION_DIRECTORY,
+    organizationsOf: () => mockListing,
     discoveryFailureOf: (installation: string) =>
       installation === mockFailingInstallation
         ? mockDirectoryFailure
@@ -146,6 +150,7 @@ describe('EditModelPage', () => {
   beforeEach(() => {
     mockDirectoryFailure = undefined;
     mockFailingInstallation = 'inst-1';
+    mockListing = undefined;
     mockMayUpdate = true;
     mockContentMode = 'apply';
     mockSave.mockReset();
@@ -241,6 +246,42 @@ describe('EditModelPage', () => {
     expect(
       screen.queryByText('This model cannot be edited from here'),
     ).toBeNull();
+  });
+
+  it("saves a model agent-manager wrote in an organization's public namespace there, by the organization with public", async () => {
+    // acme's public namespace, as list_organizations names it.
+    mockListing = {
+      organizations: [
+        {
+          name: 'acme',
+          namespace: 'org-acme',
+          publicNamespace: 'acme-shared-x7k2q',
+          permissions: { manage: false, member: true },
+        },
+      ],
+    };
+    mockUseResource.mockReturnValue({
+      resource: sonnet({
+        namespace: 'acme-shared-x7k2q',
+        labels: { 'app.kubernetes.io/managed-by': 'agent-manager' },
+      }),
+      isLoading: false,
+      errors: [],
+    });
+    await renderPage();
+
+    await userEvent.type(screen.getByLabelText(/^Name/), ' new');
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(mockSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        organization: expect.objectContaining({
+          namespace: 'acme-shared-x7k2q',
+          organization: 'acme',
+          public: true,
+        }),
+      }),
+    );
   });
 
   it("offers no form for an organization's model on a provider its gateway does not serve", async () => {

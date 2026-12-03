@@ -22,6 +22,10 @@ function fakeAuthProviders(broker: string[]) {
     getBrokerCoveredInstallations: () => broker,
     getKubernetesAuthApis: () => ({}),
     getProviders: () => [],
+    getMainAuthApi: () => ({
+      getIdToken: () => Promise.resolve('main-token'),
+      sessionState$: () => ({ subscribe: () => ({ unsubscribe: () => {} }) }),
+    }),
   } as any;
 }
 

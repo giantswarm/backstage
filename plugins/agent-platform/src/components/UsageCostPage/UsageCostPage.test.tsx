@@ -28,7 +28,26 @@ jest.mock('../LlmUsage', () => ({
   CostPerDayCard: () => <div>cost-per-day</div>,
   LlmByAgentTable: () => <div>by-agent-table</div>,
   LlmByModelTable: () => <div>by-model-table</div>,
-  LlmByPersonTable: () => <div>by-person-table</div>,
+  LlmByPersonTable: ({ title = 'By person' }: { title?: string }) => (
+    <div>
+      by-person-table<span>{title}</span>
+    </div>
+  ),
+  LlmByLineTable: ({
+    lines,
+    owner,
+  }: {
+    lines: { kind: string; namespace: string }[];
+    owner: { organization: string };
+  }) => (
+    <div>
+      by-line-table
+      <span>
+        {lines.map(line => `${line.kind}:${line.namespace}`).join(' ')} of{' '}
+        {owner.organization}
+      </span>
+    </div>
+  ),
   LlmByOrganizationTable: ({
     hrefFor,
     rows,
@@ -280,6 +299,34 @@ describe('UsageCostPage with gateway metrics', () => {
         `▲ 25% vs ${usageMonthLabel(previousUsageMonth(month))}`,
       ),
     ).toBeInTheDocument();
+  });
+
+  it("splits a narrowed organization's spend into its private and its public line, each by person in a month", async () => {
+    const month = previousUsageMonth(usageMonthOf(Date.now()));
+    const lines = [
+      { id: 'private', kind: 'private', namespace: 'org-acme', byPerson: [] },
+      {
+        id: 'public',
+        kind: 'public',
+        namespace: 'public-agents-acme',
+        byPerson: [],
+      },
+    ];
+    view.usage = {
+      ...usage(),
+      window: { kind: 'month', month },
+      lines,
+    } as unknown as LlmUsage;
+
+    renderPage(`/usage/cost?window=${month}&organization=org-acme`);
+
+    expect(await screen.findByText('by-line-table')).toBeInTheDocument();
+    expect(
+      screen.getByText('private:org-acme public:public-agents-acme of acme'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Private line by person')).toBeInTheDocument();
+    expect(screen.getByText('Public line by person')).toBeInTheDocument();
+    expect(screen.queryByText('By person')).toBeNull();
   });
 
   it('shows no by-person table in a days window', async () => {

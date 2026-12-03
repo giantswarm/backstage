@@ -619,13 +619,24 @@ shown yet.
   below), with the namespace under the name where it is an organization's or
   two rows read the same, and Unattributed for calls the gateway placed in no
   namespace; each
-  row carries its model calls, tokens, spend and share of spend. A row opens
-  the same page narrowed to that organization. In a calendar month, Cost
+  row carries its model calls, tokens, spend and share of spend. An
+  organization's row also counts its public namespace (see "Public agents"),
+  and reads "Private and public" before the namespace under its name. A row
+  opens
+  the same page narrowed to that organization. Narrowed to an organization
+  with a public namespace, every figure is the organization's two lines
+  together, and the **Private and public** table splits its spend into the
+  private line (its organization namespace) and the public line (its public
+  namespace, with the Public badge): model calls, tokens, spend and each
+  line's share of the organization's spend. In a calendar month, Cost
   also shows a **By person** table: spend, tokens and share of spend by the
   gateway's `user` label, the person the runtime ran the turn for (an email),
   with the calls it named nobody for as "No person recorded" (the Claude
   harness sends no person, and an environment may switch the label off).
-  One organization, one month, by agent and by person is the chargeback view.
+  Narrowed to an organization with a public namespace, there is one such
+  table for each line, **Private line by person** and **Public line by
+  person**. One organization, one month, by agent and by person is the
+  chargeback view.
 - **Connectors** — every caller's tool calls from muster's metrics. Only where
   the muster plugin is registered. Each connector in its table links to that
   connector's Usage tab on the selected installation and window; an instance
@@ -647,7 +658,8 @@ show the person's own session figures.
 **Organization.** The scope bar's Organization select, shown on Overview and
 Cost from two organizations on, narrows every gateway figure to one
 organization's agents, by the namespace they run in (the gateway's
-`agent_namespace` label). It travels in the URL as `?organization=<namespace>`
+`agent_namespace` label), and its public namespace's: the organization is the
+cost centre of both. It travels in the URL as `?organization=<namespace>`
 and is left out for every organization. Its options are the namespaces the
 gateway recorded calls for in the window, so a removed organization keeps its
 spend, plus the namespaces the roster's agents run in; a deep link to any other
@@ -1212,9 +1224,20 @@ acts on the organization namespace.
 - **The agent lists.** The namespaced read of Agents also reads the public
   namespaces `list_agents` names, and the public agents join the rows
   (`withPublicAgents`): one row for each agent, from the read, and from
-  `list_agents`' summary only on an installation whose own read has not
-  answered or failed, so a cached summary never brings back an agent the read
-  no longer holds. Such a row names its
+  `list_agents`' summary only where the read cannot speak for the agent
+  (`publicAgentsToJoin`): the installation's read has not answered or
+  failed, it did not answer in the agent's namespace (a namespace that
+  refused the person's list), or agent-manager says the agent's release has
+  rendered no Agent (`exists: false`: a first install still running, or one
+  that failed, which the row shows as Not ready with the release's message).
+  A release being uninstalled makes no row, and an agent the read held and
+  then lost while the list is open makes none from the listing it was lost
+  under: the list reads the listing again at once, and only a listing that
+  answered after the loss names it again. So a cached summary never brings
+  back an agent deleted while the list is open. The list also reads the
+  listing again every minute while it names public agents, as it reads the
+  Agents, so a row from a summary follows a failed install or a deletion
+  made elsewhere. Such a row names its
   organization as its owner ("Owner: <organization>", also where the list
   has one owner) and carries the **Public** badge. What the badge means,
   that the organization shares the agent with everyone and that it may use
@@ -1251,18 +1274,27 @@ acts on the organization namespace.
   that the organization shares the connector with everyone and that it may
   use the organization's credentials; it is not marked as the
   organization's own, which stays for the agent's own organization
-  namespace. A change of the agent's owner keeps it. Where the person may
-  not list MCPServers cluster-wide, `useMusterServers` lists them in each
-  public namespace the listing names; a namespace whose list is refused or
-  fails adds nothing and shows no error. The agent page's Toolset names
-  the organization and the badge beside such a selector.
+  namespace. A change of the agent's owner keeps it, with the tools picked
+  one by one from it (`tool:x_<public namespace>_…`, its Read-only), and so
+  do **Choose another owner** and **New public agent** on the same
+  environment; another environment drops both (`selectionForTenant`). Where
+  the person may not list MCPServers cluster-wide, `useMusterServers` lists
+  them in each public namespace the listing names; a namespace whose list is
+  refused or fails adds nothing and shows no error. The agent page's
+  Toolset names the organization and the badge beside such a selector.
 - **The organization's page.** Its Agents tab lists the organization
   namespace's agents and, apart from them and with the Public badge, the
   public namespace's (`list_agents` with `organization`, and `public: true`
   for the public one; agent-manager lists a release before its Agent
   renders, so a moved or created agent shows where it is at once). The
   Models tab shows the public namespace's models as **Public models**,
-  apart from the organization's. The public namespace is the one
+  apart from the organization's. Both sections give each model's Status in
+  the words of Customize › Models (`reportedModelStatus`, which reads
+  `list_model_configs`' `accepted` and `resolvedRefs` into `modelStatus`):
+  Configured, Not accepted, Incomplete or Pending. Incomplete
+  (`resolvedRefs: false`) says in its hint that the key was not found,
+  since agent-manager names that condition but not its message, and the
+  row keeps **Replace key**. The public namespace is the one
   `list_organizations` names as `publicNamespace`, also while it is empty.
   The public sections and their controls show where the person's
   SelfSubjectAccessReviews in the public namespace allow them: create
@@ -1280,13 +1312,28 @@ acts on the organization namespace.
     the person's organizations again. The create goes out with
     `organization` and `public: true`, live or by pull request. While the
     public namespace has no model, the button is off and says to add a
-    public model first.
+    public model first. The public place decides where the form's models
+    are read: with Customize pinned to another environment,
+    `ModelConfigsProvider` reads the public place's environment instead of
+    the pinned one (`pinnedOver`), so the Environment field does not move
+    the agent to the pinned environment. With no pin nothing changes, and
+    another environment picked by hand drops the public place as before.
+    Once **Choose another owner** drops it, the form follows the pin again.
   - **Public models.** Add model and Replace key are the organization's
     model and credential flow with `public: true` on
     `set_organization_model` and `replace_organization_credential`; the key
     is entered on the credential form. The client also finds a public
     namespace's organization in `list_organizations` for a model write that
-    names the namespace alone.
+    names the namespace alone. Each row links to the model's own page, which
+    shows the Public badge and offers **Edit**, **Set as default** and
+    **Delete** where the person's access review and agent-manager's dry run
+    allow them, as for a model of the organization namespace: the page's
+    checks (`modelOrganizationOf`, which `modelConfigEditOwner`,
+    `isListenerRouted` and `isEditOwnerUndecided` read) take a namespace for
+    a public one only where `list_organizations` names it as the
+    `publicNamespace` of one of the person's organizations, never by its
+    name, and every write goes out with `organization` and `public: true`
+    (`modelPlaceArguments`).
   - **Move.** **Move to public** on an organization agent, and **Move to
     <organization>** on a public one, call `move_agent` (`to: public` or
     `private`) where the reviews allow creating HelmReleases in the target
@@ -1302,6 +1349,23 @@ acts on the organization namespace.
     created directly has none) shows that in plain words, with the folder
     and the repository (`contentNotKustomized`), on the create, the model
     and the move alike.
+- **Usage.** The organization is the cost centre of its public namespace
+  too: its spend has a private and a public line, each by person in a
+  calendar month (see "Usage"). The Usage page charges a public namespace to
+  its organization only where the installation's `list_organizations` names
+  it as the organization's `publicNamespace` (`publicNamespacesOf` in
+  `lib/usageOrganization.ts`): the By organization row and the Organization
+  select fold it into the organization, and the organization's narrowed
+  queries match both namespaces
+  (`agent_namespace=~"<namespace>|<public namespace>"`). Overview and Cost,
+  narrowed or not, and the select's
+  options wait for that listing, so an organization's figures never show
+  first without its public line and then change. Any
+  other public namespace, one of an organization the person is not a
+  member of (`list_agents` names its organization, but not its organization
+  namespace) or one no listing names, stays a namespace of its own, by its
+  name. Who sees what does not change: the page shows every organization's
+  spend to everyone who can read the environment's metrics, as before.
 
 ### The serving layer (Model hosting)
 
@@ -4061,6 +4125,31 @@ the change becomes a pull request. Update skills then dry-runs with
 `mode: commit` (reported as `agentUpdated` with `mode: commit`,
 `change: skillsRefreshed`) and shows the pull request. Without the capability,
 all three are withheld.
+
+An agent whose Flux labels name a Kustomization that cannot confirm them (it
+is gone, has no inventory yet, or cannot be read) is `managed: 'unconfirmed'`:
+Flux may apply its release, so agent-manager refuses live writes. The portal
+offers no write for it at all, a pull request included, whatever the `commit`
+capability says, and the same for a `managed` value it does not know
+(`isOwnershipUncertain`): Edit, Update skills, Change Harness, Delete, the
+organization's Move, the skill page's update of its agents and the egress
+alert's edit link are withheld. An info alert above the tabs says why in plain
+words, with agent-manager's `helmRelease.gitOpsUnconfirmed` under "What
+agent-manager reports", open, since it names the Kustomization to pass on (an
+unknown value's is folded); a deep link into `EditAgentPage` gets the same
+sentence (`agentManagerAbsenceReason`). The set is "uncertain", wider than
+agent-manager's one value: a later pull request for `unconfirmed` takes it out
+of the set, and an unknown value stays read-only.
+
+A write dialog (Update skills, Change Harness, Delete) keeps the mode it
+opened with, but not past a fresh read that leaves the agent no write while it
+is open: its ownership turned uncertain, it became the platform's, or
+agent-manager went away. The page then passes `readOnly` to the dialog, which
+writes nothing, live or by pull request: it says "You can no longer change
+this agent" with the same sentence and offers only Close. While a verdict is
+read again there is no sentence, and only the confirm locks. A pull request
+the dialog already opened stays shown. In fixture mode one agent on `fennel`
+is `managed: 'unconfirmed'` (`docs/fixtures.md`, "agent-manager").
 
 Withheld actions are left out of the menu, not shown disabled; the Overview's
 "Managed through GitOps" card explains. `agentManagerAbsenceReason` remains for
