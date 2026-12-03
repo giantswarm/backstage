@@ -87,8 +87,8 @@ export function afterScroll(
 
 /**
  * After the conversation changed size. Content that grows below the visible
- * part is new — unless the reader changed it themselves (a disclosure, the
- * tool activity switch, a narrower window), or a jump to the bottom is under
+ * part is new — unless the reader changed it themselves (a disclosure, a
+ * narrower window), or a jump to the bottom is under
  * way. Content that ends in view is seen.
  */
 export function afterContentChange(
@@ -237,8 +237,8 @@ function scrollsThePage(event: Event): boolean {
  *   button's cue — content, not a status row ("Working…", a stall) coming,
  *   changing or going; the reader reaching the end themselves — scrolling, End,
  *   `jumpToBottom` — clears it.
- * - A change the reader makes (`markReaderChange`, the conversation's
- *   disclosures, a window made narrower or wider) is not new content.
+ * - A change the reader makes (the conversation's disclosures, a window
+ *   made narrower or wider) is not new content.
  * - The visible part getting shorter — the docked composer growing, a phone's
  *   address bar coming back — is not new content either. The composer growing
  *   while the end is in view keeps the end in view.
@@ -256,7 +256,6 @@ export function useJumpToBottom(
   jumpToBottom: () => void;
   openAtEnd: () => void;
   revealTurn: (turn: HTMLElement) => void;
-  markReaderChange: () => void;
 } {
   const [hasNewBelow, setHasNewBelow] = useState(false);
   const state = useRef<BelowState>({ unseen: false, base: 0 });
@@ -541,5 +540,5 @@ export function useJumpToBottom(
     };
   }, [column, dock, apply, finishJump, markReaderChange]);
 
-  return { hasNewBelow, jumpToBottom, openAtEnd, revealTurn, markReaderChange };
+  return { hasNewBelow, jumpToBottom, openAtEnd, revealTurn };
 }

@@ -1,6 +1,12 @@
+import { fixturePublicAgentsOf } from './builders';
 import { fixtureClusterNamespaceOf } from './clusterBuilders';
 import { FIXTURE_INSTALLATIONS } from '../fixtureMode';
 import { createFixtureDataSet, type FixtureDataSet } from './dataSet';
+import {
+  FIXTURE_SERVING_PRESETS,
+  isUnlistedHostedModel,
+  type FixtureHostedModel,
+} from './hostingBuilders';
 
 /**
  * The index of seeded states (docs/fixtures-index.md): per page, one row per
@@ -73,6 +79,32 @@ function firstOfEach<T extends { shows: string }>(
   return [...rows.values()];
 }
 
+/** Model hosting's address, scoped to one installation by its Environment selector. */
+const HOSTING = '/customize/models/hosting';
+const scoped = (path: string, installation: string) =>
+  `${path}?installation=${installation}`;
+
+/**
+ * A hosted model as Running models names it: a KServe download by its
+ * Hugging Face repository, anything else by its own name.
+ */
+function hostedModelName(data: FixtureDataSet, model: FixtureHostedModel) {
+  const kserve = data.modelBackends.some(
+    b =>
+      b.installation === model.installation &&
+      b.name === model.backend &&
+      b.kind === 'kserve',
+  );
+  const download =
+    model.state === 'downloading' || model.state === 'pullFailed';
+  return (
+    (kserve &&
+      download &&
+      FIXTURE_SERVING_PRESETS.find(p => p.name === model.preset)?.model) ||
+    model.name
+  );
+}
+
 /**
  * The pages of the index. An area whose items carry notes adds its page
  * here.
@@ -85,6 +117,80 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
       firstOfEachNote(data, data.sessions, session => ({
         name: session.title,
         path: `/sessions/${session.installation}/${session.id}`,
+      })),
+  },
+  {
+    title: 'Agent',
+    route: '/customize/agents/:installation/:namespace/:name',
+    rows: data =>
+      firstOfEachNote(
+        data,
+        [
+          ...data.agents,
+          ...data.installations.flatMap(installation =>
+            fixturePublicAgentsOf(data.organizations, installation.name),
+          ),
+        ],
+        agent => ({
+          name: agent.displayName,
+          path: `/customize/agents/${agent.installation}/${agent.namespace}/${agent.name}`,
+        }),
+      ),
+  },
+  {
+    title: 'Connector',
+    route: '/customize/connectors/:installation/:server',
+    rows: data =>
+      firstOfEachNote(data, data.connectors, connector => ({
+        name: connector.displayName,
+        path: `/customize/connectors/${connector.installation}/${connector.name}`,
+      })),
+  },
+  {
+    title: "An organization's connector",
+    // `-` marks the address of a connector outside muster's namespace.
+    route: '/customize/connectors/:installation/-/:namespace/:server',
+    rows: data =>
+      firstOfEachNote(data, data.organizationConnectors, connector => ({
+        name: connector.displayName,
+        path: `/customize/connectors/${connector.installation}/-/${connector.namespace}/${connector.name}`,
+      })),
+  },
+  {
+    title: 'Workspace',
+    route: '/customize/workspaces/:installation/:organization/:name',
+    rows: data =>
+      firstOfEachNote(data, data.workspaces, workspace => ({
+        name: workspace.name,
+        path: `/customize/workspaces/${workspace.installation}/${workspace.organization}/${workspace.name}`,
+      })),
+  },
+  {
+    title: 'Toolchain',
+    route: '/customize/toolchains/:installation/:name',
+    rows: data =>
+      firstOfEachNote(data, data.toolchains, toolchain => {
+        const shared =
+          data.toolchains.filter(
+            other =>
+              other.installation === toolchain.installation &&
+              other.name === toolchain.name,
+          ).length > 1;
+        return {
+          name: toolchain.name,
+          path: `/customize/toolchains/${toolchain.installation}/${toolchain.name}${
+            shared ? `?source=${toolchain.source}` : ''
+          }`,
+        };
+      }),
+  },
+  {
+    title: 'Toolchain source',
+    route: '/customize/toolchains',
+    rows: data =>
+      firstOfEachNote(data, data.toolchainSources, source => ({
+        name: source.repository,
+        path: '/customize/toolchains',
       })),
   },
   {
@@ -133,6 +239,58 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
               ? `/customize/connectors?installation=${installation.name}`
               : '/organizations',
         })),
+  },
+  {
+    title: 'Model',
+    route: '/customize/models/:installation/:namespace/:name',
+    // The model pages read the ModelConfigs from the cluster, so a model of
+    // an installation whose muster the portal cannot reach opens too.
+    rows: data =>
+      firstOfEach(data.models, model => ({
+        name: model.displayName ?? model.name,
+        path: `/customize/models/${model.installation}/${model.namespace}/${model.name}`,
+      })),
+  },
+  {
+    title: 'Model hosting: Running models',
+    route: HOSTING,
+    rows: data => [
+      ...firstOfEachNote(data, data.modelBackends, backend => ({
+        name: backend.kind === 'kserve' ? 'KServe' : 'Ollama',
+        path: scoped(HOSTING, backend.installation),
+      })),
+      ...firstOfEachNote(
+        data,
+        data.hostedModels.filter(m => !isUnlistedHostedModel(m)),
+        model => ({
+          name: hostedModelName(data, model),
+          path: scoped(HOSTING, model.installation),
+        }),
+      ),
+    ],
+  },
+  {
+    title: 'Model hosting: GPU pools',
+    route: `${HOSTING}/capacity`,
+    rows: data =>
+      firstOfEachNote(data, data.gpuPools, pool => ({
+        name: pool.name,
+        path: scoped(`${HOSTING}/capacity`, pool.installation),
+      })),
+  },
+  {
+    title: 'Model hosting: Model cache',
+    route: `${HOSTING}/cache`,
+    rows: data => [
+      ...firstOfEachNote(data, data.gpuClusters, cluster => ({
+        name: cluster.name,
+        path: scoped(`${HOSTING}/cache`, cluster.installation),
+      })),
+      ...firstOfEachNote(data, data.cacheClaims, claim => ({
+        name: claim.name,
+        path: scoped(`${HOSTING}/cache`, claim.installation),
+      })),
+    ],
   },
 ];
 

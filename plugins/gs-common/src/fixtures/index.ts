@@ -18,6 +18,11 @@ export {
   MINUTE,
   SESSION_MESSAGES,
   SESSION_TURNS,
+  OLDER_AGENT_MANAGER_INSTALLATION,
+  ORGANIZATION_PULL_REQUEST_INSTALLATION,
+  UNCONFIRMED_AGENT_INSTALLATION,
+  WITHOUT_TOOL_APPROVAL,
+  type AgentSeed,
   type AgentState,
   type ConnectorState,
   type FixtureAgent,
@@ -72,6 +77,19 @@ export {
   type FixtureModelBackend,
   type FixtureServingPreset,
 } from './hostingBuilders';
+export {
+  buildModels,
+  FIXTURE_MODEL_CONFIG,
+  FIXTURE_PLATFORM_NAMESPACE,
+  HELM_PLATFORM_MODEL,
+  INCOMPLETE_MODEL,
+  INCOMPLETE_MODEL_INSTALLATION,
+  INCOMPLETE_ORGANIZATION_MODEL,
+  MODEL_STATES,
+  UNUSED_VERTEX_MODEL,
+  type FixtureModelConfig,
+  type ModelState,
+} from './modelBuilders';
 export {
   counterIncreaseOf,
   counterValueAt,

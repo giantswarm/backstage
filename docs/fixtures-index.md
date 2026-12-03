@@ -8,23 +8,101 @@ Where fixture mode's base data set shows each state, by page: the item's name, w
 
 `/sessions/:installation/:sessionId`
 
-| Name                   | Shows                                                                                                                                                 | Path                                                    |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| Turn completed         | A finished turn: tool calls the person approved, the answer, and a PNG attached to the prompt.                                                        | `/sessions/meadow/8b6fe05c-1cac-e923-b9e5-76e5a80d0bed` |
-| Runtime suspended      | A finished turn, idle; kagent reports the runtime suspended, and a new message resumes it.                                                            | `/sessions/meadow/89d882f2-37ea-fa9b-95a7-58bfd255cc25` |
-| Runtime starting       | No messages yet: kagent is still creating the runtime, and refuses a message until it is ready.                                                       | `/sessions/meadow/227ebac9-a5a5-930a-17d0-9ec9db6cbe20` |
-| Runtime failed         | A finished turn, idle; kagent reports the runtime failed (its worker stopped answering), and refuses a message.                                       | `/sessions/meadow/22d9c602-be74-da20-62ba-6dc590a1b5ab` |
-| Runtime being deleted  | A finished turn, idle; kagent is deleting the runtime, and refuses a message.                                                                         | `/sessions/meadow/8fb4882c-ce55-cdc9-86dd-10fcb71f8018` |
-| Turn running           | The agent still writing its reply, Working…: the stream stays open, and Stop the turn cancels it.                                                     | `/sessions/meadow/f0a2d100-edb3-d3aa-a6f3-cd6c9295e177` |
-| Approval pending       | A tool call waiting on the person's decision, with Allow and Decline in the chat.                                                                     | `/sessions/meadow/eb9a9033-7bda-2dde-75e4-4048fb00a02a` |
-| Questions pending      | The agent asks two questions, one with choices and one in free text, one at a time, and waits for the answers.                                        | `/sessions/meadow/3a93800b-ff04-53a6-9dd7-2ba23e45f7c3` |
-| Approval link pending  | muster's approval page for a tool call the session's own agent asks for, in the chat with Approve and Decline.                                        | `/sessions/meadow/fbe596e2-05d3-9401-7eaf-bc61c72b0e33` |
-| Sign-in pending        | A connector's sign-in through muster (Miro): Open (in a new tab), Done and Not now in the chat.                                                       | `/sessions/meadow/ca50f79a-cd97-03df-b3ae-905bde74e459` |
-| Turn failed            | The model provider refused the turn: Could not get an answer from the model, with its technical details.                                              | `/sessions/meadow/9510be56-5769-dfb7-34c8-d1e6259463d7` |
-| Turn stopped           | A turn the person stopped while the agent wrote its reply: This turn was canceled.                                                                    | `/sessions/meadow/4962344c-e668-5b2b-079d-887f3a87e92e` |
-| Runtime lost           | kagent lost the session's runtime: the newest turn failed with a timeout, the session cannot continue, and Continue in a new session offers a way on. | `/sessions/meadow/da723eec-e84b-86e0-091f-db208c8c0480` |
-| Other agent's approval | muster's approval page for a tool call another agent (Release Helper) asks for, in the chat with Approve and Decline and a note naming that agent.    | `/sessions/fennel/4b478f4b-19e7-1c53-0d21-89566b7e13c1` |
-| Long user message      | A user message of more than ten lines, cut to ten with Show more and Show less once opened, and the agent's answer to it; no attachment.              | `/sessions/meadow/3ac8dee4-0920-ee3c-2e46-c3be5a92bcdc` |
+| Name                   | Shows                                                                                                                                                          | Path                                                    |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| Turn completed         | A finished turn: tool calls the person approved, the answer, and a PNG attached to the prompt.                                                                 | `/sessions/meadow/8b6fe05c-1cac-e923-b9e5-76e5a80d0bed` |
+| Runtime suspended      | A finished turn, idle; kagent reports the runtime suspended, and a new message resumes it.                                                                     | `/sessions/meadow/89d882f2-37ea-fa9b-95a7-58bfd255cc25` |
+| Runtime starting       | No messages yet: kagent is still creating the runtime, and refuses a message until it is ready.                                                                | `/sessions/meadow/227ebac9-a5a5-930a-17d0-9ec9db6cbe20` |
+| Runtime failed         | A finished turn, idle; kagent reports the runtime failed (its worker stopped answering), and refuses a message.                                                | `/sessions/meadow/22d9c602-be74-da20-62ba-6dc590a1b5ab` |
+| Runtime being deleted  | A finished turn, idle; kagent is deleting the runtime, and refuses a message.                                                                                  | `/sessions/meadow/8fb4882c-ce55-cdc9-86dd-10fcb71f8018` |
+| Turn running           | The agent at work, Working…: its tool calls land one by one under a folded summary that counts the steps, the stream stays open, and Stop the turn cancels it. | `/sessions/meadow/f0a2d100-edb3-d3aa-a6f3-cd6c9295e177` |
+| Approval pending       | A tool call waiting on the person's decision, with Allow and Decline in the chat.                                                                              | `/sessions/meadow/eb9a9033-7bda-2dde-75e4-4048fb00a02a` |
+| Questions pending      | The agent asks two questions, one with choices and one in free text, one at a time, and waits for the answers.                                                 | `/sessions/meadow/3a93800b-ff04-53a6-9dd7-2ba23e45f7c3` |
+| Approval link pending  | muster's approval page for a tool call the session's own agent asks for, in the chat with Approve and Decline.                                                 | `/sessions/meadow/fbe596e2-05d3-9401-7eaf-bc61c72b0e33` |
+| Sign-in pending        | A connector's sign-in through muster (Miro): Open (in a new tab), Done and Not now in the chat.                                                                | `/sessions/meadow/ca50f79a-cd97-03df-b3ae-905bde74e459` |
+| Turn failed            | The model provider refused the turn: Could not get an answer from the model, with its technical details.                                                       | `/sessions/meadow/9510be56-5769-dfb7-34c8-d1e6259463d7` |
+| Turn stopped           | A turn the person stopped while the agent wrote its reply: This turn was canceled.                                                                             | `/sessions/meadow/4962344c-e668-5b2b-079d-887f3a87e92e` |
+| Runtime lost           | kagent lost the session's runtime: the newest turn failed with a timeout, the session cannot continue, and Continue in a new session offers a way on.          | `/sessions/meadow/da723eec-e84b-86e0-091f-db208c8c0480` |
+| Other agent's approval | muster's approval page for a tool call another agent (Release Helper) asks for, in the chat with Approve and Decline and a note naming that agent.             | `/sessions/fennel/4b478f4b-19e7-1c53-0d21-89566b7e13c1` |
+| Long user message      | A user message of more than ten lines, cut to ten with Show more and Show less once opened, and the agent's answer to it; no attachment.                       | `/sessions/meadow/3ac8dee4-0920-ee3c-2e46-c3be5a92bcdc` |
+
+## Agent
+
+`/customize/agents/:installation/:namespace/:name`
+
+| Name             | Shows                                                                                                                                                                                         | Path                                                                   |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Yarrow Chicory   | Ready, with Use this agent to start a session.                                                                                                                                                | `/customize/agents/meadow/agents-bramble-heather-c333b/yarrow-chicory` |
+| Tansy Primrose   | Not ready: sessions can start once the agent is ready, while its Harness boots it.                                                                                                            | `/customize/agents/meadow/agents-bramble-heather-c333b/tansy-primrose` |
+| Juniper Thyme    | Failed: sessions cannot start, as its ModelConfig "retired" is not found.                                                                                                                     | `/customize/agents/meadow/agents-bramble-heather-c333b/juniper-thyme`  |
+| Alder Ivy        | Deploying: the agent's release did not become ready, as its Helm install failed.                                                                                                              | `/customize/agents/meadow/agents-bramble-heather-c333b/alder-ivy`      |
+| Reed Bramble     | Pending: the controller has not reported on the current version of the agent yet.                                                                                                             | `/customize/agents/meadow/agents-juniper-sage-20107/reed-bramble`      |
+| Alder Vetch      | Ready, with an Allow someone else granted on a tool of its organization's wiki that asks first: the Tools tab lists the tool, and Edit's Tools step says only the wiki's admins can allow it. | `/customize/agents/meadow/agents-moss-tansy-9c33b/alder-vetch`         |
+| Primrose Basil   | Ready and read-only: You can use this agent, not change it, as agent-manager cannot confirm the Flux Kustomization its release names.                                                         | `/customize/agents/fennel/agents-tansy-primrose-6a091/primrose-basil`  |
+| Burdock Poppy    | Not ready, its writes withdrawn by a fresh read: Update all skills to latest…, opened 15 seconds after the page loads, reads the agent again and says You can no longer change this agent.    | `/customize/agents/fennel/agents-tansy-primrose-6a091/burdock-poppy`   |
+| Triage desk      | A public agent of an organization you are an admin of, shared with everyone, with Edit.                                                                                                       | `/customize/agents/meadow/public-agents-bramble-heather/triage-desk`   |
+| Onboarding guide | Another organization's public agent (Quince's): You can use this agent, not change it.                                                                                                        | `/customize/agents/meadow/public-agents-quince/onboarding-guide`       |
+
+## Connector
+
+`/customize/connectors/:installation/:server`
+
+| Name             | Shows                                                                                                                   | Path                                            |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| Moss Aster       | Connected, its tool settings reviewed: the Tools tab sets each tool to Allow, Ask or Disable.                           | `/customize/connectors/meadow/moss-aster`       |
+| Sage Alder       | Connected (muster reports it Running), its tool settings not reviewed: Allow — not reviewed, with Review tool settings. | `/customize/connectors/meadow/sage-alder`       |
+| Fern Tansy       | Sign in needed: no tools until you sign in, with Sign in on the list and the page.                                      | `/customize/connectors/meadow/fern-tansy`       |
+| Aster Hazel      | Connecting per session with your identity: no tools until muster has connected it for you.                              | `/customize/connectors/meadow/aster-hazel`      |
+| Campion Hazel    | Starting: its tools cannot be shown while it connects.                                                                  | `/customize/connectors/meadow/campion-hazel`    |
+| Ivy Thyme        | Connecting: its tools cannot be shown while it connects.                                                                | `/customize/connectors/meadow/ivy-thyme`        |
+| Rush Laurel      | Deactivated: no tools, and Turn on in the connector’s menu.                                                             | `/customize/connectors/meadow/rush-laurel`      |
+| Foxglove Campion | Disconnected: its tools cannot be shown.                                                                                | `/customize/connectors/meadow/foxglove-campion` |
+| Sedge Linden     | Failed: no tools, as the server did not answer within the timeout.                                                      | `/customize/connectors/meadow/sedge-linden`     |
+
+## An organization's connector
+
+`/customize/connectors/:installation/-/:namespace/:server`
+
+| Name                 | Shows                                                                                                | Path                                                               |
+| -------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Bramble Heather wiki | An organization's own connector, connected and reviewed, which you have no rights to edit.           | `/customize/connectors/meadow/-/agents-bramble-heather-c333b/wiki` |
+| Quince handbook      | Another organization's connector (Quince's), shared with everyone, which you have no rights to edit. | `/customize/connectors/meadow/-/public-agents-quince/handbook`     |
+
+## Workspace
+
+`/customize/workspaces/:installation/:organization/:name`
+
+| Name           | Shows                                                                                                                                                                                                 | Path                                                          |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| laurel-sorrel  | Synchronized, its repositories listed.                                                                                                                                                                | `/customize/workspaces/meadow/bramble-heather/laurel-sorrel`  |
+| mallow-chicory | Synchronizing: a synchronization runs; its repositories are on code-example, which you have not granted, so a session on it asks you to sign in there.                                                | `/customize/workspaces/meadow/bramble-heather/mallow-chicory` |
+| willow-rowan   | Failed: Details says why the last synchronization failed (the provider answered 502); it selects a repository you cannot read, so a session on it is refused.                                         | `/customize/workspaces/meadow/juniper-sage/willow-rowan`      |
+| sorrel-heather | Not synchronized yet: no repositories listed, and a session on it is refused until the first synchronization ends.                                                                                    | `/customize/workspaces/meadow/juniper-sage/sorrel-heather`    |
+| reed-teasel    | Deleting: no new session starts on it, as it is being deleted.                                                                                                                                        | `/customize/workspaces/meadow/moss-tansy/reed-teasel`         |
+| hazel-juniper  | Synchronizing: a synchronization runs.                                                                                                                                                                | `/customize/workspaces/fennel/nettle-ivy/hazel-juniper`       |
+| fern-thyme     | Failed: Details says why the last synchronization failed (the provider answered 502); its repositories are on code-example, which you have not granted, so a session on it asks you to sign in there. | `/customize/workspaces/fennel/nettle-ivy/fern-thyme`          |
+
+## Toolchain
+
+`/customize/toolchains/:installation/:name`
+
+| Name             | Shows                                                                                                               | Path                                                             |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| mallow-nettle    | A name two sources publish: the page shows the one its ?source= names, and without it asks to name the source.      | `/customize/toolchains/meadow/mallow-nettle?source=alder-laurel` |
+| lichen-larch     | A toolchain the manager wrote from picked packages (Details lists its Packages), with one version.                  | `/customize/toolchains/meadow/lichen-larch`                      |
+| tansy-yarrow     | A toolchain with a hand-written Dockerfile (Details lists its Binaries), with older versions under Version.         | `/customize/toolchains/meadow/tansy-yarrow`                      |
+| sorrel-teasel    | A toolchain with a hand-written Dockerfile (Details lists its Binaries), with one version.                          | `/customize/toolchains/meadow/sorrel-teasel`                     |
+| campion-bluebell | A toolchain the manager wrote from picked packages (Details lists its Packages), with older versions under Version. | `/customize/toolchains/meadow/campion-bluebell`                  |
+
+## Toolchain source
+
+`/customize/toolchains`
+
+| Name                   | Shows                                                                                                                  | Path                    |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| example/alder-laurel   | Offered, from the installation's configuration: its toolchains are listed above the sources.                           | `/customize/toolchains` |
+| example/rowan-bluebell | Waiting for approval, added by a person: it offers its toolchains once an owner of the installation approves it.       | `/customize/toolchains` |
+| example/reed-sedge     | Offered, but its toolchains could not be read: the toolchain-manager's GitHub App does not reach it with your sign-in. | `/customize/toolchains` |
 
 ## Workflow
 
@@ -77,3 +155,61 @@ Where fixture mode's base data set shows each state, by page: the item's name, w
 | meadow   | Reachable: Customize · Connectors lists its connectors, Connected, Sign in needed, Failed and Deactivated among them.                  | `/customize/connectors?installation=meadow` |
 | fennel   | Reachable: Customize · Connectors lists its connectors, Connected, Sign in needed, Failed and Deactivated among them.                  | `/customize/connectors?installation=fennel` |
 | tarragon | Not reachable: Organizations could not be checked on it, as the portal cannot reach Muster there, and its pages say it did not answer. | `/organizations`                            |
+
+## Model
+
+`/customize/models/:installation/:namespace/:name`
+
+| Name                | Shows                                                                                                                                                                                                                | Path                                                                  |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| default             | An organization's default model, Configured and used by its agents, with spend per day on Usage.                                                                                                                     | `/customize/models/meadow/agents-bramble-heather-c333b/default`       |
+| Gemini on Vertex AI | A Configured Vertex AI model no agent uses: Set as default, Used by (0), and a note that Usage does not meter Vertex AI.                                                                                             | `/customize/models/meadow/agents-bramble-heather-c333b/gemini-vertex` |
+| Claude Haiku        | An Incomplete model of your organization, its key missing: Incomplete with its hint on the organization's Models tab, where Replace key, saved on the credential form, turns it Configured.                          | `/customize/models/meadow/agents-bramble-heather-c333b/claude-haiku`  |
+| default             | The default model of your organization's public namespace: Public, and Edit, saved through agent-manager.                                                                                                            | `/customize/models/meadow/public-agents-bramble-heather/default`      |
+| Claude Haiku        | An Incomplete model of your organization's public namespace, its key missing: Incomplete with its hint under the organization's Public models, where Replace key, saved on the credential form, turns it Configured. | `/customize/models/meadow/public-agents-bramble-heather/claude-haiku` |
+| default             | The default model of another organization's public namespace: no Edit, and a note that agent-manager would revert edits.                                                                                             | `/customize/models/meadow/public-agents-quince/default`               |
+| platform-default    | The installation's default model in its platform namespace, managed by Helm: no Edit, and a note that Helm would revert edits.                                                                                       | `/customize/models/meadow/kagent/platform-default`                    |
+| default             | A model on an installation whose muster the portal cannot reach: Could not check whether you can delete this model, and the owner shown as its namespace.                                                            | `/customize/models/tarragon/agents-poppy-chicory-e9ec4/default`       |
+| Claude Sonnet       | An Incomplete model: Agents cannot use this model, as the API key it needs cannot be found; Usage shows no calls.                                                                                                    | `/customize/models/tarragon/agents-poppy-chicory-e9ec4/claude-direct` |
+
+## Model hosting: Running models
+
+`/customize/models/hosting`
+
+| Name                  | Shows                                                                                           | Path                                            |
+| --------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| KServe                | A KServe backend, Registered by cluster-manager, with its endpoint and Remove backend.          | `/customize/models/hosting?installation=meadow` |
+| Ollama                | An Ollama host, Registered from the portal, with its version and endpoint.                      | `/customize/models/hosting?installation=meadow` |
+| Ollama                | An Ollama host that does not answer: no version beside Ollama, and only its failed pull listed. | `/customize/models/hosting?installation=fennel` |
+| qwen3-4b-instruct     | A model served on KServe: Ready on a GPU node, with its endpoint and model config.              | `/customize/models/hosting?installation=meadow` |
+| qwen3-8b-fp8          | A model starting on KServe: Pending, its LLMInferenceService has not reported yet.              | `/customize/models/hosting?installation=meadow` |
+| llama-3-1-8b-instruct | Weights in the model cache, not serving: Available, Not loaded, on the node that holds them.    | `/customize/models/hosting?installation=meadow` |
+| gpt-oss-20b           | A model failing on KServe: Not ready · CrashLoopBackOff, with no model config.                  | `/customize/models/hosting?installation=meadow` |
+| google/gemma-3-12b-it | A download from Hugging Face under way: Downloading, at 42 %.                                   | `/customize/models/hosting?installation=meadow` |
+| qwen3:8b              | A model pulled on an Ollama host and not loaded: Idle, Not loaded, with its model config.       | `/customize/models/hosting?installation=meadow` |
+| llama3.2:3b           | A model loaded on an Ollama host: Ready, in memory, with its model config.                      | `/customize/models/hosting?installation=meadow` |
+| gemma3:12b            | A pull that failed on an Ollama host: Not ready, Download failed.                               | `/customize/models/hosting?installation=meadow` |
+
+## Model hosting: GPU pools
+
+`/customize/models/hosting/capacity`
+
+| Name                          | Shows                                                             | Path                                                     |
+| ----------------------------- | ----------------------------------------------------------------- | -------------------------------------------------------- |
+| moss-thistle-primrose-campion | A pool ready, its nodes running, with its node size and cost now. | `/customize/models/hosting/capacity?installation=meadow` |
+| moss-thistle-alder-reed       | A pool scaling: some of its nodes still coming up.                | `/customize/models/hosting/capacity?installation=meadow` |
+| moss-thistle-aster-fern       | A pool creating, no node running yet, at $0.00/h now.             | `/customize/models/hosting/capacity?installation=meadow` |
+| bramble-moss-foxglove-hazel   | A pool failed: its nodes never joined, at $0.00/h now.            | `/customize/models/hosting/capacity?installation=fennel` |
+| bramble-moss-thistle-alder    | A pool removing…, its nodes still running.                        | `/customize/models/hosting/capacity?installation=fennel` |
+
+## Model hosting: Model cache
+
+`/customize/models/hosting/cache`
+
+| Name           | Shows                                                                                          | Path                                                  |
+| -------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| moss-thistle   | A GPU cluster with a model cache: its mounted, kept and pending claims.                        | `/customize/models/hosting/cache?installation=meadow` |
+| bramble-moss   | A GPU cluster without a model cache: No cluster keeps a model cache, where it is the only one. | `/customize/models/hosting/cache?installation=fennel` |
+| hf-cache       | The claim the cluster serves from (hf-cache): Mounted by the serving slice, with its volume.   | `/customize/models/hosting/cache?installation=meadow` |
+| hf-cache-eae03 | A claim kept beside the mounted one: Kept, the serving slice mounts another claim.             | `/customize/models/hosting/cache?installation=meadow` |
+| hf-cache-ce9f4 | A claim Pending, with no volume bound yet.                                                     | `/customize/models/hosting/cache?installation=meadow` |

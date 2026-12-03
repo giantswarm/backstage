@@ -8,6 +8,7 @@ import {
   type BuilderSettings,
   type FixtureInstallation,
   type FixtureOrganization,
+  type FixtureShows,
 } from './builders';
 import { createNamer, fixtureSentence } from './names';
 
@@ -111,7 +112,7 @@ export function isWorkspaceOrganization(
   return organization.state === 'ready' && organization.role !== 'none';
 }
 
-export type FixtureWorkspace = {
+export type FixtureWorkspace = FixtureShows & {
   installation: string;
   /** The organization the workspace belongs to, by name. */
   organization: string;
@@ -137,7 +138,7 @@ export const TOOLCHAIN_SOURCE_STATES = [
 ] as const;
 export type ToolchainSourceState = (typeof TOOLCHAIN_SOURCE_STATES)[number];
 
-export type FixtureToolchainSource = {
+export type FixtureToolchainSource = FixtureShows & {
   installation: string;
   name: string;
   /** `<owner>/<name>` on GitHub. */
@@ -151,7 +152,7 @@ export type FixtureToolchainSource = {
   reason?: string;
 };
 
-export type FixtureToolchain = {
+export type FixtureToolchain = FixtureShows & {
   installation: string;
   /** The source that publishes it, by name. */
   source: string;
@@ -373,20 +374,89 @@ export function buildWorkspaces(
       const index = made.get(organization.installation) ?? 0;
       made.set(organization.installation, index + 1);
       const created = context.random.int(2 * DAY, 60 * DAY);
+      const sources = sourcesOf(index, owners, repositories);
       return {
         installation: organization.installation,
         organization: organization.name,
         name: name(nameLength).name,
         state,
-        sources: sourcesOf(index, owners, repositories),
+        sources,
         createdAt: isoAgo(context, created),
         ...(state !== 'pending' && {
           lastSyncAt: isoAgo(context, context.random.int(MINUTE, 3 * DAY)),
         }),
+        shows: workspaceShows(state, sources, repositories),
       };
     },
   );
 }
+
+/** A workspace's state, as its page shows it: the start of its note. */
+const WORKSPACE_SHOWS: Record<WorkspaceState, string> = {
+  synced: 'Synchronized, its repositories listed',
+  syncing: 'Synchronizing: a synchronization runs',
+  failed:
+    'Failed: Details says why the last synchronization failed (the provider answered 502)',
+  pending:
+    'Not synchronized yet: no repositories listed, and a session on it is refused until the first synchronization ends',
+  deleting: 'Deleting: no new session starts on it, as it is being deleted',
+};
+
+/**
+ * A workspace's note: its state, and, on one a session can start on (synced
+ * and not being deleted, as workspace-manager checks first), what the start
+ * meets when it selects from a provider the person has not granted, or a
+ * repository they cannot read.
+ */
+function workspaceShows(
+  state: WorkspaceState,
+  sources: readonly FixtureWorkspaceSource[],
+  repositories: readonly FixtureRepository[],
+): string {
+  if (state === 'pending' || state === 'deleting') {
+    return `${WORKSPACE_SHOWS[state]}.`;
+  }
+  const ungranted = sources.find(
+    source =>
+      !FIXTURE_PROVIDERS.find(provider => provider.name === source.provider)
+        ?.connected,
+  );
+  const unreadable = sources.some(source =>
+    source.repositories?.some(
+      name =>
+        repositories.find(
+          repository =>
+            repository.provider === source.provider &&
+            repository.owner === source.owner &&
+            repository.name === name,
+        )?.readable === false,
+    ),
+  );
+  if (ungranted) {
+    return `${WORKSPACE_SHOWS[state]}; its repositories are on ${ungranted.provider}, which you have not granted, so a session on it asks you to sign in there.`;
+  }
+  if (unreadable) {
+    return `${WORKSPACE_SHOWS[state]}; it selects a repository you cannot read, so a session on it is refused.`;
+  }
+  return `${WORKSPACE_SHOWS[state]}.`;
+}
+
+/** A toolchain source's note, by its state and whether a person added it. */
+const TOOLCHAIN_SOURCE_SHOWS: Record<
+  ToolchainSourceState,
+  (added: boolean) => string
+> = {
+  offered: added =>
+    added
+      ? 'Offered, added by a person: its toolchains are listed above the sources.'
+      : "Offered, from the installation's configuration: its toolchains are listed above the sources.",
+  pending: added =>
+    added
+      ? 'Waiting for approval, added by a person: it offers its toolchains once an owner of the installation approves it.'
+      : "Waiting for approval, from the installation's configuration: it offers its toolchains once an owner of the installation approves it.",
+  unreachable: () =>
+    "Offered, but its toolchains could not be read: the toolchain-manager's GitHub App does not reach it with your sign-in.",
+};
 
 /** Toolchain sources, `count` in each installation. */
 export function buildToolchainSources(
@@ -418,9 +488,31 @@ export function buildToolchainSources(
         ...(state === 'unreachable' && {
           reason: `the toolchain-manager's GitHub App does not reach ${repository} with your sign-in: it is not installed there, or you have no access`,
         }),
+        shows: TOOLCHAIN_SOURCE_SHOWS[state](index >= 2),
       };
     },
   );
+}
+
+/**
+ * A toolchain's note: a name two sources publish, or how its Dockerfile was
+ * made (Details lists its packages or its binaries) and whether it has older
+ * versions.
+ */
+function toolchainShows(
+  written: boolean,
+  versions: readonly string[],
+  shared: boolean,
+): string {
+  if (shared) {
+    return 'A name two sources publish: the page shows the one its ?source= names, and without it asks to name the source.';
+  }
+  const made = written
+    ? 'A toolchain the manager wrote from picked packages (Details lists its Packages)'
+    : 'A toolchain with a hand-written Dockerfile (Details lists its Binaries)';
+  return versions.length > 1
+    ? `${made}, with older versions under Version.`
+    : `${made}, with one version.`;
 }
 
 /**
@@ -438,11 +530,11 @@ export function buildToolchains(
   // Each source's toolchains so far, and each installation's first name.
   const made = new Map<FixtureToolchainSource, number>();
   const firstName = new Map<string, string>();
-  return each(
+  const toolchains = each(
     offered,
     settings,
     { count: 3, states: ['handWritten', 'written'] },
-    (source, kind, nameLength) => {
+    (source, kind, nameLength): Omit<FixtureToolchain, 'shows'> => {
       const ofSource = made.get(source) ?? 0;
       made.set(source, ofSource + 1);
       const sourceIndex = offered
@@ -474,6 +566,19 @@ export function buildToolchains(
       };
     },
   );
+  const count = new Map<string, number>();
+  for (const { installation, name: toolchain } of toolchains) {
+    const key = `${installation}/${toolchain}`;
+    count.set(key, (count.get(key) ?? 0) + 1);
+  }
+  return toolchains.map(toolchain => ({
+    ...toolchain,
+    shows: toolchainShows(
+      toolchain.written,
+      toolchain.versions,
+      count.get(`${toolchain.installation}/${toolchain.name}`)! > 1,
+    ),
+  }));
 }
 
 /**
