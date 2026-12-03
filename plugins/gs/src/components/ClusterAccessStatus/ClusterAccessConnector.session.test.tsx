@@ -1,0 +1,144 @@
+import { act } from '@testing-library/react';
+import {
+  renderInTestApp,
+  TestApiProvider,
+} from '@backstage/frontend-test-utils';
+import { errorApiRef, SessionState } from '@backstage/core-plugin-api';
+import { kubernetesApiRef } from '@backstage/plugin-kubernetes-react';
+import { gsAuthProvidersApiRef } from '../../apis/auth';
+import {
+  clusterAccessStatusApiRef,
+  ClusterAccessStatusStore,
+} from '../../apis/clusterAccessStatus';
+import {
+  mutedInstallationsApiRef,
+  MutedInstallationsStore,
+} from '../../apis/mutedInstallations';
+import { ClusterAccessConnector } from './ClusterAccessConnector';
+
+const REFRESH_INTERVAL_MS = 5 * 60 * 1000;
+
+function fakeMainAuthApi() {
+  const listeners: Array<(state: SessionState) => void> = [];
+  let token: string | undefined = 'main-token';
+  return {
+    getIdToken: jest.fn(async () => token),
+    sessionState$: () => ({
+      subscribe: (listener: (state: SessionState) => void) => {
+        listeners.push(listener);
+        return { unsubscribe: () => {} };
+      },
+    }),
+    expire: () => {
+      token = undefined;
+    },
+    signIn: () => {
+      token = 'main-token';
+      listeners.forEach(listener => listener(SessionState.SignedIn));
+    },
+  };
+}
+
+async function renderConnector(
+  kubernetesApi: { proxy: jest.Mock },
+  mainAuthApi: ReturnType<typeof fakeMainAuthApi>,
+) {
+  await renderInTestApp(
+    <TestApiProvider
+      apis={[
+        [errorApiRef, { post: jest.fn(), error$: jest.fn() }],
+        [kubernetesApiRef, kubernetesApi as any],
+        [
+          gsAuthProvidersApiRef,
+          {
+            ensureInitialized: () => Promise.resolve(),
+            getBrokerCoveredInstallations: () => ['alpha', 'beta'],
+            getKubernetesAuthApis: () => ({}),
+            getProviders: () => [],
+            getMainAuthApi: () => mainAuthApi,
+          } as any,
+        ],
+        [clusterAccessStatusApiRef, ClusterAccessStatusStore.create()],
+        [mutedInstallationsApiRef, MutedInstallationsStore.create()],
+      ]}
+    >
+      <ClusterAccessConnector />
+    </TestApiProvider>,
+  );
+}
+
+describe('ClusterAccessConnector with an expired main session', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('probes nothing and asks the main session once per tick while it is gone', async () => {
+    const kubernetesApi = {
+      proxy: jest.fn(async () => ({ ok: true, status: 200 })),
+    };
+    const mainAuthApi = fakeMainAuthApi();
+    await renderConnector(kubernetesApi, mainAuthApi);
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(0);
+    });
+    expect(kubernetesApi.proxy).toHaveBeenCalledTimes(2);
+
+    mainAuthApi.expire();
+    kubernetesApi.proxy.mockClear();
+    mainAuthApi.getIdToken.mockClear();
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(REFRESH_INTERVAL_MS * 2);
+    });
+
+    expect(kubernetesApi.proxy).not.toHaveBeenCalled();
+    expect(mainAuthApi.getIdToken).toHaveBeenCalledTimes(2);
+    expect(mainAuthApi.getIdToken).toHaveBeenCalledWith({ optional: true });
+  });
+
+  it('resumes probing as soon as the person signs in again', async () => {
+    const kubernetesApi = {
+      proxy: jest.fn(async () => ({ ok: true, status: 200 })),
+    };
+    const mainAuthApi = fakeMainAuthApi();
+    await renderConnector(kubernetesApi, mainAuthApi);
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(0);
+    });
+    mainAuthApi.expire();
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(REFRESH_INTERVAL_MS);
+    });
+    kubernetesApi.proxy.mockClear();
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(REFRESH_INTERVAL_MS);
+    });
+    expect(kubernetesApi.proxy).not.toHaveBeenCalled();
+
+    await act(async () => {
+      mainAuthApi.signIn();
+      await jest.advanceTimersByTimeAsync(0);
+    });
+
+    expect(kubernetesApi.proxy).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not retry a probe whose token could not be had', async () => {
+    const sessionExpired = new Error('Your session expired, sign in again.');
+    const kubernetesApi = {
+      proxy: jest.fn(async () => {
+        throw sessionExpired;
+      }),
+    };
+    await renderConnector(kubernetesApi, fakeMainAuthApi());
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(10_000);
+    });
+
+    expect(kubernetesApi.proxy).toHaveBeenCalledTimes(2);
+  });
+});
