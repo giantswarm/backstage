@@ -945,8 +945,15 @@ sentence a tester looking for the state recognizes, which the builder sets
 next to the item's name, from the state it gives the item. The first item
 of each note on an installation the portal reaches gives the path.
 
-So far the sessions carry notes, and their names say what they show. An area
-that adds notes:
+The sessions carry notes, and their names say what they show. muster's
+workflows and the clusters of the Platform section carry notes too, and keep
+their names: a workflow's note is made of its state and of its source,
+category and tags; a cluster's of what its page shows first (the management
+cluster, the environment's; creating; deleting; GPU; Azure; through GitOps or
+by hand), then its Kubernetes version past its end of life, a Karpenter pool,
+a node not ready and a Gateways tab of older bundles, where it has them. A
+workflow's runs are no item of the index: every workflow has one of each
+outcome, under its Usage tab. An area that adds notes:
 
 1. Adds `FixtureShows` to its record type and sets `shows` in its builder,
    next to the name, from a table keyed by the state it gives the item, as
@@ -964,7 +971,11 @@ The record type requires the note, so an item cannot lack one.
 generated one (formatted by Prettier), and when the notes of the seeded
 sessions of `base`, `many` or `long-names` don't say something distinct: each
 is a sentence, sessions of one kind share one note, and in `base` each note
-belongs to one session name.
+belongs to one session name. It fails too when a workflow's or a cluster's
+note is not a sentence, when workflows of one kind differ in their notes, and
+when the base data set stops showing a state of a workflow or a cluster.
+A test in muster and one in gs open each Workflow and Cluster path of the
+index against the objects their fixture APIs serve.
 
 ### The layout check
 
