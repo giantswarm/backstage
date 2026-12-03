@@ -1278,8 +1278,8 @@ acts on the organization namespace.
   one by one from it (`tool:x_<public namespace>_…`, its Read-only), and so
   do **Choose another owner** and **New public agent** on the same
   environment; another environment drops both (`selectionForTenant`). The
-  form records which public namespaces' tools were picked one by one while
-  the organization directory named them (`publicToolNamespaces`, kept in the
+  form records the public namespaces of the tools picked one by one once the
+  organization directory names them (`publicToolNamespaces`, kept in the
   draft), so another environment drops them also where the directory cannot
   say at that moment that their namespace is public: it still reads the
   environment left, that read failed, or the installation inventory cannot

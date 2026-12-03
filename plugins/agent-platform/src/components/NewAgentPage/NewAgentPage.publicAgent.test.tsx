@@ -3,7 +3,7 @@ import { identityApiRef } from '@backstage/frontend-plugin-api';
 import { mockApis, renderInTestApp } from '@backstage/frontend-test-utils';
 import { TestApiProvider } from '@backstage/test-utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   createFixtureDataSet,
@@ -83,7 +83,7 @@ jest.mock('@giantswarm/backstage-plugin-gs', () => ({
  * what the form holds; Pick connectors sets the toolset the Tools step would
  * (`picks`, by the owner held), Environment picks another environment as the
  * Environment field does, and New public agent is the organization page's
- * button for `target`.
+ * button for `target`, or for its organization on another environment.
  */
 function Step({
   target,
@@ -128,6 +128,19 @@ function Step({
       >
         New public agent
       </button>
+      <button
+        type="button"
+        onClick={() =>
+          navigate('/new', {
+            state: newPublicAgentState({
+              ...target,
+              installation: OTHER_INSTALLATION,
+            }),
+          })
+        }
+      >
+        {`New public agent on ${OTHER_INSTALLATION}`}
+      </button>
     </>
   );
 }
@@ -135,8 +148,8 @@ function Step({
 /**
  * The Details step, opened by an organization's page with New public agent
  * for the public namespace of the person's organization of `role`.
- * `publicListing`: `list_agents` with `public: true` never answers
- * (`pending`) or fails (`failed`).
+ * `publicListing`: `list_agents` with `public: true` waits until the test
+ * calls `answerPublicListing` (`held`), or fails (`failed`).
  */
 async function openFor(
   role: OrganizationRole,
@@ -147,12 +160,16 @@ async function openFor(
   }: {
     reopen?: boolean;
     picks?: (tenant: string) => string[];
-    publicListing?: 'pending' | 'failed';
+    publicListing?: 'held' | 'failed';
   } = {},
 ) {
   const data = createFixtureDataSet({ now: NOW });
   const state = new AgentManagerFixtureState(data, () => NOW);
   const fixtureApi = musterApiOf(agentManagerFixtureServer(() => state));
+  let answerPublicListing = () => {};
+  const held = new Promise<void>(resolve => {
+    answerPublicListing = resolve;
+  });
   const musterApi = {
     ...fixtureApi,
     callTool: (
@@ -161,8 +178,8 @@ async function openFor(
       installation: string,
     ) => {
       if (publicListing && name.endsWith('_list_agents') && args.public) {
-        return publicListing === 'pending'
-          ? new Promise(() => {})
+        return publicListing === 'held'
+          ? held.then(() => fixtureApi.callTool(name, args, installation))
           : Promise.reject(new Error('agent-manager did not answer'));
       }
       return fixtureApi.callTool(name, args, installation);
@@ -236,7 +253,7 @@ async function openFor(
       apis: [[identityApiRef, mockApis.identity({ userEntityRef: PERSON })]],
     },
   );
-  return { listed, target };
+  return { listed, target, answerPublicListing };
 }
 
 const form = () => screen.getByRole('status', { name: 'form' });
@@ -363,39 +380,73 @@ describe('New agent: an agent of an organization’s public namespace', () => {
 
   // A draft comes back, after a reload or a sign-in redirect, where the
   // directory cannot say whether a namespace of the environment left is
-  // public.
+  // public. `pickedWhileRead`: the picks were made before the public
+  // listing answered; `change`: the button that leaves the environment.
+  const environmentButton = `Environment ${OTHER_INSTALLATION}`;
   it.each<
-    [string, { publicListing?: 'pending' | 'failed'; inventoryFails?: true }]
+    [
+      string,
+      {
+        pickedWhileRead?: true;
+        publicListing?: 'held' | 'failed';
+        inventoryFails?: true;
+        change: string;
+      },
+    ]
   >([
     [
       'while the public listing of the environment left is read',
-      { publicListing: 'pending' },
+      { publicListing: 'held', change: environmentButton },
     ],
     [
       'after the public listing of the environment left failed',
-      { publicListing: 'failed' },
+      { publicListing: 'failed', change: environmentButton },
     ],
     [
       'where the inventory cannot read the environment left',
-      { inventoryFails: true },
+      { inventoryFails: true, change: environmentButton },
+    ],
+    [
+      'when New public agent starts there while the public listing of the environment left is read',
+      {
+        publicListing: 'held',
+        change: `New public agent on ${OTHER_INSTALLATION}`,
+      },
+    ],
+    [
+      'when they were picked before the public listing answered, while it is read again',
+      {
+        pickedWhileRead: true,
+        publicListing: 'held',
+        change: environmentButton,
+      },
     ],
   ])(
     "drops a restored public connector's Read-only picks on another environment %s",
     async (_case, reopened) => {
       const user = userEvent.setup();
-      const { target } = await openFor('admin', {
+      const { target, answerPublicListing } = await openFor('admin', {
         // Another organization's public connector, Read-only, and one of
         // muster's own tools.
         picks: () => [
           `tool:x_${QUINCE_PUBLIC}_handbook_search`,
           'tool:x_kubernetes_get_pods',
         ],
+        publicListing: reopened.pickedWhileRead ? 'held' : undefined,
       });
       await waitFor(() =>
         expect(form()).toHaveTextContent(`tenant=${target.namespace} error=`),
       );
-      await waitFor(() => expect(directory()).toHaveTextContent(/^read$/));
+      // The directory as the picks are made: read, or still reading.
+      await waitFor(() =>
+        expect(directory()).toHaveTextContent(
+          reopened.pickedWhileRead ? /^reading$/ : /^read$/,
+        ),
+      );
       await user.click(screen.getByRole('button', { name: 'Pick connectors' }));
+      // A held listing answers now; one that answered already is unchanged.
+      await act(async () => answerPublicListing());
+      await waitFor(() => expect(directory()).toHaveTextContent(/^read$/));
       cleanup();
 
       if (reopened.inventoryFails) {
@@ -412,17 +463,15 @@ describe('New agent: an agent of an organization’s public namespace', () => {
       );
       await waitFor(() =>
         expect(directory()).toHaveTextContent(
-          reopened.publicListing === 'pending' ? /^reading$/ : /^read$/,
+          reopened.publicListing === 'held' ? /^reading$/ : /^read$/,
         ),
       );
 
-      await user.click(
-        screen.getByRole('button', {
-          name: `Environment ${OTHER_INSTALLATION}`,
-        }),
-      );
+      await user.click(screen.getByRole('button', { name: reopened.change }));
 
-      expect(form()).toHaveTextContent(`installation=${OTHER_INSTALLATION} `);
+      await waitFor(() =>
+        expect(form()).toHaveTextContent(`installation=${OTHER_INSTALLATION} `),
+      );
       expect(toolset().textContent).toBe('tool:x_kubernetes_get_pods');
     },
   );

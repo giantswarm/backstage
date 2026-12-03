@@ -2,6 +2,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
@@ -225,12 +226,12 @@ export type NewAgentFormState = {
   toolset: string[];
   /**
    * The namespaces of the tools picked one by one (`tool:x_<namespace>_…`)
-   * that the organization directory named public when they were picked, on
-   * the form's environment: another environment drops those tools also where
-   * the directory cannot say it at that moment (it still reads the
-   * environment left, that read failed, or the installation inventory cannot
-   * read it). Only added to while the environment stays; part of the draft,
-   * so a restored one keeps it. Not part of the agent.
+   * that the organization directory has named public while the form held
+   * them, on the form's environment: another environment drops those tools
+   * also where the directory cannot say it at that moment (it still reads
+   * the environment left, that read failed, or the installation inventory
+   * cannot read it). Only added to while the environment stays; part of the
+   * draft, so a restored one keeps it. Not part of the agent.
    */
   publicToolNamespaces?: string[];
   /**
@@ -753,8 +754,8 @@ export function NewAgentFormProvider({
     [publicOwnerOf, isLoadingOf],
   );
   // The same check on a change of environment, for the one left: a namespace
-  // whose tools the form recorded as public when they were picked
-  // (`publicToolNamespaces`) is public, whatever the directory can say now.
+  // whose picked tools the form recorded as public (`publicToolNamespaces`)
+  // is public, whatever the directory can say now.
   const publicNamespaceLeftOf = useCallback(
     (prev: NewAgentFormState): PublicNamespaceCheck => {
       const isPublic = publicNamespaceOf(prev.installation);
@@ -763,21 +764,21 @@ export function NewAgentFormProvider({
     },
     [publicNamespaceOf],
   );
-  // The selection picked and the public namespaces of its tools, recorded
-  // while the directory names them (`publicToolNamespaces`).
-  const withToolset = useCallback(
-    (prev: NewAgentFormState, toolset: string[]): NewAgentFormState => ({
-      ...prev,
-      toolset,
-      publicToolNamespaces: publicToolNamespaces(
-        toolset,
+  // Records the public namespaces of the tools picked one by one
+  // (`publicToolNamespaces`) once the directory names them: when a tool is
+  // picked, or later, when the directory has read the installation.
+  useEffect(() => {
+    setState(prev => {
+      const recorded = publicToolNamespaces(
+        prev.toolset,
         prev.publicToolNamespaces,
         publicNamespaceOf(prev.installation),
-      ),
-      toolsChatOnly: false,
-    }),
-    [publicNamespaceOf],
-  );
+      );
+      return recorded === prev.publicToolNamespaces
+        ? prev
+        : { ...prev, publicToolNamespaces: recorded };
+    });
+  }, [publicNamespaceOf, state.toolset, state.installation]);
   // Where agent-manager serves the organization tools, the choices are the
   // organizations the person belongs to.
   const byOrganization =
@@ -1237,11 +1238,17 @@ export function NewAgentFormProvider({
       setDefaultWorkspace: defaultWorkspace =>
         setState(prev => ({ ...prev, defaultWorkspace })),
       toggleToolsetSelector: selector =>
-        setState(prev =>
-          withToolset(prev, toggleSelector(prev.toolset, selector)),
-        ),
+        setState(prev => ({
+          ...prev,
+          toolset: toggleSelector(prev.toolset, selector),
+          toolsChatOnly: false,
+        })),
       setToolset: selectors =>
-        setState(prev => withToolset(prev, normalizeSelection(selectors))),
+        setState(prev => ({
+          ...prev,
+          toolset: normalizeSelection(selectors),
+          toolsChatOnly: false,
+        })),
       setToolsChatOnly: () =>
         setState(prev => ({
           ...prev,
@@ -1400,7 +1407,6 @@ export function NewAgentFormProvider({
     platformOf,
     publicNamespaceOf,
     publicNamespaceLeftOf,
-    withToolset,
     byOrganization,
     maxInlineSelectors,
   ]);
