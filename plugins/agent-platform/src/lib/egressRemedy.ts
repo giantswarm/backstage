@@ -1,6 +1,6 @@
 import type { HarnessRuntime } from '@giantswarm/backstage-plugin-kubernetes-react';
 
-import type { AgentManagerAgent } from './agentManager';
+import { isOwnershipUncertain, type AgentManagerAgent } from './agentManager';
 import { isOriginScheme } from './egressRefusals';
 import { isCodingRuntime } from './harnesses';
 
@@ -20,7 +20,9 @@ import { isCodingRuntime } from './harnesses';
  * - `git`: the agent is defined in Git where the portal cannot change it.
  * - `ask-editor`: the portal can change it, but not as this person.
  * - `edit`: the person can add the origin on the agent's edit page.
- * - `neutral`: the agent could not be read; nothing is promised.
+ * - `neutral`: the agent could not be read, or nobody can change it from the
+ *   portal (a bare Agent, the platform's own, one whose ownership is
+ *   uncertain); nothing is promised.
  * - `pending`: still being read; no remedy is shown rather than a wrong one.
  */
 export type EgressRemedyKind =
@@ -151,11 +153,14 @@ export function egressRemedyKind(facts: EgressRemedyFacts): EgressRemedyKind {
   if (agent === undefined) {
     return 'pending';
   }
-  // Neither a bare Agent nor the platform's own agent can be edited.
+  // Neither a bare Agent, the platform's own agent nor one whose ownership
+  // the portal cannot tell (`unconfirmed`, or a value it does not know) can
+  // be edited, a pull request included.
   if (
     agent === null ||
     agent.managed === 'none' ||
-    agent.managed === 'platform'
+    agent.managed === 'platform' ||
+    isOwnershipUncertain(agent.managed)
   ) {
     return 'neutral';
   }

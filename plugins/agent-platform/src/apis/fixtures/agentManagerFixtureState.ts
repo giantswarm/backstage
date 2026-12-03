@@ -2,8 +2,11 @@ import { dump } from 'js-yaml';
 import {
   FIXTURE_AGENT_MODEL,
   FOREIGN_ORGANIZATION,
+  FOREIGN_PUBLIC_AGENT,
   fixtureDataSet,
+  fixturePublicAgentsOf,
   fixturePublicNamespaceOf,
+  OWN_PUBLIC_AGENT,
   onFixtureScenarioReset,
   inInstallation,
   type AgentState,
@@ -289,15 +292,15 @@ type InstallationState = {
  */
 export { FOREIGN_ORGANIZATION };
 
-/** The public agent of {@link FOREIGN_ORGANIZATION}: its start shows the notice. */
-export const FOREIGN_PUBLIC_AGENT = 'onboarding-guide';
-
 /**
- * The public agent of the first organization the person is an admin of: a
- * member's, so its start shows no notice. The other organizations' public
- * namespaces stay empty, and are named nowhere.
+ * The public agents (the data set's, `fixturePublicAgentsOf`): {@link
+ * OWN_PUBLIC_AGENT} of the first organization the person is an admin of, a
+ * member's, so its start shows no notice, and {@link FOREIGN_PUBLIC_AGENT} of
+ * {@link FOREIGN_ORGANIZATION}, whose start shows it. The other
+ * organizations' public namespaces stay empty, and are named nowhere. The
+ * gateway's fixture metrics charge their calls to these namespaces.
  */
-export const OWN_PUBLIC_AGENT = 'triage-desk';
+export { FOREIGN_PUBLIC_AGENT, OWN_PUBLIC_AGENT };
 
 /**
  * An organization's public namespace, as the fixture's operator names it.
@@ -724,38 +727,32 @@ export class AgentManagerFixtureState {
           FOREIGN_ORGANIZATION.name,
         ].map(name => [publicNamespaceName(name), name]),
       );
-      const ownPublic = organizations.find(
-        organization =>
-          organization.state === 'ready' && organization.role === 'admin',
-      );
-      const publicAgents: StoredAgent[] = [
-        ...(ownPublic
-          ? [
-              {
-                installation,
-                organization: ownPublic.name,
-                namespace: publicNamespaceName(ownPublic.name),
-                name: OWN_PUBLIC_AGENT,
+      const displayNameOf = (organization: string) =>
+        organizations.find(listed => listed.name === organization)
+          ?.displayName ?? FOREIGN_ORGANIZATION.displayName;
+      const publicAgents: StoredAgent[] = fixturePublicAgentsOf(
+        organizations,
+        installation,
+      )
+        .map(agent => ({
+          ...agent,
+          ...(agent.name === OWN_PUBLIC_AGENT
+            ? {
                 displayName: 'Triage desk',
-                description: `Sorts the requests ${ownPublic.displayName} receives from other teams.`,
-              },
-            ]
-          : []),
-        {
-          installation,
-          organization: FOREIGN_ORGANIZATION.name,
-          namespace: publicNamespaceName(FOREIGN_ORGANIZATION.name),
-          name: FOREIGN_PUBLIC_AGENT,
-          displayName: 'Onboarding guide',
-          description: `Answers questions about working with ${FOREIGN_ORGANIZATION.displayName}.`,
-        },
-      ].map(agent => ({
-        ...agent,
-        state: 'ready' as const,
-        release: 'ready' as const,
-        modelConfig: FIXTURE_MODEL_CONFIG,
-        toolset: [...FIXTURE_TOOLSET],
-      }));
+                description: `Sorts the requests ${displayNameOf(agent.organization)} receives from other teams.`,
+              }
+            : {
+                displayName: 'Onboarding guide',
+                description: `Answers questions about working with ${displayNameOf(agent.organization)}.`,
+              }),
+        }))
+        .map(agent => ({
+          ...agent,
+          state: 'ready' as const,
+          release: 'ready' as const,
+          modelConfig: FIXTURE_MODEL_CONFIG,
+          toolset: [...FIXTURE_TOOLSET],
+        }));
       for (const agent of publicAgents) {
         agents.set(keyOf(agent.namespace, agent.name), agent);
       }
@@ -1536,7 +1533,8 @@ export class AgentManagerFixtureState {
       provider: model.provider,
       model: model.model,
       accepted: true,
-      resolvedRefs: true,
+      // kagent finds no key Secret for a model whose key is missing.
+      resolvedRefs: !model.keyMissing,
       default: model.default,
       ...(model.helmRelease && { managedBy: 'Helm' }),
       ...(model.displayName && { displayName: model.displayName }),

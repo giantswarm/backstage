@@ -10,6 +10,7 @@ export const STABLE_CLASS_NAMES = {
   recentSessionTitle: 'agent-platform-recent-session-title',
   message: 'agent-platform-message',
   stateFilter: 'agent-platform-state-filter',
+  solidSurface: 'agent-platform-solid-surface',
 } as const;
 
 /**

@@ -1255,6 +1255,23 @@ describe('EditAgentPage', () => {
     expect(screen.queryByLabelText(/^Name/)).not.toBeInTheDocument();
   });
 
+  it('has no form, nor a pull request, for an agent whose Flux labels agent-manager cannot confirm', async () => {
+    const { callTool } = await renderEdit(BASE, {
+      agent: { ...AGENT, managed: 'unconfirmed' },
+      info: { ...INFO, capabilities: { commit: true } },
+    });
+
+    expect(
+      await screen.findByText('This agent cannot be edited from here'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/^Flux may apply its release, .* read-only here\.$/),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Name/)).not.toBeInTheDocument();
+    // Not even the pull request's dry run.
+    expect(callsOf(callTool, 'x_agent-manager_update_agent')).toHaveLength(0);
+  });
+
   it('has no form for a person who may not update the agent’s release, and says whose role may', async () => {
     mockDeniedVerbs = new Set(['update']);
     await renderEdit(BASE);

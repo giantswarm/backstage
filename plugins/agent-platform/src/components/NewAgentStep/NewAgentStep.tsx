@@ -10,23 +10,34 @@ import { useNewAgentForm, useTenantChoicesSync } from '../NewAgentFormProvider';
  * The public namespace an organization's page opens the Details step for
  * (New public agent, in the router state), taken into the form once its
  * draft is in, so it is what the form creates in and what a reload keeps.
- * The router state is then dropped: Choose another owner stays chosen.
+ * The router state is dropped once the form holds the place, not before:
+ * until then the step waits, so no field (the Environment field's pick of
+ * a pinned environment, say) acts on the form without it. Choose another
+ * owner then stays chosen.
  */
 function usePublicAgentEntry(enabled: boolean): boolean {
-  const { edit, isDraftLoaded, setPublicAgent } = useNewAgentForm();
+  const { state, edit, isDraftLoaded, setPublicAgent } = useNewAgentForm();
   const location = useLocation();
   const navigate = useNavigate();
   const target =
     enabled && !edit ? publicAgentTargetOf(location.state) : undefined;
   // Keyed on contents: the state is read afresh each render.
   const targetKey = target ? JSON.stringify(target) : '';
+  const isTaken =
+    target !== undefined &&
+    state.publicAgent?.namespace === target.namespace &&
+    state.publicAgent?.installation === target.installation;
   const { pathname, search } = location;
   useEffect(() => {
     if (targetKey && isDraftLoaded) {
       setPublicAgent(JSON.parse(targetKey));
+    }
+  }, [targetKey, isDraftLoaded, setPublicAgent]);
+  useEffect(() => {
+    if (isTaken) {
       navigate(`${pathname}${search}`, { replace: true, state: null });
     }
-  }, [targetKey, isDraftLoaded, setPublicAgent, navigate, pathname, search]);
+  }, [isTaken, navigate, pathname, search]);
   return target !== undefined;
 }
 

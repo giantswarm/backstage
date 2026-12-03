@@ -944,21 +944,6 @@ export function NewAgentToolsPage() {
           </Flex>
         </section>
 
-        {offersApproval && (
-          <AgentApprovalSettings
-            selection={signIn.toolset}
-            draft={approval.draft}
-            report={approval.report}
-            servers={servers}
-            labelOf={server => labels.get(server) ?? server}
-            onSetting={setApprovalSetting}
-            onDefault={setApprovalDefault}
-            viaGit={edit?.writeMode === 'commit'}
-            notEnforced={approvalNotEnforced(edit?.agent)}
-            pending={approvalEnforcementOf(edit?.agent) === 'pending'}
-          />
-        )}
-
         {individualOpen && (
           <Card>
             <CardBody>
@@ -1116,6 +1101,23 @@ export function NewAgentToolsPage() {
               </Flex>
             </CardBody>
           </Card>
+        )}
+
+        {/* How it asks comes after the individual tools, so opening them
+            shows the catalogue right below the link. */}
+        {offersApproval && (
+          <AgentApprovalSettings
+            selection={signIn.toolset}
+            draft={approval.draft}
+            report={approval.report}
+            servers={servers}
+            labelOf={server => labels.get(server) ?? server}
+            onSetting={setApprovalSetting}
+            onDefault={setApprovalDefault}
+            viaGit={edit?.writeMode === 'commit'}
+            notEnforced={approvalNotEnforced(edit?.agent)}
+            pending={approvalEnforcementOf(edit?.agent) === 'pending'}
+          />
         )}
 
         {/* The organization's own connectors: no muster servers, so apart

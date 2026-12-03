@@ -166,8 +166,24 @@ export function publicOwnerName(owner: PublicOwner): string {
   return owner.displayName || owner.organization;
 }
 
+/**
+ * A public namespace inside a sentence, as a model's page names the place
+ * whose new agents start with its default model: `the public namespace of
+ * <organization>`.
+ */
+export function publicNamespaceInSentence(owner: PublicOwner): string {
+  return `the public namespace of ${publicOwnerName(owner)}`;
+}
+
 /** The badge an agent or a connector of a public namespace carries. */
 export const PUBLIC_BADGE = 'Public';
+
+/**
+ * What of a public namespace a Public badge is on: an agent, a connector, the
+ * model its agents run on, or the spend of its agents (the Usage page's
+ * public line).
+ */
+export type PublicBadgeNoun = 'agent' | 'connector' | 'model' | 'spend';
 
 /**
  * What the Public badge says, for its tooltip and its accessible
@@ -178,12 +194,16 @@ export const PUBLIC_BADGE = 'Public';
  */
 export function publicBadgeDescription(
   owner: PublicOwner,
-  noun: 'agent' | 'connector' | 'model' = 'agent',
+  noun: PublicBadgeNoun = 'agent',
 ): string {
   const name = publicOwnerName(owner);
   // A public model is no shared choice: the public agents run on it.
   if (noun === 'model') {
     return `Public: ${name}'s public agents run on this model, with ${name}'s key, for everyone on the environment.`;
+  }
+  // The Usage page's public line: what those agents cost, and whose it is.
+  if (noun === 'spend') {
+    return `Public: what the agents ${name} shares with everyone on the environment spent, whoever ran them. It counts toward ${name}'s spend.`;
   }
   return `Public: ${name} shares this ${noun} with everyone on the environment. It may use ${name}'s credentials.`;
 }

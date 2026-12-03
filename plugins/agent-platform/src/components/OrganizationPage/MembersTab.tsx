@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { makeStyles } from '@material-ui/core';
 import {
   Alert,
@@ -28,9 +28,13 @@ import { useOrganizationAccess } from '../../hooks/useOrganizationAccess';
 import {
   CONTENT_PULL_REQUEST_NEXT,
   CONTENT_PULL_REQUEST_UNCHANGED,
+  CONNECTOR_PREFIX_HINT,
   MEMBER_FORM_ROLES,
+  adminsOf,
+  adminsOfMembers,
   MEMBER_ROLE_DESCRIPTIONS,
   memberKindLabel,
+  memberRoleLabel,
   type ListedOrganization,
   type MemberFormRole,
   type MemberRequest,
@@ -39,7 +43,6 @@ import {
 } from '../../lib/organizations';
 import { PullRequestOutcome } from '../PullRequestOutcome';
 import { OrganizationAdminsSection } from './OrganizationAdminsSection';
-import { WrappingCellText } from './WrappingCellText';
 
 /** A group comes first: membership then changes in the identity provider. */
 type MemberKind = 'group' | 'person';
@@ -62,12 +65,12 @@ const useStyles = makeStyles({
   // and the agent shell paints every field box white with an edge: a
   // disabled one then looks like an active one next to the greyed radios
   // and button. It takes the look of a disabled bui secondary button (the
-  // Remove buttons) instead: a raised neutral fill, no edge, the disabled
-  // text colour.
+  // Remove buttons) instead: the buttons' fill (the agent shell's, bui's
+  // raised neutral outside it), no edge, the disabled text colour.
   form: {
     '& .bui-Input[data-disabled], & .bui-SelectTrigger[data-disabled]': {
       opacity: 1,
-      backgroundColor: 'var(--bui-bg-neutral-2)',
+      backgroundColor: 'var(--agent-shell-button-bg, var(--bui-bg-neutral-2))',
       boxShadow: 'none',
       color: 'var(--bui-fg-disabled)',
       cursor: 'not-allowed',
@@ -77,17 +80,32 @@ const useStyles = makeStyles({
       color: 'var(--bui-fg-disabled)',
     },
   },
+  heading: {
+    margin: 0,
+  },
+  // Between the members and the admins.
+  divider: {
+    width: '100%',
+    margin: 'var(--bui-space-3) 0',
+    border: 'none',
+    borderTop: '1px solid var(--bui-border-1)',
+  },
 });
 
-/** The form that binds a group (first) or a person to a role. */
+/**
+ * The form that binds a group (first) or a person to a role, shown on
+ * demand. A live add closes it; a pull request stays in it until Close.
+ */
 function AddMember({
   installation,
   organization,
   changesDisabledBy,
+  onClose,
 }: {
   installation: string;
   organization: OrganizationNamespace;
   changesDisabledBy?: string;
+  onClose: () => void;
 }) {
   const classes = useStyles();
   const off = changesDisabledBy !== undefined;
@@ -99,14 +117,27 @@ function AddMember({
   const noun = kind === 'group' ? 'group' : 'person';
   const scope = useRef<HTMLDivElement>(null);
   const validation = useFieldValidation(scope);
+  // Opened from the Add member button, which it replaces: the person goes on
+  // in the form, at its first choice.
+  useEffect(() => {
+    scope.current?.querySelector<HTMLInputElement>('input')?.focus();
+  }, []);
   const nameError = trimmed
     ? undefined
     : `Enter the ${noun === 'group' ? "group's name" : "person's user name"}.`;
 
   return (
     <Flex direction="column" gap="3" ref={scope} className={classes.form}>
+      <Text
+        as="h3"
+        variant="body-large"
+        weight="bold"
+        className={classes.heading}
+      >
+        Add a member
+      </Text>
       <RadioGroup
-        label="Add"
+        aria-label="Kind of member"
         orientation="horizontal"
         isDisabled={off}
         aria-describedby={changesDisabledBy}
@@ -116,16 +147,16 @@ function AddMember({
           add.reset();
         }}
       >
-        <Radio value="group">A group</Radio>
-        <Radio value="person">A person, when no group fits</Radio>
+        <Radio value="group">Group</Radio>
+        <Radio value="person">Person</Radio>
       </RadioGroup>
       <Flex direction="column" gap="3" align="start">
         <TextField
           label={kind === 'group' ? 'Group' : 'Person'}
           description={
             kind === 'group'
-              ? 'An identity provider group, as the cluster sees it. Its members change in the identity provider.'
-              : 'Their user name, as the cluster sees it.'
+              ? `An identity provider group, as the cluster sees it. Its members change in the identity provider. ${CONNECTOR_PREFIX_HINT}`
+              : `Their user name, as the cluster sees it, when no group fits. ${CONNECTOR_PREFIX_HINT}`
           }
           isRequired
           isDisabled={off}
@@ -139,10 +170,11 @@ function AddMember({
           isDisabled={off}
           aria-describedby={changesDisabledBy}
           selectedKey={role}
-          description="Admins are not added here: they are the organization's admins, above."
+          description="Admins are not added here: they are the organization's admins, below."
           options={MEMBER_FORM_ROLES.map(id => ({
             id,
-            label: `${id}: ${MEMBER_ROLE_DESCRIPTIONS[id]}`,
+            label: memberRoleLabel(id),
+            description: MEMBER_ROLE_DESCRIPTIONS[id],
           }))}
           onSelectionChange={key => {
             if (key) {
@@ -150,23 +182,40 @@ function AddMember({
             }
           }}
         />
-        <Button
-          variant="primary"
-          isDisabled={off || add.isPending}
-          aria-describedby={changesDisabledBy}
-          onPress={() => {
-            if (nameError) {
-              validation.reveal();
-              return;
-            }
-            add.mutate(
-              memberRequest(organization.organization, kind, trimmed, role),
-              { onSuccess: () => setName('') },
-            );
-          }}
-        >
-          {add.isPending ? 'Adding…' : `Add ${noun}`}
-        </Button>
+        <Flex gap="2">
+          <Button
+            variant="secondary"
+            isDisabled={add.isPending}
+            onPress={onClose}
+          >
+            {add.data?.commit ? 'Close' : 'Cancel'}
+          </Button>
+          <Button
+            variant="primary"
+            isDisabled={off || add.isPending}
+            aria-describedby={changesDisabledBy}
+            onPress={() => {
+              if (nameError) {
+                validation.reveal();
+                return;
+              }
+              add.mutate(
+                memberRequest(organization.organization, kind, trimmed, role),
+                {
+                  onSuccess: result => {
+                    if (result.commit) {
+                      setName('');
+                    } else {
+                      onClose();
+                    }
+                  },
+                },
+              );
+            }}
+          >
+            {add.isPending ? 'Adding…' : `Add ${noun}`}
+          </Button>
+        </Flex>
       </Flex>
       {add.error && (
         <Alert
@@ -190,10 +239,10 @@ function AddMember({
 /**
  * An organization's members: the groups and people bound to its roles, as
  * agent-manager reads its RoleBindings (`list_organization_members`), groups
- * first. The admins come from the `Organization` (`spec.admins`): they are
- * listed with the others, changed only in the Admins section, and never
- * offered as a role to add or as a member to remove. Adding offers a group
- * first and a person second, as an editor or a user; a refusal of
+ * first, then the Add member form on demand, and the Admins section last.
+ * The admins come from the `Organization` (`spec.admins`): the table leaves
+ * them out, and they are changed only in the Admins section. Adding offers a
+ * group first and a person second, as an editor or a user; a refusal of
  * agent-manager is shown in its words. With `changesDisabledBy` (the id of
  * the line that says why, on Pending erase and while Erasing) the members
  * stay listed and every change is off.
@@ -218,6 +267,31 @@ export function MembersTab({
   const { remove } = useOrganizationMemberWrites(installation, organization);
   const access = useOrganizationAccess(installation, organization.namespace);
   const [removing, setRemoving] = useState<MemberRow>();
+  const [adding, setAdding] = useState(false);
+  // Back on Add member once the form it replaced closes.
+  const addButton = useRef<HTMLButtonElement>(null);
+  const closedForm = useRef(false);
+  useEffect(() => {
+    if (!adding && closedForm.current) {
+      closedForm.current = false;
+      addButton.current?.focus();
+    }
+  }, [adding]);
+  const classes = useStyles();
+  // The admins from `spec.admins` have a section of their own; another
+  // admin binding (a ServiceAccount, one made by hand) stays in the table.
+  const rows = (members.data ?? []).filter(member => !member.from);
+  // From the summary of a person who manages the organization, else from
+  // the members, so every reader sees whom to ask.
+  let admins;
+  if (listed?.organization) {
+    admins = adminsOf(listed.organization.admins);
+  } else if (members.data) {
+    admins = adminsOfMembers(members.data);
+  }
+  const anyAdmin =
+    admins !== undefined &&
+    admins.adminGroups.length + admins.adminUsers.length > 0;
 
   const columns: ColumnConfig<MemberRow>[] = [
     {
@@ -236,22 +310,8 @@ export function MembersTab({
     {
       id: 'role',
       label: 'Role',
-      defaultWidth: '1fr',
-      cell: row => <CellText title={row.role} />,
-    },
-    {
-      id: 'binding',
-      label: 'Binding',
       defaultWidth: '2fr',
-      // The note is read whole, so both lines wrap, at whole words: on a
-      // phone the table scrolls inside its card rather than squeeze it.
-      minWidth: 160,
-      cell: row => (
-        <WrappingCellText
-          title={row.binding}
-          description={row.from ? "from the organization's admins" : undefined}
-        />
-      ),
+      cell: row => <CellText title={memberRoleLabel(row.role)} />,
     },
     {
       id: 'actions',
@@ -259,9 +319,8 @@ export function MembersTab({
       defaultWidth: '1fr',
       // "Remove" whole, on a phone too.
       minWidth: 100,
-      // Only a group or a person is added or removed here, as an editor or
-      // a user; an admin is changed in the Admins section, another subject
-      // (a ServiceAccount) where it was bound.
+      // Only a group or a person is removed here, as an editor or a user;
+      // another subject (a ServiceAccount) where it was bound.
       cell: row =>
         access.members &&
         row.role !== 'admin' &&
@@ -270,7 +329,7 @@ export function MembersTab({
             <Button
               size="small"
               variant="secondary"
-              aria-label={`Remove ${row.name} as ${row.role}`}
+              aria-label={`Remove ${row.name} as ${memberRoleLabel(row.role)}`}
               isDisabled={changesDisabledBy !== undefined}
               aria-describedby={changesDisabledBy}
               onPress={() => {
@@ -298,13 +357,19 @@ export function MembersTab({
         description={members.failure.message}
       />
     );
-  } else if ((members.data ?? []).length === 0) {
-    body = <Text color="secondary">No group or person is bound yet.</Text>;
+  } else if (rows.length === 0) {
+    body = (
+      <Text color="secondary">
+        {anyAdmin
+          ? 'No group or person is a member yet, besides the admins.'
+          : 'No group or person is a member yet.'}
+      </Text>
+    );
   } else {
     body = (
       <Table<MemberRow>
         columnConfig={columns}
-        data={(members.data ?? []).map(member => ({
+        data={rows.map(member => ({
           ...member,
           id: `${member.binding}/${member.kind}/${member.name}`,
         }))}
@@ -315,18 +380,35 @@ export function MembersTab({
 
   return (
     <Flex direction="column" gap="5">
-      {listed?.organization && (
-        <OrganizationAdminsSection
-          installation={installation}
-          organization={listed}
-          changesDisabledBy={changesDisabledBy}
-        />
-      )}
       <PageSection
         title="Members"
-        description="Admins manage members, models and credentials; editors create agents; users use them."
+        description="Members of the organization and their roles."
       >
         {body}
+        {access.members &&
+          (adding ? (
+            <AddMember
+              installation={installation}
+              organization={organization}
+              changesDisabledBy={changesDisabledBy}
+              onClose={() => {
+                closedForm.current = true;
+                setAdding(false);
+              }}
+            />
+          ) : (
+            <div>
+              <Button
+                ref={addButton}
+                variant="secondary"
+                isDisabled={changesDisabledBy !== undefined}
+                aria-describedby={changesDisabledBy}
+                onPress={() => setAdding(true)}
+              >
+                Add member
+              </Button>
+            </div>
+          ))}
       </PageSection>
       <ConfirmDialog
         // Closed when the changes turn off: its confirm would write.
@@ -377,8 +459,8 @@ export function MembersTab({
         {removing && (
           <Flex direction="column" gap="3">
             <Text>
-              {removing.name} loses the {removing.role} role in this
-              organization.
+              {removing.name} loses the {memberRoleLabel(removing.role)} role in
+              this organization.
             </Text>
             {remove.data?.commit && (
               <PullRequestOutcome
@@ -391,14 +473,17 @@ export function MembersTab({
           </Flex>
         )}
       </ConfirmDialog>
-      {access.members && (
-        <PageSection title="Add a member">
-          <AddMember
+      {admins && (
+        <>
+          <hr className={classes.divider} />
+          <OrganizationAdminsSection
             installation={installation}
-            organization={organization}
+            name={organization.organization}
+            admins={admins}
+            organization={listed?.organization ? listed : undefined}
             changesDisabledBy={changesDisabledBy}
           />
-        </PageSection>
+        </>
       )}
     </Flex>
   );

@@ -5,6 +5,7 @@ export { CostPerDayCard } from './CostPerDayCard';
 export { DataStartNote } from './DataStartNote';
 export { SessionKpiTiles } from './SessionKpiTiles';
 export { LlmByAgentTable } from './LlmByAgentTable';
+export { LlmByLineTable, USAGE_LINE_LABELS } from './LlmByLineTable';
 export { LlmByModelTable } from './LlmByModelTable';
 export { LlmByOrganizationTable } from './LlmByOrganizationTable';
 export { LlmByPersonTable } from './LlmByPersonTable';
