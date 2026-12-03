@@ -157,6 +157,38 @@ describe('CatalogFilterBar', () => {
     expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
   });
 
+  it('draws an option with its own content, named and picked by its label', async () => {
+    const onSelect = jest.fn();
+    render(
+      <CatalogFilterBar
+        dimensions={[
+          {
+            id: 'effect',
+            label: 'What it does',
+            options: [
+              {
+                id: 'reads',
+                label: 'Reads',
+                count: 3,
+                content: <span data-testid="reads-badge">Reads</span>,
+              },
+              { id: 'changes', label: 'Changes things', count: 1 },
+            ],
+            selected: [],
+          },
+        ]}
+        onSelect={onSelect}
+      />,
+    );
+    expect(await openOptions('what it does')).toEqual([
+      'Reads 3',
+      'Changes things 1',
+    ]);
+    expect(screen.getByTestId('reads-badge')).toBeInTheDocument();
+    await pick('Reads 3');
+    expect(onSelect).toHaveBeenCalledWith('effect', ['reads']);
+  });
+
   it('cuts a long value to one line and shows it whole on hover', async () => {
     const tag = `team-${'x'.repeat(58)}`;
     render(
