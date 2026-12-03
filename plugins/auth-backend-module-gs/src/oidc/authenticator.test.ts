@@ -1,5 +1,10 @@
 import { oidcAuthenticator } from '@backstage/plugin-auth-backend-module-oidc-provider';
-import { gsOidcAuthenticator, requestedConnectorId } from './authenticator';
+import { mockServices } from '@backstage/backend-test-utils';
+import {
+  createGsOidcAuthenticator,
+  refreshFailureReason,
+  requestedConnectorId,
+} from './authenticator';
 
 jest.mock('@backstage/plugin-auth-backend-module-oidc-provider', () => ({
   oidcAuthenticator: {
@@ -26,6 +31,12 @@ function initializeResult(promise: Promise<unknown>) {
     promise,
   };
 }
+
+const logger = mockServices.logger.mock();
+const gsOidcAuthenticator = createGsOidcAuthenticator({
+  providerId: 'oidc-golem',
+  logger,
+});
 
 describe('gsOidcAuthenticator', () => {
   beforeEach(() => {
@@ -85,6 +96,33 @@ describe('gsOidcAuthenticator', () => {
       );
 
       expect(mockRefresh).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith('Session refresh failed', {
+        provider: 'oidc-golem',
+        reason: 'scope_widened',
+      });
+    });
+
+    it('logs a refresh the issuer refuses with its OAuth error code', async () => {
+      const refused = Object.assign(
+        new Error(
+          'invalid_grant (Refresh token is invalid or has already been claimed by another client.)',
+        ),
+        { name: 'OPError', error: 'invalid_grant' },
+      );
+      mockRefresh.mockRejectedValue(refused);
+
+      await expect(
+        gsOidcAuthenticator.refresh(refreshInput(true), ctx),
+      ).rejects.toBe(refused);
+
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+      expect(logger.warn).toHaveBeenCalledWith('Session refresh failed', {
+        provider: 'oidc-golem',
+        reason: 'invalid_grant',
+      });
+      const logged = JSON.stringify((logger.warn as jest.Mock).mock.calls);
+      expect(logged).not.toContain('refresh-token');
+      expect(logged).not.toContain('claimed');
     });
 
     it('cannot tell without persisted scopes and refreshes as upstream does', async () => {
@@ -95,6 +133,18 @@ describe('gsOidcAuthenticator', () => {
       ).resolves.toBe(refreshed);
 
       expect(mockRefresh).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('refreshFailureReason', () => {
+    it.each([
+      [{ error: 'invalid_grant', name: 'OPError' }, 'invalid_grant'],
+      [{ code: 'ECONNREFUSED', name: 'Error' }, 'ECONNREFUSED'],
+      [new TypeError('fetch failed'), 'TypeError'],
+      ['a string', 'unknown'],
+      [undefined, 'unknown'],
+    ])('reads %p as %s', (error, reason) => {
+      expect(refreshFailureReason(error)).toBe(reason);
     });
   });
 

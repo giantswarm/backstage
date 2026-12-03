@@ -11,7 +11,7 @@ import { createCimdRouter } from './oauth2/cimdRouter';
 import { createClusterTokenRouter } from './clusterToken/router';
 import { createGithubTokenRouter } from './githubToken/router';
 import { MusterServerClient } from '@giantswarm/backstage-plugin-gs-node';
-import { gsOidcAuthenticator } from './oidc/authenticator';
+import { createGsOidcAuthenticator } from './oidc/authenticator';
 import { customSignInResolver } from './signInResolver';
 import { waitForIssuerMetadata } from './oidc/issuerMetadata';
 
@@ -75,11 +75,14 @@ export const authModuleGsProviders = createBackendModule({
           providersExtensionPoint.registerProvider({
             providerId: mainAuthProvider,
             factory: createOAuthProviderFactory({
-              // gsOidcAuthenticator wraps the upstream oidc authenticator so
+              // The gs authenticator wraps the upstream oidc authenticator so
               // that a discovery failure after this point (e.g. Dex flapping
               // between the check above and the first login) is retried per
               // request instead of being cached for the process lifetime.
-              authenticator: gsOidcAuthenticator,
+              authenticator: createGsOidcAuthenticator({
+                providerId: mainAuthProvider,
+                logger,
+              }),
               signInResolver: customSignInResolver,
             }),
           });
