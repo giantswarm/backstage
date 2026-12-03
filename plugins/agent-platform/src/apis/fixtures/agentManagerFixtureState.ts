@@ -621,6 +621,68 @@ function seedException(
 }
 
 /**
+ * Where agent-manager reports one agent `managed: 'unconfirmed'`: the
+ * installation that reports the `commit` capability, so its page shows that
+ * no pull request is offered for it either.
+ */
+export const UNCONFIRMED_AGENT_INSTALLATION =
+  ORGANIZATION_PULL_REQUEST_INSTALLATION;
+
+/** The Flux Kustomization that the unconfirmed agent's release labels name, and that is gone. */
+const GONE_KUSTOMIZATION = { namespace: 'flux-giantswarm', name: 'agents' };
+const GONE_KUSTOMIZATION_REF = `${GONE_KUSTOMIZATION.namespace}/${GONE_KUSTOMIZATION.name}`;
+
+/**
+ * Why the Kustomization cannot confirm the labels, as agent-manager's
+ * resolver (gitops-commit's `target`) words a Kustomization that is gone.
+ */
+function goneKustomizationOf(agent: FixtureAgentRecord): string {
+  return `not GitOps-applied: labels unconfirmed: HelmRelease ${agent.namespace}/${agent.name} is labelled as applied by Kustomization ${GONE_KUSTOMIZATION_REF}, which does not exist`;
+}
+
+/**
+ * One agent whose release carries the Flux labels of a Kustomization that is
+ * gone, so agent-manager reports it `managed: 'unconfirmed'` with its reason,
+ * and refuses its live writes (`mustBeWrittenLive`): the ready agent of the
+ * first ready organization the person is an editor of, whose role would let
+ * them change it otherwise. None of the fixtures' tests writes to it. A data
+ * set without such an agent has none.
+ */
+function seedUnconfirmed(
+  organizations: readonly FixtureOrganizationState[],
+  agents: Map<string, StoredAgent>,
+): void {
+  const editors = organizations.find(
+    organization =>
+      organization.state === 'ready' && organization.role === 'editor',
+  );
+  const agent = [...agents.values()].find(
+    candidate =>
+      candidate.namespace === editors?.namespace && candidate.state === 'ready',
+  );
+  if (!agent) {
+    return;
+  }
+  agent.managed = 'unconfirmed';
+  agent.gitOpsUnconfirmed = `agent-manager cannot confirm that the Flux Kustomization ${GONE_KUSTOMIZATION_REF}, which the release's labels name, applies it (${goneKustomizationOf(agent)}): Flux may apply it, so mode apply refuses it`;
+}
+
+/**
+ * agent-manager's refusal of a live write to a release whose Flux labels it
+ * cannot confirm: Flux may apply it and undo the write. Mode commit opens
+ * the pull request instead, as for a release applied from git.
+ */
+function mustBeWrittenLive(agent: StoredAgent): void {
+  if (agent.managed !== 'unconfirmed') {
+    return;
+  }
+  throw refusal(
+    'gitops_owned',
+    `HelmRelease ${agent.namespace}/${agent.name} carries the labels of Flux Kustomization "${GONE_KUSTOMIZATION.name}", which agent-manager cannot confirm or follow to a commit target (${goneKustomizationOf(agent)}): Flux may apply it and undo a live write. Use mode commit, and name the target with repository, branch and path where it finds none`,
+  );
+}
+
+/**
  * agent-manager's stale-write refusal: the release moved past the generation
  * the write was composed from.
  */
@@ -828,6 +890,9 @@ export class AgentManagerFixtureState {
       });
       if (takesToolApproval(installation)) {
         seedException(installation, agents);
+      }
+      if (installation === UNCONFIRMED_AGENT_INSTALLATION) {
+        seedUnconfirmed(organizations, agents);
       }
       state = {
         organizations,
@@ -2848,6 +2913,9 @@ export class AgentManagerFixtureState {
     }
     this.mustWriteAgentsIn(installation, update.namespace);
     const agent = this.stored(installation, update.namespace, update.name);
+    if (!commits) {
+      mustBeWrittenLive(agent);
+    }
     if (takesToolApproval(installation)) {
       mustBeAt(agent, update.expectedGeneration);
     }
@@ -2938,6 +3006,7 @@ export class AgentManagerFixtureState {
     if (commits) {
       return agentCommit('delete', agent, false);
     }
+    mustBeWrittenLive(agent);
     this.stateOf(installation).agents.delete(keyOf(namespace, name));
     this.changed();
     const others = this.agentsIn(installation, namespace);

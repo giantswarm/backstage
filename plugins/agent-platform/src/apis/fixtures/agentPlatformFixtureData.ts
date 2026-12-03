@@ -26,6 +26,7 @@ import {
 
 import type {
   AgentApprovalSetting,
+  AgentManagedBy,
   AgentManagerAgent,
   AgentObjectStatus,
   AgentPluginEntry,
@@ -107,6 +108,13 @@ export type FixtureAgentDetails = {
    * settles; `modelConfig` by default.
    */
   observedModelConfig?: string;
+  /** How agent-manager manages it (`managed`); `helmrelease` by default. */
+  managed?: AgentManagedBy;
+  /**
+   * Why agent-manager cannot confirm the Flux labels of its release, in its
+   * words (`helmRelease.gitOpsUnconfirmed`), with `managed: 'unconfirmed'`.
+   */
+  gitOpsUnconfirmed?: string;
 };
 
 /** An agent of the data set, with what agent-manager wrote of it. */
@@ -298,7 +306,9 @@ function verdictOf(verdict: Verdict | undefined): boolean | null {
 /**
  * An agent as agent-manager's `get_agent` reads it back. Its HelmRelease is
  * ready apart from the agent: the release installs a failed agent as well.
- * One whose release failed has no Agent object.
+ * One whose release failed has no Agent object. One whose release's Flux
+ * labels agent-manager cannot confirm (`managed: 'unconfirmed'`) is no more
+ * GitOps-owned than any other, and says why.
  */
 export function agentManagerAgentOf(
   agent: FixtureAgentRecord,
@@ -339,12 +349,15 @@ export function agentManagerAgentOf(
       defaultWorkspace: agent.defaultWorkspace,
     }),
     status,
-    managed: 'helmrelease',
+    managed: agent.managed ?? 'helmrelease',
     helmRelease: {
       name: agent.name,
       namespace: agent.namespace,
       suspended: false,
       gitOpsOwned: false,
+      ...(agent.gitOpsUnconfirmed && {
+        gitOpsUnconfirmed: agent.gitOpsUnconfirmed,
+      }),
       deleting: false,
       ...(exists
         ? { ready: true, reason: 'InstallSucceeded' }

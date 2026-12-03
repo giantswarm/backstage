@@ -4141,6 +4141,16 @@ sentence (`agentManagerAbsenceReason`). The set is "uncertain", wider than
 agent-manager's one value: a later pull request for `unconfirmed` takes it out
 of the set, and an unknown value stays read-only.
 
+A write dialog (Update skills, Change Harness, Delete) keeps the mode it
+opened with, but not past a fresh read that leaves the agent no write while it
+is open: its ownership turned uncertain, it became the platform's, or
+agent-manager went away. The page then passes `readOnly` to the dialog, which
+writes nothing, live or by pull request: it says "You can no longer change
+this agent" with the same sentence and offers only Close. While a verdict is
+read again there is no sentence, and only the confirm locks. A pull request
+the dialog already opened stays shown. In fixture mode one agent on `fennel`
+is `managed: 'unconfirmed'` (`docs/fixtures.md`, "agent-manager").
+
 Withheld actions are left out of the menu, not shown disabled; the Overview's
 "Managed through GitOps" card explains. `agentManagerAbsenceReason` remains for
 a deep link into `EditAgentPage`.

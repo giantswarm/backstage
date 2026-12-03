@@ -31,6 +31,7 @@ import {
   OPERATION_TTL_MS,
   ORGANIZATION_PULL_REQUEST_INSTALLATION,
   SETTLE_MS,
+  UNCONFIRMED_AGENT_INSTALLATION,
   UNUSED_VERTEX_MODEL,
 } from '../agentManagerFixtureState';
 import {
@@ -488,6 +489,52 @@ describe('the fixture agent-manager', () => {
     await expect(
       withPullRequests.getAgent(agent.namespace, 'fixture-checker'),
     ).rejects.toMatchObject({ code: 'not_found' });
+  });
+
+  it('reports one agent whose Flux labels it cannot confirm, with its reason, and refuses its live writes', async () => {
+    const { server, state } = setup();
+    const client = new AgentManagerClient(
+      musterApiOf(server),
+      UNCONFIRMED_AGENT_INSTALLATION,
+    );
+    const answers = await Promise.all(
+      state
+        .agentRefs(UNCONFIRMED_AGENT_INSTALLATION)
+        .map(ref => client.getAgent(ref.namespace, ref.name)),
+    );
+    const unconfirmed = answers.filter(
+      answer => answer.managed === 'unconfirmed',
+    );
+    expect(unconfirmed).toHaveLength(1);
+    const [agent] = unconfirmed;
+    expect(agent.helmRelease).toMatchObject({
+      gitOpsOwned: false,
+      gitOpsUnconfirmed: expect.stringMatching(
+        /^agent-manager cannot confirm that the Flux Kustomization flux-giantswarm\/agents, .*: Flux may apply it, so mode apply refuses it$/,
+      ),
+    });
+    const { organizations } = await client.listOrganizations();
+    const organization = organizations.find(
+      listed => listed.namespace === agent.namespace,
+    )!;
+    expect(
+      await client.listOrganizationAgents(organization.name, false),
+    ).toContainEqual(
+      expect.objectContaining({ name: agent.name, managed: 'unconfirmed' }),
+    );
+
+    // Refused as Flux's, not as the person's: they may write there.
+    await expect(
+      client.updateAgent({
+        namespace: agent.namespace,
+        name: agent.name,
+        description: 'Changed.',
+      }),
+    ).rejects.toMatchObject({ code: 'gitops_owned' });
+    await expect(
+      client.deleteAgent(agent.namespace, agent.name),
+    ).rejects.toMatchObject({ code: 'gitops_owned' });
+    expect(await client.getAgent(agent.namespace, agent.name)).toEqual(agent);
   });
 
   it('creates an organization that turns ready, and changes its admins', async () => {

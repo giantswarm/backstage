@@ -382,8 +382,18 @@ request is never merged. `validate_agent` in mode `commit` answers as it does
 live, and the dry run of `update_agent` in mode `commit` answers the values
 and the pull request's files, without a pull request. Edit agent, Delete agent
 and Update agents of a skill offer a pull request only for an agent applied
-from git, and no fixture agent is, so they write live on `fennel` too. Every
-other write in mode `commit` is refused there too.
+from git, and no fixture agent is, so they write live on `fennel` too, but for
+one agent there that they do not write at all. Its release carries the Flux
+labels of a Kustomization that is gone (`flux-giantswarm/agents`), so
+agent-manager reports it `managed: unconfirmed`, with its reason in
+`helmRelease.gitOpsUnconfirmed`, and refuses `update_agent` and `delete_agent`
+in mode apply (`gitops_owned`); mode commit answers a pull request, as
+agent-manager does, which the portal never asks for. It is the ready agent of
+the ready organization the person is an editor of (`seedUnconfirmed`), and no
+test writes to it: its page says it is read-only and why, with no Edit,
+Update skills, Change Harness, Delete or pull request, and its edit page says
+it cannot be edited from here. Every other write in mode `commit` is refused
+there too.
 
 `start_session` creates the session in kagent's fixture (see "kagent"), so
 the session page it leads to opens it and sends the first prompt.
@@ -861,7 +871,9 @@ modules and tests import (`giantswarm/no-fixture-imports` fails on any other imp
   organizations of each installation (admin, editor, user, so the New agent form's "needs the
   editor role" shows), manages the orphaned, pending-erase and deleting ones and is no
   member of the pending one. Only ready agents of ready organizations have
-  sessions, and one pending agent has a failed release. Each session's `turn`
+  sessions, and one pending agent has a failed release. agent-manager's
+  fixture reports one ready agent on `fennel` as `managed: unconfirmed`, so
+  its page shows it read-only (see "agent-manager"). Each session's `turn`
   says what its newest turn came to; besides the sessions of each agent, every
   installation has one session per turn state (`SESSION_TURNS`, the
   `turnSessions` setting), moved in the last two days, drawn after every other
