@@ -912,16 +912,24 @@ const WORKFLOW_STATE_SHOWS: Record<WorkflowState, string> = {
     'Validation warning: its last step calls a tool no connector offers',
 };
 
+const TAG_COUNTS = ['no tags', 'one tag', 'two tags'];
+
 /**
  * What the Workflows list shows of a workflow's source, category and tags,
- * by {@link workflowGrouping}'s place in the list: the end of its note.
+ * as {@link workflowGrouping} gave them: the end of its note.
  */
-const WORKFLOW_GROUPING_SHOWS = [
-  'listed as GitOps, with a category and two tags',
-  'listed as manually added, with one tag',
-  'listed as GitOps, with a category and no tags',
-  'listed as manually added, with neither a category nor tags',
-] as const;
+function workflowGroupingShows({
+  gitops,
+  category,
+  tags,
+}: Pick<FixtureWorkflow, 'category' | 'tags' | 'gitops'>): string {
+  const source = gitops ? 'listed as GitOps' : 'listed as manually added';
+  const count = TAG_COUNTS[tags.length] ?? `${tags.length} tags`;
+  if (!category && tags.length === 0) {
+    return `${source}, with neither a category nor tags`;
+  }
+  return `${source}, with ${category ? 'a category and ' : ''}${count}`;
+}
 
 /** muster workflows, `count` in each installation. */
 export function buildWorkflows(
@@ -934,14 +942,17 @@ export function buildWorkflows(
     installations,
     settings,
     { count: 3, states: WORKFLOW_STATES },
-    (installation, state, nameLength, index) => ({
-      installation: installation.name,
-      name: name(nameLength).name,
-      description: fixtureSentence(context.random),
-      state,
-      ...workflowGrouping(index, nameLength),
-      shows: `${WORKFLOW_STATE_SHOWS[state]}; ${WORKFLOW_GROUPING_SHOWS[index % 4]}.`,
-    }),
+    (installation, state, nameLength, index) => {
+      const grouping = workflowGrouping(index, nameLength);
+      return {
+        installation: installation.name,
+        name: name(nameLength).name,
+        description: fixtureSentence(context.random),
+        state,
+        ...grouping,
+        shows: `${WORKFLOW_STATE_SHOWS[state]}; ${workflowGroupingShows(grouping)}.`,
+      };
+    },
   );
 }
 

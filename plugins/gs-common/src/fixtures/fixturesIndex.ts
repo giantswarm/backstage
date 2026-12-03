@@ -1,3 +1,4 @@
+import { fixtureClusterNamespaceOf } from './clusterBuilders';
 import { createFixtureDataSet, type FixtureDataSet } from './dataSet';
 
 /**
@@ -82,9 +83,7 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
     rows: data =>
       firstOfEachNote(data, data.clusters, cluster => ({
         name: cluster.name,
-        // The namespace of an organization's clusters, as Giant Swarm names
-        // it; the management cluster's organization is `giantswarm`.
-        path: `/platform/clusters/${cluster.installation}/org-${cluster.organization}/${cluster.name}`,
+        path: `/platform/clusters/${cluster.installation}/${fixtureClusterNamespaceOf(cluster)}/${cluster.name}`,
       })),
   },
 ];

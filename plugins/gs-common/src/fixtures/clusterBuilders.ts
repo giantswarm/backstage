@@ -9,6 +9,8 @@ import {
   HOUR,
   isoAgo,
 } from './builders';
+import { Constants } from '../constants';
+import { ORGANIZATION_NAMESPACE_PREFIX } from '../organizationNamespace';
 import type { FixtureGpuCluster } from './hostingBuilders';
 import { createNamer, fitName, MAX_NAME_LENGTH } from './names';
 import { createRandom, type FixtureRandom, hashOf } from './random';
@@ -664,6 +666,19 @@ export function buildClusters(
   return withClusterNotes([...management, ...workload, ...gpu, ...azure]);
 }
 
+/**
+ * The namespace of a cluster, as Giant Swarm names it: the management
+ * cluster's own, else its organization's. The fixture Kubernetes API serves
+ * the cluster there, and its page's address names it.
+ */
+export function fixtureClusterNamespaceOf(
+  cluster: Pick<FixtureCluster, 'kind' | 'organization'>,
+): string {
+  return cluster.kind === 'management'
+    ? Constants.MANAGEMENT_CLUSTER_NAMESPACE
+    : `${ORGANIZATION_NAMESPACE_PREFIX}${cluster.organization}`;
+}
+
 /** A cluster before its note, which says what the others around it make it. */
 type ClusterRecord = Omit<FixtureCluster, 'shows'>;
 
@@ -732,7 +747,8 @@ function withClusterNotes(clusters: ClusterRecord[]): FixtureCluster[] {
       kind = cluster.gitOpsRepository ? 'gitOps' : 'byHand';
     }
     const parts: string[] = [CLUSTER_SHOWS[kind]];
-    if (cluster.releaseVersion === RELEASES[0].release) {
+    // As the page decides it: by the Kubernetes version, whatever the release.
+    if (cluster.kubernetesVersion === RELEASES[0].kubernetes) {
       parts.push(
         `Kubernetes ${RELEASES[0].kubernetes.replace(/\.\d+$/, '')} past its end of life (EOL)`,
       );

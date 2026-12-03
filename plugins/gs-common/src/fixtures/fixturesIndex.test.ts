@@ -131,7 +131,7 @@ describe('the index of seeded states', () => {
   });
 
   it.each(['base', 'many', 'long-names'] as const)(
-    'has one sentence for each kind of workflow and of cluster of %s',
+    'has a sentence for every workflow and cluster of %s, and one for each kind of workflow',
     scenario => {
       const { workflows, clusters } = scenarioDataSet(scenario);
       for (const item of [...workflows, ...clusters]) {
@@ -145,20 +145,6 @@ describe('the index of seeded states', () => {
       expect([...notes.values()].filter(set => set.size > 1)).toEqual([]);
     },
   );
-
-  it('lists a workflow and a cluster of every note, on an installation the portal reaches', () => {
-    const data = createFixtureDataSet();
-    const reached = data.installations
-      .filter(installation => installation.state === 'reachable')
-      .map(installation => installation.name);
-    const index = fixturesIndexMarkdown(data);
-    const items = [...data.workflows, ...data.clusters].filter(item =>
-      reached.includes(item.installation),
-    );
-    for (const item of items) {
-      expect(index).toContain(tableCell(item.shows));
-    }
-  });
 
   it('seeds every workflow and cluster state on the reached installations', () => {
     const { workflows, clusters, installations } = baseDataSet();

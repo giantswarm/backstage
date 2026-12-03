@@ -974,6 +974,8 @@ is a sentence, sessions of one kind share one note, and in `base` each note
 belongs to one session name. It fails too when a workflow's or a cluster's
 note is not a sentence, when workflows of one kind differ in their notes, and
 when the base data set stops showing a state of a workflow or a cluster.
+A test in muster and one in gs open each Workflow and Cluster path of the
+index against the objects their fixture APIs serve.
 
 ### The layout check
 
