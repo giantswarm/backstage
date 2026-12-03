@@ -15,9 +15,7 @@ import { shellSignInProviders, signInProviders } from '../signInProviders';
  * The identity with a sign-out that first removes every plugin's persisted
  * query cache, so the next person on this browser restores none of it.
  */
-export function removingQueryCachesOnSignOut(
-  identityApi: IdentityApi,
-): IdentityApi {
+function removingQueryCachesOnSignOut(identityApi: IdentityApi): IdentityApi {
   return {
     getProfileInfo: () => identityApi.getProfileInfo(),
     getBackstageIdentity: () => identityApi.getBackstageIdentity(),
