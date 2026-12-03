@@ -116,6 +116,18 @@ export function toAgentIdentifier(namespace: string, name: string): string {
   return encodeKagentAgentId(namespace, name);
 }
 
+/** What a session row takes from the `Agent` its session runs. */
+export type SessionAgent = Pick<
+  AgentRow,
+  'installation' | 'namespace' | 'technicalName' | 'name' | 'modelName'
+>;
+
+/**
+ * The agents sessions are named after, keyed `${installation}|${encodedAgentId}`
+ * ({@link buildAgentIndex}).
+ */
+export type SessionAgentIndex = ReadonlyMap<string, SessionAgent>;
+
 /**
  * Index the already-loaded `Agent` CRs by `${installation}|${encodedAgentId}`.
  *
@@ -124,8 +136,10 @@ export function toAgentIdentifier(namespace: string, name: string): string {
  * which encode identically — resolve to the first by sorted technical name so the
  * result is at least deterministic.
  */
-export function buildAgentIndex(agents: AgentRow[]): Map<string, AgentRow> {
-  const index = new Map<string, AgentRow>();
+export function buildAgentIndex<A extends SessionAgent>(
+  agents: A[],
+): Map<string, A> {
+  const index = new Map<string, A>();
 
   const sorted = [...agents].sort((a, b) =>
     a.technicalName.localeCompare(b.technicalName),
@@ -161,7 +175,7 @@ export function decodeAgentIdLabel(agentId: string): string {
 /** Flatten a {@link KagentSession} into a plain {@link SessionRow}. */
 export function toSessionRow(
   session: KagentSession,
-  agentIndex: Map<string, AgentRow>,
+  agentIndex: SessionAgentIndex,
 ): SessionRow {
   const match = session.agentId
     ? agentIndex.get(`${session.installation}|${session.agentId}`)
