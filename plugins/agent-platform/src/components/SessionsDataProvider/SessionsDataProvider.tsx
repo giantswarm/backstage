@@ -31,7 +31,12 @@ import {
 } from '../../lib/readFailure';
 import { readSessionsOnce } from '../../lib/readSessionsOnce';
 import { PortalSessionEndedError } from '../../lib/portalSession';
-import { SessionRow, sortSessionRows, toSessionRow } from './helpers';
+import {
+  SessionRow,
+  sortSessionRows,
+  toSessionRow,
+  type SessionAgentIndex,
+} from './helpers';
 
 export type SessionsContextValue = {
   /**
@@ -138,8 +143,9 @@ const SessionsContext = createContext<SessionsContextValue | undefined>(
  * section's scope that runs kagent and that the backend proxies, and exposes
  * them as plain rows.
  *
- * Agent names and avatars are resolved against the `Agent` CRs loaded by
- * {@link AgentsDataProvider}, so this must be mounted inside one.
+ * Agent names are resolved against `agentIndex`; without one, against the
+ * `Agent` CRs loaded by {@link AgentsDataProvider}, which must then be mounted
+ * above.
  *
  * Unlike {@link AgentsDataProvider} this keeps **no sticky per-installation
  * cache**. That machinery exists there because `useResources` returns fresh
@@ -156,9 +162,50 @@ const SessionsContext = createContext<SessionsContextValue | undefined>(
 export function SessionsDataProvider({
   children,
   enabled = true,
+  agentIndex,
 }: {
   children: ReactNode;
   enabled?: boolean;
+  /** The agents sessions are named after; {@link AgentsDataProvider}'s when absent. */
+  agentIndex?: SessionAgentIndex;
+}) {
+  if (agentIndex) {
+    return (
+      <SessionsData enabled={enabled} agentIndex={agentIndex}>
+        {children}
+      </SessionsData>
+    );
+  }
+  return (
+    <SessionsDataNamedAfterLoadedAgents enabled={enabled}>
+      {children}
+    </SessionsDataNamedAfterLoadedAgents>
+  );
+}
+
+function SessionsDataNamedAfterLoadedAgents({
+  children,
+  enabled,
+}: {
+  children: ReactNode;
+  enabled: boolean;
+}) {
+  const agentIndex = useAgentIndex();
+  return (
+    <SessionsData enabled={enabled} agentIndex={agentIndex}>
+      {children}
+    </SessionsData>
+  );
+}
+
+function SessionsData({
+  children,
+  enabled,
+  agentIndex,
+}: {
+  children: ReactNode;
+  enabled: boolean;
+  agentIndex: SessionAgentIndex;
 }) {
   const kagentApi = useApi(kagentApiRef);
   const queryClient = useQueryClient();
@@ -272,8 +319,6 @@ export function SessionsDataProvider({
   // The identity probes follow the same order: no request leaves for another
   // installation before the home has answered.
   const capabilitiesFor = useKagentCapabilitiesMap(queriedTargets);
-
-  const agentIndex = useAgentIndex();
 
   // useQueries returns fresh arrays every render, so key the memo on a stable
   // signature of the per-installation outcomes.

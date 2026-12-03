@@ -31,9 +31,12 @@ import {
 import { workspaceNameLabel } from '../../lib/sessionWorkspace';
 import { ACTIVE_REFETCH_INTERVAL_MS } from '../../lib/kagentSessionPolling';
 import { sessionDetailRouteRef, sessionsRouteRef } from '../../routes';
-import { AgentPlatformProviders } from '../AgentPlatformProviders';
 import { PortalSessionEndedAlert } from '../PortalSessionEndedAlert';
-import { useSessions } from '../SessionsDataProvider';
+import { QueryClientProvider } from '../QueryClientProvider';
+import {
+  SessionsNamedAfterAgentLists,
+  useSessions,
+} from '../SessionsDataProvider';
 import type { SessionRow } from '../SessionsDataProvider';
 import { sessionsListSearch } from '../SessionsTable/filters';
 import {
@@ -557,8 +560,10 @@ function RecentSessionsList({
  * session waiting for the person, then the most recently *active*, closed by
  * the All sessions link; the full rule is `groupRailSessions`'.
  *
- * Mounts its own data providers. Renders nothing when the session detail route
- * is not bound, which is the case when the Agent Platform page is disabled.
+ * Mounts its own data providers: the sessions, named after the `Agent` lists
+ * alone ({@link SessionsNamedAfterAgentLists}), and none of the Agent
+ * Platform's other fleet-wide reads. Renders nothing when the session detail route is
+ * not bound, which is the case when the Agent Platform page is disabled.
  */
 export function RecentSessions({
   limit = DEFAULT_RECENT_SESSIONS_LIMIT,
@@ -569,12 +574,14 @@ export function RecentSessions({
     return null;
   }
   return (
-    <AgentPlatformProviders>
-      <RecentSessionsList
-        limit={limit}
-        sessionDetailRoute={sessionDetailRoute}
-        shellRail={shellRail}
-      />
-    </AgentPlatformProviders>
+    <QueryClientProvider>
+      <SessionsNamedAfterAgentLists>
+        <RecentSessionsList
+          limit={limit}
+          sessionDetailRoute={sessionDetailRoute}
+          shellRail={shellRail}
+        />
+      </SessionsNamedAfterAgentLists>
+    </QueryClientProvider>
   );
 }

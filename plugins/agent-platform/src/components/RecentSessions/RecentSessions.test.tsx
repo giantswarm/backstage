@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { KagentSession } from '@giantswarm/backstage-plugin-agent-platform-common';
 import { TOUCH_QUERY } from '@giantswarm/backstage-plugin-ui-react';
 import { declaredStyle } from '@giantswarm/backstage-plugin-ui-react/testUtils';
+import { Agent } from '@giantswarm/backstage-plugin-kubernetes-react';
 import { kagentApiRef } from '../../apis';
 import { KagentApi } from '../../apis/types';
 import { sessionsRouteRef } from '../../routes';
@@ -56,14 +57,34 @@ jest.mock('../QueryClientProvider', () => ({
   ),
 }));
 
-jest.mock('../ModelConfigsProvider', () => ({
-  ModelConfigsProvider: ({ children }: { children: ReactNode }) => children,
+const mockUseResources = jest.fn();
+jest.mock('@giantswarm/backstage-plugin-kubernetes-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-kubernetes-react'),
+  useResources: (...args: unknown[]) => mockUseResources(...args),
 }));
 
-jest.mock('../AgentsDataProvider', () => ({
-  AgentsDataProvider: ({ children }: { children: ReactNode }) => children,
-  useAgents: () => ({ rows: [] }),
+jest.mock('../../hooks/useNamespacedResources', () => ({
+  ...jest.requireActual('../../hooks/useNamespacedResources'),
+  useNamespacedFallback: (base: unknown) => base,
 }));
+
+const mockOrganizationDirectoryRead = jest.fn();
+jest.mock('../OrganizationDirectoryProvider', () => ({
+  ...jest.requireActual('../OrganizationDirectoryProvider'),
+  OrganizationDirectoryProvider: ({ children }: { children: ReactNode }) => {
+    mockOrganizationDirectoryRead();
+    return children;
+  },
+}));
+
+function agentsAnswer(agents: Agent[]) {
+  return {
+    resources: agents,
+    clustersData: [{ cluster: 'gazelle', data: [] }],
+    errors: [],
+    isLoading: false,
+  };
+}
 
 jest.mock('../../hooks/useKagentCapabilities', () => ({
   useKagentCapabilitiesMap: () => () => ({}),
@@ -151,6 +172,9 @@ beforeEach(() => {
   listSessions.mockReset();
   listSessionStates.mockReset();
   listInstallations.mockClear();
+  mockOrganizationDirectoryRead.mockClear();
+  mockUseResources.mockReset();
+  mockUseResources.mockReturnValue(agentsAnswer([]));
   listSessions.mockResolvedValue([
     session('old', '2026-07-20T10:00:00Z', 'Oldest'),
     session('new', '2026-07-23T10:00:00Z', 'Newest'),
@@ -194,6 +218,54 @@ describe('RecentSessions', () => {
     const [newest, middle] = await within(list).findAllByRole('link');
     expect(newest).toHaveTextContent(/ · ws-docs$/);
     expect(middle).not.toHaveTextContent('ws-docs');
+  });
+
+  it('names each session after its agent, read from the Agent list alone', async () => {
+    mockUseResources.mockReturnValue(
+      agentsAnswer([
+        new Agent(
+          {
+            apiVersion: 'api.kagent.dev/v1alpha3',
+            kind: 'Agent',
+            metadata: {
+              name: 'pr-reviewer',
+              namespace: 'agent-platform',
+              annotations: { 'ui.giantswarm.io/display-name': 'PR Reviewer' },
+            },
+          },
+          'gazelle',
+        ),
+      ]),
+    );
+    listSessions.mockResolvedValue([
+      {
+        ...session('new', '2026-07-23T10:00:00Z', 'Newest'),
+        workspace: { volumeHandle: 'fs-1::docs', fetched: [], providers: [] },
+      },
+    ]);
+    await renderRecent();
+
+    const list = await screen.findByRole('list', { name: 'Recent' });
+    const [newest] = await within(list).findAllByRole('link');
+    expect(newest).toHaveTextContent('Newest');
+    expect(newest).toHaveTextContent('PR Reviewer · ws-docs');
+
+    const readKinds = mockUseResources.mock.calls.map(
+      ([, Resource]) => (Resource as { kind?: string }).kind,
+    );
+    expect(new Set(readKinds)).toEqual(new Set([Agent.kind]));
+    expect(mockOrganizationDirectoryRead).not.toHaveBeenCalled();
+  });
+
+  it('names a session whose agent the Agent list does not hold by its agent id', async () => {
+    listSessions.mockResolvedValue([
+      session('new', '2026-07-23T10:00:00Z', 'Newest'),
+    ]);
+    await renderRecent();
+
+    const list = await screen.findByRole('list', { name: 'Recent' });
+    const [newest] = await within(list).findAllByRole('link');
+    expect(newest).toHaveTextContent('agent-platform/pr-reviewer');
   });
 
   it('labels the list without a heading of its own', async () => {

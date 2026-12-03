@@ -1,5 +1,6 @@
 export { SessionsDataProvider, useSessions } from './SessionsDataProvider';
 export type { SessionsContextValue } from './SessionsDataProvider';
+export { SessionsNamedAfterAgentLists } from './SessionsNamedAfterAgentLists';
 export {
   buildAgentIndex,
   decodeAgentIdLabel,
@@ -7,4 +8,4 @@ export {
   sessionSearchFn,
   toAgentIdentifier,
 } from './helpers';
-export type { SessionRow } from './helpers';
+export type { SessionAgent, SessionAgentIndex, SessionRow } from './helpers';
