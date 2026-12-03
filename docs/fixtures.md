@@ -72,14 +72,15 @@ the fixture Kubernetes API, of the fixture Mimir and of the Plans and Roadmap
 fixtures (Hive, see "Plans" and "Roadmap") without restarting the server: load
 any page with `?fixtures=<scenario>`.
 
-| Scenario     | What those fixture APIs serve                                                                                                                                                                                                                                                                                                                                                                                               |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `base`       | The base data set (see "The data set"). The default.                                                                                                                                                                                                                                                                                                                                                                        |
-| `empty`      | The three installations, with nothing in them: no organizations, agents, sessions, connectors, workflows, workspaces, toolchains, skill repositories, model backends or clusters (not even a management cluster).                                                                                                                                                                                                           |
-| `many`       | Hundreds of items in each list a page shows: per installation about 250 agents, 200 connectors, 120 workflows and their executions, 300 sessions, 100 hosted models, 100 clusters, and dozens of pools, workspaces and toolchains.                                                                                                                                                                                          |
-| `long-names` | Every name as long as a Kubernetes name may be (63 characters), display names as long in whole words. Except: GPU clusters 40, so their pools' names, which start with them, stay apart; the mounted cache claim, `hf-cache` as the serving slice names it; executions, named by their id; model backends, which model-manager names by their kind and the pages read as it; and the installations, which the config names. |
-| `loading`    | No call ever answers.                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `error`      | Every call fails (below).                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Scenario      | What those fixture APIs serve                                                                                                                                                                                                                                                                                                                                                                                               |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `base`        | The base data set (see "The data set"). The default.                                                                                                                                                                                                                                                                                                                                                                        |
+| `empty`       | The three installations, with nothing in them: no organizations, agents, sessions, connectors, workflows, workspaces, toolchains, skill repositories, model backends or clusters (not even a management cluster).                                                                                                                                                                                                           |
+| `many`        | Hundreds of items in each list a page shows: per installation about 250 agents, 200 connectors, 120 workflows and their executions, 300 sessions, 100 hosted models, 100 clusters, and dozens of pools, workspaces and toolchains.                                                                                                                                                                                          |
+| `long-names`  | Every name as long as a Kubernetes name may be (63 characters), display names as long in whole words. Except: GPU clusters 40, so their pools' names, which start with them, stay apart; the mounted cache claim, `hf-cache` as the serving slice names it; executions, named by their id; model backends, which model-manager names by their kind and the pages read as it; and the installations, which the config names. |
+| `loading`     | No call ever answers.                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `error`       | Every call fails (below).                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `mixed-fleet` | The base data set, but the installations do not all run the same: `fennel` runs no muster, and `tarragon`'s API groups cannot be read (below).                                                                                                                                                                                                                                                                              |
 
 The app reads the scenario as it starts, before any redirect can drop the
 parameter, and keeps it for the page load (`fixtureScenarioOfPage` in
@@ -94,6 +95,16 @@ it with `withFixtureScenario` for `loading` and `error`. A module that keeps a
 state built from the data set registers how to drop it with
 `onFixtureScenarioReset`, so a test that switches the scenario with
 `setFixtureScenarioForTests` gets one built from the new data set.
+
+In `mixed-fleet`, only the fixture Kubernetes API differs from `base`: `fennel`
+serves no `muster.giantswarm.io` API group (its `/apis` leaves it out, and its
+reads answer 404), and `tarragon`'s `GET /apis` answers a 503. muster-backend
+still lists all three installations, as it derives a muster address for every
+installation it knows. So the installation inventory says `fennel` runs no
+muster and cannot read `tarragon`: the state of the Organizations page, whose
+"could not be checked" line leaves `fennel` out and names `tarragon` with the
+inventory's reason, and of every page that reads which installations run
+kagent or muster.
 
 In `error`:
 
@@ -931,16 +942,37 @@ the host: fixture mode picks its port). It is generated: write it with
 does, so committing it changes nothing. It is made of the `shows` notes of the
 items (`FixtureShows` in `plugins/gs-common/src/fixtures/builders.ts`): one
 sentence a tester looking for the state recognizes, which the builder sets
-next to the item's name, from the state it gives the item. The first item
-of each note on an installation the portal reaches gives the path.
+next to the item's name, from the state it gives the item. A note describes
+the item as seeded: a write in fixture mode that changes the item leaves its
+note as it was. A path is that of the first item of its note on an installation the portal reaches; an
+organization's, of the first
+organization of its note on any installation, the unreachable one included,
+whose organizations' pages show that it did not answer; and every
+installation has a row.
 
 The sessions carry notes, and their names say what they show. The agents,
-connectors, workspaces, toolchains and toolchain sources of the
-Customize pages carry notes and keep their generated names, which tests and
-checklists use. The two agents agent-manager's fixture seeds something on
-(an agent whose Flux labels it cannot confirm, and one with an approval
-exception) are marked in the data set (`FixtureAgent.seeded`), so their
-notes say so. An area that adds notes:
+connectors, workspaces, toolchains and toolchain sources of the Customize
+pages, muster's workflows, the clusters of the Platform section, the
+organizations and the installations carry notes too, and keep their names,
+which tests and checklists use. The two agents agent-manager's fixture seeds
+something on (an agent whose Flux labels it cannot confirm, and one with an
+approval exception) are marked in the data set (`FixtureAgent.seeded`), so
+their notes say so. A workflow's note is made of its state and of its source,
+category and tags; a cluster's of what its page shows first (the management
+cluster, the environment's; creating; deleting; GPU; Azure; through GitOps or
+by hand), then its Kubernetes version past its end of life, a Karpenter pool,
+a node not ready and a Gateways tab of older bundles, where it has them. A
+workflow's runs are no item of the index: every workflow has one of each
+outcome, under its Usage tab. An organization's note follows its state and,
+while ready, the person's role in it; on the unreachable installation every
+organization's page shows only that it did not answer, and its note says so.
+An installation has no page of its own in fixture mode: its row opens the
+page where its state shows, Customize · Connectors for a reachable one,
+Organizations for the unreachable one. Its muster's governance mode
+(`governance` on the installation, which muster's fixture reports) is no
+state a page shows, only the preset the new-connector wizard's Test & Tools
+step starts a connector on, so its note leaves it out: `meadow` and
+`tarragon` are trusted, `fennel` governed. An area that adds notes:
 
 1. Adds `FixtureShows` to its record type and sets `shows` in its builder,
    next to the name, from a table keyed by the state it gives the item, as
@@ -949,7 +981,8 @@ notes say so. An area that adds notes:
    it is.
 2. Adds its page to `FIXTURE_INDEX_PAGES` in
    `plugins/gs-common/src/fixtures/fixturesIndex.ts`: a title, the route
-   template and how an item's path is made.
+   template (none for a group whose rows open different pages) and how an
+   item's path is made.
 3. Adds the check of its notes to `fixturesIndex.test.ts`, and runs
    `yarn fixtures index`.
 
@@ -961,7 +994,14 @@ is a sentence, sessions of one kind share one note, and in `base` each note
 belongs to one session name. It fails too when an agent, connector,
 workspace or toolchain of those scenarios has no sentence, or when a note an
 item of `base` has on an installation the portal reaches is missing from the
-index.
+index; when a workflow's or a cluster's
+note is not a sentence, when workflows of one kind differ in their notes, and
+when the base data set stops showing a state of a workflow or a cluster;
+and when an organization's or an installation's note is not a sentence, items
+of one kind differ in their notes, a note of the base data set belongs to
+more than one kind, or the index leaves one out. A test in muster and one in
+gs open each Workflow and Cluster path of the index against the objects their
+fixture APIs serve.
 
 ### The layout check
 

@@ -117,7 +117,8 @@ export type SessionMessage = (typeof SESSION_MESSAGES)[number];
  * What a seeded item demonstrates, for the index of seeded states
  * (docs/fixtures-index.md, `yarn fixtures index`): one sentence a tester
  * looking for that state recognizes. A builder sets it next to the item's
- * name, from the state it gives the item.
+ * name, from the state it gives the item. It describes the item as seeded:
+ * a fixture write that changes the item later leaves it as it was.
  */
 export type FixtureShows = {
   /** One sentence, starting with what the page shows. */
@@ -132,12 +133,20 @@ export type WorkflowState = (typeof WORKFLOW_STATES)[number];
 export const EXECUTION_STATES = ['completed', 'failed', 'inprogress'] as const;
 export type ExecutionState = (typeof EXECUTION_STATES)[number];
 
-export type FixtureInstallation = {
+/**
+ * The governance mode an installation's muster reports
+ * (`core_mcpserver_list`'s `governance`): `trusted`, or `governed`, where a
+ * new connector's tools start stricter.
+ */
+export type GovernanceMode = 'trusted' | 'governed';
+
+export type FixtureInstallation = FixtureShows & {
   name: string;
   state: InstallationState;
+  governance: GovernanceMode;
 };
 
-export type FixtureOrganization = {
+export type FixtureOrganization = FixtureShows & {
   installation: string;
   name: string;
   displayName: string;
@@ -205,7 +214,7 @@ export type FixtureSession = FixtureShows & {
   updatedAt: string;
 };
 
-export type FixtureWorkflow = {
+export type FixtureWorkflow = FixtureShows & {
   installation: string;
   name: string;
   description: string;
@@ -296,9 +305,24 @@ export function isoAgo(context: BuilderContext, ms: number): string {
 }
 
 /**
+ * An installation's note, by whether the portal reaches its muster. Its
+ * governance mode is no state a page shows (only the preset a new
+ * connector starts with), so the note leaves it out.
+ */
+const INSTALLATION_SHOWS: Record<InstallationState, string> = {
+  reachable:
+    'Reachable: Customize · Connectors lists its connectors, Connected, Sign in needed, Failed and Deactivated among them.',
+  unreachable:
+    'Not reachable: Organizations could not be checked on it, as the portal cannot reach Muster there, and its pages say it did not answer.',
+  unknown:
+    'Not checked yet: the portal has not settled whether it reaches its muster.',
+};
+
+/**
  * Installations: {@link FIXTURE_INSTALLATIONS} first, the ones fixture mode
  * serves, whatever the name length; any beyond them have made-up names and
  * are not served. The base data set has two reachable and one unreachable.
+ * The second one's muster is governed, every other trusted.
  */
 export function buildInstallations(
   context: BuilderContext,
@@ -312,10 +336,15 @@ export function buildInstallations(
       count: FIXTURE_INSTALLATIONS.length,
       states: ['reachable', 'reachable', 'unreachable'],
     },
-    (_, state, nameLength, index) => ({
-      name: FIXTURE_INSTALLATIONS[index] ?? name(nameLength).name,
-      state,
-    }),
+    (_, state, nameLength, index) => {
+      const governance: GovernanceMode = index === 1 ? 'governed' : 'trusted';
+      return {
+        name: FIXTURE_INSTALLATIONS[index] ?? name(nameLength).name,
+        state,
+        governance,
+        shows: INSTALLATION_SHOWS[state],
+      };
+    },
   );
 }
 
@@ -325,6 +354,61 @@ export function buildInstallations(
  * pages show what each role may do.
  */
 const READY_ROLES: readonly OrganizationRole[] = ['admin', 'user', 'editor'];
+
+/**
+ * An organization's note, by its state and, while ready, the person's role
+ * in it: what its page shows.
+ */
+const ORGANIZATION_SHOWS: Record<Exclude<OrganizationState, 'ready'>, string> &
+  Record<`ready/${OrganizationRole}`, string> = {
+  'ready/admin':
+    'Ready, you its admin: Delete organization, and Add group and Add person under Admins.',
+  'ready/editor':
+    'Ready, you a member with the Agent platform editor role: no Delete organization, and Admins only listed.',
+  'ready/user':
+    'Ready, you a member with the Agent platform user role: no Delete organization, and Admins only listed.',
+  'ready/none':
+    'Ready, you no member of it: no Delete organization, and Admins only listed.',
+  pending:
+    'Not ready yet in the list; its page says the operator has not created its namespace yet, with no tabs.',
+  orphaned:
+    'Missing from git: its file was removed without a delete pull request, its workers are stopped, and the last commit that held it is named.',
+  pendingErase:
+    'Pending erase: its delete pull request merged, its members, models and credentials can no longer be changed, and Erase now is offered.',
+  deleting:
+    'Erasing: it is being erased, its members, models and credentials can no longer be changed, and Technical details name the erasure step.',
+};
+
+/**
+ * The note of an organization on an installation the portal does not reach,
+ * or has not reached yet: its page shows only that, whatever its state.
+ */
+const UNREACHED_ORGANIZATION_SHOWS: Record<
+  Exclude<InstallationState, 'reachable'>,
+  string
+> = {
+  unreachable:
+    'Unreachable installation: Could not read agent-manager on the installation, it did not answer, with Check again.',
+  unknown:
+    'Installation not checked yet: the page waits for agent-manager on the installation to answer.',
+};
+
+/**
+ * What an organization's page shows, as its note says it: by the state of
+ * its installation, its own and, while ready, the person's role in it.
+ */
+export function organizationShows(
+  installation: InstallationState,
+  state: OrganizationState,
+  role: OrganizationRole,
+): string {
+  if (installation !== 'reachable') {
+    return UNREACHED_ORGANIZATION_SHOWS[installation];
+  }
+  return state === 'ready'
+    ? ORGANIZATION_SHOWS[`ready/${role}`]
+    : ORGANIZATION_SHOWS[state];
+}
 
 /**
  * Organizations, `count` in each installation. The person manages every
@@ -371,6 +455,7 @@ export function buildOrganizations(
       // only to read: the data set keeps its suffixed names, which the
       // gateway's usage figures are derived from.
       const suffix = hex(context, 5);
+      const role = roleOf(installation.name, state);
       return {
         installation: installation.name,
         name: organization.name,
@@ -385,7 +470,8 @@ export function buildOrganizations(
           )}-${suffix}`,
         }),
         state,
-        role: roleOf(installation.name, state),
+        role,
+        shows: organizationShows(installation.state, state, role),
       };
     },
   );
@@ -1057,6 +1143,32 @@ export function buildMessageSessions(
   );
 }
 
+/** What a workflow's page shows of its state, the start of its note. */
+const WORKFLOW_STATE_SHOWS: Record<WorkflowState, string> = {
+  available: 'Every step calls a tool a connector offers',
+  unavailable:
+    'Validation warning: its last step calls a tool no connector offers',
+};
+
+const TAG_COUNTS = ['no tags', 'one tag', 'two tags'];
+
+/**
+ * What the Workflows list shows of a workflow's source, category and tags,
+ * as {@link workflowGrouping} gave them: the end of its note.
+ */
+function workflowGroupingShows({
+  gitops,
+  category,
+  tags,
+}: Pick<FixtureWorkflow, 'category' | 'tags' | 'gitops'>): string {
+  const source = gitops ? 'listed as GitOps' : 'listed as manually added';
+  const count = TAG_COUNTS[tags.length] ?? `${tags.length} tags`;
+  if (!category && tags.length === 0) {
+    return `${source}, with neither a category nor tags`;
+  }
+  return `${source}, with ${category ? 'a category and ' : ''}${count}`;
+}
+
 /** muster workflows, `count` in each installation. */
 export function buildWorkflows(
   context: BuilderContext,
@@ -1068,13 +1180,17 @@ export function buildWorkflows(
     installations,
     settings,
     { count: 3, states: WORKFLOW_STATES },
-    (installation, state, nameLength, index) => ({
-      installation: installation.name,
-      name: name(nameLength).name,
-      description: fixtureSentence(context.random),
-      state,
-      ...workflowGrouping(index, nameLength),
-    }),
+    (installation, state, nameLength, index) => {
+      const grouping = workflowGrouping(index, nameLength);
+      return {
+        installation: installation.name,
+        name: name(nameLength).name,
+        description: fixtureSentence(context.random),
+        state,
+        ...grouping,
+        shows: `${WORKFLOW_STATE_SHOWS[state]}; ${workflowGroupingShows(grouping)}.`,
+      };
+    },
   );
 }
 

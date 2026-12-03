@@ -13,6 +13,7 @@ export {
   FOREIGN_PUBLIC_AGENT,
   fixturePublicAgentsOf,
   fixturePublicNamespaceOf,
+  organizationShows,
   OWN_PUBLIC_AGENT,
   MINUTE,
   SESSION_MESSAGES,
@@ -32,6 +33,7 @@ export {
   type FixturePublicAgent,
   type FixtureSession,
   type FixtureShows,
+  type GovernanceMode,
   type FixtureToolsetPreset,
   type FixtureWorkflow,
   type OrganizationRole,
@@ -96,6 +98,7 @@ export {
   type FixtureCluster,
   type FixtureClusterNode,
   type FixtureClusterPool,
+  fixtureClusterNamespaceOf,
 } from './clusterBuilders';
 export {
   type FixtureRbacBinding,
@@ -103,6 +106,11 @@ export {
 } from './rbacBuilders';
 export { clusterNodeSeries, clusterNodeSeriesOf } from './clusterNodeSeries';
 export { gatewayApiSeries, gatewayApiSeriesOf } from './gatewayApiSeries';
+export {
+  FIXTURE_INDEX_PAGES,
+  type FixtureIndexPage,
+  type FixtureIndexRow,
+} from './fixturesIndex';
 export { capitalize, createNamer, fitName } from './names';
 export { createRandom, hashOf, type FixtureRandom } from './random';
 export {
