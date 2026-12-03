@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { ProxiedSignInPage, SignInPage } from '@backstage/core-components';
 import {
   configApiRef,
@@ -6,9 +6,28 @@ import {
   useApi,
 } from '@backstage/core-plugin-api';
 import { readPortals } from '@giantswarm/backstage-plugin-agent-platform-common';
+import { removePersistedQueryClients } from '@giantswarm/backstage-plugin-kubernetes-react';
 import { ShellSignInPage } from '../../agentShell/ShellSignInPage';
 import { SignedInElsewhereNotice } from '../../agentShell/SignedInElsewhereNotice';
 import { shellSignInProviders, signInProviders } from '../signInProviders';
+
+/**
+ * The identity with a sign-out that first removes every plugin's persisted
+ * query cache, so the next person on this browser restores none of it.
+ */
+export function removingQueryCachesOnSignOut(
+  identityApi: IdentityApi,
+): IdentityApi {
+  return {
+    getProfileInfo: () => identityApi.getProfileInfo(),
+    getBackstageIdentity: () => identityApi.getBackstageIdentity(),
+    getCredentials: () => identityApi.getCredentials(),
+    signOut: async () => {
+      removePersistedQueryClients();
+      await identityApi.signOut();
+    },
+  };
+}
 
 /**
  * The portal's sign-in page.
@@ -21,10 +40,19 @@ import { shellSignInProviders, signInProviders } from '../signInProviders';
  * exactly as before. The person's own `agent-platform-shell` opt-in does not
  * count here: a classic deployment's sign-in stays classic for everyone.
  */
-export function AppSignInPage(props: {
+export function AppSignInPage({
+  onSignInSuccess,
+}: {
   onSignInSuccess: (identityApi: IdentityApi) => void;
 }) {
   const configApi = useApi(configApiRef);
+  const props = {
+    onSignInSuccess: useCallback(
+      (identityApi: IdentityApi) =>
+        onSignInSuccess(removingQueryCachesOnSignOut(identityApi)),
+      [onSignInSuccess],
+    ),
+  };
   const page = useMemo(() => {
     if (!configApi.has('gs.authProvider')) {
       return undefined;

@@ -1,4 +1,5 @@
 import { ReactNode, useMemo } from 'react';
+import { identityApiRef, useApiHolder } from '@backstage/core-plugin-api';
 import { QueryClient, QueryClientConfig } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { fixtureScenarioCacheBuster } from '@giantswarm/backstage-plugin-gs-common';
@@ -12,7 +13,9 @@ const gcTime = 1000 * 60 * 60;
 const maxAge = gcTime;
 
 /**
- * This plugin's own localStorage key. The gs, flux and agent-platform providers
+ * This plugin's own localStorage key, kept per person (`<key>:<user entity
+ * ref>`) and removed on sign-out: the lists are what the person's own token
+ * could read. The gs, flux and agent-platform providers
  * used to share the library default and so merged their caches into one blob
  * (see `LEGACY_SHARED_PERSISTER_KEY` in kubernetes-react); each now has its own,
  * with a size guard. A change to what a query stores still calls for a new
@@ -63,9 +66,15 @@ export const QueryClientProvider = ({ children }: { children: ReactNode }) => {
     [queryOptions],
   );
 
+  const identityApi = useApiHolder().get(identityApiRef);
   const persister = useMemo(
-    () => createPluginQueryPersister({ key: GS_PERSISTER_KEY }),
-    [],
+    () =>
+      createPluginQueryPersister({
+        key: GS_PERSISTER_KEY,
+        person: async () =>
+          (await identityApi?.getBackstageIdentity())?.userEntityRef,
+      }),
+    [identityApi],
   );
 
   return (

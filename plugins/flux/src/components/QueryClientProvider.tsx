@@ -1,4 +1,5 @@
-import { ReactNode } from 'react';
+import { ReactNode, useMemo } from 'react';
+import { identityApiRef, useApiHolder } from '@backstage/core-plugin-api';
 import { QueryClient, QueryClientConfig } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { fixtureScenarioCacheBuster } from '@giantswarm/backstage-plugin-gs-common';
@@ -46,7 +47,9 @@ const queryOptions: QueryClientConfig = {
 const queryClient = new QueryClient(queryOptions);
 
 /**
- * This plugin's own localStorage key. The gs, flux and agent-platform providers
+ * This plugin's own localStorage key, kept per person (`<key>:<user entity
+ * ref>`) and removed on sign-out: the lists are what the person's own token
+ * could read. The gs, flux and agent-platform providers
  * used to share the library default and so merged their caches into one blob
  * (see `LEGACY_SHARED_PERSISTER_KEY` in kubernetes-react); each now has its own,
  * with a size guard. Flux is the one that needs it: the Kustomization lists of
@@ -57,9 +60,18 @@ const queryClient = new QueryClient(queryOptions);
  */
 export const FLUX_PERSISTER_KEY = 'flux-react-query-cache';
 
-const persister = createPluginQueryPersister({ key: FLUX_PERSISTER_KEY });
-
 export const QueryClientProvider = ({ children }: { children: ReactNode }) => {
+  const identityApi = useApiHolder().get(identityApiRef);
+  const persister = useMemo(
+    () =>
+      createPluginQueryPersister({
+        key: FLUX_PERSISTER_KEY,
+        person: async () =>
+          (await identityApi?.getBackstageIdentity())?.userEntityRef,
+      }),
+    [identityApi],
+  );
+
   return (
     <PersistQueryClientProvider
       client={queryClient}

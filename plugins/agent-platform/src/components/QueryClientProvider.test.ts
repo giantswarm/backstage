@@ -197,19 +197,23 @@ describe('AGENT_PLATFORM_CACHE_BUSTER', () => {
     } as PersistedQueryClient;
   }
 
+  const PERSON_KEY = `${AGENT_PLATFORM_PERSISTER_KEY}:user:default/alice`;
+
   async function restore(storedBuster: string) {
     const storage = new MemoryStorage();
+    const persister = createPluginQueryPersister({
+      key: AGENT_PLATFORM_PERSISTER_KEY,
+      person: async () => 'user:default/alice',
+      storage,
+    });
     storage.setItem(
-      AGENT_PLATFORM_PERSISTER_KEY,
+      PERSON_KEY,
       JSON.stringify(previousReleaseBlob(storedBuster)),
     );
     const queryClient = new QueryClient();
     await persistQueryClientRestore({
       queryClient,
-      persister: createPluginQueryPersister({
-        key: AGENT_PLATFORM_PERSISTER_KEY,
-        storage,
-      }),
+      persister,
       buster: AGENT_PLATFORM_CACHE_BUSTER,
       maxAge: 1000 * 60 * 60,
     });
@@ -227,7 +231,7 @@ describe('AGENT_PLATFORM_CACHE_BUSTER', () => {
     const { queryClient, storage } = await restore('');
 
     expect(queryClient.getQueryCache().getAll()).toHaveLength(0);
-    expect(storage.getItem(AGENT_PLATFORM_PERSISTER_KEY)).toBeNull();
+    expect(storage.getItem(PERSON_KEY)).toBeNull();
   });
 
   it('restores a blob written under the current version', async () => {

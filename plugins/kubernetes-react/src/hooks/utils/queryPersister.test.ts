@@ -37,6 +37,9 @@ function ids(client: PersistedQueryClient): string[] {
   return client.clientState.queries.map(q => String(q.queryKey[1]));
 }
 
+const alice = async () => 'user:default/alice';
+const ALICE_KEY = 'test-react-query-cache:user:default/alice';
+
 class MemoryStorage {
   readonly map = new Map<string, string>();
   /** When set, `setItem` refuses values longer than this, like a full quota. */
@@ -170,9 +173,59 @@ describe('createPluginQueryPersister', () => {
     expect(() =>
       createPluginQueryPersister({
         key: LEGACY_SHARED_PERSISTER_KEY,
+        person: alice,
         storage: new MemoryStorage(),
       }),
     ).toThrow(/shared library default/);
+  });
+
+  it('refuses a key without the shared suffix', () => {
+    expect(() =>
+      createPluginQueryPersister({
+        key: 'test-cache',
+        person: alice,
+        storage: new MemoryStorage(),
+      }),
+    ).toThrow(/must end with "-react-query-cache"/);
+  });
+
+  it('keeps each person apart and removes the blob kept for everyone', async () => {
+    const storage = new MemoryStorage();
+    storage.setItem('test-react-query-cache', '{"everyone":true}');
+    const forAlice = createPluginQueryPersister({
+      key: 'test-react-query-cache',
+      person: alice,
+      storage,
+      throttleTime: 0,
+    });
+    const forBob = createPluginQueryPersister({
+      key: 'test-react-query-cache',
+      person: async () => 'user:default/bob',
+      storage,
+      throttleTime: 0,
+    });
+    expect(storage.getItem('test-react-query-cache')).toBeNull();
+
+    const client = makeClient([makeQuery('a', 1)]);
+    await forAlice.persistClient(client);
+
+    expect(await forAlice.restoreClient()).toEqual(client);
+    expect(await forBob.restoreClient()).toBeUndefined();
+  });
+
+  it('neither restores nor writes while the person is unknown', async () => {
+    const storage = new MemoryStorage();
+    const persister = createPluginQueryPersister({
+      key: 'test-react-query-cache',
+      person: () => Promise.reject(new Error('not signed in')),
+      storage,
+      throttleTime: 0,
+    });
+
+    await persister.persistClient(makeClient([makeQuery('a', 1)]));
+
+    expect(storage.writes).toBe(0);
+    expect(await persister.restoreClient()).toBeUndefined();
   });
 
   it('writes under its own key and removes the legacy shared blob', async () => {
@@ -181,6 +234,7 @@ describe('createPluginQueryPersister', () => {
     storage.setItem('unrelated', 'kept');
     const persister = createPluginQueryPersister({
       key: 'test-react-query-cache',
+      person: alice,
       storage,
       throttleTime: 0,
     });
@@ -190,15 +244,14 @@ describe('createPluginQueryPersister', () => {
     const client = makeClient([makeQuery('a', 1)]);
     await persister.persistClient(client);
 
-    expect(JSON.parse(storage.getItem('test-react-query-cache')!)).toEqual(
-      client,
-    );
+    expect(JSON.parse(storage.getItem(ALICE_KEY)!)).toEqual(client);
     expect(await persister.restoreClient()).toEqual(client);
   });
 
   it('restores nothing when the key is absent', async () => {
     const persister = createPluginQueryPersister({
       key: 'test-react-query-cache',
+      person: alice,
       storage: new MemoryStorage(),
     });
     expect(await persister.restoreClient()).toBeUndefined();
@@ -213,6 +266,7 @@ describe('createPluginQueryPersister', () => {
     ]);
     const persister = createPluginQueryPersister({
       key: 'test-react-query-cache',
+      person: alice,
       storage,
       throttleTime: 0,
       maxChars: JSON.stringify(
@@ -225,7 +279,7 @@ describe('createPluginQueryPersister', () => {
 
     await persister.persistClient(client);
 
-    const stored = JSON.parse(storage.getItem('test-react-query-cache')!);
+    const stored = JSON.parse(storage.getItem(ALICE_KEY)!);
     expect(ids(stored)).toEqual(['recent', 'mid']);
     // The live client is untouched: only the persisted copy shrank.
     expect(ids(client)).toEqual(['old', 'recent', 'mid']);
@@ -242,13 +296,14 @@ describe('createPluginQueryPersister', () => {
       JSON.stringify(makeClient(queries.slice(5))).length + 20;
     const persister = createPluginQueryPersister({
       key: 'test-react-query-cache',
+      person: alice,
       storage,
       throttleTime: 0,
     });
 
     await persister.persistClient(client);
 
-    const stored = JSON.parse(storage.getItem('test-react-query-cache')!);
+    const stored = JSON.parse(storage.getItem(ALICE_KEY)!);
     const kept = ids(stored);
     expect(kept.length).toBeGreaterThan(0);
     expect(kept.length).toBeLessThan(queries.length);
@@ -263,14 +318,58 @@ describe('createPluginQueryPersister', () => {
     storage.quotaChars = 0;
     const persister = createPluginQueryPersister({
       key: 'test-react-query-cache',
+      person: alice,
       storage,
       throttleTime: 0,
     });
 
     await persister.persistClient(makeClient([makeQuery('a', 1)]));
 
-    expect(storage.getItem('test-react-query-cache')).toBeNull();
+    expect(storage.getItem(ALICE_KEY)).toBeNull();
     // One write per shrink step, then nothing left to drop: no endless loop.
     expect(storage.writes).toBeLessThanOrEqual(3);
+  });
+});
+
+describe('removePersistedQueryClients', () => {
+  // Isolated: it stops every persister of the module instance for good.
+  function isolated() {
+    let module!: typeof import('./queryPersister');
+    jest.isolateModules(() => {
+      module = require('./queryPersister');
+    });
+    return module;
+  }
+
+  beforeEach(() => window.localStorage.clear());
+
+  it("removes every plugin's cache for every person and nothing else", () => {
+    const { removePersistedQueryClients } = isolated();
+    window.localStorage.setItem('gs-react-query-cache:user:default/alice', '1');
+    window.localStorage.setItem('flux-react-query-cache:user:default/bob', '2');
+    window.localStorage.setItem('agent-platform-react-query-cache', '3');
+    window.localStorage.setItem('rail-width', '320');
+
+    removePersistedQueryClients();
+
+    expect(Object.keys({ ...window.localStorage })).toEqual(['rail-width']);
+  });
+
+  it('stops a pending write from putting the cache back', async () => {
+    const { createPluginQueryPersister: create, removePersistedQueryClients } =
+      isolated();
+    const storage = new MemoryStorage();
+    const persister = create({
+      key: 'test-react-query-cache',
+      person: alice,
+      storage,
+      throttleTime: 0,
+    });
+
+    removePersistedQueryClients(window.localStorage);
+    await persister.persistClient(makeClient([makeQuery('a', 1)]));
+
+    expect(storage.getItem(ALICE_KEY)).toBeNull();
+    expect(await persister.restoreClient()).toBeUndefined();
   });
 });

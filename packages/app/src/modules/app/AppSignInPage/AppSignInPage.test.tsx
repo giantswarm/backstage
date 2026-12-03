@@ -9,7 +9,7 @@ import {
   type MainSessionEndReason,
 } from '@giantswarm/backstage-plugin-gs';
 import { screen } from '@testing-library/react';
-import { AppSignInPage } from './AppSignInPage';
+import { AppSignInPage, removingQueryCachesOnSignOut } from './AppSignInPage';
 
 jest.mock('../../branding/useBranding', () => ({
   useBranding: () => ({
@@ -215,4 +215,32 @@ describe('AppSignInPage', () => {
       ).toBeInTheDocument();
     },
   );
+});
+
+describe('removingQueryCachesOnSignOut', () => {
+  it("removes every plugin's persisted query cache before signing out", async () => {
+    localStorage.setItem('gs-react-query-cache:user:default/alice', '{}');
+    localStorage.setItem(
+      'agent-platform-react-query-cache:user:default/alice',
+      '{}',
+    );
+    localStorage.setItem('unrelated', 'kept');
+    const signOut = jest.fn(async () => {
+      expect(
+        localStorage.getItem('gs-react-query-cache:user:default/alice'),
+      ).toBeNull();
+    });
+    const identity = removingQueryCachesOnSignOut({
+      getProfileInfo: jest.fn(),
+      getBackstageIdentity: jest.fn(),
+      getCredentials: jest.fn(),
+      signOut,
+    });
+
+    await identity.signOut();
+
+    expect(signOut).toHaveBeenCalledTimes(1);
+    expect(Object.keys({ ...localStorage })).toEqual(['unrelated']);
+    localStorage.clear();
+  });
 });

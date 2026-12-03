@@ -1,4 +1,5 @@
 import { ReactNode, createContext, useContext, useMemo } from 'react';
+import { identityApiRef, useApiHolder } from '@backstage/core-plugin-api';
 import type { QueryKey } from '@tanstack/react-query';
 import {
   QueryClient,
@@ -39,7 +40,8 @@ const maxAge = gcTime;
 const PERSIST_THROTTLE_MS = 1000 * 30;
 
 /**
- * This plugin's own localStorage key. The gs, flux and agent-platform providers
+ * This plugin's own localStorage key, kept per person (`<key>:<user entity
+ * ref>`) and removed on sign-out. The gs, flux and agent-platform providers
  * used to share the library default and so merged their caches into one blob
  * (see `LEGACY_SHARED_PERSISTER_KEY` in kubernetes-react): every reload of an
  * Agent Platform page rehydrated 4.9 MB, most of it flux's Kustomization lists,
@@ -230,13 +232,16 @@ function onRestored() {
 const ProviderMounted = createContext(false);
 
 const RootQueryClientProvider = ({ children }: { children: ReactNode }) => {
+  const identityApi = useApiHolder().get(identityApiRef);
   const persister = useMemo(
     () =>
       createPluginQueryPersister({
         key: AGENT_PLATFORM_PERSISTER_KEY,
+        person: async () =>
+          (await identityApi?.getBackstageIdentity())?.userEntityRef,
         throttleTime: PERSIST_THROTTLE_MS,
       }),
-    [],
+    [identityApi],
   );
 
   return (
