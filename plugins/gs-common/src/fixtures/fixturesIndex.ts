@@ -1,3 +1,4 @@
+import { fixturePublicAgentsOf } from './builders';
 import { createFixtureDataSet, type FixtureDataSet } from './dataSet';
 
 /**
@@ -65,6 +66,89 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
       firstOfEachNote(data, data.sessions, session => ({
         name: session.title,
         path: `/sessions/${session.installation}/${session.id}`,
+      })),
+  },
+  {
+    title: 'Agent',
+    route: '/customize/agents/:installation/:namespace/:name',
+    rows: data =>
+      firstOfEachNote(
+        data,
+        [
+          ...data.agents,
+          ...data.installations.flatMap(installation =>
+            fixturePublicAgentsOf(data.organizations, installation.name),
+          ),
+        ],
+        agent => ({
+          name: agent.displayName,
+          path: `/customize/agents/${agent.installation}/${agent.namespace}/${agent.name}`,
+        }),
+      ),
+  },
+  {
+    title: 'Connector',
+    route: '/customize/connectors/:installation/:server',
+    rows: data =>
+      firstOfEachNote(data, data.connectors, connector => ({
+        name: connector.displayName,
+        path: `/customize/connectors/${connector.installation}/${connector.name}`,
+      })),
+  },
+  {
+    title: "An organization's connector",
+    // `-` marks the address of a connector outside muster's namespace.
+    route: '/customize/connectors/:installation/-/:namespace/:server',
+    rows: data =>
+      firstOfEachNote(data, data.organizationConnectors, connector => ({
+        name: connector.displayName,
+        path: `/customize/connectors/${connector.installation}/-/${connector.namespace}/${connector.name}`,
+      })),
+  },
+  {
+    title: 'Workflow',
+    route: '/customize/workflows/:installation/:name',
+    rows: data =>
+      firstOfEachNote(data, data.workflows, workflow => ({
+        name: workflow.name,
+        path: `/customize/workflows/${workflow.installation}/${workflow.name}`,
+      })),
+  },
+  {
+    title: 'Workspace',
+    route: '/customize/workspaces/:installation/:organization/:name',
+    rows: data =>
+      firstOfEachNote(data, data.workspaces, workspace => ({
+        name: workspace.name,
+        path: `/customize/workspaces/${workspace.installation}/${workspace.organization}/${workspace.name}`,
+      })),
+  },
+  {
+    title: 'Toolchain',
+    route: '/customize/toolchains/:installation/:name',
+    rows: data =>
+      firstOfEachNote(data, data.toolchains, toolchain => {
+        const shared =
+          data.toolchains.filter(
+            other =>
+              other.installation === toolchain.installation &&
+              other.name === toolchain.name,
+          ).length > 1;
+        return {
+          name: toolchain.name,
+          path: `/customize/toolchains/${toolchain.installation}/${toolchain.name}${
+            shared ? `?source=${toolchain.source}` : ''
+          }`,
+        };
+      }),
+  },
+  {
+    title: 'Toolchain source',
+    route: '/customize/toolchains',
+    rows: data =>
+      firstOfEachNote(data, data.toolchainSources, source => ({
+        name: source.repository,
+        path: '/customize/toolchains',
       })),
   },
 ];

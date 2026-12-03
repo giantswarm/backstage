@@ -6,9 +6,24 @@ import fs from 'fs';
 import path from 'path';
 
 import { FIXTURE_INSTALLATION } from '../fixtureMode';
-import { SESSION_MESSAGES, SESSION_TURNS } from './builders';
-import { baseDataSet, createFixtureDataSet } from './dataSet';
-import { fixturesIndexMarkdown, tableCell } from './fixturesIndex';
+import {
+  fixturePublicAgentsOf,
+  SESSION_MESSAGES,
+  SESSION_TURNS,
+  UNCONFIRMED_AGENT_INSTALLATION,
+  WITHOUT_TOOL_APPROVAL,
+  type FixtureShows,
+} from './builders';
+import {
+  baseDataSet,
+  createFixtureDataSet,
+  type FixtureDataSet,
+} from './dataSet';
+import {
+  FIXTURE_INDEX_PAGES,
+  fixturesIndexMarkdown,
+  tableCell,
+} from './fixturesIndex';
 import { scenarioDataSet } from './scenarios';
 
 /**
@@ -32,6 +47,27 @@ function prettier(markdown: string): string {
   );
 }
 
+/**
+ * The seeded items of the Customize pages the index covers besides the
+ * sessions, by list.
+ */
+function customizeItems(
+  data: FixtureDataSet,
+): Record<string, readonly (FixtureShows & { installation: string })[]> {
+  return {
+    agents: data.agents,
+    publicAgents: data.installations.flatMap(installation =>
+      fixturePublicAgentsOf(data.organizations, installation.name),
+    ),
+    connectors: data.connectors,
+    organizationConnectors: data.organizationConnectors,
+    workflows: data.workflows,
+    workspaces: data.workspaces,
+    toolchains: data.toolchains,
+    toolchainSources: data.toolchainSources,
+  };
+}
+
 /** A session's title without the number a repeated one gets. */
 const titleOf = (title: string) => title.replace(/ \d+$/, '');
 
@@ -47,10 +83,10 @@ describe('the index of seeded states', () => {
     const [session] = data.sessions;
     const shows = 'Wide 漢字 and 🌼 | a pipe,\nand a second line.';
     const markdown = prettier(
-      fixturesIndexMarkdown({
-        ...data,
-        sessions: [{ ...session, shows }],
-      }),
+      fixturesIndexMarkdown(
+        { ...data, sessions: [{ ...session, shows }] },
+        FIXTURE_INDEX_PAGES.filter(page => page.title === 'Session'),
+      ),
     );
     const rows = markdown.split('\n').filter(line => line.startsWith('| '));
     expect(rows).toHaveLength(2 + 1);
@@ -103,6 +139,52 @@ describe('the index of seeded states', () => {
     const index = fixturesIndexMarkdown(data);
     for (const session of data.sessions) {
       expect(index).toContain(tableCell(session.shows));
+    }
+  });
+
+  it.each(['base', 'many', 'long-names'] as const)(
+    'has one sentence for every agent, connector, workflow, workspace and toolchain of %s',
+    scenario => {
+      for (const [list, items] of Object.entries(
+        customizeItems(scenarioDataSet(scenario)),
+      )) {
+        for (const item of items) {
+          expect({ list, shows: item.shows }).toEqual({
+            list,
+            shows: expect.stringMatching(/^\S.*\.$/),
+          });
+        }
+      }
+    },
+  );
+
+  it('lists every note of the Customize pages an installation the portal reaches shows', () => {
+    const data = createFixtureDataSet();
+    const index = fixturesIndexMarkdown(data);
+    const reachable = data.installations
+      .filter(installation => installation.state === 'reachable')
+      .map(installation => installation.name);
+    const notes = Object.values(customizeItems(data))
+      .flat()
+      .filter(item => reachable.includes(item.installation))
+      .map(item => tableCell(item.shows));
+    expect(notes.filter(note => !index.includes(note))).toEqual([]);
+  });
+
+  it('marks the agents agent-manager seeds something on, once per installation', () => {
+    const { agents, installations } = baseDataSet();
+    for (const { name } of installations) {
+      const seeded = agents
+        .filter(agent => agent.installation === name && agent.seeded)
+        .map(agent => [agent.state, agent.seeded]);
+      expect(seeded).toEqual([
+        ...(name === UNCONFIRMED_AGENT_INSTALLATION
+          ? [['ready', 'gitOpsUnconfirmed']]
+          : []),
+        ...(name === WITHOUT_TOOL_APPROVAL
+          ? []
+          : [['ready', 'approvalException']]),
+      ]);
     }
   });
 

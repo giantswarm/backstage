@@ -934,8 +934,13 @@ sentence a tester looking for the state recognizes, which the builder sets
 next to the item's name, from the state it gives the item. The first item
 of each note on an installation the portal reaches gives the path.
 
-So far the sessions carry notes, and their names say what they show. An area
-that adds notes:
+The sessions carry notes, and their names say what they show. The agents,
+connectors, workflows, workspaces, toolchains and toolchain sources of the
+Customize pages carry notes and keep their generated names, which tests and
+checklists use. The two agents agent-manager's fixture seeds something on
+(an agent whose Flux labels it cannot confirm, and one with an approval
+exception) are marked in the data set (`FixtureAgent.seeded`), so their
+notes say so. An area that adds notes:
 
 1. Adds `FixtureShows` to its record type and sets `shows` in its builder,
    next to the name, from a table keyed by the state it gives the item, as
@@ -953,7 +958,10 @@ The record type requires the note, so an item cannot lack one.
 generated one (formatted by Prettier), and when the notes of the seeded
 sessions of `base`, `many` or `long-names` don't say something distinct: each
 is a sentence, sessions of one kind share one note, and in `base` each note
-belongs to one session name.
+belongs to one session name. It fails too when an agent, connector, workflow,
+workspace or toolchain of those scenarios has no sentence, or when a note an
+item of `base` has on an installation the portal reaches is missing from the
+index.
 
 ### The layout check
 

@@ -557,6 +557,7 @@ export class MusterFixtureState {
         url: stringOf(args.url) ?? '',
         state: 'Stopped',
         toolsCount: NEW_CONNECTOR_TOOLS,
+        shows: 'A connector registered while the page was open.',
       },
       spec,
       tags: tagsOf(args.tags) ?? [],

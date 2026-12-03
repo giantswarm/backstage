@@ -9,6 +9,7 @@ import {
   OWN_PUBLIC_AGENT,
   onFixtureScenarioReset,
   inInstallation,
+  UNCONFIRMED_AGENT_INSTALLATION,
   type AgentState,
   type FixtureDataSet,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
@@ -571,8 +572,9 @@ function agentCommit(
 /**
  * One exception the data set starts with, so the agent's Tools step, its
  * detail and the connector's Tools tab show one, and saving shows it go: on
- * the last ready agent whose organization's connector muster's fixture
- * starts reviewed, an `Allow` over the connector's first asking tool,
+ * the agent the data set marks (`seeded: 'approvalException'`, the last
+ * ready agent of a ready organization, whose connector muster's fixture
+ * starts reviewed), an `Allow` over the connector's first asking tool,
  * granted by someone else. The guest is no admin of an organization's
  * connector, so a save of theirs drops it.
  */
@@ -580,11 +582,8 @@ function seedException(
   installation: string,
   agents: Map<string, StoredAgent>,
 ): void {
-  for (const agent of [...agents.values()].reverse()) {
-    if (
-      agent.state !== 'ready' ||
-      agent.namespace === FIXTURE_PLATFORM_NAMESPACE
-    ) {
+  for (const agent of agents.values()) {
+    if (agent.seeded !== 'approvalException') {
       continue;
     }
     const connector = `server:${agent.namespace}/wiki`;
@@ -592,13 +591,13 @@ function seedException(
     try {
       report = musterAgentToolReportOf(installation, { tools: [connector] });
     } catch {
-      continue;
+      return;
     }
     const asking = report.find(
       tool => tool.approval?.setting === 'ask' && tool.connectors?.length,
     );
     if (!asking) {
-      continue;
+      return;
     }
     const entry = `tool:${asking.name}`;
     agent.toolset = [...FIXTURE_TOOLSET, connector, entry];
@@ -623,10 +622,10 @@ function seedException(
 /**
  * Where agent-manager reports one agent `managed: 'unconfirmed'`: the
  * installation that reports the `commit` capability, so its page shows that
- * no pull request is offered for it either.
+ * no pull request is offered for it either. The data set names it and marks
+ * the agent.
  */
-export const UNCONFIRMED_AGENT_INSTALLATION =
-  ORGANIZATION_PULL_REQUEST_INSTALLATION;
+export { UNCONFIRMED_AGENT_INSTALLATION };
 
 /** The Flux Kustomization that the unconfirmed agent's release labels name, and that is gone. */
 const GONE_KUSTOMIZATION = { namespace: 'flux-giantswarm', name: 'agents' };
@@ -643,22 +642,15 @@ function goneKustomizationOf(agent: FixtureAgentRecord): string {
 /**
  * One agent whose release carries the Flux labels of a Kustomization that is
  * gone, so agent-manager reports it `managed: 'unconfirmed'` with its reason,
- * and refuses its writes (`mustConfirmFlux`): the ready agent of the first
- * ready organization the person is an editor of, whose role would let them
- * change it otherwise. None of the fixtures' tests writes to it. A data set
- * without such an agent has none.
+ * and refuses its writes (`mustConfirmFlux`): the one the data set marks
+ * (`seeded: 'gitOpsUnconfirmed'`), the ready agent of the first ready
+ * organization the person is an editor of, whose role would let them change
+ * it otherwise. None of the fixtures' tests writes to it. A data set without
+ * such an agent has none.
  */
-function seedUnconfirmed(
-  organizations: readonly FixtureOrganizationState[],
-  agents: Map<string, StoredAgent>,
-): void {
-  const editors = organizations.find(
-    organization =>
-      organization.state === 'ready' && organization.role === 'editor',
-  );
+function seedUnconfirmed(agents: Map<string, StoredAgent>): void {
   const agent = [...agents.values()].find(
-    candidate =>
-      candidate.namespace === editors?.namespace && candidate.state === 'ready',
+    candidate => candidate.seeded === 'gitOpsUnconfirmed',
   );
   if (!agent) {
     return;
@@ -808,15 +800,10 @@ export class AgentManagerFixtureState {
       )
         .map(agent => ({
           ...agent,
-          ...(agent.name === OWN_PUBLIC_AGENT
-            ? {
-                displayName: 'Triage desk',
-                description: `Sorts the requests ${displayNameOf(agent.organization)} receives from other teams.`,
-              }
-            : {
-                displayName: 'Onboarding guide',
-                description: `Answers questions about working with ${displayNameOf(agent.organization)}.`,
-              }),
+          description:
+            agent.name === OWN_PUBLIC_AGENT
+              ? `Sorts the requests ${displayNameOf(agent.organization)} receives from other teams.`
+              : `Answers questions about working with ${displayNameOf(agent.organization)}.`,
         }))
         .map(agent => ({
           ...agent,
@@ -902,7 +889,7 @@ export class AgentManagerFixtureState {
         seedException(installation, agents);
       }
       if (installation === UNCONFIRMED_AGENT_INSTALLATION) {
-        seedUnconfirmed(organizations, agents);
+        seedUnconfirmed(agents);
       }
       state = {
         organizations,
@@ -2682,6 +2669,7 @@ export class AgentManagerFixtureState {
       description: spec.description ?? '',
       state: 'pending',
       release: 'ready',
+      shows: 'An agent created while the page was open.',
       tags: spec.tags ?? [],
       systemMessage: spec.systemMessage,
       modelConfig: spec.modelConfig,

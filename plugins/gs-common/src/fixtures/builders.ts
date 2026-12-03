@@ -147,7 +147,14 @@ export type FixtureOrganization = {
   role: OrganizationRole;
 };
 
-export type FixtureAgent = {
+/**
+ * What agent-manager's fixture seeds on one agent besides its state: Flux
+ * labels it cannot confirm, so the agent is read-only, or an approval
+ * exception someone else granted on its Tools tab.
+ */
+export type AgentSeed = 'gitOpsUnconfirmed' | 'approvalException';
+
+export type FixtureAgent = FixtureShows & {
   installation: string;
   /** The organization the agent belongs to, by name. */
   organization: string;
@@ -162,9 +169,11 @@ export type FixtureAgent = {
    * nothing, so its agent is `pending`.
    */
   release: ReleaseState;
+  /** What agent-manager's fixture seeds on it, if anything. */
+  seeded?: AgentSeed;
 };
 
-export type FixtureConnector = {
+export type FixtureConnector = FixtureShows & {
   installation: string;
   /**
    * The namespace of its MCPServer outside muster's own, an organization's,
@@ -196,7 +205,7 @@ export type FixtureSession = FixtureShows & {
   updatedAt: string;
 };
 
-export type FixtureWorkflow = {
+export type FixtureWorkflow = FixtureShows & {
   installation: string;
   name: string;
   description: string;
@@ -391,6 +400,29 @@ export type AgentBuilderSettings = BuilderSettings<AgentState> & {
   releaseFailures?: number;
 };
 
+/** An agent's note, by its state, as its page shows it. */
+const AGENT_SHOWS: Record<AgentState, string> = {
+  ready: 'Ready, with Use this agent to start a session.',
+  notReady:
+    'Not ready: sessions can start once the agent is ready, while its Harness boots it.',
+  failed:
+    'Failed: sessions cannot start, as its ModelConfig "retired" is not found.',
+  pending:
+    'Pending: the controller has not reported on the current version of the agent yet.',
+};
+
+/** The note of a pending agent whose release failed. */
+const AGENT_RELEASE_FAILED_SHOWS =
+  "Deploying: the agent's release did not become ready, as its Helm install failed.";
+
+/** The notes of the agents agent-manager's fixture seeds something on. */
+const AGENT_SEED_SHOWS: Record<AgentSeed, string> = {
+  gitOpsUnconfirmed:
+    'Ready and read-only: You can use this agent, not change it, as agent-manager cannot confirm the Flux Kustomization its release names.',
+  approvalException:
+    "Ready, with an Allow someone else granted on a tool of its organization's wiki that asks first: the Tools tab lists the tool, and Edit's Tools step says only the wiki's admins can allow it.",
+};
+
 /**
  * Agents, `count` in each organization that has a namespace: a pending
  * organization has none to run them in.
@@ -402,11 +434,11 @@ export function buildAgents(
 ): FixtureAgent[] {
   const name = createNamer(context.random);
   let releaseFailures = settings.releaseFailures ?? 1;
-  return each(
+  const agents = each(
     organizations.filter(organization => organization.namespace),
     settings,
     { count: AGENT_STATES.length, states: AGENT_STATES },
-    (organization, state, nameLength) => {
+    (organization, state, nameLength): FixtureAgent => {
       const agent = name(nameLength);
       const releaseFailed = state === 'pending' && releaseFailures > 0;
       if (releaseFailed) {
@@ -421,10 +453,93 @@ export function buildAgents(
         description: fixtureSentence(context.random),
         state,
         release: releaseFailed ? 'failed' : 'ready',
+        shows: releaseFailed ? AGENT_RELEASE_FAILED_SHOWS : AGENT_SHOWS[state],
       };
     },
   );
+  seedAgents(agents, organizations);
+  return agents;
 }
+
+/**
+ * The installation where agent-manager's fixture reports one agent's Flux
+ * labels unconfirmed (`managed: 'unconfirmed'`): the one that writes through
+ * pull requests.
+ */
+export const UNCONFIRMED_AGENT_INSTALLATION: string = FIXTURE_INSTALLATIONS[1];
+
+/**
+ * The installation whose agent-manager predates tool approval, so none of
+ * its agents has an approval exception.
+ */
+export const WITHOUT_TOOL_APPROVAL: string = FIXTURE_INSTALLATIONS[1];
+
+/**
+ * Marks the agents agent-manager's fixture seeds something on, and gives
+ * them its note: on {@link UNCONFIRMED_AGENT_INSTALLATION}, the first ready
+ * agent of the first ready organization the person is an editor of, whose
+ * role would let them change it otherwise; on every other installation, the
+ * last ready agent of a ready organization, which an exception over its
+ * organization's own connector is seeded on.
+ */
+function seedAgents(
+  agents: FixtureAgent[],
+  organizations: readonly FixtureOrganization[],
+): void {
+  const seed = (agent: FixtureAgent | undefined, seeded: AgentSeed) => {
+    if (agent) {
+      agent.seeded = seeded;
+      agent.shows = AGENT_SEED_SHOWS[seeded];
+    }
+  };
+  for (const installation of new Set(agents.map(a => a.installation))) {
+    const ready = organizations.filter(
+      organization =>
+        organization.installation === installation &&
+        organization.state === 'ready',
+    );
+    const own = agents.filter(
+      agent => agent.installation === installation && agent.state === 'ready',
+    );
+    if (installation === UNCONFIRMED_AGENT_INSTALLATION) {
+      const editors = ready.find(
+        organization => organization.role === 'editor',
+      );
+      seed(
+        own.find(agent => agent.namespace === editors?.namespace),
+        'gitOpsUnconfirmed',
+      );
+    }
+    if (installation !== WITHOUT_TOOL_APPROVAL) {
+      const namespaces = new Set(ready.map(o => o.namespace));
+      seed(
+        own.filter(agent => namespaces.has(agent.namespace)).pop(),
+        'approvalException',
+      );
+    }
+  }
+}
+
+/** A connector's note, by its state, as its page shows it. */
+const CONNECTOR_SHOWS: Record<ConnectorState, string> = {
+  Connected:
+    'Connected, its tool settings not reviewed: Allow — not reviewed, with Review tool settings.',
+  Running:
+    'Connected (muster reports it Running), its tool settings not reviewed: Allow — not reviewed, with Review tool settings.',
+  'Auth Required':
+    'Sign in needed: no tools until you sign in, with Sign in on the list and the page.',
+  'Awaiting Session':
+    'Connecting per session with your identity: no tools until muster has connected it for you.',
+  Starting: 'Starting: its tools cannot be shown while it connects.',
+  Connecting: 'Connecting: its tools cannot be shown while it connects.',
+  Stopped: 'Deactivated: no tools, and Turn on in the connector’s menu.',
+  Disconnected: 'Disconnected: its tools cannot be shown.',
+  Failed: 'Failed: no tools, as the server did not answer within the timeout.',
+};
+
+/** The note of the connector muster's fixture starts reviewed. */
+const REVIEWED_CONNECTOR_SHOWS =
+  'Connected, its tool settings reviewed: the Tools tab sets each tool to Allow, Ask or Disable.';
 
 /** Connectors (MCP servers behind muster), `count` in each installation. */
 export function buildConnectors(
@@ -433,12 +548,20 @@ export function buildConnectors(
   settings: BuilderSettings<ConnectorState> = {},
 ): FixtureConnector[] {
   const name = createNamer(context.random);
+  const reviewed = new Set<string>();
   return each(
     installations,
     settings,
     { count: CONNECTOR_STATES.length, states: CONNECTOR_STATES },
-    (installation, state, nameLength) => {
+    (installation, state, nameLength): FixtureConnector => {
       const connector = name(nameLength);
+      // muster's fixture starts the first connected one of an installation
+      // reviewed (`musterFixtureState.ts`).
+      const isReviewed =
+        state === 'Connected' && !reviewed.has(installation.name);
+      if (isReviewed) {
+        reviewed.add(installation.name);
+      }
       return {
         installation: installation.name,
         name: connector.name,
@@ -447,6 +570,7 @@ export function buildConnectors(
         url: `https://${connector.name}.example.com/mcp`,
         state,
         toolsCount: context.random.int(1, 24),
+        shows: isReviewed ? REVIEWED_CONNECTOR_SHOWS : CONNECTOR_SHOWS[state],
       };
     },
   );
@@ -477,6 +601,8 @@ export function buildOrganizationConnectors(
             url: `https://wiki.${organization.name}.example.com/mcp`,
             state: 'Connected' as const,
             toolsCount: 6,
+            shows:
+              "An organization's own connector, connected and reviewed, which you have no rights to edit.",
           },
         ]
       : [],
@@ -515,12 +641,13 @@ export const OWN_PUBLIC_AGENT = 'triage-desk';
 export const FOREIGN_PUBLIC_AGENT = 'onboarding-guide';
 
 /** An agent of a public namespace, as the fixtures place it. */
-export type FixturePublicAgent = {
+export type FixturePublicAgent = FixtureShows & {
   installation: string;
   /** The organization whose public namespace it is in, by name. */
   organization: string;
   namespace: string;
   name: string;
+  displayName: string;
 };
 
 /**
@@ -548,6 +675,9 @@ export function fixturePublicAgentsOf(
             organization: own.name,
             namespace: fixturePublicNamespaceOf(own.name),
             name: OWN_PUBLIC_AGENT,
+            displayName: 'Triage desk',
+            shows:
+              'A public agent of an organization you are an admin of, shared with everyone, with Edit.',
           },
         ]
       : []),
@@ -556,6 +686,9 @@ export function fixturePublicAgentsOf(
       organization: FOREIGN_ORGANIZATION.name,
       namespace: fixturePublicNamespaceOf(FOREIGN_ORGANIZATION.name),
       name: FOREIGN_PUBLIC_AGENT,
+      displayName: 'Onboarding guide',
+      shows:
+        "Another organization's public agent (Quince's): You can use this agent, not change it.",
     },
   ];
 }
@@ -583,6 +716,8 @@ export function buildPublicConnectors(
     url: `https://handbook.${name}.example.com/mcp`,
     state: 'Connected' as const,
     toolsCount: 4,
+    shows:
+      "Another organization's connector (Quince's), shared with everyone, which you have no rights to edit.",
   }));
 }
 
@@ -905,6 +1040,14 @@ export function buildMessageSessions(
   );
 }
 
+/** A workflow's note, by its state, as its page shows it. */
+const WORKFLOW_SHOWS: Record<WorkflowState, string> = {
+  available:
+    'A valid workflow: its steps, its inputs and its last run, with Run it.',
+  unavailable:
+    'Validation warning: a step calls a tool no connector offers, and the workflow can still run.',
+};
+
 /** muster workflows, `count` in each installation. */
 export function buildWorkflows(
   context: BuilderContext,
@@ -922,6 +1065,7 @@ export function buildWorkflows(
       description: fixtureSentence(context.random),
       state,
       ...workflowGrouping(index, nameLength),
+      shows: WORKFLOW_SHOWS[state],
     }),
   );
 }
