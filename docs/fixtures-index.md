@@ -26,6 +26,35 @@ Where fixture mode's base data set shows each state, by page: the item's name, w
 | Other agent's approval | muster's approval page for a tool call another agent (Release Helper) asks for, in the chat with Approve and Decline and a note naming that agent.    | `/sessions/fennel/4b478f4b-19e7-1c53-0d21-89566b7e13c1` |
 | Long user message      | A user message of more than ten lines, cut to ten with Show more and Show less once opened, and the agent's answer to it; no attachment.              | `/sessions/meadow/3ac8dee4-0920-ee3c-2e46-c3be5a92bcdc` |
 
+## Workflow
+
+`/customize/workflows/:installation/:name`
+
+| Name         | Shows                                                                                                                           | Path                                       |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| tansy-linden | Every step calls a tool a connector offers; listed as GitOps, with a category and two tags.                                     | `/customize/workflows/meadow/tansy-linden` |
+| basil-reed   | Validation warning: its last step calls a tool no connector offers; listed as manually added, with one tag.                     | `/customize/workflows/meadow/basil-reed`   |
+| nettle-alder | Every step calls a tool a connector offers; listed as GitOps, with a category and no tags.                                      | `/customize/workflows/meadow/nettle-alder` |
+| vetch-aster  | Validation warning: its last step calls a tool no connector offers; listed as manually added, with neither a category nor tags. | `/customize/workflows/fennel/vetch-aster`  |
+
+## Cluster
+
+`/platform/clusters/:installation/:namespace/:name`
+
+| Name             | Shows                                                                                                                                                                                                                       | Path                                                          |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| meadow           | Management cluster of the environment, managed through GitOps, with the RBAC tab only a management cluster has; a node not ready.                                                                                           | `/platform/clusters/meadow/org-giantswarm/meadow`             |
+| thyme-juniper    | A workload cluster managed through GitOps (GitOps delivery); Kubernetes 1.30 past its end of life (EOL).                                                                                                                    | `/platform/clusters/meadow/org-bramble-heather/thyme-juniper` |
+| chicory-tansy    | A workload cluster applied by hand, with no GitOps delivery; a Karpenter node pool; a node not ready.                                                                                                                       | `/platform/clusters/meadow/org-juniper-sage/chicory-tansy`    |
+| poppy-tansy      | Creating: no node pools and no nodes yet.                                                                                                                                                                                   | `/platform/clusters/meadow/org-moss-tansy/poppy-tansy`        |
+| clover-alder     | A workload cluster applied by hand, with no GitOps delivery; Kubernetes 1.30 past its end of life (EOL); a Karpenter node pool; a Gateways tab without route conditions or policy status (older bundles).                   | `/platform/clusters/meadow/org-bramble-heather/clover-alder`  |
+| chicory-bluebell | A workload cluster managed through GitOps (GitOps delivery).                                                                                                                                                                | `/platform/clusters/meadow/org-juniper-sage/chicory-bluebell` |
+| teasel-campion   | Deleting: the notice that the cluster is being deleted, its node pools still listed; a Karpenter node pool.                                                                                                                 | `/platform/clusters/meadow/org-moss-tansy/teasel-campion`     |
+| mallow-tansy     | A workload cluster applied by hand, with no GitOps delivery; Kubernetes 1.30 past its end of life (EOL); a Karpenter node pool; a node not ready; a Gateways tab without route conditions or policy status (older bundles). | `/platform/clusters/fennel/org-nettle-ivy/mallow-tansy`       |
+| clover-larch     | Deleting: the notice that the cluster is being deleted, its node pools still listed; a Karpenter node pool; a node not ready.                                                                                               | `/platform/clusters/fennel/org-tansy-primrose/clover-larch`   |
+| moss-thistle     | A workload cluster of GPU nodes, which model hosting serves from.                                                                                                                                                           | `/platform/clusters/meadow/org-bramble-heather/moss-thistle`  |
+| hazel-chicory    | A workload cluster on Azure, its node pools Azure machine pools; a Gateways tab without route conditions or policy status (older bundles).                                                                                  | `/platform/clusters/meadow/org-bramble-heather/hazel-chicory` |
+
 ## Organization
 
 `/organizations/:installation/:name`

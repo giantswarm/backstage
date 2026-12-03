@@ -135,6 +135,59 @@ describe('the index of seeded states', () => {
   });
 
   it.each(['base', 'many', 'long-names'] as const)(
+    'has a sentence for every workflow and cluster of %s, and one for each kind of workflow',
+    scenario => {
+      const { workflows, clusters } = scenarioDataSet(scenario);
+      for (const item of [...workflows, ...clusters]) {
+        expect(item.shows).toMatch(/^\S.*\.$/);
+      }
+      const notes = new Map<string, Set<string>>();
+      for (const w of workflows) {
+        const kind = `${w.state}/${w.gitops}/${Boolean(w.category)}/${w.tags.length}`;
+        notes.set(kind, new Set([...(notes.get(kind) ?? []), w.shows]));
+      }
+      expect([...notes.values()].filter(set => set.size > 1)).toEqual([]);
+    },
+  );
+
+  it('seeds every workflow and cluster state on the reached installations', () => {
+    const { workflows, clusters, installations } = baseDataSet();
+    const reachable = installations
+      .filter(installation => installation.state === 'reachable')
+      .map(installation => installation.name);
+    const reached = (item: { installation: string }) =>
+      reachable.includes(item.installation);
+    const workflowNotes = workflows.filter(reached).map(w => w.shows);
+    for (const part of [
+      'Every step',
+      'Validation warning',
+      'as GitOps',
+      'as manually added',
+    ]) {
+      expect(workflowNotes.some(note => note.includes(part))).toBe(true);
+    }
+    // The first installation alone shows every kind of cluster.
+    const clusterNotes = clusters
+      .filter(cluster => cluster.installation === FIXTURE_INSTALLATION)
+      .map(cluster => cluster.shows);
+    for (const part of [
+      'Management cluster',
+      'Creating',
+      'Deleting',
+      'managed through GitOps (GitOps delivery)',
+      'applied by hand',
+      'GPU nodes',
+      'on Azure',
+      'end of life',
+      'Karpenter',
+      'a node not ready',
+      'older bundles',
+    ]) {
+      expect(clusterNotes.some(note => note.includes(part))).toBe(true);
+    }
+  });
+
+  it.each(['base', 'many', 'long-names'] as const)(
     'has one sentence for each kind of organization and installation of %s',
     scenario => {
       const { organizations, installations } = scenarioDataSet(scenario);
