@@ -1,10 +1,13 @@
 import {
   createFixtureDataSet,
+  fixtureDataSet,
   isUnreachableInstallation,
+  setFixtureScenarioForTests,
   type FixtureOrganization,
   type OrganizationRole,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
 
+import { takesToolApproval } from '../agentApprovalFixtures';
 import {
   AGENT_MANAGER_TOOLS,
   AgentManagerError,
@@ -1338,6 +1341,47 @@ describe('the model whose key Secret is missing', () => {
     expect(erases?.models).toContain(INCOMPLETE_MODEL);
     expect(erases?.credentials).not.toContain(`${INCOMPLETE_MODEL}-model-key`);
   });
+});
+
+describe('the agents the data set marks seeded', () => {
+  afterEach(() => setFixtureScenarioForTests(undefined));
+
+  it.each(['base', 'many', 'long-names'] as const)(
+    'are the ones agent-manager seeds in %s, so their notes hold',
+    scenario => {
+      // muster's fixture, which the exception asks, reads the page's data set.
+      setFixtureScenarioForTests(scenario);
+      const data = fixtureDataSet();
+      const state = new AgentManagerFixtureState(data, () => NOW);
+      for (const { name: installation } of data.installations) {
+        const seeded = (seed: 'approvalException' | 'gitOpsUnconfirmed') =>
+          data.agents
+            .filter(
+              agent =>
+                agent.installation === installation &&
+                agent.seeded?.includes(seed),
+            )
+            .map(agent =>
+              state.getAgent(installation, agent.namespace, agent.name),
+            );
+        const answers = state
+          .agentRefs(installation)
+          .map(ref => state.getAgent(installation, ref.namespace, ref.name));
+        expect(seeded('approvalException')).toEqual(
+          answers.filter(answer => answer.grants?.length),
+        );
+        expect(seeded('approvalException')).toHaveLength(
+          takesToolApproval(installation) ? 1 : 0,
+        );
+        expect(seeded('gitOpsUnconfirmed')).toEqual(
+          answers.filter(answer => answer.managed === 'unconfirmed'),
+        );
+        expect(seeded('gitOpsUnconfirmed')).toHaveLength(
+          installation === UNCONFIRMED_AGENT_INSTALLATION ? 1 : 0,
+        );
+      }
+    },
+  );
 });
 
 describe('the fixture agent-manager with tool approval', () => {

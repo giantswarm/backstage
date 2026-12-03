@@ -12,9 +12,12 @@ import {
   fixtureDataSet,
   fixturePublicAgentsOf,
   fixturePublicNamespaceOf,
+  organizationShows,
   OWN_PUBLIC_AGENT,
   onFixtureScenarioReset,
   inInstallation,
+  ORGANIZATION_PULL_REQUEST_INSTALLATION,
+  UNCONFIRMED_AGENT_INSTALLATION,
   type AgentState,
   type FixtureDataSet,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
@@ -163,9 +166,10 @@ export {
  * review offer the choice there. It must be an installation the data set
  * keeps reachable. Nothing live comes of it:
  * the pull request is never merged. Every other write in mode commit is
- * refused, there too.
+ * refused, there too. The data set names it, as it places the agent whose
+ * Flux labels agent-manager cannot confirm there.
  */
-export const ORGANIZATION_PULL_REQUEST_INSTALLATION = 'fennel';
+export { ORGANIZATION_PULL_REQUEST_INSTALLATION };
 
 /** The pull request a create of `name` in mode commit opens. */
 export function organizationCreatePullRequest(
@@ -573,23 +577,31 @@ function agentCommit(
 
 /**
  * One exception the data set starts with, so the agent's Tools step, its
- * detail and the connector's Tools tab show one, and saving shows it go: on
- * the last ready agent whose organization's connector muster's fixture
- * starts reviewed, an `Allow` over the connector's first asking tool,
- * granted by someone else. The guest is no admin of an organization's
+ * detail and the connector's Tools tab show one, and saving shows it go: an
+ * `Allow` over the first asking tool of the agent's organization connector,
+ * which muster's fixture starts reviewed, granted by someone else. On the
+ * agent the data set marks (`seeded` has `approvalException`), whose note
+ * says so; should muster's report not offer one there, on the last ready
+ * agent whose connector does. The guest is no admin of an organization's
  * connector, so a save of theirs drops it.
  */
 function seedException(
   installation: string,
   agents: Map<string, StoredAgent>,
 ): void {
-  for (const agent of [...agents.values()].reverse()) {
-    if (
-      agent.state !== 'ready' ||
-      agent.namespace === FIXTURE_PLATFORM_NAMESPACE
-    ) {
-      continue;
-    }
+  const ready = [...agents.values()]
+    .reverse()
+    .filter(
+      agent =>
+        agent.state === 'ready' &&
+        agent.namespace !== FIXTURE_PLATFORM_NAMESPACE,
+    );
+  const marked = (agent: StoredAgent) =>
+    Boolean(agent.seeded?.includes('approvalException'));
+  for (const agent of [
+    ...ready.filter(marked),
+    ...ready.filter(candidate => !marked(candidate)),
+  ]) {
     const connector = `server:${agent.namespace}/wiki`;
     let report;
     try {
@@ -624,12 +636,12 @@ function seedException(
 }
 
 /**
- * Where agent-manager reports one agent `managed: 'unconfirmed'`: the
- * installation that reports the `commit` capability, so its page shows that
- * no pull request is offered for it either.
+ * Where agent-manager reports one agent `managed: 'unconfirmed'`:
+ * {@link ORGANIZATION_PULL_REQUEST_INSTALLATION}, so its page shows that no
+ * pull request is offered for it either. The data set names it and marks
+ * the agent.
  */
-export const UNCONFIRMED_AGENT_INSTALLATION =
-  ORGANIZATION_PULL_REQUEST_INSTALLATION;
+export { UNCONFIRMED_AGENT_INSTALLATION };
 
 /** The Flux Kustomization that the unconfirmed agent's release labels name, and that is gone. */
 const GONE_KUSTOMIZATION = { namespace: 'flux-giantswarm', name: 'agents' };
@@ -646,22 +658,15 @@ function goneKustomizationOf(agent: FixtureAgentRecord): string {
 /**
  * One agent whose release carries the Flux labels of a Kustomization that is
  * gone, so agent-manager reports it `managed: 'unconfirmed'` with its reason,
- * and refuses its writes (`mustConfirmFlux`): the ready agent of the first
- * ready organization the person is an editor of, whose role would let them
- * change it otherwise. None of the fixtures' tests writes to it. A data set
- * without such an agent has none.
+ * and refuses its writes (`mustConfirmFlux`): the one the data set marks
+ * (`seeded: 'gitOpsUnconfirmed'`), the ready agent of the first ready
+ * organization the person is an editor of, whose role would let them change
+ * it otherwise. None of the fixtures' tests writes to it. A data set without
+ * such an agent has none.
  */
-function seedUnconfirmed(
-  organizations: readonly FixtureOrganizationState[],
-  agents: Map<string, StoredAgent>,
-): void {
-  const editors = organizations.find(
-    organization =>
-      organization.state === 'ready' && organization.role === 'editor',
-  );
-  const agent = [...agents.values()].find(
-    candidate =>
-      candidate.namespace === editors?.namespace && candidate.state === 'ready',
+function seedUnconfirmed(agents: Map<string, StoredAgent>): void {
+  const agent = [...agents.values()].find(candidate =>
+    candidate.seeded?.includes('gitOpsUnconfirmed'),
   );
   if (!agent) {
     return;
@@ -811,15 +816,10 @@ export class AgentManagerFixtureState {
       )
         .map(agent => ({
           ...agent,
-          ...(agent.name === OWN_PUBLIC_AGENT
-            ? {
-                displayName: 'Triage desk',
-                description: `Sorts the requests ${displayNameOf(agent.organization)} receives from other teams.`,
-              }
-            : {
-                displayName: 'Onboarding guide',
-                description: `Answers questions about working with ${displayNameOf(agent.organization)}.`,
-              }),
+          description:
+            agent.name === OWN_PUBLIC_AGENT
+              ? `Sorts the requests ${displayNameOf(agent.organization)} receives from other teams.`
+              : `Answers questions about working with ${displayNameOf(agent.organization)}.`,
         }))
         .map(agent => ({
           ...agent,
@@ -859,7 +859,7 @@ export class AgentManagerFixtureState {
         seedException(installation, agents);
       }
       if (installation === UNCONFIRMED_AGENT_INSTALLATION) {
-        seedUnconfirmed(organizations, agents);
+        seedUnconfirmed(agents);
       }
       state = {
         organizations,
@@ -1407,6 +1407,12 @@ export class AgentManagerFixtureState {
       state: 'pending',
       // The person who created it manages it.
       role: 'admin',
+      shows: organizationShows(
+        this.data.installations.find(i => i.name === installation)?.state ??
+          'unknown',
+        'pending',
+        'admin',
+      ),
       admins,
     };
     state.organizations.push(organization);
@@ -2639,6 +2645,7 @@ export class AgentManagerFixtureState {
       description: spec.description ?? '',
       state: 'pending',
       release: 'ready',
+      shows: 'An agent created while the page was open.',
       tags: spec.tags ?? [],
       systemMessage: spec.systemMessage,
       modelConfig: spec.modelConfig,

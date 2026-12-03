@@ -89,7 +89,10 @@ jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
 const mockInstallationNames = jest.fn<string[], []>(() => ['gazelle', 'golem']);
 jest.mock('@giantswarm/backstage-plugin-gs', () => ({
   ...jest.requireActual('@giantswarm/backstage-plugin-gs'),
-  useInstallationInventory: () => ({ refresh: () => {} }),
+  // No inventory: the organization directory asks muster's whole list.
+  useInstallationInventory: jest.requireActual(
+    '../../lib/__fixtures__/installationInventory',
+  ).useFakeInstallationInventory,
   useInstallations: () => ({
     installations: mockInstallationNames().map(name => ({ name })),
     isLoading: false,

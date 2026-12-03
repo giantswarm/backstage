@@ -13,10 +13,16 @@ export {
   FOREIGN_PUBLIC_AGENT,
   fixturePublicAgentsOf,
   fixturePublicNamespaceOf,
+  organizationShows,
   OWN_PUBLIC_AGENT,
   MINUTE,
   SESSION_MESSAGES,
   SESSION_TURNS,
+  OLDER_AGENT_MANAGER_INSTALLATION,
+  ORGANIZATION_PULL_REQUEST_INSTALLATION,
+  UNCONFIRMED_AGENT_INSTALLATION,
+  WITHOUT_TOOL_APPROVAL,
+  type AgentSeed,
   type AgentState,
   type ConnectorState,
   type FixtureAgent,
@@ -27,6 +33,7 @@ export {
   type FixturePublicAgent,
   type FixtureSession,
   type FixtureShows,
+  type GovernanceMode,
   type FixtureToolsetPreset,
   type FixtureWorkflow,
   type OrganizationRole,
@@ -103,6 +110,7 @@ export {
   type FixtureCluster,
   type FixtureClusterNode,
   type FixtureClusterPool,
+  fixtureClusterNamespaceOf,
 } from './clusterBuilders';
 export {
   type FixtureRbacBinding,
@@ -110,6 +118,11 @@ export {
 } from './rbacBuilders';
 export { clusterNodeSeries, clusterNodeSeriesOf } from './clusterNodeSeries';
 export { gatewayApiSeries, gatewayApiSeriesOf } from './gatewayApiSeries';
+export {
+  FIXTURE_INDEX_PAGES,
+  type FixtureIndexPage,
+  type FixtureIndexRow,
+} from './fixturesIndex';
 export { capitalize, createNamer, fitName } from './names';
 export { createRandom, hashOf, type FixtureRandom } from './random';
 export {

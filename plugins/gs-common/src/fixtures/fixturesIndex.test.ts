@@ -6,8 +6,20 @@ import fs from 'fs';
 import path from 'path';
 
 import { FIXTURE_INSTALLATION } from '../fixtureMode';
-import { SESSION_MESSAGES, SESSION_TURNS } from './builders';
-import { baseDataSet, createFixtureDataSet } from './dataSet';
+import {
+  fixturePublicAgentsOf,
+  ORGANIZATION_STATES,
+  SESSION_MESSAGES,
+  SESSION_TURNS,
+  UNCONFIRMED_AGENT_INSTALLATION,
+  WITHOUT_TOOL_APPROVAL,
+  type FixtureShows,
+} from './builders';
+import {
+  baseDataSet,
+  createFixtureDataSet,
+  type FixtureDataSet,
+} from './dataSet';
 import {
   FIXTURE_INDEX_PAGES,
   fixturesIndexMarkdown,
@@ -34,6 +46,26 @@ function prettier(markdown: string): string {
     ['--stdin-filepath', INDEX],
     { cwd: ROOT, input: markdown, encoding: 'utf8' },
   );
+}
+
+/**
+ * The seeded items of the Customize pages the index covers besides the
+ * sessions, by list.
+ */
+function customizeItems(
+  data: FixtureDataSet,
+): Record<string, readonly (FixtureShows & { installation: string })[]> {
+  return {
+    agents: data.agents,
+    publicAgents: data.installations.flatMap(installation =>
+      fixturePublicAgentsOf(data.organizations, installation.name),
+    ),
+    connectors: data.connectors,
+    organizationConnectors: data.organizationConnectors,
+    workspaces: data.workspaces,
+    toolchains: data.toolchains,
+    toolchainSources: data.toolchainSources,
+  };
 }
 
 /**
@@ -223,6 +255,52 @@ describe('the index of seeded states', () => {
     }
   });
 
+  it.each(['base', 'many', 'long-names'] as const)(
+    'has one sentence for every agent, connector, workspace and toolchain of %s',
+    scenario => {
+      for (const [list, items] of Object.entries(
+        customizeItems(scenarioDataSet(scenario)),
+      )) {
+        for (const item of items) {
+          expect({ list, shows: item.shows }).toEqual({
+            list,
+            shows: expect.stringMatching(/^\S.*\.$/),
+          });
+        }
+      }
+    },
+  );
+
+  it('lists every note of the Customize pages an installation the portal reaches shows', () => {
+    const data = createFixtureDataSet();
+    const index = fixturesIndexMarkdown(data);
+    const reachable = data.installations
+      .filter(installation => installation.state === 'reachable')
+      .map(installation => installation.name);
+    const notes = Object.values(customizeItems(data))
+      .flat()
+      .filter(item => reachable.includes(item.installation))
+      .map(item => tableCell(item.shows));
+    expect(notes.filter(note => !index.includes(note))).toEqual([]);
+  });
+
+  it('marks the agents agent-manager seeds something on, once per installation', () => {
+    const { agents, installations } = baseDataSet();
+    for (const { name } of installations) {
+      const seeded = agents
+        .filter(agent => agent.installation === name && agent.seeded)
+        .map(agent => [agent.state, agent.seeded]);
+      expect(seeded).toEqual([
+        ...(name === UNCONFIRMED_AGENT_INSTALLATION
+          ? [['ready', ['gitOpsUnconfirmed']]]
+          : []),
+        ...(name === WITHOUT_TOOL_APPROVAL
+          ? []
+          : [['ready', ['approvalException']]]),
+      ]);
+    }
+  });
+
   it('names each session of the base data set after what it shows, once per installation', () => {
     const { sessions } = baseDataSet();
     const titles = sessions.map(
@@ -241,6 +319,127 @@ describe('the index of seeded states', () => {
         'Long user message',
       ]),
     );
+  });
+
+  it.each(['base', 'many', 'long-names'] as const)(
+    'has a sentence for every workflow and cluster of %s, and one for each kind of workflow',
+    scenario => {
+      const { workflows, clusters } = scenarioDataSet(scenario);
+      for (const item of [...workflows, ...clusters]) {
+        expect(item.shows).toMatch(/^\S.*\.$/);
+      }
+      const notes = new Map<string, Set<string>>();
+      for (const w of workflows) {
+        const kind = `${w.state}/${w.gitops}/${Boolean(w.category)}/${w.tags.length}`;
+        notes.set(kind, new Set([...(notes.get(kind) ?? []), w.shows]));
+      }
+      expect([...notes.values()].filter(set => set.size > 1)).toEqual([]);
+    },
+  );
+
+  it('seeds every workflow and cluster state on the reached installations', () => {
+    const { workflows, clusters, installations } = baseDataSet();
+    const reachable = installations
+      .filter(installation => installation.state === 'reachable')
+      .map(installation => installation.name);
+    const reached = (item: { installation: string }) =>
+      reachable.includes(item.installation);
+    const workflowNotes = workflows.filter(reached).map(w => w.shows);
+    for (const part of [
+      'Every step',
+      'Validation warning',
+      'as GitOps',
+      'as manually added',
+    ]) {
+      expect(workflowNotes.some(note => note.includes(part))).toBe(true);
+    }
+    // The first installation alone shows every kind of cluster.
+    const clusterNotes = clusters
+      .filter(cluster => cluster.installation === FIXTURE_INSTALLATION)
+      .map(cluster => cluster.shows);
+    for (const part of [
+      'Management cluster',
+      'Creating',
+      'Deleting',
+      'managed through GitOps (GitOps delivery)',
+      'applied by hand',
+      'GPU nodes',
+      'on Azure',
+      'end of life',
+      'Karpenter',
+      'a node not ready',
+      'older bundles',
+    ]) {
+      expect(clusterNotes.some(note => note.includes(part))).toBe(true);
+    }
+  });
+
+  it.each(['base', 'many', 'long-names'] as const)(
+    'has one sentence for each kind of organization and installation of %s',
+    scenario => {
+      const { organizations, installations } = scenarioDataSet(scenario);
+      const stateOf = new Map(installations.map(i => [i.name, i.state]));
+      const notes = new Map<string, Set<string>>();
+      const note = (kind: string, shows: string) => {
+        expect(shows).toMatch(/^\S.*\.$/);
+        notes.set(kind, new Set([...(notes.get(kind) ?? []), shows]));
+      };
+      for (const o of organizations) {
+        note(
+          `organization/${stateOf.get(o.installation)}/${o.state}/${o.role}`,
+          o.shows,
+        );
+      }
+      for (const i of installations) {
+        note(`installation/${i.state}`, i.shows);
+      }
+      expect([...notes.values()].filter(set => set.size > 1)).toEqual([]);
+    },
+  );
+
+  it('gives each kind of organization and installation of the base data set a note of its own', () => {
+    const { organizations, installations } = baseDataSet();
+    const stateOf = new Map(installations.map(i => [i.name, i.state]));
+    const kinds = new Map<string, Set<string>>();
+    const kind = (shows: string, of: string) =>
+      kinds.set(shows, new Set([...(kinds.get(shows) ?? []), of]));
+    for (const o of organizations) {
+      kind(
+        o.shows,
+        stateOf.get(o.installation) === 'reachable'
+          ? `${o.state}/${o.role}`
+          : 'unreachable',
+      );
+    }
+    for (const i of installations) {
+      kind(i.shows, `installation/${i.state}`);
+    }
+    expect([...kinds.values()].filter(set => set.size > 1)).toEqual([]);
+  });
+
+  it('lists an organization of every note and every installation', () => {
+    const data = createFixtureDataSet();
+    const index = fixturesIndexMarkdown(data);
+    for (const item of [...data.organizations, ...data.installations]) {
+      expect(index).toContain(tableCell(item.shows));
+    }
+  });
+
+  it('seeds an organization in every state, and one the person is each role in, on the first installation', () => {
+    const own = baseDataSet().organizations.filter(
+      organization => organization.installation === FIXTURE_INSTALLATION,
+    );
+    for (const state of ORGANIZATION_STATES) {
+      expect(own.some(organization => organization.state === state)).toBe(true);
+    }
+    for (const role of ['admin', 'editor', 'user'] as const) {
+      expect(
+        own.some(
+          organization =>
+            organization.state === 'ready' && organization.role === role,
+        ),
+      ).toBe(true);
+    }
   });
 
   it('seeds a session of every turn and every message on the first installation', () => {

@@ -98,7 +98,7 @@ const UNREACHABLE_SHOWS =
  * missing.
  */
 export function buildModels(
-  installations: readonly FixtureInstallation[],
+  installations: readonly Pick<FixtureInstallation, 'name' | 'state'>[],
   organizations: readonly FixtureOrganization[],
 ): FixtureModelConfig[] {
   const models: FixtureModelConfig[] = [];
