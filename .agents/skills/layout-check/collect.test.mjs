@@ -261,16 +261,33 @@ test('touching: not table rows and cells, joined groups of controls, or fields s
 });
 
 test('overlap and touching: an avatar stack overlaps on purpose', options, async () => {
-  const avatar = (label, color) =>
-    `<span style="display: flex; margin-left: -6px"><span role="img" aria-label="${label}" style="display: block; width: 24px; height: 24px; border-radius: 12px; background: ${color}; border: 2px solid #fff"></span></span>`;
-  const pulled = await measure(`<!doctype html><body style="margin: 0; padding: 16px">
-<span role="group" aria-label="Connectors" style="display: flex; padding-left: 6px">${avatar('Read-only tools', '#555')}${avatar('Moss Tansy wiki', '#a73')}${avatar('Rowan docs', '#37a')}</span>`);
-  assert.equal(pulled.items.filter(i => i.kind === 'icon').length, 3);
-  assert.deepEqual(overlapRule(pulled), []);
+  const avatar = (label, color, first) =>
+    `<span style="display: flex${first ? '' : '; margin-left: -6px'}"><span role="img" aria-label="${label}" style="display: block; width: 24px; height: 24px; border-radius: 12px; background: ${color}; border: 2px solid #fff"></span></span>`;
+  for (const count of [2, 3]) {
+    const avatars = [['Read-only tools', '#555'], ['Moss Tansy wiki', '#a73'], ['Rowan docs', '#37a']]
+      .slice(0, count)
+      .map(([label, color], i) => avatar(label, color, i === 0))
+      .join('');
+    const pulled = await measure(`<!doctype html><body style="margin: 0; padding: 16px">
+<span role="group" aria-label="Connectors" style="display: flex">${avatars}</span>`);
+    assert.equal(pulled.items.filter(i => i.kind === 'icon').length, count);
+    assert.deepEqual(overlapRule(pulled), [], `${count} avatars`);
+  }
   const byClass = await measure(`<!doctype html><body style="margin: 0; padding: 16px">
 <div class="MuiAvatarGroup-root" style="display: flex"><div style="width: 60px; height: 60px; border: 2px solid #ddd; background: #eee"></div><div style="width: 60px; height: 60px; border: 2px solid #ddd; background: #eee; transform: translateX(-12px)"></div></div>`);
   assert.equal(byClass.surfaces.length, 2);
   assert.deepEqual(touchingRule(byClass), []);
+});
+
+test('touching: a one-off alert pulled into its neighbouring card is reported', options, async () => {
+  const alert = '<div class="alert" role="alert" style="margin-bottom: -4px">Could not check</div>';
+  const card = '<article class="card">Spend</article>';
+  // The alert pulled down into the card, and the card pulled up under the alert.
+  for (const html of [alert + card, '<div class="alert" role="alert">Could not check</div><article class="card" style="margin-top: -4px">Spend</article>']) {
+    const findings = touchingRule(await measure(boxesPage(html)));
+    assert.equal(findings.length, 1, html);
+    assert.match(findings[0].message, /^overlaps article "Spend" by \d+×4px:/, html);
+  }
 });
 
 test('overlap: two controls overlapping with no negative margin are still reported', options, async () => {

@@ -125,11 +125,12 @@ finding is right as it is.
   dialog, popover, tooltip, menu, a fixed or sticky bar) is a layer of its
   own; something absolutely positioned (a badge on a button) may overlap
   its neighbours; a box inside another (an icon in a field) is no overlap.
-  Nor are elements that overlap on purpose: in neighbouring children of one
-  container where one child is pulled over the other by a negative margin
-  (the connector avatars of an agent card), or anywhere in an avatar stack
-  by its class (`AvatarGroup`, `AvatarStack`). Children of such a container
-  that are not neighbours, or that no negative margin pulls, still count.
+  Nor are elements that overlap on purpose, in different children of an
+  avatar stack (by its class, `AvatarGroup` or `AvatarStack`) or of a
+  uniform stack: two or more children of one size, each after the first
+  pulled over the one before by the same negative margin (the connector
+  avatars of an agent card). A one-off pull, such as an alert pulled into
+  the card below it, still counts.
 - **alignment**: in a row of controls (a flex row whose children are rows of
   controls, not cards with text), a control sits between two rows of
   similar controls beside it, or lines up with none of its row's top,

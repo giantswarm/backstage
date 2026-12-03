@@ -353,39 +353,39 @@ export function collectLayout(options) {
 
   /**
    * Containers that overlap their children on purpose: an avatar stack by
-   * its class, or a row or column where a child is pulled over its
-   * neighbour by a negative margin.
+   * its class, or a uniform stack, two or more children of one size where
+   * every child after the first is pulled over the one before by the same
+   * negative margin (the connector avatars of an agent card). A one-off
+   * pull (an alert pulled into the card below it) is no stack.
    */
   const STACK_CLASS = /AvatarGroup|AvatarStack/;
-  const negativeMargin = e => {
+  const MARGINS = ['marginTop', 'marginRight', 'marginBottom', 'marginLeft'];
+  const pullOf = e => {
     const s = style(e);
-    return [s.marginTop, s.marginRight, s.marginBottom, s.marginLeft].some(
-      m => (parseFloat(m) || 0) < 0,
-    );
+    return MARGINS.map(m => Math.min(0, parseFloat(s[m]) || 0)).join(' ');
   };
-  const overlapsOnPurpose = memo(
-    p =>
-      [...p.classList].some(c => STACK_CLASS.test(c)) ||
-      [...p.children].some(negativeMargin),
-  );
-  /**
-   * Where `el` sits in the nearest such container: the container, the index
-   * of the child `el` is in, and whether that child has a negative margin.
-   * Two elements in neighbouring children of one container, one of them
-   * pulled by a negative margin (or any two in an avatar stack), overlap on
-   * purpose.
-   */
+  const NO_PULL = '0 0 0 0';
+  const overlapsOnPurpose = memo(p => {
+    if ([...p.classList].some(c => STACK_CLASS.test(c))) return true;
+    const children = [...p.children].filter(
+      c => visible(c) && !['absolute', 'fixed'].includes(style(c).position),
+    );
+    if (children.length < 2) return false;
+    const pull = pullOf(children[1]);
+    if (pull === NO_PULL) return false;
+    const { width, height } = rectOf(children[0]);
+    return children.every(
+      (c, i) =>
+        (i === 0 || pullOf(c) === pull) &&
+        Math.abs(rectOf(c).width - width) <= 1 &&
+        Math.abs(rectOf(c).height - height) <= 1,
+    );
+  });
+  /** The nearest container at or above `el` that overlaps its children on purpose, and which child `el` is in. */
   const stackOf = el => {
     for (let a = el; a && a.parentElement && a !== body; a = a.parentElement) {
       const p = a.parentElement;
-      if (overlapsOnPurpose(p)) {
-        return {
-          id: idOf(p),
-          index: [...p.children].indexOf(a),
-          pulled: negativeMargin(a),
-          avatars: [...p.classList].some(c => STACK_CLASS.test(c)),
-        };
-      }
+      if (overlapsOnPurpose(p)) return { id: idOf(p), index: [...p.children].indexOf(a) };
     }
     return undefined;
   };

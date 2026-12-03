@@ -41,17 +41,15 @@ const verticalOverlap = (a, b) =>
 const element = ({ role, name, path }, box) => ({ role, name, path, box });
 
 /**
- * Whether two elements overlap on purpose: they sit in neighbouring
- * children of one container where one of the two children is pulled over
- * the other by a negative margin, or anywhere in an avatar stack. The
- * collector records `stack`: `{ id, index, pulled, avatars }`.
+ * Whether two elements overlap on purpose: they sit in different children
+ * of a container that overlaps its children by design, an avatar stack or a
+ * uniform stack of children of one size, each pulled over the one before by
+ * the same negative margin. The collector records `stack`: `{ id, index }`.
  */
 export function overlapsOnPurpose(a, b) {
   const p = a.stack;
   const q = b.stack;
-  if (!p || !q || p.id !== q.id || p.index === q.index) return false;
-  if (p.avatars) return true;
-  return Math.abs(p.index - q.index) === 1 && (p.pulled || q.pulled);
+  return Boolean(p && q && p.id === q.id && p.index !== q.index);
 }
 
 /** The page scrolls sideways, or a control or icon sticks out of the viewport. */

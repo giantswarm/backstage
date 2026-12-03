@@ -1132,32 +1132,33 @@ test('checkLayout: runs touching', () => {
   assert.equal(findings.length, 1);
 });
 
-test('overlap: not avatars pulled over their neighbour by a negative margin, or in an avatar stack', () => {
-  const stack = (index, pulled, avatars = false) => ({ stack: { id: 90, index, pulled, avatars } });
+test('overlap: not elements in different children of a stack that overlaps them on purpose', () => {
+  const stack = index => ({ stack: { id: 90, index } });
   // Two connector avatars of an agent card, the second pulled 6px over the first.
-  const first = item('icon', box(89, 829, 24, 24), stack(0, false));
-  const second = item('icon', box(107, 829, 24, 24), stack(1, true));
+  const first = item('icon', box(89, 829, 24, 24), stack(0));
+  const second = item('icon', box(107, 829, 24, 24), stack(1));
   assert.deepEqual(overlapRule(layout({ items: [first, second] })), []);
-  // In an avatar stack by its class, whatever the margins.
-  const a = item('icon', box(0, 0, 24, 24), stack(0, false, true));
-  const c = item('icon', box(10, 0, 24, 24), stack(2, false, true));
-  assert.deepEqual(overlapRule(layout({ items: [a, c] })), []);
 });
 
-test('overlap: still reported in such a container between children not neighbours, or with no pull', () => {
-  const stack = (index, pulled) => ({ stack: { id: 91, index, pulled, avatars: false } });
-  const far = [item('control', box(0, 0, 80, 32), stack(0, false)), item('control', box(70, 0, 80, 32), stack(2, true))];
+test('overlap: still reported outside such a stack, or within one child of it', () => {
+  const far = [
+    item('control', box(0, 0, 80, 32), { stack: { id: 91, index: 0 } }),
+    item('control', box(70, 0, 80, 32), { stack: { id: 92, index: 1 } }),
+  ];
   assert.equal(overlapRule(layout({ items: far })).length, 1);
-  const unpulled = [item('control', box(0, 0, 80, 32), stack(0, false)), item('control', box(70, 0, 80, 32), stack(1, false))];
-  assert.equal(overlapRule(layout({ items: unpulled })).length, 1);
+  const same = [
+    item('control', box(0, 0, 80, 32), { stack: { id: 91, index: 0 } }),
+    item('control', box(70, 0, 80, 32), { stack: { id: 91, index: 0 } }),
+  ];
+  assert.equal(overlapRule(layout({ items: same })).length, 1);
   assert.equal(overlapsOnPurpose({}, {}), false);
 });
 
-test('touching: not boxes pulled over their neighbour by a negative margin', () => {
+test('touching: not boxes in different children of a stack that overlaps them on purpose', () => {
   const surfaces = [
-    surface('Card 1', box(0, 0, 300, 100), { stack: { id: 92, index: 0, pulled: false, avatars: false } }),
+    surface('Card 1', box(0, 0, 300, 100), { stack: { id: 92, index: 0 } }),
     // A deck of cards, each pulled 12px under the one before.
-    surface('Card 2', box(0, 88, 300, 100), { stack: { id: 92, index: 1, pulled: true, avatars: false } }),
+    surface('Card 2', box(0, 88, 300, 100), { stack: { id: 92, index: 1 } }),
   ];
   assert.deepEqual(touchingRule(layout({ surfaces })), []);
 });
