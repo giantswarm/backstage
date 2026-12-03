@@ -1,0 +1,140 @@
+// eslint-disable-next-line no-restricted-imports
+import { execFileSync } from 'child_process';
+// eslint-disable-next-line no-restricted-imports
+import fs from 'fs';
+// eslint-disable-next-line no-restricted-imports
+import path from 'path';
+
+import { FIXTURE_INSTALLATION } from '../fixtureMode';
+import { SESSION_MESSAGES, SESSION_TURNS } from './builders';
+import { baseDataSet, createFixtureDataSet } from './dataSet';
+import { fixturesIndexMarkdown, tableCell } from './fixturesIndex';
+import { scenarioDataSet } from './scenarios';
+
+/**
+ * The drift guard of the index of seeded states (docs/fixtures-index.md):
+ * the committed index is the generated one, and the notes of the seeded
+ * items of the areas it covers each say something of their own.
+ */
+
+const ROOT = path.resolve(__dirname, '../../../..');
+const INDEX = path.join(ROOT, 'docs/fixtures-index.md');
+
+/**
+ * Markdown as Prettier writes it, as `yarn fixtures index` and lint-staged
+ * do. Prettier's CLI, in a process of its own: its API does not load in Jest.
+ */
+function prettier(markdown: string): string {
+  return execFileSync(
+    path.join(ROOT, 'node_modules/.bin/prettier'),
+    ['--stdin-filepath', INDEX],
+    { cwd: ROOT, input: markdown, encoding: 'utf8' },
+  );
+}
+
+/** A session's title without the number a repeated one gets. */
+const titleOf = (title: string) => title.replace(/ \d+$/, '');
+
+describe('the index of seeded states', () => {
+  it('is committed as `yarn fixtures index` writes it', () => {
+    expect(fs.readFileSync(INDEX, 'utf8')).toBe(
+      prettier(fixturesIndexMarkdown()),
+    );
+  });
+
+  it('keeps a note with wide characters, a pipe or a line break in one cell', () => {
+    const data = createFixtureDataSet();
+    const [session] = data.sessions;
+    const shows = 'Wide 漢字 and 🌼 | a pipe,\nand a second line.';
+    const markdown = prettier(
+      fixturesIndexMarkdown({
+        ...data,
+        sessions: [{ ...session, shows }],
+      }),
+    );
+    const rows = markdown.split('\n').filter(line => line.startsWith('| '));
+    expect(rows).toHaveLength(2 + 1);
+    expect(rows[2]).toContain(tableCell(shows));
+    expect(tableCell(shows)).toBe(
+      'Wide 漢字 and 🌼 \\| a pipe, and a second line.',
+    );
+    // What lint-staged writes on commit is what the generator wrote.
+    expect(prettier(markdown)).toBe(markdown);
+  });
+
+  it.each(['base', 'many', 'long-names'] as const)(
+    'has one sentence for each kind of session of %s, in each installation',
+    scenario => {
+      const { sessions, installations } = scenarioDataSet(scenario);
+      for (const session of sessions) {
+        expect(session.shows).toMatch(/^\S.*\.$/);
+      }
+      for (const { name } of installations) {
+        const notes = new Map<string, Set<string>>();
+        for (const s of sessions.filter(i => i.installation === name)) {
+          const kind = `${s.state}/${s.turn}/${s.message ?? ''}`;
+          notes.set(kind, new Set([...(notes.get(kind) ?? []), s.shows]));
+        }
+        expect([...notes.values()].filter(set => set.size > 1)).toEqual([]);
+      }
+    },
+  );
+
+  it('gives each note of the base data set one session name, in each installation', () => {
+    const { sessions, installations } = baseDataSet();
+    for (const { name } of installations) {
+      const titles = new Map<string, Set<string>>();
+      for (const s of sessions.filter(i => i.installation === name)) {
+        titles.set(
+          s.shows,
+          new Set([...(titles.get(s.shows) ?? []), titleOf(s.title)]),
+        );
+        titles.set(
+          titleOf(s.title),
+          new Set([...(titles.get(titleOf(s.title)) ?? []), s.shows]),
+        );
+      }
+      expect([...titles.values()].filter(set => set.size > 1)).toEqual([]);
+    }
+  });
+
+  it('lists a session of every note, on an installation the portal reaches', () => {
+    const data = createFixtureDataSet();
+    const index = fixturesIndexMarkdown(data);
+    for (const session of data.sessions) {
+      expect(index).toContain(tableCell(session.shows));
+    }
+  });
+
+  it('names each session of the base data set after what it shows, once per installation', () => {
+    const { sessions } = baseDataSet();
+    const titles = sessions.map(
+      session => `${session.installation}/${session.title}`,
+    );
+    expect(new Set(titles).size).toBe(titles.length);
+    expect(
+      sessions
+        .filter(session => session.installation === FIXTURE_INSTALLATION)
+        .map(session => session.title),
+    ).toEqual(
+      expect.arrayContaining([
+        'Turn running',
+        'Approval pending',
+        'Runtime lost',
+        'Long user message',
+      ]),
+    );
+  });
+
+  it('seeds a session of every turn and every message on the first installation', () => {
+    const own = baseDataSet().sessions.filter(
+      session => session.installation === FIXTURE_INSTALLATION,
+    );
+    for (const turn of SESSION_TURNS) {
+      expect(own.some(session => session.turn === turn)).toBe(true);
+    }
+    for (const message of SESSION_MESSAGES) {
+      expect(own.some(session => session.message === message)).toBe(true);
+    }
+  });
+});
