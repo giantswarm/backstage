@@ -87,8 +87,8 @@ export function afterScroll(
 
 /**
  * After the conversation changed size. Content that grows below the visible
- * part is new — unless the reader changed it themselves (a disclosure, the
- * tool activity switch, a narrower window), or a jump to the bottom is under
+ * part is new — unless the reader changed it themselves (a disclosure, a
+ * narrower window), or a jump to the bottom is under
  * way. Content that ends in view is seen.
  */
 export function afterContentChange(
