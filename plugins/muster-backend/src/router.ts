@@ -517,8 +517,9 @@ export async function createRouter(
   const isRefused = (installation: MusterInstallationConfig): boolean =>
     reachability.get(musterProbeUrl(installation.url)).reachable === false;
   /**
-   * The 503 a refused call fails with: neither logged nor sent to Sentry, as
-   * the probe logs each state change itself.
+   * The 503 a refused call fails with. The error handler does not log it and
+   * Sentry does not see it: the probe logs each state change itself, and
+   * {@link resolveInstallation} logs each refusal at info.
    */
   const refusalOf = (installation: MusterInstallationConfig) =>
     new MusterUnreachableError(
@@ -584,6 +585,15 @@ export async function createRouter(
       );
     }
     if (!allowUnreachable && isRefused(installationConfig)) {
+      logger.info(
+        'Muster call refused: installation not reachable from this portal',
+        {
+          installation: installationConfig.name,
+          reason:
+            reachability.get(musterProbeUrl(installationConfig.url)).reason ??
+            'no answer',
+        },
+      );
       throw refusalOf(installationConfig);
     }
     return { config: installationConfig, client };

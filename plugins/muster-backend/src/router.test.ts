@@ -927,7 +927,7 @@ describe('createRouter', () => {
         expect(probe).toHaveBeenCalledTimes(3);
       });
 
-      it('logs nothing for the refused call: the probe logged the state change', async () => {
+      it('logs the refused call at info with its installation and reason', async () => {
         const logger = mockServices.logger.mock();
         const { cache, pending } = controlledCache();
         const router = await createRouter({
@@ -964,6 +964,10 @@ describe('createRouter', () => {
           .set(MUSTER_AUTH_HEADER, token);
 
         expect(response.status).toBe(503);
+        expect(logger.info).toHaveBeenCalledWith(
+          'Muster call refused: installation not reachable from this portal',
+          { installation: 'golem', reason: 'no answer within 5000 ms' },
+        );
         expect(logger.warn).not.toHaveBeenCalled();
         expect(logger.error).not.toHaveBeenCalled();
       });
