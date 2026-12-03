@@ -97,7 +97,9 @@ import { PublicBadge } from '../PublicBadge';
  * land in that header's slot.
  *
  * A component of its own so every exit — loading, not found, and the model
- * itself — gets the same frame.
+ * itself — gets the same frame. It stacks its content with the page's gap,
+ * so an alert above a tab (a failed delete check, a failed write) sits apart
+ * from the tab's first box.
  */
 function ModelFrame({
   title,
@@ -132,7 +134,9 @@ function ModelFrame({
       // The tab links keep the address's query, as on the workflow page.
       tabsSearch={search}
     >
-      {children}
+      <Flex direction="column" gap="4">
+        {children}
+      </Flex>
     </ShellPage>
   );
 }
