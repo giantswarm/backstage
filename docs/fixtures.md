@@ -993,13 +993,27 @@ node .agents/skills/layout-check/layout-check.mjs --page /customize/agents
 ### Annotating pages for an agent
 
 Fixture mode shows the [agentation](https://www.agentation.com/) toolbar at
-the bottom right: click elements of a page, a dialog's or a popover's
-included, and write what should change. Each annotation records the element's
-CSS path, its React components, its text and its source file and line. The
-toolbar's Copy puts them on the clipboard as Markdown, to paste into an
-agent's prompt. The annotations stay in the browser's local storage, keyed
-by the page's path. ⌘⇧F (Ctrl+Shift+F) turns feedback mode on and off,
-including while a dialog is open.
+the bottom right. To annotate a page:
+
+1. Start fixture mode (`yarn fixtures start`) and open the page, and the
+   dialog or popover if that is what you review.
+2. Turn feedback mode on with ⌘⇧F (Ctrl+Shift+F) or the toolbar's button.
+   The dialog stays open.
+3. Click an element and write what should change; Enter adds it. ⌘⇧F again
+   turns feedback mode off, so that clicks reach the page.
+
+Each annotation records the element's CSS path, its React components, its
+text and its source file and line. The annotations stay in the browser's
+local storage, keyed by the page's path. The toolbar's Copy puts them on the
+clipboard as Markdown, to paste into an agent's prompt.
+
+Claude Code reads them through agentation's MCP server instead
+(`agentation-mcp`, on `localhost:4747`), with tools such as
+`agentation_get_all_pending` and `agentation_watch_annotations`. Run it as an
+MCP server of Claude Code, for example with
+`claude mcp add agentation -- npx -y agentation-mcp@1.3.2 server`. The toolbar
+syncs its annotations to the server when the server answers as the page
+loads; reload the page after starting it.
 
 The toolbar loads in development builds with `gs.fixtures: true` only, and a
 production build leaves it out
