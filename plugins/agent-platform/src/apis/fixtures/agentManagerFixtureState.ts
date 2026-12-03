@@ -5,6 +5,7 @@ import {
   HELM_PLATFORM_MODEL,
   INCOMPLETE_MODEL,
   INCOMPLETE_MODEL_INSTALLATION,
+  INCOMPLETE_ORGANIZATION_MODEL,
   UNUSED_VERTEX_MODEL,
   type FixtureModelConfig,
   FOREIGN_ORGANIZATION,
@@ -149,12 +150,14 @@ export const RETIRED_MODEL_CONFIG = 'retired';
 /**
  * The models the data set seeds by name (`modelBuilders.ts` in gs-common):
  * the Vertex AI model no agent uses, the installation's Helm-rendered
- * default, and the model whose key Secret is missing, on its installation.
+ * default, the model whose key Secret is missing, on its installation, and
+ * the one in both namespaces of an organization the person is an admin of.
  */
 export {
   HELM_PLATFORM_MODEL,
   INCOMPLETE_MODEL,
   INCOMPLETE_MODEL_INSTALLATION,
+  INCOMPLETE_ORGANIZATION_MODEL,
   UNUSED_VERTEX_MODEL,
 };
 
@@ -242,6 +245,11 @@ type StoredAgent = FixtureAgentRecord & {
   previousModelConfig?: string;
   /** agent-manager's own records of the agent's exceptions (tool approval). */
   grants?: AgentApprovalGrant[];
+  /**
+   * When the release's Flux labels turn unconfirmed (`writesWithdrawn`):
+   * {@link RELABEL_MS} after its first read, unset before it.
+   */
+  relabelsAt?: number;
 };
 
 /** What `set_agent_approval` declares. */
@@ -636,10 +644,11 @@ function seedException(
 }
 
 /**
- * Where agent-manager reports one agent `managed: 'unconfirmed'`:
+ * Where agent-manager reports one agent `managed: 'unconfirmed'`, and a
+ * second one from {@link RELABEL_MS} after its first read:
  * {@link ORGANIZATION_PULL_REQUEST_INSTALLATION}, so its page shows that no
  * pull request is offered for it either. The data set names it and marks
- * the agent.
+ * the agents.
  */
 export { UNCONFIRMED_AGENT_INSTALLATION };
 
@@ -668,12 +677,26 @@ function seedUnconfirmed(agents: Map<string, StoredAgent>): void {
   const agent = [...agents.values()].find(candidate =>
     candidate.seeded?.includes('gitOpsUnconfirmed'),
   );
-  if (!agent) {
-    return;
+  if (agent) {
+    labelUnconfirmed(agent);
   }
+}
+
+/** The release's Flux labels name {@link GONE_KUSTOMIZATION}: unconfirmed. */
+function labelUnconfirmed(agent: StoredAgent): void {
   agent.managed = 'unconfirmed';
   agent.gitOpsUnconfirmed = `agent-manager cannot confirm that the Flux Kustomization ${GONE_KUSTOMIZATION_REF}, which the release's labels name, applies it (${goneKustomizationOf(agent)}): Flux may apply it, so mode apply refuses it`;
 }
+
+/**
+ * How long after its first `get_agent` the agent the data set marks
+ * `writesWithdrawn` reads unconfirmed, as if its release's Flux labels then
+ * named {@link GONE_KUSTOMIZATION}. Shorter than the 15 seconds the agent
+ * page trusts its reading for (`useAgentManagerAgent`), so the read Update
+ * all skills to latest… makes when it opens after those finds it so, while
+ * the dialog holds the mode it opened with.
+ */
+export const RELABEL_MS = 10_000;
 
 /**
  * agent-manager's refusals of a write to a release whose Flux labels it
@@ -877,7 +900,21 @@ export class AgentManagerFixtureState {
     }
     this.finishErasures(state);
     this.finishCreates(state);
+    this.finishRelabels(state);
     return state;
+  }
+
+  /**
+   * Turns the release of the agent marked `writesWithdrawn` unconfirmed
+   * once its time is up: from then on every read and write finds it so.
+   */
+  private finishRelabels(state: InstallationState): void {
+    for (const agent of state.agents.values()) {
+      if (agent.relabelsAt !== undefined && this.now() >= agent.relabelsAt) {
+        delete agent.relabelsAt;
+        labelUnconfirmed(agent);
+      }
+    }
   }
 
   private changed(): void {
@@ -2253,6 +2290,7 @@ export class AgentManagerFixtureState {
       settledState,
       writtenAt,
       previousModelConfig,
+      relabelsAt: _relabelsAt,
       createdAt: _,
       ...record
     } = agent;
@@ -2343,6 +2381,15 @@ export class AgentManagerFixtureState {
     name: string,
   ): AgentManagerAgent {
     const stored = this.stored(installation, namespace, name);
+    // The first read of the agent marked `writesWithdrawn` sets the time
+    // its labels turn unconfirmed; it still reads as it was.
+    if (
+      stored.seeded?.includes('writesWithdrawn') &&
+      stored.managed === undefined &&
+      stored.relabelsAt === undefined
+    ) {
+      stored.relabelsAt = this.now() + RELABEL_MS;
+    }
     return this.agentAnswerOf(
       installation,
       this.view(stored),
@@ -3517,10 +3564,15 @@ function fixtureModelOf(model: FixtureModelConfig): FixtureModel {
         location: 'europe-west1',
       };
     case 'incomplete':
+    case 'organizationIncomplete':
+    case 'ownPublicIncomplete':
       return {
         ...named,
         provider: 'Anthropic',
-        model: 'claude-sonnet-4-5',
+        model:
+          model.state === 'incomplete'
+            ? 'claude-sonnet-4-5'
+            : 'claude-haiku-4-5',
         default: false,
         secret: `${name}-model-key`,
         key: keyNameOf('Anthropic'),

@@ -369,9 +369,13 @@ which a Helm release renders: agent-manager refuses to change it, delete it or
 move the default off it (`gitops_owned`). On `tarragon`, whose namespaces are no
 organization, the first namespace also has `claude-direct`, which no agent
 uses and whose key Secret is missing, so kagent reports it Incomplete and
-`list_model_configs` reports it with `resolvedRefs: false`; no organization
-model has a missing key, so an organization's Models tab shows no Incomplete
-model in fixture mode. `fennel`'s agent-manager predates
+`list_model_configs` reports it with `resolvedRefs: false`. On `meadow`, the
+organization that shares `triage-desk` (Bramble Heather in `base`, which the
+person is an admin of) has `claude-haiku` ("Claude Haiku") with its key
+Secret missing in both its namespaces: its Models tab and its Public models
+each show one Incomplete model with its hint and Replace key, and a key
+saved on the credential form creates the Secret, so the model turns
+Configured (`INCOMPLETE_ORGANIZATION_MODEL`). `fennel`'s agent-manager predates
 model credential operations: its `set_organization_model` schema lacks the
 model fields, so the portal refuses every model write there.
 
@@ -414,6 +418,22 @@ test writes to it: its page says it is read-only and why, with no Edit,
 Update skills, Change Harness, Delete or pull request, and its edit page says
 it cannot be edited from here. Every other write in mode `commit` is refused
 there too.
+
+A second agent of that organization turns so while a write dialog is open:
+the first one that is not ready (`burdock-poppy`, Burdock Poppy, in `base`;
+`writesWithdrawn` in the data set). It is written live, as any other, until
+`RELABEL_MS` (10 seconds) after agent-manager's fixture first reads it
+(`get_agent`); from then on every read finds the same Flux labels, and every
+write is refused, as for the first. The agent page trusts its reading of the
+agent for 15 seconds, and Update all skills to latest… reads the agent again
+when it opens after that, while it keeps the mode it opened with: open the
+agent's page (reload it to start again), wait 15 seconds, then open Update
+all skills to latest… from Agent actions. The dialog reads the agent, and
+says "You can no longer change this agent" with the reason, and offers only
+Close. Change Harness and Delete read nothing that the page reads, so they
+do not reach that state in fixture mode; the page's unit test
+(`AgentDetailPage.writeWithdrawn.test.tsx`) covers all three. The layout
+check's entry "Agent · writes withdrawn" steps through it.
 
 `start_session` creates the session in kagent's fixture (see "kagent"), so
 the session page it leads to opens it and sends the first prompt.
@@ -897,7 +917,9 @@ modules and tests import (`giantswarm/no-fixture-imports` fails on any other imp
   member of the pending one. Only ready agents of ready organizations have
   sessions, and one pending agent has a failed release. agent-manager's
   fixture reports one ready agent on `fennel` as `managed: unconfirmed`, so
-  its page shows it read-only (see "agent-manager"). Each session's `turn`
+  its page shows it read-only, and one that is not ready so from 10 seconds
+  after its first read, so an Update skills dialog opened later has its
+  writes withdrawn (see "agent-manager"). Each session's `turn`
   says what its newest turn came to; besides the sessions of each agent, every
   installation has one session per turn state (`SESSION_TURNS`, the
   `turnSessions` setting), moved in the last two days, drawn after every other
@@ -957,10 +979,12 @@ The sessions carry notes, and their names say what they show. The agents,
 connectors, workspaces, toolchains and toolchain sources of the Customize
 pages, muster's workflows, the clusters of the Platform section, the
 organizations and the installations carry notes too, and keep their names,
-which tests and checklists use. The two agents agent-manager's fixture seeds
-something on (an agent whose Flux labels it cannot confirm, and one with an
-approval exception) are marked in the data set (`FixtureAgent.seeded`), so
-their notes say so. A workflow's note is made of its state and of its source,
+which tests and checklists use. The agents agent-manager's fixture seeds
+something on (an agent whose Flux labels it cannot confirm, one whose labels
+turn so 10 seconds after its first read, and one with an approval exception)
+are marked in the data set (`FixtureAgent.seeded`), so their notes say so. A
+model's note says what its page shows, and for the two of an organization
+whose key is missing, where their organization's page shows them. A workflow's note is made of its state and of its source,
 category and tags; a cluster's of what its page shows first (the management
 cluster, the environment's; creating; deleting; GPU; Azure; through GitOps or
 by hand), then its Kubernetes version past its end of life, a Karpenter pool,
