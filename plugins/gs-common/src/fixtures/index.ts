@@ -91,6 +91,7 @@ export {
   type FixtureCluster,
   type FixtureClusterNode,
   type FixtureClusterPool,
+  fixtureClusterNamespaceOf,
 } from './clusterBuilders';
 export {
   type FixtureRbacBinding,
@@ -98,6 +99,11 @@ export {
 } from './rbacBuilders';
 export { clusterNodeSeries, clusterNodeSeriesOf } from './clusterNodeSeries';
 export { gatewayApiSeries, gatewayApiSeriesOf } from './gatewayApiSeries';
+export {
+  FIXTURE_INDEX_PAGES,
+  type FixtureIndexPage,
+  type FixtureIndexRow,
+} from './fixturesIndex';
 export { capitalize, createNamer, fitName } from './names';
 export { createRandom, hashOf, type FixtureRandom } from './random';
 export {

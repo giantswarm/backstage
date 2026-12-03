@@ -1,3 +1,4 @@
+import { fixtureClusterNamespaceOf } from './clusterBuilders';
 import { createFixtureDataSet, type FixtureDataSet } from './dataSet';
 
 /**
@@ -65,6 +66,24 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
       firstOfEachNote(data, data.sessions, session => ({
         name: session.title,
         path: `/sessions/${session.installation}/${session.id}`,
+      })),
+  },
+  {
+    title: 'Workflow',
+    route: '/customize/workflows/:installation/:name',
+    rows: data =>
+      firstOfEachNote(data, data.workflows, workflow => ({
+        name: workflow.name,
+        path: `/customize/workflows/${workflow.installation}/${workflow.name}`,
+      })),
+  },
+  {
+    title: 'Cluster',
+    route: '/platform/clusters/:installation/:namespace/:name',
+    rows: data =>
+      firstOfEachNote(data, data.clusters, cluster => ({
+        name: cluster.name,
+        path: `/platform/clusters/${cluster.installation}/${fixtureClusterNamespaceOf(cluster)}/${cluster.name}`,
       })),
   },
 ];
