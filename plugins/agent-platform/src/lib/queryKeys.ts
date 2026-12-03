@@ -366,6 +366,19 @@ export function musterOrganizationsQueryKey(installation: string) {
   ] as const;
 }
 
+/**
+ * `list_agents` with `public: true` on one installation: the agents of every
+ * public namespace, and the public namespaces with their organizations.
+ */
+export function musterPublicAgentsQueryKey(installation: string) {
+  return [
+    'muster',
+    'agent-platform',
+    'agent-manager-public-agents',
+    installation,
+  ] as const;
+}
+
 /** `get_organization` of one organization. */
 export function musterOrganizationQueryKey(installation: string, name: string) {
   return [
@@ -420,6 +433,50 @@ export function musterOrganizationConnectorsQueryKey(
     'agent-manager-organization-connectors',
     installation,
     organization,
+  ] as const;
+}
+
+/**
+ * `list_agents` of one of an organization's namespaces, by its name: its
+ * organization namespace, or its public namespace (`isPublic`).
+ */
+export function musterOrganizationAgentsQueryKey(
+  installation: string,
+  organization: string,
+  isPublic: boolean,
+) {
+  return [
+    ...musterOrganizationsAgentsQueryKey(installation),
+    organization,
+    isPublic ? 'public' : 'private',
+  ] as const;
+}
+
+/** Every organization's agent lists on one installation, to read them again. */
+export function musterOrganizationsAgentsQueryKey(installation: string) {
+  return [
+    'muster',
+    'agent-platform',
+    'agent-manager-organization-agents',
+    installation,
+  ] as const;
+}
+
+/** `move_agent`'s dry run of one agent's move, read while its dialog is open. */
+export function musterAgentMoveDryRunQueryKey(
+  installation: string,
+  organization: string,
+  name: string,
+  to: string,
+) {
+  return [
+    'muster',
+    'agent-platform',
+    'agent-manager-move-dry-run',
+    installation,
+    organization,
+    name,
+    to,
   ] as const;
 }
 

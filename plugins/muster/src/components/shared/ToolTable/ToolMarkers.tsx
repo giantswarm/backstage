@@ -4,7 +4,7 @@ import {
   isReadOnly,
   toolEffect,
 } from '../../../lib/toolAnnotations';
-import { EffectBadge } from '../EffectBadge';
+import { EffectBadge } from '@giantswarm/backstage-plugin-ui-react';
 
 export interface ToolMarkersProps {
   annotations?: ToolAnnotations;

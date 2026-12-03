@@ -619,13 +619,24 @@ shown yet.
   below), with the namespace under the name where it is an organization's or
   two rows read the same, and Unattributed for calls the gateway placed in no
   namespace; each
-  row carries its model calls, tokens, spend and share of spend. A row opens
-  the same page narrowed to that organization. In a calendar month, Cost
+  row carries its model calls, tokens, spend and share of spend. An
+  organization's row also counts its public namespace (see "Public agents"),
+  and reads "Private and public" before the namespace under its name. A row
+  opens
+  the same page narrowed to that organization. Narrowed to an organization
+  with a public namespace, every figure is the organization's two lines
+  together, and the **Private and public** table splits its spend into the
+  private line (its organization namespace) and the public line (its public
+  namespace, with the Public badge): model calls, tokens, spend and each
+  line's share of the organization's spend. In a calendar month, Cost
   also shows a **By person** table: spend, tokens and share of spend by the
   gateway's `user` label, the person the runtime ran the turn for (an email),
   with the calls it named nobody for as "No person recorded" (the Claude
   harness sends no person, and an environment may switch the label off).
-  One organization, one month, by agent and by person is the chargeback view.
+  Narrowed to an organization with a public namespace, there is one such
+  table for each line, **Private line by person** and **Public line by
+  person**. One organization, one month, by agent and by person is the
+  chargeback view.
 - **Connectors** — every caller's tool calls from muster's metrics. Only where
   the muster plugin is registered. Each connector in its table links to that
   connector's Usage tab on the selected installation and window; an instance
@@ -647,7 +658,8 @@ show the person's own session figures.
 **Organization.** The scope bar's Organization select, shown on Overview and
 Cost from two organizations on, narrows every gateway figure to one
 organization's agents, by the namespace they run in (the gateway's
-`agent_namespace` label). It travels in the URL as `?organization=<namespace>`
+`agent_namespace` label), and its public namespace's: the organization is the
+cost centre of both. It travels in the URL as `?organization=<namespace>`
 and is left out for every organization. Its options are the namespaces the
 gateway recorded calls for in the window, so a removed organization keeps its
 spend, plus the namespaces the roster's agents run in; a deep link to any other
@@ -1152,12 +1164,23 @@ agent-manager's words.
 
 **Admins.** The admins are the `Organization`'s `spec.admins`; the operator
 binds them to `agent-platform:admin` in `organization-admins`. The Members
-tab shows them, to a person who manages the organization, in an Admins
-section with Change admins (`update_organization`'s `adminGroups` and
-`adminUsers`, each replacing that kind). The member list marks an admin
-that comes from `spec.admins`. Add a member offers the editor and user
-roles only, and an admin has no Remove: admins change in the Admins section
-alone.
+tab lists the other members first, by role (Agent platform editor, Agent
+platform user), without the admins that come from `spec.admins`, and
+shows those in an Admins section at the bottom, to everyone who reads the
+organization (from the member list where the person does not manage it).
+The person who manages it edits them in place: Add group and Add person
+open a field for one admin, which Cancel, Escape and a successful add
+close. Each add, and each Remove
+once confirmed (with a warning for their own entry and for the last
+admin), sends both kinds whole to `update_organization` (`adminGroups` and
+`adminUsers`). For an organization applied from git that opens a pull
+request, and the section takes no other change until the admins
+agent-manager reports differ, so a second pull request cannot undo the
+first. Add member, under the table,
+opens a form that offers the editor and user roles only: admins change in
+the Admins section alone. Every field that takes a group or a person
+explains that it starts with the Dex connector's name and a colon; the
+portal does not check it.
 
 **Delete** asks for the organization's name, and lists what the delete
 erases as `get_organization` answers it, the organization namespace and
@@ -1182,6 +1205,156 @@ not enabled for it, or not ready yet. A new organization's page asks for
 none of its content until the operator reports its namespace. The
 credential form's HTTP API and the Kubernetes proxy still take the
 namespace.
+
+### Public agents
+
+Every organization has a public namespace beside its organization namespace,
+where its admins share agents with every person on the installation
+(giantswarm/giantswarm#39343). The portal names a public namespace's
+organization only from agent-manager's answers, never from the namespace's
+name: `publicNamespace` of `list_organizations` for the person's own
+organizations, and `list_agents` with `public: true` and no `organization`
+for every other one. That listing names only the public namespaces that hold
+an agent or an MCP server, so an empty one shows nowhere. The organization
+directory (`OrganizationDirectoryProvider`) reads both and answers
+`publicOwnerOf` and `publicAgentsOf`, apart from its `directory` of
+organization namespaces: a tool that takes an organization from `directory`
+acts on the organization namespace.
+
+- **The agent lists.** The namespaced read of Agents also reads the public
+  namespaces `list_agents` names, and the public agents join the rows
+  (`withPublicAgents`): one row for each agent, from the read, and from
+  `list_agents`' summary only on an installation whose own read has not
+  answered or failed, so a cached summary never brings back an agent the read
+  no longer holds. Such a row names its
+  organization as its owner ("Owner: <organization>", also where the list
+  has one owner) and carries the **Public** badge. What the badge means,
+  that the organization shares the agent with everyone and that it may use
+  the organization's credentials, is the name's tooltip and the link's
+  description. The agent's page names the organization with the badge and
+  an info icon that says the same; the name links to the organization's
+  page only where the person's organizations list it.
+- **The tools.** `AgentManagerClient` sends every agent tool on a public
+  namespace, `start_session` included, with `organization` and
+  `public: true`, never with `namespace`, which agent-manager refuses. Where
+  `list_agents` cannot be read, no namespace is public: the call goes with
+  the namespace, and agent-manager refuses it with the organization's name.
+- **The notice.** Before a person's first session on a public agent of an
+  organization they are not a member of, `useCreateSession` asks first
+  (`PublicAgentNotice`, which the organization directory hosts): the
+  organization, the agent's tools as they resolve for the person (its
+  toolset as its row carries it, else as `get_agent` answers it), and that
+  the agent acts as them, with their rights. **Start session** starts it;
+  **Cancel** starts nothing and keeps the prompt. A member
+  (`list_organizations`' `member`) and a person with a session of the agent
+  on the installation get no notice. The decision reads the answers that
+  place the start, not a page's snapshot, and the start goes where it was
+  decided. Where the agent's place or the person's membership cannot be
+  read, nothing starts and the reason shows; where the sessions cannot be
+  read, the notice shows; where the page cannot show it, nothing starts.
+  While this is decided the start counts as under way, and a second press of
+  the same submission answers the first.
+- **The toolset picker.** The Tools step offers muster's own servers, the
+  servers of the agent's own namespace, and the servers of every public
+  namespace `list_agents` names (`connectorsForTenant`), the agent's own
+  organization's among them. A toolset names such a server as
+  `server:<public namespace>/<name>`. Its card names its organization
+  ("Owner: <organization>") with the Public badge, whose info icon says
+  that the organization shares the connector with everyone and that it may
+  use the organization's credentials; it is not marked as the
+  organization's own, which stays for the agent's own organization
+  namespace. A change of the agent's owner keeps it, with the tools picked
+  one by one from it (`tool:x_<public namespace>_…`, its Read-only), and so
+  do **Choose another owner** and **New public agent** on the same
+  environment; another environment drops both (`selectionForTenant`). Where
+  the person may not list MCPServers cluster-wide, `useMusterServers` lists
+  them in each public namespace the listing names; a namespace whose list is
+  refused or fails adds nothing and shows no error. The agent page's
+  Toolset names the organization and the badge beside such a selector.
+- **The organization's page.** Its Agents tab lists the organization
+  namespace's agents and, apart from them and with the Public badge, the
+  public namespace's (`list_agents` with `organization`, and `public: true`
+  for the public one; agent-manager lists a release before its Agent
+  renders, so a moved or created agent shows where it is at once). The
+  Models tab shows the public namespace's models as **Public models**,
+  apart from the organization's. Both sections give each model's Status in
+  the words of Customize › Models (`reportedModelStatus`, which reads
+  `list_model_configs`' `accepted` and `resolvedRefs` into `modelStatus`):
+  Configured, Not accepted, Incomplete or Pending. Incomplete
+  (`resolvedRefs: false`) says in its hint that the key was not found,
+  since agent-manager names that condition but not its message, and the
+  row keeps **Replace key**. The public namespace is the one
+  `list_organizations` names as `publicNamespace`, also while it is empty.
+  The public sections and their controls show where the person's
+  SelfSubjectAccessReviews in the public namespace allow them: create
+  HelmReleases for the public agents and **New public agent**
+  (`usePublicNamespaceAccess`), create ModelConfigs for the public models and
+  **Add model**, update Secrets for **Replace key** (`useOrganizationAccess`
+  in the public namespace). Today these are the organization's admins;
+  anybody else sees the page as before, and nothing of the public namespace
+  is read for them.
+  - **New public agent** opens the New agent form with the public namespace
+    as its place (`newPublicAgentState`, in the router state, never the
+    address). The form holds it (`publicAgent`, kept in the draft) and
+    offers that place alone where `get_info` lists it as `managed`; the
+    Owner field says so with the badge, and **Choose another owner** offers
+    the person's organizations again. The create goes out with
+    `organization` and `public: true`, live or by pull request. While the
+    public namespace has no model, the button is off and says to add a
+    public model first. The public place decides where the form's models
+    are read: with Customize pinned to another environment,
+    `ModelConfigsProvider` reads the public place's environment instead of
+    the pinned one (`pinnedOver`), so the Environment field does not move
+    the agent to the pinned environment. With no pin nothing changes, and
+    another environment picked by hand drops the public place as before.
+    Once **Choose another owner** drops it, the form follows the pin again.
+  - **Public models.** Add model and Replace key are the organization's
+    model and credential flow with `public: true` on
+    `set_organization_model` and `replace_organization_credential`; the key
+    is entered on the credential form. The client also finds a public
+    namespace's organization in `list_organizations` for a model write that
+    names the namespace alone. Each row links to the model's own page, which
+    shows the Public badge and offers **Edit**, **Set as default** and
+    **Delete** where the person's access review and agent-manager's dry run
+    allow them, as for a model of the organization namespace: the page's
+    checks (`modelOrganizationOf`, which `modelConfigEditOwner`,
+    `isListenerRouted` and `isEditOwnerUndecided` read) take a namespace for
+    a public one only where `list_organizations` names it as the
+    `publicNamespace` of one of the person's organizations, never by its
+    name, and every write goes out with `organization` and `public: true`
+    (`modelPlaceArguments`).
+  - **Move.** **Move to public** on an organization agent, and **Move to
+    <organization>** on a public one, call `move_agent` (`to: public` or
+    `private`) where the reviews allow creating HelmReleases in the target
+    and deleting them in the source. Its dialog shows the move's dry run
+    first: the person's own sessions that end, that every other person's
+    end too (counted where kagent lets the person list them, a platform
+    admin), the connectors the tool list names outside the public
+    namespaces, and agent-manager's notes. **Move agent** moves it;
+    **Cancel** moves nothing. An agent applied from git moves by pull
+    request. A refused dry run offers no Move agent.
+  - A public write in mode commit that agent-manager refuses because the
+    organization's content path has no kustomization file (an organization
+    created directly has none) shows that in plain words, with the folder
+    and the repository (`contentNotKustomized`), on the create, the model
+    and the move alike.
+- **Usage.** The organization is the cost centre of its public namespace
+  too: its spend has a private and a public line, each by person in a
+  calendar month (see "Usage"). The Usage page charges a public namespace to
+  its organization only where the installation's `list_organizations` names
+  it as the organization's `publicNamespace` (`publicNamespacesOf` in
+  `lib/usageOrganization.ts`): the By organization row and the Organization
+  select fold it into the organization, and the organization's narrowed
+  queries match both namespaces
+  (`agent_namespace=~"<namespace>|<public namespace>"`). Overview and Cost,
+  narrowed or not, and the select's
+  options wait for that listing, so an organization's figures never show
+  first without its public line and then change. Any
+  other public namespace, one of an organization the person is not a
+  member of (`list_agents` names its organization, but not its organization
+  namespace) or one no listing names, stays a namespace of its own, by its
+  name. Who sees what does not change: the page shows every organization's
+  spend to everyone who can read the environment's metrics, as before.
 
 ### The serving layer (Model hosting)
 
@@ -3331,12 +3504,27 @@ muster approval page (`/approvals/<id>`, on muster's `publicUrl` else its
 endpoint origin) shows the request inline (`InlineApproval`). The muster backend
 reads it with the person's token (`POST /api/muster/approvals/view`) and the
 card shows everything muster's view and the decision's digest cover (a test
-fails when a field is neither rendered nor deliberately left out): connector,
-tool, its arguments as one _Input:_ block (muster's canonical arguments,
-indented, every character kept; a string's `\n` stays visible and breaks the
-line; _Input: none_ without arguments; a long block is collapsed behind _Show
-all N characters_, never cut), what changes, the agent's stated reason, why it
-asks and expiry.
+fails when a field is neither rendered nor deliberately left out). The card is
+an `InfoCard` with `dividers`: the request's heading over a rule, Approve and
+Decline in a footer under one. Its rows are `FactList`s: agent, connector and
+tool (with the `EffectBadge` when it changes things), what changes, then the
+agent's stated reason with a note that it is only the agent's claim.
+_More details_ (`TechnicalDetailsFoldOut` with `onSurface`: outlined, on the
+card's own surface rather than bui's darker next level; closed at first, its content
+mounted only while open) holds the caller
+kind, acts for, setting, session (as muster sends it: its first eight
+characters), client, installation, expiry, the SHA-256 and the _Input_ block:
+muster's canonical arguments, indented, in a code font, every character kept
+and shown in full; a string's `\n` stays visible and breaks the line; _none_
+without arguments.
+
+A warning names the asking agent unless muster positively names the
+conversation's agent (`askerNotice`). Another agent can ask here: muster passes
+on the URL elicitations of the servers behind it, so a link in the chat can be
+any pending request of the person's, and an agent the conversation's agent
+hands work to asks in its own session binding's name. The warning says to
+approve only when the request is expected here, and otherwise to decline.
+
 The backend uses `core_approval_get` and `core_approval_decide` through the
 installation's MCP `call_tool`, with a separate client for each interaction.
 The current person's bearer and projected workload token are HTTP headers only;
@@ -3352,15 +3540,11 @@ unconfirmed decision, use _Open in muster_ to check the request before deciding
 again; the backend never retries it.
 The card says _Could not confirm the decision_ when it has no confirmed outcome;
 a lost response does not establish that the decision was refused.
-"About this request" (agent, caller kind, acts for, setting, session, client)
-and the canonical arguments with their SHA-256 stay hidden until _Show details_
-is clicked. A warning names the asking agent unless muster positively names the
-conversation's agent.
 
 - _Approve_ and _Decline_ come last and decide only on click. They are inert
-  until in view for a second; _Approve_ does not wait for collapsed values to be
-  opened (the person is responsible for what they approve, and the audit
-  records it), and the digest covers the full request. Each approval link gets its own card.
+  until in view for a second; _Approve_ does not wait for _More details_ or
+  collapsed values to be opened (the person is responsible for what they
+  approve, and the audit records it), and the digest covers the full request. Each approval link gets its own card.
 - The muster backend posts the decision (`POST /api/muster/approvals/decision`)
   with the person's token, the portal's workload token
   (`X-Muster-Approval-Client`) and the digest of the shown view. muster refuses
@@ -3370,9 +3554,19 @@ conversation's agent.
   or decided; the card says so. On success the chat answers the elicitation
   (`accept` or `decline`) and the agent continues.
 - Where muster shows nothing (portal not trusted, muster unreachable, an
-  installation other than the portal's own), the card says why and offers _Done_
-  for after deciding on muster's page. _Open in muster_ (new tab) is always the
-  secondary way; _Not now_ answers `decline`.
+  installation other than the portal's own), or the request is over, the card
+  says why and offers _Open in muster_ (new tab), _Done_ for after deciding on
+  muster's page, and _Not now_, which answers `decline`. After muster refuses
+  a decision for a reason a retry may not fix (unavailable, an untrusted
+  workload, the decision could not be sent), the card offers the same three
+  beside _Approve_ and _Decline_, which stay for a retry. Until then, while
+  the card can decide, it offers no second way to. A request muster already
+  approved or declined offers _Continue_ only.
+- Fixture mode: the approval-link session on the first fixture installation
+  ("Merge the pull request once its checks are green.") is asked by the
+  session's own agent; the one on the other installations ("Hand the merge to
+  the release helper once the checks are green.") by another agent, which
+  shows the card's note on another agent.
 
 Deploy Muster's MCP approval tools before this portal backend. An older Muster,
 a hidden tool or an MCP refusal does not trigger a retry through its HTTP
@@ -3394,6 +3588,16 @@ continue."), _Open_ naming the link's full host, _Done_ (`accept`) and _Not now_
 (`decline`). muster's connector sign-in start opens at once in a new tab, other
 links go through the external URL consent dialog. The prompt decides nothing;
 the agent retries the call.
+
+**The agent's link message.** kagent also writes the wait into the
+conversation as the agent's message ("<agent> asks you to open a link to
+continue." and the whole link). While the card decides a muster approval
+here, the session page leaves that message out (`inlineApprovalMessageId`):
+the card says all of it, and the raw link would be a second way to decide.
+Everywhere else the link stays, and a link in agent prose wraps with the
+sentence (`ExternalLink display="inline"`; `WithNewTabHint` lets a long last
+word such as a bare URL break, holding only its last characters to the
+new-tab icon), so a long link never widens the page.
 
 **Return and sign-in handoff.** A link to muster's sign-in start
 (`/oauth/proxy/start`) with an `elicitation_id` opens with `redirect` set to the
@@ -3910,6 +4114,21 @@ the change becomes a pull request. Update skills then dry-runs with
 `mode: commit` (reported as `agentUpdated` with `mode: commit`,
 `change: skillsRefreshed`) and shows the pull request. Without the capability,
 all three are withheld.
+
+An agent whose Flux labels name a Kustomization that cannot confirm them (it
+is gone, has no inventory yet, or cannot be read) is `managed: 'unconfirmed'`:
+Flux may apply its release, so agent-manager refuses live writes. The portal
+offers no write for it at all, a pull request included, whatever the `commit`
+capability says, and the same for a `managed` value it does not know
+(`isOwnershipUncertain`): Edit, Update skills, Change Harness, Delete, the
+organization's Move, the skill page's update of its agents and the egress
+alert's edit link are withheld. An info alert above the tabs says why in plain
+words, with agent-manager's `helmRelease.gitOpsUnconfirmed` under "What
+agent-manager reports", open, since it names the Kustomization to pass on (an
+unknown value's is folded); a deep link into `EditAgentPage` gets the same
+sentence (`agentManagerAbsenceReason`). The set is "uncertain", wider than
+agent-manager's one value: a later pull request for `unconfirmed` takes it out
+of the set, and an unknown value stays read-only.
 
 Withheld actions are left out of the menu, not shown disabled; the Overview's
 "Managed through GitOps" card explains. `agentManagerAbsenceReason` remains for

@@ -12,6 +12,11 @@
  */
 
 import { listOf } from './listOf';
+import {
+  publicOwnerOf,
+  type PublicAgentListing,
+  type PublicOwner,
+} from './publicNamespaces';
 
 /** `get_info`'s capability for the organization tools. */
 export const ORGANIZATIONS_CAPABILITY = 'organizations';
@@ -56,6 +61,12 @@ export type OrganizationSummary = {
   displayName?: string;
   /** The organization namespace, once the operator reported it. */
   namespace?: string;
+  /**
+   * The organization's public namespace, where it shares agents with every
+   * person on the installation (`lib/publicNamespaces.ts`), once the
+   * operator reported it. Absent from an agent-manager older than it.
+   */
+  publicNamespace?: string;
   /**
    * `spec.admins`: the groups and people the organization is handed to,
    * whom the operator binds to `agent-platform:admin` in its namespace.
@@ -340,6 +351,8 @@ export type ListedOrganization = {
   displayName?: string;
   /** The organization namespace, once the operator created it. */
   namespace?: string;
+  /** The organization's public namespace, once the operator created it. */
+  publicNamespace?: string;
   orphaned?: OrganizationCondition;
   deleting?: boolean;
   permissions: OrganizationPermissions;
@@ -383,7 +396,57 @@ export type OrganizationReads = {
     namespaces?: { default?: string };
   }>;
   listing: () => Promise<OrganizationListing>;
+  /**
+   * `list_agents` with `public: true`, which names the public namespaces of
+   * the organizations the person is no member of. Absent: the client reads
+   * it itself, uncached.
+   */
+  publicListing?: () => Promise<PublicAgentListing>;
 };
+
+/**
+ * Where an agent tool acts on a namespace, as agent-manager takes it: an
+ * organization's namespace by the organization's name, its public namespace
+ * by the name and `public: true`, any other namespace as it is.
+ */
+export type AgentPlace =
+  { namespace: string } | { organization: string; public?: true };
+
+/**
+ * Where an agent tool acts on `namespace`, and the public namespace's owner
+ * when it is one. Only where the installation serves organizations: its
+ * organization namespaces from `list_organizations`, its public namespaces
+ * from `publicNamespace` there and, for the organizations the person is no
+ * member of, from `list_agents` with `public: true`. A failed `get_info` or
+ * `list_organizations` fails the call with its own reason. A failed public
+ * listing names no public namespace: the namespace then goes as it is, and
+ * agent-manager refuses a public one with its organization's name, so nothing
+ * is written to a namespace the portal could not name.
+ */
+export async function agentPlaceOf(
+  namespace: string,
+  reads: Required<OrganizationReads>,
+): Promise<{ place: AgentPlace; owner?: PublicOwner }> {
+  const info = await reads.info();
+  if (info.capabilities?.[ORGANIZATIONS_CAPABILITY] !== true) {
+    return { place: { namespace } };
+  }
+  const listing = await reads.listing();
+  const organization = listing.organizations.find(
+    listed => listed.namespace === namespace,
+  );
+  if (organization) {
+    return { place: { organization: organization.name } };
+  }
+  let owner = publicOwnerOf(namespace, listing, undefined);
+  if (!owner) {
+    const publicListing = await reads.publicListing().catch(() => undefined);
+    owner = publicOwnerOf(namespace, listing, publicListing);
+  }
+  return owner
+    ? { place: { organization: owner.organization, public: true }, owner }
+    : { place: { namespace } };
+}
 
 /**
  * The name of the organization whose namespace `namespace` is, as
@@ -442,12 +505,32 @@ export type MemberRole = (typeof MEMBER_ROLES)[number];
 export const MEMBER_FORM_ROLES = ['editor', 'user'] as const;
 export type MemberFormRole = (typeof MEMBER_FORM_ROLES)[number];
 
-/** What each role may do, in the words of agent-manager's tool schema. */
-export const MEMBER_ROLE_DESCRIPTIONS: Record<MemberRole, string> = {
-  admin: 'manages members, models and credentials',
-  editor: 'creates agents',
-  user: 'uses them',
+/** Each role as the page names it, in the table and in the role select. */
+export const MEMBER_ROLE_LABELS: Record<MemberRole, string> = {
+  admin: 'Admin',
+  editor: 'Agent platform editor',
+  user: 'Agent platform user',
 };
+
+/** What each role may do, under its label in the role select. */
+export const MEMBER_ROLE_DESCRIPTIONS: Record<MemberRole, string> = {
+  admin: 'Manages the organization',
+  editor: 'Creates agents',
+  user: 'Uses agents',
+};
+
+/** A role's label; a role the portal does not know is shown as it comes. */
+export function memberRoleLabel(role: string): string {
+  return MEMBER_ROLE_LABELS[role as MemberRole] ?? role;
+}
+
+/**
+ * Under every field that takes a group or a person: the cluster sees an
+ * identity as Dex names it, with the connector's name in front. Not checked
+ * here; agent-manager decides.
+ */
+export const CONNECTOR_PREFIX_HINT =
+  "Prefix it with the Dex connector's name and a colon. Example: for the connector customer-ad and the identity provider group platform-admins, the identifier is customer-ad:platform-admins.";
 
 /**
  * The RoleBinding agent-platform-operator writes from the `Organization`'s
@@ -518,6 +601,24 @@ export function adminsOf(
       .filter(subject => subject.kind === kind)
       .map(subject => subject.name);
   return { adminGroups: of('Group'), adminUsers: of('User') };
+}
+
+/**
+ * The admins as `list_organization_members` lists them: the members that
+ * come from `spec.admins` (`from`), for a reader who is given no summary of
+ * the `Organization`.
+ */
+export function adminsOfMembers(
+  members: readonly OrganizationMember[],
+): OrganizationAdmins {
+  return adminsOf(members.filter(member => member.from));
+}
+
+/** Whether two admin lists hold the same names, in any order. */
+export function sameAdmins(a: OrganizationAdmins, b: OrganizationAdmins) {
+  const same = (x: string[], y: string[]) =>
+    x.length === y.length && x.every(name => y.includes(name));
+  return same(a.adminGroups, b.adminGroups) && same(a.adminUsers, b.adminUsers);
 }
 
 /**
@@ -748,6 +849,11 @@ export type OrganizationModelRequest = {
   namespace: string;
   /** The organization of `namespace`, by its name, when the caller knows it. */
   organization?: string;
+  /**
+   * `namespace` is that organization's public namespace: the call goes out
+   * with `public: true`.
+   */
+  public?: boolean;
   name: string;
   provider?: string;
   model?: string;
@@ -774,9 +880,13 @@ export type OrganizationModelRequest = {
  * the models, connectors or egress policies that read it.
  */
 export type OrganizationCredentialReplacement = {
-  /** As {@link OrganizationModelRequest}'s `namespace` and `organization`. */
+  /**
+   * As {@link OrganizationModelRequest}'s `namespace`, `organization` and
+   * `public`.
+   */
   namespace: string;
   organization?: string;
+  public?: boolean;
   /** The credential Secret, by name. */
   secret: string;
   /** The key of that Secret the objects read. */

@@ -7,10 +7,12 @@ import type { OrganizationNamespace } from '../../lib/organizations';
 import {
   isOwnerPending,
   isPlatformNamespace,
+  organizationAsOwner,
   organizationOf,
   ownerOf,
 } from '../../lib/tenants';
 import { useOrganizationDirectory } from '../OrganizationDirectoryProvider';
+import { PublicBadge } from '../PublicBadge';
 
 /** What an agent owned by the platform means. */
 export const PLATFORM_OWNER_HINT = 'Available to all organizations';
@@ -33,7 +35,7 @@ function OrganizationLink({
   label,
 }: {
   installation: string;
-  organization: OrganizationNamespace;
+  organization: Pick<OrganizationNamespace, 'organization'>;
   label: string;
 }) {
   const organizationRoute = useRouteRef(organizationDetailRouteRef);
@@ -51,18 +53,47 @@ function OrganizationLink({
  * platform's namespace that the installation's `get_info` names, which is no
  * organization, "Platform" with an info icon that says it is available to all
  * of them. The icon is a button (`InfoHint`): its tooltip shows on hover and
- * keyboard focus, and a press opens the same text. While the installation's
- * answers are still read, a namespace no organization is known for shows a
- * placeholder, never an owner that then changes; where they could not be
- * read, the namespace as it is.
+ * keyboard focus, and a press opens the same text. An agent of an
+ * organization's public namespace names that organization, with the Public
+ * badge and an info icon that says what it means; the name links only where
+ * the person's organizations list it, since its page answers nobody else.
+ * While the installation's answers are still read, a namespace no
+ * organization is known for shows a placeholder, never an owner that then
+ * changes; where they could not be read, the namespace as it is.
  */
 export function OwnerValue({
   namespace,
   installation,
   className,
 }: OwnerValueProps) {
-  const { directory, platformNamespaceOf, isLoadingOf } =
-    useOrganizationDirectory();
+  const {
+    directory,
+    platformNamespaceOf,
+    isLoadingOf,
+    publicOwnerOf,
+    organizationsOf,
+  } = useOrganizationDirectory();
+  const publicOwner = publicOwnerOf(installation, namespace);
+  if (publicOwner) {
+    const label = organizationAsOwner(publicOwner.organization);
+    const listed = organizationsOf(installation)?.organizations.some(
+      organization => organization.name === publicOwner.organization,
+    );
+    return (
+      <span className={className}>
+        {listed ? (
+          <OrganizationLink
+            installation={installation}
+            organization={publicOwner}
+            label={label}
+          />
+        ) : (
+          label
+        )}{' '}
+        <PublicBadge owner={publicOwner} />
+      </span>
+    );
+  }
   if (isOwnerPending(namespace, directory, isLoadingOf(installation))) {
     return (
       <span className={className} role="status" aria-label="Reading the owner">

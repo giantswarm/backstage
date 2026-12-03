@@ -59,6 +59,7 @@ import { useAgentManagerAgent } from '../../hooks/useAgentManagerAgent';
 import { useUpdateAgent } from '../../hooks/useUpdateAgent';
 import {
   awaitsDefaultModel,
+  ownershipUncertainReason,
   type CommitAgentResult,
 } from '../../lib/agentManager';
 import { useLastUsedAgent } from '../../hooks/useLastUsedAgent';
@@ -99,6 +100,7 @@ import {
 } from '../../hooks/useCustomizePaths';
 import { AgentCreationProgress } from '../AgentCreationProgress';
 import { AgentActionsMenu, agentWriteMode } from './AgentActionsMenu';
+import { AgentOwnershipUncertainAlert } from './AgentOwnershipUncertainAlert';
 import { AgentDeleteDialog, isCommitSettled } from './AgentDeleteDialog';
 import { agentTabs } from './AgentDetailTabs';
 import { agentFacts, AgentPlainOverview } from './AgentPlainOverview';
@@ -366,6 +368,9 @@ function AgentDetailPageContent() {
   const isGitOpsOwned = managerAgent?.managed === 'gitops';
   // The platform's own agent (the default one, say): read-only in every mode.
   const isPlatformOwned = managerAgent?.managed === 'platform';
+  // Flux labels the Kustomization cannot confirm, or an ownership this portal
+  // does not know: read-only too, a pull request included.
+  const ownershipUncertain = ownershipUncertainReason(managerAgent?.managed);
   const canCommit = agentManagerInfo?.capabilities?.commit === true;
 
   // A live write runs as the person against the agent's HelmRelease in its
@@ -379,6 +384,7 @@ function AgentDetailPageContent() {
     !isReadingManagerAgent &&
     !isGitOpsOwned &&
     !isPlatformOwned &&
+    !ownershipUncertain &&
     writesAsPerson;
   const helmRelease = {
     group: HelmRelease.group,
@@ -404,6 +410,7 @@ function AgentDetailPageContent() {
       isUnavailable: availability.isUnavailable,
       isGitOpsOwned,
       isPlatformOwned,
+      ownershipUncertain,
       canCommit,
       isVerdictPending:
         isReadingManagerAgent ||
@@ -417,6 +424,7 @@ function AgentDetailPageContent() {
       availability.isUnavailable,
       isGitOpsOwned,
       isPlatformOwned,
+      ownershipUncertain,
       canCommit,
       isReadingManagerAgent,
       isReadingManagerInfo,
@@ -928,6 +936,11 @@ function AgentDetailPageContent() {
         awaitsModel={
           awaitsDefaultModel(managerAgent) && !agent.getModelConfigName()
         }
+      />
+
+      <AgentOwnershipUncertainAlert
+        managed={managerAgent?.managed}
+        gitOpsUnconfirmed={managerAgent?.helmRelease?.gitOpsUnconfirmed}
       />
 
       {refusedWrites.length > 0 && (

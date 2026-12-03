@@ -8,6 +8,10 @@ import {
 import type { AgentReadiness } from '@giantswarm/backstage-plugin-kubernetes-react';
 import type { InstallationInventoryEntry } from '@giantswarm/backstage-plugin-gs';
 import { markAgentDeployed } from '../../lib/pendingAgentCreations';
+import type {
+  PublicAgentSummary,
+  PublicOwner,
+} from '../../lib/publicNamespaces';
 import { buildResourceErrors } from '../resourceErrorFixtures';
 import { AgentsDataProvider, useAgents } from './AgentsDataProvider';
 
@@ -81,6 +85,27 @@ jest.mock('../../hooks/useAgentManager', () => ({
     isUnavailable: false,
   }),
 }));
+
+// The public agents agent-manager lists per installation (`list_agents` with
+// `public: true`), and the organization of each public namespace, as the
+// organization directory reads them.
+let mockPublic: {
+  agents: Record<string, PublicAgentSummary[]>;
+  owners: Record<string, PublicOwner>;
+} = { agents: {}, owners: {} };
+jest.mock('../OrganizationDirectoryProvider', () => {
+  const actual = jest.requireActual('../OrganizationDirectoryProvider');
+  return {
+    ...actual,
+    useOrganizationDirectory: () => ({
+      ...actual.useOrganizationDirectory(),
+      publicAgentsOf: (installation: string) =>
+        mockPublic.agents[installation] ?? [],
+      publicOwnerOf: (_installation: string, namespace: string) =>
+        mockPublic.owners[namespace],
+    }),
+  };
+});
 
 jest.mock('../ModelConfigsProvider', () => ({
   useModelConfigs: () => ({ modelConfigsFor: () => [], isLoading: false }),
@@ -281,6 +306,7 @@ describe('AgentsDataProvider', () => {
     mockUseResources.mockReset();
     mockNamespacedRead = {};
     mockAgentManagerPresence = {};
+    mockPublic = { agents: {}, owners: {} };
     mockConfigInstallations = ['alpha', 'beta', 'gaggle'];
     mockKagent = {
       installations: ['alpha', 'beta', 'gaggle'],
@@ -450,6 +476,44 @@ describe('AgentsDataProvider', () => {
     expect(hook.current.rows).toHaveLength(1);
     expect(hook.current.isLoading).toBe(false);
     expect(hook.current.isLoadingMore).toBe(false);
+  });
+
+  it('lists the public agents of an installation its own read holds none of, and none its answered read no longer holds', async () => {
+    // Every namespace of grizzly refused the person's read, and its
+    // agent-manager lists a public agent there. alpha's read answered
+    // without `gone`, which a cached summary still names.
+    mockUseResources.mockReturnValue(
+      result({ succeeded: { alpha: ['a1'] }, failed: ['grizzly'] }),
+    );
+    mockKagent = { installations: ['alpha', 'grizzly'], isProbing: false };
+    mockNamespacedRead = { grizzly: 'refused' };
+    mockAgentManagerPresence = { grizzly: 'sharedIdentity' };
+    const summary = (name: string): PublicAgentSummary => ({
+      name,
+      namespace: 'share-3fa',
+      organization: 'quince',
+      ready: true,
+    });
+    mockPublic = {
+      agents: { alpha: [summary('gone')], grizzly: [summary('guide')] },
+      owners: { 'share-3fa': { organization: 'quince', member: false } },
+    };
+
+    const { result: hook } = renderUseAgents();
+
+    await waitFor(() =>
+      expect(hook.current.rows.map(row => row.id)).toEqual([
+        'alpha/team-a/a1',
+        'grizzly/share-3fa/guide',
+      ]),
+    );
+    expect(hook.current.rows[1]).toMatchObject({
+      tenant: 'quince',
+      publicOwner: { organization: 'quince' },
+      // The session gate of its installation, as every row there has it.
+      sessionBlocker: expect.stringContaining('no per-user sign-in'),
+    });
+    expect(hook.current.noAccessInstallations).toEqual([]);
   });
 
   it('tells an installation where no namespace may be read apart from one that could not be read', async () => {

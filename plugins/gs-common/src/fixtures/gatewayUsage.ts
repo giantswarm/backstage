@@ -7,7 +7,7 @@ import {
   AgentgatewayRequestsTotal,
 } from '../mimirMetrics';
 import { FIXTURE_INSTALLATION } from '../fixtureMode';
-import { DAY, type FixtureAgent } from './builders';
+import { DAY, fixturePublicAgentsOf, type FixtureAgent } from './builders';
 import type { FixtureDataSet } from './dataSet';
 import { hashOf } from './random';
 
@@ -20,7 +20,10 @@ import { hashOf } from './random';
  *
  * - the agents with traffic are the ready agents of ready organizations, the
  *   ones with sessions, by their namespace and name (the gateway's
- *   `agent_namespace` and `agent`);
+ *   `agent_namespace` and `agent`), and, on an installation with such
+ *   agents, the agents of the public namespaces ({@link
+ *   fixturePublicAgentsOf}), which the teammates run, so an organization's
+ *   public line has spend;
  * - the person ({@link FIXTURE_PERSON_EMAIL}) calls the models through their
  *   sessions, on the days each session ran, and two teammates call them every
  *   working day of the {@link GATEWAY_HISTORY_DAYS} before, busier in some
@@ -263,8 +266,14 @@ export function gatewayDaysOf(
   };
 
   // The teammates: most working days, a few weekends, each calendar day's
-  // calls the same whenever the data set is built.
-  for (const agent of agents) {
+  // calls the same whenever the data set is built. Where they run any agent
+  // they also run the public namespaces' agents; the person does not, so the
+  // person's model cost still agrees with their sessions.
+  const publicAgents =
+    agents.length > 0
+      ? fixturePublicAgentsOf(data.organizations, installation)
+      : [];
+  for (const agent of [...agents, ...publicAgents]) {
     for (const user of TEAMMATES) {
       const id = [installation, agent.namespace, agent.name, user];
       const weight = 0.4 + 1.2 * unit(...id);

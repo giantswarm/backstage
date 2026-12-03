@@ -194,6 +194,13 @@ const useStyles = makeStyles(theme => ({
   heading: {
     overflowWrap: 'anywhere',
   },
+  // The inline approval card draws its own header and footer bands
+  // (`InfoCard`), in the frame of the cards beside the message box.
+  approvalFrame: {
+    boxSizing: 'border-box',
+    border: '1px solid var(--bui-border-1, #e0e0e0)',
+    borderRadius: 'var(--bui-radius-4, 16px)',
+  },
 }));
 
 export type UrlElicitationPanelProps = {
@@ -254,9 +261,10 @@ function openBlankTab(): Window | undefined {
  * (`InlineApproval`, contract-muster-approval.md §5b) with Approve and
  * Decline: the person's click decides through muster's decision API, and the
  * elicitation is answered at once (accept on approve, decline on decline),
- * so the chat goes on. *Open in muster* stays as a secondary way: muster's
- * page in a new tab, signing the browser in itself; when the request cannot
- * be shown here, *Done* tells the agent to go on after deciding there.
+ * so the chat goes on. Only when muster shows nothing to decide there does
+ * the card offer *Open in muster* (muster's page in a new tab, signing the
+ * browser in itself) and *Done*, which tells the agent to go on after
+ * deciding there.
  *
  * Any other link: the server's message is the heading and *Open* names the
  * host. muster's connector sign-in start opens at once in a new tab, signed
@@ -294,7 +302,8 @@ export function UrlElicitationPanel({
       }),
     [onAnswer, pending.taskId, pending.askedIn],
   );
-  // muster showed nothing to decide here: the page and Done remain.
+  // muster showed nothing to decide here, or refused a decision made here:
+  // the page, Done and Not now remain, so the person is never stuck.
   const [inlineRefused, setInlineRefused] = useState(false);
 
   // muster returned from a page this tab opened for this elicitation, in
@@ -394,10 +403,35 @@ export function UrlElicitationPanel({
   };
 
   if (inline && approvals) {
+    // Decided on the card itself; only when muster shows nothing to decide
+    // here, or refused a decision, does the card offer muster's page, then
+    // Done and Not now (beside Approve and Decline while still pending).
+    const fallbackActions = inlineRefused ? (
+      <Flex align="center" gap="2" style={{ flexWrap: 'wrap' }}>
+        <Button variant="secondary" size="small" onPress={() => void open()}>
+          <NewTabLabel>Open in muster</NewTabLabel>
+        </Button>
+        <Button
+          variant="secondary"
+          size="small"
+          isDisabled={isAnswering}
+          onPress={() => answer('approve')}
+        >
+          Done
+        </Button>
+        <Button
+          variant="tertiary"
+          size="small"
+          isDisabled={isAnswering}
+          onPress={() => answer('reject')}
+        >
+          Not now
+        </Button>
+      </Flex>
+    ) : undefined;
     return (
       <section
         aria-label="Approval request from the agent's tools"
-        className={classes.card}
         data-testid="url-elicitation-card"
       >
         <InlineApproval
@@ -405,50 +439,25 @@ export function UrlElicitationPanel({
           approvals={approvals}
           sessionAgent={sessionAgent}
           isAnswering={isAnswering}
+          className={classes.approvalFrame}
           onUnavailable={() => setInlineRefused(true)}
+          onDecisionFailed={() => setInlineRefused(true)}
           onDecided={status =>
             status === 'approved'
               ? answer('approve', 'Approved.')
               : answer('reject', 'Declined.')
           }
+          extra={
+            error && (
+              <Alert
+                status="danger"
+                title="Answer not sent"
+                description={error}
+              />
+            )
+          }
+          fallbackActions={fallbackActions}
         />
-        {error && (
-          <Alert status="danger" title="Answer not sent" description={error} />
-        )}
-        <Flex align="center" gap="2" style={{ flexWrap: 'wrap' }}>
-          <Button variant="tertiary" size="small" onPress={() => void open()}>
-            <NewTabLabel>Open in muster</NewTabLabel>
-          </Button>
-          {host && (
-            <Text as="span" variant="body-small" color="secondary">
-              {host}
-            </Text>
-          )}
-          {/*
-            Decline is on the card; only when muster shows nothing here do
-            Done and Not now answer the agent.
-          */}
-          {inlineRefused && (
-            <>
-              <Button
-                variant="secondary"
-                size="small"
-                isDisabled={isAnswering}
-                onPress={() => answer('approve')}
-              >
-                Done
-              </Button>
-              <Button
-                variant="tertiary"
-                size="small"
-                isDisabled={isAnswering}
-                onPress={() => answer('reject')}
-              >
-                Not now
-              </Button>
-            </>
-          )}
-        </Flex>
       </section>
     );
   }

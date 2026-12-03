@@ -25,6 +25,7 @@ import {
   musterAgentManagerInfoQueryKey,
 } from '../lib/queryKeys';
 import { organizationsQuery } from './organizationsQuery';
+import { publicAgentsQuery } from './publicAgentsQuery';
 import { useAgentManagerAvailability } from './useAgentManager';
 import { useMusterPluginApi } from './useMusterPluginApi';
 
@@ -93,14 +94,17 @@ const KAGENT_COMPONENTS_NAMESPACE = 'kagent';
  * models live, and its managed namespaces, where agents land (managed: the
  * ones the person may create in), the namespaces of the Agents the
  * controller lets the person list (`listed`, their tenants that hold one),
- * and the namespaces of the person's organizations (`organizations`, as
- * `list_organizations` names them). Without a default from `get_info`
+ * the namespaces of the person's organizations (`organizations`, as
+ * `list_organizations` names them), and the public namespaces of every
+ * organization that share something (`publicNamespaces`, as `list_agents`
+ * with `public: true` names them). Without a default from `get_info`
  * (`info`), the namespace of the kagent components instead.
  */
 export function agentNamespacesOf(
   info: AgentManagerInfo | undefined,
   listed: readonly string[] = [],
   organizations: readonly string[] = [],
+  publicNamespaces: readonly string[] = [],
 ) {
   const namespaces = info?.namespaces;
   return Array.from(
@@ -109,6 +113,7 @@ export function agentNamespacesOf(
       ...(namespaces?.managed ?? []),
       ...listed,
       ...organizations,
+      ...publicNamespaces,
     ]),
   ).filter((namespace): namespace is string => Boolean(namespace));
 }
@@ -227,17 +232,39 @@ export function useNamespacedResources<R extends KubeObject<any>>(
         )
       : [];
 
+  // The public namespaces of every organization that share an agent or an
+  // MCP server, from `list_agents` with `public: true` (the entry the
+  // organization directory reads): every person may list their agents, and
+  // the controller need not name them. A failure adds none.
+  const publics = useQueries({
+    queries: installations.map((installation, index) => ({
+      ...publicAgentsQuery(musterApi, installation),
+      enabled: Boolean(musterApi) && servesOrganizations(index),
+    })),
+  });
+  const publicNamespacesOf = (index: number) =>
+    servesOrganizations(index)
+      ? (publics[index]?.data?.publicNamespaces ?? []).map(
+          ({ namespace }) => namespace,
+        )
+      : [];
+
   // An installation's namespaces are known once agent-manager (its
-  // `get_info`, and its `list_organizations` where it serves organizations)
-  // and the controller answered, or once they are known not to answer: then
-  // the kagent components' namespace and the controller's.
+  // `get_info`, and its `list_organizations` and public listing where it
+  // serves organizations) and the controller answered, or once they are
+  // known not to answer: then the kagent components' namespace and the
+  // controller's.
   const namespacesKnown = (index: number) => {
     if (kagentApi && isAwaitingData(listed[index])) {
       return false;
     }
     const presence = agentManager.presenceOf(installations[index]);
     if (presence === 'available') {
-      return !isAwaitingData(infos[index]) && !isAwaitingData(listings[index]);
+      return (
+        !isAwaitingData(infos[index]) &&
+        !isAwaitingData(listings[index]) &&
+        !isAwaitingData(publics[index])
+      );
     }
     return presence !== 'unknown' || !agentManager.isLoading;
   };
@@ -264,6 +291,7 @@ export function useNamespacedResources<R extends KubeObject<any>>(
           infos[index].data,
           listedOf(index),
           organizationsOf(index),
+          publicNamespacesOf(index),
         ).map(namespace => ({
           installation,
           namespace,
@@ -307,6 +335,10 @@ export function useNamespacedResources<R extends KubeObject<any>>(
     ...infos.map(info => `${info.status}:${info.dataUpdatedAt}`),
     ...listed.map(list => `${list.status}:${list.dataUpdatedAt}`),
     ...listings.map(
+      listing =>
+        `${listing.status}:${listing.fetchStatus}:${listing.dataUpdatedAt}`,
+    ),
+    ...publics.map(
       listing =>
         `${listing.status}:${listing.fetchStatus}:${listing.dataUpdatedAt}`,
     ),
