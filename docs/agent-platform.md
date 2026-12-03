@@ -1277,7 +1277,13 @@ acts on the organization namespace.
   namespace. A change of the agent's owner keeps it, with the tools picked
   one by one from it (`tool:x_<public namespace>_…`, its Read-only), and so
   do **Choose another owner** and **New public agent** on the same
-  environment; another environment drops both (`selectionForTenant`). Where
+  environment; another environment drops both (`selectionForTenant`). The
+  form records which public namespaces' tools were picked one by one while
+  the organization directory named them (`publicToolNamespaces`, kept in the
+  draft), so another environment drops them also where the directory cannot
+  say at that moment that their namespace is public: it still reads the
+  environment left, that read failed, or the installation inventory cannot
+  read it. Where
   the person may not list MCPServers cluster-wide, `useMusterServers` lists
   them in each public namespace the listing names; a namespace whose list is
   refused or fails adds nothing and shows no error. The agent page's
