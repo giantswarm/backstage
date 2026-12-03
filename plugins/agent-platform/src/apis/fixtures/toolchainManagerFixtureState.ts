@@ -314,6 +314,7 @@ export class ToolchainManagerFixtureState {
       state: 'pending',
       addedBy: FIXTURE_USER.email,
       addedAt: new Date(this.now()).toISOString(),
+      shows: 'A source added while the page was open, waiting for approval.',
     };
     const added: AddedSource = {
       registry: input.registry,

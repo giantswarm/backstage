@@ -1,5 +1,6 @@
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- agent-manager asks muster which connectors an Allow needs a grant of.
 import { musterAgentToolReportOf } from '@giantswarm/backstage-plugin-muster/fixtures';
+import { WITHOUT_TOOL_APPROVAL } from '@giantswarm/backstage-plugin-gs-common/fixtures';
 
 import type {
   AgentApprovalGrant,
@@ -28,9 +29,10 @@ import { FIXTURE_USER } from './fixtureIdentity';
  * The installation whose agent-manager predates tool approval (the same
  * older one as `WITHOUT_CONNECTORS`): one `update_agent` takes everything,
  * `create_agent` takes `toolset`, and there is no `update_agent_access`,
- * `set_agent_approval` or `list_approval_grants`.
+ * `set_agent_approval` or `list_approval_grants`. The data set names it, as
+ * it seeds no approval exception there.
  */
-export const WITHOUT_TOOL_APPROVAL = 'fennel';
+export { WITHOUT_TOOL_APPROVAL };
 
 export function takesToolApproval(installation: string): boolean {
   return installation !== WITHOUT_TOOL_APPROVAL;

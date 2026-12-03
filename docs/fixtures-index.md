@@ -26,6 +26,83 @@ Where fixture mode's base data set shows each state, by page: the item's name, w
 | Other agent's approval | muster's approval page for a tool call another agent (Release Helper) asks for, in the chat with Approve and Decline and a note naming that agent.    | `/sessions/fennel/4b478f4b-19e7-1c53-0d21-89566b7e13c1` |
 | Long user message      | A user message of more than ten lines, cut to ten with Show more and Show less once opened, and the agent's answer to it; no attachment.              | `/sessions/meadow/3ac8dee4-0920-ee3c-2e46-c3be5a92bcdc` |
 
+## Agent
+
+`/customize/agents/:installation/:namespace/:name`
+
+| Name             | Shows                                                                                                                                                                                         | Path                                                                   |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Yarrow Chicory   | Ready, with Use this agent to start a session.                                                                                                                                                | `/customize/agents/meadow/agents-bramble-heather-c333b/yarrow-chicory` |
+| Tansy Primrose   | Not ready: sessions can start once the agent is ready, while its Harness boots it.                                                                                                            | `/customize/agents/meadow/agents-bramble-heather-c333b/tansy-primrose` |
+| Juniper Thyme    | Failed: sessions cannot start, as its ModelConfig "retired" is not found.                                                                                                                     | `/customize/agents/meadow/agents-bramble-heather-c333b/juniper-thyme`  |
+| Alder Ivy        | Deploying: the agent's release did not become ready, as its Helm install failed.                                                                                                              | `/customize/agents/meadow/agents-bramble-heather-c333b/alder-ivy`      |
+| Reed Bramble     | Pending: the controller has not reported on the current version of the agent yet.                                                                                                             | `/customize/agents/meadow/agents-juniper-sage-20107/reed-bramble`      |
+| Alder Vetch      | Ready, with an Allow someone else granted on a tool of its organization's wiki that asks first: the Tools tab lists the tool, and Edit's Tools step says only the wiki's admins can allow it. | `/customize/agents/meadow/agents-moss-tansy-9c33b/alder-vetch`         |
+| Primrose Basil   | Ready and read-only: You can use this agent, not change it, as agent-manager cannot confirm the Flux Kustomization its release names.                                                         | `/customize/agents/fennel/agents-tansy-primrose-6a091/primrose-basil`  |
+| Triage desk      | A public agent of an organization you are an admin of, shared with everyone, with Edit.                                                                                                       | `/customize/agents/meadow/public-agents-bramble-heather/triage-desk`   |
+| Onboarding guide | Another organization's public agent (Quince's): You can use this agent, not change it.                                                                                                        | `/customize/agents/meadow/public-agents-quince/onboarding-guide`       |
+
+## Connector
+
+`/customize/connectors/:installation/:server`
+
+| Name             | Shows                                                                                                                   | Path                                            |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| Moss Aster       | Connected, its tool settings reviewed: the Tools tab sets each tool to Allow, Ask or Disable.                           | `/customize/connectors/meadow/moss-aster`       |
+| Sage Alder       | Connected (muster reports it Running), its tool settings not reviewed: Allow — not reviewed, with Review tool settings. | `/customize/connectors/meadow/sage-alder`       |
+| Fern Tansy       | Sign in needed: no tools until you sign in, with Sign in on the list and the page.                                      | `/customize/connectors/meadow/fern-tansy`       |
+| Aster Hazel      | Connecting per session with your identity: no tools until muster has connected it for you.                              | `/customize/connectors/meadow/aster-hazel`      |
+| Campion Hazel    | Starting: its tools cannot be shown while it connects.                                                                  | `/customize/connectors/meadow/campion-hazel`    |
+| Ivy Thyme        | Connecting: its tools cannot be shown while it connects.                                                                | `/customize/connectors/meadow/ivy-thyme`        |
+| Rush Laurel      | Deactivated: no tools, and Turn on in the connector’s menu.                                                             | `/customize/connectors/meadow/rush-laurel`      |
+| Foxglove Campion | Disconnected: its tools cannot be shown.                                                                                | `/customize/connectors/meadow/foxglove-campion` |
+| Sedge Linden     | Failed: no tools, as the server did not answer within the timeout.                                                      | `/customize/connectors/meadow/sedge-linden`     |
+
+## An organization's connector
+
+`/customize/connectors/:installation/-/:namespace/:server`
+
+| Name                 | Shows                                                                                                | Path                                                               |
+| -------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Bramble Heather wiki | An organization's own connector, connected and reviewed, which you have no rights to edit.           | `/customize/connectors/meadow/-/agents-bramble-heather-c333b/wiki` |
+| Quince handbook      | Another organization's connector (Quince's), shared with everyone, which you have no rights to edit. | `/customize/connectors/meadow/-/public-agents-quince/handbook`     |
+
+## Workspace
+
+`/customize/workspaces/:installation/:organization/:name`
+
+| Name           | Shows                                                                                                                                                                                                 | Path                                                          |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| laurel-sorrel  | Synchronized, its repositories listed.                                                                                                                                                                | `/customize/workspaces/meadow/bramble-heather/laurel-sorrel`  |
+| mallow-chicory | Synchronizing: a synchronization runs; its repositories are on code-example, which you have not granted, so a session on it asks you to sign in there.                                                | `/customize/workspaces/meadow/bramble-heather/mallow-chicory` |
+| willow-rowan   | Failed: Details says why the last synchronization failed (the provider answered 502); it selects a repository you cannot read, so a session on it is refused.                                         | `/customize/workspaces/meadow/juniper-sage/willow-rowan`      |
+| sorrel-heather | Not synchronized yet: no repositories listed, and a session on it is refused until the first synchronization ends.                                                                                    | `/customize/workspaces/meadow/juniper-sage/sorrel-heather`    |
+| reed-teasel    | Deleting: no new session starts on it, as it is being deleted.                                                                                                                                        | `/customize/workspaces/meadow/moss-tansy/reed-teasel`         |
+| hazel-juniper  | Synchronizing: a synchronization runs.                                                                                                                                                                | `/customize/workspaces/fennel/nettle-ivy/hazel-juniper`       |
+| fern-thyme     | Failed: Details says why the last synchronization failed (the provider answered 502); its repositories are on code-example, which you have not granted, so a session on it asks you to sign in there. | `/customize/workspaces/fennel/nettle-ivy/fern-thyme`          |
+
+## Toolchain
+
+`/customize/toolchains/:installation/:name`
+
+| Name             | Shows                                                                                                               | Path                                                             |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| mallow-nettle    | A name two sources publish: the page shows the one its ?source= names, and without it asks to name the source.      | `/customize/toolchains/meadow/mallow-nettle?source=alder-laurel` |
+| lichen-larch     | A toolchain the manager wrote from picked packages (Details lists its Packages), with one version.                  | `/customize/toolchains/meadow/lichen-larch`                      |
+| tansy-yarrow     | A toolchain with a hand-written Dockerfile (Details lists its Binaries), with older versions under Version.         | `/customize/toolchains/meadow/tansy-yarrow`                      |
+| sorrel-teasel    | A toolchain with a hand-written Dockerfile (Details lists its Binaries), with one version.                          | `/customize/toolchains/meadow/sorrel-teasel`                     |
+| campion-bluebell | A toolchain the manager wrote from picked packages (Details lists its Packages), with older versions under Version. | `/customize/toolchains/meadow/campion-bluebell`                  |
+
+## Toolchain source
+
+`/customize/toolchains`
+
+| Name                   | Shows                                                                                                                  | Path                    |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| example/alder-laurel   | Offered, from the installation's configuration: its toolchains are listed above the sources.                           | `/customize/toolchains` |
+| example/rowan-bluebell | Waiting for approval, added by a person: it offers its toolchains once an owner of the installation approves it.       | `/customize/toolchains` |
+| example/reed-sedge     | Offered, but its toolchains could not be read: the toolchain-manager's GitHub App does not reach it with your sign-in. | `/customize/toolchains` |
+
 ## Workflow
 
 `/customize/workflows/:installation/:name`

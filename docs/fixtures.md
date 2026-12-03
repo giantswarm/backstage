@@ -944,17 +944,20 @@ items (`FixtureShows` in `plugins/gs-common/src/fixtures/builders.ts`): one
 sentence a tester looking for the state recognizes, which the builder sets
 next to the item's name, from the state it gives the item. A note describes
 the item as seeded: a write in fixture mode that changes the item leaves its
-note as it was. A session's, a workflow's and a cluster's path is that of
-the first item of its note on an installation the portal reaches; an
+note as it was. A path is that of the first item of its note on an installation the portal reaches; an
 organization's, of the first
 organization of its note on any installation, the unreachable one included,
 whose organizations' pages show that it did not answer; and every
 installation has a row.
 
-The sessions carry notes, and their names say what they show. muster's
-workflows, the clusters of the Platform section, the organizations and the
-installations carry notes too, and keep their names, which tests and
-checklists use: a workflow's note is made of its state and of its source,
+The sessions carry notes, and their names say what they show. The agents,
+connectors, workspaces, toolchains and toolchain sources of the Customize
+pages, muster's workflows, the clusters of the Platform section, the
+organizations and the installations carry notes too, and keep their names,
+which tests and checklists use. The two agents agent-manager's fixture seeds
+something on (an agent whose Flux labels it cannot confirm, and one with an
+approval exception) are marked in the data set (`FixtureAgent.seeded`), so
+their notes say so. A workflow's note is made of its state and of its source,
 category and tags; a cluster's of what its page shows first (the management
 cluster, the environment's; creating; deleting; GPU; Azure; through GitOps or
 by hand), then its Kubernetes version past its end of life, a Karpenter pool,
@@ -988,7 +991,10 @@ The record type requires the note, so an item cannot lack one.
 generated one (formatted by Prettier), and when the notes of the seeded
 sessions of `base`, `many` or `long-names` don't say something distinct: each
 is a sentence, sessions of one kind share one note, and in `base` each note
-belongs to one session name. It fails too when a workflow's or a cluster's
+belongs to one session name. It fails too when an agent, connector,
+workspace or toolchain of those scenarios has no sentence, or when a note an
+item of `base` has on an installation the portal reaches is missing from the
+index; when a workflow's or a cluster's
 note is not a sentence, when workflows of one kind differ in their notes, and
 when the base data set stops showing a state of a workflow or a cluster;
 and when an organization's or an installation's note is not a sentence, items
