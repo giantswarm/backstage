@@ -172,6 +172,7 @@ export function AgentsDataProvider({ children }: { children: ReactNode }) {
   const { installations } = useInstallations();
   const {
     directory: organizations,
+    installations: organizationInstallations,
     platformNamespaceOf,
     isLoadingOf,
     publicOwnerOf,
@@ -263,15 +264,19 @@ export function AgentsDataProvider({ children }: { children: ReactNode }) {
   // The public listing of each installation in scope, as the organization
   // directory reads it: when it answered tells a summary older than the
   // read's loss of an agent from a newer one. Read again at the Agent
-  // read's baseline wherever it names public agents, since nothing else
+  // read's baseline on every installation whose agent-manager serves
+  // organizations, also while it names no public agent, since nothing else
   // refreshes the rows its summaries make (a first install that fails, an
-  // agent deleted elsewhere); never asked where it names none.
+  // agent deleted elsewhere, one made elsewhere after the last one went).
+  // Never asked where the directory asks for no organizations: no muster,
+  // or an agent-manager without them.
   const musterApi = useMusterPluginApi();
   const queryClient = useQueryClient();
   const publicListings = useQueries({
     queries: scopedInstallations.map(installation => ({
       ...publicAgentsQuery(musterApi, installation),
-      enabled: Boolean(musterApi) && publicAgentsOf(installation).length > 0,
+      enabled:
+        Boolean(musterApi) && organizationInstallations.includes(installation),
       refetchInterval: BASELINE_REFETCH_INTERVAL_MS,
     })),
   });

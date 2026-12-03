@@ -96,6 +96,9 @@ let mockPublic: {
   agents: Record<string, PublicAgentSummary[]>;
   owners: Record<string, PublicOwner>;
 } = { agents: {}, owners: {} };
+// The installations whose agent-manager serves organizations, as the
+// directory names them (`installations`).
+let mockOrganizationInstallations: string[] = [];
 const mockListPublicAgents = jest.fn();
 const listPublicAgents = async (installation: string) => ({
   agents: mockPublic.agents[installation] ?? [],
@@ -129,6 +132,7 @@ jest.mock('../OrganizationDirectoryProvider', () => {
       const client = useQueryClient();
       return {
         ...actual.useOrganizationDirectory(),
+        installations: mockOrganizationInstallations,
         publicAgentsOf: (installation: string) =>
           client.getQueryData(keyOf(installation))?.agents ?? [],
         publicOwnerOf: (_installation: string, namespace: string) =>
@@ -279,6 +283,39 @@ function fakeAgent(cluster: string, spec: AgentSpec) {
 }
 
 /**
+ * alpha's namespace-by-namespace read of Agents, answered in `namespaces`,
+ * holding `names` in share-3fa.
+ */
+function alphaReadHolding(
+  names: string[],
+  namespaces: string[] = ['share-3fa'],
+): MockNamespacedAgents {
+  return {
+    agents: names.map(name =>
+      fakeAgent('alpha', { name, namespace: 'share-3fa' }),
+    ),
+    data: names.map(name => ({ metadata: { name, resourceVersion: '1' } })),
+    namespaces,
+  };
+}
+
+/**
+ * agent-manager's summary of a public agent of quince in share-3fa: by
+ * default, one whose release has rendered no Agent yet.
+ */
+function publicSummary(
+  fields: Partial<PublicAgentSummary> & { name: string },
+): PublicAgentSummary {
+  return {
+    namespace: 'share-3fa',
+    organization: 'quince',
+    ready: null,
+    exists: false,
+    ...fields,
+  };
+}
+
+/**
  * Build a `useResources` return value. `succeeded` maps each successfully-read
  * installation to the agents it returned (a name string, or a spec with
  * resourceVersion/description); `failed` lists installations whose read errored
@@ -355,6 +392,7 @@ describe('AgentsDataProvider', () => {
     mockNamespacedRead = {};
     mockAgentManagerPresence = {};
     mockPublic = { agents: {}, owners: {} };
+    mockOrganizationInstallations = [];
     mockListPublicAgents.mockReset();
     mockListPublicAgents.mockImplementation(listPublicAgents);
     mockConfigInstallations = ['alpha', 'beta', 'gaggle'];
@@ -536,6 +574,7 @@ describe('AgentsDataProvider', () => {
       result({ succeeded: { alpha: ['a1'] }, failed: ['grizzly'] }),
     );
     mockKagent = { installations: ['alpha', 'grizzly'], isProbing: false };
+    mockOrganizationInstallations = ['alpha', 'grizzly'];
     mockNamespacedRead = { grizzly: 'refused' };
     mockAgentManagerPresence = { grizzly: 'sharedIdentity' };
     const summary = (name: string): PublicAgentSummary => ({
@@ -574,37 +613,22 @@ describe('AgentsDataProvider', () => {
     // share-3fa, whose first install failed (no Agent object), `retired`
     // there, from before its release rendered, and `locked` in share-b07.
     mockKagent = { installations: ['alpha'], isProbing: false };
+    mockOrganizationInstallations = ['alpha'];
     mockUseResources.mockReturnValue(result({ failed: ['alpha'] }));
-    const readHolding = (names: string[], namespaces: string[]) => ({
-      agents: names.map(name =>
-        fakeAgent('alpha', { name, namespace: 'share-3fa' }),
-      ),
-      data: names.map(name => ({ metadata: { name, resourceVersion: '1' } })),
-      namespaces,
-    });
     mockNamespacedRead = {
-      alpha: readHolding(['retired'], ['team-a', 'share-3fa']),
+      alpha: alphaReadHolding(['retired'], ['team-a', 'share-3fa']),
     };
-    const summary = (
-      fields: Partial<PublicAgentSummary> & { name: string },
-    ): PublicAgentSummary => ({
-      namespace: 'share-3fa',
-      organization: 'quince',
-      ready: null,
-      exists: false,
-      ...fields,
-    });
     mockPublic = {
       agents: {
         alpha: [
-          summary({
+          publicSummary({
             name: 'starter',
             releaseReason: 'InstallFailed',
             releaseMessage:
               'Helm install failed: timed out waiting for the condition',
           }),
-          summary({ name: 'retired' }),
-          summary({
+          publicSummary({ name: 'retired' }),
+          publicSummary({
             name: 'locked',
             namespace: 'share-b07',
             organization: 'lumen',
@@ -642,7 +666,9 @@ describe('AgentsDataProvider', () => {
     // read again at once, and that read fails, so the cached summary still
     // names it.
     mockListPublicAgents.mockRejectedValue(new Error('muster did not answer'));
-    mockNamespacedRead = { alpha: readHolding([], ['team-a', 'share-3fa']) };
+    mockNamespacedRead = {
+      alpha: alphaReadHolding([], ['team-a', 'share-3fa']),
+    };
     rerender();
     await waitFor(() =>
       expect(mockListPublicAgents).toHaveBeenCalledWith('alpha'),
@@ -656,7 +682,7 @@ describe('AgentsDataProvider', () => {
 
     // share-3fa now refuses the person's read too: the read cannot speak
     // for it, and still the summary brings `retired` back nowhere.
-    mockNamespacedRead = { alpha: readHolding([], ['team-a']) };
+    mockNamespacedRead = { alpha: alphaReadHolding([], ['team-a']) };
     rerender();
     await waitFor(() =>
       expect(ids()).toEqual([
@@ -672,26 +698,9 @@ describe('AgentsDataProvider', () => {
       // alpha's read answered in share-3fa and holds `guide`; agent-manager
       // lists it, and `starter`, whose first install is still running.
       mockKagent = { installations: ['alpha'], isProbing: false };
+      mockOrganizationInstallations = ['alpha'];
       mockUseResources.mockReturnValue(result({ failed: ['alpha'] }));
-      const readHolding = (names: string[]) => ({
-        agents: names.map(name =>
-          fakeAgent('alpha', { name, namespace: 'share-3fa' }),
-        ),
-        data: names.map(name => ({
-          metadata: { name, resourceVersion: '1' },
-        })),
-        namespaces: ['share-3fa'],
-      });
-      mockNamespacedRead = { alpha: readHolding(['guide']) };
-      const summary = (
-        fields: Partial<PublicAgentSummary> & { name: string },
-      ): PublicAgentSummary => ({
-        namespace: 'share-3fa',
-        organization: 'quince',
-        ready: null,
-        exists: false,
-        ...fields,
-      });
+      mockNamespacedRead = { alpha: alphaReadHolding(['guide']) };
       const failed = {
         releaseReason: 'InstallFailed',
         releaseMessage: 'Helm install failed',
@@ -699,8 +708,8 @@ describe('AgentsDataProvider', () => {
       mockPublic = {
         agents: {
           alpha: [
-            summary({ name: 'guide', ready: true, exists: true }),
-            summary({ name: 'starter' }),
+            publicSummary({ name: 'guide', ready: true, exists: true }),
+            publicSummary({ name: 'starter' }),
           ],
         },
         owners: { 'share-3fa': { organization: 'quince', member: false } },
@@ -718,8 +727,8 @@ describe('AgentsDataProvider', () => {
 
       // The first install fails.
       mockPublic.agents.alpha = [
-        summary({ name: 'guide', ready: true, exists: true }),
-        summary({ name: 'starter', ...failed }),
+        publicSummary({ name: 'guide', ready: true, exists: true }),
+        publicSummary({ name: 'starter', ...failed }),
       ];
       await act(() => jest.advanceTimersByTimeAsync(60_000));
       await waitFor(() =>
@@ -732,15 +741,96 @@ describe('AgentsDataProvider', () => {
       // `guide` is deleted, and made again under its name, and its first
       // install fails too; `starter` is uninstalled. The read lost `guide`
       // before the listing answered that.
-      mockNamespacedRead = { alpha: readHolding([]) };
+      mockNamespacedRead = { alpha: alphaReadHolding([]) };
       rerender();
       await waitFor(() => expect(rowsNow()).toEqual([['starter', 'notReady']]));
       mockPublic.agents.alpha = [
-        summary({ name: 'guide', ...failed }),
-        summary({ name: 'starter', ...failed, deleting: true }),
+        publicSummary({ name: 'guide', ...failed }),
+        publicSummary({ name: 'starter', ...failed, deleting: true }),
       ];
       await act(() => jest.advanceTimersByTimeAsync(60_000));
       await waitFor(() => expect(rowsNow()).toEqual([['guide', 'notReady']]));
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('reads the public listing every minute also once it names no public agent, so a failed release made elsewhere shows', async () => {
+    jest.useFakeTimers();
+    try {
+      // alpha's agent-manager serves organizations, and its read answered
+      // in share-3fa with `guide`, the only public agent agent-manager lists.
+      mockKagent = { installations: ['alpha'], isProbing: false };
+      mockOrganizationInstallations = ['alpha'];
+      mockUseResources.mockReturnValue(result({ failed: ['alpha'] }));
+      mockNamespacedRead = { alpha: alphaReadHolding(['guide']) };
+      mockPublic = {
+        agents: {
+          alpha: [publicSummary({ name: 'guide', ready: true, exists: true })],
+        },
+        owners: { 'share-3fa': { organization: 'quince', member: false } },
+      };
+      readPublicListings();
+      const { result: hook, rerender } = renderUseAgents();
+      await waitFor(() =>
+        expect(hook.current.rows.map(row => row.id)).toEqual([
+          'alpha/share-3fa/guide',
+        ]),
+      );
+
+      // `guide` is deleted: the read loses it, and the listing, read again
+      // at once, names no public agent.
+      mockPublic.agents.alpha = [];
+      mockNamespacedRead = { alpha: alphaReadHolding([]) };
+      rerender();
+      await waitFor(() =>
+        expect(
+          queryClient.getQueryData(musterPublicAgentsQueryKey('alpha')),
+        ).toEqual({ agents: [], publicNamespaces: [] }),
+      );
+      expect(hook.current.rows).toEqual([]);
+
+      // Someone makes `starter` public on alpha elsewhere, and its first
+      // install fails: only agent-manager's answer changes.
+      mockPublic.agents.alpha = [
+        publicSummary({
+          name: 'starter',
+          releaseReason: 'InstallFailed',
+          releaseMessage: 'Helm install failed: image pull back-off',
+        }),
+      ];
+      await act(() => jest.advanceTimersByTimeAsync(60_000));
+      await waitFor(() =>
+        expect(hook.current.rows).toMatchObject([
+          {
+            id: 'alpha/share-3fa/starter',
+            readiness: 'notReady',
+            readinessMessage: 'Helm install failed: image pull back-off',
+            publicOwner: { organization: 'quince' },
+          },
+        ]),
+      );
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('asks no public listing of an installation whose agent-manager serves no organizations', async () => {
+    jest.useFakeTimers();
+    try {
+      // alpha and beta run kagent and list no public agent; only alpha's
+      // agent-manager serves organizations.
+      mockKagent = { installations: ['alpha', 'beta'], isProbing: false };
+      mockOrganizationInstallations = ['alpha'];
+      mockUseResources.mockReturnValue(
+        result({ succeeded: { alpha: [], beta: [] } }),
+      );
+
+      renderUseAgents();
+      await act(() => jest.advanceTimersByTimeAsync(60_000));
+
+      // alpha's listing at mount and a minute later; beta's never.
+      expect(mockListPublicAgents.mock.calls).toEqual([['alpha'], ['alpha']]);
     } finally {
       jest.useRealTimers();
     }
