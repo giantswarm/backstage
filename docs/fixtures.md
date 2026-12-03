@@ -1009,9 +1009,9 @@ clipboard as Markdown, to paste into an agent's prompt.
 
 Claude Code reads them through agentation's MCP server instead
 (`agentation-mcp`, on `localhost:4747`), with tools such as
-`agentation_get_all_pending` and `agentation_watch_annotations`. Run it as an
-MCP server of Claude Code, for example with
-`claude mcp add agentation -- npx -y agentation-mcp@1.3.2 server`. The toolbar
+`agentation_get_all_pending` and `agentation_watch_annotations`. The repo's
+`.mcp.json` declares it as a project MCP server: Claude Code asks once whether
+to use it when you start a session in the repo, and then runs it. The toolbar
 syncs its annotations to the server when the server answers as the page
 loads; reload the page after starting it.
 
