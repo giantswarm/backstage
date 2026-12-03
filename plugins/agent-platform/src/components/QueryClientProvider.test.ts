@@ -3,7 +3,6 @@ import { persistQueryClientRestore } from '@tanstack/react-query-persist-client'
 import {
   createPluginQueryPersister,
   LEGACY_SHARED_PERSISTER_KEY,
-  PLUGIN_QUERY_CACHE_KEY_PREFIX,
   type PersistedQueryClient,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
 import {
@@ -14,6 +13,7 @@ import {
   shouldRetryQuery,
 } from './QueryClientProvider';
 import { modelCostQueryKey } from '../lib/queryKeys';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Retry behavior uses the shared Muster error types.
 import {
   MusterTokenMintError,
   MusterUnauthorizedError,
@@ -198,23 +198,23 @@ describe('AGENT_PLATFORM_CACHE_BUSTER', () => {
     } as PersistedQueryClient;
   }
 
-  const storedKey = `${PLUGIN_QUERY_CACHE_KEY_PREFIX}${AGENT_PLATFORM_PERSISTER_KEY}`;
-  const owner = 'user:default/alice';
+  const PERSON_KEY = `${AGENT_PLATFORM_PERSISTER_KEY}:user:default/alice`;
 
   async function restore(storedBuster: string) {
     const storage = new MemoryStorage();
+    const persister = createPluginQueryPersister({
+      key: AGENT_PLATFORM_PERSISTER_KEY,
+      getUserEntityRef: async () => 'user:default/alice',
+      storage,
+    });
     storage.setItem(
-      storedKey,
-      JSON.stringify({ ...previousReleaseBlob(storedBuster), owner }),
+      PERSON_KEY,
+      JSON.stringify(previousReleaseBlob(storedBuster)),
     );
     const queryClient = new QueryClient();
     await persistQueryClientRestore({
       queryClient,
-      persister: createPluginQueryPersister({
-        key: AGENT_PLATFORM_PERSISTER_KEY,
-        owner: async () => owner,
-        storage,
-      }),
+      persister,
       buster: AGENT_PLATFORM_CACHE_BUSTER,
       maxAge: 1000 * 60 * 60,
     });
@@ -232,7 +232,7 @@ describe('AGENT_PLATFORM_CACHE_BUSTER', () => {
     const { queryClient, storage } = await restore('');
 
     expect(queryClient.getQueryCache().getAll()).toHaveLength(0);
-    expect(storage.getItem(storedKey)).toBeNull();
+    expect(storage.getItem(PERSON_KEY)).toBeNull();
   });
 
   it('restores a blob written under the current version', async () => {

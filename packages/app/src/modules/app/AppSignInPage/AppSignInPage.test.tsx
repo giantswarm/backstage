@@ -1,4 +1,3 @@
-import type { IdentityApi } from '@backstage/core-plugin-api';
 import { FeatureFlagState } from '@backstage/frontend-plugin-api';
 import { mockApis, renderInTestApp } from '@backstage/frontend-test-utils';
 import { AGENT_SHELL_FLAG } from '@giantswarm/backstage-plugin-agent-platform-common';
@@ -9,9 +8,8 @@ import {
   gsFallbackSignInAuthApiRef,
   type MainSessionEndReason,
 } from '@giantswarm/backstage-plugin-gs';
-import { fireEvent, screen } from '@testing-library/react';
-import { PLUGIN_QUERY_CACHE_KEY_PREFIX } from '@giantswarm/backstage-plugin-kubernetes-react';
-import { AppSignInPage } from './AppSignInPage';
+import { screen } from '@testing-library/react';
+import { AppSignInPage, removingQueryCachesOnSignOut } from './AppSignInPage';
 
 jest.mock('../../branding/useBranding', () => ({
   useBranding: () => ({
@@ -21,25 +19,10 @@ jest.mock('../../branding/useBranding', () => ({
   }),
 }));
 
-const mockGuestIdentity: IdentityApi = {
-  getProfileInfo: jest.fn(),
-  getBackstageIdentity: jest.fn(),
-  getCredentials: jest.fn(),
-  signOut: jest.fn(async () => {}),
-};
-
 jest.mock('@backstage/core-components', () => ({
   ...jest.requireActual('@backstage/core-components'),
-  ProxiedSignInPage: ({
-    provider,
-    onSignInSuccess,
-  }: {
-    provider: string;
-    onSignInSuccess: (identityApi: IdentityApi) => void;
-  }) => (
-    <button onClick={() => onSignInSuccess(mockGuestIdentity)}>
-      proxied sign-in: {provider}
-    </button>
+  ProxiedSignInPage: ({ provider }: { provider: string }) => (
+    <div>proxied sign-in: {provider}</div>
   ),
 }));
 
@@ -93,29 +76,6 @@ describe('AppSignInPage', () => {
   afterEach(() => {
     localStorage.clear();
     delete document.documentElement.dataset.agentShell;
-  });
-
-  it('removes the persisted query caches when the person signs out', async () => {
-    const onSignInSuccess = jest.fn();
-    await renderInTestApp(<AppSignInPage onSignInSuccess={onSignInSuccess} />, {
-      config: { app: { title: 'Giant Swarm Portal' } } as any,
-    });
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'proxied sign-in: guest' }),
-    );
-    localStorage.setItem(`${PLUGIN_QUERY_CACHE_KEY_PREFIX}gs`, '{}');
-    localStorage.setItem('@backstage/core:SignInPage:provider', 'guest');
-
-    const identityApi: IdentityApi = onSignInSuccess.mock.calls[0][0];
-    await identityApi.signOut();
-
-    expect(
-      localStorage.getItem(`${PLUGIN_QUERY_CACHE_KEY_PREFIX}gs`),
-    ).toBeNull();
-    expect(localStorage.getItem('@backstage/core:SignInPage:provider')).toBe(
-      'guest',
-    );
-    expect(mockGuestIdentity.signOut).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the classic sign-in page on a classic-only deployment', async () => {
@@ -255,4 +215,53 @@ describe('AppSignInPage', () => {
       ).toBeInTheDocument();
     },
   );
+});
+
+describe('removingQueryCachesOnSignOut', () => {
+  it('signs out when the browser denies localStorage access', async () => {
+    const storage = jest
+      .spyOn(window, 'localStorage', 'get')
+      .mockImplementation(() => {
+        throw new DOMException('Storage denied', 'SecurityError');
+      });
+    const signOut = jest.fn(async () => {});
+    const identity = removingQueryCachesOnSignOut({
+      getProfileInfo: jest.fn(),
+      getBackstageIdentity: jest.fn(),
+      getCredentials: jest.fn(),
+      signOut,
+    });
+    try {
+      await identity.signOut();
+      expect(signOut).toHaveBeenCalledTimes(1);
+    } finally {
+      storage.mockRestore();
+    }
+  });
+
+  it("removes every plugin's persisted query cache before signing out", async () => {
+    localStorage.setItem('gs-react-query-cache:user:default/alice', '{}');
+    localStorage.setItem(
+      'agent-platform-react-query-cache:user:default/alice',
+      '{}',
+    );
+    localStorage.setItem('unrelated', 'kept');
+    const signOut = jest.fn(async () => {
+      expect(
+        localStorage.getItem('gs-react-query-cache:user:default/alice'),
+      ).toBeNull();
+    });
+    const identity = removingQueryCachesOnSignOut({
+      getProfileInfo: jest.fn(),
+      getBackstageIdentity: jest.fn(),
+      getCredentials: jest.fn(),
+      signOut,
+    });
+
+    await identity.signOut();
+
+    expect(signOut).toHaveBeenCalledTimes(1);
+    expect(Object.keys({ ...localStorage })).toEqual(['unrelated']);
+    localStorage.clear();
+  });
 });

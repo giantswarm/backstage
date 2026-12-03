@@ -1,21 +1,20 @@
 import { useMemo } from 'react';
-import { identityApiRef, useApi } from '@backstage/core-plugin-api';
+import { identityApiRef, useApiHolder } from '@backstage/core-plugin-api';
 import {
   createPluginQueryPersister,
   type PluginQueryPersisterOptions,
 } from './utils/queryPersister';
 
 /**
- * {@link createPluginQueryPersister} for the signed-in person: what a plugin
- * `QueryClientProvider` hands `PersistQueryClientProvider`.
+ * Binds a plugin's persisted query cache to the signed-in user entity reference.
  */
 export function usePluginQueryPersister({
   key,
   storage,
   throttleTime,
   maxChars,
-}: Omit<PluginQueryPersisterOptions, 'owner'>) {
-  const identityApi = useApi(identityApiRef);
+}: Omit<PluginQueryPersisterOptions, 'getUserEntityRef'>) {
+  const identityApi = useApiHolder().get(identityApiRef);
   return useMemo(
     () =>
       createPluginQueryPersister({
@@ -23,8 +22,8 @@ export function usePluginQueryPersister({
         storage,
         throttleTime,
         maxChars,
-        owner: async () =>
-          (await identityApi.getBackstageIdentity()).userEntityRef,
+        getUserEntityRef: async () =>
+          (await identityApi?.getBackstageIdentity())?.userEntityRef,
       }),
     [identityApi, key, storage, throttleTime, maxChars],
   );

@@ -6,17 +6,16 @@ import {
   useApi,
 } from '@backstage/core-plugin-api';
 import { readPortals } from '@giantswarm/backstage-plugin-agent-platform-common';
-import { removePluginQueryCaches } from '@giantswarm/backstage-plugin-kubernetes-react';
+import { removePersistedQueryClients } from '@giantswarm/backstage-plugin-kubernetes-react';
 import { ShellSignInPage } from '../../agentShell/ShellSignInPage';
 import { SignedInElsewhereNotice } from '../../agentShell/SignedInElsewhereNotice';
 import { shellSignInProviders, signInProviders } from '../signInProviders';
 
 /**
- * The identity a sign-in hands the app, whose sign-out also removes the
- * persisted query caches: one person's cached lists do not stay on a shared
- * machine after they sign out.
+ * The identity with a sign-out that first removes every plugin's persisted
+ * query cache, so the next person on this browser restores none of it.
  */
-function withQueryCachesRemovedOnSignOut(
+export function removingQueryCachesOnSignOut(
   identityApi: IdentityApi,
 ): IdentityApi {
   return {
@@ -24,7 +23,7 @@ function withQueryCachesRemovedOnSignOut(
     getBackstageIdentity: () => identityApi.getBackstageIdentity(),
     getCredentials: () => identityApi.getCredentials(),
     signOut: async () => {
-      removePluginQueryCaches();
+      removePersistedQueryClients();
       await identityApi.signOut();
     },
   };
@@ -47,12 +46,13 @@ export function AppSignInPage({
   onSignInSuccess: (identityApi: IdentityApi) => void;
 }) {
   const configApi = useApi(configApiRef);
-  const handleSignInSuccess = useCallback(
-    (identityApi: IdentityApi) =>
-      onSignInSuccess(withQueryCachesRemovedOnSignOut(identityApi)),
-    [onSignInSuccess],
-  );
-  const props = { onSignInSuccess: handleSignInSuccess };
+  const props = {
+    onSignInSuccess: useCallback(
+      (identityApi: IdentityApi) =>
+        onSignInSuccess(removingQueryCachesOnSignOut(identityApi)),
+      [onSignInSuccess],
+    ),
+  };
   const page = useMemo(() => {
     if (!configApi.has('gs.authProvider')) {
       return undefined;
