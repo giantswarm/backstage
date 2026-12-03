@@ -2360,8 +2360,7 @@ it again. Content counts as new only when it grows below the visible part by
 more than 8px, including what streams in during the reader's own scroll and
 what grows inside the sent turn's room, and not when the reader changed it:
 disclosures in the conversation (`aria-expanded` — _Show more_, the tool activity rows — and
-markdown `<summary>` folds) as they are pressed, a control elsewhere that calls
-`markReaderChange`, and the window getting
+markdown `<summary>` folds) as they are pressed, and the window getting
 narrower or wider. Status rows are not content: the conversation's end is
 measured above the Working row, a lost stream's row and a stall
 (`SessionTimeline`'s `STATUS_ROW_ATTRIBUTE`), so the button waits for reply

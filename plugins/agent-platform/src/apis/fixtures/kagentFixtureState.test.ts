@@ -157,8 +157,11 @@ describe('KagentFixtureState: the seeded sessions', () => {
         results: types.filter(type => type === 'function_response').length,
       };
     };
-    // Read first: the second call goes out then, and the next one lands
-    // after its result.
+    // Nothing lands before the session is read: the list alone is not it.
+    state.listSessions(INSTALLATION);
+    advance(60 * 1000);
+    // Its first read sends the second call out, and the next one lands after
+    // its result.
     expect(calls()).toEqual({ calls: 2, results: 1 });
     advance(2 * WORKING_STEP_MS);
     expect(calls()).toEqual({ calls: 3, results: 2 });

@@ -4019,9 +4019,11 @@ describe('SessionDetailPage', () => {
     });
 
     it('shows the tool activity folded, with no switch to hide it', async () => {
-      // A stored choice from the switch the page once had changes nothing.
-      window.localStorage.setItem('showToolActivity', 'false');
-      await renderShell();
+      // A choice stored by the switch the page once had, where it kept it,
+      // changes nothing.
+      const storage = mockApis.storage();
+      await storage.forBucket('agent-platform').set('showToolActivity', false);
+      await renderShell([[storageApiRef, storage]]);
 
       expect(
         screen.queryByRole('switch', { name: 'Show tool activity' }),

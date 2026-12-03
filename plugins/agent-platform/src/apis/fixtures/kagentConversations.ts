@@ -240,17 +240,58 @@ function workingTask(target: Target): V1Object {
   };
 }
 
-/** What the running turn lists, one call after the other. */
-const WORKING_TOOL_CALLS = [
-  'namespace',
-  'deployment',
-  'pod',
-  'service',
-  'ingress',
-  'configmap',
-  'event',
-  'node',
+/**
+ * What the running turn lists, one call after the other: the resource type it
+ * asks for, the kind of list that comes back and the names in it.
+ */
+const WORKING_TOOL_CALLS: Array<{
+  resourceType: string;
+  kind: string;
+  names: string[];
+}> = [
+  {
+    resourceType: 'namespace',
+    kind: 'Namespace',
+    names: ['bramble', 'default', 'kube-system'],
+  },
+  {
+    resourceType: 'deployment',
+    kind: 'Deployment',
+    names: ['bramble-api', 'bramble-worker'],
+  },
+  {
+    resourceType: 'pod',
+    kind: 'Pod',
+    names: ['bramble-api-7d9f6c5b4-x2kqp', 'bramble-worker-5c8b7d9f4-m7tzl'],
+  },
+  { resourceType: 'service', kind: 'Service', names: ['bramble-api'] },
+  { resourceType: 'ingress', kind: 'Ingress', names: ['bramble-api'] },
+  {
+    resourceType: 'configmap',
+    kind: 'ConfigMap',
+    names: ['bramble-config', 'kube-root-ca.crt'],
+  },
+  {
+    resourceType: 'event',
+    kind: 'Event',
+    names: ['bramble-worker-5c8b7d9f4-m7tzl.17f3a2b4c5d6e7f8'],
+  },
+  { resourceType: 'node', kind: 'Node', names: ['worker-1', 'worker-2'] },
 ];
+
+/** The result of a {@link WORKING_TOOL_CALLS} call, as muster wraps it. */
+function workingToolOutput(index: number): string {
+  const { kind, names } = WORKING_TOOL_CALLS[index];
+  const list = {
+    kind: `${kind}List`,
+    items: names.map(name => ({ name, kind, apiVersion: 'v1' })),
+    totalItems: names.length,
+  };
+  return JSON.stringify({
+    isError: false,
+    content: [{ text: JSON.stringify(list, null, 2), type: 'text' }],
+  });
+}
 
 /** The recorded call through muster, and its result, as artifacts. */
 function recordedToolCall(): { call: V1Object; result: V1Object } {
@@ -290,13 +331,15 @@ function workingToolCall(
       {
         ...part,
         data: result
-          ? { ...data, id }
+          ? { ...data, id, response: { output: workingToolOutput(index) } }
           : {
               ...data,
               id,
               args: {
                 name: 'x_mcp-kubernetes_list',
-                arguments: { resourceType: WORKING_TOOL_CALLS[index] },
+                arguments: {
+                  resourceType: WORKING_TOOL_CALLS[index].resourceType,
+                },
               },
             },
       },
