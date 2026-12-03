@@ -6,7 +6,9 @@ import {
   agentsBySkill,
   agentStatus,
   harnessLabel,
+  MISSING_KEY_DETAIL,
   modelStatus,
+  reportedModelStatus,
   STALE_MODEL_DETAIL,
   rankSkills,
   searchAgents,
@@ -182,6 +184,50 @@ describe('modelStatus', () => {
         .label,
     ).toBe('Starting');
   });
+});
+
+describe('reportedModelStatus', () => {
+  it.each([
+    {
+      reported: { accepted: true, resolvedRefs: true },
+      label: 'Configured',
+    },
+    {
+      reported: { accepted: true, resolvedRefs: false, message: 'accepted' },
+      label: 'Incomplete',
+      detail: MISSING_KEY_DETAIL,
+    },
+    {
+      reported: {
+        accepted: false,
+        resolvedRefs: false,
+        message: 'unsupported provider',
+      },
+      label: 'Not accepted',
+      detail: 'unsupported provider',
+    },
+    { reported: { accepted: true, resolvedRefs: null }, label: 'Pending' },
+    { reported: { accepted: null, resolvedRefs: null }, label: 'Pending' },
+    // An agent-manager older than `resolvedRefs` reports `accepted` alone.
+    { reported: { accepted: true }, label: 'Configured' },
+    { reported: { accepted: null }, label: 'Pending' },
+  ])(
+    'reads $reported as $label',
+    ({
+      reported,
+      label,
+      detail,
+    }: {
+      reported: Parameters<typeof reportedModelStatus>[0];
+      label: string;
+      detail?: string;
+    }) => {
+      expect(reportedModelStatus(reported)).toMatchObject({
+        label,
+        ...(detail && { detail }),
+      });
+    },
+  );
 });
 
 describe('usage', () => {

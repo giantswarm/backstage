@@ -1533,7 +1533,8 @@ export class AgentManagerFixtureState {
       provider: model.provider,
       model: model.model,
       accepted: true,
-      resolvedRefs: true,
+      // kagent finds no key Secret for a model whose key is missing.
+      resolvedRefs: !model.keyMissing,
       default: model.default,
       ...(model.helmRelease && { managedBy: 'Helm' }),
       ...(model.displayName && { displayName: model.displayName }),
