@@ -19,25 +19,6 @@ import {
  * own agent's and is deleted again through the portal.
  */
 
-/** The "Show tool activity" switch on the session's start line (S9). */
-function toolActivitySwitch(page: Page): Locator {
-  return page.getByRole('switch', { name: 'Show tool activity', exact: true });
-}
-
-/** Its label, the part a person presses. */
-function toolActivityLabel(page: Page): Locator {
-  return page.getByText('Show tool activity', { exact: true });
-}
-
-/** Turns the switch back on, if the page shows it at all. */
-async function restoreToolActivity(page: Page): Promise<void> {
-  const toolActivity = toolActivitySwitch(page);
-  if ((await toolActivity.count()) > 0 && !(await toolActivity.isChecked())) {
-    await toolActivityLabel(page).click();
-    await expect(toolActivity).toBeChecked();
-  }
-}
-
 /**
  * Answers the open session's conversation read with one tool call and its
  * result added to the newest turn, as the artifacts kagent records them, then
@@ -161,10 +142,10 @@ test('a session starts from the home screen with a two-line message, its compose
     await expectClearOfBottomBar(admin, message, 'the session composer');
     await expectNoHorizontalScroll(admin, 'the session page');
 
-    // The "Show tool activity" switch (S9) wraps with the start line,
-    // and off leaves the conversation without its work summaries. The lab
-    // agent has no tools, so the session's conversation read is answered
-    // with one tool call added, in the shape kagent records it.
+    // The agent's work shows as one folded summary line, with no switch to
+    // hide it. The lab agent has no tools, so the session's conversation
+    // read is answered with one tool call added, in the shape kagent records
+    // it.
     await expect(
       admin.getByTestId('timeline-agent-message').first(),
       'the turn finished',
@@ -174,22 +155,16 @@ test('a session starts from the home screen with a two-line message, its compose
     await expect(admin.getByText('Nothing else.').first()).toBeVisible({
       timeout: 60_000,
     });
-
-    const toolActivity = toolActivitySwitch(admin);
-    await expect(toolActivity).toBeAttached();
-    if (!(await toolActivity.isChecked())) {
-      await toolActivityLabel(admin).click();
-    }
-    await expect(toolActivity).toBeChecked();
-    await expect(admin.getByTestId('timeline-work-summary')).toHaveCount(1);
-
-    await toolActivityLabel(admin).click();
-    await expect(toolActivity).not.toBeChecked();
-    await expect(admin.getByTestId('timeline-work-summary')).toHaveCount(0);
-    await expect(admin.getByText('Nothing else.').first()).toBeVisible();
+    const summary = admin.getByTestId('timeline-work-summary');
+    await expect(summary).toHaveCount(1);
+    await expect(summary.getByRole('button').first()).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    await expect(admin.getByRole('switch')).toHaveCount(0);
     await expectNoHorizontalScroll(
       admin,
-      'the session page with tool activity hidden',
+      'the session page with its work folded',
     );
 
     // The compact header (ShellPage's `compactHeader`): with a reply longer
@@ -239,9 +214,8 @@ test('a session starts from the home screen with a two-line message, its compose
     await expect(
       admin.getByRole('button', { name: 'Session actions' }),
     ).toHaveCount(1);
-    // Where the session runs, and at phone width the switch, stay out.
+    // Where the session runs stays out.
     await expect(header.getByTestId('installation-chip')).toBeHidden();
-    await expect(header.getByRole('switch')).toHaveCount(0);
     await expectClearOfBottomBar(
       admin,
       message,
@@ -255,13 +229,7 @@ test('a session starts from the home screen with a two-line message, its compose
     await admin.evaluate(() => window.scrollTo(0, 0));
     await expect(header).not.toHaveAttribute('data-compact');
   } finally {
-    // The choice is the admin's for every session and every later spec, so
-    // it goes back on whatever failed above.
-    try {
-      await restoreToolActivity(admin);
-    } finally {
-      await deleteCurrentSession(admin);
-    }
+    await deleteCurrentSession(admin);
   }
 });
 

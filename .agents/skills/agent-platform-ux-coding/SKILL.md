@@ -195,11 +195,9 @@ A page built from a mockup or design canvas also follows the
   Plain facts directly above it (a Details tab's, the model page's Overview)
   sit in `FoldOutAlignedSection`, which lines them up with the fold-out's
   title.
-- The one page-wide switch is the session page's "Show tool activity" (PO,
-  S9): it hides the agent's work, it does not change how detail reads. It is
-  small, at the end of the header's meta line after "Started …", on by
-  default and stored per person (`useShowToolActivity`). Off still shows
-  anything that waits on the person.
+- The session page has no switch for the agent's work: each run of it is
+  one folded summary line, also while it runs, and anything that waits on
+  the person stays outside the fold (PO).
 - Forms put technical knobs with sensible defaults under `MoreOptions`. When
   validation blocks on a field inside it, open it in the same handler as
   `useFieldValidation`'s `reveal()`.
@@ -484,8 +482,6 @@ is a defect; one with it is not a finding. The kept list:
 - The palette's type chips are a direct selection; the Usage time range is
   a select (PO, 2026-10-23).
 - Confirm-delete and row-menu actions are dialogs.
-- The session page's "Show tool activity" switch is the one page-wide view
-  switch.
 - Labels and column headers are noun phrases.
 - Delete is for owned things and Remove for infrastructure.
 - A read failure inside a finishable form is a warning.
