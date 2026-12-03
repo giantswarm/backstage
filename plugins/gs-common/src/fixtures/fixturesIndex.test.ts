@@ -6,8 +6,20 @@ import fs from 'fs';
 import path from 'path';
 
 import { FIXTURE_INSTALLATION } from '../fixtureMode';
-import { SESSION_MESSAGES, SESSION_TURNS } from './builders';
-import { baseDataSet, createFixtureDataSet } from './dataSet';
+import {
+  fixturePublicAgentsOf,
+  ORGANIZATION_STATES,
+  SESSION_MESSAGES,
+  SESSION_TURNS,
+  UNCONFIRMED_AGENT_INSTALLATION,
+  WITHOUT_TOOL_APPROVAL,
+  type FixtureShows,
+} from './builders';
+import {
+  baseDataSet,
+  createFixtureDataSet,
+  type FixtureDataSet,
+} from './dataSet';
 import {
   FIXTURE_INDEX_PAGES,
   fixturesIndexMarkdown,
@@ -34,6 +46,54 @@ function prettier(markdown: string): string {
     ['--stdin-filepath', INDEX],
     { cwd: ROOT, input: markdown, encoding: 'utf8' },
   );
+}
+
+/**
+ * The seeded items of the Customize pages the index covers besides the
+ * sessions, by list.
+ */
+function customizeItems(
+  data: FixtureDataSet,
+): Record<string, readonly (FixtureShows & { installation: string })[]> {
+  return {
+    agents: data.agents,
+    publicAgents: data.installations.flatMap(installation =>
+      fixturePublicAgentsOf(data.organizations, installation.name),
+    ),
+    connectors: data.connectors,
+    organizationConnectors: data.organizationConnectors,
+    workspaces: data.workspaces,
+    toolchains: data.toolchains,
+    toolchainSources: data.toolchainSources,
+  };
+}
+
+/**
+ * The seeded items of models and model hosting, each with what makes two of
+ * them the same kind on their page.
+ */
+function modelItems(data: ReturnType<typeof scenarioDataSet>) {
+  const cache = new Map(
+    data.gpuClusters.map(c => [`${c.installation}/${c.name}`, c.cache]),
+  );
+  const kind = new Map(
+    data.modelBackends.map(b => [`${b.installation}/${b.name}`, b]),
+  );
+  return {
+    models: data.models.map(m => ({ item: m, kind: m.state })),
+    modelBackends: data.modelBackends.map(b => ({ item: b, kind: b.state })),
+    gpuClusters: data.gpuClusters.map(c => ({ item: c, kind: `${c.cache}` })),
+    gpuPools: data.gpuPools.map(p => ({ item: p, kind: p.state })),
+    cacheClaims: data.cacheClaims.map(c => ({ item: c, kind: c.state })),
+    hostedModels: data.hostedModels.map(m => {
+      const backend = kind.get(`${m.installation}/${m.backend}`);
+      const cached = cache.get(`${m.installation}/${backend?.cluster}`);
+      return {
+        item: m,
+        kind: `${backend?.kind}/${m.state}/${backend?.kind === 'kserve' && cached}/${backend?.healthy}`,
+      };
+    }),
+  };
 }
 
 /** A session's title without the number a repeated one gets. */
@@ -84,6 +144,91 @@ describe('the index of seeded states', () => {
     },
   );
 
+  it.each(['base', 'many', 'long-names', 'empty'] as const)(
+    'has one sentence for each kind of model and model hosting item of %s, in each installation',
+    scenario => {
+      const data = scenarioDataSet(scenario);
+      for (const [list, items] of Object.entries(modelItems(data))) {
+        for (const { name } of data.installations) {
+          const notes = new Map<string, Set<string>>();
+          for (const { item, kind } of items) {
+            expect([list, item.shows]).toEqual([
+              list,
+              expect.stringMatching(/^\S.*\.$/),
+            ]);
+            if (item.installation === name) {
+              notes.set(
+                kind,
+                new Set([...(notes.get(kind) ?? []), item.shows]),
+              );
+            }
+          }
+          expect([
+            list,
+            [...notes.values()].filter(set => set.size > 1),
+          ]).toEqual([list, []]);
+        }
+      }
+    },
+  );
+
+  it('lists a model and a model hosting item of every note, on an installation that shows it', () => {
+    const data = createFixtureDataSet();
+    const index = fixturesIndexMarkdown(data);
+    const reachable = new Set(
+      data.installations.filter(i => i.state === 'reachable').map(i => i.name),
+    );
+    // Which items a page has a row for, from what the pages and the
+    // managers' fixtures do, not from the notes: the model pages read the
+    // cluster, model hosting goes through muster, KServe keeps no weights
+    // without a model cache, and an Ollama host that does not answer lists
+    // only its pulls.
+    const hosted = (item: (typeof data.hostedModels)[number]) => {
+      const backend = data.modelBackends.find(
+        b => b.installation === item.installation && b.name === item.backend,
+      );
+      const cache = data.gpuClusters.find(
+        c =>
+          c.installation === item.installation && c.name === backend?.cluster,
+      )?.cache;
+      if (backend?.kind === 'kserve') {
+        return item.state !== 'downloaded' || cache === true;
+      }
+      return (
+        backend?.healthy === true ||
+        item.state === 'downloading' ||
+        item.state === 'pullFailed'
+      );
+    };
+    const items = modelItems(data);
+    const all = Object.entries(items).flatMap(([list, of]) =>
+      of.map(({ item }) => ({
+        item,
+        shown:
+          list === 'models' ||
+          (reachable.has(item.installation) &&
+            (list !== 'hostedModels' ||
+              hosted(item as (typeof data.hostedModels)[number]))),
+      })),
+    );
+    const shownNotes = new Set(all.filter(i => i.shown).map(i => i.item.shows));
+    expect(shownNotes.size).toBeGreaterThan(0);
+    for (const shows of shownNotes) {
+      expect(index).toContain(tableCell(shows));
+    }
+    // An item a page of an installation it reaches has no row for has a
+    // note of its own, which the index leaves out: no row points a tester
+    // at a state that is not there.
+    const hidden = all
+      .filter(i => !i.shown && reachable.has(i.item.installation))
+      .map(i => i.item.shows);
+    expect(hidden.length).toBeGreaterThan(0);
+    for (const shows of hidden) {
+      expect([shows, shownNotes.has(shows)]).toEqual([shows, false]);
+      expect(index).not.toContain(tableCell(shows));
+    }
+  });
+
   it('gives each note of the base data set one session name, in each installation', () => {
     const { sessions, installations } = baseDataSet();
     for (const { name } of installations) {
@@ -107,6 +252,52 @@ describe('the index of seeded states', () => {
     const index = fixturesIndexMarkdown(data);
     for (const session of data.sessions) {
       expect(index).toContain(tableCell(session.shows));
+    }
+  });
+
+  it.each(['base', 'many', 'long-names'] as const)(
+    'has one sentence for every agent, connector, workspace and toolchain of %s',
+    scenario => {
+      for (const [list, items] of Object.entries(
+        customizeItems(scenarioDataSet(scenario)),
+      )) {
+        for (const item of items) {
+          expect({ list, shows: item.shows }).toEqual({
+            list,
+            shows: expect.stringMatching(/^\S.*\.$/),
+          });
+        }
+      }
+    },
+  );
+
+  it('lists every note of the Customize pages an installation the portal reaches shows', () => {
+    const data = createFixtureDataSet();
+    const index = fixturesIndexMarkdown(data);
+    const reachable = data.installations
+      .filter(installation => installation.state === 'reachable')
+      .map(installation => installation.name);
+    const notes = Object.values(customizeItems(data))
+      .flat()
+      .filter(item => reachable.includes(item.installation))
+      .map(item => tableCell(item.shows));
+    expect(notes.filter(note => !index.includes(note))).toEqual([]);
+  });
+
+  it('marks the agents agent-manager seeds something on, once per installation', () => {
+    const { agents, installations } = baseDataSet();
+    for (const { name } of installations) {
+      const seeded = agents
+        .filter(agent => agent.installation === name && agent.seeded)
+        .map(agent => [agent.state, agent.seeded]);
+      expect(seeded).toEqual([
+        ...(name === UNCONFIRMED_AGENT_INSTALLATION
+          ? [['ready', ['gitOpsUnconfirmed']]]
+          : []),
+        ...(name === WITHOUT_TOOL_APPROVAL
+          ? []
+          : [['ready', ['approvalException']]]),
+      ]);
     }
   });
 
@@ -180,6 +371,74 @@ describe('the index of seeded states', () => {
       'older bundles',
     ]) {
       expect(clusterNotes.some(note => note.includes(part))).toBe(true);
+    }
+  });
+
+  it.each(['base', 'many', 'long-names'] as const)(
+    'has one sentence for each kind of organization and installation of %s',
+    scenario => {
+      const { organizations, installations } = scenarioDataSet(scenario);
+      const stateOf = new Map(installations.map(i => [i.name, i.state]));
+      const notes = new Map<string, Set<string>>();
+      const note = (kind: string, shows: string) => {
+        expect(shows).toMatch(/^\S.*\.$/);
+        notes.set(kind, new Set([...(notes.get(kind) ?? []), shows]));
+      };
+      for (const o of organizations) {
+        note(
+          `organization/${stateOf.get(o.installation)}/${o.state}/${o.role}`,
+          o.shows,
+        );
+      }
+      for (const i of installations) {
+        note(`installation/${i.state}`, i.shows);
+      }
+      expect([...notes.values()].filter(set => set.size > 1)).toEqual([]);
+    },
+  );
+
+  it('gives each kind of organization and installation of the base data set a note of its own', () => {
+    const { organizations, installations } = baseDataSet();
+    const stateOf = new Map(installations.map(i => [i.name, i.state]));
+    const kinds = new Map<string, Set<string>>();
+    const kind = (shows: string, of: string) =>
+      kinds.set(shows, new Set([...(kinds.get(shows) ?? []), of]));
+    for (const o of organizations) {
+      kind(
+        o.shows,
+        stateOf.get(o.installation) === 'reachable'
+          ? `${o.state}/${o.role}`
+          : 'unreachable',
+      );
+    }
+    for (const i of installations) {
+      kind(i.shows, `installation/${i.state}`);
+    }
+    expect([...kinds.values()].filter(set => set.size > 1)).toEqual([]);
+  });
+
+  it('lists an organization of every note and every installation', () => {
+    const data = createFixtureDataSet();
+    const index = fixturesIndexMarkdown(data);
+    for (const item of [...data.organizations, ...data.installations]) {
+      expect(index).toContain(tableCell(item.shows));
+    }
+  });
+
+  it('seeds an organization in every state, and one the person is each role in, on the first installation', () => {
+    const own = baseDataSet().organizations.filter(
+      organization => organization.installation === FIXTURE_INSTALLATION,
+    );
+    for (const state of ORGANIZATION_STATES) {
+      expect(own.some(organization => organization.state === state)).toBe(true);
+    }
+    for (const role of ['admin', 'editor', 'user'] as const) {
+      expect(
+        own.some(
+          organization =>
+            organization.state === 'ready' && organization.role === role,
+        ),
+      ).toBe(true);
     }
   });
 

@@ -359,8 +359,11 @@ in an organization being erased) and kept in memory until the page reloads:
 - deleting a model (`delete_organization_object`), and its dry run, which
   decides whether the model page offers the deletion.
 
-Each organization has two models: `default`, which its agents use, and
-`gemini-vertex` on Vertex AI, which none uses, so its deletion completes.
+The data set seeds the models (`models`, from
+`plugins/gs-common/src/fixtures/modelBuilders.ts`), and agent-manager's fixture
+serves them. Each organization has two models: `default`, which its agents
+use, and `gemini-vertex` on Vertex AI, which none uses, so its deletion
+completes. Each public namespace that shares an agent has a `default`.
 Each installation's `kagent` namespace has `platform-default`, its default,
 which a Helm release renders: agent-manager refuses to change it, delete it or
 move the default off it (`gitops_owned`). On `tarragon`, whose namespaces are no
@@ -942,18 +945,41 @@ the host: fixture mode picks its port). It is generated: write it with
 does, so committing it changes nothing. It is made of the `shows` notes of the
 items (`FixtureShows` in `plugins/gs-common/src/fixtures/builders.ts`): one
 sentence a tester looking for the state recognizes, which the builder sets
-next to the item's name, from the state it gives the item. The first item
-of each note on an installation the portal reaches gives the path.
+next to the item's name, from the state it gives the item. A note describes
+the item as seeded: a write in fixture mode that changes the item leaves its
+note as it was. A path is that of the first item of its note on an installation the portal reaches; an
+organization's, of the first
+organization of its note on any installation, the unreachable one included,
+whose organizations' pages show that it did not answer; and every
+installation has a row.
 
-The sessions carry notes, and their names say what they show. muster's
-workflows and the clusters of the Platform section carry notes too, and keep
-their names: a workflow's note is made of its state and of its source,
+The sessions carry notes, and their names say what they show. The agents,
+connectors, workspaces, toolchains and toolchain sources of the Customize
+pages, muster's workflows, the clusters of the Platform section, the
+organizations and the installations carry notes too, and keep their names,
+which tests and checklists use. The two agents agent-manager's fixture seeds
+something on (an agent whose Flux labels it cannot confirm, and one with an
+approval exception) are marked in the data set (`FixtureAgent.seeded`), so
+their notes say so. A workflow's note is made of its state and of its source,
 category and tags; a cluster's of what its page shows first (the management
 cluster, the environment's; creating; deleting; GPU; Azure; through GitOps or
 by hand), then its Kubernetes version past its end of life, a Karpenter pool,
 a node not ready and a Gateways tab of older bundles, where it has them. A
 workflow's runs are no item of the index: every workflow has one of each
-outcome, under its Usage tab. An area that adds notes:
+outcome, under its Usage tab. An organization's note follows its state and,
+while ready, the person's role in it; on the unreachable installation every
+organization's page shows only that it did not answer, and its note says so.
+An installation has no page of its own in fixture mode: its row opens the
+page where its state shows, Customize · Connectors for a reachable one,
+Organizations for the unreachable one. Its muster's governance mode
+(`governance` on the installation, which muster's fixture reports) is no
+state a page shows, only the preset the new-connector wizard's Test & Tools
+step starts a connector on, so its note leaves it out: `meadow` and
+`tarragon` are trusted, `fennel` governed. The models and model hosting carry
+notes as well. The model pages read the models from the cluster, so the index
+takes a model of an installation whose muster the portal cannot reach too;
+model hosting, read through muster, only from the installations it reaches.
+An area that adds notes:
 
 1. Adds `FixtureShows` to its record type and sets `shows` in its builder,
    next to the name, from a table keyed by the state it gives the item, as
@@ -962,7 +988,8 @@ outcome, under its Usage tab. An area that adds notes:
    it is.
 2. Adds its page to `FIXTURE_INDEX_PAGES` in
    `plugins/gs-common/src/fixtures/fixturesIndex.ts`: a title, the route
-   template and how an item's path is made.
+   template (none for a group whose rows open different pages) and how an
+   item's path is made.
 3. Adds the check of its notes to `fixturesIndex.test.ts`, and runs
    `yarn fixtures index`.
 
@@ -971,11 +998,20 @@ The record type requires the note, so an item cannot lack one.
 generated one (formatted by Prettier), and when the notes of the seeded
 sessions of `base`, `many` or `long-names` don't say something distinct: each
 is a sentence, sessions of one kind share one note, and in `base` each note
-belongs to one session name. It fails too when a workflow's or a cluster's
+belongs to one session name. It fails too when an agent, connector,
+workspace or toolchain of those scenarios has no sentence, or when a note an
+item of `base` has on an installation the portal reaches is missing from the
+index; when a workflow's or a cluster's
 note is not a sentence, when workflows of one kind differ in their notes, and
-when the base data set stops showing a state of a workflow or a cluster.
-A test in muster and one in gs open each Workflow and Cluster path of the
-index against the objects their fixture APIs serve.
+when the base data set stops showing a state of a workflow or a cluster;
+and when an organization's or an installation's note is not a sentence, items
+of one kind differ in their notes, a note of the base data set belongs to
+more than one kind, or the index leaves one out. A test in muster and one in
+gs open each Workflow and Cluster path of the index against the objects their
+fixture APIs serve. Likewise for the models and model hosting's
+backends, served models, GPU clusters, pools and cache claims, in `empty`
+too, and the index lists each of their notes in `base`, and none of an item
+Running models has no row for.
 
 ### The layout check
 

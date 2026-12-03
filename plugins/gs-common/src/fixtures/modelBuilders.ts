@@ -1,0 +1,153 @@
+import {
+  FOREIGN_ORGANIZATION,
+  fixturePublicAgentsOf,
+  type FixtureInstallation,
+  type FixtureOrganization,
+  type FixtureShows,
+} from './builders';
+
+/**
+ * The models (kagent's ModelConfigs) of each installation, which
+ * agent-manager's fixture keeps: records only, which the agent-platform
+ * fixtures turn into ModelConfigs. Drawn from no random number, so adding
+ * them left every other list as it was.
+ */
+
+/**
+ * The platform's namespace, where an installation keeps its own models: that
+ * of an installation before the platform public namespace's change-over.
+ */
+export const FIXTURE_PLATFORM_NAMESPACE = 'kagent';
+
+/** The ModelConfig every fixture agent reads: each namespace's default. */
+export const FIXTURE_MODEL_CONFIG = 'default';
+
+/** The Vertex AI model each organization has and no agent uses. */
+export const UNUSED_VERTEX_MODEL = 'gemini-vertex';
+
+/** The installation's default model, which its Helm release renders. */
+export const HELM_PLATFORM_MODEL = 'platform-default';
+
+/**
+ * Where the one model whose key Secret is missing lives: in the first
+ * namespace of this installation, which no organization is, so
+ * Customize › Models shows an Incomplete model, unused, owned by a bare
+ * namespace.
+ */
+export const INCOMPLETE_MODEL_INSTALLATION = 'tarragon';
+export const INCOMPLETE_MODEL = 'claude-direct';
+
+/**
+ * What a seeded model is: an organization's default, which its agents use;
+ * the Vertex AI model no agent uses; the model whose key Secret is missing;
+ * the installation's own default, which Helm renders; and the default of a
+ * public namespace: of an organization the person administers, or of
+ * another organization ({@link FOREIGN_ORGANIZATION}), which agent-manager
+ * asserts.
+ */
+export const MODEL_STATES = [
+  'organizationDefault',
+  'unused',
+  'incomplete',
+  'platform',
+  'ownPublicDefault',
+  'foreignPublicDefault',
+] as const;
+export type ModelState = (typeof MODEL_STATES)[number];
+
+/** A model of a namespace, as agent-manager's fixture seeds it. */
+export type FixtureModelConfig = FixtureShows & {
+  installation: string;
+  namespace: string;
+  name: string;
+  /** The name the pages list it by, where it has one of its own. */
+  displayName?: string;
+  state: ModelState;
+};
+
+/** What each kind of model shows on its page, by its state. */
+const MODEL_SHOWS: Record<ModelState, string> = {
+  organizationDefault:
+    "An organization's default model, Configured and used by its agents, with spend per day on Usage.",
+  unused:
+    'A Configured Vertex AI model no agent uses: Set as default, Used by (0), and a note that Usage does not meter Vertex AI.',
+  incomplete:
+    'An Incomplete model: Agents cannot use this model, as the API key it needs cannot be found; Usage shows no calls.',
+  platform:
+    "The installation's default model in its platform namespace, managed by Helm: no Edit, and a note that Helm would revert edits.",
+  ownPublicDefault:
+    "The default model of your organization's public namespace: Public, and Edit, saved through agent-manager.",
+  foreignPublicDefault:
+    "The default model of another organization's public namespace: no Edit, and a note that agent-manager would revert edits.",
+};
+
+/**
+ * What a model of a namespace shows on an installation the portal cannot
+ * reach through muster: the page reads the model from the cluster, and
+ * agent-manager does not answer. Not the incomplete one, whose problem the
+ * page leads with, nor the platform's, which Helm manages.
+ */
+const UNREACHABLE_SHOWS =
+  'A model on an installation whose muster the portal cannot reach: Could not check whether you can delete this model, and the owner shown as its namespace.';
+
+/**
+ * Each installation's models: in each organization namespace its default
+ * and the unused Vertex AI model; the default of each public namespace that
+ * shares an agent; the platform namespace's default, which Helm renders;
+ * and on {@link INCOMPLETE_MODEL_INSTALLATION}, the model whose key is
+ * missing.
+ */
+export function buildModels(
+  installations: readonly Pick<FixtureInstallation, 'name' | 'state'>[],
+  organizations: readonly FixtureOrganization[],
+): FixtureModelConfig[] {
+  const models: FixtureModelConfig[] = [];
+  for (const { name: installation, state: reach } of installations) {
+    const model = (
+      namespace: string,
+      name: string,
+      state: ModelState,
+      displayName?: string,
+    ) =>
+      models.push({
+        installation,
+        namespace,
+        name,
+        ...(displayName && { displayName }),
+        state,
+        shows:
+          reach === 'unreachable' &&
+          state !== 'incomplete' &&
+          state !== 'platform'
+            ? UNREACHABLE_SHOWS
+            : MODEL_SHOWS[state],
+      });
+    const ofInstallation = organizations.filter(
+      organization => organization.installation === installation,
+    );
+    for (const { namespace } of ofInstallation) {
+      if (namespace) {
+        model(namespace, FIXTURE_MODEL_CONFIG, 'organizationDefault');
+        model(namespace, UNUSED_VERTEX_MODEL, 'unused', 'Gemini on Vertex AI');
+      }
+    }
+    for (const { namespace, organization } of fixturePublicAgentsOf(
+      organizations,
+      installation,
+    )) {
+      model(
+        namespace,
+        FIXTURE_MODEL_CONFIG,
+        organization === FOREIGN_ORGANIZATION.name
+          ? 'foreignPublicDefault'
+          : 'ownPublicDefault',
+      );
+    }
+    const first = ofInstallation.find(o => o.namespace)?.namespace;
+    if (installation === INCOMPLETE_MODEL_INSTALLATION && first) {
+      model(first, INCOMPLETE_MODEL, 'incomplete', 'Claude Sonnet');
+    }
+    model(FIXTURE_PLATFORM_NAMESPACE, HELM_PLATFORM_MODEL, 'platform');
+  }
+  return models;
+}

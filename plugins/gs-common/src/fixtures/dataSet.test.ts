@@ -51,9 +51,21 @@ describe('createFixtureDataSet', () => {
   it('has the served installations, two reachable and one not', () => {
     const { installations } = createFixtureDataSet({ now });
     expect(installations).toEqual([
-      { name: FIXTURE_INSTALLATION, state: 'reachable' },
-      { name: FIXTURE_INSTALLATIONS[1], state: 'reachable' },
-      { name: FIXTURE_INSTALLATIONS[2], state: 'unreachable' },
+      expect.objectContaining({
+        name: FIXTURE_INSTALLATION,
+        state: 'reachable',
+        governance: 'trusted',
+      }),
+      expect.objectContaining({
+        name: FIXTURE_INSTALLATIONS[1],
+        state: 'reachable',
+        governance: 'governed',
+      }),
+      expect.objectContaining({
+        name: FIXTURE_INSTALLATIONS[2],
+        state: 'unreachable',
+        governance: 'trusted',
+      }),
     ]);
   });
 
@@ -556,6 +568,7 @@ describe('builder settings', () => {
       toolchains: [],
       skillRepositories: [],
       modelBackends: [],
+      models: [],
       gpuClusters: [],
       gpuPools: [],
       cacheClaims: [],
