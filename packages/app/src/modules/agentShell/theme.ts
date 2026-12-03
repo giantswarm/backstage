@@ -56,16 +56,25 @@ export const agentShellLightColors = {
   inputBorderHover: '#b9c8d2',
   inputFocusBorder: '#0088db',
   inputFocusHalo: 'rgba(0, 159, 255, 0.15)',
+  // The fill of every button other than the primary one: the primary's hue,
+  // much lighter, so a button's box shows on the page and lines up with the
+  // content beside it.
+  buttonBackground: '#eaf0f6',
+  buttonBackgroundHover: '#dfe9f1',
+  buttonBackgroundPressed: '#d5e2ec',
 } as const;
 
 /*
  * The shell renders light, but a toast (`@backstage/plugin-app`'s
  * ToastContainer) inverts the theme the person picked, so its links sit on
- * bui's dark surfaces whenever they picked the light theme. agent-shell.css
- * repeats these under `[data-theme-mode='dark']`; theme.test.ts checks them
- * against bui's dark surfaces.
+ * bui's dark surfaces whenever they picked the light theme, and so do its
+ * buttons. agent-shell.css repeats these under `[data-theme-mode='dark']`;
+ * theme.test.ts checks them against bui's dark surfaces.
  */
 export const agentShellDarkColors = {
   link: '#bcdcff',
   linkHover: '#ffffff',
+  buttonBackground: '#384957',
+  buttonBackgroundHover: '#405364',
+  buttonBackgroundPressed: '#485e70',
 } as const;

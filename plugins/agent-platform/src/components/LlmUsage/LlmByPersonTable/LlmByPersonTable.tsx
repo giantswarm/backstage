@@ -24,6 +24,8 @@ import { useMeasureColor } from '../../../lib/measures';
 
 export type LlmByPersonTableProps = {
   rows: LlmPersonRow[];
+  /** The card's title: "By person", or which line's persons they are. */
+  title?: string;
   emptyMessage: string;
   note?: string;
   /** The installation's display currency; USD when it has none. */
@@ -43,6 +45,7 @@ export type LlmByPersonTableProps = {
  */
 export function LlmByPersonTable({
   rows,
+  title = 'By person',
   emptyMessage,
   note,
   currency = USD,
@@ -141,7 +144,7 @@ export function LlmByPersonTable({
   );
 
   return (
-    <UsageCard title="By person" note={note} wide>
+    <UsageCard title={title} note={note} wide>
       <div ref={tableRef}>
         <ShowMore
           items={tableProps.data ?? []}

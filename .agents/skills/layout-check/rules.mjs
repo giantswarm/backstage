@@ -40,6 +40,18 @@ const verticalOverlap = (a, b) =>
 
 const element = ({ role, name, path }, box) => ({ role, name, path, box });
 
+/**
+ * Whether two elements overlap on purpose: they sit in different children
+ * of a container that overlaps its children by design, an avatar stack or a
+ * uniform stack of children of one size, each pulled over the one before by
+ * the same negative margin. The collector records `stack`: `{ id, index }`.
+ */
+export function overlapsOnPurpose(a, b) {
+  const p = a.stack;
+  const q = b.stack;
+  return Boolean(p && q && p.id === q.id && p.index !== q.index);
+}
+
 /** The page scrolls sideways, or a control or icon sticks out of the viewport. */
 export function overflowRule(layout) {
   const findings = [];
@@ -80,6 +92,8 @@ export function overlapRule(layout) {
       if (a.ancestors.includes(b.id) || b.ancestors.includes(a.id)) continue;
       // Placed over its neighbours on purpose: a badge, an icon in a field.
       if (a.placed !== b.placed) continue;
+      // Pulled over its neighbour on purpose: an avatar stack.
+      if (overlapsOnPurpose(a, b)) continue;
       for (const ra of a.rects) {
         let hit;
         for (const rb of b.rects) {
@@ -463,6 +477,147 @@ export function tableScrollRule(layout) {
     });
 }
 
+/**
+ * The least gap between two boxes with a surface of their own: 8px, bui's
+ * `--bui-space-2`, the smallest gap the shell puts between such boxes (an
+ * alert above the field it is about). Pages stack their content 16px or
+ * 20px apart (`gap="4"`, `gap="5"`), and the stat tiles sit 12px apart on a
+ * phone; less than 8px reads as one box run into the next.
+ */
+export const TOUCH_GAP_MIN = 8;
+
+/**
+ * How far two boxes must face each other, in px, to be neighbours: stacked,
+ * they share this much width; side by side, this much height. Boxes meeting
+ * at a corner are no pair.
+ */
+const FACING_MIN = 8;
+
+/** Fractional box positions put an 8px gap at 7.9px: rounding, not layout. */
+const SUBPIXEL = 0.5;
+
+/**
+ * Two boxes with a surface of their own (a background colour that differs
+ * from what is behind them, a border all round, or a shadow: alerts, cards,
+ * callouts, banners) that sit closer than `TOUCH_GAP_MIN`, stacked or side
+ * by side, or overlap by more than `TOLERANCE` each way. Not boxes nested in
+ * each other, of different layers, or placed over their neighbours; the
+ * collector leaves out table cells and rows, controls, groups of controls
+ * meant to join and fields' own boxes. Where boxes inside two touching
+ * boxes touch too, the outer pair is reported alone. A box that touches two
+ * or more boxes on one side (an alert over a row of stat tiles, or under
+ * one) is one finding, naming the closest of them.
+ */
+export function touchingRule(layout) {
+  const surfaces = layout.surfaces ?? [];
+  const pairs = [];
+  for (let i = 0; i < surfaces.length; i++) {
+    const a = surfaces[i];
+    for (let j = i + 1; j < surfaces.length; j++) {
+      const b = surfaces[j];
+      if (a.layer !== b.layer || a.placed !== b.placed) continue;
+      if (a.ancestors.includes(b.id) || b.ancestors.includes(a.id)) continue;
+      if (overlapsOnPurpose(a, b)) continue;
+      const p = a.box;
+      const q = b.box;
+      const facingX = Math.min(right(p), right(q)) - Math.max(p.x, q.x);
+      const facingY = Math.min(bottom(p), bottom(q)) - Math.max(p.y, q.y);
+      const gapY = Math.max(q.y - bottom(p), p.y - bottom(q));
+      const gapX = Math.max(q.x - right(p), p.x - right(q));
+      let pair;
+      if (facingX > TOLERANCE && facingY > TOLERANCE) {
+        // Overlapping, the worse case of touching: across its thinner side.
+        pair = {
+          direction: facingY <= facingX ? 'stacked' : 'side',
+          gap: -Math.min(facingX, facingY),
+          overlap: { w: facingX, h: facingY },
+        };
+      } else if (facingX >= FACING_MIN && gapY < TOUCH_GAP_MIN - SUBPIXEL) {
+        pair = { direction: 'stacked', gap: Math.max(0, gapY) };
+      } else if (facingY >= FACING_MIN && gapX < TOUCH_GAP_MIN - SUBPIXEL) {
+        pair = { direction: 'side', gap: Math.max(0, gapX) };
+      } else {
+        continue;
+      }
+      // Top or left first, as a person reads them.
+      const aFirst = pair.direction === 'stacked' ? centerY(p) <= centerY(q) : centerX(p) <= centerX(q);
+      pairs.push({ ...pair, first: aFirst ? a : b, second: aFirst ? b : a });
+    }
+  }
+  const within = (s, outer) => s.id === outer.id || s.ancestors.includes(outer.id);
+  const outer = pairs.filter(
+    pair =>
+      !pairs.some(
+        other =>
+          other !== pair &&
+          ((within(pair.first, other.first) && within(pair.second, other.second)) ||
+            (within(pair.first, other.second) && within(pair.second, other.first))),
+      ),
+  );
+  // The boxes each box touches on each of its sides: one touching two or
+  // more on a side is reported once, with them.
+  const sides = new Map();
+  for (const pair of outer) {
+    for (const [own, side] of [
+      [pair.first, 'after'],
+      [pair.second, 'before'],
+    ]) {
+      const key = `${own.id}|${pair.direction}|${side}`;
+      if (!sides.has(key)) sides.set(key, { own, side, direction: pair.direction, pairs: [] });
+      sides.get(key).pairs.push(pair);
+    }
+  }
+  const reported = new Set();
+  const findings = [];
+  const groups = [...sides.values()]
+    .filter(g => g.pairs.length > 1)
+    .sort((g, h) => h.pairs.length - g.pairs.length);
+  for (const group of groups) {
+    const rest = group.pairs.filter(p => !reported.has(p));
+    if (rest.length < 2) continue;
+    for (const p of rest) reported.add(p);
+    findings.push(touchingFinding({ ...group, pairs: rest }));
+  }
+  for (const pair of outer) {
+    if (reported.has(pair)) continue;
+    findings.push(
+      touchingFinding({ own: pair.first, side: 'after', direction: pair.direction, pairs: [pair] }),
+    );
+  }
+  return findings;
+}
+
+/**
+ * One finding of `touchingRule`: `own` touches the boxes of `pairs`, all on
+ * its `side` ('after': below it or to its right), named by the closest.
+ */
+function touchingFinding({ own, side, direction, pairs }) {
+  const [closest] = [...pairs].sort((p, q) => p.gap - q.gap);
+  const other = closest.first === own ? closest.second : closest.first;
+  const where =
+    direction === 'side' ? 'beside' : side === 'after' ? 'above' : 'below';
+  const name = `${other.role} "${other.name}"`;
+  const what = closest.overlap
+    ? `overlaps ${name} by ${Math.round(closest.overlap.w)}×${Math.round(closest.overlap.h)}px`
+    : `sits ${Math.round(closest.gap)}px ${where} ${name}`;
+  const count = pairs.length;
+  const line =
+    direction === 'side'
+      ? 'in the column beside it'
+      : `in the row ${side === 'after' ? 'below' : 'above'} it`;
+  let others = '';
+  if (count > 1) {
+    others = closest.overlap
+      ? `, one of ${count} boxes ${line}`
+      : `, the ${count > 2 ? 'closest' : 'closer'} of ${count} boxes ${line}`;
+  }
+  return {
+    rule: 'touching',
+    message: `${what}${others}: boxes with a surface of their own need at least ${TOUCH_GAP_MIN}px between them`,
+    elements: [element(own, own.box), element(other, other.box)],
+  };
+}
+
 /** A control cut off by an ancestor that hides its overflow. */
 export function clippedRule(layout) {
   return layout.items
@@ -567,6 +722,7 @@ export const RULES = {
   centering: centeringRule,
   'table-fit': tableFitRule,
   'table-scroll': tableScrollRule,
+  touching: touchingRule,
 };
 
 /** Every rule on one measurement; `shift` needs two and runs separately. */

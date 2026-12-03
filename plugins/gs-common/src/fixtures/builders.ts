@@ -505,6 +505,62 @@ export function fixturePublicNamespaceOf(organization: string): string {
 }
 
 /**
+ * The public agent of the first ready organization the fixture person is an
+ * admin of: a member's, so its start shows no notice. The other
+ * organizations' public namespaces stay empty, and are named nowhere.
+ */
+export const OWN_PUBLIC_AGENT = 'triage-desk';
+
+/** The public agent of {@link FOREIGN_ORGANIZATION}: its start shows the notice. */
+export const FOREIGN_PUBLIC_AGENT = 'onboarding-guide';
+
+/** An agent of a public namespace, as the fixtures place it. */
+export type FixturePublicAgent = {
+  installation: string;
+  /** The organization whose public namespace it is in, by name. */
+  organization: string;
+  namespace: string;
+  name: string;
+};
+
+/**
+ * The agents of the public namespaces on one installation: {@link
+ * OWN_PUBLIC_AGENT} where the person is an admin of a ready organization, and
+ * {@link FOREIGN_PUBLIC_AGENT} of {@link FOREIGN_ORGANIZATION}. One place, so
+ * agent-manager's fixture lists the agents the gateway's fixture metrics
+ * charge to these namespaces.
+ */
+export function fixturePublicAgentsOf(
+  organizations: readonly FixtureOrganization[],
+  installation: string,
+): FixturePublicAgent[] {
+  const own = organizations.find(
+    organization =>
+      organization.installation === installation &&
+      organization.state === 'ready' &&
+      organization.role === 'admin',
+  );
+  return [
+    ...(own
+      ? [
+          {
+            installation,
+            organization: own.name,
+            namespace: fixturePublicNamespaceOf(own.name),
+            name: OWN_PUBLIC_AGENT,
+          },
+        ]
+      : []),
+    {
+      installation,
+      organization: FOREIGN_ORGANIZATION.name,
+      namespace: fixturePublicNamespaceOf(FOREIGN_ORGANIZATION.name),
+      name: FOREIGN_PUBLIC_AGENT,
+    },
+  ];
+}
+
+/**
  * The connectors of the public namespaces: one in the public namespace of
  * {@link FOREIGN_ORGANIZATION} on every installation, which muster serves to
  * every person and the toolset picker offers every agent. Drawn from no

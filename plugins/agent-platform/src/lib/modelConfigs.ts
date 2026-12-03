@@ -6,9 +6,12 @@ import {
 
 import {
   type OrganizationDirectory,
+  type OrganizationListing,
+  type OrganizationNamespace,
   type OrganizationWriteMode,
 } from './organizations';
 import { modelEndpointProblem } from './modelEndpoint';
+import { publicOwnerOf, type PublicOwner } from './publicNamespaces';
 import { isPlatformNamespace } from './tenants';
 import {
   INITIAL_MODEL_SETTINGS,
@@ -18,16 +21,79 @@ import {
 } from './modelSettings';
 
 /**
+ * The organization a model in `namespace` belongs to, as agent-manager's
+ * organization tools take it: `namespace` is the model's namespace, and
+ * `public` says it is the organization's public namespace.
+ */
+export type ModelOrganization = OrganizationNamespace & {
+  /** `namespace` is the organization's public namespace. */
+  public?: true;
+  /** The organization as the Public badge names it, for a public namespace. */
+  publicOwner?: PublicOwner;
+};
+
+/**
+ * The organization whose model a ModelConfig in `namespace` is: an
+ * organization namespace `directory` names, or the public namespace of one
+ * of the person's own organizations, as `listing` (`list_organizations` on
+ * the model's installation) names it in `publicNamespace`. The same place
+ * `AgentManagerClient.modelPlace` finds for a write. `undefined` for any
+ * other namespace: the platform's, one agent-manager names nowhere, and the
+ * public namespace of an organization the person is not in, which only
+ * `list_agents` names. Never from the namespace's name.
+ */
+export function modelOrganizationOf(
+  namespace: string,
+  directory: OrganizationDirectory,
+  listing: OrganizationListing | undefined,
+): ModelOrganization | undefined {
+  const organization = directory.get(namespace);
+  if (organization) {
+    return organization;
+  }
+  const owner = publicOwnerOf(namespace, listing, undefined);
+  return owner
+    ? {
+        namespace,
+        organization: owner.organization,
+        ...(owner.displayName ? { displayName: owner.displayName } : {}),
+        public: true,
+        publicOwner: owner,
+      }
+    : undefined;
+}
+
+/**
+ * The arguments that name a model's organization to agent-manager's model
+ * tools: its name, and `public: true` for its public namespace. Never the
+ * name alone for a public namespace: that is the organization namespace.
+ * None for a model of no organization.
+ */
+export function modelPlaceArguments(
+  organization: { organization: string; public?: boolean } | undefined,
+): { organization?: string; public?: true } {
+  if (!organization) {
+    return {};
+  }
+  return organization.public
+    ? { organization: organization.organization, public: true }
+    : { organization: organization.organization };
+}
+
+/**
  * Whether a ModelConfig in `namespace` goes through the platform's LLM
- * listener: an organization's namespace (as agent-manager names it in
- * `directory`), where admission fills in the listener as the base URL and
- * refuses any other, and refuses a provider the listener does not serve.
+ * listener: an organization's namespace or its public namespace
+ * ({@link modelOrganizationOf}), where admission fills in the listener as the
+ * base URL and refuses any other, and refuses a provider the listener does
+ * not serve.
  */
 export function isListenerRouted(
   namespace: string,
   directory: OrganizationDirectory,
+  /** The person's organizations on the model's installation. */
+  listing: OrganizationListing | undefined,
 ): boolean {
-  return directory.has(namespace);
+  return modelOrganizationOf(namespace, directory, listing) !== undefined;
 }
 
 /** Providers the create/edit form speaks. A subset of the CRD's enum: the
@@ -137,8 +203,9 @@ export const LISTENER_PROVIDERS: readonly ModelProvider[] = [
 export function providersFor(
   namespace: string,
   directory: OrganizationDirectory,
+  listing: OrganizationListing | undefined,
 ): readonly ModelProvider[] {
-  return isListenerRouted(namespace, directory)
+  return isListenerRouted(namespace, directory, listing)
     ? LISTENER_PROVIDERS
     : MODEL_PROVIDER_OPTIONS.map(option => option.id);
 }
@@ -509,37 +576,48 @@ export const AGENT_MANAGER_MANAGED_BY = 'agent-manager';
 
 /**
  * Whether a model's edit owner is not known yet: agent-manager wrote it, in
- * a namespace no organization is known for, while the platform's namespace
- * on its installation is not known (`platform`). It may be the
- * installation's own model, which the portal saves through agent-manager,
- * so it is neither withheld as agent-manager's nor offered.
+ * a namespace no organization is known for ({@link modelOrganizationOf}),
+ * while the platform's namespace on its installation is not known
+ * (`platform`). It may be the installation's own model, which the portal
+ * saves through agent-manager, so it is neither withheld as agent-manager's
+ * nor offered.
  */
 export function isEditOwnerUndecided(
   modelConfig: ModelConfig,
   directory: OrganizationDirectory,
   platform: string | undefined,
+  /** The person's organizations on the model's installation. */
+  listing: OrganizationListing | undefined,
 ): boolean {
   return (
     !platform &&
     modelConfigOwner(modelConfig) === AGENT_MANAGER_MANAGED_BY &&
-    !directory.has(modelConfig.getNamespace() ?? '')
+    !modelOrganizationOf(modelConfig.getNamespace() ?? '', directory, listing)
   );
 }
 
 /**
  * Who would revert an edit made with the portal's form ({@link
  * modelConfigOwner}), except that an organization's model agent-manager
- * wrote is no owner to step back for: the form saves an organization's model
- * through agent-manager itself.
+ * wrote is no owner to step back for: the form saves an organization's model,
+ * in its organization namespace or its public namespace
+ * ({@link modelOrganizationOf}), through agent-manager itself.
  */
 export function modelConfigEditOwner(
   modelConfig: ModelConfig,
   {
     directory,
+    listing,
     platform,
     contentMode,
   }: {
     directory: OrganizationDirectory;
+    /**
+     * The person's organizations on the model's installation
+     * (`list_organizations`): they name the public namespaces of their own
+     * organizations. `undefined` while unknown.
+     */
+    listing: OrganizationListing | undefined;
     /**
      * The platform's namespace on the model's installation (`get_info`'s
      * `namespaces.default`), where agent-manager writes the installation's
@@ -557,17 +635,18 @@ export function modelConfigEditOwner(
 ): string | undefined {
   const owner = modelConfigOwner(modelConfig);
   const namespace = modelConfig.getNamespace() ?? '';
+  const isOrganizations =
+    modelOrganizationOf(namespace, directory, listing) !== undefined;
   if (
     owner === AGENT_MANAGER_MANAGED_BY &&
-    (isPlatformNamespace(namespace, platform) ||
-      isListenerRouted(namespace, directory))
+    (isPlatformNamespace(namespace, platform) || isOrganizations)
   ) {
     return undefined;
   }
   if (
     owner === 'Flux' &&
     contentMode === 'commit' &&
-    directory.has(namespace) &&
+    isOrganizations &&
     isWrittenInGitByAgentManager(modelConfig)
   ) {
     return undefined;

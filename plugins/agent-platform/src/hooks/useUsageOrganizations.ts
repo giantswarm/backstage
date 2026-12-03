@@ -5,6 +5,10 @@ import { UNKNOWN_AGENT_LABEL } from '../lib/llmUsage';
 import { organizationsSeenQueryFor } from '../lib/llmUsageQueries';
 import type { OrganizationDirectory } from '../lib/organizations';
 import { tenantKindOf, tenantOf } from '../lib/tenants';
+import {
+  chargedNamespaces,
+  publicNamespacesOf,
+} from '../lib/usageOrganization';
 import { useOrganizationDirectory } from '../components/OrganizationDirectoryProvider';
 import type { UsageWindow } from '../lib/usageWindow';
 
@@ -50,6 +54,12 @@ function sortNamespaces(
  *
  * The roster is the Agents provider's, already loaded for the by-agent
  * tables, so the second half costs nothing.
+ *
+ * An organization's public namespace is no option of its own: it is one of
+ * the organization's two lines, which the organization's option covers
+ * (`usageLinesOf`). Only where the installation's `list_organizations` names
+ * it as the organization's `publicNamespace`; any other namespace stays an
+ * option as it is.
  */
 export function useUsageOrganizations(
   installation: string | undefined,
@@ -67,9 +77,15 @@ export function useUsageOrganizations(
     keepPreviousAnswer: true,
   });
   const { rows: agents, isLoading: isLoadingAgents } = useAgents();
-  const { directory, platformNamespaceOf } = useOrganizationDirectory();
+  const { directory, platformNamespaceOf, organizationsOf, isLoadingOf } =
+    useOrganizationDirectory();
   // The platform's namespace on the installation, as its `get_info` names it.
   const platform = installation ? platformNamespaceOf(installation) : undefined;
+  const listing = installation ? organizationsOf(installation) : undefined;
+  const charged = useMemo(
+    () => chargedNamespaces(publicNamespacesOf(listing)),
+    [listing],
+  );
 
   // The hold is for the clock alone. A list held across a change of
   // installation or window is another scope's, and an organization picked
@@ -84,31 +100,53 @@ export function useUsageOrganizations(
   const heldFromAnotherScope =
     seen.isPlaceholderData && answeredScope.current !== scope;
 
-  const seenResult = heldFromAnotherScope ? undefined : seen.data?.data?.result;
+  // While the installation's organizations are read, which public namespace
+  // is whose is unknown: no option is offered that would then fold into its
+  // organization.
+  const organizationsUndecided =
+    installation !== undefined && isLoadingOf(installation);
+  const seenResult =
+    heldFromAnotherScope || organizationsUndecided
+      ? undefined
+      : seen.data?.data?.result;
   const namespaces = useMemo(() => {
     const set = new Set<string>();
+    // A public namespace offers its organization.
+    const add = (namespace: string) =>
+      set.add(charged.get(namespace) ?? namespace);
     for (const sample of seenResult ?? []) {
       const namespace = sample.metric?.agent_namespace ?? '';
       if (namespace !== '' && namespace !== UNKNOWN_AGENT_LABEL) {
-        set.add(namespace);
+        add(namespace);
       }
     }
     // The roster is every installation's; only this installation's agents
     // run in this page's organizations, and without one there is none.
-    if (installation !== undefined) {
+    if (installation !== undefined && !organizationsUndecided) {
       for (const agent of agents) {
         if (agent.installation === installation) {
-          set.add(agent.namespace);
+          add(agent.namespace);
         }
       }
     }
     return sortNamespaces(set, directory, platform);
-  }, [seenResult, agents, installation, directory, platform]);
+  }, [
+    seenResult,
+    agents,
+    installation,
+    organizationsUndecided,
+    directory,
+    platform,
+    charged,
+  ]);
 
   return {
     namespaces,
     isLoading:
       Boolean(installation) &&
-      (seen.isLoading || heldFromAnotherScope || isLoadingAgents),
+      (seen.isLoading ||
+        heldFromAnotherScope ||
+        organizationsUndecided ||
+        isLoadingAgents),
   };
 }

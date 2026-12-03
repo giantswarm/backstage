@@ -24,6 +24,7 @@ import {
   toolCalls,
   type OrganizationsScenario,
 } from '../../lib/__fixtures__/agentManagerOrganizations';
+import type { AgentManagerModelConfig } from '../../lib/agentManager';
 import { musterOrganizationsQueryKey } from '../../lib/queryKeys';
 import { modelsRouteRef, organizationsRouteRef } from '../../routes';
 import { OrganizationPage } from './OrganizationPage';
@@ -1320,6 +1321,53 @@ describe('OrganizationPage', () => {
     expect(
       await screen.findByRole('button', { name: 'Replace the key of gpt' }),
     ).toBeEnabled();
+  });
+
+  it("says when a model's key is missing, in the organization's models and in its public ones", async () => {
+    const publicNamespace = 'public-agents-payments';
+    // Two models alike but for whether kagent found what they refer to.
+    const alike = (namespace: string): AgentManagerModelConfig[] =>
+      [true, false].map(resolvedRefs => ({
+        name: resolvedRefs ? 'with-key' : 'without-key',
+        namespace,
+        provider: 'OpenAI',
+        model: 'gpt-5',
+        accepted: true,
+        resolvedRefs,
+      }));
+    await renderPage('/models', {
+      ...SCENARIO,
+      organization: {
+        name: PAYMENTS.organization,
+        namespace: PAYMENTS.namespace,
+        publicNamespace,
+        harnesses: ['kagent'],
+        workerReplicas: 3,
+      },
+      models: {
+        [PAYMENTS.namespace]: alike(PAYMENTS.namespace),
+        [publicNamespace]: alike(publicNamespace),
+      },
+    });
+
+    for (const title of ['Models', 'Public models']) {
+      const section = await screen.findByRole('region', { name: title });
+      const row = (name: string) =>
+        within(section)
+          .getByRole('rowheader', { name: new RegExp(`^${name}`) })
+          .closest('[role="row"]') as HTMLElement;
+      await waitFor(() =>
+        expect(row('with-key')).toHaveTextContent('Configured'),
+      );
+      expect(row('without-key')).toHaveTextContent('Incomplete');
+      expect(row('without-key')).not.toHaveTextContent('Configured');
+      // The way to enter the key again stays on the row.
+      expect(
+        within(row('without-key')).getByRole('button', {
+          name: 'Replace the key of without-key',
+        }),
+      ).toBeEnabled();
+    }
   });
 
   describe('the model settings', () => {

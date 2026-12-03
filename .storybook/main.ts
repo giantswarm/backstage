@@ -23,6 +23,9 @@ const config: StorybookConfig = {
     // Intro/overview MDX first, then every story (discovered by glob, so adding
     // a component with a story needs no change here).
     '../.storybook/*.mdx',
+    // Theme stories that belong to no one component (the agent shell's
+    // tokens). The Storybook CI workflow already watches `.storybook/**`.
+    '../.storybook/stories/*.stories.@(ts|tsx)',
     '../plugins/ui-react/src/**/*.stories.@(ts|tsx)',
     // Plugin components that render from props alone. The global decorator
     // supplies the theme, router and a minimal API surface — a component
