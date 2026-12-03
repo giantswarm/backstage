@@ -1,10 +1,13 @@
 import {
   createFixtureDataSet,
+  fixtureDataSet,
   isUnreachableInstallation,
+  setFixtureScenarioForTests,
   type FixtureOrganization,
   type OrganizationRole,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
 
+import { takesToolApproval } from '../agentApprovalFixtures';
 import {
   AGENT_MANAGER_TOOLS,
   AgentManagerError,
@@ -28,8 +31,10 @@ import {
   HELM_PLATFORM_MODEL,
   INCOMPLETE_MODEL,
   INCOMPLETE_MODEL_INSTALLATION,
+  INCOMPLETE_ORGANIZATION_MODEL,
   OPERATION_TTL_MS,
   ORGANIZATION_PULL_REQUEST_INSTALLATION,
+  RELABEL_MS,
   SETTLE_MS,
   UNCONFIRMED_AGENT_INSTALLATION,
   UNUSED_VERTEX_MODEL,
@@ -547,6 +552,46 @@ describe('the fixture agent-manager', () => {
     expect(await client.getAgent(agent.namespace, agent.name)).toEqual(agent);
   });
 
+  it('reads the agent marked writesWithdrawn as it was until RELABEL_MS after its first read, then unconfirmed, and refuses its writes from then on', async () => {
+    const { data, server, advance } = setup();
+    const client = new AgentManagerClient(
+      musterApiOf(server),
+      UNCONFIRMED_AGENT_INSTALLATION,
+    );
+    const { namespace, name } = data.agents.find(agent =>
+      agent.seeded?.includes('writesWithdrawn'),
+    )!;
+    const organization = data.organizations.find(
+      candidate => candidate.namespace === namespace,
+    )!.name;
+    const managed = async () =>
+      (await client.getAgent(namespace, name)).managed;
+
+    // Time before the first read does not count: the page that reads it
+    // first starts the clock.
+    await client.listOrganizations();
+    advance(2 * RELABEL_MS);
+    expect(await managed()).toBe('helmrelease');
+    advance(RELABEL_MS - 1);
+    expect(await managed()).toBe('helmrelease');
+
+    advance(1);
+    expect(await client.getAgent(namespace, name)).toMatchObject({
+      managed: 'unconfirmed',
+      helmRelease: {
+        gitOpsUnconfirmed: expect.stringMatching(
+          /^agent-manager cannot confirm that the Flux Kustomization flux-giantswarm\/agents, /,
+        ),
+      },
+    });
+    expect(
+      await client.listOrganizationAgents(organization, false),
+    ).toContainEqual(expect.objectContaining({ name, managed: 'unconfirmed' }));
+    await expect(
+      client.updateAgent({ namespace, name, refreshSkills: true }),
+    ).rejects.toMatchObject({ code: 'gitops_owned' });
+  });
+
   it('creates an organization that turns ready, and changes its admins', async () => {
     const { client, advance } = setup();
 
@@ -597,7 +642,7 @@ describe('the fixture agent-manager', () => {
     expect(operation).toMatch(/^[a-f0-9]{48}$/);
     expect(
       (await client.listModelConfigs(namespace!)).map(model => model.name),
-    ).toEqual(['default', UNUSED_VERTEX_MODEL]);
+    ).toEqual(['default', UNUSED_VERTEX_MODEL, INCOMPLETE_ORGANIZATION_MODEL]);
 
     const read = await credentials.getOperation(INSTALLATION, operation);
     expect(read.operation).toMatchObject({ state: 'pending', mode: 'apply' });
@@ -617,7 +662,12 @@ describe('the fixture agent-manager', () => {
     expect(saved).toMatchObject({ kind: 'model', created: true });
     expect(
       (await client.listModelConfigs(namespace!)).map(model => model.name),
-    ).toEqual(['default', UNUSED_VERTEX_MODEL, 'claude-sonnet']);
+    ).toEqual([
+      'default',
+      UNUSED_VERTEX_MODEL,
+      INCOMPLETE_ORGANIZATION_MODEL,
+      'claude-sonnet',
+    ]);
     expect(
       (await credentials.getOperation(INSTALLATION, operation)).operation.state,
     ).toBe('complete');
@@ -745,7 +795,11 @@ describe('the fixture agent-manager', () => {
     const organization = organizationWith('admin');
 
     const { erases } = await client.getOrganization(organization.name);
-    expect(erases?.models).toEqual(['default', UNUSED_VERTEX_MODEL]);
+    expect(erases?.models).toEqual([
+      'default',
+      UNUSED_VERTEX_MODEL,
+      INCOMPLETE_ORGANIZATION_MODEL,
+    ]);
     const result = await client.deleteOrganization({
       name: organization.name,
       confirm: organization.name,
@@ -1338,6 +1392,88 @@ describe('the model whose key Secret is missing', () => {
     expect(erases?.models).toContain(INCOMPLETE_MODEL);
     expect(erases?.credentials).not.toContain(`${INCOMPLETE_MODEL}-model-key`);
   });
+
+  it.each([
+    ['organization namespace', false],
+    ['public namespace', true],
+  ])(
+    "reads Incomplete in the %s of the admin's organization until Replace key is saved on the credential form",
+    async (_, isPublic) => {
+      const { client, credentials, organizationWith } = setup();
+      const { name: organization } = organizationWith('admin');
+      const listed = (await client.listOrganizations()).organizations.find(
+        candidate => candidate.name === organization,
+      )!;
+      const namespace = isPublic ? listed.publicNamespace! : listed.namespace!;
+      const keyless = async () =>
+        (await client.listModelConfigs(namespace)).find(
+          model => model.name === INCOMPLETE_ORGANIZATION_MODEL,
+        );
+      expect(await keyless()).toMatchObject({
+        accepted: true,
+        resolvedRefs: false,
+      });
+
+      const result = await client.replaceOrganizationCredential({
+        namespace,
+        organization,
+        public: isPublic,
+        secret: `${INCOMPLETE_ORGANIZATION_MODEL}-model-key`,
+        key: 'ANTHROPIC_API_KEY',
+        requestId: 'request-1',
+      });
+      const operation = preparedCredentialOperation(result)!;
+      const read = await credentials.getOperation(INSTALLATION, operation);
+      const [pair] = read.operation.result!.credentials!;
+      expect(pair.state).toBe('missing');
+      await credentials.saveOperation(INSTALLATION, operation, read.etag, [
+        { secret: pair.secret, key: pair.key, value: 'a value' },
+      ]);
+
+      expect(await keyless()).toMatchObject({ resolvedRefs: true });
+    },
+  );
+});
+
+describe('the agents the data set marks seeded', () => {
+  afterEach(() => setFixtureScenarioForTests(undefined));
+
+  it.each(['base', 'many', 'long-names'] as const)(
+    'are the ones agent-manager seeds in %s, so their notes hold',
+    scenario => {
+      // muster's fixture, which the exception asks, reads the page's data set.
+      setFixtureScenarioForTests(scenario);
+      const data = fixtureDataSet();
+      const state = new AgentManagerFixtureState(data, () => NOW);
+      for (const { name: installation } of data.installations) {
+        const seeded = (seed: 'approvalException' | 'gitOpsUnconfirmed') =>
+          data.agents
+            .filter(
+              agent =>
+                agent.installation === installation &&
+                agent.seeded?.includes(seed),
+            )
+            .map(agent =>
+              state.getAgent(installation, agent.namespace, agent.name),
+            );
+        const answers = state
+          .agentRefs(installation)
+          .map(ref => state.getAgent(installation, ref.namespace, ref.name));
+        expect(seeded('approvalException')).toEqual(
+          answers.filter(answer => answer.grants?.length),
+        );
+        expect(seeded('approvalException')).toHaveLength(
+          takesToolApproval(installation) ? 1 : 0,
+        );
+        expect(seeded('gitOpsUnconfirmed')).toEqual(
+          answers.filter(answer => answer.managed === 'unconfirmed'),
+        );
+        expect(seeded('gitOpsUnconfirmed')).toHaveLength(
+          installation === UNCONFIRMED_AGENT_INSTALLATION ? 1 : 0,
+        );
+      }
+    },
+  );
 });
 
 describe('the fixture agent-manager with tool approval', () => {

@@ -38,6 +38,8 @@ export const FIXTURE_MCP_SERVERS = {
  * - `long-names` -- every name as long as Kubernetes allows.
  * - `loading` -- the base data set, but no call ever answers.
  * - `error` -- every call fails; muster's with its own errors.
+ * - `mixed-fleet` -- the base data set, but `fennel` runs no muster and
+ *   `tarragon`'s API groups cannot be read (the installation inventory).
  */
 export const FIXTURE_SCENARIOS = [
   'base',
@@ -46,6 +48,7 @@ export const FIXTURE_SCENARIOS = [
   'long-names',
   'loading',
   'error',
+  'mixed-fleet',
 ] as const;
 export type FixtureScenario = (typeof FIXTURE_SCENARIOS)[number];
 

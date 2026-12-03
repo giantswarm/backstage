@@ -5,7 +5,7 @@ import type { FixtureRandom } from './random';
  * installation, customer or repository. `meadow`, the installation fixture
  * mode serves, is left out so no generated name repeats it.
  */
-const WORDS = [
+export const WORDS = [
   'alder',
   'aster',
   'basil',

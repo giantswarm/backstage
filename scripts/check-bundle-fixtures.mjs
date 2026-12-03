@@ -168,6 +168,12 @@ const MARKERS = [
     source: 'plugins/gs-common/src/fixtures/scenarios.ts',
     marker: 'the error fixture scenario fails every call',
   },
+  {
+    // The agentation toolbar (PolyForm Shield licence): development builds
+    // in fixture mode only, never a shipped one.
+    source: 'node_modules/agentation/dist/index.mjs',
+    marker: 'feedback-toolbar-settings',
+  },
 ];
 
 const root = path.resolve(import.meta.dirname, '..');

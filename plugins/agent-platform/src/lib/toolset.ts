@@ -371,6 +371,33 @@ export function selectionForTenant(
 }
 
 /**
+ * The namespaces known to be public of the tools a selection picks one by
+ * one (`tool:x_<namespace>_…`): `known`, and each one `isPublicNamespace`
+ * answers `true` for. Nothing leaves `known`: what was known when a tool was
+ * picked holds on its installation also while the directory cannot say it.
+ */
+export function publicToolNamespaces(
+  selectors: string[],
+  known: string[] | undefined,
+  isPublicNamespace: PublicNamespaceCheck,
+): string[] | undefined {
+  const added = new Set<string>();
+  for (const selector of selectors) {
+    const parsed = parseSelector(selector);
+    const namespace =
+      parsed?.kind === 'tool' ? namespaceOfToolName(parsed.name) : undefined;
+    if (
+      namespace !== undefined &&
+      !known?.includes(namespace) &&
+      isPublicNamespace(namespace) === true
+    ) {
+      added.add(namespace);
+    }
+  }
+  return added.size === 0 ? known : [...(known ?? []), ...added];
+}
+
+/**
  * The toolset the wizard declares for a selection. The empty selection is *no
  * tools*, declared as `preset:none`: an empty `toolset` list is a render error
  * in the chart and an absent value is the unscoped default, so "nothing chosen"

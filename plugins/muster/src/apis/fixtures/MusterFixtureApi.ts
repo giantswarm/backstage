@@ -685,11 +685,16 @@ export class MusterFixtureApi implements MusterApi {
   async listTools(installation?: string): Promise<ListToolsResponse> {
     const target = this.reachable(installation);
     return {
-      tools: this.catalogue(target).map(({ name, server, kind }) => ({
-        name,
-        server,
-        kind,
-      })),
+      // With their annotations, as muster's list_tools answers: what a tool
+      // does ("Reads" or "Changes things") is read from them.
+      tools: this.catalogue(target).map(
+        ({ name, server, kind, annotations }) => ({
+          name,
+          server,
+          kind,
+          ...(annotations && { annotations }),
+        }),
+      ),
       servers_requiring_auth: this.liveConnectors(target)
         .map(authStatusOf)
         .filter(status => status.status === 'auth_required')
