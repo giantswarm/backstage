@@ -106,15 +106,6 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
       })),
   },
   {
-    title: 'Workflow',
-    route: '/customize/workflows/:installation/:name',
-    rows: data =>
-      firstOfEachNote(data, data.workflows, workflow => ({
-        name: workflow.name,
-        path: `/customize/workflows/${workflow.installation}/${workflow.name}`,
-      })),
-  },
-  {
     title: 'Workspace',
     route: '/customize/workspaces/:installation/:organization/:name',
     rows: data =>

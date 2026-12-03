@@ -61,7 +61,6 @@ function customizeItems(
     ),
     connectors: data.connectors,
     organizationConnectors: data.organizationConnectors,
-    workflows: data.workflows,
     workspaces: data.workspaces,
     toolchains: data.toolchains,
     toolchainSources: data.toolchainSources,
@@ -143,7 +142,7 @@ describe('the index of seeded states', () => {
   });
 
   it.each(['base', 'many', 'long-names'] as const)(
-    'has one sentence for every agent, connector, workflow, workspace and toolchain of %s',
+    'has one sentence for every agent, connector, workspace and toolchain of %s',
     scenario => {
       for (const [list, items] of Object.entries(
         customizeItems(scenarioDataSet(scenario)),

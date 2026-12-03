@@ -205,7 +205,7 @@ export type FixtureSession = FixtureShows & {
   updatedAt: string;
 };
 
-export type FixtureWorkflow = FixtureShows & {
+export type FixtureWorkflow = {
   installation: string;
   name: string;
   description: string;
@@ -1040,14 +1040,6 @@ export function buildMessageSessions(
   );
 }
 
-/** A workflow's note, by its state, as its page shows it. */
-const WORKFLOW_SHOWS: Record<WorkflowState, string> = {
-  available:
-    'A valid workflow: its steps, its inputs and its last run, with Run it.',
-  unavailable:
-    'Validation warning: a step calls a tool no connector offers, and the workflow can still run.',
-};
-
 /** muster workflows, `count` in each installation. */
 export function buildWorkflows(
   context: BuilderContext,
@@ -1065,7 +1057,6 @@ export function buildWorkflows(
       description: fixtureSentence(context.random),
       state,
       ...workflowGrouping(index, nameLength),
-      shows: WORKFLOW_SHOWS[state],
     }),
   );
 }

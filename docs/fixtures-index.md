@@ -67,15 +67,6 @@ Where fixture mode's base data set shows each state, by page: the item's name, w
 | Bramble Heather wiki | An organization's own connector, connected and reviewed, which you have no rights to edit.           | `/customize/connectors/meadow/-/agents-bramble-heather-c333b/wiki` |
 | Quince handbook      | Another organization's connector (Quince's), shared with everyone, which you have no rights to edit. | `/customize/connectors/meadow/-/public-agents-quince/handbook`     |
 
-## Workflow
-
-`/customize/workflows/:installation/:name`
-
-| Name         | Shows                                                                                        | Path                                       |
-| ------------ | -------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| tansy-linden | A valid workflow: its steps, its inputs and its last run, with Run it.                       | `/customize/workflows/meadow/tansy-linden` |
-| basil-reed   | Validation warning: a step calls a tool no connector offers, and the workflow can still run. | `/customize/workflows/meadow/basil-reed`   |
-
 ## Workspace
 
 `/customize/workspaces/:installation/:organization/:name`
