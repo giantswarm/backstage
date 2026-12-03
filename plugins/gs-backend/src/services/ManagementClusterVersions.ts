@@ -401,8 +401,9 @@ export class ManagementClusterVersionsService {
 
   /**
    * The installation's token from the cluster-token route, which answers a
-   * rejected subject token with 502 `subject_invalid` and a broker it could
-   * not reach with 502 `broker_unreachable` / `broker_unavailable`.
+   * rejected subject token with 502 `subject_invalid`, a broker it could
+   * not reach with 502 `broker_unreachable` / `broker_unavailable`, and a
+   * broker that did not answer in time with 502 `broker_timeout`.
    */
   private async clusterToken(
     name: string,
@@ -446,7 +447,7 @@ export class ManagementClusterVersionsService {
     ) {
       throw new ReadFailed(BROKER_UNAVAILABLE);
     }
-    if (signal.aborted) {
+    if (body.reason === 'broker_timeout' || signal.aborted) {
       throw new ReadFailed(TIMED_OUT);
     }
     throw new ReadFailed(EXCHANGE_FAILED);

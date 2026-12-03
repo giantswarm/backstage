@@ -277,6 +277,7 @@ describe('ManagementClusterVersionsService', () => {
     [{ status: 502, reason: 'broker_unreachable' }, 'Token broker unavailable'],
     [{ status: 502, reason: 'broker_unavailable' }, 'Token broker unavailable'],
     [{ status: 502, reason: 'exchange_failed' }, 'Token exchange failed'],
+    [{ status: 502, reason: 'broker_timeout' }, 'Timed out'],
     ['down' as const, 'Token broker unavailable'],
   ])('maps the cluster-token route’s %j to "%s"', async (mint, reason) => {
     global.fetch = backend(
