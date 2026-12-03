@@ -990,6 +990,27 @@ the portal's URL from `.fixtures-server.json`:
 node .agents/skills/layout-check/layout-check.mjs --page /customize/agents
 ```
 
+### Annotating pages for an agent
+
+Fixture mode shows the [agentation](https://www.agentation.com/) toolbar at
+the bottom right: click elements of a page, a dialog's or a popover's
+included, and write what should change. Each annotation records the element's
+CSS path, its React components, its text and its source file and line. The
+toolbar's Copy puts them on the clipboard as Markdown, to paste into an
+agent's prompt. The annotations stay in the browser's local storage, keyed
+by the page's path. ⌘⇧F (Ctrl+Shift+F) turns feedback mode on and off,
+including while a dialog is open.
+
+The toolbar loads in development builds with `gs.fixtures: true` only, and a
+production build leaves it out
+(`packages/app/src/modules/app/AgentationToolbar/`). It renders into a
+container react-aria counts as its top layer, as it does its toasts, so an
+open modal neither makes the toolbar inert nor closes when you click it.
+
+The CSS path of an element inside a dialog can name an id react-aria
+generates, which changes when the dialog opens again; the source file and the
+text find it.
+
 ## Adding a fixture mode
 
 The pattern keeps the fixture code out of the production bundle, fixed at build
