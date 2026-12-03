@@ -210,6 +210,14 @@ export interface Config {
         };
       };
       /**
+       * How long a failed exchange is answered again without asking the
+       * broker, for one person, installation and subject token, e.g. `30s` or
+       * `PT1M`. `0s` turns it off. Default 30 seconds. Transport failures and
+       * timeouts are never kept.
+       * @visibility backend
+       */
+      failedExchangeTtl?: string;
+      /**
        * Optional scope sent with the RFC 8693 exchange request. Usually unset:
        * the broker's per-audience configuration owns the scope set.
        * @visibility backend
