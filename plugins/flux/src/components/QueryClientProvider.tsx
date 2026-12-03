@@ -3,8 +3,8 @@ import { QueryClient, QueryClientConfig } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { fixtureScenarioCacheBuster } from '@giantswarm/backstage-plugin-gs-common';
 import {
-  createPluginQueryPersister,
   shouldPersistQuery,
+  usePluginQueryPersister,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
 import { isPermanentReadError } from '@giantswarm/backstage-plugin-ui-react';
 
@@ -57,9 +57,8 @@ const queryClient = new QueryClient(queryOptions);
  */
 export const FLUX_PERSISTER_KEY = 'flux-react-query-cache';
 
-const persister = createPluginQueryPersister({ key: FLUX_PERSISTER_KEY });
-
 export const QueryClientProvider = ({ children }: { children: ReactNode }) => {
+  const persister = usePluginQueryPersister({ key: FLUX_PERSISTER_KEY });
   return (
     <PersistQueryClientProvider
       client={queryClient}

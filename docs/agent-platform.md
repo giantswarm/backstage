@@ -2097,6 +2097,14 @@ exclusions also cover `session-states`, `session-usage` and every `muster` key.
 The filter composes with `kubernetes-react`'s `shouldPersistQuery`, so only
 successful queries persist.
 
+**The blob belongs to one person.** The gs, flux and agent-platform providers
+persist through `usePluginQueryPersister`, which stores each user's cache
+under `<plugin>-react-query-cache:<user entity ref>`. No identity means no
+restore or write. Signing out removes every plugin's persisted cache and
+stops further writes from the page (`removePersistedQueryClients`, called by
+the identity `AppSignInPage` hands the app). Browser storage failures disable
+persistence without preventing sign-out.
+
 **The blob is versioned.** `PersistQueryClientProvider` gets
 `buster: AGENT_PLATFORM_CACHE_BUSTER` (`api.kagent.dev/v1alpha3`) and discards a
 blob with another buster, so a CR schema change (`kagent.dev/v1alpha3
