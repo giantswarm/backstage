@@ -132,12 +132,20 @@ export type WorkflowState = (typeof WORKFLOW_STATES)[number];
 export const EXECUTION_STATES = ['completed', 'failed', 'inprogress'] as const;
 export type ExecutionState = (typeof EXECUTION_STATES)[number];
 
-export type FixtureInstallation = {
+/**
+ * The governance mode an installation's muster reports
+ * (`core_mcpserver_list`'s `governance`): `trusted`, or `governed`, where a
+ * new connector's tools start stricter.
+ */
+export type GovernanceMode = 'trusted' | 'governed';
+
+export type FixtureInstallation = FixtureShows & {
   name: string;
   state: InstallationState;
+  governance: GovernanceMode;
 };
 
-export type FixtureOrganization = {
+export type FixtureOrganization = FixtureShows & {
   installation: string;
   name: string;
   displayName: string;
@@ -287,9 +295,28 @@ export function isoAgo(context: BuilderContext, ms: number): string {
 }
 
 /**
+ * An installation's note: whether the portal reaches its muster and, where
+ * it does, the governance mode muster reports.
+ */
+function installationShows(
+  state: InstallationState,
+  governance: GovernanceMode,
+): string {
+  switch (state) {
+    case 'reachable':
+      return `Reachable, its muster in the ${governance} governance mode: its connectors, agents and organizations list.`;
+    case 'unreachable':
+      return 'Not reachable: Organizations could not be checked on it, as the portal cannot reach Muster there, and its pages say it did not answer.';
+    default:
+      return 'Not checked yet: the portal has not settled whether it reaches its muster.';
+  }
+}
+
+/**
  * Installations: {@link FIXTURE_INSTALLATIONS} first, the ones fixture mode
  * serves, whatever the name length; any beyond them have made-up names and
  * are not served. The base data set has two reachable and one unreachable.
+ * The second one's muster is governed, every other trusted.
  */
 export function buildInstallations(
   context: BuilderContext,
@@ -303,10 +330,15 @@ export function buildInstallations(
       count: FIXTURE_INSTALLATIONS.length,
       states: ['reachable', 'reachable', 'unreachable'],
     },
-    (_, state, nameLength, index) => ({
-      name: FIXTURE_INSTALLATIONS[index] ?? name(nameLength).name,
-      state,
-    }),
+    (_, state, nameLength, index) => {
+      const governance: GovernanceMode = index === 1 ? 'governed' : 'trusted';
+      return {
+        name: FIXTURE_INSTALLATIONS[index] ?? name(nameLength).name,
+        state,
+        governance,
+        shows: installationShows(state, governance),
+      };
+    },
   );
 }
 
@@ -316,6 +348,54 @@ export function buildInstallations(
  * pages show what each role may do.
  */
 const READY_ROLES: readonly OrganizationRole[] = ['admin', 'user', 'editor'];
+
+/**
+ * An organization's note, by its state and, while ready, the person's role
+ * in it: what its page shows.
+ */
+const ORGANIZATION_SHOWS: Record<Exclude<OrganizationState, 'ready'>, string> &
+  Record<`ready/${OrganizationRole}`, string> = {
+  'ready/admin':
+    'Ready, you its admin: Delete organization, and Add group and Add person under Admins.',
+  'ready/editor':
+    'Ready, you a member with the Agent platform editor role: no Delete organization, and Admins only listed.',
+  'ready/user':
+    'Ready, you a member with the Agent platform user role: no Delete organization, and Admins only listed.',
+  'ready/none':
+    'Ready, you no member of it: no Delete organization, and Admins only listed.',
+  pending:
+    'Not ready yet in the list; its page says the operator has not created its namespace yet, with no tabs.',
+  orphaned:
+    'Missing from git: its file was removed without a delete pull request, its workers are stopped, and the last commit that held it is named.',
+  pendingErase:
+    'Pending erase: its delete pull request merged, its members, models and credentials can no longer be changed, and Erase now is offered.',
+  deleting:
+    'Erasing: it is being erased, its members, models and credentials can no longer be changed, and Technical details name the erasure step.',
+};
+
+/**
+ * The note of an organization on an installation the portal does not reach:
+ * its page shows only that, whatever its state.
+ */
+const UNREACHABLE_ORGANIZATION_SHOWS =
+  'Unreachable installation: Could not read agent-manager on the installation, it did not answer, with Check again.';
+
+/**
+ * What an organization's page shows, as its note says it: by the state of
+ * its installation, its own and, while ready, the person's role in it.
+ */
+export function organizationShows(
+  installation: InstallationState,
+  state: OrganizationState,
+  role: OrganizationRole,
+): string {
+  if (installation === 'unreachable') {
+    return UNREACHABLE_ORGANIZATION_SHOWS;
+  }
+  return state === 'ready'
+    ? ORGANIZATION_SHOWS[`ready/${role}`]
+    : ORGANIZATION_SHOWS[state];
+}
 
 /**
  * Organizations, `count` in each installation. The person manages every
@@ -362,6 +442,7 @@ export function buildOrganizations(
       // only to read: the data set keeps its suffixed names, which the
       // gateway's usage figures are derived from.
       const suffix = hex(context, 5);
+      const role = roleOf(installation.name, state);
       return {
         installation: installation.name,
         name: organization.name,
@@ -376,7 +457,8 @@ export function buildOrganizations(
           )}-${suffix}`,
         }),
         state,
-        role: roleOf(installation.name, state),
+        role,
+        shows: organizationShows(installation.state, state, role),
       };
     },
   );

@@ -25,3 +25,26 @@ Where fixture mode's base data set shows each state, by page: the item's name, w
 | Runtime lost           | kagent lost the session's runtime: the newest turn failed with a timeout, the session cannot continue, and Continue in a new session offers a way on. | `/sessions/meadow/da723eec-e84b-86e0-091f-db208c8c0480` |
 | Other agent's approval | muster's approval page for a tool call another agent (Release Helper) asks for, in the chat with Approve and Decline and a note naming that agent.    | `/sessions/fennel/4b478f4b-19e7-1c53-0d21-89566b7e13c1` |
 | Long user message      | A user message of more than ten lines, cut to ten with Show more and Show less once opened, and the agent's answer to it; no attachment.              | `/sessions/meadow/3ac8dee4-0920-ee3c-2e46-c3be5a92bcdc` |
+
+## Organization
+
+`/organizations/:installation/:name`
+
+| Name            | Shows                                                                                                                                     | Path                                    |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| Bramble Heather | Ready, you its admin: Delete organization, and Add group and Add person under Admins.                                                     | `/organizations/meadow/bramble-heather` |
+| Juniper Sage    | Ready, you a member with the Agent platform user role: no Delete organization, and Admins only listed.                                    | `/organizations/meadow/juniper-sage`    |
+| Moss Tansy      | Ready, you a member with the Agent platform editor role: no Delete organization, and Admins only listed.                                  | `/organizations/meadow/moss-tansy`      |
+| Linden Poppy    | Not ready yet in the list; its page says the operator has not created its namespace yet, with no tabs.                                    | `/organizations/meadow/linden-poppy`    |
+| Sorrel Foxglove | Missing from git: its file was removed without a delete pull request, its workers are stopped, and the last commit that held it is named. | `/organizations/meadow/sorrel-foxglove` |
+| Thistle Willow  | Pending erase: its delete pull request merged, its members, models and credentials can no longer be changed, and Erase now is offered.    | `/organizations/meadow/thistle-willow`  |
+| Bluebell Rowan  | Erasing: it is being erased, its members, models and credentials can no longer be changed, and Technical details name the erasure step.   | `/organizations/meadow/bluebell-rowan`  |
+| Poppy Chicory   | Unreachable installation: Could not read agent-manager on the installation, it did not answer, with Check again.                          | `/organizations/tarragon/poppy-chicory` |
+
+## Installations
+
+| Name     | Shows                                                                                                                                  | Path                                        |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| meadow   | Reachable, its muster in the trusted governance mode: its connectors, agents and organizations list.                                   | `/customize/connectors?installation=meadow` |
+| fennel   | Reachable, its muster in the governed governance mode: its connectors, agents and organizations list.                                  | `/customize/connectors?installation=fennel` |
+| tarragon | Not reachable: Organizations could not be checked on it, as the portal cannot reach Muster there, and its pages say it did not answer. | `/organizations`                            |

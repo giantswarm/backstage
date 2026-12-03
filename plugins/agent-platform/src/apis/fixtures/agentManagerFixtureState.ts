@@ -6,6 +6,7 @@ import {
   fixtureDataSet,
   fixturePublicAgentsOf,
   fixturePublicNamespaceOf,
+  organizationShows,
   OWN_PUBLIC_AGENT,
   onFixtureScenarioReset,
   inInstallation,
@@ -1450,6 +1451,7 @@ export class AgentManagerFixtureState {
       state: 'pending',
       // The person who created it manages it.
       role: 'admin',
+      shows: organizationShows('reachable', 'pending', 'admin'),
       admins,
     };
     state.organizations.push(organization);

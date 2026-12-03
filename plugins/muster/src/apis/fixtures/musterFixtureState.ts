@@ -516,13 +516,14 @@ export class MusterFixtureState {
   }
 
   /**
-   * The governance mode muster reports on `core_mcpserver_list`: the data
-   * set's second installation is governed, every other trusted.
+   * The governance mode muster reports on `core_mcpserver_list`, the data
+   * set's (the second installation is governed, every other trusted).
    */
   governanceOf(installation: string): 'trusted' | 'governed' {
-    return installation === this.data.installations[1]?.name
-      ? 'governed'
-      : 'trusted';
+    return (
+      this.data.installations.find(i => i.name === installation)?.governance ??
+      'trusted'
+    );
   }
 
   /** `core_mcpserver_create`. */

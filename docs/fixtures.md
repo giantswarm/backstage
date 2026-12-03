@@ -934,8 +934,16 @@ sentence a tester looking for the state recognizes, which the builder sets
 next to the item's name, from the state it gives the item. The first item
 of each note on an installation the portal reaches gives the path.
 
-So far the sessions carry notes, and their names say what they show. An area
-that adds notes:
+So far the sessions, the organizations and the installations carry notes.
+The sessions' names say what they show; the organizations and installations
+keep their names, which tests and checklists use. An organization's note
+follows its state and, while ready, the person's role in it; on the
+unreachable installation every organization's page shows only that it did
+not answer, and its note says so. An installation has no page of its own in
+fixture mode: its row opens the page where its state shows, Customize ·
+Connectors for a reachable one, Organizations for the unreachable one, and
+its note names the governance mode its muster reports (`governance` on the
+installation, which muster's fixture reads). An area that adds notes:
 
 1. Adds `FixtureShows` to its record type and sets `shows` in its builder,
    next to the name, from a table keyed by the state it gives the item, as
@@ -944,16 +952,19 @@ that adds notes:
    it is.
 2. Adds its page to `FIXTURE_INDEX_PAGES` in
    `plugins/gs-common/src/fixtures/fixturesIndex.ts`: a title, the route
-   template and how an item's path is made.
+   template (none for a group whose rows open different pages) and how an
+   item's path is made.
 3. Adds the check of its notes to `fixturesIndex.test.ts`, and runs
    `yarn fixtures index`.
 
 The record type requires the note, so an item cannot lack one.
 `fixturesIndex.test.ts` fails when the committed index differs from the
 generated one (formatted by Prettier), and when the notes of the seeded
-sessions of `base`, `many` or `long-names` don't say something distinct: each
-is a sentence, sessions of one kind share one note, and in `base` each note
-belongs to one session name.
+sessions, organizations and installations of `base`, `many` or `long-names`
+don't say something distinct: each is a sentence, items of one kind share one
+note, in `base` each session note belongs to one session name and each
+organization or installation note to one kind, and the index lists every
+note.
 
 ### The layout check
 
