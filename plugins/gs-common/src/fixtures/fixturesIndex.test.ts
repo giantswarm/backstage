@@ -13,7 +13,6 @@ import {
   fixturesIndexMarkdown,
   tableCell,
 } from './fixturesIndex';
-import { UNLISTED_DOWNLOAD_SHOWS } from './hostingBuilders';
 import { scenarioDataSet } from './scenarios';
 
 /**
@@ -59,7 +58,7 @@ function modelItems(data: ReturnType<typeof scenarioDataSet>) {
       const cached = cache.get(`${m.installation}/${backend?.cluster}`);
       return {
         item: m,
-        kind: `${backend?.kind}/${m.state}/${backend?.kind === 'kserve' && cached}`,
+        kind: `${backend?.kind}/${m.state}/${backend?.kind === 'kserve' && cached}/${backend?.healthy}`,
       };
     }),
   };
@@ -144,23 +143,57 @@ describe('the index of seeded states', () => {
   it('lists a model and a model hosting item of every note, on an installation that shows it', () => {
     const data = createFixtureDataSet();
     const index = fixturesIndexMarkdown(data);
-    // Model hosting is read through muster: an installation whose muster
-    // the portal cannot reach shows none of it. The model pages read the
-    // cluster.
-    const shown = (item: { installation: string; shows: string }) =>
-      item.shows !== UNLISTED_DOWNLOAD_SHOWS &&
-      ('namespace' in item ||
-        data.installations.some(
-          i => i.name === item.installation && i.state === 'reachable',
-        ));
-    const notes = Object.values(modelItems(data))
-      .flat()
-      .map(({ item }) => item)
-      .filter(shown)
-      .map(item => item.shows);
-    expect(notes.length).toBeGreaterThan(0);
-    for (const shows of notes) {
+    const reachable = new Set(
+      data.installations.filter(i => i.state === 'reachable').map(i => i.name),
+    );
+    // Which items a page has a row for, from what the pages and the
+    // managers' fixtures do, not from the notes: the model pages read the
+    // cluster, model hosting goes through muster, KServe keeps no weights
+    // without a model cache, and an Ollama host that does not answer lists
+    // only its pulls.
+    const hosted = (item: (typeof data.hostedModels)[number]) => {
+      const backend = data.modelBackends.find(
+        b => b.installation === item.installation && b.name === item.backend,
+      );
+      const cache = data.gpuClusters.find(
+        c =>
+          c.installation === item.installation && c.name === backend?.cluster,
+      )?.cache;
+      if (backend?.kind === 'kserve') {
+        return item.state !== 'downloaded' || cache === true;
+      }
+      return (
+        backend?.healthy === true ||
+        item.state === 'downloading' ||
+        item.state === 'pullFailed'
+      );
+    };
+    const items = modelItems(data);
+    const all = Object.entries(items).flatMap(([list, of]) =>
+      of.map(({ item }) => ({
+        item,
+        shown:
+          list === 'models' ||
+          (reachable.has(item.installation) &&
+            (list !== 'hostedModels' ||
+              hosted(item as (typeof data.hostedModels)[number]))),
+      })),
+    );
+    const shownNotes = new Set(all.filter(i => i.shown).map(i => i.item.shows));
+    expect(shownNotes.size).toBeGreaterThan(0);
+    for (const shows of shownNotes) {
       expect(index).toContain(tableCell(shows));
+    }
+    // An item a page of an installation it reaches has no row for has a
+    // note of its own, which the index leaves out: no row points a tester
+    // at a state that is not there.
+    const hidden = all
+      .filter(i => !i.shown && reachable.has(i.item.installation))
+      .map(i => i.item.shows);
+    expect(hidden.length).toBeGreaterThan(0);
+    for (const shows of hidden) {
+      expect([shows, shownNotes.has(shows)]).toEqual([shows, false]);
+      expect(index).not.toContain(tableCell(shows));
     }
   });
 

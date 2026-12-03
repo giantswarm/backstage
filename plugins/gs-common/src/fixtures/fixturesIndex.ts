@@ -1,7 +1,7 @@
 import { createFixtureDataSet, type FixtureDataSet } from './dataSet';
 import {
   FIXTURE_SERVING_PRESETS,
-  UNLISTED_DOWNLOAD_SHOWS,
+  isUnlistedHostedModel,
   type FixtureHostedModel,
 } from './hostingBuilders';
 
@@ -133,7 +133,7 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
       })),
       ...firstOfEachNote(
         data,
-        data.hostedModels.filter(m => m.shows !== UNLISTED_DOWNLOAD_SHOWS),
+        data.hostedModels.filter(m => !isUnlistedHostedModel(m)),
         model => ({
           name: hostedModelName(data, model),
           path: scoped(HOSTING, model.installation),

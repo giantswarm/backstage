@@ -369,46 +369,54 @@ const CACHE_CLAIM_SHOWS: Record<CacheClaimState, string> = {
   pending: 'A claim Pending, with no volume bound yet.',
 };
 
-/**
- * What a model shows on Running models, by its backend's kind and its state:
- * a host backend has no serve lifecycle, so `starting` and `failed` never
- * reach one.
- */
-const HOSTED_MODEL_SHOWS: Record<
-  FixtureModelBackend['kind'],
-  Partial<Record<HostedModelState, string>>
-> = {
-  kserve: {
-    serving:
-      'A model served on KServe: Ready on a GPU node, with its endpoint and model config.',
-    starting:
-      'A model starting on KServe: Pending, its LLMInferenceService has not reported yet.',
-    failed:
-      'A model failing on KServe: Not ready · CrashLoopBackOff, with no model config.',
-    downloaded:
-      'Weights in the model cache, not serving: Available, Not loaded, on the node that holds them.',
-    downloading:
-      'A download from Hugging Face under way: Downloading, at 42 %.',
-    pullFailed:
-      "A gated model's download from Hugging Face that failed: Download failed, 401 Unauthorized.",
-  },
-  ollama: {
-    serving:
-      'A model loaded on an Ollama host: Ready, in memory, with its model config.',
-    downloaded:
-      'A model pulled on an Ollama host and not loaded: Idle, Not loaded, with its model config.',
-    downloading: 'A pull under way on an Ollama host: Downloading, at 42 %.',
-    pullFailed:
-      'A pull that failed on an Ollama host: Not ready, Download failed.',
-  },
+/** A model's state on a host backend, which has no serve lifecycle. */
+type HostModelState = Exclude<HostedModelState, 'starting' | 'failed'>;
+
+/** What a model on KServe shows on Running models, by its state. */
+const KSERVE_MODEL_SHOWS: Record<HostedModelState, string> = {
+  serving:
+    'A model served on KServe: Ready on a GPU node, with its endpoint and model config.',
+  starting:
+    'A model starting on KServe: Pending, its LLMInferenceService has not reported yet.',
+  failed:
+    'A model failing on KServe: Not ready · CrashLoopBackOff, with no model config.',
+  downloaded:
+    'Weights in the model cache, not serving: Available, Not loaded, on the node that holds them.',
+  downloading: 'A download from Hugging Face under way: Downloading, at 42 %.',
+  pullFailed:
+    "A gated model's download from Hugging Face that failed: Download failed, 401 Unauthorized.",
+};
+
+/** What a model on an Ollama host that answers shows on Running models. */
+const OLLAMA_MODEL_SHOWS: Record<HostModelState, string> = {
+  serving:
+    'A model loaded on an Ollama host: Ready, in memory, with its model config.',
+  downloaded:
+    'A model pulled on an Ollama host and not loaded: Idle, Not loaded, with its model config.',
+  downloading: 'A pull under way on an Ollama host: Downloading, at 42 %.',
+  pullFailed:
+    'A pull that failed on an Ollama host: Not ready, Download failed.',
 };
 
 /**
- * What KServe weights downloaded on a cluster without a model cache show:
- * nothing, as model-manager keeps no weights there and lists none.
+ * The notes of models Running models has no row for: model-manager lists
+ * none of them. KServe keeps no weights on a cluster without a model cache,
+ * and a host backend that does not answer lists no models (its pulls, which
+ * model-manager keeps itself, it still lists).
  */
-export const UNLISTED_DOWNLOAD_SHOWS =
-  'Weights downloaded on a GPU cluster without a model cache: model-manager lists none, so Running models has no row for it.';
+export const UNLISTED_HOSTED_MODEL_SHOWS = {
+  cacheless:
+    'Weights downloaded on a GPU cluster without a model cache: model-manager lists none, so Running models has no row for it.',
+  hostDown:
+    'A model on an Ollama host that does not answer: model-manager lists none of its models, so Running models has no row for it.',
+} as const;
+
+/** Whether a hosted model's note says Running models has no row for it. */
+export function isUnlistedHostedModel(model: { shows: string }): boolean {
+  return Object.values<string>(UNLISTED_HOSTED_MODEL_SHOWS).includes(
+    model.shows,
+  );
+}
 
 /**
  * model-manager's backends, their GPU clusters with pools and cache claims,
@@ -624,7 +632,8 @@ export function buildHosting(
           node,
           modifiedAt: isoAgo(context, context.random.int(MINUTE, 20 * DAY)),
           wired: state === 'serving',
-          shows: kserveShows(
+          shows: hostedModelShows(
+            backend,
             state,
             cachelessClusters.has(backend.cluster ?? ''),
           ),
@@ -643,7 +652,7 @@ export function buildHosting(
         sizeBytes: pulled.sizeBytes,
         modifiedAt: isoAgo(context, context.random.int(MINUTE, 20 * DAY)),
         wired: state === 'serving' || state === 'downloaded',
-        shows: HOSTED_MODEL_SHOWS.ollama[state] ?? '',
+        shows: hostedModelShows(backend, state, false),
       };
     },
   );
@@ -651,11 +660,29 @@ export function buildHosting(
   return { modelBackends, gpuClusters, gpuPools, cacheClaims, hostedModels };
 }
 
-/** What a model on KServe shows: weights on a cluster without a cache, none. */
-function kserveShows(state: HostedModelState, cacheless: boolean): string {
-  return state === 'downloaded' && cacheless
-    ? UNLISTED_DOWNLOAD_SHOWS
-    : (HOSTED_MODEL_SHOWS.kserve[state] ?? '');
+/**
+ * What a model shows on Running models: by its backend's kind and its
+ * state, or that it has no row there.
+ */
+function hostedModelShows(
+  backend: FixtureModelBackend,
+  state: HostedModelState,
+  cacheless: boolean,
+): string {
+  if (backend.kind === 'kserve') {
+    return state === 'downloaded' && cacheless
+      ? UNLISTED_HOSTED_MODEL_SHOWS.cacheless
+      : KSERVE_MODEL_SHOWS[state];
+  }
+  if (state === 'starting' || state === 'failed') {
+    throw new Error(
+      `No note for a ${state} model on host backend ${backend.installation}/${backend.name}: a host backend has no serve lifecycle, so onBackend maps the state away`,
+    );
+  }
+  if (!backend.healthy && state !== 'downloading' && state !== 'pullFailed') {
+    return UNLISTED_HOSTED_MODEL_SHOWS.hostDown;
+  }
+  return OLLAMA_MODEL_SHOWS[state];
 }
 
 /** The nodes of a pool that are up: all of a running pool, all but one scaling, none else. */

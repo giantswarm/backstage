@@ -71,6 +71,7 @@ export {
   type FixtureServingPreset,
 } from './hostingBuilders';
 export {
+  buildModels,
   FIXTURE_MODEL_CONFIG,
   FIXTURE_PLATFORM_NAMESPACE,
   HELM_PLATFORM_MODEL,

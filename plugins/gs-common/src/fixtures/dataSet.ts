@@ -104,7 +104,11 @@ export type FixtureDataSet = {
   clusters: FixtureCluster[];
   /** The RBAC bindings of each installation's management cluster. */
   rbacBindings: FixtureRbacBinding[];
-  /** The models (ModelConfigs) of each installation's namespaces. */
+  /**
+   * The models (ModelConfigs) of each installation's namespaces. Made from
+   * the organizations alone (`buildModels`), as agent-manager's fixture
+   * makes them again from the organizations it starts with.
+   */
   models: FixtureModelConfig[];
 } & FixtureHostingData;
 

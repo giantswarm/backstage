@@ -1,5 +1,6 @@
 import { dump } from 'js-yaml';
 import {
+  buildModels,
   FIXTURE_AGENT_MODEL,
   HELM_PLATFORM_MODEL,
   INCOMPLETE_MODEL,
@@ -830,8 +831,20 @@ export class AgentManagerFixtureState {
       for (const agent of publicAgents) {
         agents.set(keyOf(agent.namespace, agent.name), agent);
       }
+      // Built as the data set builds them (`models`), but from the
+      // organizations the state starts with, which the public agents above
+      // come from too: every agent's model exists, also where a test
+      // changed an organization after the data set was built.
       const models = new Map<string, FixtureModel>(
-        inInstallation(this.data.models, installation).map(model => [
+        buildModels(
+          [
+            this.data.installations.find(i => i.name === installation) ?? {
+              name: installation,
+              state: 'reachable',
+            },
+          ],
+          organizations,
+        ).map(model => [
           keyOf(model.namespace, model.name),
           fixtureModelOf(model),
         ]),
