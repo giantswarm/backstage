@@ -349,7 +349,10 @@ Each installation's `kagent` namespace has `platform-default`, its default,
 which a Helm release renders: agent-manager refuses to change it, delete it or
 move the default off it (`gitops_owned`). On `tarragon`, whose namespaces are no
 organization, the first namespace also has `claude-direct`, which no agent
-uses and whose key Secret is missing, so kagent reports it Incomplete. `fennel`'s agent-manager predates
+uses and whose key Secret is missing, so kagent reports it Incomplete and
+`list_model_configs` reports it with `resolvedRefs: false`; no organization
+model has a missing key, so an organization's Models tab shows no Incomplete
+model in fixture mode. `fennel`'s agent-manager predates
 model credential operations: its `set_organization_model` schema lacks the
 model fields, so the portal refuses every model write there.
 

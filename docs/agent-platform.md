@@ -1277,7 +1277,13 @@ acts on the organization namespace.
   for the public one; agent-manager lists a release before its Agent
   renders, so a moved or created agent shows where it is at once). The
   Models tab shows the public namespace's models as **Public models**,
-  apart from the organization's. The public namespace is the one
+  apart from the organization's. Both sections give each model's Status in
+  the words of Customize › Models (`reportedModelStatus`, which reads
+  `list_model_configs`' `accepted` and `resolvedRefs` into `modelStatus`):
+  Configured, Not accepted, Incomplete or Pending. Incomplete
+  (`resolvedRefs: false`) says in its hint that the key was not found,
+  since agent-manager names that condition but not its message, and the
+  row keeps **Replace key**. The public namespace is the one
   `list_organizations` names as `publicNamespace`, also while it is empty.
   The public sections and their controls show where the person's
   SelfSubjectAccessReviews in the public namespace allow them: create
@@ -1295,7 +1301,13 @@ acts on the organization namespace.
     the person's organizations again. The create goes out with
     `organization` and `public: true`, live or by pull request. While the
     public namespace has no model, the button is off and says to add a
-    public model first.
+    public model first. The public place decides where the form's models
+    are read: with Customize pinned to another environment,
+    `ModelConfigsProvider` reads the public place's environment instead of
+    the pinned one (`pinnedOver`), so the Environment field does not move
+    the agent to the pinned environment. With no pin nothing changes, and
+    another environment picked by hand drops the public place as before.
+    Once **Choose another owner** drops it, the form follows the pin again.
   - **Public models.** Add model and Replace key are the organization's
     model and credential flow with `public: true` on
     `set_organization_model` and `replace_organization_credential`; the key

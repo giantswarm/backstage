@@ -19,6 +19,8 @@ import {
   ConfirmDialog,
   EmptyStateCard,
   PageSection,
+  StatusDot,
+  StatusHint,
   tableRowId,
   useFieldValidation,
 } from '@giantswarm/backstage-plugin-ui-react';
@@ -32,6 +34,7 @@ import {
   useOrganizationCredentialRequest,
 } from '../../hooks/useOrganizationCredentialRequest';
 import { credentialRequestErrorMessage } from '../../lib/credentialRequestErrors';
+import { reportedModelStatus } from '../../lib/customize';
 import type {
   AgentManagerEgressPolicy,
   AgentManagerError,
@@ -583,19 +586,24 @@ function ModelsSection({
       ),
     },
     {
-      id: 'accepted',
-      label: 'Accepted',
+      id: 'status',
+      label: 'Status',
       defaultWidth: '2fr',
-      // The header whole beside the Settings column.
-      minWidth: 110,
+      // "Not accepted" whole, with its dot and hint, as on Customize › Models.
+      minWidth: 152,
       cell: row => {
-        let title = 'Unknown';
-        if (row.accepted === true) {
-          title = 'Yes';
-        } else if (row.accepted === false) {
-          title = 'No';
-        }
-        return <CellText title={title} description={row.message} />;
+        const status = reportedModelStatus(row);
+        return (
+          <Cell>
+            <Flex align="center" gap="1" style={{ flexWrap: 'nowrap' }}>
+              <StatusDot tone={status.tone} label={status.label} />
+              <StatusHint
+                subject={row.displayName || row.name}
+                explanation={status.detail}
+              />
+            </Flex>
+          </Cell>
+        );
       },
     },
     {
