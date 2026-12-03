@@ -3,15 +3,10 @@ import { useSessionAgentIndex } from '../../hooks/useSessionAgentIndex';
 import { SessionsDataProvider } from './SessionsDataProvider';
 
 /**
- * {@link SessionsDataProvider} with sessions named after the `Agent` lists
- * alone ({@link useSessionAgentIndex}), for a surface outside the Agent
- * Platform's pages that shows sessions and not agents.
+ * Sessions with agent names and avatar identities from the Agent lists and
+ * the shell's public-agent directory.
  */
-export function SessionsNamedAfterAgentLists({
-  children,
-}: {
-  children: ReactNode;
-}) {
+export function ShellSessionsProvider({ children }: { children: ReactNode }) {
   const agentIndex = useSessionAgentIndex();
   return (
     <SessionsDataProvider agentIndex={agentIndex}>

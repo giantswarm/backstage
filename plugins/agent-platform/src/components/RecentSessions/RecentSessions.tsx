@@ -32,11 +32,8 @@ import { workspaceNameLabel } from '../../lib/sessionWorkspace';
 import { ACTIVE_REFETCH_INTERVAL_MS } from '../../lib/kagentSessionPolling';
 import { sessionDetailRouteRef, sessionsRouteRef } from '../../routes';
 import { PortalSessionEndedAlert } from '../PortalSessionEndedAlert';
-import { QueryClientProvider } from '../QueryClientProvider';
-import {
-  SessionsNamedAfterAgentLists,
-  useSessions,
-} from '../SessionsDataProvider';
+import { AgentPlatformShellProviders } from '../AgentPlatformProviders';
+import { useSessions } from '../SessionsDataProvider';
 import type { SessionRow } from '../SessionsDataProvider';
 import { sessionsListSearch } from '../SessionsTable/filters';
 import {
@@ -560,10 +557,8 @@ function RecentSessionsList({
  * session waiting for the person, then the most recently *active*, closed by
  * the All sessions link; the full rule is `groupRailSessions`'.
  *
- * Mounts its own data providers: the sessions, named after the `Agent` lists
- * alone ({@link SessionsNamedAfterAgentLists}), and none of the Agent
- * Platform's other fleet-wide reads. Renders nothing when the session detail route is
- * not bound, which is the case when the Agent Platform page is disabled.
+ * Mounts the shell's data providers. Renders nothing when the session detail
+ * route is not bound, as when the Agent Platform page is disabled.
  */
 export function RecentSessions({
   limit = DEFAULT_RECENT_SESSIONS_LIMIT,
@@ -574,14 +569,12 @@ export function RecentSessions({
     return null;
   }
   return (
-    <QueryClientProvider>
-      <SessionsNamedAfterAgentLists>
-        <RecentSessionsList
-          limit={limit}
-          sessionDetailRoute={sessionDetailRoute}
-          shellRail={shellRail}
-        />
-      </SessionsNamedAfterAgentLists>
-    </QueryClientProvider>
+    <AgentPlatformShellProviders>
+      <RecentSessionsList
+        limit={limit}
+        sessionDetailRoute={sessionDetailRoute}
+        shellRail={shellRail}
+      />
+    </AgentPlatformShellProviders>
   );
 }

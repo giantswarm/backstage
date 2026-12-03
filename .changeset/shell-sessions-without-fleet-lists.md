@@ -2,4 +2,4 @@
 '@giantswarm/backstage-plugin-agent-platform': minor
 ---
 
-The sessions list in the shell rail and the shell's Notification inbox read only the person's sessions and each installation's agents, for the agents' names. They no longer list Harnesses, MCP servers or model configurations on every page. New export `AgentPlatformShellProviders`: the query client, the organization directory and the sessions, for the shell around the plugin's pages. `SessionsDataProvider` takes an `agentIndex` to name sessions after instead of the agents of an `AgentsDataProvider` above it.
+The shell's recent sessions and Notification inbox use Agent lists and the organization directory's public-agent summaries for agent names and avatar identities. They no longer list Harnesses, MCP servers or model configurations on every page. `AgentPlatformShellProviders` supplies the query client, organization directory and sessions. `SessionsDataProvider` accepts an `agentIndex` for metadata supplied without an `AgentsDataProvider`.

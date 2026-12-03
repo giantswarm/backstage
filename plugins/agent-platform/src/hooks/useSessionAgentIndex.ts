@@ -3,12 +3,14 @@ import {
   Agent,
   useResources,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Installation scope is shared by the shell and plugin pages.
 import {
   applyInstallationScope,
   useInstallationInventory,
   useInstallationScope,
 } from '@giantswarm/backstage-plugin-gs';
 import { getAgentsRefetchInterval } from '../components/AgentsDataProvider/helpers';
+import { useOrganizationDirectory } from '../components/OrganizationDirectoryProvider';
 import {
   buildAgentIndex,
   type SessionAgent,
@@ -22,18 +24,13 @@ const AGENTS_OPTIONS = {
 };
 
 /**
- * The agents sessions are named after, from each installation's `Agent` list
- * alone: for a surface that shows sessions without the Agents list, which
- * also reads Harnesses, RemoteMCPServers, ModelConfigs and the organization
- * directory. The list's queries are the Agents list's, so the two share
- * their cache.
- *
- * Installations are read as the Agents list reads them: the kagent
- * installations in scope, the home alone until it has answered. A public
- * agent the person's read does not hold is not indexed, so its sessions keep
- * the label decoded from their `agent_id`. No model is resolved.
+ * Session agent identities from the scoped Agent lists and the shell's
+ * public-agent directory. Agent objects take precedence over summaries.
+ * Only Agent resources are queried; models and tool configuration are not
+ * needed to name a session or build its agent's avatar URL.
  */
 export function useSessionAgentIndex(): SessionAgentIndex {
+  const directory = useOrganizationDirectory();
   const inventory = useInstallationInventory();
   const { scope, home } = useInstallationScope();
   const scopedInstallations = applyInstallationScope(
@@ -66,18 +63,29 @@ export function useSessionAgentIndex(): SessionAgentIndex {
     }
   }, [homeAnswered, home]);
 
-  const agents: SessionAgent[] = resources.map(agent => ({
-    installation: agent.cluster,
-    namespace: agent.getNamespace() ?? '',
-    technicalName: agent.getName(),
-    name: agent.getDisplayName(),
-  }));
-  const agentsKey = agents
-    .map(
-      agent =>
-        `${agent.installation}/${agent.namespace}/${agent.technicalName}@${agent.name}`,
-    )
-    .join('|');
+  const agents: SessionAgent[] = [
+    ...resources.map(agent => ({
+      installation: agent.cluster,
+      namespace: agent.getNamespace() ?? '',
+      technicalName: agent.getName(),
+      name: agent.getDisplayName(),
+    })),
+    ...scopedInstallations.flatMap(installation =>
+      directory.publicAgentsOf(installation).flatMap(agent =>
+        agent.deleting
+          ? []
+          : [
+              {
+                installation,
+                namespace: agent.namespace,
+                technicalName: agent.name,
+                name: agent.displayName || agent.name,
+              },
+            ],
+      ),
+    ),
+  ];
+  const agentsKey = JSON.stringify(agents);
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   return useMemo(() => buildAgentIndex(agents), [agentsKey]);
