@@ -82,7 +82,14 @@ gs:
     clientSecret: ${CLUSTER_TOKEN_BROKER_CLIENT_SECRET}
     # Optional. Usually unset -- the broker's per-audience config owns the scope.
     # scope: ...
+    # Optional. How long a failed exchange is answered again without asking the
+    # broker, per person, installation and session. 0s turns it off.
+    # failedExchangeTtl: 30s
 ```
+
+Concurrent requests for one person and installation share one exchange. The
+broker gets 10 seconds to answer; a timeout answers `broker_timeout` and is not
+kept.
 
 ### Without muster: a Dex target per installation
 

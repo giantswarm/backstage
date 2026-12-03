@@ -392,7 +392,13 @@ describe('createClusterTokenRouter', () => {
     // A rejected subject token is a routine, already-handled outcome; it must
     // NOT reach Sentry (which the winston bridge forwards at `warn`).
     expect(logger.warn).not.toHaveBeenCalled();
-    expect(logger.debug).toHaveBeenCalledTimes(1);
+    expect(logger.info).toHaveBeenCalledWith(
+      'Cluster token exchange rejected: subject token invalid or expired',
+      expect.objectContaining({
+        installation: 'golem',
+        reason: 'subject_invalid',
+      }),
+    );
   });
 
   it('maps a broker client-auth failure to a broker_client_invalid reason', async () => {
@@ -440,7 +446,7 @@ describe('createClusterTokenRouter', () => {
       reason: 'subject_invalid',
     });
     expect(logger.warn).not.toHaveBeenCalled();
-    expect(logger.debug).toHaveBeenCalledTimes(1);
+    expect(logger.info).toHaveBeenCalledTimes(1);
   });
 
   it('maps an unreachable broker to 502', async () => {
@@ -472,6 +478,182 @@ describe('createClusterTokenRouter', () => {
       }),
     );
   });
+
+  describe('sharing exchanges', () => {
+    const brokerAnswers = (
+      answer: () => Response,
+      delayMs = 0,
+    ): jest.SpyInstance =>
+      jest
+        .spyOn(global, 'fetch')
+        .mockImplementation(
+          () =>
+            new Promise(resolve =>
+              setTimeout(() => resolve(answer()), delayMs),
+            ),
+        );
+    const minted = () =>
+      new Response(
+        JSON.stringify({ access_token: 'mc-token', expires_in: 1800 }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    const rejected = () =>
+      new Response(JSON.stringify({ error: 'invalid_target' }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    const exchangeAs = (
+      app: express.Express,
+      user: string,
+      subjectToken = 'subject-token',
+    ) => {
+      (httpAuth.credentials as jest.Mock).mockImplementationOnce(async () => ({
+        principal: { type: 'user', userEntityRef: user },
+      }));
+      return request(app)
+        .post('/cluster-token/golem')
+        .set(SUBJECT_TOKEN_HEADER, subjectToken);
+    };
+    const withFailedExchangeTtl = (failedExchangeTtl: string) =>
+      buildApp({
+        gs: {
+          ...BROKER_CONFIG.gs,
+          clusterTokenBroker: {
+            ...BROKER_CONFIG.gs.clusterTokenBroker,
+            failedExchangeTtl,
+          },
+        },
+      })!;
+
+    it('makes one broker call for concurrent exchanges of one person and installation', async () => {
+      const fetchSpy = brokerAnswers(minted, 20);
+      const app = buildApp()!;
+
+      const answers = await Promise.all([
+        exchangeAs(app, 'user:default/ada'),
+        exchangeAs(app, 'user:default/ada'),
+      ]);
+
+      expect(answers.map(res => res.body)).toEqual([
+        { token: 'mc-token', expiresInSeconds: 1800 },
+        { token: 'mc-token', expiresInSeconds: 1800 },
+      ]);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('makes one broker call per person', async () => {
+      const fetchSpy = brokerAnswers(minted, 20);
+      const app = buildApp()!;
+
+      await Promise.all([
+        exchangeAs(app, 'user:default/ada'),
+        exchangeAs(app, 'user:default/grace'),
+      ]);
+
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('answers a failed exchange from the failure cache for 30 seconds', async () => {
+      let now = 1_000_000;
+      jest.spyOn(Date, 'now').mockImplementation(() => now);
+      const fetchSpy = brokerAnswers(rejected);
+      const app = buildApp()!;
+
+      const first = await exchangeAs(app, 'user:default/ada');
+      now += 29_999;
+      const kept = await exchangeAs(app, 'user:default/ada');
+
+      expect(kept.status).toBe(502);
+      expect(kept.body).toEqual(first.body);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+      now += 1;
+      await exchangeAs(app, 'user:default/ada');
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('asks the broker again for a new subject token', async () => {
+      const fetchSpy = brokerAnswers(rejected);
+      const app = buildApp()!;
+
+      await exchangeAs(app, 'user:default/ada', 'old-session');
+      fetchSpy.mockImplementation(async () => minted());
+      const res = await exchangeAs(app, 'user:default/ada', 'new-session');
+
+      expect(res.status).toBe(200);
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it("does not answer one person with another's failure", async () => {
+      const fetchSpy = brokerAnswers(rejected);
+      const app = buildApp()!;
+
+      await exchangeAs(app, 'user:default/ada');
+      await exchangeAs(app, 'user:default/grace');
+
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('answers a broker that does not answer in time with broker_timeout, and does not keep it', async () => {
+      const fetchSpy = jest
+        .spyOn(global, 'fetch')
+        .mockRejectedValue(
+          new DOMException(
+            'The operation was aborted due to timeout',
+            'TimeoutError',
+          ),
+        );
+      const app = buildApp()!;
+
+      const res = await exchangeAs(app, 'user:default/ada');
+
+      expect(res.status).toBe(502);
+      expect(res.body).toEqual({
+        error: 'Token broker did not answer in time',
+        reason: 'broker_timeout',
+      });
+      expect(fetchSpy.mock.calls[0][1]).toEqual(
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Cluster token exchange failed: token broker timed out',
+        expect.objectContaining({
+          installation: 'golem',
+          reason: 'broker_timeout',
+        }),
+      );
+
+      await exchangeAs(app, 'user:default/ada');
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps no failure when failedExchangeTtl is 0s', async () => {
+      const fetchSpy = brokerAnswers(rejected);
+      const app = withFailedExchangeTtl('0s');
+
+      await exchangeAs(app, 'user:default/ada');
+      await exchangeAs(app, 'user:default/ada');
+
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps a failure for the configured failedExchangeTtl', async () => {
+      let now = 1_000_000;
+      jest.spyOn(Date, 'now').mockImplementation(() => now);
+      const fetchSpy = brokerAnswers(rejected);
+      const app = withFailedExchangeTtl('2m');
+
+      await exchangeAs(app, 'user:default/ada');
+      now += 119_999;
+      await exchangeAs(app, 'user:default/ada');
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+      now += 1;
+      await exchangeAs(app, 'user:default/ada');
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+  });
+
   describe('with a Dex target', () => {
     it("exchanges at the installation's Dex for an id_token", async () => {
       const fetchSpy = mockBrokerResponse({

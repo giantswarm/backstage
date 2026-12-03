@@ -62,6 +62,7 @@ const CLUSTER_TOKEN_ERROR_MESSAGES: Record<ClusterTokenErrorReason, string> = {
   'session-expired': SESSION_EXPIRED_MESSAGE,
   subject_invalid: 'Your session was rejected, sign in again.',
   broker_unreachable: 'Token broker is unreachable',
+  broker_timeout: 'Token broker did not answer in time -- try again shortly',
   broker_unavailable:
     'Token broker is briefly unavailable -- try again shortly',
   exchange_failed: 'Token exchange failed',
@@ -70,6 +71,7 @@ const CLUSTER_TOKEN_ERROR_MESSAGES: Record<ClusterTokenErrorReason, string> = {
 
 const CLUSTER_TOKEN_ERROR_REASONS: ReadonlySet<string> = new Set([
   'broker_unreachable',
+  'broker_timeout',
   'broker_unavailable',
   'exchange_failed',
   'subject_invalid',

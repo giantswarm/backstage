@@ -1,5 +1,10 @@
 import { oidcAuthenticator } from '@backstage/plugin-auth-backend-module-oidc-provider';
-import { gsOidcAuthenticator, requestedConnectorId } from './authenticator';
+import { LoggerService } from '@backstage/backend-plugin-api';
+import {
+  gsOidcAuthenticator,
+  logRefreshFailures,
+  requestedConnectorId,
+} from './authenticator';
 
 jest.mock('@backstage/plugin-auth-backend-module-oidc-provider', () => ({
   oidcAuthenticator: {
@@ -239,5 +244,68 @@ describe('gsOidcAuthenticator', () => {
     // the first request after the failure triggers a fresh discovery
     await expect(ctx.promise).resolves.toBe(discovered);
     expect(mockInitialize).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('logRefreshFailures', () => {
+  const logger = { info: jest.fn() } as unknown as LoggerService;
+  const refreshInput = {
+    req: {},
+    refreshToken: 'refresh-token-value',
+    scope: 'openid',
+  } as Parameters<typeof oidcAuthenticator.refresh>[0];
+  const ctx = {} as Parameters<typeof oidcAuthenticator.refresh>[1];
+  const withRefresh = (refresh: jest.Mock) =>
+    logRefreshFailures({ ...oidcAuthenticator, refresh }, logger, 'oidc-main');
+
+  beforeEach(() => jest.clearAllMocks());
+
+  it('logs the OAuth error code of a failed refresh and rethrows', async () => {
+    const failure = Object.assign(
+      new Error('invalid_grant (Refresh token is invalid)'),
+      {
+        name: 'OPError',
+        error: 'invalid_grant',
+      },
+    );
+    const authenticator = withRefresh(jest.fn().mockRejectedValue(failure));
+
+    await expect(authenticator.refresh(refreshInput, ctx)).rejects.toBe(
+      failure,
+    );
+
+    expect(logger.info).toHaveBeenCalledWith('Session refresh failed', {
+      provider: 'oidc-main',
+      reason: 'invalid_grant',
+    });
+  });
+
+  it('logs only the name of an error without an OAuth code', async () => {
+    const failure = new Error('unexpected iss value, expected x, got: y');
+    failure.name = 'RPError';
+    const authenticator = withRefresh(jest.fn().mockRejectedValue(failure));
+
+    await expect(authenticator.refresh(refreshInput, ctx)).rejects.toBe(
+      failure,
+    );
+
+    expect(logger.info).toHaveBeenCalledWith('Session refresh failed', {
+      provider: 'oidc-main',
+      reason: 'RPError',
+    });
+    expect(JSON.stringify((logger.info as jest.Mock).mock.calls)).not.toMatch(
+      /refresh-token-value|iss value/,
+    );
+  });
+
+  it('logs nothing for a refresh that succeeds', async () => {
+    const refreshed = { fullProfile: {}, session: {} };
+    const authenticator = withRefresh(jest.fn().mockResolvedValue(refreshed));
+
+    await expect(authenticator.refresh(refreshInput, ctx)).resolves.toBe(
+      refreshed,
+    );
+
+    expect(logger.info).not.toHaveBeenCalled();
   });
 });
