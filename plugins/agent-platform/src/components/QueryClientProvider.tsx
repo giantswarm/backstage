@@ -1,4 +1,4 @@
-import { ReactNode, createContext, useContext, useMemo } from 'react';
+import { ReactNode, createContext, useContext } from 'react';
 import type { QueryKey } from '@tanstack/react-query';
 import {
   QueryClient,
@@ -8,8 +8,8 @@ import {
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { fixtureScenarioCacheBuster } from '@giantswarm/backstage-plugin-gs-common';
 import {
-  createPluginQueryPersister,
   shouldPersistQuery,
+  usePluginQueryPersister,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
 import { shouldRetryMusterQuery } from '@giantswarm/backstage-plugin-muster';
 import { PortalSessionEndedError } from '../lib/portalSession';
@@ -230,14 +230,10 @@ function onRestored() {
 const ProviderMounted = createContext(false);
 
 const RootQueryClientProvider = ({ children }: { children: ReactNode }) => {
-  const persister = useMemo(
-    () =>
-      createPluginQueryPersister({
-        key: AGENT_PLATFORM_PERSISTER_KEY,
-        throttleTime: PERSIST_THROTTLE_MS,
-      }),
-    [],
-  );
+  const persister = usePluginQueryPersister({
+    key: AGENT_PLATFORM_PERSISTER_KEY,
+    throttleTime: PERSIST_THROTTLE_MS,
+  });
 
   return (
     <PersistQueryClientProvider

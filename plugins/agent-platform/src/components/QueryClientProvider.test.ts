@@ -3,6 +3,7 @@ import { persistQueryClientRestore } from '@tanstack/react-query-persist-client'
 import {
   createPluginQueryPersister,
   LEGACY_SHARED_PERSISTER_KEY,
+  PLUGIN_QUERY_CACHE_KEY_PREFIX,
   type PersistedQueryClient,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
 import {
@@ -197,17 +198,21 @@ describe('AGENT_PLATFORM_CACHE_BUSTER', () => {
     } as PersistedQueryClient;
   }
 
+  const storedKey = `${PLUGIN_QUERY_CACHE_KEY_PREFIX}${AGENT_PLATFORM_PERSISTER_KEY}`;
+  const owner = 'user:default/alice';
+
   async function restore(storedBuster: string) {
     const storage = new MemoryStorage();
     storage.setItem(
-      AGENT_PLATFORM_PERSISTER_KEY,
-      JSON.stringify(previousReleaseBlob(storedBuster)),
+      storedKey,
+      JSON.stringify({ ...previousReleaseBlob(storedBuster), owner }),
     );
     const queryClient = new QueryClient();
     await persistQueryClientRestore({
       queryClient,
       persister: createPluginQueryPersister({
         key: AGENT_PLATFORM_PERSISTER_KEY,
+        owner: async () => owner,
         storage,
       }),
       buster: AGENT_PLATFORM_CACHE_BUSTER,
@@ -227,7 +232,7 @@ describe('AGENT_PLATFORM_CACHE_BUSTER', () => {
     const { queryClient, storage } = await restore('');
 
     expect(queryClient.getQueryCache().getAll()).toHaveLength(0);
-    expect(storage.getItem(AGENT_PLATFORM_PERSISTER_KEY)).toBeNull();
+    expect(storage.getItem(storedKey)).toBeNull();
   });
 
   it('restores a blob written under the current version', async () => {

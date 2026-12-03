@@ -15,6 +15,13 @@ import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persi
 export const LEGACY_SHARED_PERSISTER_KEY = 'REACT_QUERY_OFFLINE_CACHE';
 
 /**
+ * Starts every localStorage key {@link createPluginQueryPersister} writes, so
+ * {@link removePluginQueryCaches} finds the caches of every plugin, including
+ * those of plugins this page never mounted.
+ */
+export const PLUGIN_QUERY_CACHE_KEY_PREFIX = 'plugin-query-cache:';
+
+/**
  * Default ceiling for one plugin's serialised cache, in UTF-16 code units (what
  * `JSON.stringify(...).length` measures and what browsers charge localStorage
  * against). Well under the ~5 MB origin budget even with three plugins at their
@@ -35,16 +42,30 @@ export interface PersistedQueryClient {
   timestamp: number;
   buster: string;
   clientState: DehydratedState;
+  /**
+   * The user entity ref of the person the client was written for. Not part of
+   * TanStack's envelope: {@link createPluginQueryPersister} adds it on write
+   * and restores a client only for the same person.
+   */
+  owner?: string;
 }
 
 type PersistedQuery = DehydratedState['queries'][number];
 
 export interface PluginQueryPersisterOptions {
   /**
-   * The localStorage key. One per plugin, and never the library default: two
-   * providers on one key merge their caches (see {@link LEGACY_SHARED_PERSISTER_KEY}).
+   * The plugin's key, stored under {@link PLUGIN_QUERY_CACHE_KEY_PREFIX}. One
+   * per plugin, and never the library default: two providers on one key merge
+   * their caches (see {@link LEGACY_SHARED_PERSISTER_KEY}).
    */
   key: string;
+  /**
+   * The signed-in person's user entity ref. With it, a persisted client is
+   * restored only when it was written for the same person, and a rejection or
+   * an empty ref counts as nobody, for whom nothing is restored. Without it,
+   * a client is restored for whoever reads it.
+   */
+  owner?: () => Promise<string>;
   /** Defaults to `window.localStorage`. */
   storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
   /** Passed through to the async storage persister (library default 1 s). */
@@ -189,6 +210,7 @@ export function deserializePersistedClient(raw: string): PersistedQueryClient {
   return {
     timestamp: parsed.timestamp,
     buster: typeof parsed.buster === 'string' ? parsed.buster : '',
+    ...(typeof parsed.owner === 'string' && { owner: parsed.owner }),
     clientState: {
       queries: queries.filter(isHydratableQuery),
       mutations: Array.isArray(mutations)
@@ -202,9 +224,13 @@ export function deserializePersistedClient(raw: string): PersistedQueryClient {
  * The persister every plugin `QueryClientProvider` that wraps
  * `PersistQueryClientProvider` should use.
  *
- * - **Its own key**, so plugins stop merging caches (see
- *   {@link LEGACY_SHARED_PERSISTER_KEY}); the legacy shared blob is removed on
- *   creation because it otherwise keeps its ~5 MB of the origin's quota.
+ * - **Its own key** under {@link PLUGIN_QUERY_CACHE_KEY_PREFIX}, so plugins
+ *   stop merging caches (see {@link LEGACY_SHARED_PERSISTER_KEY}); the legacy
+ *   shared blob and the plugin's unprefixed key are removed on creation,
+ *   because nothing reads them and they keep their share of the quota.
+ * - **One person's cache**, given `owner`: every write records it, and a
+ *   client written for anyone else restores as expired, which
+ *   `persistQueryClientRestore` answers by removing it.
  * - **A size guard** on every write: over `maxChars`, the oldest queries are
  *   left out of the persisted copy ({@link trimPersistedClient}).
  * - **Quota errors** are retried with the client halved (oldest first) a few
@@ -213,6 +239,7 @@ export function deserializePersistedClient(raw: string): PersistedQueryClient {
  */
 export function createPluginQueryPersister({
   key,
+  owner,
   storage = window.localStorage,
   throttleTime,
   maxChars = DEFAULT_PERSISTED_CACHE_MAX_CHARS,
@@ -224,17 +251,39 @@ export function createPluginQueryPersister({
   }
   try {
     storage.removeItem(LEGACY_SHARED_PERSISTER_KEY);
+    storage.removeItem(key);
   } catch {
     // Storage may be unavailable (privacy mode); persistence simply won't work.
   }
 
+  let ownerRef: Promise<string | undefined> | undefined;
+  const currentOwner = (readOwner: () => Promise<string>) => {
+    ownerRef ??= readOwner().then(
+      ref => ref || undefined,
+      () => undefined,
+    );
+    return ownerRef;
+  };
+
   return createAsyncStoragePersister({
     storage,
-    key,
+    key: `${PLUGIN_QUERY_CACHE_KEY_PREFIX}${key}`,
     throttleTime,
-    serialize: (client: PersistedQueryClient) =>
-      trimPersistedClient(client, maxChars).serialized,
-    deserialize: deserializePersistedClient,
+    serialize: async (client: PersistedQueryClient) =>
+      trimPersistedClient(
+        owner ? { ...client, owner: await currentOwner(owner) } : client,
+        maxChars,
+      ).serialized,
+    deserialize: async (raw: string) => {
+      const client = deserializePersistedClient(raw);
+      if (!owner) {
+        return client;
+      }
+      const reader = await currentOwner(owner);
+      return reader !== undefined && client.owner === reader
+        ? client
+        : EMPTY_EXPIRED_CLIENT;
+    },
     retry: ({ persistedClient, errorCount }) => {
       if (errorCount > MAX_RETRIES_ON_STORAGE_ERROR) {
         return undefined;
@@ -247,4 +296,25 @@ export function createPluginQueryPersister({
       return trimmed.dropped > 0 ? trimmed.client : undefined;
     },
   });
+}
+
+/**
+ * Removes every plugin's persisted query cache from the browser: what signing
+ * out does, so one person's cached lists do not stay on a shared machine.
+ */
+export function removePluginQueryCaches(
+  storage: Pick<Storage, 'length' | 'key' | 'removeItem'> = window.localStorage,
+): void {
+  try {
+    const keys: string[] = [];
+    for (let index = 0; index < storage.length; index += 1) {
+      const key = storage.key(index);
+      if (key?.startsWith(PLUGIN_QUERY_CACHE_KEY_PREFIX)) {
+        keys.push(key);
+      }
+    }
+    keys.forEach(key => storage.removeItem(key));
+  } catch {
+    // Storage may be unavailable (privacy mode); then nothing was persisted.
+  }
 }
