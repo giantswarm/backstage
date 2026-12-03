@@ -154,6 +154,8 @@ type MockNamespacedAgents = {
   data: unknown[];
   /** The RemoteMCPServers (toolset carriers) its namespaces answer with. */
   carriers?: unknown[];
+  /** The namespaces whose Agent lists answered; others refused. */
+  namespaces?: string[];
 };
 // One marked refused refused the list in every namespace (no tenant binds
 // the person there).
@@ -192,6 +194,9 @@ jest.mock('../../hooks/useNamespacedResources', () => {
             : carriersOf(cluster).map(() => ({
                 metadata: { name: 'carrier', resourceVersion: '1' },
               })),
+          ...(agentsRead && readOf(cluster).namespaces
+            ? { namespaces: readOf(cluster).namespaces }
+            : {}),
         })),
         pendingInstallations: forbidden.filter(
           cluster => answer(cluster) === 'pending',
@@ -209,6 +214,8 @@ jest.mock('../../hooks/useNamespacedResources', () => {
 
 type AgentSpec = {
   name: string;
+  /** Default `team-a`. */
+  namespace?: string;
   resourceVersion?: string;
   description?: string;
   readiness?: AgentReadiness;
@@ -220,7 +227,7 @@ type AgentSpec = {
 function fakeAgent(cluster: string, spec: AgentSpec) {
   return {
     cluster,
-    getNamespace: () => 'team-a',
+    getNamespace: () => spec.namespace ?? 'team-a',
     getName: () => spec.name,
     getDisplayName: () => spec.name,
     getDescription: () => spec.description ?? '',
@@ -478,24 +485,26 @@ describe('AgentsDataProvider', () => {
     expect(hook.current.isLoadingMore).toBe(false);
   });
 
-  it('lists the public agents of an installation its own read holds none of, and none its answered read no longer holds', async () => {
+  it('lists the public agents of an installation its own read holds none of, with its session gate', async () => {
     // Every namespace of grizzly refused the person's read, and its
-    // agent-manager lists a public agent there. alpha's read answered
-    // without `gone`, which a cached summary still names.
+    // agent-manager lists a public agent there.
     mockUseResources.mockReturnValue(
       result({ succeeded: { alpha: ['a1'] }, failed: ['grizzly'] }),
     );
     mockKagent = { installations: ['alpha', 'grizzly'], isProbing: false };
     mockNamespacedRead = { grizzly: 'refused' };
     mockAgentManagerPresence = { grizzly: 'sharedIdentity' };
-    const summary = (name: string): PublicAgentSummary => ({
-      name,
-      namespace: 'share-3fa',
-      organization: 'quince',
-      ready: true,
-    });
     mockPublic = {
-      agents: { alpha: [summary('gone')], grizzly: [summary('guide')] },
+      agents: {
+        grizzly: [
+          {
+            name: 'guide',
+            namespace: 'share-3fa',
+            organization: 'quince',
+            ready: true,
+          },
+        ],
+      },
       owners: { 'share-3fa': { organization: 'quince', member: false } },
     };
 
@@ -514,6 +523,94 @@ describe('AgentsDataProvider', () => {
       sessionBlocker: expect.stringContaining('no per-user sign-in'),
     });
     expect(hook.current.noAccessInstallations).toEqual([]);
+  });
+
+  it('lists the public agents an answered read cannot hold, and brings back none deleted while the list is open', async () => {
+    // alpha's read, namespace by namespace, answered in share-3fa and was
+    // refused in share-b07. agent-manager lists `starter` in share-3fa,
+    // whose first install failed (no Agent object), `retired` there, from
+    // before its release rendered, and `locked` in share-b07.
+    mockKagent = { installations: ['alpha'], isProbing: false };
+    mockUseResources.mockReturnValue(result({ failed: ['alpha'] }));
+    const readHolding = (names: string[]) => ({
+      agents: names.map(name =>
+        fakeAgent('alpha', { name, namespace: 'share-3fa' }),
+      ),
+      data: names.map(name => ({ metadata: { name, resourceVersion: '1' } })),
+      namespaces: ['share-3fa'],
+    });
+    mockNamespacedRead = { alpha: readHolding(['retired']) };
+    const summary = (
+      fields: Partial<PublicAgentSummary> & { name: string },
+    ): PublicAgentSummary => ({
+      namespace: 'share-3fa',
+      organization: 'quince',
+      ready: null,
+      exists: false,
+      ...fields,
+    });
+    const starter = summary({
+      name: 'starter',
+      releaseReason: 'InstallFailed',
+      releaseMessage:
+        'Helm install failed: timed out waiting for the condition',
+    });
+    const listing = [
+      starter,
+      summary({ name: 'retired' }),
+      summary({
+        name: 'locked',
+        namespace: 'share-b07',
+        organization: 'lumen',
+        ready: true,
+        exists: true,
+      }),
+    ];
+    mockPublic = {
+      agents: { alpha: listing },
+      owners: {
+        'share-3fa': { organization: 'quince', member: false },
+        'share-b07': { organization: 'lumen', member: false },
+      },
+    };
+
+    const { result: hook, rerender } = renderUseAgents();
+    const ids = () => hook.current.rows.map(row => row.id);
+
+    await waitFor(() =>
+      expect(ids()).toEqual([
+        'alpha/share-b07/locked',
+        'alpha/share-3fa/retired',
+        'alpha/share-3fa/starter',
+      ]),
+    );
+    // As agent-manager reports it.
+    expect(hook.current.rows[2]).toMatchObject({
+      readiness: 'notReady',
+      readinessMessage:
+        'Helm install failed: timed out waiting for the condition',
+      publicOwner: { organization: 'quince' },
+    });
+
+    // `retired` is deleted: the read no longer holds it, and the cached
+    // summary still names it.
+    mockNamespacedRead = { alpha: readHolding([]) };
+    rerender();
+    await waitFor(() =>
+      expect(ids()).toEqual([
+        'alpha/share-b07/locked',
+        'alpha/share-3fa/starter',
+      ]),
+    );
+
+    // `starter` is deleted: agent-manager lists its release while it is
+    // uninstalled.
+    mockPublic = {
+      ...mockPublic,
+      agents: { alpha: [{ ...starter, deleting: true }, listing[2]] },
+    };
+    rerender();
+    await waitFor(() => expect(ids()).toEqual(['alpha/share-b07/locked']));
   });
 
   it('tells an installation where no namespace may be read apart from one that could not be read', async () => {

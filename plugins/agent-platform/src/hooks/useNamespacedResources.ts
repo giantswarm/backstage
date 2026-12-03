@@ -37,8 +37,17 @@ export type ResourceClass<R extends KubeObject<any>> = (new (
   getGVK(): MultiVersionResourceMatcher;
 };
 
-/** One installation's list, as `useResources` reports it. */
-export type ClusterData = { cluster: string; data: KubeObjectInterface[] };
+/**
+ * One installation's list, as `useResources` reports it. A list read
+ * namespace by namespace names the namespaces whose lists answered
+ * (`namespaces`): a refused namespace is not among them. A cluster-wide list
+ * names none, since it holds every namespace.
+ */
+export type ClusterData = {
+  cluster: string;
+  data: KubeObjectInterface[];
+  namespaces?: string[];
+};
 
 /** The part of a `useResources` result the fallback reads and returns. */
 export type ResourcesResult<R> = {
@@ -353,6 +362,8 @@ export function useNamespacedResources<R extends KubeObject<any>>(
 
   return useMemo(() => {
     const items = new Map<string, KubeObjectInterface[]>();
+    // The namespaces whose lists answered, per installation.
+    const answered = new Map<string, string[]>();
     const pending = new Set<string>();
     const failed = new Set<string>();
     // Installations with a namespace that refused the list.
@@ -362,12 +373,16 @@ export function useNamespacedResources<R extends KubeObject<any>>(
         pending.add(installation);
       }
     });
-    targets.forEach(({ installation }, index) => {
+    targets.forEach(({ installation, namespace }, index) => {
       const list = lists[index];
       if (list.isSuccess) {
         items.set(installation, [
           ...(items.get(installation) ?? []),
           ...list.data,
+        ]);
+        answered.set(installation, [
+          ...(answered.get(installation) ?? []),
+          namespace,
         ]);
       } else if (isAwaitingData(list)) {
         pending.add(installation);
@@ -390,7 +405,11 @@ export function useNamespacedResources<R extends KubeObject<any>>(
       .filter(
         name => items.has(name) && !pending.has(name) && !failed.has(name),
       )
-      .map(cluster => ({ cluster, data: items.get(cluster)! }));
+      .map(cluster => ({
+        cluster,
+        data: items.get(cluster)!,
+        namespaces: answered.get(cluster)!,
+      }));
     return {
       resources: clustersData.flatMap(({ cluster, data }) =>
         data.map(item => new Resource(item, cluster)),

@@ -53,6 +53,17 @@ export type PublicAgentSummary = {
   implicitFullAccess?: boolean;
   /** The Agent's verdict; `null` while it has not reported. */
   ready: boolean | null;
+  /**
+   * `false` while the agent's release has not rendered the Agent object (a
+   * first install still running or failed). Absent, it is taken to exist.
+   */
+  exists?: boolean;
+  /** The agent's release is being uninstalled. */
+  deleting?: boolean;
+  /** Why the release is not Ready, where it reports that (`InstallFailed`). */
+  releaseReason?: string;
+  /** The release's own words for that. */
+  releaseMessage?: string;
 };
 
 /** `list_agents` with `public: true` and no `organization`, as the portal reads it. */

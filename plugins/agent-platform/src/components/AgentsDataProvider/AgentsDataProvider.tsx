@@ -52,9 +52,11 @@ import {
   selectKagentMissing,
   selectUnknownPin,
   TRANSITIONAL_REFETCH_INTERVAL_MS,
+  publicAgentsToJoin,
   sortAgentRows,
   toAgentRow,
   withPublicAgents,
+  type AgentsRead,
 } from './helpers';
 import { useOrganizationDirectory } from '../OrganizationDirectoryProvider';
 
@@ -146,8 +148,11 @@ const AgentsContext = createContext<AgentsContextValue | undefined>(undefined);
  * The public agents of every organization join them, from agent-manager's
  * `list_agents` with `public: true` as the organization directory reads it:
  * each names its organization and carries the Public badge, once, however
- * many reads hold it (`withPublicAgents`). Its summaries make rows only on
- * an installation whose own read has not answered.
+ * many reads hold it (`withPublicAgents`). Its summaries make rows only where
+ * the installation's own read cannot speak for the agent
+ * (`publicAgentsToJoin`): the read has not answered, did not answer in the
+ * agent's namespace, or holds no Agent of a release agent-manager says has
+ * rendered none.
  */
 /**
  * The Agents list's interval: {@link getAgentsRefetchInterval}, tightened to
@@ -243,6 +248,15 @@ export function AgentsDataProvider({ children }: { children: ReactNode }) {
   const [harnessesByInstallation, setHarnessesByInstallation] = useState<
     Record<string, Harness[]>
   >({});
+  // What each answered read can speak for, beside its agents: the
+  // namespaces a namespace-by-namespace read answered in (an installation
+  // read cluster-wide has no entry: every namespace), and the ids of every
+  // agent a read has held while the list is mounted.
+  const [readNamespacesByInstallation, setReadNamespacesByInstallation] =
+    useState<Record<string, string[]>>({});
+  const [heldAgents, setHeldAgents] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
 
   // Home first, literally: the home installation is queried alone, and the
   // others only once it has answered (rows, an empty list, or a failure), so
@@ -337,11 +351,13 @@ export function AgentsDataProvider({ children }: { children: ReactNode }) {
   // fresh arrays every render).
   const readSignature = useMemo(() => {
     const ok = clustersData.map(
-      ({ cluster, data }) =>
+      ({ cluster, data, namespaces }) =>
         // Include resourceVersion so an in-place edit to an existing Agent
         // (same name, changed model/description/skills/annotation) changes the
         // signature and the reconcile effect refreshes its cached instance.
-        `ok:${cluster}:${data
+        // And the namespaces it answered in, so a namespace that answers or
+        // refuses since changes what the read speaks for.
+        `ok:${cluster}:${namespaces?.join('+') ?? '*'}:${data
           .map(
             item =>
               `${item.metadata?.name ?? ''}@${
@@ -387,6 +403,28 @@ export function AgentsDataProvider({ children }: { children: ReactNode }) {
       nextAgents[agent.cluster]?.push(agent);
     }
     setAgentsByInstallation(prev => ({ ...prev, ...nextAgents }));
+    const answeredIn = new Map(
+      clustersData.map(({ cluster, namespaces }) => [cluster, namespaces]),
+    );
+    setReadNamespacesByInstallation(prev => {
+      const next = { ...prev };
+      for (const cluster of succeeded) {
+        const namespaces = answeredIn.get(cluster);
+        if (namespaces) {
+          next[cluster] = namespaces;
+        } else {
+          delete next[cluster];
+        }
+      }
+      return next;
+    });
+    const read = resources.map(
+      agent =>
+        `${agent.cluster}/${agent.getNamespace() ?? ''}/${agent.getName()}`,
+    );
+    setHeldAgents(prev =>
+      read.every(id => prev.has(id)) ? prev : new Set([...prev, ...read]),
+    );
 
     const failedNow = errors
       .map(e => e.cluster)
@@ -508,17 +546,35 @@ export function AgentsDataProvider({ children }: { children: ReactNode }) {
         ? prev
         : kept;
     });
+    setReadNamespacesByInstallation(prev => {
+      const kept = Object.fromEntries(
+        Object.entries(prev).filter(([cluster]) => scoped.has(cluster)),
+      );
+      return Object.keys(kept).length === Object.keys(prev).length
+        ? prev
+        : kept;
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scopedInstallationsKey]);
 
-  // The installations in scope whose own read of Agents has not answered (or
-  // failed) and whose public agents agent-manager lists: they have rows from
-  // its summaries until the read answers. Once it has, the read decides, so
-  // a summary cached from before an agent was deleted brings no row back:
-  // the read covers every public namespace the listing names.
+  // What an installation's answered read speaks for; `undefined` until it
+  // has answered.
+  const readOf = (cluster: string): AgentsRead | undefined =>
+    cluster in agentsByInstallation
+      ? {
+          namespaces: readNamespacesByInstallation[cluster],
+          held: heldAgents,
+        }
+      : undefined;
+
+  // The installations in scope with public agents whose summaries make rows
+  // (`publicAgentsToJoin`): until the installation's read answers, every
+  // one agent-manager lists; once it has, the ones the read cannot speak
+  // for. Their rows need the installation's session gate too.
   const publicInstallations = scopedInstallations.filter(
     cluster =>
-      !(cluster in agentsByInstallation) && publicAgentsOf(cluster).length > 0,
+      publicAgentsToJoin(cluster, publicAgentsOf(cluster), readOf(cluster))
+        .length > 0,
   );
   const publicInstallationsKey = publicInstallations.join(',');
 
@@ -599,7 +655,7 @@ export function AgentsDataProvider({ children }: { children: ReactNode }) {
         return withPublicAgents(
           read,
           cluster,
-          cluster in agentsByInstallation ? [] : publicAgentsOf(cluster),
+          publicAgentsToJoin(cluster, publicAgentsOf(cluster), readOf(cluster)),
           namespace => publicOwnerOf(cluster, namespace),
         ).map(row => ({ ...row, ...sessionGate }));
       }),
@@ -710,6 +766,8 @@ export function AgentsDataProvider({ children }: { children: ReactNode }) {
     publicOwnerOf,
     publicAgentsOf,
     publicInstallationsKey,
+    readNamespacesByInstallation,
+    heldAgents,
   ]);
 
   return (

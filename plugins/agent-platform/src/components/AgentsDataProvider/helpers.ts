@@ -526,20 +526,35 @@ export function withPublicOwner(row: AgentRow, owner: PublicOwner): AgentRow {
   };
 }
 
-/** A summary's readiness, as the row's readiness says it. */
-function readinessOfSummary(ready: boolean | null): AgentReadiness {
-  if (ready === true) {
-    return 'ready';
+/**
+ * A summary's readiness, as the row's readiness says it: the Agent's
+ * verdict, or Not ready where the agent's release reports a failure (a first
+ * install that failed renders no Agent to give a verdict), with the
+ * release's own words for the status's info.
+ */
+function readinessOfSummary(
+  agent: PublicAgentSummary,
+): Pick<AgentRow, 'readiness' | 'readinessMessage'> {
+  if (agent.ready === true) {
+    return { readiness: 'ready' };
   }
-  return ready === false ? 'notReady' : 'pending';
+  if (agent.ready === false || agent.releaseReason) {
+    return {
+      readiness: 'notReady',
+      ...(agent.releaseMessage
+        ? { readinessMessage: agent.releaseMessage }
+        : {}),
+    };
+  }
+  return { readiness: 'pending' };
 }
 
 /**
  * A public agent as a row, from `list_agents`' summary alone: for an agent
  * of a public namespace the installation's own read of Agents does not hold
- * (the read is still out, or failed). It names what the summary says: no
- * skills, no Harness title, and the model by its ModelConfig's name; the
- * agent's page reads the agent itself.
+ * ({@link publicAgentsToJoin}). It names what the summary says: no skills,
+ * no Harness title, and the model by its ModelConfig's name; the agent's
+ * page reads the agent itself.
  */
 export function toPublicAgentRow(
   agent: PublicAgentSummary,
@@ -576,7 +591,7 @@ export function toPublicAgentRow(
         : {}),
       ...(agent.harness ? { harness: agent.harness } : {}),
       skillCount: 0,
-      readiness: readinessOfSummary(agent.ready),
+      ...readinessOfSummary(agent),
       ...(agent.createdBy ? { createdBy: agent.createdBy } : {}),
       ...(agent.createdByName ? { createdByName: agent.createdByName } : {}),
       ...(defaultWorkspace ? { defaultWorkspace } : {}),
@@ -587,11 +602,61 @@ export function toPublicAgentRow(
   );
 }
 
+/** What an installation's answered read of Agents can speak for. */
+export type AgentsRead = {
+  /**
+   * The namespaces the read answered in, where it read namespace by
+   * namespace; absent, every namespace (a cluster-wide list).
+   */
+  namespaces?: readonly string[];
+  /**
+   * The ids (`<installation>/<namespace>/<name>`) of every agent the read
+   * has held while the list is mounted.
+   */
+  held: ReadonlySet<string>;
+};
+
+/**
+ * The public agents of `installation` whose summaries may make rows of
+ * their own ({@link withPublicAgents}). A release being uninstalled makes
+ * none. Before the installation's read of Agents has answered (`read`
+ * undefined), every other summary may. Once it has, a summary may only
+ * where the read cannot speak for the agent: its namespace is one the read
+ * did not answer in (refused, or not read yet), or agent-manager says the
+ * release has rendered no Agent object (`exists: false`), which no read of
+ * Agents holds, and the read never held the agent. So an agent deleted while
+ * the list is mounted does not come back from a cached summary: where the
+ * read answered, it decides on every Agent that exists, and a summary cached
+ * before the release rendered names an agent the read has held since.
+ */
+export function publicAgentsToJoin(
+  installation: string,
+  summaries: readonly PublicAgentSummary[],
+  read: AgentsRead | undefined,
+): PublicAgentSummary[] {
+  return summaries.filter(agent => {
+    if (agent.deleting) {
+      return false;
+    }
+    if (
+      !read ||
+      (read.namespaces && !read.namespaces.includes(agent.namespace))
+    ) {
+      return true;
+    }
+    return (
+      agent.exists === false &&
+      !read.held.has(`${installation}/${agent.namespace}/${agent.name}`)
+    );
+  });
+}
+
 /**
  * The rows of one installation's read of Agents with its public agents: a
  * row of a public namespace names its organization ({@link withPublicOwner}),
  * and a public agent the read does not hold joins as a row of its own
- * ({@link toPublicAgentRow}). Each agent is one row, by its id, however
+ * ({@link toPublicAgentRow}), from the summaries {@link publicAgentsToJoin}
+ * keeps. Each agent is one row, by its id, however
  * many answers name it: the read's row wins, since it holds the whole agent.
  * `publicOwnerOf` names the public namespace's owner; agents of a namespace
  * it names no owner for are not public rows.
