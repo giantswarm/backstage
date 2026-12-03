@@ -66,7 +66,6 @@ jest.mock('@giantswarm/backstage-plugin-gs', () => ({
 
 jest.mock('../AgentsDataProvider', () => ({
   useAgents: () => ({ rows: mockAgentRows }),
-  useOptionalAgents: () => ({ rows: mockAgentRows }),
 }));
 
 jest.mock('../../hooks/useKagentCapabilities', () => ({

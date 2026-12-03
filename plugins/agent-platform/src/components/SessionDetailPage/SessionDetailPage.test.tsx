@@ -95,7 +95,6 @@ jest.mock('../AgentsDataProvider', () => ({
     <>{children}</>
   ),
   useAgents: () => mockUseAgents(),
-  useOptionalAgents: () => mockUseAgents(),
 }));
 
 jest.mock('../../hooks/useAgentAvatarUrl', () => ({

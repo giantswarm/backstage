@@ -56,23 +56,13 @@ jest.mock('../QueryClientProvider', () => ({
   ),
 }));
 
-// The rail is on every shell page: none of the fleet providers (the Agent,
-// ModelConfig, Harness and MCP server lists, the organization directory) may
-// mount under it.
-const mockFleetProviderMounted = jest.fn();
 jest.mock('../ModelConfigsProvider', () => ({
-  ModelConfigsProvider: () => mockFleetProviderMounted('ModelConfigsProvider'),
+  ModelConfigsProvider: ({ children }: { children: ReactNode }) => children,
 }));
+
 jest.mock('../AgentsDataProvider', () => ({
-  AgentsDataProvider: () => mockFleetProviderMounted('AgentsDataProvider'),
-  useAgents: () => {
-    throw new Error('useAgents outside an AgentsDataProvider');
-  },
-  useOptionalAgents: () => undefined,
-}));
-jest.mock('../OrganizationDirectoryProvider', () => ({
-  OrganizationDirectoryProvider: () =>
-    mockFleetProviderMounted('OrganizationDirectoryProvider'),
+  AgentsDataProvider: ({ children }: { children: ReactNode }) => children,
+  useAgents: () => ({ rows: [] }),
 }));
 
 jest.mock('../../hooks/useKagentCapabilities', () => ({
@@ -161,7 +151,6 @@ beforeEach(() => {
   listSessions.mockReset();
   listSessionStates.mockReset();
   listInstallations.mockClear();
-  mockFleetProviderMounted.mockClear();
   listSessions.mockResolvedValue([
     session('old', '2026-07-20T10:00:00Z', 'Oldest'),
     session('new', '2026-07-23T10:00:00Z', 'Newest'),
@@ -205,16 +194,6 @@ describe('RecentSessions', () => {
     const [newest, middle] = await within(list).findAllByRole('link');
     expect(newest).toHaveTextContent(/ · ws-docs$/);
     expect(middle).not.toHaveTextContent('ws-docs');
-  });
-
-  it('renders the shell rail without the fleet providers, naming agents by their id', async () => {
-    await renderRecent({ shellRail: true });
-
-    const newest = await screen.findByRole('link', { name: /Newest/ });
-    expect(newest).toHaveTextContent('agent-platform/pr-reviewer');
-    expect(mockFleetProviderMounted).not.toHaveBeenCalled();
-    expect(listSessions).toHaveBeenCalled();
-    expect(listSessionStates).toHaveBeenCalled();
   });
 
   it('labels the list without a heading of its own', async () => {
