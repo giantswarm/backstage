@@ -218,6 +218,27 @@ describe('AppSignInPage', () => {
 });
 
 describe('removingQueryCachesOnSignOut', () => {
+  it('signs out when the browser denies localStorage access', async () => {
+    const storage = jest
+      .spyOn(window, 'localStorage', 'get')
+      .mockImplementation(() => {
+        throw new DOMException('Storage denied', 'SecurityError');
+      });
+    const signOut = jest.fn(async () => {});
+    const identity = removingQueryCachesOnSignOut({
+      getProfileInfo: jest.fn(),
+      getBackstageIdentity: jest.fn(),
+      getCredentials: jest.fn(),
+      signOut,
+    });
+    try {
+      await identity.signOut();
+      expect(signOut).toHaveBeenCalledTimes(1);
+    } finally {
+      storage.mockRestore();
+    }
+  });
+
   it("removes every plugin's persisted query cache before signing out", async () => {
     localStorage.setItem('gs-react-query-cache:user:default/alice', '{}');
     localStorage.setItem(

@@ -35,10 +35,7 @@ const EXPIRY_SKEW_SECONDS = 240;
 /** Fallback lifetime when the broker response carries no expires_in. */
 const DEFAULT_EXPIRES_IN_SECONDS = 300;
 
-/**
- * Deadline for one broker exchange, the same per-installation deadline the
- * gs backend's management cluster versions read uses.
- */
+/** Deadline for one broker exchange, including reading its response body. */
 const BROKER_TIMEOUT_MS = 15_000;
 
 /**
@@ -151,7 +148,21 @@ function readDexTargets(brokerConfig: Config): Map<string, DexTarget> {
 function parseOAuthError(body: string): string | undefined {
   try {
     const parsed = JSON.parse(body) as { error?: unknown };
-    return typeof parsed.error === 'string' ? parsed.error : undefined;
+    const knownCodes = [
+      'invalid_request',
+      'invalid_client',
+      'invalid_grant',
+      'unauthorized_client',
+      'unsupported_grant_type',
+      'invalid_scope',
+      'invalid_target',
+      'invalid_token',
+      'server_error',
+      'temporarily_unavailable',
+    ];
+    return typeof parsed.error === 'string' && knownCodes.includes(parsed.error)
+      ? parsed.error
+      : undefined;
   } catch {
     return undefined;
   }
@@ -247,8 +258,6 @@ export function createClusterTokenRouter(
     dexTarget: DexTarget | undefined;
     subjectToken: string;
     cacheKey: string;
-    failureKey: string;
-    userEntityRef: string;
   }): Promise<ExchangeOutcome> => {
     const {
       installation,
@@ -257,8 +266,6 @@ export function createClusterTokenRouter(
       dexTarget,
       subjectToken,
       cacheKey,
-      failureKey,
-      userEntityRef,
     } = args;
 
     const fail = (
@@ -274,7 +281,7 @@ export function createClusterTokenRouter(
         ...meta,
       });
       if (cache && failureCacheTtlMs > 0) {
-        failureCache.set(failureKey, {
+        failureCache.set(cacheKey, {
           failure,
           expiresAt: Date.now() + failureCacheTtlMs,
         });
@@ -321,13 +328,16 @@ export function createClusterTokenRouter(
 
     let response: Response;
     try {
+      const clientCredentials = [endpoint.clientId, endpoint.clientSecret]
+        .map(value =>
+          new URLSearchParams({ value }).toString().slice('value='.length),
+        )
+        .join(':');
       response = await fetch(endpoint.tokenUrl, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',
-          Authorization: `Basic ${Buffer.from(
-            `${endpoint.clientId}:${endpoint.clientSecret}`,
-          ).toString('base64')}`,
+          Authorization: `Basic ${Buffer.from(clientCredentials).toString('base64')}`,
         },
         body: params.toString(),
         signal,
@@ -390,9 +400,14 @@ export function createClusterTokenRouter(
       // not that the user's subject token was rejected. This is a broker
       // outage that hits every cluster at once and must not be reported to
       // users as an expired session.
-      if (oauthError === 'invalid_client') {
+      if (
+        oauthError === 'invalid_client' ||
+        (response.status === 401 &&
+          oauthError !== 'invalid_grant' &&
+          oauthError !== 'invalid_token')
+      ) {
         return fail(
-          'Cluster token exchange failed: portal could not authenticate to the broker (invalid_client)',
+          'Cluster token exchange failed: portal could not authenticate to the broker',
           {
             status: 502,
             error: 'Token exchange failed',
@@ -421,16 +436,10 @@ export function createClusterTokenRouter(
         );
       }
 
-      // An OAuth invalid_grant/invalid_token/invalid_request (or a bare 401
-      // that is not invalid_client) means the forwarded subject token was
-      // rejected: the user's main session, not the cluster, is the problem.
-      // The failure cache is keyed by the subject token's hash, so the
-      // next sign-in exchanges again at once.
+      // Only an explicit credential error identifies a rejected subject.
+      // RFC 8693 invalid_request also covers malformed exchange requests.
       const subjectRejected =
-        response.status === 401 ||
-        oauthError === 'invalid_grant' ||
-        oauthError === 'invalid_token' ||
-        oauthError === 'invalid_request';
+        oauthError === 'invalid_grant' || oauthError === 'invalid_token';
       if (subjectRejected) {
         return fail(
           'Cluster token exchange rejected: subject token invalid or expired',
@@ -443,11 +452,7 @@ export function createClusterTokenRouter(
         );
       }
 
-      // Everything else is a broker-side exchange failure, e.g.
-      // `invalid_target`, where the audience/installation is not served by
-      // the broker. The frontend asks only for installations marked covered
-      // (`clusterTokenAudience` or a Dex target), so this is a registration
-      // gap in the broker.
+      // Other exchange errors do not establish that the subject was rejected.
       return fail(
         'Cluster token exchange failed: broker rejected the exchange',
         {
@@ -459,18 +464,29 @@ export function createClusterTokenRouter(
       );
     }
 
-    let tokenResponse: { access_token?: string; expires_in?: number };
+    let responseBody: unknown;
     try {
-      tokenResponse = (await response.json()) as typeof tokenResponse;
+      responseBody = await response.json();
     } catch (error) {
       if (timedOut(error)) {
         return timeoutFailure();
       }
-      tokenResponse = {};
+      responseBody = undefined;
     }
-    if (!tokenResponse.access_token) {
+    const tokenResponse =
+      typeof responseBody === 'object' && responseBody !== null
+        ? (responseBody as Record<string, unknown>)
+        : {};
+    if (
+      typeof tokenResponse.access_token !== 'string' ||
+      !tokenResponse.access_token ||
+      (tokenResponse.expires_in !== undefined &&
+        (typeof tokenResponse.expires_in !== 'number' ||
+          !Number.isFinite(tokenResponse.expires_in) ||
+          tokenResponse.expires_in <= 0))
+    ) {
       return fail(
-        'Cluster token exchange failed: broker returned no access_token',
+        'Cluster token exchange failed: broker returned an invalid token response',
         {
           status: 502,
           error: 'Token exchange failed',
@@ -481,7 +497,8 @@ export function createClusterTokenRouter(
 
     const now = Date.now();
     const expiresInSeconds =
-      tokenResponse.expires_in ?? DEFAULT_EXPIRES_IN_SECONDS;
+      (tokenResponse.expires_in as number | undefined) ??
+      DEFAULT_EXPIRES_IN_SECONDS;
     // The token's own lifetime when it says: a broker that hands out a
     // token it cached itself reports only what is left of it in
     // expires_in. What is left is still measured on this backend's clock
@@ -495,11 +512,11 @@ export function createClusterTokenRouter(
     };
     tokenCache.set(cacheKey, token);
 
-    logger.debug(
-      `Minted cluster token for ${userEntityRef} on installation "${installation}" (${
-        dexTarget ? `Dex ${dexTarget.tokenUrl}` : `audience "${audience}"`
-      }, expires in ${expiresInSeconds}s)`,
-    );
+    logger.debug('Minted cluster token', {
+      installation,
+      broker: endpoint.kind,
+      expiresInSeconds,
+    });
 
     return { ok: true, token, expiresInSeconds };
   };
@@ -544,7 +561,7 @@ export function createClusterTokenRouter(
       const now = Date.now();
       pruneExpired(now);
 
-      const cacheKey = `${userEntityRef}:${installation}`;
+      const cacheKey = `${userEntityRef}:${installation}:${subjectTokenHash(subjectToken)}`;
       const lastsLongEnough = (token: CachedToken) =>
         token.expiresAt - now > EXPIRY_SKEW_SECONDS * 1000 &&
         (minLifetimeLeft === undefined ||
@@ -558,10 +575,7 @@ export function createClusterTokenRouter(
         return;
       }
 
-      // Keyed by the subject token's hash, never the token: a new sign-in
-      // brings a new subject token and is never answered from here.
-      const failureKey = `${cacheKey}:${subjectTokenHash(subjectToken)}`;
-      const cachedFailure = failureCache.get(failureKey);
+      const cachedFailure = failureCache.get(cacheKey);
       if (cachedFailure) {
         const { status, error, reason } = cachedFailure.failure;
         res.status(status).json({ error, reason });
@@ -570,7 +584,7 @@ export function createClusterTokenRouter(
 
       // Concurrent requests for one person, installation and subject token
       // share one broker exchange.
-      let outcome = inFlight.get(failureKey);
+      let outcome = inFlight.get(cacheKey);
       if (!outcome) {
         outcome = exchange({
           installation,
@@ -579,10 +593,8 @@ export function createClusterTokenRouter(
           dexTarget,
           subjectToken,
           cacheKey,
-          failureKey,
-          userEntityRef,
-        }).finally(() => inFlight.delete(failureKey));
-        inFlight.set(failureKey, outcome);
+        }).finally(() => inFlight.delete(cacheKey));
+        inFlight.set(cacheKey, outcome);
       }
       const result = await outcome;
 

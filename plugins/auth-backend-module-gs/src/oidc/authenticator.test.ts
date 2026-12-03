@@ -2,7 +2,6 @@ import { oidcAuthenticator } from '@backstage/plugin-auth-backend-module-oidc-pr
 import { mockServices } from '@backstage/backend-test-utils';
 import {
   createGsOidcAuthenticator,
-  refreshFailureReason,
   requestedConnectorId,
 } from './authenticator';
 
@@ -136,15 +135,32 @@ describe('gsOidcAuthenticator', () => {
     });
   });
 
-  describe('refreshFailureReason', () => {
+  describe('refresh failure log', () => {
     it.each([
       [{ error: 'invalid_grant', name: 'OPError' }, 'invalid_grant'],
       [{ code: 'ECONNREFUSED', name: 'Error' }, 'ECONNREFUSED'],
       [new TypeError('fetch failed'), 'TypeError'],
+      [{ error: 'alice@example.com', name: 'OPError' }, 'OPError'],
+      [{ code: 'secret-token', name: 'Error' }, 'Error'],
+      [{ name: 'alice@example.com' }, 'unknown'],
       ['a string', 'unknown'],
       [undefined, 'unknown'],
-    ])('reads %p as %s', (error, reason) => {
-      expect(refreshFailureReason(error)).toBe(reason);
+    ])('logs %p as %s', async (error, reason) => {
+      (oidcAuthenticator.refresh as jest.Mock).mockRejectedValue(error);
+      await expect(
+        gsOidcAuthenticator.refresh(
+          { scopeAlreadyGranted: true } as Parameters<
+            typeof oidcAuthenticator.refresh
+          >[0],
+          initializeResult(Promise.resolve({})) as unknown as Parameters<
+            typeof oidcAuthenticator.refresh
+          >[1],
+        ),
+      ).rejects.toBe(error);
+      expect(logger.warn).toHaveBeenCalledWith('Session refresh failed', {
+        provider: 'oidc-golem',
+        reason,
+      });
     });
   });
 

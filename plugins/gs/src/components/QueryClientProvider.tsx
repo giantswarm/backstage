@@ -15,11 +15,8 @@ const maxAge = gcTime;
 /**
  * This plugin's own localStorage key, kept per person (`<key>:<user entity
  * ref>`) and removed on sign-out: the lists are what the person's own token
- * could read. The gs, flux and agent-platform providers
- * used to share the library default and so merged their caches into one blob
- * (see `LEGACY_SHARED_PERSISTER_KEY` in kubernetes-react); each now has its own,
- * with a size guard. A change to what a query stores still calls for a new
- * *query* key, not a new persister key: the blob under this one outlives releases.
+ * could read. Query data shape changes require a new query key because
+ * persisted entries outlive releases.
  */
 export const GS_PERSISTER_KEY = 'gs-react-query-cache';
 

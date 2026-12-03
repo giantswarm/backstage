@@ -169,6 +169,25 @@ describe('deserializePersistedClient', () => {
 });
 
 describe('createPluginQueryPersister', () => {
+  it('disables persistence when the browser denies localStorage access', async () => {
+    const storage = jest
+      .spyOn(window, 'localStorage', 'get')
+      .mockImplementation(() => {
+        throw new DOMException('Storage denied', 'SecurityError');
+      });
+    try {
+      const persister = createPluginQueryPersister({
+        key: 'test-react-query-cache',
+        person: alice,
+        throttleTime: 0,
+      });
+      await persister.persistClient(makeClient([makeQuery('a', 1)]));
+      expect(await persister.restoreClient()).toBeUndefined();
+    } finally {
+      storage.mockRestore();
+    }
+  });
+
   it('refuses the shared library default key', () => {
     expect(() =>
       createPluginQueryPersister({

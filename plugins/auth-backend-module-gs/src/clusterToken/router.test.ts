@@ -141,6 +141,14 @@ describe('createClusterTokenRouter', () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ token: 'mc-token', expiresInSeconds: 1800 });
     expect(res.headers['cache-control']).toBe('no-store');
+    expect(logger.debug).toHaveBeenCalledWith('Minted cluster token', {
+      installation: 'golem',
+      broker: 'muster',
+      expiresInSeconds: 1800,
+    });
+    expect(
+      JSON.stringify((logger.debug as jest.Mock).mock.calls),
+    ).not.toContain('user:default/mock');
 
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     const [url, init] = fetchSpy.mock.calls[0];
@@ -182,6 +190,62 @@ describe('createClusterTokenRouter', () => {
     );
   });
 
+  it('form-encodes client credentials before HTTP Basic encoding', async () => {
+    const fetchSpy = mockBrokerResponse({ access_token: 'mc-token' });
+    const app = buildApp({
+      gs: {
+        ...BROKER_CONFIG.gs,
+        clusterTokenBroker: {
+          ...BROKER_CONFIG.gs.clusterTokenBroker,
+          clientId: 'portal:client',
+          clientSecret: 'secret +%:/',
+        },
+      },
+    })!;
+
+    const result = await request(app)
+      .post('/cluster-token/golem')
+      .set(SUBJECT_TOKEN_HEADER, 'subject-token');
+
+    expect(result.status).toBe(200);
+    expect(fetchSpy.mock.calls[0][1].headers.Authorization).toBe(
+      `Basic ${Buffer.from('portal%3Aclient:secret+%2B%25%3A%2F').toString('base64')}`,
+    );
+  });
+
+  it.each([
+    null,
+    'token',
+    { access_token: 7 },
+    { access_token: '' },
+    { access_token: 'mc-token', expires_in: '1800' },
+    { access_token: 'mc-token', expires_in: -1 },
+  ])(
+    'handles malformed token response %p as an exchange failure',
+    async body => {
+      const fetchSpy = jest
+        .spyOn(global, 'fetch')
+        .mockImplementation(async () => new Response(JSON.stringify(body)));
+      const app = buildApp()!;
+
+      const first = await request(app)
+        .post('/cluster-token/golem')
+        .set(SUBJECT_TOKEN_HEADER, 'subject-token');
+      const second = await request(app)
+        .post('/cluster-token/golem')
+        .set(SUBJECT_TOKEN_HEADER, 'subject-token');
+
+      expect(first.status).toBe(502);
+      expect(first.body.reason).toBe('exchange_failed');
+      expect(second.body).toEqual(first.body);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Cluster token exchange failed: broker returned an invalid token response',
+        { installation: 'golem', broker: 'muster', reason: 'exchange_failed' },
+      );
+    },
+  );
+
   it('serves cached tokens until close to expiry', async () => {
     const fetchSpy = mockBrokerResponse({
       access_token: 'mc-token',
@@ -217,6 +281,30 @@ describe('createClusterTokenRouter', () => {
       .post('/cluster-token/golem')
       .set(SUBJECT_TOKEN_HEADER, 'subject-token');
 
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('exchanges a new subject token instead of reusing an earlier grant', async () => {
+    const fetchSpy = mockBrokerResponse({
+      access_token: 'earlier-grant',
+      expires_in: 1800,
+    });
+    const app = buildApp()!;
+    await request(app)
+      .post('/cluster-token/golem')
+      .set(SUBJECT_TOKEN_HEADER, 'earlier-subject');
+    fetchSpy.mockResolvedValue(
+      new Response(
+        JSON.stringify({ access_token: 'new-grant', expires_in: 1800 }),
+      ),
+    );
+
+    const result = await request(app)
+      .post('/cluster-token/golem')
+      .set(SUBJECT_TOKEN_HEADER, 'new-subject');
+
+    expect(result.status).toBe(200);
+    expect(result.body.token).toBe('new-grant');
     expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 
@@ -435,7 +523,7 @@ describe('createClusterTokenRouter', () => {
     expect(logger.debug).not.toHaveBeenCalled();
   });
 
-  it('still maps a non-invalid_client 401 to subject_invalid', async () => {
+  it('maps an explicit invalid_token error to subject_invalid', async () => {
     mockBrokerResponse(
       { error: 'invalid_token', error_description: 'subject token rejected' },
       { status: 401 },
@@ -451,6 +539,40 @@ describe('createClusterTokenRouter', () => {
       reason: 'subject_invalid',
     });
     expect(logger.warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('maps an unclassified 401 to a client authentication failure', async () => {
+    mockBrokerResponse({}, { status: 401 });
+
+    const result = await request(buildApp()!)
+      .post('/cluster-token/golem')
+      .set(SUBJECT_TOKEN_HEADER, 'subject-token');
+
+    expect(result.status).toBe(502);
+    expect(result.body.reason).toBe('broker_client_invalid');
+  });
+
+  it('keeps an ambiguous invalid_request separate from subject rejection', async () => {
+    mockBrokerResponse({ error: 'invalid_request' }, { status: 400 });
+
+    const result = await request(buildApp()!)
+      .post('/cluster-token/golem')
+      .set(SUBJECT_TOKEN_HEADER, 'subject-token');
+
+    expect(result.status).toBe(502);
+    expect(result.body.reason).toBe('exchange_failed');
+  });
+
+  it('does not log arbitrary broker error values', async () => {
+    mockBrokerResponse({ error: 'alice@example.com' }, { status: 400 });
+
+    await request(buildApp()!)
+      .post('/cluster-token/golem')
+      .set(SUBJECT_TOKEN_HEADER, 'subject-token');
+
+    const logged = JSON.stringify((logger.warn as jest.Mock).mock.calls);
+    expect(logged).not.toContain('alice@example.com');
+    expect(logged).not.toContain('subject-token');
   });
 
   it('maps an unreachable broker to 502', async () => {
@@ -553,6 +675,7 @@ describe('createClusterTokenRouter', () => {
     });
 
     it('bounds the broker call with a timeout signal', async () => {
+      const timeout = jest.spyOn(AbortSignal, 'timeout');
       const fetchSpy = mockBrokerResponse({
         access_token: 'mc-token',
         expires_in: 1800,
@@ -564,6 +687,7 @@ describe('createClusterTokenRouter', () => {
 
       const [, init] = fetchSpy.mock.calls[0];
       expect(init.signal).toBeInstanceOf(AbortSignal);
+      expect(timeout).toHaveBeenCalledWith(15_000);
     });
   });
 

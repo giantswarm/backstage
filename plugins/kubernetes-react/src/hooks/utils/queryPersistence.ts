@@ -6,8 +6,8 @@ import { defaultShouldDehydrateQuery, Query } from '@tanstack/react-query';
  * Spread into a query's `meta`. Use it for anything whose answer is tied to the
  * signed-in identity or to a permission grant: the persisted cache is kept per
  * person and removed on sign-out, but outlives a session that ends without one
- * and a grant revoked in the meantime, so a rehydrated answer can be stale. Use it as well for answers too large for
- * the localStorage quota, such as a bundled multi-megabyte dataset.
+ * and a grant revoked in the meantime, so a rehydrated answer can be stale.
+ * Use it as well for answers too large for the localStorage quota.
  */
 export const NON_PERSISTED_QUERY_META = { persist: false } as const;
 

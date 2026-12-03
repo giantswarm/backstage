@@ -12,6 +12,7 @@ import {
   createPluginQueryPersister,
   shouldPersistQuery,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Exported shared query retry policy.
 import { shouldRetryMusterQuery } from '@giantswarm/backstage-plugin-muster';
 import { PortalSessionEndedError } from '../lib/portalSession';
 
@@ -41,13 +42,8 @@ const PERSIST_THROTTLE_MS = 1000 * 30;
 
 /**
  * This plugin's own localStorage key, kept per person (`<key>:<user entity
- * ref>`) and removed on sign-out. The gs, flux and agent-platform providers
- * used to share the library default and so merged their caches into one blob
- * (see `LEGACY_SHARED_PERSISTER_KEY` in kubernetes-react): every reload of an
- * Agent Platform page rehydrated 4.9 MB, most of it flux's Kustomization lists,
- * and wrote them back. Each plugin now has its own key, with a size guard. A
- * change to what a query stores still calls for a new *query* key, not a new
- * persister key: the blob under this one outlives releases (backstage#2264).
+ * ref>`) and removed on sign-out. Query data shape changes require a new
+ * query key because persisted entries outlive releases.
  */
 export const AGENT_PLATFORM_PERSISTER_KEY = 'agent-platform-react-query-cache';
 

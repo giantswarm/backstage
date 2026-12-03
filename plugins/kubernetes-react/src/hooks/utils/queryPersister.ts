@@ -34,13 +34,14 @@ let persistenceStopped = false;
  * this browser must not get it back.
  */
 export function removePersistedQueryClients(
-  storage: Pick<Storage, 'length' | 'key' | 'removeItem'> = window.localStorage,
+  storage?: Pick<Storage, 'length' | 'key' | 'removeItem'>,
 ): void {
   persistenceStopped = true;
   try {
+    const target = storage ?? window.localStorage;
     const keys: string[] = [];
-    for (let index = 0; index < storage.length; index += 1) {
-      const name = storage.key(index);
+    for (let index = 0; index < target.length; index += 1) {
+      const name = target.key(index);
       if (
         name !== null &&
         (name.endsWith(PERSISTED_QUERY_CACHE_KEY_SUFFIX) ||
@@ -50,7 +51,7 @@ export function removePersistedQueryClients(
       }
     }
     for (const name of keys) {
-      storage.removeItem(name);
+      target.removeItem(name);
     }
   } catch {
     // Storage may be unavailable (privacy mode); nothing was persisted then.
@@ -252,10 +253,8 @@ export function deserializePersistedClient(raw: string): PersistedQueryClient {
  * The persister every plugin `QueryClientProvider` that wraps
  * `PersistQueryClientProvider` should use.
  *
- * - **Its own key per person**, so plugins stop merging caches (see
- *   {@link LEGACY_SHARED_PERSISTER_KEY}) and people never share one; the
- *   legacy shared blob and the plugin's blob from before it was kept per
- *   person are removed on creation.
+ * - **Its own key per person**, so plugins and people never share entries.
+ *   Unscoped storage keys are removed on creation to protect cached data.
  * - **Nothing written after sign-out** ({@link removePersistedQueryClients}).
  * - **A size guard** on every write: over `maxChars`, the oldest queries are
  *   left out of the persisted copy ({@link trimPersistedClient}).
@@ -266,7 +265,7 @@ export function deserializePersistedClient(raw: string): PersistedQueryClient {
 export function createPluginQueryPersister({
   key,
   person,
-  storage = window.localStorage,
+  storage,
   throttleTime,
   maxChars = DEFAULT_PERSISTED_CACHE_MAX_CHARS,
 }: PluginQueryPersisterOptions) {
@@ -280,9 +279,11 @@ export function createPluginQueryPersister({
       `createPluginQueryPersister: "${key}" must end with "${PERSISTED_QUERY_CACHE_KEY_SUFFIX}"`,
     );
   }
+  let targetStorage = storage;
   try {
-    storage.removeItem(LEGACY_SHARED_PERSISTER_KEY);
-    storage.removeItem(key);
+    targetStorage ??= window.localStorage;
+    targetStorage.removeItem(LEGACY_SHARED_PERSISTER_KEY);
+    targetStorage.removeItem(key);
   } catch {
     // Storage may be unavailable (privacy mode); persistence simply won't work.
   }
@@ -298,18 +299,18 @@ export function createPluginQueryPersister({
   const personStorage = {
     getItem: async () => {
       const name = await resolveKey();
-      return name && !persistenceStopped ? storage.getItem(name) : null;
+      return name && !persistenceStopped ? targetStorage?.getItem(name) : null;
     },
     setItem: async (_: string, value: string) => {
       const name = await resolveKey();
       if (name && !persistenceStopped) {
-        storage.setItem(name, value);
+        targetStorage?.setItem(name, value);
       }
     },
     removeItem: async () => {
       const name = await resolveKey();
       if (name) {
-        storage.removeItem(name);
+        targetStorage?.removeItem(name);
       }
     },
   };

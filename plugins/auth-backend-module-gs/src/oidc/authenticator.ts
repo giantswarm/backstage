@@ -38,12 +38,44 @@ export function requestedConnectorId(req: {
   return value;
 }
 
-/**
- * Why a session refresh failed, as a code that carries no token or identity
- * value: the OAuth error code the issuer answered (e.g. `invalid_grant`), a
- * transport error code (e.g. `ECONNREFUSED`), else the error's name.
- */
-export function refreshFailureReason(error: unknown): string {
+const REFRESH_FAILURE_REASONS = new Set([
+  'invalid_request',
+  'invalid_client',
+  'invalid_grant',
+  'unauthorized_client',
+  'unsupported_grant_type',
+  'invalid_scope',
+  'invalid_target',
+  'invalid_token',
+  'server_error',
+  'temporarily_unavailable',
+  'access_denied',
+  'login_required',
+  'interaction_required',
+  'consent_required',
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ETIMEDOUT',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+  'UND_ERR_CONNECT_TIMEOUT',
+  'UND_ERR_HEADERS_TIMEOUT',
+  'UND_ERR_BODY_TIMEOUT',
+  'UND_ERR_SOCKET',
+  'Error',
+  'TypeError',
+  'OPError',
+  'RPError',
+  'AggregateError',
+  'TimeoutError',
+  'AbortError',
+  'AuthenticationError',
+]);
+
+/** Only known error codes and names are safe to log from an issuer response. */
+function refreshFailureReason(error: unknown): string {
   if (typeof error !== 'object' || error === null) {
     return 'unknown';
   }
@@ -56,13 +88,12 @@ export function refreshFailureReason(error: unknown): string {
     code?: unknown;
     name?: unknown;
   };
-  if (typeof oauthError === 'string' && oauthError) {
-    return oauthError;
+  for (const reason of [oauthError, code, name]) {
+    if (typeof reason === 'string' && REFRESH_FAILURE_REASONS.has(reason)) {
+      return reason;
+    }
   }
-  if (typeof code === 'string' && code) {
-    return code;
-  }
-  return typeof name === 'string' && name ? name : 'unknown';
+  return 'unknown';
 }
 
 const SCOPE_WIDENED_REASON = 'scope_widened';
@@ -144,8 +175,7 @@ export function createGsOidcAuthenticator(
       if (!connectorId) {
         return oidcAuthenticator.start(input, ctx);
       }
-      // Pin the connector for this request only; the context keeps its lazy
-      // discovery getter, so the retry semantics above are unchanged.
+      // Connector overrides are request-specific; issuer discovery stays lazy.
       const pinned: OidcContext = {
         initializedPrompt: ctx.initializedPrompt,
         searchParams: {
@@ -159,20 +189,8 @@ export function createGsOidcAuthenticator(
       return oidcAuthenticator.start(input, pinned);
     },
     async refresh(input, ctx) {
-      // A refresh never widens a grant: the issuer re-issues the tokens with the
-      // scopes the sign-in consented to, whatever the refresh asks for (Dex
-      // issues the new ID token from the refresh token's own scopes). The OAuth
-      // adapter persists the granted scopes in a cookie next to the refresh
-      // token and says here whether the request stays within them. The upstream
-      // authenticator ignores that flag; the adapter then records the *requested*
-      // set as granted and reports it to the frontend, which treats scopes the
-      // token never carried as present. After `gs.auth.extraScopes` gained the
-      // `audience:server:client_id:*` scope the apiservers require, every
-      // existing session kept forwarding an ID token without that audience and
-      // every Kubernetes read failed with 401 until the person signed out by
-      // hand. Refusing is what keeps the session honest: the frontend's session
-      // manager drops the session and starts a fresh sign-in, which requests the
-      // widened set.
+      // Refresh cannot widen a grant (RFC 6749 section 6). Refusing a wider
+      // scope set prevents the adapter from reporting ungranted scopes.
       if (input.scopeAlreadyGranted === false) {
         logRefreshFailure(SCOPE_WIDENED_REASON);
         throw new AuthenticationError(
