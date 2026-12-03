@@ -823,6 +823,11 @@ export function AgentsDataProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/** The agents, or undefined outside an {@link AgentsDataProvider}. */
+export function useOptionalAgents(): AgentsContextValue | undefined {
+  return useContext(AgentsContext);
+}
+
 export function useAgents(): AgentsContextValue {
   const ctx = useContext(AgentsContext);
   if (!ctx) {

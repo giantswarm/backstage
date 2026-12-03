@@ -31,9 +31,9 @@ import {
 import { workspaceNameLabel } from '../../lib/sessionWorkspace';
 import { ACTIVE_REFETCH_INTERVAL_MS } from '../../lib/kagentSessionPolling';
 import { sessionDetailRouteRef, sessionsRouteRef } from '../../routes';
-import { AgentPlatformProviders } from '../AgentPlatformProviders';
+import { QueryClientProvider } from '../QueryClientProvider';
 import { PortalSessionEndedAlert } from '../PortalSessionEndedAlert';
-import { useSessions } from '../SessionsDataProvider';
+import { SessionsDataProvider, useSessions } from '../SessionsDataProvider';
 import type { SessionRow } from '../SessionsDataProvider';
 import { sessionsListSearch } from '../SessionsTable/filters';
 import {
@@ -557,8 +557,12 @@ function RecentSessionsList({
  * session waiting for the person, then the most recently *active*, closed by
  * the All sessions link; the full rule is `groupRailSessions`'.
  *
- * Mounts its own data providers. Renders nothing when the session detail route
- * is not bound, which is the case when the Agent Platform page is disabled.
+ * Mounts its own query client and sessions provider, and none of the fleet
+ * providers: on every shell page it reads sessions, their states and
+ * workspace names, never the Agent, ModelConfig, Harness or MCP server lists
+ * or the organization directory. Without the Agent list a session names its
+ * agent by its id. Renders nothing when the session detail route is not
+ * bound, which is the case when the Agent Platform page is disabled.
  */
 export function RecentSessions({
   limit = DEFAULT_RECENT_SESSIONS_LIMIT,
@@ -569,12 +573,14 @@ export function RecentSessions({
     return null;
   }
   return (
-    <AgentPlatformProviders>
-      <RecentSessionsList
-        limit={limit}
-        sessionDetailRoute={sessionDetailRoute}
-        shellRail={shellRail}
-      />
-    </AgentPlatformProviders>
+    <QueryClientProvider>
+      <SessionsDataProvider>
+        <RecentSessionsList
+          limit={limit}
+          sessionDetailRoute={sessionDetailRoute}
+          shellRail={shellRail}
+        />
+      </SessionsDataProvider>
+    </QueryClientProvider>
   );
 }

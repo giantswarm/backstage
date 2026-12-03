@@ -5,7 +5,7 @@ import { useAgentIndex } from './useAgentIndex';
 
 const mockUseAgents = jest.fn();
 jest.mock('../components/AgentsDataProvider', () => ({
-  useAgents: () => mockUseAgents(),
+  useOptionalAgents: () => mockUseAgents(),
 }));
 
 function agentRow(overrides: Partial<AgentRow> = {}): AgentRow {
@@ -65,6 +65,13 @@ describe('useAgentIndex', () => {
     rerender();
 
     expect(indexedRow(result.current)?.name).toBe('Triage');
+  });
+
+  it('is empty outside an AgentsDataProvider', () => {
+    mockUseAgents.mockReturnValue(undefined);
+    const { result } = renderHook(() => useAgentIndex());
+
+    expect(result.current.size).toBe(0);
   });
 
   it('keeps the index while the rows say the same', () => {

@@ -1,6 +1,11 @@
 import { useMemo } from 'react';
-import { useAgents } from '../components/AgentsDataProvider';
+import {
+  type AgentRow,
+  useOptionalAgents,
+} from '../components/AgentsDataProvider';
 import { buildAgentIndex } from '../components/SessionsDataProvider/helpers';
+
+const NO_AGENTS: AgentRow[] = [];
 
 /**
  * The fleet-wide `Agent` index a session's `agent_id` is resolved against,
@@ -19,9 +24,12 @@ import { buildAgentIndex } from '../components/SessionsDataProvider/helpers';
  * Three places need the index — the sessions list, the session detail page and
  * the switcher rail — and all three must name an agent identically, so the key
  * belongs in one place.
+ *
+ * Outside an `AgentsDataProvider` the index is empty and a session names its
+ * agent by its id (`decodeAgentIdLabel`): the shell rail reads no Agent lists.
  */
 export function useAgentIndex() {
-  const { rows: agentRows } = useAgents();
+  const agentRows = useOptionalAgents()?.rows ?? NO_AGENTS;
   const agentRowsKey = agentRows
     .map(
       agent =>
