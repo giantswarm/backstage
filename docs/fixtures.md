@@ -1026,6 +1026,54 @@ the portal's URL from `.fixtures-server.json`:
 node .agents/skills/layout-check/layout-check.mjs --page /customize/agents
 ```
 
+### Annotating pages for an agent
+
+Fixture mode shows the [agentation](https://www.agentation.com/) toolbar at
+the bottom right. To annotate a page:
+
+1. Start fixture mode (`yarn fixtures start`) and open the page, and the
+   dialog or popover if that is what you review.
+2. Turn feedback mode on with ⌘⇧F (Ctrl+Shift+F) or the toolbar's button.
+   The dialog stays open.
+3. Click an element and write what should change; Enter adds it. ⌘⇧F again
+   turns feedback mode off, so that clicks reach the page.
+
+Each annotation records the element's CSS path, its React components, its
+text and its source file and line. The annotations stay in the browser's
+local storage, keyed by the page's path. The toolbar's Copy puts them on the
+clipboard as Markdown, to paste into an agent's prompt.
+
+Claude Code reads them through agentation's MCP server instead
+(`agentation-mcp`, on `localhost:4747`), with tools such as
+`agentation_get_all_pending` and `agentation_watch_annotations`. The repo's
+`.mcp.json` declares it as a project MCP server: Claude Code asks once whether
+to use it when you start a session in the repo, and then runs it. The toolbar
+syncs its annotations to the server when the server answers as the page
+loads; reload the page after starting it.
+
+The server is one per machine, on a fixed port: the first Claude Code session
+to start it serves every session and every checkout's fixture mode. Each
+annotation carries its page's URL, and each checkout's fixture mode has ports
+of its own, so filter by URL to read one checkout's annotations. When the
+session that started the server exits, the server goes with it, and the other
+sessions' agentation tools fail until a new session starts it again:
+restarting a session fixes it.
+
+The toolbar loads in development builds with `gs.fixtures: true` only, and a
+production build leaves it out
+(`packages/app/src/modules/app/AgentationToolbar/`);
+`scripts/check-bundle-fixtures.mjs` fails CI if its code reaches one. It
+renders into a container react-aria counts as its top layer, as it does its
+toasts, so an open react-aria or bui modal neither makes the toolbar inert nor
+closes when you click it. The MUI dialogs the portal still has, such as the
+MCP sign-in dialog (`McpAuthDialog`), pull the focus back into themselves, so
+a note can't be typed while one is open. The layout check leaves the toolbar
+out.
+
+The CSS path of an element inside a dialog can name an id react-aria
+generates, which changes when the dialog opens again; the source file and the
+text find it.
+
 ## Adding a fixture mode
 
 The pattern keeps the fixture code out of the production bundle, fixed at build
