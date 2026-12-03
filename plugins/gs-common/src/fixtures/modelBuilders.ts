@@ -1,3 +1,4 @@
+import { FIXTURE_INSTALLATION } from '../fixtureMode';
 import {
   FOREIGN_ORGANIZATION,
   fixturePublicAgentsOf,
@@ -38,17 +39,29 @@ export const INCOMPLETE_MODEL_INSTALLATION = 'tarragon';
 export const INCOMPLETE_MODEL = 'claude-direct';
 
 /**
+ * The model whose key Secret is missing in an organization the person is an
+ * admin of: in both namespaces of the organization that shares
+ * `triage-desk` (`fixturePublicAgentsOf`) on {@link FIXTURE_INSTALLATION},
+ * whose agent-manager takes model writes. Its Models tab and Public models
+ * each show one Incomplete model, which Replace key turns Configured.
+ */
+export const INCOMPLETE_ORGANIZATION_MODEL = 'claude-haiku';
+
+/**
  * What a seeded model is: an organization's default, which its agents use;
- * the Vertex AI model no agent uses; the model whose key Secret is missing;
- * the installation's own default, which Helm renders; and the default of a
- * public namespace: of an organization the person administers, or of
- * another organization ({@link FOREIGN_ORGANIZATION}), which agent-manager
- * asserts.
+ * the Vertex AI model no agent uses; the model whose key Secret is missing,
+ * in a namespace no organization owns, or in either namespace of an
+ * organization the person administers; the installation's own default, which
+ * Helm renders; and the default of a public namespace: of an organization
+ * the person administers, or of another organization
+ * ({@link FOREIGN_ORGANIZATION}), which agent-manager asserts.
  */
 export const MODEL_STATES = [
   'organizationDefault',
   'unused',
   'incomplete',
+  'organizationIncomplete',
+  'ownPublicIncomplete',
   'platform',
   'ownPublicDefault',
   'foreignPublicDefault',
@@ -73,6 +86,10 @@ const MODEL_SHOWS: Record<ModelState, string> = {
     'A Configured Vertex AI model no agent uses: Set as default, Used by (0), and a note that Usage does not meter Vertex AI.',
   incomplete:
     'An Incomplete model: Agents cannot use this model, as the API key it needs cannot be found; Usage shows no calls.',
+  organizationIncomplete:
+    "An Incomplete model of your organization, its key missing: Incomplete with its hint on the organization's Models tab, where Replace key, saved on the credential form, turns it Configured.",
+  ownPublicIncomplete:
+    "An Incomplete model of your organization's public namespace, its key missing: Incomplete with its hint under the organization's Public models, where Replace key, saved on the credential form, turns it Configured.",
   platform:
     "The installation's default model in its platform namespace, managed by Helm: no Edit, and a note that Helm would revert edits.",
   ownPublicDefault:
@@ -94,8 +111,9 @@ const UNREACHABLE_SHOWS =
  * Each installation's models: in each organization namespace its default
  * and the unused Vertex AI model; the default of each public namespace that
  * shares an agent; the platform namespace's default, which Helm renders;
- * and on {@link INCOMPLETE_MODEL_INSTALLATION}, the model whose key is
- * missing.
+ * on {@link INCOMPLETE_MODEL_INSTALLATION}, the model whose key is missing;
+ * and on {@link FIXTURE_INSTALLATION}, {@link INCOMPLETE_ORGANIZATION_MODEL}
+ * in both namespaces of the organization that shares its own public agent.
  */
 export function buildModels(
   installations: readonly Pick<FixtureInstallation, 'name' | 'state'>[],
@@ -125,16 +143,27 @@ export function buildModels(
     const ofInstallation = organizations.filter(
       organization => organization.installation === installation,
     );
-    for (const { namespace } of ofInstallation) {
+    const publicAgents = fixturePublicAgentsOf(organizations, installation);
+    // The organization whose models miss their key: the one that shares its
+    // own public agent, so both its namespaces show the state.
+    const keyless =
+      installation === FIXTURE_INSTALLATION
+        ? publicAgents.find(
+            agent => agent.organization !== FOREIGN_ORGANIZATION.name,
+          )?.organization
+        : undefined;
+    const keylessModel = (namespace: string, state: ModelState) =>
+      model(namespace, INCOMPLETE_ORGANIZATION_MODEL, state, 'Claude Haiku');
+    for (const { name, namespace } of ofInstallation) {
       if (namespace) {
         model(namespace, FIXTURE_MODEL_CONFIG, 'organizationDefault');
         model(namespace, UNUSED_VERTEX_MODEL, 'unused', 'Gemini on Vertex AI');
+        if (name === keyless) {
+          keylessModel(namespace, 'organizationIncomplete');
+        }
       }
     }
-    for (const { namespace, organization } of fixturePublicAgentsOf(
-      organizations,
-      installation,
-    )) {
+    for (const { namespace, organization } of publicAgents) {
       model(
         namespace,
         FIXTURE_MODEL_CONFIG,
@@ -142,6 +171,9 @@ export function buildModels(
           ? 'foreignPublicDefault'
           : 'ownPublicDefault',
       );
+      if (organization === keyless) {
+        keylessModel(namespace, 'ownPublicIncomplete');
+      }
     }
     const first = ofInstallation.find(o => o.namespace)?.namespace;
     if (installation === INCOMPLETE_MODEL_INSTALLATION && first) {

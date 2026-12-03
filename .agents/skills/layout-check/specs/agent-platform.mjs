@@ -33,6 +33,27 @@ const ORGANIZATION_CONNECTOR_SEGMENT = (() => {
   return match[1];
 })();
 
+/**
+ * The path of the item the index of seeded states lists with a note that
+ * contains `shows`: the base data set's, read from docs/fixtures-index.md,
+ * which `yarn fixtures index` writes from the data set this module, run by
+ * Node, cannot import.
+ */
+const indexedPath = shows => {
+  const index = readFileSync(
+    new URL('../../../../docs/fixtures-index.md', import.meta.url),
+    'utf8',
+  );
+  const row = index
+    .split('\n')
+    .find(line => line.startsWith('| ') && line.includes(shows));
+  const path = row && /`([^`]+)`\s*\|\s*$/.exec(row)?.[1];
+  if (!path) {
+    throw new Error(`docs/fixtures-index.md lists nothing that shows "${shows}"`);
+  }
+  return path;
+};
+
 /** Whether `locator` shows up within `ms`. */
 const shows = (locator, ms = 5000) =>
   locator
@@ -97,6 +118,19 @@ const sortBy = value => ({
     await page.getByRole('option', { name: value, exact: true }).click();
   },
 });
+
+/** Opens Update all skills to latest… from the agent page's Agent actions. */
+const openUpdateSkills = async ({ page, skip }) => {
+  const actions = page.getByRole('button', { name: 'Agent actions' });
+  if (!(await shows(actions))) skip('no Agent actions');
+  await actions.click();
+  const item = page.getByRole('menuitem', {
+    name: 'Update all skills to latest…',
+  });
+  if (!(await shows(item))) skip('Update all skills to latest… is not offered');
+  await item.click();
+  await page.getByRole('dialog').waitFor();
+};
 
 /** Turns on every column of the Platform section's clusters list. */
 const everyClusterColumn = {
@@ -432,6 +466,46 @@ export default [
           }
           await page.keyboard.press('Escape');
         },
+      },
+    ],
+  },
+  {
+    // A write dialog whose writes a fresh read withdraws while it is open
+    // (giantswarm/backstage#3707): agent-manager's fixture reads the base
+    // data set's `writesWithdrawn` agent unconfirmed from 10 seconds after
+    // its first read, and Update all skills to latest… reads the agent
+    // again when it opens 15 seconds or more after the page did.
+    name: 'Agent · writes withdrawn',
+    path: '/customize/agents',
+    setup: async ({ page, scenario, skip }) => {
+      if (scenario !== 'base') skip("the agent is the base data set's");
+      await page.goto(
+        new URL(indexedPath('You can no longer change this agent'), page.url())
+          .href,
+      );
+    },
+    states: [
+      { name: 'Update skills open', run: openUpdateSkills },
+      {
+        name: 'writes withdrawn',
+        run: async step => {
+          const { page } = step;
+          // Close, where the first open was late enough to read it again.
+          await page
+            .getByRole('dialog')
+            .getByRole('button', { name: /^(Cancel|Close)$/ })
+            .click();
+          await page.getByRole('dialog').waitFor({ state: 'detached' });
+          // The page's reading of the agent is stale after 15 seconds.
+          await page.waitForTimeout(16000);
+          await openUpdateSkills(step);
+          await page
+            .getByRole('dialog')
+            .getByText('You can no longer change this agent')
+            .waitFor();
+        },
+        // The dialog offers only Close now.
+        shift: false,
       },
     ],
   },
