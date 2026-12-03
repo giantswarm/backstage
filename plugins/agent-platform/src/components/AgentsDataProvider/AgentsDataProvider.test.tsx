@@ -815,22 +815,33 @@ describe('AgentsDataProvider', () => {
     }
   });
 
-  it('asks no public listing of an installation whose agent-manager serves no organizations', async () => {
+  it('reads the public listing every minute only where agent-manager serves organizations and the listing has answered once', async () => {
     jest.useFakeTimers();
     try {
-      // alpha and beta run kagent and list no public agent; only alpha's
-      // agent-manager serves organizations.
-      mockKagent = { installations: ['alpha', 'beta'], isProbing: false };
-      mockOrganizationInstallations = ['alpha'];
+      // alpha, beta and gaggle run kagent. alpha's listing answered with no
+      // public agent. beta's agent-manager serves no organizations now; its
+      // listing answered while it did. gaggle's serves them, but its listing
+      // has never answered: read again, it would be pending each minute,
+      // and the directory with it.
+      mockKagent = {
+        installations: ['alpha', 'beta', 'gaggle'],
+        isProbing: false,
+      };
+      mockOrganizationInstallations = ['alpha', 'gaggle'];
+      mockPublic.agents = { alpha: [], beta: [] };
+      readPublicListings();
+      await queryClient.prefetchQuery({
+        queryKey: musterPublicAgentsQueryKey('gaggle'),
+        queryFn: () => Promise.reject(new Error('muster did not answer')),
+      });
       mockUseResources.mockReturnValue(
-        result({ succeeded: { alpha: [], beta: [] } }),
+        result({ succeeded: { alpha: [], beta: [], gaggle: [] } }),
       );
 
       renderUseAgents();
       await act(() => jest.advanceTimersByTimeAsync(60_000));
 
-      // alpha's listing at mount and a minute later; beta's never.
-      expect(mockListPublicAgents.mock.calls).toEqual([['alpha'], ['alpha']]);
+      expect(mockListPublicAgents.mock.calls).toEqual([['alpha']]);
     } finally {
       jest.useRealTimers();
     }

@@ -268,15 +268,22 @@ export function AgentsDataProvider({ children }: { children: ReactNode }) {
   // organizations, also while it names no public agent, since nothing else
   // refreshes the rows its summaries make (a first install that fails, an
   // agent deleted elsewhere, one made elsewhere after the last one went).
-  // Never asked where the directory asks for no organizations: no muster,
-  // or an agent-manager without them.
+  // Never asked where the directory asks for no organizations (no muster,
+  // or an agent-manager without them), nor before the listing has answered
+  // once: a listing with no answer is pending again while each read runs,
+  // which would put the directory back to loading every minute.
   const musterApi = useMusterPluginApi();
   const queryClient = useQueryClient();
+  const listingAnswered = (installation: string) =>
+    queryClient.getQueryData(musterPublicAgentsQueryKey(installation)) !==
+    undefined;
   const publicListings = useQueries({
     queries: scopedInstallations.map(installation => ({
       ...publicAgentsQuery(musterApi, installation),
       enabled:
-        Boolean(musterApi) && organizationInstallations.includes(installation),
+        Boolean(musterApi) &&
+        organizationInstallations.includes(installation) &&
+        listingAnswered(installation),
       refetchInterval: BASELINE_REFETCH_INTERVAL_MS,
     })),
   });

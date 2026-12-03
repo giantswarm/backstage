@@ -1236,8 +1236,9 @@ acts on the organization namespace.
   answered after the loss names it again. So a cached summary never brings
   back an agent deleted while the list is open. The list also reads the
   listing again every minute, as it reads the Agents, on each installation
-  whose agent-manager serves organizations, also while it names no public
-  agent: a row from a summary follows a failed install or a deletion made
+  whose agent-manager serves organizations and whose listing has answered
+  once, also while it names no public agent: a row from a summary follows a
+  failed install or a deletion made
   elsewhere, and a public agent made elsewhere whose first install fails
   shows within a minute. Such a row names its
   organization as its owner ("Owner: <organization>", also where the list
