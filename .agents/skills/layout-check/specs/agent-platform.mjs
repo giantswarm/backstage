@@ -495,12 +495,20 @@ export default [
         run: async step => {
           const { page } = step;
           const dialog = updateSkillsDialog(page);
-          await page.keyboard.press('Escape');
-          await dialog.waitFor({ state: 'detached' });
-          // The page's reading of the agent is stale after 15 seconds.
-          await page.waitForTimeout(16000);
-          await openUpdateSkills(step);
-          await dialog.getByText('You can no longer change this agent').waitFor();
+          const withdrawn = dialog.getByText(
+            'You can no longer change this agent',
+          );
+          // A first open 15 seconds or more after the page's read (a slow
+          // load) read the agent again already: the menu offers the dialog
+          // no more, so it stays open.
+          if (!(await withdrawn.isVisible())) {
+            await page.keyboard.press('Escape');
+            await dialog.waitFor({ state: 'detached' });
+            // The page's reading of the agent is stale after 15 seconds.
+            await page.waitForTimeout(16000);
+            await openUpdateSkills(step);
+          }
+          await withdrawn.waitFor();
         },
         // The dialog offers only Close now.
         shift: false,
