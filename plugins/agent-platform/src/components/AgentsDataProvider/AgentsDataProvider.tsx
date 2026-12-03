@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { useQueryClient, type Query } from '@tanstack/react-query';
+import { useQueries, useQueryClient, type Query } from '@tanstack/react-query';
 import {
   musterInstallationsQueryKey,
   musterServerListQueryKey,
@@ -39,6 +39,8 @@ import {
   musterPublicAgentsQueryKey,
 } from '../../lib/queryKeys';
 import { useNamespacedFallback } from '../../hooks/useNamespacedResources';
+import { publicAgentsQuery } from '../../hooks/publicAgentsQuery';
+import { useMusterPluginApi } from '../../hooks/useMusterPluginApi';
 import { useModelConfigs } from '../ModelConfigsProvider';
 import { useOptionalServing } from '../ServingProvider';
 import {
@@ -56,7 +58,7 @@ import {
   sortAgentRows,
   toAgentRow,
   withPublicAgents,
-  type AgentsRead,
+  type PublicJoinContext,
 } from './helpers';
 import { useOrganizationDirectory } from '../OrganizationDirectoryProvider';
 
@@ -152,7 +154,8 @@ const AgentsContext = createContext<AgentsContextValue | undefined>(undefined);
  * the installation's own read cannot speak for the agent
  * (`publicAgentsToJoin`): the read has not answered, did not answer in the
  * agent's namespace, or holds no Agent of a release agent-manager says has
- * rendered none.
+ * rendered none; and never from a listing older than the read's loss of the
+ * agent, so an agent deleted while the list is mounted does not come back.
  */
 /**
  * The Agents list's interval: {@link getAgentsRefetchInterval}, tightened to
@@ -250,13 +253,35 @@ export function AgentsDataProvider({ children }: { children: ReactNode }) {
   >({});
   // What each answered read can speak for, beside its agents: the
   // namespaces a namespace-by-namespace read answered in (an installation
-  // read cluster-wide has no entry: every namespace), and the ids of every
-  // agent a read has held while the list is mounted.
+  // read cluster-wide has no entry: every namespace), and the agents a read
+  // held and then lost while the list is mounted, each with when the public
+  // listing it was lost under answered (`PublicJoinContext.lost`).
   const [readNamespacesByInstallation, setReadNamespacesByInstallation] =
     useState<Record<string, string[]>>({});
-  const [heldAgents, setHeldAgents] = useState<ReadonlySet<string>>(
-    () => new Set(),
+  const [lostAgents, setLostAgents] = useState<Record<string, number>>({});
+
+  // The public listing of each installation in scope, as the organization
+  // directory reads it: when it answered tells a summary older than the
+  // read's loss of an agent from a newer one. Read again at the Agent
+  // read's baseline wherever it names public agents, since nothing else
+  // refreshes the rows its summaries make (a first install that fails, an
+  // agent deleted elsewhere); never asked where it names none.
+  const musterApi = useMusterPluginApi();
+  const queryClient = useQueryClient();
+  const publicListings = useQueries({
+    queries: scopedInstallations.map(installation => ({
+      ...publicAgentsQuery(musterApi, installation),
+      enabled: Boolean(musterApi) && publicAgentsOf(installation).length > 0,
+      refetchInterval: BASELINE_REFETCH_INTERVAL_MS,
+    })),
+  });
+  const listedAt: Record<string, number> = Object.fromEntries(
+    scopedInstallations.map((installation, index) => [
+      installation,
+      publicListings[index]?.dataUpdatedAt ?? 0,
+    ]),
   );
+  const listedAtKey = JSON.stringify(listedAt);
 
   // Home first, literally: the home installation is queried alone, and the
   // others only once it has answered (rows, an empty list, or a failure), so
@@ -418,13 +443,30 @@ export function AgentsDataProvider({ children }: { children: ReactNode }) {
       }
       return next;
     });
-    const read = resources.map(
-      agent =>
-        `${agent.cluster}/${agent.getNamespace() ?? ''}/${agent.getName()}`,
-    );
-    setHeldAgents(prev =>
-      read.every(id => prev.has(id)) ? prev : new Set([...prev, ...read]),
-    );
+    // The agents an installation's previous answer held and this one does
+    // not: deleted, or moved out of reach. Each is noted with the listing it
+    // was lost under, which is read again at once.
+    const idOf = (agent: Agent) =>
+      `${agent.cluster}/${agent.getNamespace() ?? ''}/${agent.getName()}`;
+    const lost: Record<string, number> = {};
+    const lostOn = new Set<string>();
+    for (const cluster of succeeded) {
+      const now = new Set(nextAgents[cluster].map(idOf));
+      for (const agent of agentsByInstallation[cluster] ?? []) {
+        if (!now.has(idOf(agent))) {
+          lost[idOf(agent)] = listedAt[cluster] ?? 0;
+          lostOn.add(cluster);
+        }
+      }
+    }
+    if (lostOn.size > 0) {
+      setLostAgents(prev => ({ ...prev, ...lost }));
+      for (const cluster of lostOn) {
+        queryClient.invalidateQueries({
+          queryKey: musterPublicAgentsQueryKey(cluster),
+        });
+      }
+    }
 
     const failedNow = errors
       .map(e => e.cluster)
@@ -557,15 +599,14 @@ export function AgentsDataProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scopedInstallationsKey]);
 
-  // What an installation's answered read speaks for; `undefined` until it
-  // has answered.
-  const readOf = (cluster: string): AgentsRead | undefined =>
-    cluster in agentsByInstallation
-      ? {
-          namespaces: readNamespacesByInstallation[cluster],
-          held: heldAgents,
-        }
-      : undefined;
+  // What an installation's read says about its public listing's summaries.
+  const joinContextOf = (cluster: string): PublicJoinContext => ({
+    ...(cluster in agentsByInstallation
+      ? { read: { namespaces: readNamespacesByInstallation[cluster] } }
+      : {}),
+    listedAt: listedAt[cluster] ?? 0,
+    lost: lostAgents,
+  });
 
   // The installations in scope with public agents whose summaries make rows
   // (`publicAgentsToJoin`): until the installation's read answers, every
@@ -573,8 +614,11 @@ export function AgentsDataProvider({ children }: { children: ReactNode }) {
   // for. Their rows need the installation's session gate too.
   const publicInstallations = scopedInstallations.filter(
     cluster =>
-      publicAgentsToJoin(cluster, publicAgentsOf(cluster), readOf(cluster))
-        .length > 0,
+      publicAgentsToJoin(
+        cluster,
+        publicAgentsOf(cluster),
+        joinContextOf(cluster),
+      ).length > 0,
   );
   const publicInstallationsKey = publicInstallations.join(',');
 
@@ -595,7 +639,6 @@ export function AgentsDataProvider({ children }: { children: ReactNode }) {
   // cluster-wide and per namespace (one key prefix), and muster's and the
   // controller's answers on which namespaces to read. Active queries refetch;
   // a failed one with `retry: false` included.
-  const queryClient = useQueryClient();
   const retry = useCallback(async () => {
     const { group, plural } = Agent;
     await Promise.all([
@@ -655,7 +698,11 @@ export function AgentsDataProvider({ children }: { children: ReactNode }) {
         return withPublicAgents(
           read,
           cluster,
-          publicAgentsToJoin(cluster, publicAgentsOf(cluster), readOf(cluster)),
+          publicAgentsToJoin(
+            cluster,
+            publicAgentsOf(cluster),
+            joinContextOf(cluster),
+          ),
           namespace => publicOwnerOf(cluster, namespace),
         ).map(row => ({ ...row, ...sessionGate }));
       }),
@@ -767,7 +814,8 @@ export function AgentsDataProvider({ children }: { children: ReactNode }) {
     publicAgentsOf,
     publicInstallationsKey,
     readNamespacesByInstallation,
-    heldAgents,
+    lostAgents,
+    listedAtKey,
   ]);
 
   return (

@@ -602,40 +602,55 @@ export function toPublicAgentRow(
   );
 }
 
-/** What an installation's answered read of Agents can speak for. */
-export type AgentsRead = {
+/**
+ * What an installation's read of Agents says about the summaries of its
+ * public listing ({@link publicAgentsToJoin}).
+ */
+export type PublicJoinContext = {
   /**
-   * The namespaces the read answered in, where it read namespace by
-   * namespace; absent, every namespace (a cluster-wide list).
+   * The installation's answered read: the namespaces it answered in, where
+   * it read namespace by namespace (absent: every namespace, a cluster-wide
+   * list). `undefined` until the read has answered.
    */
-  namespaces?: readonly string[];
+  read?: { namespaces?: readonly string[] };
+  /** When the installation's public listing answered (its `dataUpdatedAt`). */
+  listedAt: number;
   /**
-   * The ids (`<installation>/<namespace>/<name>`) of every agent the read
-   * has held while the list is mounted.
+   * The agents the read held and then lost while the list is mounted, by id
+   * (`<installation>/<namespace>/<name>`), each with the `listedAt` of the
+   * listing at the loss: a summary of one from that listing or an older one
+   * is older than the loss.
    */
-  held: ReadonlySet<string>;
+  lost: Readonly<Record<string, number>>;
 };
 
 /**
  * The public agents of `installation` whose summaries may make rows of
- * their own ({@link withPublicAgents}). A release being uninstalled makes
- * none. Before the installation's read of Agents has answered (`read`
- * undefined), every other summary may. Once it has, a summary may only
- * where the read cannot speak for the agent: its namespace is one the read
- * did not answer in (refused, or not read yet), or agent-manager says the
- * release has rendered no Agent object (`exists: false`), which no read of
- * Agents holds, and the read never held the agent. So an agent deleted while
- * the list is mounted does not come back from a cached summary: where the
- * read answered, it decides on every Agent that exists, and a summary cached
- * before the release rendered names an agent the read has held since.
+ * their own ({@link withPublicAgents}): where the installation's read cannot
+ * speak for the agent, and the summary is not older than what the read saw.
+ *
+ * - A release being uninstalled makes none.
+ * - An agent the read lost (deleted while the list is mounted) makes none
+ *   from the listing it was lost under or an older one, whatever namespace
+ *   it is in: only a listing that answered after the loss names it again.
+ * - Before the read has answered, every other summary may.
+ * - Once it has, a summary may where the read did not answer in its
+ *   namespace (refused, or not read yet), or where agent-manager says the
+ *   release has rendered no Agent (`exists: false`: a first install still
+ *   running or failed), which no read of Agents holds. An Agent that exists
+ *   in a namespace the read answered in is the read's to show.
  */
 export function publicAgentsToJoin(
   installation: string,
   summaries: readonly PublicAgentSummary[],
-  read: AgentsRead | undefined,
+  { read, listedAt, lost }: PublicJoinContext,
 ): PublicAgentSummary[] {
   return summaries.filter(agent => {
     if (agent.deleting) {
+      return false;
+    }
+    const id = `${installation}/${agent.namespace}/${agent.name}`;
+    if (Object.hasOwn(lost, id) && listedAt <= lost[id]) {
       return false;
     }
     if (
@@ -644,10 +659,7 @@ export function publicAgentsToJoin(
     ) {
       return true;
     }
-    return (
-      agent.exists === false &&
-      !read.held.has(`${installation}/${agent.namespace}/${agent.name}`)
-    );
+    return agent.exists === false;
   });
 }
 

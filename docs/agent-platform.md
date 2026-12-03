@@ -1229,11 +1229,15 @@ acts on the organization namespace.
   failed, it did not answer in the agent's namespace (a namespace that
   refused the person's list), or agent-manager says the agent's release has
   rendered no Agent (`exists: false`: a first install still running, or one
-  that failed, which the row shows as Not ready with the release's message)
-  and the read never held
-  the agent while the list was open. A release being uninstalled makes no
-  row. So a cached summary never brings back an agent deleted while the list
-  is open. Such a row names its
+  that failed, which the row shows as Not ready with the release's message).
+  A release being uninstalled makes no row, and an agent the read held and
+  then lost while the list is open makes none from the listing it was lost
+  under: the list reads the listing again at once, and only a listing that
+  answered after the loss names it again. So a cached summary never brings
+  back an agent deleted while the list is open. The list also reads the
+  listing again every minute while it names public agents, as it reads the
+  Agents, so a row from a summary follows a failed install or a deletion
+  made elsewhere. Such a row names its
   organization as its owner ("Owner: <organization>", also where the list
   has one owner) and carries the **Public** badge. What the badge means,
   that the organization shares the agent with everyone and that it may use
