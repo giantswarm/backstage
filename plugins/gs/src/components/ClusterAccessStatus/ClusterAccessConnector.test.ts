@@ -2,6 +2,7 @@ import {
   classifyProbeError,
   classifyProbeResponse,
 } from './ClusterAccessConnector';
+import { SESSION_EXPIRED_MESSAGE } from '@giantswarm/backstage-plugin-kubernetes-react';
 import { ClusterTokenError } from '../../apis/auth/DefaultAuthConnector';
 
 const MAX_RETRIES = 2;
@@ -40,6 +41,14 @@ describe('classifyProbeError', () => {
   it('skips a broker token error so the recorded state is not overwritten', () => {
     const error = new ClusterTokenError('golem', 'session-expired');
     expect(classifyProbeError(error, MAX_RETRIES, MAX_RETRIES)).toEqual({
+      kind: 'skip',
+    });
+  });
+
+  it('skips the session-expired error of a token that could not be had, on the first attempt', () => {
+    const error = new Error(SESSION_EXPIRED_MESSAGE);
+    error.name = 'PortalSessionExpiredError';
+    expect(classifyProbeError(error, 0, MAX_RETRIES)).toEqual({
       kind: 'skip',
     });
   });
