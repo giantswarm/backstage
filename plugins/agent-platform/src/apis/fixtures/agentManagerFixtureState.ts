@@ -1451,7 +1451,12 @@ export class AgentManagerFixtureState {
       state: 'pending',
       // The person who created it manages it.
       role: 'admin',
-      shows: organizationShows('reachable', 'pending', 'admin'),
+      shows: organizationShows(
+        this.data.installations.find(i => i.name === installation)?.state ??
+          'unknown',
+        'pending',
+        'admin',
+      ),
       admins,
     };
     state.organizations.push(organization);

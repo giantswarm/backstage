@@ -151,7 +151,7 @@ describe('the index of seeded states', () => {
         );
       }
       for (const i of installations) {
-        note(`installation/${i.state}/${i.governance}`, i.shows);
+        note(`installation/${i.state}`, i.shows);
       }
       expect([...notes.values()].filter(set => set.size > 1)).toEqual([]);
     },
@@ -172,7 +172,7 @@ describe('the index of seeded states', () => {
       );
     }
     for (const i of installations) {
-      kind(i.shows, `${i.state}/${i.governance}`);
+      kind(i.shows, `installation/${i.state}`);
     }
     expect([...kinds.values()].filter(set => set.size > 1)).toEqual([]);
   });

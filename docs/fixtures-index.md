@@ -45,6 +45,6 @@ Where fixture mode's base data set shows each state, by page: the item's name, w
 
 | Name     | Shows                                                                                                                                  | Path                                        |
 | -------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
-| meadow   | Reachable, its muster in the trusted governance mode: its connectors, agents and organizations list.                                   | `/customize/connectors?installation=meadow` |
-| fennel   | Reachable, its muster in the governed governance mode: its connectors, agents and organizations list.                                  | `/customize/connectors?installation=fennel` |
+| meadow   | Reachable: Customize · Connectors lists its connectors, Connected, Sign in needed, Failed and Deactivated among them.                  | `/customize/connectors?installation=meadow` |
+| fennel   | Reachable: Customize · Connectors lists its connectors, Connected, Sign in needed, Failed and Deactivated among them.                  | `/customize/connectors?installation=fennel` |
 | tarragon | Not reachable: Organizations could not be checked on it, as the portal cannot reach Muster there, and its pages say it did not answer. | `/organizations`                            |

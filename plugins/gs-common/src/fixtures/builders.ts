@@ -117,7 +117,8 @@ export type SessionMessage = (typeof SESSION_MESSAGES)[number];
  * What a seeded item demonstrates, for the index of seeded states
  * (docs/fixtures-index.md, `yarn fixtures index`): one sentence a tester
  * looking for that state recognizes. A builder sets it next to the item's
- * name, from the state it gives the item.
+ * name, from the state it gives the item. It describes the item as seeded:
+ * a fixture write that changes the item later leaves it as it was.
  */
 export type FixtureShows = {
   /** One sentence, starting with what the page shows. */
@@ -295,22 +296,18 @@ export function isoAgo(context: BuilderContext, ms: number): string {
 }
 
 /**
- * An installation's note: whether the portal reaches its muster and, where
- * it does, the governance mode muster reports.
+ * An installation's note, by whether the portal reaches its muster. Its
+ * governance mode is no state a page shows (only the preset a new
+ * connector starts with), so the note leaves it out.
  */
-function installationShows(
-  state: InstallationState,
-  governance: GovernanceMode,
-): string {
-  switch (state) {
-    case 'reachable':
-      return `Reachable, its muster in the ${governance} governance mode: its connectors, agents and organizations list.`;
-    case 'unreachable':
-      return 'Not reachable: Organizations could not be checked on it, as the portal cannot reach Muster there, and its pages say it did not answer.';
-    default:
-      return 'Not checked yet: the portal has not settled whether it reaches its muster.';
-  }
-}
+const INSTALLATION_SHOWS: Record<InstallationState, string> = {
+  reachable:
+    'Reachable: Customize · Connectors lists its connectors, Connected, Sign in needed, Failed and Deactivated among them.',
+  unreachable:
+    'Not reachable: Organizations could not be checked on it, as the portal cannot reach Muster there, and its pages say it did not answer.',
+  unknown:
+    'Not checked yet: the portal has not settled whether it reaches its muster.',
+};
 
 /**
  * Installations: {@link FIXTURE_INSTALLATIONS} first, the ones fixture mode
@@ -336,7 +333,7 @@ export function buildInstallations(
         name: FIXTURE_INSTALLATIONS[index] ?? name(nameLength).name,
         state,
         governance,
-        shows: installationShows(state, governance),
+        shows: INSTALLATION_SHOWS[state],
       };
     },
   );
@@ -374,11 +371,18 @@ const ORGANIZATION_SHOWS: Record<Exclude<OrganizationState, 'ready'>, string> &
 };
 
 /**
- * The note of an organization on an installation the portal does not reach:
- * its page shows only that, whatever its state.
+ * The note of an organization on an installation the portal does not reach,
+ * or has not reached yet: its page shows only that, whatever its state.
  */
-const UNREACHABLE_ORGANIZATION_SHOWS =
-  'Unreachable installation: Could not read agent-manager on the installation, it did not answer, with Check again.';
+const UNREACHED_ORGANIZATION_SHOWS: Record<
+  Exclude<InstallationState, 'reachable'>,
+  string
+> = {
+  unreachable:
+    'Unreachable installation: Could not read agent-manager on the installation, it did not answer, with Check again.',
+  unknown:
+    'Installation not checked yet: the page waits for agent-manager on the installation to answer.',
+};
 
 /**
  * What an organization's page shows, as its note says it: by the state of
@@ -389,8 +393,8 @@ export function organizationShows(
   state: OrganizationState,
   role: OrganizationRole,
 ): string {
-  if (installation === 'unreachable') {
-    return UNREACHABLE_ORGANIZATION_SHOWS;
+  if (installation !== 'reachable') {
+    return UNREACHED_ORGANIZATION_SHOWS[installation];
   }
   return state === 'ready'
     ? ORGANIZATION_SHOWS[`ready/${role}`]

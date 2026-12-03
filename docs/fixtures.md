@@ -931,8 +931,13 @@ the host: fixture mode picks its port). It is generated: write it with
 does, so committing it changes nothing. It is made of the `shows` notes of the
 items (`FixtureShows` in `plugins/gs-common/src/fixtures/builders.ts`): one
 sentence a tester looking for the state recognizes, which the builder sets
-next to the item's name, from the state it gives the item. The first item
-of each note on an installation the portal reaches gives the path.
+next to the item's name, from the state it gives the item. A note describes
+the item as seeded: a write in fixture mode that changes the item leaves its
+note as it was. A session's path is that of the first session of its note on
+an installation the portal reaches; an organization's, of the first
+organization of its note on any installation, the unreachable one included,
+whose organizations' pages show that it did not answer; and every
+installation has a row.
 
 So far the sessions, the organizations and the installations carry notes.
 The sessions' names say what they show; the organizations and installations
@@ -941,9 +946,12 @@ follows its state and, while ready, the person's role in it; on the
 unreachable installation every organization's page shows only that it did
 not answer, and its note says so. An installation has no page of its own in
 fixture mode: its row opens the page where its state shows, Customize ·
-Connectors for a reachable one, Organizations for the unreachable one, and
-its note names the governance mode its muster reports (`governance` on the
-installation, which muster's fixture reads). An area that adds notes:
+Connectors for a reachable one, Organizations for the unreachable one. Its
+muster's governance mode (`governance` on the installation, which muster's
+fixture reports) is no state a page shows, only the preset the new-connector
+wizard's Test & Tools step starts a connector on, so its note leaves it out:
+`meadow` and `tarragon` are trusted, `fennel` governed. An area that adds
+notes:
 
 1. Adds `FixtureShows` to its record type and sets `shows` in its builder,
    next to the name, from a table keyed by the state it gives the item, as
