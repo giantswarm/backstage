@@ -387,9 +387,10 @@ one agent there that they do not write at all. Its release carries the Flux
 labels of a Kustomization that is gone (`flux-giantswarm/agents`), so
 agent-manager reports it `managed: unconfirmed`, with its reason in
 `helmRelease.gitOpsUnconfirmed`, and refuses `update_agent` and `delete_agent`
-in mode apply (`gitops_owned`); mode commit answers a pull request, as
-agent-manager does, which the portal never asks for. It is the ready agent of
-the ready organization the person is an editor of (`seedUnconfirmed`), and no
+in mode apply (`gitops_owned`) and in mode commit (`conflict`: it finds no
+target of its own, and the fixture takes no named one), as agent-manager
+does. It is the ready agent of the ready organization the person is an
+editor of (`seedUnconfirmed`), and no
 test writes to it: its page says it is read-only and why, with no Edit,
 Update skills, Change Harness, Delete or pull request, and its edit page says
 it cannot be edited from here. Every other write in mode `commit` is refused

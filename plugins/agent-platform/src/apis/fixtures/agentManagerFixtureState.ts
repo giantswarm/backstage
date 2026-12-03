@@ -643,10 +643,10 @@ function goneKustomizationOf(agent: FixtureAgentRecord): string {
 /**
  * One agent whose release carries the Flux labels of a Kustomization that is
  * gone, so agent-manager reports it `managed: 'unconfirmed'` with its reason,
- * and refuses its live writes (`mustBeWrittenLive`): the ready agent of the
- * first ready organization the person is an editor of, whose role would let
- * them change it otherwise. None of the fixtures' tests writes to it. A data
- * set without such an agent has none.
+ * and refuses its writes (`mustConfirmFlux`): the ready agent of the first
+ * ready organization the person is an editor of, whose role would let them
+ * change it otherwise. None of the fixtures' tests writes to it. A data set
+ * without such an agent has none.
  */
 function seedUnconfirmed(
   organizations: readonly FixtureOrganizationState[],
@@ -668,17 +668,27 @@ function seedUnconfirmed(
 }
 
 /**
- * agent-manager's refusal of a live write to a release whose Flux labels it
- * cannot confirm: Flux may apply it and undo the write. Mode commit opens
- * the pull request instead, as for a release applied from git.
+ * agent-manager's refusals of a write to a release whose Flux labels it
+ * cannot confirm, in its words (`gitOpsRefusal`, `targetError`): mode apply
+ * is `gitops_owned`, since Flux may apply the release and undo the write;
+ * mode commit is a `conflict`, since agent-manager finds no target of its own
+ * and the caller must name one, here the organization's content path. The
+ * fixture takes no named target, so it refuses mode commit too.
  */
-function mustBeWrittenLive(agent: StoredAgent): void {
+function mustConfirmFlux(agent: StoredAgent, commits: boolean): void {
   if (agent.managed !== 'unconfirmed') {
     return;
   }
+  const nameTarget = `name the organization's content path (repository ${FIXTURE_CONFIGS_REPOSITORY}, branch main, path "organizations/${agent.organization}")`;
+  if (commits) {
+    throw refusal(
+      'conflict',
+      `${goneKustomizationOf(agent)}: ${nameTarget}, or call again once Flux applied the Kustomization`,
+    );
+  }
   throw refusal(
     'gitops_owned',
-    `HelmRelease ${agent.namespace}/${agent.name} carries the labels of Flux Kustomization "${GONE_KUSTOMIZATION.name}", which agent-manager cannot confirm or follow to a commit target (${goneKustomizationOf(agent)}): Flux may apply it and undo a live write. Use mode commit, and name the target with repository, branch and path where it finds none`,
+    `HelmRelease ${agent.namespace}/${agent.name} carries the labels of Flux Kustomization "${GONE_KUSTOMIZATION.name}", which agent-manager cannot confirm or follow to a commit target (${goneKustomizationOf(agent)}): Flux may apply it and undo a live write. Use mode commit, and ${nameTarget} where it finds none`,
   );
 }
 
@@ -2913,9 +2923,7 @@ export class AgentManagerFixtureState {
     }
     this.mustWriteAgentsIn(installation, update.namespace);
     const agent = this.stored(installation, update.namespace, update.name);
-    if (!commits) {
-      mustBeWrittenLive(agent);
-    }
+    mustConfirmFlux(agent, commits);
     if (takesToolApproval(installation)) {
       mustBeAt(agent, update.expectedGeneration);
     }
@@ -3003,10 +3011,10 @@ export class AgentManagerFixtureState {
     const commits = commitsAgent(mode, installation);
     this.mustWriteAgentsIn(installation, namespace);
     const agent = this.stored(installation, namespace, name);
+    mustConfirmFlux(agent, commits);
     if (commits) {
       return agentCommit('delete', agent, false);
     }
-    mustBeWrittenLive(agent);
     this.stateOf(installation).agents.delete(keyOf(namespace, name));
     this.changed();
     const others = this.agentsIn(installation, namespace);

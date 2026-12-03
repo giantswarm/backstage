@@ -491,7 +491,7 @@ describe('the fixture agent-manager', () => {
     ).rejects.toMatchObject({ code: 'not_found' });
   });
 
-  it('reports one agent whose Flux labels it cannot confirm, with its reason, and refuses its live writes', async () => {
+  it('reports one agent whose Flux labels it cannot confirm, with its reason, and refuses its writes as agent-manager does', async () => {
     const { server, state } = setup();
     const client = new AgentManagerClient(
       musterApiOf(server),
@@ -523,17 +523,27 @@ describe('the fixture agent-manager', () => {
       expect.objectContaining({ name: agent.name, managed: 'unconfirmed' }),
     );
 
-    // Refused as Flux's, not as the person's: they may write there.
-    await expect(
-      client.updateAgent({
-        namespace: agent.namespace,
-        name: agent.name,
-        description: 'Changed.',
-      }),
-    ).rejects.toMatchObject({ code: 'gitops_owned' });
+    // Refused as Flux's, not as the person's: they may write there. Live,
+    // Flux may undo the write; as a pull request, agent-manager finds no
+    // target of its own and none is named.
+    const update = {
+      namespace: agent.namespace,
+      name: agent.name,
+      description: 'Changed.',
+    };
+    await expect(client.updateAgent(update)).rejects.toMatchObject({
+      code: 'gitops_owned',
+    });
     await expect(
       client.deleteAgent(agent.namespace, agent.name),
     ).rejects.toMatchObject({ code: 'gitops_owned' });
+    for (const write of [
+      () => client.dryRunCommitUpdateAgent(update),
+      () => client.commitUpdateAgent(update),
+      () => client.commitDeleteAgent(agent.namespace, agent.name),
+    ]) {
+      await expect(write()).rejects.toMatchObject({ code: 'conflict' });
+    }
     expect(await client.getAgent(agent.namespace, agent.name)).toEqual(agent);
   });
 
