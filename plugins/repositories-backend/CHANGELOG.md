@@ -1,5 +1,30 @@
 # @giantswarm/backstage-plugin-repositories-backend
 
+## 0.1.2
+
+### Patch Changes
+
+- Updated dependencies [f100bad]
+- Updated dependencies [dfc4bdf]
+- Updated dependencies [60acffa]
+- Updated dependencies [baa68c7]
+- Updated dependencies [811e699]
+- Updated dependencies [91515f9]
+- Updated dependencies [b0fc821]
+- Updated dependencies [21927b0]
+- Updated dependencies [b623ab3]
+- Updated dependencies [21927b0]
+- Updated dependencies [21927b0]
+- Updated dependencies [21927b0]
+- Updated dependencies [06dfa3d]
+- Updated dependencies [a05070d]
+- Updated dependencies [02e9f28]
+- Updated dependencies [3bcb127]
+- Updated dependencies [371d5cd]
+- Updated dependencies [ae00960]
+- Updated dependencies [f37a3f1]
+  - @giantswarm/backstage-plugin-gs-node@0.6.0
+
 ## 0.1.1
 
 ### Patch Changes
