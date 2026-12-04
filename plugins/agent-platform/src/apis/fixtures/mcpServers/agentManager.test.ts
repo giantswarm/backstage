@@ -448,6 +448,93 @@ describe('the fixture agent-manager', () => {
     ).rejects.toMatchObject({ code: 'unsupported' });
   });
 
+  it('reports one organization whose Flux labels it cannot confirm, and answers its delete, admins and default model key in mode commit with pull requests', async () => {
+    const { data, server, credentials } = setup();
+    const withPullRequests = new AgentManagerClient(
+      musterApiOf(server),
+      ORGANIZATION_PULL_REQUEST_INSTALLATION,
+    );
+    const seeded = data.organizations.filter(organization =>
+      organization.seeded?.includes('gitOpsUnconfirmed'),
+    );
+    // One, ready and the person's to manage, where pull requests are offered.
+    expect(seeded).toEqual([
+      expect.objectContaining({
+        installation: ORGANIZATION_PULL_REQUEST_INSTALLATION,
+        state: 'ready',
+        role: 'admin',
+      }),
+    ]);
+    const [{ name, namespace }] = seeded;
+    const unconfirmed = expect.stringMatching(
+      /^agent-manager cannot confirm that the Flux Kustomization .*: Flux may apply it, so mode apply refuses a change of it$/,
+    );
+    const { organization } = await withPullRequests.getOrganization(name);
+    expect(organization).toMatchObject({ gitOpsUnconfirmed: unconfirmed });
+    expect(organization).not.toHaveProperty('gitops');
+    const listed = (await withPullRequests.listOrganizations()).organizations;
+    expect(
+      listed.find(candidate => candidate.name === name)?.organization,
+    ).toMatchObject({ gitOpsUnconfirmed: unconfirmed });
+    // No other organization is so.
+    expect(
+      listed.filter(candidate => candidate.organization?.gitOpsUnconfirmed),
+    ).toHaveLength(1);
+
+    const opened = { pullRequest: expect.stringMatching(/^https:\/\//) };
+    expect(
+      await withPullRequests.deleteOrganization({ name, mode: 'commit' }),
+    ).toMatchObject({ deleted: false, commit: opened });
+    const before = organization.admins;
+    expect(
+      await withPullRequests.updateOrganizationAdmins({
+        name,
+        adminUsers: [],
+        mode: 'commit',
+      }),
+    ).toMatchObject({ commit: opened });
+    // The pull requests are never merged: nothing changed live.
+    expect(
+      (await withPullRequests.getOrganization(name)).organization,
+    ).toMatchObject({ admins: before });
+    expect(
+      (await withPullRequests.getOrganization(name)).organization.deleting,
+    ).toBeUndefined();
+
+    const operation = preparedCredentialOperation(
+      await withPullRequests.replaceOrganizationCredential({
+        namespace: namespace!,
+        secret: 'default-model-key',
+        key: 'OPENAI_API_KEY',
+        requestId: 'request-unconfirmed',
+        mode: 'commit',
+      }),
+    )!;
+    const read = await credentials.getOperation(
+      ORGANIZATION_PULL_REQUEST_INSTALLATION,
+      operation,
+    );
+    expect(read.operation).toMatchObject({
+      mode: 'commit',
+      references: [
+        {
+          kind: 'ModelConfig',
+          name: 'default',
+          gitOpsUnconfirmed: unconfirmed,
+        },
+      ],
+    });
+    expect(read.operation.references?.[0]).not.toHaveProperty('fromGit');
+    expect(
+      await credentials.saveOperation(
+        ORGANIZATION_PULL_REQUEST_INSTALLATION,
+        operation,
+        read.etag,
+        [{ secret: 'default-model-key', key: 'OPENAI_API_KEY', value: 'sk' }],
+      ),
+    ).toMatchObject({ commit: opened });
+  });
+
   it('answers the agent writes in mode commit with a pull request where it reports commit, and writes nothing', async () => {
     const { data, server } = setup();
     const withPullRequests = new AgentManagerClient(

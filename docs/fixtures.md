@@ -435,6 +435,30 @@ do not reach that state in fixture mode; the page's unit test
 (`AgentDetailPage.writeWithdrawn.test.tsx`) covers all three. The layout
 check's entry "Agent · writes withdrawn" steps through it.
 
+One organization on `fennel` has Flux labels that agent-manager cannot
+confirm: the first ready one the person is an admin of (`nettle-ivy`, Nettle
+Ivy, in `base`; `seeded: ['gitOpsUnconfirmed']` in the data set). Its labels
+name the Kustomization `flux-giantswarm/agent-platform-organizations`, which
+neither the person nor agent-manager's ServiceAccount may read, so
+`list_organizations` and `get_organization` answer `gitOpsUnconfirmed` with
+that reason in agent-manager's words, and no `gitops`
+(giantswarm/agent-manager#570). The portal changes it as one applied from
+git: Delete organization and a change of its admins open pull requests, each
+saying why, with agent-manager's reason. `delete_organization` and
+`update_organization` in mode `commit` answer a pull request and change
+nothing live, for it and for the organizations applied from git (Missing
+from git, Pending erase); for any other organization they refuse as
+agent-manager does (`conflict`: written live), and on every other
+installation as `unsupported`. Its default model reads its key through Flux
+labels agent-manager cannot confirm either: Replace key of `default` opens
+the credential form in mode `commit`, the model marked "(may be from git)"
+with the reason under it, and the save answers a pull request
+(`replace_organization_credential` in mode `commit` on `fennel`). Its content
+path still has no kustomization file, so a public write in mode `commit`
+there is refused as for any organization created directly. The layout
+check's entries "Organization · Flux labels unconfirmed" and "Credential
+form · Flux labels unconfirmed" open both.
+
 `start_session` creates the session in kagent's fixture (see "kagent"), so
 the session page it leads to opens it and sends the first prompt.
 
@@ -996,7 +1020,9 @@ by hand), then its Kubernetes version past its end of life, a Karpenter pool,
 a node not ready and a Gateways tab of older bundles, where it has them. A
 workflow's runs are no item of the index: every workflow has one of each
 outcome, under its Usage tab. An organization's note follows its state and,
-while ready, the person's role in it; on the unreachable installation every
+while ready, the person's role in it, and the one whose Flux labels
+agent-manager's fixture cannot confirm (`FixtureOrganization.seeded`) says
+so; on the unreachable installation every
 organization's page shows only that it did not answer, and its note says so.
 An installation has no page of its own in fixture mode: its row opens the
 page where its state shows, Customize · Connectors for a reachable one,

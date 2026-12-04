@@ -401,6 +401,39 @@ export type FixtureOrganizationState = FixtureOrganization & {
   admins?: OrganizationSubject[];
 };
 
+/**
+ * The installation's Kustomization that the labels of an organization of
+ * the data set name: on graveler and gazelle the organizations' own.
+ */
+const ORGANIZATIONS_KUSTOMIZATION = {
+  namespace: 'flux-giantswarm',
+  name: 'agent-platform-organizations',
+};
+
+/**
+ * Why agent-manager cannot confirm a Kustomization that the labels of an
+ * object name, as it words it (`fluxGate.state`,
+ * giantswarm/agent-manager#570): neither the person nor agent-manager's
+ * ServiceAccount may read it, as where `--organizations-flux-namespace` is
+ * not set. Mode commit goes on then, with the labels alone.
+ */
+export function fixtureGitOpsUnconfirmed(kustomization: {
+  namespace: string;
+  name: string;
+}): string {
+  return `agent-manager cannot confirm that the Flux Kustomization ${kustomization.namespace}/${kustomization.name}, which its labels name, applies it (kustomizations.kustomize.toolkit.fluxcd.io "${kustomization.name}" is forbidden: User "${FIXTURE_USER.email}" cannot get resource "kustomizations" in API group "kustomize.toolkit.fluxcd.io" in the namespace "${kustomization.namespace}"): Flux may apply it, so mode apply refuses a change of it`;
+}
+
+/**
+ * Whether agent-manager's fixture reports the organization's Flux labels
+ * unconfirmed: the one the data set marks (`seeded: 'gitOpsUnconfirmed'`).
+ */
+export function isGitOpsUnconfirmed(
+  organization: Pick<FixtureOrganizationState, 'seeded'>,
+): boolean {
+  return organization.seeded?.includes('gitOpsUnconfirmed') === true;
+}
+
 /** An organization as `get_organization` answers it. */
 function platformOrganizationOf(
   organization: FixtureOrganizationState,
@@ -439,6 +472,9 @@ function platformOrganizationOf(
       lastAppliedRevision: LAST_APPLIED_REVISION,
     }),
     ...(state === 'deleting' && { deleting: true, erasureStep: 'sessions' }),
+    ...(isGitOpsUnconfirmed(organization) && {
+      gitOpsUnconfirmed: fixtureGitOpsUnconfirmed(ORGANIZATIONS_KUSTOMIZATION),
+    }),
   };
 }
 

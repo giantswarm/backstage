@@ -27,6 +27,13 @@ export type CredentialReference = {
   provider?: string;
   /** A Flux Kustomization applies the object from git. */
   fromGit?: boolean;
+  /**
+   * Why agent-manager cannot confirm that the Flux Kustomization the
+   * object's labels name applies it, in its words; `fromGit` is absent then.
+   * Flux may apply it, so its credential is written in mode commit. Absent
+   * from an agent-manager older than 4.3 (giantswarm/agent-manager#570).
+   */
+  gitOpsUnconfirmed?: string;
 };
 
 export type CredentialState = 'present' | 'committed' | 'missing' | 'replace';

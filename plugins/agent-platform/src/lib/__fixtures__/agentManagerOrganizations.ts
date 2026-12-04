@@ -152,6 +152,22 @@ export const CONTENT_PULL_REQUEST = {
   review: 'the platform team reviews it',
 };
 
+/**
+ * `gitOpsUnconfirmed` of an organization, as agent-manager 4.3 words it
+ * (giantswarm/agent-manager#570, `fluxGate.state`): the Kustomization its
+ * labels name may not be read by anyone, so agent-manager answers neither
+ * `gitops` nor a live write.
+ */
+export const ORGANIZATION_GITOPS_UNCONFIRMED =
+  'agent-manager cannot confirm that the Flux Kustomization flux-giantswarm/agent-platform-organizations, which its labels name, applies it (kustomizations.kustomize.toolkit.fluxcd.io "agent-platform-organizations" is forbidden: User "lead@example.com" cannot get resource "kustomizations" in API group "kustomize.toolkit.fluxcd.io" in the namespace "flux-giantswarm"): Flux may apply it, so mode apply refuses a change of it';
+
+/**
+ * `gitOpsUnconfirmed` of a credential's consumer, as agent-manager 4.3 words
+ * it: the Kustomization its labels name has recorded no inventory yet.
+ */
+export const CONSUMER_GITOPS_UNCONFIRMED =
+  'agent-manager cannot confirm that the Flux Kustomization flux-giantswarm/agents-payments, which its labels name, applies it (not GitOps-applied: labels unconfirmed: Kustomization flux-giantswarm/agents-payments, named by the labels of RemoteMCPServer agents-payments-x7k2q/jira, has recorded no inventory): Flux may apply it, so mode apply refuses a change of it';
+
 /** `commit` for a write called with `mode: commit`. */
 function commitOf(args: Record<string, unknown>) {
   return args.mode === 'commit' ? { commit: CONTENT_PULL_REQUEST } : {};

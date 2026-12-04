@@ -21,6 +21,7 @@ import {
   CREDENTIAL_OPERATION,
   fakeOrganizationAccess,
   fakeOrganizationsMuster,
+  ORGANIZATION_GITOPS_UNCONFIRMED,
   toolCalls,
   type OrganizationsScenario,
 } from '../../lib/__fixtures__/agentManagerOrganizations';
@@ -1138,65 +1139,94 @@ describe('OrganizationPage', () => {
       },
     );
 
-    it('opens a pull request for an organization applied from git, and takes no other change until it is applied', async () => {
-      const user = userEvent.setup();
-      const { callTool } = await renderPage('', {
-        ...SCENARIO,
-        organization: {
-          ...MANAGED,
+    it.each([
+      [
+        'applied from git',
+        {
           gitops: 'flux-giantswarm/agent-platform-organizations',
           orphaned: { status: 'False', reason: 'InInventory' },
         },
-        commitMode: true,
-      });
+        'This organization is applied from git: a change of its admins opens a pull request, and nothing changes until it is merged.',
+        [],
+      ],
+      [
+        // agent-manager cannot confirm its labels: neither `gitops` nor the
+        // operator's condition, only why.
+        'that Flux may apply from git',
+        { gitOpsUnconfirmed: ORGANIZATION_GITOPS_UNCONFIRMED },
+        'Flux may apply this organization from git, but the Flux Kustomization that its labels name cannot confirm that. So a change of its admins goes through a pull request, and nothing changes until it is merged.',
+        [ORGANIZATION_GITOPS_UNCONFIRMED],
+      ],
+    ])(
+      'opens a pull request for an organization %s, and takes no other change until it is applied',
+      async (_, fromGit, note, reports) => {
+        const user = userEvent.setup();
+        const { callTool } = await renderPage('', {
+          ...SCENARIO,
+          organization: { ...MANAGED, ...fromGit },
+          commitMode: true,
+        });
 
-      const section = await screen.findByRole('region', { name: 'Admins' });
-      expect(
-        await within(section).findByText(
-          /a change of its admins opens a pull request/,
-        ),
-      ).toBeInTheDocument();
-      await user.click(
-        within(section).getByRole('button', {
-          name: 'Remove lead@example.com as admin',
-        }),
-      );
-      const dialog = await screen.findByRole('dialog');
-      await user.click(within(dialog).getByRole('button', { name: 'Remove' }));
+        const section = await screen.findByRole('region', { name: 'Admins' });
+        expect(await within(section).findByText(note)).toBeInTheDocument();
+        // agent-manager's own reason, open below the note, where it gave one.
+        expect(
+          within(section)
+            .queryAllByText(/^agent-manager cannot confirm/)
+            .map(shown => shown.textContent),
+        ).toEqual(reports);
+        expect(
+          within(section).queryAllByRole('button', {
+            name: 'What agent-manager reports',
+            expanded: true,
+          }),
+        ).toHaveLength(reports.length);
+        await user.click(
+          within(section).getByRole('button', {
+            name: 'Remove lead@example.com as admin',
+          }),
+        );
+        const dialog = await screen.findByRole('dialog');
+        await user.click(
+          within(dialog).getByRole('button', { name: 'Remove' }),
+        );
 
-      await waitFor(() =>
-        expect(toolCalls(callTool, 'update_organization')).toEqual([
-          expect.objectContaining({ adminUsers: [], mode: 'commit' }),
-        ]),
-      );
-      // The dialog stays with the pull request, as a member removal does.
-      expect(
-        await within(dialog).findByTestId(
-          'organization-admin-removal-pull-request',
-        ),
-      ).toHaveTextContent('Pull request #7 opened');
-      await user.click(
-        within(dialog).getAllByRole('button', { name: 'Close' })[0],
-      );
-      await waitFor(() =>
-        expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
-      );
+        await waitFor(() =>
+          expect(toolCalls(callTool, 'update_organization')).toEqual([
+            expect.objectContaining({ adminUsers: [], mode: 'commit' }),
+          ]),
+        );
+        // The dialog stays with the pull request, as a member removal does.
+        expect(
+          await within(dialog).findByTestId(
+            'organization-admin-removal-pull-request',
+          ),
+        ).toHaveTextContent('Pull request #7 opened');
+        await user.click(
+          within(dialog).getAllByRole('button', { name: 'Close' })[0],
+        );
+        await waitFor(() =>
+          expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+        );
 
-      expect(
-        await within(section).findByTestId('organization-admins-pull-request'),
-      ).toHaveTextContent('Pull request #7 opened');
-      expect(
-        within(section).getByText(
-          'The admins can be changed again once this pull request is merged and applied.',
-        ),
-      ).toBeInTheDocument();
-      // The admins agent-manager reports are unchanged until it is merged.
-      for (const button of within(section).getAllByRole('button', {
-        name: /^Remove |^Add /,
-      })) {
-        expect(button).toBeDisabled();
-      }
-    });
+        expect(
+          await within(section).findByTestId(
+            'organization-admins-pull-request',
+          ),
+        ).toHaveTextContent('Pull request #7 opened');
+        expect(
+          within(section).getByText(
+            'The admins can be changed again once this pull request is merged and applied.',
+          ),
+        ).toBeInTheDocument();
+        // The admins agent-manager reports are unchanged until it is merged.
+        for (const button of within(section).getAllByRole('button', {
+          name: /^Remove |^Add /,
+        })) {
+          expect(button).toBeDisabled();
+        }
+      },
+    );
 
     it('offers no change of the admins to a person who does not manage the organization', async () => {
       await renderPage('', {
@@ -2139,42 +2169,62 @@ describe('OrganizationPage', () => {
       ).toBeInTheDocument();
     });
 
-    it('opens the pull request for an organization applied from git, without a typed name', async () => {
-      const { dialog, callTool } = await openDelete({
-        ...SCENARIO,
-        organization: {
-          ...MANAGED,
-          gitops: 'flux-giantswarm/agent-platform-organizations',
-        },
-        erases: ERASES,
-      });
+    it.each([
+      [
+        'applied from git',
+        { gitops: 'flux-giantswarm/agent-platform-organizations' },
+        /^This organization is applied from git, so agent-manager opens a pull request as you that removes it\./,
+        [],
+      ],
+      [
+        'that Flux may apply from git',
+        { gitOpsUnconfirmed: ORGANIZATION_GITOPS_UNCONFIRMED },
+        /^Flux may apply this organization from git, but the Flux Kustomization that its labels name cannot confirm that\. So agent-manager opens a pull request as you that removes it\./,
+        [ORGANIZATION_GITOPS_UNCONFIRMED],
+      ],
+    ])(
+      'opens the pull request for an organization %s, without a typed name',
+      async (_, fromGit, says, reports) => {
+        const { dialog, callTool } = await openDelete({
+          ...SCENARIO,
+          organization: { ...MANAGED, ...fromGit },
+          erases: ERASES,
+        });
 
-      expect(
-        within(dialog).queryByLabelText('Type payments to confirm'),
-      ).not.toBeInTheDocument();
-      const open = within(dialog).getByRole('button', {
-        name: 'Open pull request',
-      });
-      await waitFor(() => expect(open).toBeEnabled());
-      await userEvent.click(open);
+        expect(within(dialog).getByText(says)).toBeInTheDocument();
+        // agent-manager's own reason, open below, where it gave one.
+        expect(
+          within(dialog)
+            .queryAllByText(/^agent-manager cannot confirm/)
+            .map(shown => shown.textContent),
+        ).toEqual(reports);
+        expect(
+          within(dialog).queryByLabelText('Type payments to confirm'),
+        ).not.toBeInTheDocument();
+        const open = within(dialog).getByRole('button', {
+          name: 'Open pull request',
+        });
+        await waitFor(() => expect(open).toBeEnabled());
+        await userEvent.click(open);
 
-      expect(
-        await within(dialog).findByRole('link', {
-          name: /Review pull request/,
-        }),
-      ).toHaveAttribute(
-        'href',
-        'https://github.com/giantswarm/gazelle-configs/pull/42',
-      );
-      expect(toolCalls(callTool, 'delete_organization')).toEqual([
-        { name: 'payments', mode: 'commit' },
-      ]);
-      expect(analyticsApi.captureEvent).toHaveBeenCalledWith(
-        expect.objectContaining({
-          action: 'AgentPlatform.organizationDeleteRequested',
-        }),
-      );
-    });
+        expect(
+          await within(dialog).findByRole('link', {
+            name: /Review pull request/,
+          }),
+        ).toHaveAttribute(
+          'href',
+          'https://github.com/giantswarm/gazelle-configs/pull/42',
+        );
+        expect(toolCalls(callTool, 'delete_organization')).toEqual([
+          { name: 'payments', mode: 'commit' },
+        ]);
+        expect(analyticsApi.captureEvent).toHaveBeenCalledWith(
+          expect.objectContaining({
+            action: 'AgentPlatform.organizationDeleteRequested',
+          }),
+        );
+      },
+    );
 
     it('shows Pending erase from a newer listing after the delete dialog was opened and closed', async () => {
       const scenario: OrganizationsScenario = {
@@ -2847,20 +2897,30 @@ describe('OrganizationPage', () => {
       expect(screen.queryByRole('rowheader', { name: /sre/ })).toBeNull();
     });
 
-    it('reads gitops for an organization the person manages', async () => {
-      const args = await addGroup({
-        ...SCENARIO,
-        commitMode: true,
-        organization: {
-          name: 'payments',
-          namespace: PAYMENTS.namespace,
-          harnesses: ['kagent'],
-          workerReplicas: 3,
-          gitops: 'flux-giantswarm/agent-platform-organizations',
-        },
-      });
-      expect(args).toEqual(expect.objectContaining({ mode: 'commit' }));
-    });
+    it.each([
+      ['gitops', { gitops: 'flux-giantswarm/agent-platform-organizations' }],
+      // Flux may apply it: agent-manager refuses a live write.
+      [
+        'gitOpsUnconfirmed',
+        { gitOpsUnconfirmed: ORGANIZATION_GITOPS_UNCONFIRMED },
+      ],
+    ])(
+      'reads %s for an organization the person manages',
+      async (_, fromGit) => {
+        const args = await addGroup({
+          ...SCENARIO,
+          commitMode: true,
+          organization: {
+            name: 'payments',
+            namespace: PAYMENTS.namespace,
+            harnesses: ['kagent'],
+            workerReplicas: 3,
+            ...fromGit,
+          },
+        });
+        expect(args).toEqual(expect.objectContaining({ mode: 'commit' }));
+      },
+    );
 
     it('keeps the model dialog open with the pull request when no key is asked', async () => {
       const user = userEvent.setup();

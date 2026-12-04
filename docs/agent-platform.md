@@ -1075,6 +1075,8 @@ The model form (`NewModelPage`, `ModelConfigFormFields`, `EditModelPage`) collec
 
 **Credentials belong to the shared credential form.** A new model, or Replace key and Replace credential on an organization's Models, Connectors and Egress tabs, opens the manager operation. Organization operations use `/organizations/<installation>/<name>/credentials/<operation>`; installation operations use `/customize/models/credentials/<installation>/<namespace>/<operation>`. The operation declares its target, consumers and input format. `google-service-account-json` presents the JSON uploader, while `text` or an omitted format presents the ordinary value field. JSON and API keys never enter the model form, MCP arguments, browser storage or analytics. The manager validates a Google service-account key and its project before saving; the browser displays only its project and email. The old inline key form and direct Kubernetes write hook are removed.
 
+The form lists the other objects that read the credential as agent-manager reports them: "(from git)" for one that a Flux Kustomization lists (`fromGit`), "(may be from git)" with agent-manager's reason under it for one whose Flux labels it cannot confirm (`gitOpsUnconfirmed`, agent-manager 4.3 and later), and no mark otherwise.
+
 A replacement writes only the referenced Secret, after confirming every consumer and destination. `credential_consumers_changed` refuses a stale request without writing; prepare another with a fresh `requestId`. `already_exists` at a save means the object the request creates exists by then: the form says the name is taken, takes no value, and cancels the request when it is still pending. Reads and saves recheck the current identity and authorization. Strong ETags, expiry, recovery and GitOps ownership checks apply to both scopes. Commit mode requires an explicit installation model directory; it never constructs an organization for the installation.
 
 The provider is fixed during editing. Changing the model ID preserves its credential; replacing the key opens the shared form. Keyless OpenAI-compatible endpoints and Ollama do not receive placeholder Secrets. Set as default uses the same manager tool in either scope and preserves keyless models. The Models routes read the organization directory to resolve ownership and target the correct scope. Calls that can prepare credentials use `urlElicitation: false`, then open the returned operation in the current tab.
@@ -1176,7 +1178,16 @@ admin), sends both kinds whole to `update_organization` (`adminGroups` and
 `adminUsers`). For an organization applied from git that opens a pull
 request, and the section takes no other change until the admins
 agent-manager reports differ, so a second pull request cannot undo the
-first. Add member, under the table,
+first. An organization whose Flux labels agent-manager cannot confirm
+(`gitOpsUnconfirmed`: the Kustomization they name is gone, has no inventory
+yet, nobody may read it, or the read failed; agent-manager 4.3 and later)
+is changed the same way, since Flux may apply it and agent-manager refuses
+a live write: its admins, and its content (models, connectors, egress
+policies, members, credentials), go by pull request
+(`isAppliedFromGit`). The note above the admins says so in plain words,
+with agent-manager's reason open under "What agent-manager reports". An
+older agent-manager sends no such field, and nothing changes there. Add
+member, under the table,
 opens a form that offers the editor and user roles only: admins change in
 the Admins section alone. Every field that takes a group or a person
 explains that it starts with the Dex connector's name and a colon; the
@@ -1184,7 +1195,11 @@ portal does not check it.
 
 **Delete** asks for the organization's name, and lists what the delete
 erases as `get_organization` answers it, the organization namespace and
-organization-operator's `org-<name>` namespace included where it runs.
+organization-operator's `org-<name>` namespace included where it runs. An
+organization applied from git (`gitops`), or one whose labels
+agent-manager cannot confirm (`gitOpsUnconfirmed`), is deleted by a pull
+request instead (`organizationDeleteMode`), without the typed name; for the
+second the dialog says why, with agent-manager's reason.
 
 **The tools take the organization's name.** agent-manager's tools address
 an organization by its name (`organization`), never by its namespace:

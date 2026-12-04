@@ -515,6 +515,56 @@ export default [
       },
     ],
   },
+  {
+    // An organization whose Flux labels agent-manager cannot confirm
+    // (giantswarm/backstage#3724): its Admins and Delete organization say
+    // why a change opens a pull request, with agent-manager's reason.
+    name: 'Organization · Flux labels unconfirmed',
+    path: '/organizations',
+    setup: async ({ page, scenario, skip }) => {
+      if (scenario !== 'base') skip("the organization is the base data set's");
+      await page.goto(
+        new URL(indexedPath('its Flux labels unconfirmed'), page.url()).href,
+      );
+      await page.getByText('What agent-manager reports').first().waitFor();
+    },
+    states: [
+      {
+        name: 'Delete dialog open',
+        run: async ({ page }) => {
+          await page
+            .getByRole('button', { name: 'Delete organization' })
+            .click();
+          await page
+            .getByRole('dialog')
+            .getByText('What agent-manager reports')
+            .waitFor();
+        },
+      },
+    ],
+  },
+  {
+    // The credential form of that organization's default model, which
+    // agent-manager marks as maybe from git, with its reason under it.
+    name: 'Credential form · Flux labels unconfirmed',
+    path: '/organizations',
+    setup: async ({ page, scenario, skip }) => {
+      if (scenario !== 'base') skip("the organization is the base data set's");
+      await page.goto(
+        new URL(
+          `${indexedPath('its Flux labels unconfirmed')}/models`,
+          page.url(),
+        ).href,
+      );
+      // The organization's own default, not its public namespace's.
+      await page
+        .getByRole('button', { name: 'Replace the key of default' })
+        .first()
+        .click();
+      await page.getByRole('dialog').getByRole('button', { name: 'Continue' }).click();
+      await page.getByText('(may be from git)').waitFor();
+    },
+  },
   { name: 'New agent', path: '/customize/agents/new' },
   { name: 'Skills', path: '/customize/skills' },
   ...record('Skill', '/customize/skills', '/customize/skills/', [

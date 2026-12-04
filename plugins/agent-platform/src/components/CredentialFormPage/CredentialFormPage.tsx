@@ -23,6 +23,7 @@ import {
 import {
   askingObjects,
   type CredentialOperation,
+  type CredentialReference,
   type CredentialResourceResult,
   destinations,
   otherReferences,
@@ -144,6 +145,19 @@ const isReplacement = (operation: CredentialOperation) =>
 
 const kindLabel = (kind: string) => KIND_LABELS[kind] ?? kind;
 
+/**
+ * How git applies an object that reads the credential, as agent-manager
+ * reports it: from git (`fromGit`), maybe (`gitOpsUnconfirmed`: it cannot
+ * confirm the Kustomization the object's labels name, whose reason shows
+ * below the object), or no mark.
+ */
+function gitMark(ref: CredentialReference): string {
+  if (ref.fromGit) {
+    return ' (from git)';
+  }
+  return ref.gitOpsUnconfirmed ? ' (may be from git)' : '';
+}
+
 /** The request outlives the session: its id is in this page's address. */
 const AFTER_SIGN_IN =
   'The request stays open for a while: this page opens it again after the sign-in, and you enter the value then.';
@@ -260,10 +274,23 @@ function Confirmation({
             <Text>No other object of {owner} reads it.</Text>
           ) : (
             others.map(ref => (
-              <Text key={`${ref.kind}/${ref.name}`} as="p">
-                {kindLabel(ref.kind)} {ref.name}, key {ref.key}
-                {ref.fromGit ? ' (from git)' : ''}
-              </Text>
+              <Flex key={`${ref.kind}/${ref.name}`} direction="column" gap="1">
+                <Text as="p">
+                  {kindLabel(ref.kind)} {ref.name}, key {ref.key}
+                  {gitMark(ref)}
+                </Text>
+                {/* Why Flux may apply it, in agent-manager's words. */}
+                {!ref.fromGit && ref.gitOpsUnconfirmed ? (
+                  <Text
+                    as="p"
+                    variant="body-small"
+                    color="secondary"
+                    style={{ overflowWrap: 'anywhere' }}
+                  >
+                    {ref.gitOpsUnconfirmed}
+                  </Text>
+                ) : null}
+              </Flex>
             ))
           )}
         </Fact>

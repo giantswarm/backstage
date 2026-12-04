@@ -58,7 +58,6 @@ import type {
 import {
   FIRST_ADMINS_BINDING,
   adminsOf,
-  isAppliedFromGit,
   type MemberRequest,
   type MemberResult,
   type MemberRole,
@@ -87,7 +86,9 @@ import {
   agentObjectOf,
   carrierObjectOf,
   fixtureAdminsOf,
+  fixtureGitOpsUnconfirmed,
   harnessObjectOf,
+  isGitOpsUnconfirmed,
   isVertexProvider,
   listedOrganizationOf,
   modelConfigObjectOf,
@@ -541,6 +542,84 @@ function commitsAgent(mode: unknown, installation: string): boolean {
     );
   }
   return true;
+}
+
+/**
+ * agent-manager's refusals of a delete or a change of `organization` in mode
+ * commit: where it reports no `commit` capability (`unsupported`), and for
+ * an organization whose `Organization` carries no Flux labels, written live
+ * (`conflict`, in its words). Labels are carried by the organizations
+ * applied from git (Missing from git, Pending erase) and by the one whose
+ * labels it cannot confirm.
+ */
+function mustCommitOrganization(
+  installation: string,
+  organization: FixtureOrganizationState,
+): void {
+  if (installation !== ORGANIZATION_PULL_REQUEST_INSTALLATION) {
+    throw refusal(
+      'unsupported',
+      'mode commit is not configured for organizations on this installation (no organizations repository): use mode apply',
+    );
+  }
+  const { state } = organization;
+  if (
+    state !== 'orphaned' &&
+    state !== 'pendingErase' &&
+    !isGitOpsUnconfirmed(organization)
+  ) {
+    throw refusal(
+      'conflict',
+      `Organization ${organization.name} was written live, not applied from git: use mode apply`,
+    );
+  }
+}
+
+/**
+ * The pull request a delete or a change of an organization in mode commit
+ * opens: its file removed or changed. It is never merged, so the
+ * organization stays as it is.
+ */
+function organizationPullRequest(
+  action: 'delete' | 'update',
+  name: string,
+): OrganizationCommit {
+  const number = action === 'delete' ? 43 : 44;
+  return {
+    repository: FIXTURE_CONFIGS_REPOSITORY,
+    base: 'main',
+    branch: `agent-manager/${action}-${name}_f1x7`,
+    pullRequest: `https://github.com/${FIXTURE_CONFIGS_REPOSITORY}/pull/${number}`,
+    number,
+    author: FIXTURE_USER.email,
+    review:
+      "the platform team reviews it: the repository's CODEOWNERS names them for the organization paths, and an organization's admin cannot approve it alone",
+  };
+}
+
+/**
+ * The receipt of a credential operation saved in mode commit: the pull
+ * request that carries the encrypted value, never merged, so nothing live
+ * changes.
+ */
+function committedCredential(
+  operation: CredentialOperation,
+): CredentialResourceResult {
+  const { namespace, kind, name, credentials = [] } = operation.result ?? {};
+  return {
+    namespace,
+    kind,
+    name,
+    credentials: credentials.map(pair => ({ ...pair, state: 'committed' })),
+    commit: {
+      repository: FIXTURE_CONFIGS_REPOSITORY,
+      base: 'main',
+      branch: `agent-manager/credential-${name}_f1x7`,
+      pullRequest: `https://github.com/${FIXTURE_CONFIGS_REPOSITORY}/pull/45`,
+      number: 45,
+      author: FIXTURE_USER.email,
+    },
+  };
 }
 
 /**
@@ -1363,10 +1442,24 @@ export class AgentManagerFixtureState {
 
   deleteOrganization(
     installation: string,
-    request: { name: string; confirm?: string },
+    request: { name: string; confirm?: string; mode?: string },
   ): OrganizationDeleteResult {
     const organization = this.organizationNamed(installation, request.name);
     this.mustManage(organization);
+    if (request.mode === 'commit') {
+      // The pull request that removes its file, never merged: the
+      // organization stays as it is.
+      mustCommitOrganization(installation, organization);
+      const erases = this.erasureOf(installation, organization);
+      const commit = organizationPullRequest('delete', organization.name);
+      return {
+        organization: this.listed(installation, organization).organization!,
+        ...(erases && { erases }),
+        deleted: false,
+        next: `merge the pull request ${commit.pullRequest}; ${commit.review}`,
+        commit,
+      };
+    }
     const expected = this.erasureKey(organization);
     if (request.confirm !== expected) {
       throw refusal(
@@ -1469,6 +1562,17 @@ export class AgentManagerFixtureState {
     const organization = this.organizationNamed(installation, request.name);
     this.mustManage(organization);
     const before = this.listed(installation, organization).organization!;
+    if (request.mode === 'commit') {
+      // The pull request that changes its file, never merged: the admins
+      // stay as they are.
+      mustCommitOrganization(installation, organization);
+      return {
+        before,
+        after: before,
+        changed: ['admins'],
+        commit: organizationPullRequest('update', organization.name),
+      };
+    }
     const current = adminsOf(before.admins);
     const groups = request.adminGroups ?? current.adminGroups;
     const users = request.adminUsers ?? current.adminUsers;
@@ -1684,13 +1788,19 @@ export class AgentManagerFixtureState {
       ?.name;
   }
 
+  /**
+   * A credential operation, to save on the form. In mode commit (`mode`,
+   * with its `gitTarget`) the save opens a pull request and writes nothing
+   * live; in mode apply it runs `apply`.
+   */
   private prepare(
     installation: string,
     organization: FixtureOrganizationState | undefined,
     operation: Omit<
       CredentialOperation,
       'id' | 'version' | 'state' | 'mode' | 'organization' | 'expiresAt'
-    >,
+    > &
+      Partial<Pick<CredentialOperation, 'mode'>>,
     apply: () => CredentialResourceResult,
     projects?: Record<string, string>,
   ): CredentialResourceResult {
@@ -1708,7 +1818,7 @@ export class AgentManagerFixtureState {
         version: '1',
         expiresAt: new Date(this.now() + OPERATION_TTL_MS).toISOString(),
         state: 'pending',
-        mode: 'apply',
+        mode: operation.mode ?? 'apply',
         organization: organization
           ? {
               // The organization's namespace the write is in: its own, or
@@ -2035,6 +2145,29 @@ export class AgentManagerFixtureState {
     );
   }
 
+  /**
+   * Why agent-manager cannot confirm the Flux labels of a model that reads a
+   * credential: the default model of the organization whose own labels it
+   * cannot confirm (`isGitOpsUnconfirmed`) names that organization's
+   * Kustomization, which nobody may read. Undefined for every other model.
+   */
+  private modelGitOpsUnconfirmed(
+    installation: string,
+    model: FixtureModel,
+  ): string | undefined {
+    const organization = this.stateOf(installation).organizations.find(
+      candidate => candidate.namespace === model.namespace,
+    );
+    return organization &&
+      isGitOpsUnconfirmed(organization) &&
+      model.name === FIXTURE_MODEL_CONFIG
+      ? fixtureGitOpsUnconfirmed({
+          namespace: 'flux-giantswarm',
+          name: `agents-${organization.name}`,
+        })
+      : undefined;
+  }
+
   /** The objects of the namespace that read a Secret's key. */
   private readersOf(
     installation: string,
@@ -2044,14 +2177,21 @@ export class AgentManagerFixtureState {
   ): CredentialReference[] {
     const models = this.modelsIn(installation, namespace)
       .filter(model => model.secret === secret && model.key === key)
-      .map((model): CredentialReference => ({
-        kind: 'ModelConfig',
-        name: model.name,
-        key: model.key,
-        provider: model.provider,
-        ...(model.projectID && { projectID: model.projectID }),
-        ...(model.location && { location: model.location }),
-      }));
+      .map((model): CredentialReference => {
+        const gitOpsUnconfirmed = this.modelGitOpsUnconfirmed(
+          installation,
+          model,
+        );
+        return {
+          kind: 'ModelConfig',
+          name: model.name,
+          key: model.key,
+          provider: model.provider,
+          ...(model.projectID && { projectID: model.projectID }),
+          ...(model.location && { location: model.location }),
+          ...(gitOpsUnconfirmed && { gitOpsUnconfirmed }),
+        };
+      });
     if (namespace === FIXTURE_PLATFORM_NAMESPACE) {
       return models;
     }
@@ -2130,6 +2270,12 @@ export class AgentManagerFixtureState {
         model.secret === request.secret &&
         model.key === request.key,
     );
+    // In mode commit the save opens a pull request with the encrypted value
+    // in the organization's content path.
+    const commits = request.mode === 'commit' && organization !== undefined;
+    if (commits) {
+      mustCommitOrganization(installation, organization);
+    }
     return this.once(
       installation,
       'replace_organization_credential',
@@ -2139,6 +2285,14 @@ export class AgentManagerFixtureState {
           installation,
           organization,
           {
+            ...(commits && {
+              mode: 'commit' as const,
+              gitTarget: {
+                repository: FIXTURE_CONFIGS_REPOSITORY,
+                base: 'main',
+                directory: `organizations/${organization.name}`,
+              },
+            }),
             changes: [],
             references,
             result: {
@@ -2254,7 +2408,10 @@ export class AgentManagerFixtureState {
         );
       }
     }
-    const applied = stored.apply();
+    const applied =
+      stored.operation.mode === 'commit'
+        ? committedCredential(stored.operation)
+        : stored.apply();
     const note = [applied.note, ...notes].filter(Boolean).join('; ');
     const result = note ? { ...applied, note } : applied;
     stored.operation = {
@@ -3090,14 +3247,16 @@ export class AgentManagerFixtureState {
    * words (`ContentNotKustomized`). An organization created in mode apply
    * has none: here, every organization of the data set but those applied
    * from git (Missing from git, Pending erase), whose content path has one.
+   * The one whose Flux labels are unconfirmed has none either: its labels
+   * say nothing of its content path.
    */
   private mustBeKustomized(installation: string, namespace: string): void {
     const owner = this.stateOf(installation).publicNamespaces.get(namespace);
     if (owner === undefined) {
       return;
     }
-    const organization = this.organizationNamed(installation, owner);
-    if (isAppliedFromGit(listedOrganizationOf(organization))) {
+    const { state } = this.organizationNamed(installation, owner);
+    if (state === 'orphaned' || state === 'pendingErase') {
       return;
     }
     const content = `organizations/${owner}`;
