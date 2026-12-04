@@ -1,5 +1,6 @@
 import {
   createFixtureDataSet,
+  FIXTURE_MODEL_CONFIG,
   type FixtureOrganization,
   type OrganizationRole,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
@@ -7,12 +8,15 @@ import {
 import { contentNotKustomized } from '../../../lib/publicNamespaces';
 import { preparedCredentialOperation } from '../../../lib/credentialOperations';
 import { musterApiOf } from '../../../lib/__testUtils__/musterApiOf';
+import { saveFixtureModel } from '../../../lib/__testUtils__/saveFixtureModel';
 import { AgentManagerClient } from '../../AgentManagerClient';
 import { AgentManagerCredentialsFixtureApi } from '../AgentManagerCredentialsFixtureApi';
 import {
   AgentManagerFixtureState,
   OWN_PUBLIC_AGENT,
   ORGANIZATION_PULL_REQUEST_INSTALLATION,
+  RETIRED_MODEL_CONFIG,
+  SETTLE_MS,
   UNUSED_VERTEX_MODEL,
 } from '../agentManagerFixtureState';
 import { agentManagerFixtureServer } from './agentManager';
@@ -24,9 +28,9 @@ const NOW = Date.parse('2026-11-14T12:00:00Z');
  * organizations by role and each one's two namespaces as `list_organizations`
  * names them.
  */
-async function setup(installation = 'meadow') {
+async function setup(installation = 'meadow', now = () => NOW) {
   const data = createFixtureDataSet({ now: NOW });
-  const state = new AgentManagerFixtureState(data, () => NOW);
+  const state = new AgentManagerFixtureState(data, now);
   const server = agentManagerFixtureServer(() => state);
   const client = new AgentManagerClient(musterApiOf(server), installation);
   const { organizations } = await client.listOrganizations();
@@ -65,6 +69,25 @@ async function setup(installation = 'meadow') {
     organizationWith,
     names,
     installation,
+  };
+}
+
+/**
+ * A model of an organization's public namespace: its default where it is
+ * the first, as when an admin adds one to an empty public namespace.
+ */
+function publicModel(
+  organization: { name: string; publicNamespace: string },
+  name = FIXTURE_MODEL_CONFIG,
+) {
+  return {
+    namespace: organization.publicNamespace,
+    organization: organization.name,
+    public: true,
+    name,
+    provider: 'OpenAI',
+    model: 'gpt-5',
+    requestId: `request-${organization.name}-${name}`,
   };
 }
 
@@ -134,8 +157,7 @@ describe("the fixture agent-manager's public namespaces", () => {
   });
 
   it('creates an agent live in an empty public namespace once it has a model', async () => {
-    const { client, credentials, organizationWith, installation } =
-      await setup();
+    const { client, state, organizationWith, installation } = await setup();
     // Missing from git: still its admins'; its public namespace is empty,
     // so only list_organizations names it.
     const empty = organizationWith('admin', 'orphaned');
@@ -144,22 +166,7 @@ describe("the fixture agent-manager's public namespaces", () => {
         entry => entry.namespace,
       ),
     ).not.toContain(empty.publicNamespace);
-    const operation = preparedCredentialOperation(
-      await client.setOrganizationModel({
-        namespace: empty.publicNamespace,
-        organization: empty.name,
-        public: true,
-        name: 'default',
-        provider: 'OpenAI',
-        model: 'gpt-5',
-        requestId: 'request-model',
-      }),
-    )!;
-    const read = await credentials.getOperation(installation, operation);
-    const [pair] = read.operation.result!.credentials!;
-    await credentials.saveOperation(installation, operation, read.etag, [
-      { secret: pair.secret, key: pair.key, value: 'a value' },
-    ]);
+    await saveFixtureModel(client, state, installation, publicModel(empty));
 
     await client.createAgent(spec(empty.publicNamespace, 'first-public'));
 
@@ -213,6 +220,8 @@ describe("the fixture agent-manager's public namespaces", () => {
         othersUnavailable: expect.stringContaining('go too'),
       },
     });
+    // The target holds its model: the model stays.
+    expect(dryRun).not.toHaveProperty('modelChange');
     expect(await names(admin.name, false)).toContain(agent);
 
     await expect(
@@ -251,19 +260,120 @@ describe("the fixture agent-manager's public namespaces", () => {
     expect(dryRun.warnings).toEqual([expect.stringContaining(own)]);
   });
 
-  it('refuses a move into a namespace that holds the name or lacks the model, and one by a person who is no admin, writing nothing', async () => {
-    const { client, organizationWith, names } = await setup();
+  it("switches an agent to the target's default model where the target lacks its model, in both directions, and names the switch in the dry run first", async () => {
+    const { client, organizationWith, state, installation } = await setup();
     const admin = organizationWith('admin');
-    await client.createAgent(spec(admin.namespace, OWN_PUBLIC_AGENT));
+    const switched = (from: string, namespace: string) => ({
+      from,
+      to: FIXTURE_MODEL_CONFIG,
+      reason: `modelConfig ${from} does not exist in namespace ${namespace}: the move switches the agent to ${FIXTURE_MODEL_CONFIG}, the default model of ${namespace}`,
+    });
+    const modelOf = (namespace: string, name: string) =>
+      state.getAgent(installation, namespace, name).modelConfig;
+    // The organization's Vertex AI model, which its public namespace lacks.
     await client.createAgent(
       spec(admin.namespace, 'vertex-helper', {
         modelConfig: UNUSED_VERTEX_MODEL,
       }),
     );
-    const before = [
+    const toPublic = switched(UNUSED_VERTEX_MODEL, admin.publicNamespace);
+
+    const dryRun = await client.moveAgent({
+      organization: admin.name,
+      name: 'vertex-helper',
+      to: 'public',
+      dryRun: true,
+    });
+    expect(dryRun).toMatchObject({
+      moved: false,
+      modelChange: toPublic,
+      notes: [toPublic.reason],
+    });
+    expect(modelOf(admin.namespace, 'vertex-helper')).toBe(UNUSED_VERTEX_MODEL);
+    await expect(
+      client.moveAgent({
+        organization: admin.name,
+        name: 'vertex-helper',
+        to: 'public',
+      }),
+    ).resolves.toMatchObject({ moved: true, modelChange: toPublic });
+    expect(modelOf(admin.publicNamespace, 'vertex-helper')).toBe(
+      FIXTURE_MODEL_CONFIG,
+    );
+
+    // A public model the organization namespace lacks, back.
+    await saveFixtureModel(
+      client,
+      state,
+      installation,
+      publicModel(admin, 'public-sonnet'),
+    );
+    await client.createAgent(
+      spec(admin.publicNamespace, 'public-helper', {
+        modelConfig: 'public-sonnet',
+      }),
+    );
+    const toPrivate = switched('public-sonnet', admin.namespace);
+    await expect(
+      client.moveAgent({
+        organization: admin.name,
+        name: 'public-helper',
+        to: 'private',
+      }),
+    ).resolves.toMatchObject({ moved: true, modelChange: toPrivate });
+    expect(modelOf(admin.namespace, 'public-helper')).toBe(
+      FIXTURE_MODEL_CONFIG,
+    );
+  });
+
+  it('makes a failed agent ready once its move switched it from its missing model, and its sessions start', async () => {
+    let now = NOW;
+    const { client, organizationWith, state, installation } = await setup(
+      'meadow',
+      () => now,
+    );
+    const admin = organizationWith('admin');
+    // The data set's failed agent runs on a model no namespace holds.
+    const failed = state
+      .listAgentsIn(installation, admin.namespace)
+      .find(
+        listed =>
+          state.getAgent(installation, admin.namespace, listed.name)
+            .modelConfig === RETIRED_MODEL_CONFIG,
+      )!.name;
+
+    await client.moveAgent({
+      organization: admin.name,
+      name: failed,
+      to: 'public',
+    });
+    now += SETTLE_MS;
+
+    expect(
+      state.getAgent(installation, admin.publicNamespace, failed),
+    ).toMatchObject({ modelConfig: FIXTURE_MODEL_CONFIG, ready: true });
+    expect(() =>
+      state.startSession(installation, {
+        namespace: admin.publicNamespace,
+        name: failed,
+        requestId: 'request-session',
+      }),
+    ).not.toThrow();
+  });
+
+  it('refuses a move into a namespace that holds the name or has no default model to switch to, and one by a person who is no admin, writing nothing', async () => {
+    const { client, organizationWith, names } = await setup();
+    const admin = organizationWith('admin');
+    // Missing from git: its public namespace has no model at all.
+    const empty = organizationWith('admin', 'orphaned');
+    await client.createAgent(spec(admin.namespace, OWN_PUBLIC_AGENT));
+    const listings = async () => [
       await names(admin.name, false),
       await names(admin.name, true),
+      await names(empty.name, false),
+      await names(empty.name, true),
     ];
+    const before = await listings();
 
     await expect(
       client.moveAgent({
@@ -275,15 +385,33 @@ describe("the fixture agent-manager's public namespaces", () => {
       code: 'conflict',
       message: expect.stringContaining('where its name is free'),
     });
+    const [emptys] = await names(empty.name, false);
     await expect(
       client.moveAgent({
-        organization: admin.name,
-        name: 'vertex-helper',
+        organization: empty.name,
+        name: emptys,
         to: 'public',
       }),
     ).rejects.toMatchObject({
-      code: 'conflict',
-      message: expect.stringContaining(`must hold what they name`),
+      code: 'invalid_request',
+      message: expect.stringContaining(
+        `namespace ${empty.publicNamespace}, which has no ModelConfigs, so no default model for the move to switch the agent to`,
+      ),
+    });
+    // Its public default deleted: the public namespace keeps a model, none
+    // of them the default.
+    await client.deleteModel(admin.publicNamespace, FIXTURE_MODEL_CONFIG, {
+      organization: admin.name,
+      public: true,
+    });
+    const [agent] = before[0].filter(name => name !== OWN_PUBLIC_AGENT);
+    await expect(
+      client.moveAgent({ organization: admin.name, name: agent, to: 'public' }),
+    ).rejects.toMatchObject({
+      code: 'invalid_request',
+      message: expect.stringContaining(
+        `${admin.publicNamespace} has no default model for the move to switch the agent to`,
+      ),
     });
     const editor = organizationWith('editor');
     const [editors] = await names(editor.name, false);
@@ -294,15 +422,13 @@ describe("the fixture agent-manager's public namespaces", () => {
         to: 'public',
       }),
     ).rejects.toMatchObject({ code: 'forbidden' });
-    expect([
-      await names(admin.name, false),
-      await names(admin.name, true),
-    ]).toEqual(before);
+    expect(await listings()).toEqual(before);
   });
 
   it('refuses a public write in mode commit where the content path has no kustomization file, and opens a pull request where it has one', async () => {
-    const { client, credentials, organizationWith, installation, state } =
-      await setup(ORGANIZATION_PULL_REQUEST_INSTALLATION);
+    const { client, organizationWith, installation, state } = await setup(
+      ORGANIZATION_PULL_REQUEST_INSTALLATION,
+    );
     // Made in mode apply: its content path has no kustomization file.
     const made = organizationWith('admin');
     const refusal = await client
@@ -334,26 +460,31 @@ describe("the fixture agent-manager's public namespaces", () => {
     // Applied from git: its content path has one. Its empty public
     // namespace gets a model first.
     const fromGit = organizationWith('admin', 'orphaned');
-    const operation = preparedCredentialOperation(
-      await client.setOrganizationModel({
-        namespace: fromGit.publicNamespace,
-        organization: fromGit.name,
-        public: true,
-        name: 'default',
-        provider: 'OpenAI',
-        model: 'gpt-5',
-        requestId: 'request-model',
-      }),
-    )!;
-    const read = await credentials.getOperation(installation, operation);
-    const [pair] = read.operation.result!.credentials!;
-    await credentials.saveOperation(installation, operation, read.etag, [
-      { secret: pair.secret, key: pair.key, value: 'a value' },
-    ]);
+    await saveFixtureModel(client, state, installation, publicModel(fromGit));
     await expect(
       client.commitAgent(spec(fromGit.publicNamespace, 'committed-helper')),
     ).resolves.toMatchObject({
       commit: { pullRequest: expect.stringContaining('/pull/') },
+    });
+    // Its failed agent's model is in no namespace: the pull request moves
+    // it onto the public namespace's default model.
+    const failed = (await client.listOrganizationAgents(fromGit.name, false))
+      .map(listed => listed.name)
+      .find(
+        name =>
+          state.getAgent(installation, fromGit.namespace, name).modelConfig ===
+          RETIRED_MODEL_CONFIG,
+      )!;
+    await expect(
+      client.moveAgent({
+        organization: fromGit.name,
+        name: failed,
+        to: 'public',
+        mode: 'commit',
+      }),
+    ).resolves.toMatchObject({
+      commit: { pullRequest: expect.stringContaining('/pull/') },
+      modelChange: { from: RETIRED_MODEL_CONFIG, to: FIXTURE_MODEL_CONFIG },
     });
     expect(await client.listOrganizationAgents(fromGit.name, true)).toEqual([]);
   });
