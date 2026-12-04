@@ -248,7 +248,11 @@ Choose one of:
 When the main session expires you get exactly one main-login prompt, then work
 resumes -- there are no per-cluster popups. Per-cluster access health (healthy /
 degraded / session-expired, with a reason) is shown by the cluster-access status
-element in the sidebar.
+element in the sidebar. The backend checks it for every installation it can
+read as the person, in one request per page (`GET /api/gs/installations/access`);
+the browser probes only the installations that request leaves out. Set
+`gs.clusterAccess.readOnServer: false` to have the browser probe every
+broker-covered installation itself.
 
 > The legacy per-cluster "headless" backend (one backend + `oidc-<mc>` provider
 > per cluster) has been retired; do not set up per-cluster providers or
