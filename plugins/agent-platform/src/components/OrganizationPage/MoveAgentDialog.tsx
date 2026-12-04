@@ -11,14 +11,16 @@ import {
   useAgentMoveDryRun,
 } from '../../hooks/useOrganizationAgents';
 import {
+  agentMoveRefusal,
+  modelChangeWords,
   othersMovedSessions,
   othersUncountedReason,
   yourMovedSessions,
+  type AgentMovePlace,
   type AgentMoveRequest,
   type AgentMoveResult,
   type AgentMoveSessions,
 } from '../../lib/agentMoves';
-import { publicWriteRefusal } from '../../lib/publicNamespaces';
 import { CommitOutcome } from '../CommitOutcome';
 
 /** One agent to move, and where. */
@@ -70,17 +72,41 @@ function MovedSessions({ sessions }: { sessions: AgentMoveSessions }) {
 }
 
 /**
+ * The model the agent runs on after the move, where the target lacks its
+ * own and agent-manager switches it to the target's default model
+ * (`modelChange`, giantswarm/agent-manager#569). An agent-manager before
+ * that names no switch, and the dialog shows none.
+ */
+function ModelChange({
+  result,
+  place,
+}: {
+  result: AgentMoveResult;
+  place: AgentMovePlace;
+}) {
+  if (!result.modelChange) {
+    return null;
+  }
+  const { title, reason } = modelChangeWords(result.modelChange, place);
+  return <Alert status="info" title={title} description={reason} />;
+}
+
+/**
  * What the move's dry run says beyond the sessions: the connectors a public
  * agent cannot reach for everyone, in plain words, then agent-manager's
  * other warnings and its notes on what does not move, as it says them.
  */
 function MoveFindings({ result }: { result: AgentMoveResult }) {
   const privateServers = result.privateServers ?? [];
-  // The warning about those connectors is said here in plain words.
+  // The warning about those connectors is said here in plain words, and the
+  // note about the model switch by `ModelChange`.
   const warnings = (result.warnings ?? []).filter(
     warning =>
       privateServers.length === 0 ||
       !privateServers.some(server => warning.includes(server)),
+  );
+  const notes = (result.notes ?? []).filter(
+    note => note !== result.modelChange?.reason,
   );
   return (
     <>
@@ -96,13 +122,13 @@ function MoveFindings({ result }: { result: AgentMoveResult }) {
       {warnings.map(warning => (
         <Alert key={warning} status="warning" description={warning} />
       ))}
-      {(result.notes ?? []).length > 0 && (
+      {notes.length > 0 && (
         <Flex direction="column" gap="1">
           <Text variant="body-small" weight="bold">
             What does not move
           </Text>
           <ul style={{ margin: 0, paddingInlineStart: '1.25rem' }}>
-            {(result.notes ?? []).map(note => (
+            {notes.map(note => (
               <li key={note}>
                 <Text variant="body-small">{note}</Text>
               </li>
@@ -117,12 +143,14 @@ function MoveFindings({ result }: { result: AgentMoveResult }) {
 /**
  * Asks before an organization's agent moves between its organization
  * namespace and its public namespace (`move_agent`). Opening it asks
- * agent-manager for the move's dry run: the person's own sessions that end,
- * that every other person's end too (counted where the person may list
- * them), and the connectors the agent's tools name outside the public
- * namespaces. Move agent moves it; Cancel moves nothing. A refused dry run
- * offers no Move agent, and says why in plain words. A move in mode commit
- * shows its pull request instead of closing.
+ * agent-manager for the move's dry run: the model the agent then runs on
+ * where the target lacks its own, the person's own sessions that end, that
+ * every other person's end too (counted where the person may list them), and
+ * the connectors the agent's tools name outside the public namespaces.
+ * Move agent moves it; Cancel moves nothing. A refused dry run offers no
+ * Move agent, and says why in plain words. A move in mode commit shows its
+ * pull request instead of closing; a live one's toast names the model the
+ * agent now runs on where the move switched it.
  */
 export function MoveAgentDialog({
   installation,
@@ -149,6 +177,7 @@ export function MoveAgentDialog({
   const move = useAgentMove(installation);
   const toastApi = useApi(toastApiRef);
   const toPublic = target?.to === 'public';
+  const place = { toPublic, organizationLabel };
   const done = Boolean(move.data?.commit);
 
   let body;
@@ -159,7 +188,7 @@ export function MoveAgentDialog({
       <Alert
         status="danger"
         title={`Could not move ${target?.label ?? 'the agent'}`}
-        description={publicWriteRefusal(dryRun.error)}
+        description={agentMoveRefusal(dryRun.error, place)}
       />
     );
   } else if (dryRun.data) {
@@ -170,6 +199,7 @@ export function MoveAgentDialog({
             ? `Everyone on ${installation} can then find and run it, each person as themselves. It may use ${organizationLabel}'s credentials.`
             : `Only the members of ${organizationLabel} can then run it.`}
         </Text>
+        <ModelChange result={dryRun.data} place={place} />
         <MovedSessions sessions={dryRun.data.sessions} />
         <MoveFindings result={dryRun.data} />
         {target?.mode === 'commit' && !done && (
@@ -205,7 +235,7 @@ export function MoveAgentDialog({
       isBusy={move.isPending}
       isConfirmDisabled={!dryRun.data}
       isDone={done}
-      error={move.error ? publicWriteRefusal(move.error) : undefined}
+      error={move.error ? agentMoveRefusal(move.error, place) : undefined}
       onConfirm={() =>
         request &&
         move.mutate(request, {
@@ -217,6 +247,10 @@ export function MoveAgentDialog({
               title: `Moved ${target?.label ?? 'the agent'} to ${
                 toPublic ? 'public' : organizationLabel
               }`,
+              // The move's own answer, which may differ from its dry run's.
+              ...(result.modelChange && {
+                description: `It now runs on ${result.modelChange.to}.`,
+              }),
               status: 'success',
               timeout: 5000,
             });
@@ -226,7 +260,19 @@ export function MoveAgentDialog({
       }
     >
       <Flex direction="column" gap="3">
-        {done && move.data ? <CommitOutcome result={move.data} /> : body}
+        {done && move.data ? (
+          <>
+            <CommitOutcome result={move.data} />
+            {move.data.modelChange && (
+              <Text>
+                Once the pull request is merged, it runs on{' '}
+                {move.data.modelChange.to}.
+              </Text>
+            )}
+          </>
+        ) : (
+          body
+        )}
       </Flex>
     </ConfirmDialog>
   );

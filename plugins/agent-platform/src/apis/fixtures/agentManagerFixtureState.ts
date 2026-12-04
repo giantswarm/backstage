@@ -117,7 +117,11 @@ import type {
   PublicAgentSummary,
   PublicNamespace,
 } from '../../lib/publicNamespaces';
-import type { AgentMoveResult, OrganizationAgent } from '../../lib/agentMoves';
+import type {
+  AgentMoveModelChange,
+  AgentMoveResult,
+  OrganizationAgent,
+} from '../../lib/agentMoves';
 
 /**
  * agent-manager's state in fixture mode (docs/fixtures.md): the base data
@@ -3111,7 +3115,8 @@ export class AgentManagerFixtureState {
    * `move_agent`: moves an organization's agent between its organization
    * namespace and its public namespace, as agent-manager does. The writes
    * of both namespaces are the person's (an admin of the organization);
-   * the target must not hold the name and must hold the agent's model. The
+   * the target must not hold the name, and a model it lacks becomes its
+   * default model (`moveModel`). The
    * dry run, and the move, name the person's own sessions that end and say
    * that every other person's end too: an organization's admin may not count
    * them. On a move to the public namespace, the tool list's selectors of an
@@ -3149,13 +3154,7 @@ export class AgentManagerFixtureState {
         `a HelmRelease named ${request.name} already exists in namespace ${to}; the agent moves only into a namespace where its name is free; nothing was written`,
       );
     }
-    const model = agent.modelConfig ?? FIXTURE_MODEL_CONFIG;
-    if (!state.models.has(keyOf(to, model))) {
-      throw refusal(
-        'conflict',
-        `ModelConfig ${to}/${model} not found; move_agent takes the agent's values unchanged, so the target namespace ${to} must hold what they name: change the agent, or add it there, first; nothing was written`,
-      );
-    }
+    const modelChange = this.moveModel(installation, to, agent.modelConfig);
     if (commits) {
       this.mustBeKustomized(installation, shared);
     }
@@ -3198,6 +3197,7 @@ export class AgentManagerFixtureState {
         othersUnavailable: `the Sessions of every other person who ran the agent go too, and are not counted: kagent answered PermissionDenied: ${FIXTURE_USER.email} may not list sessions in the whole cluster`,
         note: `kagent deletes every Session of the agent's Agent in ${from} with it, running and stopped ones: yours, and those of every other person who ran the agent`,
       },
+      ...(modelChange && { modelChange, notes: [modelChange.reason] }),
       ...(privateServers.length > 0 && {
         privateServers,
         warnings: [
@@ -3210,18 +3210,71 @@ export class AgentManagerFixtureState {
     if (request.dryRun) {
       return result;
     }
+    // The moved release names the target's default model in place of one
+    // the target lacks.
+    const moved = modelChange ? { modelConfig: modelChange.to } : {};
     if (commits) {
       const { commit } = agentCommit(
         'create',
-        { ...this.view(agent), namespace: to },
+        { ...this.view(agent), namespace: to, ...moved },
         false,
       );
       return { ...result, moved: true, commit };
     }
     state.agents.delete(keyOf(from, request.name));
-    state.agents.set(keyOf(to, request.name), { ...agent, namespace: to });
+    state.agents.set(keyOf(to, request.name), {
+      ...agent,
+      namespace: to,
+      ...moved,
+    });
     this.changed();
     return { ...result, moved: true };
+  }
+
+  /**
+   * The model the agent runs on in the move's target, as agent-manager's
+   * `moveModel` decides it (giantswarm/agent-manager#569): the model stays
+   * where the target holds one of its name, and values that name no model
+   * stay as they are. A model the target lacks becomes the target's default
+   * model, which the answer names as its `modelChange`; a target without
+   * exactly one default model refuses the move, in agent-manager's words.
+   */
+  private moveModel(
+    installation: string,
+    to: string,
+    model: string | undefined,
+  ): AgentMoveModelChange | undefined {
+    if (!model || this.stateOf(installation).models.has(keyOf(to, model))) {
+      return undefined;
+    }
+    const models = this.modelsIn(installation, to);
+    if (models.length === 0) {
+      throw refusal(
+        'invalid_request',
+        `modelConfig "${model}" does not exist in namespace ${to}, which has no ModelConfigs, so no default model for the move to switch the agent to: an admin of the organization adds one in the portal or with set_organization_model, then call again; nothing was written`,
+      );
+    }
+    const marked = models
+      .filter(candidate => candidate.default)
+      .map(candidate => candidate.name)
+      .sort();
+    if (marked.length !== 1) {
+      const several =
+        marked.length > 1
+          ? ` (${marked.join(', ')} are all marked as the default)`
+          : '';
+      const names = models.map(candidate => candidate.name).sort();
+      throw refusal(
+        'invalid_request',
+        `modelConfig "${model}" does not exist in namespace ${to}, and ${to} has no default model${several} for the move to switch the agent to (ModelConfigs there: ${names.join(', ')}): have an admin mark one as the default (annotation agent-platform.giantswarm.io/is-default-model-config=true), or change the agent's model, first; nothing was written`,
+      );
+    }
+    const [def] = marked;
+    return {
+      from: model,
+      to: def,
+      reason: `modelConfig ${model} does not exist in namespace ${to}: the move switches the agent to ${def}, the default model of ${to}`,
+    };
   }
 
   /**
