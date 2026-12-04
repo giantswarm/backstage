@@ -209,6 +209,10 @@ check (`core_mcpserver_validate`, which passes), and the writes to
 connectors. The catalogue describes them all, the definition tools
 with the arguments the flow asks about (`displayName`, `tags`).
 
+The session catalogue names the `Awaiting Session` connectors under
+`connecting` in both list and filter answers, even when no tools match a
+filter. Aster Hazel in `base` shows the named Connecting state.
+
 The connector writes (`core_mcpserver_create`, `_update`, `_connect`,
 `_set_approval`, `_delete`, `core_service_start`, `_stop`, `_restart`) are
 kept in memory until the page

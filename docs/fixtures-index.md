@@ -53,7 +53,7 @@ Where fixture mode's base data set shows each state, by page: the item's name, w
 | Moss Aster       | Connected, its tool settings reviewed: the Tools tab sets each tool to Allow, Ask or Disable.                           | `/customize/connectors/meadow/moss-aster`       |
 | Sage Alder       | Connected (muster reports it Running), its tool settings not reviewed: Allow — not reviewed, with Review tool settings. | `/customize/connectors/meadow/sage-alder`       |
 | Fern Tansy       | Sign in needed: no tools until you sign in, with Sign in on the list and the page.                                      | `/customize/connectors/meadow/fern-tansy`       |
-| Aster Hazel      | Connecting per session with your identity: no tools until muster has connected it for you.                              | `/customize/connectors/meadow/aster-hazel`      |
+| Aster Hazel      | Connecting in the session catalogue: muster lists it under connecting, with no tools until it has connected for you.    | `/customize/connectors/meadow/aster-hazel`      |
 | Campion Hazel    | Starting: its tools cannot be shown while it connects.                                                                  | `/customize/connectors/meadow/campion-hazel`    |
 | Ivy Thyme        | Connecting: its tools cannot be shown while it connects.                                                                | `/customize/connectors/meadow/ivy-thyme`        |
 | Rush Laurel      | Deactivated: no tools, and Turn on in the connector’s menu.                                                             | `/customize/connectors/meadow/rush-laurel`      |

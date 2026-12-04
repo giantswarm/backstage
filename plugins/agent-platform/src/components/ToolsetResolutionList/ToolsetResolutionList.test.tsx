@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { renderInTestApp } from '@backstage/frontend-test-utils';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- These pages share muster's session catalogue and connector UI.
 import type { ToolSummary } from '@giantswarm/backstage-plugin-muster';
 
 import type { ToolsetResolution } from '../../hooks/useToolsetResolution';
@@ -389,4 +390,15 @@ describe('ToolsetResolutionList', () => {
       screen.queryByText('Could not resolve the toolset'),
     ).not.toBeInTheDocument();
   });
+});
+
+it('names pending connectors instead of reporting an empty toolset', async () => {
+  await renderList({ ...resolved([]), connecting: ['kubernetes'] });
+  expect(screen.getByText('Connecting to connectors')).toBeInTheDocument();
+  expect(
+    screen.getByText(/kubernetes: connecting for your session/),
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByText('This toolset resolves to no tools for you right now.'),
+  ).not.toBeInTheDocument();
 });
