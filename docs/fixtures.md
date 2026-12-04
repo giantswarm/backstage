@@ -319,7 +319,17 @@ the access reviews of a public namespace allow its admins every write and
 every person a read. `move_agent` moves an agent between an organization's
 two namespaces for its admins: its dry run names the person's sessions of
 the agent and says that every other person's go too, uncounted; it refuses
-a name the target holds and a model the target lacks. On `fennel`, a public
+a name the target holds. A model the target lacks becomes the target's
+default model, as agent-manager 4.2.0-rc.28 decides it: the answer, and its
+dry run, name the switch in `modelChange` and in a note, and the moved agent
+runs on the default, in a pull request too; a target with no default model
+(none marked, several, or no model at all) refuses the move in
+agent-manager's words (`invalid_request`). On `meadow` in `base`, Bramble Heather's
+failed agent runs on `retired`, which no namespace holds, so its Move to
+public names the switch to the public namespace's `default`, and the
+moved agent turns ready one settling time (`SETTLE_MS`) later; Sorrel
+Foxglove's public namespace has no model, so the Move to public of any of
+its agents is refused. On `fennel`, a public
 write in mode commit (a create or a move) is refused, as agent-manager does,
 because the content path of an organization created directly has no
 kustomization file; an organization applied from git (Missing from git,

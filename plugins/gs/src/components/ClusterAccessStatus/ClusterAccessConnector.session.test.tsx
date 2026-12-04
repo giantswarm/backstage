@@ -3,7 +3,12 @@ import {
   renderInTestApp,
   TestApiProvider,
 } from '@backstage/frontend-test-utils';
-import { errorApiRef, SessionState } from '@backstage/core-plugin-api';
+import { ConfigReader } from '@backstage/config';
+import {
+  configApiRef,
+  errorApiRef,
+  SessionState,
+} from '@backstage/core-plugin-api';
 import { kubernetesApiRef } from '@backstage/plugin-kubernetes-react';
 import { gsAuthProvidersApiRef } from '../../apis/auth';
 import {
@@ -14,7 +19,21 @@ import {
   mutedInstallationsApiRef,
   MutedInstallationsStore,
 } from '../../apis/mutedInstallations';
+import { managementClustersApiRef } from '../../apis/managementClusters';
 import { ClusterAccessConnector } from './ClusterAccessConnector';
+
+/** The browser probes every installation itself. */
+const BROWSER_PROBE_CONFIG = new ConfigReader({
+  gs: { clusterAccess: { readOnServer: false } },
+});
+
+/** Never asked while the browser probes. */
+const managementClustersApi = {
+  getAccess: jest.fn(async () => {
+    throw new Error('asked the backend with readOnServer off');
+  }),
+  getVersions: jest.fn(),
+};
 
 const REFRESH_INTERVAL_MS = 5 * 60 * 1000;
 
@@ -47,6 +66,8 @@ async function renderConnector(
     <TestApiProvider
       apis={[
         [errorApiRef, { post: jest.fn(), error$: jest.fn() }],
+        [configApiRef, BROWSER_PROBE_CONFIG],
+        [managementClustersApiRef, managementClustersApi],
         [kubernetesApiRef, kubernetesApi as any],
         [
           gsAuthProvidersApiRef,
