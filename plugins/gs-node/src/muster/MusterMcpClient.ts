@@ -342,11 +342,12 @@ function subjectOf(token: string | undefined): string | undefined {
 }
 
 /** muster's structured mark of a call a replica stop interrupted. */
-const INTERRUPTED_META = 'giantswarm.io/interrupted';
+const INTERRUPTED_META = 'io.giantswarm.muster/interrupted';
+const LEGACY_INTERRUPTED_META = 'giantswarm.io/interrupted';
 
 /**
  * Whether muster marked an errored result interrupted: `_meta` carries
- * `"giantswarm.io/interrupted": {"reason", "retryable"}`
+ * `"io.giantswarm.muster/interrupted": {"reason", "retryable"}`
  * (docs/explanation/mcp-aggregation.md of giantswarm/muster), on the result
  * or on the wrapped result in its text.
  */
@@ -359,7 +360,9 @@ function interruptedOf(meta: unknown, text: string | undefined): boolean {
     candidate =>
       candidate !== null &&
       typeof candidate === 'object' &&
-      (candidate as Record<string, unknown>)[INTERRUPTED_META] !== undefined,
+      [INTERRUPTED_META, LEGACY_INTERRUPTED_META].some(
+        key => (candidate as Record<string, unknown>)[key] !== undefined,
+      ),
   );
 }
 
@@ -552,7 +555,7 @@ const TOOLSET_REFUSALS = [/^toolset \[/, /^toolset encodes to /];
 /**
  * The kind of a tool's error, from its message; undefined when unknown.
  * `interrupted` is muster's structured mark of a rollout's interruption
- * (`_meta["giantswarm.io/interrupted"]`), which the text match only backs up.
+ * (`_meta["io.giantswarm.muster/interrupted"]`), which the text match only backs up.
  */
 export function musterToolErrorKindOf(
   message: string,

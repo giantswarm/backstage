@@ -316,13 +316,15 @@ describe('MusterMcpClient tool errors', () => {
   });
 
   it.each([
-    ['on the call_tool result', 'outer'],
-    ['on the wrapped result', 'inner'],
+    ['on the call_tool result', 'outer', 'io.giantswarm.muster/interrupted'],
+    ['on the wrapped result', 'inner', 'io.giantswarm.muster/interrupted'],
+    ['on the legacy call_tool result', 'outer', 'giantswarm.io/interrupted'],
+    ['on the legacy wrapped result', 'inner', 'giantswarm.io/interrupted'],
   ])(
     "reads muster's interruption mark %s, whatever the text",
-    async (_, where) => {
+    async (_, where, key) => {
       const meta = {
-        'giantswarm.io/interrupted': { reason: 'shutdown', retryable: true },
+        [key]: { reason: 'shutdown', retryable: true },
       };
       const inner = {
         content: [{ type: 'text', text: 'the call was cancelled' }],
