@@ -304,7 +304,13 @@ describe('NewConnectorTestPage', () => {
         filtered_count: 1,
         truncated: false,
         tools: [
-          tool('transition_issue_to_the_next_status_in_its_workflow', false),
+          {
+            ...tool(
+              'transition_issue_to_the_next_status_in_its_workflow',
+              false,
+            ),
+            approval: { setting: 'allow', source: 'connector' },
+          },
         ],
       });
 
