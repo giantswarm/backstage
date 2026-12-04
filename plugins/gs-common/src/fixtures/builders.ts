@@ -159,10 +159,13 @@ export type FixtureOrganization = FixtureShows & {
 
 /**
  * What agent-manager's fixture seeds on one agent besides its state: Flux
- * labels it cannot confirm, so the agent is read-only, or an approval
- * exception someone else granted on its Tools tab.
+ * labels it cannot confirm, so the agent is read-only; the same labels from
+ * a while after its first read on, so a write dialog open then has its
+ * writes withdrawn; or an approval exception someone else granted on its
+ * Tools tab.
  */
-export type AgentSeed = 'gitOpsUnconfirmed' | 'approvalException';
+export type AgentSeed =
+  'gitOpsUnconfirmed' | 'writesWithdrawn' | 'approvalException';
 
 export type FixtureAgent = FixtureShows & {
   installation: string;
@@ -506,6 +509,8 @@ const AGENT_RELEASE_FAILED_SHOWS =
 const AGENT_SEED_SHOWS: Record<AgentSeed, string> = {
   gitOpsUnconfirmed:
     'Ready and read-only: You can use this agent, not change it, as agent-manager cannot confirm the Flux Kustomization its release names.',
+  writesWithdrawn:
+    'Not ready, its writes withdrawn by a fresh read: Update all skills to latest…, opened 15 seconds after the page loads, reads the agent again and says You can no longer change this agent.',
   approvalException:
     "Ready, with an Allow someone else granted on a tool of its organization's wiki that asks first: the Tools tab lists the tool, and Edit's Tools step says only the wiki's admins can allow it.",
 };
@@ -580,11 +585,13 @@ export const WITHOUT_TOOL_APPROVAL = OLDER_AGENT_MANAGER_INSTALLATION;
 /**
  * Marks the agents agent-manager's fixture seeds something on, and gives
  * them its note (an agent seeded both ways keeps the read-only one, which
- * its page leads with): on {@link UNCONFIRMED_AGENT_INSTALLATION}, the first ready
- * agent of the first ready organization the person is an editor of, whose
- * role would let them change it otherwise; on every other installation, the
- * last ready agent of a ready organization, which an exception over its
- * organization's own connector is seeded on.
+ * its page leads with): on {@link UNCONFIRMED_AGENT_INSTALLATION}, in the
+ * first ready organization the person is an editor of, whose role would let
+ * them change its agents otherwise, the first ready agent, read-only from the
+ * start, and the first one not ready (`notReady`), whose writes a read after
+ * the first withdraws (no fixture test writes to either); on every other
+ * installation, the last ready agent of a ready organization, which an
+ * exception over its organization's own connector is seeded on.
  */
 function seedAgents(
   agents: FixtureAgent[],
@@ -612,6 +619,15 @@ function seedAgents(
       seed(
         own.find(agent => agent.namespace === editors?.namespace),
         'gitOpsUnconfirmed',
+      );
+      seed(
+        agents.find(
+          agent =>
+            agent.namespace === editors?.namespace &&
+            agent.installation === installation &&
+            agent.state === 'notReady',
+        ),
+        'writesWithdrawn',
       );
     }
     if (installation !== WITHOUT_TOOL_APPROVAL) {
@@ -886,7 +902,7 @@ const SESSION_TURN_SHOWS: Record<SessionTurn, SessionShows> = {
   working: {
     title: 'Turn running',
     shows:
-      'The agent still writing its reply, Working…: the stream stays open, and Stop the turn cancels it.',
+      'The agent at work, Working…: its tool calls land one by one under a folded summary that counts the steps, the stream stays open, and Stop the turn cancels it.',
   },
   approval: {
     title: 'Approval pending',

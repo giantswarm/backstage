@@ -1,3 +1,4 @@
+export * from './cache';
 export * from './errors';
 export * from './identity';
 export * from './mcp';

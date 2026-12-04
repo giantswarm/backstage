@@ -369,9 +369,13 @@ which a Helm release renders: agent-manager refuses to change it, delete it or
 move the default off it (`gitops_owned`). On `tarragon`, whose namespaces are no
 organization, the first namespace also has `claude-direct`, which no agent
 uses and whose key Secret is missing, so kagent reports it Incomplete and
-`list_model_configs` reports it with `resolvedRefs: false`; no organization
-model has a missing key, so an organization's Models tab shows no Incomplete
-model in fixture mode. `fennel`'s agent-manager predates
+`list_model_configs` reports it with `resolvedRefs: false`. On `meadow`, the
+organization that shares `triage-desk` (Bramble Heather in `base`, which the
+person is an admin of) has `claude-haiku` ("Claude Haiku") with its key
+Secret missing in both its namespaces: its Models tab and its Public models
+each show one Incomplete model with its hint and Replace key, and a key
+saved on the credential form creates the Secret, so the model turns
+Configured (`INCOMPLETE_ORGANIZATION_MODEL`). `fennel`'s agent-manager predates
 model credential operations: its `set_organization_model` schema lacks the
 model fields, so the portal refuses every model write there.
 
@@ -414,6 +418,22 @@ test writes to it: its page says it is read-only and why, with no Edit,
 Update skills, Change Harness, Delete or pull request, and its edit page says
 it cannot be edited from here. Every other write in mode `commit` is refused
 there too.
+
+A second agent of that organization turns so while a write dialog is open:
+the first one that is not ready (`burdock-poppy`, Burdock Poppy, in `base`;
+`writesWithdrawn` in the data set). It is written live, as any other, until
+`RELABEL_MS` (10 seconds) after agent-manager's fixture first reads it
+(`get_agent`); from then on every read finds the same Flux labels, and every
+write is refused, as for the first. The agent page trusts its reading of the
+agent for 15 seconds, and Update all skills to latest… reads the agent again
+when it opens after that, while it keeps the mode it opened with: open the
+agent's page (reload it to start again), wait 15 seconds, then open Update
+all skills to latest… from Agent actions. The dialog reads the agent, and
+says "You can no longer change this agent" with the reason, and offers only
+Close. Change Harness and Delete read nothing that the page reads, so they
+do not reach that state in fixture mode; the page's unit test
+(`AgentDetailPage.writeWithdrawn.test.tsx`) covers all three. The layout
+check's entry "Agent · writes withdrawn" steps through it.
 
 `start_session` creates the session in kagent's fixture (see "kagent"), so
 the session page it leads to opens it and sends the first prompt.
@@ -901,7 +921,9 @@ modules and tests import (`giantswarm/no-fixture-imports` fails on any other imp
   member of the pending one. Only ready agents of ready organizations have
   sessions, and one pending agent has a failed release. agent-manager's
   fixture reports one ready agent on `fennel` as `managed: unconfirmed`, so
-  its page shows it read-only (see "agent-manager"). Each session's `turn`
+  its page shows it read-only, and one that is not ready so from 10 seconds
+  after its first read, so an Update skills dialog opened later has its
+  writes withdrawn (see "agent-manager"). Each session's `turn`
   says what its newest turn came to; besides the sessions of each agent, every
   installation has one session per turn state (`SESSION_TURNS`, the
   `turnSessions` setting), moved in the last two days, drawn after every other
@@ -962,10 +984,12 @@ The sessions carry notes, and their names say what they show. The agents,
 connectors, workspaces, toolchains and toolchain sources of the Customize
 pages, muster's workflows, the clusters of the Platform section, the
 organizations and the installations carry notes too, and keep their names,
-which tests and checklists use. The two agents agent-manager's fixture seeds
-something on (an agent whose Flux labels it cannot confirm, and one with an
-approval exception) are marked in the data set (`FixtureAgent.seeded`), so
-their notes say so. A workflow's note is made of its state and of its source,
+which tests and checklists use. The agents agent-manager's fixture seeds
+something on (an agent whose Flux labels it cannot confirm, one whose labels
+turn so 10 seconds after its first read, and one with an approval exception)
+are marked in the data set (`FixtureAgent.seeded`), so their notes say so. A
+model's note says what its page shows, and for the two of an organization
+whose key is missing, where their organization's page shows them. A workflow's note is made of its state and of its source,
 category and tags; a cluster's of what its page shows first (the management
 cluster, the environment's; creating; deleting; GPU; Azure; through GitOps or
 by hand), then its Kubernetes version past its end of life, a Karpenter pool,
@@ -1030,6 +1054,54 @@ the portal's URL from `.fixtures-server.json`:
 ```bash
 node .agents/skills/layout-check/layout-check.mjs --page /customize/agents
 ```
+
+### Annotating pages for an agent
+
+Fixture mode shows the [agentation](https://www.agentation.com/) toolbar at
+the bottom right. To annotate a page:
+
+1. Start fixture mode (`yarn fixtures start`) and open the page, and the
+   dialog or popover if that is what you review.
+2. Turn feedback mode on with ⌘⇧F (Ctrl+Shift+F) or the toolbar's button.
+   The dialog stays open.
+3. Click an element and write what should change; Enter adds it. ⌘⇧F again
+   turns feedback mode off, so that clicks reach the page.
+
+Each annotation records the element's CSS path, its React components, its
+text and its source file and line. The annotations stay in the browser's
+local storage, keyed by the page's path. The toolbar's Copy puts them on the
+clipboard as Markdown, to paste into an agent's prompt.
+
+Claude Code reads them through agentation's MCP server instead
+(`agentation-mcp`, on `localhost:4747`), with tools such as
+`agentation_get_all_pending` and `agentation_watch_annotations`. The repo's
+`.mcp.json` declares it as a project MCP server: Claude Code asks once whether
+to use it when you start a session in the repo, and then runs it. The toolbar
+syncs its annotations to the server when the server answers as the page
+loads; reload the page after starting it.
+
+The server is one per machine, on a fixed port: the first Claude Code session
+to start it serves every session and every checkout's fixture mode. Each
+annotation carries its page's URL, and each checkout's fixture mode has ports
+of its own, so filter by URL to read one checkout's annotations. When the
+session that started the server exits, the server goes with it, and the other
+sessions' agentation tools fail until a new session starts it again:
+restarting a session fixes it.
+
+The toolbar loads in development builds with `gs.fixtures: true` only, and a
+production build leaves it out
+(`packages/app/src/modules/app/AgentationToolbar/`);
+`scripts/check-bundle-fixtures.mjs` fails CI if its code reaches one. It
+renders into a container react-aria counts as its top layer, as it does its
+toasts, so an open react-aria or bui modal neither makes the toolbar inert nor
+closes when you click it. The MUI dialogs the portal still has, such as the
+MCP sign-in dialog (`McpAuthDialog`), pull the focus back into themselves, so
+a note can't be typed while one is open. The layout check leaves the toolbar
+out.
+
+The CSS path of an element inside a dialog can name an id react-aria
+generates, which changes when the dialog opens again; the source file and the
+text find it.
 
 ## Adding a fixture mode
 

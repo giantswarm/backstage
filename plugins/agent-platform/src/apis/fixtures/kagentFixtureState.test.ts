@@ -24,6 +24,7 @@ import {
   CODE_BLOCK_USER_MESSAGE,
   LONG_USER_MESSAGE,
   LONG_USER_MESSAGE_REPLY,
+  WORKING_STEP_MS,
 } from './kagentConversations';
 import { USER_MESSAGE_LINES } from '../../components/SessionTimeline/UserMessage/UserMessage';
 import { KagentFixtureApi } from './KagentFixtureApi';
@@ -142,6 +143,36 @@ describe('KagentFixtureState: the seeded sessions', () => {
         declaredType: 'image/png',
       }),
     ]);
+  });
+
+  it('lands the running turn’s tool calls one by one, the last one still out', () => {
+    const { state, sessionWith, advance } = setup();
+    const { id } = sessionWith('working');
+    const calls = () => {
+      const tasks = state.listSessionTasks(INSTALLATION, id);
+      const types = allParts([tasks[tasks.length - 1]]).map(
+        part =>
+          (part as { metadata?: { adk_type?: string } }).metadata?.adk_type,
+      );
+      return {
+        calls: types.filter(type => type === 'function_call').length,
+        results: types.filter(type => type === 'function_response').length,
+      };
+    };
+    // Nothing lands before the session is read: the list alone is not it.
+    state.listSessions(INSTALLATION);
+    advance(60 * 1000);
+    // Its first read sends the second call out, and the next one lands after
+    // its result.
+    expect(calls()).toEqual({ calls: 2, results: 1 });
+    advance(2 * WORKING_STEP_MS);
+    expect(calls()).toEqual({ calls: 3, results: 2 });
+    advance(60 * 60 * 1000);
+    const { calls: all, results } = calls();
+    expect(results).toBe(all - 1);
+    expect(
+      isAgentWorking(state.listSessionTasks(INSTALLATION, id), Date.now()),
+    ).toBe(true);
   });
 
   it('puts a user message longer than the timeline shows, and an answer to it, on the long message session', () => {

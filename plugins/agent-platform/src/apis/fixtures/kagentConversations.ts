@@ -221,8 +221,10 @@ function completedTask(target: Target): V1Object {
 }
 
 /**
- * A turn the agent is writing a reply to: the recorded canceled turn before it
- * was canceled. Its status moves with the clock (see `KagentFixtureState`).
+ * A turn the agent is working on: the recorded canceled turn before it was
+ * canceled, with the first of {@link WORKING_TOOL_CALLS} answered. Its status
+ * moves with the clock, and the rest of its calls land one by one
+ * ({@link workingToolFrames}, `KagentFixtureState`).
  */
 function workingTask(target: Target): V1Object {
   const task = recast(taskCanceledKagent4a91c273 as V1Object, target);
@@ -231,7 +233,157 @@ function workingTask(target: Target): V1Object {
     ...task,
     id: target.taskId,
     status: { ...status, state: 'TASK_STATE_WORKING' },
+    artifacts: [
+      workingToolCall(target, 0, target.endsAt),
+      workingToolCall(target, 0, target.endsAt, true),
+    ],
   };
+}
+
+/**
+ * What the running turn lists, one call after the other: the resource type it
+ * asks for, the kind of list that comes back and the names in it.
+ */
+const WORKING_TOOL_CALLS: Array<{
+  resourceType: string;
+  kind: string;
+  names: string[];
+}> = [
+  {
+    resourceType: 'namespace',
+    kind: 'Namespace',
+    names: ['bramble', 'default', 'kube-system'],
+  },
+  {
+    resourceType: 'deployment',
+    kind: 'Deployment',
+    names: ['bramble-api', 'bramble-worker'],
+  },
+  {
+    resourceType: 'pod',
+    kind: 'Pod',
+    names: ['bramble-api-7d9f6c5b4-x2kqp', 'bramble-worker-5c8b7d9f4-m7tzl'],
+  },
+  { resourceType: 'service', kind: 'Service', names: ['bramble-api'] },
+  { resourceType: 'ingress', kind: 'Ingress', names: ['bramble-api'] },
+  {
+    resourceType: 'configmap',
+    kind: 'ConfigMap',
+    names: ['bramble-config', 'kube-root-ca.crt'],
+  },
+  {
+    resourceType: 'event',
+    kind: 'Event',
+    names: ['bramble-worker-5c8b7d9f4-m7tzl.17f3a2b4c5d6e7f8'],
+  },
+  { resourceType: 'node', kind: 'Node', names: ['worker-1', 'worker-2'] },
+];
+
+/** The result of a {@link WORKING_TOOL_CALLS} call, as muster wraps it. */
+function workingToolOutput(index: number): string {
+  const { kind, names } = WORKING_TOOL_CALLS[index];
+  const list = {
+    kind: `${kind}List`,
+    items: names.map(name => ({ name, kind, apiVersion: 'v1' })),
+    totalItems: names.length,
+  };
+  return JSON.stringify({
+    isError: false,
+    content: [{ text: JSON.stringify(list, null, 2), type: 'text' }],
+  });
+}
+
+/** The recorded call through muster, and its result, as artifacts. */
+function recordedToolCall(): { call: V1Object; result: V1Object } {
+  const artifacts = firstTask(tasksKagent4a91c273).artifacts as V1Object[];
+  const isCallTool = (artifact: V1Object, type: string) =>
+    ((artifact.parts as V1Object[]) ?? []).some(
+      part =>
+        (part.data as { name?: string } | undefined)?.name === 'call_tool' &&
+        (part.metadata as { adk_type?: string } | undefined)?.adk_type ===
+          type &&
+        !(part.data as { response?: { error?: string } }).response?.error,
+    );
+  return {
+    call: artifacts.find(artifact => isCallTool(artifact, 'function_call'))!,
+    result: artifacts.find(artifact =>
+      isCallTool(artifact, 'function_response'),
+    )!,
+  };
+}
+
+/** Call `index` of {@link WORKING_TOOL_CALLS}, or its result, at `at`. */
+function workingToolCall(
+  target: Target,
+  index: number,
+  at: number,
+  result = false,
+): V1Object {
+  const recorded = recordedToolCall();
+  const artifact = recast(result ? recorded.result : recorded.call, target);
+  const [part] = artifact.parts as V1Object[];
+  const data = part.data as V1Object;
+  const id = `${target.taskId.slice(0, 8)}-call-${index}`;
+  return {
+    ...artifact,
+    artifactId: `${id}${result ? '-result' : ''}`,
+    parts: [
+      {
+        ...part,
+        data: result
+          ? { ...data, id, response: { output: workingToolOutput(index) } }
+          : {
+              ...data,
+              id,
+              args: {
+                name: 'x_mcp-kubernetes_list',
+                arguments: {
+                  resourceType: WORKING_TOOL_CALLS[index].resourceType,
+                },
+              },
+            },
+      },
+    ],
+    metadata: {
+      ...(artifact.metadata as V1Object),
+      'kagent.dev/timeline-position': new Date(at).toISOString(),
+    },
+  };
+}
+
+/** How far apart the running turn's calls and results land. */
+export const WORKING_STEP_MS = 2000;
+
+/**
+ * The rest of the seeded running turn, from `startsAt`, one frame per
+ * {@link WORKING_STEP_MS}: each next call, then its result. The last call
+ * stays out, so the turn keeps working.
+ */
+export function workingToolFrames(options: {
+  sessionId: string;
+  taskId: string;
+  agent: Agent;
+  startsAt: number;
+}): V1Object[] {
+  const target: Target = { ...options, endsAt: options.startsAt };
+  const frames: V1Object[] = [];
+  const frame = (index: number, result: boolean) => {
+    const at = options.startsAt + frames.length * WORKING_STEP_MS;
+    frames.push({
+      artifactUpdate: {
+        taskId: options.taskId,
+        contextId: options.sessionId,
+        artifact: workingToolCall(target, index, at, result),
+      },
+    });
+  };
+  for (let index = 1; index < WORKING_TOOL_CALLS.length; index += 1) {
+    frame(index, false);
+    if (index < WORKING_TOOL_CALLS.length - 1) {
+      frame(index, true);
+    }
+  }
+  return frames;
 }
 
 /** A turn waiting on the person's approval of a tool call. */
