@@ -64,7 +64,7 @@ export function useServerTools(
   return useMemo(
     () => ({
       tools,
-      connecting: connectingServersForRow(row, data?.connecting),
+      connecting: error ? [] : connectingServersForRow(row, data?.connecting),
       truncated: data?.truncated ?? false,
       isLoading,
       error: (error as Error | null) ?? undefined,

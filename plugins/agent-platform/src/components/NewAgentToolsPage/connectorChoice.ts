@@ -117,12 +117,15 @@ export function readOnlyFits(
 }
 
 export type ConnectorStatus = {
-  reach:
-    | Extract<
-        ConnectorReach,
-        'connected' | 'sign-in' | 'not-connected' | 'partial' | 'deactivated'
-      >
-    | 'pending';
+  reach: Extract<
+    ConnectorReach,
+    | 'connected'
+    | 'connecting'
+    | 'sign-in'
+    | 'not-connected'
+    | 'partial'
+    | 'deactivated'
+  >;
   label: string;
   tone: StatusDotTone;
 };
@@ -146,7 +149,7 @@ export function connectorStatus(bucket: ServerBucket): ConnectorStatus {
       reach: connection,
       label: connectionLabel(connection),
       tone:
-        connection === 'deactivated' || connection === 'pending'
+        connection === 'deactivated' || connection === 'connecting'
           ? 'neutral'
           : 'warning',
     };

@@ -178,7 +178,7 @@ export function toolsetEffect({
   }
   const hints: string[] = [];
   if (resolution.connecting?.length) {
-    return { line: 'Connectors pending', tone: 'secondary' };
+    return { line: 'Connecting to connectors', tone: 'secondary' };
   }
   if (unsigned.length > 0) {
     hints.push(

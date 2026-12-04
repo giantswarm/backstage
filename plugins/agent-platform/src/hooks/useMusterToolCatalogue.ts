@@ -67,7 +67,7 @@ export function useMusterToolCatalogue(
     // A stable empty list while loading, so consumers' memos hold.
     tools: data?.tools ?? NO_TOOLS,
     serversRequiringAuth,
-    connecting: data?.connecting,
+    connecting: error ? undefined : data?.connecting,
     isLoading: enabled && isLoading,
     isUnavailable: !musterApi,
     error: error ? (error as Error).message : undefined,

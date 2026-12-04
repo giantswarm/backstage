@@ -138,4 +138,26 @@ describe('pending session catalogues', () => {
     });
     expect(mockMusterApi.filterTools).toHaveBeenCalledTimes(2);
   });
+
+  it('reports a failed refresh instead of promising more connecting-state polls', async () => {
+    mockMusterApi.listTools
+      .mockResolvedValueOnce({ tools: [], connecting: ['wiki'] })
+      .mockRejectedValue(portalRefusal());
+    const { result } = renderHook(() => useMusterToolCatalogue('example'), {
+      wrapper,
+    });
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(1);
+    });
+    expect(result.current.connecting).toEqual(['wiki']);
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(3_000);
+    });
+    expect(result.current.sessionEnded).toBe(true);
+    expect(result.current.connecting).toBeUndefined();
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(60_000);
+    });
+    expect(mockMusterApi.listTools).toHaveBeenCalledTimes(2);
+  });
 });

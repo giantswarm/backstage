@@ -378,7 +378,9 @@ describe('ConnectorPage', () => {
     };
     api.filterTools.mockResolvedValue(pending);
     await renderAt(`${BASE}/jira`, { api });
-    expect(await screen.findByText('Connectors pending')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Connecting to connectors'),
+    ).toBeInTheDocument();
     expect(
       screen
         .getByRole('tab', { name: 'Tools' })

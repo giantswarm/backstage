@@ -394,7 +394,7 @@ describe('ToolsetResolutionList', () => {
 
 it('names pending connectors instead of reporting an empty toolset', async () => {
   await renderList({ ...resolved([]), connecting: ['kubernetes'] });
-  expect(screen.getByText('Connectors pending')).toBeInTheDocument();
+  expect(screen.getByText('Connecting to connectors')).toBeInTheDocument();
   expect(
     screen.getByText(/kubernetes: connecting for your session/),
   ).toBeInTheDocument();

@@ -17,7 +17,7 @@ import { musterServerListQueryKey } from '../../hooks/useMusterServerAvailabilit
 import { musterApiRef } from '../../apis';
 import { musterPollingOptions } from '../../lib/musterPolling';
 import { connectingServersRefetchInterval } from '../../lib/connectingServers';
-import { PendingConnectorsNotice } from '../PendingConnectorsNotice';
+import { ConnectingServersNotice } from '../ConnectingServersNotice';
 import { isForbiddenError, NO_EDIT_RIGHTS_MESSAGE } from '../../lib/authError';
 import type { McpServerListResponse, ToolSummary } from '../../apis/types';
 import { mcpServerStateSeverity, type MCPServerState } from '../../lib/k8s';
@@ -383,8 +383,16 @@ export function NewConnectorTestPage() {
   }
 
   let status;
-  if (toolsQuery.data?.connecting?.includes(serverName)) {
-    status = <PendingConnectorsNotice names={[displayName]} />;
+  if (toolsQuery.error) {
+    status = (
+      <Alert
+        status="danger"
+        title="Could not read the tools"
+        description={(toolsQuery.error as Error).message}
+      />
+    );
+  } else if (toolsQuery.data?.connecting?.includes(serverName)) {
+    status = <ConnectingServersNotice names={[displayName]} />;
   } else if (connected && tools.length > 0) {
     status = (
       <div className={classes.connected}>

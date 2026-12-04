@@ -1228,7 +1228,7 @@ it('keeps connecting family members and unknown servers pending without sign-in 
   const buckets = groups.flatMap(group => group.servers);
   for (const name of ['kubernetes', 'org-example/wiki']) {
     expect(buckets.find(bucket => bucket.name === name)).toMatchObject({
-      connection: 'pending',
+      connection: 'connecting',
       needsSignIn: false,
       tools: [],
     });

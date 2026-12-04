@@ -1,6 +1,6 @@
 import { Alert } from '@backstage/ui';
 
-export function PendingConnectorsNotice({
+export function ConnectingServersNotice({
   names,
 }: {
   names: readonly string[];
@@ -11,7 +11,7 @@ export function PendingConnectorsNotice({
   return (
     <Alert
       status="info"
-      title="Connectors pending"
+      title="Connecting to connectors"
       description={`${names.join(', ')}: connecting for your session. Tools refresh automatically.`}
     />
   );

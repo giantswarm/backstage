@@ -4,7 +4,7 @@ import { Alert, Button, Flex, SearchField, Text } from '@backstage/ui';
 import {
   ToolTable,
   toolTableItem,
-  PendingConnectorsNotice,
+  ConnectingServersNotice,
   type ToolSummary,
 } from '@giantswarm/backstage-plugin-muster';
 import {
@@ -367,7 +367,7 @@ export function ToolsetResolutionList({
 
   return (
     <Flex direction="column" gap="3">
-      <PendingConnectorsNotice names={resolution.connecting ?? []} />
+      <ConnectingServersNotice names={resolution.connecting ?? []} />
       {resolution.unmatched.length > 0 && (
         <Alert
           status="warning"

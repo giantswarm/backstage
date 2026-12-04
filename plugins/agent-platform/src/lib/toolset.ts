@@ -841,11 +841,10 @@ export function bucketLabel(
 
 /** A connector muster does not reach in full: the Customize page's terms. */
 export type ConnectorConnection =
-  'not-connected' | 'partial' | 'deactivated' | 'pending';
+  'not-connected' | 'partial' | 'deactivated' | 'connecting';
 
 /** How a connector's connection reads, as the Customize page's Connection. */
 export function connectionLabel(connection: ConnectorConnection): string {
-  if (connection === 'pending') return 'Pending';
   return CONNECTOR_REACH_LABELS[connection];
 }
 
@@ -886,7 +885,7 @@ export function connectionOf(
 export function shownConnection(
   bucket: Pick<ServerBucket, 'needsSignIn' | 'tools' | 'connection'>,
 ): ConnectorConnection | undefined {
-  if (bucket.connection === 'pending') return 'pending';
+  if (bucket.connection === 'connecting') return 'connecting';
   return bucket.needsSignIn || bucket.tools.length > 0
     ? undefined
     : bucket.connection;
@@ -1081,7 +1080,7 @@ export function buildCatalogue(
     const needsSignIn = !pending && rest.tools.length === 0 && rest.needsSignIn;
     let connection = crs ? connectionOf(crs, rest.isFamily) : undefined;
     if (pending) {
-      connection = 'pending';
+      connection = 'connecting';
     }
     group(key).servers.push({
       ...rest,

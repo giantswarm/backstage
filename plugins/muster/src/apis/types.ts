@@ -493,7 +493,7 @@ export interface ToolsetPreset {
 }
 
 export interface FilterToolsResponse {
-  /** Servers whose tools are still pending in this session's catalogue. */
+  /** muster server keys still connecting for this session, independent of filters and pages. */
   connecting?: string[];
   total: number;
   filtered_count: number;
@@ -640,7 +640,7 @@ export interface ServerRequiringAuth {
 
 /** Response from the `list_tools` meta-tool (FormatToolsListWithAuthJSON). */
 export interface ListToolsResponse {
-  /** Servers whose tools are still pending in this session's catalogue. */
+  /** muster server keys still connecting for this session, independent of pages. */
   connecting?: string[];
   tools: ToolSummary[] | null;
   servers_requiring_auth?: ServerRequiringAuth[];

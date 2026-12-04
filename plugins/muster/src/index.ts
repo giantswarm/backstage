@@ -243,7 +243,7 @@ export type {
   ProviderAppSignInProps,
 } from './components/ProviderAppSignIn';
 export { ProviderAppConnections } from './components/ProviderAppConnections';
-export { PendingConnectorsNotice } from './components/PendingConnectorsNotice';
+export { ConnectingServersNotice } from './components/ConnectingServersNotice';
 export { connectingServersRefetchInterval } from './lib/connectingServers';
 export type { ProviderAppConnectionsProps } from './components/ProviderAppConnections';
 export {

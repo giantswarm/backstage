@@ -4,4 +4,4 @@
 '@giantswarm/backstage-plugin-gs-node': patch
 ---
 
-Show connectors still connecting to the session as pending and refresh their tool catalogues until discovery settles. Preserve partial results and keep older muster responses unchanged.
+Show connectors still connecting to the session as Connecting and refresh their tool catalogues until discovery settles. Preserve partial results and keep older muster responses unchanged.

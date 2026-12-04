@@ -36,7 +36,7 @@ import {
 import { useConnectorAccess } from '../../hooks/useConnectorAccess';
 import { familyAccess, instanceAccess } from '../../lib/connectorAccess';
 import { ConnectorLogo } from '../ConnectorLogo';
-import { PendingConnectorsNotice } from '../PendingConnectorsNotice';
+import { ConnectingServersNotice } from '../ConnectingServersNotice';
 import { connectingServersForRow } from '../../lib/connectingServers';
 import { FamilySignIn } from '../FamilySignIn';
 import { serverListEntries, serverListRows } from '../../lib/serverList';
@@ -646,7 +646,7 @@ function ConnectorsTable({
       const access = family ?? instance;
       const connecting = connectingServersForRow(
         entry.row,
-        catalogue.data?.connecting,
+        catalogue.error ? [] : catalogue.data?.connecting,
       );
       if (connecting.length > 0) {
         return {
@@ -654,8 +654,9 @@ function ConnectorsTable({
           entry,
           description: server?.getDescription(),
           auth: authLabel(server),
-          tools: 'Pending',
-          status: { label: 'Pending', tone: 'neutral' },
+          tools: entry.toolCount ? toolsLabel(entry) : 'Connecting',
+          status: { label: 'Connecting', tone: 'neutral' },
+          reach: 'connecting',
           tags: entry.tags,
         };
       }
@@ -691,7 +692,13 @@ function ConnectorsTable({
         tags: entry.tags,
       };
     },
-    [installation, authStatus.data, musterSession, catalogue.data],
+    [
+      installation,
+      authStatus.data,
+      musterSession,
+      catalogue.data,
+      catalogue.error,
+    ],
   );
   // The whole list decides which filters can tell connectors apart; the
   // searched one is what they then narrow.
@@ -908,7 +915,9 @@ function ConnectorsTable({
 
   return (
     <Flex direction="column" gap="4">
-      <PendingConnectorsNotice names={catalogue.data?.connecting ?? []} />
+      <ConnectingServersNotice
+        names={catalogue.error ? [] : (catalogue.data?.connecting ?? [])}
+      />
       <CatalogFilterBar
         dimensions={filters.dimensions}
         onSelect={filters.select}

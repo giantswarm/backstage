@@ -82,7 +82,7 @@ it('shows a named pending connector instead of an empty tools list', async () =>
       emptyExplanation={{ text: 'No tools.', tone: 'neutral' }}
     />,
   );
-  expect(screen.getByText('Connectors pending')).toBeInTheDocument();
+  expect(screen.getByText('Connecting to connectors')).toBeInTheDocument();
   expect(
     screen.getByText(/jira: connecting for your session/),
   ).toBeInTheDocument();
