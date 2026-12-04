@@ -1,4 +1,4 @@
-import { ReactNode, createContext, useContext, useMemo } from 'react';
+import { ReactNode, createContext, useContext } from 'react';
 import type { QueryKey } from '@tanstack/react-query';
 import {
   QueryClient,
@@ -8,9 +8,10 @@ import {
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { fixtureScenarioCacheBuster } from '@giantswarm/backstage-plugin-gs-common';
 import {
-  createPluginQueryPersister,
   shouldPersistQuery,
+  usePluginQueryPersister,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Muster owns the shared query retry policy.
 import { shouldRetryMusterQuery } from '@giantswarm/backstage-plugin-muster';
 import { PortalSessionEndedError } from '../lib/portalSession';
 
@@ -39,13 +40,10 @@ const maxAge = gcTime;
 const PERSIST_THROTTLE_MS = 1000 * 30;
 
 /**
- * This plugin's own localStorage key. The gs, flux and agent-platform providers
- * used to share the library default and so merged their caches into one blob
- * (see `LEGACY_SHARED_PERSISTER_KEY` in kubernetes-react): every reload of an
- * Agent Platform page rehydrated 4.9 MB, most of it flux's Kustomization lists,
- * and wrote them back. Each plugin now has its own key, with a size guard. A
- * change to what a query stores still calls for a new *query* key, not a new
- * persister key: the blob under this one outlives releases (backstage#2264).
+ * Prefix for this plugin's persisted cache. `usePluginQueryPersister`
+ * appends the user entity reference, and sign-out removes stored entries.
+ * Query data shape changes require a new query key because persisted
+ * entries outlive releases.
  */
 export const AGENT_PLATFORM_PERSISTER_KEY = 'agent-platform-react-query-cache';
 
@@ -64,28 +62,9 @@ export const AGENT_PLATFORM_PERSISTER_KEY = 'agent-platform-react-query-cache';
 export const AGENT_PLATFORM_CACHE_BUSTER = 'api.kagent.dev/v1alpha3';
 
 /**
- * Query keys whose data belongs to one *user* rather than to the fleet, and which
- * must therefore never be written to localStorage.
- *
- * Everything else cached here (Agents, ModelConfigs, the kagent installation
- * list, and the gs installation inventory under `['gs', 'installation-inventory',
- * …]` — which platform components each installation runs, one `GET /apis` per
- * installation, read by every tab's provider under this client) is installation
- * state: identical for every user, and safe to persist.
- * kagent sessions are not — the rows are one user's chat titles, the identity
- * probe caches their subject (an email address), and a session's tasks are the
- * whole conversation, including tool arguments and results.
- *
- * Persisting them would be wrong twice over on a shared workstation: the data
- * outlives sign-out on disk, and `PersistQueryClientProvider` would rehydrate the
- * previous user's sessions for the next one under the same origin and key — which
- * `staleTime` would not even refetch if the entry is under a minute old.
- *
- * `session-tasks` has a second, independent reason: **size**. A real 4-turn
- * session's tasks were ~500 KB against this plugin's persisted budget of 2 MB
- * (the persister drops the oldest entries beyond it), so a handful of opened
- * conversations would push out the fleet lists this persistence exists for in
- * the first place.
+ * Queries excluded from disk even inside a user-scoped cache: session
+ * titles, identity claims, conversations and usage remain in memory only.
+ * Conversations can also exceed the persisted cache's size budget.
  */
 const USER_SCOPED_RESOURCES = new Set([
   'sessions',
@@ -230,14 +209,10 @@ function onRestored() {
 const ProviderMounted = createContext(false);
 
 const RootQueryClientProvider = ({ children }: { children: ReactNode }) => {
-  const persister = useMemo(
-    () =>
-      createPluginQueryPersister({
-        key: AGENT_PLATFORM_PERSISTER_KEY,
-        throttleTime: PERSIST_THROTTLE_MS,
-      }),
-    [],
-  );
+  const persister = usePluginQueryPersister({
+    key: AGENT_PLATFORM_PERSISTER_KEY,
+    throttleTime: PERSIST_THROTTLE_MS,
+  });
 
   return (
     <PersistQueryClientProvider

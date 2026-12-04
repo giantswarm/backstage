@@ -41,6 +41,8 @@ jest.mock('@giantswarm/backstage-plugin-gs', () => ({
     isLoading: false,
   }),
   useInstallationInventory: () => ({
+    // No entries: the organization directory asks muster's whole list.
+    entries: [],
     installationsWith: () => ['gazelle'],
     isLoading: false,
     isProbing: false,

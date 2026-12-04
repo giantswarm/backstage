@@ -4,7 +4,10 @@ import {
   type ToolEffect,
   type ToolSummary,
 } from '@giantswarm/backstage-plugin-muster';
-import type { CatalogFilterDimension } from '@giantswarm/backstage-plugin-ui-react';
+import {
+  EffectBadge,
+  type CatalogFilterDimension,
+} from '@giantswarm/backstage-plugin-ui-react';
 
 import { type CatalogueGroup, hasEntries } from '../../lib/toolset';
 
@@ -63,7 +66,8 @@ export function filterCatalogueByEffect(
 
 /**
  * The effect filter as a filter-bar facet — a "What it does" dropdown of
- * "Reads 31" and "Changes things 9" (T49, T64): drawn only when the whole
+ * "Reads 31" and "Changes things 9" (T49, T64), each the effect badge with
+ * its count: drawn only when the whole
  * catalogue holds both kinds, or while a kind is picked so the pick can be
  * undone. Counts are over the searched catalogue.
  */
@@ -83,6 +87,7 @@ export function effectDimension(
     options: (['reads', 'changes'] as const).map(id => ({
       id,
       label: TOOL_EFFECT_LABELS[id],
+      content: <EffectBadge effect={id} hint={false} />,
       count: counts[id],
     })),
     selected: effect === 'all' ? [] : [effect],

@@ -1224,9 +1224,20 @@ acts on the organization namespace.
 - **The agent lists.** The namespaced read of Agents also reads the public
   namespaces `list_agents` names, and the public agents join the rows
   (`withPublicAgents`): one row for each agent, from the read, and from
-  `list_agents`' summary only on an installation whose own read has not
-  answered or failed, so a cached summary never brings back an agent the read
-  no longer holds. Such a row names its
+  `list_agents`' summary only where the read cannot speak for the agent
+  (`publicAgentsToJoin`): the installation's read has not answered or
+  failed, it did not answer in the agent's namespace (a namespace that
+  refused the person's list), or agent-manager says the agent's release has
+  rendered no Agent (`exists: false`: a first install still running, or one
+  that failed, which the row shows as Not ready with the release's message).
+  A release being uninstalled makes no row, and an agent the read held and
+  then lost while the list is open makes none from the listing it was lost
+  under: the list reads the listing again at once, and only a listing that
+  answered after the loss names it again. So a cached summary never brings
+  back an agent deleted while the list is open. The list also reads the
+  listing again every minute while it names public agents, as it reads the
+  Agents, so a row from a summary follows a failed install or a deletion
+  made elsewhere. Such a row names its
   organization as its owner ("Owner: <organization>", also where the list
   has one owner) and carries the **Public** badge. What the badge means,
   that the organization shares the agent with everyone and that it may use
@@ -1266,7 +1277,13 @@ acts on the organization namespace.
   namespace. A change of the agent's owner keeps it, with the tools picked
   one by one from it (`tool:x_<public namespace>_…`, its Read-only), and so
   do **Choose another owner** and **New public agent** on the same
-  environment; another environment drops both (`selectionForTenant`). Where
+  environment; another environment drops both (`selectionForTenant`). The
+  form records the public namespaces of the tools picked one by one once the
+  organization directory names them (`publicToolNamespaces`, kept in the
+  draft), so another environment drops them also where the directory cannot
+  say at that moment that their namespace is public: it still reads the
+  environment left, that read failed, or the installation inventory cannot
+  read it. Where
   the person may not list MCPServers cluster-wide, `useMusterServers` lists
   them in each public namespace the listing names; a namespace whose list is
   refused or fails adds nothing and shows no error. The agent page's
@@ -2080,6 +2097,14 @@ exclusions also cover `session-states`, `session-usage` and every `muster` key.
 The filter composes with `kubernetes-react`'s `shouldPersistQuery`, so only
 successful queries persist.
 
+**The blob belongs to one person.** The gs, flux and agent-platform providers
+persist through `usePluginQueryPersister`, which stores each user's cache
+under `<plugin>-react-query-cache:<user entity ref>`. No identity means no
+restore or write. Signing out removes every plugin's persisted cache and
+stops further writes from the page (`removePersistedQueryClients`, called by
+the identity `AppSignInPage` hands the app). Browser storage failures disable
+persistence without preventing sign-out.
+
 **The blob is versioned.** `PersistQueryClientProvider` gets
 `buster: AGENT_PLATFORM_CACHE_BUSTER` (`api.kagent.dev/v1alpha3`) and discards a
 blob with another buster, so a CR schema change (`kagent.dev/v1alpha3
@@ -2343,8 +2368,7 @@ it again. Content counts as new only when it grows below the visible part by
 more than 8px, including what streams in during the reader's own scroll and
 what grows inside the sent turn's room, and not when the reader changed it:
 disclosures in the conversation (`aria-expanded` — _Show more_, the tool activity rows — and
-markdown `<summary>` folds) as they are pressed, a control elsewhere that calls
-`markReaderChange` (the tool activity switch), and the window getting
+markdown `<summary>` folds) as they are pressed, and the window getting
 narrower or wider. Status rows are not content: the conversation's end is
 measured above the Working row, a lost stream's row and a stall
 (`SessionTimeline`'s `STATUS_ROW_ATTRIBUTE`), so the button waits for reply
@@ -2602,24 +2626,19 @@ summary (`segmentTurn`, `summarizeWork` in `SessionTimeline/helpers.ts`):
 tools counted by name, calls by call, `load_skill` as skills, delegations as
 agents; no duration, since kagent records no per-call timing. A single call
 folds too (T40). Approvals, questions, messages, attachments and turn endings
-never fold. A summary is open while its run is in progress and collapsed after.
+never fold. A summary starts folded, also while its run is in progress: the
+folded line then turns and counts the steps as they land ("Used 2 tools · 5
+steps"), and opening it shows the steps so far, which keep coming. Opened or
+closed by the reader, it stays so when the turn ends.
 
 **Technical detail is a fold-out in place, never a view-wide toggle** (PO,
 2026-10-10). A row outside a summary reads plainly (`humanizeToolName`) and
 folds out its exact call. The pending approval card always shows the exact
 arguments Allow would run.
 
-**"Show tool activity" hides the work, not detail** (PO, S9). One small
-switch at the end of the header's meta line, after "Started …", on by default
-and stored per person (`useShowToolActivity`, key `showToolActivity` in the
-`agent-platform` bucket). Off, the timeline keeps
-messages, attachments, turn endings, questions and the approval the session is
-waiting on (`openApprovalId`: the newest one, unanswered, while the session
-awaits input), and drops work summaries, lone reasoning and every other
-permission request (`isConversationSegment`). A turn left empty shows no
-marker; the "Working…" row stays. The conversation and the switch wait for the
-stored choice (cached for the app load, the default after 3 s), so the work
-never shows and then hides.
+**Tool activity is always there, folded** (PO). There is no switch to hide
+it: the folded summary line is quiet enough on its own. A stored
+`showToolActivity` value from the switch the page once had is ignored.
 
 **The composer is docked** (T40): `position: sticky` at the end of the
 conversation column, offset by `--agent-shell-mobile-bar-height` on phones, and
@@ -2896,11 +2915,9 @@ minutes.
 
 Once everything above the conversation has scrolled out of view, the header
 turns into one compact row at the top of the view: the session's name in a
-smaller font, its state, the agent, "Show tool activity", the pin and the
-actions menu. The environment and the start date are left out
-(`ShellPageExpandedOnly`); scrolling back up restores the full header. At
-phone width the switch is left out too: beside the state and the agent it
-wraps the row to a third line over the conversation.
+smaller font, its state, the agent, the pin and the actions menu. The
+environment and the start date are left out (`ShellPageExpandedOnly`);
+scrolling back up restores the full header.
 
 It is `ShellPage`'s `compactHeader` option, so another long page can opt in.
 It is the same header, not a copy: the h1 (the rename button) and the actions
@@ -2915,15 +2932,10 @@ leaves out. A `scroll-margin-top` on everything but the header keeps
 whatever is scrolled into view below the compact row, and its fade is off
 under `prefers-reduced-motion`. It is a margin on the content rather than a
 `scroll-padding-top` on the document: padding counts the stuck header's own
-top as hidden, so pressing the switch, whose input react-aria focuses on
-every press, scrolled the page to the top for a frame and back, a flicker.
+top as hidden, so focusing a control in it scrolls the page to the top for a
+frame and back, a flicker.
 
-The switch stays usable mid-session: toggling it adds or removes work
-summaries above and below the place being read, so `useReadingAnchor` records
-the first entry in view that survives the toggle (a message or a turn marker,
-never a work summary) and its offset, turns the browser's scroll anchoring off
-for that change, and scrolls back by however far the entry moved, before
-paint. The header, its spacer and the sentinel are `overflow-anchor: none`:
+The header, its spacer and the sentinel are `overflow-anchor: none`:
 anchored on the sticky header, the browser would scroll the page when it turns
 back into the expanded header, which turns it compact again, a flicker. The
 compact header also expands only once the content's start is 24px back in
@@ -4129,6 +4141,16 @@ unknown value's is folded); a deep link into `EditAgentPage` gets the same
 sentence (`agentManagerAbsenceReason`). The set is "uncertain", wider than
 agent-manager's one value: a later pull request for `unconfirmed` takes it out
 of the set, and an unknown value stays read-only.
+
+A write dialog (Update skills, Change Harness, Delete) keeps the mode it
+opened with, but not past a fresh read that leaves the agent no write while it
+is open: its ownership turned uncertain, it became the platform's, or
+agent-manager went away. The page then passes `readOnly` to the dialog, which
+writes nothing, live or by pull request: it says "You can no longer change
+this agent" with the same sentence and offers only Close. While a verdict is
+read again there is no sentence, and only the confirm locks. A pull request
+the dialog already opened stays shown. In fixture mode one agent on `fennel`
+is `managed: 'unconfirmed'` (`docs/fixtures.md`, "agent-manager").
 
 Withheld actions are left out of the menu, not shown disabled; the Overview's
 "Managed through GitOps" card explains. `agentManagerAbsenceReason` remains for

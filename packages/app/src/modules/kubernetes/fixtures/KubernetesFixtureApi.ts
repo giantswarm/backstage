@@ -68,6 +68,27 @@ const FIXTURE_ACCESS_REVIEWS: readonly FixtureAccessReviewSource[] = [
  */
 const LEFT_OUT_GROUPS = new Set(['serving.kserve.io']);
 
+/**
+ * How one installation's Kubernetes API differs from the others' in a
+ * scenario: API groups it does not serve, as an installation that does not
+ * run the component, or a `GET /apis` that fails, which the installation
+ * inventory reports as a probe that failed.
+ */
+export type FixtureInstallationApis = {
+  groupsLeftOut?: readonly string[];
+  apiGroupListFails?: boolean;
+};
+
+/**
+ * `mixed-fleet`: `fennel` runs no muster, as an installation whose muster
+ * address the backend derives anyway, and `tarragon`'s API groups cannot be
+ * read.
+ */
+const MIXED_FLEET: Readonly<Record<string, FixtureInstallationApis>> = {
+  fennel: { groupsLeftOut: ['muster.giantswarm.io'] },
+  tarragon: { apiGroupListFails: true },
+};
+
 type Resource = {
   group: string;
   plural: string;
@@ -159,7 +180,8 @@ function unhandled(method: string, path: string): Response {
  * installations (`FIXTURE_INSTALLATIONS`), each reachable, serving the API
  * groups of the portal's resource classes (kagent's, muster's and Cluster
  * API's among them, not kserve's) and holding the objects of the plugins'
- * fixtures (`FIXTURE_OBJECTS`). Discovery answers what the classes support, a
+ * fixtures (`FIXTURE_OBJECTS`), unless the scenario changes an installation's
+ * (`FixtureInstallationApis`). Discovery answers what the classes support, a
  * list or a read answers those objects, and the person may do anything an
  * access review asks about. Any other request fails with a 501 and a console
  * error.
@@ -175,7 +197,16 @@ export class KubernetesFixtureApi implements KubernetesApi {
      * own calls and show how those fail.
      */
     private readonly failReads = false,
+    /** How an installation's API differs from the others', by name. */
+    private readonly installationApis: Readonly<
+      Record<string, FixtureInstallationApis>
+    > = {},
   ) {}
+
+  /** Whether the installation serves an API group (the core one always). */
+  private serves(installation: string, group: string): boolean {
+    return !this.installationApis[installation]?.groupsLeftOut?.includes(group);
+  }
 
   /**
    * Each installation's objects by `<group>/<kind>`, with the arrays the
@@ -370,10 +401,17 @@ export class KubernetesFixtureApi implements KubernetesApi {
       });
     }
     if (path === '/apis') {
+      if (this.installationApis[installation]?.apiGroupListFails) {
+        return statusResponse(
+          503,
+          'ServiceUnavailable',
+          `The API server of ${installation} did not answer.`,
+        );
+      }
       return json({
         kind: 'APIGroupList',
         apiVersion: 'v1',
-        groups: this.groups,
+        groups: this.groups.filter(g => this.serves(installation, g.name)),
       });
     }
     let group: string;
@@ -383,7 +421,9 @@ export class KubernetesFixtureApi implements KubernetesApi {
       [group, version, rest] = ['', segments[1], segments.slice(2)];
     } else if (segments[0] === 'apis' && segments.length >= 2) {
       if (segments.length === 2) {
-        const found = this.groups.find(g => g.name === segments[1]);
+        const found = this.groups.find(
+          g => g.name === segments[1] && this.serves(installation, g.name),
+        );
         return found
           ? json({ kind: 'APIGroup', apiVersion: 'v1', ...found })
           : statusResponse(404, 'NotFound', `No API group ${segments[1]}.`);
@@ -391,6 +431,9 @@ export class KubernetesFixtureApi implements KubernetesApi {
       [group, version, rest] = [segments[1], segments[2], segments.slice(3)];
     } else {
       return undefined;
+    }
+    if (!this.serves(installation, group)) {
+      return statusResponse(404, 'NotFound', `No API ${group}/${version}.`);
     }
     if (rest.length === 0) {
       const list = this.resourceList(group, version);
@@ -503,13 +546,18 @@ function matchesLabels(
  * The fixture `KubernetesApi`, as the page's fixture scenario serves it. In
  * `error`, every read of objects fails with a 500 while the installations,
  * discovery and access reviews answer, so the pages reach their muster and
- * kagent calls; the reads by entity fail.
+ * kagent calls; the reads by entity fail. In `mixed-fleet`, `fennel` serves
+ * no muster API group and `tarragon`'s `GET /apis` fails with a 503.
  */
 export function kubernetesFixtureApi(): KubernetesApi {
-  const failReads = fixtureScenario() === 'error';
+  const scenario = fixtureScenario();
   return withFixtureScenario(
     'KubernetesApi',
-    new KubernetesFixtureApi(FIXTURE_OBJECTS, failReads),
+    new KubernetesFixtureApi(
+      FIXTURE_OBJECTS,
+      scenario === 'error',
+      scenario === 'mixed-fleet' ? MIXED_FLEET : {},
+    ),
     method =>
       ['getClusters', 'getCluster', 'proxy'].includes(method)
         ? undefined

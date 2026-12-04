@@ -7,11 +7,15 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { KagentSession } from '@giantswarm/backstage-plugin-agent-platform-common';
 import { TOUCH_QUERY } from '@giantswarm/backstage-plugin-ui-react';
 import { declaredStyle } from '@giantswarm/backstage-plugin-ui-react/testUtils';
+import { Agent } from '@giantswarm/backstage-plugin-kubernetes-react';
 import { kagentApiRef } from '../../apis';
 import { KagentApi } from '../../apis/types';
 import { sessionsRouteRef } from '../../routes';
 import { PortalSessionEndedError } from '../../lib/portalSession';
 import { RecentSessions } from './RecentSessions';
+import { AgentPlatformShellProviders } from '../AgentPlatformProviders';
+import { useNotifiableSessions } from '../../hooks/useNotifiableSessions';
+import type { PublicAgentSummary } from '../../lib/publicNamespaces';
 import {
   lastActiveAt,
   MAX_RAIL_PINS,
@@ -56,14 +60,48 @@ jest.mock('../QueryClientProvider', () => ({
   ),
 }));
 
-jest.mock('../ModelConfigsProvider', () => ({
-  ModelConfigsProvider: ({ children }: { children: ReactNode }) => children,
+const mockUseResources = jest.fn();
+jest.mock('@giantswarm/backstage-plugin-kubernetes-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-kubernetes-react'),
+  useResources: (...args: unknown[]) => mockUseResources(...args),
 }));
 
-jest.mock('../AgentsDataProvider', () => ({
-  AgentsDataProvider: ({ children }: { children: ReactNode }) => children,
-  useAgents: () => ({ rows: [] }),
+jest.mock('../../hooks/useNamespacedResources', () => ({
+  ...jest.requireActual('../../hooks/useNamespacedResources'),
+  useNamespacedFallback: (base: unknown) => base,
 }));
+
+const mockOrganizationDirectoryRead = jest.fn();
+let mockPublicAgents: PublicAgentSummary[] = [];
+jest.mock('../OrganizationDirectoryProvider', () => {
+  const actual = jest.requireActual('../OrganizationDirectoryProvider');
+  return {
+    ...actual,
+    OrganizationDirectoryProvider: ({ children }: { children: ReactNode }) => {
+      mockOrganizationDirectoryRead();
+      return children;
+    },
+    useOrganizationDirectory: () => ({
+      ...actual.useOrganizationDirectory(),
+      publicAgentsOf: (installation: string) =>
+        installation === 'gazelle' ? mockPublicAgents : [],
+    }),
+  };
+});
+
+jest.mock('../../hooks/useAgentAvatarUrl', () => ({
+  useAgentAvatarUrl: () => (installation: string, name: string) =>
+    name ? `/avatars/${installation}/${name}` : undefined,
+}));
+
+function agentsAnswer(agents: Agent[]) {
+  return {
+    resources: agents,
+    clustersData: [{ cluster: 'gazelle', data: [] }],
+    errors: [],
+    isLoading: false,
+  };
+}
 
 jest.mock('../../hooks/useKagentCapabilities', () => ({
   useKagentCapabilitiesMap: () => () => ({}),
@@ -151,6 +189,10 @@ beforeEach(() => {
   listSessions.mockReset();
   listSessionStates.mockReset();
   listInstallations.mockClear();
+  mockOrganizationDirectoryRead.mockClear();
+  mockPublicAgents = [];
+  mockUseResources.mockReset();
+  mockUseResources.mockReturnValue(agentsAnswer([]));
   listSessions.mockResolvedValue([
     session('old', '2026-07-20T10:00:00Z', 'Oldest'),
     session('new', '2026-07-23T10:00:00Z', 'Newest'),
@@ -194,6 +236,117 @@ describe('RecentSessions', () => {
     const [newest, middle] = await within(list).findAllByRole('link');
     expect(newest).toHaveTextContent(/ · ws-docs$/);
     expect(middle).not.toHaveTextContent('ws-docs');
+  });
+
+  it('names each session after its agent, read from the Agent list alone', async () => {
+    mockPublicAgents = [
+      {
+        name: 'pr-reviewer',
+        namespace: 'agent-platform',
+        organization: 'shared',
+        displayName: 'Summary name',
+        ready: true,
+      },
+    ];
+    mockUseResources.mockReturnValue(
+      agentsAnswer([
+        new Agent(
+          {
+            apiVersion: 'api.kagent.dev/v1alpha3',
+            kind: 'Agent',
+            metadata: {
+              name: 'pr-reviewer',
+              namespace: 'agent-platform',
+              annotations: { 'ui.giantswarm.io/display-name': 'PR Reviewer' },
+            },
+          },
+          'gazelle',
+        ),
+      ]),
+    );
+    listSessions.mockResolvedValue([
+      {
+        ...session('new', '2026-07-23T10:00:00Z', 'Newest'),
+        workspace: { volumeHandle: 'fs-1::docs', fetched: [], providers: [] },
+      },
+    ]);
+    await renderRecent();
+
+    const list = await screen.findByRole('list', { name: 'Recent' });
+    const [newest] = await within(list).findAllByRole('link');
+    expect(newest).toHaveTextContent('Newest');
+    expect(newest).toHaveTextContent('PR Reviewer · ws-docs');
+
+    const readKinds = mockUseResources.mock.calls.map(
+      ([, Resource]) => (Resource as { kind?: string }).kind,
+    );
+    expect(new Set(readKinds)).toEqual(new Set([Agent.kind]));
+    expect(mockOrganizationDirectoryRead).toHaveBeenCalled();
+  });
+
+  it('keeps the display name of a public agent absent from the Agent lists', async () => {
+    mockPublicAgents = [
+      {
+        name: 'pr-reviewer',
+        namespace: 'agent-platform',
+        organization: 'shared',
+        displayName: 'Public PR Reviewer',
+        ready: true,
+      },
+    ];
+    listSessions.mockResolvedValue([
+      session('new', '2026-07-23T10:00:00Z', 'Newest'),
+    ]);
+    await renderRecent();
+
+    const list = await screen.findByRole('list', { name: 'Recent' });
+    const [newest] = await within(list).findAllByRole('link');
+    expect(newest).toHaveTextContent('Public PR Reviewer');
+  });
+
+  it('keeps the public agent identity used by notification avatars', async () => {
+    mockPublicAgents = [
+      {
+        name: 'pr-reviewer',
+        namespace: 'agent-platform',
+        organization: 'shared',
+        displayName: 'Public PR Reviewer',
+        ready: true,
+      },
+    ];
+    listSessions.mockResolvedValue([
+      session('new', '2026-07-23T10:00:00Z', 'Newest'),
+    ]);
+    function NotificationMetadata() {
+      const { sessions } = useNotifiableSessions();
+      return <output>{JSON.stringify(sessions.get('gazelle/new'))}</output>;
+    }
+    await renderInTestApp(
+      <AgentPlatformShellProviders>
+        <NotificationMetadata />
+      </AgentPlatformShellProviders>,
+      { apis: [[kagentApiRef, kagentApi]] },
+    );
+
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent(
+        '"avatarUrl":"/avatars/gazelle/pr-reviewer"',
+      ),
+    );
+    expect(screen.getByRole('status')).toHaveTextContent(
+      '"agentName":"Public PR Reviewer"',
+    );
+  });
+
+  it('names a session whose agent the Agent list does not hold by its agent id', async () => {
+    listSessions.mockResolvedValue([
+      session('new', '2026-07-23T10:00:00Z', 'Newest'),
+    ]);
+    await renderRecent();
+
+    const list = await screen.findByRole('list', { name: 'Recent' });
+    const [newest] = await within(list).findAllByRole('link');
+    expect(newest).toHaveTextContent('agent-platform/pr-reviewer');
   });
 
   it('labels the list without a heading of its own', async () => {

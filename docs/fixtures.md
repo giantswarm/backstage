@@ -32,7 +32,12 @@ checkout:
 yarn fixtures start     # prints the portal's URL once it answers
 yarn fixtures status    # the running server's state, as JSON
 yarn fixtures stop
+yarn fixtures index     # writes docs/fixtures-index.md; needs no server
 ```
+
+To find the page that shows a state (an approval pending, a running turn, a
+long user message), look it up in [`fixtures-index.md`](fixtures-index.md),
+the index of seeded states: see "The index of seeded states".
 
 - The ports come from the operating system, never 3000 or 7007;
   `FIXTURES_APP_PORT` and `FIXTURES_BACKEND_PORT` choose them instead. Both
@@ -67,14 +72,15 @@ the fixture Kubernetes API, of the fixture Mimir and of the Plans and Roadmap
 fixtures (Hive, see "Plans" and "Roadmap") without restarting the server: load
 any page with `?fixtures=<scenario>`.
 
-| Scenario     | What those fixture APIs serve                                                                                                                                                                                                                                                                                                                                                                                               |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `base`       | The base data set (see "The data set"). The default.                                                                                                                                                                                                                                                                                                                                                                        |
-| `empty`      | The three installations, with nothing in them: no organizations, agents, sessions, connectors, workflows, workspaces, toolchains, skill repositories, model backends or clusters (not even a management cluster).                                                                                                                                                                                                           |
-| `many`       | Hundreds of items in each list a page shows: per installation about 250 agents, 200 connectors, 120 workflows and their executions, 300 sessions, 100 hosted models, 100 clusters, and dozens of pools, workspaces and toolchains.                                                                                                                                                                                          |
-| `long-names` | Every name as long as a Kubernetes name may be (63 characters), display names as long in whole words. Except: GPU clusters 40, so their pools' names, which start with them, stay apart; the mounted cache claim, `hf-cache` as the serving slice names it; executions, named by their id; model backends, which model-manager names by their kind and the pages read as it; and the installations, which the config names. |
-| `loading`    | No call ever answers.                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `error`      | Every call fails (below).                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Scenario      | What those fixture APIs serve                                                                                                                                                                                                                                                                                                                                                                                               |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `base`        | The base data set (see "The data set"). The default.                                                                                                                                                                                                                                                                                                                                                                        |
+| `empty`       | The three installations, with nothing in them: no organizations, agents, sessions, connectors, workflows, workspaces, toolchains, skill repositories, model backends or clusters (not even a management cluster).                                                                                                                                                                                                           |
+| `many`        | Hundreds of items in each list a page shows: per installation about 250 agents, 200 connectors, 120 workflows and their executions, 300 sessions, 100 hosted models, 100 clusters, and dozens of pools, workspaces and toolchains.                                                                                                                                                                                          |
+| `long-names`  | Every name as long as a Kubernetes name may be (63 characters), display names as long in whole words. Except: GPU clusters 40, so their pools' names, which start with them, stay apart; the mounted cache claim, `hf-cache` as the serving slice names it; executions, named by their id; model backends, which model-manager names by their kind and the pages read as it; and the installations, which the config names. |
+| `loading`     | No call ever answers.                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `error`       | Every call fails (below).                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `mixed-fleet` | The base data set, but the installations do not all run the same: `fennel` runs no muster, and `tarragon`'s API groups cannot be read (below).                                                                                                                                                                                                                                                                              |
 
 The app reads the scenario as it starts, before any redirect can drop the
 parameter, and keeps it for the page load (`fixtureScenarioOfPage` in
@@ -89,6 +95,16 @@ it with `withFixtureScenario` for `loading` and `error`. A module that keeps a
 state built from the data set registers how to drop it with
 `onFixtureScenarioReset`, so a test that switches the scenario with
 `setFixtureScenarioForTests` gets one built from the new data set.
+
+In `mixed-fleet`, only the fixture Kubernetes API differs from `base`: `fennel`
+serves no `muster.giantswarm.io` API group (its `/apis` leaves it out, and its
+reads answer 404), and `tarragon`'s `GET /apis` answers a 503. muster-backend
+still lists all three installations, as it derives a muster address for every
+installation it knows. So the installation inventory says `fennel` runs no
+muster and cannot read `tarragon`: the state of the Organizations page, whose
+"could not be checked" line leaves `fennel` out and names `tarragon` with the
+inventory's reason, and of every page that reads which installations run
+kagent or muster.
 
 In `error`:
 
@@ -343,16 +359,23 @@ in an organization being erased) and kept in memory until the page reloads:
 - deleting a model (`delete_organization_object`), and its dry run, which
   decides whether the model page offers the deletion.
 
-Each organization has two models: `default`, which its agents use, and
-`gemini-vertex` on Vertex AI, which none uses, so its deletion completes.
+The data set seeds the models (`models`, from
+`plugins/gs-common/src/fixtures/modelBuilders.ts`), and agent-manager's fixture
+serves them. Each organization has two models: `default`, which its agents
+use, and `gemini-vertex` on Vertex AI, which none uses, so its deletion
+completes. Each public namespace that shares an agent has a `default`.
 Each installation's `kagent` namespace has `platform-default`, its default,
 which a Helm release renders: agent-manager refuses to change it, delete it or
 move the default off it (`gitops_owned`). On `tarragon`, whose namespaces are no
 organization, the first namespace also has `claude-direct`, which no agent
 uses and whose key Secret is missing, so kagent reports it Incomplete and
-`list_model_configs` reports it with `resolvedRefs: false`; no organization
-model has a missing key, so an organization's Models tab shows no Incomplete
-model in fixture mode. `fennel`'s agent-manager predates
+`list_model_configs` reports it with `resolvedRefs: false`. On `meadow`, the
+organization that shares `triage-desk` (Bramble Heather in `base`, which the
+person is an admin of) has `claude-haiku` ("Claude Haiku") with its key
+Secret missing in both its namespaces: its Models tab and its Public models
+each show one Incomplete model with its hint and Replace key, and a key
+saved on the credential form creates the Secret, so the model turns
+Configured (`INCOMPLETE_ORGANIZATION_MODEL`). `fennel`'s agent-manager predates
 model credential operations: its `set_organization_model` schema lacks the
 model fields, so the portal refuses every model write there.
 
@@ -382,8 +405,35 @@ request is never merged. `validate_agent` in mode `commit` answers as it does
 live, and the dry run of `update_agent` in mode `commit` answers the values
 and the pull request's files, without a pull request. Edit agent, Delete agent
 and Update agents of a skill offer a pull request only for an agent applied
-from git, and no fixture agent is, so they write live on `fennel` too. Every
-other write in mode `commit` is refused there too.
+from git, and no fixture agent is, so they write live on `fennel` too, but for
+one agent there that they do not write at all. Its release carries the Flux
+labels of a Kustomization that is gone (`flux-giantswarm/agents`), so
+agent-manager reports it `managed: unconfirmed`, with its reason in
+`helmRelease.gitOpsUnconfirmed`, and refuses `update_agent` and `delete_agent`
+in mode apply (`gitops_owned`) and in mode commit (`conflict`: it finds no
+target of its own, and the fixture takes no named one), as agent-manager
+does. It is the ready agent of the ready organization the person is an
+editor of (`seedUnconfirmed`), and no
+test writes to it: its page says it is read-only and why, with no Edit,
+Update skills, Change Harness, Delete or pull request, and its edit page says
+it cannot be edited from here. Every other write in mode `commit` is refused
+there too.
+
+A second agent of that organization turns so while a write dialog is open:
+the first one that is not ready (`burdock-poppy`, Burdock Poppy, in `base`;
+`writesWithdrawn` in the data set). It is written live, as any other, until
+`RELABEL_MS` (10 seconds) after agent-manager's fixture first reads it
+(`get_agent`); from then on every read finds the same Flux labels, and every
+write is refused, as for the first. The agent page trusts its reading of the
+agent for 15 seconds, and Update all skills to latest… reads the agent again
+when it opens after that, while it keeps the mode it opened with: open the
+agent's page (reload it to start again), wait 15 seconds, then open Update
+all skills to latest… from Agent actions. The dialog reads the agent, and
+says "You can no longer change this agent" with the reason, and offers only
+Close. Change Harness and Delete read nothing that the page reads, so they
+do not reach that state in fixture mode; the page's unit test
+(`AgentDetailPage.writeWithdrawn.test.tsx`) covers all three. The layout
+check's entry "Agent · writes withdrawn" steps through it.
 
 `start_session` creates the session in kagent's fixture (see "kagent"), so
 the session page it leads to opens it and sends the first prompt.
@@ -406,8 +456,12 @@ from kagent.
   prompt), working (a reply being written, kept current), waiting on an
   approval or on answers to questions, failed (the model provider's refusal),
   canceled, and failed because kagent lost the session's runtime (reported on
-  the session too). The states no v1 recording has are derived from one, with
-  the words of the older recordings of that state. About one agent in three
+  the session too). A session whose `message` is `long` has a user message
+  of more than ten lines on its newest turn (`LONG_USER_MESSAGE`), which the
+  timeline collapses behind Show more, and the agent's answer to it
+  (`LONG_USER_MESSAGE_REPLY`), without an attachment or tool calls. The
+  states no v1 recording has are derived from one, with the words of the
+  older recordings of that state. About one agent in three
   (`reportsCost`, by its name) has a runtime that reports a cost, as the
   claude harness does: its turns' usage carries `costUsd`, so Usage · Your
   sessions shows the Reported cost column, with and without a figure.
@@ -861,11 +915,20 @@ modules and tests import (`giantswarm/no-fixture-imports` fails on any other imp
   organizations of each installation (admin, editor, user, so the New agent form's "needs the
   editor role" shows), manages the orphaned, pending-erase and deleting ones and is no
   member of the pending one. Only ready agents of ready organizations have
-  sessions, and one pending agent has a failed release. Each session's `turn`
+  sessions, and one pending agent has a failed release. agent-manager's
+  fixture reports one ready agent on `fennel` as `managed: unconfirmed`, so
+  its page shows it read-only, and one that is not ready so from 10 seconds
+  after its first read, so an Update skills dialog opened later has its
+  writes withdrawn (see "agent-manager"). Each session's `turn`
   says what its newest turn came to; besides the sessions of each agent, every
   installation has one session per turn state (`SESSION_TURNS`, the
   `turnSessions` setting), moved in the last two days, drawn after every other
-  list so adding them changed none. Each installation's
+  list so adding them changed none, and one per kind of user message
+  (`SESSION_MESSAGES`, the `messageSessions` setting: a long one), drawn after
+  the clusters. Each session is named after what it shows ("Approval
+  pending", "Runtime lost"), numbered where an installation has several
+  ("Turn completed 2"); in `long-names` drawn words follow until the name is 63
+  characters long. Each installation's
   muster has three toolset presets made from its connectors and workflows
   (`buildToolsetPresets`, which draws no numbers): one that resolves in full,
   one that builds on `preset:read-only`, and one whose selectors match nothing
@@ -895,6 +958,85 @@ modules and tests import (`giantswarm/no-fixture-imports` fails on any other imp
 A page that reads a new field or shows a new state extends a builder or a
 mapper in the same pull request, and the base data set gets the state.
 
+### The index of seeded states
+
+[`fixtures-index.md`](fixtures-index.md) lists, per page, each state the base
+data set shows, with the name of an item that shows it and its path (without
+the host: fixture mode picks its port). It is generated: write it with
+`yarn fixtures index`, never by hand; the script formats it as Prettier
+does, so committing it changes nothing. It is made of the `shows` notes of the
+items (`FixtureShows` in `plugins/gs-common/src/fixtures/builders.ts`): one
+sentence a tester looking for the state recognizes, which the builder sets
+next to the item's name, from the state it gives the item. A note describes
+the item as seeded: a write in fixture mode that changes the item leaves its
+note as it was. A path is that of the first item of its note on an installation the portal reaches; an
+organization's, of the first
+organization of its note on any installation, the unreachable one included,
+whose organizations' pages show that it did not answer; and every
+installation has a row.
+
+The sessions carry notes, and their names say what they show. The agents,
+connectors, workspaces, toolchains and toolchain sources of the Customize
+pages, muster's workflows, the clusters of the Platform section, the
+organizations and the installations carry notes too, and keep their names,
+which tests and checklists use. The agents agent-manager's fixture seeds
+something on (an agent whose Flux labels it cannot confirm, one whose labels
+turn so 10 seconds after its first read, and one with an approval exception)
+are marked in the data set (`FixtureAgent.seeded`), so their notes say so. A
+model's note says what its page shows, and for the two of an organization
+whose key is missing, where their organization's page shows them. A workflow's note is made of its state and of its source,
+category and tags; a cluster's of what its page shows first (the management
+cluster, the environment's; creating; deleting; GPU; Azure; through GitOps or
+by hand), then its Kubernetes version past its end of life, a Karpenter pool,
+a node not ready and a Gateways tab of older bundles, where it has them. A
+workflow's runs are no item of the index: every workflow has one of each
+outcome, under its Usage tab. An organization's note follows its state and,
+while ready, the person's role in it; on the unreachable installation every
+organization's page shows only that it did not answer, and its note says so.
+An installation has no page of its own in fixture mode: its row opens the
+page where its state shows, Customize · Connectors for a reachable one,
+Organizations for the unreachable one. Its muster's governance mode
+(`governance` on the installation, which muster's fixture reports) is no
+state a page shows, only the preset the new-connector wizard's Test & Tools
+step starts a connector on, so its note leaves it out: `meadow` and
+`tarragon` are trusted, `fennel` governed. The models and model hosting carry
+notes as well. The model pages read the models from the cluster, so the index
+takes a model of an installation whose muster the portal cannot reach too;
+model hosting, read through muster, only from the installations it reaches.
+An area that adds notes:
+
+1. Adds `FixtureShows` to its record type and sets `shows` in its builder,
+   next to the name, from a table keyed by the state it gives the item, as
+   `SESSION_STATE_SHOWS` and `SESSION_TURN_SHOWS` do for sessions. A name
+   that tests, e2e specs, the layout check or pull requests refer to stays as
+   it is.
+2. Adds its page to `FIXTURE_INDEX_PAGES` in
+   `plugins/gs-common/src/fixtures/fixturesIndex.ts`: a title, the route
+   template (none for a group whose rows open different pages) and how an
+   item's path is made.
+3. Adds the check of its notes to `fixturesIndex.test.ts`, and runs
+   `yarn fixtures index`.
+
+The record type requires the note, so an item cannot lack one.
+`fixturesIndex.test.ts` fails when the committed index differs from the
+generated one (formatted by Prettier), and when the notes of the seeded
+sessions of `base`, `many` or `long-names` don't say something distinct: each
+is a sentence, sessions of one kind share one note, and in `base` each note
+belongs to one session name. It fails too when an agent, connector,
+workspace or toolchain of those scenarios has no sentence, or when a note an
+item of `base` has on an installation the portal reaches is missing from the
+index; when a workflow's or a cluster's
+note is not a sentence, when workflows of one kind differ in their notes, and
+when the base data set stops showing a state of a workflow or a cluster;
+and when an organization's or an installation's note is not a sentence, items
+of one kind differ in their notes, a note of the base data set belongs to
+more than one kind, or the index leaves one out. A test in muster and one in
+gs open each Workflow and Cluster path of the index against the objects their
+fixture APIs serve. Likewise for the models and model hosting's
+backends, served models, GPU clusters, pools and cache claims, in `empty`
+too, and the index lists each of their notes in `base`, and none of an item
+Running models has no row for.
+
 ### The layout check
 
 The [`layout-check`](../.agents/skills/layout-check/SKILL.md) skill measures
@@ -907,6 +1049,54 @@ the portal's URL from `.fixtures-server.json`:
 ```bash
 node .agents/skills/layout-check/layout-check.mjs --page /customize/agents
 ```
+
+### Annotating pages for an agent
+
+Fixture mode shows the [agentation](https://www.agentation.com/) toolbar at
+the bottom right. To annotate a page:
+
+1. Start fixture mode (`yarn fixtures start`) and open the page, and the
+   dialog or popover if that is what you review.
+2. Turn feedback mode on with ⌘⇧F (Ctrl+Shift+F) or the toolbar's button.
+   The dialog stays open.
+3. Click an element and write what should change; Enter adds it. ⌘⇧F again
+   turns feedback mode off, so that clicks reach the page.
+
+Each annotation records the element's CSS path, its React components, its
+text and its source file and line. The annotations stay in the browser's
+local storage, keyed by the page's path. The toolbar's Copy puts them on the
+clipboard as Markdown, to paste into an agent's prompt.
+
+Claude Code reads them through agentation's MCP server instead
+(`agentation-mcp`, on `localhost:4747`), with tools such as
+`agentation_get_all_pending` and `agentation_watch_annotations`. The repo's
+`.mcp.json` declares it as a project MCP server: Claude Code asks once whether
+to use it when you start a session in the repo, and then runs it. The toolbar
+syncs its annotations to the server when the server answers as the page
+loads; reload the page after starting it.
+
+The server is one per machine, on a fixed port: the first Claude Code session
+to start it serves every session and every checkout's fixture mode. Each
+annotation carries its page's URL, and each checkout's fixture mode has ports
+of its own, so filter by URL to read one checkout's annotations. When the
+session that started the server exits, the server goes with it, and the other
+sessions' agentation tools fail until a new session starts it again:
+restarting a session fixes it.
+
+The toolbar loads in development builds with `gs.fixtures: true` only, and a
+production build leaves it out
+(`packages/app/src/modules/app/AgentationToolbar/`);
+`scripts/check-bundle-fixtures.mjs` fails CI if its code reaches one. It
+renders into a container react-aria counts as its top layer, as it does its
+toasts, so an open react-aria or bui modal neither makes the toolbar inert nor
+closes when you click it. The MUI dialogs the portal still has, such as the
+MCP sign-in dialog (`McpAuthDialog`), pull the focus back into themselves, so
+a note can't be typed while one is open. The layout check leaves the toolbar
+out.
+
+The CSS path of an element inside a dialog can name an id react-aria
+generates, which changes when the dialog opens again; the source file and the
+text find it.
 
 ## Adding a fixture mode
 

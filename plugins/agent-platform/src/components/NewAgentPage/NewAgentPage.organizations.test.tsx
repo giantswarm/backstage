@@ -29,6 +29,13 @@ import { useOwnerField } from './hooks/useOwnerField';
 // organization's own (the scenario's). Which one is the default is
 // agent-manager's answer (`list_model_configs`' `default`).
 let mockListed: AgentManagerModelConfig[] = [];
+// No inventory: the organization directory asks muster's whole list.
+jest.mock('@giantswarm/backstage-plugin-gs', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs'),
+  useInstallationInventory: jest.requireActual(
+    '../../lib/__fixtures__/installationInventory',
+  ).useFakeInstallationInventory,
+}));
 jest.mock('../ModelConfigsProvider', () => ({
   useModelConfigs: () => ({
     isLoading: false,
