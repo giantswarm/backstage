@@ -44,18 +44,24 @@ export function organizationSideOf(
  * write both namespaces (`usePublicNamespaceAccess`, today the
  * organization's admins), where the agent's writes are offered at all
  * (`writeMode`, and by pull request for one applied from git), and not while
- * the organization's changes are off (Pending erase, Erasing).
+ * the organization's changes are off (Pending erase, Erasing). Not for an
+ * agent being removed, nor one whose ownership agent-manager has not
+ * answered (`get_agent` refused or failed): it may be applied from git, and a
+ * move rewrites both namespaces.
  */
 export function useAgentMoveOffer({
   installation,
   namespace,
   managed,
   writeMode,
+  deleting = false,
 }: {
   installation: string;
   namespace: string;
-  /** agent-manager's `managed` for the agent. */
+  /** agent-manager's `managed` for the agent; none while it has not answered. */
   managed: string | undefined;
+  /** Whether the agent's release is being removed. */
+  deleting?: boolean;
   /** How the agent's other writes go (`agentWriteMode`); none while undecided. */
   writeMode: WriteMode | undefined;
 }): AgentMoveOffer | undefined {
@@ -74,7 +80,12 @@ export function useAgentMoveOffer({
   const allowedToPublic = access.createAgents && access.moveToPublic;
   const allowedToPrivate = access.createAgents && access.moveToPrivate;
   return useMemo(() => {
-    if (!found || writeMode === undefined) {
+    if (
+      !found ||
+      writeMode === undefined ||
+      managed === undefined ||
+      deleting
+    ) {
       return undefined;
     }
     const { organization: listed, side } = found;
@@ -94,5 +105,5 @@ export function useAgentMoveOffer({
       organizationLabel: listed.displayName || listed.name,
       ...(mode === 'commit' ? { mode } : {}),
     } satisfies AgentMoveOffer;
-  }, [found, writeMode, managed, allowedToPublic, allowedToPrivate]);
+  }, [found, writeMode, managed, deleting, allowedToPublic, allowedToPrivate]);
 }

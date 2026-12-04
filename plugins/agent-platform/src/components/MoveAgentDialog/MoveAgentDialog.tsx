@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Alert, Flex, Text } from '@backstage/ui';
 import { useApi } from '@backstage/core-plugin-api';
 import { toastApiRef } from '@backstage/frontend-plugin-api';
@@ -121,11 +122,14 @@ function MoveFindings({ result }: { result: AgentMoveResult }) {
  * offers no Move agent, and says why in plain words. A move in mode commit
  * shows its pull request instead of closing; a live one calls `onMoved`
  * with where the agent went, its address having changed with its namespace.
+ * A move in progress keeps the dialog on its agent until it answers, even
+ * where the page takes `target` away meanwhile; without one, the dialog
+ * closes (`onClose`) once the page does.
  */
 export function MoveAgentDialog({
   installation,
-  organizationLabel,
-  target,
+  organizationLabel: pageOrganizationLabel,
+  target: pageTarget,
   onClose,
   onMoved,
 }: {
@@ -138,6 +142,22 @@ export function MoveAgentDialog({
   /** After a live move, with `move_agent`'s answer: `to` names the new namespace. */
   onMoved?: (result: AgentMoveResult) => void;
 }) {
+  // The move Move agent started, kept while it runs.
+  const [started, setStarted] = useState<{
+    target: AgentMoveTarget;
+    organizationLabel: string;
+  }>();
+  const move = useAgentMove(installation);
+  const running = move.isPending ? started : undefined;
+  const target = running?.target ?? pageTarget;
+  const organizationLabel = running?.organizationLabel ?? pageOrganizationLabel;
+  // The page took the move away (its offer went), and none is running.
+  const withdrawn = target === undefined;
+  useEffect(() => {
+    if (withdrawn) {
+      onClose();
+    }
+  }, [withdrawn, onClose]);
   const request = target
     ? {
         organization: target.organization,
@@ -147,7 +167,6 @@ export function MoveAgentDialog({
       }
     : undefined;
   const dryRun = useAgentMoveDryRun(installation, request);
-  const move = useAgentMove(installation);
   const toastApi = useApi(toastApiRef);
   const toPublic = target?.to === 'public';
   const done = Boolean(move.data?.commit);
@@ -207,8 +226,11 @@ export function MoveAgentDialog({
       isConfirmDisabled={!dryRun.data}
       isDone={done}
       error={move.error ? publicWriteRefusal(move.error) : undefined}
-      onConfirm={() =>
-        request &&
+      onConfirm={() => {
+        if (!request || !target) {
+          return;
+        }
+        setStarted({ target, organizationLabel });
         move.mutate(request, {
           onSuccess: result => {
             if (result.commit) {
@@ -224,8 +246,8 @@ export function MoveAgentDialog({
             onClose();
             onMoved?.(result);
           },
-        })
-      }
+        });
+      }}
     >
       <Flex direction="column" gap="3">
         {done && move.data ? <CommitOutcome result={move.data} /> : body}

@@ -17,7 +17,10 @@ import {
 } from '@giantswarm/backstage-plugin-ui-react';
 
 import { useAgentManagerInfo } from '../../../hooks/useAgentManager';
-import { useNamespacesWithoutModels } from '../../../hooks/useNamespacesWithoutModels';
+import {
+  useNamespaceModelStates,
+  type NamespaceModelState,
+} from '../../../hooks/useNamespaceModelStates';
 import { newModelRouteRef } from '../../../routes';
 import { listOf } from '../../../lib/listOf';
 import {
@@ -77,9 +80,28 @@ const PUBLIC_KIND_LABEL = 'Public';
 /** The two places an admin of an organization creates in, as radios. */
 type OrganizationPlace = 'organization' | 'public';
 
-/** The public namespace's own reason a public owner is held back. */
-const NO_PUBLIC_MODEL =
-  'No public model yet: public agents run on one. Add it first.';
+/**
+ * Why a public owner is held back, by its public namespace's models: only
+ * one known to hold a model is picked.
+ */
+const PUBLIC_MODEL_REASONS: Record<
+  Exclude<NamespaceModelState, 'ready'>,
+  string
+> = {
+  none: 'No public model yet: public agents run on one. Add it first.',
+  reading: 'Reading its public models…',
+  failed: 'Could not read its public models.',
+};
+
+/** A public owner's option, disabled with its reason unless it is ready. */
+function heldBackOf(state: NamespaceModelState): {
+  disabled?: true;
+  description?: string;
+} {
+  return state === 'ready'
+    ? {}
+    : { disabled: true, description: PUBLIC_MODEL_REASONS[state] };
+}
 
 /**
  * The organizations whose public namespace the person may create agents in:
@@ -203,13 +225,13 @@ export function useOwnerField({
     () => publicOwners.map(organization => organization.publicNamespace),
     [publicOwners],
   );
-  // A public namespace without a model is held back: an agent there has
-  // nothing to run on.
-  const withoutModel = useNamespacesWithoutModels(
-    installation,
-    publicNamespaces,
-  );
+  // A public namespace not known to hold a model is held back: an agent
+  // there may have nothing to run on.
+  const modelStates = useNamespaceModelStates(installation, publicNamespaces);
+  const modelStateOf = (namespace: string): NamespaceModelState =>
+    modelStates.get(namespace) ?? 'reading';
   const publicNoteId = useId();
+  const readingNoteId = useId();
   // The places as the form holds them, so the field never shows a pick the
   // form does not hold.
   const managed = state.tenantChoices;
@@ -336,14 +358,18 @@ export function useOwnerField({
   // Organization or Public, for an admin of an organization with a public
   // namespace: the organizations as the field offers them otherwise, or the
   // public namespaces by their organization's name. One with no model yet
-  // is shown, not picked, and the line under the list says where to add it.
+  // is shown, not picked, and the line under the list says where to add it;
+  // one whose models are still being read is held back until they are.
   const publicOrOrganization = () => {
     const place: OrganizationPlace = publicAgent ? 'public' : 'organization';
     const ready = publicOwners.filter(
-      organization => !withoutModel.has(organization.publicNamespace),
+      organization => modelStateOf(organization.publicNamespace) === 'ready',
     );
-    const held = publicOwners.filter(organization =>
-      withoutModel.has(organization.publicNamespace),
+    const held = publicOwners.filter(
+      organization => modelStateOf(organization.publicNamespace) === 'none',
+    );
+    const reading = publicOwners.some(
+      organization => modelStateOf(organization.publicNamespace) === 'reading',
     );
     const organizationChoices = publicAgent
       ? []
@@ -359,6 +385,18 @@ export function useOwnerField({
           <AddPublicModelLink />
         </Text>
       ) : null;
+    // Public waits for a public namespace known to hold a model, and says so
+    // while their models are read.
+    const readingNote =
+      ready.length === 0 && reading && !publicAgent ? (
+        <Text id={readingNoteId} variant="body-small" color="secondary">
+          Reading the public models…
+        </Text>
+      ) : null;
+    const publicNoteIds =
+      [heldNote && publicNoteId, readingNote && readingNoteId]
+        .filter(Boolean)
+        .join(' ') || undefined;
     const organizationSelect =
       organizationChoices.length > 0 ? (
         <Select
@@ -400,15 +438,13 @@ export function useOwnerField({
     const publicSelect = (
       <Select
         aria-label={PUBLIC_KIND_LABEL}
-        aria-describedby={heldNote ? publicNoteId : undefined}
+        aria-describedby={publicNoteIds}
         isRequired
         searchable={searchableIf(publicOwners)}
         options={publicOwners.map(organization => ({
           id: organization.publicNamespace,
           label: publicOwnerName(ownerOfListed(organization)),
-          ...(withoutModel.has(organization.publicNamespace)
-            ? { disabled: true, description: NO_PUBLIC_MODEL }
-            : {}),
+          ...heldBackOf(modelStateOf(organization.publicNamespace)),
         }))}
         selectedKey={publicAgent?.namespace ?? null}
         onSelectionChange={key => {
@@ -444,7 +480,7 @@ export function useOwnerField({
           <Radio
             value="public"
             isDisabled={ready.length === 0 && !publicAgent}
-            aria-describedby={heldNote ? publicNoteId : undefined}
+            aria-describedby={publicNoteIds}
           >
             {PUBLIC_KIND_LABEL} — an organization’s agents, for everyone on{' '}
             {installation}
@@ -454,10 +490,14 @@ export function useOwnerField({
           publicSelect
         ) : (
           <Flex direction="column" gap="1">
-            {organizationSelect}
+            {organizationSelect ??
+              // No organizations to pick from yet: a blocked Continue
+              // focuses the group and reads why.
+              (blockError.message && blockGroup(blockError.message, true))}
             {heldBlockedError.message ?? blockedNote}
           </Flex>
         )}
+        {readingNote}
         {heldNote}
       </Flex>
     );

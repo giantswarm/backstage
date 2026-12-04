@@ -146,6 +146,8 @@ function Step({
  * way), or held by the form as a draft brings it back (`draft`).
  * `publicListing`: `list_agents` with `public: true` waits until the test
  * calls `answerPublicListing` (`held`), or fails (`failed`).
+ * `modelReads`: `list_model_configs` waits until the test calls
+ * `answerModelReads` (`held`).
  */
 async function openFor(
   role: OrganizationRole,
@@ -154,11 +156,13 @@ async function openFor(
     entry = role === 'admin' ? 'field' : 'draft',
     picks = () => [],
     publicListing,
+    modelReads,
   }: {
     reopen?: boolean;
     entry?: 'field' | 'draft' | 'none';
     picks?: (tenant: string) => string[];
     publicListing?: 'held' | 'failed';
+    modelReads?: 'held';
   } = {},
 ) {
   const data = createFixtureDataSet({ now: NOW });
@@ -167,6 +171,10 @@ async function openFor(
   let answerPublicListing = () => {};
   const held = new Promise<void>(resolve => {
     answerPublicListing = resolve;
+  });
+  let answerModelReads = () => {};
+  const modelReadsHeld = new Promise<void>(resolve => {
+    answerModelReads = resolve;
   });
   const musterApi = {
     ...fixtureApi,
@@ -179,6 +187,11 @@ async function openFor(
         return publicListing === 'held'
           ? held.then(() => fixtureApi.callTool(name, args, installation))
           : Promise.reject(new Error('agent-manager did not answer'));
+      }
+      if (modelReads && name.endsWith('_list_model_configs')) {
+        return modelReadsHeld.then(() =>
+          fixtureApi.callTool(name, args, installation),
+        );
       }
       return fixtureApi.callTool(name, args, installation);
     },
@@ -244,7 +257,14 @@ async function openFor(
   if (!reopen && entry !== 'none') {
     await holdPublicPlace(target, entry);
   }
-  return { data, state, listed, target, answerPublicListing };
+  return {
+    data,
+    state,
+    listed,
+    target,
+    answerPublicListing,
+    answerModelReads,
+  };
 }
 
 const form = () => screen.getByRole('status', { name: 'form' });
@@ -575,7 +595,9 @@ describe('New agent: an agent of an organization’s public namespace', () => {
         name: `Environment ${INSTALLATION}`,
       }),
     );
-    await user.click(await screen.findByRole('radio', { name: /^Public/ }));
+    const publicRadio = await screen.findByRole('radio', { name: /^Public/ });
+    await waitFor(() => expect(publicRadio).toBeEnabled());
+    await user.click(publicRadio);
     await user.click(screen.getByRole('button', { name: /Public$/ }));
 
     const option = await screen.findByRole('option', {
@@ -587,5 +609,45 @@ describe('New agent: an agent of an organization’s public namespace', () => {
     expect(
       screen.getByRole('link', { name: /^Add a public model/ }),
     ).toHaveAttribute('href', '/customize/models/new');
+  });
+
+  it('holds Public back until the public models are read, and then picks one that has a model', async () => {
+    const { state, answerModelReads } = await openFor('admin', {
+      entry: 'none',
+      modelReads: 'held',
+    });
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole('button', {
+        name: `Environment ${INSTALLATION}`,
+      }),
+    );
+    const publicRadio = await screen.findByRole('radio', { name: /^Public/ });
+    expect(
+      await screen.findByText('Reading the public models…'),
+    ).toBeInTheDocument();
+    expect(publicRadio).toBeDisabled();
+    expect(publicRadio).toHaveAccessibleDescription(
+      /Reading the public models…/,
+    );
+
+    await act(async () => answerModelReads());
+    await waitFor(() => expect(publicRadio).toBeEnabled());
+    expect(
+      screen.queryByText('Reading the public models…'),
+    ).not.toBeInTheDocument();
+    await user.click(publicRadio);
+
+    const publicNamespaces = state
+      .listOrganizations(INSTALLATION)
+      .organizations.map(organization => organization.publicNamespace);
+    await waitFor(() => {
+      const tenant = /tenant=(\S*)/.exec(form().textContent ?? '')?.[1];
+      expect(publicNamespaces).toContain(tenant);
+    });
+    const tenant = /tenant=(\S*)/.exec(form().textContent ?? '')![1];
+    expect(state.listModelConfigs(INSTALLATION, tenant).length).toBeGreaterThan(
+      0,
+    );
   });
 });

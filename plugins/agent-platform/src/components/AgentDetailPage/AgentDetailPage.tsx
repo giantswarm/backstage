@@ -480,8 +480,16 @@ function AgentDetailPageContent() {
     namespace,
     managed: managerAgent?.managed,
     writeMode,
+    deleting: managerAgent?.helmRelease?.deleting === true,
   });
-  const [moving, setMoving] = useState<AgentMoveTarget>();
+  // The move asked about, with the organization as the dialog names it.
+  // Let go once the dialog closes, which it does when the offer goes away
+  // (the organization goes to Pending erase, the access changes), so it does
+  // not open again on its own once the offer comes back.
+  const [moving, setMoving] = useState<{
+    target: AgentMoveTarget;
+    organizationLabel: string;
+  }>();
   const agentDetailRoute = useRouteRef(agentDetailRouteRef);
 
   const deletion = useAgentDeletion(installation, namespace, name);
@@ -759,25 +767,20 @@ function AgentDetailPageContent() {
     [createSession, navigate, rememberAgent, sessionDetailRoute],
   );
 
-  // `agent` is memoized on the fetched JSON, the gate on its two values, and the
-  // handlers are stable, so this element's identity only changes when one of
-  // them actually does — which is what keeps the header slot from
-  // re-registering (and re-rendering) on every poll.
-  //
-  // The button is withheld for an agent that is not ready: kagent would accept the
-  // session and the turn would then fail at the first message. AgentSessionBlocker
-  // says why in its place.
   const agentLabel = agent?.getDisplayName() || name;
   const openMove = useCallback(() => {
     if (!moveOffer) {
       return;
     }
     setMoving({
-      organization: moveOffer.organization,
-      name,
-      to: moveOffer.to,
-      ...(moveOffer.mode ? { mode: moveOffer.mode } : {}),
-      label: agentLabel,
+      target: {
+        organization: moveOffer.organization,
+        name,
+        to: moveOffer.to,
+        ...(moveOffer.mode ? { mode: moveOffer.mode } : {}),
+        label: agentLabel,
+      },
+      organizationLabel: moveOffer.organizationLabel,
     });
   }, [moveOffer, name, agentLabel]);
   // Its new page: the namespace `move_agent` moved it to.
@@ -794,6 +797,15 @@ function AgentDetailPageContent() {
     },
     [agentDetailRoute, installation, name, navigate],
   );
+
+  // `agent` is memoized on the fetched JSON, the gate on its two values, and the
+  // handlers are stable, so this element's identity only changes when one of
+  // them actually does — which is what keeps the header slot from
+  // re-registering (and re-rendering) on every poll.
+  //
+  // The button is withheld for an agent that is not ready: kagent would accept the
+  // session and the turn would then fail at the first message. AgentSessionBlocker
+  // says why in its place.
   const menu = useMemo(
     () =>
       agent ? (
@@ -1120,11 +1132,13 @@ function AgentDetailPageContent() {
           onChanged={onHarnessChanged}
         />
       )}
-      {moveOffer && (
+      {/* Mounted until it closes, so a move in progress still says it
+          moved and opens the agent's new page once the offer is gone. */}
+      {moving && (
         <MoveAgentDialog
           installation={installation}
-          organizationLabel={moveOffer.organizationLabel}
-          target={moving}
+          organizationLabel={moving.organizationLabel}
+          target={moveOffer ? moving.target : undefined}
           onClose={() => setMoving(undefined)}
           onMoved={onMoved}
         />

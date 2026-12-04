@@ -1295,9 +1295,11 @@ acts on the organization namespace.
   person's `managed` namespaces (an access review as the person), and
   whose changes are not off (Pending erase, Erasing). Today these are the
   organization's admins; anybody else sees the field as before. Public
-  lists those organizations by name; one whose public namespace has no
-  model yet (`list_model_configs`) is shown, not picked, with a line that
-  links to New model to add a public model first. The form holds the pick
+  lists those organizations by name; only one whose public namespace is
+  known to hold a model (`list_model_configs`) is picked. One with none
+  yet is shown disabled, with a line that links to New model to add a
+  public model first; while the models are read, or where the read failed,
+  it is disabled with that reason, and Public waits until one is ready. The form holds the pick
   (`publicAgent`, kept in the draft) and offers that place alone; picking
   Organization offers the person's organizations again. A draft that holds
   a public place the person may no longer create in says so, with
@@ -1309,7 +1311,8 @@ acts on the organization namespace.
   SelfSubjectAccessReviews allow creating HelmReleases in the target and
   deleting them in the source (`usePublicNamespaceAccess`, today the
   organization's admins), the agent's other writes are offered, and the
-  organization's changes are not off. The move calls `move_agent` (`to:
+  organization's changes are not off. Not for an agent being removed, nor
+  while `get_agent` has not said who owns it. The move calls `move_agent` (`to:
 public` or `private`). Its dialog (`MoveAgentDialog`) shows the move's dry
   run first: the person's own sessions that end, that every other person's
   end too (counted where kagent lets the person list them, a platform

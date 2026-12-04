@@ -43,11 +43,13 @@ jest.mock('./useOrganizationAccess', () => ({
 const offerFor = (
   namespace: string,
   options: {
-    managed?: string;
+    managed?: string | undefined;
     writeMode?: 'apply' | 'commit' | undefined;
+    deleting?: boolean;
   } = {},
 ) => {
-  const managed = options.managed ?? 'helmrelease';
+  // An explicit `undefined`: agent-manager has not answered `get_agent`.
+  const managed = 'managed' in options ? options.managed : 'helmrelease';
   // An explicit `undefined`: the agent has no write.
   const writeMode = 'writeMode' in options ? options.writeMode : 'apply';
   return renderHook(() =>
@@ -56,6 +58,7 @@ const offerFor = (
       namespace,
       managed,
       writeMode,
+      deleting: options.deleting,
     }),
   ).result.current;
 };
@@ -122,5 +125,14 @@ describe('useAgentMoveOffer', () => {
   it("offers no move while the organization's changes are off", () => {
     mockOrganizations = [{ ...ORGANIZATION, deleting: true }];
     expect(offerFor('agents-bramble')).toBeUndefined();
+  });
+
+  it('offers no move for an agent being removed', () => {
+    expect(offerFor('agents-bramble', { deleting: true })).toBeUndefined();
+    expect(offerFor('share-bramble', { deleting: true })).toBeUndefined();
+  });
+
+  it('offers no move while agent-manager has not said who owns the agent', () => {
+    expect(offerFor('agents-bramble', { managed: undefined })).toBeUndefined();
   });
 });
