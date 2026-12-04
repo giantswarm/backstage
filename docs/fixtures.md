@@ -444,12 +444,13 @@ neither the person nor agent-manager's ServiceAccount may read, so
 that reason in agent-manager's words, and no `gitops`
 (giantswarm/agent-manager#570). The portal changes it as one applied from
 git: Delete organization and a change of its admins open pull requests, each
-saying why, with agent-manager's reason. `delete_organization` and
-`update_organization` in mode `commit` answer a pull request and change
-nothing live, for it and for the organizations applied from git (Missing
-from git, Pending erase); for any other organization they refuse as
-agent-manager does (`conflict`: written live), and on every other
-installation as `unsupported`. Its default model reads its key through Flux
+saying why, with agent-manager's reason. `delete_organization` without the
+typed name and `update_organization` in mode `commit` answer a pull request
+and change nothing live, for it and for the organizations applied from git;
+for any other organization they refuse as agent-manager does (`conflict`:
+written live), and on every other installation as `unsupported`.
+`delete_organization` with the typed name erases, in mode `commit` too, as
+Erase now sends it on Pending erase. Its default model reads its key through Flux
 labels agent-manager cannot confirm either: Replace key of `default` opens
 the credential form in mode `commit`, the model marked "(may be from git)"
 with the reason under it, and the save answers a pull request

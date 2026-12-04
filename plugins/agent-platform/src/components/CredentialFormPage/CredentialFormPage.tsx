@@ -39,6 +39,7 @@ import {
   organizationsRouteRef,
   modelsRouteRef,
 } from '../../routes';
+import { AgentManagerReport } from '../AgentManagerReport';
 import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
 import { PortalSessionEndedAlert } from '../PortalSessionEndedAlert';
 import { PortalSessionEndedError } from '../../lib/portalSession';
@@ -281,14 +282,10 @@ function Confirmation({
                 </Text>
                 {/* Why Flux may apply it, in agent-manager's words. */}
                 {!ref.fromGit && ref.gitOpsUnconfirmed ? (
-                  <Text
-                    as="p"
-                    variant="body-small"
-                    color="secondary"
-                    style={{ overflowWrap: 'anywhere' }}
-                  >
-                    {ref.gitOpsUnconfirmed}
-                  </Text>
+                  <AgentManagerReport
+                    report={ref.gitOpsUnconfirmed}
+                    about={`${kindLabel(ref.kind)} ${ref.name}`}
+                  />
                 ) : null}
               </Flex>
             ))

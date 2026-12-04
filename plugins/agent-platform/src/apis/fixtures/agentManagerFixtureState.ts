@@ -1446,9 +1446,10 @@ export class AgentManagerFixtureState {
   ): OrganizationDeleteResult {
     const organization = this.organizationNamed(installation, request.name);
     this.mustManage(organization);
-    if (request.mode === 'commit') {
-      // The pull request that removes its file, never merged: the
-      // organization stays as it is.
+    // Without the typed name, mode commit is the pull request that removes
+    // its file, never merged: the organization stays as it is. With it, an
+    // erase: Erase now sends both.
+    if (request.mode === 'commit' && request.confirm === undefined) {
       mustCommitOrganization(installation, organization);
       const erases = this.erasureOf(installation, organization);
       const commit = organizationPullRequest('delete', organization.name);

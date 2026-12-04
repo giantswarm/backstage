@@ -897,6 +897,27 @@ describe('the fixture agent-manager', () => {
     });
   });
 
+  it.each([INSTALLATION, ORGANIZATION_PULL_REQUEST_INSTALLATION])(
+    'erases an organization on Pending erase on %s with Erase now, which sends the typed name in mode commit',
+    async installation => {
+      const { data, server } = setup();
+      const client = new AgentManagerClient(musterApiOf(server), installation);
+      const { name } = data.organizations.find(
+        organization =>
+          organization.installation === installation &&
+          organization.state === 'pendingErase',
+      )!;
+
+      expect(
+        await client.deleteOrganization({
+          name,
+          confirm: name,
+          mode: 'commit',
+        }),
+      ).toMatchObject({ deleted: true, organization: { deleting: true } });
+    },
+  );
+
   it('settles an edit made while the create still settles', async () => {
     const { client, organizationWith, advance } = setup();
     const { namespace } = organizationWith('admin');

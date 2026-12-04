@@ -750,6 +750,17 @@ describe('CredentialFormPage', () => {
       expect(
         screen.getByText('Connector jira, key api-key (may be from git)'),
       ).toBeInTheDocument();
+      // Its reason, open under the one disclosure of agent-manager's words.
+      expect(
+        screen.getAllByRole('button', {
+          name: /^What agent-manager reports/,
+          expanded: true,
+        }),
+      ).toEqual([
+        screen.getByRole('button', {
+          name: 'What agent-manager reports about Connector jira',
+        }),
+      ]);
       expect(screen.getByText(CONSUMER_GITOPS_UNCONFIRMED)).toBeVisible();
       expect(
         screen.getByText('Egress policy anthropic-egress, key api-key'),
