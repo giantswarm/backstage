@@ -51,6 +51,49 @@ describe('OrganizationSelect', () => {
     ]);
   });
 
+  it('says under a removed organization’s namespace that it is removed, and still answers a choice of it', async () => {
+    const user = userEvent.setup();
+    const onChange = jest.fn();
+    render(
+      <OrganizationSelect
+        installation="gazelle"
+        namespaces={['org-acme', 'agents-gone-x1']}
+        removed={new Set(['agents-gone-x1'])}
+        value={undefined}
+        onChange={onChange}
+      />,
+    );
+
+    await user.click(trigger());
+    expect(
+      screen.getAllByRole('option').map(option => option.textContent),
+    ).toEqual([
+      'All organizations',
+      'acmeorg-acme',
+      'agents-gone-x1Removed: this namespace no longer exists',
+    ]);
+    await user.click(screen.getByRole('option', { name: /agents-gone-x1/ }));
+    expect(onChange).toHaveBeenLastCalledWith('agents-gone-x1');
+  });
+
+  it('marks a removed selection the options do not hold', async () => {
+    const user = userEvent.setup();
+    render(
+      <OrganizationSelect
+        installation="gazelle"
+        namespaces={['org-acme']}
+        removed={new Set(['agents-gone-x1'])}
+        value="agents-gone-x1"
+        onChange={() => {}}
+      />,
+    );
+
+    await user.click(trigger());
+    expect(
+      screen.getByRole('option', { name: /agents-gone-x1/ }),
+    ).toHaveTextContent('Removed: this namespace no longer exists');
+  });
+
   it('answers a choice with the namespace, and every organization with nothing', async () => {
     const user = userEvent.setup();
     const onChange = jest.fn();

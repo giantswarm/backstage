@@ -72,15 +72,16 @@ the fixture Kubernetes API, of the fixture Mimir and of the Plans and Roadmap
 fixtures (Hive, see "Plans" and "Roadmap") without restarting the server: load
 any page with `?fixtures=<scenario>`.
 
-| Scenario      | What those fixture APIs serve                                                                                                                                                                                                                                                                                                                                                                                               |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `base`        | The base data set (see "The data set"). The default.                                                                                                                                                                                                                                                                                                                                                                        |
-| `empty`       | The three installations, with nothing in them: no organizations, agents, sessions, connectors, workflows, workspaces, toolchains, skill repositories, model backends or clusters (not even a management cluster).                                                                                                                                                                                                           |
-| `many`        | Hundreds of items in each list a page shows: per installation about 250 agents, 200 connectors, 120 workflows and their executions, 300 sessions, 100 hosted models, 100 clusters, and dozens of pools, workspaces and toolchains.                                                                                                                                                                                          |
-| `long-names`  | Every name as long as a Kubernetes name may be (63 characters), display names as long in whole words. Except: GPU clusters 40, so their pools' names, which start with them, stay apart; the mounted cache claim, `hf-cache` as the serving slice names it; executions, named by their id; model backends, which model-manager names by their kind and the pages read as it; and the installations, which the config names. |
-| `loading`     | No call ever answers.                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `error`       | Every call fails (below).                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `mixed-fleet` | The base data set, but the installations do not all run the same: `fennel` runs no muster, and `tarragon`'s API groups cannot be read (below).                                                                                                                                                                                                                                                                              |
+| Scenario        | What those fixture APIs serve                                                                                                                                                                                                                                                                                                                                                                                               |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `base`          | The base data set (see "The data set"). The default.                                                                                                                                                                                                                                                                                                                                                                        |
+| `empty`         | The three installations, with nothing in them: no organizations, agents, sessions, connectors, workflows, workspaces, toolchains, skill repositories, model backends or clusters (not even a management cluster).                                                                                                                                                                                                           |
+| `many`          | Hundreds of items in each list a page shows: per installation about 250 agents, 200 connectors, 120 workflows and their executions, 300 sessions, 100 hosted models, 100 clusters, and dozens of pools, workspaces and toolchains.                                                                                                                                                                                          |
+| `long-names`    | Every name as long as a Kubernetes name may be (63 characters), display names as long in whole words. Except: GPU clusters 40, so their pools' names, which start with them, stay apart; the mounted cache claim, `hf-cache` as the serving slice names it; executions, named by their id; model backends, which model-manager names by their kind and the pages read as it; and the installations, which the config names. |
+| `loading`       | No call ever answers.                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `error`         | Every call fails (below).                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `mixed-fleet`   | The base data set, but the installations do not all run the same: `fennel` runs no muster, and `tarragon`'s API groups cannot be read (below).                                                                                                                                                                                                                                                                              |
+| `no-org-create` | The base data set, but the person may create no organization, as one without the agent-platform:organizations-admin role: the fixture Kubernetes API answers no to `create` on Organizations, and agent-manager's `create_organization` refuses.                                                                                                                                                                            |
 
 The app reads the scenario as it starts, before any redirect can drop the
 parameter, and keeps it for the page load (`fixtureScenarioOfPage` in
@@ -161,7 +162,10 @@ Kubernetes API"), a list narrowed by its `labelSelector` (`key=value`,
 `key!=value` and bare keys), every other list is empty and any other object not found,
 and access reviews are allowed, except that only an organization's admins may
 create its models (`ModelConfig`), so Add a model offers an organization
-as owner only to them. Their cluster access is healthy from the start. Any
+as owner only to them, and write its RoleBindings (Add member and Remove)
+and Secrets (Replace key, Replace credential); only one who manages an
+organization may delete it, and in the `no-org-create` scenario no one may
+create one. Their cluster access is healthy from the start. Any
 other request, a write among them, fails with a 501 and a console error.
 Their Mimir is the fixture one (`mimirEnabled: true`, see "Mimir").
 The guest's token for each (`KubernetesAuthProvidersFixtureApi`, next to the
@@ -686,10 +690,17 @@ which agent-manager's fixture lists too): `triage-desk` in the public namespace
 of the first organization the person is an admin of, so Usage · Cost narrowed
 to that organization shows its private and its public line, and
 `onboarding-guide` in `quince`'s, which stays a namespace of its own because
-`list_organizations` does not name it. Cost, tokens
+`list_organizations` does not name it. On `meadow` the teammates also called
+`intake-desk` in `agents-sedge-7c2d9`, the namespace of an organization
+removed twelve days ago (`removedNamespaces` of the data set), so Usage's
+Organization select offers it marked as removed. Cost, tokens
 by type, calls, durations, output speed, the inference listener's statuses
 and price lookups all count the same calls. Each series starts on the day of
-its first call, as the gateway creates it.
+its first call, as the gateway creates it. kube-state-metrics'
+`kube_namespace_created` (`namespaceSeries` in gs-common) names every
+namespace the cluster has: the platform's, each organization's, and every
+namespace an agent, a model or a cluster of the data set is in, never a
+removed organization's.
 
 The figures are fixed for a seed and a time: the series count back from the
 data set's time (`now`), and the fixture Mimir evaluates instant queries at

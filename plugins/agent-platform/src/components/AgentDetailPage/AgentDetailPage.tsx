@@ -91,7 +91,7 @@ import {
 } from '../AgentsTable/readinessStatus';
 import { NewSessionDialog } from '../NewSessionDialog';
 import { isStartableAgent } from '../../lib/startableAgent';
-import { tenantInSentence } from '../../lib/tenants';
+import { agentWritesNeed } from '../../lib/publicNamespaces';
 import { ServingProvider, useServing } from '../ServingProvider';
 import { toneOfIntent } from '../../lib/customize';
 import {
@@ -214,7 +214,7 @@ function ReadinessBadge({ readiness }: { readiness: ReadinessPresentation }) {
 }
 
 function AgentDetailPageContent() {
-  const { directory, platformNamespaceOf, isLoadingOf } =
+  const { directory, platformNamespaceOf, isLoadingOf, publicOwnerOf } =
     useOrganizationDirectory();
   const { installation = '', namespace = '', name = '' } = useParams();
   const buildAvatarUrl = useAgentAvatarUrl();
@@ -978,15 +978,17 @@ function AgentDetailPageContent() {
                   refusedWrites[0] === 'editing' ? 'edit' : 'delete'
                 } this agent`
           }
-          description={`${
+          description={agentWritesNeed(
             refusedWrites.length === 2
               ? 'Editing and deleting'
-              : refusedWrites[0].replace(/^./, c => c.toUpperCase())
-          } the agents of ${tenantInSentence(
+              : refusedWrites[0].replace(/^./, c => c.toUpperCase()),
             namespace,
-            directory,
-            platformNamespaceOf(installation),
-          )} needs the agent-platform:editor role in its namespace, which your platform team grants.`}
+            {
+              directory,
+              platform: platformNamespaceOf(installation),
+              publicOwner: publicOwnerOf(installation, namespace),
+            },
+          )}
         />
       )}
 

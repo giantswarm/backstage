@@ -100,9 +100,12 @@ export {
   gatewaySeries,
   gatewaySeriesOf,
   labelKey,
+  REMOVED_ORGANIZATION_NAMESPACE,
   type FixtureCounterSeries,
   type FixtureGatewayDay,
+  type FixtureRemovedNamespace,
 } from './gatewayUsage';
+export { namespaceSeries, namespaceSeriesOf } from './namespaceSeries';
 export {
   CLUSTER_STATES,
   MANAGEMENT_ORGANIZATION,
