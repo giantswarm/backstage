@@ -668,9 +668,11 @@ option, after the current ones, with **Removed: this namespace no longer
 exists** under it: the cluster no longer has it, as kube-state-metrics'
 `kube_namespace_created` of the last hour reports the namespaces, and nothing
 else names it as current (the platform's namespace, an organization or public
-namespace `list_organizations` names, a namespace an agent of the roster runs
-in). Where that read fails, reports nothing, or names none of the namespaces
-with calls (another cluster's), no option is marked. The options wait for it,
+namespace the installation's `list_organizations` names, a namespace an agent
+of the roster runs in). A selection the window has no calls of is judged the
+same way. Where that read fails before its first answer, reports nothing, or
+names neither an offered nor a current namespace (another cluster's), no
+option is marked. The options wait for it,
 as for the organizations, so none is marked after it showed. An option reads as every Organization
 label in the portal does (`tenantOf`; the Cost and Overview captions, the By
 organization rows and the sessions list's Organization filter alike): the

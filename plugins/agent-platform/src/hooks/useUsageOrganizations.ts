@@ -6,7 +6,10 @@ import {
   namespacesPresentQuery,
   organizationsSeenQueryFor,
 } from '../lib/llmUsageQueries';
-import type { OrganizationDirectory } from '../lib/organizations';
+import {
+  organizationNamespacesOf,
+  type OrganizationDirectory,
+} from '../lib/organizations';
 import { tenantKindOf, tenantOf } from '../lib/tenants';
 import {
   chargedNamespaces,
@@ -78,12 +81,16 @@ function sortNamespaces(
  * reachable, but is no current one (`removed`): the cluster no longer has
  * it, as kube-state-metrics reports the namespaces (one more small query,
  * never narrowed), and nothing else names it as current
- * (`removedNamespacesOf`). The options wait for that answer too, so none is
- * marked after it showed; a failed read marks none.
+ * (`removedNamespacesOf`). The selection (`selected`) is judged too, also
+ * where the window has no calls of it, since the select offers it then as
+ * well. The options wait for that answer too, so none is marked after it
+ * showed; a first read that failed marks none.
  */
 export function useUsageOrganizations(
   installation: string | undefined,
   window: UsageWindow,
+  /** The namespace the page is narrowed to, if any (`?organization=`). */
+  selected?: string,
 ): UsageOrganizationsView {
   const seen = useMimirQuery({
     installationName: installation ?? '',
@@ -137,7 +144,16 @@ export function useUsageOrganizations(
     heldFromAnotherScope || organizationsUndecided || presenceUndecided
       ? undefined
       : seen.data?.data?.result;
-  const presentResult = present.error ? undefined : present.data?.data?.result;
+  // A refetch that failed keeps the last answer; only a first read that
+  // failed leaves it unknown.
+  const presentResult = present.data?.data?.result;
+  // The organization namespaces of this installation: the directory holds
+  // every installation's, and another's of the same name is not this one's.
+  const listed = useMemo(
+    () =>
+      new Set(organizationNamespacesOf(listing).map(entry => entry.namespace)),
+    [listing],
+  );
   const { namespaces, removed } = useMemo(() => {
     const set = new Set<string>();
     // A public namespace offers its organization.
@@ -162,8 +178,14 @@ export function useUsageOrganizations(
         }
       }
     }
+    // Judged only once the organizations and the cluster's namespaces are
+    // known, as the options are offered.
+    const decided = !organizationsUndecided && !presenceUndecided;
+    const candidates = decided
+      ? [...seenNamespaces, ...(selected ? [selected] : [])]
+      : [];
     const gone = removedNamespacesOf(
-      seenNamespaces,
+      candidates,
       presentResult === undefined
         ? undefined
         : new Set(
@@ -173,7 +195,7 @@ export function useUsageOrganizations(
           ),
       namespace =>
         namespace === platform ||
-        directory.has(namespace) ||
+        listed.has(namespace) ||
         charged.has(namespace) ||
         running.has(namespace),
     );
@@ -187,7 +209,10 @@ export function useUsageOrganizations(
     agents,
     installation,
     organizationsUndecided,
+    presenceUndecided,
+    selected,
     directory,
+    listed,
     platform,
     charged,
   ]);

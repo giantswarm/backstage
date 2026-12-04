@@ -66,6 +66,7 @@ export function UsageScopeBar() {
   const { namespaces, removed } = useUsageOrganizations(
     isGatewayView ? installation : undefined,
     window,
+    namespace,
   );
   const offersOrganizations =
     isGatewayView && (namespaces.length > 1 || namespace !== undefined);

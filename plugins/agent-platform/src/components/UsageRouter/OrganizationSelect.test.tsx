@@ -76,6 +76,24 @@ describe('OrganizationSelect', () => {
     expect(onChange).toHaveBeenLastCalledWith('agents-gone-x1');
   });
 
+  it('marks a removed selection the options do not hold', async () => {
+    const user = userEvent.setup();
+    render(
+      <OrganizationSelect
+        installation="gazelle"
+        namespaces={['org-acme']}
+        removed={new Set(['agents-gone-x1'])}
+        value="agents-gone-x1"
+        onChange={() => {}}
+      />,
+    );
+
+    await user.click(trigger());
+    expect(
+      screen.getByRole('option', { name: /agents-gone-x1/ }),
+    ).toHaveTextContent('Removed: this namespace no longer exists');
+  });
+
   it('answers a choice with the namespace, and every organization with nothing', async () => {
     const user = userEvent.setup();
     const onChange = jest.fn();
