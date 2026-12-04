@@ -27,7 +27,11 @@ export type OrganizationsScenario = {
    * The organizations the person belongs to, as `list_organizations` lists
    * them for a member; `organization` below is listed as one they manage.
    */
-  mine?: { organizations: OrganizationNamespace[]; none?: string };
+  mine?: {
+    /** Each with the public namespace `list_organizations` names, if any. */
+    organizations: (OrganizationNamespace & { publicNamespace?: string })[];
+    none?: string;
+  };
   /** The status `list_organizations` gives a member with each of `mine`. */
   memberStatus?: Pick<ListedOrganization, 'orphaned' | 'deleting'>;
   /**
@@ -176,6 +180,9 @@ export function listedOrganizations(
       return {
         name: organization.organization,
         namespace: organization.namespace,
+        ...(organization.publicNamespace
+          ? { publicNamespace: organization.publicNamespace }
+          : {}),
         ...(readable
           ? {
               displayName: managed?.displayName,

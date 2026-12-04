@@ -79,6 +79,9 @@ const PAYMENTS = {
   organization: 'payments',
 };
 
+/** The payments Organization's public namespace. */
+const PUBLIC = 'agents-payments-public-x7k2q';
+
 /**
  * A member of the payments Organization on gazelle, whose agent-manager
  * manages the platform namespace and the Organization's.
@@ -184,6 +187,66 @@ describe('Add a model, under the Models tab: the owner', () => {
         name: 'sonnet',
       }),
     ]);
+  });
+
+  it("offers an Organization's public namespace to its admins, and saves its model there with public", async () => {
+    const user = userEvent.setup();
+    const { callTool, proxy } = await renderNewModel({
+      ...MEMBER,
+      mine: { organizations: [{ ...PAYMENTS, publicNamespace: PUBLIC }] },
+    });
+
+    const owner = await screen.findByRole('button', { name: /Owner/ });
+    await waitFor(() =>
+      expect(reviewedNamespaces(proxy)).toEqual(
+        ['kagent', PAYMENTS.namespace, PUBLIC].sort(),
+      ),
+    );
+    await user.click(owner);
+    expect(
+      screen.getAllByRole('option').map(option => option.textContent),
+    ).toEqual(['Platform', 'payments', 'payments (public)']);
+    await user.click(screen.getByRole('option', { name: 'payments (public)' }));
+
+    // The organization's own key, on the credential form.
+    expect(
+      await screen.findByText(/You enter the credential on the next page/),
+    ).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/^Name/), 'sonnet');
+    await user.type(screen.getByRole('textbox', { name: /^Model/ }), 'claude');
+    await user.click(
+      screen.getByRole('button', { name: 'Continue to credential' }),
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId('path')).toHaveTextContent(
+        `/customize/models/credentials/gazelle/${PUBLIC}/${CREDENTIAL_OPERATION}`,
+      ),
+    );
+    expect(toolCalls(callTool, 'set_organization_model')).toEqual([
+      expect.objectContaining({
+        organization: PAYMENTS.organization,
+        public: true,
+        name: 'sonnet',
+      }),
+    ]);
+  });
+
+  it("offers an Organization's public namespace to nobody the cluster refuses its ModelConfigs", async () => {
+    const user = userEvent.setup();
+    const { proxy } = await renderNewModel({
+      ...MEMBER,
+      mine: { organizations: [{ ...PAYMENTS, publicNamespace: PUBLIC }] },
+      namespaceAccess: { [PUBLIC]: { modelconfigs: false } },
+    });
+
+    const owner = await screen.findByRole('button', { name: /Owner/ });
+    await waitFor(() => expect(reviewedNamespaces(proxy)).toContain(PUBLIC));
+    await Promise.all(proxy.mock.results.map(result => result.value));
+    await user.click(owner);
+    expect(
+      screen.getAllByRole('option').map(option => option.textContent),
+    ).toEqual(['Platform', 'payments']);
   });
 
   it('shows no owner picker when only the platform namespace qualifies', async () => {

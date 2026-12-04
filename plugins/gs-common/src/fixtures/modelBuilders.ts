@@ -42,8 +42,9 @@ export const INCOMPLETE_MODEL = 'claude-direct';
  * The model whose key Secret is missing in an organization the person is an
  * admin of: in both namespaces of the organization that shares
  * `triage-desk` (`fixturePublicAgentsOf`) on {@link FIXTURE_INSTALLATION},
- * whose agent-manager takes model writes. Its Models tab and Public models
- * each show one Incomplete model, which Replace key turns Configured.
+ * whose agent-manager takes model writes. Each namespace holds one
+ * Incomplete model, which Replace key in its page's actions menu turns
+ * Configured.
  */
 export const INCOMPLETE_ORGANIZATION_MODEL = 'claude-haiku';
 
@@ -87,9 +88,9 @@ const MODEL_SHOWS: Record<ModelState, string> = {
   incomplete:
     'An Incomplete model: Agents cannot use this model, as the API key it needs cannot be found; Usage shows no calls.',
   organizationIncomplete:
-    "An Incomplete model of your organization, its key missing: Incomplete with its hint on the organization's Models tab, where Replace key, saved on the credential form, turns it Configured.",
+    'An Incomplete model of your organization, its key missing: Incomplete with its hint, and Replace key in the actions menu, which, saved on the credential form, turns it Configured.',
   ownPublicIncomplete:
-    "An Incomplete model of your organization's public namespace, its key missing: Incomplete with its hint under the organization's Public models, where Replace key, saved on the credential form, turns it Configured.",
+    "An Incomplete model of your organization's public namespace, its key missing: Incomplete with its hint, the Public badge, and Replace key in the actions menu, which, saved on the credential form, turns it Configured.",
   platform:
     "The installation's default model in its platform namespace, managed by Helm: no Edit, and a note that Helm would revert edits.",
   ownPublicDefault:

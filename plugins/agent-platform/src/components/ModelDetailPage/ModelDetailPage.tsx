@@ -52,6 +52,8 @@ import { publicNamespaceInSentence } from '../../lib/publicNamespaces';
 import { tenantInSentence } from '../../lib/tenants';
 import { useSetDefaultModelConfig } from '../../hooks/useSetDefaultModelConfig';
 import { useOrganizationContentModeOf } from '../../hooks/useOrganizationContentMode';
+import { useOrganizationAccess } from '../../hooks/useOrganizationAccess';
+import { useOrganizationCredentialRequest } from '../../hooks/useOrganizationCredentialRequest';
 import { modelProblem } from '../../lib/modelProblem';
 import { AgentManagerNotConnectedError } from '../../lib/agentManager';
 import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
@@ -88,6 +90,7 @@ import {
 import { useModelUsage } from './useModelUsage';
 import { useOrganizationDirectory } from '../OrganizationDirectoryProvider';
 import { PublicBadge } from '../PublicBadge';
+import type { CredentialRequestState } from '../ReplaceCredentialDialog';
 
 /**
  * The page's outer frame: the platform-standard page frame (`ShellPage`) —
@@ -440,6 +443,46 @@ function ModelDetailPageContent() {
   const modelOrganization = modelOrganizationOf(namespace, directory, listing);
   // A public model's place by its organization, as the listing names it:
   // the other places' sentence knows no public namespace.
+  // Replace key, for an organization's model that has a key, to a person
+  // who may add the organization's models there and replace its Secrets: its
+  // admins, as on the organization page's former Models tab.
+  const hasOrganizationKey = Boolean(
+    modelOrganization && modelConfig?.getApiKeySecret(),
+  );
+  const keyAccess = useOrganizationAccess(installation, namespace, {
+    enabled: hasOrganizationKey,
+  });
+  const keyRequest = useOrganizationCredentialRequest(installation, {
+    namespace,
+    organization: modelOrganization?.organization ?? '',
+    ...(modelOrganization?.public ? { public: true } : {}),
+  });
+  const offersReplaceKey =
+    hasOrganizationKey && keyAccess.models && keyAccess.credentials;
+  // Memoized, as the deletion is: it goes into the header's actions.
+  const {
+    mutate: requestKey,
+    reset: resetKeyRequest,
+    isPending: isRequestingKey,
+    error: keyRequestError,
+    data: keyRequestData,
+  } = keyRequest;
+  const keyRequestState = useMemo<CredentialRequestState>(
+    () => ({
+      mutate: requestKey,
+      reset: resetKeyRequest,
+      isPending: isRequestingKey,
+      error: keyRequestError,
+      data: keyRequestData,
+    }),
+    [
+      requestKey,
+      resetKeyRequest,
+      isRequestingKey,
+      keyRequestError,
+      keyRequestData,
+    ],
+  );
   const publicPlace = modelOrganization?.publicOwner
     ? publicNamespaceInSentence(modelOrganization.publicOwner)
     : undefined;
@@ -616,7 +659,11 @@ function ModelDetailPageContent() {
           </Button>
         )}
         {modelConfig && (
-          <ModelActionsMenu modelConfig={modelConfig} deletion={deletion} />
+          <ModelActionsMenu
+            modelConfig={modelConfig}
+            deletion={deletion}
+            keyRequest={offersReplaceKey ? keyRequestState : undefined}
+          />
         )}
       </Flex>
     ),
@@ -631,6 +678,8 @@ function ModelDetailPageContent() {
       openEdit,
       modelConfig,
       deletion,
+      offersReplaceKey,
+      keyRequestState,
     ],
   );
   useProvidePageHeaderActions(actions);

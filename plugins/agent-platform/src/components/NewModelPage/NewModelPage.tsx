@@ -52,7 +52,13 @@ import {
 } from '../../lib/modelConfigs';
 import { isMarkedDefault, markedIn } from '../../lib/defaultModel';
 import { slugify } from '../../lib/slugify';
-import { OWNER_LABEL, ownerOf, tenantInSentence } from '../../lib/tenants';
+import {
+  organizationAsOwner,
+  OWNER_LABEL,
+  ownerOf,
+  tenantInSentence,
+} from '../../lib/tenants';
+import { publicNamespaceInSentence } from '../../lib/publicNamespaces';
 import { useModelNamespaces } from '../../hooks/useModelNamespaces';
 import { platformModelsUnknown } from '../../hooks/modelScope';
 import { useSaveOrganizationModel } from '../../hooks/useSaveOrganizationModel';
@@ -655,15 +661,25 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
             <SectionHeader
               variant="title-x-small"
               title={OWNER_LABEL}
-              description="A model serves the agents of its owner: the platform’s, or one organization’s."
+              description="A model serves the agents of its owner: the platform’s, one organization’s, or an organization’s public agents."
             />
             <Select
               aria-label={OWNER_LABEL}
               isRequired
-              options={namespaces.map(choice => ({
-                id: choice,
-                label: ownerOf(choice, directory, platform),
-              }))}
+              options={namespaces.map(choice => {
+                // An organization's public namespace, by its organization.
+                const publicOwner = modelOrganizationOf(
+                  choice,
+                  directory,
+                  listing,
+                )?.publicOwner;
+                return {
+                  id: choice,
+                  label: publicOwner
+                    ? `${organizationAsOwner(publicOwner.organization)} (public)`
+                    : ownerOf(choice, directory, platform),
+                };
+              })}
               selectedKey={namespace}
               onSelectionChange={key => {
                 if (key) {
@@ -694,7 +710,11 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
 
       {!edit && installation && target && (
         <DefaultModelChoice
-          where={tenantInSentence(target, directory, platform)}
+          where={
+            organization?.publicOwner
+              ? publicNamespaceInSentence(organization.publicOwner)
+              : tenantInSentence(target, directory, platform)
+          }
           marks={marks.map(
             name =>
               namespaceModels

@@ -12,7 +12,6 @@ import type { RouteTabSpec } from '@giantswarm/backstage-plugin-ui-react';
 export const ORGANIZATION_PAGE_TABS: RouteTabSpec[] = [
   { id: 'members', path: '', title: 'Members' },
   { id: 'agents', path: 'agents', title: 'Agents' },
-  { id: 'models', path: 'models', title: 'Models' },
   { id: 'connectors', path: 'connectors', title: 'Connectors' },
   { id: 'egress', path: 'egress', title: 'Egress' },
 ];

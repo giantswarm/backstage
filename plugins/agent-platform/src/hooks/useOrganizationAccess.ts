@@ -27,25 +27,39 @@ export type OrganizationAccess = {
 export function useOrganizationAccess(
   installation: string,
   namespace: string,
+  /** Without `enabled`, no review is asked and every right reads `false`. */
+  options: { enabled?: boolean } = {},
 ): OrganizationAccess {
-  const members = useSelfSubjectAccessReview(installation, {
-    group: 'rbac.authorization.k8s.io',
-    resource: 'rolebindings',
-    namespace,
-    verb: 'create',
-  });
-  const models = useSelfSubjectAccessReview(installation, {
-    group: ModelConfig.group,
-    resource: ModelConfig.plural,
-    namespace,
-    verb: 'create',
-  });
-  const credentials = useSelfSubjectAccessReview(installation, {
-    group: '',
-    resource: 'secrets',
-    namespace,
-    verb: 'update',
-  });
+  const members = useSelfSubjectAccessReview(
+    installation,
+    {
+      group: 'rbac.authorization.k8s.io',
+      resource: 'rolebindings',
+      namespace,
+      verb: 'create',
+    },
+    options,
+  );
+  const models = useSelfSubjectAccessReview(
+    installation,
+    {
+      group: ModelConfig.group,
+      resource: ModelConfig.plural,
+      namespace,
+      verb: 'create',
+    },
+    options,
+  );
+  const credentials = useSelfSubjectAccessReview(
+    installation,
+    {
+      group: '',
+      resource: 'secrets',
+      namespace,
+      verb: 'update',
+    },
+    options,
+  );
   return {
     members: members.allowed,
     models: models.allowed,
