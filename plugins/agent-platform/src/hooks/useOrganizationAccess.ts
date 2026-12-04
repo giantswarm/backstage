@@ -34,23 +34,52 @@ export function useOrganizationAccess(
     namespace,
     verb: 'create',
   });
-  const models = useSelfSubjectAccessReview(installation, {
-    group: ModelConfig.group,
-    resource: ModelConfig.plural,
+  const { models, credentials, isLoading } = useModelKeyAccess(
+    installation,
     namespace,
-    verb: 'create',
-  });
-  const credentials = useSelfSubjectAccessReview(installation, {
-    group: '',
-    resource: 'secrets',
-    namespace,
-    verb: 'update',
-  });
+  );
   return {
     members: members.allowed,
+    models,
+    credentials,
+    isLoading: members.isLoading || isLoading,
+  };
+}
+
+/**
+ * The model and key rights of {@link useOrganizationAccess} alone, for a
+ * page that offers no member action.
+ */
+export function useModelKeyAccess(
+  installation: string,
+  namespace: string,
+  /** Without `enabled`, no review is asked and every right reads `false`. */
+  options: { enabled?: boolean } = {},
+): Omit<OrganizationAccess, 'members'> {
+  const models = useSelfSubjectAccessReview(
+    installation,
+    {
+      group: ModelConfig.group,
+      resource: ModelConfig.plural,
+      namespace,
+      verb: 'create',
+    },
+    options,
+  );
+  const credentials = useSelfSubjectAccessReview(
+    installation,
+    {
+      group: '',
+      resource: 'secrets',
+      namespace,
+      verb: 'update',
+    },
+    options,
+  );
+  return {
     models: models.allowed,
     credentials: credentials.allowed,
-    isLoading: members.isLoading || models.isLoading || credentials.isLoading,
+    isLoading: models.isLoading || credentials.isLoading,
   };
 }
 

@@ -229,7 +229,7 @@ describe("OrganizationPage: the organization's public namespace", () => {
     }
   });
 
-  it('shows a person who is no admin no public agents, no move and no public model', async () => {
+  it('shows a person who is no admin no public agents and no move', async () => {
     const { callTool } = await renderPage('user', '/agents');
 
     await section('Organization agents');
@@ -242,16 +242,11 @@ describe("OrganizationPage: the organization's public namespace", () => {
       screen.queryByRole('button', { name: 'New public agent' }),
     ).toBeNull();
 
-    await userEvent.setup().click(screen.getByRole('tab', { name: 'Models' }));
-    await section('Models');
-    expect(screen.queryByRole('region', { name: 'Public models' })).toBeNull();
-    expect(screen.queryByText('No public model yet')).toBeNull();
     // Nothing of the public namespace is read for them.
     expect(
       callTool.mock.calls.filter(
         ([name, args]) =>
-          (name === 'x_agent-manager_list_model_configs' ||
-            name === 'x_agent-manager_list_agents') &&
+          name === 'x_agent-manager_list_agents' &&
           args.organization !== undefined &&
           args.public === true,
       ),
@@ -506,55 +501,6 @@ describe("OrganizationPage: the organization's public namespace", () => {
     expect(
       await within(shared).findByText(/shares no agent yet/),
     ).toBeInTheDocument();
-  });
-
-  it('shows the public model with its badge, linked to its page, and adds one there with public', async () => {
-    const user = userEvent.setup();
-    const { callTool, organization, publicNamespace } = await renderPage(
-      'admin',
-      '/models',
-    );
-    const shared = await section('Public models');
-    // Its own page, where an admin edits it, makes it the default or
-    // deletes it.
-    expect(
-      await within(shared).findByRole('link', { name: 'default' }),
-    ).toHaveAttribute(
-      'href',
-      `/customize/models/${INSTALLATION}/${publicNamespace}/default`,
-    );
-    expect(
-      within(within(shared).getByRole('row', { name: /^default/ })).getByText(
-        'Public',
-      ),
-    ).toBeInTheDocument();
-
-    await user.click(within(shared).getByRole('button', { name: 'Add model' }));
-    const dialog = await screen.findByRole('dialog', {
-      name: 'Add a public model',
-    });
-    await user.type(within(dialog).getByLabelText(/^Name/), 'Public Sonnet');
-    await user.type(
-      within(dialog).getByLabelText(/^Model/),
-      'claude-sonnet-4-6',
-    );
-    await user.click(
-      within(dialog).getByRole('button', { name: 'Continue to the key' }),
-    );
-
-    expect(await screen.findByTestId('location')).toHaveTextContent(
-      `/customize/models/credentials/${INSTALLATION}/${publicNamespace}/`,
-    );
-    expect(callTool).toHaveBeenCalledWith(
-      'x_agent-manager_set_organization_model',
-      expect.objectContaining({
-        organization: organization.name,
-        public: true,
-        name: 'public-sonnet',
-      }),
-      INSTALLATION,
-      expect.anything(),
-    );
   });
 
   it('holds New public agent while the empty public namespace has no model, and says why', async () => {

@@ -1067,13 +1067,42 @@ condition names and the controller's messages stay in Technical details,
 which open on arrival; the alert's Show conditions reopens them and scrolls
 them into view.
 
+**Replace key** sits in the page's actions menu, above Delete, for an
+organization's model that names a key Secret, in its organization namespace
+or its public namespace (`modelOrganizationOf`). It shows where the person's
+SelfSubjectAccessReviews in that namespace allow creating ModelConfigs and
+updating Secrets (`useModelKeyAccess`): the organization's admins. On
+Pending erase and while Erasing it stays in the menu, disabled, with the
+reason. Its
+dialog (`ReplaceCredentialDialog`) asks agent-manager for a new key with
+`replace_organization_credential` (with `public: true` for the public
+namespace), which writes the model's key Secret only, and the person enters
+the key on the credential form. In mode commit the dialog shows the pull
+request instead. Edit model's "Enter a new key on the next page" switch asks
+for the same credential request, after saving the model's changes. The
+organization page has no Models tab: an organization's models are on
+Customize › Models, filtered by Owner, and its former address
+(`/organizations/<installation>/<name>/models`) lands on Members. Above its
+tabs, the organization's admins see an alert when it has no model yet (with
+New model) or none marked as the default (with Customize › Models)
+(`OrganizationModelsAlert`); it says nothing while the organization's
+changes are off.
+
+New model offers, under Owner, the platform and each organization whose
+namespace agent-manager manages and where the cluster lets the person create
+ModelConfigs (`useModelNamespaces`), each followed by its public namespace,
+as `list_organizations` names it, under the same review: "<organization>
+(public)". A model saved there goes out with `organization` and
+`public: true`, and its key, the organization's own, is entered on the
+credential form.
+
 The model form (`NewModelPage`, `ModelConfigFormFields`, `EditModelPage`) collects only model metadata. OpenAI, Anthropic, Gemini, Ollama and the native AnthropicVertexAI and GeminiVertexAI providers are editable. Vertex models take a Google project and location; LLM gateway metering, rate limits and spend reporting are unavailable for their direct Google calls. Other unsupported providers remain read-only.
 
-**An organization's model has its settings.** New model, an organization's Add model and Edit model show a Settings section for an organization's model: the token limit of an answer (providers whose ModelConfig block has `maxTokens`: Anthropic, AnthropicVertexAI, AzureOpenAI, Mistral, OpenAI) and prompt caching with its cache time, 5 minutes or 1 hour (Anthropic, Bedrock), as agent-manager's `internal/agents/model_settings.go` lists them. A new Anthropic model starts with caching on for 5 minutes, agent-manager's default. A create sends the settings of its provider; an edit sends only the settings and the display name that changed, so an omitted one keeps its stored value, and a cleared token limit or display name is sent as `0` or `""`, which removes it. The portal shows and sends them only where the `set_organization_model` schema lists `maxTokens`, `promptCaching` and `cacheTTL` (agent-manager 3.1.0 and later); elsewhere the fields stay hidden and no argument is added. A refusal that names a setting (`invalid_request`, from the API server's strict dry run) shows under that setting, or, for a setting the provider lacks, in the page's alert. The organization's Models tab shows each model's display name and, with the same schema check, a Settings column from `list_model_configs`.
+**An organization's model has its settings.** New model and Edit model show a Settings section for an organization's model: the token limit of an answer (providers whose ModelConfig block has `maxTokens`: Anthropic, AnthropicVertexAI, AzureOpenAI, Mistral, OpenAI) and prompt caching with its cache time, 5 minutes or 1 hour (Anthropic, Bedrock), as agent-manager's `internal/agents/model_settings.go` lists them. A new Anthropic model starts with caching on for 5 minutes, agent-manager's default. A create sends the settings of its provider; an edit sends only the settings and the display name that changed, so an omitted one keeps its stored value, and a cleared token limit or display name is sent as `0` or `""`, which removes it. The portal shows and sends them only where the `set_organization_model` schema lists `maxTokens`, `promptCaching` and `cacheTTL` (agent-manager 3.1.0 and later); elsewhere the fields stay hidden and no argument is added. A refusal that names a setting (`invalid_request`, from the API server's strict dry run) shows under that setting, or, for a setting the provider lacks, in the page's alert.
 
-**Every model write goes through agent-manager.** Installation and organization models use `set_organization_model`, `replace_organization_credential` and `delete_organization_object` as the person. The portal checks the manager tool schema and refuses an incompatible version. It never creates, patches or deletes model credential Secrets through its Kubernetes client. A new model's write (New model, and an organization's Add model) sends `create: true`, so a model of that name made since the form's list read is refused with `already_exists` instead of changed; the page then says the name is taken. Every agent-manager release with the model fields the schema check requires (3.1.0 and later) takes `create`; the portal still sends it only where the tool schema lists it, so a release without it is never sent an argument it would refuse. Installation writes require cluster-admin authorization; organization writes require the organization admin role. Helm and Flux ownership guards still apply. Deleting a model retains its credential Secret.
+**Every model write goes through agent-manager.** Installation and organization models use `set_organization_model`, `replace_organization_credential` and `delete_organization_object` as the person. The portal checks the manager tool schema and refuses an incompatible version. It never creates, patches or deletes model credential Secrets through its Kubernetes client. A new model's write (New model) sends `create: true`, so a model of that name made since the form's list read is refused with `already_exists` instead of changed; the page then says the name is taken. Every agent-manager release with the model fields the schema check requires (3.1.0 and later) takes `create`; the portal still sends it only where the tool schema lists it, so a release without it is never sent an argument it would refuse. Installation writes require cluster-admin authorization; organization writes require the organization admin role. Helm and Flux ownership guards still apply. Deleting a model retains its credential Secret.
 
-**Credentials belong to the shared credential form.** A new model, or Replace key and Replace credential on an organization's Models, Connectors and Egress tabs, opens the manager operation. Organization operations use `/organizations/<installation>/<name>/credentials/<operation>`; installation operations use `/customize/models/credentials/<installation>/<namespace>/<operation>`. The operation declares its target, consumers and input format. `google-service-account-json` presents the JSON uploader, while `text` or an omitted format presents the ordinary value field. JSON and API keys never enter the model form, MCP arguments, browser storage or analytics. The manager validates a Google service-account key and its project before saving; the browser displays only its project and email. The old inline key form and direct Kubernetes write hook are removed.
+**Credentials belong to the shared credential form.** A new model, Replace key on a model's page, or Replace credential on an organization's Connectors and Egress tabs, opens the manager operation. Organization operations use `/organizations/<installation>/<name>/credentials/<operation>`; installation operations use `/customize/models/credentials/<installation>/<namespace>/<operation>`. The operation declares its target, consumers and input format. `google-service-account-json` presents the JSON uploader, while `text` or an omitted format presents the ordinary value field. JSON and API keys never enter the model form, MCP arguments, browser storage or analytics. The manager validates a Google service-account key and its project before saving; the browser displays only its project and email. The old inline key form and direct Kubernetes write hook are removed.
 
 A replacement writes only the referenced Secret, after confirming every consumer and destination. `credential_consumers_changed` refuses a stale request without writing; prepare another with a fresh `requestId`. `already_exists` at a save means the object the request creates exists by then: the form says the name is taken, takes no value, and cancels the request when it is still pending. Reads and saves recheck the current identity and authorization. Strong ETags, expiry, recovery and GitOps ownership checks apply to both scopes. Commit mode requires an explicit installation model directory; it never constructs an organization for the installation.
 
@@ -1293,23 +1322,13 @@ acts on the organization namespace.
   public namespace's (`list_agents` with `organization`, and `public: true`
   for the public one; agent-manager lists a release before its Agent
   renders, so a moved or created agent shows where it is at once). The
-  Models tab shows the public namespace's models as **Public models**,
-  apart from the organization's. Both sections give each model's Status in
-  the words of Customize › Models (`reportedModelStatus`, which reads
-  `list_model_configs`' `accepted` and `resolvedRefs` into `modelStatus`):
-  Configured, Not accepted, Incomplete or Pending. Incomplete
-  (`resolvedRefs: false`) says in its hint that the key was not found,
-  since agent-manager names that condition but not its message, and the
-  row keeps **Replace key**. The public namespace is the one
-  `list_organizations` names as `publicNamespace`, also while it is empty.
-  The public sections and their controls show where the person's
-  SelfSubjectAccessReviews in the public namespace allow them: create
-  HelmReleases for the public agents and **New public agent**
-  (`usePublicNamespaceAccess`), create ModelConfigs for the public models and
-  **Add model**, update Secrets for **Replace key** (`useOrganizationAccess`
-  in the public namespace). Today these are the organization's admins;
-  anybody else sees the page as before, and nothing of the public namespace
-  is read for them.
+  public namespace is the one `list_organizations` names as
+  `publicNamespace`, also while it is empty. The public section and its
+  controls show where the person's SelfSubjectAccessReviews in the public
+  namespace allow them: create HelmReleases for the public agents and
+  **New public agent** (`usePublicNamespaceAccess`). Today these are the
+  organization's admins; anybody else sees the page as before, and nothing
+  of the public namespace is read for them.
   - **New public agent** opens the New agent form with the public namespace
     as its place (`newPublicAgentState`, in the router state, never the
     address). The form holds it (`publicAgent`, kept in the draft) and
@@ -1325,14 +1344,17 @@ acts on the organization namespace.
     the agent to the pinned environment. With no pin nothing changes, and
     another environment picked by hand drops the public place as before.
     Once **Choose another owner** drops it, the form follows the pin again.
-  - **Public models.** Add model and Replace key are the organization's
-    model and credential flow with `public: true` on
-    `set_organization_model` and `replace_organization_credential`; the key
-    is entered on the credential form. The client also finds a public
-    namespace's organization in `list_organizations` for a model write that
-    names the namespace alone. Each row links to the model's own page, which
-    shows the Public badge and offers **Edit**, **Set as default** and
-    **Delete** where the person's access review and agent-manager's dry run
+  - **Public models.** They are on Customize › Models. New model offers
+    the public namespace as an Owner to whom the cluster lets create
+    ModelConfigs there, and the model's page offers Replace key in its
+    actions menu where they may also update Secrets there (see "Model
+    management"): the organization's model and credential flow with
+    `public: true` on `set_organization_model` and
+    `replace_organization_credential`; the key is entered on the credential
+    form. The client also finds a public namespace's organization in
+    `list_organizations` for a model write that names the namespace alone.
+    The model's page shows the Public badge and offers **Edit**, **Set as
+    default** and **Delete** where the person's access review and agent-manager's dry run
     allow them, as for a model of the organization namespace: the page's
     checks (`modelOrganizationOf`, which `modelConfigEditOwner`,
     `isListenerRouted` and `isEditOwnerUndecided` read) take a namespace for
