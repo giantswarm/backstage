@@ -70,6 +70,10 @@ import {
 import { GitHubClient, gitHubApiRef } from './apis/github';
 import { MimirClient, mimirApiRef } from './apis/mimir';
 import {
+  ManagementClustersClient,
+  managementClustersApiRef,
+} from './apis/managementClusters';
+import {
   externalUrlConsentApiRef,
   lazyApi,
 } from '@giantswarm/backstage-plugin-ui-react';
@@ -303,6 +307,41 @@ const mimirApi = ApiBlueprint.make({
           });
         }
         return new MimirClient({ discoveryApi, fetchApi });
+      },
+    }),
+});
+
+const managementClustersApi = ApiBlueprint.make({
+  name: 'management-clusters',
+  params: defineParams =>
+    defineParams({
+      api: managementClustersApiRef,
+      deps: {
+        configApi: configApiRef,
+        discoveryApi: discoveryApiRef,
+        fetchApi: fetchApiRef,
+        authProvidersApi: gsAuthProvidersApiRef,
+      },
+      factory: ({ configApi, discoveryApi, fetchApi, authProvidersApi }) => {
+        const client = new ManagementClustersClient({
+          discoveryApi,
+          fetchApi,
+          authProvidersApi,
+        });
+        // `gs.fixtures: true`: the fixture installations' access from the
+        // fixture data set. Outside production builds only
+        // (docs/fixtures.md).
+        if (
+          process.env.NODE_ENV !== 'production' &&
+          configApi.getOptionalBoolean('gs.fixtures')
+        ) {
+          return lazyApi(async () => {
+            const { managementClustersFixtureApi } =
+              await import('./apis/managementClusters/fixtures/ManagementClustersFixtureApi');
+            return managementClustersFixtureApi(client);
+          });
+        }
+        return client;
       },
     }),
 });
@@ -720,6 +759,7 @@ export const gsPlugin = createFrontendPlugin({
     containerRegistryApi,
     gitHubApi,
     mimirApi,
+    managementClustersApi,
     // Entity cards
     appDeploymentEntityCard,
     appReadinessEntityCard,
