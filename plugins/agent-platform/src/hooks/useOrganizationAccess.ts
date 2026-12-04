@@ -20,6 +20,11 @@ export type OrganizationAccess = {
   models: boolean;
   /** Replace a key or a credential: replace the namespace's Secrets. */
   credentials: boolean;
+  /**
+   * A review of the members' rights failed, so `addMembers` and
+   * `removeMembers` read `false` without the API server having said no.
+   */
+  membersUnknown: boolean;
   /** A review is still out: every right reads `false` until it answers. */
   isLoading: boolean;
 };
@@ -76,6 +81,9 @@ export function useOrganizationAccess(
   return {
     addMembers: createBindings.allowed && updateBindings.allowed,
     removeMembers: updateBindings.allowed && deleteBindings.allowed,
+    membersUnknown: [createBindings, updateBindings, deleteBindings].some(
+      review => review.isError,
+    ),
     models: models.allowed,
     credentials: credentials.allowed,
     isLoading: reviews.some(review => review.isLoading),

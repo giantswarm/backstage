@@ -193,7 +193,6 @@ export function organizationCreatePullRequest(
   };
 }
 
-/** The Secrets agent-manager owns, and writes, in the installation namespace. */
 /** The API group of the cluster-scoped `Organization`. */
 const ORGANIZATION_GROUP = 'security.giantswarm.io';
 
@@ -207,6 +206,7 @@ const ADMIN_WRITES = new Set([
   '/secrets',
 ]);
 
+/** The Secrets agent-manager owns, and writes, in the installation namespace. */
 const PLATFORM_CREDENTIAL_PREFIX = 'tenant-credential-';
 
 /** agent-manager's checks of a Vertex AI model's location and project. */

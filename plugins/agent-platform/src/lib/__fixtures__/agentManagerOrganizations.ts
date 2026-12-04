@@ -17,15 +17,15 @@ import type {
   OrganizationUpdateResult,
 } from '../organizations';
 
+/** The resources whose access reviews a scenario answers. */
+type AccessResource =
+  'rolebindings' | 'modelconfigs' | 'secrets' | 'organizations';
+
 /**
  * What agent-manager answers on one installation, `gazelle`, through its
  * muster, as its organization tools shape their answers
  * (giantswarm/agent-manager `internal/organizations`).
  */
-/** The resources whose access reviews a scenario answers. */
-type AccessResource =
-  'rolebindings' | 'modelconfigs' | 'secrets' | 'organizations';
-
 export type OrganizationsScenario = {
   /**
    * The organizations the person belongs to, as `list_organizations` lists

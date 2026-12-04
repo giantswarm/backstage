@@ -220,12 +220,28 @@ export function OrganizationPage({
     listed?.permissions.manage && deleteAccess.allowed && object
       ? organizationDeleteMode(object)
       : undefined;
-  const deleteAction =
-    deleteMode === 'delete' || deleteMode === 'pull-request' ? (
+  // While the review is out the button keeps its place in the header,
+  // hidden, so the header does not shift when it answers yes.
+  const pendingMode =
+    listed?.permissions.manage && deleteAccess.isLoading && object
+      ? organizationDeleteMode(object)
+      : undefined;
+  let deleteAction;
+  if (deleteMode === 'delete' || deleteMode === 'pull-request') {
+    deleteAction = (
       <Button variant="secondary" onPress={() => setConfirmingDelete(true)}>
         Delete organization
       </Button>
-    ) : undefined;
+    );
+  } else if (pendingMode === 'delete' || pendingMode === 'pull-request') {
+    deleteAction = (
+      <span style={{ visibility: 'hidden' }} data-testid="delete-pending">
+        <Button variant="secondary" isDisabled>
+          Delete organization
+        </Button>
+      </span>
+    );
+  }
   // On Pending erase and while Erasing every tab keeps its rows and turns its
   // changes off, each control described by the status alert's line that says
   // why.

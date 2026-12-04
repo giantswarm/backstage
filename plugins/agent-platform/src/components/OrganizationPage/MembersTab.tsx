@@ -385,14 +385,18 @@ export function MembersTab({
         description="Members of the organization and their roles."
       >
         {body}
-        {!access.isLoading && !access.addMembers && !access.removeMembers && (
-          // Who does, where the person might look for Add member. The
-          // check is the API server's: `create` and `update` on the
-          // namespace's RoleBindings, as the member tools write them.
-          <Text variant="body-small" color="secondary">
-            Only the organization’s admins add and remove members.
-          </Text>
-        )}
+        {!access.isLoading &&
+          !access.membersUnknown &&
+          !access.addMembers &&
+          !access.removeMembers && (
+            // Who does, where the person might look for Add member, once the
+            // API server said they may neither add nor remove: no `create`
+            // and `update`, and no `update` and `delete`, on the namespace's
+            // RoleBindings. A review that failed says nothing either way.
+            <Text variant="body-small" color="secondary">
+              Only the organization’s admins add and remove members.
+            </Text>
+          )}
         {access.addMembers &&
           (adding ? (
             <AddMember

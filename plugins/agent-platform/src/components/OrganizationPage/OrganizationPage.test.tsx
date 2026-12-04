@@ -131,7 +131,12 @@ async function renderPage(
         [musterApiRef, api],
         [
           kubernetesApiRef,
-          fakeOrganizationAccess(scenario.access, scenario.modelKeys),
+          fakeOrganizationAccess(
+            scenario.access,
+            scenario.modelKeys,
+            undefined,
+            scenario.accessFails,
+          ),
         ],
         [analyticsApiRef, analyticsApi],
         [identityApiRef, mockApis.identity({ email })],
@@ -2431,6 +2436,21 @@ describe('OrganizationPage', () => {
       expect(
         within(screen.getByRole('grid')).getAllByRole('columnheader'),
       ).toHaveLength(3);
+    });
+
+    it('offers no member change and claims nothing about admins when the review fails', async () => {
+      await renderPage('', { ...SCENARIO, accessFails: ['rolebindings'] });
+
+      expect(await screen.findByText('payments-team')).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Add member' }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: /^Remove / }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByText(/admins add and remove members/),
+      ).not.toBeInTheDocument();
     });
 
     it('offers Add member without Remove to a person who may create RoleBindings but not delete them', async () => {
