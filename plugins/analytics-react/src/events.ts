@@ -47,6 +47,11 @@ export const portalEvents = defineEvents({
       'An agent was deleted in the Agent Platform, live or committed to Git as a pull request; a live delete that found nothing left to remove is not counted.',
     attributes: { mode: ['apply', 'commit'] },
   },
+  'AgentPlatform.agentMoved': {
+    description:
+      "An organization's agent was moved between its organization namespace and its public namespace, on the organization's page, live or committed to Git as a pull request.",
+    attributes: { to: ['public', 'private'], mode: ['apply', 'commit'] },
+  },
   'AgentPlatform.sessionStarted': {
     description: 'A session with an agent was started.',
     attributes: {
@@ -124,11 +129,6 @@ export const portalEvents = defineEvents({
     description:
       "An agent was added to, or removed from, the person's favorites.",
     attributes: { change: ['added', 'removed'] },
-  },
-  'AgentPlatform.toolActivityChanged': {
-    description:
-      "The session page's tool activity was shown or hidden, a choice kept for the person's later sessions.",
-    attributes: { change: ['shown', 'hidden'] },
   },
   'AgentPlatform.sessionNotificationLevelChanged': {
     description:

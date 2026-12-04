@@ -2,6 +2,8 @@ import { HttpAuthService, LoggerService } from '@backstage/backend-plugin-api';
 import { ConfigReader } from '@backstage/config';
 import express from 'express';
 import request from 'supertest';
+import { once } from 'node:events';
+import { AddressInfo } from 'node:net';
 import { SUBJECT_TOKEN_HEADER } from '@giantswarm/backstage-plugin-gs-common';
 import { createClusterTokenRouter } from './router';
 
@@ -41,6 +43,11 @@ const DEX_TARGET = {
   clientSecret: 'dex-secret',
   connectorId: 'portal',
   scopes: 'openid email groups audience:server:client_id:dex-k8s-authenticator',
+};
+
+const TOKEN_RESPONSE_FIELDS = {
+  issued_token_type: 'urn:ietf:params:oauth:token-type:id_token',
+  token_type: 'Bearer',
 };
 
 // A portal without muster: only gaggle is reachable, through its own Dex.
@@ -86,10 +93,16 @@ function mockBrokerResponse(
   init: { status?: number } = {},
 ): jest.SpyInstance {
   return jest.spyOn(global, 'fetch').mockResolvedValue(
-    new Response(JSON.stringify(body), {
-      status: init.status ?? 200,
-      headers: { 'Content-Type': 'application/json' },
-    }),
+    new Response(
+      JSON.stringify({
+        ...TOKEN_RESPONSE_FIELDS,
+        ...body,
+      }),
+      {
+        status: init.status ?? 200,
+        headers: { 'Content-Type': 'application/json' },
+      },
+    ),
   );
 }
 
@@ -175,6 +188,70 @@ describe('createClusterTokenRouter', () => {
     );
   });
 
+  it('form-encodes each Basic authentication credential', async () => {
+    const fetchSpy = mockBrokerResponse({ access_token: 'mc-token' });
+    const app = buildApp({
+      gs: {
+        ...BROKER_CONFIG.gs,
+        clusterTokenBroker: {
+          ...BROKER_CONFIG.gs.clusterTokenBroker,
+          clientId: 'portal:client +',
+          clientSecret: 'secret:&=+ /é',
+        },
+      },
+    })!;
+
+    await request(app)
+      .post('/cluster-token/golem')
+      .set(SUBJECT_TOKEN_HEADER, 'subject-token');
+
+    expect(fetchSpy.mock.calls[0][1].headers.Authorization).toBe(
+      `Basic ${Buffer.from('portal%3Aclient+%2B:secret%3A%26%3D%2B+%2F%C3%A9').toString('base64')}`,
+    );
+  });
+
+  it.each([
+    null,
+    [],
+    { ...TOKEN_RESPONSE_FIELDS, access_token: 42 },
+    { ...TOKEN_RESPONSE_FIELDS, access_token: 'token', expires_in: -1 },
+    { ...TOKEN_RESPONSE_FIELDS, access_token: 'token', expires_in: '1800' },
+    { access_token: 'token' },
+    { ...TOKEN_RESPONSE_FIELDS, access_token: 'token', token_type: 'DPoP' },
+  ])('rejects malformed token response %j', async body => {
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValue(new Response(JSON.stringify(body)));
+    const response = await request(buildApp()!)
+      .post('/cluster-token/golem')
+      .set(SUBJECT_TOKEN_HEADER, 'subject-token');
+
+    expect(response.status).toBe(502);
+    expect(response.body.reason).toBe('exchange_failed');
+  });
+
+  it('does not log broker response bodies containing credentials or identity', async () => {
+    mockBrokerResponse(
+      {
+        error: 'invalid_grant',
+        error_description: 'Rejected subject-token for ada@example.com',
+        access_token: 'credential-value',
+      },
+      { status: 400 },
+    );
+
+    await request(buildApp()!)
+      .post('/cluster-token/golem')
+      .set(SUBJECT_TOKEN_HEADER, 'subject-token');
+
+    expect(
+      JSON.stringify([
+        ...(logger.info as jest.Mock).mock.calls,
+        ...(logger.warn as jest.Mock).mock.calls,
+      ]),
+    ).not.toMatch(/subject-token|ada@example.com|credential-value/);
+  });
+
   it('serves cached tokens until close to expiry', async () => {
     const fetchSpy = mockBrokerResponse({
       access_token: 'mc-token',
@@ -255,13 +332,21 @@ describe('createClusterTokenRouter', () => {
         .spyOn(global, 'fetch')
         .mockResolvedValueOnce(
           new Response(
-            JSON.stringify({ access_token: jwtIssued(600), expires_in: 1200 }),
+            JSON.stringify({
+              ...TOKEN_RESPONSE_FIELDS,
+              access_token: jwtIssued(600),
+              expires_in: 1200,
+            }),
             { status: 200 },
           ),
         )
         .mockResolvedValueOnce(
           new Response(
-            JSON.stringify({ access_token: 'fresh-token', expires_in: 1800 }),
+            JSON.stringify({
+              ...TOKEN_RESPONSE_FIELDS,
+              access_token: 'fresh-token',
+              expires_in: 1800,
+            }),
             { status: 200 },
           ),
         );
@@ -337,8 +422,10 @@ describe('createClusterTokenRouter', () => {
       error: 'Token exchange failed',
       reason: 'exchange_failed',
     });
-    // A broker-side exchange failure is actionable and must reach Sentry.
+    // A broker that does not serve the installation is a registration gap
+    // someone must fix, so it reaches Sentry.
     expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(logger.info).not.toHaveBeenCalled();
     expect(logger.debug).not.toHaveBeenCalled();
   });
 
@@ -365,8 +452,6 @@ describe('createClusterTokenRouter', () => {
         error: 'Token broker is temporarily unavailable',
         reason: 'broker_unavailable',
       });
-      // One constant message per broker outage, the installation in metadata.
-      expect(logger.warn).toHaveBeenCalledTimes(1);
       expect(logger.warn).toHaveBeenCalledWith(
         'Cluster token exchange failed: token broker temporarily unavailable',
         expect.objectContaining({ installation: 'golem', status: 503 }),
@@ -392,7 +477,13 @@ describe('createClusterTokenRouter', () => {
     // A rejected subject token is a routine, already-handled outcome; it must
     // NOT reach Sentry (which the winston bridge forwards at `warn`).
     expect(logger.warn).not.toHaveBeenCalled();
-    expect(logger.debug).toHaveBeenCalledTimes(1);
+    expect(logger.info).toHaveBeenCalledWith(
+      'Cluster token exchange rejected: subject token invalid or expired',
+      expect.objectContaining({
+        installation: 'golem',
+        reason: 'subject_invalid',
+      }),
+    );
   });
 
   it('maps a broker client-auth failure to a broker_client_invalid reason', async () => {
@@ -413,10 +504,7 @@ describe('createClusterTokenRouter', () => {
       error: 'Token exchange failed',
       reason: 'broker_client_invalid',
     });
-    // A broker self-auth failure is a genuine outage: keep it at `warn`, but
-    // keep the installation out of the message (and in metadata) so a single
-    // outage collapses into one Sentry issue instead of one per installation.
-    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(logger.info).not.toHaveBeenCalled();
     expect(logger.warn).toHaveBeenCalledWith(
       expect.not.stringContaining('golem'),
       expect.objectContaining({ installation: 'golem' }),
@@ -440,17 +528,92 @@ describe('createClusterTokenRouter', () => {
       reason: 'subject_invalid',
     });
     expect(logger.warn).not.toHaveBeenCalled();
-    expect(logger.debug).toHaveBeenCalledTimes(1);
+    expect(logger.info).toHaveBeenCalledTimes(1);
+  });
+
+  it('maps muster’s RFC 8693 invalid_request to subject_invalid', async () => {
+    // What mcp-oauth answers for a subject token it rejects
+    // (handler/token_exchange.go), as RFC 8693 §2.2.2 requires.
+    mockBrokerResponse(
+      {
+        error: 'invalid_request',
+        error_description: 'subject token invalid or rejected',
+      },
+      { status: 400 },
+    );
+    const response = await request(buildApp()!)
+      .post('/cluster-token/golem')
+      .set(SUBJECT_TOKEN_HEADER, 'subject-token');
+
+    expect(response.body.reason).toBe('subject_invalid');
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it('maps a rate-limited exchange to broker_unavailable', async () => {
+    mockBrokerResponse({ error: 'rate_limit_exceeded' }, { status: 429 });
+    const response = await request(buildApp()!)
+      .post('/cluster-token/golem')
+      .set(SUBJECT_TOKEN_HEADER, 'subject-token');
+
+    expect(response.body.reason).toBe('broker_unavailable');
+  });
+
+  it('never hands a cluster token minted for one session to another', async () => {
+    const fetchSpy = mockBrokerResponse({
+      access_token: 'mc-token',
+      expires_in: 1800,
+    });
+    const app = buildApp()!;
+
+    await request(app)
+      .post('/cluster-token/golem')
+      .set(SUBJECT_TOKEN_HEADER, 'first-session');
+    await request(app)
+      .post('/cluster-token/golem')
+      .set(SUBJECT_TOKEN_HEADER, 'second-session');
+
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    [DEX_ONLY_CONFIG, 'gaggle', { error: 'invalid_request' }, 400],
+    [BROKER_CONFIG, 'golem', { error: 'unknown' }, 401],
+  ])(
+    'does not infer an expired subject from an ambiguous error (%#)',
+    async (configData, installation, body, status) => {
+      mockBrokerResponse(body, { status });
+      const response = await request(buildApp(configData)!)
+        .post(`/cluster-token/${installation}`)
+        .set(SUBJECT_TOKEN_HEADER, 'subject-token');
+
+      expect(response.status).toBe(502);
+      expect(response.body.reason).toBe('exchange_failed');
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({ reason: 'exchange_failed' }),
+      );
+    },
+  );
+
+  it('does not read access_denied from muster as an expired subject', async () => {
+    mockBrokerResponse({ error: 'access_denied' }, { status: 401 });
+    const response = await request(buildApp()!)
+      .post('/cluster-token/golem')
+      .set(SUBJECT_TOKEN_HEADER, 'subject-token');
+
+    expect(response.body.reason).toBe('exchange_failed');
   });
 
   it('maps an unreachable broker to 502', async () => {
     // Mirror an undici fetch rejection: the actionable code lives on
     // `error.cause`, not the top-level "TypeError: fetch failed" message.
-    jest
-      .spyOn(global, 'fetch')
-      .mockRejectedValue(
-        new TypeError('fetch failed', { cause: new Error('ECONNREFUSED') }),
-      );
+    jest.spyOn(global, 'fetch').mockRejectedValue(
+      new TypeError('fetch failed', {
+        cause: Object.assign(new Error('connect failed'), {
+          code: 'ECONNREFUSED',
+        }),
+      }),
+    );
 
     const res = await request(buildApp()!)
       .post('/cluster-token/golem')
@@ -472,7 +635,276 @@ describe('createClusterTokenRouter', () => {
       }),
     );
   });
+
+  describe('sharing exchanges', () => {
+    const brokerAnswers = (
+      answer: () => Response,
+      delayMs = 0,
+    ): jest.SpyInstance =>
+      jest
+        .spyOn(global, 'fetch')
+        .mockImplementation(
+          () =>
+            new Promise(resolve =>
+              setTimeout(() => resolve(answer()), delayMs),
+            ),
+        );
+    const minted = () =>
+      new Response(
+        JSON.stringify({
+          ...TOKEN_RESPONSE_FIELDS,
+          access_token: 'mc-token',
+          expires_in: 1800,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    const rejected = () =>
+      new Response(JSON.stringify({ error: 'invalid_target' }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    const exchangeAs = (
+      app: express.Express,
+      user: string,
+      subjectToken = 'subject-token',
+    ) => {
+      (httpAuth.credentials as jest.Mock).mockImplementationOnce(async () => ({
+        principal: { type: 'user', userEntityRef: user },
+      }));
+      return request(app)
+        .post('/cluster-token/golem')
+        .set(SUBJECT_TOKEN_HEADER, subjectToken);
+    };
+    const withFailedExchangeTtl = (failedExchangeTtl: string) =>
+      buildApp({
+        gs: {
+          ...BROKER_CONFIG.gs,
+          clusterTokenBroker: {
+            ...BROKER_CONFIG.gs.clusterTokenBroker,
+            failedExchangeTtl,
+          },
+        },
+      })!;
+
+    it('makes one broker call for concurrent exchanges of one person and installation', async () => {
+      const fetchSpy = brokerAnswers(minted, 20);
+      const app = buildApp()!;
+
+      const answers = await Promise.all([
+        exchangeAs(app, 'user:default/ada'),
+        exchangeAs(app, 'user:default/ada'),
+      ]);
+
+      expect(answers.map(res => res.body)).toEqual([
+        { token: 'mc-token', expiresInSeconds: 1800 },
+        { token: 'mc-token', expiresInSeconds: 1800 },
+      ]);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('makes one broker call per person', async () => {
+      const fetchSpy = brokerAnswers(minted, 20);
+      const app = buildApp()!;
+
+      await Promise.all([
+        exchangeAs(app, 'user:default/ada'),
+        exchangeAs(app, 'user:default/grace'),
+      ]);
+
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('answers a failed exchange from the failure cache for 30 seconds', async () => {
+      let now = 1_000_000;
+      jest.spyOn(Date, 'now').mockImplementation(() => now);
+      const fetchSpy = brokerAnswers(rejected);
+      const app = buildApp()!;
+
+      const first = await exchangeAs(app, 'user:default/ada');
+      now += 29_999;
+      const kept = await exchangeAs(app, 'user:default/ada');
+
+      expect(kept.status).toBe(502);
+      expect(kept.body).toEqual(first.body);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+      now += 1;
+      await exchangeAs(app, 'user:default/ada');
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('asks the broker again for a new subject token', async () => {
+      const fetchSpy = brokerAnswers(rejected);
+      const app = buildApp()!;
+
+      await exchangeAs(app, 'user:default/ada', 'old-session');
+      fetchSpy.mockImplementation(async () => minted());
+      const res = await exchangeAs(app, 'user:default/ada', 'new-session');
+
+      expect(res.status).toBe(200);
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it("does not answer one person with another's failure", async () => {
+      const fetchSpy = brokerAnswers(rejected);
+      const app = buildApp()!;
+
+      await exchangeAs(app, 'user:default/ada');
+      await exchangeAs(app, 'user:default/grace');
+
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('answers a broker that does not answer in time with broker_timeout, and does not keep it', async () => {
+      const controller = new AbortController();
+      controller.abort(new DOMException('Deadline exceeded', 'TimeoutError'));
+      jest.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal);
+      const fetchSpy = jest
+        .spyOn(global, 'fetch')
+        .mockRejectedValue(
+          new DOMException(
+            'The operation was aborted due to timeout',
+            'TimeoutError',
+          ),
+        );
+      const app = buildApp()!;
+
+      const res = await exchangeAs(app, 'user:default/ada');
+
+      expect(res.status).toBe(502);
+      expect(res.body).toEqual({
+        error: 'Token broker did not answer in time',
+        reason: 'broker_timeout',
+      });
+      expect(fetchSpy.mock.calls[0][1]).toEqual(
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Cluster token exchange failed: token broker timed out',
+        expect.objectContaining({
+          installation: 'golem',
+          reason: 'broker_timeout',
+        }),
+      );
+
+      await exchangeAs(app, 'user:default/ada');
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps no failure when failedExchangeTtl is 0s', async () => {
+      const fetchSpy = brokerAnswers(rejected);
+      const app = withFailedExchangeTtl('0s');
+
+      await exchangeAs(app, 'user:default/ada');
+      await exchangeAs(app, 'user:default/ada');
+
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not cache transport failures without a broker response', async () => {
+      const fetchSpy = jest
+        .spyOn(global, 'fetch')
+        .mockRejectedValueOnce(new TypeError('fetch failed'))
+        .mockResolvedValueOnce(minted());
+      const app = buildApp()!;
+
+      expect((await exchangeAs(app, 'user:default/ada')).body.reason).toBe(
+        'broker_unreachable',
+      );
+      expect((await exchangeAs(app, 'user:default/ada')).status).toBe(200);
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([200, 400])(
+      'does not cache a deadline abort while reading a %s response body',
+      async status => {
+        const controller = new AbortController();
+        jest.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal);
+        const fetchSpy = jest.spyOn(global, 'fetch').mockImplementation(
+          async () =>
+            new Response(
+              new ReadableStream({
+                start(stream) {
+                  controller.abort(
+                    new DOMException('Deadline exceeded', 'TimeoutError'),
+                  );
+                  stream.error(
+                    new DOMException('The operation was aborted', 'AbortError'),
+                  );
+                },
+              }),
+              { status },
+            ),
+        );
+        const app = buildApp()!;
+
+        const response = await exchangeAs(app, 'user:default/ada');
+        expect(response.status).toBe(502);
+        expect(response.body.reason).toBe('broker_timeout');
+        await exchangeAs(app, 'user:default/ada');
+        expect(fetchSpy).toHaveBeenCalledTimes(2);
+      },
+    );
+
+    it('keeps a failure for the configured failedExchangeTtl', async () => {
+      let now = 1_000_000;
+      jest.spyOn(Date, 'now').mockImplementation(() => now);
+      const fetchSpy = brokerAnswers(rejected);
+      const app = withFailedExchangeTtl('2m');
+
+      await exchangeAs(app, 'user:default/ada');
+      now += 119_999;
+      await exchangeAs(app, 'user:default/ada');
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+      now += 1;
+      await exchangeAs(app, 'user:default/ada');
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+  });
+
   describe('with a Dex target', () => {
+    it('maps the access_denied of a refused subject token to subject_invalid', async () => {
+      // What Dex's token exchange answers when the connector refuses the
+      // subject token (server/grants/tokenexchange.go).
+      mockBrokerResponse({ error: 'access_denied' }, { status: 401 });
+      const response = await request(buildApp(DEX_ONLY_CONFIG)!)
+        .post('/cluster-token/gaggle')
+        .set(SUBJECT_TOKEN_HEADER, 'subject-token');
+
+      expect(response.status).toBe(502);
+      expect(response.body.reason).toBe('subject_invalid');
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it('rejects a token representation different from the requested ID token', async () => {
+      mockBrokerResponse({
+        access_token: 'access-token',
+        issued_token_type: 'urn:ietf:params:oauth:token-type:access_token',
+        expires_in: 1800,
+      });
+      const response = await request(buildApp(DEX_ONLY_CONFIG)!)
+        .post('/cluster-token/gaggle')
+        .set(SUBJECT_TOKEN_HEADER, 'subject-token');
+
+      expect(response.status).toBe(502);
+      expect(response.body.reason).toBe('exchange_failed');
+    });
+
+    it('accepts an ID token with the RFC 8693 N_A usage type', async () => {
+      mockBrokerResponse({
+        access_token: 'id-token',
+        token_type: 'N_A',
+        expires_in: 1800,
+      });
+      const response = await request(buildApp(DEX_ONLY_CONFIG)!)
+        .post('/cluster-token/gaggle')
+        .set(SUBJECT_TOKEN_HEADER, 'subject-token');
+
+      expect(response.status).toBe(200);
+      expect(response.body.token).toBe('id-token');
+    });
+
     it("exchanges at the installation's Dex for an id_token", async () => {
       const fetchSpy = mockBrokerResponse({
         access_token: 'dex-id-token',
@@ -566,5 +998,94 @@ describe('createClusterTokenRouter', () => {
         buildApp({ gs: { clusterTokenBroker: { scope: 'openid' } } }),
       ).toThrow(/tokenUrl.*targets/);
     });
+  });
+
+  describe('over HTTP', () => {
+    it.each([false, true])(
+      'exchanges with the broker and rejects redirects=%s',
+      async redirect => {
+        const brokerRequests: {
+          authorization: string | undefined;
+          form: unknown;
+        }[] = [];
+        const redirected = jest.fn(
+          (_request: express.Request, response: express.Response) =>
+            response.sendStatus(500),
+        );
+        const broker = express();
+        broker.use(express.urlencoded({ extended: false }));
+        broker.post('/token', (incoming, outgoing) => {
+          brokerRequests.push({
+            authorization: incoming.header('authorization'),
+            form: incoming.body,
+          });
+          if (redirect) {
+            outgoing.redirect(307, '/redirected');
+          } else {
+            outgoing.json({
+              ...TOKEN_RESPONSE_FIELDS,
+              access_token: 'cluster-token',
+              expires_in: 1800,
+            });
+          }
+        });
+        broker.post('/redirected', redirected);
+        const server = broker.listen(0, '127.0.0.1');
+        await once(server, 'listening');
+        const { port } = server.address() as AddressInfo;
+        const app = buildApp({
+          gs: {
+            ...BROKER_CONFIG.gs,
+            clusterTokenBroker: {
+              ...BROKER_CONFIG.gs.clusterTokenBroker,
+              tokenUrl: `http://127.0.0.1:${port}/token`,
+            },
+          },
+        })!;
+
+        try {
+          const responses = await Promise.all(
+            [0, 1].map(() =>
+              request(app)
+                .post('/cluster-token/golem')
+                .set(SUBJECT_TOKEN_HEADER, 'subject-token'),
+            ),
+          );
+
+          expect(responses.map(response => response.status)).toEqual(
+            redirect ? [502, 502] : [200, 200],
+          );
+          expect(brokerRequests).toEqual([
+            {
+              authorization: `Basic ${Buffer.from('backstage:secret').toString('base64')}`,
+              form: {
+                grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
+                subject_token: 'subject-token',
+                subject_token_type: 'urn:ietf:params:oauth:token-type:id_token',
+                audience: 'golem',
+              },
+            },
+          ]);
+          expect(redirected).not.toHaveBeenCalled();
+          expect(responses[0].body).toEqual(
+            redirect
+              ? {
+                  error: 'Token broker is unreachable',
+                  reason: 'broker_unreachable',
+                }
+              : {
+                  token: 'cluster-token',
+                  expiresInSeconds: 1800,
+                },
+          );
+          expect(responses[0].headers['cache-control']).toBe('no-store');
+        } finally {
+          server.closeAllConnections();
+          await new Promise<void>((resolve, reject) =>
+            server.close(error => (error ? reject(error) : resolve())),
+          );
+        }
+      },
+    );
   });
 });

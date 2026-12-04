@@ -1,4 +1,4 @@
-import { ReactNode, useId } from 'react';
+import { ReactNode, useId, useState } from 'react';
 import {
   Accordion,
   AccordionGroup,
@@ -21,6 +21,11 @@ const useStyles = makeStyles(theme => ({
       paddingBottom: theme.spacing(1),
     },
   },
+  // The line style of TechnicalDetailsFoldOut.
+  outlined: {
+    border: '1px solid var(--bui-border-1)',
+    borderRadius: 12,
+  },
 }));
 
 export type SimpleAccordionProps = {
@@ -37,6 +42,18 @@ export type SimpleAccordionProps = {
    * button. Set it to sit one below the surrounding section's heading.
    */
   headingLevel?: 1 | 2 | 3 | 4 | 5 | 6;
+  /**
+   * A 1px line around the section with rounded corners, as
+   * `TechnicalDetailsFoldOut` has: for a section on its own on a page, where
+   * the caret would otherwise sit in empty space.
+   */
+  outlined?: boolean;
+  /**
+   * Mount the content only while the section is open. bui keeps a closed
+   * panel mounted, merely hidden, so content that reads data on mount would
+   * read it before anyone asked.
+   */
+  lazy?: boolean;
 };
 
 /**
@@ -60,21 +77,25 @@ export const SimpleAccordion = ({
   children,
   defaultExpanded,
   headingLevel = 3,
+  outlined = false,
+  lazy = false,
 }: SimpleAccordionProps) => {
   const classes = useStyles();
   // bui identifies an accordion within its group by id, and this component owns
   // the group — so generate one rather than making every caller invent a unique
   // string. A title-derived id would not work for a node title anyway.
   const id = useId();
+  const [isExpanded, setExpanded] = useState(Boolean(defaultExpanded));
 
   return (
     <AccordionGroup
       className={classes.group}
       defaultExpandedKeys={defaultExpanded ? new Set([id]) : undefined}
+      onExpandedChange={keys => setExpanded(keys.has(id))}
     >
-      <Accordion id={id}>
+      <Accordion id={id} className={outlined ? classes.outlined : undefined}>
         <AccordionTrigger level={headingLevel}>{title}</AccordionTrigger>
-        <AccordionPanel>{children}</AccordionPanel>
+        <AccordionPanel>{!lazy || isExpanded ? children : null}</AccordionPanel>
       </Accordion>
     </AccordionGroup>
   );

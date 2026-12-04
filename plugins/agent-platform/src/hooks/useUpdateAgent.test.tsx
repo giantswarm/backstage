@@ -10,9 +10,11 @@ import {
 
 import { useUpdateAgent } from './useUpdateAgent';
 import { committedTo } from '../lib/__fixtures__/gitOpsCommit';
+import { answeringInfo } from '../lib/__testUtils__/answeringInfo';
 
 const callTool = jest.fn();
-const musterApi = { callTool } as unknown as MusterApi;
+// An agent tool reads get_info first; `callTool` records only the others.
+const musterApi = { callTool: answeringInfo(callTool) } as unknown as MusterApi;
 const analyticsApi = mockApis.analytics.mock();
 
 function expectAgentUpdated(

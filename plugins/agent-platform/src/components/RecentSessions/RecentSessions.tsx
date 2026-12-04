@@ -31,8 +31,8 @@ import {
 import { workspaceNameLabel } from '../../lib/sessionWorkspace';
 import { ACTIVE_REFETCH_INTERVAL_MS } from '../../lib/kagentSessionPolling';
 import { sessionDetailRouteRef, sessionsRouteRef } from '../../routes';
-import { AgentPlatformProviders } from '../AgentPlatformProviders';
 import { PortalSessionEndedAlert } from '../PortalSessionEndedAlert';
+import { AgentPlatformShellProviders } from '../AgentPlatformProviders';
 import { useSessions } from '../SessionsDataProvider';
 import type { SessionRow } from '../SessionsDataProvider';
 import { sessionsListSearch } from '../SessionsTable/filters';
@@ -557,8 +557,8 @@ function RecentSessionsList({
  * session waiting for the person, then the most recently *active*, closed by
  * the All sessions link; the full rule is `groupRailSessions`'.
  *
- * Mounts its own data providers. Renders nothing when the session detail route
- * is not bound, which is the case when the Agent Platform page is disabled.
+ * Mounts the shell's data providers. Renders nothing when the session detail
+ * route is not bound, as when the Agent Platform page is disabled.
  */
 export function RecentSessions({
   limit = DEFAULT_RECENT_SESSIONS_LIMIT,
@@ -569,12 +569,12 @@ export function RecentSessions({
     return null;
   }
   return (
-    <AgentPlatformProviders>
+    <AgentPlatformShellProviders>
       <RecentSessionsList
         limit={limit}
         sessionDetailRoute={sessionDetailRoute}
         shellRail={shellRail}
       />
-    </AgentPlatformProviders>
+    </AgentPlatformShellProviders>
   );
 }

@@ -2,13 +2,16 @@ import {
   buildAgents,
   buildConnectors,
   buildOrganizationConnectors,
+  buildPublicConnectors,
   buildExecutions,
   buildInstallations,
+  buildMessageSessions,
   buildOrganizations,
   buildSessions,
   buildToolsetPresets,
   buildTurnSessions,
   buildWorkflows,
+  numberRepeatedTitles,
   type AgentBuilderSettings,
   type BuilderSettings,
   type ConnectorState,
@@ -23,6 +26,7 @@ import {
   type FixtureWorkflow,
   type InstallationState,
   type OrganizationState,
+  type SessionMessage,
   type SessionState,
   type SessionTurn,
   type WorkflowState,
@@ -49,6 +53,7 @@ import {
   type FixtureHostingData,
   type FixtureHostingSettings,
 } from './hostingBuilders';
+import { buildModels, type FixtureModelConfig } from './modelBuilders';
 import {
   buildClusters,
   type FixtureCluster,
@@ -75,7 +80,10 @@ export type FixtureDataSet = {
   agents: FixtureAgent[];
   /** muster's own connectors, in its namespace. */
   connectors: FixtureConnector[];
-  /** The connectors of the organizations' own namespaces. */
+  /**
+   * The connectors of the organizations' own namespaces, then those of their
+   * public namespaces.
+   */
   organizationConnectors: FixtureConnector[];
   sessions: FixtureSession[];
   workflows: FixtureWorkflow[];
@@ -96,6 +104,12 @@ export type FixtureDataSet = {
   clusters: FixtureCluster[];
   /** The RBAC bindings of each installation's management cluster. */
   rbacBindings: FixtureRbacBinding[];
+  /**
+   * The models (ModelConfigs) of each installation's namespaces. Made from
+   * the organizations alone (`buildModels`), as agent-manager's fixture
+   * makes them again from the organizations it starts with.
+   */
+  models: FixtureModelConfig[];
 } & FixtureHostingData;
 
 /** The settings of a data set: the seed, "now", and each builder's. */
@@ -118,6 +132,11 @@ export type FixtureDataSetSettings = {
    * whose newest turn takes each state, beside `sessions`.
    */
   turnSessions?: BuilderSettings<SessionTurn>;
+  /**
+   * Per installation with a ready agent of a ready organization: sessions
+   * whose user message shows something of its own, beside the others.
+   */
+  messageSessions?: BuilderSettings<SessionMessage>;
   /** Per installation. */
   workflows?: BuilderSettings<WorkflowState>;
   /** Per workflow. */
@@ -225,17 +244,29 @@ export function createFixtureDataSet(
     hosting.gpuClusters,
     settings,
   );
+  // Drawn after the clusters, so adding them left every list above as it was.
+  const messageSessions = buildMessageSessions(
+    context,
+    installations,
+    agents,
+    organizations,
+    settings.messageSessions,
+  );
   return {
     now: context.now,
     installations,
     organizations,
     agents,
     connectors,
-    organizationConnectors: buildOrganizationConnectors(
-      organizations,
-      settings.connectors,
-    ),
-    sessions: [...sessions, ...turnSessions],
+    organizationConnectors: [
+      ...buildOrganizationConnectors(organizations, settings.connectors),
+      ...buildPublicConnectors(installations, settings.connectors),
+    ],
+    sessions: numberRepeatedTitles([
+      ...sessions,
+      ...turnSessions,
+      ...messageSessions,
+    ]),
     workflows,
     executions,
     toolsetPresets: buildToolsetPresets(installations, connectors, workflows),
@@ -248,6 +279,7 @@ export function createFixtureDataSet(
     clusters,
     // Each installation's from a seed of its own: they draw nothing here.
     rbacBindings: buildRbacBindings(context, installations, clusters, settings),
+    models: buildModels(installations, organizations),
     ...hosting,
   };
 }

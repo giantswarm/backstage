@@ -58,15 +58,19 @@ const useStyles = makeStyles({
 });
 
 export function NewAgentPage() {
+  // A public agent's place decides where its models are read: a Customize
+  // pin on another environment would otherwise leave that one the sole
+  // environment with models, and the field would move the agent there.
+  const { state } = useNewAgentForm();
   return (
-    <ModelConfigsProvider>
+    <ModelConfigsProvider pinnedOver={state.publicAgent?.installation}>
       <NewAgentPageContent />
     </ModelConfigsProvider>
   );
 }
 
 function NewAgentPageContent() {
-  const { directory } = useOrganizationDirectory();
+  const { directory, platformNamespaceOf } = useOrganizationDirectory();
   const classes = useStyles();
   const navigate = useNavigate();
   const links = useAgentWizardLinks();
@@ -216,7 +220,9 @@ function NewAgentPageContent() {
         : state.harness.name;
   }
   const defaultsSummary = `${runtimeName} runtime${
-    !pairInMain && owner.sole ? `, owner ${ownerOf(owner.sole, directory)}` : ''
+    !pairInMain && owner.sole
+      ? `, owner ${ownerOf(owner.sole, directory, platformNamespaceOf(state.installation ?? ''))}`
+      : ''
   }${
     state.defaultWorkspace
       ? `, default workspace ${state.defaultWorkspace}`

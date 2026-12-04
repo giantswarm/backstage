@@ -5,6 +5,8 @@ import {
 } from '@giantswarm/backstage-plugin-agent-platform-common';
 import { TAGS_ANNOTATION } from '@giantswarm/backstage-plugin-gs-common';
 import {
+  FIXTURE_MODEL_CONFIG,
+  FIXTURE_PLATFORM_NAMESPACE,
   inInstallation,
   type AgentState,
   type FixtureAgent,
@@ -26,6 +28,7 @@ import {
 
 import type {
   AgentApprovalSetting,
+  AgentManagedBy,
   AgentManagerAgent,
   AgentObjectStatus,
   AgentPluginEntry,
@@ -54,8 +57,13 @@ import { runtimeLostFailure } from './kagentConversations';
 /** The Harness every fixture agent runs on. */
 export const FIXTURE_HARNESS = 'kagent';
 
-/** The ModelConfig every fixture agent reads. */
-export const FIXTURE_MODEL_CONFIG = 'default';
+/**
+ * The platform's namespace the fixture agent-manager's `get_info` names
+ * (`namespaces.default`), where it keeps the installation's models, and the
+ * ModelConfig every fixture agent reads: the data set's. The portal reads
+ * the namespace from `get_info` only.
+ */
+export { FIXTURE_MODEL_CONFIG, FIXTURE_PLATFORM_NAMESPACE };
 
 /** The toolset of the agents the data set builds. */
 export const FIXTURE_TOOLSET = ['preset:read-only'];
@@ -98,6 +106,13 @@ export type FixtureAgentDetails = {
    * settles; `modelConfig` by default.
    */
   observedModelConfig?: string;
+  /** How agent-manager manages it (`managed`); `helmrelease` by default. */
+  managed?: AgentManagedBy;
+  /**
+   * Why agent-manager cannot confirm the Flux labels of its release, in its
+   * words (`helmRelease.gitOpsUnconfirmed`), with `managed: 'unconfirmed'`.
+   */
+  gitOpsUnconfirmed?: string;
 };
 
 /** An agent of the data set, with what agent-manager wrote of it. */
@@ -289,7 +304,9 @@ function verdictOf(verdict: Verdict | undefined): boolean | null {
 /**
  * An agent as agent-manager's `get_agent` reads it back. Its HelmRelease is
  * ready apart from the agent: the release installs a failed agent as well.
- * One whose release failed has no Agent object.
+ * One whose release failed has no Agent object. One whose release's Flux
+ * labels agent-manager cannot confirm (`managed: 'unconfirmed'`) is no more
+ * GitOps-owned than any other, and says why.
  */
 export function agentManagerAgentOf(
   agent: FixtureAgentRecord,
@@ -330,12 +347,15 @@ export function agentManagerAgentOf(
       defaultWorkspace: agent.defaultWorkspace,
     }),
     status,
-    managed: 'helmrelease',
+    managed: agent.managed ?? 'helmrelease',
     helmRelease: {
       name: agent.name,
       namespace: agent.namespace,
       suspended: false,
       gitOpsOwned: false,
+      ...(agent.gitOpsUnconfirmed && {
+        gitOpsUnconfirmed: agent.gitOpsUnconfirmed,
+      }),
       deleting: false,
       ...(exists
         ? { ready: true, reason: 'InstallSucceeded' }
@@ -571,7 +591,10 @@ export function providerBlockOf(
 /**
  * A model as the `ModelConfig` object the pages list, accepted and resolved
  * (but for a missing key Secret, `keyMissing`), the namespace's default
- * annotated as agent-manager marks it.
+ * annotated as agent-manager marks it. agent-manager labels what it writes as
+ * its own (`app.kubernetes.io/managed-by`), as Helm labels the models it
+ * renders: the model page saves agent-manager's model of an organization, or
+ * of its public namespace, through agent-manager.
  */
 export function modelConfigObjectOf(
   model: FixtureModel,
@@ -595,9 +618,11 @@ export function modelConfigObjectOf(
           'meta.helm.sh/release-namespace': model.namespace,
         }),
       },
-      ...(model.helmRelease && {
-        labels: { 'app.kubernetes.io/managed-by': 'Helm' },
-      }),
+      labels: {
+        'app.kubernetes.io/managed-by': model.helmRelease
+          ? 'Helm'
+          : 'agent-manager',
+      },
     },
     spec: {
       provider: model.provider,

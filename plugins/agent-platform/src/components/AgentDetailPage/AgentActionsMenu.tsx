@@ -48,6 +48,13 @@ export type AgentManagerGate = {
    * request too.
    */
   isPlatformOwned?: boolean;
+  /**
+   * Why the portal cannot tell how the agent is written
+   * (`ownershipUncertainReason`): agent-manager's `managed: 'unconfirmed'`,
+   * or a value this portal does not know. Read-only, a pull request too,
+   * whatever `canCommit` says. Absent for any other agent.
+   */
+  ownershipUncertain?: string;
   canCommit: boolean;
   isVerdictPending: boolean;
   /**
@@ -75,7 +82,7 @@ export function agentWriteMode(gate: AgentManagerGate): AgentWriteMode {
   ) {
     return undefined;
   }
-  if (gate.isPlatformOwned) {
+  if (gate.isPlatformOwned || gate.ownershipUncertain) {
     return undefined;
   }
   if (!gate.isGitOpsOwned) {
@@ -103,6 +110,9 @@ export function agentManagerAbsenceReason(
   }
   if (gate.isPlatformOwned) {
     return 'It is owned by the platform, so it is read-only.';
+  }
+  if (gate.ownershipUncertain) {
+    return gate.ownershipUncertain;
   }
   if (gate.isGitOpsOwned) {
     return 'It is applied from Git, so edit it, update its skills or remove it in the GitOps repository.';

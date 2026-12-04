@@ -144,6 +144,20 @@ jest.mock('../NewAgentToolsPage', () => ({
   },
 }));
 jest.mock('../AgentAvatarPreview', () => ({ AgentAvatarPreview: () => null }));
+
+// The page renders outside the plugin's providers: the directory reads no
+// `get_info`, so it is given the platform's namespace agent-manager names.
+jest.mock('../OrganizationDirectoryProvider', () => {
+  const actual = jest.requireActual('../OrganizationDirectoryProvider');
+  const { withTestPlatformNamespace } = jest.requireActual(
+    '../../lib/__fixtures__/organizations',
+  );
+  return {
+    ...actual,
+    useOrganizationDirectory: () =>
+      withTestPlatformNamespace(actual.useOrganizationDirectory()),
+  };
+});
 // The skills step reads the fleet's agents for its Usage filter (T60); the
 // filters have their own suite, so here no agent is known.
 jest.mock('../AgentsDataProvider', () => ({
@@ -1239,6 +1253,23 @@ describe('EditAgentPage', () => {
       await screen.findByText('This agent cannot be edited from here'),
     ).toBeInTheDocument();
     expect(screen.queryByLabelText(/^Name/)).not.toBeInTheDocument();
+  });
+
+  it('has no form, nor a pull request, for an agent whose Flux labels agent-manager cannot confirm', async () => {
+    const { callTool } = await renderEdit(BASE, {
+      agent: { ...AGENT, managed: 'unconfirmed' },
+      info: { ...INFO, capabilities: { commit: true } },
+    });
+
+    expect(
+      await screen.findByText('This agent cannot be edited from here'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/^Flux may apply its release, .* read-only here\.$/),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Name/)).not.toBeInTheDocument();
+    // Not even the pull request's dry run.
+    expect(callsOf(callTool, 'x_agent-manager_update_agent')).toHaveLength(0);
   });
 
   it('has no form for a person who may not update the agent’s release, and says whose role may', async () => {

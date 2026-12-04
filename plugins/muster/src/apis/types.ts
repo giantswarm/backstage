@@ -1,4 +1,8 @@
-import type { ConnectorName } from '@giantswarm/backstage-plugin-gs-common';
+import type {
+  ApprovalLookup,
+  ApprovalDecisionResult,
+  ConnectorName,
+} from '@giantswarm/backstage-plugin-gs-common';
 
 /**
  * Types mirroring the muster workflow data model
@@ -959,82 +963,15 @@ export interface MusterApi {
   ): Promise<ApprovalDecisionResult>;
 }
 
-/** An argument, change or preset entry of an approval, made visible by muster. */
-export type ApprovalValue = {
-  key: string;
-  label: string;
-  value: string;
-  type?: string;
-};
-
-/** A workflow step of an approval. */
-export type ApprovalStepView = {
-  id: string;
-  label: string;
-  tool: string;
-  asks?: boolean;
-  workflow?: string;
-  arguments?: ApprovalValue[];
-};
-
-/**
- * What muster's decision API shows of a pending approval
- * (contract-muster-approval.md §5b). Every text an agent or a connector chose
- * has its invisible characters marked (`⟨U+XXXX⟩`); render it as text only.
- */
-export type ApprovalView = {
-  id: string;
-  status: string;
-  heading: string;
-  message: string;
-  tool: { title: string; name: string; exposed?: string; kind: string };
-  connector?: { displayName: string; server: string };
-  changesData: boolean;
-  arguments: ApprovalValue[];
-  changes?: Array<{ field: string; old: string; new: string }>;
-  preset?: ApprovalValue[];
-  steps?: ApprovalStepView[];
-  agentSays?: string;
-  /**
-   * The asking agent. `displayName` is the name people know it by, from the
-   * session binding agent-manager sent (absent without one): show it as the
-   * name and `namespace/name` as secondary detail.
-   */
-  agent?: { namespace?: string; name: string; displayName?: string };
-  why: { setting: string; source: string };
-  actsFor: { name?: string; subject: string; issuer: string };
-  callerKind: string;
-  /** The asking session's id, truncated. */
-  session?: string;
-  /** The OAuth client the asking session signed in through. */
-  client?: string;
-  installation?: string;
-  canonicalArguments: string;
-  argumentsHash: string;
-  expiresAt: string;
-  digest: string;
-};
-
-/** Why muster showed or decided nothing. */
-export type ApprovalRefusal = {
-  /** muster's HTTP status; 502 when it could not be reached. */
-  status: number;
-  /**
-   * `untrusted_client`, `untrusted_workload`, `acting_party`, `foreign`,
-   * `not_found`, `decided`, `expired`, `changed`, `bad_request`,
-   * `unavailable`, `unreachable`.
-   */
-  error: string;
-  message: string;
-  /** For `decided`: what stands. */
-  decided?: string;
-};
-
-export type ApprovalLookup =
-  { view: ApprovalView } | { refusal: ApprovalRefusal };
-
-export type ApprovalDecisionResult =
-  { status: 'approved' | 'declined' } | { refusal: ApprovalRefusal };
+export type {
+  ApprovalValue,
+  ApprovalStepView,
+  ApprovalView,
+  ApprovalFailure,
+  ApprovalFailure as ApprovalRefusal,
+  ApprovalLookup,
+  ApprovalDecisionResult,
+} from '@giantswarm/backstage-plugin-gs-common';
 
 /**
  * What a sign-in is for: an aggregated server by name, or a provider App

@@ -82,8 +82,14 @@ let mockDirectory = new Map<
     displayName?: string;
   }
 >();
+// The platform's namespace every installation's get_info names, and none
+// still being read.
 jest.mock('../OrganizationDirectoryProvider', () => ({
-  useOrganizationDirectory: () => ({ directory: mockDirectory }),
+  useOrganizationDirectory: () => ({
+    directory: mockDirectory,
+    platformNamespaceOf: () => 'kagent',
+    isLoadingOf: () => false,
+  }),
 }));
 jest.mock('../AgentsDataProvider', () => ({
   useAgents: () => ({ rows: agents, ...mockAgentsRead }),

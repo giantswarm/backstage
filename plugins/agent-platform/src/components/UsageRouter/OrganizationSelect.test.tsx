@@ -24,6 +24,7 @@ describe('OrganizationSelect', () => {
     const user = userEvent.setup();
     render(
       <OrganizationSelect
+        installation="gazelle"
         namespaces={['kagent', 'org-acme', 'org-marian', 'team-x']}
         value={undefined}
         onChange={() => {}}
@@ -55,6 +56,7 @@ describe('OrganizationSelect', () => {
     const onChange = jest.fn();
     const { rerender } = render(
       <OrganizationSelect
+        installation="gazelle"
         namespaces={['kagent', 'org-acme']}
         value={undefined}
         onChange={onChange}
@@ -68,6 +70,7 @@ describe('OrganizationSelect', () => {
     // The control is the URL's: the parent answers the choice with the value.
     rerender(
       <OrganizationSelect
+        installation="gazelle"
         namespaces={['kagent', 'org-acme']}
         value="org-acme"
         onChange={onChange}
@@ -84,6 +87,7 @@ describe('OrganizationSelect', () => {
     const user = userEvent.setup();
     render(
       <OrganizationSelect
+        installation="gazelle"
         namespaces={['kagent']}
         value="org-deep-link"
         onChange={() => {}}
@@ -103,6 +107,7 @@ describe('OrganizationSelect', () => {
     const namespaces = ['kagent', 'org-agent-platform-test-b'];
     const { rerender } = render(
       <OrganizationSelect
+        installation="gazelle"
         namespaces={namespaces}
         value={undefined}
         onChange={onChange}
@@ -117,6 +122,7 @@ describe('OrganizationSelect', () => {
 
     rerender(
       <OrganizationSelect
+        installation="gazelle"
         namespaces={namespaces}
         value="org-agent-platform-test-b"
         onChange={onChange}
@@ -130,6 +136,7 @@ describe('OrganizationSelect', () => {
     const user = userEvent.setup();
     render(
       <OrganizationSelect
+        installation="gazelle"
         // `org-acme` is a Giant Swarm organization no answer names, beside
         // the organization acme; `org-team-x` and `team-x` read the same too.
         namespaces={['org-acme', 'org-acme-x', 'org-team-x', 'team-x']}
@@ -154,6 +161,7 @@ describe('OrganizationSelect', () => {
     const name = 'a-rather-long-organization-name-that-would-widen-the-header';
     const { container, rerender } = render(
       <OrganizationSelect
+        installation="gazelle"
         namespaces={['kagent', `org-${name}`]}
         value={`org-${name}`}
         onChange={() => {}}
@@ -168,6 +176,7 @@ describe('OrganizationSelect', () => {
 
     rerender(
       <OrganizationSelect
+        installation="gazelle"
         namespaces={['kagent', `org-${name}`]}
         value={undefined}
         onChange={() => {}}
@@ -210,6 +219,7 @@ describe('OrganizationSelect', () => {
       const name = 'a-rather-long-organization-name';
       render(
         <OrganizationSelect
+          installation="gazelle"
           namespaces={['kagent', `org-${name}`]}
           value={`org-${name}`}
           onChange={() => {}}
@@ -226,6 +236,7 @@ describe('OrganizationSelect', () => {
       const user = userEvent.setup();
       render(
         <OrganizationSelect
+          installation="gazelle"
           namespaces={['kagent', 'org-acme']}
           value="org-acme"
           onChange={() => {}}

@@ -29,6 +29,7 @@ import {
   parseAuthLoginResult,
   parseAuthLogoutResult,
   reportedErrorHandler,
+  SharedCallCache,
 } from '@giantswarm/backstage-plugin-gs-node';
 import {
   MusterInstallationConfig,
@@ -47,7 +48,7 @@ import {
   type McpToolLatencyResponse,
   type McpUsageRead,
 } from './mcpUsage';
-import { UsageCache, usageCacheKey } from './usageCache';
+import { USAGE_CACHE_TTL_MS, usageCacheKey } from './usageCache';
 import { isOnMusterPages, requestHandoffTicket } from './handoff';
 import {
   type WorkloadTokenSource,
@@ -56,7 +57,7 @@ import {
 } from './workloadToken';
 import { assertOwnToken } from './ownToken';
 import type { CatalogService } from '@backstage/plugin-catalog-node';
-import { approvalIdOf, fetchApproval, postApprovalDecision } from './approvals';
+import { approvalIdOf, fetchApproval, decideApproval } from './approvals';
 
 const EXECUTION_STATUSES = ['inprogress', 'completed', 'failed'] as const;
 
@@ -516,16 +517,16 @@ export async function createRouter(
    */
   const isRefused = (installation: MusterInstallationConfig): boolean =>
     reachability.get(musterProbeUrl(installation.url)).reachable === false;
+  const refusalReason = (installation: MusterInstallationConfig) =>
+    reachability.get(musterProbeUrl(installation.url)).reason ?? 'no answer';
   /**
-   * The 503 a refused call fails with: neither logged nor sent to Sentry, as
-   * the probe logs each state change itself.
+   * The 503 a refused call fails with: not sent to Sentry, as the probe
+   * reports each state change itself.
    */
   const refusalOf = (installation: MusterInstallationConfig) =>
     new MusterUnreachableError(
       installation.name,
-      `not reachable from this portal (${
-        reachability.get(musterProbeUrl(installation.url)).reason ?? 'no answer'
-      })`,
+      `not reachable from this portal (${refusalReason(installation)})`,
     );
   /**
    * Probes again at once after a call to the installation could not reach
@@ -584,6 +585,10 @@ export async function createRouter(
       );
     }
     if (!allowUnreachable && isRefused(installationConfig)) {
+      logger.info('Muster call refused: installation not reachable', {
+        installation: installationConfig.name,
+        reason: refusalReason(installationConfig),
+      });
       throw refusalOf(installationConfig);
     }
     return { config: installationConfig, client };
@@ -1238,7 +1243,7 @@ export async function createRouter(
       return;
     }
     res.json(
-      await postApprovalDecision({
+      await decideApproval({
         installation,
         id,
         decision,
@@ -1363,9 +1368,9 @@ export async function createRouter(
 
   // --- MCP usage (derived from muster's own Prometheus metrics) ------------
 
-  const usageCache = new UsageCache<McpUsageRead>();
-  const toolLatencyCache = new UsageCache<McpToolLatencyResponse>();
-  const prometheusServerCache = new UsageCache<string | undefined>();
+  const usageCache = new SharedCallCache<McpUsageRead>();
+  const toolLatencyCache = new SharedCallCache<McpToolLatencyResponse>();
+  const prometheusServerCache = new SharedCallCache<string | undefined>();
 
   /**
    * The authenticated Backstage user, excluding the shared guest identity:
@@ -1401,7 +1406,7 @@ export async function createRouter(
     const prometheusServer = await prometheusServerCache.read(
       prometheusServerKey(installation, userEntityRef),
       () => findPrometheusServer(client, installation, callOptions),
-      found => found !== undefined,
+      found => (found !== undefined ? USAGE_CACHE_TTL_MS : 0),
     );
     return prometheusServer
       ? { ...installation, prometheusServer }
@@ -1506,7 +1511,7 @@ export async function createRouter(
         );
         return read;
       },
-      read => read.usage.available && read.complete,
+      read => (read.usage.available && read.complete ? USAGE_CACHE_TTL_MS : 0),
     );
     res.json(usage);
   });
@@ -1557,7 +1562,7 @@ export async function createRouter(
           );
           return latency;
         },
-        answer => answer.available,
+        answer => (answer.available ? USAGE_CACHE_TTL_MS : 0),
       ),
     );
   });

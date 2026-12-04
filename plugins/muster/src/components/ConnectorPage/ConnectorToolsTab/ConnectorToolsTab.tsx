@@ -61,7 +61,7 @@ const EFFECT_FACET: CatalogFacet<ToolSummary> = toolEffectFacet(tool =>
   tool.approval?.setting === 'block' ? undefined : toolEffect(tool),
 );
 
-/** The *Approval* dropdown: Allow, Ask, Block, as muster reports them. */
+/** The *Approval* dropdown: Allow, Ask, Disable, as muster reports them. */
 const APPROVAL_FACET: CatalogFacet<ToolSummary> = toolApprovalFacet(tool =>
   tool.approval ? reportedSetting(tool.approval) : undefined,
 );
@@ -447,7 +447,7 @@ export function ConnectorToolsTab({
                   ),
                   facts: approvalFacts(tool, reviewed, grants, shortName),
                   description: blocked.has(tool.name)
-                    ? 'Hidden from everyone, so muster lists it nowhere else.'
+                    ? 'Disabled for everyone, so muster lists it nowhere else.'
                     : (tool.description ?? tool.summary),
                 }))}
               />
@@ -537,7 +537,7 @@ function ApprovalNote({
 }: {
   unavailable: boolean;
   refusalReason?: string;
-  /** The rule is *Block*: tools added later are hidden. */
+  /** The rule is *Block* (*Disable*): tools added later are hidden. */
   blocksNewTools?: boolean;
   /** What every tool does while nobody reviewed the settings. */
   unreviewed: ApprovalSetting | undefined;
@@ -559,8 +559,8 @@ function ApprovalNote({
         <Alert
           className={classes.note}
           status="info"
-          title="Block for new tools"
-          description="Tools this connector adds later are hidden and can't be used until a connector admin sets them, so they are not listed here."
+          title="Disabled for new tools"
+          description="Tools this connector adds later are disabled and can't be used until a connector admin sets them, so they are not listed here."
         />
       )}
       <SettingsNote {...settings} />
@@ -596,7 +596,7 @@ function SettingsNote({
   if (unreviewed) {
     let how = 'A connector admin can review them.';
     if (canChange) {
-      how = 'Review them to choose which tools ask first or are hidden.';
+      how = 'Review them to choose which tools ask first or are disabled.';
     } else if (settingsInGit) {
       how = "Review them in Git: the MCPServer's spec.approval.";
     }

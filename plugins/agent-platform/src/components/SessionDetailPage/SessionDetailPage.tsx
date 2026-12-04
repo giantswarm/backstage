@@ -9,12 +9,8 @@ import {
 } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Link } from '@backstage/core-components';
-import {
-  toastApiRef,
-  useApi,
-  useRouteRef,
-} from '@backstage/frontend-plugin-api';
-import { Alert, Badge, Button, Flex, Switch, Text } from '@backstage/ui';
+import { useRouteRef } from '@backstage/frontend-plugin-api';
+import { Alert, Badge, Button, Flex, Text } from '@backstage/ui';
 import { makeStyles } from '@material-ui/core';
 import {
   DateComponent,
@@ -27,7 +23,6 @@ import {
   ShellPageExpandedOnly,
   ShellPageTitleSkeleton,
   StatusDot,
-  TOUCH_MEDIA,
   useProvidePageHeaderActions,
 } from '@giantswarm/backstage-plugin-ui-react';
 
@@ -60,7 +55,6 @@ import { useAgentAvatarUrl } from '../../hooks/useAgentAvatarUrl';
 import { useAgentIndex } from '../../hooks/useAgentIndex';
 import { usePinnedSessions } from '../../hooks/usePinnedSessions';
 import { useSessionNotificationSettings } from '../../hooks/useSessionNotificationRecord';
-import { useShowToolActivity } from '../../hooks/useShowToolActivity';
 import { useWorkspaceNames } from '../../hooks/useWorkspaceNames';
 import { useMusterServers } from '../../hooks/useMusterServers';
 import { connectorOfTool } from '../../lib/toolset';
@@ -89,6 +83,7 @@ import {
 import { useMusterPages } from '../../hooks/useMusterPages';
 import { useMusterHandoff } from '../../hooks/useMusterHandoff';
 import { useMusterApprovals } from '../../hooks/useMusterApprovals';
+import { inlineApprovalMessageId } from '../../lib/urlElicitation';
 import { SessionComposer } from '../SessionComposer';
 import {
   ChatGptConnectDialog,
@@ -120,7 +115,6 @@ import {
 import { ContinuedSessionBanner } from './ContinuedSessionBanner';
 import type { NotificationLevel } from '../../lib/notificationRecord';
 import { SessionActionsMenu } from './SessionActionsMenu';
-import { useReadingAnchor } from './useReadingAnchor';
 import { SessionRenameDialog } from './SessionRenameDialog';
 import {
   COLUMN_RESERVE_VAR,
@@ -150,9 +144,6 @@ import { remedyNeedsAgent } from '../../lib/egressRemedy';
 import { withEgressRefusals } from '../../lib/egressRefusals';
 import { AgentAvatar } from '../AgentAvatar';
 
-/** Long enough to read why the switch went back, like the other failure toasts. */
-const TOOL_ACTIVITY_TOAST_TIMEOUT_MS = 12000;
-
 /** No installation's workspaces to read, for a session without a workspace. */
 const NO_INSTALLATIONS: string[] = [];
 
@@ -176,35 +167,6 @@ function turnReserve(viewHeight: string, gaps: number): string {
 }
 
 const useStyles = makeStyles(theme => ({
-  // bui's Switch has one size, sized for forms. On the meta line it takes the
-  // line's text size and a proportionally smaller track (1.5 × 0.875rem
-  // rather than 2 × 1.143rem: two thumbs plus their margins wide, so bui's
-  // `translateX(100%)` still lands the thumb at the end). One unit when the
-  // line wraps at phone width.
-  toolActivitySwitch: {
-    gap: 'var(--bui-space-2)',
-    fontSize: 'var(--bui-font-size-2)',
-    lineHeight: 1.4,
-    color: 'var(--bui-fg-secondary)',
-    whiteSpace: 'nowrap',
-    // A 44px thumb target on touch without a taller line: the padding widens
-    // what the label catches, the negative margin gives the height back.
-    [TOUCH_MEDIA]: {
-      paddingBlock: 14,
-      marginBlock: -14,
-    },
-    '& .bui-SwitchIndicator': {
-      flexShrink: 0,
-      width: '1.5rem',
-      height: '0.875rem',
-      borderRadius: '0.875rem',
-      '&::before': {
-        width: '0.625rem',
-        height: '0.625rem',
-        margin: '0.125rem',
-      },
-    },
-  },
   // One readable column, like any chat surface: full-bleed prose is hard to
   // scan, and the conversation is what this page is for.
   //
@@ -918,12 +880,33 @@ function SessionDetail() {
     agentNamespace: agent?.namespace,
     createdAt: row?.createdAt,
   });
+  // The agent's message that asks to open muster's approval page ("… asks you
+  // to open a link to continue." and the link) when the card below decides
+  // that approval here: the card says all of it, and the raw link is a second
+  // way to decide, as Open in muster was.
+  const hiddenMessageId = inlineApprovalMessageId(
+    pendingConfirmation,
+    musterPages,
+    approvals !== undefined,
+  );
   const shownTimeline = useMemo(
     () => ({
       ...timelineWithLive,
-      items: withEgressRefusals(shownItems, egressRefusals, tasks),
+      items: withEgressRefusals(
+        hiddenMessageId
+          ? shownItems.filter(
+              item =>
+                !(
+                  item.kind === 'agent-message' &&
+                  item.messageId === hiddenMessageId
+                ),
+            )
+          : shownItems,
+        egressRefusals,
+        tasks,
+      ),
     }),
-    [timelineWithLive, shownItems, egressRefusals, tasks],
+    [timelineWithLive, shownItems, egressRefusals, tasks, hiddenMessageId],
   );
   // What a refusal's alert offers for this agent: read once there is one
   // that needs it, since it takes agent-manager's reading of the agent and
@@ -990,15 +973,6 @@ function SessionDetail() {
     [notificationLevel, setLevel, installation, sessionId],
   );
 
-  // Whether the conversation shows the agent's tool activity, kept per
-  // person through the StorageApi like the pin.
-  const toastApi = useApi(toastApiRef);
-  const {
-    showToolActivity,
-    isKnown: isToolActivityKnown,
-    setShowToolActivity,
-  } = useShowToolActivity();
-
   // The conversation column and the chat bar docked at its end, held as state
   // through callback refs: both exist only on the loaded path (and the dock
   // only while a composer is offered), and the layout hook re-measures when
@@ -1013,8 +987,11 @@ function SessionDetail() {
   // it. What lands below the visible part shows "Jump to bottom" instead; a
   // session opens at its end, and a message sent is put at the top of the
   // view with room under it for the reply.
-  const { hasNewBelow, jumpToBottom, openAtEnd, revealTurn, markReaderChange } =
-    useJumpToBottom(columnElement, dockElement, shownTimeline);
+  const { hasNewBelow, jumpToBottom, openAtEnd, revealTurn } = useJumpToBottom(
+    columnElement,
+    dockElement,
+    shownTimeline,
+  );
 
   // The message sent from this page's composer, by its `messageId`: its turn
   // holds the room its reply streams into (SessionTimeline's
@@ -1024,31 +1001,6 @@ function SessionDetail() {
   const [reservedMessageId, setReservedMessageId] = useState<string>();
   const revealNextSend = useRef(false);
   const revealedMessageId = useRef<string>();
-
-  // Adding or removing the work summaries around the place being read must
-  // not move it: from the compact header the switch is pressed mid-session.
-  const captureReadingAnchor = useReadingAnchor(showToolActivity);
-  const changeToolActivity = useCallback(
-    (show: boolean) => {
-      captureReadingAnchor();
-      // The summaries it adds or removes are the reader's change: they keep
-      // their place, and do not count as new content below.
-      markReaderChange();
-      // A failed write puts the switch and the conversation back to the
-      // stored choice, so say why rather than let it snap back.
-      setShowToolActivity(show).catch((failure: Error) => {
-        toastApi.post({
-          title: show
-            ? 'Could not show tool activity'
-            : 'Could not hide tool activity',
-          description: failure.message,
-          status: 'danger',
-          timeout: TOOL_ACTIVITY_TOAST_TIMEOUT_MS,
-        });
-      });
-    },
-    [captureReadingAnchor, markReaderChange, setShowToolActivity, toastApi],
-  );
 
   // The menu's Export session: the file is named after the agent, by its
   // technical name where an Agent matched and its display name otherwise.
@@ -1329,18 +1281,14 @@ function SessionDetail() {
   // (`useJumpToBottom`'s `openAtEnd`).
   const openedAtEndFor = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
-    if (
-      !columnElement ||
-      !isToolActivityKnown ||
-      openedAtEndFor.current === sessionId
-    ) {
+    if (!columnElement || openedAtEndFor.current === sessionId) {
       return;
     }
     openedAtEndFor.current = sessionId;
     revealNextSend.current = false;
     setReservedMessageId(undefined);
     openAtEnd();
-  }, [columnElement, isToolActivityKnown, sessionId, openAtEnd]);
+  }, [columnElement, sessionId, openAtEnd]);
 
   // A message sent from the composer: its echo is on screen with the same
   // render that holds it as pending, so its turn takes the room for its
@@ -1880,21 +1828,6 @@ function SessionDetail() {
     </Text>
   );
 
-  /* A view preference for the conversation below, so it sits on the line
-     that describes the session rather than among the actions on it (PO), at
-     the line's text size. Rendered here rather than through ShellPage's
-     `meta`, which wraps its content in text the switch's label cannot nest
-     in. Held until the stored choice is read, like the conversation, so it
-     never shows a state it is about to flip from. */
-  const toolActivitySwitch = isToolActivityKnown && (
-    <Switch
-      label="Show tool activity"
-      isSelected={showToolActivity}
-      onChange={changeToolActivity}
-      className={classes.toolActivitySwitch}
-    />
-  );
-
   return (
     <Shell
       title={titleButton}
@@ -1905,21 +1838,13 @@ function SessionDetail() {
           {agentLink}
           {workspaceChip}
           {/* The header once it has scrolled away (ShellPage's
-              `compactHeader`) keeps the name, the state, the agent, the
-              switch, the pin and the menu in sight while reading. Where the
-              session runs and when it started are read once, not while
-              reading. At phone width the switch is left out too: beside the
-              state and the agent it wraps the compact row to a third line
-              over the conversation. */}
+              `compactHeader`) keeps the name, the state, the agent, the pin
+              and the menu in sight while reading. Where the session runs and
+              when it started are read once, not while reading. */}
           <ShellPageExpandedOnly>
             {environment}
             {startedMeta}
           </ShellPageExpandedOnly>
-          {toolActivitySwitch && (
-            <ShellPageExpandedOnly onlyAtPhoneWidth>
-              {toolActivitySwitch}
-            </ShellPageExpandedOnly>
-          )}
         </>
       }
       compactHeader
@@ -1968,35 +1893,25 @@ function SessionDetail() {
             <ContinuedSessionBanner continues={continuedFrom} />
           )}
 
-          {/* Held until the stored "Show tool activity" choice is read, so a
-            person who hides the work never sees it appear and vanish. */}
-          {!isToolActivityKnown ? (
-            <LoadingIndicator label="Reading the session…" />
-          ) : (
-            <SessionTimeline
-              timeline={shownTimeline}
-              agentName={row.agentName}
-              egressRemedyFor={egressRemedyFor}
-              agentAvatarUrl={avatarUrl}
-              isAgentWorking={showWorking}
-              streamLost={streamLost}
-              stalledSince={stalledSince}
-              onCancelTurn={isStalled ? stopTurn : undefined}
-              isCancellingTurn={cancellation.isCancelling}
-              // A hand-off's opener was written by the portal, not the person
-              // (UX review M20). Known only from the router state of the arrival:
-              // kagent stores no such flag, so a later visit shows it plain.
-              firstMessageCaption={
-                handoff?.prepared ? 'Prepared by the portal' : undefined
-              }
-              connectorOf={connectorOf}
-              showToolActivity={showToolActivity}
-              isAwaitingPerson={Boolean(
-                state && AWAITING_INPUT_STATES.has(state.key),
-              )}
-              reservedMessageId={reservedMessageId}
-            />
-          )}
+          <SessionTimeline
+            timeline={shownTimeline}
+            agentName={row.agentName}
+            egressRemedyFor={egressRemedyFor}
+            agentAvatarUrl={avatarUrl}
+            isAgentWorking={showWorking}
+            streamLost={streamLost}
+            stalledSince={stalledSince}
+            onCancelTurn={isStalled ? stopTurn : undefined}
+            isCancellingTurn={cancellation.isCancelling}
+            // A hand-off's opener was written by the portal, not the person
+            // (UX review M20). Known only from the router state of the arrival:
+            // kagent stores no such flag, so a later visit shows it plain.
+            firstMessageCaption={
+              handoff?.prepared ? 'Prepared by the portal' : undefined
+            }
+            connectorOf={connectorOf}
+            reservedMessageId={reservedMessageId}
+          />
 
           <JumpToBottom
             isShown={hasNewBelow}

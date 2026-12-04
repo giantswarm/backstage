@@ -30,6 +30,14 @@ import {
 } from '../../apis';
 import type { CredentialOperationRead } from '../../lib/credentialOperations';
 
+// No inventory: the organization directory asks muster's whole list.
+jest.mock('@giantswarm/backstage-plugin-gs', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs'),
+  useInstallationInventory: jest.requireActual(
+    '../../lib/__fixtures__/installationInventory',
+  ).useFakeInstallationInventory,
+}));
+
 jest.mock('../QueryClientProvider', () => {
   const { QueryClient, QueryClientProvider } = jest.requireActual(
     '@tanstack/react-query',

@@ -3,12 +3,14 @@ import { Box, SearchField } from '@backstage/ui';
 import { makeStyles } from '@material-ui/core';
 import {
   CatalogFilterBar,
+  EffectBadge,
   type CatalogFacet,
   type CatalogFilterSelection,
   type CatalogFilters,
   useCatalogFilters,
 } from '@giantswarm/backstage-plugin-ui-react';
 import {
+  APPROVAL_SETTING_LABELS,
   APPROVAL_SETTINGS,
   type ApprovalSetting,
 } from '../../../lib/toolApproval';
@@ -33,7 +35,8 @@ const useStyles = makeStyles({
 });
 
 /**
- * The "What it does" dropdown, as the wizard's catalogue draws it (T81).
+ * The "What it does" dropdown, as the wizard's catalogue draws it (T81):
+ * each option is the effect badge, with its count.
  * `effectOf` says what an item does, or undefined for one that counts
  * nowhere (a blocked tool: muster lists none, so nothing is known of it).
  * One definition for the connector's Tools tab and the tool settings, so
@@ -47,12 +50,16 @@ export function toolEffectFacet<T>(
     label: 'What it does',
     value: effectOf,
     optionLabel: id => TOOL_EFFECT_LABELS[id as ToolEffect] ?? id,
+    optionContent: id =>
+      Object.hasOwn(TOOL_EFFECT_LABELS, id) ? (
+        <EffectBadge effect={id as ToolEffect} hint={false} />
+      ) : undefined,
     order: ['reads', 'changes'],
   };
 }
 
 /**
- * The "Approval" dropdown: Allow, Ask, Block. `settingOf` says what an item
+ * The "Approval" dropdown: Allow, Ask, Disable (`Block`). `settingOf` says what an item
  * is set to (what the row shows), or undefined where nothing is reported. One
  * definition for the connector's Tools tab and the tool settings.
  */
@@ -63,6 +70,7 @@ export function toolApprovalFacet<T>(
     id: 'approval',
     label: 'Approval',
     value: settingOf,
+    optionLabel: id => APPROVAL_SETTING_LABELS[id as ApprovalSetting] ?? id,
     order: APPROVAL_SETTINGS,
   };
 }

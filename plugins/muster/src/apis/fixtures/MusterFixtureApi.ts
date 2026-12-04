@@ -685,11 +685,16 @@ export class MusterFixtureApi implements MusterApi {
   async listTools(installation?: string): Promise<ListToolsResponse> {
     const target = this.reachable(installation);
     return {
-      tools: this.catalogue(target).map(({ name, server, kind }) => ({
-        name,
-        server,
-        kind,
-      })),
+      // With their annotations, as muster's list_tools answers: what a tool
+      // does ("Reads" or "Changes things") is read from them.
+      tools: this.catalogue(target).map(
+        ({ name, server, kind, annotations }) => ({
+          name,
+          server,
+          kind,
+          ...(annotations && { annotations }),
+        }),
+      ),
       servers_requiring_auth: this.liveConnectors(target)
         .map(authStatusOf)
         .filter(status => status.status === 'auth_required')
@@ -834,11 +839,25 @@ export class MusterFixtureApi implements MusterApi {
 
   /**
    * Every approval link shows the same made-up request, pending until it is
-   * decided here. Its commit message is long and on several lines, so the
-   * card shows it collapsed.
+   * decided here. Its commit message is long and on several lines. The agent
+   * that asks is the one the link's `fixtureAgent` names (`namespace/name`,
+   * the session's own in the chat's fixtures), else another one, as when a
+   * link to another agent's request reaches the chat.
    */
   async getApproval(url: string): Promise<ApprovalLookup> {
-    const id = url.split('/').pop() ?? 'fixture';
+    const parsed = new URL(url, 'https://muster.fixture.invalid');
+    const id = parsed.pathname.split('/').pop() || 'fixture';
+    const [askingNamespace, askingName] = (
+      parsed.searchParams.get('fixtureAgent') ?? ''
+    ).split('/');
+    const agent =
+      askingNamespace && askingName
+        ? { namespace: askingNamespace, name: askingName }
+        : {
+            namespace: 'kagent',
+            name: 'release-helper',
+            displayName: 'Release Helper',
+          };
     const commitMessage = [
       'feat: tool approval for agents',
       '',
@@ -877,11 +896,7 @@ export class MusterFixtureApi implements MusterApi {
             type: 'string',
           },
         ],
-        agent: {
-          namespace: 'kagent',
-          name: 'release-helper',
-          displayName: 'Release Helper',
-        },
+        agent,
         agentSays: 'The checks are green, merging as you asked.',
         why: { setting: 'ask', source: 'connector' },
         actsFor: {
@@ -890,7 +905,8 @@ export class MusterFixtureApi implements MusterApi {
           issuer: 'https://dex.example.com',
         },
         callerKind: 'actor JWT',
-        session: 'a1b2c3d4…',
+        // muster sends the session's first eight characters only.
+        session: 'a1b2c3d4...',
         client: 'agent-platform',
         canonicalArguments: JSON.stringify({
           commit_message: commitMessage,

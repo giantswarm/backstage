@@ -10,7 +10,15 @@ import {
 import useLocalStorageState from 'use-local-storage-state';
 import { useRouteRef } from '@backstage/frontend-plugin-api';
 import { Progress } from '@backstage/core-components';
-import { ButtonIcon, Flex, Link, Select, Text } from '@backstage/ui';
+import {
+  Badge,
+  ButtonIcon,
+  Flex,
+  Link,
+  Select,
+  Text,
+  VisuallyHidden,
+} from '@backstage/ui';
 import { makeStyles } from '@material-ui/core/styles';
 import StarIcon from '@material-ui/icons/Star';
 import StarBorderIcon from '@material-ui/icons/StarBorder';
@@ -47,11 +55,16 @@ import { useWarmNewAgentForm } from '../../hooks/useWarmNewAgentForm';
 import {
   ACCESS_GRANT_HINT,
   creatorOf,
+  isOwnerPending,
   ownerOf,
   OWNER_LABEL,
   tenantKindOf,
 } from '../../lib/tenants';
 import type { OrganizationDirectory } from '../../lib/organizations';
+import {
+  PUBLIC_BADGE,
+  publicBadgeDescription,
+} from '../../lib/publicNamespaces';
 import { agentLastUsedAt } from '../../lib/recentAgents';
 import type { ConnectorMark } from '../../lib/connectorMarks';
 import type { AvatarSize } from '../../lib/agentAvatar';
@@ -254,6 +267,10 @@ const useStyles = makeStyles({
       overflowWrap: 'anywhere',
     },
   },
+  // The Public badge keeps its few letters beside the name and the owner.
+  publicBadge: {
+    flex: 'none',
+  },
   // On the name's baseline by its label; the dot stays centred on the label.
   status: {
     flex: 'none',
@@ -389,14 +406,21 @@ type AgentFact = {
 function ownerText(
   namespace: string,
   directory: OrganizationDirectory,
+  platform: string | undefined,
+  /** The installation's answers are still read (`isOwnerPending`). */
+  pending: boolean,
 ): string {
-  const kind = tenantKindOf(namespace, directory);
+  // An owner that cannot be named yet shows nothing until it can.
+  if (isOwnerPending(namespace, directory, pending)) {
+    return '';
+  }
+  const kind = tenantKindOf(namespace, directory, platform);
   if (kind === 'platform') {
     return '';
   }
   return kind === 'organization'
-    ? `${OWNER_LABEL}: ${ownerOf(namespace, directory)}`
-    : ownerOf(namespace, directory);
+    ? `${OWNER_LABEL}: ${ownerOf(namespace, directory, platform)}`
+    : ownerOf(namespace, directory, platform);
 }
 
 /**
@@ -433,15 +457,33 @@ function AgentListItem({
   isFavorite: boolean;
   onToggleFavorite: () => void;
 }) {
-  const { directory } = useOrganizationDirectory();
+  const { directory, platformNamespaceOf, isLoadingOf } =
+    useOrganizationDirectory();
+  const platform = platformNamespaceOf(row.installation);
   const classes = useStyles();
   const stretched = useStretchedLinkStyles();
   const status = agentStatus(row);
   // `undefined`, never `false`, on a phone: bui writes `truncate={false}` as
   // `data-truncate="false"`, which its stylesheet still truncates.
   const truncate = isPhone ? undefined : true;
-  const owner = showTenant ? ownerText(row.namespace, directory) : '';
+  // A public agent names the organization that shares it, whoever else the
+  // list holds: it is not the person's own.
+  let owner = '';
+  if (row.publicOwner && row.tenant) {
+    owner = `${OWNER_LABEL}: ${row.tenant}`;
+  } else if (showTenant) {
+    owner = ownerText(
+      row.namespace,
+      directory,
+      platform,
+      isLoadingOf(row.installation),
+    );
+  }
+  const publicNote = row.publicOwner
+    ? publicBadgeDescription(row.publicOwner)
+    : '';
   const ownerId = useId();
+  const publicId = useId();
   const tagsId = useId();
   // The name's tooltip, with the owner beside it on a line of its own:
   // the name link's hit area covers the row, so the row shows this tooltip
@@ -452,18 +494,22 @@ function AgentListItem({
     : [
         row.name,
         owner,
+        publicNote,
         row.tags.length > 0 ? `Tags: ${row.tags.join(', ')}` : '',
       ]
         .filter(Boolean)
         .join('\n');
-  // The link names the agent; its owner and tags describe it.
+  // The link names the agent; its owner, the Public badge's meaning and its
+  // tags describe it.
   const describedBy =
-    [owner && ownerId, row.tags.length > 0 && tagsId]
+    [owner && ownerId, publicNote && publicId, row.tags.length > 0 && tagsId]
       .filter(Boolean)
       .join(' ') || undefined;
   const creator = creatorOf(
     row.createdBy,
-    tenantKindOf(row.namespace, directory),
+    row.publicOwner
+      ? 'organization'
+      : tenantKindOf(row.namespace, directory, platform),
     row.createdByName,
   );
   const facts: AgentFact[] = [
@@ -558,6 +604,17 @@ function AgentListItem({
             >
               {owner}
             </Text>
+          )}
+          {/* What the badge means is the name's tooltip and the link's
+              description: under the link's hit area a tooltip of its own
+              would never show. The agent's page says it on a press. */}
+          {publicNote && (
+            <>
+              <Badge size="small" className={classes.publicBadge}>
+                {PUBLIC_BADGE}
+              </Badge>
+              <VisuallyHidden id={publicId}>{publicNote}</VisuallyHidden>
+            </>
           )}
           {/* The state shows only when it needs a look, as in the
               prototype; a Ready agent's state is on its own page. The

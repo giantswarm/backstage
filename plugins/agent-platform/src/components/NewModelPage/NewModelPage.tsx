@@ -41,12 +41,12 @@ import { hasServingLayer, useOptionalServing } from '../ServingProvider';
 import {
   INITIAL_MODEL_CONFIG_FORM,
   isListenerRouted,
-  MODEL_CONFIG_NAMESPACE,
   modelConfigFieldErrors,
   modelConfigFormChanged,
   modelConfigFormValues,
   ModelConfigFormValues,
   modelConfigEditOwner,
+  modelOrganizationOf,
   type ModelProvider,
   providersFor,
 } from '../../lib/modelConfigs';
@@ -54,6 +54,7 @@ import { isMarkedDefault, markedIn } from '../../lib/defaultModel';
 import { slugify } from '../../lib/slugify';
 import { OWNER_LABEL, ownerOf, tenantInSentence } from '../../lib/tenants';
 import { useModelNamespaces } from '../../hooks/useModelNamespaces';
+import { platformModelsUnknown } from '../../hooks/modelScope';
 import { useSaveOrganizationModel } from '../../hooks/useSaveOrganizationModel';
 import { useModelSettingsSupport } from '../../hooks/useModelSettingsSupport';
 import { refusedSettingErrors } from '../../lib/modelSettings';
@@ -198,6 +199,16 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
   const organizationSave = useSaveOrganizationModel(installation);
   const organizationDirectory = useOrganizationDirectory();
   const { directory } = organizationDirectory;
+  // The platform's namespace on the installation, as its `get_info` names
+  // it: where the installation's own models go.
+  const platform = installation
+    ? organizationDirectory.platformNamespaceOf(installation)
+    : undefined;
+  // The person's organizations there, which name the public namespaces of
+  // their own: an edited model there is its organization's.
+  const listing = installation
+    ? organizationDirectory.organizationsOf(installation)
+    : undefined;
   // Edit of an organization's model: whether to ask for a new key.
   const [replaceKey, setReplaceKey] = useState(false);
 
@@ -222,24 +233,31 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
     !edit && installation && !choosingOwner && !ownerSignIn
       ? organizationsUndecided(organizationDirectory, installation)
       : undefined;
+  // Where the model goes: none yet while a new one's place is not known,
+  // since the installation's `get_info` has not named the platform's
+  // namespace and no Organization is offered.
+  let target: string | undefined;
+  if (edit) {
+    target = edit.modelConfig.getNamespace();
+  } else if (chosenNamespace && namespaces.includes(chosenNamespace)) {
+    target = chosenNamespace;
+  } else {
+    target = namespaces[0] ?? platform;
+  }
+  const namespace = target ?? '';
   let heldReason: string | undefined;
   if (ownerSignIn) {
     heldReason = `Sign in on ${installation} first: the connector tells which Organizations you may add a model for.`;
   } else if (choosingOwner) {
     heldReason = CHOOSING_OWNER_REASON;
+  } else if (!edit && installation && !target) {
+    heldReason = platformModelsUnknown(organizationDirectory, installation);
   }
-  let namespace: string;
-  if (edit) {
-    namespace = edit.modelConfig.getNamespace() ?? MODEL_CONFIG_NAMESPACE;
-  } else if (chosenNamespace && namespaces.includes(chosenNamespace)) {
-    namespace = chosenNamespace;
-  } else {
-    namespace = namespaces[0] ?? MODEL_CONFIG_NAMESPACE;
-  }
-  const routed = isListenerRouted(namespace, directory);
+  const routed = isListenerRouted(namespace, directory, listing);
   // An organization's model is saved through agent-manager, never with a
   // Secret written from here; the platform's with the person's own writes.
-  const organization = directory.get(namespace);
+  // One of its public namespace is saved with `public: true`.
+  const organization = modelOrganizationOf(namespace, directory, listing);
   // An organization's model has its settings (token limit, prompt caching)
   // where the installation's agent-manager takes them; elsewhere they stay
   // hidden and are never sent.
@@ -256,11 +274,11 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
   // and nothing more is saved from it.
   const [pullRequest, setPullRequest] = useState<CredentialCommit>();
   const providers = useMemo<readonly ModelProvider[]>(() => {
-    const offered = providersFor(namespace, directory);
+    const offered = providersFor(namespace, directory, listing);
     return offered.includes(initialValues.provider) || !edit
       ? offered
       : [...offered, initialValues.provider];
-  }, [namespace, edit, initialValues.provider, directory]);
+  }, [namespace, edit, initialValues.provider, directory, listing]);
   // A provider the new place does not offer gives way to its first one.
   // The listener is a routed model's endpoint, so a typed one goes too.
   useEffect(() => {
@@ -302,7 +320,7 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
   const markOwner = namespaceModels
     .filter(isMarkedDefault)
     // agent-manager moves the mark of an organization's model itself.
-    .map(mc => modelConfigEditOwner(mc, directory))
+    .map(mc => modelConfigEditOwner(mc, { directory, listing, platform }))
     .find(Boolean);
   const [makeDefault, setMakeDefault] = useState(false);
 
@@ -404,7 +422,7 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
     try {
       saved = await saveOrganization({
         organization,
-        namespace,
+        namespace: target,
         values,
         original: edit?.modelConfig,
         makeDefault,
@@ -462,7 +480,7 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
   }, [
     edit,
     values,
-    namespace,
+    target,
     organization,
     replaceKey,
     makeDefault,
@@ -623,7 +641,11 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
         <Alert
           status="warning"
           title="Organizations unknown"
-          description={`Could not learn which Organizations you may add a model for on ${installation}, so this model goes to the platform. ${ownersUnknown}`}
+          description={
+            target
+              ? `Could not learn which Organizations you may add a model for on ${installation}, so this model goes to the platform. ${ownersUnknown}`
+              : `Could not learn which Organizations you may add a model for on ${installation}, nor where its own models go, so no model can be added there now. ${ownersUnknown}`
+          }
         />
       )}
 
@@ -640,7 +662,7 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
               isRequired
               options={namespaces.map(choice => ({
                 id: choice,
-                label: ownerOf(choice, directory),
+                label: ownerOf(choice, directory, platform),
               }))}
               selectedKey={namespace}
               onSelectionChange={key => {
@@ -670,9 +692,9 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
         settingErrors={settingErrors}
       />
 
-      {!edit && installation && (
+      {!edit && installation && target && (
         <DefaultModelChoice
-          where={tenantInSentence(namespace, directory)}
+          where={tenantInSentence(target, directory, platform)}
           marks={marks.map(
             name =>
               namespaceModels
