@@ -146,6 +146,12 @@ jest.mock('../NewAgentToolsPage', () => ({
 }));
 jest.mock('../AgentAvatarPreview', () => ({ AgentAvatarPreview: () => null }));
 
+// The organization whose public namespace the agent's is, where a case names
+// one, as agent-manager names it.
+let mockPublicOwner: PublicOwner | undefined;
+afterEach(() => {
+  mockPublicOwner = undefined;
+});
 // The page renders outside the plugin's providers: the directory reads no
 // `get_info`, so it is given the platform's namespace agent-manager names.
 jest.mock('../OrganizationDirectoryProvider', () => {
@@ -164,12 +170,6 @@ jest.mock('../OrganizationDirectoryProvider', () => {
         : directory;
     },
   };
-});
-// The organization whose public namespace the agent's is, where a case names
-// one, as agent-manager names it.
-let mockPublicOwner: PublicOwner | undefined;
-afterEach(() => {
-  mockPublicOwner = undefined;
 });
 // The skills step reads the fleet's agents for its Usage filter (T60); the
 // filters have their own suite, so here no agent is known.

@@ -672,10 +672,17 @@ which agent-manager's fixture lists too): `triage-desk` in the public namespace
 of the first organization the person is an admin of, so Usage · Cost narrowed
 to that organization shows its private and its public line, and
 `onboarding-guide` in `quince`'s, which stays a namespace of its own because
-`list_organizations` does not name it. Cost, tokens
+`list_organizations` does not name it. On `meadow` the teammates also called
+`intake-desk` in `agents-sedge-7c2d9`, the namespace of an organization
+removed twelve days ago (`removedNamespaces` of the data set), so Usage's
+Organization select offers it marked as removed. Cost, tokens
 by type, calls, durations, output speed, the inference listener's statuses
 and price lookups all count the same calls. Each series starts on the day of
-its first call, as the gateway creates it.
+its first call, as the gateway creates it. kube-state-metrics'
+`kube_namespace_created` (`namespaceSeries` in gs-common) names every
+namespace the cluster has: the platform's, each organization's, and every
+namespace an agent, a model or a cluster of the data set is in, never a
+removed organization's.
 
 The figures are fixed for a seed and a time: the series count back from the
 data set's time (`now`), and the fixture Mimir evaluates instant queries at

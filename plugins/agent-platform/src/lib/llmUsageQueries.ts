@@ -5,6 +5,7 @@ import {
   AgentgatewayGenAiServerRequestDuration as RequestDuration,
   AgentgatewayGenAiServerTimePerOutputToken as TimePerOutputToken,
   AgentgatewayRequestsTotal as Requests,
+  KubeNamespaceCreated,
 } from '@giantswarm/backstage-plugin-gs';
 import {
   counterIncrease,
@@ -259,6 +260,24 @@ export function organizationsSeenQueryFor(
   const { range, at } = usageWindowSpec(options);
   const pin = at === undefined ? '' : ` @ ${at}`;
   return `count by (agent_namespace) (last_over_time(${TokenUsage.name}_sum[${range}]${pin}))`;
+}
+
+/**
+ * How far back a namespace's kube-state-metrics series counts as the
+ * namespace being there now: a gap in the exporter's scrapes shorter than
+ * this removes nothing.
+ */
+export const NAMESPACE_PRESENT_LOOKBACK = '1h';
+
+/**
+ * The namespaces the cluster has now, one series per `namespace`, as
+ * kube-state-metrics reports them, for the Organization scope to tell the
+ * namespace of a removed organization from a current one. Never pinned to the
+ * window: a namespace is removed now, whatever window the page reads. The
+ * value is a count of series and is not read.
+ */
+export function namespacesPresentQuery(): string {
+  return `count by (namespace) (last_over_time(${KubeNamespaceCreated.name}[${NAMESPACE_PRESENT_LOOKBACK}]))`;
 }
 
 /**

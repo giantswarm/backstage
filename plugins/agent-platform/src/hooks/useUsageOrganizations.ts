@@ -2,12 +2,16 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useMimirQuery } from '@giantswarm/backstage-plugin-gs';
 import { useAgents } from '../components/AgentsDataProvider';
 import { UNKNOWN_AGENT_LABEL } from '../lib/llmUsage';
-import { organizationsSeenQueryFor } from '../lib/llmUsageQueries';
+import {
+  namespacesPresentQuery,
+  organizationsSeenQueryFor,
+} from '../lib/llmUsageQueries';
 import type { OrganizationDirectory } from '../lib/organizations';
 import { tenantKindOf, tenantOf } from '../lib/tenants';
 import {
   chargedNamespaces,
   publicNamespacesOf,
+  removedNamespacesOf,
 } from '../lib/usageOrganization';
 import { useOrganizationDirectory } from '../components/OrganizationDirectoryProvider';
 import type { UsageWindow } from '../lib/usageWindow';
@@ -19,6 +23,11 @@ export type UsageOrganizationsView = {
    * nothing is known.
    */
   namespaces: string[];
+  /**
+   * The namespaces of `namespaces` that are a removed organization's
+   * (`removedNamespacesOf`): offered after the current ones, marked.
+   */
+  removed: ReadonlySet<string>;
   isLoading: boolean;
 };
 
@@ -26,18 +35,22 @@ export type UsageOrganizationsView = {
 const KIND_ORDER = { platform: 0, organization: 1, namespace: 2 } as const;
 
 /**
- * `namespaces` in that order, by the name the Organization select shows. Each
- * namespace's kind and name are worked out once, not per comparison.
+ * `namespaces` in that order, by the name the Organization select shows, the
+ * namespaces of removed organizations last. Each namespace's kind and name
+ * are worked out once, not per comparison.
  */
 function sortNamespaces(
   namespaces: Iterable<string>,
   directory: OrganizationDirectory,
   platform: string | undefined,
+  removed: ReadonlySet<string>,
 ): string[] {
   return [...namespaces]
     .map(namespace => ({
       namespace,
-      order: KIND_ORDER[tenantKindOf(namespace, directory, platform)],
+      order:
+        (removed.has(namespace) ? 3 : 0) +
+        KIND_ORDER[tenantKindOf(namespace, directory, platform)],
       label: tenantOf(namespace, directory, platform),
     }))
     .sort((a, b) => a.order - b.order || a.label.localeCompare(b.label))
@@ -60,6 +73,13 @@ function sortNamespaces(
  * (`usageLinesOf`). Only where the installation's `list_organizations` names
  * it as the organization's `publicNamespace`; any other namespace stays an
  * option as it is.
+ *
+ * A removed organization's namespace stays an option, so its spend stays
+ * reachable, but is no current one (`removed`): the cluster no longer has
+ * it, as kube-state-metrics reports the namespaces (one more small query,
+ * never narrowed), and nothing else names it as current
+ * (`removedNamespacesOf`). The options wait for that answer too, so none is
+ * marked after it showed; a failed read marks none.
  */
 export function useUsageOrganizations(
   installation: string | undefined,
@@ -75,6 +95,11 @@ export function useUsageOrganizations(
     // five minutes (`usageWindowSpec`): hold the options across that, so the
     // control neither empties nor vanishes for a round trip.
     keepPreviousAnswer: true,
+  });
+  const present = useMimirQuery({
+    installationName: installation ?? '',
+    query: namespacesPresentQuery(),
+    enabled: Boolean(installation),
   });
   const { rows: agents, isLoading: isLoadingAgents } = useAgents();
   const { directory, platformNamespaceOf, organizationsOf, isLoadingOf } =
@@ -105,33 +130,60 @@ export function useUsageOrganizations(
   // organization.
   const organizationsUndecided =
     installation !== undefined && isLoadingOf(installation);
+  // Which namespaces the cluster has is still read: no option shows that
+  // would then be marked as removed.
+  const presenceUndecided = installation !== undefined && present.isLoading;
   const seenResult =
-    heldFromAnotherScope || organizationsUndecided
+    heldFromAnotherScope || organizationsUndecided || presenceUndecided
       ? undefined
       : seen.data?.data?.result;
-  const namespaces = useMemo(() => {
+  const presentResult = present.error ? undefined : present.data?.data?.result;
+  const { namespaces, removed } = useMemo(() => {
     const set = new Set<string>();
     // A public namespace offers its organization.
     const add = (namespace: string) =>
       set.add(charged.get(namespace) ?? namespace);
+    const seenNamespaces = new Set<string>();
     for (const sample of seenResult ?? []) {
       const namespace = sample.metric?.agent_namespace ?? '';
       if (namespace !== '' && namespace !== UNKNOWN_AGENT_LABEL) {
+        seenNamespaces.add(namespace);
         add(namespace);
       }
     }
     // The roster is every installation's; only this installation's agents
     // run in this page's organizations, and without one there is none.
+    const running = new Set<string>();
     if (installation !== undefined && !organizationsUndecided) {
       for (const agent of agents) {
         if (agent.installation === installation) {
+          running.add(agent.namespace);
           add(agent.namespace);
         }
       }
     }
-    return sortNamespaces(set, directory, platform);
+    const gone = removedNamespacesOf(
+      seenNamespaces,
+      presentResult === undefined
+        ? undefined
+        : new Set(
+            presentResult.flatMap(sample =>
+              sample.metric?.namespace ? [sample.metric.namespace] : [],
+            ),
+          ),
+      namespace =>
+        namespace === platform ||
+        directory.has(namespace) ||
+        charged.has(namespace) ||
+        running.has(namespace),
+    );
+    return {
+      namespaces: sortNamespaces(set, directory, platform, gone),
+      removed: gone,
+    };
   }, [
     seenResult,
+    presentResult,
     agents,
     installation,
     organizationsUndecided,
@@ -142,11 +194,13 @@ export function useUsageOrganizations(
 
   return {
     namespaces,
+    removed,
     isLoading:
       Boolean(installation) &&
       (seen.isLoading ||
         heldFromAnotherScope ||
         organizationsUndecided ||
+        presenceUndecided ||
         isLoadingAgents),
   };
 }

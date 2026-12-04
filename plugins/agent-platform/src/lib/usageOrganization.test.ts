@@ -1,6 +1,7 @@
 import {
   formatUsageOrganizationParam,
   parseUsageOrganizationParam,
+  removedNamespacesOf,
   USAGE_ORGANIZATION_PARAM,
   withUsageOrganization,
 } from './usageOrganization';
@@ -73,5 +74,31 @@ describe('withUsageOrganization', () => {
         undefined,
       ),
     ).toBe('/usage/cost?window=7d');
+  });
+});
+
+describe('removedNamespacesOf', () => {
+  const seen = ['kagent', 'org-alpha', 'agents-gone-x1', 'agents-running'];
+  // An agent of the roster runs in agents-running: current, whatever the
+  // exporter says.
+  const isCurrent = (namespace: string) => namespace === 'agents-running';
+
+  it.each([
+    [
+      'the namespaces the cluster no longer has, but one known as current',
+      new Set(['kagent', 'org-alpha']),
+      ['agents-gone-x1'],
+    ],
+    ['none while the cluster’s namespaces are not known', undefined, []],
+    // An exporter that reports nothing, or another cluster's namespaces,
+    // would otherwise mark every organization as removed.
+    ['none when the cluster reports none', new Set<string>(), []],
+    [
+      'none when the cluster reports none of the namespaces seen',
+      new Set(['giantswarm', 'flux-giantswarm']),
+      [],
+    ],
+  ])('marks %s', (_case, present, removed) => {
+    expect([...removedNamespacesOf(seen, present, isCurrent)]).toEqual(removed);
   });
 });

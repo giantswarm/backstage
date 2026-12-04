@@ -3,8 +3,17 @@ import type { AgentRow } from '../components/AgentsDataProvider';
 import type { OrganizationListing } from '../lib/organizations';
 import { useUsageOrganizations } from './useUsageOrganizations';
 
+type MimirAnswer = {
+  data: { result: { metric: Record<string, string> }[] };
+};
+
 const mimirState: {
-  data: { data: { result: { metric: Record<string, string> }[] } } | undefined;
+  data: MimirAnswer | undefined;
+  /**
+   * The answer to the cluster's namespaces, where a case gives one; the
+   * gateway's answer otherwise, which names no `namespace`.
+   */
+  present?: MimirAnswer;
   isLoading: boolean;
   /** Whether `data` is the previous key's answer, held while the new key fetches. */
   isPlaceholderData: boolean;
@@ -21,6 +30,13 @@ const mimirState: {
 jest.mock('@giantswarm/backstage-plugin-gs', () => ({
   ...jest.requireActual('@giantswarm/backstage-plugin-gs'),
   useMimirQuery: (options: Record<string, unknown>) => {
+    if (String(options.query).includes('kube_namespace_created')) {
+      return {
+        data: mimirState.present ?? mimirState.data,
+        isLoading: mimirState.isLoading,
+        isPlaceholderData: false,
+      };
+    }
     mimirState.lastOptions = options;
     return {
       data: mimirState.data,
@@ -73,6 +89,13 @@ function seen(...namespaces: string[]) {
   };
 }
 
+/** kube-state-metrics' namespaces, one series each. */
+function present(...namespaces: string[]): MimirAnswer {
+  return {
+    data: { result: namespaces.map(namespace => ({ metric: { namespace } })) },
+  };
+}
+
 function agent(installation: string, namespace: string): AgentRow {
   return { installation, namespace } as AgentRow;
 }
@@ -80,6 +103,7 @@ function agent(installation: string, namespace: string): AgentRow {
 describe('useUsageOrganizations', () => {
   beforeEach(() => {
     mimirState.data = undefined;
+    mimirState.present = undefined;
     mimirState.isLoading = false;
     mimirState.isPlaceholderData = false;
     mimirState.lastOptions = undefined;
@@ -115,6 +139,33 @@ describe('useUsageOrganizations', () => {
     rerender({ installation: 'graveler' });
     expect(result.current.namespaces).toEqual(['org-beta']);
     expect(result.current.isLoading).toBe(false);
+  });
+
+  it('offers a removed organization’s namespace after the current ones, marked as removed', () => {
+    mimirState.data = seen(
+      'agents-gone-x1',
+      'org-alpha',
+      'team-x',
+      'agents-running',
+    );
+    // The cluster no longer has agents-gone-x1; nor agents-running, where the
+    // roster still runs an agent, so it is current.
+    mimirState.present = present('kagent', 'org-alpha', 'team-x');
+    agentsState.rows = [agent('gazelle', 'agents-running')];
+
+    const { result } = renderHook(() =>
+      useUsageOrganizations('gazelle', { kind: 'days', days: 30 }),
+    );
+
+    // The current ones by the name the select shows (`org-alpha` reads as
+    // `alpha`), then the removed one.
+    expect(result.current.namespaces).toEqual([
+      'agents-running',
+      'org-alpha',
+      'team-x',
+      'agents-gone-x1',
+    ]);
+    expect([...result.current.removed]).toEqual(['agents-gone-x1']);
   });
 
   it('joins the namespaces the gateway saw with the roster’s, platform first, then organizations by name, then other namespaces', () => {

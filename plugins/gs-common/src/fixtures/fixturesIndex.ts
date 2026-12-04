@@ -252,6 +252,18 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
       })),
   },
   {
+    title: 'Usage',
+    route: '/usage/cost',
+    // The Organization filter offers a removed organization's namespace
+    // where the window reaches back to its spend: Cost, over the default 30
+    // days.
+    rows: data =>
+      firstOfEachNote(data, data.removedNamespaces, removed => ({
+        name: removed.namespace,
+        path: scoped('/usage/cost', removed.installation),
+      })),
+  },
+  {
     title: 'Model hosting: Running models',
     route: HOSTING,
     rows: data => [
