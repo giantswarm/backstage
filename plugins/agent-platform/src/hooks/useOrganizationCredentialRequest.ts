@@ -4,6 +4,7 @@ import { useApi } from '@backstage/core-plugin-api';
 import { toastApiRef, useRouteRef } from '@backstage/frontend-plugin-api';
 import { kubernetesApiRef } from '@backstage/plugin-kubernetes-react';
 import { useTrackedMutation } from '@giantswarm/backstage-plugin-analytics-react';
+import { ModelConfig } from '@giantswarm/backstage-plugin-kubernetes-react';
 
 import {
   credentialFormOf,
@@ -153,7 +154,7 @@ export function useOrganizationCredentialRequest(
             );
       return { result, form };
     },
-    onSuccess: ({ form, commit }) => {
+    onSuccess: ({ form, commit }, request) => {
       if (form) {
         navigate(form);
         return undefined;
@@ -180,6 +181,18 @@ export function useOrganizationCredentialRequest(
             organization.organization,
           ),
         }),
+        // The model's own page reads it from the cluster.
+        ...(request.kind === 'model-key'
+          ? [
+              queryClient.invalidateQueries({
+                predicate: ({ queryKey }) =>
+                  queryKey[0] === 'cluster' &&
+                  queryKey[1] === installation &&
+                  queryKey.includes(ModelConfig.group) &&
+                  queryKey.includes(ModelConfig.plural),
+              }),
+            ]
+          : []),
       ]);
     },
   });

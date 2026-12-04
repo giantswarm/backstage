@@ -1,10 +1,18 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toastApiRef, useApi } from '@backstage/frontend-plugin-api';
-import { ButtonIcon, Menu, MenuItem, MenuTrigger } from '@backstage/ui';
+import {
+  ButtonIcon,
+  Flex,
+  Menu,
+  MenuItem,
+  MenuTrigger,
+  Text,
+} from '@backstage/ui';
 import DeleteOutlineIcon from '@material-ui/icons/DeleteOutline';
 import MoreVertIcon from '@material-ui/icons/MoreVert';
 import VpnKeyOutlinedIcon from '@material-ui/icons/VpnKeyOutlined';
+import { makeStyles } from '@material-ui/core';
 import { ModelConfig } from '@giantswarm/backstage-plugin-kubernetes-react';
 import { MENU_WIDTH } from '@giantswarm/backstage-plugin-ui-react';
 
@@ -16,6 +24,18 @@ import {
   type ReplaceCredentialTarget,
 } from '../ReplaceCredentialDialog';
 import { ModelDeleteDialog } from './ModelDeleteDialog';
+
+const useStyles = makeStyles({
+  // bui sets a menu item one line high: this one holds its reason too.
+  twoLines: {
+    // Doubled, to win over bui's own class whichever loads last.
+    '&&': {
+      height: 'auto',
+      minHeight: '2rem',
+      paddingBlock: 'var(--bui-space-1)',
+    },
+  },
+});
 
 /** Long enough to read two lines, short enough not to follow you to the next page. */
 const TOAST_TIMEOUT_MS = 6000;
@@ -31,18 +51,24 @@ const TOAST_TIMEOUT_MS = 6000;
  * Replace key shows with `keyRequest`, which the page passes for an
  * organization's model (its organization namespace or its public one) to a
  * person who may replace its key: it asks agent-manager for a new key, and
- * the person enters it on the credential form.
+ * the person enters it on the credential form. With `keyOff` (the
+ * organization is deleted: Pending erase or Erasing) it stays in the menu,
+ * disabled, with the reason.
  */
 export function ModelActionsMenu({
   modelConfig,
   deletion,
   keyRequest,
+  keyOff = false,
 }: {
   modelConfig: ModelConfig;
   deletion: UseDeleteModelConfigResult;
   /** The organization's credential request, where Replace key is offered. */
   keyRequest?: CredentialRequestState;
+  /** Replace key is off: the organization's changes are. */
+  keyOff?: boolean;
 }) {
+  const classes = useStyles();
   const [isDeleteOpen, setDeleteOpen] = useState(false);
   const [replacing, setReplacing] = useState<ReplaceCredentialTarget>();
   const toastApi = useApi(toastApiRef);
@@ -124,8 +150,21 @@ export function ModelActionsMenu({
             <MenuItem
               iconStart={<VpnKeyOutlinedIcon />}
               onAction={openReplaceDialog}
+              isDisabled={keyOff}
+              className={keyOff ? classes.twoLines : undefined}
+              textValue="Replace key…"
             >
-              Replace key…
+              {keyOff ? (
+                <Flex direction="column" gap="0.5">
+                  <span>Replace key…</span>
+                  <Text variant="body-small" color="secondary">
+                    Its organization is deleted: its keys can no longer be
+                    changed.
+                  </Text>
+                </Flex>
+              ) : (
+                'Replace key…'
+              )}
             </MenuItem>
           )}
           {offersDelete && (

@@ -377,3 +377,38 @@ describe("ModelsRouter · a model page's Replace key", () => {
     ).toEqual(['Replace key…', 'Delete model…']);
   });
 });
+
+describe("ModelsRouter · a model page's Replace key, its organization deleted", () => {
+  it.each([
+    ['while it is Erasing', { deleting: true }],
+    [
+      'on Pending erase',
+      {
+        orphaned: {
+          status: 'True',
+          reason: 'DeleteMerged',
+        },
+      },
+    ],
+  ])(
+    'keeps Replace key in the menu, off, with the reason, %s',
+    async (_when, memberStatus) => {
+      const user = userEvent.setup();
+      await renderModelPage(PAYMENTS.namespace, {
+        ...ADMIN,
+        memberStatus: memberStatus as OrganizationsScenario['memberStatus'],
+      });
+
+      await user.click(
+        await screen.findByRole('button', { name: 'Model actions' }),
+      );
+      const item = await screen.findByRole('menuitem', {
+        name: /Replace key…/,
+      });
+      expect(item).toHaveAttribute('aria-disabled', 'true');
+      expect(item).toHaveTextContent(
+        'Its organization is deleted: its keys can no longer be changed.',
+      );
+    },
+  );
+});

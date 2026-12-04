@@ -1071,7 +1071,9 @@ them into view.
 organization's model that names a key Secret, in its organization namespace
 or its public namespace (`modelOrganizationOf`). It shows where the person's
 SelfSubjectAccessReviews in that namespace allow creating ModelConfigs and
-updating Secrets (`useOrganizationAccess`): the organization's admins. Its
+updating Secrets (`useModelKeyAccess`): the organization's admins. On
+Pending erase and while Erasing it stays in the menu, disabled, with the
+reason. Its
 dialog (`ReplaceCredentialDialog`) asks agent-manager for a new key with
 `replace_organization_credential` (with `public: true` for the public
 namespace), which writes the model's key Secret only, and the person enters
@@ -1080,7 +1082,11 @@ request instead. Edit model's "Enter a new key on the next page" switch asks
 for the same credential request, after saving the model's changes. The
 organization page has no Models tab: an organization's models are on
 Customize › Models, filtered by Owner, and its former address
-(`/organizations/<installation>/<name>/models`) lands on Members.
+(`/organizations/<installation>/<name>/models`) lands on Members. Above its
+tabs, the organization's admins see an alert when it has no model yet (with
+New model) or none marked as the default (with Customize › Models)
+(`OrganizationModelsAlert`); it says nothing while the organization's
+changes are off.
 
 New model offers, under Owner, the platform and each organization whose
 namespace agent-manager manages and where the cluster lets the person create

@@ -33,6 +33,7 @@ import {
   areChangesOff,
   OrganizationStatusAlert,
 } from './OrganizationStatusAlert';
+import { OrganizationModelsAlert } from './OrganizationModelsAlert';
 
 export type OrganizationPageProps = {
   installation: string;
@@ -348,6 +349,11 @@ export function OrganizationPage({
             }
           />
         )}
+        <OrganizationModelsAlert
+          installation={installation}
+          namespace={namespace}
+          changesOff={changesDisabledBy !== undefined}
+        />
         <Routes>
           <Route
             index

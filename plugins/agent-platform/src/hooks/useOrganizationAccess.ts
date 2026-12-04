@@ -27,19 +27,35 @@ export type OrganizationAccess = {
 export function useOrganizationAccess(
   installation: string,
   namespace: string,
+): OrganizationAccess {
+  const members = useSelfSubjectAccessReview(installation, {
+    group: 'rbac.authorization.k8s.io',
+    resource: 'rolebindings',
+    namespace,
+    verb: 'create',
+  });
+  const { models, credentials, isLoading } = useModelKeyAccess(
+    installation,
+    namespace,
+  );
+  return {
+    members: members.allowed,
+    models,
+    credentials,
+    isLoading: members.isLoading || isLoading,
+  };
+}
+
+/**
+ * The model and key rights of {@link useOrganizationAccess} alone, for a
+ * page that offers no member action.
+ */
+export function useModelKeyAccess(
+  installation: string,
+  namespace: string,
   /** Without `enabled`, no review is asked and every right reads `false`. */
   options: { enabled?: boolean } = {},
-): OrganizationAccess {
-  const members = useSelfSubjectAccessReview(
-    installation,
-    {
-      group: 'rbac.authorization.k8s.io',
-      resource: 'rolebindings',
-      namespace,
-      verb: 'create',
-    },
-    options,
-  );
+): Omit<OrganizationAccess, 'members'> {
   const models = useSelfSubjectAccessReview(
     installation,
     {
@@ -61,10 +77,9 @@ export function useOrganizationAccess(
     options,
   );
   return {
-    members: members.allowed,
     models: models.allowed,
     credentials: credentials.allowed,
-    isLoading: members.isLoading || models.isLoading || credentials.isLoading,
+    isLoading: models.isLoading || credentials.isLoading,
   };
 }
 

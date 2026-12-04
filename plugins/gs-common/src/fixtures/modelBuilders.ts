@@ -50,6 +50,8 @@ export const INCOMPLETE_ORGANIZATION_MODEL = 'claude-haiku';
 
 /**
  * What a seeded model is: an organization's default, which its agents use;
+ * the same model where nobody marked it the default, in the organization
+ * that is missing from git, which the person administers;
  * the Vertex AI model no agent uses; the model whose key Secret is missing,
  * in a namespace no organization owns, or in either namespace of an
  * organization the person administers; the installation's own default, which
@@ -59,6 +61,7 @@ export const INCOMPLETE_ORGANIZATION_MODEL = 'claude-haiku';
  */
 export const MODEL_STATES = [
   'organizationDefault',
+  'organizationNoDefault',
   'unused',
   'incomplete',
   'organizationIncomplete',
@@ -83,6 +86,8 @@ export type FixtureModelConfig = FixtureShows & {
 const MODEL_SHOWS: Record<ModelState, string> = {
   organizationDefault:
     "An organization's default model, Configured and used by its agents, with spend per day on Usage.",
+  organizationNoDefault:
+    "An organization's model its agents use, which nobody marked as the default: Set as default, and its organization's page tells its admins No default model, with Models.",
   unused:
     'A Configured Vertex AI model no agent uses: Set as default, Used by (0), and a note that Usage does not meter Vertex AI.',
   incomplete:
@@ -155,9 +160,15 @@ export function buildModels(
         : undefined;
     const keylessModel = (namespace: string, state: ModelState) =>
       model(namespace, INCOMPLETE_ORGANIZATION_MODEL, state, 'Claude Haiku');
-    for (const { name, namespace } of ofInstallation) {
+    for (const { name, namespace, state } of ofInstallation) {
       if (namespace) {
-        model(namespace, FIXTURE_MODEL_CONFIG, 'organizationDefault');
+        model(
+          namespace,
+          FIXTURE_MODEL_CONFIG,
+          state === 'orphaned'
+            ? 'organizationNoDefault'
+            : 'organizationDefault',
+        );
         model(namespace, UNUSED_VERTEX_MODEL, 'unused', 'Gemini on Vertex AI');
         if (name === keyless) {
           keylessModel(namespace, 'organizationIncomplete');

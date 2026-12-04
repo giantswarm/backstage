@@ -645,6 +645,78 @@ describe('OrganizationPage', () => {
     ).not.toBeInTheDocument();
   });
 
+  describe("its admins' alert about the organization's models", () => {
+    const NO_MODEL = {
+      ...SCENARIO,
+      models: { [PAYMENTS.namespace]: [] },
+    };
+    const NO_DEFAULT = {
+      ...SCENARIO,
+      models: {
+        [PAYMENTS.namespace]: SCENARIO.models![PAYMENTS.namespace].map(
+          ({ default: _default, ...model }) => model,
+        ),
+      },
+    };
+
+    it('tells an admin the organization has no model yet, with New model', async () => {
+      await renderPage('', NO_MODEL);
+
+      expect(
+        await screen.findByText('This organization has no model yet'),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'New model' })).toHaveAttribute(
+        'href',
+        '/customize/models/new',
+      );
+    });
+
+    it('tells an admin no model is the default, with the Models page', async () => {
+      await renderPage('', NO_DEFAULT);
+
+      expect(await screen.findByText('No default model')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Models' })).toHaveAttribute(
+        'href',
+        '/customize/models',
+      );
+    });
+
+    it('says nothing with a default model', async () => {
+      await renderPage('', SCENARIO);
+
+      expect(await screen.findByText('jane@example.com')).toBeInTheDocument();
+      expect(screen.queryByText('No default model')).not.toBeInTheDocument();
+      expect(
+        screen.queryByText('This organization has no model yet'),
+      ).not.toBeInTheDocument();
+    });
+
+    it('says nothing to a member who may not add its models', async () => {
+      const { callTool } = await renderPage('', {
+        ...NO_MODEL,
+        access: { modelconfigs: false },
+      });
+
+      expect(await screen.findByText('jane@example.com')).toBeInTheDocument();
+      expect(
+        screen.queryByText('This organization has no model yet'),
+      ).not.toBeInTheDocument();
+      expect(toolCalls(callTool, 'list_model_configs')).toHaveLength(0);
+    });
+
+    it('says nothing while it is Erasing', async () => {
+      await renderPage('', { ...NO_MODEL, memberStatus: { deleting: true } });
+
+      expect(
+        await screen.findByText(/It is being erased, so its members/),
+      ).toBeInTheDocument();
+      expect(await screen.findByText('jane@example.com')).toBeInTheDocument();
+      expect(
+        screen.queryByText('This organization has no model yet'),
+      ).not.toBeInTheDocument();
+    });
+  });
+
   it('offers a group first, and adds one with its role as the person', async () => {
     const user = userEvent.setup();
     const { callTool } = await renderPage('', SCENARIO);

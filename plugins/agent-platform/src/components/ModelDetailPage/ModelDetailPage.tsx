@@ -52,7 +52,8 @@ import { publicNamespaceInSentence } from '../../lib/publicNamespaces';
 import { tenantInSentence } from '../../lib/tenants';
 import { useSetDefaultModelConfig } from '../../hooks/useSetDefaultModelConfig';
 import { useOrganizationContentModeOf } from '../../hooks/useOrganizationContentMode';
-import { useOrganizationAccess } from '../../hooks/useOrganizationAccess';
+import { useModelKeyAccess } from '../../hooks/useOrganizationAccess';
+import { areChangesOff } from '../OrganizationPage/OrganizationStatusAlert';
 import { useOrganizationCredentialRequest } from '../../hooks/useOrganizationCredentialRequest';
 import { modelProblem } from '../../lib/modelProblem';
 import { AgentManagerNotConnectedError } from '../../lib/agentManager';
@@ -441,17 +442,20 @@ function ModelDetailPageContent() {
   // namespace, and carries the Public badge.
   const listing = organizationsOf(installation);
   const modelOrganization = modelOrganizationOf(namespace, directory, listing);
-  // A public model's place by its organization, as the listing names it:
-  // the other places' sentence knows no public namespace.
   // Replace key, for an organization's model that has a key, to a person
   // who may add the organization's models there and replace its Secrets: its
   // admins, as on the organization page's former Models tab.
   const hasOrganizationKey = Boolean(
     modelOrganization && modelConfig?.getApiKeySecret(),
   );
-  const keyAccess = useOrganizationAccess(installation, namespace, {
+  const keyAccess = useModelKeyAccess(installation, namespace, {
     enabled: hasOrganizationKey,
   });
+  // Off on Pending erase and while Erasing, as on the organization page.
+  const listedOrganization = listing?.organizations.find(
+    organization => organization.name === modelOrganization?.organization,
+  );
+  const keyOff = listedOrganization ? areChangesOff(listedOrganization) : false;
   const keyRequest = useOrganizationCredentialRequest(installation, {
     namespace,
     organization: modelOrganization?.organization ?? '',
@@ -483,6 +487,8 @@ function ModelDetailPageContent() {
       keyRequestData,
     ],
   );
+  // A public model's place by its organization, as the listing names it:
+  // the other places' sentence knows no public namespace.
   const publicPlace = modelOrganization?.publicOwner
     ? publicNamespaceInSentence(modelOrganization.publicOwner)
     : undefined;
@@ -663,6 +669,7 @@ function ModelDetailPageContent() {
             modelConfig={modelConfig}
             deletion={deletion}
             keyRequest={offersReplaceKey ? keyRequestState : undefined}
+            keyOff={keyOff}
           />
         )}
       </Flex>
@@ -679,6 +686,7 @@ function ModelDetailPageContent() {
       modelConfig,
       deletion,
       offersReplaceKey,
+      keyOff,
       keyRequestState,
     ],
   );

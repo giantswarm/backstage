@@ -113,6 +113,11 @@ export type OrganizationsScenario = {
   modelKeys?: Record<string, { secret: string; key: string }>;
   /** What `replace_organization_credential` fails with. */
   replaceError?: string;
+  /**
+   * `replace_organization_credential` is finished at once: nothing is left
+   * to enter on the credential form.
+   */
+  replaceDone?: boolean;
   /** The Secret a replacement names does not exist yet. */
   secretMissing?: boolean;
   /**
@@ -559,6 +564,14 @@ export function fakeOrganizationsMuster(scenario: OrganizationsScenario) {
           namespaceOf(scenario, args, 'optional');
           if (scenario.replaceError) {
             throw new Error(scenario.replaceError);
+          }
+          if (scenario.replaceDone) {
+            return {
+              organization: args.organization,
+              kind: 'credential',
+              name: args.secret,
+              pending: false,
+            };
           }
           return {
             organization: args.organization,

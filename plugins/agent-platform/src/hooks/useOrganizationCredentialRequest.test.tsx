@@ -7,6 +7,7 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Organization requests use the Muster API.
 import { musterApiRef } from '@giantswarm/backstage-plugin-muster';
+import { ModelConfig } from '@giantswarm/backstage-plugin-kubernetes-react';
 
 import {
   fakeOrganizationAccess,
@@ -103,4 +104,62 @@ describe('useOrganizationCredentialRequest', () => {
       );
     },
   );
+
+  it("refreshes the model's own read after a new key finished at once", async () => {
+    const user = userEvent.setup();
+    const key = { secret: 'tenant-credential-claude-sonnet', key: 'apiKey' };
+    const { api } = fakeOrganizationsMuster({
+      mine: { organizations: [PAYMENTS] },
+      replaceDone: true,
+    });
+    const queryClient = new QueryClient({
+      defaultOptions: { mutations: { retry: false } },
+    });
+    // The model page's read, as useResource keys it.
+    const modelRead = [
+      'cluster',
+      'gazelle',
+      'get',
+      ModelConfig.group,
+      'v1alpha3',
+      ModelConfig.plural,
+      PAYMENTS.namespace,
+      'claude-sonnet',
+    ];
+    queryClient.setQueryData(modelRead, {});
+    function ReplaceKey() {
+      const request = useOrganizationCredentialRequest('gazelle', PAYMENTS);
+      return (
+        <button
+          onClick={() =>
+            request.mutate({ kind: 'model-key', name: 'claude-sonnet' })
+          }
+        >
+          Replace key
+        </button>
+      );
+    }
+    await renderInTestApp(
+      <TestApiProvider
+        apis={[
+          [musterApiRef, api],
+          [
+            kubernetesApiRef,
+            fakeOrganizationAccess(undefined, { 'claude-sonnet': key }),
+          ],
+          [analyticsApiRef, mockApis.analytics.mock()],
+        ]}
+      >
+        <QueryClientProvider client={queryClient}>
+          <ReplaceKey />
+        </QueryClientProvider>
+      </TestApiProvider>,
+    );
+
+    expect(queryClient.getQueryState(modelRead)?.isInvalidated).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'Replace key' }));
+    await waitFor(() =>
+      expect(queryClient.getQueryState(modelRead)?.isInvalidated).toBe(true),
+    );
+  });
 });
