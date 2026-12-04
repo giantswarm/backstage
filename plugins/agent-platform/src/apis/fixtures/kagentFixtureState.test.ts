@@ -20,6 +20,8 @@ import {
   FIXTURE_QUESTIONS,
   FIXTURE_REPLY,
   FRAME_MS,
+  CODE_BLOCK_REPLY,
+  CODE_BLOCK_USER_MESSAGE,
   LONG_USER_MESSAGE,
   LONG_USER_MESSAGE_REPLY,
   WORKING_STEP_MS,
@@ -187,6 +189,20 @@ describe('KagentFixtureState: the seeded sessions', () => {
     expect(LONG_USER_MESSAGE.split('\n').length).toBeGreaterThan(
       2 * USER_MESSAGE_LINES,
     );
+  });
+
+  it('puts an answer with a long-lined code block on the code block session', () => {
+    const { data, state } = setup();
+    const { id } = data.sessions.find(
+      session =>
+        session.installation === INSTALLATION &&
+        session.message === 'codeBlock',
+    )!;
+    const texts = allParts(state.listSessionTasks(INSTALLATION, id)).map(
+      part => (part as { text?: string }).text,
+    );
+    expect(texts).toEqual([CODE_BLOCK_USER_MESSAGE, CODE_BLOCK_REPLY]);
+    expect(CODE_BLOCK_REPLY).toMatch(/```text\n.{200,}\n/);
   });
 
   it('reads the confirmations a turn waits on', () => {
