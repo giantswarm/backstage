@@ -460,15 +460,12 @@ and change nothing live, for it and for the organizations applied from git;
 for any other organization they refuse as agent-manager does (`conflict`:
 written live), and on every other installation as `unsupported`.
 `delete_organization` with the typed name erases, in mode `commit` too, as
-Erase now sends it on Pending erase. Its default model reads its key through Flux
-labels agent-manager cannot confirm either: Replace key of `default` opens
-the credential form in mode `commit`, the model marked "(may be from git)"
-with the reason under it, and the save answers a pull request
+Erase now sends it on Pending erase. Replace key of its models opens the
+credential form in mode `commit`, and the save answers a pull request
 (`replace_organization_credential` in mode `commit` on `fennel`). Its content
 path still has no kustomization file, so a public write in mode `commit`
 there is refused as for any organization created directly. The layout
-check's entries "Organization · Flux labels unconfirmed" and "Credential
-form · Flux labels unconfirmed" open both.
+check's entry "Organization · Flux labels unconfirmed" opens it.
 
 `start_session` creates the session in kagent's fixture (see "kagent"), so
 the session page it leads to opens it and sends the first prompt.

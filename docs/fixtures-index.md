@@ -138,17 +138,17 @@ Where fixture mode's base data set shows each state, by page: the item's name, w
 
 `/organizations/:installation/:name`
 
-| Name            | Shows                                                                                                                                                                                                                  | Path                                    |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
-| Bramble Heather | Ready, you its admin: Delete organization, and Add group and Add person under Admins.                                                                                                                                  | `/organizations/meadow/bramble-heather` |
-| Juniper Sage    | Ready, you a member with the Agent platform user role: no Delete organization, and Admins only listed.                                                                                                                 | `/organizations/meadow/juniper-sage`    |
-| Moss Tansy      | Ready, you a member with the Agent platform editor role: no Delete organization, and Admins only listed.                                                                                                               | `/organizations/meadow/moss-tansy`      |
-| Linden Poppy    | Not ready yet in the list; its page says the operator has not created its namespace yet, with no tabs.                                                                                                                 | `/organizations/meadow/linden-poppy`    |
-| Sorrel Foxglove | Missing from git: its file was removed without a delete pull request, its workers are stopped, and the last commit that held it is named.                                                                              | `/organizations/meadow/sorrel-foxglove` |
-| Thistle Willow  | Pending erase: its delete pull request merged, its members, models and credentials can no longer be changed, and Erase now is offered.                                                                                 | `/organizations/meadow/thistle-willow`  |
-| Bluebell Rowan  | Erasing: it is being erased, its members, models and credentials can no longer be changed, and Technical details name the erasure step.                                                                                | `/organizations/meadow/bluebell-rowan`  |
-| Nettle Ivy      | Ready, you its admin, its Flux labels unconfirmed: Delete organization and a change of its admins open pull requests, each with agent-manager's reason, and Replace key of default marks the model as may be from git. | `/organizations/fennel/nettle-ivy`      |
-| Poppy Chicory   | Unreachable installation: Could not read agent-manager on the installation, it did not answer, with Check again.                                                                                                       | `/organizations/tarragon/poppy-chicory` |
+| Name            | Shows                                                                                                                                                   | Path                                    |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| Bramble Heather | Ready, you its admin: Delete organization, and Add group and Add person under Admins.                                                                   | `/organizations/meadow/bramble-heather` |
+| Juniper Sage    | Ready, you a member with the Agent platform user role: no Delete organization, and Admins only listed.                                                  | `/organizations/meadow/juniper-sage`    |
+| Moss Tansy      | Ready, you a member with the Agent platform editor role: no Delete organization, and Admins only listed.                                                | `/organizations/meadow/moss-tansy`      |
+| Linden Poppy    | Not ready yet in the list; its page says the operator has not created its namespace yet, with no tabs.                                                  | `/organizations/meadow/linden-poppy`    |
+| Sorrel Foxglove | Missing from git: its file was removed without a delete pull request, its workers are stopped, and the last commit that held it is named.               | `/organizations/meadow/sorrel-foxglove` |
+| Thistle Willow  | Pending erase: its delete pull request merged, its members, models and credentials can no longer be changed, and Erase now is offered.                  | `/organizations/meadow/thistle-willow`  |
+| Bluebell Rowan  | Erasing: it is being erased, its members, models and credentials can no longer be changed, and Technical details name the erasure step.                 | `/organizations/meadow/bluebell-rowan`  |
+| Nettle Ivy      | Ready, you its admin, its Flux labels unconfirmed: Delete organization and a change of its admins open pull requests, each with agent-manager's reason. | `/organizations/fennel/nettle-ivy`      |
+| Poppy Chicory   | Unreachable installation: Could not read agent-manager on the installation, it did not answer, with Check again.                                        | `/organizations/tarragon/poppy-chicory` |
 
 ## Installations
 

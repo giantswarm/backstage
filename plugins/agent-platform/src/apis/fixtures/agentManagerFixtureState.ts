@@ -86,7 +86,6 @@ import {
   agentObjectOf,
   carrierObjectOf,
   fixtureAdminsOf,
-  fixtureGitOpsUnconfirmed,
   harnessObjectOf,
   isGitOpsUnconfirmed,
   isVertexProvider,
@@ -2150,29 +2149,6 @@ export class AgentManagerFixtureState {
     );
   }
 
-  /**
-   * Why agent-manager cannot confirm the Flux labels of a model that reads a
-   * credential: the default model of the organization whose own labels it
-   * cannot confirm (`isGitOpsUnconfirmed`) names that organization's
-   * Kustomization, which nobody may read. Undefined for every other model.
-   */
-  private modelGitOpsUnconfirmed(
-    installation: string,
-    model: FixtureModel,
-  ): string | undefined {
-    const organization = this.stateOf(installation).organizations.find(
-      candidate => candidate.namespace === model.namespace,
-    );
-    return organization &&
-      isGitOpsUnconfirmed(organization) &&
-      model.name === FIXTURE_MODEL_CONFIG
-      ? fixtureGitOpsUnconfirmed({
-          namespace: 'flux-giantswarm',
-          name: `agents-${organization.name}`,
-        })
-      : undefined;
-  }
-
   /** The objects of the namespace that read a Secret's key. */
   private readersOf(
     installation: string,
@@ -2182,21 +2158,14 @@ export class AgentManagerFixtureState {
   ): CredentialReference[] {
     const models = this.modelsIn(installation, namespace)
       .filter(model => model.secret === secret && model.key === key)
-      .map((model): CredentialReference => {
-        const gitOpsUnconfirmed = this.modelGitOpsUnconfirmed(
-          installation,
-          model,
-        );
-        return {
-          kind: 'ModelConfig',
-          name: model.name,
-          key: model.key,
-          provider: model.provider,
-          ...(model.projectID && { projectID: model.projectID }),
-          ...(model.location && { location: model.location }),
-          ...(gitOpsUnconfirmed && { gitOpsUnconfirmed }),
-        };
-      });
+      .map((model): CredentialReference => ({
+        kind: 'ModelConfig',
+        name: model.name,
+        key: model.key,
+        provider: model.provider,
+        ...(model.projectID && { projectID: model.projectID }),
+        ...(model.location && { location: model.location }),
+      }));
     if (namespace === FIXTURE_PLATFORM_NAMESPACE) {
       return models;
     }

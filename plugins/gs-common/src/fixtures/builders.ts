@@ -596,7 +596,7 @@ export const WITHOUT_TOOL_APPROVAL = OLDER_AGENT_MANAGER_INSTALLATION;
 /** The notes of the organizations agent-manager's fixture seeds something on. */
 const ORGANIZATION_SEED_SHOWS: Record<OrganizationSeed, string> = {
   gitOpsUnconfirmed:
-    "Ready, you its admin, its Flux labels unconfirmed: Delete organization and a change of its admins open pull requests, each with agent-manager's reason, and Replace key of default marks the model as may be from git.",
+    "Ready, you its admin, its Flux labels unconfirmed: Delete organization and a change of its admins open pull requests, each with agent-manager's reason.",
 };
 
 /**

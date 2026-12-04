@@ -19,24 +19,14 @@ const useStyles = makeStyles({
  */
 export function AgentManagerReport({
   report,
-  about,
 }: {
   /** What agent-manager reports, as it words it. */
   report: string;
-  /**
-   * What the report is about, in the disclosure's name, where a page may
-   * show more than one.
-   */
-  about?: string;
 }) {
   const classes = useStyles();
   return (
     <SimpleAccordion
-      title={
-        about
-          ? `What agent-manager reports about ${about}`
-          : 'What agent-manager reports'
-      }
+      title="What agent-manager reports"
       headingLevel={3}
       defaultExpanded
     >

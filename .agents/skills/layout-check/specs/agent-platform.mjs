@@ -583,28 +583,6 @@ export default [
     ],
   },
   {
-    // The credential form of that organization's default model, which
-    // agent-manager marks as maybe from git, with its reason under it.
-    name: 'Credential form · Flux labels unconfirmed',
-    path: '/organizations',
-    setup: async ({ page, scenario, skip }) => {
-      if (scenario !== 'base') skip("the organization is the base data set's");
-      await page.goto(
-        new URL(
-          `${indexedPath('its Flux labels unconfirmed')}/models`,
-          page.url(),
-        ).href,
-      );
-      // The organization's own default, not its public namespace's.
-      await page
-        .getByRole('button', { name: 'Replace the key of default' })
-        .first()
-        .click();
-      await page.getByRole('dialog').getByRole('button', { name: 'Continue' }).click();
-      await page.getByText('(may be from git)').waitFor();
-    },
-  },
-  {
     // The move to public of an agent whose model the public namespace
     // lacks: the dry run's switch to its default model, above the sessions
     // (giantswarm/giantswarm#39774). The admin's organization's failed agent

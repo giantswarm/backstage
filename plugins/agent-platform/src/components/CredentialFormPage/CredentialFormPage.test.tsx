@@ -20,10 +20,7 @@ import {
   type AgentManagerCredentialsApi,
   agentManagerCredentialsApiRef,
 } from '../../apis';
-import {
-  CONSUMER_GITOPS_UNCONFIRMED,
-  fakeOrganizationsMuster,
-} from '../../lib/__fixtures__/agentManagerOrganizations';
+import { fakeOrganizationsMuster } from '../../lib/__fixtures__/agentManagerOrganizations';
 import type {
   CredentialOperation,
   CredentialOperationRead,
@@ -721,50 +718,6 @@ describe('CredentialFormPage', () => {
       expect(screen.getByLabelText(/^Value/)).toHaveAccessibleDescription(
         expect.stringContaining('It replaces the current value once saved.'),
       );
-    });
-
-    it("marks each object that uses it as agent-manager reports it: from git, maybe from git with agent-manager's reason, or neither", async () => {
-      await renderForm(
-        fakeCredentialsApi(
-          read({
-            ...REPLACEMENT,
-            mode: 'commit',
-            references: [
-              { ...REPLACEMENT.references![0], fromGit: true },
-              {
-                kind: 'RemoteMCPServer',
-                name: 'jira',
-                key: 'api-key',
-                url: 'https://jira.example.com/mcp',
-                gitOpsUnconfirmed: CONSUMER_GITOPS_UNCONFIRMED,
-              },
-              REPLACEMENT.references![1],
-            ],
-          }),
-        ),
-      );
-
-      expect(
-        await screen.findByText('Model claude-sonnet, key api-key (from git)'),
-      ).toBeInTheDocument();
-      expect(
-        screen.getByText('Connector jira, key api-key (may be from git)'),
-      ).toBeInTheDocument();
-      // Its reason, open under the one disclosure of agent-manager's words.
-      expect(
-        screen.getAllByRole('button', {
-          name: /^What agent-manager reports/,
-          expanded: true,
-        }),
-      ).toEqual([
-        screen.getByRole('button', {
-          name: 'What agent-manager reports about Connector jira',
-        }),
-      ]);
-      expect(screen.getByText(CONSUMER_GITOPS_UNCONFIRMED)).toBeVisible();
-      expect(
-        screen.getByText('Egress policy anthropic-egress, key api-key'),
-      ).toBeInTheDocument();
     });
 
     it('asks for the value, not a new one, when the Secret does not exist yet', async () => {

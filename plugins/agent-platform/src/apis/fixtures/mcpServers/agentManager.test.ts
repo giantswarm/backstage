@@ -516,15 +516,8 @@ describe('the fixture agent-manager', () => {
     );
     expect(read.operation).toMatchObject({
       mode: 'commit',
-      references: [
-        {
-          kind: 'ModelConfig',
-          name: 'default',
-          gitOpsUnconfirmed: unconfirmed,
-        },
-      ],
+      references: [{ kind: 'ModelConfig', name: 'default' }],
     });
-    expect(read.operation.references?.[0]).not.toHaveProperty('fromGit');
     expect(
       await credentials.saveOperation(
         ORGANIZATION_PULL_REQUEST_INSTALLATION,
