@@ -428,5 +428,16 @@ export interface Config {
        */
       proxyMaxConcurrency?: number;
     };
+
+    /** How the sidebar checks cluster access. Signed-in config. */
+    clusterAccess?: {
+      /**
+       * Whether the backend checks the person's access to every installation
+       * it can read as them, in one request per page
+       * (`GET /api/gs/installations/access`). When false, the browser probes
+       * each broker-covered installation itself. Defaults to true.
+       */
+      readOnServer?: boolean;
+    };
   };
 }
