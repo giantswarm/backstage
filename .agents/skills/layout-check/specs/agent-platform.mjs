@@ -74,7 +74,7 @@ const openAgent = path => async ({ page, scenario, skip }) => {
 };
 
 /**
- * Opens Move to public… in the agent page's actions menu, and waits for the
+ * Opens Make public… in the agent page's actions menu, and waits for the
  * dry run's `answer`.
  */
 const moveDialog = answer => ({
@@ -83,8 +83,8 @@ const moveDialog = answer => ({
     const menu = page.getByRole('button', { name: 'Agent actions' });
     if (!(await shows(menu, 15000))) skip('no actions menu');
     await menu.click();
-    const move = page.getByRole('menuitem', { name: /^Move to public/ });
-    if (!(await shows(move))) skip('no Move to public offered');
+    const move = page.getByRole('menuitem', { name: /^Make public/ });
+    if (!(await shows(move))) skip('no Make public offered');
     await move.click();
     await page.getByRole('dialog').getByText(answer).first().waitFor();
   },
@@ -572,7 +572,7 @@ export default [
   },
   {
     // The move to public of an organization whose public namespace has no
-    // model: refused, with what to do, and no Move agent.
+    // model: refused, with what to do, and no Make public.
     name: 'Agent · move refused, no public model',
     path: '/customize/agents',
     setup: openAgent(

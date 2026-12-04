@@ -12,6 +12,7 @@ import { MENU_WIDTH } from '@giantswarm/backstage-plugin-ui-react';
 import type { AgentManagerPresence } from '../../hooks/useAgentManager';
 import type { AgentMoveOffer } from '../../hooks/useAgentMoveOffer';
 import { agentManagerBlocker, type WriteMode } from '../../lib/agentManager';
+import { agentMoveWords } from '../../lib/agentMoves';
 import { AgentManifestDialog } from './AgentManifestDialog';
 
 /**
@@ -135,11 +136,9 @@ export function agentManagerAbsenceReason(
   return undefined;
 }
 
-/** The menu item of a move: where the agent goes. */
+/** The menu item of a move: Make public…, or Limit to <organization>…. */
 export function moveActionLabel(move: AgentMoveOffer): string {
-  return move.to === 'public'
-    ? 'Move to public…'
-    : `Move to ${move.organizationLabel}…`;
+  return `${agentMoveWords(move.to, move.organizationLabel).action}…`;
 }
 
 /**

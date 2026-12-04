@@ -32,10 +32,11 @@ import {
   reportSummary,
 } from '../../lib/agentApproval';
 import {
+  publicOwnerName,
   publicServerOwnerOf,
   type PublicOwner,
 } from '../../lib/publicNamespaces';
-import { OWNER_LABEL, organizationAsOwner } from '../../lib/tenants';
+import { OWNER_LABEL } from '../../lib/tenants';
 import {
   buildCatalogue,
   parseSelector,
@@ -142,9 +143,7 @@ function DeclaredSelectors({
                 {isUnmatched ? ' (matches nothing for you)' : ''}
                 {publicOwner && (
                   <span className={classes.publicOwner}>
-                    {` · ${OWNER_LABEL}: ${organizationAsOwner(
-                      publicOwner.organization,
-                    )} `}
+                    {` · ${OWNER_LABEL}: ${publicOwnerName(publicOwner)} `}
                     <PublicBadge owner={publicOwner} noun="connector" />
                   </span>
                 )}

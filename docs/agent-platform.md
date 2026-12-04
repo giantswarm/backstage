@@ -84,7 +84,10 @@ read, the agent's page shows a placeholder for the owner and the lists name
 no owner, unless the namespace is an organization already known; where it
 cannot be read, the owner is the namespace as it is (`namespace kagent`),
 never "Platform". Beside "Platform", an info icon (`InfoHint`, a button the keyboard reaches)
-says "Available to all organizations" (`OwnerValue`). (The code and
+says "Available to all organizations" (`OwnerValue`). The agent's page names an
+organization by its display name where it has one ("Bramble Heather" for
+`bramble-heather`), for an organization's agent and a public one alike
+(`ownerDisplayOf`, `publicOwnerName`); the agent lists keep the plain name. (The code and
 agent-manager call this the agent's tenant; the UI never does.) The agent's
 page names it beside the overview. Where the agents belong to more than one,
 the filter bar filters by it (**Owner**, the platform's agents under the
@@ -1305,22 +1308,27 @@ acts on the organization namespace.
   a public place the person may no longer create in says so, with
   **Choose another owner**. The create goes out with `organization` and
   `public: true`, live or by pull request.
-- **The agent's page.** Its actions menu offers **Move to public…** on an
-  agent of an organization namespace and **Move to <organization>…** on a
-  public one (`useAgentMoveOffer`), where the person's
+- **The agent's page.** Its actions menu offers **Make public…** on an
+  agent of an organization namespace and **Limit to <organization>…**
+  (its display name) on a public one (`useAgentMoveOffer`, the words from
+  `agentMoveWords`), where the person's
   SelfSubjectAccessReviews allow creating HelmReleases in the target and
   deleting them in the source (`usePublicNamespaceAccess`, today the
   organization's admins), the agent's other writes are offered, and the
   organization's changes are not off. Not for an agent being removed, nor
   while `get_agent` has not said who owns it. The move calls `move_agent` (`to:
 public` or `private`). Its dialog (`MoveAgentDialog`) shows the move's dry
-  run first: the person's own sessions that end, that every other person's
-  end too (counted where kagent lets the person list them, a platform
-  admin), the connectors the tool list names outside the public
-  namespaces, and agent-manager's notes. **Move agent** moves it and opens
-  the agent's page at its new address, since its namespace changed;
-  **Cancel** moves nothing. An agent applied from git moves by pull
-  request, which the dialog shows. A refused dry run offers no Move agent.
+  run first: one sentence on who can use the agent then (everyone on the
+  installation, or only the organization's members), that its page moves
+  to a new address, the person's own sessions that end, that every other
+  person's end too (counted where kagent lets the person list them, a
+  platform admin), the connectors the tool list names outside the public
+  namespaces, and agent-manager's notes. Its title and confirm use the
+  menu's words (**Make public**, **Limit to <organization>**); the confirm
+  moves it and opens the agent's page at its new address, since its
+  namespace changed; **Cancel** moves nothing. An agent applied from git
+  moves by pull request, which the dialog shows. A refused dry run offers
+  no confirm.
   - **The model of a moved agent.** The two namespaces of an organization
     have models of their own, often named differently. Where the target has
     no model of the agent's name, agent-manager 4.2.0-rc.28 and later
@@ -1336,7 +1344,7 @@ public` or `private`). Its dialog (`MoveAgentDialog`) shows the move's dry
     the dialog says so in plain words with the agent's model and what to do
     on the Models tab (`moveModelRefusal`, pinned to agent-manager's
     wording; any other wording shows as agent-manager says it), and offers
-    no Move agent. An older agent-manager sends no `modelChange` and
+    no confirm. An older agent-manager sends no `modelChange` and
     refuses a model the target lacks in its own words: the dialog shows
     those, as before.
 - **The organization's page.** Its agents are on Customize › Agents, with

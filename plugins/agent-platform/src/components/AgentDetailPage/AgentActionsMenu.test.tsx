@@ -309,7 +309,7 @@ describe('AgentActionsMenu', () => {
       expect(screen.queryByRole('menuitem', { name: /^Move to/ })).toBeNull();
     });
 
-    it('offers Move to public for an organization’s agent, and asks the page to open it', async () => {
+    it('offers Make public for an organization’s agent, and asks the page to open it', async () => {
       await renderMenu(AVAILABLE, {
         to: 'public',
         organization: 'bramble',
@@ -318,7 +318,7 @@ describe('AgentActionsMenu', () => {
       await openMenu();
 
       await userEvent.click(
-        screen.getByRole('menuitem', { name: 'Move to public…' }),
+        screen.getByRole('menuitem', { name: 'Make public…' }),
       );
       expect(onMove).toHaveBeenCalledTimes(1);
     });
@@ -332,10 +332,10 @@ describe('AgentActionsMenu', () => {
       await openMenu();
 
       expect(
-        screen.getByRole('menuitem', { name: 'Move to Bramble…' }),
+        screen.getByRole('menuitem', { name: 'Limit to Bramble…' }),
       ).toBeInTheDocument();
       expect(
-        screen.queryByRole('menuitem', { name: 'Move to public…' }),
+        screen.queryByRole('menuitem', { name: 'Make public…' }),
       ).toBeNull();
     });
   });

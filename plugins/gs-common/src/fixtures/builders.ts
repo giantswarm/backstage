@@ -506,7 +506,7 @@ const AGENT_SHOWS: Record<AgentState, string> = {
  * public namespace holds no model.
  */
 const AGENT_OF_ORPHANED_SHOWS =
-  'Ready, of an organization missing from git: Move to public… in its actions menu is refused, as the public namespace has no model to switch it to.';
+  'Ready, of an organization missing from git: Make public… in its actions menu is refused, as the public namespace has no model to switch it to.';
 
 /** The note of a pending agent whose release failed. */
 const AGENT_RELEASE_FAILED_SHOWS =

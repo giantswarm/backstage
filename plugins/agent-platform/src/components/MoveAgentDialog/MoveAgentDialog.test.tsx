@@ -197,9 +197,7 @@ describe('MoveAgentDialog', () => {
       await renderDialog('public');
 
     const dialog = await screen.findByRole('dialog');
-    expect(dialog).toHaveAccessibleName(
-      `Move agent "${target.label}" to public?`,
-    );
+    expect(dialog).toHaveAccessibleName(`Make "${target.label}" public?`);
     expect(
       await within(dialog).findByText(
         /Every other person’s sessions with it end too/,
@@ -207,7 +205,9 @@ describe('MoveAgentDialog', () => {
     ).toBeInTheDocument();
     expect(
       within(dialog).getByText(
-        new RegExp(`Everyone on ${INSTALLATION} can then find and run it`),
+        new RegExp(
+          `Everyone on ${INSTALLATION} can then use it, each person as themselves`,
+        ),
       ),
     ).toBeInTheDocument();
 
@@ -228,7 +228,7 @@ describe('MoveAgentDialog', () => {
     await within(dialog).findByText(/Every other person’s sessions/);
 
     await userEvent.click(
-      within(dialog).getByRole('button', { name: 'Move agent' }),
+      within(dialog).getByRole('button', { name: 'Make public' }),
     );
 
     await waitFor(() =>
@@ -249,16 +249,24 @@ describe('MoveAgentDialog', () => {
     );
   });
 
-  it('moves a public agent back to the organization', async () => {
-    const { target, namespace, onMoved, agentsIn } =
+  it('limits a public agent to the organization again', async () => {
+    const { target, namespace, onMoved, agentsIn, listed } =
       await renderDialog('private');
+    const organizationLabel = listed.displayName ?? listed.name;
     const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveAccessibleName(
+      `Limit "${target.label}" to ${organizationLabel}?`,
+    );
     expect(
-      await within(dialog).findByText(/Only the members of .* can then run it/),
+      await within(dialog).findByText(
+        `Only the members of ${organizationLabel} can then use it.`,
+      ),
     ).toBeInTheDocument();
 
     await userEvent.click(
-      within(dialog).getByRole('button', { name: 'Move agent' }),
+      within(dialog).getByRole('button', {
+        name: `Limit to ${organizationLabel}`,
+      }),
     );
 
     await waitFor(() =>
@@ -290,13 +298,13 @@ describe('MoveAgentDialog', () => {
     const dialog = await screen.findByRole('dialog');
     await within(dialog).findByText(/Every other person’s sessions/);
     await userEvent.click(
-      within(dialog).getByRole('button', { name: 'Move agent' }),
+      within(dialog).getByRole('button', { name: 'Make public' }),
     );
 
     // Behind the modal, as the page's own reading changes.
     fireEvent.click(screen.getByText('Withdraw'));
     expect(screen.getByRole('dialog')).toHaveAccessibleName(
-      `Move agent "${target.label}" to public?`,
+      `Make "${target.label}" public?`,
     );
     answerMove();
 
@@ -340,7 +348,7 @@ describe('MoveAgentDialog', () => {
       within(dialog).queryByText(/does not exist in namespace/),
     ).toBeNull();
     await userEvent.click(
-      within(dialog).getByRole('button', { name: 'Move agent' }),
+      within(dialog).getByRole('button', { name: 'Make public' }),
     );
 
     await waitFor(() =>
@@ -352,7 +360,7 @@ describe('MoveAgentDialog', () => {
     await waitFor(() =>
       expect(toasts.getToasts()).toContainEqual(
         expect.objectContaining({
-          title: `Moved ${target.label} to public`,
+          title: `Made ${target.label} public`,
           description: `It now runs on ${FIXTURE_MODEL_CONFIG}.`,
         }),
       ),
@@ -397,7 +405,7 @@ describe('MoveAgentDialog', () => {
     ).toBeInTheDocument();
   });
 
-  it('says why a move is refused where the target has no model to switch to, and offers no Move agent', async () => {
+  it('says why a move is refused where the target has no model to switch to, and offers no Make public', async () => {
     // Missing from git: its public namespace has no model at all.
     const { callTool, target, namespace, onClose, agentsIn } =
       await renderDialog('public', {
@@ -418,7 +426,7 @@ describe('MoveAgentDialog', () => {
       ),
     ).toBeInTheDocument();
     expect(
-      within(dialog).getByRole('button', { name: 'Move agent' }),
+      within(dialog).getByRole('button', { name: 'Make public' }),
     ).toBeDisabled();
     await userEvent.click(
       within(dialog).getByRole('button', { name: 'Cancel' }),
