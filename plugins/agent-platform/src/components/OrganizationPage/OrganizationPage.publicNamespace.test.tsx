@@ -1,5 +1,5 @@
 import { Route, Routes, useLocation } from 'react-router-dom';
-import { analyticsApiRef } from '@backstage/frontend-plugin-api';
+import { analyticsApiRef, toastApiRef } from '@backstage/frontend-plugin-api';
 import { mockApis, renderInTestApp } from '@backstage/frontend-test-utils';
 import { TestApiProvider } from '@backstage/test-utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -21,9 +21,11 @@ import {
 } from '@giantswarm/backstage-plugin-muster';
 import { PageHeaderActionsProvider } from '@giantswarm/backstage-plugin-ui-react';
 
+import { AgentManagerClient } from '../../apis/AgentManagerClient';
 import { AgentManagerFixtureState } from '../../apis/fixtures/agentManagerFixtureState';
 import { agentManagerFixtureServer } from '../../apis/fixtures/mcpServers/agentManager';
 import { musterApiOf } from '../../lib/__testUtils__/musterApiOf';
+import type { ListedOrganization } from '../../lib/organizations';
 import {
   agentsRouteRef,
   modelsRouteRef,
@@ -35,6 +37,8 @@ const INSTALLATION = 'meadow';
 const NOW = Date.parse('2026-11-14T12:00:00Z');
 
 const analyticsApi = mockApis.analytics.mock();
+/** The toasts the page posted: test apps collect them without showing them. */
+let toasts = mockApis.toast();
 
 function LocationProbe() {
   const location = useLocation();
@@ -69,12 +73,18 @@ function accessReviewsOf(state: AgentManagerFixtureState): KubernetesApi {
 
 /**
  * The organization page of the person's organization of `role` on the
- * fixture agent-manager, at `tab`.
+ * fixture agent-manager, at `tab`, after `prepare` wrote what a test needs
+ * through agent-manager's tools.
  */
 async function renderPage(
   role: OrganizationRole,
   tab: string,
   organizationState: FixtureOrganization['state'] = 'ready',
+  prepare?: (fixture: {
+    client: AgentManagerClient;
+    state: AgentManagerFixtureState;
+    organization: ListedOrganization;
+  }) => Promise<void>,
 ) {
   const data = createFixtureDataSet({ now: NOW });
   const state = new AgentManagerFixtureState(data, () => NOW);
@@ -96,6 +106,15 @@ async function renderPage(
       candidate.state === organizationState &&
       candidate.role === role,
   )!;
+  const { organizations } = state.listOrganizations(INSTALLATION);
+  const listed = organizations.find(
+    candidate => candidate.name === organization.name,
+  )!;
+  await prepare?.({
+    client: new AgentManagerClient(fixture, INSTALLATION),
+    state,
+    organization: listed,
+  });
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -105,6 +124,7 @@ async function renderPage(
         [musterApiRef, musterApi],
         [kubernetesApiRef, accessReviewsOf(state)],
         [analyticsApiRef, analyticsApi],
+        [toastApiRef, toasts],
       ]}
     >
       <QueryClientProvider client={queryClient}>
@@ -141,10 +161,6 @@ async function renderPage(
       },
     },
   );
-  const { organizations } = state.listOrganizations(INSTALLATION);
-  const listed = organizations.find(
-    candidate => candidate.name === organization.name,
-  )!;
   return {
     data,
     state,
@@ -164,6 +180,7 @@ async function section(name: string) {
 
 beforeEach(() => {
   analyticsApi.captureEvent.mockClear();
+  toasts = mockApis.toast();
 });
 
 describe("OrganizationPage: the organization's public namespace", () => {

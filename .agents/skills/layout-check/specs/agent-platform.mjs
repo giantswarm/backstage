@@ -39,20 +39,59 @@ const ORGANIZATION_CONNECTOR_SEGMENT = (() => {
  * which `yarn fixtures index` writes from the data set this module, run by
  * Node, cannot import.
  */
-const indexedPath = shows => {
+const indexedPath = shows => indexedItem(shows).path;
+
+/**
+ * The name and path of the first item the index of seeded states lists with
+ * a note that contains `shows` and a path that contains `within`.
+ */
+const indexedItem = (shows, within = '') => {
   const index = readFileSync(
     new URL('../../../../docs/fixtures-index.md', import.meta.url),
     'utf8',
   );
-  const row = index
+  const item = index
     .split('\n')
-    .find(line => line.startsWith('| ') && line.includes(shows));
-  const path = row && /`([^`]+)`\s*\|\s*$/.exec(row)?.[1];
-  if (!path) {
+    .filter(line => line.startsWith('| ') && line.includes(shows))
+    .map(line => ({
+      name: line.split('|')[1].trim(),
+      path: /`([^`]+)`\s*\|\s*$/.exec(line)?.[1],
+    }))
+    .find(({ path }) => path?.includes(within));
+  if (!item) {
     throw new Error(`docs/fixtures-index.md lists nothing that shows "${shows}"`);
   }
-  return path;
+  return item;
 };
+
+/**
+ * Opens the agent page at `path()`. Base only: the index lists the base data
+ * set's.
+ */
+const openAgent = path => async ({ page, scenario, skip }) => {
+  if (scenario !== 'base') skip("the agent is the base data set's");
+  await page.goto(new URL(path(), page.url()).href);
+};
+
+/**
+ * Opens Move to public… in the agent page's actions menu, and waits for the
+ * dry run's `answer`.
+ */
+const moveDialog = answer => ({
+  name: 'move dialog',
+  run: async ({ page, skip }) => {
+    const menu = page.getByRole('button', { name: 'Agent actions' });
+    if (!(await shows(menu, 15000))) skip('no actions menu');
+    await menu.click();
+    const move = page.getByRole('menuitem', { name: /^Move to public/ });
+    if (!(await shows(move))) skip('no Move to public offered');
+    await move.click();
+    await page.getByRole('dialog').getByText(answer).first().waitFor();
+  },
+});
+
+/** The note of the organization whose admin the person is, in the index. */
+const ADMIN_ORGANIZATION = 'Ready, you its admin: Delete organization';
 
 /** Whether `locator` shows up within `ms`. */
 const shows = (locator, ms = 5000) =>
@@ -514,6 +553,32 @@ export default [
         shift: false,
       },
     ],
+  },
+  {
+    // The move to public of an agent whose model the public namespace
+    // lacks: the dry run's switch to its default model, above the sessions
+    // (giantswarm/giantswarm#39774). The admin's organization's failed agent
+    // runs on a model no namespace holds.
+    name: 'Agent · move with a model change',
+    path: '/customize/agents',
+    setup: openAgent(
+      () =>
+        indexedItem(
+          'its ModelConfig "retired" is not found',
+          `/agents-${indexedPath(ADMIN_ORGANIZATION).split('/').pop()}-`,
+        ).path,
+    ),
+    states: [moveDialog(/^Its model changes from /)],
+  },
+  {
+    // The move to public of an organization whose public namespace has no
+    // model: refused, with what to do, and no Move agent.
+    name: 'Agent · move refused, no public model',
+    path: '/customize/agents',
+    setup: openAgent(
+      () => indexedItem('Ready, of an organization missing from git').path,
+    ),
+    states: [moveDialog(/^Nothing was moved\./)],
   },
   { name: 'New agent', path: '/customize/agents/new' },
   { name: 'Skills', path: '/customize/skills' },

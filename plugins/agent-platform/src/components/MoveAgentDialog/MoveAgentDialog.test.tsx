@@ -1,26 +1,38 @@
 import { useState } from 'react';
-import { analyticsApiRef } from '@backstage/frontend-plugin-api';
+import { analyticsApiRef, toastApiRef } from '@backstage/frontend-plugin-api';
 import { mockApis, renderInTestApp } from '@backstage/frontend-test-utils';
 import { TestApiProvider } from '@backstage/test-utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { createFixtureDataSet } from '@giantswarm/backstage-plugin-gs-common/fixtures';
+import {
+  createFixtureDataSet,
+  FIXTURE_MODEL_CONFIG,
+  type FixtureOrganization,
+} from '@giantswarm/backstage-plugin-gs-common/fixtures';
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- agent-manager is reached through muster.
 import {
   musterApiRef,
   type MusterApi,
 } from '@giantswarm/backstage-plugin-muster';
 
-import { AgentManagerFixtureState } from '../../apis/fixtures/agentManagerFixtureState';
+import { AgentManagerClient } from '../../apis/AgentManagerClient';
+import {
+  AgentManagerFixtureState,
+  RETIRED_MODEL_CONFIG,
+} from '../../apis/fixtures/agentManagerFixtureState';
 import { agentManagerFixtureServer } from '../../apis/fixtures/mcpServers/agentManager';
 import { musterApiOf } from '../../lib/__testUtils__/musterApiOf';
+import { saveFixtureModel } from '../../lib/__testUtils__/saveFixtureModel';
+import type { ListedOrganization } from '../../lib/organizations';
 import { MoveAgentDialog, type AgentMoveTarget } from './MoveAgentDialog';
 
 const INSTALLATION = 'meadow';
 const NOW = Date.parse('2026-11-14T12:00:00Z');
 
 const analyticsApi = mockApis.analytics.mock();
+/** The toasts the dialog posted: test apps collect them without showing them. */
+let toasts = mockApis.toast();
 
 /**
  * The dialog as the agent page holds it: Withdraw takes its target away, as
@@ -46,11 +58,28 @@ function Harness({
 /**
  * The dialog on the fixture agent-manager for an agent of the person's
  * organization they are an admin of, moving `to`. `holdMove`: the live move
- * waits until the test calls `answerMove`.
+ * waits until the test calls `answerMove`. `organizationState` takes the
+ * admin's organization in that state; `prepare` writes what a test needs
+ * through agent-manager's tools; `agentOf` picks the agent among those of
+ * the namespace it moves from (the first otherwise).
  */
 async function renderDialog(
   to: 'public' | 'private',
-  { holdMove = false }: { holdMove?: boolean } = {},
+  {
+    holdMove = false,
+    organizationState,
+    prepare,
+    agentOf,
+  }: {
+    holdMove?: boolean;
+    organizationState?: FixtureOrganization['state'];
+    prepare?: (fixture: {
+      client: AgentManagerClient;
+      state: AgentManagerFixtureState;
+      organization: ListedOrganization;
+    }) => Promise<void>;
+    agentOf?: (state: AgentManagerFixtureState, from: string) => string;
+  } = {},
 ) {
   const data = createFixtureDataSet({ now: NOW });
   const state = new AgentManagerFixtureState(data, () => NOW);
@@ -66,23 +95,39 @@ async function renderDialog(
         : fixture.callTool(name, args, installation),
   );
   const musterApi = { ...fixture, callTool } as unknown as MusterApi;
-  const listed = state
-    .listOrganizations(INSTALLATION)
-    .organizations.find(
-      organization =>
-        organization.permissions.manage &&
-        organization.namespace &&
-        organization.publicNamespace &&
-        state.listAgentsIn(INSTALLATION, organization.publicNamespace).length >
-          0 &&
-        !organization.deleting,
-    )!;
+  const { organizations } = state.listOrganizations(INSTALLATION);
+  const listed = organizationState
+    ? organizations.find(
+        organization =>
+          organization.name ===
+          data.organizations.find(
+            candidate =>
+              candidate.installation === INSTALLATION &&
+              candidate.state === organizationState &&
+              candidate.role === 'admin',
+          )!.name,
+      )!
+    : organizations.find(
+        organization =>
+          organization.permissions.manage &&
+          organization.namespace &&
+          organization.publicNamespace &&
+          state.listAgentsIn(INSTALLATION, organization.publicNamespace)
+            .length > 0 &&
+          !organization.deleting,
+      )!;
+  await prepare?.({
+    client: new AgentManagerClient(fixture, INSTALLATION),
+    state,
+    organization: listed,
+  });
   const namespace = listed.namespace!;
   const publicNamespace = listed.publicNamespace!;
-  const [agent] = state.listAgentsIn(
-    INSTALLATION,
-    to === 'public' ? namespace : publicNamespace,
-  );
+  const from = to === 'public' ? namespace : publicNamespace;
+  const agentName = agentOf?.(state, from);
+  const agent = state
+    .listAgentsIn(INSTALLATION, from)
+    .find(candidate => !agentName || candidate.name === agentName)!;
   const target: AgentMoveTarget = {
     organization: listed.name,
     name: agent.name,
@@ -96,6 +141,7 @@ async function renderDialog(
       apis={[
         [musterApiRef, musterApi],
         [analyticsApiRef, analyticsApi],
+        [toastApiRef, toasts],
       ]}
     >
       <QueryClientProvider
@@ -119,6 +165,7 @@ async function renderDialog(
     </TestApiProvider>,
   );
   return {
+    listed,
     state,
     callTool,
     target,
@@ -141,6 +188,7 @@ const liveMoves = (callTool: jest.Mock) =>
 
 beforeEach(() => {
   analyticsApi.captureEvent.mockClear();
+  toasts = mockApis.toast();
 });
 
 describe('MoveAgentDialog', () => {
@@ -259,5 +307,125 @@ describe('MoveAgentDialog', () => {
         }),
       ),
     );
+  });
+
+  it('names the model change before a move to public, and the model the agent then runs on', async () => {
+    const { state, target, publicNamespace, agentsIn } = await renderDialog(
+      'public',
+      {
+        // The data set's failed agent runs on a model no namespace holds.
+        agentOf: (fixtureState, from) =>
+          fixtureState
+            .listAgentsIn(INSTALLATION, from)
+            .find(
+              listed =>
+                fixtureState.getAgent(INSTALLATION, from, listed.name)
+                  .modelConfig === RETIRED_MODEL_CONFIG,
+            )!.name,
+      },
+    );
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      await within(dialog).findByText(
+        `Its model changes from ${RETIRED_MODEL_CONFIG} to ${FIXTURE_MODEL_CONFIG}`,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        `There is no public model named ${RETIRED_MODEL_CONFIG}, so the move switches it to ${FIXTURE_MODEL_CONFIG}, the default public model.`,
+      ),
+    ).toBeInTheDocument();
+    // agent-manager's note that says the same is not listed again.
+    expect(
+      within(dialog).queryByText(/does not exist in namespace/),
+    ).toBeNull();
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Move agent' }),
+    );
+
+    await waitFor(() =>
+      expect(agentsIn(publicNamespace)).toContain(target.name),
+    );
+    expect(
+      state.getAgent(INSTALLATION, publicNamespace, target.name).modelConfig,
+    ).toBe(FIXTURE_MODEL_CONFIG);
+    await waitFor(() =>
+      expect(toasts.getToasts()).toContainEqual(
+        expect.objectContaining({
+          title: `Moved ${target.label} to public`,
+          description: `It now runs on ${FIXTURE_MODEL_CONFIG}.`,
+        }),
+      ),
+    );
+  });
+
+  it('names the model change before a move back to the organization', async () => {
+    const { listed } = await renderDialog('private', {
+      prepare: async ({ client, state, organization }) => {
+        // A public model the organization namespace lacks, and an agent on it.
+        await saveFixtureModel(client, state, INSTALLATION, {
+          namespace: organization.publicNamespace!,
+          organization: organization.name,
+          public: true,
+          name: 'public-sonnet',
+          provider: 'OpenAI',
+          model: 'gpt-5',
+          requestId: 'request-public-sonnet',
+        });
+        await client.createAgent({
+          namespace: organization.publicNamespace!,
+          name: 'public-helper',
+          displayName: 'Public helper',
+          description: 'Runs on the public model.',
+          modelConfig: 'public-sonnet',
+          toolset: ['preset:read-only'],
+        });
+      },
+      agentOf: () => 'public-helper',
+    });
+    const label = listed.displayName ?? listed.name;
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      await within(dialog).findByText(
+        `Its model changes from public-sonnet to ${FIXTURE_MODEL_CONFIG}`,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        `${label} has no model named public-sonnet, so the move switches it to ${FIXTURE_MODEL_CONFIG}, the default model of ${label}.`,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('says why a move is refused where the target has no model to switch to, and offers no Move agent', async () => {
+    // Missing from git: its public namespace has no model at all.
+    const { callTool, target, namespace, onClose, agentsIn } =
+      await renderDialog('public', {
+        organizationState: 'orphaned',
+        agentOf: (fixtureState, from) =>
+          fixtureState
+            .listAgentsIn(INSTALLATION, from)
+            .find(
+              listed =>
+                fixtureState.getAgent(INSTALLATION, from, listed.name)
+                  .modelConfig === FIXTURE_MODEL_CONFIG,
+            )!.name,
+      });
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      await within(dialog).findByText(
+        `Nothing was moved. It runs on ${FIXTURE_MODEL_CONFIG}, and there is no public model yet to switch it to. Add a public model on the Models tab, then try again.`,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole('button', { name: 'Move agent' }),
+    ).toBeDisabled();
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Cancel' }),
+    );
+
+    expect(onClose).toHaveBeenCalled();
+    expect(liveMoves(callTool)).toEqual([]);
+    expect(agentsIn(namespace)).toContain(target.name);
   });
 });

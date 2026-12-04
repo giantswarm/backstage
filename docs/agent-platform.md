@@ -1321,6 +1321,24 @@ public` or `private`). Its dialog (`MoveAgentDialog`) shows the move's dry
   the agent's page at its new address, since its namespace changed;
   **Cancel** moves nothing. An agent applied from git moves by pull
   request, which the dialog shows. A refused dry run offers no Move agent.
+  - **The model of a moved agent.** The two namespaces of an organization
+    have models of their own, often named differently. Where the target has
+    no model of the agent's name, agent-manager 4.2.0-rc.28 and later
+    (giantswarm/agent-manager#569) switch the agent to the target's default
+    model and name the switch in the dry run's `modelChange` (`from`, `to`,
+    `reason`). The dialog shows it before the person confirms ("Its model
+    changes from claude-sonnet to claude-haiku", and why, in plain words)
+    and leaves agent-manager's note that repeats it out of the notes. After
+    a live move the toast names the model the agent now runs on; after a
+    move by pull request the dialog says it runs on that model once the
+    pull request is merged. A target with no default model (none, or
+    several marked as the default, or no model at all) refuses the move:
+    the dialog says so in plain words with the agent's model and what to do
+    on the Models tab (`moveModelRefusal`, pinned to agent-manager's
+    wording; any other wording shows as agent-manager says it), and offers
+    no Move agent. An older agent-manager sends no `modelChange` and
+    refuses a model the target lacks in its own words: the dialog shows
+    those, as before.
 - **The organization's page.** Its agents are on Customize › Agents, with
   the Owner filter; the page has no Agents tab, and its former address
   (`/organizations/<installation>/<organization>/agents`) opens Members. The
