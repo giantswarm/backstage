@@ -78,6 +78,7 @@ describe('useSelfSubjectAccessReview', () => {
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current.allowed).toBe(false);
+    expect(result.current.isError).toBe(false);
   });
 
   it('reports not allowed when the review fails', async () => {
@@ -91,6 +92,7 @@ describe('useSelfSubjectAccessReview', () => {
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current.allowed).toBe(false);
+    expect(result.current.isError).toBe(true);
   });
 
   it('issues no review when disabled', async () => {

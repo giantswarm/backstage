@@ -21,7 +21,10 @@ export type FixtureIndexRow = {
   /** The item's name as the page lists it. */
   name: string;
   shows: string;
-  /** The path in the base scenario, without the host. */
+  /**
+   * The path in the base scenario, without the host, unless it names
+   * another with `?fixtures=`.
+   */
   path: string;
 };
 
@@ -212,6 +215,26 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
       })),
   },
   {
+    // What the person may do on the list, by scenario: Create organization
+    // follows their right to create an `Organization`.
+    title: 'Organizations',
+    route: '/organizations',
+    rows: () => [
+      {
+        name: 'base',
+        shows:
+          'You may create organizations: Create organization, which offers every environment that answered.',
+        path: '/organizations',
+      },
+      {
+        name: 'no-org-create',
+        shows:
+          'You may create no organization (no agent-platform:organizations-admin): no Create organization.',
+        path: '/organizations?fixtures=no-org-create',
+      },
+    ],
+  },
+  {
     title: 'Organization',
     route: '/organizations/:installation/:name',
     rows: data =>
@@ -249,6 +272,18 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
       firstOfEach(data.models, model => ({
         name: model.displayName ?? model.name,
         path: `/customize/models/${model.installation}/${model.namespace}/${model.name}`,
+      })),
+  },
+  {
+    title: 'Usage',
+    route: '/usage/cost',
+    // The Organization filter offers a removed organization's namespace
+    // where the window reaches back to its spend: Cost, over the default 30
+    // days.
+    rows: data =>
+      firstOfEachNote(data, data.removedNamespaces, removed => ({
+        name: removed.namespace,
+        path: scoped('/usage/cost', removed.installation),
       })),
   },
   {
