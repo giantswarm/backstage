@@ -1,5 +1,68 @@
 # @giantswarm/backstage-plugin-auth-backend-module-gs
 
+## 0.18.0
+
+### Minor Changes
+
+- dfc4bdf: The cluster-token route coalesces exchanges per person, installation and subject token. Failed broker responses are cached for `gs.clusterTokenBroker.failedExchangeTtl` (default 30 seconds, `0s` disables it); transport failures and the new `broker_timeout` reason are not cached. Broker requests have a 10-second deadline, form-encoded client credentials, redirect rejection and validated token responses. `invalid_grant`, `invalid_token`, muster's `invalid_request` (RFC 8693 §2.2.2) and Dex's `access_denied` count as a rejected subject token (`subject_invalid`); Dex's `invalid_request` (a malformed request) and a bare 401 map to `exchange_failed`, and a 429 to `broker_unavailable`. Cached cluster tokens are keyed by the subject token's hash too, so a token minted for one session is never handed to another. The frontend knows `broker_client_invalid`. A rejected subject token, muster reachability refusals and failed refreshes log at `info`; broker faults (client authentication refused, 503, an exchange the broker rejects, an invalid token response, a timeout, an unreachable broker) stay at `warn`. No log carries broker response bodies or identity values. `gs-node` exports the in-memory `SharedCallCache` used by token exchanges and muster usage reads.
+- 65d940b: A sign-in through a Giant Swarm Dex connector that matches no catalog user, or whose token carries neither a username nor a verified email, is refused instead of signing in as the shared `user:default/guest`. A failed catalog lookup refuses the sign-in too.
+
+### Patch Changes
+
+- ddb2796: Resolve staff signing in through the giantswarm-gazelle-oidc connector to their catalog users.
+- 21927b0: The muster backend forwards only the signed-in person's own token (403 otherwise) and sends the portal's workload token only to `muster.workloadInstallation`; other installations get no inline approval or handoff.
+- 371d5cd: The sign-in resolver no longer treats `giantswarm-simple-oidc` as a connector that federates to gazelle's Dex. No installation registers it any more; a sign-in through a connector of that name is resolved like any other one.
+- Updated dependencies [c0113f8]
+- Updated dependencies [7b2a341]
+- Updated dependencies [1d76543]
+- Updated dependencies [78e874d]
+- Updated dependencies [f100bad]
+- Updated dependencies [4536f3d]
+- Updated dependencies [dfc4bdf]
+- Updated dependencies [60acffa]
+- Updated dependencies [c775cfb]
+- Updated dependencies [b3c8677]
+- Updated dependencies [4536f3d]
+- Updated dependencies [371fda2]
+- Updated dependencies [d97c11d]
+- Updated dependencies [afbcd7c]
+- Updated dependencies [859651d]
+- Updated dependencies [3b65ce4]
+- Updated dependencies [959b908]
+- Updated dependencies [694e2ae]
+- Updated dependencies [21927b0]
+- Updated dependencies [d49c447]
+- Updated dependencies [3a928db]
+- Updated dependencies [358d58d]
+- Updated dependencies [c59425b]
+- Updated dependencies [f28862b]
+- Updated dependencies [bba7299]
+- Updated dependencies [baa68c7]
+- Updated dependencies [811e699]
+- Updated dependencies [a7ecd9d]
+- Updated dependencies [91515f9]
+- Updated dependencies [b0fc821]
+- Updated dependencies [21927b0]
+- Updated dependencies [b623ab3]
+- Updated dependencies [21927b0]
+- Updated dependencies [21927b0]
+- Updated dependencies [21927b0]
+- Updated dependencies [06dfa3d]
+- Updated dependencies [a05070d]
+- Updated dependencies [4988051]
+- Updated dependencies [20e6659]
+- Updated dependencies [02e9f28]
+- Updated dependencies [416b463]
+- Updated dependencies [8949a13]
+- Updated dependencies [d29861d]
+- Updated dependencies [3627dfd]
+- Updated dependencies [3bcb127]
+- Updated dependencies [371d5cd]
+- Updated dependencies [ae00960]
+- Updated dependencies [f37a3f1]
+  - @giantswarm/backstage-plugin-gs-common@0.24.0
+  - @giantswarm/backstage-plugin-gs-node@0.6.0
+
 ## 0.17.1
 
 ### Patch Changes
