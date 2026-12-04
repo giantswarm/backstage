@@ -67,6 +67,45 @@ export function chargedNamespaces(
   );
 }
 
+/** No namespace of a removed organization. */
+export const NO_REMOVED_NAMESPACES: ReadonlySet<string> = new Set();
+
+/**
+ * The scope's options that are the namespace of a removed organization: a
+ * namespace offered (`candidates`: the ones the gateway's usage names, and
+ * the selection) that the cluster no longer has (`present`: the namespaces
+ * kube-state-metrics reports now) and that nothing else names as current
+ * (`isCurrent`: the platform's, an organization namespace or public
+ * namespace `list_organizations` names, one an agent runs in). Its spend
+ * stays reachable: it is still an option, marked.
+ *
+ * None while `present` is not known (still read, failed, or Mimir off), and
+ * none when `present` names neither a candidate nor a namespace known as
+ * current: an exporter that reports nothing, or another cluster's
+ * namespaces, removes no organization.
+ */
+export function removedNamespacesOf(
+  candidates: Iterable<string>,
+  present: ReadonlySet<string> | undefined,
+  isCurrent: (namespace: string) => boolean,
+): ReadonlySet<string> {
+  const namespaces = [...new Set(candidates)];
+  if (
+    !present ||
+    !(
+      namespaces.some(namespace => present.has(namespace)) ||
+      [...present].some(isCurrent)
+    )
+  ) {
+    return NO_REMOVED_NAMESPACES;
+  }
+  return new Set(
+    namespaces.filter(
+      namespace => !present.has(namespace) && !isCurrent(namespace),
+    ),
+  );
+}
+
 /** An organization's two lines of spend, by their namespaces. */
 export type UsageLineNamespaces = {
   /** The organization namespace: its private line. */

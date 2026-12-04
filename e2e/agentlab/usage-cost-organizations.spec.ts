@@ -81,7 +81,9 @@ function perAgent(
  * Answers the agent-labelled vectors of `llmUsageQueries` for two
  * organizations, the platform and unattributed traffic, narrowed as the
  * query asks; the organizations-seen query (a count over the token metric)
- * gets the same series, whose namespaces are all it reads.
+ * gets the same series, whose namespaces are all it reads. The cluster's
+ * namespaces (kube-state-metrics' `kube_namespace_created`) are the stubbed
+ * agents' own, so no option is marked as a removed organization's.
  */
 async function answerGatewayVectors(page: Page): Promise<void> {
   await page.route('**/api/gs/mimir/query?*', async route => {
@@ -98,6 +100,12 @@ async function answerGatewayVectors(page: Page): Promise<void> {
       query.includes('agentgateway_gen_ai_server_request_duration_count')
     ) {
       body = vector(perAgent(CALLS, { gen_ai_response_model: MODEL }, only));
+    } else if (query.includes('kube_namespace_created')) {
+      body = vector(
+        [...new Set(AGENTS.map(agent => agent.agent_namespace))]
+          .filter(namespace => namespace !== 'unknown')
+          .map(namespace => ({ labels: { namespace }, value: 1 })),
+      );
     } else {
       await route.fallback();
       return;

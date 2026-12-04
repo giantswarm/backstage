@@ -692,6 +692,52 @@ export default [
   { name: 'Usage · Cost', path: '/usage/cost' },
   { name: 'Usage · Your sessions', path: '/usage/your-sessions' },
   { name: 'Usage · Connectors', path: '/usage/connectors' },
+  {
+    // A removed organization's namespace in the Organization select
+    // (giantswarm/backstage#3720): listed last, "Removed: …" under its name.
+    name: 'Usage · Cost · removed organization',
+    path: '/usage/cost',
+    setup: async ({ page, scenario, skip }) => {
+      if (scenario !== 'base') skip("the namespace is the base data set's");
+      await page.goto(
+        new URL(
+          indexedPath("A removed organization's namespace"),
+          page.url(),
+        ).href,
+      );
+    },
+    states: [
+      {
+        name: 'Organization select open',
+        run: async ({ page, skip }) => {
+          const select = page.locator(
+            '.agent-platform-usage-organization-select button',
+          );
+          if (!(await shows(select))) skip('no Organization select');
+          await select.click();
+          // The mark is the option's description, not its name.
+          await page
+            .getByRole('option')
+            .filter({ hasText: 'no longer exists' })
+            .first()
+            .waitFor();
+        },
+        shift: false,
+      },
+    ],
+  },
+  {
+    // Another organization's public agent, read-only: its alert names that
+    // organization's admins (giantswarm/backstage#3720).
+    name: "Agent · another organization's public agent",
+    path: '/customize/agents',
+    setup: async ({ page, scenario, skip }) => {
+      if (scenario !== 'base') skip("the agent is the base data set's");
+      await page.goto(
+        new URL(indexedPath("only Quince's admins"), page.url()).href,
+      );
+    },
+  },
   { name: 'Profile', path: '/profile' },
   {
     name: 'Platform · Clusters',
