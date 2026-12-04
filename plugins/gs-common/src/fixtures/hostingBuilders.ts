@@ -8,6 +8,7 @@ import {
   type BuilderSettings,
   type FixtureInstallation,
   type FixtureOrganization,
+  type FixtureShows,
 } from './builders';
 import { createNamer, fitName, MAX_NAME_LENGTH } from './names';
 
@@ -31,7 +32,7 @@ export const MODEL_BACKEND_STATES = [
 export type ModelBackendState = (typeof MODEL_BACKEND_STATES)[number];
 
 /** A backend model-manager runs. */
-export type FixtureModelBackend = {
+export type FixtureModelBackend = FixtureShows & {
   installation: string;
   /** `kserve` or `ollama`, then `<kind>-<n>` for another of the kind. */
   name: string;
@@ -227,7 +228,7 @@ export const FIXTURE_ACCELERATORS: readonly {
 ];
 
 /** A GPU cluster cluster-manager reads, where a KServe backend serves. */
-export type FixtureGpuCluster = {
+export type FixtureGpuCluster = FixtureShows & {
   installation: string;
   name: string;
   organization: string;
@@ -252,7 +253,7 @@ export const GPU_POOL_STATES = [
 export type GpuPoolState = (typeof GPU_POOL_STATES)[number];
 
 /** A GPU node pool (a MachinePool and its release) of a cluster. */
-export type FixtureGpuPool = {
+export type FixtureGpuPool = FixtureShows & {
   installation: string;
   cluster: string;
   /** `<cluster>-<name>`, as cluster-manager names the MachinePool. */
@@ -271,7 +272,7 @@ export type FixtureGpuPool = {
 export const CACHE_CLAIM_STATES = ['mounted', 'retained', 'pending'] as const;
 export type CacheClaimState = (typeof CACHE_CLAIM_STATES)[number];
 
-export type FixtureCacheClaim = {
+export type FixtureCacheClaim = FixtureShows & {
   installation: string;
   cluster: string;
   name: string;
@@ -299,7 +300,7 @@ export const HOSTED_MODEL_STATES = [
 ] as const;
 export type HostedModelState = (typeof HOSTED_MODEL_STATES)[number];
 
-export type FixtureHostedModel = {
+export type FixtureHostedModel = FixtureShows & {
   installation: string;
   backend: string;
   /** The preset's name on KServe, the model reference on Ollama. */
@@ -340,6 +341,83 @@ export type FixtureHostingSettings = {
 
 const ZONES = ['eu-central-1a', 'eu-central-1b', 'eu-central-1c'];
 
+/** What a backend shows on Running models, by its state. */
+const MODEL_BACKEND_SHOWS: Record<ModelBackendState, string> = {
+  kserve:
+    'A KServe backend, Registered by cluster-manager, with its endpoint and Remove backend.',
+  ollama:
+    'An Ollama host, Registered from the portal, with its version and endpoint.',
+  ollamaUnhealthy:
+    'An Ollama host that does not answer: no version beside Ollama, and only its failed pull listed.',
+};
+
+/** What a GPU pool shows on GPU pools, by its state. */
+const GPU_POOL_SHOWS: Record<GpuPoolState, string> = {
+  ready: 'A pool ready, its nodes running, with its node size and cost now.',
+  scaling: 'A pool scaling: some of its nodes still coming up.',
+  creating: 'A pool creating, no node running yet, at $0.00/h now.',
+  failed: 'A pool failed: its nodes never joined, at $0.00/h now.',
+  removing: 'A pool removing…, its nodes still running.',
+};
+
+/** What a cache claim shows on Model cache, by its state. */
+const CACHE_CLAIM_SHOWS: Record<CacheClaimState, string> = {
+  mounted:
+    'The claim the cluster serves from (hf-cache): Mounted by the serving slice, with its volume.',
+  retained:
+    'A claim kept beside the mounted one: Kept, the serving slice mounts another claim.',
+  pending: 'A claim Pending, with no volume bound yet.',
+};
+
+/** A model's state on a host backend, which has no serve lifecycle. */
+type HostModelState = Exclude<HostedModelState, 'starting' | 'failed'>;
+
+/** What a model on KServe shows on Running models, by its state. */
+const KSERVE_MODEL_SHOWS: Record<HostedModelState, string> = {
+  serving:
+    'A model served on KServe: Ready on a GPU node, with its endpoint and model config.',
+  starting:
+    'A model starting on KServe: Pending, its LLMInferenceService has not reported yet.',
+  failed:
+    'A model failing on KServe: Not ready · CrashLoopBackOff, with no model config.',
+  downloaded:
+    'Weights in the model cache, not serving: Available, Not loaded, on the node that holds them.',
+  downloading: 'A download from Hugging Face under way: Downloading, at 42 %.',
+  pullFailed:
+    "A gated model's download from Hugging Face that failed: Download failed, 401 Unauthorized.",
+};
+
+/** What a model on an Ollama host that answers shows on Running models. */
+const OLLAMA_MODEL_SHOWS: Record<HostModelState, string> = {
+  serving:
+    'A model loaded on an Ollama host: Ready, in memory, with its model config.',
+  downloaded:
+    'A model pulled on an Ollama host and not loaded: Idle, Not loaded, with its model config.',
+  downloading: 'A pull under way on an Ollama host: Downloading, at 42 %.',
+  pullFailed:
+    'A pull that failed on an Ollama host: Not ready, Download failed.',
+};
+
+/**
+ * The notes of models Running models has no row for: model-manager lists
+ * none of them. KServe keeps no weights on a cluster without a model cache,
+ * and a host backend that does not answer lists no models (its pulls, which
+ * model-manager keeps itself, it still lists).
+ */
+export const UNLISTED_HOSTED_MODEL_SHOWS = {
+  cacheless:
+    'Weights downloaded on a GPU cluster without a model cache: model-manager lists none, so Running models has no row for it.',
+  hostDown:
+    'A model on an Ollama host that does not answer: model-manager lists none of its models, so Running models has no row for it.',
+} as const;
+
+/** Whether a hosted model's note says Running models has no row for it. */
+export function isUnlistedHostedModel(model: { shows: string }): boolean {
+  return Object.values<string>(UNLISTED_HOSTED_MODEL_SHOWS).includes(
+    model.shows,
+  );
+}
+
 /**
  * model-manager's backends, their GPU clusters with pools and cache claims,
  * and their models. The base data set has a KServe and an Ollama backend in
@@ -369,6 +447,7 @@ export function buildHosting(
         healthy: state !== 'ollamaUnhealthy',
         source: kind === 'kserve' ? 'cluster-manager' : 'person',
         version: kind === 'kserve' ? 'v0.15.2' : '0.12.6',
+        shows: MODEL_BACKEND_SHOWS[state],
       };
     },
   );
@@ -403,6 +482,10 @@ export function buildHosting(
       // Every second cluster serves without a model cache.
       cache: index % 2 === 0,
       createdAt: isoAgo(context, context.random.int(30 * DAY, 200 * DAY)),
+      shows:
+        index % 2 === 0
+          ? 'A GPU cluster with a model cache: its mounted, kept and pending claims.'
+          : 'A GPU cluster without a model cache: No cluster keeps a model cache, where it is the only one.',
     };
   });
   for (const backend of modelBackends.filter(b => b.kind === 'ollama')) {
@@ -449,6 +532,7 @@ export function buildHosting(
           () =>
             `ip-10-0-${context.random.int(1, 254)}-${context.random.int(1, 254)}.${hex(context, 4)}.internal`,
         ),
+        shows: GPU_POOL_SHOWS[state],
       };
     },
   );
@@ -471,6 +555,7 @@ export function buildHosting(
       zone: context.random.pick(cluster.zones),
       capacityGiB: context.random.pick([100, 200, 500]),
       createdAt: isoAgo(context, context.random.int(DAY, 120 * DAY)),
+      shows: CACHE_CLAIM_SHOWS[state],
     }),
   );
   // One mounted claim per cluster, `hf-cache` as the slice names it: the
@@ -480,6 +565,7 @@ export function buildHosting(
     const key = `${claim.installation}/${claim.cluster}`;
     if (claim.state === 'mounted' && seen.has(key)) {
       claim.state = 'retained';
+      claim.shows = CACHE_CLAIM_SHOWS.retained;
     }
     if (claim.state === 'mounted') {
       seen.add(key);
@@ -487,6 +573,9 @@ export function buildHosting(
     }
   }
 
+  const cachelessClusters = new Set(
+    gpuClusters.filter(c => !c.cache).map(c => c.name),
+  );
   const made = new Map<FixtureModelBackend, number>();
   const hostedModels = each(
     modelBackends,
@@ -543,6 +632,11 @@ export function buildHosting(
           node,
           modifiedAt: isoAgo(context, context.random.int(MINUTE, 20 * DAY)),
           wired: state === 'serving',
+          shows: hostedModelShows(
+            backend,
+            state,
+            cachelessClusters.has(backend.cluster ?? ''),
+          ),
         };
       }
       const pulled =
@@ -558,11 +652,37 @@ export function buildHosting(
         sizeBytes: pulled.sizeBytes,
         modifiedAt: isoAgo(context, context.random.int(MINUTE, 20 * DAY)),
         wired: state === 'serving' || state === 'downloaded',
+        shows: hostedModelShows(backend, state, false),
       };
     },
   );
 
   return { modelBackends, gpuClusters, gpuPools, cacheClaims, hostedModels };
+}
+
+/**
+ * What a model shows on Running models: by its backend's kind and its
+ * state, or that it has no row there.
+ */
+function hostedModelShows(
+  backend: FixtureModelBackend,
+  state: HostedModelState,
+  cacheless: boolean,
+): string {
+  if (backend.kind === 'kserve') {
+    return state === 'downloaded' && cacheless
+      ? UNLISTED_HOSTED_MODEL_SHOWS.cacheless
+      : KSERVE_MODEL_SHOWS[state];
+  }
+  if (state === 'starting' || state === 'failed') {
+    throw new Error(
+      `No note for a ${state} model on host backend ${backend.installation}/${backend.name}: a host backend has no serve lifecycle, so onBackend maps the state away`,
+    );
+  }
+  if (!backend.healthy && state !== 'downloading' && state !== 'pullFailed') {
+    return UNLISTED_HOSTED_MODEL_SHOWS.hostDown;
+  }
+  return OLLAMA_MODEL_SHOWS[state];
 }
 
 /** The nodes of a pool that are up: all of a running pool, all but one scaling, none else. */

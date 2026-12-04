@@ -1,14 +1,11 @@
 import type { KubeObjectInterface } from '@giantswarm/backstage-plugin-kubernetes-react';
-import {
-  Annotations,
-  Constants,
-  Labels,
-} from '@giantswarm/backstage-plugin-gs-common';
+import { Annotations, Labels } from '@giantswarm/backstage-plugin-gs-common';
 import {
   type FixtureCluster,
   type FixtureClusterPool,
   type FixtureDataSet,
   KARPENTER_MAX_PODS,
+  fixtureClusterNamespaceOf,
   fixtureDataSet,
   inInstallation,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
@@ -63,16 +60,9 @@ function releasesOf(
 /** The namespace of the Flux objects that apply the clusters. */
 const FLUX_NAMESPACE = 'flux-giantswarm';
 
-/** The namespace of an organization's clusters, as Giant Swarm names it. */
-function namespaceOf(cluster: FixtureCluster): string {
-  return cluster.kind === 'management'
-    ? Constants.MANAGEMENT_CLUSTER_NAMESPACE
-    : `org-${cluster.organization}`;
-}
-
 /** The objects of one cluster: what the Clusters pages read of it. */
 function objectsOf(cluster: FixtureCluster): KubeObjectInterface[] {
-  const namespace = namespaceOf(cluster);
+  const namespace = fixtureClusterNamespaceOf(cluster);
   const clusterLabels = { [Labels.labelClusterName]: cluster.name };
   const creating = cluster.state === 'creating';
   const isAzure = cluster.provider === 'azure';

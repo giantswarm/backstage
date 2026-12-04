@@ -356,7 +356,11 @@ describe("OrganizationPage: the organization's public namespace", () => {
       'href',
       `/customize/models/${INSTALLATION}/${publicNamespace}/default`,
     );
-    expect(within(shared).getByText('Public')).toBeInTheDocument();
+    expect(
+      within(within(shared).getByRole('row', { name: /^default/ })).getByText(
+        'Public',
+      ),
+    ).toBeInTheDocument();
 
     await user.click(within(shared).getByRole('button', { name: 'Add model' }));
     const dialog = await screen.findByRole('dialog', {

@@ -11,7 +11,7 @@ import {
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useRouteRef } from '@backstage/frontend-plugin-api';
 import {
-  AgentPlatformProviders,
+  AgentPlatformShellProviders,
   agentPlatformPlugin,
   sessionsListSearch,
   useNotifiableSessions,
@@ -490,7 +490,7 @@ export function NotificationInboxProvider({
   children: ReactNode;
 }) {
   if (
-    !AgentPlatformProviders ||
+    !AgentPlatformShellProviders ||
     !useNotifiableSessions ||
     !useSessionNotificationRecord
   ) {
@@ -498,12 +498,12 @@ export function NotificationInboxProvider({
   }
   const inbox = <Inbox>{children}</Inbox>;
   return (
-    <AgentPlatformProviders>
+    <AgentPlatformShellProviders>
       {McpSignInProvider ? (
         <McpSignInProvider>{inbox}</McpSignInProvider>
       ) : (
         inbox
       )}
-    </AgentPlatformProviders>
+    </AgentPlatformShellProviders>
   );
 }

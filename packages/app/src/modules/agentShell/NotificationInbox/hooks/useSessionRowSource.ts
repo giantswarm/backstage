@@ -19,7 +19,7 @@ type NotificationRecord = ReturnType<typeof useSessionNotificationRecord>;
  * The inbox rows of the person's Agent Platform sessions, derived in the
  * browser from the shell's own session-states read and the person's
  * notification record. Nothing is sent or stored for them but the seen marks.
- * Mount inside `AgentPlatformProviders`.
+ * Mount inside `AgentPlatformShellProviders`.
  */
 export function useSessionRowSource(
   record: NotificationRecord,

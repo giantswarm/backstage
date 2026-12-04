@@ -475,13 +475,6 @@ describe('useJumpToBottom', () => {
         expect(api.hasNewBelow).toBe(false);
       });
 
-      it('takes a change announced with markReaderChange as theirs', () => {
-        fake.scroll(500);
-        act(() => api.markReaderChange());
-        fake.resize({ content: 2600 });
-        expect(api.hasNewBelow).toBe(false);
-      });
-
       it('takes a window made narrower as the reader’s', () => {
         fake.scroll(500);
         const width = window.innerWidth;

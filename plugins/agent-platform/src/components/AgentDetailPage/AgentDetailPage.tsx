@@ -99,7 +99,11 @@ import {
   useCustomizePaths,
 } from '../../hooks/useCustomizePaths';
 import { AgentCreationProgress } from '../AgentCreationProgress';
-import { AgentActionsMenu, agentWriteMode } from './AgentActionsMenu';
+import {
+  AgentActionsMenu,
+  agentManagerAbsenceReason,
+  agentWriteMode,
+} from './AgentActionsMenu';
 import { AgentOwnershipUncertainAlert } from './AgentOwnershipUncertainAlert';
 import { AgentDeleteDialog, isCommitSettled } from './AgentDeleteDialog';
 import { agentTabs } from './AgentDetailTabs';
@@ -437,6 +441,18 @@ function AgentDetailPageContent() {
   );
 
   const writeMode = agentWriteMode(agentManagerGate);
+  // A write dialog keeps the mode it opened with, but not past a fresh read
+  // that leaves the agent no write while it is open: its ownership turned
+  // uncertain, it became the platform's, agent-manager went away. The dialog
+  // then writes nothing, live or by pull request, and says why where there is
+  // a reason; a verdict read again has none, and only locks its confirm.
+  const readOnly = useMemo(
+    () =>
+      writeMode === undefined
+        ? { reason: agentManagerAbsenceReason(agentManagerGate, installation) }
+        : undefined,
+    [writeMode, agentManagerGate, installation],
+  );
   /**
    * Edit and Update skills are also offered for an agent applied from git when
    * agent-manager can commit: the Edit agent page and the Update skills dialog
@@ -560,6 +576,11 @@ function AgentDetailPageContent() {
 
   const { deleteAgent, commit: commitDeletion } = deletion;
   const confirmDelete = useCallback(async () => {
+    // The dialog's confirm is gone once the writes are withdrawn; checked
+    // here too, at the write itself.
+    if (readOnly) {
+      return;
+    }
     try {
       await deleteAgent();
     } catch {
@@ -587,16 +608,19 @@ function AgentDetailPageContent() {
     if (agentsRoute) {
       navigate(agentsRoute());
     }
-  }, [deleteAgent, toastApi, agent, name, agentsRoute, navigate]);
+  }, [readOnly, deleteAgent, toastApi, agent, name, agentsRoute, navigate]);
 
   const commitDelete = useCallback(async () => {
+    if (readOnly) {
+      return;
+    }
     setCommitResult(undefined);
     try {
       setCommitResult(await commitDeletion());
     } catch {
       // Left to the dialog.
     }
-  }, [commitDeletion]);
+  }, [readOnly, commitDeletion]);
 
   // After Update skills or Change Harness the page watches the new revision
   // converge exactly as it does after a create — through the same handoff, on
@@ -1007,6 +1031,7 @@ function AgentDetailPageContent() {
           onOpenChange={setDeleteOpen}
           deletion={deletion}
           mode={deleteMode}
+          readOnly={readOnly}
           onConfirm={confirmDelete}
           onCommit={commitDelete}
           commitResult={commitResult}
@@ -1021,6 +1046,7 @@ function AgentDetailPageContent() {
         onOpenChange={setUpdateSkillsOpen}
         skillCount={agent.getSkills().length}
         mode={updateSkillsMode}
+        readOnly={readOnly}
         updating={updating}
         onUpdated={onSkillsUpdated}
       />
@@ -1036,6 +1062,7 @@ function AgentDetailPageContent() {
           isOpen={isChangeHarnessOpen}
           onOpenChange={setChangeHarnessOpen}
           mode={changeHarnessMode}
+          readOnly={readOnly}
           updating={updating}
           editHref={agentEditRoute?.({ installation, namespace, name })}
           onChanged={onHarnessChanged}

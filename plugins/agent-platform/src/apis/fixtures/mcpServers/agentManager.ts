@@ -1,5 +1,6 @@
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- fixture MCP servers are muster's.
 import type { FixtureMcpServer } from '@giantswarm/backstage-plugin-muster';
+import { OLDER_AGENT_MANAGER_INSTALLATION } from '@giantswarm/backstage-plugin-gs-common/fixtures';
 
 import {
   AGENT_MANAGER_SERVER,
@@ -44,9 +45,10 @@ import {
 /**
  * The installation whose agent-manager predates model credential operations:
  * its `set_organization_model` takes none of {@link MODEL_OPERATION_FIELDS},
- * so the portal refuses every model write there.
+ * so the portal refuses every model write there. The data set's older
+ * agent-manager, which predates tool approval too (`WITHOUT_TOOL_APPROVAL`).
  */
-export const WITHOUT_MODEL_OPERATIONS = 'fennel';
+export const WITHOUT_MODEL_OPERATIONS = OLDER_AGENT_MANAGER_INSTALLATION;
 
 /**
  * The installation whose agent-manager predates `connectors` (3.2 and
