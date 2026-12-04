@@ -37,6 +37,7 @@ export {
   type FixtureToolsetPreset,
   type FixtureWorkflow,
   type OrganizationRole,
+  type OrganizationSeed,
   type SessionMessage,
   type SessionTurn,
 } from './builders';

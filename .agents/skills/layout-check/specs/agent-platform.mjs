@@ -555,6 +555,34 @@ export default [
     ],
   },
   {
+    // An organization whose Flux labels agent-manager cannot confirm
+    // (giantswarm/backstage#3724): its Admins and Delete organization say
+    // why a change opens a pull request, with agent-manager's reason.
+    name: 'Organization · Flux labels unconfirmed',
+    path: '/organizations',
+    setup: async ({ page, scenario, skip }) => {
+      if (scenario !== 'base') skip("the organization is the base data set's");
+      await page.goto(
+        new URL(indexedPath('its Flux labels unconfirmed'), page.url()).href,
+      );
+      await page.getByText('What agent-manager reports').first().waitFor();
+    },
+    states: [
+      {
+        name: 'Delete dialog open',
+        run: async ({ page }) => {
+          await page
+            .getByRole('button', { name: 'Delete organization' })
+            .click();
+          await page
+            .getByRole('dialog')
+            .getByText('What agent-manager reports')
+            .waitFor();
+        },
+      },
+    ],
+  },
+  {
     // The move to public of an agent whose model the public namespace
     // lacks: the dry run's switch to its default model, above the sessions
     // (giantswarm/giantswarm#39774). The admin's organization's failed agent

@@ -93,7 +93,23 @@ export type OrganizationSummary = {
    * git, so a delete is a pull request.
    */
   gitops?: string;
+  /**
+   * Why agent-manager cannot confirm that the Flux Kustomization the
+   * organization's labels name applies it (gone, no inventory yet, nobody
+   * may read it, or the read failed), in its words; `gitops` is absent then.
+   * Flux may apply it, so it is changed as one with `gitops` is. Absent
+   * from an agent-manager older than 4.3 (giantswarm/agent-manager#570).
+   */
+  gitOpsUnconfirmed?: string;
 };
+
+/**
+ * Where the page says that an organization comes from git and agent-manager
+ * cannot confirm it (`gitOpsUnconfirmed`): why, in plain words. Its own
+ * reason goes below.
+ */
+export const GITOPS_UNCONFIRMED_SENTENCE =
+  'Flux may apply this organization from git, but the Flux Kustomization that its labels name cannot confirm that.';
 
 /** One agent's sessions an erase deletes. */
 export type OrganizationAgentSessions = {
@@ -171,10 +187,14 @@ export type OrganizationDeleteMode =
 
 /**
  * The delete an organization offers, or none: none while it is erasing or
- * Missing from git.
+ * Missing from git. One that Flux may apply (`gitOpsUnconfirmed`) is
+ * deleted as one applied from git: agent-manager refuses its live delete.
  */
 export function organizationDeleteMode(
-  organization: Pick<OrganizationSummary, 'deleting' | 'orphaned' | 'gitops'>,
+  organization: Pick<
+    OrganizationSummary,
+    'deleting' | 'orphaned' | 'gitops' | 'gitOpsUnconfirmed'
+  >,
 ): OrganizationDeleteMode | undefined {
   if (organization.deleting) {
     return undefined;
@@ -184,22 +204,28 @@ export function organizationDeleteMode(
       ? 'erase'
       : undefined;
   }
-  return organization.gitops ? 'pull-request' : 'delete';
+  return organization.gitops || organization.gitOpsUnconfirmed
+    ? 'pull-request'
+    : 'delete';
 }
 
 /**
  * Whether Flux applies the organization from the installation's git
- * repository. A person who manages it reads `gitops`; a member reads only
- * its status, where the operator's `orphaned` condition says the same: the
- * operator sets it, in any state, on an organization of the installation's
+ * repository, or may. A person who manages it reads `gitops`, or
+ * `gitOpsUnconfirmed` where agent-manager cannot confirm it (Flux may apply
+ * it, so a live write could be undone); a member reads only its status,
+ * where the operator's `orphaned` condition says the same: the operator
+ * sets it, in any state, on an organization of the installation's
  * Kustomization only.
  */
 export function isAppliedFromGit(
   organization: Pick<ListedOrganization, 'orphaned' | 'organization'>,
 ): boolean {
   return (
-    Boolean(organization.organization?.gitops) ||
-    organization.orphaned !== undefined
+    Boolean(
+      organization.organization?.gitops ||
+      organization.organization?.gitOpsUnconfirmed,
+    ) || organization.orphaned !== undefined
   );
 }
 

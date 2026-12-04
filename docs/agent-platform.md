@@ -1186,7 +1186,16 @@ admin), sends both kinds whole to `update_organization` (`adminGroups` and
 `adminUsers`). For an organization applied from git that opens a pull
 request, and the section takes no other change until the admins
 agent-manager reports differ, so a second pull request cannot undo the
-first. Add member, under the table,
+first. An organization whose Flux labels agent-manager cannot confirm
+(`gitOpsUnconfirmed`: the Kustomization they name is gone, has no inventory
+yet, nobody may read it, or the read failed; agent-manager 4.3 and later)
+is changed the same way, since Flux may apply it and agent-manager refuses
+a live write: its admins, and its content (models, connectors, egress
+policies, members, credentials), go by pull request
+(`isAppliedFromGit`). The note above the admins says so in plain words,
+with agent-manager's reason open under "What agent-manager reports". An
+older agent-manager sends no such field, and nothing changes there. Add
+member, under the table,
 opens a form that offers the editor and user roles only: admins change in
 the Admins section alone. Every field that takes a group or a person
 explains that it starts with the Dex connector's name and a colon; the
@@ -1194,7 +1203,11 @@ portal does not check it.
 
 **Delete** asks for the organization's name, and lists what the delete
 erases as `get_organization` answers it, the organization namespace and
-organization-operator's `org-<name>` namespace included where it runs.
+organization-operator's `org-<name>` namespace included where it runs. An
+organization applied from git (`gitops`), or one whose labels
+agent-manager cannot confirm (`gitOpsUnconfirmed`), is deleted by a pull
+request instead (`organizationDeleteMode`), without the typed name; for the
+second the dialog says why, with agent-manager's reason.
 
 **The tools take the organization's name.** agent-manager's tools address
 an organization by its name (`organization`), never by its namespace:
