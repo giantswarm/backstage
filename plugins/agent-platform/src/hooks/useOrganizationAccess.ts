@@ -6,8 +6,16 @@ import {
 
 /** What the person may change inside one organization namespace. */
 export type OrganizationAccess = {
-  /** Add and remove members: write the namespace's RoleBindings. */
-  members: boolean;
+  /**
+   * Add a member: create a RoleBinding of the namespace, or update the one
+   * of the role, as `add_organization_member` writes it.
+   */
+  addMembers: boolean;
+  /**
+   * Remove a member: update a RoleBinding of the namespace, or delete it
+   * when its last subject goes, as `remove_organization_member` writes it.
+   */
+  removeMembers: boolean;
   /** Add models: create ModelConfigs. */
   models: boolean;
   /** Replace a key or a credential: replace the namespace's Secrets. */
@@ -28,12 +36,24 @@ export function useOrganizationAccess(
   installation: string,
   namespace: string,
 ): OrganizationAccess {
-  const members = useSelfSubjectAccessReview(installation, {
+  const binding = (verb: string) => ({
     group: 'rbac.authorization.k8s.io',
     resource: 'rolebindings',
     namespace,
-    verb: 'create',
+    verb,
   });
+  const createBindings = useSelfSubjectAccessReview(
+    installation,
+    binding('create'),
+  );
+  const updateBindings = useSelfSubjectAccessReview(
+    installation,
+    binding('update'),
+  );
+  const deleteBindings = useSelfSubjectAccessReview(
+    installation,
+    binding('delete'),
+  );
   const models = useSelfSubjectAccessReview(installation, {
     group: ModelConfig.group,
     resource: ModelConfig.plural,
@@ -46,11 +66,19 @@ export function useOrganizationAccess(
     namespace,
     verb: 'update',
   });
+  const reviews = [
+    createBindings,
+    updateBindings,
+    deleteBindings,
+    models,
+    credentials,
+  ];
   return {
-    members: members.allowed,
+    addMembers: createBindings.allowed && updateBindings.allowed,
+    removeMembers: updateBindings.allowed && deleteBindings.allowed,
     models: models.allowed,
     credentials: credentials.allowed,
-    isLoading: members.isLoading || models.isLoading || credentials.isLoading,
+    isLoading: reviews.some(review => review.isLoading),
   };
 }
 

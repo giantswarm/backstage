@@ -11,6 +11,8 @@ import {
   useSplatBasePath,
 } from '@giantswarm/backstage-plugin-ui-react';
 
+import { useSelfSubjectAccessReview } from '@giantswarm/backstage-plugin-kubernetes-react';
+
 import { useAgentManagerAvailability } from '../../hooks/useAgentManager';
 import {
   useOrganizationDetails,
@@ -97,6 +99,19 @@ export function OrganizationPage({
   const details = useOrganizationDetails(installation, name, {
     enabled: listed?.permissions.manage === true && listed.deleting === true,
   });
+  // `delete_organization` asks the API server, as the person, for `delete`
+  // on this `Organization` before it deletes or erases it: the page asks the
+  // same, of one the person manages, and offers neither while it is out.
+  const deleteAccess = useSelfSubjectAccessReview(
+    installation,
+    {
+      group: 'security.giantswarm.io',
+      resource: 'organizations',
+      name,
+      verb: 'delete',
+    },
+    { enabled: listed?.permissions.manage === true },
+  );
   const basePath = useSplatBasePath();
   const { search, state: locationState } = useLocation();
   // What agent-manager said the operator does next, when this page was
@@ -197,12 +212,12 @@ export function OrganizationPage({
       </ShellPage>
     );
   }
-  // Only a person who manages it deletes it; the mode follows its state.
-  // Offered with or without its organization namespace: agent-manager
-  // deletes it by its name, and one whose namespace
-  // the operator never created is still to be removed.
+  // Only a person who manages it and may delete it deletes it; the mode
+  // follows its state. Offered with or without its organization namespace:
+  // agent-manager deletes it by its name, and one whose namespace the
+  // operator never created is still to be removed.
   const deleteMode =
-    listed?.permissions.manage && object
+    listed?.permissions.manage && deleteAccess.allowed && object
       ? organizationDeleteMode(object)
       : undefined;
   const deleteAction =

@@ -293,6 +293,35 @@ export function MembersTab({
     admins !== undefined &&
     admins.adminGroups.length + admins.adminUsers.length > 0;
 
+  const actionsColumn: ColumnConfig<MemberRow> = {
+    id: 'actions',
+    label: '',
+    defaultWidth: '1fr',
+    // "Remove" whole, on a phone too.
+    minWidth: 100,
+    // Only a group or a person is removed here, as an editor or a user;
+    // another subject (a ServiceAccount) where it was bound.
+    cell: row =>
+      row.role !== 'admin' && (row.kind === 'Group' || row.kind === 'User') ? (
+        <Cell>
+          <Button
+            size="small"
+            variant="secondary"
+            aria-label={`Remove ${row.name} as ${memberRoleLabel(row.role)}`}
+            isDisabled={changesDisabledBy !== undefined}
+            aria-describedby={changesDisabledBy}
+            onPress={() => {
+              remove.reset();
+              setRemoving(row);
+            }}
+          >
+            Remove
+          </Button>
+        </Cell>
+      ) : (
+        <CellText title="" />
+      ),
+  };
   const columns: ColumnConfig<MemberRow>[] = [
     {
       id: 'kind',
@@ -313,37 +342,8 @@ export function MembersTab({
       defaultWidth: '2fr',
       cell: row => <CellText title={memberRoleLabel(row.role)} />,
     },
-    {
-      id: 'actions',
-      label: '',
-      defaultWidth: '1fr',
-      // "Remove" whole, on a phone too.
-      minWidth: 100,
-      // Only a group or a person is removed here, as an editor or a user;
-      // another subject (a ServiceAccount) where it was bound.
-      cell: row =>
-        access.members &&
-        row.role !== 'admin' &&
-        (row.kind === 'Group' || row.kind === 'User') ? (
-          <Cell>
-            <Button
-              size="small"
-              variant="secondary"
-              aria-label={`Remove ${row.name} as ${memberRoleLabel(row.role)}`}
-              isDisabled={changesDisabledBy !== undefined}
-              aria-describedby={changesDisabledBy}
-              onPress={() => {
-                remove.reset();
-                setRemoving(row);
-              }}
-            >
-              Remove
-            </Button>
-          </Cell>
-        ) : (
-          <CellText title="" />
-        ),
-    },
+    // Without the right to remove, no column of empty cells.
+    ...(access.removeMembers ? [actionsColumn] : []),
   ];
 
   let body;
@@ -385,7 +385,15 @@ export function MembersTab({
         description="Members of the organization and their roles."
       >
         {body}
-        {access.members &&
+        {!access.isLoading && !access.addMembers && !access.removeMembers && (
+          // Who does, where the person might look for Add member. The
+          // check is the API server's: `create` and `update` on the
+          // namespace's RoleBindings, as the member tools write them.
+          <Text variant="body-small" color="secondary">
+            Only the organization’s admins add and remove members.
+          </Text>
+        )}
+        {access.addMembers &&
           (adding ? (
             <AddMember
               installation={installation}

@@ -2021,6 +2021,38 @@ describe('OrganizationPage', () => {
       kept: 'session tombstones stay in the agent runtime',
     };
 
+    it('offers no Delete organization to one who manages it but may not delete it', async () => {
+      await renderPage('', {
+        ...SCENARIO,
+        organization: MANAGED,
+        access: { 'organizations/delete': false },
+      });
+
+      expect(
+        await screen.findByRole('button', { name: 'Add member' }),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Delete organization' }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('offers no Erase now to one who manages it but may not delete it', async () => {
+      await renderPage('', {
+        ...SCENARIO,
+        organization: {
+          ...MANAGED,
+          gitops: 'flux-giantswarm/agent-platform-organizations',
+          orphaned: { status: 'True', reason: 'DeleteMerged' },
+        },
+        access: { 'organizations/delete': false },
+      });
+
+      expect(await screen.findByText('Pending erase')).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Erase now' }),
+      ).not.toBeInTheDocument();
+    });
+
     async function openDelete(scenario: OrganizationsScenario) {
       const rendered = await renderPage('', scenario);
       await userEvent.click(
@@ -2289,7 +2321,9 @@ describe('OrganizationPage', () => {
       expect(
         screen.queryByRole('button', { name: 'Delete organization' }),
       ).not.toBeInTheDocument();
-      await userEvent.click(screen.getByRole('button', { name: 'Erase now' }));
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Erase now' }),
+      );
       const dialog = await screen.findByRole('dialog');
       await userEvent.type(
         await within(dialog).findByLabelText('Type payments to confirm'),
@@ -2383,6 +2417,65 @@ describe('OrganizationPage', () => {
       ).not.toBeInTheDocument();
       expect(
         screen.queryByRole('button', { name: 'Add member' }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('says who changes the members, and leaves out the Remove column', async () => {
+      await renderPage('', MEMBER_ONLY);
+
+      expect(
+        await screen.findByText(
+          'Only the organization’s admins add and remove members.',
+        ),
+      ).toBeInTheDocument();
+      expect(
+        within(screen.getByRole('grid')).getAllByRole('columnheader'),
+      ).toHaveLength(3);
+    });
+
+    it('offers Add member without Remove to a person who may create RoleBindings but not delete them', async () => {
+      await renderPage('', {
+        ...SCENARIO,
+        access: { 'rolebindings/delete': false },
+      });
+
+      expect(
+        await screen.findByRole('button', { name: 'Add member' }),
+      ).toBeInTheDocument();
+      expect(screen.getByText('payments-team')).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: /^Remove / }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByText(/admins add and remove members/),
+      ).not.toBeInTheDocument();
+    });
+
+    it('offers Remove without Add member to a person who may delete RoleBindings but not create them', async () => {
+      await renderPage('', {
+        ...SCENARIO,
+        access: { 'rolebindings/create': false },
+      });
+
+      expect(
+        (await screen.findAllByRole('button', { name: /^Remove / })).length,
+      ).toBeGreaterThan(0);
+      expect(
+        screen.queryByRole('button', { name: 'Add member' }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('offers an organization admin Add member and Remove, with no note', async () => {
+      await renderPage('', SCENARIO);
+
+      expect(
+        await screen.findByRole('button', { name: 'Add member' }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getAllByRole('button', { name: /^Remove / }).length,
+      ).toBeGreaterThan(0);
+      expect(
+        screen.queryByText(/admins add and remove members/),
       ).not.toBeInTheDocument();
     });
 
@@ -2589,7 +2682,9 @@ describe('OrganizationPage', () => {
       });
 
       expect(await screen.findByText('Pending erase')).toBeInTheDocument();
-      await userEvent.click(screen.getByRole('button', { name: 'Erase now' }));
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Erase now' }),
+      );
       const dialog = await screen.findByRole('dialog');
       await userEvent.type(
         await within(dialog).findByLabelText('Type payments to confirm'),
