@@ -845,7 +845,7 @@ export function fixturePublicAgentsOf(
       name: FOREIGN_PUBLIC_AGENT,
       displayName: 'Onboarding guide',
       shows:
-        "Another organization's public agent (Quince's): You can use this agent, not change it.",
+        "Another organization's public agent (Quince's): You can use this agent, not change it, as only Quince's admins change the agents it shares.",
     },
   ];
 }

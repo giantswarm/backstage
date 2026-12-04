@@ -42,7 +42,7 @@ Where fixture mode's base data set shows each state, by page: the item's name, w
 | Primrose Basil   | Ready and read-only: You can use this agent, not change it, as agent-manager cannot confirm the Flux Kustomization its release names.                                                         | `/customize/agents/fennel/agents-tansy-primrose-6a091/primrose-basil`  |
 | Burdock Poppy    | Not ready, its writes withdrawn by a fresh read: Update all skills to latest…, opened 15 seconds after the page loads, reads the agent again and says You can no longer change this agent.    | `/customize/agents/fennel/agents-tansy-primrose-6a091/burdock-poppy`   |
 | Triage desk      | A public agent of an organization you are an admin of, shared with everyone, with Edit.                                                                                                       | `/customize/agents/meadow/public-agents-bramble-heather/triage-desk`   |
-| Onboarding guide | Another organization's public agent (Quince's): You can use this agent, not change it.                                                                                                        | `/customize/agents/meadow/public-agents-quince/onboarding-guide`       |
+| Onboarding guide | Another organization's public agent (Quince's): You can use this agent, not change it, as only Quince's admins change the agents it shares.                                                   | `/customize/agents/meadow/public-agents-quince/onboarding-guide`       |
 
 ## Connector
 
@@ -182,6 +182,14 @@ Where fixture mode's base data set shows each state, by page: the item's name, w
 | platform-default    | The installation's default model in its platform namespace, managed by Helm: no Edit, and a note that Helm would revert edits.                                                                                       | `/customize/models/meadow/kagent/platform-default`                    |
 | default             | A model on an installation whose muster the portal cannot reach: Could not check whether you can delete this model, and the owner shown as its namespace.                                                            | `/customize/models/tarragon/agents-poppy-chicory-e9ec4/default`       |
 | Claude Sonnet       | An Incomplete model: Agents cannot use this model, as the API key it needs cannot be found; Usage shows no calls.                                                                                                    | `/customize/models/tarragon/agents-poppy-chicory-e9ec4/claude-direct` |
+
+## Usage
+
+`/usage/cost`
+
+| Name               | Shows                                                                                                                                                                      | Path                              |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| agents-sedge-7c2d9 | A removed organization's namespace with spend in the window: Removed under its name in the Organization filter, after the current ones, and its spend still in the totals. | `/usage/cost?installation=meadow` |
 
 ## Model hosting: Running models
 
