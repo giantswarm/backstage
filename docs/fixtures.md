@@ -469,7 +469,11 @@ from kagent.
   the session too). A session whose `message` is `long` has a user message
   of more than ten lines on its newest turn (`LONG_USER_MESSAGE`), which the
   timeline collapses behind Show more, and the agent's answer to it
-  (`LONG_USER_MESSAGE_REPLY`), without an attachment or tool calls. The
+  (`LONG_USER_MESSAGE_REPLY`), without an attachment or tool calls. A
+  session whose `message` is `codeBlock` ("Long code lines") has the agent
+  answer with a new agent's system prompt in a code block whose lines are
+  wider than the timeline (`CODE_BLOCK_REPLY`), to a short request
+  (`CODE_BLOCK_USER_MESSAGE`), likewise without either. The
   states no v1 recording has are derived from one, with the words of the
   older recordings of that state. About one agent in three
   (`reportsCost`, by its name) has a runtime that reports a cost, as the
@@ -934,7 +938,8 @@ modules and tests import (`giantswarm/no-fixture-imports` fails on any other imp
   installation has one session per turn state (`SESSION_TURNS`, the
   `turnSessions` setting), moved in the last two days, drawn after every other
   list so adding them changed none, and one per kind of user message
-  (`SESSION_MESSAGES`, the `messageSessions` setting: a long one), drawn after
+  (`SESSION_MESSAGES`, the `messageSessions` setting: a long one, and one
+  whose answer has a long-lined code block, "Long code lines"), drawn after
   the clusters. Each session is named after what it shows ("Approval
   pending", "Runtime lost"), numbered where an installation has several
   ("Turn completed 2"); in `long-names` drawn words follow until the name is 63
