@@ -17,7 +17,7 @@ import {
 } from '@giantswarm/backstage-plugin-ui-react';
 
 import { useAgentManagerInfo } from '../../../hooks/useAgentManager';
-import { useNamespacesWithoutModels } from '../../../hooks/useAgentManagerModelConfigs';
+import { useNamespacesWithoutModels } from '../../../hooks/useNamespacesWithoutModels';
 import { newModelRouteRef } from '../../../routes';
 import { listOf } from '../../../lib/listOf';
 import {

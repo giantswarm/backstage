@@ -49,7 +49,7 @@ export const portalEvents = defineEvents({
   },
   'AgentPlatform.agentMoved': {
     description:
-      "An organization's agent was moved between its organization namespace and its public namespace, on the organization's page, live or committed to Git as a pull request.",
+      "An organization's agent was moved between its organization namespace and its public namespace, from the agent's page, live or committed to Git as a pull request.",
     attributes: { to: ['public', 'private'], mode: ['apply', 'commit'] },
   },
   'AgentPlatform.sessionStarted': {
