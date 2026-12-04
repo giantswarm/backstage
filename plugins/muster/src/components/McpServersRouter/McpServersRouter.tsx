@@ -1,4 +1,3 @@
-import type { ReactElement } from 'react';
 import { Routes, Route, Navigate, useParams } from 'react-router-dom';
 import { useScrollToTopOnNavigation } from '@giantswarm/backstage-plugin-ui-react';
 
@@ -10,7 +9,7 @@ import {
   NewConnectorSignInPage,
   NewConnectorTestPage,
 } from '../NewConnectorWizard';
-import { ConnectorPage } from '../ConnectorPage';
+import { ConnectorPage, type ConnectorPageProps } from '../ConnectorPage';
 import { MusterSubPage } from '../MusterSubPage';
 import { RouteRefRedirect } from '../RouteRefRedirect';
 import { mcpServersRouteRef } from '../../routes';
@@ -62,7 +61,7 @@ const wizardSteps = (
  * that installation, so each reads its connector there whatever the
  * section's scope.
  */
-function InstallationRoutes({ usedBy }: { usedBy?: ReactElement }) {
+function InstallationRoutes({ usedBy, menuItems }: ConnectorPageProps) {
   const { installation = '' } = useParams();
   return (
     <MusterSubPage context={CONTEXT} installation={installation}>
@@ -74,7 +73,7 @@ function InstallationRoutes({ usedBy }: { usedBy?: ReactElement }) {
         />
         <Route
           path={`${ORGANIZATION_CONNECTOR_SEGMENT}/:namespace/:server/*`}
-          element={<ConnectorPage usedBy={usedBy} />}
+          element={<ConnectorPage usedBy={usedBy} menuItems={menuItems} />}
         />
         <Route
           path={`${ORGANIZATION_CONNECTOR_SEGMENT}/*`}
@@ -82,7 +81,10 @@ function InstallationRoutes({ usedBy }: { usedBy?: ReactElement }) {
         />
         <Route path=":server/tools/:tool/*" element={<ToolPage />} />
         <Route path=":server/edit/*">{wizardSteps}</Route>
-        <Route path=":server/*" element={<ConnectorPage usedBy={usedBy} />} />
+        <Route
+          path=":server/*"
+          element={<ConnectorPage usedBy={usedBy} menuItems={menuItems} />}
+        />
         {/* An installation alone names no page. */}
         <Route path="*" element={listRedirect} />
       </Routes>
@@ -108,9 +110,10 @@ function InstallationRoutes({ usedBy }: { usedBy?: ReactElement }) {
  * under an installation in providers pinned to it.
  *
  * A connector's route renders the connector page, whose Used by tab is the
- * `usedBy` element another plugin attaches.
+ * `usedBy` element another plugin attaches, and whose menu takes the items of
+ * the `menuItems` element.
  */
-export const McpServersRouter = ({ usedBy }: { usedBy?: ReactElement }) => {
+export const McpServersRouter = ({ usedBy, menuItems }: ConnectorPageProps) => {
   // A wizard step, a connector or a tool page opens at its top.
   useScrollToTopOnNavigation();
   return (
@@ -130,7 +133,9 @@ export const McpServersRouter = ({ usedBy }: { usedBy?: ReactElement }) => {
           />
           <Route
             path=":installation/*"
-            element={<InstallationRoutes usedBy={usedBy} />}
+            element={
+              <InstallationRoutes usedBy={usedBy} menuItems={menuItems} />
+            }
           />
           <Route path="*" element={listRedirect} />
         </Routes>

@@ -3455,6 +3455,24 @@ function serviceAccountKeyProject(raw: string): string | undefined {
  */
 function connectorsOf(): OrganizationConnector[] {
   return [
+    // The wiki muster serves in every organization namespace (gs-common's
+    // `buildOrganizationConnectors`): its page offers Replace credential.
+    {
+      name: 'wiki',
+      url: 'https://wiki.example.com/mcp',
+      description: "The pages of the organization's own wiki.",
+      credentials: [
+        {
+          header: 'Authorization',
+          secret: 'wiki-token',
+          key: 'token',
+          state: 'present',
+        },
+      ],
+      accepted: true,
+      reason: 'DiscoverySucceeded',
+      managedBy: 'agent-manager',
+    },
     {
       name: 'issue-tracker',
       url: 'https://issues.example.com/mcp',

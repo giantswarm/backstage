@@ -1,4 +1,5 @@
 import { type ReactNode, useCallback, useEffect, useMemo } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
   Alert,
   Button,
@@ -41,6 +42,15 @@ import { serverListEntries, serverListRows } from '../../lib/serverList';
 import type { ServerListEntry } from '../../lib/serverList';
 import { isRegisteredRow, MUSTER_DESCRIPTION } from '../../lib/connectorTags';
 import { ActiveInstallationNote } from '../ActiveInstallationNote';
+import {
+  connectorOwnerKey,
+  connectorOwnerLabels,
+  connectorOwnerName,
+  connectorOwnerOfSearch,
+  type ConnectorOwnerOf,
+  OWNER_LABEL,
+  PLATFORM_OWNER_KEY,
+} from '../../lib/connectorOwner';
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- The portal session is the gs plugin's main sign-in.
 import { useMainSessionEnd } from '@giantswarm/backstage-plugin-gs';
 import { SESSION_ENDED_DESCRIPTION } from '../../lib/sessionEnded';
@@ -84,6 +94,11 @@ import {
 
 export type CustomizeConnectorsPanelProps = {
   search: string;
+  /**
+   * Names the organization a namespace is, for the Owner filter; without it
+   * an organization's connector reads as its namespace.
+   */
+  ownerOf?: ConnectorOwnerOf;
 };
 
 type Row = {
@@ -107,6 +122,11 @@ type Row = {
   /** A family's members waiting for this person's sign-in. */
   waiting?: string[];
   tags: string[];
+  /**
+   * Whom the connector belongs to: an organization connector's namespace,
+   * else the platform's key (`lib/connectorOwner.ts`).
+   */
+  owner: string;
 };
 
 /** What a family row offers: its sign-in, or its instances to check. */
@@ -167,10 +187,7 @@ function hasSignIn(row: Row): row is SignInRow {
   return row.signInServer !== undefined;
 }
 
-/**
- * The Connectors tab's facets (T49): how a person signs in, whether the
- * connector answers now (with this person's sign-in), and its tags.
- */
+/** The facets every connector list has besides its owner. */
 const CONNECTOR_FACETS: CatalogFacet<Row>[] = [
   { id: 'auth', label: 'Sign-in', value: row => row.auth || undefined },
   {
@@ -183,6 +200,28 @@ const CONNECTOR_FACETS: CatalogFacet<Row>[] = [
   },
   tagsFacet<Row>(row => row.tags),
 ];
+
+/**
+ * The Connectors tab's facets (T49): whom the connector belongs to (keyed by
+ * namespace, so two owners that read alike stay two options), how a person
+ * signs in, whether the connector answers now (with this person's sign-in),
+ * and its tags.
+ */
+function connectorFacets(
+  ownerLabels: ReadonlyMap<string, string>,
+): CatalogFacet<Row>[] {
+  return [
+    {
+      id: 'owner',
+      label: OWNER_LABEL,
+      value: row => row.owner,
+      optionLabel: key => ownerLabels.get(key) ?? key,
+      // The platform first, as the Agents tab's New agent form offers it.
+      order: [PLATFORM_OWNER_KEY],
+    },
+    ...CONNECTOR_FACETS,
+  ];
+}
 
 function ConnectorName({
   row,
@@ -567,10 +606,13 @@ function ConnectorStackedList({
 function ConnectorsTable({
   search,
   installation,
+  ownerOf,
 }: {
   search: string;
   installation: string;
+  ownerOf?: ConnectorOwnerOf;
 }) {
+  const location = useLocation();
   const { mcpServers, activeInstallationInfo } = useMusterInstance();
   const session = useMusterSession();
   const requiresAuth = activeInstallationInfo?.requiresAuth ?? false;
@@ -630,6 +672,7 @@ function ConnectorsTable({
           status: musterStatus(musterSession),
           ...(reach ? { reach } : {}),
           tags: entry.tags,
+          owner: PLATFORM_OWNER_KEY,
         };
       }
       const server = rowServer(entry, installation);
@@ -672,6 +715,7 @@ function ConnectorsTable({
           : {}),
         ...(reach ? { reach } : {}),
         tags: entry.tags,
+        owner: connectorOwnerKey(entry.row),
       };
     },
     [installation, authStatus.data, musterSession],
@@ -689,10 +733,27 @@ function ConnectorsTable({
         : serverListEntries(listRows, search).map(toRow),
     [allRows, listRows, search, toRow],
   );
+  // Each owner by its name, once the namespace's organization is read.
+  const ownerLabels = useMemo(
+    () =>
+      connectorOwnerLabels(
+        new Map(
+          allRows.map(row => [
+            row.owner,
+            connectorOwnerName(row.owner, installation, ownerOf),
+          ]),
+        ),
+      ),
+    [allRows, installation, ownerOf],
+  );
+  const facets = useMemo(() => connectorFacets(ownerLabels), [ownerLabels]);
+  // An owner the address picks (`?owner=`, an organization page's link).
+  const linkedOwner = connectorOwnerOfSearch(location.search);
   const filters = useCatalogFilters({
     items: allRows,
     searched: searchedRows,
-    facets: CONNECTOR_FACETS,
+    facets,
+    initialSelection: linkedOwner ? { owner: [linkedOwner] } : undefined,
   });
   // One list by name, muster and the platform's own connectors among the
   // rest; a header click sorts by its column, a second one reverses it.
@@ -850,7 +911,7 @@ function ConnectorsTable({
         ? []
         : unsearchedToolsNotes(
             searchedTools,
-            applyCatalogFilters(allRows, CONNECTOR_FACETS, filters.selection),
+            applyCatalogFilters(allRows, facets, filters.selection),
             authStatus.data !== undefined,
           );
     const toolsSearched =
@@ -950,7 +1011,7 @@ function ConnectorsTable({
   );
 }
 
-function Panel({ search }: CustomizeConnectorsPanelProps) {
+function Panel({ search, ownerOf }: CustomizeConnectorsPanelProps) {
   const { activeInstallation, isLoading } = useMusterInstance();
   const sessionEnd = useMainSessionEnd();
 
@@ -973,7 +1034,11 @@ function Panel({ search }: CustomizeConnectorsPanelProps) {
     );
   } else {
     body = (
-      <ConnectorsTable search={search} installation={activeInstallation} />
+      <ConnectorsTable
+        search={search}
+        installation={activeInstallation}
+        ownerOf={ownerOf}
+      />
     );
   }
   return (
@@ -989,7 +1054,9 @@ function Panel({ search }: CustomizeConnectorsPanelProps) {
  * servers and muster itself as flat rows by name, every one at once and
  * sorted again by a header click, with how one signs in, their tool count and
  * state, and a sign-in where muster asks this person for one; filtered by
- * sign-in, by connection and by tags where those tell connectors apart (T49).
+ * owner, sign-in, connection and tags where those tell connectors apart (T49).
+ * The organizations' connectors are muster's servers of their namespaces;
+ * `?owner=<namespace>` picks one organization's.
  * The platform's own connectors carry a tag from their tool-group label
  * (`connectorTags`), so `?tags=infrastructure` or `?tags=agent-platform`
  * lists them. Must be mounted inside a `CustomizeMusterProvider`.

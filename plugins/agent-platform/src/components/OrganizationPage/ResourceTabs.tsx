@@ -27,17 +27,14 @@ import {
 
 import { useAgentManagerEgressPolicies } from '../../hooks/useAgentManagerEgressPolicies';
 import { useAgentManagerModelConfigs } from '../../hooks/useAgentManagerModelConfigs';
-import { useOrganizationConnectors } from '../../hooks/useOrganization';
 import { useOrganizationAccess } from '../../hooks/useOrganizationAccess';
 import {
   type CredentialRequest,
   useOrganizationCredentialRequest,
 } from '../../hooks/useOrganizationCredentialRequest';
-import { credentialRequestErrorMessage } from '../../lib/credentialRequestErrors';
 import { reportedModelStatus } from '../../lib/customize';
 import type {
   AgentManagerEgressPolicy,
-  AgentManagerError,
   AgentManagerModelConfig,
 } from '../../lib/agentManager';
 import {
@@ -57,17 +54,15 @@ import { ModelSettingsFields } from '../ModelConfigForm';
 import {
   CONTENT_PULL_REQUEST_NEXT,
   CONTENT_PULL_REQUEST_UNCHANGED,
-  type OrganizationConnector,
   type OrganizationNamespace,
 } from '../../lib/organizations';
 import {
-  contentNotKustomized,
   publicWriteRefusal,
   type PublicOwner,
 } from '../../lib/publicNamespaces';
 import { PublicBadge } from '../PublicBadge';
 import { PullRequestOutcome } from '../PullRequestOutcome';
-import { WrappingCellText } from './WrappingCellText';
+import { ReplaceCredentialDialog } from '../ReplaceCredentialDialog';
 import { modelDetailRouteRef } from '../../routes';
 
 /**
@@ -95,16 +90,6 @@ function openedPullRequest(
   request: ReturnType<typeof useOrganizationCredentialRequest>,
 ): boolean {
   return Boolean(request.data?.commit && !request.data.form);
-}
-
-/**
- * A credential request's refusal: the public path's missing kustomization
- * file in plain words, any other as the credential form words it.
- */
-function credentialRefusalMessage(error: Error): string {
-  return contentNotKustomized(error as AgentManagerError)
-    ? publicWriteRefusal(error)
-    : credentialRequestErrorMessage(error);
 }
 
 type TabProps = {
@@ -291,52 +276,6 @@ function AddModelDialog({
         <Text color="secondary">
           You enter the organization's key for it on the next page. It is never
           shown back.
-        </Text>
-        <DialogPullRequest request={request} />
-      </Flex>
-    </ConfirmDialog>
-  );
-}
-
-/**
- * Asks before a new key or credential value is requested for an existing
- * object: the current one stays until the new one is saved on the form.
- */
-function ReplaceCredentialDialog({
-  target,
-  onClose,
-  request,
-}: {
-  target?: { label: string; request: CredentialRequest };
-  onClose: () => void;
-  request: ReturnType<typeof useOrganizationCredentialRequest>;
-}) {
-  return (
-    <ConfirmDialog
-      isOpen={target !== undefined}
-      onOpenChange={open => !open && onClose()}
-      title={target ? `Replace the credential of ${target.label}?` : ''}
-      confirmLabel="Continue"
-      busyLabel="Preparing…"
-      isBusy={request.isPending}
-      isDone={openedPullRequest(request)}
-      error={
-        request.error ? credentialRefusalMessage(request.error) : undefined
-      }
-      onConfirm={() =>
-        target &&
-        request.mutate(target.request, {
-          onSuccess: ({ form, commit }) => {
-            if (!form && !commit) onClose();
-          },
-        })
-      }
-    >
-      <Flex direction="column" gap="3">
-        <Text>
-          You enter the new value on the next page, which lists every object
-          that uses this credential and where each sends it. The current value
-          stays in use until you save the new one there.
         </Text>
         <DialogPullRequest request={request} />
       </Flex>
@@ -666,182 +605,6 @@ function ModelsSection({
         />
       </Flex>
       {dialogs}
-    </PageSection>
-  );
-}
-
-type ConnectorRow = OrganizationConnector & { id: string };
-
-/**
- * A connector's credential Secrets and keys, once each, with the headers
- * that send each: several headers may read the same pair.
- */
-function credentialPairsOf(
-  connector: OrganizationConnector,
-): { secret: string; key: string; headers: string[] }[] {
-  const pairs = new Map<
-    string,
-    { secret: string; key: string; headers: string[] }
-  >();
-  for (const credential of connector.credentials) {
-    const id = `${credential.secret}/${credential.key}`;
-    const pair = pairs.get(id) ?? {
-      secret: credential.secret,
-      key: credential.key,
-      headers: [],
-    };
-    pair.headers.push(credential.header);
-    pairs.set(id, pair);
-  }
-  return [...pairs.values()];
-}
-
-/** An organization's connectors, its RemoteMCPServers. */
-export function ConnectorsTab({
-  installation,
-  organization,
-  changesDisabledBy,
-}: WritingTabProps) {
-  const connectors = useOrganizationConnectors(
-    installation,
-    organization.organization,
-  );
-  const request = useOrganizationCredentialRequest(installation, organization);
-  const access = useOrganizationAccess(installation, organization.namespace);
-  const [replacing, setReplacing] = useState<{
-    label: string;
-    request: CredentialRequest;
-  }>();
-  if (connectors.isLoading || access.isLoading || connectors.failure) {
-    return (
-      <ReadState
-        isLoading={connectors.isLoading || access.isLoading}
-        failure={connectors.failure}
-        noun="connectors"
-      />
-    );
-  }
-  const rows = connectors.data ?? [];
-  const columns: ColumnConfig<ConnectorRow>[] = [
-    {
-      id: 'name',
-      label: 'Name',
-      isRowHeader: true,
-      defaultWidth: '2fr',
-      cell: row => (
-        <CellText
-          title={row.name}
-          description={row.curated ? 'curated by the platform' : undefined}
-        />
-      ),
-    },
-    {
-      id: 'url',
-      label: 'URL',
-      defaultWidth: '3fr',
-      cell: row => <CellText title={row.url} description={row.description} />,
-    },
-    {
-      id: 'credentials',
-      label: 'Credentials',
-      defaultWidth: '2fr',
-      // The header whole beside Replace credential.
-      minWidth: 130,
-      // Every header and Secret, read whole: the lines wrap.
-      cell: row => (
-        <WrappingCellText
-          title={
-            row.credentials.length === 0
-              ? 'None'
-              : row.credentials
-                  .map(
-                    credential => `${credential.header} ← ${credential.secret}`,
-                  )
-                  .join(', ')
-          }
-        />
-      ),
-    },
-    {
-      id: 'replace',
-      label: '',
-      defaultWidth: '1fr',
-      // The button's whole label, on a phone too, as on the Egress tab.
-      minWidth: 160,
-      cell: row => {
-        if (!access.credentials || row.curated) {
-          return <Cell />;
-        }
-        // One Replace per Secret and key: a rotation writes that Secret
-        // only, for every object that reads it; the connector is not sent.
-        const pairs = credentialPairsOf(row);
-        return (
-          <Cell>
-            <Flex gap="1" style={{ flexWrap: 'wrap' }}>
-              {pairs.map(pair => {
-                const what =
-                  pairs.length === 1
-                    ? row.name
-                    : `${row.name} (${pair.headers.join(', ')})`;
-                return (
-                  <Button
-                    key={`${pair.secret}/${pair.key}`}
-                    variant="tertiary"
-                    size="small"
-                    aria-label={`Replace the credential of ${what}`}
-                    isDisabled={changesDisabledBy !== undefined}
-                    aria-describedby={changesDisabledBy}
-                    onPress={() =>
-                      setReplacing({
-                        label: what,
-                        request: {
-                          kind: 'credential',
-                          secret: pair.secret,
-                          key: pair.key,
-                        },
-                      })
-                    }
-                  >
-                    {pairs.length === 1
-                      ? 'Replace credential'
-                      : `Replace ${pair.headers.join(', ')}`}
-                  </Button>
-                );
-              })}
-            </Flex>
-          </Cell>
-        );
-      },
-    },
-  ];
-  return (
-    <PageSection
-      title="Connectors"
-      description="The connectors the organization's agents reach, each credential by its Secret's name, never its value."
-    >
-      {rows.length === 0 ? (
-        <Text color="secondary">
-          The organization has no connector of its own.
-        </Text>
-      ) : (
-        <Table<ConnectorRow>
-          columnConfig={columns}
-          data={rows.map(row => ({
-            ...row,
-            id: tableRowId('connector', row.name),
-          }))}
-          pagination={{ type: 'none' }}
-        />
-      )}
-      <ReplaceCredentialDialog
-        // Closed when the changes turn off: its confirm would write.
-        target={changesDisabledBy === undefined ? replacing : undefined}
-        onClose={() => {
-          setReplacing(undefined);
-          request.reset();
-        }}
-        request={request}
-      />
     </PageSection>
   );
 }

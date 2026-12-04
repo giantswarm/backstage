@@ -12,6 +12,7 @@ import {
 } from '@giantswarm/backstage-plugin-ui-react';
 
 import { useAgentManagerAvailability } from '../../hooks/useAgentManager';
+import { useOrganizationConnectorsHref } from '../../hooks/useOrganizationConnectorsHref';
 import {
   useOrganizationDetails,
   useOrganizations,
@@ -26,7 +27,7 @@ import { organizationsRouteRef } from '../../routes';
 import type { PublicOwner } from '../../lib/publicNamespaces';
 import { AgentsTab } from './AgentsTab';
 import { MembersTab } from './MembersTab';
-import { ConnectorsTab, EgressTab, ModelsTab } from './ResourceTabs';
+import { EgressTab, ModelsTab } from './ResourceTabs';
 import { ORGANIZATION_PAGE_TABS } from './organizationTabs';
 import { OrganizationDeleteDialog } from './OrganizationDeleteDialog';
 import {
@@ -72,10 +73,29 @@ function useOrganizationFrame(title: string) {
 }
 
 /**
- * One Agent Platform organization: its Members, Agents, Models, Connectors
- * and Egress, each a tab read from agent-manager's organization tools as the
- * signed-in person; Agents and Models show its public namespace's to its
- * admins too, apart from its own. The organization and its namespace come from
+ * The organization page's former Connectors tab: the Connectors list, its
+ * Owner filter set to the organization; the page itself while muster's
+ * route is unbound.
+ */
+function OrganizationConnectorsRedirect({
+  installation,
+  namespace,
+  basePath,
+}: {
+  installation: string;
+  namespace: string;
+  basePath: string;
+}) {
+  const href = useOrganizationConnectorsHref(installation, namespace);
+  return <Navigate to={href ?? basePath} replace />;
+}
+
+/**
+ * One Agent Platform organization: its Members, Agents, Models and Egress,
+ * each a tab read from agent-manager's organization tools as the signed-in
+ * person; Agents and Models show its public namespace's to its admins too,
+ * apart from its own. Its connectors are on the Connectors list under
+ * Customize, filtered by their owner; `connectors` leads there. The organization and its namespace come from
  * `list_organizations`, never from a name: a member who does not manage it
  * gets its status only, one who manages it its summary too.
  * `get_organization`, which also previews the erasure, is asked only to
@@ -272,7 +292,7 @@ export function OrganizationPage({
             <EmptyStateCard
               title={`${title} is not ready yet`}
               description={[
-                `The operator has not created the namespace of ${name} on the installation ${installation} yet. This page shows its members, models and connectors once it has.`,
+                `The operator has not created the namespace of ${name} on the installation ${installation} yet. This page shows its members and models once it has.`,
                 object?.ready?.status === 'False' && object.ready.message,
                 createdNext &&
                   (createdNext.endsWith('.') ? createdNext : `${createdNext}.`),
@@ -384,13 +404,15 @@ export function OrganizationPage({
               />
             }
           />
+          {/* The organization's connectors are listed under Customize, by
+              their owner. */}
           <Route
             path="connectors"
             element={
-              <ConnectorsTab
+              <OrganizationConnectorsRedirect
                 installation={installation}
-                organization={organization}
-                changesDisabledBy={changesDisabledBy}
+                namespace={namespace}
+                basePath={basePath}
               />
             }
           />

@@ -21,6 +21,13 @@ export type ConnectorPageTarget = {
    * are read, which needs the muster session.
    */
   readOnlyToolCount?: number;
+  /**
+   * An organization's connector (a server of a namespace other than
+   * muster's): its namespace and its resource's name there.
+   */
+  organizationConnector?: { namespace: string; name: string };
+  /** What people call the connector, as the page's title names it. */
+  displayName?: string;
 };
 
 const ConnectorPageTargetContext = createContext<

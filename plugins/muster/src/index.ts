@@ -89,6 +89,7 @@ export {
 export type { ApprovalSetting } from './lib/toolApproval';
 export {
   ORGANIZATION_CONNECTOR_SEGMENT,
+  organizationConnectorPageKey,
   connectorPageHref,
   connectorToolPageHref,
   type ConnectorPageRoutes,
@@ -207,12 +208,16 @@ export { CustomizeWorkflowsPanel } from './components/CustomizeWorkflowsPanel';
 export type { CustomizeWorkflowsPanelProps } from './components/CustomizeWorkflowsPanel';
 export {
   CONNECTOR_PAGE_TAB_PATHS,
+  useConnectorPageMenuItems,
   useConnectorPageTarget,
 } from './components/ConnectorPage';
 export type {
+  ConnectorPageMenuItem,
   ConnectorPageTabPath,
   ConnectorPageTarget,
 } from './components/ConnectorPage';
+export { CONNECTOR_OWNER_PARAM } from './lib/connectorOwner';
+export type { ConnectorOwnerOf } from './lib/connectorOwner';
 export { useWorkflowPageTarget } from './components/WorkflowPage';
 export type { WorkflowPageTarget } from './components/WorkflowPage';
 export { WORKFLOW_PAGE_TABS } from './components/WorkflowPage';

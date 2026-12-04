@@ -697,9 +697,10 @@ export function buildConnectors(
 }
 
 /**
- * The connectors of the organizations' own namespaces: one MCPServer in each
- * ready organization's namespace, which muster serves to that organization's
- * agents. Drawn from no random number, so adding them left every other list
+ * The connectors of the organizations' own namespaces: two MCPServers in
+ * each ready organization's namespace, which muster serves to that
+ * organization's agents: its wiki, with a credential (agent-manager's
+ * fixture lists it), and its status page, without one. Drawn from no random number, so adding them left every other list
  * as it was.
  */
 export function buildOrganizationConnectors(
@@ -722,7 +723,19 @@ export function buildOrganizationConnectors(
             state: 'Connected' as const,
             toolsCount: 6,
             shows:
-              "An organization's own connector, connected and reviewed, which you have no rights to edit.",
+              "An organization's own connector, connected and reviewed, which you have no rights to edit; its credential its admins replace from the page's menu.",
+          },
+          {
+            installation: organization.installation,
+            namespace: organization.namespace,
+            name: 'status-page',
+            displayName: `${organization.displayName} status page`,
+            description: 'Reads the status of the services the team runs.',
+            url: 'https://status.example.com/mcp',
+            state: 'Connected' as const,
+            toolsCount: 2,
+            shows:
+              "An organization's own connector without a credential: its page's menu offers no Replace credential.",
           },
         ]
       : [],
