@@ -322,7 +322,8 @@ runs on the default, in a pull request too; a target with no default model
 (none marked, several, or no model at all) refuses the move in
 agent-manager's words (`invalid_request`). On `meadow` in `base`, Bramble Heather's
 failed agent runs on `retired`, which no namespace holds, so its Move to
-public names the switch to the public namespace's `default`; Sorrel
+public names the switch to the public namespace's `default`, and the
+moved agent turns ready one settling time (`SETTLE_MS`) later; Sorrel
 Foxglove's public namespace has no model, so the Move to public of any of
 its agents is refused. On `fennel`, a public
 write in mode commit (a create or a move) is refused, as agent-manager does,

@@ -16,6 +16,7 @@ import {
   OWN_PUBLIC_AGENT,
   ORGANIZATION_PULL_REQUEST_INSTALLATION,
   RETIRED_MODEL_CONFIG,
+  SETTLE_MS,
   UNUSED_VERTEX_MODEL,
 } from '../agentManagerFixtureState';
 import { agentManagerFixtureServer } from './agentManager';
@@ -27,9 +28,9 @@ const NOW = Date.parse('2026-11-14T12:00:00Z');
  * organizations by role and each one's two namespaces as `list_organizations`
  * names them.
  */
-async function setup(installation = 'meadow') {
+async function setup(installation = 'meadow', now = () => NOW) {
   const data = createFixtureDataSet({ now: NOW });
-  const state = new AgentManagerFixtureState(data, () => NOW);
+  const state = new AgentManagerFixtureState(data, now);
   const server = agentManagerFixtureServer(() => state);
   const client = new AgentManagerClient(musterApiOf(server), installation);
   const { organizations } = await client.listOrganizations();
@@ -323,6 +324,41 @@ describe("the fixture agent-manager's public namespaces", () => {
     expect(modelOf(admin.namespace, 'public-helper')).toBe(
       FIXTURE_MODEL_CONFIG,
     );
+  });
+
+  it('makes a failed agent ready once its move switched it from its missing model, and its sessions start', async () => {
+    let now = NOW;
+    const { client, organizationWith, state, installation } = await setup(
+      'meadow',
+      () => now,
+    );
+    const admin = organizationWith('admin');
+    // The data set's failed agent runs on a model no namespace holds.
+    const failed = state
+      .listAgentsIn(installation, admin.namespace)
+      .find(
+        listed =>
+          state.getAgent(installation, admin.namespace, listed.name)
+            .modelConfig === RETIRED_MODEL_CONFIG,
+      )!.name;
+
+    await client.moveAgent({
+      organization: admin.name,
+      name: failed,
+      to: 'public',
+    });
+    now += SETTLE_MS;
+
+    expect(
+      state.getAgent(installation, admin.publicNamespace, failed),
+    ).toMatchObject({ modelConfig: FIXTURE_MODEL_CONFIG, ready: true });
+    expect(() =>
+      state.startSession(installation, {
+        namespace: admin.publicNamespace,
+        name: failed,
+        requestId: 'request-session',
+      }),
+    ).not.toThrow();
   });
 
   it('refuses a move into a namespace that holds the name or has no default model to switch to, and one by a person who is no admin, writing nothing', async () => {

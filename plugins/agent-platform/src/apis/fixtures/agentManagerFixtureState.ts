@@ -3221,11 +3221,22 @@ export class AgentManagerFixtureState {
       );
       return { ...result, moved: true, commit };
     }
+    // A model that resolves again makes a failed agent ready once it
+    // settled, as `update_agent` does.
+    const current = this.view(agent);
+    const recovers =
+      modelChange !== undefined &&
+      (agent.settledState ?? current.state) === 'failed';
     state.agents.delete(keyOf(from, request.name));
     state.agents.set(keyOf(to, request.name), {
       ...agent,
       namespace: to,
       ...moved,
+      ...(recovers && {
+        state: current.state,
+        settlesAt: this.now() + SETTLE_MS,
+        settledState: 'ready' as const,
+      }),
     });
     this.changed();
     return { ...result, moved: true };
