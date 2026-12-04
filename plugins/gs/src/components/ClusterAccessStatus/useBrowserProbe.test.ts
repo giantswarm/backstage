@@ -1,7 +1,4 @@
-import {
-  classifyProbeError,
-  classifyProbeResponse,
-} from './useBrowserProbe';
+import { classifyProbeError, classifyProbeResponse } from './useBrowserProbe';
 import { SESSION_EXPIRED_MESSAGE } from '@giantswarm/backstage-plugin-kubernetes-react';
 import { ClusterTokenError } from '../../apis/auth/DefaultAuthConnector';
 
