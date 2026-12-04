@@ -807,6 +807,75 @@ describe('the fixture agent-manager', () => {
     ).toBeUndefined();
   });
 
+  it('lets only an organization’s admins write its members and credentials', () => {
+    const { state, organizationWith } = setup();
+    const allows = (
+      role: OrganizationRole,
+      verb: string,
+      group: string,
+      resource: string,
+    ) =>
+      state.allows(INSTALLATION, {
+        verb,
+        group,
+        resource,
+        namespace: organizationWith(role).namespace,
+      });
+
+    for (const verb of ['create', 'update', 'delete']) {
+      expect(
+        allows('admin', verb, 'rbac.authorization.k8s.io', 'rolebindings'),
+      ).toBe(true);
+      expect(
+        allows('editor', verb, 'rbac.authorization.k8s.io', 'rolebindings'),
+      ).toBe(false);
+      expect(
+        allows('user', verb, 'rbac.authorization.k8s.io', 'rolebindings'),
+      ).toBe(false);
+    }
+    expect(allows('admin', 'update', '', 'secrets')).toBe(true);
+    expect(allows('editor', 'update', '', 'secrets')).toBe(false);
+    expect(allows('user', 'update', '', 'secrets')).toBe(false);
+    // Reading the members is every member's.
+    expect(
+      allows('user', 'list', 'rbac.authorization.k8s.io', 'rolebindings'),
+    ).toBeUndefined();
+  });
+
+  it('lets one who manages an organization delete it, and anyone create one but in no-org-create', () => {
+    const { state, organizationWith } = setup();
+    const organization = (verb: string, name?: string) =>
+      state.allows(INSTALLATION, {
+        verb,
+        group: 'security.giantswarm.io',
+        resource: 'organizations',
+        ...(name ? { name } : {}),
+      });
+
+    expect(organization('delete', organizationWith('admin').name)).toBe(true);
+    expect(organization('delete', organizationWith('editor').name)).toBe(false);
+    expect(organization('delete', organizationWith('user').name)).toBe(false);
+    expect(organization('create')).toBe(true);
+    setFixtureScenarioForTests('no-org-create');
+    try {
+      expect(organization('create')).toBe(false);
+    } finally {
+      setFixtureScenarioForTests(undefined);
+    }
+  });
+
+  it('refuses to create an organization in no-org-create', async () => {
+    setFixtureScenarioForTests('no-org-create');
+    try {
+      const { client } = setup();
+      await expect(
+        client.createOrganization({ name: 'newcomers' }),
+      ).rejects.toMatchObject({ code: 'forbidden' });
+    } finally {
+      setFixtureScenarioForTests(undefined);
+    }
+  });
+
   it('annotates the default model and moves the annotation with the mark', async () => {
     const { client, credentials, organizationWith, state } = setup();
     const { namespace } = organizationWith('admin');

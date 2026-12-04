@@ -40,6 +40,8 @@ export const FIXTURE_MCP_SERVERS = {
  * - `error` -- every call fails; muster's with its own errors.
  * - `mixed-fleet` -- the base data set, but `fennel` runs no muster and
  *   `tarragon`'s API groups cannot be read (the installation inventory).
+ * - `no-org-create` -- the base data set, but the person may create no
+ *   organization (no agent-platform:organizations-admin).
  */
 export const FIXTURE_SCENARIOS = [
   'base',
@@ -49,6 +51,7 @@ export const FIXTURE_SCENARIOS = [
   'loading',
   'error',
   'mixed-fleet',
+  'no-org-create',
 ] as const;
 export type FixtureScenario = (typeof FIXTURE_SCENARIOS)[number];
 

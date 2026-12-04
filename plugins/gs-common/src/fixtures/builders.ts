@@ -375,11 +375,11 @@ const READY_ROLES: readonly OrganizationRole[] = ['admin', 'user', 'editor'];
 const ORGANIZATION_SHOWS: Record<Exclude<OrganizationState, 'ready'>, string> &
   Record<`ready/${OrganizationRole}`, string> = {
   'ready/admin':
-    'Ready, you its admin: Delete organization, and Add group and Add person under Admins.',
+    'Ready, you its admin: Delete organization, Add member and Remove under Members, and Add group and Add person under Admins.',
   'ready/editor':
-    'Ready, you a member with the Agent platform editor role: no Delete organization, and Admins only listed.',
+    'Ready, you a member with the Agent platform editor role: no Delete organization, Members and Admins only listed, and a note that only its admins add and remove members.',
   'ready/user':
-    'Ready, you a member with the Agent platform user role: no Delete organization, and Admins only listed.',
+    'Ready, you a member with the Agent platform user role: no Delete organization, Members and Admins only listed, and a note that only its admins add and remove members.',
   'ready/none':
     'Ready, you no member of it: no Delete organization, and Admins only listed.',
   pending:

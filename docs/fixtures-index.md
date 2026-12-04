@@ -134,21 +134,30 @@ Where fixture mode's base data set shows each state, by page: the item's name, w
 | moss-thistle     | A workload cluster of GPU nodes, which model hosting serves from.                                                                                                                                                           | `/platform/clusters/meadow/org-bramble-heather/moss-thistle`  |
 | hazel-chicory    | A workload cluster on Azure, its node pools Azure machine pools; a Gateways tab without route conditions or policy status (older bundles).                                                                                  | `/platform/clusters/meadow/org-bramble-heather/hazel-chicory` |
 
+## Organizations
+
+`/organizations`
+
+| Name          | Shows                                                                                            | Path                                    |
+| ------------- | ------------------------------------------------------------------------------------------------ | --------------------------------------- |
+| base          | You may create organizations: Create organization, which offers every environment that answered. | `/organizations`                        |
+| no-org-create | You may create no organization (no agent-platform:organizations-admin): no Create organization.  | `/organizations?fixtures=no-org-create` |
+
 ## Organization
 
 `/organizations/:installation/:name`
 
-| Name            | Shows                                                                                                                                                   | Path                                    |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
-| Bramble Heather | Ready, you its admin: Delete organization, and Add group and Add person under Admins.                                                                   | `/organizations/meadow/bramble-heather` |
-| Juniper Sage    | Ready, you a member with the Agent platform user role: no Delete organization, and Admins only listed.                                                  | `/organizations/meadow/juniper-sage`    |
-| Moss Tansy      | Ready, you a member with the Agent platform editor role: no Delete organization, and Admins only listed.                                                | `/organizations/meadow/moss-tansy`      |
-| Linden Poppy    | Not ready yet in the list; its page says the operator has not created its namespace yet, with no tabs.                                                  | `/organizations/meadow/linden-poppy`    |
-| Sorrel Foxglove | Missing from git: its file was removed without a delete pull request, its workers are stopped, and the last commit that held it is named.               | `/organizations/meadow/sorrel-foxglove` |
-| Thistle Willow  | Pending erase: its delete pull request merged, its members, models and credentials can no longer be changed, and Erase now is offered.                  | `/organizations/meadow/thistle-willow`  |
-| Bluebell Rowan  | Erasing: it is being erased, its members, models and credentials can no longer be changed, and Technical details name the erasure step.                 | `/organizations/meadow/bluebell-rowan`  |
-| Nettle Ivy      | Ready, you its admin, its Flux labels unconfirmed: Delete organization and a change of its admins open pull requests, each with agent-manager's reason. | `/organizations/fennel/nettle-ivy`      |
-| Poppy Chicory   | Unreachable installation: Could not read agent-manager on the installation, it did not answer, with Check again.                                        | `/organizations/tarragon/poppy-chicory` |
+| Name            | Shows                                                                                                                                                                    | Path                                    |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------- |
+| Bramble Heather | Ready, you its admin: Delete organization, Add member and Remove under Members, and Add group and Add person under Admins.                                               | `/organizations/meadow/bramble-heather` |
+| Juniper Sage    | Ready, you a member with the Agent platform user role: no Delete organization, Members and Admins only listed, and a note that only its admins add and remove members.   | `/organizations/meadow/juniper-sage`    |
+| Moss Tansy      | Ready, you a member with the Agent platform editor role: no Delete organization, Members and Admins only listed, and a note that only its admins add and remove members. | `/organizations/meadow/moss-tansy`      |
+| Linden Poppy    | Not ready yet in the list; its page says the operator has not created its namespace yet, with no tabs.                                                                   | `/organizations/meadow/linden-poppy`    |
+| Sorrel Foxglove | Missing from git: its file was removed without a delete pull request, its workers are stopped, and the last commit that held it is named.                                | `/organizations/meadow/sorrel-foxglove` |
+| Thistle Willow  | Pending erase: its delete pull request merged, its members, models and credentials can no longer be changed, and Erase now is offered.                                   | `/organizations/meadow/thistle-willow`  |
+| Bluebell Rowan  | Erasing: it is being erased, its members, models and credentials can no longer be changed, and Technical details name the erasure step.                                  | `/organizations/meadow/bluebell-rowan`  |
+| Nettle Ivy      | Ready, you its admin, its Flux labels unconfirmed: Delete organization and a change of its admins open pull requests, each with agent-manager's reason.                  | `/organizations/fennel/nettle-ivy`      |
+| Poppy Chicory   | Unreachable installation: Could not read agent-manager on the installation, it did not answer, with Check again.                                                         | `/organizations/tarragon/poppy-chicory` |
 
 ## Installations
 

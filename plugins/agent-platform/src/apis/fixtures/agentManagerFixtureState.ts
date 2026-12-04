@@ -11,6 +11,7 @@ import {
   FOREIGN_ORGANIZATION,
   FOREIGN_PUBLIC_AGENT,
   fixtureDataSet,
+  fixtureScenario,
   fixturePublicAgentsOf,
   fixturePublicNamespaceOf,
   organizationShows,
@@ -195,6 +196,19 @@ export function organizationCreatePullRequest(
     ],
   };
 }
+
+/** The API group of the cluster-scoped `Organization`. */
+const ORGANIZATION_GROUP = 'security.giantswarm.io';
+
+/**
+ * The resources of an organization namespace only its admins write
+ * (`group/resource`): its RoleBindings, which the member tools write, and
+ * its Secrets, which hold its keys and credentials.
+ */
+const ADMIN_WRITES = new Set([
+  'rbac.authorization.k8s.io/rolebindings',
+  '/secrets',
+]);
 
 /** The Secrets agent-manager owns, and writes, in the installation namespace. */
 const PLATFORM_CREDENTIAL_PREFIX = 'tenant-credential-';
@@ -1493,6 +1507,13 @@ export class AgentManagerFixtureState {
   ): OrganizationCreateResult {
     const state = this.stateOf(installation);
     const name = request.name ?? '';
+    // As agent-manager checks `create` on Organizations first.
+    if (fixtureScenario() === 'no-org-create') {
+      throw refusal(
+        'forbidden',
+        `${FIXTURE_USER.email} may not create Organizations: that needs the agent-platform:organizations-admin role`,
+      );
+    }
     if (!/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(name) || name.length > 56) {
       throw refusal(
         'invalid_request',
@@ -3482,9 +3503,13 @@ export class AgentManagerFixtureState {
 
   /**
    * Whether the person may do `verb` on `resource` of `group` in `namespace`,
-   * for an access review the fixture Kubernetes API answers: a model
-   * (`ModelConfig`) of an organization is written by its admins only, as
-   * `set_organization_model` requires; undefined for anything else.
+   * for an access review the fixture Kubernetes API answers, from their role
+   * in the organization: a model (`ModelConfig`) of an organization is
+   * written by its admins only, as `set_organization_model` requires, and so
+   * are its RoleBindings (its members) and Secrets (its keys and
+   * credentials). An `Organization` is created by an organizations-admin,
+   * whom the `no-org-create` scenario takes away, and deleted by one who
+   * manages it. Undefined for anything else.
    */
   allows(
     installation: string,
@@ -3493,9 +3518,28 @@ export class AgentManagerFixtureState {
       group,
       resource,
       namespace,
-    }: { verb?: string; group?: string; resource?: string; namespace?: string },
+      name,
+    }: {
+      verb?: string;
+      group?: string;
+      resource?: string;
+      namespace?: string;
+      name?: string;
+    },
   ): boolean | undefined {
     const state = this.stateOf(installation);
+    if (group === ORGANIZATION_GROUP && resource === 'organizations') {
+      if (verb === 'create') {
+        return fixtureScenario() !== 'no-org-create';
+      }
+      if (verb === 'delete' || verb === 'update') {
+        const named = state.organizations.find(
+          candidate => candidate.name === name,
+        );
+        return Boolean(named && permissionsOf(named.role).manage);
+      }
+      return undefined;
+    }
     // A public namespace: agent-platform-operator binds its organization's
     // admins there, and every person only to use its agents.
     const owner = namespace ? state.publicNamespaces.get(namespace) : undefined;
@@ -3515,6 +3559,11 @@ export class AgentManagerFixtureState {
     const organization = state.organizations.find(
       candidate => candidate.namespace && candidate.namespace === namespace,
     );
+    if (organization && ADMIN_WRITES.has(`${group ?? ''}/${resource}`)) {
+      return verb === 'get' || verb === 'list' || verb === 'watch'
+        ? undefined
+        : permissionsOf(organization.role).manage;
+    }
     if (
       !organization ||
       group !== ModelConfig.group ||

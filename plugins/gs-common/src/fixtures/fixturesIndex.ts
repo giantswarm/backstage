@@ -21,7 +21,10 @@ export type FixtureIndexRow = {
   /** The item's name as the page lists it. */
   name: string;
   shows: string;
-  /** The path in the base scenario, without the host. */
+  /**
+   * The path in the base scenario, without the host, unless it names
+   * another with `?fixtures=`.
+   */
   path: string;
 };
 
@@ -210,6 +213,26 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
         name: cluster.name,
         path: `/platform/clusters/${cluster.installation}/${fixtureClusterNamespaceOf(cluster)}/${cluster.name}`,
       })),
+  },
+  {
+    // What the person may do on the list, by scenario: Create organization
+    // follows their right to create an `Organization`.
+    title: 'Organizations',
+    route: '/organizations',
+    rows: () => [
+      {
+        name: 'base',
+        shows:
+          'You may create organizations: Create organization, which offers every environment that answered.',
+        path: '/organizations',
+      },
+      {
+        name: 'no-org-create',
+        shows:
+          'You may create no organization (no agent-platform:organizations-admin): no Create organization.',
+        path: '/organizations?fixtures=no-org-create',
+      },
+    ],
   },
   {
     title: 'Organization',
