@@ -36,6 +36,8 @@ import {
 import { useConnectorAccess } from '../../hooks/useConnectorAccess';
 import { familyAccess, instanceAccess } from '../../lib/connectorAccess';
 import { ConnectorLogo } from '../ConnectorLogo';
+import { PendingConnectorsNotice } from '../PendingConnectorsNotice';
+import { connectingServersForRow } from '../../lib/connectingServers';
 import { FamilySignIn } from '../FamilySignIn';
 import { serverListEntries, serverListRows } from '../../lib/serverList';
 import type { ServerListEntry } from '../../lib/serverList';
@@ -642,6 +644,21 @@ function ConnectorsTable({
           ? instanceAccess(server, authStatus.data)
           : undefined;
       const access = family ?? instance;
+      const connecting = connectingServersForRow(
+        entry.row,
+        catalogue.data?.connecting,
+      );
+      if (connecting.length > 0) {
+        return {
+          id: entry.key,
+          entry,
+          description: server?.getDescription(),
+          auth: authLabel(server),
+          tools: 'Pending',
+          status: { label: 'Pending', tone: 'neutral' },
+          tags: entry.tags,
+        };
+      }
       const status = instance?.auth;
       // An SSO server that refused the sign-in has no button, but its hint
       // says why, so it takes the sign-in row too.
@@ -674,7 +691,7 @@ function ConnectorsTable({
         tags: entry.tags,
       };
     },
-    [installation, authStatus.data, musterSession],
+    [installation, authStatus.data, musterSession, catalogue.data],
   );
   // The whole list decides which filters can tell connectors apart; the
   // searched one is what they then narrow.
@@ -891,6 +908,7 @@ function ConnectorsTable({
 
   return (
     <Flex direction="column" gap="4">
+      <PendingConnectorsNotice names={catalogue.data?.connecting ?? []} />
       <CatalogFilterBar
         dimensions={filters.dimensions}
         onSelect={filters.select}

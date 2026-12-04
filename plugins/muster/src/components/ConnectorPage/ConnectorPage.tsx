@@ -634,7 +634,7 @@ function ConnectorPageContent({
         ));
   const toolsCount = tools.tools?.length;
   let toolsTabCount: RouteTabSpec['count'] = toolsCount;
-  if (tools.isLoading) {
+  if (tools.isLoading || tools.connecting?.length) {
     toolsTabCount = 'loading';
   } else if (!reached && !toolsCount) {
     toolsTabCount = undefined;

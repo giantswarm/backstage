@@ -1,3 +1,5 @@
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- These pages share muster's session catalogue and connector UI.
+import { connectingServersRefetchInterval } from '@giantswarm/backstage-plugin-muster';
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { isAwaitingData } from '@giantswarm/backstage-plugin-ui-react';
@@ -41,6 +43,7 @@ function usePresetsInclude(
       SIGN_IN_TOOL,
     ),
     enabled,
+    refetchInterval: connectingServersRefetchInterval,
     queryFn: () =>
       musterApi!.filterTools({
         installation,
@@ -56,7 +59,10 @@ function usePresetsInclude(
       toolsetWasEvaluated(data) &&
       (data.tools ?? []).some(tool => tool.name === SIGN_IN_TOOL),
     ),
-    isLoading: enabled && isAwaitingData({ isPending, fetchStatus }),
+    isLoading:
+      enabled &&
+      (isAwaitingData({ isPending, fetchStatus }) ||
+        Boolean(data?.connecting?.length)),
   };
 }
 

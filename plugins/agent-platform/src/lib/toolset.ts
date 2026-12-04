@@ -840,10 +840,12 @@ export function bucketLabel(
 }
 
 /** A connector muster does not reach in full: the Customize page's terms. */
-export type ConnectorConnection = 'not-connected' | 'partial' | 'deactivated';
+export type ConnectorConnection =
+  'not-connected' | 'partial' | 'deactivated' | 'pending';
 
 /** How a connector's connection reads, as the Customize page's Connection. */
 export function connectionLabel(connection: ConnectorConnection): string {
+  if (connection === 'pending') return 'Pending';
   return CONNECTOR_REACH_LABELS[connection];
 }
 
@@ -884,6 +886,7 @@ export function connectionOf(
 export function shownConnection(
   bucket: Pick<ServerBucket, 'needsSignIn' | 'tools' | 'connection'>,
 ): ConnectorConnection | undefined {
+  if (bucket.connection === 'pending') return 'pending';
   return bucket.needsSignIn || bucket.tools.length > 0
     ? undefined
     : bucket.connection;
@@ -937,6 +940,7 @@ export function buildCatalogue(
   servers: ServerInfo[],
   serversRequiringAuth: string[],
   publicOwnerOf?: (key: string) => PublicOwner | undefined,
+  connecting: readonly string[] = [],
 ): CatalogueGroup[] {
   // A public namespace's server is checked first: an agent of a public
   // namespace has that namespace as its own.
@@ -1051,14 +1055,14 @@ export function buildCatalogue(
 
   // A server muster reports as needing auth but no CR and no tool named — not
   // a family member, whose sign-in state already sits on the family's bucket.
-  for (const name of needsAuth) {
+  for (const name of new Set([...needsAuth, ...connecting])) {
     if (!buckets.has(surfaceOfCr.get(name) ?? name)) {
       buckets.set(name, {
         name,
         isFamily: false,
         tools: [],
-        needsSignIn: true,
-        canSignIn: true,
+        needsSignIn: needsAuth.has(name),
+        canSignIn: needsAuth.has(name),
         unknownServer: true,
         ...ownershipOf(name),
         group: 'registered',
@@ -1070,9 +1074,15 @@ export function buildCatalogue(
     const { group: key, ...rest } = bucket;
     // Tools listed means the session sees the server: the CR-level state is
     // then stale for this caller, and the sign-in offer would be misleading.
-    const needsSignIn = rest.tools.length === 0 && rest.needsSignIn;
     const crs = members.get(rest.name);
-    const connection = crs ? connectionOf(crs, rest.isFamily) : undefined;
+    const pending = connecting.some(
+      name => name === rest.name || crs?.some(server => server.name === name),
+    );
+    const needsSignIn = !pending && rest.tools.length === 0 && rest.needsSignIn;
+    let connection = crs ? connectionOf(crs, rest.isFamily) : undefined;
+    if (pending) {
+      connection = 'pending';
+    }
     group(key).servers.push({
       ...rest,
       needsSignIn,

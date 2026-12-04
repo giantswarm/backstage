@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { isAwaitingData } from '@giantswarm/backstage-plugin-ui-react';
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Approvals are what muster reports for an agent's tool list.
-import type {
-  AgentToolsArgument,
-  ToolSummary,
+import {
+  connectingServersRefetchInterval,
+  type AgentToolsArgument,
+  type ToolSummary,
 } from '@giantswarm/backstage-plugin-muster';
 
 import { musterAgentApprovalReportQueryKey } from '../lib/queryKeys';
@@ -52,10 +53,12 @@ export function useAgentApprovalReport(
       JSON.stringify(agentTools ?? null),
     ),
     enabled,
+    refetchInterval: connectingServersRefetchInterval,
     queryFn: async () => {
       // Every page, as agent-manager reads it: a tool past the first page
       // still decides whether an Allow needs a grant.
       const tools: ToolSummary[] = [];
+      const connecting = new Set<string>();
       let page;
       try {
         for (let index = 0; index < MAX_PAGES; index++) {
@@ -66,6 +69,7 @@ export function useAgentApprovalReport(
             offset: index * REPORT_PAGE_SIZE,
           });
           tools.push(...(page.tools ?? []));
+          page.connecting?.forEach(name => connecting.add(name));
           if (!page.truncated || (page.tools ?? []).length === 0) {
             break;
           }
@@ -73,7 +77,7 @@ export function useAgentApprovalReport(
       } catch (failure) {
         throw portalSessionError(failure);
       }
-      return { ...page!, tools };
+      return { ...page!, tools, connecting: [...connecting] };
     },
     retry: false,
     // Keeps the last report while an option change is read again, so the rows
@@ -91,9 +95,12 @@ export function useAgentApprovalReport(
       error: (error as Error).message,
     };
   }
-  if (!data) {
+  if (!data || data.connecting?.length) {
     return {
-      status: isAwaitingData({ isPending, fetchStatus }) ? 'loading' : 'idle',
+      status:
+        data?.connecting?.length || isAwaitingData({ isPending, fetchStatus })
+          ? 'loading'
+          : 'idle',
       tools: NONE,
       truncated: false,
     };

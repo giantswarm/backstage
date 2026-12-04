@@ -1,7 +1,11 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { isAwaitingData } from '@giantswarm/backstage-plugin-ui-react';
-import type { ToolSummary } from '@giantswarm/backstage-plugin-muster';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- These pages share muster's session catalogue and connector UI.
+import {
+  connectingServersRefetchInterval,
+  type ToolSummary,
+} from '@giantswarm/backstage-plugin-muster';
 
 import { musterToolCatalogueQueryKey } from '../lib/queryKeys';
 import {
@@ -13,6 +17,7 @@ import { useMusterPluginApi } from './useMusterPluginApi';
 export type MusterToolCatalogue = {
   /** Every tool the caller's session can see, unscoped. */
   tools: ToolSummary[];
+  connecting?: string[];
   /** Servers muster lists but the caller has not signed in to. */
   serversRequiringAuth: string[];
   isLoading: boolean;
@@ -43,6 +48,7 @@ export function useMusterToolCatalogue(
   const { data, error, isPending, fetchStatus } = useQuery({
     queryKey: musterToolCatalogueQueryKey(installation ?? ''),
     enabled,
+    refetchInterval: connectingServersRefetchInterval,
     // The portal refusing the session token is said as that, never in its
     // words (`lib/portalSession.ts`).
     queryFn: () =>
@@ -61,6 +67,7 @@ export function useMusterToolCatalogue(
     // A stable empty list while loading, so consumers' memos hold.
     tools: data?.tools ?? NO_TOOLS,
     serversRequiringAuth,
+    connecting: data?.connecting,
     isLoading: enabled && isLoading,
     isUnavailable: !musterApi,
     error: error ? (error as Error).message : undefined,

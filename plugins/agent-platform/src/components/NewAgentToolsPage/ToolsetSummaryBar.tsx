@@ -177,6 +177,9 @@ export function toolsetEffect({
     };
   }
   const hints: string[] = [];
+  if (resolution.connecting?.length) {
+    return { line: 'Connectors pending', tone: 'secondary' };
+  }
   if (unsigned.length > 0) {
     hints.push(
       `${countNoun(unsigned.length, 'connector')} selected without a sign-in`,

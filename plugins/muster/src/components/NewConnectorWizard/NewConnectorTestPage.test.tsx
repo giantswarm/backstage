@@ -249,6 +249,25 @@ describe('NewConnectorTestPage', () => {
     expect(screen.queryByRole('button', { name: /^Show / })).toBeNull();
   });
 
+  it('shows session discovery as pending even when the runtime is connected', async () => {
+    listServers.mockResolvedValue({
+      mcpServers: [{ name: 'jira', state: 'Connected', toolsCount: 0 }],
+    });
+    filterTools.mockResolvedValue({
+      total: 0,
+      filtered_count: 0,
+      truncated: false,
+      tools: [],
+      connecting: ['jira'],
+    });
+    await renderTestStep();
+    expect(await screen.findByText('Connectors pending')).toBeInTheDocument();
+    expect(
+      screen.getByText(/Jira: connecting for your session/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/No tools reported yet/)).not.toBeInTheDocument();
+  });
+
   it('fits a phone: one line for the steps, long tool names wrap beside their setting', async () => {
     const layout = mockPhoneLayout();
     try {

@@ -4,6 +4,7 @@ import { isAwaitingData } from '@giantswarm/backstage-plugin-ui-react';
 import { ToolSummary } from '../../apis';
 import { useToolCatalogue } from '../shared';
 import { MCPServer } from '../../lib/k8s';
+import { connectingServersForRow } from '../../lib/connectingServers';
 import { withInstallationQuery } from '../../lib/installationLink';
 import { mcpServersRouteRef } from '../../routes';
 import { ServerPageRow, selectRepresentative } from '../../lib/serverGrouping';
@@ -14,6 +15,7 @@ import {
 } from '../../lib/toolGrouping';
 
 export interface ServerTools {
+  connecting?: string[];
   /** The row's tools, by name; undefined until they are read. */
   tools?: ToolSummary[];
   /** The catalogue hit its limit, so the list may be incomplete. */
@@ -62,12 +64,13 @@ export function useServerTools(
   return useMemo(
     () => ({
       tools,
+      connecting: connectingServersForRow(row, data?.connecting),
       truncated: data?.truncated ?? false,
       isLoading,
       error: (error as Error | null) ?? undefined,
       shortName,
     }),
-    [tools, data, isLoading, error, shortName],
+    [tools, data, row, isLoading, error, shortName],
   );
 }
 

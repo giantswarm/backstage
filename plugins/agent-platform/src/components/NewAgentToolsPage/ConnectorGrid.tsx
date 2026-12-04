@@ -78,6 +78,9 @@ function toolsLine(
   readOnlyCount: number,
   state: ConnectorState,
 ): string {
+  if (bucket.connection === 'pending') {
+    return 'Pending: connecting for your session. Tools refresh automatically.';
+  }
   if (bucket.needsSignIn) {
     return 'You can choose All now. Its tools show after you sign in.';
   }

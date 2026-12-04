@@ -67,6 +67,28 @@ function renderTab(
 
 const location = () => screen.getByRole('status', { name: 'Location' });
 
+it('shows a named pending connector instead of an empty tools list', async () => {
+  await renderInTestApp(
+    <ConnectorToolsTab
+      server="jira"
+      installation="example"
+      tools={{
+        tools: [],
+        connecting: ['jira'],
+        truncated: false,
+        isLoading: false,
+        shortName: name => name,
+      }}
+      emptyExplanation={{ text: 'No tools.', tone: 'neutral' }}
+    />,
+  );
+  expect(screen.getByText('Connectors pending')).toBeInTheDocument();
+  expect(
+    screen.getByText(/jira: connecting for your session/),
+  ).toBeInTheDocument();
+  expect(screen.queryByText('No tools.')).not.toBeInTheDocument();
+});
+
 /** A tool's page as far as these tests go: its name and the browser's Back. */
 function ToolPageProbe() {
   const { tool } = useParams();

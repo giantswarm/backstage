@@ -238,6 +238,24 @@ describe('CustomizeConnectorsPanel', () => {
     api.getServerInfo.mockImplementation(async () => ({}));
   });
 
+  it('shows a session connector as pending even when its resource is connected', async () => {
+    mockServers = [makeServer('kubernetes')];
+    api.filterTools.mockResolvedValue({
+      ...(await defaultFilterTools()),
+      tools: [],
+      connecting: ['kubernetes'],
+    } as Awaited<ReturnType<typeof defaultFilterTools>>);
+    await renderPanel();
+    expect(await screen.findByText('Connectors pending')).toBeInTheDocument();
+    expect(
+      screen.getByText(/kubernetes: connecting for your session/),
+    ).toBeInTheDocument();
+    const row = screen.getByRole('row', { name: /kubernetes/i });
+    expect(within(row).getAllByText('Pending').length).toBeGreaterThan(0);
+    expect(within(row).queryByText('0 tools')).not.toBeInTheDocument();
+    expect(within(row).queryByText('Connected')).not.toBeInTheDocument();
+  });
+
   it('offers one sign-in for a family whose members wait for grants', async () => {
     mockServers = ['a', 'b'].map(name =>
       makeServer(name, { family: 'kubernetes', auth: { type: 'oauth' } }),
