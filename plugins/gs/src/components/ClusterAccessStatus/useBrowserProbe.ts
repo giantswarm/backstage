@@ -206,20 +206,23 @@ export function useBrowserProbe(installations: readonly string[]) {
     const mainAuthApi = authProvidersApi.getMainAuthApi();
     let paused = false;
     const tick = async () => {
-      let token: string | undefined;
+      let accessToken: string | undefined;
       try {
         // getIdToken only requires openid; a cached session may lack the
         // configured scopes the Kubernetes providers request when refreshing.
-        token = await mainAuthApi.getAccessToken(getOIDCScopes(configApi), {
-          optional: true,
-        });
+        accessToken = await mainAuthApi.getAccessToken(
+          getOIDCScopes(configApi),
+          {
+            optional: true,
+          },
+        );
       } catch {
-        token = undefined;
+        accessToken = undefined;
       }
       if (cancelled) {
         return;
       }
-      paused = !token;
+      paused = !accessToken;
       if (!paused) {
         connectAll();
       }

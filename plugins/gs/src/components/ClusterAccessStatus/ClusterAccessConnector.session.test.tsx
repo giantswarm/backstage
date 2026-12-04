@@ -4,13 +4,15 @@ import {
   TestApiProvider,
 } from '@backstage/frontend-test-utils';
 import { ConfigReader } from '@backstage/config';
+import { OAuth2, type OAuth2Session } from '@backstage/core-app-api';
 import {
   configApiRef,
   errorApiRef,
   SessionState,
 } from '@backstage/core-plugin-api';
 import { kubernetesApiRef } from '@backstage/plugin-kubernetes-react';
-import { gsAuthProvidersApiRef } from '../../apis/auth';
+import { gsAuthProvidersApiRef, type AuthApi } from '../../apis/auth';
+import { getOIDCScopes } from '../../apis/auth/scopes';
 import {
   clusterAccessStatusApiRef,
   ClusterAccessStatusStore,
@@ -66,7 +68,9 @@ function fakeMainAuthApi() {
 
 async function renderConnector(
   kubernetesApi: { proxy: jest.Mock },
-  mainAuthApi: ReturnType<typeof fakeMainAuthApi>,
+  mainAuthApi:
+    | Pick<AuthApi, 'getIdToken' | 'getAccessToken' | 'sessionState$'>
+    | ReturnType<typeof fakeMainAuthApi>,
 ) {
   await renderInTestApp(
     <TestApiProvider
@@ -184,6 +188,50 @@ describe('ClusterAccessConnector with an expired main session', () => {
     });
 
     expect(kubernetesApi.proxy).toHaveBeenCalledTimes(2);
+  });
+
+  it('uses the upstream OAuth scope check when a fresh cached session has only openid', async () => {
+    const session: OAuth2Session = {
+      providerInfo: {
+        accessToken: 'access-token',
+        idToken: 'id-token',
+        scopes: new Set(['openid']),
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+      },
+      profile: {},
+    };
+    const refreshSession = jest
+      .fn()
+      .mockResolvedValueOnce(session)
+      .mockRejectedValue(new Error('Refresh refused'));
+    const createSession = jest.fn();
+    const authApi = OAuth2.create({
+      authConnector: {
+        refreshSession,
+        createSession,
+        removeSession: jest.fn(),
+      },
+      defaultScopes: getOIDCScopes(BROWSER_PROBE_CONFIG),
+    });
+    expect(await authApi.getIdToken({ optional: true })).toBe('id-token');
+    const kubernetesApi = {
+      proxy: jest.fn(async () => ({ ok: true, status: 200 })),
+    };
+    await renderConnector(kubernetesApi, authApi);
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(0);
+    });
+    expect(kubernetesApi.proxy).not.toHaveBeenCalled();
+    expect(refreshSession).toHaveBeenCalledTimes(2);
+    expect(refreshSession).toHaveBeenLastCalledWith({
+      scopes: new Set(getOIDCScopes(BROWSER_PROBE_CONFIG)),
+    });
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(REFRESH_INTERVAL_MS);
+    });
+    expect(refreshSession).toHaveBeenCalledTimes(3);
+    expect(kubernetesApi.proxy).not.toHaveBeenCalled();
+    expect(createSession).not.toHaveBeenCalled();
   });
 
   it('does not retry a probe whose token could not be had', async () => {
