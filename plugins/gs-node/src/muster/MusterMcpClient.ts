@@ -343,7 +343,6 @@ function subjectOf(token: string | undefined): string | undefined {
 
 /** muster's structured mark of a call a replica stop interrupted. */
 const INTERRUPTED_META = 'io.giantswarm.muster/interrupted';
-const LEGACY_INTERRUPTED_META = 'giantswarm.io/interrupted';
 
 /**
  * Whether muster marked an errored result interrupted: `_meta` carries
@@ -360,9 +359,7 @@ function interruptedOf(meta: unknown, text: string | undefined): boolean {
     candidate =>
       candidate !== null &&
       typeof candidate === 'object' &&
-      [INTERRUPTED_META, LEGACY_INTERRUPTED_META].some(
-        key => (candidate as Record<string, unknown>)[key] !== undefined,
-      ),
+      (candidate as Record<string, unknown>)[INTERRUPTED_META] !== undefined,
   );
 }
 
