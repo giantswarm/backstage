@@ -22,9 +22,14 @@ import {
 import { managementClustersApiRef } from '../../apis/managementClusters';
 import { ClusterAccessConnector } from './ClusterAccessConnector';
 
+const KUBERNETES_SCOPE = 'audience:server:client_id:dex-k8s-authenticator';
+
 /** The browser probes every installation itself. */
 const BROWSER_PROBE_CONFIG = new ConfigReader({
-  gs: { clusterAccess: { readOnServer: false } },
+  gs: {
+    clusterAccess: { readOnServer: false },
+    auth: { extraScopes: [KUBERNETES_SCOPE] },
+  },
 });
 
 /** Never asked while the browser probes. */
@@ -42,6 +47,7 @@ function fakeMainAuthApi() {
   let token: string | undefined = 'main-token';
   return {
     getIdToken: jest.fn(async () => token),
+    getAccessToken: jest.fn(async () => token),
     sessionState$: () => ({
       subscribe: (listener: (state: SessionState) => void) => {
         listeners.push(listener);
@@ -111,14 +117,46 @@ describe('ClusterAccessConnector with an expired main session', () => {
 
     mainAuthApi.expire();
     kubernetesApi.proxy.mockClear();
-    mainAuthApi.getIdToken.mockClear();
+    mainAuthApi.getAccessToken.mockClear();
     await act(async () => {
       await jest.advanceTimersByTimeAsync(REFRESH_INTERVAL_MS * 2);
     });
 
     expect(kubernetesApi.proxy).not.toHaveBeenCalled();
-    expect(mainAuthApi.getIdToken).toHaveBeenCalledTimes(2);
-    expect(mainAuthApi.getIdToken).toHaveBeenCalledWith({ optional: true });
+    expect(mainAuthApi.getAccessToken).toHaveBeenCalledTimes(2);
+    expect(mainAuthApi.getAccessToken).toHaveBeenCalledWith(
+      expect.arrayContaining([KUBERNETES_SCOPE]),
+      { optional: true },
+    );
+  });
+
+  it('refreshes once per tick when the Kubernetes-scoped session is gone but the default session remains', async () => {
+    const mainAuthApi = fakeMainAuthApi();
+    const refresh = jest.fn(async () => undefined);
+    mainAuthApi.getAccessToken.mockImplementation(
+      async (...parameters: unknown[]) => {
+        const [scopes] = parameters as [string[]];
+        return scopes.includes(KUBERNETES_SCOPE) ? refresh() : 'main-token';
+      },
+    );
+    const kubernetesApi = {
+      proxy: jest.fn(async () => ({ ok: true, status: 200 })),
+    };
+    await renderConnector(kubernetesApi, mainAuthApi);
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(0);
+    });
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(kubernetesApi.proxy).not.toHaveBeenCalled();
+    expect(await mainAuthApi.getIdToken()).toBe('main-token');
+
+    for (let tick = 2; tick <= 4; tick++) {
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(REFRESH_INTERVAL_MS);
+      });
+      expect(refresh).toHaveBeenCalledTimes(tick);
+      expect(kubernetesApi.proxy).not.toHaveBeenCalled();
+    }
   });
 
   it('resumes probing as soon as the person signs in again', async () => {
