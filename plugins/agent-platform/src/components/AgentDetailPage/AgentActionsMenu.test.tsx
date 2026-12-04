@@ -5,6 +5,7 @@ import {
   Agent,
   AgentInterface,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
+import type { AgentMoveOffer } from '../../hooks/useAgentMoveOffer';
 import { agentsRouteRef } from '../../routes';
 import {
   AgentActionsMenu,
@@ -37,6 +38,7 @@ function makeAgent(): Agent {
 const onUpdateSkills = jest.fn();
 const onChangeHarness = jest.fn();
 const onDelete = jest.fn();
+const onMove = jest.fn();
 
 const AVAILABLE: AgentManagerGate = {
   presence: 'available',
@@ -46,7 +48,10 @@ const AVAILABLE: AgentManagerGate = {
   isVerdictPending: false,
 };
 
-const renderMenu = (agentManager: AgentManagerGate = AVAILABLE) =>
+const renderMenu = (
+  agentManager: AgentManagerGate = AVAILABLE,
+  move?: AgentMoveOffer,
+) =>
   renderInTestApp(
     <AgentActionsMenu
       agent={makeAgent()}
@@ -54,6 +59,8 @@ const renderMenu = (agentManager: AgentManagerGate = AVAILABLE) =>
       onUpdateSkills={onUpdateSkills}
       onChangeHarness={onChangeHarness}
       onDelete={onDelete}
+      move={move}
+      onMove={onMove}
     />,
     { mountedRoutes: { '/customize/agents': agentsRouteRef } },
   );
@@ -66,6 +73,7 @@ beforeEach(() => {
   onUpdateSkills.mockReset();
   onChangeHarness.mockReset();
   onDelete.mockReset();
+  onMove.mockReset();
 });
 
 describe('AgentActionsMenu', () => {
@@ -291,5 +299,44 @@ describe('AgentActionsMenu', () => {
     expect(
       screen.getByRole('menuitem', { name: 'View manifest' }),
     ).toBeInTheDocument();
+  });
+
+  describe('the move between an organization and public', () => {
+    it('offers no move where the page offers none', async () => {
+      await renderMenu();
+      await openMenu();
+
+      expect(screen.queryByRole('menuitem', { name: /^Move to/ })).toBeNull();
+    });
+
+    it('offers Move to public for an organization’s agent, and asks the page to open it', async () => {
+      await renderMenu(AVAILABLE, {
+        to: 'public',
+        organization: 'bramble',
+        organizationLabel: 'Bramble',
+      });
+      await openMenu();
+
+      await userEvent.click(
+        screen.getByRole('menuitem', { name: 'Move to public…' }),
+      );
+      expect(onMove).toHaveBeenCalledTimes(1);
+    });
+
+    it('offers the move back to the organization, by its name, for a public agent', async () => {
+      await renderMenu(AVAILABLE, {
+        to: 'private',
+        organization: 'bramble',
+        organizationLabel: 'Bramble',
+      });
+      await openMenu();
+
+      expect(
+        screen.getByRole('menuitem', { name: 'Move to Bramble…' }),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole('menuitem', { name: 'Move to public…' }),
+      ).toBeNull();
+    });
   });
 });

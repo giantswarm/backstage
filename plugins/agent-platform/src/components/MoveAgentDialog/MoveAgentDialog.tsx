@@ -6,10 +6,7 @@ import {
   LoadingIndicator,
 } from '@giantswarm/backstage-plugin-ui-react';
 
-import {
-  useAgentMove,
-  useAgentMoveDryRun,
-} from '../../hooks/useOrganizationAgents';
+import { useAgentMove, useAgentMoveDryRun } from '../../hooks/useAgentMove';
 import {
   othersMovedSessions,
   othersUncountedReason,
@@ -122,13 +119,15 @@ function MoveFindings({ result }: { result: AgentMoveResult }) {
  * them), and the connectors the agent's tools name outside the public
  * namespaces. Move agent moves it; Cancel moves nothing. A refused dry run
  * offers no Move agent, and says why in plain words. A move in mode commit
- * shows its pull request instead of closing.
+ * shows its pull request instead of closing; a live one calls `onMoved`
+ * with where the agent went, its address having changed with its namespace.
  */
 export function MoveAgentDialog({
   installation,
   organizationLabel,
   target,
   onClose,
+  onMoved,
 }: {
   installation: string;
   /** The organization as the page names it. */
@@ -136,6 +135,8 @@ export function MoveAgentDialog({
   /** The move to ask about; the dialog is closed without one. */
   target?: AgentMoveTarget;
   onClose: () => void;
+  /** After a live move, with `move_agent`'s answer: `to` names the new namespace. */
+  onMoved?: (result: AgentMoveResult) => void;
 }) {
   const request = target
     ? {
@@ -221,6 +222,7 @@ export function MoveAgentDialog({
               timeout: 5000,
             });
             onClose();
+            onMoved?.(result);
           },
         })
       }

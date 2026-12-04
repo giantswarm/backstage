@@ -1,4 +1,5 @@
-import { useId, type ReactNode } from 'react';
+import { useId, useMemo, type ReactNode } from 'react';
+import { useRouteRef } from '@backstage/frontend-plugin-api';
 import {
   Alert,
   Button,
@@ -9,12 +10,15 @@ import {
   Text,
 } from '@backstage/ui';
 import {
+  ExternalLink,
   searchableIf,
   useGroupFieldError,
   useSelectFieldError,
 } from '@giantswarm/backstage-plugin-ui-react';
 
 import { useAgentManagerInfo } from '../../../hooks/useAgentManager';
+import { useNamespacesWithoutModels } from '../../../hooks/useAgentManagerModelConfigs';
+import { newModelRouteRef } from '../../../routes';
 import { listOf } from '../../../lib/listOf';
 import {
   CREATE_AGENTS_ROLE_REASON,
@@ -32,16 +36,19 @@ import {
 } from '../../../lib/tenants';
 import {
   publicOwnerName,
+  type PublicAgentTarget,
   type PublicOwner,
 } from '../../../lib/publicNamespaces';
+import type { ListedOrganization } from '../../../lib/organizations';
 import { useNewAgentForm } from '../../NewAgentFormProvider';
 import { LabelledField } from '../../LabelledField';
+import { areChangesOff } from '../../OrganizationPage/OrganizationStatusAlert';
 import { PublicBadge } from '../../PublicBadge';
 import { useOrganizationDirectory } from '../../OrganizationDirectoryProvider';
 
 const DESCRIPTION = 'Who can use the agent, and whose editors can change it.';
 
-/** The field when an organization's page started a public agent. */
+/** The field when the owner is an organization's public namespace. */
 const PUBLIC_DESCRIPTION =
   'A public agent of the organization: every person on the environment finds it and runs it as themselves, and its admins change it.';
 
@@ -63,6 +70,40 @@ const KIND_EXPLANATIONS: Record<TenantKind, string> = {
   organization: 'one organization’s agents, for its people',
   namespace: 'the agents of a namespace that is no organization',
 };
+
+/** The Public owner, beside Organization. */
+const PUBLIC_KIND_LABEL = 'Public';
+
+/** The two places an admin of an organization creates in, as radios. */
+type OrganizationPlace = 'organization' | 'public';
+
+/** The public namespace's own reason a public owner is held back. */
+const NO_PUBLIC_MODEL =
+  'No public model yet: public agents run on one. Add it first.';
+
+/**
+ * The organizations whose public namespace the person may create agents in:
+ * those they belong to whose public namespace agent-manager lists among the
+ * places the person may create in (`get_info`'s `namespaces.managed`, an
+ * access review as the person): today the organization's admins. Not one
+ * on Pending erase or Erasing, whose changes are off.
+ */
+export function publicOwnersOf(
+  organizations: readonly ListedOrganization[],
+  managed: readonly string[] | undefined,
+): (ListedOrganization & { publicNamespace: string })[] {
+  return organizations.filter(
+    (
+      organization,
+    ): organization is ListedOrganization & {
+      publicNamespace: string;
+    } =>
+      organization.permissions.member &&
+      !areChangesOff(organization) &&
+      Boolean(organization.publicNamespace) &&
+      (managed ?? []).includes(organization.publicNamespace ?? ''),
+  );
+}
 
 /** Which of a field's problems shows now: `useFieldValidation`'s `errorFor`. */
 export type TenantErrorFor = (
@@ -149,6 +190,26 @@ export function useOwnerField({
     byOrganization && installation ? organizationsOf(installation) : undefined;
   const label = byOrganization ? ORGANIZATION_LABEL : OWNER_LABEL;
   const description = byOrganization ? ORGANIZATION_DESCRIPTION : DESCRIPTION;
+  // The public namespaces the person may create agents in, offered as the
+  // Public owner beside Organization.
+  const publicOwners = useMemo(
+    () =>
+      byOrganization && mine
+        ? publicOwnersOf(mine.organizations, info?.namespaces?.managed)
+        : [],
+    [byOrganization, mine, info?.namespaces?.managed],
+  );
+  const publicNamespaces = useMemo(
+    () => publicOwners.map(organization => organization.publicNamespace),
+    [publicOwners],
+  );
+  // A public namespace without a model is held back: an agent there has
+  // nothing to run on.
+  const withoutModel = useNamespacesWithoutModels(
+    installation,
+    publicNamespaces,
+  );
+  const publicNoteId = useId();
   // The places as the form holds them, so the field never shows a pick the
   // form does not hold.
   const managed = state.tenantChoices;
@@ -198,14 +259,32 @@ export function useOwnerField({
   if (!installation) {
     return { inMain: false, field: null };
   }
-  // An agent an organization's page started in its public namespace: that
-  // place alone, said with the Public badge, and a way back to the person's
-  // organizations.
+
+  // An agent of an organization's public namespace.
   const publicAgent =
     state.publicAgent?.installation === installation
       ? state.publicAgent
       : undefined;
-  if (publicAgent && managed) {
+  const offersPublic = publicOwners.length > 0;
+  const targetOf = (
+    organization: (typeof publicOwners)[number],
+  ): PublicAgentTarget => ({
+    installation,
+    organization: organization.name,
+    namespace: organization.publicNamespace,
+  });
+  const isOffered = (target: PublicAgentTarget) =>
+    publicOwners.some(
+      organization => organization.publicNamespace === target.namespace,
+    );
+  // One the person may not create in, as a draft brought it back, or one the
+  // directory does not list yet: that place alone, said with the Public
+  // badge, with its refusal, and a way back to the person's organizations.
+  if (
+    publicAgent &&
+    managed &&
+    (managed.length === 0 || !offersPublic || !isOffered(publicAgent))
+  ) {
     const listed = mine?.organizations.find(
       organization => organization.name === publicAgent.organization,
     );
@@ -252,6 +331,142 @@ export function useOwnerField({
           {chooseAnother}
         </LabelledField>
       ),
+    };
+  }
+  // Organization or Public, for an admin of an organization with a public
+  // namespace: the organizations as the field offers them otherwise, or the
+  // public namespaces by their organization's name. One with no model yet
+  // is shown, not picked, and the line under the list says where to add it.
+  const publicOrOrganization = () => {
+    const place: OrganizationPlace = publicAgent ? 'public' : 'organization';
+    const ready = publicOwners.filter(
+      organization => !withoutModel.has(organization.publicNamespace),
+    );
+    const held = publicOwners.filter(organization =>
+      withoutModel.has(organization.publicNamespace),
+    );
+    const organizationChoices = publicAgent
+      ? []
+      : [...(managed ?? []), ...blocked];
+    const heldNote =
+      held.length > 0 ? (
+        <Text id={publicNoteId} variant="body-small" color="secondary">
+          {`${listOf(
+            held.map(organization =>
+              publicOwnerName(ownerOfListed(organization)),
+            ),
+          )} ${held.length === 1 ? 'has' : 'have'} no public model yet: public agents run on one.`}
+          <AddPublicModelLink />
+        </Text>
+      ) : null;
+    const organizationSelect =
+      organizationChoices.length > 0 ? (
+        <Select
+          aria-label={TENANT_KIND_LABELS.organization}
+          {...heldBlockedError.selectProps}
+          aria-describedby={
+            heldBlockedError.selectProps['aria-describedby'] ??
+            (blocked.length > 0 ? blockedNoteId : undefined)
+          }
+          isRequired
+          searchable={searchableIf(organizationChoices)}
+          options={organizationChoices.map(namespace => ({
+            id: namespace,
+            label: ownerOf(namespace, directory, platform),
+            ...(blocked.includes(namespace)
+              ? { disabled: true, description: CREATE_AGENTS_ROLE_REASON }
+              : {}),
+          }))}
+          selectedKey={
+            state.tenant && organizationChoices.includes(state.tenant)
+              ? state.tenant
+              : null
+          }
+          onSelectionChange={key => {
+            if (key) {
+              selectTenant(String(key));
+            }
+          }}
+        />
+      ) : null;
+    const blockedNote =
+      !publicAgent && blocked.length > 0 ? (
+        <Text as="p" id={blockedNoteId} variant="body-small" color="secondary">
+          {createAgentsBlockedIn(
+            blocked.map(namespace => ownerOf(namespace, directory, platform)),
+          )}
+        </Text>
+      ) : null;
+    const publicSelect = (
+      <Select
+        aria-label={PUBLIC_KIND_LABEL}
+        aria-describedby={heldNote ? publicNoteId : undefined}
+        isRequired
+        searchable={searchableIf(publicOwners)}
+        options={publicOwners.map(organization => ({
+          id: organization.publicNamespace,
+          label: publicOwnerName(ownerOfListed(organization)),
+          ...(withoutModel.has(organization.publicNamespace)
+            ? { disabled: true, description: NO_PUBLIC_MODEL }
+            : {}),
+        }))}
+        selectedKey={publicAgent?.namespace ?? null}
+        onSelectionChange={key => {
+          const picked = publicOwners.find(
+            organization => organization.publicNamespace === key,
+          );
+          if (picked) {
+            setPublicAgent(targetOf(picked));
+          }
+        }}
+      />
+    );
+    return (
+      <Flex direction="column" gap="2">
+        <RadioGroup
+          label={label}
+          description={publicAgent ? PUBLIC_DESCRIPTION : description}
+          isRequired
+          value={place}
+          onChange={value => {
+            if (value === 'public') {
+              if (ready[0]) {
+                setPublicAgent(targetOf(ready[0]));
+              }
+            } else {
+              setPublicAgent(undefined);
+            }
+          }}
+        >
+          <Radio value="organization">
+            {TENANT_KIND_LABELS.organization} — {KIND_EXPLANATIONS.organization}
+          </Radio>
+          <Radio
+            value="public"
+            isDisabled={ready.length === 0 && !publicAgent}
+            aria-describedby={heldNote ? publicNoteId : undefined}
+          >
+            {PUBLIC_KIND_LABEL} — an organization’s agents, for everyone on{' '}
+            {installation}
+          </Radio>
+        </RadioGroup>
+        {publicAgent ? (
+          publicSelect
+        ) : (
+          <Flex direction="column" gap="1">
+            {organizationSelect}
+            {heldBlockedError.message ?? blockedNote}
+          </Flex>
+        )}
+        {heldNote}
+      </Flex>
+    );
+  };
+
+  if (offersPublic) {
+    return {
+      inMain: true,
+      field: publicOrOrganization(),
     };
   }
   if (!managed) {
@@ -461,6 +676,32 @@ export function useOwnerField({
         {dropdown}
       </Flex>
     ),
+  };
+}
+
+/**
+ * The way to New model, after the line that holds a public owner back: its
+ * own component, so the field resolves the route only where it shows it.
+ */
+function AddPublicModelLink() {
+  const newModelLink = useRouteRef(newModelRouteRef);
+  return newModelLink ? (
+    <>
+      {' '}
+      <ExternalLink href={newModelLink()}>Add a public model</ExternalLink>{' '}
+      first.
+    </>
+  ) : null;
+}
+
+/** A listed organization as the Public badge names it. */
+function ownerOfListed(organization: ListedOrganization): PublicOwner {
+  return {
+    organization: organization.name,
+    ...(organization.displayName
+      ? { displayName: organization.displayName }
+      : {}),
+    member: organization.permissions.member,
   };
 }
 

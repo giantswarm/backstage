@@ -797,7 +797,7 @@ export function fixturePublicAgentsOf(
             name: OWN_PUBLIC_AGENT,
             displayName: 'Triage desk',
             shows:
-              'A public agent of an organization you are an admin of, shared with everyone, with Edit.',
+              'A public agent of an organization you are an admin of, shared with everyone, with Edit, and the move back to its organization in its actions menu.',
           },
         ]
       : []),

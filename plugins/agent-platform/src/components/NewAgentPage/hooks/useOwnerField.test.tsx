@@ -44,6 +44,10 @@ let mockReading = false;
 const mockRefetch = jest.fn();
 /** Whether there is a muster plugin to ask. */
 let mockCanRead = true;
+// Whether a public namespace holds a model: none is offered here.
+jest.mock('../../../hooks/useAgentManagerModelConfigs', () => ({
+  useNamespacesWithoutModels: () => new Set(),
+}));
 jest.mock('../../../hooks/useToolsetSelectorLimit', () => ({
   useToolsetSelectorLimit: () => 128,
 }));

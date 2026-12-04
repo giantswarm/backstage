@@ -1,13 +1,16 @@
 import { useState } from 'react';
 import { ButtonIcon, Menu, MenuItem, MenuTrigger } from '@backstage/ui';
 import DeleteOutlineIcon from '@material-ui/icons/DeleteOutline';
+import LockOutlinedIcon from '@material-ui/icons/LockOutlined';
 import MoreVertIcon from '@material-ui/icons/MoreVert';
 import SwapHorizIcon from '@material-ui/icons/SwapHoriz';
+import PublicIcon from '@material-ui/icons/Public';
 import UpdateIcon from '@material-ui/icons/Update';
 import { Agent } from '@giantswarm/backstage-plugin-kubernetes-react';
 import { MENU_WIDTH } from '@giantswarm/backstage-plugin-ui-react';
 
 import type { AgentManagerPresence } from '../../hooks/useAgentManager';
+import type { AgentMoveOffer } from '../../hooks/useAgentMoveOffer';
 import { agentManagerBlocker, type WriteMode } from '../../lib/agentManager';
 import { AgentManifestDialog } from './AgentManifestDialog';
 
@@ -132,6 +135,13 @@ export function agentManagerAbsenceReason(
   return undefined;
 }
 
+/** The menu item of a move: where the agent goes. */
+export function moveActionLabel(move: AgentMoveOffer): string {
+  return move.to === 'public'
+    ? 'Move to public…'
+    : `Move to ${move.organizationLabel}…`;
+}
+
 /**
  * The agent details page's header actions.
  *
@@ -153,7 +163,10 @@ export function agentManagerAbsenceReason(
  * carries the one for an agent applied from git), not as an unclickable item in
  * a list of things to do. Authorization stays the apiserver's, reached through
  * agent-manager as the person; the page asks it ahead (`mayUpdate`,
- * `mayDelete`), so a tenant's user sees neither item.
+ * `mayDelete`), so a tenant's user sees neither item. The move between an
+ * organization's namespace and its public one is offered as `move` says,
+ * which the page decides (`useAgentMoveOffer`): only the move that applies,
+ * only to the people who may make it.
  */
 export function AgentActionsMenu({
   agent,
@@ -161,12 +174,17 @@ export function AgentActionsMenu({
   onUpdateSkills,
   onChangeHarness,
   onDelete,
+  move,
+  onMove,
 }: {
   agent: Agent;
   agentManager: AgentManagerGate;
   onUpdateSkills: () => void;
   onChangeHarness: () => void;
   onDelete: () => void;
+  /** The move the page offers, if any. */
+  move?: AgentMoveOffer;
+  onMove?: () => void;
 }) {
   const [isManifestOpen, setManifestOpen] = useState(false);
   const writeMode = agentWriteMode(agentManager);
@@ -194,6 +212,16 @@ export function AgentActionsMenu({
           {writeMode !== undefined && agentManager.mayUpdate !== false ? (
             <MenuItem iconStart={<SwapHorizIcon />} onAction={onChangeHarness}>
               Change Harness…
+            </MenuItem>
+          ) : null}
+          {move && onMove ? (
+            <MenuItem
+              iconStart={
+                move.to === 'public' ? <PublicIcon /> : <LockOutlinedIcon />
+              }
+              onAction={onMove}
+            >
+              {moveActionLabel(move)}
             </MenuItem>
           ) : null}
           {writeMode !== undefined && agentManager.mayDelete !== false ? (

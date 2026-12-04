@@ -73,10 +73,14 @@ import { AvatarSize } from '../../lib/agentAvatar';
 import { clientLookupOf } from '../../lib/serving';
 import { toolsetHasTools } from '../../lib/toolset';
 import {
+  agentDetailRouteRef,
   agentEditRouteRef,
   agentsRouteRef,
   sessionDetailRouteRef,
 } from '../../routes';
+import { useAgentMoveOffer } from '../../hooks/useAgentMoveOffer';
+import type { AgentMoveResult } from '../../lib/agentMoves';
+import { MoveAgentDialog, type AgentMoveTarget } from '../MoveAgentDialog';
 import {
   agentManagerSessionGate,
   AgentRow,
@@ -469,6 +473,17 @@ function AgentDetailPageContent() {
         ]
       : [];
 
+  // Between an organization's namespace and its public one, for the people
+  // who may write both: the agent's address changes with its namespace.
+  const moveOffer = useAgentMoveOffer({
+    installation,
+    namespace,
+    managed: managerAgent?.managed,
+    writeMode,
+  });
+  const [moving, setMoving] = useState<AgentMoveTarget>();
+  const agentDetailRoute = useRouteRef(agentDetailRouteRef);
+
   const deletion = useAgentDeletion(installation, namespace, name);
   const updating = useUpdateAgent(installation);
   const [isDeleteOpen, setDeleteOpen] = useState(false);
@@ -752,6 +767,33 @@ function AgentDetailPageContent() {
   // The button is withheld for an agent that is not ready: kagent would accept the
   // session and the turn would then fail at the first message. AgentSessionBlocker
   // says why in its place.
+  const agentLabel = agent?.getDisplayName() || name;
+  const openMove = useCallback(() => {
+    if (!moveOffer) {
+      return;
+    }
+    setMoving({
+      organization: moveOffer.organization,
+      name,
+      to: moveOffer.to,
+      ...(moveOffer.mode ? { mode: moveOffer.mode } : {}),
+      label: agentLabel,
+    });
+  }, [moveOffer, name, agentLabel]);
+  // Its new page: the namespace `move_agent` moved it to.
+  const onMoved = useCallback(
+    (result: AgentMoveResult) => {
+      const href = agentDetailRoute?.({
+        installation,
+        namespace: result.to.namespace,
+        name: result.name || name,
+      });
+      if (href) {
+        navigate(href, { replace: true });
+      }
+    },
+    [agentDetailRoute, installation, name, navigate],
+  );
   const menu = useMemo(
     () =>
       agent ? (
@@ -761,9 +803,19 @@ function AgentDetailPageContent() {
           onUpdateSkills={openUpdateSkills}
           onChangeHarness={openChangeHarness}
           onDelete={openDelete}
+          move={moveOffer}
+          onMove={openMove}
         />
       ) : null,
-    [agent, agentManagerGate, openUpdateSkills, openChangeHarness, openDelete],
+    [
+      agent,
+      agentManagerGate,
+      openUpdateSkills,
+      openChangeHarness,
+      openDelete,
+      moveOffer,
+      openMove,
+    ],
   );
   // An installation where agent-manager cannot start a session as the person
   // withholds "Use this agent" too, and the note above the tabs says why.
@@ -1066,6 +1118,15 @@ function AgentDetailPageContent() {
           updating={updating}
           editHref={agentEditRoute?.({ installation, namespace, name })}
           onChanged={onHarnessChanged}
+        />
+      )}
+      {moveOffer && (
+        <MoveAgentDialog
+          installation={installation}
+          organizationLabel={moveOffer.organizationLabel}
+          target={moving}
+          onClose={() => setMoving(undefined)}
+          onMoved={onMoved}
         />
       )}
     </>
