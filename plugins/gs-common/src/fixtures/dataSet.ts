@@ -55,6 +55,10 @@ import {
 } from './hostingBuilders';
 import { buildModels, type FixtureModelConfig } from './modelBuilders';
 import {
+  buildRemovedNamespaces,
+  type FixtureRemovedNamespace,
+} from './gatewayUsage';
+import {
   buildClusters,
   type FixtureCluster,
   type FixtureClusterSettings,
@@ -110,6 +114,12 @@ export type FixtureDataSet = {
    * makes them again from the organizations it starts with.
    */
   models: FixtureModelConfig[];
+  /**
+   * The namespaces of organizations removed since, which the gateway's usage
+   * still names. Made from the installations and organizations alone
+   * (`buildRemovedNamespaces`).
+   */
+  removedNamespaces: FixtureRemovedNamespace[];
 } & FixtureHostingData;
 
 /** The settings of a data set: the seed, "now", and each builder's. */
@@ -280,6 +290,7 @@ export function createFixtureDataSet(
     // Each installation's from a seed of its own: they draw nothing here.
     rbacBindings: buildRbacBindings(context, installations, clusters, settings),
     models: buildModels(installations, organizations),
+    removedNamespaces: buildRemovedNamespaces(installations, organizations),
     ...hosting,
   };
 }

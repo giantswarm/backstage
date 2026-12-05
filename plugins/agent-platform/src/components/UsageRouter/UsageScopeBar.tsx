@@ -63,9 +63,10 @@ export function UsageScopeBar() {
   // The organizations to offer: read only where the control can show, so the
   // other views start no query for it.
   const { namespace, setNamespace } = useUsageOrganization();
-  const { namespaces } = useUsageOrganizations(
+  const { namespaces, removed } = useUsageOrganizations(
     isGatewayView ? installation : undefined,
     window,
+    namespace,
   );
   const offersOrganizations =
     isGatewayView && (namespaces.length > 1 || namespace !== undefined);
@@ -105,6 +106,7 @@ export function UsageScopeBar() {
         <OrganizationSelect
           installation={installation}
           namespaces={namespaces}
+          removed={removed}
           value={namespace}
           onChange={setNamespace}
         />

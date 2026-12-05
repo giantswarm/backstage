@@ -11,6 +11,7 @@ import {
   FOREIGN_ORGANIZATION,
   FOREIGN_PUBLIC_AGENT,
   fixtureDataSet,
+  fixtureScenario,
   fixturePublicAgentsOf,
   fixturePublicNamespaceOf,
   organizationShows,
@@ -117,7 +118,11 @@ import type {
   PublicAgentSummary,
   PublicNamespace,
 } from '../../lib/publicNamespaces';
-import type { AgentMoveResult, OrganizationAgent } from '../../lib/agentMoves';
+import type {
+  AgentMoveModelChange,
+  AgentMoveResult,
+  OrganizationAgent,
+} from '../../lib/agentMoves';
 
 /**
  * agent-manager's state in fixture mode (docs/fixtures.md): the base data
@@ -191,6 +196,19 @@ export function organizationCreatePullRequest(
     ],
   };
 }
+
+/** The API group of the cluster-scoped `Organization`. */
+const ORGANIZATION_GROUP = 'security.giantswarm.io';
+
+/**
+ * The resources of an organization namespace only its admins write
+ * (`group/resource`): its RoleBindings, which the member tools write, and
+ * its Secrets, which hold its keys and credentials.
+ */
+const ADMIN_WRITES = new Set([
+  'rbac.authorization.k8s.io/rolebindings',
+  '/secrets',
+]);
 
 /** The Secrets agent-manager owns, and writes, in the installation namespace. */
 const PLATFORM_CREDENTIAL_PREFIX = 'tenant-credential-';
@@ -1396,6 +1414,13 @@ export class AgentManagerFixtureState {
   ): OrganizationCreateResult {
     const state = this.stateOf(installation);
     const name = request.name ?? '';
+    // As agent-manager checks `create` on Organizations first.
+    if (fixtureScenario() === 'no-org-create') {
+      throw refusal(
+        'forbidden',
+        `${FIXTURE_USER.email} may not create Organizations: that needs the agent-platform:organizations-admin role`,
+      );
+    }
     if (!/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(name) || name.length > 56) {
       throw refusal(
         'invalid_request',
@@ -3111,7 +3136,8 @@ export class AgentManagerFixtureState {
    * `move_agent`: moves an organization's agent between its organization
    * namespace and its public namespace, as agent-manager does. The writes
    * of both namespaces are the person's (an admin of the organization);
-   * the target must not hold the name and must hold the agent's model. The
+   * the target must not hold the name, and a model it lacks becomes its
+   * default model (`moveModel`). The
    * dry run, and the move, name the person's own sessions that end and say
    * that every other person's end too: an organization's admin may not count
    * them. On a move to the public namespace, the tool list's selectors of an
@@ -3149,13 +3175,7 @@ export class AgentManagerFixtureState {
         `a HelmRelease named ${request.name} already exists in namespace ${to}; the agent moves only into a namespace where its name is free; nothing was written`,
       );
     }
-    const model = agent.modelConfig ?? FIXTURE_MODEL_CONFIG;
-    if (!state.models.has(keyOf(to, model))) {
-      throw refusal(
-        'conflict',
-        `ModelConfig ${to}/${model} not found; move_agent takes the agent's values unchanged, so the target namespace ${to} must hold what they name: change the agent, or add it there, first; nothing was written`,
-      );
-    }
+    const modelChange = this.moveModel(installation, to, agent.modelConfig);
     if (commits) {
       this.mustBeKustomized(installation, shared);
     }
@@ -3198,6 +3218,7 @@ export class AgentManagerFixtureState {
         othersUnavailable: `the Sessions of every other person who ran the agent go too, and are not counted: kagent answered PermissionDenied: ${FIXTURE_USER.email} may not list sessions in the whole cluster`,
         note: `kagent deletes every Session of the agent's Agent in ${from} with it, running and stopped ones: yours, and those of every other person who ran the agent`,
       },
+      ...(modelChange && { modelChange, notes: [modelChange.reason] }),
       ...(privateServers.length > 0 && {
         privateServers,
         warnings: [
@@ -3210,18 +3231,82 @@ export class AgentManagerFixtureState {
     if (request.dryRun) {
       return result;
     }
+    // The moved release names the target's default model in place of one
+    // the target lacks.
+    const moved = modelChange ? { modelConfig: modelChange.to } : {};
     if (commits) {
       const { commit } = agentCommit(
         'create',
-        { ...this.view(agent), namespace: to },
+        { ...this.view(agent), namespace: to, ...moved },
         false,
       );
       return { ...result, moved: true, commit };
     }
+    // A model that resolves again makes a failed agent ready once it
+    // settled, as `update_agent` does.
+    const current = this.view(agent);
+    const recovers =
+      modelChange !== undefined &&
+      (agent.settledState ?? current.state) === 'failed';
     state.agents.delete(keyOf(from, request.name));
-    state.agents.set(keyOf(to, request.name), { ...agent, namespace: to });
+    state.agents.set(keyOf(to, request.name), {
+      ...agent,
+      namespace: to,
+      ...moved,
+      ...(recovers && {
+        state: current.state,
+        settlesAt: this.now() + SETTLE_MS,
+        settledState: 'ready' as const,
+      }),
+    });
     this.changed();
     return { ...result, moved: true };
+  }
+
+  /**
+   * The model the agent runs on in the move's target, as agent-manager's
+   * `moveModel` decides it (giantswarm/agent-manager#569): the model stays
+   * where the target holds one of its name, and values that name no model
+   * stay as they are. A model the target lacks becomes the target's default
+   * model, which the answer names as its `modelChange`; a target without
+   * exactly one default model refuses the move, in agent-manager's words.
+   */
+  private moveModel(
+    installation: string,
+    to: string,
+    model: string | undefined,
+  ): AgentMoveModelChange | undefined {
+    if (!model || this.stateOf(installation).models.has(keyOf(to, model))) {
+      return undefined;
+    }
+    const models = this.modelsIn(installation, to);
+    if (models.length === 0) {
+      throw refusal(
+        'invalid_request',
+        `modelConfig "${model}" does not exist in namespace ${to}, which has no ModelConfigs, so no default model for the move to switch the agent to: an admin of the organization adds one in the portal or with set_organization_model, then call again; nothing was written`,
+      );
+    }
+    const marked = models
+      .filter(candidate => candidate.default)
+      .map(candidate => candidate.name)
+      .sort();
+    if (marked.length !== 1) {
+      const several =
+        marked.length > 1
+          ? ` (${marked.join(', ')} are all marked as the default)`
+          : '';
+      const names = models.map(candidate => candidate.name).sort();
+      throw refusal(
+        'invalid_request',
+        `modelConfig "${model}" does not exist in namespace ${to}, and ${to} has no default model${several} for the move to switch the agent to (ModelConfigs there: ${names.join(', ')}): have an admin mark one as the default (annotation agent-platform.giantswarm.io/is-default-model-config=true), or change the agent's model, first; nothing was written`,
+      );
+    }
+    const [def] = marked;
+    return {
+      from: model,
+      to: def,
+      reason: `modelConfig ${model} does not exist in namespace ${to}: the move switches the agent to ${def}, the default model of ${to}`,
+    };
   }
 
   /**
@@ -3289,9 +3374,13 @@ export class AgentManagerFixtureState {
 
   /**
    * Whether the person may do `verb` on `resource` of `group` in `namespace`,
-   * for an access review the fixture Kubernetes API answers: a model
-   * (`ModelConfig`) of an organization is written by its admins only, as
-   * `set_organization_model` requires; undefined for anything else.
+   * for an access review the fixture Kubernetes API answers, from their role
+   * in the organization: a model (`ModelConfig`) of an organization is
+   * written by its admins only, as `set_organization_model` requires, and so
+   * are its RoleBindings (its members) and Secrets (its keys and
+   * credentials). An `Organization` is created by an organizations-admin,
+   * whom the `no-org-create` scenario takes away, and deleted by one who
+   * manages it. Undefined for anything else.
    */
   allows(
     installation: string,
@@ -3300,9 +3389,28 @@ export class AgentManagerFixtureState {
       group,
       resource,
       namespace,
-    }: { verb?: string; group?: string; resource?: string; namespace?: string },
+      name,
+    }: {
+      verb?: string;
+      group?: string;
+      resource?: string;
+      namespace?: string;
+      name?: string;
+    },
   ): boolean | undefined {
     const state = this.stateOf(installation);
+    if (group === ORGANIZATION_GROUP && resource === 'organizations') {
+      if (verb === 'create') {
+        return fixtureScenario() !== 'no-org-create';
+      }
+      if (verb === 'delete' || verb === 'update') {
+        const named = state.organizations.find(
+          candidate => candidate.name === name,
+        );
+        return Boolean(named && permissionsOf(named.role).manage);
+      }
+      return undefined;
+    }
     // A public namespace: agent-platform-operator binds its organization's
     // admins there, and every person only to use its agents.
     const owner = namespace ? state.publicNamespaces.get(namespace) : undefined;
@@ -3322,6 +3430,11 @@ export class AgentManagerFixtureState {
     const organization = state.organizations.find(
       candidate => candidate.namespace && candidate.namespace === namespace,
     );
+    if (organization && ADMIN_WRITES.has(`${group ?? ''}/${resource}`)) {
+      return verb === 'get' || verb === 'list' || verb === 'watch'
+        ? undefined
+        : permissionsOf(organization.role).manage;
+    }
     if (
       !organization ||
       group !== ModelConfig.group ||

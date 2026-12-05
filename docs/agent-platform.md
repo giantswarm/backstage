@@ -238,6 +238,24 @@ form writes. The retired sub-tab addresses redirect until the end of 2026:
 `?tags=infrastructure`, `/internal` to `?tags=agent-platform`. muster's page
 shows its endpoint to copy for MCP clients.
 
+**Connecting for your session.** A connector's runtime can be healthy while
+muster is still connecting it for the person viewing the page. The portal
+shows **Connecting**, keeps tools already listed visible, and refreshes the
+catalogue every three seconds while muster reports servers in `connecting`.
+It stops polling once that field is empty or absent, or the read fails.
+Connecting is also a value of the Connectors list's Connection filter.
+
+`connecting` is muster's application data in the JSON text returned by its
+`list_tools` and `filter_tools` meta-tools, called through MCP `tools/call`.
+The [muster tool contract](https://github.com/giantswarm/muster/blob/v5.69.0/docs/reference/mcp-tools.md)
+defines server keys, including `<namespace>/<name>` for servers outside
+muster's namespace, and covers the caller's session independently of filters
+and pagination. It is not a standard MCP `tools/list` field, an OAuth state,
+or an A2A task state. `notifications/tools/list_changed` can prompt another
+read, but does not replace checking muster's result. A connection in progress
+does not imply a missing OAuth grant; sign-in offers use the separate
+`servers_requiring_auth` and auth-status answers.
+
 **Add connector** probes the address, sets the sign-in mode (company login,
 each person's own account, none, or AWS request signing) and registers the
 server. Connectors managed through GitOps point to their source instead of
@@ -663,7 +681,17 @@ cost centre of both. It travels in the URL as `?organization=<namespace>`
 and is left out for every organization. Its options are the namespaces the
 gateway recorded calls for in the window, so a removed organization keeps its
 spend, plus the namespaces the roster's agents run in; a deep link to any other
-namespace is kept as the selection. An option reads as every Organization
+namespace is kept as the selection. A removed organization's namespace stays an
+option, after the current ones, with **Removed: this namespace no longer
+exists** under it: the cluster no longer has it, as kube-state-metrics'
+`kube_namespace_created` of the last hour reports the namespaces, and nothing
+else names it as current (the platform's namespace, an organization or public
+namespace the installation's `list_organizations` names, a namespace an agent
+of the roster runs in). A selection the window has no calls of is judged the
+same way. Where that read fails before its first answer, reports nothing, or
+names neither an offered nor a current namespace (another cluster's), no
+option is marked. The options wait for it,
+as for the organizations, so none is marked after it showed. An option reads as every Organization
 label in the portal does (`tenantOf`; the Cost and Overview captions, the By
 organization rows and the sessions list's Organization filter alike): the
 organization's name, `None` for the platform, a Giant Swarm organization's
@@ -1244,7 +1272,10 @@ acts on the organization namespace.
   the organization's credentials, is the name's tooltip and the link's
   description. The agent's page names the organization with the badge and
   an info icon that says the same; the name links to the organization's
-  page only where the person's organizations list it.
+  page only where the person's organizations list it. Where the person may
+  not change a public agent, the page's alert (and the edit page's) names
+  that organization's admins as the ones who do, never the platform team:
+  only they write in its public namespace.
 - **The tools.** `AgentManagerClient` sends every agent tool on a public
   namespace, `start_session` included, with `organization` and
   `public: true`, never with `namespace`, which agent-manager refuses. Where
@@ -1350,6 +1381,24 @@ acts on the organization namespace.
     namespaces, and agent-manager's notes. **Move agent** moves it;
     **Cancel** moves nothing. An agent applied from git moves by pull
     request. A refused dry run offers no Move agent.
+  - **The model of a moved agent.** The two namespaces of an organization
+    have models of their own, often named differently. Where the target has
+    no model of the agent's name, agent-manager 4.2.0-rc.28 and later
+    (giantswarm/agent-manager#569) switch the agent to the target's default
+    model and name the switch in the dry run's `modelChange` (`from`, `to`,
+    `reason`). The dialog shows it before the person confirms ("Its model
+    changes from claude-sonnet to claude-haiku", and why, in plain words)
+    and leaves agent-manager's note that repeats it out of the notes. After
+    a live move the toast names the model the agent now runs on; after a
+    move by pull request the dialog says it runs on that model once the
+    pull request is merged. A target with no default model (none, or
+    several marked as the default, or no model at all) refuses the move:
+    the dialog says so in plain words with the agent's model and what to do
+    on the Models tab (`moveModelRefusal`, pinned to agent-manager's
+    wording; any other wording shows as agent-manager says it), and offers
+    no Move agent. An older agent-manager sends no `modelChange` and
+    refuses a model the target lacks in its own words: the dialog shows
+    those, as before.
   - A public write in mode commit that agent-manager refuses because the
     organization's content path has no kustomization file (an organization
     created directly has none) shows that in plain words, with the folder

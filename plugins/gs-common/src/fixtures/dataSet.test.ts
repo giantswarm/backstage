@@ -575,6 +575,7 @@ describe('builder settings', () => {
       hostedModels: [],
       clusters: [],
       rbacBindings: [],
+      removedNamespaces: [],
     });
   });
 

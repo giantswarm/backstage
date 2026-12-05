@@ -30,6 +30,7 @@ import {
   formatLocalDateFull,
   getRelativeDate,
 } from '@giantswarm/backstage-plugin-ui-react';
+import type { PublicOwner } from '../../lib/publicNamespaces';
 import type { ServerInfo } from '../../lib/toolset';
 import { AgentDetailPage } from './AgentDetailPage';
 
@@ -44,11 +45,19 @@ jest.mock('../../hooks/useAgentApprovalReport', () => ({
   }),
 }));
 
+// The organization whose public namespace the agent's is, where a case names
+// one, as agent-manager names it.
+let mockPublicOwner: PublicOwner | undefined;
+afterEach(() => {
+  mockPublicOwner = undefined;
+});
 jest.mock('../OrganizationDirectoryProvider', () => ({
   ...jest.requireActual('../OrganizationDirectoryProvider'),
-  useOrganizationDirectory: () =>
-    jest.requireActual('../../lib/__fixtures__/organizations')
+  useOrganizationDirectory: () => ({
+    ...jest.requireActual('../../lib/__fixtures__/organizations')
       .TEST_ORGANIZATION_DIRECTORY,
+    publicOwnerOf: () => mockPublicOwner,
+  }),
 }));
 
 // The real Agent/ModelConfig classes are used to build fixtures — only the fetch
@@ -2675,6 +2684,29 @@ describe('AgentDetailPage: the frame and the plain Overview', () => {
       expect(
         screen.getByRole('button', { name: 'Use this agent' }),
       ).toBeInTheDocument();
+    });
+
+    it("names another organization's admins, not the platform team, on its public agent", async () => {
+      withAgentManager();
+      mockDeniedVerbs = new Set(['update', 'delete']);
+      mockPublicOwner = {
+        organization: 'quince',
+        displayName: 'Quince Labs',
+        member: false,
+      };
+      stubResources({ resource: makeAgent() });
+
+      await renderShell();
+
+      expect(
+        await screen.findByText('You can use this agent, not change it'),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          'Editing and deleting the agents that the Quince Labs organization shares with everyone is up to its admins. Ask one of them.',
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/platform team/)).toBeNull();
     });
 
     it('says which one write the person may not make', async () => {

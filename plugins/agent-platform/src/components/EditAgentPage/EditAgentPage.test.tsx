@@ -28,6 +28,7 @@ import {
   musterAgentManagerAgentQueryKey,
   musterCommitAgentUpdateDryRunQueryKey,
 } from '../../lib/queryKeys';
+import type { PublicOwner } from '../../lib/publicNamespaces';
 import { agentsRouteRef } from '../../routes';
 import { EditAgentPage } from './EditAgentPage';
 import {
@@ -145,6 +146,12 @@ jest.mock('../NewAgentToolsPage', () => ({
 }));
 jest.mock('../AgentAvatarPreview', () => ({ AgentAvatarPreview: () => null }));
 
+// The organization whose public namespace the agent's is, where a case names
+// one, as agent-manager names it.
+let mockPublicOwner: PublicOwner | undefined;
+afterEach(() => {
+  mockPublicOwner = undefined;
+});
 // The page renders outside the plugin's providers: the directory reads no
 // `get_info`, so it is given the platform's namespace agent-manager names.
 jest.mock('../OrganizationDirectoryProvider', () => {
@@ -154,8 +161,14 @@ jest.mock('../OrganizationDirectoryProvider', () => {
   );
   return {
     ...actual,
-    useOrganizationDirectory: () =>
-      withTestPlatformNamespace(actual.useOrganizationDirectory()),
+    useOrganizationDirectory: () => {
+      const directory = withTestPlatformNamespace(
+        actual.useOrganizationDirectory(),
+      );
+      return mockPublicOwner
+        ? { ...directory, publicOwnerOf: () => mockPublicOwner }
+        : directory;
+    },
   };
 });
 // The skills step reads the fleet's agents for its Usage filter (T60); the
@@ -1283,6 +1296,21 @@ describe('EditAgentPage', () => {
       screen.getByText(/needs the agent-platform:editor role/),
     ).toBeInTheDocument();
     expect(screen.queryByLabelText(/^Name/)).not.toBeInTheDocument();
+  });
+
+  it('names the admins of the organization that shares a public agent as who may change it', async () => {
+    mockDeniedVerbs = new Set(['update']);
+    mockPublicOwner = { organization: 'quince', member: false };
+    await renderEdit(BASE);
+
+    expect(
+      await screen.findByText('You cannot change this agent'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Changing the agents that the quince organization shares with everyone is up to its admins. Ask one of them.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('refuses a person who may not update the agent’s release, rather than reporting the read their role does not allow', async () => {

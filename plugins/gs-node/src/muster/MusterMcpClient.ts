@@ -89,6 +89,7 @@ const LIST_TOOLS_MAX_PAGES = 20;
 
 /** What the paging reads of a `list_tools` page; the rest passes through. */
 type ListToolsPage = Record<string, unknown> & {
+  connecting?: string[];
   tools?: unknown[];
   truncated?: boolean;
 };
@@ -342,11 +343,11 @@ function subjectOf(token: string | undefined): string | undefined {
 }
 
 /** muster's structured mark of a call a replica stop interrupted. */
-const INTERRUPTED_META = 'giantswarm.io/interrupted';
+const INTERRUPTED_META = 'io.giantswarm.muster/interrupted';
 
 /**
  * Whether muster marked an errored result interrupted: `_meta` carries
- * `"giantswarm.io/interrupted": {"reason", "retryable"}`
+ * `"io.giantswarm.muster/interrupted": {"reason", "retryable"}`
  * (docs/explanation/mcp-aggregation.md of giantswarm/muster), on the result
  * or on the wrapped result in its text.
  */
@@ -552,7 +553,7 @@ const TOOLSET_REFUSALS = [/^toolset \[/, /^toolset encodes to /];
 /**
  * The kind of a tool's error, from its message; undefined when unknown.
  * `interrupted` is muster's structured mark of a rollout's interruption
- * (`_meta["giantswarm.io/interrupted"]`), which the text match only backs up.
+ * (`_meta["io.giantswarm.muster/interrupted"]`), which the text match only backs up.
  */
 export function musterToolErrorKindOf(
   message: string,
@@ -1352,6 +1353,16 @@ export class MusterMcpClient {
             filtered_count: tools.length + added.length,
             total: next.total,
             truncated: next.truncated,
+            ...(all.connecting || next.connecting
+              ? {
+                  connecting: [
+                    ...new Set([
+                      ...(all.connecting ?? []),
+                      ...(next.connecting ?? []),
+                    ]),
+                  ],
+                }
+              : {}),
           }
         : next;
       // A page without tools cannot move the offset on, whatever it claims.

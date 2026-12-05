@@ -11,6 +11,8 @@ import {
   useSplatBasePath,
 } from '@giantswarm/backstage-plugin-ui-react';
 
+import { useSelfSubjectAccessReview } from '@giantswarm/backstage-plugin-kubernetes-react';
+
 import { useAgentManagerAvailability } from '../../hooks/useAgentManager';
 import {
   useOrganizationDetails,
@@ -97,6 +99,19 @@ export function OrganizationPage({
   const details = useOrganizationDetails(installation, name, {
     enabled: listed?.permissions.manage === true && listed.deleting === true,
   });
+  // `delete_organization` asks the API server, as the person, for `delete`
+  // on this `Organization` before it deletes or erases it: the page asks the
+  // same, of one the person manages, and offers neither while it is out.
+  const deleteAccess = useSelfSubjectAccessReview(
+    installation,
+    {
+      group: 'security.giantswarm.io',
+      resource: 'organizations',
+      name,
+      verb: 'delete',
+    },
+    { enabled: listed?.permissions.manage === true },
+  );
   const basePath = useSplatBasePath();
   const { search, state: locationState } = useLocation();
   // What agent-manager said the operator does next, when this page was
@@ -197,20 +212,36 @@ export function OrganizationPage({
       </ShellPage>
     );
   }
-  // Only a person who manages it deletes it; the mode follows its state.
-  // Offered with or without its organization namespace: agent-manager
-  // deletes it by its name, and one whose namespace
-  // the operator never created is still to be removed.
+  // Only a person who manages it and may delete it deletes it; the mode
+  // follows its state. Offered with or without its organization namespace:
+  // agent-manager deletes it by its name, and one whose namespace the
+  // operator never created is still to be removed.
   const deleteMode =
-    listed?.permissions.manage && object
+    listed?.permissions.manage && deleteAccess.allowed && object
       ? organizationDeleteMode(object)
       : undefined;
-  const deleteAction =
-    deleteMode === 'delete' || deleteMode === 'pull-request' ? (
+  // While the review is out the button keeps its place in the header,
+  // hidden, so the header does not shift when it answers yes.
+  const pendingMode =
+    listed?.permissions.manage && deleteAccess.isLoading && object
+      ? organizationDeleteMode(object)
+      : undefined;
+  let deleteAction;
+  if (deleteMode === 'delete' || deleteMode === 'pull-request') {
+    deleteAction = (
       <Button variant="secondary" onPress={() => setConfirmingDelete(true)}>
         Delete organization
       </Button>
-    ) : undefined;
+    );
+  } else if (pendingMode === 'delete' || pendingMode === 'pull-request') {
+    deleteAction = (
+      <span style={{ visibility: 'hidden' }} data-testid="delete-pending">
+        <Button variant="secondary" isDisabled>
+          Delete organization
+        </Button>
+      </span>
+    );
+  }
   // On Pending erase and while Erasing every tab keeps its rows and turns its
   // changes off, each control described by the status alert's line that says
   // why.
