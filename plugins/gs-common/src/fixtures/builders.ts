@@ -501,6 +501,13 @@ const AGENT_SHOWS: Record<AgentState, string> = {
     'Pending: the controller has not reported on the current version of the agent yet.',
 };
 
+/**
+ * The note of a ready agent of an organization missing from git, whose
+ * public namespace holds no model.
+ */
+const AGENT_OF_ORPHANED_SHOWS =
+  'Ready, of an organization missing from git: Make public… in its actions menu is refused, as the public namespace has no model to switch it to.';
+
 /** The note of a pending agent whose release failed. */
 const AGENT_RELEASE_FAILED_SHOWS =
   "Deploying: the agent's release did not become ready, as its Helm install failed.";
@@ -514,6 +521,21 @@ const AGENT_SEED_SHOWS: Record<AgentSeed, string> = {
   approvalException:
     "Ready, with an Allow someone else granted on a tool of its organization's wiki that asks first: the Tools tab lists the tool, and Edit's Tools step says only the wiki's admins can allow it.",
 };
+
+/** An agent's note, by its state, its release and its organization. */
+function agentShows(
+  state: AgentState,
+  releaseFailed: boolean,
+  organization: FixtureOrganization,
+): string {
+  if (releaseFailed) {
+    return AGENT_RELEASE_FAILED_SHOWS;
+  }
+  if (state === 'ready' && organization.state === 'orphaned') {
+    return AGENT_OF_ORPHANED_SHOWS;
+  }
+  return AGENT_SHOWS[state];
+}
 
 /**
  * Agents, `count` in each organization that has a namespace: a pending
@@ -545,7 +567,7 @@ export function buildAgents(
         description: fixtureSentence(context.random),
         state,
         release: releaseFailed ? 'failed' : 'ready',
-        shows: releaseFailed ? AGENT_RELEASE_FAILED_SHOWS : AGENT_SHOWS[state],
+        shows: agentShows(state, releaseFailed, organization),
       };
     },
   );
@@ -797,7 +819,7 @@ export function fixturePublicAgentsOf(
             name: OWN_PUBLIC_AGENT,
             displayName: 'Triage desk',
             shows:
-              'A public agent of an organization you are an admin of, shared with everyone, with Edit.',
+              'A public agent of an organization you are an admin of, shared with everyone, with Edit, and the move back to its organization in its actions menu.',
           },
         ]
       : []),

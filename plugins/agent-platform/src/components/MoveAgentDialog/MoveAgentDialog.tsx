@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Alert, Flex, Text } from '@backstage/ui';
 import { useApi } from '@backstage/core-plugin-api';
 import { toastApiRef } from '@backstage/frontend-plugin-api';
@@ -6,12 +7,10 @@ import {
   LoadingIndicator,
 } from '@giantswarm/backstage-plugin-ui-react';
 
-import {
-  useAgentMove,
-  useAgentMoveDryRun,
-} from '../../hooks/useOrganizationAgents';
+import { useAgentMove, useAgentMoveDryRun } from '../../hooks/useAgentMove';
 import {
   agentMoveRefusal,
+  agentMoveWords,
   modelChangeWords,
   othersMovedSessions,
   othersUncountedReason,
@@ -147,16 +146,21 @@ function MoveFindings({ result }: { result: AgentMoveResult }) {
  * where the target lacks its own, the person's own sessions that end, that
  * every other person's end too (counted where the person may list them), and
  * the connectors the agent's tools name outside the public namespaces.
- * Move agent moves it; Cancel moves nothing. A refused dry run offers no
- * Move agent, and says why in plain words. A move in mode commit shows its
+ * Make public (or Limit to the organization) moves it; Cancel moves
+ * nothing. A refused dry run offers no confirm, and says why in plain words. A move in mode commit shows its
  * pull request instead of closing; a live one's toast names the model the
- * agent now runs on where the move switched it.
+ * agent now runs on where the move switched it, and it calls `onMoved` with
+ * where the agent went, its address having changed with its namespace.
+ * A move in progress keeps the dialog on its agent until it answers, even
+ * where the page takes `target` away meanwhile; without one, the dialog
+ * closes (`onClose`) once the page does.
  */
 export function MoveAgentDialog({
   installation,
-  organizationLabel,
-  target,
+  organizationLabel: pageOrganizationLabel,
+  target: pageTarget,
   onClose,
+  onMoved,
 }: {
   installation: string;
   /** The organization as the page names it. */
@@ -164,7 +168,25 @@ export function MoveAgentDialog({
   /** The move to ask about; the dialog is closed without one. */
   target?: AgentMoveTarget;
   onClose: () => void;
+  /** After a live move, with `move_agent`'s answer: `to` names the new namespace. */
+  onMoved?: (result: AgentMoveResult) => void;
 }) {
+  // The move the confirm started, kept while it runs.
+  const [started, setStarted] = useState<{
+    target: AgentMoveTarget;
+    organizationLabel: string;
+  }>();
+  const move = useAgentMove(installation);
+  const running = move.isPending ? started : undefined;
+  const target = running?.target ?? pageTarget;
+  const organizationLabel = running?.organizationLabel ?? pageOrganizationLabel;
+  // The page took the move away (its offer went), and none is running.
+  const withdrawn = target === undefined;
+  useEffect(() => {
+    if (withdrawn) {
+      onClose();
+    }
+  }, [withdrawn, onClose]);
   const request = target
     ? {
         organization: target.organization,
@@ -174,10 +196,11 @@ export function MoveAgentDialog({
       }
     : undefined;
   const dryRun = useAgentMoveDryRun(installation, request);
-  const move = useAgentMove(installation);
   const toastApi = useApi(toastApiRef);
   const toPublic = target?.to === 'public';
   const place = { toPublic, organizationLabel };
+  const words = agentMoveWords(target?.to ?? 'public', organizationLabel);
+  const label = target?.label ?? 'the agent';
   const done = Boolean(move.data?.commit);
 
   let body;
@@ -187,7 +210,7 @@ export function MoveAgentDialog({
     body = (
       <Alert
         status="danger"
-        title={`Could not move ${target?.label ?? 'the agent'}`}
+        title={words.failed(label)}
         description={agentMoveRefusal(dryRun.error, place)}
       />
     );
@@ -196,8 +219,13 @@ export function MoveAgentDialog({
       <>
         <Text>
           {toPublic
-            ? `Everyone on ${installation} can then find and run it, each person as themselves. It may use ${organizationLabel}'s credentials.`
-            : `Only the members of ${organizationLabel} can then run it.`}
+            ? `Everyone on ${installation} can then use it, each person as themselves.`
+            : `Only the members of ${organizationLabel} can then use it.`}
+        </Text>
+        <Text color="secondary">
+          {toPublic
+            ? `It may use ${organizationLabel}'s credentials. Its page moves to a new address.`
+            : 'Its page moves to a new address.'}
         </Text>
         <ModelChange result={dryRun.data} place={place} />
         <MovedSessions sessions={dryRun.data.sessions} />
@@ -205,7 +233,7 @@ export function MoveAgentDialog({
         {target?.mode === 'commit' && !done && (
           <Text color="secondary">
             The agent is applied from git, so this opens a pull request. It
-            moves once the pull request is merged.
+            changes once the pull request is merged.
           </Text>
         )}
       </>
@@ -221,32 +249,27 @@ export function MoveAgentDialog({
           onClose();
         }
       }}
-      title={
-        target
-          ? `Move agent "${target.label}" to ${
-              toPublic ? 'public' : organizationLabel
-            }?`
-          : ''
-      }
-      confirmLabel="Move agent"
-      busyLabel="Moving…"
+      title={target ? words.ask(target.label) : ''}
+      confirmLabel={words.action}
+      busyLabel={words.busy}
       // Its sessions end, and do not come back with a move back.
       destructive
       isBusy={move.isPending}
       isConfirmDisabled={!dryRun.data}
       isDone={done}
       error={move.error ? agentMoveRefusal(move.error, place) : undefined}
-      onConfirm={() =>
-        request &&
+      onConfirm={() => {
+        if (!request || !target) {
+          return;
+        }
+        setStarted({ target, organizationLabel });
         move.mutate(request, {
           onSuccess: result => {
             if (result.commit) {
               return;
             }
             toastApi.post({
-              title: `Moved ${target?.label ?? 'the agent'} to ${
-                toPublic ? 'public' : organizationLabel
-              }`,
+              title: words.done(label),
               // The move's own answer, which may differ from its dry run's.
               ...(result.modelChange && {
                 description: `It now runs on ${result.modelChange.to}.`,
@@ -255,9 +278,10 @@ export function MoveAgentDialog({
               timeout: 5000,
             });
             onClose();
+            onMoved?.(result);
           },
-        })
-      }
+        });
+      }}
     >
       <Flex direction="column" gap="3">
         {done && move.data ? (

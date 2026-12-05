@@ -329,11 +329,11 @@ dry run, name the switch in `modelChange` and in a note, and the moved agent
 runs on the default, in a pull request too; a target with no default model
 (none marked, several, or no model at all) refuses the move in
 agent-manager's words (`invalid_request`). On `meadow` in `base`, Bramble Heather's
-failed agent runs on `retired`, which no namespace holds, so its Move to
+failed agent runs on `retired`, which no namespace holds, so its Make
 public names the switch to the public namespace's `default`, and the
 moved agent turns ready one settling time (`SETTLE_MS`) later; Sorrel
-Foxglove's public namespace has no model, so the Move to public of any of
-its agents is refused. On `fennel`, a public
+Foxglove's public namespace has no model, so Make public on any of its
+agents is refused. On `fennel`, a public
 write in mode commit (a create or a move) is refused, as agent-manager does,
 because the content path of an organization created directly has no
 kustomization file; an organization applied from git (Missing from git,
