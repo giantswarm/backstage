@@ -181,6 +181,7 @@ export {
   AgentgatewayGenAiServerTimePerOutputToken,
   AgentgatewayRequestsTotal,
   AgentgatewayCostCatalogLookupsTotal,
+  KubeNamespaceCreated,
 } from '@giantswarm/backstage-plugin-gs-common';
 export type {
   MimirMetricSample,

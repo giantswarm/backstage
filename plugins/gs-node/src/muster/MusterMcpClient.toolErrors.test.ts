@@ -322,7 +322,10 @@ describe('MusterMcpClient tool errors', () => {
     "reads muster's interruption mark %s, whatever the text",
     async (_, where) => {
       const meta = {
-        'giantswarm.io/interrupted': { reason: 'shutdown', retryable: true },
+        'io.giantswarm.muster/interrupted': {
+          reason: 'shutdown',
+          retryable: true,
+        },
       };
       const inner = {
         content: [{ type: 'text', text: 'the call was cancelled' }],
@@ -345,6 +348,33 @@ describe('MusterMcpClient tool errors', () => {
         message: 'the call was cancelled',
       });
       expect(logger.info).toHaveBeenCalled();
+    },
+  );
+
+  it.each(['outer', 'inner'])(
+    'ignores the legacy interruption mark on the %s result',
+    async where => {
+      const meta = {
+        'giantswarm.io/interrupted': { reason: 'shutdown', retryable: true },
+      };
+      const inner = {
+        content: [{ type: 'text', text: 'the call was cancelled' }],
+        isError: true,
+        ...(where === 'inner' ? { _meta: meta } : {}),
+      };
+      const { client } = buildClient({
+        content: [{ type: 'text', text: JSON.stringify(inner) }],
+        isError: true,
+        ...(where === 'outer' ? { _meta: meta } : {}),
+      });
+
+      const error = (await client
+        .callTool('x_agent-manager_list_agents', {})
+        .catch(e => e)) as MusterToolError;
+
+      expect(error.kind).toBeUndefined();
+      expect(error.status).toBeUndefined();
+      expect(error.message).toBe('the call was cancelled');
     },
   );
 

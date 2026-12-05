@@ -7,6 +7,7 @@ import {
   getK8sListPath,
   useResources,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- These pages share muster's session catalogue and connector UI.
 import {
   connectorAuthName,
   connectorToolNamePrefix,
@@ -66,16 +67,19 @@ export function connectorsForTenant(
   tenant: string | undefined,
   serversRequiringAuth: readonly string[] = [],
   isPublicServer: (key: string) => boolean = () => false,
+  connecting?: readonly string[],
 ): {
   servers: ServerInfo[];
   tools: ToolSummary[];
   serversRequiringAuth: string[];
+  connecting?: string[];
 } {
   if (!tenant) {
     return {
       servers: [...servers],
       tools: [...tools],
       serversRequiringAuth: [...serversRequiringAuth],
+      ...(connecting && { connecting: [...connecting] }),
     };
   }
   const isOthersKey = (key: string) =>
@@ -95,6 +99,9 @@ export function connectorsForTenant(
     serversRequiringAuth: serversRequiringAuth.filter(
       name => !isOthersKey(name),
     ),
+    ...(connecting && {
+      connecting: connecting.filter(name => !isOthersKey(name)),
+    }),
   };
 }
 

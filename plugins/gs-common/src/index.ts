@@ -2,6 +2,7 @@ export * from './mcpToolRefusals';
 export * from './constants';
 export * from './isStableVersion';
 export * from './parseChartRef';
+export * from './clusterAccess';
 export * from './managementClusterVersions';
 export * from './jwtClaims';
 export * from './mimirMetrics';

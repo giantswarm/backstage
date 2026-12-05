@@ -3,8 +3,21 @@ import type { AgentRow } from '../components/AgentsDataProvider';
 import type { OrganizationListing } from '../lib/organizations';
 import { useUsageOrganizations } from './useUsageOrganizations';
 
+type MimirAnswer = {
+  data: { result: { metric: Record<string, string> }[] };
+};
+
 const mimirState: {
-  data: { data: { result: { metric: Record<string, string> }[] } } | undefined;
+  data: MimirAnswer | undefined;
+  /**
+   * The answer to the cluster's namespaces, where a case gives one; the
+   * gateway's answer otherwise, which names no `namespace`.
+   */
+  present?: MimirAnswer;
+  /** The namespaces query is still read, while the gateway's has answered. */
+  presentLoading?: boolean;
+  /** The namespaces query's first read failed. */
+  presentFailed?: boolean;
   isLoading: boolean;
   /** Whether `data` is the previous key's answer, held while the new key fetches. */
   isPlaceholderData: boolean;
@@ -21,6 +34,21 @@ const mimirState: {
 jest.mock('@giantswarm/backstage-plugin-gs', () => ({
   ...jest.requireActual('@giantswarm/backstage-plugin-gs'),
   useMimirQuery: (options: Record<string, unknown>) => {
+    if (String(options.query).includes('kube_namespace_created')) {
+      if (mimirState.presentLoading || mimirState.presentFailed) {
+        return {
+          data: undefined,
+          isLoading: Boolean(mimirState.presentLoading),
+          error: mimirState.presentFailed ? new Error('Mimir timed out') : null,
+          isPlaceholderData: false,
+        };
+      }
+      return {
+        data: mimirState.present ?? mimirState.data,
+        isLoading: mimirState.isLoading,
+        isPlaceholderData: false,
+      };
+    }
     mimirState.lastOptions = options;
     return {
       data: mimirState.data,
@@ -39,7 +67,9 @@ const agentsState: { rows: AgentRow[]; isLoading: boolean } = {
 const organizationsState: {
   listing: OrganizationListing | undefined;
   isLoading: boolean;
-} = { listing: undefined, isLoading: false };
+  /** Organization namespaces the directory holds from other installations. */
+  elsewhere: string[];
+} = { listing: undefined, isLoading: false, elsewhere: [] };
 
 // The hook renders outside the plugin's providers: the platform's namespace
 // the installation's get_info names is given, and its organizations.
@@ -54,6 +84,12 @@ jest.mock('../components/OrganizationDirectoryProvider', () => {
     ...actual,
     useOrganizationDirectory: () => ({
       ...withTestPlatformNamespace(actual.useOrganizationDirectory()),
+      directory: new Map(
+        organizationsState.elsewhere.map(namespace => [
+          namespace,
+          { namespace, organization: namespace },
+        ]),
+      ),
       organizationsOf: () => organizationsState.listing,
       isLoadingOf: () => organizationsState.isLoading,
     }),
@@ -73,6 +109,13 @@ function seen(...namespaces: string[]) {
   };
 }
 
+/** kube-state-metrics' namespaces, one series each. */
+function present(...namespaces: string[]): MimirAnswer {
+  return {
+    data: { result: namespaces.map(namespace => ({ metric: { namespace } })) },
+  };
+}
+
 function agent(installation: string, namespace: string): AgentRow {
   return { installation, namespace } as AgentRow;
 }
@@ -80,6 +123,9 @@ function agent(installation: string, namespace: string): AgentRow {
 describe('useUsageOrganizations', () => {
   beforeEach(() => {
     mimirState.data = undefined;
+    mimirState.present = undefined;
+    mimirState.presentLoading = false;
+    mimirState.presentFailed = false;
     mimirState.isLoading = false;
     mimirState.isPlaceholderData = false;
     mimirState.lastOptions = undefined;
@@ -87,6 +133,7 @@ describe('useUsageOrganizations', () => {
     agentsState.isLoading = false;
     organizationsState.listing = undefined;
     organizationsState.isLoading = false;
+    organizationsState.elsewhere = [];
   });
 
   it('offers a list held across the clock, not one held from another installation', () => {
@@ -115,6 +162,113 @@ describe('useUsageOrganizations', () => {
     rerender({ installation: 'graveler' });
     expect(result.current.namespaces).toEqual(['org-beta']);
     expect(result.current.isLoading).toBe(false);
+  });
+
+  it('offers a removed organization’s namespace after the current ones, marked as removed', () => {
+    mimirState.data = seen(
+      'agents-gone-x1',
+      'org-alpha',
+      'team-x',
+      'agents-running',
+    );
+    // The cluster no longer has agents-gone-x1; nor agents-running, where the
+    // roster still runs an agent, so it is current.
+    mimirState.present = present('kagent', 'org-alpha', 'team-x');
+    agentsState.rows = [agent('gazelle', 'agents-running')];
+
+    const { result } = renderHook(() =>
+      useUsageOrganizations('gazelle', { kind: 'days', days: 30 }),
+    );
+
+    // The current ones by the name the select shows (`org-alpha` reads as
+    // `alpha`), then the removed one.
+    expect(result.current.namespaces).toEqual([
+      'agents-running',
+      'org-alpha',
+      'team-x',
+      'agents-gone-x1',
+    ]);
+    expect([...result.current.removed]).toEqual(['agents-gone-x1']);
+  });
+
+  it.each([
+    ['the platform’s', 'kagent'],
+    ['an organization namespace the listing names', 'agents-acme-x7k2q'],
+    ['a public namespace the listing names', 'public-agents-acme'],
+  ])(
+    'never marks %s namespace as removed, though the cluster does not report it',
+    (_case, namespace) => {
+      organizationsState.listing = {
+        organizations: [
+          {
+            name: 'acme',
+            namespace: 'agents-acme-x7k2q',
+            publicNamespace: 'public-agents-acme',
+            permissions: { manage: false, member: true },
+          },
+        ],
+      };
+      mimirState.data = seen(namespace, 'team-x');
+      mimirState.present = present('team-x');
+
+      const { result } = renderHook(() =>
+        useUsageOrganizations('gazelle', { kind: 'days', days: 30 }),
+      );
+
+      expect(result.current.namespaces.length).toBeGreaterThan(0);
+      expect([...result.current.removed]).toEqual([]);
+    },
+  );
+
+  it('marks a namespace removed here though another installation has an organization namespace of its name', () => {
+    organizationsState.elsewhere = ['agents-rehearsal'];
+    mimirState.data = seen('agents-rehearsal', 'team-x');
+    mimirState.present = present('team-x');
+
+    const { result } = renderHook(() =>
+      useUsageOrganizations('gazelle', { kind: 'days', days: 30 }),
+    );
+
+    expect([...result.current.removed]).toEqual(['agents-rehearsal']);
+  });
+
+  it('marks the selection as removed also where the window has no calls of it', () => {
+    mimirState.data = seen('team-x');
+    mimirState.present = present('kagent', 'team-x');
+
+    const { result } = renderHook(() =>
+      useUsageOrganizations(
+        'gazelle',
+        { kind: 'days', days: 7 },
+        'agents-gone-x1',
+      ),
+    );
+
+    expect([...result.current.removed]).toEqual(['agents-gone-x1']);
+  });
+
+  it('offers nothing while the cluster’s namespaces are read', () => {
+    mimirState.data = seen('agents-gone-x1', 'team-x');
+    mimirState.presentLoading = true;
+
+    const { result } = renderHook(() =>
+      useUsageOrganizations('gazelle', { kind: 'days', days: 30 }),
+    );
+
+    expect(result.current.namespaces).toEqual([]);
+    expect(result.current.isLoading).toBe(true);
+  });
+
+  it('marks nothing where the cluster’s namespaces could not be read', () => {
+    mimirState.data = seen('agents-gone-x1', 'team-x');
+    mimirState.presentFailed = true;
+
+    const { result } = renderHook(() =>
+      useUsageOrganizations('gazelle', { kind: 'days', days: 30 }),
+    );
+
+    expect(result.current.namespaces).toEqual(['agents-gone-x1', 'team-x']);
+    expect([...result.current.removed]).toEqual([]);
   });
 
   it('joins the namespaces the gateway saw with the roster’s, platform first, then organizations by name, then other namespaces', () => {
