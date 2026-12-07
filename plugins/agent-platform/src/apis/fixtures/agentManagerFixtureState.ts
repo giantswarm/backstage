@@ -3706,10 +3706,11 @@ function fixtureModelOf(model: FixtureModelConfig): FixtureModel {
         ...named,
         provider: 'OpenAI',
         model: FIXTURE_AGENT_MODEL,
-        default: true,
+        default: model.state !== 'organizationNoDefault',
         secret: `${name}-model-key`,
         key: keyNameOf('OpenAI'),
-        ...(model.state === 'organizationDefault' && { maxTokens: 8192 }),
+        ...((model.state === 'organizationDefault' ||
+          model.state === 'organizationNoDefault') && { maxTokens: 8192 }),
       };
   }
 }

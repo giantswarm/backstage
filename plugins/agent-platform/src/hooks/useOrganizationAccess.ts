@@ -59,34 +59,55 @@ export function useOrganizationAccess(
     installation,
     binding('delete'),
   );
-  const models = useSelfSubjectAccessReview(installation, {
-    group: ModelConfig.group,
-    resource: ModelConfig.plural,
+  const { models, credentials, isLoading } = useModelKeyAccess(
+    installation,
     namespace,
-    verb: 'create',
-  });
-  const credentials = useSelfSubjectAccessReview(installation, {
-    group: '',
-    resource: 'secrets',
-    namespace,
-    verb: 'update',
-  });
-  const reviews = [
-    createBindings,
-    updateBindings,
-    deleteBindings,
-    models,
-    credentials,
-  ];
+  );
+  const memberReviews = [createBindings, updateBindings, deleteBindings];
   return {
     addMembers: createBindings.allowed && updateBindings.allowed,
     removeMembers: updateBindings.allowed && deleteBindings.allowed,
-    membersUnknown: [createBindings, updateBindings, deleteBindings].some(
-      review => review.isError,
-    ),
+    membersUnknown: memberReviews.some(review => review.isError),
+    models,
+    credentials,
+    isLoading: isLoading || memberReviews.some(review => review.isLoading),
+  };
+}
+
+/**
+ * The model and key rights of {@link useOrganizationAccess} alone, for a
+ * page that offers no member action.
+ */
+export function useModelKeyAccess(
+  installation: string,
+  namespace: string,
+  /** Without `enabled`, no review is asked and every right reads `false`. */
+  options: { enabled?: boolean } = {},
+): Pick<OrganizationAccess, 'models' | 'credentials' | 'isLoading'> {
+  const models = useSelfSubjectAccessReview(
+    installation,
+    {
+      group: ModelConfig.group,
+      resource: ModelConfig.plural,
+      namespace,
+      verb: 'create',
+    },
+    options,
+  );
+  const credentials = useSelfSubjectAccessReview(
+    installation,
+    {
+      group: '',
+      resource: 'secrets',
+      namespace,
+      verb: 'update',
+    },
+    options,
+  );
+  return {
     models: models.allowed,
     credentials: credentials.allowed,
-    isLoading: reviews.some(review => review.isLoading),
+    isLoading: models.isLoading || credentials.isLoading,
   };
 }
 

@@ -402,6 +402,27 @@ describe('useSaveOrganizationModel', () => {
     expect(analyticsApi.captureEvent).not.toHaveBeenCalled();
   });
 
+  it('tracks a new model agent-manager wrote at once, its key already there', async () => {
+    await saveWith({ organization: PAYMENTS, values: VALUES }, async () => ({
+      organization: PAYMENTS.organization,
+      kind: 'model',
+      name: 'claude-sonnet',
+      created: true,
+      credentials: [
+        {
+          secret: 'tenant-credential-claude-sonnet',
+          key: 'apiKey',
+          state: 'present',
+        },
+      ],
+    }));
+
+    expect(await screen.findByTestId('answer')).toBeInTheDocument();
+    expect(analyticsApi.captureEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'AgentPlatform.modelCreated' }),
+    );
+  });
+
   it('refuses a create on a name the organization already has, changing nothing', async () => {
     const callTool = await saveWith(
       { organization: PAYMENTS, values: VALUES },

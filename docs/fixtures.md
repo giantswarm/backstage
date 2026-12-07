@@ -390,9 +390,9 @@ uses and whose key Secret is missing, so kagent reports it Incomplete and
 `list_model_configs` reports it with `resolvedRefs: false`. On `meadow`, the
 organization that shares `triage-desk` (Bramble Heather in `base`, which the
 person is an admin of) has `claude-haiku` ("Claude Haiku") with its key
-Secret missing in both its namespaces: its Models tab and its Public models
-each show one Incomplete model with its hint and Replace key, and a key
-saved on the credential form creates the Secret, so the model turns
+Secret missing in both its namespaces: each model's page shows it
+Incomplete with its hint and offers Replace key in its actions menu, and a
+key saved on the credential form creates the Secret, so the model turns
 Configured (`INCOMPLETE_ORGANIZATION_MODEL`). `fennel`'s agent-manager predates
 model credential operations: its `set_organization_model` schema lacks the
 model fields, so the portal refuses every model write there.

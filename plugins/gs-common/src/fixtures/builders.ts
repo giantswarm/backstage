@@ -376,7 +376,7 @@ const ORGANIZATION_SHOWS: Record<Exclude<OrganizationState, 'ready'>, string> &
   pending:
     'Not ready yet in the list; its page says the operator has not created its namespace yet, with no tabs.',
   orphaned:
-    'Missing from git: its file was removed without a delete pull request, its workers are stopped, and the last commit that held it is named.',
+    'Missing from git: its file was removed without a delete pull request, its workers are stopped, and the last commit that held it is named; below it, No default model, as none of its models is marked the default.',
   pendingErase:
     'Pending erase: its delete pull request merged, its members, models and credentials can no longer be changed, and Erase now is offered.',
   deleting:
