@@ -38,6 +38,7 @@ import {
   toSessionRow,
   type SessionAgentIndex,
 } from './helpers';
+import { homeFirst } from '../../hooks/homeFirst';
 
 export type SessionsContextValue = {
   /**
@@ -287,24 +288,20 @@ function SessionsData({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kagentKey, proxiedKey, notReachableKey, allowlistFailed, enabled]);
 
-  // Home first, literally: the home installation's sessions are requested
-  // alone, and the other installations' only once that request has answered
-  // (or failed), so the person's own sessions are on screen before any other
-  // installation is asked -- and before any other installation's token is
-  // minted. Read from the cache rather than from `sessionQueries` below, which
-  // this decides the `enabled` flags of; the home query is one of them, so its
+  // Home first (`homeFirst`): no other installation is asked, nor its token
+  // minted, before the home's sessions answered. The home's answer is read
+  // from the cache rather than from `sessionQueries` below, which this
+  // decides the `enabled` flags of; the home query is one of them, so its
   // answer re-renders this provider and the flags follow.
-  const homeTargeted = home !== undefined && targets.includes(home);
-  const homeState = homeTargeted
-    ? queryClient.getQueryState(sessionsQueryKey(home))
-    : undefined;
-  const homeSettled =
-    !homeTargeted ||
-    homeState?.status === 'success' ||
-    homeState?.status === 'error';
-  const queriedTargets = homeSettled
-    ? targets
-    : targets.filter(installation => installation === home);
+  const homeState =
+    home !== undefined && targets.includes(home)
+      ? queryClient.getQueryState(sessionsQueryKey(home))
+      : undefined;
+  const { homeSettled, queried: queriedTargets } = homeFirst(
+    targets,
+    home,
+    homeState?.status === 'success' || homeState?.status === 'error',
+  );
 
   const sessionQueries = useQueries({
     queries: targets.map(installation => ({

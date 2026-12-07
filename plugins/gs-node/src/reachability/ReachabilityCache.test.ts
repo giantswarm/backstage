@@ -323,6 +323,71 @@ describe('ReachabilityCache', () => {
     });
   });
 
+  describe('markUnreachable', () => {
+    it('reports the endpoint unreachable at once, for the negative TTL, then lets a probe replace it', async () => {
+      const { probe, pending } = controlledProbe();
+      const cache = new ReachabilityCache({ probe, now });
+      cache.get(URL_A);
+      pending[0].resolve({ reachable: true, checkedAt: now() });
+      await settle();
+
+      cache.markUnreachable(URL_A, 'no MCP endpoint answers');
+
+      expect(cache.get(URL_A)).toEqual({
+        reachable: false,
+        reason: 'no MCP endpoint answers',
+        checkedAt: now(),
+      });
+      expect(probe).toHaveBeenCalledTimes(1);
+
+      clock += DEFAULT_NEGATIVE_REACHABILITY_TTL_MS;
+      expect(cache.get(URL_A).reachable).toBe(false);
+      expect(probe).toHaveBeenCalledTimes(2);
+      pending[1].resolve({ reachable: true, checkedAt: now() });
+      await settle();
+
+      expect(cache.get(URL_A).reachable).toBe(true);
+    });
+
+    it('keeps the endpoint unreachable when the next probe fails too', async () => {
+      const { probe, pending } = controlledProbe();
+      const cache = new ReachabilityCache({ probe, now });
+
+      cache.markUnreachable(URL_A, 'the MCP session did not open in time');
+      clock += DEFAULT_NEGATIVE_REACHABILITY_TTL_MS;
+      cache.get(URL_A);
+      pending[0].resolve({
+        reachable: false,
+        reason: 'no answer within 3000 ms',
+        checkedAt: now(),
+      });
+      await settle();
+
+      expect(cache.get(URL_A)).toEqual({
+        reachable: false,
+        reason: 'no answer within 3000 ms',
+        checkedAt: now(),
+      });
+    });
+
+    it('logs the change once', () => {
+      const logger = mockServices.logger.mock();
+      const cache = new ReachabilityCache({
+        probe: () => new Promise(() => {}),
+        now,
+        logger,
+      });
+
+      cache.markUnreachable(URL_A, 'no MCP endpoint answers');
+      cache.markUnreachable(URL_A, 'no MCP endpoint answers');
+
+      expect(logger.info).toHaveBeenCalledTimes(1);
+      expect(logger.info).toHaveBeenCalledWith(
+        `Endpoint not reachable from this portal: ${URL_A} (no MCP endpoint answers)`,
+      );
+    });
+  });
+
   describe('an inconclusive answer', () => {
     const REASON =
       'no answer within 3000 ms while this process was busy (event loop 97% utilised)';

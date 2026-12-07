@@ -123,6 +123,52 @@ export function isUnauthorizedTransportError(error: unknown): boolean {
   return isTransportError(error) && statusCodeOf(error) === 401;
 }
 
+// `@ai-sdk/mcp`'s `init()` past `initializationOptions.timeout`:
+// `MCPClientError({ message: 'MCP client initialization timed out after Nms' })`.
+const INITIALIZATION_TIMEOUT_FRAGMENT = 'MCP client initialization timed out';
+
+/**
+ * Whether opening the MCP session ran past its deadline: `@ai-sdk/mcp`'s
+ * initialization timeout, or the `TimeoutError` of an `AbortSignal.timeout`
+ * that cancelled the official SDK's `connect`.
+ */
+export function isConnectDeadlineError(error: unknown): boolean {
+  return (
+    nameOf(error) === 'TimeoutError' ||
+    nameOf((error as { cause?: unknown } | null)?.cause) === 'TimeoutError' ||
+    messageOf(error).includes(INITIALIZATION_TIMEOUT_FRAGMENT)
+  );
+}
+
+/**
+ * When the request failed: while opening the MCP session (`connect`: protocol
+ * discovery, `initialize`), or on a session that was open (`call`). A 404
+ * means a forgotten session only on an open one; before it, nothing at the
+ * address speaks MCP.
+ */
+export type McpFailurePhase = 'connect' | 'call';
+
+/**
+ * Whether a failure while opening the session says this portal cannot reach
+ * an MCP server at the address at all: the connection itself failed, or the
+ * address answered 404. A session that did not open in time does not say
+ * that (the server may be slow, not absent), nor does another HTTP status (a
+ * 502 while an edge restarts).
+ */
+export function isEndpointUnreachableAtConnect(error: unknown): boolean {
+  if (isConnectDeadlineError(error) || !isTransportError(error)) {
+    return false;
+  }
+  const status = statusCodeOf(error);
+  if (status !== undefined) {
+    return status === 404;
+  }
+  return (
+    messageOf(error) === 'fetch failed' ||
+    connectionFailureCode(error) !== undefined
+  );
+}
+
 /**
  * The plain words for a failed MCP request, or `undefined` when `error` is not
  * the transport's (a tool-level error, a Backstage error, ...) and must reach
@@ -132,13 +178,22 @@ export function isUnauthorizedTransportError(error: unknown): boolean {
  * The reasons are a small fixed set, which is what lets Sentry group a failure
  * by its kind: `MusterMcpClient` logs them in a fixed message.
  */
-export function describeMcpFailure(error: unknown): string | undefined {
+export function describeMcpFailure(
+  error: unknown,
+  phase: McpFailurePhase = 'call',
+): string | undefined {
+  if (phase === 'connect' && isConnectDeadlineError(error)) {
+    return 'the MCP session did not open in time';
+  }
   if (!isTransportError(error)) {
     return undefined;
   }
   const status = statusCodeOf(error);
   if (status === 401) {
     return undefined;
+  }
+  if (phase === 'connect' && status === 404) {
+    return 'no MCP endpoint answers at this address (HTTP 404)';
   }
   if (isLostSessionError(error)) {
     return 'the MCP session was lost and could not be re-established';
