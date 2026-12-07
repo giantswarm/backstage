@@ -50,12 +50,14 @@ export type FixtureAccessReviewSource = (
     group?: string;
     resource?: string;
     namespace?: string;
+    name?: string;
   },
 ) => boolean | undefined;
 
 /**
- * The plugins' answers to access reviews: an organization's models are
- * created by its admins only. A review no source decides is allowed.
+ * The plugins' answers to access reviews: an organization's models, members
+ * and credentials are changed by its admins only, and an organization is
+ * created by an organizations-admin. A review no source decides is allowed.
  */
 const FIXTURE_ACCESS_REVIEWS: readonly FixtureAccessReviewSource[] = [
   agentPlatformAccessReviewOf,

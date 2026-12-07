@@ -1209,3 +1209,28 @@ describe('selectionForTenant', () => {
     },
   );
 });
+
+it('keeps connecting family members and unknown servers pending without sign-in offers', () => {
+  const servers: ServerInfo[] = [
+    {
+      name: 'kubernetes-a',
+      family: 'kubernetes',
+      toolNamePrefix: 'x_kubernetes',
+      group: 'infrastructure',
+      oauth: true,
+      state: 'Connected',
+    },
+  ];
+  const groups = buildCatalogue([], servers, ['kubernetes-a'], undefined, [
+    'kubernetes-a',
+    'org-example/wiki',
+  ]);
+  const buckets = groups.flatMap(group => group.servers);
+  for (const name of ['kubernetes', 'org-example/wiki']) {
+    expect(buckets.find(bucket => bucket.name === name)).toMatchObject({
+      connection: 'connecting',
+      needsSignIn: false,
+      tools: [],
+    });
+  }
+});

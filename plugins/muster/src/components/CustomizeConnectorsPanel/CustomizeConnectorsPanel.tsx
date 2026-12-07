@@ -37,6 +37,8 @@ import {
 import { useConnectorAccess } from '../../hooks/useConnectorAccess';
 import { familyAccess, instanceAccess } from '../../lib/connectorAccess';
 import { ConnectorLogo } from '../ConnectorLogo';
+import { ConnectingServersNotice } from '../ConnectingServersNotice';
+import { connectingServersForRow } from '../../lib/connectingServers';
 import { FamilySignIn } from '../FamilySignIn';
 import { serverListEntries, serverListRows } from '../../lib/serverList';
 import type { ServerListEntry } from '../../lib/serverList';
@@ -685,6 +687,23 @@ function ConnectorsTable({
           ? instanceAccess(server, authStatus.data)
           : undefined;
       const access = family ?? instance;
+      const connecting = connectingServersForRow(
+        entry.row,
+        catalogue.error ? [] : catalogue.data?.connecting,
+      );
+      if (connecting.length > 0) {
+        return {
+          id: entry.key,
+          entry,
+          description: server?.getDescription(),
+          auth: authLabel(server),
+          tools: entry.toolCount ? toolsLabel(entry) : 'Connecting',
+          status: { label: 'Connecting', tone: 'neutral' },
+          reach: 'connecting',
+          tags: entry.tags,
+          owner: connectorOwnerKey(entry.row),
+        };
+      }
       const status = instance?.auth;
       // An SSO server that refused the sign-in has no button, but its hint
       // says why, so it takes the sign-in row too.
@@ -718,7 +737,13 @@ function ConnectorsTable({
         owner: connectorOwnerKey(entry.row),
       };
     },
-    [installation, authStatus.data, musterSession],
+    [
+      installation,
+      authStatus.data,
+      musterSession,
+      catalogue.data,
+      catalogue.error,
+    ],
   );
   // The whole list decides which filters can tell connectors apart; the
   // searched one is what they then narrow.
@@ -952,6 +977,9 @@ function ConnectorsTable({
 
   return (
     <Flex direction="column" gap="4">
+      <ConnectingServersNotice
+        names={catalogue.error ? [] : (catalogue.data?.connecting ?? [])}
+      />
       <CatalogFilterBar
         dimensions={filters.dimensions}
         onSelect={filters.select}

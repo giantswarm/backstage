@@ -1,19 +1,11 @@
 import { useMemo } from 'react';
-import {
-  discoveryApiRef,
-  fetchApiRef,
-  useApi,
-} from '@backstage/core-plugin-api';
+import { useApi } from '@backstage/core-plugin-api';
 import { TableColumn } from '@backstage/core-components';
 import { CatalogTableRow } from '@backstage/plugin-catalog';
 import { kubernetesApiRef } from '@backstage/plugin-kubernetes-react';
 import { Skeleton, Text } from '@backstage/ui';
 import { UseQueryResult, useQueries, useQuery } from '@tanstack/react-query';
-import {
-  ManagementClusterVersionCell,
-  ManagementClusterVersionsResponse,
-  SUBJECT_TOKEN_HEADER,
-} from '@giantswarm/backstage-plugin-gs-common';
+import { ManagementClusterVersionCell } from '@giantswarm/backstage-plugin-gs-common';
 import {
   Cluster,
   isNotFoundError,
@@ -22,11 +14,8 @@ import {
   useResources,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
 import { semverCompareSort } from '@giantswarm/backstage-plugin-ui-react';
-import {
-  asLoginRequestCallerApi,
-  gsAuthProvidersApiRef,
-} from '../../../apis/auth';
 import { hasUserGesture } from '../../../apis/auth/userGesture';
+import { managementClustersApiRef } from '../../../apis/managementClusters';
 import { useInstallations } from '../../../apis/installations';
 import { getClusterReleaseVersion } from '../../clusters/utils';
 import { formatVersion } from '../../utils/helpers';
@@ -216,48 +205,17 @@ export function useManagementClusterVersions(): Record<
   string,
   ManagementClusterVersions
 > {
-  const discoveryApi = useApi(discoveryApiRef);
-  const fetchApi = useApi(fetchApiRef);
-  const gsAuthProvidersApi = useApi(gsAuthProvidersApiRef);
+  const managementClustersApi = useApi(managementClustersApiRef);
   const { installations } = useInstallations();
 
   const query = useQuery({
     queryKey: ['installations', 'management-cluster-versions'],
-    queryFn: async (): Promise<ManagementClusterVersionsResponse> => {
-      // Only a read the person starts may open the sign-in. A background
-      // read (a refetch, a remount) asks the main login optionally: it
-      // refreshes silently where it can and, without a session, ends as
-      // not signed in instead of opening Login Required.
-      const optional = !hasUserGesture();
-      const [idToken, baseUrl] = await Promise.all([
-        asLoginRequestCallerApi(
-          'installations-versions',
-          gsAuthProvidersApi.getMainAuthApi(),
-        ).getIdToken({ optional }),
-        discoveryApi.getBaseUrl('gs'),
-      ]);
-      if (!idToken) {
-        const error = new Error(
-          'The portal session expired: sign in to the portal again',
-        );
-        error.name = 'PortalSessionExpiredError';
-        throw error;
-      }
-      const response = await fetchApi.fetch(
-        `${baseUrl}/installations/versions`,
-        { headers: { [SUBJECT_TOKEN_HEADER]: idToken } },
-      );
-      if (!response.ok) {
-        const error = new Error(
-          `The portal could not read the management cluster versions (HTTP ${response.status})`,
-        );
-        if (response.status === 403) {
-          error.name = 'ForbiddenError';
-        }
-        throw error;
-      }
-      return response.json();
-    },
+    // Only a read the person starts may open the sign-in. A background read
+    // (a refetch, a remount) asks the main login optionally: it refreshes
+    // silently where it can and, without a session, ends as not signed in
+    // instead of opening Login Required.
+    queryFn: () =>
+      managementClustersApi.getVersions({ interactive: hasUserGesture() }),
     meta: { ...NON_PERSISTED_QUERY_META },
   });
 

@@ -17,7 +17,11 @@
  */
 
 import type { AgentManagerErrorCode } from './agentManager';
-import type { OrganizationListing } from './organizations';
+import type {
+  OrganizationDirectory,
+  OrganizationListing,
+} from './organizations';
+import { tenantInSentence } from './tenants';
 
 /** A public namespace, with the organization whose it is. */
 export type PublicNamespace = {
@@ -175,6 +179,37 @@ export function publicOwnerOf(
 /** How the portal names a public namespace's owner to a person. */
 export function publicOwnerName(owner: PublicOwner): string {
   return owner.displayName || owner.organization;
+}
+
+/**
+ * Who may make the agent writes the person may not (`writes`: "Editing and
+ * deleting", "Editing", "Changing", …) in `namespace`, as a sentence. In a
+ * public namespace ({@link publicOwnerOf} names its owner) only its
+ * organization's admins write: the organization by its name, never the
+ * platform team. Anywhere else, as before: the agent-platform:editor role,
+ * which the platform team grants.
+ */
+export function agentWritesNeed(
+  writes: string,
+  namespace: string,
+  {
+    directory,
+    platform,
+    publicOwner,
+  }: {
+    directory: OrganizationDirectory;
+    platform: string | undefined;
+    publicOwner: PublicOwner | undefined;
+  },
+): string {
+  if (publicOwner) {
+    return `${writes} the agents that the ${publicOwnerName(publicOwner)} organization shares with everyone is up to its admins. Ask one of them.`;
+  }
+  return `${writes} the agents of ${tenantInSentence(
+    namespace,
+    directory,
+    platform,
+  )} needs the agent-platform:editor role in its namespace, which your platform team grants.`;
 }
 
 /**

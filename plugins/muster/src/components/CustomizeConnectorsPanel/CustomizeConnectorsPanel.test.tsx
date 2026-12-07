@@ -242,6 +242,49 @@ describe('CustomizeConnectorsPanel', () => {
     api.getServerInfo.mockImplementation(async () => ({}));
   });
 
+  it('shows a session connector as pending even when its resource is connected', async () => {
+    mockServers = [makeServer('kubernetes')];
+    api.filterTools.mockResolvedValue({
+      ...(await defaultFilterTools()),
+      tools: [],
+      connecting: ['kubernetes'],
+    } as Awaited<ReturnType<typeof defaultFilterTools>>);
+    await renderPanel();
+    expect(
+      await screen.findByText('Connecting to connectors'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/kubernetes: connecting for your session/),
+    ).toBeInTheDocument();
+    const row = screen.getByRole('row', { name: /kubernetes/i });
+    expect(within(row).getAllByText('Connecting').length).toBeGreaterThan(0);
+    expect(within(row).queryByText('0 tools')).not.toBeInTheDocument();
+    expect(within(row).queryByText('Connected')).not.toBeInTheDocument();
+  });
+
+  it('does not promise automatic connection refresh after a catalogue read fails', async () => {
+    api.filterTools.mockResolvedValue({
+      ...(await defaultFilterTools()),
+      connecting: ['kubernetes'],
+    } as Awaited<ReturnType<typeof defaultFilterTools>>);
+    await renderPanel();
+    expect(
+      await screen.findByText('Connecting to connectors'),
+    ).toBeInTheDocument();
+    api.filterTools.mockRejectedValue(new Error('Session expired'));
+    await act(async () => {
+      await queryClient.invalidateQueries({
+        queryKey: ['muster', 'tools-browse'],
+      });
+    });
+    expect(
+      await screen.findByText("Could not read the connectors' tools"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('Connecting to connectors'),
+    ).not.toBeInTheDocument();
+  });
+
   it('offers one sign-in for a family whose members wait for grants', async () => {
     mockServers = ['a', 'b'].map(name =>
       makeServer(name, { family: 'kubernetes', auth: { type: 'oauth' } }),
@@ -1475,6 +1518,22 @@ describe('CustomizeConnectorsPanel', () => {
           screen.queryByRole('button', { name: /Filter by owner/ }),
         ).not.toBeInTheDocument();
       });
+    });
+
+    it('filters connectors that are connecting for this session', async () => {
+      api.filterTools.mockResolvedValue({
+        ...(await defaultFilterTools()),
+        connecting: ['kubernetes'],
+      } as Awaited<ReturnType<typeof defaultFilterTools>>);
+      await renderPanel();
+      await screen.findByText('Connecting to connectors');
+      expect(await filterOptions('connection')).toContain('Connecting 1');
+      await pickFilter('connection', 'Connecting 1');
+      expect(bodyRows()).toHaveLength(1);
+      expect(rowOf('kubernetes')).toBeInTheDocument();
+      expect(
+        within(rowOf('kubernetes')).getByText('1 tool'),
+      ).toBeInTheDocument();
     });
 
     it('names only the connectors the filters keep', async () => {
