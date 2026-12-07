@@ -39,10 +39,11 @@ Where fixture mode's base data set shows each state, by page: the item's name, w
 | Alder Ivy        | Deploying: the agent's release did not become ready, as its Helm install failed.                                                                                                              | `/customize/agents/meadow/agents-bramble-heather-c333b/alder-ivy`      |
 | Reed Bramble     | Pending: the controller has not reported on the current version of the agent yet.                                                                                                             | `/customize/agents/meadow/agents-juniper-sage-20107/reed-bramble`      |
 | Alder Vetch      | Ready, with an Allow someone else granted on a tool of its organization's wiki that asks first: the Tools tab lists the tool, and Edit's Tools step says only the wiki's admins can allow it. | `/customize/agents/meadow/agents-moss-tansy-9c33b/alder-vetch`         |
+| Primrose Cedar   | Ready, of an organization missing from git: Make public… in its actions menu is refused, as the public namespace has no model to switch it to.                                                | `/customize/agents/meadow/agents-sorrel-foxglove-3cd14/primrose-cedar` |
 | Primrose Basil   | Ready and read-only: You can use this agent, not change it, as agent-manager cannot confirm the Flux Kustomization its release names.                                                         | `/customize/agents/fennel/agents-tansy-primrose-6a091/primrose-basil`  |
 | Burdock Poppy    | Not ready, its writes withdrawn by a fresh read: Update all skills to latest…, opened 15 seconds after the page loads, reads the agent again and says You can no longer change this agent.    | `/customize/agents/fennel/agents-tansy-primrose-6a091/burdock-poppy`   |
-| Triage desk      | A public agent of an organization you are an admin of, shared with everyone, with Edit.                                                                                                       | `/customize/agents/meadow/public-agents-bramble-heather/triage-desk`   |
-| Onboarding guide | Another organization's public agent (Quince's): You can use this agent, not change it.                                                                                                        | `/customize/agents/meadow/public-agents-quince/onboarding-guide`       |
+| Triage desk      | A public agent of an organization you are an admin of, shared with everyone, with Edit, and the move back to its organization in its actions menu.                                            | `/customize/agents/meadow/public-agents-bramble-heather/triage-desk`   |
+| Onboarding guide | Another organization's public agent (Quince's): You can use this agent, not change it, as only Quince's admins change the agents it shares.                                                   | `/customize/agents/meadow/public-agents-quince/onboarding-guide`       |
 
 ## Connector
 
@@ -53,7 +54,7 @@ Where fixture mode's base data set shows each state, by page: the item's name, w
 | Moss Aster       | Connected, its tool settings reviewed: the Tools tab sets each tool to Allow, Ask or Disable.                           | `/customize/connectors/meadow/moss-aster`       |
 | Sage Alder       | Connected (muster reports it Running), its tool settings not reviewed: Allow — not reviewed, with Review tool settings. | `/customize/connectors/meadow/sage-alder`       |
 | Fern Tansy       | Sign in needed: no tools until you sign in, with Sign in on the list and the page.                                      | `/customize/connectors/meadow/fern-tansy`       |
-| Aster Hazel      | Connecting per session with your identity: no tools until muster has connected it for you.                              | `/customize/connectors/meadow/aster-hazel`      |
+| Aster Hazel      | Connecting in the session catalogue: muster lists it under connecting, with no tools until it has connected for you.    | `/customize/connectors/meadow/aster-hazel`      |
 | Campion Hazel    | Starting: its tools cannot be shown while it connects.                                                                  | `/customize/connectors/meadow/campion-hazel`    |
 | Ivy Thyme        | Connecting: its tools cannot be shown while it connects.                                                                | `/customize/connectors/meadow/ivy-thyme`        |
 | Rush Laurel      | Deactivated: no tools, and Turn on in the connector’s menu.                                                             | `/customize/connectors/meadow/rush-laurel`      |
@@ -134,15 +135,24 @@ Where fixture mode's base data set shows each state, by page: the item's name, w
 | moss-thistle     | A workload cluster of GPU nodes, which model hosting serves from.                                                                                                                                                           | `/platform/clusters/meadow/org-bramble-heather/moss-thistle`  |
 | hazel-chicory    | A workload cluster on Azure, its node pools Azure machine pools; a Gateways tab without route conditions or policy status (older bundles).                                                                                  | `/platform/clusters/meadow/org-bramble-heather/hazel-chicory` |
 
+## Organizations
+
+`/organizations`
+
+| Name          | Shows                                                                                            | Path                                    |
+| ------------- | ------------------------------------------------------------------------------------------------ | --------------------------------------- |
+| base          | You may create organizations: Create organization, which offers every environment that answered. | `/organizations`                        |
+| no-org-create | You may create no organization (no agent-platform:organizations-admin): no Create organization.  | `/organizations?fixtures=no-org-create` |
+
 ## Organization
 
 `/organizations/:installation/:name`
 
 | Name            | Shows                                                                                                                                                                                                              | Path                                    |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------- |
-| Bramble Heather | Ready, you its admin: Delete organization, and Add group and Add person under Admins.                                                                                                                              | `/organizations/meadow/bramble-heather` |
-| Juniper Sage    | Ready, you a member with the Agent platform user role: no Delete organization, and Admins only listed.                                                                                                             | `/organizations/meadow/juniper-sage`    |
-| Moss Tansy      | Ready, you a member with the Agent platform editor role: no Delete organization, and Admins only listed.                                                                                                           | `/organizations/meadow/moss-tansy`      |
+| Bramble Heather | Ready, you its admin: Delete organization, Add member and Remove under Members, and Add group and Add person under Admins.                                                                                         | `/organizations/meadow/bramble-heather` |
+| Juniper Sage    | Ready, you a member with the Agent platform user role: no Delete organization, Members and Admins only listed, and a note that only its admins add and remove members.                                             | `/organizations/meadow/juniper-sage`    |
+| Moss Tansy      | Ready, you a member with the Agent platform editor role: no Delete organization, Members and Admins only listed, and a note that only its admins add and remove members.                                           | `/organizations/meadow/moss-tansy`      |
 | Linden Poppy    | Not ready yet in the list; its page says the operator has not created its namespace yet, with no tabs.                                                                                                             | `/organizations/meadow/linden-poppy`    |
 | Sorrel Foxglove | Missing from git: its file was removed without a delete pull request, its workers are stopped, and the last commit that held it is named; below it, No default model, as none of its models is marked the default. | `/organizations/meadow/sorrel-foxglove` |
 | Thistle Willow  | Pending erase: its delete pull request merged, its members, models and credentials can no longer be changed, and Erase now is offered.                                                                             | `/organizations/meadow/thistle-willow`  |
@@ -173,6 +183,14 @@ Where fixture mode's base data set shows each state, by page: the item's name, w
 | platform-default    | The installation's default model in its platform namespace, managed by Helm: no Edit, and a note that Helm would revert edits.                                                                                           | `/customize/models/meadow/kagent/platform-default`                    |
 | default             | A model on an installation whose muster the portal cannot reach: Could not check whether you can delete this model, and the owner shown as its namespace.                                                                | `/customize/models/tarragon/agents-poppy-chicory-e9ec4/default`       |
 | Claude Sonnet       | An Incomplete model: Agents cannot use this model, as the API key it needs cannot be found; Usage shows no calls.                                                                                                        | `/customize/models/tarragon/agents-poppy-chicory-e9ec4/claude-direct` |
+
+## Usage
+
+`/usage/cost`
+
+| Name               | Shows                                                                                                                                                                      | Path                              |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| agents-sedge-7c2d9 | A removed organization's namespace with spend in the window: Removed under its name in the Organization filter, after the current ones, and its spend still in the totals. | `/usage/cost?installation=meadow` |
 
 ## Model hosting: Running models
 

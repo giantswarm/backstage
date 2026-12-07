@@ -214,7 +214,15 @@ async function renderList(
     <TestApiProvider
       apis={[
         [musterApiRef, api],
-        [kubernetesApiRef, fakeOrganizationAccess(scenario.access)],
+        [
+          kubernetesApiRef,
+          fakeOrganizationAccess(
+            scenario.access,
+            undefined,
+            undefined,
+            scenario.accessFails,
+          ),
+        ],
         [externalUrlConsentApiRef, new ExternalUrlConsentManager(jest.fn())],
         [identityApiRef, { signOut } as unknown as typeof identityApiRef.T],
         ...(environments
@@ -707,6 +715,31 @@ describe('OrganizationsIndexPage', () => {
     await renderList({
       mine: { organizations: [] },
       access: { organizations: false },
+    });
+
+    expect(
+      await screen.findByText('You belong to no organization'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Create organization' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('offers Create organization where the person may create an Organization', async () => {
+    await renderList({
+      mine: { organizations: [] },
+      access: { organizations: true },
+    });
+
+    expect(
+      await screen.findByRole('button', { name: 'Create organization' }),
+    ).toBeInTheDocument();
+  });
+
+  it('offers no Create organization when the access review fails', async () => {
+    await renderList({
+      mine: { organizations: [] },
+      accessFails: ['organizations'],
     });
 
     expect(

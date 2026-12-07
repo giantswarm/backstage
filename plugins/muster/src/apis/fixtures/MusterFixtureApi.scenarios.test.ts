@@ -16,6 +16,29 @@ describe('musterFixtureApi in the fixture scenarios', () => {
     setFixtureScenarioForTests(undefined);
   });
 
+  it('names pending session connectors in list and filter answers, outside filters and pages', async () => {
+    setFixtureScenarioForTests('base');
+    const api = musterFixtureApi(servers);
+    const listed = await api.listTools('meadow');
+    expect(listed.connecting?.length).toBeGreaterThan(0);
+    const filtered = await api.filterTools({
+      installation: 'meadow',
+      pattern: 'no-match-*',
+      limit: 1,
+    });
+    expect(filtered.tools).toEqual([]);
+    expect(filtered.connecting).toEqual(listed.connecting);
+    const runtimes = await api.listServers('meadow');
+    expect(
+      runtimes.mcpServers?.some(server =>
+        listed.connecting?.includes(server.key ?? server.name),
+      ),
+    ).toBe(true);
+    for (const name of listed.connecting ?? []) {
+      expect(listed.tools?.some(tool => tool.server === name)).toBe(false);
+    }
+  });
+
   it('fails every call in error, in muster’s own words', async () => {
     setFixtureScenarioForTests('error');
     const api = musterFixtureApi(servers);

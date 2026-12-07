@@ -1,8 +1,10 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Alert, Button, Flex, SearchField, Text } from '@backstage/ui';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- These pages share muster's session catalogue and connector UI.
 import {
   ToolTable,
   toolTableItem,
+  ConnectingServersNotice,
   type ToolSummary,
 } from '@giantswarm/backstage-plugin-muster';
 import {
@@ -365,6 +367,7 @@ export function ToolsetResolutionList({
 
   return (
     <Flex direction="column" gap="3">
+      <ConnectingServersNotice names={resolution.connecting ?? []} />
       {resolution.unmatched.length > 0 && (
         <Alert
           status="warning"
@@ -382,7 +385,9 @@ export function ToolsetResolutionList({
         />
       )}
       {tools.length === 0 ? (
-        <Text color="secondary">{emptyText}</Text>
+        !resolution.connecting?.length && (
+          <Text color="secondary">{emptyText}</Text>
+        )
       ) : (
         <>
           {!hidesSearch && (

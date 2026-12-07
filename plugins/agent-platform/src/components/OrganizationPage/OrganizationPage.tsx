@@ -11,6 +11,8 @@ import {
   useSplatBasePath,
 } from '@giantswarm/backstage-plugin-ui-react';
 
+import { useSelfSubjectAccessReview } from '@giantswarm/backstage-plugin-kubernetes-react';
+
 import { useAgentManagerAvailability } from '../../hooks/useAgentManager';
 import {
   useOrganizationDetails,
@@ -23,8 +25,6 @@ import {
   type OrganizationNamespace,
 } from '../../lib/organizations';
 import { organizationsRouteRef } from '../../routes';
-import type { PublicOwner } from '../../lib/publicNamespaces';
-import { AgentsTab } from './AgentsTab';
 import { MembersTab } from './MembersTab';
 import { ConnectorsTab, EgressTab } from './ResourceTabs';
 import { ORGANIZATION_PAGE_TABS } from './organizationTabs';
@@ -73,10 +73,9 @@ function useOrganizationFrame(title: string) {
 }
 
 /**
- * One Agent Platform organization: its Members, Agents, Connectors and
- * Egress, each a tab read from agent-manager's organization tools as the
- * signed-in person; Agents shows its public namespace's to its admins too,
- * apart from its own. Its models are on Customize › Models. The organization and its namespace come from
+ * One Agent Platform organization: its Members, Connectors and Egress,
+ * each a tab read from agent-manager's organization tools as the signed-in
+ * person. Its agents and models are on Customize. The organization and its namespace come from
  * `list_organizations`, never from a name: a member who does not manage it
  * gets its status only, one who manages it its summary too.
  * `get_organization`, which also previews the erasure, is asked only to
@@ -98,6 +97,19 @@ export function OrganizationPage({
   const details = useOrganizationDetails(installation, name, {
     enabled: listed?.permissions.manage === true && listed.deleting === true,
   });
+  // `delete_organization` asks the API server, as the person, for `delete`
+  // on this `Organization` before it deletes or erases it: the page asks the
+  // same, of one the person manages, and offers neither while it is out.
+  const deleteAccess = useSelfSubjectAccessReview(
+    installation,
+    {
+      group: 'security.giantswarm.io',
+      resource: 'organizations',
+      name,
+      verb: 'delete',
+    },
+    { enabled: listed?.permissions.manage === true },
+  );
   const basePath = useSplatBasePath();
   const { search, state: locationState } = useLocation();
   // What agent-manager said the operator does next, when this page was
@@ -198,20 +210,36 @@ export function OrganizationPage({
       </ShellPage>
     );
   }
-  // Only a person who manages it deletes it; the mode follows its state.
-  // Offered with or without its organization namespace: agent-manager
-  // deletes it by its name, and one whose namespace
-  // the operator never created is still to be removed.
+  // Only a person who manages it and may delete it deletes it; the mode
+  // follows its state. Offered with or without its organization namespace:
+  // agent-manager deletes it by its name, and one whose namespace the
+  // operator never created is still to be removed.
   const deleteMode =
-    listed?.permissions.manage && object
+    listed?.permissions.manage && deleteAccess.allowed && object
       ? organizationDeleteMode(object)
       : undefined;
-  const deleteAction =
-    deleteMode === 'delete' || deleteMode === 'pull-request' ? (
+  // While the review is out the button keeps its place in the header,
+  // hidden, so the header does not shift when it answers yes.
+  const pendingMode =
+    listed?.permissions.manage && deleteAccess.isLoading && object
+      ? organizationDeleteMode(object)
+      : undefined;
+  let deleteAction;
+  if (deleteMode === 'delete' || deleteMode === 'pull-request') {
+    deleteAction = (
       <Button variant="secondary" onPress={() => setConfirmingDelete(true)}>
         Delete organization
       </Button>
-    ) : undefined;
+    );
+  } else if (pendingMode === 'delete' || pendingMode === 'pull-request') {
+    deleteAction = (
+      <span style={{ visibility: 'hidden' }} data-testid="delete-pending">
+        <Button variant="secondary" isDisabled>
+          Delete organization
+        </Button>
+      </span>
+    );
+  }
   // On Pending erase and while Erasing every tab keeps its rows and turns its
   // changes off, each control described by the status alert's line that says
   // why.
@@ -311,15 +339,6 @@ export function OrganizationPage({
     namespace,
     organization: name,
   };
-  // Its public namespace, where its admins share agents with everyone, as
-  // agent-manager names it: never from the organization namespace's name.
-  const publicNamespace = listed?.publicNamespace ?? object?.publicNamespace;
-  // The organization as the Public badge names it.
-  const owner: PublicOwner = {
-    organization: name,
-    ...(title !== name ? { displayName: title } : {}),
-    ...(listed ? { member: listed.permissions.member } : {}),
-  };
   // The operator created the namespace and reports the organization not
   // ready: its tabs still work, and the reason is said above them.
   const notReady =
@@ -367,18 +386,6 @@ export function OrganizationPage({
             }
           />
           <Route
-            path="agents"
-            element={
-              <AgentsTab
-                installation={installation}
-                organization={organization}
-                publicNamespace={publicNamespace}
-                owner={owner}
-                changesDisabledBy={changesDisabledBy}
-              />
-            }
-          />
-          <Route
             path="connectors"
             element={
               <ConnectorsTab
@@ -399,7 +406,8 @@ export function OrganizationPage({
             }
           />
           {/* An address the page does not have lands on Members, among them
-              `models`: an organization's models are on Customize › Models. */}
+              the former `agents` and `models` tabs': an organization's agents
+              and models are on Customize. */}
           <Route
             path="*"
             element={<Navigate to={`${basePath}${search}`} replace />}

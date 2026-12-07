@@ -123,4 +123,58 @@ describe('SharedCallCache', () => {
 
     expect(load).toHaveBeenCalledTimes(4);
   });
+
+  describe('peek', () => {
+    it('answers nothing while loading, then the stored answer, with one load', async () => {
+      const cache = new SharedCallCache<string>();
+      let resolve: (value: string) => void = () => {};
+      const load = jest.fn(
+        () =>
+          new Promise<string>(r => {
+            resolve = r;
+          }),
+      );
+
+      expect(cache.peek('k', load, () => TTL_MS)).toBeUndefined();
+      expect(cache.peek('k', load, () => TTL_MS)).toBeUndefined();
+      resolve('answer');
+      await cache.read('k', load, () => TTL_MS);
+
+      expect(cache.peek('k', load, () => TTL_MS)).toEqual({ value: 'answer' });
+      expect(load).toHaveBeenCalledTimes(1);
+    });
+
+    it('loads again once the stored answer has expired', async () => {
+      let now = 0;
+      jest.spyOn(Date, 'now').mockImplementation(() => now);
+      const cache = new SharedCallCache<string>();
+      const load = jest
+        .fn<Promise<string>, []>()
+        .mockResolvedValueOnce('first')
+        .mockResolvedValueOnce('second');
+
+      await cache.read('k', load, () => TTL_MS);
+      now = TTL_MS;
+
+      expect(cache.peek('k', load, () => TTL_MS)).toBeUndefined();
+      expect(await cache.read('k', load, () => TTL_MS)).toBe('second');
+      expect(load).toHaveBeenCalledTimes(2);
+    });
+
+    it('stores nothing from a rejected load and loads again on the next peek', async () => {
+      const cache = new SharedCallCache<string>();
+      const load = jest
+        .fn<Promise<string>, []>()
+        .mockRejectedValueOnce(new Error('broker down'))
+        .mockResolvedValueOnce('answer');
+
+      expect(cache.peek('k', load, () => TTL_MS)).toBeUndefined();
+      await new Promise(process.nextTick);
+
+      expect(cache.peek('k', load, () => TTL_MS)).toBeUndefined();
+      await new Promise(process.nextTick);
+      expect(cache.peek('k', load, () => TTL_MS)).toEqual({ value: 'answer' });
+      expect(load).toHaveBeenCalledTimes(2);
+    });
+  });
 });

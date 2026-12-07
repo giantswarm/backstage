@@ -1109,6 +1109,27 @@ describe('createRouter', () => {
     expect(listTools).toHaveBeenCalledWith({});
   });
 
+  it('preserves pending session connectors on list and filter answers', async () => {
+    const answer = {
+      tools: [],
+      connecting: ['org-example/wiki', 'kubernetes'],
+    };
+    listTools.mockResolvedValue(answer);
+    filterTools.mockResolvedValue(answer);
+
+    expect((await request(app).get('/tools')).body).toEqual(answer);
+    expect(
+      (await request(app).get('/tools/filter?pattern=x_wiki_*')).body,
+    ).toEqual(answer);
+    expect(
+      (
+        await request(app)
+          .post('/tools/filter')
+          .send({ toolset: ['server:wiki'] })
+      ).body,
+    ).toEqual(answer);
+  });
+
   it('filters tools with query params', async () => {
     filterTools.mockResolvedValue({ tools: [] });
 

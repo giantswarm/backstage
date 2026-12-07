@@ -89,6 +89,7 @@ const LIST_TOOLS_MAX_PAGES = 20;
 
 /** What the paging reads of a `list_tools` page; the rest passes through. */
 type ListToolsPage = Record<string, unknown> & {
+  connecting?: string[];
   tools?: unknown[];
   truncated?: boolean;
 };
@@ -343,7 +344,6 @@ function subjectOf(token: string | undefined): string | undefined {
 
 /** muster's structured mark of a call a replica stop interrupted. */
 const INTERRUPTED_META = 'io.giantswarm.muster/interrupted';
-const LEGACY_INTERRUPTED_META = 'giantswarm.io/interrupted';
 
 /**
  * Whether muster marked an errored result interrupted: `_meta` carries
@@ -360,9 +360,7 @@ function interruptedOf(meta: unknown, text: string | undefined): boolean {
     candidate =>
       candidate !== null &&
       typeof candidate === 'object' &&
-      [INTERRUPTED_META, LEGACY_INTERRUPTED_META].some(
-        key => (candidate as Record<string, unknown>)[key] !== undefined,
-      ),
+      (candidate as Record<string, unknown>)[INTERRUPTED_META] !== undefined,
   );
 }
 
@@ -1355,6 +1353,16 @@ export class MusterMcpClient {
             filtered_count: tools.length + added.length,
             total: next.total,
             truncated: next.truncated,
+            ...(all.connecting || next.connecting
+              ? {
+                  connecting: [
+                    ...new Set([
+                      ...(all.connecting ?? []),
+                      ...(next.connecting ?? []),
+                    ]),
+                  ],
+                }
+              : {}),
           }
         : next;
       // A page without tools cannot move the offset on, whatever it claims.
