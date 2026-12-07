@@ -72,14 +72,6 @@ const CUSTOMIZE_PAGE = 'page:app/agent-shell-customize';
 // attached. The element reads its connector with `useConnectorPageTarget`.
 // agent-platform attaches it (its `connectorUsedBy` extension); both ends carry
 // this comment, and changing either without the other makes the tab vanish.
-//
-// **The `menuItems` input, a cross-plugin coupling by string:** the same
-// page renders the element attached to `sub-page:muster/mcp-servers` (input
-// `menuItems`) beside its header, and adds the items it contributes with
-// `useConnectorPageMenuItems` to its "More actions" menu. agent-platform
-// attaches it (its `connectorCredentialMenu` extension: Replace credential of
-// an organization's connector); both ends carry this comment, and changing
-// either without the other makes the items vanish.
 const mcpServersSubPage = SubPageBlueprint.makeWithOverrides({
   name: 'mcp-servers',
   attachTo: { id: CUSTOMIZE_PAGE, input: 'pages' },
@@ -88,16 +80,9 @@ const mcpServersSubPage = SubPageBlueprint.makeWithOverrides({
       singleton: true,
       optional: true,
     }),
-    menuItems: createExtensionInput([coreExtensionData.reactElement], {
-      singleton: true,
-      optional: true,
-    }),
   },
   factory(originalFactory, { inputs }) {
     const usedBy: ReactElement | undefined = inputs.usedBy?.get(
-      coreExtensionData.reactElement,
-    );
-    const menuItems: ReactElement | undefined = inputs.menuItems?.get(
       coreExtensionData.reactElement,
     );
     return originalFactory({
@@ -107,7 +92,7 @@ const mcpServersSubPage = SubPageBlueprint.makeWithOverrides({
       loader: async () => {
         const { McpServersRouter } =
           await import('./components/McpServersRouter');
-        return <McpServersRouter usedBy={usedBy} menuItems={menuItems} />;
+        return <McpServersRouter usedBy={usedBy} />;
       },
     });
   },

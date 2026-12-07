@@ -1,17 +1,11 @@
 import { useId } from 'react';
 import { Alert, Checkbox, CheckboxGroup, Flex, Text } from '@backstage/ui';
 import { makeStyles } from '@material-ui/core';
-import {
-  ExternalLink,
-  LoadingIndicator,
-} from '@giantswarm/backstage-plugin-ui-react';
+import { LoadingIndicator } from '@giantswarm/backstage-plugin-ui-react';
 
-import { organizationConnectorPageKey } from '@giantswarm/backstage-plugin-muster';
-import { useConnectorPageLinks } from '../../hooks/useConnectorPageLinks';
 import { useConnectorsSupport } from '../../hooks/useConnectorsSupport';
 import { useFormHarnessRuntime } from '../../hooks/useFormHarnessRuntime';
 import { useOrganizationConnectors } from '../../hooks/useOrganization';
-import { useOrganizationConnectorsHref } from '../../hooks/useOrganizationConnectorsHref';
 import { runtimeLabel } from '../../lib/harnesses';
 import {
   connectorReadiness,
@@ -49,12 +43,9 @@ const useStyles = makeStyles(theme => ({
 /** What happens with a connector, in words: never by colour alone. */
 function ConnectorLines({
   connector,
-  connectorHref,
   id,
 }: {
   connector: OrganizationConnector;
-  /** The connector's page, where its admins replace its credential. */
-  connectorHref: string | undefined;
   id: string;
 }) {
   const classes = useStyles();
@@ -79,21 +70,13 @@ function ConnectorLines({
         <Text variant="body-small" color="warning">
           Credential missing: the agent cannot use this connector until the
           organization stores its credential.{' '}
-          {/* The connector's page offers Replace credential to an admin of
-              the organization, never for a connector the platform curates. */}
-          {connector.curated ? (
-            'The platform curates this connector, so the organization does not set its credential.'
-          ) : (
-            <>
-              An admin of the organization sets it with Replace credential on
-              the connector&apos;s page.{' '}
-              {connectorHref && (
-                <ExternalLink href={connectorHref} display="inline">
-                  Open the connector&apos;s page
-                </ExternalLink>
-              )}
-            </>
-          )}
+          {/* The portal shows these connectors nowhere else: an admin of the
+              organization has an agent replace the credential
+              (`replace_organization_credential`), never of one the platform
+              curates. */}
+          {connector.curated
+            ? 'The platform curates this connector, so the organization does not set its credential.'
+            : 'An admin of the organization sets it by asking an agent with the Agent Manager tools to replace the connector’s credential.'}
         </Text>
       )}
       {notAccepted && (
@@ -109,8 +92,7 @@ function ConnectorLines({
 /**
  * The Tools step's organization connectors: with an organization chosen,
  * its own connectors (`list_organization_connectors`, as the person), the
- * kagent RemoteMCPServers the Connectors list shows under its owner, picked
- * by name beside the
+ * kagent RemoteMCPServers of its namespace, picked by name beside the
  * muster servers above and sent as `connectors`. Not shown outside an
  * organization; where they cannot work (an agent-manager that does not take
  * them, a coding Harness), the section says why instead of offering them.
@@ -137,20 +119,10 @@ export function OrganizationConnectors() {
     offered && organization ? organization.organization : undefined,
     picked,
   );
-  const connectorLinks = useConnectorPageLinks();
-  const connectorsHref = useOrganizationConnectorsHref(
-    installation ?? '',
-    organization?.namespace ?? '',
-  );
 
   if (!installation || !organization) {
     return null;
   }
-  const connectorHref = (name: string) =>
-    connectorLinks.server(
-      organizationConnectorPageKey(organization.namespace, name),
-      installation,
-    );
 
   // Nothing outside the chat holds these off too, as it does the muster
   // servers above (and picking it drops them).
@@ -200,12 +172,7 @@ export function OrganizationConnectors() {
       <Text variant="body-small" color="secondary">
         The organization has no connector of its own yet. An admin of the
         organization adds one by asking an agent with the Agent Manager tools to
-        add it, with the connector&apos;s address and credential.{' '}
-        {connectorsHref && (
-          <ExternalLink href={connectorsHref} display="inline">
-            See the organization&apos;s connectors
-          </ExternalLink>
-        )}
+        add it, with the connector&apos;s address and credential.
       </Text>
     );
   } else {
@@ -242,7 +209,6 @@ export function OrganizationConnectors() {
                 </Checkbox>
                 <ConnectorLines
                   connector={connector}
-                  connectorHref={connectorHref(connector.name)}
                   id={`${headingId}-${connector.name}`}
                 />
               </Flex>

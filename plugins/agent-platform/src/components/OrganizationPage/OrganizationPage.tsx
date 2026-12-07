@@ -73,9 +73,8 @@ function useOrganizationFrame(title: string) {
 }
 
 /**
- * The organization page's former Connectors tab: the Connectors list, its
- * Owner filter set to the organization; the page itself while muster's
- * route is unbound.
+ * `…/connectors`: the Connectors list, its Owner filter set to the
+ * organization; the page itself while muster's route is unbound.
  */
 function OrganizationConnectorsRedirect({
   installation,

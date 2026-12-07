@@ -238,6 +238,22 @@ form writes. The retired sub-tab addresses redirect until the end of 2026:
 `?tags=infrastructure`, `/internal` to `?tags=agent-platform`. muster's page
 shows its endpoint to copy for MCP clients.
 
+The **Owner** filter, where the list holds connectors of more than one owner,
+tells muster's own apart from the organizations': `Platform` for muster, its
+families and the MCPServers of muster's namespace, and for an MCPServer of an
+organization's namespace the organization as agent-platform names it (its
+display name, the organization's for its public namespace, the namespace
+itself where it is no organization's). The options are keyed by namespace,
+so two owners that read alike each name their namespace, and
+`?owner=<namespace>` picks one: an organization page's
+`/organizations/<installation>/<name>/connectors` leads to
+`/customize/connectors?installation=<installation>&owner=<namespace>`. muster
+takes the names through the `ownerOf` prop of `CustomizeConnectorsPanel`
+(agent-platform's `useConnectorOwnerOf`); without it a namespace reads as
+itself. The list shows the MCPServers muster serves, never kagent's
+RemoteMCPServers of an organization (`list_organization_connectors`), which
+only the agent form's Tools step offers.
+
 **Add connector** probes the address, sets the sign-in mode (company login,
 each person's own account, none, or AWS request signing) and registers the
 server. Connectors managed through GitOps point to their source instead of
@@ -1073,7 +1089,7 @@ The model form (`NewModelPage`, `ModelConfigFormFields`, `EditModelPage`) collec
 
 **Every model write goes through agent-manager.** Installation and organization models use `set_organization_model`, `replace_organization_credential` and `delete_organization_object` as the person. The portal checks the manager tool schema and refuses an incompatible version. It never creates, patches or deletes model credential Secrets through its Kubernetes client. A new model's write (New model, and an organization's Add model) sends `create: true`, so a model of that name made since the form's list read is refused with `already_exists` instead of changed; the page then says the name is taken. Every agent-manager release with the model fields the schema check requires (3.1.0 and later) takes `create`; the portal still sends it only where the tool schema lists it, so a release without it is never sent an argument it would refuse. Installation writes require cluster-admin authorization; organization writes require the organization admin role. Helm and Flux ownership guards still apply. Deleting a model retains its credential Secret.
 
-**Credentials belong to the shared credential form.** A new model, or Replace key and Replace credential on an organization's Models, Connectors and Egress tabs, opens the manager operation. Organization operations use `/organizations/<installation>/<name>/credentials/<operation>`; installation operations use `/customize/models/credentials/<installation>/<namespace>/<operation>`. The operation declares its target, consumers and input format. `google-service-account-json` presents the JSON uploader, while `text` or an omitted format presents the ordinary value field. JSON and API keys never enter the model form, MCP arguments, browser storage or analytics. The manager validates a Google service-account key and its project before saving; the browser displays only its project and email. The old inline key form and direct Kubernetes write hook are removed.
+**Credentials belong to the shared credential form.** A new model, or Replace key and Replace credential on an organization's Models and Egress tabs, opens the manager operation. Organization operations use `/organizations/<installation>/<name>/credentials/<operation>`; installation operations use `/customize/models/credentials/<installation>/<namespace>/<operation>`. The operation declares its target, consumers and input format. `google-service-account-json` presents the JSON uploader, while `text` or an omitted format presents the ordinary value field. JSON and API keys never enter the model form, MCP arguments, browser storage or analytics. The manager validates a Google service-account key and its project before saving; the browser displays only its project and email. The old inline key form and direct Kubernetes write hook are removed.
 
 A replacement writes only the referenced Secret, after confirming every consumer and destination. `credential_consumers_changed` refuses a stale request without writing; prepare another with a fresh `requestId`. `already_exists` at a save means the object the request creates exists by then: the form says the name is taken, takes no value, and cancels the request when it is still pending. Reads and saves recheck the current identity and authorization. Strong ETags, expiry, recovery and GitOps ownership checks apply to both scopes. Commit mode requires an explicit installation model directory; it never constructs an organization for the installation.
 
@@ -1137,6 +1153,10 @@ lists what agent-manager's `list_organizations` answers, each organization
 one time. agent-platform-operator keeps the organization's namespace and
 reports it in the object's status; the portal reads it from agent-manager's
 answers and never computes it.
+
+The page's tabs are Members (the index), Agents, Models and Egress
+(`ORGANIZATION_PAGE_TABS`). The organization's muster connectors are on the
+Connectors list, filtered by their owner, where `…/connectors` leads.
 
 **Create organization** (in the page header, where the person may create an
 `Organization` on an installation) asks for the name, a display name and

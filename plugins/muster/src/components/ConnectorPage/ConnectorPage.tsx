@@ -1,12 +1,8 @@
 import { useConnectorAccess } from '../../hooks/useConnectorAccess';
 import { connectorAdminOf } from '../../lib/toolApproval';
 import { familyAccess, instanceAccess } from '../../lib/connectorAccess';
-import {
-  connectorAuthName,
-  isOrganizationServer,
-} from '../../lib/connectorKey';
+import { connectorAuthName } from '../../lib/connectorKey';
 import { useServerPageLinks } from '../shared/useServerPageLinks';
-import { ConnectorPageMenuProvider } from './connectorPageMenu';
 import { FamilySignIn } from '../FamilySignIn';
 import { ReactElement, ReactNode, useMemo, useState } from 'react';
 import {
@@ -259,7 +255,6 @@ function ConnectorPageContent({
   servers,
   installation,
   usedBy,
-  menuItems,
 }: {
   row: ServerPageRow;
   /** What people call it; `serverRowKey(row)` stays what links and muster use. */
@@ -267,7 +262,6 @@ function ConnectorPageContent({
   servers: MCPServer[];
   installation: string;
   usedBy?: ReactElement;
-  menuItems?: ReactElement;
 }) {
   const session = useMusterSession();
   const { authenticated } = session;
@@ -421,8 +415,6 @@ function ConnectorPageContent({
   };
   const [gitOpsOpen, setGitOpsOpen] = useState(false);
   const [jsonOpen, setJsonOpen] = useState(false);
-  // What the `menuItems` attachment adds, after the connector's own changes.
-  const [contributed, setContributed] = useState<MoreActionsMenuItem[]>([]);
 
   const menu: MoreActionsMenuItem[] = [];
   if (singular && gitOpsManaged) {
@@ -452,7 +444,6 @@ function ConnectorPageContent({
       ...(noEditRights && { disabledReason: NO_EDIT_RIGHTS_REASON }),
     });
   }
-  menu.push(...contributed);
   if (canSignOut) {
     menu.push({
       id: 'sign-out',
@@ -517,10 +508,6 @@ function ConnectorPageContent({
   }
 
   const readOnlyToolCount = tools.tools?.filter(isReadOnly).length;
-  const organizationNamespace =
-    singular && isOrganizationServer(singular)
-      ? singular.getNamespace()
-      : undefined;
   const target = useMemo<ConnectorPageTarget>(() => {
     const ownerOf = serverPageResolver(servers);
     return {
@@ -529,26 +516,8 @@ function ConnectorPageContent({
       serverNames,
       ownsTool: toolName => ownerOf(toolName) === pageKey,
       readOnlyToolCount,
-      displayName,
-      ...(organizationNamespace
-        ? {
-            organizationConnector: {
-              namespace: organizationNamespace,
-              name,
-            },
-          }
-        : {}),
     };
-  }, [
-    name,
-    pageKey,
-    installation,
-    serverNames,
-    servers,
-    readOnlyToolCount,
-    displayName,
-    organizationNamespace,
-  ]);
+  }, [name, pageKey, installation, serverNames, servers, readOnlyToolCount]);
 
   const sessionGate: ReactNode = authenticated ? undefined : (
     <SessionGate
@@ -810,9 +779,6 @@ function ConnectorPageContent({
 
   return (
     <ConnectorPageTargetProvider target={target}>
-      <ConnectorPageMenuProvider contribute={setContributed}>
-        {menuItems}
-      </ConnectorPageMenuProvider>
       <ShellPage
         title={displayName}
         breadcrumbs={breadcrumbs}
@@ -987,13 +953,6 @@ export interface ConnectorPageProps {
    * sub-page's `usedBy` input. Without it the tab is left out.
    */
   usedBy?: ReactElement;
-  /**
-   * What another plugin adds to the "More actions" menu, attached to the MCP
-   * servers sub-page's `menuItems` input: an element that reads its
-   * connector with `useConnectorPageTarget`, adds its items with
-   * `useConnectorPageMenuItems` and renders the dialogs they open.
-   */
-  menuItems?: ReactElement;
 }
 
 /**
@@ -1010,7 +969,7 @@ export interface ConnectorPageProps {
  * session, settings the wizard cannot represent — Edit stays in place,
  * disabled, saying why.
  */
-export function ConnectorPage({ usedBy, menuItems }: ConnectorPageProps) {
+export function ConnectorPage({ usedBy }: ConnectorPageProps) {
   const { key, resolution, deciding } = useConnectorAddress();
   const { mcpServers } = useMusterInstance();
   const row = resolution.kind === 'row' ? resolution.row : undefined;
@@ -1034,7 +993,6 @@ export function ConnectorPage({ usedBy, menuItems }: ConnectorPageProps) {
         deciding={deciding}
         shownName={shownName}
         usedBy={usedBy}
-        menuItems={menuItems}
       />
     </>
   );
@@ -1046,7 +1004,6 @@ function ConnectorPageBody({
   deciding,
   shownName,
   usedBy,
-  menuItems,
 }: ConnectorPageProps & {
   serverKey: string;
   resolution: ConnectorAddressResolution;
@@ -1158,7 +1115,6 @@ function ConnectorPageBody({
       servers={mcpServers}
       installation={activeInstallation}
       usedBy={usedBy}
-      menuItems={menuItems}
     />
   );
 }

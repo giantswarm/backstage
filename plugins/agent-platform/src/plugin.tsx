@@ -570,34 +570,6 @@ const connectorUsedBy = createExtension({
   },
 });
 
-// Replace credential in the "More actions" menu of an organization connector's
-// page, with its dialog, as the organization page's Connectors tab offered it.
-//
-// **The contract, a cross-plugin coupling by string:** the target node is
-// `sub-page:muster/mcp-servers`, its input `menuItems` (a singleton), declared
-// there with `SubPageBlueprint.makeWithOverrides` +
-// `createExtensionInput([coreExtensionData.reactElement])`. The element reads
-// its connector with muster's `useConnectorPageTarget` and adds its items
-// with `useConnectorPageMenuItems`. Both ends carry this comment; changing
-// either without the other makes the items silently vanish.
-const connectorCredentialMenu = createExtension({
-  kind: 'connector-menu-items',
-  name: 'replace-credential',
-  attachTo: { id: 'sub-page:muster/mcp-servers', input: 'menuItems' },
-  output: [coreExtensionData.reactElement],
-  factory({ node }) {
-    return [
-      coreExtensionData.reactElement(
-        ExtensionBoundary.lazy(node, async () => {
-          const { ConnectorCredentialMenu } =
-            await import('./components/ConnectorCredentialMenu');
-          return <ConnectorCredentialMenu />;
-        }),
-      ),
-    ];
-  },
-});
-
 // The shell workflow page's "Edit with <agent>": the hand-off to the workflow
 // agent (`metaAgents.workflowManagement`).
 //
@@ -648,7 +620,6 @@ export const agentPlatformPlugin = createFrontendPlugin({
     createClusterAction,
     deleteClusterAction,
     connectorUsedBy,
-    connectorCredentialMenu,
     workflowEditAssist,
     kagentApi,
     modelManagerApi,

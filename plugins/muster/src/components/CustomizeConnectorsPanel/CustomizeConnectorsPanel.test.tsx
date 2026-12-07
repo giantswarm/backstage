@@ -195,7 +195,10 @@ function currentPath() {
 }
 
 /** Renders `ui` with the panel's query client, APIs and routes. */
-async function renderInPanelApp(ui: ReactNode) {
+async function renderInPanelApp(
+  ui: ReactNode,
+  { path }: { path?: string } = {},
+) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -212,6 +215,7 @@ async function renderInPanelApp(ui: ReactNode) {
         '/customize/connectors': mcpServersRouteRef,
         '/customize': customizeExternalRouteRef,
       },
+      ...(path ? { initialRouteEntries: [path] } : {}),
     },
   );
   appHistory = result.apis.get(coreApis.appHistory)!;
@@ -1369,6 +1373,109 @@ describe('CustomizeConnectorsPanel', () => {
       );
       await userEvent.keyboard('{Escape}');
     };
+
+    describe('by owner', () => {
+      beforeEach(() => {
+        mockServers = [
+          makeServer('github'),
+          makeServer('wiki', {
+            namespace: 'org-gazelle',
+            displayName: 'Gazelle wiki',
+          }),
+          makeServer('status-page', {
+            namespace: 'org-gazelle',
+            displayName: 'Gazelle status',
+          }),
+          makeServer('wiki', {
+            namespace: 'org-golem',
+            displayName: 'Golem wiki',
+          }),
+        ];
+      });
+      /** The organizations as agent-platform names them. */
+      const ownerOf = (installation: string, namespace: string) =>
+        installation === 'gazelle'
+          ? ({ 'org-gazelle': 'Gazelle', 'org-golem': 'Golem' } as const)[
+              namespace as 'org-gazelle' | 'org-golem'
+            ]
+          : undefined;
+      const names = () =>
+        bodyRows().map(
+          row => within(row).getByRole('rowheader').textContent ?? '',
+        );
+
+      it('offers the platform first, then each organization by its name', async () => {
+        await renderInPanelApp(
+          <CustomizeConnectorsPanel search="" ownerOf={ownerOf} />,
+        );
+
+        await screen.findByRole('button', { name: /Filter by owner/ });
+        expect(await filterOptions('owner')).toEqual([
+          'Platform 2',
+          'Gazelle 2',
+          'Golem 1',
+        ]);
+      });
+
+      it("keeps an organization's connectors once it is picked", async () => {
+        await renderInPanelApp(
+          <CustomizeConnectorsPanel search="" ownerOf={ownerOf} />,
+        );
+
+        await screen.findByRole('button', { name: /Filter by owner/ });
+        await pickFilter('owner', 'Gazelle 2');
+        expect(names()).toEqual([
+          expect.stringContaining('Gazelle status'),
+          expect.stringContaining('Gazelle wiki'),
+        ]);
+      });
+
+      it('picks the owner the address names (?owner=)', async () => {
+        await renderInPanelApp(
+          <CustomizeConnectorsPanel search="" ownerOf={ownerOf} />,
+          { path: '/customize/connectors?owner=org-golem' },
+        );
+
+        expect(
+          await screen.findByRole('button', { name: /Filter by owner/ }),
+        ).toHaveTextContent('Golem');
+        expect(names()).toEqual([expect.stringContaining('Golem wiki')]);
+      });
+
+      it('names an organization by its namespace where no one names it', async () => {
+        await renderPanel();
+
+        await screen.findByRole('button', { name: /Filter by owner/ });
+        expect(await filterOptions('owner')).toEqual([
+          'Platform 2',
+          'org-gazelle 2',
+          'org-golem 1',
+        ]);
+      });
+
+      it('tells apart two owners that read alike by their namespace', async () => {
+        await renderInPanelApp(
+          <CustomizeConnectorsPanel search="" ownerOf={() => 'Gazelle'} />,
+        );
+
+        await screen.findByRole('button', { name: /Filter by owner/ });
+        expect(await filterOptions('owner')).toEqual([
+          'Platform 2',
+          'Gazelle (org-gazelle) 2',
+          'Gazelle (org-golem) 1',
+        ]);
+      });
+
+      it("offers no owner filter where every connector is the platform's", async () => {
+        mockServers = servers();
+        await renderPanel();
+
+        await screen.findByRole('button', { name: /Filter by sign-in/ });
+        expect(
+          screen.queryByRole('button', { name: /Filter by owner/ }),
+        ).not.toBeInTheDocument();
+      });
+    });
 
     it('names only the connectors the filters keep', async () => {
       api.filterTools.mockImplementationOnce(async () => ({

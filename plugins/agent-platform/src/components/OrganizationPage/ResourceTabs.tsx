@@ -32,9 +32,11 @@ import {
   type CredentialRequest,
   useOrganizationCredentialRequest,
 } from '../../hooks/useOrganizationCredentialRequest';
+import { credentialRequestErrorMessage } from '../../lib/credentialRequestErrors';
 import { reportedModelStatus } from '../../lib/customize';
 import type {
   AgentManagerEgressPolicy,
+  AgentManagerError,
   AgentManagerModelConfig,
 } from '../../lib/agentManager';
 import {
@@ -57,12 +59,12 @@ import {
   type OrganizationNamespace,
 } from '../../lib/organizations';
 import {
+  contentNotKustomized,
   publicWriteRefusal,
   type PublicOwner,
 } from '../../lib/publicNamespaces';
 import { PublicBadge } from '../PublicBadge';
 import { PullRequestOutcome } from '../PullRequestOutcome';
-import { ReplaceCredentialDialog } from '../ReplaceCredentialDialog';
 import { modelDetailRouteRef } from '../../routes';
 
 /**
@@ -90,6 +92,16 @@ function openedPullRequest(
   request: ReturnType<typeof useOrganizationCredentialRequest>,
 ): boolean {
   return Boolean(request.data?.commit && !request.data.form);
+}
+
+/**
+ * A credential request's refusal: the public path's missing kustomization
+ * file in plain words, any other as the credential form words it.
+ */
+function credentialRefusalMessage(error: Error): string {
+  return contentNotKustomized(error as AgentManagerError)
+    ? publicWriteRefusal(error)
+    : credentialRequestErrorMessage(error);
 }
 
 type TabProps = {
@@ -276,6 +288,52 @@ function AddModelDialog({
         <Text color="secondary">
           You enter the organization's key for it on the next page. It is never
           shown back.
+        </Text>
+        <DialogPullRequest request={request} />
+      </Flex>
+    </ConfirmDialog>
+  );
+}
+
+/**
+ * Asks before a new key or credential value is requested for an existing
+ * object: the current one stays until the new one is saved on the form.
+ */
+function ReplaceCredentialDialog({
+  target,
+  onClose,
+  request,
+}: {
+  target?: { label: string; request: CredentialRequest };
+  onClose: () => void;
+  request: ReturnType<typeof useOrganizationCredentialRequest>;
+}) {
+  return (
+    <ConfirmDialog
+      isOpen={target !== undefined}
+      onOpenChange={open => !open && onClose()}
+      title={target ? `Replace the credential of ${target.label}?` : ''}
+      confirmLabel="Continue"
+      busyLabel="Preparing…"
+      isBusy={request.isPending}
+      isDone={openedPullRequest(request)}
+      error={
+        request.error ? credentialRefusalMessage(request.error) : undefined
+      }
+      onConfirm={() =>
+        target &&
+        request.mutate(target.request, {
+          onSuccess: ({ form, commit }) => {
+            if (!form && !commit) onClose();
+          },
+        })
+      }
+    >
+      <Flex direction="column" gap="3">
+        <Text>
+          You enter the new value on the next page, which lists every object
+          that uses this credential and where each sends it. The current value
+          stays in use until you save the new one there.
         </Text>
         <DialogPullRequest request={request} />
       </Flex>
@@ -644,8 +702,8 @@ function egressCredentialPairsOf(
 }
 
 /**
- * What tells a policy's pairs apart: their headers, as on the Connectors
- * tab, or their origins when two pairs have the same headers.
+ * What tells a policy's pairs apart: their headers, or their origins when
+ * two pairs have the same headers.
  */
 function egressPairNames(
   pairs: ReturnType<typeof egressCredentialPairsOf>,

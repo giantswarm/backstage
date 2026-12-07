@@ -782,7 +782,9 @@ describe('EditAgentPage', () => {
     await user.click(screen.getByRole('button', { name: 'To review' }));
     const changes = await screen.findByRole('list', { name: 'Changed fields' });
     expect(
-      within(changes).getByText('Connectors from the organization page'),
+      within(changes).getByText(
+        "Connectors with the organization's credential",
+      ),
     ).toBeInTheDocument();
     await waitFor(() =>
       expect(
