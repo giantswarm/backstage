@@ -19,6 +19,7 @@ import {
   type InstallationScope,
 } from '@giantswarm/backstage-plugin-gs';
 import { useNamespacedFallback } from '../../hooks/useNamespacedResources';
+import { homeFirst } from '../../hooks/homeFirst';
 
 export type ModelConfigsContextValue = {
   /** Discovery/list still in flight across the fleet. */
@@ -112,17 +113,11 @@ export function ModelConfigsProvider({ children }: { children: ReactNode }) {
     ReadonlySet<string>
   >(() => new Set());
 
-  // Home first, literally: the home installation is queried alone, and the
-  // others only once it has answered, so its models are on screen before any
-  // other installation is asked. A portal without a home, or a scope that
-  // leaves the home out, queries everything in scope from the start.
-  const homeSettled =
-    home === undefined ||
-    !scopedInstallations.includes(home) ||
-    settledInstallations.has(home);
-  const queriedInstallations = homeSettled
-    ? scopedInstallations
-    : scopedInstallations.filter(installation => installation === home);
+  const { homeSettled, queried: queriedInstallations } = homeFirst(
+    scopedInstallations,
+    home,
+    home !== undefined && settledInstallations.has(home),
+  );
 
   // We type against a single ModelConfig version (v1alpha3), so skip API
   // version discovery: it adds two round-trips per cluster plus its own retry

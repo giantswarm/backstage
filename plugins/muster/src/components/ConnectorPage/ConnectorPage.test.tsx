@@ -367,6 +367,30 @@ beforeEach(() => {
 });
 
 describe('ConnectorPage', () => {
+  it('keeps the tool count pending while the session connector connects', async () => {
+    const api = makeApi();
+    const pending = {
+      total: 0,
+      filtered_count: 0,
+      truncated: false,
+      tools: [],
+      connecting: ['jira'],
+    };
+    api.filterTools.mockResolvedValue(pending);
+    await renderAt(`${BASE}/jira`, { api });
+    expect(
+      await screen.findByText('Connecting to connectors'),
+    ).toBeInTheDocument();
+    expect(
+      screen
+        .getByRole('tab', { name: 'Tools' })
+        .querySelector('[data-count="loading"]'),
+    ).not.toBeNull();
+    expect(
+      screen.queryByRole('tab', { name: 'Tools (0)' }),
+    ).not.toBeInTheDocument();
+  });
+
   it('heads the page with its place under Customize, its state and description', async () => {
     await renderAt(`${BASE}/jira`);
 

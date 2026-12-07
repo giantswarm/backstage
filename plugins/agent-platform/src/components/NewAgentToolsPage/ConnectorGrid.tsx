@@ -16,7 +16,8 @@ import {
   StatusDot,
 } from '@giantswarm/backstage-plugin-ui-react';
 
-import { OWNER_LABEL, organizationAsOwner } from '../../lib/tenants';
+import { publicOwnerName } from '../../lib/publicNamespaces';
+import { OWNER_LABEL } from '../../lib/tenants';
 import {
   bucketLabel,
   countNoun,
@@ -78,6 +79,9 @@ function toolsLine(
   readOnlyCount: number,
   state: ConnectorState,
 ): string {
+  if (bucket.connection === 'connecting') {
+    return 'Connecting for your session. Tools refresh automatically.';
+  }
   if (bucket.needsSignIn) {
     return 'You can choose All now. Its tools show after you sign in.';
   }
@@ -188,9 +192,7 @@ function ConnectorCard({
           // with everyone: the organization, as the agent lists name the
           // owner of a public agent, and the Public badge.
           <Text variant="body-small" color="secondary">
-            {`${OWNER_LABEL}: ${organizationAsOwner(
-              bucket.publicOwner.organization,
-            )}`}{' '}
+            {`${OWNER_LABEL}: ${publicOwnerName(bucket.publicOwner)}`}{' '}
             <PublicBadge owner={bucket.publicOwner} noun="connector" />
           </Text>
         )}

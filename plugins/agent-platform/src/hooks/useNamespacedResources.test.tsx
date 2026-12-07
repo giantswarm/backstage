@@ -259,10 +259,13 @@ describe('useNamespacedResources', () => {
     expect(
       result.current.resources.map(mc => [mc.cluster, mc.getNamespace()]),
     ).toEqual([['gazelle', 'kagent']]);
+    // It names the namespaces it answered in, so the refused one is known
+    // to be unread.
     expect(result.current.clustersData).toEqual([
       {
         cluster: 'gazelle',
         data: [modelConfigJson('anthropic-main', 'kagent')],
+        namespaces: ['kagent'],
       },
     ]);
     expect(listedNamespaces()).toEqual(['kagent', 'team-a']);
@@ -411,7 +414,7 @@ describe('useNamespacedResources', () => {
 
     await waitFor(() =>
       expect(result.current.clustersData).toEqual([
-        { cluster: 'gazelle', data: [] },
+        { cluster: 'gazelle', data: [], namespaces: ['kagent'] },
       ]),
     );
     expect(result.current.unreadInstallations).toEqual([]);

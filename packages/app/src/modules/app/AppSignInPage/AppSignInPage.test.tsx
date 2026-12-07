@@ -1,3 +1,4 @@
+import type { IdentityApi } from '@backstage/core-plugin-api';
 import { FeatureFlagState } from '@backstage/frontend-plugin-api';
 import { mockApis, renderInTestApp } from '@backstage/frontend-test-utils';
 import { AGENT_SHELL_FLAG } from '@giantswarm/backstage-plugin-agent-platform-common';
@@ -8,7 +9,7 @@ import {
   gsFallbackSignInAuthApiRef,
   type MainSessionEndReason,
 } from '@giantswarm/backstage-plugin-gs';
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import { AppSignInPage } from './AppSignInPage';
 
 jest.mock('../../branding/useBranding', () => ({
@@ -19,10 +20,25 @@ jest.mock('../../branding/useBranding', () => ({
   }),
 }));
 
+const mockGuestIdentity: IdentityApi = {
+  getProfileInfo: jest.fn(),
+  getBackstageIdentity: jest.fn(),
+  getCredentials: jest.fn(),
+  signOut: jest.fn(async () => {}),
+};
+
 jest.mock('@backstage/core-components', () => ({
   ...jest.requireActual('@backstage/core-components'),
-  ProxiedSignInPage: ({ provider }: { provider: string }) => (
-    <div>proxied sign-in: {provider}</div>
+  ProxiedSignInPage: ({
+    provider,
+    onSignInSuccess,
+  }: {
+    provider: string;
+    onSignInSuccess: (identityApi: IdentityApi) => void;
+  }) => (
+    <button onClick={() => onSignInSuccess(mockGuestIdentity)}>
+      proxied sign-in: {provider}
+    </button>
   ),
 }));
 
@@ -76,6 +92,62 @@ describe('AppSignInPage', () => {
   afterEach(() => {
     localStorage.clear();
     delete document.documentElement.dataset.agentShell;
+  });
+
+  it('removes the persisted query caches when the person signs out', async () => {
+    const onSignInSuccess = jest.fn();
+    await renderInTestApp(<AppSignInPage onSignInSuccess={onSignInSuccess} />, {
+      config: { app: { title: 'Giant Swarm Portal' } } as any,
+    });
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'proxied sign-in: guest' }),
+    );
+    localStorage.setItem('gs-react-query-cache:user:default/alice', '{}');
+    localStorage.setItem(
+      'agent-platform-react-query-cache:user:default/alice',
+      '{}',
+    );
+    localStorage.setItem('@backstage/core:SignInPage:provider', 'guest');
+
+    const identityApi: IdentityApi = onSignInSuccess.mock.calls[0][0];
+    await identityApi.signOut();
+
+    expect(
+      localStorage.getItem('gs-react-query-cache:user:default/alice'),
+    ).toBeNull();
+    expect(
+      localStorage.getItem(
+        'agent-platform-react-query-cache:user:default/alice',
+      ),
+    ).toBeNull();
+    expect(localStorage.getItem('@backstage/core:SignInPage:provider')).toBe(
+      'guest',
+    );
+    expect(mockGuestIdentity.signOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('signs out when the browser denies localStorage access', async () => {
+    jest.mocked(mockGuestIdentity.signOut).mockClear();
+    const onSignInSuccess = jest.fn();
+    await renderInTestApp(<AppSignInPage onSignInSuccess={onSignInSuccess} />, {
+      config: { app: { title: 'Giant Swarm Portal' } } as any,
+    });
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'proxied sign-in: guest' }),
+    );
+    const identityApi: IdentityApi = onSignInSuccess.mock.calls[0][0];
+    const storage = jest
+      .spyOn(window, 'localStorage', 'get')
+      .mockImplementation(() => {
+        throw new DOMException('Storage denied', 'SecurityError');
+      });
+
+    try {
+      await identityApi.signOut();
+      expect(mockGuestIdentity.signOut).toHaveBeenCalledTimes(1);
+    } finally {
+      storage.mockRestore();
+    }
   });
 
   it('keeps the classic sign-in page on a classic-only deployment', async () => {

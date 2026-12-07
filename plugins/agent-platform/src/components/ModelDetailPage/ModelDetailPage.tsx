@@ -40,6 +40,7 @@ import {
   modelConfigFormValues,
   isEditOwnerUndecided,
   modelConfigOwner,
+  modelOrganizationOf,
 } from '../../lib/modelConfigs';
 import {
   type ContextWindowLookup,
@@ -47,9 +48,13 @@ import {
 } from '../../lib/contextWindows';
 import { modelStatus } from '../../lib/customize';
 import { markedIn, defaultIn, listed } from '../../lib/defaultModel';
+import { publicNamespaceInSentence } from '../../lib/publicNamespaces';
 import { tenantInSentence } from '../../lib/tenants';
 import { useSetDefaultModelConfig } from '../../hooks/useSetDefaultModelConfig';
 import { useOrganizationContentModeOf } from '../../hooks/useOrganizationContentMode';
+import { useModelKeyAccess } from '../../hooks/useOrganizationAccess';
+import { areChangesOff } from '../OrganizationPage/OrganizationStatusAlert';
+import { useOrganizationCredentialRequest } from '../../hooks/useOrganizationCredentialRequest';
 import { modelProblem } from '../../lib/modelProblem';
 import { AgentManagerNotConnectedError } from '../../lib/agentManager';
 import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
@@ -85,6 +90,8 @@ import {
 } from './modelUsage';
 import { useModelUsage } from './useModelUsage';
 import { useOrganizationDirectory } from '../OrganizationDirectoryProvider';
+import { PublicBadge } from '../PublicBadge';
+import type { CredentialRequestState } from '../ReplaceCredentialDialog';
 
 /**
  * The page's outer frame: the platform-standard page frame (`ShellPage`) —
@@ -94,7 +101,9 @@ import { useOrganizationDirectory } from '../OrganizationDirectoryProvider';
  * land in that header's slot.
  *
  * A component of its own so every exit — loading, not found, and the model
- * itself — gets the same frame.
+ * itself — gets the same frame. It stacks its content with the page's gap,
+ * so an alert above a tab (a failed delete check, a failed write) sits apart
+ * from the tab's first box.
  */
 function ModelFrame({
   title,
@@ -129,7 +138,9 @@ function ModelFrame({
       // The tab links keep the address's query, as on the workflow page.
       tabsSearch={search}
     >
-      {children}
+      <Flex direction="column" gap="4">
+        {children}
+      </Flex>
     </ShellPage>
   );
 }
@@ -424,7 +435,63 @@ function ModelDetailPageContent() {
   // answered.
   const toastApi = useApi(toastApiRef);
   const { modelConfigsFor, isLoading: isLoadingModels } = useModelConfigs();
-  const { directory, platformNamespaceOf } = useOrganizationDirectory();
+  const { directory, platformNamespaceOf, organizationsOf } =
+    useOrganizationDirectory();
+  // The person's organizations here, which name the public namespaces of
+  // their own: a model there is its organization's, as in its organization
+  // namespace, and carries the Public badge.
+  const listing = organizationsOf(installation);
+  const modelOrganization = modelOrganizationOf(namespace, directory, listing);
+  // Replace key, for an organization's model that has a key, to a person
+  // who may add the organization's models there and replace its Secrets: its
+  // admins, as on the organization page's former Models tab.
+  const hasOrganizationKey = Boolean(
+    modelOrganization && modelConfig?.getApiKeySecret(),
+  );
+  const keyAccess = useModelKeyAccess(installation, namespace, {
+    enabled: hasOrganizationKey,
+  });
+  // Off on Pending erase and while Erasing, as on the organization page.
+  const listedOrganization = listing?.organizations.find(
+    organization => organization.name === modelOrganization?.organization,
+  );
+  const keyOff = listedOrganization ? areChangesOff(listedOrganization) : false;
+  const keyRequest = useOrganizationCredentialRequest(installation, {
+    namespace,
+    organization: modelOrganization?.organization ?? '',
+    ...(modelOrganization?.public ? { public: true } : {}),
+  });
+  const offersReplaceKey =
+    hasOrganizationKey && keyAccess.models && keyAccess.credentials;
+  // Memoized, as the deletion is: it goes into the header's actions.
+  const {
+    mutate: requestKey,
+    reset: resetKeyRequest,
+    isPending: isRequestingKey,
+    error: keyRequestError,
+    data: keyRequestData,
+  } = keyRequest;
+  const keyRequestState = useMemo<CredentialRequestState>(
+    () => ({
+      mutate: requestKey,
+      reset: resetKeyRequest,
+      isPending: isRequestingKey,
+      error: keyRequestError,
+      data: keyRequestData,
+    }),
+    [
+      requestKey,
+      resetKeyRequest,
+      isRequestingKey,
+      keyRequestError,
+      keyRequestData,
+    ],
+  );
+  // A public model's place by its organization, as the listing names it:
+  // the other places' sentence knows no public namespace.
+  const publicPlace = modelOrganization?.publicOwner
+    ? publicNamespaceInSentence(modelOrganization.publicOwner)
+    : undefined;
   const defaultState = useMemo<ModelDefaultState | undefined>(() => {
     if (!modelConfig || isLoadingModels) {
       return undefined;
@@ -440,11 +507,13 @@ function ModelDetailPageContent() {
       otherMarks: markedIn(namespaceModels, namespace).filter(
         mark => mark !== name,
       ),
-      where: tenantInSentence(
-        namespace,
-        directory,
-        platformNamespaceOf(installation),
-      ),
+      where:
+        publicPlace ??
+        tenantInSentence(
+          namespace,
+          directory,
+          platformNamespaceOf(installation),
+        ),
     };
   }, [
     modelConfig,
@@ -454,12 +523,14 @@ function ModelDetailPageContent() {
     namespace,
     directory,
     platformNamespaceOf,
+    publicPlace,
     name,
   ]);
-  // An organization's model agent-manager wrote is edited, and made the
-  // default, through it: agent-manager is no owner that withholds either.
-  // So is one Flux applies from its organization's git path, where
-  // agent-manager changes it by pull request.
+  // An organization's model agent-manager wrote, in its organization
+  // namespace or its public namespace, is edited, and made the default,
+  // through it: agent-manager is no owner that withholds either. So is one
+  // Flux applies from its organization's git path, where agent-manager
+  // changes it by pull request.
   const contentMode = useOrganizationContentModeOf(installation, namespace);
   // Until that mode is known, a Flux model of an organization neither offers
   // its changes nor says Flux reverts them.
@@ -472,16 +543,18 @@ function ModelDetailPageContent() {
       modelConfig,
       directory,
       platformNamespaceOf(installation),
+      listing,
     ),
   );
   const ownerPending =
-    (owner === 'Flux' && !contentMode && directory.has(namespace)) ||
+    (owner === 'Flux' && !contentMode && Boolean(modelOrganization)) ||
     platformUndecided;
   const ownerSavesEdits = Boolean(
     owner &&
     modelConfig &&
     !modelConfigEditOwner(modelConfig, {
       directory,
+      listing,
       platform: platformNamespaceOf(installation),
       contentMode,
     }),
@@ -592,7 +665,12 @@ function ModelDetailPageContent() {
           </Button>
         )}
         {modelConfig && (
-          <ModelActionsMenu modelConfig={modelConfig} deletion={deletion} />
+          <ModelActionsMenu
+            modelConfig={modelConfig}
+            deletion={deletion}
+            keyRequest={offersReplaceKey ? keyRequestState : undefined}
+            keyOff={keyOff}
+          />
         )}
       </Flex>
     ),
@@ -607,6 +685,9 @@ function ModelDetailPageContent() {
       openEdit,
       modelConfig,
       deletion,
+      offersReplaceKey,
+      keyOff,
+      keyRequestState,
     ],
   );
   useProvidePageHeaderActions(actions);
@@ -690,6 +771,9 @@ function ModelDetailPageContent() {
             <StatusDot tone={status.tone} label={status.label} />
           </span>
           {defaultState?.isDefault && <Badge size="small">Default</Badge>}
+          {modelOrganization?.publicOwner && (
+            <PublicBadge owner={modelOrganization.publicOwner} noun="model" />
+          )}
           <InstallationChip installation={installation} />
         </>
       }
@@ -703,7 +787,7 @@ function ModelDetailPageContent() {
         <OrganizationWriteError
           error={settingDefault.error}
           installation={installation}
-          organization={directory.get(namespace)?.organization}
+          organization={modelOrganization?.organization}
           signInAction="An organization's default model is set"
           adminAction="sets its default model"
           title="Could not make this the default model"

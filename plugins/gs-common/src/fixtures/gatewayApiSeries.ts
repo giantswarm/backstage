@@ -19,7 +19,11 @@ import {
   GatewayApiHttprouteStatusParentInfo,
   GatewayApiHttprouteStatusParentResolvedRefs,
 } from '../mimirMetrics';
-import type { FixtureCluster } from './clusterBuilders';
+import {
+  type FixtureCluster,
+  gatewayClustersOf,
+  hasOlderGatewayBundles,
+} from './clusterBuilders';
 import type { FixtureDataSet } from './dataSet';
 import type { FixtureCounterSeries } from './gatewayUsage';
 import { fitName, MAX_NAME_LENGTH } from './names';
@@ -429,16 +433,11 @@ export function gatewayApiSeriesOf(
   const series: FixtureCounterSeries[] = [];
   // A cluster still being created has no Gateway yet, one being deleted no
   // longer serves: only the ready clusters export the series.
-  const workloadClusters = data.clusters.filter(
-    cluster =>
-      cluster.installation === installation &&
-      cluster.kind === 'workload' &&
-      cluster.state === 'ready',
-  );
+  const workloadClusters = gatewayClustersOf(data.clusters, installation);
   const many = workloadClusters.length >= MANY_CLUSTERS;
 
   workloadClusters.forEach((cluster, index) => {
-    const olderBundles = index % 3 === 2;
+    const olderBundles = hasOlderGatewayBundles(index);
     const isLong = cluster.name.length >= MAX_NAME_LENGTH - 3;
     const gateways = gatewaysOf(
       cluster.name,

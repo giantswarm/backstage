@@ -4,6 +4,8 @@ import {
   createFixtureDataSet,
   FIXTURE_AGENT_MODEL,
   FIXTURE_PERSON_EMAIL,
+  fixturePublicAgentsOf,
+  REMOVED_ORGANIZATION_NAMESPACE,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
 import { encodeKagentAgentId } from '@giantswarm/backstage-plugin-agent-platform-common';
 import {
@@ -11,11 +13,13 @@ import {
   dailyRangeWindow,
   llmUsageQueriesFor,
   llmUsageRangeQueriesFor,
+  namespacesPresentQuery,
   organizationsSeenQueryFor,
   todayPartialQueries,
   todayPartialRange,
   tokenRateQueries,
 } from '../../lib/llmUsageQueries';
+import { publicNamespacesOf, usageLinesOf } from '../../lib/usageOrganization';
 import { agentManagerFixtureState } from './agentManagerFixtureState';
 import { FIXTURE_USER } from './fixtureIdentity';
 import { fixtureModelCost } from './fixtureModelCost';
@@ -55,6 +59,7 @@ describe('the gateway metrics in fixture mode', () => {
       ...Object.values(tokenRateQueries()),
       ...Object.values(todayPartialQueries(todayPartialRange(now))),
       organizationsSeenQueryFor({ days: 30 }),
+      namespacesPresentQuery(),
     ].filter((q): q is string => q !== undefined);
     for (const promql of instant) {
       await expect(query('meadow', promql)).resolves.toMatchObject({
@@ -75,6 +80,28 @@ describe('the gateway metrics in fixture mode', () => {
     // Every query evaluated, none answered empty for want of support.
     expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
+  });
+
+  it("names a removed organization's namespace in the window's usage, and not among the cluster's namespaces", async () => {
+    const seenIn = async (promql: string, label: string) =>
+      (await query('meadow', promql)).data.result.map(s => s.metric[label]);
+
+    const seen = await seenIn(
+      organizationsSeenQueryFor({ days: 30 }),
+      'agent_namespace',
+    );
+    const present = await seenIn(namespacesPresentQuery(), 'namespace');
+
+    expect(seen).toContain(REMOVED_ORGANIZATION_NAMESPACE);
+    expect(present).not.toContain(REMOVED_ORGANIZATION_NAMESPACE);
+    // Every other namespace with usage is one the cluster has.
+    expect(
+      seen.filter(
+        namespace =>
+          namespace !== REMOVED_ORGANIZATION_NAMESPACE &&
+          !present.includes(namespace),
+      ),
+    ).toEqual([]);
   });
 
   it('prices the agents with sessions, on their default model', async () => {
@@ -104,6 +131,37 @@ describe('the gateway metrics in fixture mode', () => {
       const models = state.listModelConfigs('fennel', namespace);
       expect(models.find(m => m.default)?.model).toBe(FIXTURE_AGENT_MODEL);
     }
+  });
+
+  it("charges an organization's public line to it, as its list_organizations names the public namespace", async () => {
+    // The organization the person is an admin of on meadow shares an agent
+    // in its public namespace, which others run.
+    const [own] = fixturePublicAgentsOf(data.organizations, 'meadow');
+    const listing = agentManagerFixtureState().listOrganizations('meadow');
+    const organization = listing.organizations.find(
+      listed => listed.name === own.organization,
+    )!;
+    const lines = usageLinesOf(
+      organization.namespace,
+      publicNamespacesOf(listing),
+    );
+    expect(lines).toEqual({
+      private: organization.namespace,
+      public: own.namespace,
+    });
+
+    const spend = async (org: string | string[]) =>
+      total(
+        (await query('meadow', llmUsageQueriesFor({ days: 30, org }).cost)).data
+          .result,
+      );
+    const publicLine = await spend(lines!.public);
+    expect(publicLine).toBeGreaterThan(0);
+    // The page's query over both lines is the sum of the two.
+    expect(await spend([lines!.private, lines!.public])).toBeCloseTo(
+      (await spend(lines!.private)) + publicLine,
+      9,
+    );
   });
 
   it('gives the person the cost Usage · Cost shows them', async () => {

@@ -67,6 +67,12 @@ const useStyles = makeStyles(theme => ({
     border: `1px solid ${theme.palette.divider}`,
     padding: theme.spacing(2),
     borderRadius: 'var(--bui-radius-3)',
+    // Long lines wrap, so a line reads without scrolling sideways. Line
+    // breaks and each line's indentation stay as written; a wrapped
+    // continuation starts at the block's left edge. The skill file viewer
+    // sets `white-space: pre` back for whole files.
+    whiteSpace: 'pre-wrap',
+    overflowWrap: 'anywhere',
     overflowX: 'auto',
     margin: theme.spacing(2, 0),
     fontFamily: 'monospace',

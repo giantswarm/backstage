@@ -505,12 +505,32 @@ export type MemberRole = (typeof MEMBER_ROLES)[number];
 export const MEMBER_FORM_ROLES = ['editor', 'user'] as const;
 export type MemberFormRole = (typeof MEMBER_FORM_ROLES)[number];
 
-/** What each role may do, in the words of agent-manager's tool schema. */
-export const MEMBER_ROLE_DESCRIPTIONS: Record<MemberRole, string> = {
-  admin: 'manages members, models and credentials',
-  editor: 'creates agents',
-  user: 'uses them',
+/** Each role as the page names it, in the table and in the role select. */
+export const MEMBER_ROLE_LABELS: Record<MemberRole, string> = {
+  admin: 'Admin',
+  editor: 'Agent platform editor',
+  user: 'Agent platform user',
 };
+
+/** What each role may do, under its label in the role select. */
+export const MEMBER_ROLE_DESCRIPTIONS: Record<MemberRole, string> = {
+  admin: 'Manages the organization',
+  editor: 'Creates agents',
+  user: 'Uses agents',
+};
+
+/** A role's label; a role the portal does not know is shown as it comes. */
+export function memberRoleLabel(role: string): string {
+  return MEMBER_ROLE_LABELS[role as MemberRole] ?? role;
+}
+
+/**
+ * Under every field that takes a group or a person: the cluster sees an
+ * identity as Dex names it, with the connector's name in front. Not checked
+ * here; agent-manager decides.
+ */
+export const CONNECTOR_PREFIX_HINT =
+  "Prefix it with the Dex connector's name and a colon. Example: for the connector customer-ad and the identity provider group platform-admins, the identifier is customer-ad:platform-admins.";
 
 /**
  * The RoleBinding agent-platform-operator writes from the `Organization`'s
@@ -581,6 +601,24 @@ export function adminsOf(
       .filter(subject => subject.kind === kind)
       .map(subject => subject.name);
   return { adminGroups: of('Group'), adminUsers: of('User') };
+}
+
+/**
+ * The admins as `list_organization_members` lists them: the members that
+ * come from `spec.admins` (`from`), for a reader who is given no summary of
+ * the `Organization`.
+ */
+export function adminsOfMembers(
+  members: readonly OrganizationMember[],
+): OrganizationAdmins {
+  return adminsOf(members.filter(member => member.from));
+}
+
+/** Whether two admin lists hold the same names, in any order. */
+export function sameAdmins(a: OrganizationAdmins, b: OrganizationAdmins) {
+  const same = (x: string[], y: string[]) =>
+    x.length === y.length && x.every(name => y.includes(name));
+  return same(a.adminGroups, b.adminGroups) && same(a.adminUsers, b.adminUsers);
 }
 
 /**

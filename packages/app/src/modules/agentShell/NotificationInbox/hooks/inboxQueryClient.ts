@@ -5,7 +5,7 @@ import { QueryClient } from '@tanstack/react-query';
  * and the inbox's writes (a row marked read, "Mark all read").
  *
  * Not the agent-platform plugin's client the inbox renders under
- * (`AgentPlatformProviders`), for two reasons:
+ * (`AgentPlatformShellProviders`), for two reasons:
  * - that client persists every query not on its own user-scoped list to
  *   `localStorage`, so a person's notifications (titles, descriptions, links
  *   other features wrote about them) would outlive sign-out on disk unless

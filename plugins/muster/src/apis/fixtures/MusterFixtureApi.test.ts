@@ -281,6 +281,25 @@ describe('MusterFixtureApi', () => {
       ]);
     });
 
+    it('lists each tool with its annotations, as muster’s list_tools does', async () => {
+      const { tools } = await api.listTools('fennel');
+      const { tools: filtered } = await api.filterTools({
+        installation: 'fennel',
+      });
+      const annotationsOf = new Map(
+        (filtered ?? []).map(tool => [tool.name, tool.annotations]),
+      );
+      expect(tools?.some(t => t.annotations?.readOnlyHint === true)).toBe(true);
+      expect(tools?.some(t => t.annotations?.readOnlyHint === false)).toBe(
+        true,
+      );
+      const listed = (tools ?? []).filter(tool => annotationsOf.has(tool.name));
+      expect(listed.length).toBeGreaterThan(0);
+      expect(listed.map(tool => tool.annotations)).toEqual(
+        listed.map(tool => annotationsOf.get(tool.name)),
+      );
+    });
+
     it('catalogues the serving connectors’ tools and the workflows', async () => {
       const { tools, total } = await api.filterTools({
         installation: 'fennel',

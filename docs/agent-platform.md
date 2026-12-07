@@ -84,7 +84,10 @@ read, the agent's page shows a placeholder for the owner and the lists name
 no owner, unless the namespace is an organization already known; where it
 cannot be read, the owner is the namespace as it is (`namespace kagent`),
 never "Platform". Beside "Platform", an info icon (`InfoHint`, a button the keyboard reaches)
-says "Available to all organizations" (`OwnerValue`). (The code and
+says "Available to all organizations" (`OwnerValue`). The agent's page names an
+organization by its display name where it has one ("Bramble Heather" for
+`bramble-heather`), for an organization's agent and a public one alike
+(`ownerDisplayOf`, `publicOwnerName`); the agent lists keep the plain name. (The code and
 agent-manager call this the agent's tenant; the UI never does.) The agent's
 page names it beside the overview. Where the agents belong to more than one,
 the filter bar filters by it (**Owner**, the platform's agents under the
@@ -237,6 +240,24 @@ form writes. The retired sub-tab addresses redirect until the end of 2026:
 `/customize/connectors/infrastructure` and `/families` to
 `?tags=infrastructure`, `/internal` to `?tags=agent-platform`. muster's page
 shows its endpoint to copy for MCP clients.
+
+**Connecting for your session.** A connector's runtime can be healthy while
+muster is still connecting it for the person viewing the page. The portal
+shows **Connecting**, keeps tools already listed visible, and refreshes the
+catalogue every three seconds while muster reports servers in `connecting`.
+It stops polling once that field is empty or absent, or the read fails.
+Connecting is also a value of the Connectors list's Connection filter.
+
+`connecting` is muster's application data in the JSON text returned by its
+`list_tools` and `filter_tools` meta-tools, called through MCP `tools/call`.
+The [muster tool contract](https://github.com/giantswarm/muster/blob/v5.69.0/docs/reference/mcp-tools.md)
+defines server keys, including `<namespace>/<name>` for servers outside
+muster's namespace, and covers the caller's session independently of filters
+and pagination. It is not a standard MCP `tools/list` field, an OAuth state,
+or an A2A task state. `notifications/tools/list_changed` can prompt another
+read, but does not replace checking muster's result. A connection in progress
+does not imply a missing OAuth grant; sign-in offers use the separate
+`servers_requiring_auth` and auth-status answers.
 
 **Add connector** probes the address, sets the sign-in mode (company login,
 each person's own account, none, or AWS request signing) and registers the
@@ -619,13 +640,24 @@ shown yet.
   below), with the namespace under the name where it is an organization's or
   two rows read the same, and Unattributed for calls the gateway placed in no
   namespace; each
-  row carries its model calls, tokens, spend and share of spend. A row opens
-  the same page narrowed to that organization. In a calendar month, Cost
+  row carries its model calls, tokens, spend and share of spend. An
+  organization's row also counts its public namespace (see "Public agents"),
+  and reads "Private and public" before the namespace under its name. A row
+  opens
+  the same page narrowed to that organization. Narrowed to an organization
+  with a public namespace, every figure is the organization's two lines
+  together, and the **Private and public** table splits its spend into the
+  private line (its organization namespace) and the public line (its public
+  namespace, with the Public badge): model calls, tokens, spend and each
+  line's share of the organization's spend. In a calendar month, Cost
   also shows a **By person** table: spend, tokens and share of spend by the
   gateway's `user` label, the person the runtime ran the turn for (an email),
   with the calls it named nobody for as "No person recorded" (the Claude
   harness sends no person, and an environment may switch the label off).
-  One organization, one month, by agent and by person is the chargeback view.
+  Narrowed to an organization with a public namespace, there is one such
+  table for each line, **Private line by person** and **Public line by
+  person**. One organization, one month, by agent and by person is the
+  chargeback view.
 - **Connectors** — every caller's tool calls from muster's metrics. Only where
   the muster plugin is registered. Each connector in its table links to that
   connector's Usage tab on the selected installation and window; an instance
@@ -647,11 +679,22 @@ show the person's own session figures.
 **Organization.** The scope bar's Organization select, shown on Overview and
 Cost from two organizations on, narrows every gateway figure to one
 organization's agents, by the namespace they run in (the gateway's
-`agent_namespace` label). It travels in the URL as `?organization=<namespace>`
+`agent_namespace` label), and its public namespace's: the organization is the
+cost centre of both. It travels in the URL as `?organization=<namespace>`
 and is left out for every organization. Its options are the namespaces the
 gateway recorded calls for in the window, so a removed organization keeps its
 spend, plus the namespaces the roster's agents run in; a deep link to any other
-namespace is kept as the selection. An option reads as every Organization
+namespace is kept as the selection. A removed organization's namespace stays an
+option, after the current ones, with **Removed: this namespace no longer
+exists** under it: the cluster no longer has it, as kube-state-metrics'
+`kube_namespace_created` of the last hour reports the namespaces, and nothing
+else names it as current (the platform's namespace, an organization or public
+namespace the installation's `list_organizations` names, a namespace an agent
+of the roster runs in). A selection the window has no calls of is judged the
+same way. Where that read fails before its first answer, reports nothing, or
+names neither an offered nor a current namespace (another cluster's), no
+option is marked. The options wait for it,
+as for the organizations, so none is marked after it showed. An option reads as every Organization
 label in the portal does (`tenantOf`; the Cost and Overview captions, the By
 organization rows and the sessions list's Organization filter alike): the
 organization's name, `None` for the platform, a Giant Swarm organization's
@@ -1055,13 +1098,50 @@ condition names and the controller's messages stay in Technical details,
 which open on arrival; the alert's Show conditions reopens them and scrolls
 them into view.
 
+**Replace key** sits in the page's actions menu, above Delete, for an
+organization's model that names a key Secret, in its organization namespace
+or its public namespace (`modelOrganizationOf`). It shows where the person's
+SelfSubjectAccessReviews in that namespace allow creating ModelConfigs and
+updating Secrets (`useModelKeyAccess`): the organization's admins. On
+Pending erase and while Erasing it stays in the menu, disabled, with the
+reason. Its
+dialog (`ReplaceCredentialDialog`) asks agent-manager for a new key with
+`replace_organization_credential` (with `public: true` for the public
+namespace), which writes the model's key Secret only, and the person enters
+the key on the credential form. In mode commit the dialog shows the pull
+request instead. Edit model's "Enter a new key on the next page" switch asks
+for the same credential request, after saving the model's changes. The
+organization page has no Models tab: an organization's models are on
+Customize › Models, filtered by Owner, and its former address
+(`/organizations/<installation>/<name>/models`) lands on Members. Above its
+tabs, the organization's admins see an alert when it has no model yet (with
+New model) or none marked as the default (with Customize › Models)
+(`OrganizationModelsAlert`); it says nothing while the organization's
+changes are off.
+
+New model offers, under Owner, the platform and each organization whose
+namespace agent-manager manages and where the cluster lets the person create
+ModelConfigs (`useModelNamespaces`), by display name, and apart from it
+**Visibility** (`ModelOwnerField`, `modelOwnerChoices`): **Organization**,
+the organization's own agents (its organization namespace), or **Public**,
+its public agents, which everyone on the environment uses (its public
+namespace, as `list_organizations` names it, under the same review). The
+radios use the words of the New agent form's Organization and Public.
+Visibility shows where some owner offers Public, disabled with "Only an
+organization’s model can be public." for the platform; where an
+organization offers the person only one, the other radio is disabled and the field says why. A public model
+goes out with `organization` and `public: true`, and its key, the
+organization's own, is entered on the credential form. Edit model shows
+the owner and visibility read-only (`ModelOwnerSummary`): a model does not
+move between owners or namespaces; a new one is added there instead.
+
 The model form (`NewModelPage`, `ModelConfigFormFields`, `EditModelPage`) collects only model metadata. OpenAI, Anthropic, Gemini, Ollama and the native AnthropicVertexAI and GeminiVertexAI providers are editable. Vertex models take a Google project and location; LLM gateway metering, rate limits and spend reporting are unavailable for their direct Google calls. Other unsupported providers remain read-only.
 
-**An organization's model has its settings.** New model, an organization's Add model and Edit model show a Settings section for an organization's model: the token limit of an answer (providers whose ModelConfig block has `maxTokens`: Anthropic, AnthropicVertexAI, AzureOpenAI, Mistral, OpenAI) and prompt caching with its cache time, 5 minutes or 1 hour (Anthropic, Bedrock), as agent-manager's `internal/agents/model_settings.go` lists them. A new Anthropic model starts with caching on for 5 minutes, agent-manager's default. A create sends the settings of its provider; an edit sends only the settings and the display name that changed, so an omitted one keeps its stored value, and a cleared token limit or display name is sent as `0` or `""`, which removes it. The portal shows and sends them only where the `set_organization_model` schema lists `maxTokens`, `promptCaching` and `cacheTTL` (agent-manager 3.1.0 and later); elsewhere the fields stay hidden and no argument is added. A refusal that names a setting (`invalid_request`, from the API server's strict dry run) shows under that setting, or, for a setting the provider lacks, in the page's alert. The organization's Models tab shows each model's display name and, with the same schema check, a Settings column from `list_model_configs`.
+**An organization's model has its settings.** New model and Edit model show a Settings section for an organization's model: the token limit of an answer (providers whose ModelConfig block has `maxTokens`: Anthropic, AnthropicVertexAI, AzureOpenAI, Mistral, OpenAI) and prompt caching with its cache time, 5 minutes or 1 hour (Anthropic, Bedrock), as agent-manager's `internal/agents/model_settings.go` lists them. A new Anthropic model starts with caching on for 5 minutes, agent-manager's default. A create sends the settings of its provider; an edit sends only the settings and the display name that changed, so an omitted one keeps its stored value, and a cleared token limit or display name is sent as `0` or `""`, which removes it. The portal shows and sends them only where the `set_organization_model` schema lists `maxTokens`, `promptCaching` and `cacheTTL` (agent-manager 3.1.0 and later); elsewhere the fields stay hidden and no argument is added. A refusal that names a setting (`invalid_request`, from the API server's strict dry run) shows under that setting, or, for a setting the provider lacks, in the page's alert.
 
-**Every model write goes through agent-manager.** Installation and organization models use `set_organization_model`, `replace_organization_credential` and `delete_organization_object` as the person. The portal checks the manager tool schema and refuses an incompatible version. It never creates, patches or deletes model credential Secrets through its Kubernetes client. A new model's write (New model, and an organization's Add model) sends `create: true`, so a model of that name made since the form's list read is refused with `already_exists` instead of changed; the page then says the name is taken. Every agent-manager release with the model fields the schema check requires (3.1.0 and later) takes `create`; the portal still sends it only where the tool schema lists it, so a release without it is never sent an argument it would refuse. Installation writes require cluster-admin authorization; organization writes require the organization admin role. Helm and Flux ownership guards still apply. Deleting a model retains its credential Secret.
+**Every model write goes through agent-manager.** Installation and organization models use `set_organization_model`, `replace_organization_credential` and `delete_organization_object` as the person. The portal checks the manager tool schema and refuses an incompatible version. It never creates, patches or deletes model credential Secrets through its Kubernetes client. A new model's write (New model) sends `create: true`, so a model of that name made since the form's list read is refused with `already_exists` instead of changed; the page then says the name is taken. Every agent-manager release with the model fields the schema check requires (3.1.0 and later) takes `create`; the portal still sends it only where the tool schema lists it, so a release without it is never sent an argument it would refuse. Installation writes require cluster-admin authorization; organization writes require the organization admin role. Helm and Flux ownership guards still apply. Deleting a model retains its credential Secret.
 
-**Credentials belong to the shared credential form.** A new model, or Replace key and Replace credential on an organization's Models, Connectors and Egress tabs, opens the manager operation. Organization operations use `/organizations/<installation>/<name>/credentials/<operation>`; installation operations use `/customize/models/credentials/<installation>/<namespace>/<operation>`. The operation declares its target, consumers and input format. `google-service-account-json` presents the JSON uploader, while `text` or an omitted format presents the ordinary value field. JSON and API keys never enter the model form, MCP arguments, browser storage or analytics. The manager validates a Google service-account key and its project before saving; the browser displays only its project and email. The old inline key form and direct Kubernetes write hook are removed.
+**Credentials belong to the shared credential form.** A new model, Replace key on a model's page, or Replace credential on an organization's Connectors and Egress tabs, opens the manager operation. Organization operations use `/organizations/<installation>/<name>/credentials/<operation>`; installation operations use `/customize/models/credentials/<installation>/<namespace>/<operation>`. The operation declares its target, consumers and input format. `google-service-account-json` presents the JSON uploader, while `text` or an omitted format presents the ordinary value field. JSON and API keys never enter the model form, MCP arguments, browser storage or analytics. The manager validates a Google service-account key and its project before saving; the browser displays only its project and email. The old inline key form and direct Kubernetes write hook are removed.
 
 A replacement writes only the referenced Secret, after confirming every consumer and destination. `credential_consumers_changed` refuses a stale request without writing; prepare another with a fresh `requestId`. `already_exists` at a save means the object the request creates exists by then: the form says the name is taken, takes no value, and cancels the request when it is still pending. Reads and saves recheck the current identity and authorization. Strong ETags, expiry, recovery and GitOps ownership checks apply to both scopes. Commit mode requires an explicit installation model directory; it never constructs an organization for the installation.
 
@@ -1152,12 +1232,23 @@ agent-manager's words.
 
 **Admins.** The admins are the `Organization`'s `spec.admins`; the operator
 binds them to `agent-platform:admin` in `organization-admins`. The Members
-tab shows them, to a person who manages the organization, in an Admins
-section with Change admins (`update_organization`'s `adminGroups` and
-`adminUsers`, each replacing that kind). The member list marks an admin
-that comes from `spec.admins`. Add a member offers the editor and user
-roles only, and an admin has no Remove: admins change in the Admins section
-alone.
+tab lists the other members first, by role (Agent platform editor, Agent
+platform user), without the admins that come from `spec.admins`, and
+shows those in an Admins section at the bottom, to everyone who reads the
+organization (from the member list where the person does not manage it).
+The person who manages it edits them in place: Add group and Add person
+open a field for one admin, which Cancel, Escape and a successful add
+close. Each add, and each Remove
+once confirmed (with a warning for their own entry and for the last
+admin), sends both kinds whole to `update_organization` (`adminGroups` and
+`adminUsers`). For an organization applied from git that opens a pull
+request, and the section takes no other change until the admins
+agent-manager reports differ, so a second pull request cannot undo the
+first. Add member, under the table,
+opens a form that offers the editor and user roles only: admins change in
+the Admins section alone. Every field that takes a group or a person
+explains that it starts with the Dex connector's name and a colon; the
+portal does not check it.
 
 **Delete** asks for the organization's name, and lists what the delete
 erases as `get_organization` answers it, the organization namespace and
@@ -1201,16 +1292,30 @@ acts on the organization namespace.
 - **The agent lists.** The namespaced read of Agents also reads the public
   namespaces `list_agents` names, and the public agents join the rows
   (`withPublicAgents`): one row for each agent, from the read, and from
-  `list_agents`' summary only on an installation whose own read has not
-  answered or failed, so a cached summary never brings back an agent the read
-  no longer holds. Such a row names its
+  `list_agents`' summary only where the read cannot speak for the agent
+  (`publicAgentsToJoin`): the installation's read has not answered or
+  failed, it did not answer in the agent's namespace (a namespace that
+  refused the person's list), or agent-manager says the agent's release has
+  rendered no Agent (`exists: false`: a first install still running, or one
+  that failed, which the row shows as Not ready with the release's message).
+  A release being uninstalled makes no row, and an agent the read held and
+  then lost while the list is open makes none from the listing it was lost
+  under: the list reads the listing again at once, and only a listing that
+  answered after the loss names it again. So a cached summary never brings
+  back an agent deleted while the list is open. The list also reads the
+  listing again every minute while it names public agents, as it reads the
+  Agents, so a row from a summary follows a failed install or a deletion
+  made elsewhere. Such a row names its
   organization as its owner ("Owner: <organization>", also where the list
   has one owner) and carries the **Public** badge. What the badge means,
   that the organization shares the agent with everyone and that it may use
   the organization's credentials, is the name's tooltip and the link's
   description. The agent's page names the organization with the badge and
   an info icon that says the same; the name links to the organization's
-  page only where the person's organizations list it.
+  page only where the person's organizations list it. Where the person may
+  not change a public agent, the page's alert (and the edit page's) names
+  that organization's admins as the ones who do, never the platform team:
+  only they write in its public namespace.
 - **The tools.** `AgentManagerClient` sends every agent tool on a public
   namespace, `start_session` included, with `organization` and
   `public: true`, never with `namespace`, which agent-manager refuses. Where
@@ -1240,57 +1345,121 @@ acts on the organization namespace.
   that the organization shares the connector with everyone and that it may
   use the organization's credentials; it is not marked as the
   organization's own, which stays for the agent's own organization
-  namespace. A change of the agent's owner keeps it. Where the person may
-  not list MCPServers cluster-wide, `useMusterServers` lists them in each
-  public namespace the listing names; a namespace whose list is refused or
-  fails adds nothing and shows no error. The agent page's Toolset names
-  the organization and the badge beside such a selector.
-- **The organization's page.** Its Agents tab lists the organization
-  namespace's agents and, apart from them and with the Public badge, the
-  public namespace's (`list_agents` with `organization`, and `public: true`
-  for the public one; agent-manager lists a release before its Agent
-  renders, so a moved or created agent shows where it is at once). The
-  Models tab shows the public namespace's models as **Public models**,
-  apart from the organization's. The public namespace is the one
-  `list_organizations` names as `publicNamespace`, also while it is empty.
-  The public sections and their controls show where the person's
-  SelfSubjectAccessReviews in the public namespace allow them: create
-  HelmReleases for the public agents and **New public agent**
-  (`usePublicNamespaceAccess`), create ModelConfigs for the public models and
-  **Add model**, update Secrets for **Replace key** (`useOrganizationAccess`
-  in the public namespace). Today these are the organization's admins;
-  anybody else sees the page as before, and nothing of the public namespace
-  is read for them.
-  - **New public agent** opens the New agent form with the public namespace
-    as its place (`newPublicAgentState`, in the router state, never the
-    address). The form holds it (`publicAgent`, kept in the draft) and
-    offers that place alone where `get_info` lists it as `managed`; the
-    Owner field says so with the badge, and **Choose another owner** offers
-    the person's organizations again. The create goes out with
-    `organization` and `public: true`, live or by pull request. While the
-    public namespace has no model, the button is off and says to add a
-    public model first.
-  - **Public models.** Add model and Replace key are the organization's
-    model and credential flow with `public: true` on
-    `set_organization_model` and `replace_organization_credential`; the key
-    is entered on the credential form. The client also finds a public
-    namespace's organization in `list_organizations` for a model write that
-    names the namespace alone.
-  - **Move.** **Move to public** on an organization agent, and **Move to
-    <organization>** on a public one, call `move_agent` (`to: public` or
-    `private`) where the reviews allow creating HelmReleases in the target
-    and deleting them in the source. Its dialog shows the move's dry run
-    first: the person's own sessions that end, that every other person's
-    end too (counted where kagent lets the person list them, a platform
-    admin), the connectors the tool list names outside the public
-    namespaces, and agent-manager's notes. **Move agent** moves it;
-    **Cancel** moves nothing. An agent applied from git moves by pull
-    request. A refused dry run offers no Move agent.
+  namespace. A change of the agent's owner keeps it, with the tools picked
+  one by one from it (`tool:x_<public namespace>_…`, its Read-only), and so
+  does a change between the **Organization** and **Public** owners on the
+  same environment; another environment drops both (`selectionForTenant`). The
+  form records the public namespaces of the tools picked one by one once the
+  organization directory names them (`publicToolNamespaces`, kept in the
+  draft), so another environment drops them also where the directory cannot
+  say at that moment that their namespace is public: it still reads the
+  environment left, that read failed, or the installation inventory cannot
+  read it. Where
+  the person may not list MCPServers cluster-wide, `useMusterServers` lists
+  them in each public namespace the listing names; a namespace whose list is
+  refused or fails adds nothing and shows no error. The agent page's
+  Toolset names the organization and the badge beside such a selector.
+- **The New agent form.** Its Owner field offers **Organization** and
+  **Public** as radios to a person who may create agents in the public
+  namespace of one of their organizations: one `list_organizations` names
+  as a member, with a `publicNamespace` that `get_info` lists among the
+  person's `managed` namespaces (an access review as the person), and
+  whose changes are not off (Pending erase, Erasing). Today these are the
+  organization's admins; anybody else sees the field as before. Public
+  lists those organizations by name; only one whose public namespace is
+  known to hold a model (`list_model_configs`) is picked. One with none
+  yet is shown disabled, with a line that links to New model to add a
+  public model first; while the models are read, or where the read failed,
+  it is disabled with that reason, and Public waits until one is ready. The form holds the pick
+  (`publicAgent`, kept in the draft) and offers that place alone; picking
+  Organization offers the person's organizations again. A draft that holds
+  a public place the person may no longer create in says so, with
+  **Choose another owner**. The create goes out with `organization` and
+  `public: true`, live or by pull request.
+- **The agent's page.** Its actions menu offers **Make public…** on an
+  agent of an organization namespace and **Limit to <organization>…**
+  (its display name) on a public one (`useAgentMoveOffer`, the words from
+  `agentMoveWords`), where the person's
+  SelfSubjectAccessReviews allow creating HelmReleases in the target and
+  deleting them in the source (`usePublicNamespaceAccess`, today the
+  organization's admins), the agent's other writes are offered, and the
+  organization's changes are not off. Not for an agent being removed, nor
+  while `get_agent` has not said who owns it. The move calls `move_agent` (`to:
+public` or `private`). Its dialog (`MoveAgentDialog`) shows the move's dry
+  run first: one sentence on who can use the agent then (everyone on the
+  installation, or only the organization's members), that its page moves
+  to a new address, the person's own sessions that end, that every other
+  person's end too (counted where kagent lets the person list them, a
+  platform admin), the connectors the tool list names outside the public
+  namespaces, and agent-manager's notes. Its title and confirm use the
+  menu's words (**Make public**, **Limit to <organization>**); the confirm
+  moves it and opens the agent's page at its new address, since its
+  namespace changed; **Cancel** moves nothing. An agent applied from git
+  moves by pull request, which the dialog shows. A refused dry run offers
+  no confirm.
+  - **The model of a moved agent.** The two namespaces of an organization
+    have models of their own, often named differently. Where the target has
+    no model of the agent's name, agent-manager 4.2.0-rc.28 and later
+    (giantswarm/agent-manager#569) switch the agent to the target's default
+    model and name the switch in the dry run's `modelChange` (`from`, `to`,
+    `reason`). The dialog shows it before the person confirms ("Its model
+    changes from claude-sonnet to claude-haiku", and why, in plain words)
+    and leaves agent-manager's note that repeats it out of the notes. After
+    a live move the toast names the model the agent now runs on; after a
+    move by pull request the dialog says it runs on that model once the
+    pull request is merged. A target with no default model (none, or
+    several marked as the default, or no model at all) refuses the move:
+    the dialog says so in plain words with the agent's model and what to do
+    under Customize › Models (`moveModelRefusal`, pinned to agent-manager's
+    wording; any other wording shows as agent-manager says it), and offers
+    no confirm. An older agent-manager sends no `modelChange` and
+    refuses a model the target lacks in its own words: the dialog shows
+    those, as before.
+- **The organization's page.** Its agents are on Customize › Agents and
+  its models on Customize › Models, each with the Owner filter; the page
+  has no Agents or Models tab, and their former addresses
+  (`/organizations/<installation>/<organization>/agents` and `/models`)
+  open Members.
+  - **Public models.** They are on Customize › Models. New model offers
+    the public namespace as an Owner to whom the cluster lets create
+    ModelConfigs there, and the model's page offers Replace key in its
+    actions menu where they may also update Secrets there (see "Model
+    management"): the organization's model and credential flow with
+    `public: true` on `set_organization_model` and
+    `replace_organization_credential`; the key is entered on the credential
+    form. The client also finds a public namespace's organization in
+    `list_organizations` for a model write that names the namespace alone.
+    The model's page shows the Public badge and offers **Edit**, **Set as
+    default** and **Delete** where the person's access review and agent-manager's dry run
+    allow them, as for a model of the organization namespace: the page's
+    checks (`modelOrganizationOf`, which `modelConfigEditOwner`,
+    `isListenerRouted` and `isEditOwnerUndecided` read) take a namespace for
+    a public one only where `list_organizations` names it as the
+    `publicNamespace` of one of the person's organizations, never by its
+    name, and every write goes out with `organization` and `public: true`
+    (`modelPlaceArguments`).
   - A public write in mode commit that agent-manager refuses because the
     organization's content path has no kustomization file (an organization
     created directly has none) shows that in plain words, with the folder
     and the repository (`contentNotKustomized`), on the create, the model
     and the move alike.
+- **Usage.** The organization is the cost centre of its public namespace
+  too: its spend has a private and a public line, each by person in a
+  calendar month (see "Usage"). The Usage page charges a public namespace to
+  its organization only where the installation's `list_organizations` names
+  it as the organization's `publicNamespace` (`publicNamespacesOf` in
+  `lib/usageOrganization.ts`): the By organization row and the Organization
+  select fold it into the organization, and the organization's narrowed
+  queries match both namespaces
+  (`agent_namespace=~"<namespace>|<public namespace>"`). Overview and Cost,
+  narrowed or not, and the select's
+  options wait for that listing, so an organization's figures never show
+  first without its public line and then change. Any
+  other public namespace, one of an organization the person is not a
+  member of (`list_agents` names its organization, but not its organization
+  namespace) or one no listing names, stays a namespace of its own, by its
+  name. Who sees what does not change: the page shows every organization's
+  spend to everyone who can read the environment's metrics, as before.
 
 ### The serving layer (Model hosting)
 
@@ -2016,6 +2185,14 @@ exclusions also cover `session-states`, `session-usage` and every `muster` key.
 The filter composes with `kubernetes-react`'s `shouldPersistQuery`, so only
 successful queries persist.
 
+**The blob belongs to one person.** The gs, flux and agent-platform providers
+persist through `usePluginQueryPersister`, which stores each user's cache
+under `<plugin>-react-query-cache:<user entity ref>`. No identity means no
+restore or write. Signing out removes every plugin's persisted cache and
+stops further writes from the page (`removePersistedQueryClients`, called by
+the identity `AppSignInPage` hands the app). Browser storage failures disable
+persistence without preventing sign-out.
+
 **The blob is versioned.** `PersistQueryClientProvider` gets
 `buster: AGENT_PLATFORM_CACHE_BUSTER` (`api.kagent.dev/v1alpha3`) and discards a
 blob with another buster, so a CR schema change (`kagent.dev/v1alpha3
@@ -2279,8 +2456,7 @@ it again. Content counts as new only when it grows below the visible part by
 more than 8px, including what streams in during the reader's own scroll and
 what grows inside the sent turn's room, and not when the reader changed it:
 disclosures in the conversation (`aria-expanded` — _Show more_, the tool activity rows — and
-markdown `<summary>` folds) as they are pressed, a control elsewhere that calls
-`markReaderChange` (the tool activity switch), and the window getting
+markdown `<summary>` folds) as they are pressed, and the window getting
 narrower or wider. Status rows are not content: the conversation's end is
 measured above the Working row, a lost stream's row and a stall
 (`SessionTimeline`'s `STATUS_ROW_ATTRIBUTE`), so the button waits for reply
@@ -2538,24 +2714,19 @@ summary (`segmentTurn`, `summarizeWork` in `SessionTimeline/helpers.ts`):
 tools counted by name, calls by call, `load_skill` as skills, delegations as
 agents; no duration, since kagent records no per-call timing. A single call
 folds too (T40). Approvals, questions, messages, attachments and turn endings
-never fold. A summary is open while its run is in progress and collapsed after.
+never fold. A summary starts folded, also while its run is in progress: the
+folded line then turns and counts the steps as they land ("Used 2 tools · 5
+steps"), and opening it shows the steps so far, which keep coming. Opened or
+closed by the reader, it stays so when the turn ends.
 
 **Technical detail is a fold-out in place, never a view-wide toggle** (PO,
 2026-10-10). A row outside a summary reads plainly (`humanizeToolName`) and
 folds out its exact call. The pending approval card always shows the exact
 arguments Allow would run.
 
-**"Show tool activity" hides the work, not detail** (PO, S9). One small
-switch at the end of the header's meta line, after "Started …", on by default
-and stored per person (`useShowToolActivity`, key `showToolActivity` in the
-`agent-platform` bucket). Off, the timeline keeps
-messages, attachments, turn endings, questions and the approval the session is
-waiting on (`openApprovalId`: the newest one, unanswered, while the session
-awaits input), and drops work summaries, lone reasoning and every other
-permission request (`isConversationSegment`). A turn left empty shows no
-marker; the "Working…" row stays. The conversation and the switch wait for the
-stored choice (cached for the app load, the default after 3 s), so the work
-never shows and then hides.
+**Tool activity is always there, folded** (PO). There is no switch to hide
+it: the folded summary line is quiet enough on its own. A stored
+`showToolActivity` value from the switch the page once had is ignored.
 
 **The composer is docked** (T40): `position: sticky` at the end of the
 conversation column, offset by `--agent-shell-mobile-bar-height` on phones, and
@@ -2832,11 +3003,9 @@ minutes.
 
 Once everything above the conversation has scrolled out of view, the header
 turns into one compact row at the top of the view: the session's name in a
-smaller font, its state, the agent, "Show tool activity", the pin and the
-actions menu. The environment and the start date are left out
-(`ShellPageExpandedOnly`); scrolling back up restores the full header. At
-phone width the switch is left out too: beside the state and the agent it
-wraps the row to a third line over the conversation.
+smaller font, its state, the agent, the pin and the actions menu. The
+environment and the start date are left out (`ShellPageExpandedOnly`);
+scrolling back up restores the full header.
 
 It is `ShellPage`'s `compactHeader` option, so another long page can opt in.
 It is the same header, not a copy: the h1 (the rename button) and the actions
@@ -2851,15 +3020,10 @@ leaves out. A `scroll-margin-top` on everything but the header keeps
 whatever is scrolled into view below the compact row, and its fade is off
 under `prefers-reduced-motion`. It is a margin on the content rather than a
 `scroll-padding-top` on the document: padding counts the stuck header's own
-top as hidden, so pressing the switch, whose input react-aria focuses on
-every press, scrolled the page to the top for a frame and back, a flicker.
+top as hidden, so focusing a control in it scrolls the page to the top for a
+frame and back, a flicker.
 
-The switch stays usable mid-session: toggling it adds or removes work
-summaries above and below the place being read, so `useReadingAnchor` records
-the first entry in view that survives the toggle (a message or a turn marker,
-never a work summary) and its offset, turns the browser's scroll anchoring off
-for that change, and scrolls back by however far the entry moved, before
-paint. The header, its spacer and the sentinel are `overflow-anchor: none`:
+The header, its spacer and the sentinel are `overflow-anchor: none`:
 anchored on the sticky header, the browser would scroll the page when it turns
 back into the expanded header, which turns it compact again, a flicker. The
 compact header also expands only once the content's start is 24px back in
@@ -4050,6 +4214,31 @@ the change becomes a pull request. Update skills then dry-runs with
 `mode: commit` (reported as `agentUpdated` with `mode: commit`,
 `change: skillsRefreshed`) and shows the pull request. Without the capability,
 all three are withheld.
+
+An agent whose Flux labels name a Kustomization that cannot confirm them (it
+is gone, has no inventory yet, or cannot be read) is `managed: 'unconfirmed'`:
+Flux may apply its release, so agent-manager refuses live writes. The portal
+offers no write for it at all, a pull request included, whatever the `commit`
+capability says, and the same for a `managed` value it does not know
+(`isOwnershipUncertain`): Edit, Update skills, Change Harness, Delete, the
+organization's Move, the skill page's update of its agents and the egress
+alert's edit link are withheld. An info alert above the tabs says why in plain
+words, with agent-manager's `helmRelease.gitOpsUnconfirmed` under "What
+agent-manager reports", open, since it names the Kustomization to pass on (an
+unknown value's is folded); a deep link into `EditAgentPage` gets the same
+sentence (`agentManagerAbsenceReason`). The set is "uncertain", wider than
+agent-manager's one value: a later pull request for `unconfirmed` takes it out
+of the set, and an unknown value stays read-only.
+
+A write dialog (Update skills, Change Harness, Delete) keeps the mode it
+opened with, but not past a fresh read that leaves the agent no write while it
+is open: its ownership turned uncertain, it became the platform's, or
+agent-manager went away. The page then passes `readOnly` to the dialog, which
+writes nothing, live or by pull request: it says "You can no longer change
+this agent" with the same sentence and offers only Close. While a verdict is
+read again there is no sentence, and only the confirm locks. A pull request
+the dialog already opened stays shown. In fixture mode one agent on `fennel`
+is `managed: 'unconfirmed'` (`docs/fixtures.md`, "agent-manager").
 
 Withheld actions are left out of the menu, not shown disabled; the Overview's
 "Managed through GitOps" card explains. `agentManagerAbsenceReason` remains for
