@@ -5,7 +5,7 @@ import { renderInTestApp } from '@backstage/frontend-test-utils';
 import { TestApiProvider } from '@backstage/test-utils';
 import { kubernetesApiRef } from '@backstage/plugin-kubernetes-react';
 import { QueryClient } from '@tanstack/react-query';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { musterApiRef } from '@giantswarm/backstage-plugin-muster';
 import { PageHeaderActionsProvider } from '@giantswarm/backstage-plugin-ui-react';
@@ -202,11 +202,19 @@ describe('Add a model, under the Models tab: the owner', () => {
         ['kagent', PAYMENTS.namespace, PUBLIC].sort(),
       ),
     );
+    // Owners only: the public namespace is the organization's Visibility.
     await user.click(owner);
     expect(
       screen.getAllByRole('option').map(option => option.textContent),
-    ).toEqual(['Platform', 'payments', 'payments (public)']);
-    await user.click(screen.getByRole('option', { name: 'payments (public)' }));
+    ).toEqual(['Platform', 'payments']);
+    await user.click(screen.getByRole('option', { name: 'payments' }));
+    const visibility = screen.getByRole('radiogroup', { name: 'Visibility' });
+    expect(
+      within(visibility).getByRole('radio', { name: /^Organization/ }),
+    ).toBeChecked();
+    await user.click(
+      within(visibility).getByRole('radio', { name: /^Public/ }),
+    );
 
     // The organization's own key, on the credential form.
     expect(
@@ -247,6 +255,43 @@ describe('Add a model, under the Models tab: the owner', () => {
     expect(
       screen.getAllByRole('option').map(option => option.textContent),
     ).toEqual(['Platform', 'payments']);
+    // No owner offers Public: no Visibility.
+    expect(screen.queryByRole('radiogroup', { name: 'Visibility' })).toBeNull();
+  });
+
+  it('offers Visibility for an organization only, off with the reason for the platform', async () => {
+    const user = userEvent.setup();
+    await renderNewModel({
+      ...MEMBER,
+      mine: { organizations: [{ ...PAYMENTS, publicNamespace: PUBLIC }] },
+    });
+
+    const visibility = await screen.findByRole('radiogroup', {
+      name: 'Visibility',
+    });
+    // The platform is picked first: no visibility applies.
+    expect(
+      within(visibility).getByRole('radio', { name: /^Public/ }),
+    ).toBeDisabled();
+    expect(
+      within(visibility).getByRole('radio', { name: /^Organization/ }),
+    ).not.toBeChecked();
+    expect(
+      within(visibility).getByText(
+        'Only an organization’s model can be public.',
+      ),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Owner/ }));
+    await user.click(screen.getByRole('option', { name: 'payments' }));
+    expect(
+      within(visibility).getByRole('radio', { name: /^Public/ }),
+    ).toBeEnabled();
+    expect(
+      within(visibility).queryByText(
+        'Only an organization’s model can be public.',
+      ),
+    ).toBeNull();
   });
 
   it('shows no owner picker when only the platform namespace qualifies', async () => {

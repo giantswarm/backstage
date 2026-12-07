@@ -1121,11 +1121,19 @@ changes are off.
 
 New model offers, under Owner, the platform and each organization whose
 namespace agent-manager manages and where the cluster lets the person create
-ModelConfigs (`useModelNamespaces`), each followed by its public namespace,
-as `list_organizations` names it, under the same review: "<organization>
-(public)". A model saved there goes out with `organization` and
-`public: true`, and its key, the organization's own, is entered on the
-credential form.
+ModelConfigs (`useModelNamespaces`), by display name, and apart from it
+**Visibility** (`ModelOwnerField`, `modelOwnerChoices`): **Organization**,
+the organization's own agents (its organization namespace), or **Public**,
+its public agents, which everyone on the environment uses (its public
+namespace, as `list_organizations` names it, under the same review). The
+radios use the words of the New agent form's Organization and Public.
+Visibility shows where some owner offers Public, disabled with "Only an
+organization’s model can be public." for the platform; where an
+organization offers the person only one, the other radio is disabled and the field says why. A public model
+goes out with `organization` and `public: true`, and its key, the
+organization's own, is entered on the credential form. Edit model shows
+the owner and visibility read-only (`ModelOwnerSummary`): a model does not
+move between owners or namespaces; a new one is added there instead.
 
 The model form (`NewModelPage`, `ModelConfigFormFields`, `EditModelPage`) collects only model metadata. OpenAI, Anthropic, Gemini, Ollama and the native AnthropicVertexAI and GeminiVertexAI providers are editable. Vertex models take a Google project and location; LLM gateway metering, rate limits and spend reporting are unavailable for their direct Google calls. Other unsupported providers remain read-only.
 

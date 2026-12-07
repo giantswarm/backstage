@@ -52,14 +52,18 @@ import {
 } from '../../lib/modelConfigs';
 import { isMarkedDefault, markedIn } from '../../lib/defaultModel';
 import { slugify } from '../../lib/slugify';
+import { ownerDisplayOf, tenantInSentence } from '../../lib/tenants';
 import {
-  organizationAsOwner,
-  OWNER_LABEL,
-  ownerOf,
-  tenantInSentence,
-} from '../../lib/tenants';
-import { publicNamespaceInSentence } from '../../lib/publicNamespaces';
+  publicNamespaceInSentence,
+  publicOwnerName,
+} from '../../lib/publicNamespaces';
 import { useModelNamespaces } from '../../hooks/useModelNamespaces';
+import {
+  modelNamespaceOf,
+  modelOwnerChoices,
+  type ModelVisibility,
+} from '../../lib/modelOwners';
+import { ModelOwnerField, ModelOwnerSummary } from './ModelOwnerField';
 import { platformModelsUnknown } from '../../hooks/modelScope';
 import { useSaveOrganizationModel } from '../../hooks/useSaveOrganizationModel';
 import { useModelSettingsSupport } from '../../hooks/useModelSettingsSupport';
@@ -223,7 +227,15 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
   const { namespaces, isLoading: isLoadingNamespaces } = useModelNamespaces(
     edit ? undefined : installation,
   );
-  const [chosenNamespace, setChosenNamespace] = useState<string>();
+  // Its owner, the platform or one organization, and for an organization
+  // who its model serves: its own agents or its public ones.
+  const owners = useMemo(
+    () => modelOwnerChoices(namespaces, directory, listing, platform),
+    [namespaces, directory, listing, platform],
+  );
+  const [chosenOwner, setChosenOwner] = useState<string>();
+  const [chosenVisibility, setChosenVisibility] = useState<ModelVisibility>();
+  const owner = owners.find(choice => choice.id === chosenOwner) ?? owners[0];
   // A new model's owners are still being learned.
   const choosingOwner = isLoadingNamespaces;
   // Why the installation's Organizations stay unknown once read, if they
@@ -245,10 +257,10 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
   let target: string | undefined;
   if (edit) {
     target = edit.modelConfig.getNamespace();
-  } else if (chosenNamespace && namespaces.includes(chosenNamespace)) {
-    target = chosenNamespace;
+  } else if (owner) {
+    target = modelNamespaceOf(owner, chosenVisibility);
   } else {
-    target = namespaces[0] ?? platform;
+    target = platform;
   }
   const namespace = target ?? '';
   let heldReason: string | undefined;
@@ -599,6 +611,21 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
         </WizardStepHeading>
       )}
 
+      {edit && (
+        <ModelOwnerSummary
+          owner={
+            organization?.publicOwner
+              ? publicOwnerName(organization.publicOwner)
+              : ownerDisplayOf(namespace, directory, platform)
+          }
+          visibility={
+            organization
+              ? (organization.public && 'public') || 'organization'
+              : undefined
+          }
+        />
+      )}
+
       {!edit && !singleInstallation && (
         <Card>
           <CardBody>
@@ -655,42 +682,25 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
         />
       )}
 
-      {!edit && installation && namespaces.length > 1 && (
-        <Card>
-          <CardBody>
-            <SectionHeader
-              variant="title-x-small"
-              title={OWNER_LABEL}
-              description="A model serves the agents of its owner: the platform’s, one organization’s, or an organization’s public agents."
-            />
-            <Select
-              aria-label={OWNER_LABEL}
-              isRequired
-              options={namespaces.map(choice => {
-                // An organization's public namespace, by its organization.
-                const publicOwner = modelOrganizationOf(
-                  choice,
-                  directory,
-                  listing,
-                )?.publicOwner;
-                return {
-                  id: choice,
-                  label: publicOwner
-                    ? `${organizationAsOwner(publicOwner.organization)} (public)`
-                    : ownerOf(choice, directory, platform),
-                };
-              })}
-              selectedKey={namespace}
-              onSelectionChange={key => {
-                if (key) {
-                  setChosenNamespace(String(key));
-                  setMakeDefault(false);
-                }
-              }}
-            />
-          </CardBody>
-        </Card>
-      )}
+      {!edit &&
+        installation &&
+        owner &&
+        (owners.length > 1 || owner.publicNamespace) && (
+          <ModelOwnerField
+            installation={installation}
+            owners={owners}
+            owner={owner}
+            visibility={chosenVisibility}
+            onOwnerChange={id => {
+              setChosenOwner(id);
+              setMakeDefault(false);
+            }}
+            onVisibilityChange={visibility => {
+              setChosenVisibility(visibility);
+              setMakeDefault(false);
+            }}
+          />
+        )}
 
       <ModelConfigFormFields
         providers={providers}
