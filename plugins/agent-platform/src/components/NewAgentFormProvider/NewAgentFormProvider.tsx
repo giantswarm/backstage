@@ -302,9 +302,14 @@ export type NewAgentFormContextValue = TagsFieldUpdaters & {
   /**
    * Creates the agent in an organization's public namespace (its
    * installation picked with it), or, with `undefined`, offers the owners of
-   * the person's organizations again.
+   * the person's organizations again. `next`, with `undefined`: the tenant
+   * to pick once they are read, recorded as the person's own pick. No tenant
+   * is held meanwhile, so the step is not checked again.
    */
-  setPublicAgent: (target: PublicAgentTarget | undefined) => void;
+  setPublicAgent: (
+    target: PublicAgentTarget | undefined,
+    next?: string,
+  ) => void;
   /** Picks the tenant; a model of another namespace is dropped. */
   selectTenant: (tenant: string) => void;
   selectModelConfig: (
@@ -1059,7 +1064,7 @@ export function NewAgentFormProvider({
             ? prev
             : { ...prev, tenantChoicesUnread: unread },
         ),
-      setPublicAgent: target =>
+      setPublicAgent: (target, next) =>
         setState(prev => {
           if (
             prev.publicAgent?.namespace === target?.namespace &&
@@ -1081,6 +1086,7 @@ export function NewAgentFormProvider({
           return {
             ...prev,
             publicAgent: target,
+            ...(!target && next ? { ownTenant: next } : {}),
             installation,
             toolset: selectionForTenant(
               prev.toolset,

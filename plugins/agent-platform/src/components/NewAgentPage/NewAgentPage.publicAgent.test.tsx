@@ -381,6 +381,60 @@ describe('New agent: an agent of an organization’s public namespace', () => {
     expect(listed.namespace).toBeDefined();
   });
 
+  it('keeps the Owner and Visibility fields, and the focus, on a move between Public and Organization', async () => {
+    const user = userEvent.setup();
+    const { target } = await openFor('admin');
+    await publicPicked();
+    const owner = screen.getByRole('button', { name: /Owner$/ });
+    const visibility = screen.getByRole('radiogroup', { name: 'Visibility' });
+
+    await user.click(screen.getByRole('radio', { name: /^Organization/ }));
+    await waitFor(() =>
+      expect(form()).toHaveTextContent(/tenant=agents-\S+ error=$/),
+    );
+    // The same fields, never mounted again, and the radio keeps the focus.
+    expect(owner).toBeInTheDocument();
+    expect(visibility).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /^Organization/ })).toHaveFocus();
+    expect(screen.queryByText('Loading your draft…')).toBeNull();
+
+    await user.click(screen.getByRole('radio', { name: /^Public/ }));
+    await waitFor(() =>
+      expect(form()).toHaveTextContent(`tenant=${target.namespace} error=`),
+    );
+    expect(owner).toBeInTheDocument();
+    expect(visibility).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /^Public/ })).toHaveFocus();
+  });
+
+  it('keeps Public chosen over an owner that does not offer it, for the next owner that does', async () => {
+    const { state, listed, target } = await openFor('admin');
+    await publicPicked();
+    const empty = state
+      .listOrganizations(INSTALLATION)
+      .organizations.find(
+        organization =>
+          organization.permissions.manage &&
+          organization.namespace &&
+          organization.publicNamespace &&
+          state.listModelConfigs(INSTALLATION, organization.publicNamespace)
+            .length === 0,
+      )!;
+    expect(empty).toBeDefined();
+
+    await pickOwner(empty.displayName ?? empty.name);
+    await waitFor(() =>
+      expect(form()).toHaveTextContent(`tenant=${empty.namespace} error=`),
+    );
+    expect(screen.getByRole('radio', { name: /^Organization/ })).toBeChecked();
+
+    await pickOwner(listed.displayName ?? listed.name);
+    await waitFor(() =>
+      expect(form()).toHaveTextContent(`tenant=${target.namespace} error=`),
+    );
+    expect(screen.getByRole('radio', { name: /^Public/ })).toBeChecked();
+  });
+
   it('keeps the public connectors picked on Organization', async () => {
     const user = userEvent.setup();
     const { target } = await openFor('admin', {

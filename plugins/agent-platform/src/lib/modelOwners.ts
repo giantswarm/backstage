@@ -4,7 +4,7 @@ import type {
   OrganizationListing,
 } from './organizations';
 import { publicOwnerName } from './publicNamespaces';
-import type { OwnerChoice } from './owners';
+import { withDistinctLabels, type OwnerChoice } from './owners';
 import { ownerDisplayOf } from './tenants';
 
 /**
@@ -38,6 +38,7 @@ export function modelOwnerChoices(
         label: organization.publicOwner
           ? publicOwnerName(organization.publicOwner)
           : ownerDisplayOf(namespace, directory, platform),
+        name: organization.organization,
         isOrganization: true,
       };
       byOrganization.set(organization.organization, owner);
@@ -50,5 +51,5 @@ export function modelOwnerChoices(
       owner.id = namespace;
     }
   }
-  return owners;
+  return withDistinctLabels(owners);
 }

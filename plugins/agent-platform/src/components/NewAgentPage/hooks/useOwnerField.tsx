@@ -46,10 +46,10 @@ import {
 import type { ListedOrganization } from '../../../lib/organizations';
 import { useNewAgentForm } from '../../NewAgentFormProvider';
 import { LabelledField } from '../../LabelledField';
-import { areChangesOff } from '../../OrganizationPage/OrganizationStatusAlert';
 import { PublicBadge } from '../../PublicBadge';
 import { useOrganizationDirectory } from '../../OrganizationDirectoryProvider';
 import { VisibilityField } from '../../VisibilityField';
+import { usePublicOwners } from './usePublicOwners';
 
 /** Owner's description where the platform or another namespace may own it. */
 const DESCRIPTION =
@@ -88,30 +88,6 @@ function publicHeldReason(
   }
 }
 
-/**
- * The organizations whose public namespace the person may create agents in:
- * those they belong to whose public namespace agent-manager lists among the
- * places the person may create in (`get_info`'s `namespaces.managed`, an
- * access review as the person): today the organization's admins. Not one
- * on Pending erase or Erasing, whose changes are off.
- */
-export function publicOwnersOf(
-  organizations: readonly ListedOrganization[],
-  managed: readonly string[] | undefined,
-): (ListedOrganization & { publicNamespace: string })[] {
-  return organizations.filter(
-    (
-      organization,
-    ): organization is ListedOrganization & {
-      publicNamespace: string;
-    } =>
-      organization.permissions.member &&
-      !areChangesOff(organization) &&
-      Boolean(organization.publicNamespace) &&
-      (managed ?? []).includes(organization.publicNamespace ?? ''),
-  );
-}
-
 /** Which of a field's problems shows now: `useFieldValidation`'s `errorFor`. */
 export type TenantErrorFor = (
   field: 'tenant',
@@ -139,6 +115,8 @@ export type OwnerField = {
   inMain: boolean;
   /** The sole tenant's namespace, when the field is a line. */
   sole?: string;
+  /** The sole owner as the line names it. */
+  soleLabel?: string;
   /** The field itself, for the page to put directly after Environment. */
   field: ReactNode;
 };
@@ -193,13 +171,7 @@ export function useOwnerField({
   const description = byOrganization ? ORGANIZATION_DESCRIPTION : DESCRIPTION;
   // The public namespaces the person may create agents in, each its
   // organization's Public.
-  const publicOwners = useMemo(
-    () =>
-      byOrganization && mine
-        ? publicOwnersOf(mine.organizations, info?.namespaces?.managed)
-        : [],
-    [byOrganization, mine, info?.namespaces?.managed],
-  );
+  const publicOwners = usePublicOwners(installation);
   const publicNamespaces = useMemo(
     () => publicOwners.map(organization => organization.publicNamespace),
     [publicOwners],
@@ -369,7 +341,11 @@ export function useOwnerField({
     };
   }
 
-  if (!managed) {
+  // The field stays while the form reads the choices again after a move
+  // between an organization's two places: it keeps its place and the focus.
+  const keepsField =
+    !managed && publicOwners.length > 0 && owners.some(isPickableOwner);
+  if (!managed && !keepsField) {
     // Still reading, or agent-manager did not answer (or answered without
     // a list, where no owner is asked for). Nothing, rather than a line that
     // would vanish a moment later in the common single-place case, until a
@@ -410,7 +386,7 @@ export function useOwnerField({
   }
 
   const pickable = owners.filter(isPickableOwner);
-  if (pickable.length === 0) {
+  if (managed && pickable.length === 0) {
     let nowhere: ReactNode;
     if (blocked.length > 0) {
       // Organizations, but none to create agents in: no picker of disabled
@@ -462,13 +438,19 @@ export function useOwnerField({
   const offersVisibility = owners.some(
     owner => owner.publicNamespace || owner.heldPublic,
   );
-  const held = heldOwnerOf(owners, state.tenant, publicAgent?.namespace);
+  // While the choices are read again, the owner the form picks next.
+  const held = heldOwnerOf(
+    owners,
+    state.tenant ?? (managed ? undefined : state.ownTenant),
+    publicAgent?.namespace,
+  );
 
-  if (owners.length === 1 && !offersVisibility && managed.length === 1) {
+  if (owners.length === 1 && !offersVisibility && managed?.length === 1) {
     // Nothing to choose: a line says who owns it.
     return {
       inMain: false,
       sole: managed[0],
+      soleLabel: owners[0].label,
       field: (
         <Text as="p" variant="body-small" color="secondary">
           {OWNER_LABEL}: <strong>{owners[0].label}</strong>,{' '}
@@ -501,7 +483,10 @@ export function useOwnerField({
       return;
     }
     if (publicAgent) {
-      setPublicAgent(undefined);
+      // Leaves the public place with the owner to pick next, so no tenant
+      // is held while the choices are read again.
+      setPublicAgent(undefined, owner.namespace);
+      return;
     }
     selectTenant(owner.namespace);
   };
@@ -573,7 +558,8 @@ export function useOwnerField({
       installation={installation}
       owner={visibilityOwner}
       offered={visibilitiesOf(visibilityOwner)}
-      value={held?.visibility ?? visibilityOf(visibilityOwner, undefined)}
+      // The form's own: none while it holds no owner.
+      value={held?.visibility}
       onChange={visibility => {
         setChosenVisibility(visibility);
         pick(visibilityOwner, visibility);

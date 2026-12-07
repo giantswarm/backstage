@@ -115,7 +115,9 @@ lets the person create in (`get_info.namespaces.managed`), as New model asks
 for a model's: one **Owner** dropdown of the platform (**Platform**), the
 organizations by display name and any other managed namespace that is no
 organization (`namespace <name>`), in that order (`agentOwnerChoices`), one
-always picked: the platform where it is offered, else the first. Below it,
+always picked: the platform where it is offered, else the first. An
+organization whose display name another owner shares, or that reads
+"Platform", has its name after it (`withDistinctLabels`, New model's too). Below it,
 where some owner offers Public, **Visibility** (see "Public agents"). The
 only place, with no Visibility to choose, is picked and stated in a line
 under **More options** ("Owner: **acme**, the only one you may create agents
@@ -1375,8 +1377,9 @@ acts on the organization namespace.
   it. The form holds the pick (`publicAgent`, kept in the draft) and offers
   that place alone; Organization offers the person's organizations again.
   A draft that holds a public place the person may no longer create in
-  says so, with **Choose another owner**. Review names the Owner and the
-  Visibility. The create goes out with `organization` and `public: true`,
+  says so, with **Choose another owner**. Moving between Organization and
+  Public keeps the Owner and Visibility fields and the focus where they are.
+  Review names the Owner, and the Visibility where Details asked for it. The create goes out with `organization` and `public: true`,
   live or by pull request.
 - **The agent's page.** Its actions menu offers **Make public…** on an
   agent of an organization namespace and **Limit to <organization>…**

@@ -53,6 +53,7 @@ describe('modelOwnerChoices', () => {
       {
         id: 'org-acme',
         label: 'Acme Corp',
+        name: 'acme',
         isOrganization: true,
         namespace: 'org-acme',
         publicNamespace: ACME_PUBLIC,
@@ -60,6 +61,7 @@ describe('modelOwnerChoices', () => {
       {
         id: 'org-globex',
         label: 'globex',
+        name: 'globex',
         isOrganization: true,
         namespace: 'org-globex',
       },
@@ -77,6 +79,7 @@ describe('modelOwnerChoices', () => {
     expect(owner).toEqual({
       id: GLOBEX_PUBLIC,
       label: 'globex',
+      name: 'globex',
       isOrganization: true,
       publicNamespace: GLOBEX_PUBLIC,
     });

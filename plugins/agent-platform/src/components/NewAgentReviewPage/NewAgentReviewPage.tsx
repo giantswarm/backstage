@@ -79,8 +79,8 @@ import { VALIDATION_REFUSAL_COPY } from '../../lib/egressCopy';
 import { useFormHarnessRuntime } from '../../hooks/useFormHarnessRuntime';
 import { ValidationRefusal } from '../ValidationRefusal';
 import { useOrganizationDirectory } from '../OrganizationDirectoryProvider';
-import { PublicBadge } from '../PublicBadge';
 import { VISIBILITY_LABEL, visibilityText } from '../VisibilityField';
+import { usePublicOwners } from '../NewAgentPage/hooks/usePublicOwners';
 import type { Visibility } from '../../lib/owners';
 import { OWNER_LABEL, ownerDisplayOf, tenantKindOf } from '../../lib/tenants';
 import {
@@ -258,10 +258,16 @@ function CreateAgentReview() {
   const ownerName = publicOwner
     ? publicOwnerName(publicOwner)
     : ownerDisplayOf(namespace, directory, platform);
+  // Visibility only where the Details step asked for it: some organization
+  // offers the person its public namespace.
+  const offersVisibility = usePublicOwners(state.installation).length > 0;
   let visibility: Visibility | undefined;
   if (publicOwner) {
     visibility = 'public';
-  } else if (tenantKindOf(namespace, directory, platform) === 'organization') {
+  } else if (
+    offersVisibility &&
+    tenantKindOf(namespace, directory, platform) === 'organization'
+  ) {
     visibility = 'organization';
   }
 
@@ -707,12 +713,6 @@ function CreateAgentReview() {
               <SummaryItem label="Namespace">
                 <span className={classes.code}>{namespace}</span>
               </SummaryItem>
-              {publicOwner && (
-                <SummaryItem label="Owner">
-                  {publicOwnerName(publicOwner)}, shared with everyone{' '}
-                  <PublicBadge owner={publicOwner} />
-                </SummaryItem>
-              )}
               <SummaryItem label="Model">
                 <span className={classes.code}>{spec.modelConfig}</span>
               </SummaryItem>

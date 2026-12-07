@@ -1,8 +1,13 @@
 import type { NamespaceModelState } from '../hooks/useNamespaceModelStates';
 import type { OrganizationDirectory } from './organizations';
 import type { OwnerChoice, Visibility } from './owners';
-import { visibilitiesOf } from './owners';
-import { ownerDisplayOf, tenantKindOf, type TenantKind } from './tenants';
+import { visibilitiesOf, withDistinctLabels } from './owners';
+import {
+  organizationOf,
+  ownerDisplayOf,
+  tenantKindOf,
+  type TenantKind,
+} from './tenants';
 
 /**
  * An organization's public namespace the person may create agents in (its
@@ -76,9 +81,14 @@ export function agentOwnerChoices({
   };
   const add = (namespace: string, isBlocked: boolean) => {
     const kind = tenantKindOf(namespace, directory, platform);
+    const name =
+      kind === 'organization'
+        ? organizationOf(namespace, directory)?.organization
+        : undefined;
     byKind[kind].push({
       id: namespace,
       label: ownerDisplayOf(namespace, directory, platform),
+      ...(name ? { name } : {}),
       isOrganization: kind === 'organization',
       ...(isBlocked ? { blockedNamespace: namespace } : { namespace }),
     });
@@ -106,6 +116,7 @@ export function agentOwnerChoices({
       byKind.organization.push(owner);
     }
     owner.isOrganization = true;
+    owner.name = owner.name ?? place.organization;
     owner.organization = place.organization;
     if (place.models === 'ready' || place.publicNamespace === keepPublic) {
       owner.publicNamespace = place.publicNamespace;
@@ -116,7 +127,7 @@ export function agentOwnerChoices({
       };
     }
   }
-  return KIND_ORDER.flatMap(kind => byKind[kind]);
+  return withDistinctLabels(KIND_ORDER.flatMap(kind => byKind[kind]));
 }
 
 /** Whether the person may pick `owner`: it offers somewhere to create in. */

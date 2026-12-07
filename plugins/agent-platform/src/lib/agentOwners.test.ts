@@ -48,6 +48,7 @@ describe('agentOwnerChoices', () => {
       {
         id: 'org-acme',
         label: 'Acme Corp',
+        name: 'acme',
         isOrganization: true,
         namespace: 'org-acme',
         organization: 'acme',
@@ -56,6 +57,7 @@ describe('agentOwnerChoices', () => {
       {
         id: 'org-globex',
         label: 'globex',
+        name: 'globex',
         isOrganization: true,
         namespace: 'org-globex',
       },
@@ -116,6 +118,7 @@ describe('agentOwnerChoices', () => {
     expect(owners[1]).toEqual({
       id: GLOBEX_PUBLIC,
       label: 'globex',
+      name: 'globex',
       isOrganization: true,
       organization: 'globex',
       publicNamespace: GLOBEX_PUBLIC,
@@ -154,6 +157,33 @@ describe('agentOwnerChoices', () => {
 
     expect(owner.publicNamespace).toBe(ACME_PUBLIC);
     expect(owner.heldPublic).toBeUndefined();
+  });
+});
+
+describe('telling owners apart', () => {
+  const named = organizationDirectory([
+    { namespace: 'org-a', organization: 'alpha', displayName: 'Shared' },
+    { namespace: 'org-b', organization: 'beta', displayName: 'Shared' },
+    { namespace: 'org-p', organization: 'pilot', displayName: 'Platform' },
+    { namespace: 'org-u', organization: 'unique', displayName: 'Unique' },
+  ]);
+
+  it('names an organization after its display name only where that alone does not tell it apart', () => {
+    const owners = agentOwnerChoices({
+      choices: [PLATFORM, 'org-a', 'org-b', 'org-p', 'org-u'],
+      blocked: [],
+      publicPlaces: [],
+      directory: named,
+      platform: PLATFORM,
+    });
+
+    expect(owners.map(owner => owner.label)).toEqual([
+      'Platform',
+      'Shared (alpha)',
+      'Shared (beta)',
+      'Platform (pilot)',
+      'Unique',
+    ]);
   });
 });
 

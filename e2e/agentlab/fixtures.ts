@@ -816,6 +816,73 @@ async function restoreInboxToasts(page: Page): Promise<void> {
 }
 
 /**
+ * The display names of the organizations agent-manager's `list_organizations`
+ * answers on `page`, by organization name, filled in as the answers arrive.
+ */
+function recordDisplayNames(page: Page): Map<string, string> {
+  const names = new Map<string, string>();
+  const collect = (value: unknown): void => {
+    if (typeof value === 'string') {
+      try {
+        collect(JSON.parse(value));
+      } catch {
+        // Not JSON: no organizations in it.
+      }
+      return;
+    }
+    if (!value || typeof value !== 'object') {
+      return;
+    }
+    const record = value as Record<string, unknown>;
+    if (Array.isArray(record.organizations)) {
+      for (const entry of record.organizations) {
+        const organization = entry as { name?: unknown; displayName?: unknown };
+        if (
+          typeof organization.name === 'string' &&
+          typeof organization.displayName === 'string' &&
+          organization.displayName
+        ) {
+          names.set(organization.name, organization.displayName);
+        }
+      }
+      return;
+    }
+    Object.values(record).forEach(collect);
+  };
+  page.on('response', async response => {
+    if (!response.url().includes('/api/muster/call')) {
+      return;
+    }
+    try {
+      const call = JSON.parse(response.request().postData() ?? '{}') as {
+        name?: string;
+      };
+      if (call.name?.endsWith('_list_organizations')) {
+        collect(await response.json());
+      }
+    } catch {
+      // An answer that is gone or not JSON names no organization.
+    }
+  });
+  return names;
+}
+
+/**
+ * An organization's option in the Owner dropdown: its display name where it
+ * has one, followed by its name where the display name alone does not tell
+ * it apart, else its name.
+ */
+function ownerOptionName(
+  name: string,
+  displayName: string | undefined,
+): RegExp {
+  const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return displayName
+    ? new RegExp(`^${escape(displayName)}( \\(${escape(name)}\\))?$`)
+    : new RegExp(`^${escape(name)}$`);
+}
+
+/**
  * Creates an agent in the New agent wizard the way a person does, as the
  * page's user: Details (no skills, no tools, the model the wizard preselects,
  * the place's default ModelConfig, unless `model` names another: the model
@@ -859,6 +926,9 @@ export async function createAgentInWizard(
   // the foot of Review.
   await dismissInboxToasts(page);
   // --- Step 1: Details -----------------------------------------------------
+  // The display names of the person's organizations, as the Owner dropdown
+  // labels them, from agent-manager's answers the page reads.
+  const displayNames = recordDisplayNames(page);
   await open(page, '/customize/agents/new');
   await expectWizardStep(page, 'Details');
   await expect(
@@ -889,6 +959,9 @@ export async function createAgentInWizard(
   const soleOwner = page.getByText(
     /^Owner: .+, the only (one you may create agents for|organization you belong to) on .+\.$/,
   );
+  // The only owner with a Visibility to choose: named as text, the
+  // Visibility radios below it, Organization picked.
+  const visibility = page.getByRole('radiogroup', { name: 'Visibility' });
   const noOrganization = page.getByText(
     /^You belong to no organization on .+$/,
   );
@@ -896,7 +969,7 @@ export async function createAgentInWizard(
   // list_my_organizations) answers; the models may be offered before. Decide
   // on the owner only once it is known.
   await expect(
-    ownerPicker.or(soleOwner).or(noOrganization).first(),
+    ownerPicker.or(soleOwner).or(visibility).or(noOrganization).first(),
   ).toBeVisible({ timeout: 60_000 });
   if (await noOrganization.isVisible()) {
     throw new Error(
@@ -914,7 +987,9 @@ export async function createAgentInWizard(
     if (organization) {
       await ownerPicker.click();
       await page
-        .getByRole('option', { name: organization, exact: true })
+        .getByRole('option', {
+          name: ownerOptionName(organization, displayNames.get(organization)),
+        })
         .click();
     }
   }
