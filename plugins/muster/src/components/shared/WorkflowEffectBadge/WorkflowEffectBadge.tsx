@@ -1,6 +1,8 @@
-import { HintTooltip } from '@giantswarm/backstage-plugin-ui-react';
+import {
+  EffectBadge,
+  HintTooltip,
+} from '@giantswarm/backstage-plugin-ui-react';
 import type { ToolEffect } from '../../../lib/toolAnnotations';
-import { EffectBadge } from '../EffectBadge';
 
 /**
  * What a workflow's effect promises: muster marks its `workflow_<name>` tool
@@ -19,12 +21,13 @@ export type WorkflowEffectBadgeProps = {
  * A workflow's derived effect: the tool's badge ("Reads" / "Changes
  * things"), with what that means for its steps in a `HintTooltip`: on hover,
  * keyboard focus or a tap, read by a screen reader as the badge's
- * description, and kept off the row it sits in.
+ * description, and kept off the row it sits in. The tooltip is its only
+ * explanation: the badge's own, which speaks of a tool, is left out.
  */
 export function WorkflowEffectBadge({ effect }: WorkflowEffectBadgeProps) {
   return (
     <HintTooltip hint={WORKFLOW_EFFECT_HINTS[effect]}>
-      <EffectBadge effect={effect} />
+      <EffectBadge effect={effect} hint={false} />
     </HintTooltip>
   );
 }

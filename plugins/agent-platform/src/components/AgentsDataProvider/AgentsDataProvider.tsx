@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { useQueryClient, type Query } from '@tanstack/react-query';
+import { useQueries, useQueryClient, type Query } from '@tanstack/react-query';
 import {
   musterInstallationsQueryKey,
   musterServerListQueryKey,
@@ -36,8 +36,11 @@ import { useAgentManagerAvailability } from '../../hooks/useAgentManager';
 import {
   kagentAgentNamespacesQueryKey,
   musterAgentManagerInfoQueryKey,
+  musterPublicAgentsQueryKey,
 } from '../../lib/queryKeys';
 import { useNamespacedFallback } from '../../hooks/useNamespacedResources';
+import { publicAgentsQuery } from '../../hooks/publicAgentsQuery';
+import { useMusterPluginApi } from '../../hooks/useMusterPluginApi';
 import { useModelConfigs } from '../ModelConfigsProvider';
 import { useOptionalServing } from '../ServingProvider';
 import {
@@ -51,10 +54,14 @@ import {
   selectKagentMissing,
   selectUnknownPin,
   TRANSITIONAL_REFETCH_INTERVAL_MS,
+  publicAgentsToJoin,
   sortAgentRows,
   toAgentRow,
+  withPublicAgents,
+  type PublicJoinContext,
 } from './helpers';
 import { useOrganizationDirectory } from '../OrganizationDirectoryProvider';
+import { homeFirst } from '../../hooks/homeFirst';
 
 export type AgentsContextValue = {
   /**
@@ -140,6 +147,16 @@ const AgentsContext = createContext<AgentsContextValue | undefined>(undefined);
  * references are resolved against the ModelConfigs queried by
  * {@link ModelConfigsProvider}, so this must be mounted inside one. Each row's
  * toolset is read off the agent's carrier `RemoteMCPServer`, listed alongside.
+ *
+ * The public agents of every organization join them, from agent-manager's
+ * `list_agents` with `public: true` as the organization directory reads it:
+ * each names its organization and carries the Public badge, once, however
+ * many reads hold it (`withPublicAgents`). Its summaries make rows only where
+ * the installation's own read cannot speak for the agent
+ * (`publicAgentsToJoin`): the read has not answered, did not answer in the
+ * agent's namespace, or holds no Agent of a release agent-manager says has
+ * rendered none; and never from a listing older than the read's loss of the
+ * agent, so an agent deleted while the list is mounted does not come back.
  */
 /**
  * The Agents list's interval: {@link getAgentsRefetchInterval}, tightened to
@@ -154,7 +171,13 @@ function agentsRefetchInterval(query: Query<KubeObjectInterface[]>): number {
 
 export function AgentsDataProvider({ children }: { children: ReactNode }) {
   const { installations } = useInstallations();
-  const { directory: organizations } = useOrganizationDirectory();
+  const {
+    directory: organizations,
+    platformNamespaceOf,
+    isLoadingOf,
+    publicOwnerOf,
+    publicAgentsOf,
+  } = useOrganizationDirectory();
   const allInstallations = installations.map(installation => installation.name);
 
   // Only query installations whose inventory has the `api.kagent.dev` API group and
@@ -229,21 +252,44 @@ export function AgentsDataProvider({ children }: { children: ReactNode }) {
   const [harnessesByInstallation, setHarnessesByInstallation] = useState<
     Record<string, Harness[]>
   >({});
+  // What each answered read can speak for, beside its agents: the
+  // namespaces a namespace-by-namespace read answered in (an installation
+  // read cluster-wide has no entry: every namespace), and the agents a read
+  // held and then lost while the list is mounted, each with when the public
+  // listing it was lost under answered (`PublicJoinContext.lost`).
+  const [readNamespacesByInstallation, setReadNamespacesByInstallation] =
+    useState<Record<string, string[]>>({});
+  const [lostAgents, setLostAgents] = useState<Record<string, number>>({});
 
-  // Home first, literally: the home installation is queried alone, and the
-  // others only once it has answered (rows, an empty list, or a failure), so
-  // its rows are on screen before any other installation is asked. On a
-  // repeat visit its answer comes from the persisted cache, so the others
-  // follow at once. A portal without a home, or a scope that leaves the home
-  // out, queries everything in scope from the start.
-  const homeSettled =
-    home === undefined ||
-    !scopedInstallations.includes(home) ||
-    home in agentsByInstallation ||
-    erroredInstallations.includes(home);
-  const queriedInstallations = homeSettled
-    ? scopedInstallations
-    : scopedInstallations.filter(installation => installation === home);
+  // The public listing of each installation in scope, as the organization
+  // directory reads it: when it answered tells a summary older than the
+  // read's loss of an agent from a newer one. Read again at the Agent
+  // read's baseline wherever it names public agents, since nothing else
+  // refreshes the rows its summaries make (a first install that fails, an
+  // agent deleted elsewhere); never asked where it names none.
+  const musterApi = useMusterPluginApi();
+  const queryClient = useQueryClient();
+  const publicListings = useQueries({
+    queries: scopedInstallations.map(installation => ({
+      ...publicAgentsQuery(musterApi, installation),
+      enabled: Boolean(musterApi) && publicAgentsOf(installation).length > 0,
+      refetchInterval: BASELINE_REFETCH_INTERVAL_MS,
+    })),
+  });
+  const listedAt: Record<string, number> = Object.fromEntries(
+    scopedInstallations.map((installation, index) => [
+      installation,
+      publicListings[index]?.dataUpdatedAt ?? 0,
+    ]),
+  );
+  const listedAtKey = JSON.stringify(listedAt);
+
+  const { homeSettled, queried: queriedInstallations } = homeFirst(
+    scopedInstallations,
+    home,
+    home !== undefined &&
+      (home in agentsByInstallation || erroredInstallations.includes(home)),
+  );
 
   // Single Agent version (v1alpha3), so skip API version discovery — it
   // adds round-trips per cluster for no benefit here. `clustersData` is the raw
@@ -323,11 +369,13 @@ export function AgentsDataProvider({ children }: { children: ReactNode }) {
   // fresh arrays every render).
   const readSignature = useMemo(() => {
     const ok = clustersData.map(
-      ({ cluster, data }) =>
+      ({ cluster, data, namespaces }) =>
         // Include resourceVersion so an in-place edit to an existing Agent
         // (same name, changed model/description/skills/annotation) changes the
         // signature and the reconcile effect refreshes its cached instance.
-        `ok:${cluster}:${data
+        // And the namespaces it answered in, so a namespace that answers or
+        // refuses since changes what the read speaks for.
+        `ok:${cluster}:${namespaces?.join('+') ?? '*'}:${data
           .map(
             item =>
               `${item.metadata?.name ?? ''}@${
@@ -373,6 +421,45 @@ export function AgentsDataProvider({ children }: { children: ReactNode }) {
       nextAgents[agent.cluster]?.push(agent);
     }
     setAgentsByInstallation(prev => ({ ...prev, ...nextAgents }));
+    const answeredIn = new Map(
+      clustersData.map(({ cluster, namespaces }) => [cluster, namespaces]),
+    );
+    setReadNamespacesByInstallation(prev => {
+      const next = { ...prev };
+      for (const cluster of succeeded) {
+        const namespaces = answeredIn.get(cluster);
+        if (namespaces) {
+          next[cluster] = namespaces;
+        } else {
+          delete next[cluster];
+        }
+      }
+      return next;
+    });
+    // The agents an installation's previous answer held and this one does
+    // not: deleted, or moved out of reach. Each is noted with the listing it
+    // was lost under, which is read again at once.
+    const idOf = (agent: Agent) =>
+      `${agent.cluster}/${agent.getNamespace() ?? ''}/${agent.getName()}`;
+    const lost: Record<string, number> = {};
+    const lostOn = new Set<string>();
+    for (const cluster of succeeded) {
+      const now = new Set(nextAgents[cluster].map(idOf));
+      for (const agent of agentsByInstallation[cluster] ?? []) {
+        if (!now.has(idOf(agent))) {
+          lost[idOf(agent)] = listedAt[cluster] ?? 0;
+          lostOn.add(cluster);
+        }
+      }
+    }
+    if (lostOn.size > 0) {
+      setLostAgents(prev => ({ ...prev, ...lost }));
+      for (const cluster of lostOn) {
+        queryClient.invalidateQueries({
+          queryKey: musterPublicAgentsQueryKey(cluster),
+        });
+      }
+    }
 
     const failedNow = errors
       .map(e => e.cluster)
@@ -494,24 +581,57 @@ export function AgentsDataProvider({ children }: { children: ReactNode }) {
         ? prev
         : kept;
     });
+    setReadNamespacesByInstallation(prev => {
+      const kept = Object.fromEntries(
+        Object.entries(prev).filter(([cluster]) => scoped.has(cluster)),
+      );
+      return Object.keys(kept).length === Object.keys(prev).length
+        ? prev
+        : kept;
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scopedInstallationsKey]);
+
+  // What an installation's read says about its public listing's summaries.
+  const joinContextOf = (cluster: string): PublicJoinContext => ({
+    ...(cluster in agentsByInstallation
+      ? { read: { namespaces: readNamespacesByInstallation[cluster] } }
+      : {}),
+    listedAt: listedAt[cluster] ?? 0,
+    lost: lostAgents,
+  });
+
+  // The installations in scope with public agents whose summaries make rows
+  // (`publicAgentsToJoin`): until the installation's read answers, every
+  // one agent-manager lists; once it has, the ones the read cannot speak
+  // for. Their rows need the installation's session gate too.
+  const publicInstallations = scopedInstallations.filter(
+    cluster =>
+      publicAgentsToJoin(
+        cluster,
+        publicAgentsOf(cluster),
+        joinContextOf(cluster),
+      ).length > 0,
+  );
+  const publicInstallationsKey = publicInstallations.join(',');
 
   // Sessions start through agent-manager as the person, so an agent on an
   // installation where that cannot happen carries the reason, and every
   // session picker leaves it out (`isStartableAgent`). Asked only of the
   // installations that have agents: no other row needs the answer.
-  const agentManager = useAgentManagerAvailability(
-    Object.keys(agentsByInstallation).filter(
-      cluster => agentsByInstallation[cluster].length > 0,
-    ),
-  );
+  const agentManager = useAgentManagerAvailability([
+    ...new Set([
+      ...Object.keys(agentsByInstallation).filter(
+        cluster => agentsByInstallation[cluster].length > 0,
+      ),
+      ...publicInstallations,
+    ]),
+  ]);
 
   // Everything an installation's agent read is made of: its Agent lists,
   // cluster-wide and per namespace (one key prefix), and muster's and the
   // controller's answers on which namespaces to read. Active queries refetch;
   // a failed one with `retry: false` included.
-  const queryClient = useQueryClient();
   const retry = useCallback(async () => {
     const { group, plural } = Agent;
     await Promise.all([
@@ -536,17 +656,26 @@ export function AgentsDataProvider({ children }: { children: ReactNode }) {
         queryClient.invalidateQueries({
           queryKey: kagentAgentNamespacesQueryKey(installation),
         }),
+        queryClient.invalidateQueries({
+          queryKey: musterPublicAgentsQueryKey(installation),
+        }),
       ]),
     ]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queryClient, scopedInstallationsKey]);
 
   const value = useMemo<AgentsContextValue>(() => {
+    const clusters = [
+      ...new Set([
+        ...Object.keys(agentsByInstallation),
+        ...(publicInstallationsKey ? publicInstallationsKey.split(',') : []),
+      ]),
+    ];
     const rows = sortAgentRows(
-      Object.entries(agentsByInstallation).flatMap(([cluster, agents]) => {
+      clusters.flatMap(cluster => {
         const sessionGate = agentManagerSessionGate(agentManager, cluster);
-        return agents.map(agent => ({
-          ...toAgentRow(
+        const read = (agentsByInstallation[cluster] ?? []).map(agent =>
+          toAgentRow(
             agent,
             modelConfigsFor(cluster),
             resolveServing,
@@ -555,12 +684,24 @@ export function AgentsDataProvider({ children }: { children: ReactNode }) {
             carriersByInstallation[cluster],
             harnessesByInstallation[cluster],
             organizations,
+            platformNamespaceOf(cluster),
+            isLoadingOf(cluster),
           ),
-          ...sessionGate,
-        }));
+        );
+        return withPublicAgents(
+          read,
+          cluster,
+          publicAgentsToJoin(
+            cluster,
+            publicAgentsOf(cluster),
+            joinContextOf(cluster),
+          ),
+          namespace => publicOwnerOf(cluster, namespace),
+        ).map(row => ({ ...row, ...sessionGate }));
       }),
       home,
     );
+    const hasRows = new Set(rows.map(row => row.installation));
 
     // Surface only the genuinely actionable case: a currently-healthy cluster we
     // have *nothing* for. Intersecting with the scoped (healthy) set means a
@@ -577,8 +718,9 @@ export function AgentsDataProvider({ children }: { children: ReactNode }) {
     const unreachableInstallations = unlisted.filter(
       cluster => !refused.has(cluster),
     );
-    const noAccessInstallations = unlisted.filter(cluster =>
-      refused.has(cluster),
+    // Public agents of the installation are agents the person may use there.
+    const noAccessInstallations = unlisted.filter(
+      cluster => refused.has(cluster) && !hasRows.has(cluster),
     );
 
     // The fleet-wide query reports "loading" until every installation settles,
@@ -659,6 +801,14 @@ export function AgentsDataProvider({ children }: { children: ReactNode }) {
     inventoryFailuresKey,
     retry,
     organizations,
+    platformNamespaceOf,
+    isLoadingOf,
+    publicOwnerOf,
+    publicAgentsOf,
+    publicInstallationsKey,
+    readNamespacesByInstallation,
+    lostAgents,
+    listedAtKey,
   ]);
 
   return (

@@ -1,5 +1,8 @@
 import { Route, Routes, useLocation } from 'react-router-dom';
-import { analyticsApiRef } from '@backstage/frontend-plugin-api';
+import {
+  analyticsApiRef,
+  identityApiRef,
+} from '@backstage/frontend-plugin-api';
 import { mockApis, renderInTestApp } from '@backstage/frontend-test-utils';
 import { TestApiProvider } from '@backstage/test-utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -7,10 +10,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { kubernetesApiRef } from '@backstage/plugin-kubernetes-react';
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Organization requests use the Muster API.
-import {
-  musterApiRef,
-  MusterUnauthorizedError,
-} from '@giantswarm/backstage-plugin-muster';
+import { musterApiRef } from '@giantswarm/backstage-plugin-muster';
 import { PageHeaderActionsProvider } from '@giantswarm/backstage-plugin-ui-react';
 
 import {
@@ -26,9 +26,8 @@ import { modelsRouteRef, organizationsRouteRef } from '../../routes';
 import { OrganizationPage } from './OrganizationPage';
 
 const PAYMENTS = {
-  namespace: 'agents-payments-x7k2q',
+  namespace: 'agents-payments',
   organization: 'payments',
-  parent: 'org-acme',
 };
 
 const SCENARIO: OrganizationsScenario = {
@@ -113,7 +112,11 @@ function LocationProbe() {
   );
 }
 
-async function renderPage(tab: string, scenario: OrganizationsScenario) {
+async function renderPage(
+  tab: string,
+  scenario: OrganizationsScenario,
+  { email }: { email?: string } = {},
+) {
   const { api, callTool } = fakeOrganizationsMuster(scenario);
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -124,16 +127,22 @@ async function renderPage(tab: string, scenario: OrganizationsScenario) {
         [musterApiRef, api],
         [
           kubernetesApiRef,
-          fakeOrganizationAccess(scenario.access, scenario.modelKeys),
+          fakeOrganizationAccess(
+            scenario.access,
+            scenario.modelKeys,
+            undefined,
+            scenario.accessFails,
+          ),
         ],
         [analyticsApiRef, analyticsApi],
+        [identityApiRef, mockApis.identity({ email })],
       ]}
     >
       <QueryClientProvider client={queryClient}>
         <PageHeaderActionsProvider>
           <Routes>
             <Route
-              path="/organizations/:installation/:parent/:name/credentials/:operation"
+              path="/organizations/:installation/:name/credentials/:operation"
               element={<LocationProbe />}
             />
             <Route
@@ -141,13 +150,9 @@ async function renderPage(tab: string, scenario: OrganizationsScenario) {
               element={<LocationProbe />}
             />
             <Route
-              path="/organizations/:installation/:parent/:name/*"
+              path="/organizations/:installation/:name/*"
               element={
-                <OrganizationPage
-                  installation="gazelle"
-                  parent="org-acme"
-                  name="payments"
-                />
+                <OrganizationPage installation="gazelle" name="payments" />
               }
             />
           </Routes>
@@ -155,7 +160,7 @@ async function renderPage(tab: string, scenario: OrganizationsScenario) {
       </QueryClientProvider>
     </TestApiProvider>,
     {
-      initialRouteEntries: [`/organizations/gazelle/org-acme/payments${tab}`],
+      initialRouteEntries: [`/organizations/gazelle/payments${tab}`],
       mountedRoutes: {
         '/organizations': organizationsRouteRef,
         '/customize/models': modelsRouteRef,
@@ -169,12 +174,36 @@ beforeEach(() => {
   analyticsApi.captureEvent.mockClear();
 });
 
+/** The Members section, apart from the Admins section's buttons of the same name. */
+function membersRegion() {
+  return screen.getByRole('region', { name: 'Members' });
+}
+
+/** Opens the field that adds an admin of `kind`, in the Admins section. */
+async function openAdminField(
+  user: ReturnType<typeof userEvent.setup>,
+  section: HTMLElement,
+  kind: 'group' | 'person',
+) {
+  await user.click(
+    within(section).getByRole('button', { name: `Add ${kind} as admin` }),
+  );
+  return within(section).getByRole('textbox', {
+    name: kind === 'group' ? /^Admin group/ : /^Admin person/,
+  });
+}
+
+/** Opens the Add member form under the members table. */
+async function openAddMember(user = userEvent.setup()) {
+  await user.click(await screen.findByRole('button', { name: 'Add member' }));
+  return screen.getByRole('radiogroup', { name: 'Kind of member' });
+}
+
 describe('OrganizationPage', () => {
   describe('an organization whose file left git', () => {
     const COMMIT = '0123456789abcdef0123456789abcdef01234567';
     const ORGANIZATION = {
       name: 'payments',
-      parent: 'org-acme',
       namespace: PAYMENTS.namespace,
       harnesses: ['kagent'],
       workerReplicas: 3,
@@ -396,7 +425,6 @@ describe('OrganizationPage', () => {
       'It is being erased, so its members, models and credentials can no longer be changed.';
     const ORGANIZATION = {
       name: 'payments',
-      parent: 'org-acme',
       namespace: PAYMENTS.namespace,
       harnesses: ['kagent'],
       workerReplicas: 3,
@@ -457,18 +485,7 @@ describe('OrganizationPage', () => {
       '': async () => [
         await screen.findByRole('button', { name: /^Remove payments-team/ }),
         screen.getByRole('button', { name: /^Remove jane@example.com/ }),
-        screen.getByRole('radio', { name: 'A group' }),
-        screen.getByRole('radio', { name: /A person/ }),
-        screen.getByRole('textbox', { name: /Group/ }),
-        screen.getByRole('button', { name: /Role$/ }),
-        screen.getByRole('button', { name: 'Add group' }),
-      ],
-      '/models': async () => [
-        await screen.findByRole('button', { name: 'Add model' }),
-        screen.getByRole('button', {
-          name: 'Replace the key of claude-sonnet',
-        }),
-        screen.getByRole('button', { name: 'Replace the key of gpt' }),
+        screen.getByRole('button', { name: 'Add member' }),
       ],
       '/connectors': async () => [
         await screen.findByRole('button', {
@@ -484,7 +501,6 @@ describe('OrganizationPage', () => {
 
     it.each([
       ['Members', ''],
-      ['Models', '/models'],
       ['Connectors', '/connectors'],
       ['Egress', '/egress'],
     ])('turns every change on %s off and says why', async (_tab, path) => {
@@ -502,7 +518,6 @@ describe('OrganizationPage', () => {
 
     it.each([
       ['Members', ''],
-      ['Models', '/models'],
       ['Connectors', '/connectors'],
       ['Egress', '/egress'],
     ])(
@@ -523,10 +538,8 @@ describe('OrganizationPage', () => {
 
     it.each([
       ['Members', '', 'in git', IN_GIT],
-      ['Models', '/models', 'in git', IN_GIT],
       ['Connectors', '/connectors', 'in git', IN_GIT],
       ['Members', '', 'Missing from git', MISSING_FROM_GIT],
-      ['Models', '/models', 'Missing from git', MISSING_FROM_GIT],
       ['Connectors', '/connectors', 'Missing from git', MISSING_FROM_GIT],
       ['Egress', '/egress', 'in git', IN_GIT],
       ['Egress', '/egress', 'Missing from git', MISSING_FROM_GIT],
@@ -546,8 +559,6 @@ describe('OrganizationPage', () => {
 
     it.each([
       ['Remove', '', /^Remove payments-team/, 'Pending erase'],
-      ['Add a model', '/models', /^Add model$/, 'Pending erase'],
-      ['Replace key', '/models', /^Replace the key of gpt$/, 'Pending erase'],
       [
         'Replace credential',
         '/connectors',
@@ -555,8 +566,6 @@ describe('OrganizationPage', () => {
         'Pending erase',
       ],
       ['Remove', '', /^Remove payments-team/, 'Erasing'],
-      ['Add a model', '/models', /^Add model$/, 'Erasing'],
-      ['Replace key', '/models', /^Replace the key of gpt$/, 'Erasing'],
       [
         'Replace credential',
         '/connectors',
@@ -605,7 +614,7 @@ describe('OrganizationPage', () => {
     );
   });
 
-  it('shows the members agent-manager lists, each with its role, from the organization namespace it names', async () => {
+  it('shows the members agent-manager lists, each with its role, asked by the organization name', async () => {
     const { callTool } = await renderPage('', SCENARIO);
 
     const table = await screen.findByRole('grid');
@@ -614,31 +623,125 @@ describe('OrganizationPage', () => {
     ).toBeInTheDocument();
     expect(within(table).getByText('jane@example.com')).toBeInTheDocument();
     expect(within(table).getByText('Person')).toBeInTheDocument();
-    for (const tab of ['Members', 'Models', 'Connectors', 'Egress']) {
+    for (const tab of ['Members', 'Connectors', 'Egress']) {
       expect(screen.getByRole('tab', { name: tab })).toBeInTheDocument();
     }
-    // The namespace is agent-manager's answer, never derived from a name.
+    // An organization's models are on Customize › Models.
+    expect(screen.queryByRole('tab', { name: 'Models' })).toBeNull();
+    // The tools take the organization by its name, never its namespace.
     expect(toolCalls(callTool, 'list_organization_members')).toEqual([
-      { namespace: PAYMENTS.namespace },
+      { organization: PAYMENTS.organization },
     ]);
+  });
+
+  // The address of the former Models tab, from a bookmark or a link: the
+  // organization's models are on Customize › Models now.
+  it('sends the former Models tab to the Members tab', async () => {
+    await renderPage('/models', SCENARIO);
+
+    expect(await screen.findByText('jane@example.com')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Members' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(screen.queryByRole('tab', { name: 'Models' })).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Add model' }),
+    ).not.toBeInTheDocument();
+  });
+
+  describe("its admins' alert about the organization's models", () => {
+    const NO_MODEL = {
+      ...SCENARIO,
+      models: { [PAYMENTS.namespace]: [] },
+    };
+    const NO_DEFAULT = {
+      ...SCENARIO,
+      models: {
+        [PAYMENTS.namespace]: SCENARIO.models![PAYMENTS.namespace].map(
+          ({ default: _default, ...model }) => model,
+        ),
+      },
+    };
+
+    it('tells an admin the organization has no model yet, with New model', async () => {
+      await renderPage('', NO_MODEL);
+
+      expect(
+        await screen.findByText('This organization has no model yet'),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'New model' })).toHaveAttribute(
+        'href',
+        '/customize/models/new',
+      );
+    });
+
+    it('tells an admin no model is the default, with the Models page', async () => {
+      await renderPage('', NO_DEFAULT);
+
+      expect(await screen.findByText('No default model')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Models' })).toHaveAttribute(
+        'href',
+        '/customize/models',
+      );
+    });
+
+    it('says nothing with a default model', async () => {
+      await renderPage('', SCENARIO);
+
+      expect(await screen.findByText('jane@example.com')).toBeInTheDocument();
+      expect(screen.queryByText('No default model')).not.toBeInTheDocument();
+      expect(
+        screen.queryByText('This organization has no model yet'),
+      ).not.toBeInTheDocument();
+    });
+
+    it('says nothing to a member who may not add its models', async () => {
+      const { callTool } = await renderPage('', {
+        ...NO_MODEL,
+        access: { modelconfigs: false },
+      });
+
+      expect(await screen.findByText('jane@example.com')).toBeInTheDocument();
+      expect(
+        screen.queryByText('This organization has no model yet'),
+      ).not.toBeInTheDocument();
+      expect(toolCalls(callTool, 'list_model_configs')).toHaveLength(0);
+    });
+
+    it('says nothing while it is Erasing', async () => {
+      await renderPage('', { ...NO_MODEL, memberStatus: { deleting: true } });
+
+      expect(
+        await screen.findByText(/It is being erased, so its members/),
+      ).toBeInTheDocument();
+      expect(await screen.findByText('jane@example.com')).toBeInTheDocument();
+      expect(
+        screen.queryByText('This organization has no model yet'),
+      ).not.toBeInTheDocument();
+    });
   });
 
   it('offers a group first, and adds one with its role as the person', async () => {
     const user = userEvent.setup();
     const { callTool } = await renderPage('', SCENARIO);
 
-    const kind = await screen.findByRole('radiogroup', { name: 'Add' });
-    expect(within(kind).getAllByRole('radio')[0]).toHaveAccessibleName(
-      'A group',
-    );
-    expect(within(kind).getByRole('radio', { name: 'A group' })).toBeChecked();
+    const kind = await openAddMember(user);
+    expect(
+      within(kind)
+        .getAllByRole('radio')
+        .map(radio => radio.closest('label')?.textContent),
+    ).toEqual(['Group', 'Person']);
+    expect(within(kind).getByRole('radio', { name: 'Group' })).toBeChecked();
 
-    await user.type(screen.getByRole('textbox', { name: /Group/ }), 'sre');
-    await user.click(screen.getByRole('button', { name: 'Add group' }));
+    await user.type(screen.getByRole('textbox', { name: /^Group/ }), 'sre');
+    await user.click(
+      within(membersRegion()).getByRole('button', { name: 'Add group' }),
+    );
 
     await waitFor(() =>
       expect(toolCalls(callTool, 'add_organization_member')).toEqual([
-        { namespace: PAYMENTS.namespace, group: 'sre', role: 'user' },
+        { organization: PAYMENTS.organization, group: 'sre', role: 'user' },
       ]),
     );
     expect(analyticsApi.captureEvent).toHaveBeenCalledWith(
@@ -653,7 +756,10 @@ describe('OrganizationPage', () => {
     const user = userEvent.setup();
     const { callTool } = await renderPage('', SCENARIO);
 
-    await user.click(await screen.findByRole('button', { name: 'Add group' }));
+    await openAddMember(user);
+    await user.click(
+      within(membersRegion()).getByRole('button', { name: 'Add group' }),
+    );
 
     expect(
       await screen.findByText("Enter the group's name."),
@@ -668,7 +774,7 @@ describe('OrganizationPage', () => {
         {
           kind: 'ServiceAccount',
           name: 'robot',
-          namespace: 'agents-payments-x7k2q',
+          namespace: 'agents-payments',
           role: 'user',
           binding: 'organization-users',
         },
@@ -683,17 +789,20 @@ describe('OrganizationPage', () => {
     const user = userEvent.setup();
     const { callTool } = await renderPage('', SCENARIO);
 
-    await user.click(await screen.findByRole('radio', { name: /A person/ }));
+    await openAddMember(user);
+    await user.click(screen.getByRole('radio', { name: 'Person' }));
     await user.type(
-      screen.getByRole('textbox', { name: /Person/ }),
+      screen.getByRole('textbox', { name: /^Person/ }),
       'joe@example.com',
     );
-    await user.click(screen.getByRole('button', { name: 'Add person' }));
+    await user.click(
+      within(membersRegion()).getByRole('button', { name: 'Add person' }),
+    );
 
     await waitFor(() =>
       expect(toolCalls(callTool, 'add_organization_member')).toEqual([
         {
-          namespace: PAYMENTS.namespace,
+          organization: PAYMENTS.organization,
           user: 'joe@example.com',
           role: 'user',
         },
@@ -707,7 +816,7 @@ describe('OrganizationPage', () => {
 
     await user.click(
       await screen.findByRole('button', {
-        name: 'Remove jane@example.com as user',
+        name: 'Remove jane@example.com as Agent platform user',
       }),
     );
     // Asked first: nothing is removed before the person confirms.
@@ -720,7 +829,7 @@ describe('OrganizationPage', () => {
     await waitFor(() =>
       expect(toolCalls(callTool, 'remove_organization_member')).toEqual([
         {
-          namespace: PAYMENTS.namespace,
+          organization: PAYMENTS.organization,
           user: 'jane@example.com',
           role: 'user',
         },
@@ -734,435 +843,506 @@ describe('OrganizationPage', () => {
     );
   });
 
-  it("shows agent-manager's reason when removing the last admin of organization-admins is refused", async () => {
+  it('lists the members without the admins and without their bindings, by friendly role', async () => {
+    await renderPage('', {
+      ...SCENARIO,
+      members: [
+        {
+          kind: 'Group',
+          name: 'payments-leads',
+          role: 'admin',
+          binding: 'organization-admins',
+          from: "the Organization's spec.admins",
+        },
+        ...SCENARIO.members!.filter(member => member.role !== 'admin'),
+      ],
+    });
+
+    const table = await screen.findByRole('grid');
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map(header => header.textContent),
+    ).toEqual(['Kind', 'Name', 'Role', '']);
+    expect(within(table).queryByText('payments-leads')).toBeNull();
+    expect(within(table).queryByText('organization-editors')).toBeNull();
+    expect(
+      within(table).getByText('Agent platform editor'),
+    ).toBeInTheDocument();
+    expect(within(table).getByText('Agent platform user')).toBeInTheDocument();
+  });
+
+  it('keeps an admin binding that does not come from the admins in the table, without Remove', async () => {
+    await renderPage('', {
+      ...SCENARIO,
+      members: [
+        {
+          kind: 'ServiceAccount',
+          name: 'robot',
+          namespace: 'agents-payments',
+          role: 'admin',
+          binding: 'robot-admin',
+        },
+      ],
+    });
+
+    const table = await screen.findByRole('grid');
+    expect(within(table).getByText('robot')).toBeInTheDocument();
+    expect(within(table).getByText('Admin')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Remove robot/ })).toBeNull();
+  });
+
+  it.each([
+    [
+      'with admins',
+      [
+        {
+          kind: 'Group',
+          name: 'payments-leads',
+          role: 'admin' as const,
+          binding: 'organization-admins',
+          from: "the Organization's spec.admins",
+        },
+      ],
+      'No group or person is a member yet, besides the admins.',
+    ],
+    ['without admins', [], 'No group or person is a member yet.'],
+  ])('says there is no member %s', async (_case, members, text) => {
+    await renderPage('', { ...SCENARIO, members });
+
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
+  it('shows the add form only on demand, and Cancel closes and clears it', async () => {
+    const user = userEvent.setup();
+    await renderPage('', SCENARIO);
+
+    await screen.findByRole('grid');
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+    await openAddMember(user);
+    expect(
+      screen.getByRole('heading', { name: 'Add a member', level: 3 }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Add member' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Group' })).toHaveFocus();
+    await user.type(screen.getByRole('textbox', { name: /^Group/ }), 'sre');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Add member' })).toHaveFocus();
+    await openAddMember(user);
+    expect(screen.getByRole('textbox', { name: /^Group/ })).toHaveValue('');
+  });
+
+  it('closes the add form once a member is added', async () => {
+    const user = userEvent.setup();
+    await renderPage('', SCENARIO);
+
+    await openAddMember(user);
+    await user.type(screen.getByRole('textbox', { name: /^Group/ }), 'sre');
+    await user.click(
+      within(membersRegion()).getByRole('button', { name: 'Add group' }),
+    );
+
+    expect(
+      await screen.findByRole('button', { name: 'Add member' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+  });
+
+  it('explains the connector prefix under each member field', async () => {
+    const user = userEvent.setup();
+    await renderPage('', SCENARIO);
+
+    await openAddMember(user);
+    expect(
+      screen.getByRole('textbox', { name: /^Group/ }),
+    ).toHaveAccessibleDescription(
+      expect.stringContaining('the identifier is customer-ad:platform-admins'),
+    );
+    await user.click(screen.getByRole('radio', { name: 'Person' }));
+    expect(
+      screen.getByRole('textbox', { name: /^Person/ }),
+    ).toHaveAccessibleDescription(
+      expect.stringContaining('the identifier is customer-ad:platform-admins'),
+    );
+  });
+
+  it('offers the editor and user roles only to add a member', async () => {
+    const user = userEvent.setup();
+    await renderPage('', SCENARIO);
+
+    await openAddMember(user);
+    expect(
+      screen.getByText(
+        "Admins are not added here: they are the organization's admins, below.",
+      ),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Role/ }));
+    const options = await screen.findAllByRole('option');
+    expect(options).toHaveLength(2);
+    expect(options[0]).toHaveTextContent('Agent platform editor');
+    expect(options[0]).toHaveTextContent('Creates agents');
+    expect(options[1]).toHaveTextContent('Agent platform user');
+    expect(options[1]).toHaveTextContent('Uses agents');
+  });
+
+  it("shows agent-manager's refusal of an added member in its words", async () => {
     const user = userEvent.setup();
     await renderPage('', {
       ...SCENARIO,
-      removeError:
-        "forbidden: RoleBinding agents-payments-x7k2q/organization-admins: if organization-admins would lose its last admin: add another admin first (add_organization_member role admin); a lockout is a cluster-admin's to fix",
+      addError:
+        "invalid_request: the member tools do not give or remove the admin role: the admins are the Organization's spec.admins",
     });
 
+    await openAddMember(user);
+    await user.type(screen.getByRole('textbox', { name: /^Group/ }), 'sre');
     await user.click(
-      await screen.findByRole('button', {
-        name: 'Remove payments-leads as admin',
-      }),
+      within(membersRegion()).getByRole('button', { name: 'Add group' }),
     );
-    const dialog = await screen.findByRole('dialog', {
-      name: 'Remove group "payments-leads"?',
-    });
-    await user.click(within(dialog).getByRole('button', { name: 'Remove' }));
 
     expect(
-      await within(dialog).findByText('payments-leads was not removed.'),
-    ).toBeInTheDocument();
-    expect(
-      within(dialog).getByText(/add another admin first/),
-    ).toBeInTheDocument();
-    expect(analyticsApi.captureEvent).not.toHaveBeenCalled();
-  });
-
-  it('shows the models with the default mark agent-manager resolves', async () => {
-    await renderPage('/models', SCENARIO);
-
-    const sonnet = (
-      await screen.findByRole('rowheader', { name: /claude-sonnet/ })
-    ).closest('[role="row"]') as HTMLElement;
-    expect(within(sonnet).getByText('Default')).toBeInTheDocument();
-    const gpt = screen
-      .getByRole('rowheader', { name: /^gpt/ })
-      .closest('[role="row"]') as HTMLElement;
-    expect(within(gpt).queryByText('Default')).toBeNull();
-    // Each name opens the model's page, where it is edited or deleted.
-    expect(within(gpt).getByRole('link', { name: /gpt/ })).toHaveAttribute(
-      'href',
-      `/customize/models/gazelle/${PAYMENTS.namespace}/gpt`,
-    );
-  });
-
-  it('lists a model named like one of its columns', async () => {
-    await renderPage('/models', {
-      ...SCENARIO,
-      models: {
-        [PAYMENTS.namespace]: [
-          { ...SCENARIO.models![PAYMENTS.namespace][0], name: 'default' },
-          { ...SCENARIO.models![PAYMENTS.namespace][1], name: 'model' },
-        ],
-      },
-    });
-
-    expect(
-      await screen.findByRole('rowheader', { name: /^default/ }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('rowheader', { name: /^model/ }),
+      await screen.findByText(/do not give or remove the admin role/),
     ).toBeInTheDocument();
   });
 
-  it('offers Replace key on a model whatever tool manages it', async () => {
-    await renderPage('/models', {
-      ...SCENARIO,
-      models: {
-        [PAYMENTS.namespace]: SCENARIO.models![PAYMENTS.namespace].map(
-          model => ({ ...model, managedBy: 'Flux' }),
-        ),
-      },
-    });
-
-    // A model from git takes a new key too: by pull request, as the
-    // organization is applied.
-    expect(
-      await screen.findByRole('button', { name: 'Replace the key of gpt' }),
-    ).toBeEnabled();
-  });
-
-  describe('the model settings', () => {
-    const WITH_SETTINGS: OrganizationsScenario = {
-      ...SCENARIO,
-      modelSettings: true,
-      models: {
-        [PAYMENTS.namespace]: [
-          {
-            name: 'claude-sonnet',
-            namespace: PAYMENTS.namespace,
-            displayName: 'Claude Sonnet',
-            provider: 'Anthropic',
-            model: 'claude-sonnet-4-6',
-            accepted: true,
-            default: true,
-            promptCaching: true,
-            cacheTTL: '1h',
-            maxTokens: 8192,
-          },
-          {
-            name: 'gpt',
-            namespace: PAYMENTS.namespace,
-            provider: 'OpenAI',
-            model: 'gpt-5',
-            accepted: true,
-          },
-        ],
-      },
+  describe("the organization's admins", () => {
+    const MANAGED = {
+      name: 'payments',
+      displayName: 'Payments',
+      namespace: PAYMENTS.namespace,
+      admins: [
+        { kind: 'Group', name: 'payments-leads' },
+        { kind: 'User', name: 'lead@example.com' },
+      ],
+      harnesses: ['kagent'],
+      workerReplicas: 1,
     };
 
-    it("shows each model's stored settings", async () => {
-      await renderPage('/models', WITH_SETTINGS);
+    it('shows the admins the organization names at the bottom of the tab, below the members', async () => {
+      await renderPage('', { ...SCENARIO, organization: MANAGED });
 
-      const sonnet = await screen.findByRole('row', { name: /Claude Sonnet/ });
-      expect(sonnet).toHaveTextContent('claude-sonnet');
-      expect(sonnet).toHaveTextContent('Token limit 8,192');
-      expect(sonnet).toHaveTextContent('Prompt caching, 1 hour');
-      const gpt = screen.getByRole('row', { name: /^gpt/ });
-      expect(gpt).toHaveTextContent('Provider’s token limit');
-      expect(gpt).not.toHaveTextContent('caching');
+      const section = await screen.findByRole('region', { name: 'Admins' });
+      expect(
+        within(section).getByText(
+          'Admins manage everything related to an organization, including membership.',
+        ),
+      ).toBeInTheDocument();
+      expect(
+        within(
+          within(section).getByRole('list', { name: 'Admin groups' }),
+        ).getByText('payments-leads'),
+      ).toBeInTheDocument();
+      expect(
+        within(
+          within(section).getByRole('list', { name: 'Admin people' }),
+        ).getByText('lead@example.com'),
+      ).toBeInTheDocument();
+      const members = screen.getByRole('region', { name: 'Members' });
+      expect(
+        members.compareDocumentPosition(section) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(
+        screen.queryByRole('button', { name: 'Change admins' }),
+      ).not.toBeInTheDocument();
     });
 
-    it('adds a model with its settings, an Anthropic one caching for 5 minutes by default', async () => {
+    it('adds an admin group in place, sending both kinds whole, as the person', async () => {
       const user = userEvent.setup();
-      const { callTool } = await renderPage('/models', WITH_SETTINGS);
+      const { callTool } = await renderPage('', {
+        ...SCENARIO,
+        organization: MANAGED,
+      });
+
+      const section = await screen.findByRole('region', { name: 'Admins' });
+      // The fields open on demand.
+      expect(within(section).queryByRole('textbox')).toBeNull();
+      const field = await openAdminField(user, section, 'group');
+      expect(field).toHaveAccessibleDescription(
+        expect.stringContaining(
+          'the identifier is customer-ad:platform-admins',
+        ),
+      );
+      await user.type(field, '  platform-team  ');
       await user.click(
-        await screen.findByRole('button', { name: 'Add model' }),
-      );
-      const dialog = await screen.findByRole('dialog');
-      expect(
-        within(dialog).getByRole('switch', { name: 'Prompt caching' }),
-      ).toBeChecked();
-      await user.type(
-        within(dialog).getByRole('textbox', { name: /^Name/ }),
-        'Claude Opus',
-      );
-      await user.type(
-        within(dialog).getByRole('textbox', { name: /^Model/ }),
-        'claude-opus-4-1',
-      );
-      await user.type(
-        within(dialog).getByRole('textbox', { name: /Token limit/ }),
-        '4096',
-      );
-      await user.tab();
-      await user.click(
-        within(dialog).getByRole('button', { name: 'Continue to the key' }),
+        within(section).getByRole('button', { name: 'Add admin group' }),
       );
 
       await waitFor(() =>
-        expect(toolCalls(callTool, 'set_organization_model')).toEqual([
-          expect.objectContaining({
-            maxTokens: 4096,
-            promptCaching: true,
-            cacheTTL: '5m',
-          }),
+        expect(toolCalls(callTool, 'update_organization')).toEqual([
+          {
+            name: 'payments',
+            adminGroups: ['payments-leads', 'platform-team'],
+            adminUsers: ['lead@example.com'],
+          },
+        ]),
+      );
+      // A successful add closes the field, back on the button that opened it.
+      await waitFor(() =>
+        expect(within(section).queryByRole('textbox')).toBeNull(),
+      );
+      expect(
+        within(section).getByRole('button', { name: 'Add group as admin' }),
+      ).toHaveFocus();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(analyticsApi.captureEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'AgentPlatform.organizationAdminsChanged',
+        }),
+      );
+    });
+
+    it('removes an admin once confirmed, sending what is left of each kind', async () => {
+      const user = userEvent.setup();
+      const { callTool } = await renderPage('', {
+        ...SCENARIO,
+        organization: MANAGED,
+      });
+
+      await user.click(
+        await screen.findByRole('button', {
+          name: 'Remove lead@example.com as admin',
+        }),
+      );
+      const dialog = await screen.findByRole('dialog', {
+        name: 'Remove person "lead@example.com" as admin?',
+      });
+      expect(toolCalls(callTool, 'update_organization')).toEqual([]);
+      expect(within(dialog).queryByText(/This is you/)).toBeNull();
+      expect(within(dialog).queryByText(/the last admin/)).toBeNull();
+      await user.click(within(dialog).getByRole('button', { name: 'Remove' }));
+
+      await waitFor(() =>
+        expect(toolCalls(callTool, 'update_organization')).toEqual([
+          {
+            name: 'payments',
+            adminGroups: ['payments-leads'],
+            adminUsers: [],
+          },
         ]),
       );
     });
 
-    it('offers and sends no setting where agent-manager does not take them', async () => {
+    it('asks for a name that is not an admin already rather than writing', async () => {
       const user = userEvent.setup();
-      const { callTool } = await renderPage('/models', {
-        ...WITH_SETTINGS,
-        modelSettings: false,
+      const { callTool } = await renderPage('', {
+        ...SCENARIO,
+        organization: MANAGED,
       });
-      const sonnet = await screen.findByRole('row', { name: /Claude Sonnet/ });
-      expect(sonnet).not.toHaveTextContent('Token limit');
-      await user.click(screen.getByRole('button', { name: 'Add model' }));
-      const dialog = await screen.findByRole('dialog');
-      expect(
-        within(dialog).queryByRole('switch', { name: 'Prompt caching' }),
-      ).toBeNull();
+
+      const section = await screen.findByRole('region', { name: 'Admins' });
       await user.type(
-        within(dialog).getByRole('textbox', { name: /^Name/ }),
-        'Claude Opus',
-      );
-      await user.type(
-        within(dialog).getByRole('textbox', { name: /^Model/ }),
-        'claude-opus-4-1',
+        await openAdminField(user, section, 'group'),
+        'payments-leads',
       );
       await user.click(
-        within(dialog).getByRole('button', { name: 'Continue to the key' }),
+        within(section).getByRole('button', { name: 'Add admin group' }),
       );
+
+      expect(
+        await within(section).findByText('payments-leads is an admin already.'),
+      ).toBeInTheDocument();
+      expect(toolCalls(callTool, 'update_organization')).toEqual([]);
+    });
+
+    it("shows agent-manager's refusal of the admins in its words, keeping what was typed", async () => {
+      const user = userEvent.setup();
+      await renderPage('', {
+        ...SCENARIO,
+        organization: MANAGED,
+        updateError: 'forbidden: you may not update organizations',
+      });
+
+      const section = await screen.findByRole('region', { name: 'Admins' });
+      const field = await openAdminField(user, section, 'person');
+      expect(field).toHaveAccessibleDescription(
+        expect.stringContaining(
+          'the identifier is customer-ad:platform-admins',
+        ),
+      );
+      await user.type(field, 'new@example.com');
+      await user.click(
+        within(section).getByRole('button', { name: 'Add admin person' }),
+      );
+
+      expect(
+        await within(section).findByText(/you may not update organizations/),
+      ).toBeInTheDocument();
+      // A failed add leaves the field open with what was typed.
+      expect(field).toHaveValue('new@example.com');
+    });
+
+    it.each([
+      [
+        'Cancel',
+        async (
+          user: ReturnType<typeof userEvent.setup>,
+          section: HTMLElement,
+        ) =>
+          user.click(within(section).getByRole('button', { name: 'Cancel' })),
+      ],
+      [
+        'Escape',
+        async (user: ReturnType<typeof userEvent.setup>) =>
+          user.keyboard('{Escape}'),
+      ],
+    ])(
+      'opens an admin field with focus, and %s closes and clears it, back on its button',
+      async (_how, closeIt) => {
+        const user = userEvent.setup();
+        await renderPage('', { ...SCENARIO, organization: MANAGED });
+
+        const section = await screen.findByRole('region', { name: 'Admins' });
+        const field = await openAdminField(user, section, 'person');
+        expect(field).toHaveFocus();
+        expect(
+          within(section).queryByRole('button', {
+            name: 'Add person as admin',
+          }),
+        ).toBeNull();
+        await user.type(field, 'new@example.com');
+        await closeIt(user, section);
+
+        expect(within(section).queryByRole('textbox')).toBeNull();
+        expect(
+          within(section).getByRole('button', { name: 'Add person as admin' }),
+        ).toHaveFocus();
+        expect(await openAdminField(user, section, 'person')).toHaveValue('');
+      },
+    );
+
+    it('opens a pull request for an organization applied from git, and takes no other change until it is applied', async () => {
+      const user = userEvent.setup();
+      const { callTool } = await renderPage('', {
+        ...SCENARIO,
+        organization: {
+          ...MANAGED,
+          gitops: 'flux-giantswarm/agent-platform-organizations',
+          orphaned: { status: 'False', reason: 'InInventory' },
+        },
+        commitMode: true,
+      });
+
+      const section = await screen.findByRole('region', { name: 'Admins' });
+      expect(
+        await within(section).findByText(
+          /a change of its admins opens a pull request/,
+        ),
+      ).toBeInTheDocument();
+      await user.click(
+        within(section).getByRole('button', {
+          name: 'Remove lead@example.com as admin',
+        }),
+      );
+      const dialog = await screen.findByRole('dialog');
+      await user.click(within(dialog).getByRole('button', { name: 'Remove' }));
 
       await waitFor(() =>
-        expect(toolCalls(callTool, 'set_organization_model')).toHaveLength(1),
+        expect(toolCalls(callTool, 'update_organization')).toEqual([
+          expect.objectContaining({ adminUsers: [], mode: 'commit' }),
+        ]),
       );
-      const [args] = toolCalls(callTool, 'set_organization_model');
-      for (const setting of ['maxTokens', 'promptCaching', 'cacheTTL']) {
-        expect(args).not.toHaveProperty(setting);
+      // The dialog stays with the pull request, as a member removal does.
+      expect(
+        await within(dialog).findByTestId(
+          'organization-admin-removal-pull-request',
+        ),
+      ).toHaveTextContent('Pull request #7 opened');
+      await user.click(
+        within(dialog).getAllByRole('button', { name: 'Close' })[0],
+      );
+      await waitFor(() =>
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+      );
+
+      expect(
+        await within(section).findByTestId('organization-admins-pull-request'),
+      ).toHaveTextContent('Pull request #7 opened');
+      expect(
+        within(section).getByText(
+          'The admins can be changed again once this pull request is merged and applied.',
+        ),
+      ).toBeInTheDocument();
+      // The admins agent-manager reports are unchanged until it is merged.
+      for (const button of within(section).getAllByRole('button', {
+        name: /^Remove |^Add /,
+      })) {
+        expect(button).toBeDisabled();
       }
     });
-  });
 
-  it('closes the model dialog and refreshes after an immediate write', async () => {
-    const user = userEvent.setup();
-    const { callTool } = await renderPage('/models', {
-      ...SCENARIO,
-      modelKeyPresent: true,
-    });
-    await user.click(await screen.findByRole('button', { name: 'Add model' }));
-    const dialog = await screen.findByRole('dialog');
-    await user.type(
-      within(dialog).getByRole('textbox', { name: /Name/ }),
-      'claude',
-    );
-    await user.type(
-      within(dialog).getByRole('textbox', { name: /Model/ }),
-      'claude-sonnet-4-6',
-    );
-    await user.click(
-      within(dialog).getByRole('button', { name: 'Continue to the key' }),
-    );
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(toolCalls(callTool, 'set_organization_model')).toHaveLength(1);
-    expect(toolCalls(callTool, 'list_model_configs').length).toBeGreaterThan(1);
-    expect(analyticsApi.captureEvent).toHaveBeenCalledWith(
-      expect.objectContaining({
-        action: 'AgentPlatform.modelCreated',
-        attributes: {},
-      }),
-    );
-  });
+    it('offers no change of the admins to a person who does not manage the organization', async () => {
+      await renderPage('', {
+        ...SCENARIO,
+        organization: MANAGED,
+        manage: false,
+      });
 
-  it("asks for the organization's own key when it has no model, on the credential form", async () => {
-    const user = userEvent.setup();
-    const { callTool } = await renderPage('/models', {
-      ...SCENARIO,
-      models: {},
+      const section = await screen.findByRole('region', { name: 'Admins' });
+      expect(within(section).getByText('payments-leads')).toBeInTheDocument();
+      expect(within(section).queryByRole('button')).toBeNull();
+      expect(within(section).queryByRole('textbox')).toBeNull();
     });
 
-    expect(
-      await screen.findByText('This organization has no model yet'),
-    ).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Add model' }));
-    const dialog = await screen.findByRole('dialog');
-    await user.type(
-      within(dialog).getByRole('textbox', { name: /Name/ }),
-      'Claude Sonnet',
-    );
-    await user.type(
-      within(dialog).getByRole('textbox', { name: /Model/ }),
-      'claude-sonnet-4-6',
-    );
-    await user.click(
-      within(dialog).getByRole('button', { name: 'Continue to the key' }),
-    );
+    it('shows a member the admins from the member list, read-only', async () => {
+      await renderPage('', {
+        ...SCENARIO,
+        access: { rolebindings: false, modelconfigs: false, secrets: false },
+        members: [
+          {
+            kind: 'Group',
+            name: 'payments-leads',
+            role: 'admin',
+            binding: 'organization-admins',
+            from: "the Organization's spec.admins",
+          },
+          ...SCENARIO.members!.filter(member => member.role !== 'admin'),
+        ],
+      });
 
-    await waitFor(() =>
-      expect(toolCalls(callTool, 'set_organization_model')).toEqual([
-        expect.objectContaining({
-          namespace: PAYMENTS.namespace,
-          name: 'claude-sonnet',
-          displayName: 'Claude Sonnet',
-          provider: 'Anthropic',
-          model: 'claude-sonnet-4-6',
-          requestId: expect.any(String),
-        }),
-      ]),
-    );
-    expect(await screen.findByTestId('location')).toHaveTextContent(
-      `/customize/models/credentials/gazelle/${PAYMENTS.namespace}/${CREDENTIAL_OPERATION}`,
-    );
-    expect(analyticsApi.captureEvent).not.toHaveBeenCalled();
-  });
-
-  // The portal restarted and lost the keys it signed the session token
-  // with: its backend refuses the token before muster-backend runs.
-  it('says the portal session ended, in plain words, when the portal refuses the session token', async () => {
-    const user = userEvent.setup();
-    const { callTool } = await renderPage('/models', {
-      ...SCENARIO,
-      models: {},
-    });
-    const answer = callTool.getMockImplementation()!;
-    callTool.mockImplementation(async (name, args, installation, options) => {
-      if (name === 'x_agent-manager_set_organization_model') {
-        throw new MusterUnauthorizedError(
-          'Failed user token verification',
-          undefined,
-          undefined,
-          'gazelle',
-          'AuthenticationError',
-        );
-      }
-      return answer(name, args, installation, options);
+      const section = await screen.findByRole('region', { name: 'Admins' });
+      expect(
+        within(
+          within(section).getByRole('list', { name: 'Admin groups' }),
+        ).getByText('payments-leads'),
+      ).toBeInTheDocument();
+      expect(within(section).getByText('None')).toBeInTheDocument();
+      expect(within(section).queryByRole('button')).toBeNull();
+      expect(
+        within(screen.getByRole('grid')).queryByText('payments-leads'),
+      ).toBeNull();
     });
 
-    await user.click(await screen.findByRole('button', { name: 'Add model' }));
-    const dialog = await screen.findByRole('dialog');
-    await user.type(
-      within(dialog).getByRole('textbox', { name: /Name/ }),
-      'claude',
-    );
-    await user.type(
-      within(dialog).getByRole('textbox', { name: /Model/ }),
-      'claude-sonnet-4-6',
-    );
-    await user.click(
-      within(dialog).getByRole('button', { name: 'Continue to the key' }),
-    );
-
-    expect(
-      await within(dialog).findByText(/Your portal session ended/),
-    ).toBeInTheDocument();
-    expect(
-      within(dialog).getByText(/Reload the page to sign in again/),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/token verification/)).toBeNull();
-  });
-
-  it('says what is missing before it asks agent-manager for a model', async () => {
-    const user = userEvent.setup();
-    const { callTool } = await renderPage('/models', {
-      ...SCENARIO,
-      models: {},
-    });
-
-    await user.click(await screen.findByRole('button', { name: 'Add model' }));
-    const dialog = await screen.findByRole('dialog');
-    await user.click(
-      within(dialog).getByRole('button', { name: 'Continue to the key' }),
-    );
-
-    expect(
-      await within(dialog).findByText('Enter a name for the model.'),
-    ).toBeInTheDocument();
-    expect(
-      within(dialog).getByText("Enter the provider's model id."),
-    ).toBeInTheDocument();
-    expect(toolCalls(callTool, 'set_organization_model')).toEqual([]);
-  });
-
-  it('asks for a name the technical name can be made from', async () => {
-    const user = userEvent.setup();
-    const { callTool } = await renderPage('/models', {
-      ...SCENARIO,
-      models: {},
-    });
-
-    await user.click(await screen.findByRole('button', { name: 'Add model' }));
-    const dialog = await screen.findByRole('dialog');
-    await user.type(within(dialog).getByLabelText(/^Name/), '日本語');
-    await user.type(
-      within(dialog).getByLabelText(/^Model/),
-      'claude-sonnet-4-6',
-    );
-    await user.click(
-      within(dialog).getByRole('button', { name: 'Continue to the key' }),
-    );
-
-    expect(
-      await within(dialog).findByText(
-        'Use at least one letter a–z or digit in the name: the model’s technical name is made from them.',
-      ),
-    ).toBeInTheDocument();
-    expect(within(dialog).queryByText('Enter a technical name.')).toBeNull();
-    expect(toolCalls(callTool, 'set_organization_model')).toEqual([]);
-  });
-
-  it('says so when agent-manager answers a credential request without its id', async () => {
-    const user = userEvent.setup();
-    await renderPage('/models', { ...SCENARIO, withoutOperation: true });
-
-    await user.click(
-      await screen.findByRole('button', { name: 'Replace the key of gpt' }),
-    );
-    const dialog = await screen.findByRole('dialog');
-    await user.click(within(dialog).getByRole('button', { name: 'Continue' }));
-
-    expect(
-      await within(dialog).findByText(
-        'agent-manager answered a credential request without its id.',
-      ),
-    ).toBeInTheDocument();
-    expect(screen.queryByTestId('location')).not.toBeInTheDocument();
-  });
-
-  it('asks for a new key of a model on the credential form', async () => {
-    const user = userEvent.setup();
-    const { callTool } = await renderPage('/models', SCENARIO);
-
-    await user.click(
-      await screen.findByRole('button', { name: 'Replace the key of gpt' }),
-    );
-    await user.click(
-      within(await screen.findByRole('dialog')).getByRole('button', {
-        name: 'Continue',
-      }),
-    );
-
-    // A rotation writes the Secret the model reads, never the model.
-    await waitFor(() =>
-      expect(toolCalls(callTool, 'replace_organization_credential')).toEqual([
+    it('warns in the confirmation when the admin is the person, and the last one', async () => {
+      const user = userEvent.setup();
+      await renderPage(
+        '',
         {
-          namespace: PAYMENTS.namespace,
-          secret: 'tenant-credential-gpt',
-          key: 'OPENAI_API_KEY',
-          requestId: expect.any(String),
+          ...SCENARIO,
+          organization: {
+            ...MANAGED,
+            admins: [{ kind: 'User', name: 'dex:Lead@example.com' }],
+          },
         },
-      ]),
-    );
-    expect(toolCalls(callTool, 'set_organization_model')).toEqual([]);
-    expect(await screen.findByTestId('location')).toHaveTextContent(
-      `/customize/models/credentials/gazelle/${PAYMENTS.namespace}/${CREDENTIAL_OPERATION}`,
-    );
-  });
+        { email: 'lead@example.com' },
+      );
 
-  it('says in plain words why a key cannot be replaced', async () => {
-    const user = userEvent.setup();
-    await renderPage('/models', {
-      ...SCENARIO,
-      replaceError:
-        'conflict: ModelConfig other reads key apiKey of Secret tenant-credential-gpt, which a write of key OPENAI_API_KEY would drop: the Secret is written whole, holding that one key',
+      await user.click(
+        await screen.findByRole('button', {
+          name: 'Remove dex:Lead@example.com as admin',
+        }),
+      );
+      const dialog = await screen.findByRole('dialog');
+      expect(
+        within(dialog).getByText(/This is you: you lose your admin rights/),
+      ).toBeInTheDocument();
+      expect(
+        within(dialog).getByText(/This is the last admin/),
+      ).toBeInTheDocument();
     });
-
-    await user.click(
-      await screen.findByRole('button', { name: 'Replace the key of gpt' }),
-    );
-    const dialog = await screen.findByRole('dialog');
-    await user.click(within(dialog).getByRole('button', { name: 'Continue' }));
-
-    expect(
-      await within(dialog).findByText(
-        /Another object reads a different key of the same Secret/,
-      ),
-    ).toBeInTheDocument();
-    expect(screen.queryByTestId('location')).not.toBeInTheDocument();
   });
 
   it('asks for a new connector credential on the credential form', async () => {
@@ -1185,7 +1365,7 @@ describe('OrganizationPage', () => {
     await waitFor(() =>
       expect(toolCalls(callTool, 'replace_organization_credential')).toEqual([
         {
-          namespace: PAYMENTS.namespace,
+          organization: PAYMENTS.organization,
           secret: 'tenant-credential-jira',
           key: 'token',
           requestId: expect.any(String),
@@ -1193,7 +1373,7 @@ describe('OrganizationPage', () => {
       ]),
     );
     expect(await screen.findByTestId('location')).toHaveTextContent(
-      `/organizations/gazelle/org-acme/payments/credentials/${CREDENTIAL_OPERATION}`,
+      `/organizations/gazelle/payments/credentials/${CREDENTIAL_OPERATION}`,
     );
   });
 
@@ -1313,7 +1493,7 @@ describe('OrganizationPage', () => {
     await waitFor(() =>
       expect(toolCalls(callTool, 'replace_organization_credential')).toEqual([
         {
-          namespace: PAYMENTS.namespace,
+          organization: PAYMENTS.organization,
           secret: 'tenant-credential-stripe',
           key: 'token',
           requestId: expect.any(String),
@@ -1321,7 +1501,7 @@ describe('OrganizationPage', () => {
       ]),
     );
     expect(await screen.findByTestId('location')).toHaveTextContent(
-      `/organizations/gazelle/org-acme/payments/credentials/${CREDENTIAL_OPERATION}`,
+      `/organizations/gazelle/payments/credentials/${CREDENTIAL_OPERATION}`,
     );
   });
 
@@ -1441,7 +1621,6 @@ describe('OrganizationPage', () => {
   describe('deleting the organization', () => {
     const MANAGED = {
       name: 'payments',
-      parent: 'org-acme',
       displayName: 'Payments',
       namespace: PAYMENTS.namespace,
       harnesses: ['kagent'],
@@ -1463,8 +1642,41 @@ describe('OrganizationPage', () => {
         { agent: 'triage', running: 2, stopped: 1 },
         { agent: 'refunds', running: 0, stopped: 3 },
       ],
+      organizationNamespace: 'org-payments',
       kept: 'session tombstones stay in the agent runtime',
     };
+
+    it('offers no Delete organization to one who manages it but may not delete it', async () => {
+      await renderPage('', {
+        ...SCENARIO,
+        organization: MANAGED,
+        access: { 'organizations/delete': false },
+      });
+
+      expect(
+        await screen.findByRole('button', { name: 'Add member' }),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Delete organization' }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('offers no Erase now to one who manages it but may not delete it', async () => {
+      await renderPage('', {
+        ...SCENARIO,
+        organization: {
+          ...MANAGED,
+          gitops: 'flux-giantswarm/agent-platform-organizations',
+          orphaned: { status: 'True', reason: 'DeleteMerged' },
+        },
+        access: { 'organizations/delete': false },
+      });
+
+      expect(await screen.findByText('Pending erase')).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Erase now' }),
+      ).not.toBeInTheDocument();
+    });
 
     async function openDelete(scenario: OrganizationsScenario) {
       const rendered = await renderPage('', scenario);
@@ -1483,6 +1695,12 @@ describe('OrganizationPage', () => {
 
       expect(
         await within(dialog).findByText('Agents: triage, refunds'),
+      ).toBeInTheDocument();
+      // organization-operator's namespace goes with the Organization.
+      expect(
+        within(dialog).getByText(
+          `Namespaces: ${PAYMENTS.namespace}, org-payments`,
+        ),
       ).toBeInTheDocument();
       expect(
         within(dialog).getByText(
@@ -1524,7 +1742,7 @@ describe('OrganizationPage', () => {
       ).toBeInTheDocument();
     });
 
-    it('erases only once the typed name matches parent/name', async () => {
+    it("erases only once the typed name matches the organization's name", async () => {
       const { dialog, callTool } = await openDelete({
         ...SCENARIO,
         organization: MANAGED,
@@ -1534,23 +1752,22 @@ describe('OrganizationPage', () => {
         name: 'Delete organization',
       });
       const field = await within(dialog).findByLabelText(
-        'Type org-acme/payments to confirm',
+        'Type payments to confirm',
       );
 
       expect(confirm).toBeDisabled();
-      await userEvent.type(field, 'payments');
+      await userEvent.type(field, 'payment');
       expect(confirm).toBeDisabled();
       await userEvent.clear(field);
-      await userEvent.type(field, 'org-acme/payments');
+      await userEvent.type(field, 'payments');
       await waitFor(() => expect(confirm).toBeEnabled());
       await userEvent.click(confirm);
 
       await waitFor(() =>
         expect(toolCalls(callTool, 'delete_organization')).toEqual([
           {
-            namespace: 'org-acme',
             name: 'payments',
-            confirm: 'org-acme/payments',
+            confirm: 'payments',
           },
         ]),
       );
@@ -1564,23 +1781,18 @@ describe('OrganizationPage', () => {
         ...SCENARIO,
         organization: MANAGED,
         erases: ERASES,
-        deleteError:
-          'forbidden: you may not delete agentplatformorganizations in org-acme',
+        deleteError: 'forbidden: you may not delete organizations',
       });
       await userEvent.type(
-        await within(dialog).findByLabelText(
-          'Type org-acme/payments to confirm',
-        ),
-        'org-acme/payments',
+        await within(dialog).findByLabelText('Type payments to confirm'),
+        'payments',
       );
       await userEvent.click(
         within(dialog).getByRole('button', { name: 'Delete organization' }),
       );
 
       expect(
-        await within(dialog).findByText(
-          /you may not delete agentplatformorganizations in org-acme/,
-        ),
+        await within(dialog).findByText(/you may not delete organizations/),
       ).toBeInTheDocument();
     });
 
@@ -1595,7 +1807,7 @@ describe('OrganizationPage', () => {
       });
 
       expect(
-        within(dialog).queryByLabelText('Type org-acme/payments to confirm'),
+        within(dialog).queryByLabelText('Type payments to confirm'),
       ).not.toBeInTheDocument();
       const open = within(dialog).getByRole('button', {
         name: 'Open pull request',
@@ -1612,7 +1824,7 @@ describe('OrganizationPage', () => {
         'https://github.com/giantswarm/gazelle-configs/pull/42',
       );
       expect(toolCalls(callTool, 'delete_organization')).toEqual([
-        { namespace: 'org-acme', name: 'payments', mode: 'commit' },
+        { name: 'payments', mode: 'commit' },
       ]);
       expect(analyticsApi.captureEvent).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1708,10 +1920,8 @@ describe('OrganizationPage', () => {
         deleteResult: { deleted: false, next },
       });
       await userEvent.type(
-        await within(dialog).findByLabelText(
-          'Type org-acme/payments to confirm',
-        ),
-        'org-acme/payments',
+        await within(dialog).findByLabelText('Type payments to confirm'),
+        'payments',
       );
       await userEvent.click(
         within(dialog).getByRole('button', { name: 'Delete organization' }),
@@ -1736,13 +1946,13 @@ describe('OrganizationPage', () => {
       expect(
         screen.queryByRole('button', { name: 'Delete organization' }),
       ).not.toBeInTheDocument();
-      await userEvent.click(screen.getByRole('button', { name: 'Erase now' }));
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Erase now' }),
+      );
       const dialog = await screen.findByRole('dialog');
       await userEvent.type(
-        await within(dialog).findByLabelText(
-          'Type org-acme/payments to confirm',
-        ),
-        'org-acme/payments',
+        await within(dialog).findByLabelText('Type payments to confirm'),
+        'payments',
       );
       await userEvent.click(
         within(dialog).getByRole('button', { name: 'Erase organization' }),
@@ -1751,9 +1961,8 @@ describe('OrganizationPage', () => {
       await waitFor(() =>
         expect(toolCalls(callTool, 'delete_organization')).toEqual([
           {
-            namespace: 'org-acme',
             name: 'payments',
-            confirm: 'org-acme/payments',
+            confirm: 'payments',
             mode: 'commit',
           },
         ]),
@@ -1831,18 +2040,82 @@ describe('OrganizationPage', () => {
       expect(
         screen.queryByRole('button', { name: /^Remove / }),
       ).not.toBeInTheDocument();
-      expect(screen.queryByText('Add a member')).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Add member' }),
+      ).not.toBeInTheDocument();
     });
 
-    it('offers a member no model or key change', async () => {
-      await renderPage('/models', MEMBER_ONLY);
+    it('says who changes the members, and leaves out the Remove column', async () => {
+      await renderPage('', MEMBER_ONLY);
 
-      expect(await screen.findByText('claude-sonnet')).toBeInTheDocument();
       expect(
-        screen.queryByRole('button', { name: 'Add model' }),
+        await screen.findByText(
+          'Only the organization’s admins add and remove members.',
+        ),
+      ).toBeInTheDocument();
+      expect(
+        within(screen.getByRole('grid')).getAllByRole('columnheader'),
+      ).toHaveLength(3);
+    });
+
+    it('offers no member change and claims nothing about admins when the review fails', async () => {
+      await renderPage('', { ...SCENARIO, accessFails: ['rolebindings'] });
+
+      expect(await screen.findByText('payments-team')).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Add member' }),
       ).not.toBeInTheDocument();
       expect(
-        screen.queryByRole('button', { name: /^Replace the key of / }),
+        screen.queryByRole('button', { name: /^Remove / }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByText(/admins add and remove members/),
+      ).not.toBeInTheDocument();
+    });
+
+    it('offers Add member without Remove to a person who may create RoleBindings but not delete them', async () => {
+      await renderPage('', {
+        ...SCENARIO,
+        access: { 'rolebindings/delete': false },
+      });
+
+      expect(
+        await screen.findByRole('button', { name: 'Add member' }),
+      ).toBeInTheDocument();
+      expect(screen.getByText('payments-team')).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: /^Remove / }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByText(/admins add and remove members/),
+      ).not.toBeInTheDocument();
+    });
+
+    it('offers Remove without Add member to a person who may delete RoleBindings but not create them', async () => {
+      await renderPage('', {
+        ...SCENARIO,
+        access: { 'rolebindings/create': false },
+      });
+
+      expect(
+        (await screen.findAllByRole('button', { name: /^Remove / })).length,
+      ).toBeGreaterThan(0);
+      expect(
+        screen.queryByRole('button', { name: 'Add member' }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('offers an organization admin Add member and Remove, with no note', async () => {
+      await renderPage('', SCENARIO);
+
+      expect(
+        await screen.findByRole('button', { name: 'Add member' }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getAllByRole('button', { name: /^Remove / }).length,
+      ).toBeGreaterThan(0);
+      expect(
+        screen.queryByText(/admins add and remove members/),
       ).not.toBeInTheDocument();
     });
 
@@ -1866,14 +2139,11 @@ describe('OrganizationPage', () => {
     });
 
     it('offers an organization admin who does not manage the organization its changes', async () => {
-      const { callTool } = await renderPage('/models', SCENARIO);
+      const { callTool } = await renderPage('/connectors', SCENARIO);
 
       expect(
-        await screen.findByRole('button', { name: 'Add model' }),
-      ).toBeInTheDocument();
-      expect(
         await screen.findByRole('button', {
-          name: 'Replace the key of claude-sonnet',
+          name: 'Replace the credential of jira',
         }),
       ).toBeInTheDocument();
       expect(toolCalls(callTool, 'get_organization')).toHaveLength(0);
@@ -1885,7 +2155,6 @@ describe('OrganizationPage', () => {
         mine: { organizations: [] },
         organization: {
           name: 'payments',
-          parent: 'org-acme',
           displayName: 'Payments',
           namespace: PAYMENTS.namespace,
           harnesses: ['kagent'],
@@ -1900,10 +2169,9 @@ describe('OrganizationPage', () => {
     });
 
     // The operator never created its namespace: agent-manager still deletes
-    // it by its parent namespace and name, and previews no erasure.
+    // it by its name, and previews no erasure.
     const WITHOUT_NAMESPACE = {
       name: 'payments',
-      parent: 'org-acme',
       displayName: 'Payments',
       harnesses: ['kagent'],
       workerReplicas: 0,
@@ -1917,7 +2185,7 @@ describe('OrganizationPage', () => {
       });
 
       expect(
-        await screen.findByText('Payments has no namespace yet'),
+        await screen.findByText('Payments is not ready yet'),
       ).toBeInTheDocument();
       await userEvent.click(
         await screen.findByRole('button', { name: 'Delete organization' }),
@@ -1934,8 +2202,8 @@ describe('OrganizationPage', () => {
       });
       expect(confirm).toBeDisabled();
       await userEvent.type(
-        within(dialog).getByLabelText('Type org-acme/payments to confirm'),
-        'org-acme/payments',
+        within(dialog).getByLabelText('Type payments to confirm'),
+        'payments',
       );
       await waitFor(() => expect(confirm).toBeEnabled());
       await userEvent.click(confirm);
@@ -1943,12 +2211,45 @@ describe('OrganizationPage', () => {
       await waitFor(() =>
         expect(toolCalls(callTool, 'delete_organization')).toEqual([
           {
-            namespace: 'org-acme',
             name: 'payments',
-            confirm: 'org-acme/payments',
+            confirm: 'payments',
           },
         ]),
       );
+    });
+
+    it("names organization-operator's namespace when it is all a delete of one without a namespace takes", async () => {
+      await renderPage('', {
+        ...SCENARIO,
+        mine: { organizations: [] },
+        organization: WITHOUT_NAMESPACE,
+        // As agent-manager answers it: no Agent Platform namespace, so its
+        // lists are null, and organization-operator's namespace goes along.
+        erases: {
+          namespace: '',
+          agents: null,
+          helmReleases: null,
+          models: null,
+          connectors: null,
+          egressPolicies: null,
+          credentials: null,
+          members: null,
+          sessions: null,
+          organizationNamespace: 'org-payments',
+          kept: 'the organization has no Agent Platform namespace yet',
+        } as unknown as OrganizationsScenario['erases'],
+      });
+
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Delete organization' }),
+      );
+      const dialog = await screen.findByRole('dialog');
+      expect(
+        await within(dialog).findByText(
+          /only the organization itself goes, with organization-operator's namespace org-payments/,
+        ),
+      ).toBeInTheDocument();
+      expect(within(dialog).queryByText(/^Running sessions/)).toBeNull();
     });
 
     it('opens the pull request for one applied from git that has no namespace yet', async () => {
@@ -1973,7 +2274,7 @@ describe('OrganizationPage', () => {
 
       await waitFor(() =>
         expect(toolCalls(callTool, 'delete_organization')).toEqual([
-          { namespace: 'org-acme', name: 'payments', mode: 'commit' },
+          { name: 'payments', mode: 'commit' },
         ]),
       );
     });
@@ -1987,7 +2288,7 @@ describe('OrganizationPage', () => {
       });
 
       expect(
-        await screen.findByText('Payments has no namespace yet'),
+        await screen.findByText('Payments is not ready yet'),
       ).toBeInTheDocument();
       expect(
         screen.queryByRole('button', { name: 'Delete organization' }),
@@ -2006,13 +2307,13 @@ describe('OrganizationPage', () => {
       });
 
       expect(await screen.findByText('Pending erase')).toBeInTheDocument();
-      await userEvent.click(screen.getByRole('button', { name: 'Erase now' }));
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Erase now' }),
+      );
       const dialog = await screen.findByRole('dialog');
       await userEvent.type(
-        await within(dialog).findByLabelText(
-          'Type org-acme/payments to confirm',
-        ),
-        'org-acme/payments',
+        await within(dialog).findByLabelText('Type payments to confirm'),
+        'payments',
       );
       await userEvent.click(
         within(dialog).getByRole('button', { name: 'Erase organization' }),
@@ -2021,9 +2322,8 @@ describe('OrganizationPage', () => {
       await waitFor(() =>
         expect(toolCalls(callTool, 'delete_organization')).toEqual([
           {
-            namespace: 'org-acme',
             name: 'payments',
-            confirm: 'org-acme/payments',
+            confirm: 'payments',
             mode: 'commit',
           },
         ]),
@@ -2043,10 +2343,8 @@ describe('OrganizationPage', () => {
       );
       const dialog = await screen.findByRole('dialog');
       await userEvent.type(
-        await within(dialog).findByLabelText(
-          'Type org-acme/payments to confirm',
-        ),
-        'org-acme/payments',
+        await within(dialog).findByLabelText('Type payments to confirm'),
+        'payments',
       );
       // No namespace to erase: the operator is done before the list is read
       // again, which then no longer lists it.
@@ -2069,7 +2367,6 @@ describe('OrganizationPage', () => {
         mine: { organizations: [] },
         organization: {
           name: 'payments',
-          parent: 'org-acme',
           displayName: 'Payments',
           harnesses: ['kagent'],
           workerReplicas: 0,
@@ -2077,7 +2374,7 @@ describe('OrganizationPage', () => {
       });
 
       expect(
-        await screen.findByText('Payments has no namespace yet'),
+        await screen.findByText('Payments is not ready yet'),
       ).toBeInTheDocument();
       expect(
         screen.queryByText(/You are not a member/),
@@ -2092,7 +2389,9 @@ describe('OrganizationPage', () => {
     });
 
     expect(
-      await screen.findByText('Could not read your organizations on gazelle'),
+      await screen.findByText(
+        'Could not read your organizations on the installation gazelle',
+      ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/You are not a member/)).not.toBeInTheDocument();
 
@@ -2124,11 +2423,11 @@ describe('OrganizationPage', () => {
     async function addGroup(scenario: OrganizationsScenario) {
       const user = userEvent.setup();
       const page = await renderPage('', scenario);
-      await user.type(
-        await screen.findByRole('textbox', { name: /Group/ }),
-        'sre',
+      await openAddMember(user);
+      await user.type(screen.getByRole('textbox', { name: /^Group/ }), 'sre');
+      await user.click(
+        within(membersRegion()).getByRole('button', { name: 'Add group' }),
       );
-      await user.click(screen.getByRole('button', { name: 'Add group' }));
       await waitFor(() =>
         expect(
           toolCalls(page.callTool, 'add_organization_member'),
@@ -2166,35 +2465,9 @@ describe('OrganizationPage', () => {
         confirmIn(
           '',
           scenario,
-          'Remove jane@example.com as user',
+          'Remove jane@example.com as Agent platform user',
           'Remove',
           'remove_organization_member',
-        ),
-      'adds a model': scenario =>
-        confirmIn(
-          '/models',
-          scenario,
-          'Add model',
-          'Continue to the key',
-          'set_organization_model',
-          async dialog => {
-            await userEvent.type(
-              within(dialog).getByRole('textbox', { name: /Name/ }),
-              'claude',
-            );
-            await userEvent.type(
-              within(dialog).getByRole('textbox', { name: /Model/ }),
-              'claude-sonnet-4-6',
-            );
-          },
-        ),
-      "replaces a model's key": scenario =>
-        confirmIn(
-          '/models',
-          scenario,
-          'Replace the key of gpt',
-          'Continue',
-          'replace_organization_credential',
         ),
       "replaces a connector's credential": scenario =>
         confirmIn(
@@ -2244,14 +2517,6 @@ describe('OrganizationPage', () => {
       },
     );
 
-    it('takes the key of a model added by pull request on the form', async () => {
-      await WRITES['adds a model'](FROM_GIT);
-      // The form reads the operation's mode from agent-manager: a pull request.
-      expect(await screen.findByTestId('location')).toHaveTextContent(
-        CREDENTIAL_OPERATION,
-      );
-    });
-
     it('shows the pull request a write opened, and lists nothing new', async () => {
       await addGroup(FROM_GIT);
 
@@ -2274,7 +2539,6 @@ describe('OrganizationPage', () => {
         commitMode: true,
         organization: {
           name: 'payments',
-          parent: 'org-acme',
           namespace: PAYMENTS.namespace,
           harnesses: ['kagent'],
           workerReplicas: 3,
@@ -2284,40 +2548,12 @@ describe('OrganizationPage', () => {
       expect(args).toEqual(expect.objectContaining({ mode: 'commit' }));
     });
 
-    it('keeps the model dialog open with the pull request when no key is asked', async () => {
-      const user = userEvent.setup();
-      await renderPage('/models', { ...FROM_GIT, modelKeyPresent: true });
-      await user.click(
-        await screen.findByRole('button', { name: 'Add model' }),
-      );
-      const dialog = await screen.findByRole('dialog');
-      await user.type(
-        within(dialog).getByRole('textbox', { name: /Name/ }),
-        'claude',
-      );
-      await user.type(
-        within(dialog).getByRole('textbox', { name: /Model/ }),
-        'claude-sonnet-4-6',
-      );
-      await user.click(
-        within(dialog).getByRole('button', { name: 'Continue to the key' }),
-      );
-
-      expect(
-        await within(dialog).findByTestId('organization-content-pull-request'),
-      ).toHaveTextContent('Pull request #7 opened');
-      expect(
-        within(dialog).queryByRole('button', { name: 'Continue to the key' }),
-      ).toBeNull();
-      expect(analyticsApi.captureEvent).not.toHaveBeenCalled();
-    });
-
     it('keeps the removal dialog open with the pull request', async () => {
       const user = userEvent.setup();
       const { callTool } = await renderPage('', FROM_GIT);
       await user.click(
         await screen.findByRole('button', {
-          name: 'Remove jane@example.com as user',
+          name: 'Remove jane@example.com as Agent platform user',
         }),
       );
       const dialog = await screen.findByRole('dialog');
@@ -2333,14 +2569,16 @@ describe('OrganizationPage', () => {
 
     it("shows agent-manager's refusal of a pull request for a live object, and keeps the action", async () => {
       const sentence =
-        "ModelConfig agents-payments-x7k2q/gpt was written live, not applied from git, so no file in the organization's content path defines it: change it with mode apply";
+        "RemoteMCPServer agents-payments/jira was written live, not applied from git, so no file in the organization's content path defines it: change it with mode apply";
       const user = userEvent.setup();
-      await renderPage('/models', {
+      await renderPage('/connectors', {
         ...FROM_GIT,
         replaceError: `conflict: ${sentence}`,
       });
       await user.click(
-        await screen.findByRole('button', { name: 'Replace the key of gpt' }),
+        await screen.findByRole('button', {
+          name: 'Replace the credential of jira',
+        }),
       );
       const dialog = await screen.findByRole('dialog');
       await user.click(
@@ -2357,7 +2595,7 @@ describe('OrganizationPage', () => {
 
     it("shows agent-manager's refusal of a live write of an object from git, and keeps the action", async () => {
       const sentence =
-        'RoleBinding agents-payments-x7k2q/organization-users is applied from git by the Flux Kustomization flux-giantswarm/payments, which would revert a live change: use mode commit to change it with a pull request';
+        'RoleBinding agents-payments/organization-users is applied from git by the Flux Kustomization flux-giantswarm/payments, which would revert a live change: use mode commit to change it with a pull request';
       await addGroup({
         ...SCENARIO,
         commitMode: true,
@@ -2367,7 +2605,9 @@ describe('OrganizationPage', () => {
       const alert = await screen.findByText(sentence);
       expect(alert).toBeInTheDocument();
       expect(screen.getByText('Could not add the group')).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Add group' })).toBeEnabled();
+      expect(
+        within(membersRegion()).getByRole('button', { name: 'Add group' }),
+      ).toBeEnabled();
     });
   });
 });

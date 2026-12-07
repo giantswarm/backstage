@@ -163,7 +163,7 @@ A page built from a mockup or design canvas also follows the
 - State is a `StatusDot` plus a label from the shared vocabularies:
   `SESSION_STATE_LABELS` (`agent-platform-common`), `SERVED_MODEL_READINESS`
   (`agent-platform/src/lib/serving.ts`), `TOOL_EFFECT_LABELS` with one
-  `EffectBadge` renderer (muster). Do not hand-draw dots or add a new state
+  `EffectBadge` renderer (ui-react). Do not hand-draw dots or add a new state
   word.
 
 ### Dialogs, pages and feedback
@@ -195,11 +195,9 @@ A page built from a mockup or design canvas also follows the
   Plain facts directly above it (a Details tab's, the model page's Overview)
   sit in `FoldOutAlignedSection`, which lines them up with the fold-out's
   title.
-- The one page-wide switch is the session page's "Show tool activity" (PO,
-  S9): it hides the agent's work, it does not change how detail reads. It is
-  small, at the end of the header's meta line after "Started …", on by
-  default and stored per person (`useShowToolActivity`). Off still shows
-  anything that waits on the person.
+- The session page has no switch for the agent's work: each run of it is
+  one folded summary line, also while it runs, and anything that waits on
+  the person stays outside the fold (PO).
 - Forms put technical knobs with sensible defaults under `MoreOptions`. When
   validation blocks on a field inside it, open it in the same handler as
   `useFieldValidation`'s `reveal()`.
@@ -285,8 +283,8 @@ A page built from a mockup or design canvas also follows the
 - Numbers, durations and bytes: `formatCount`, `formatSeconds` and
   `formatBytes` in `agent-platform-common/src/formatNumbers.ts`. Relative dates:
   `getRelativeDate` (`ui-react`). Absolute local dates, all in `ui-react`:
-  `DateComponent`, `formatLocalDate` and `formatLocalDateFull`; in a compact
-  list cell, `formatLocalTime` (`14:05`) and `formatLocalDay` (`16 Oct`, with
+  `DateComponent`, `formatLocalDate` and `formatLocalDateFull` follow browser locale and local time; in a compact
+  list cell, `formatLocalTime` and `formatLocalDay` (with
   the year when it is not this one). `formatSeconds` is the one duration
   format — "420 ms", "1.2 s", "3 s", "18 s", "2 min 30 s", "1 h 5 min";
   milliseconds go through `formatMilliseconds`. Never print raw milliseconds or floor to
@@ -484,8 +482,6 @@ is a defect; one with it is not a finding. The kept list:
 - The palette's type chips are a direct selection; the Usage time range is
   a select (PO, 2026-10-23).
 - Confirm-delete and row-menu actions are dialogs.
-- The session page's "Show tool activity" switch is the one page-wide view
-  switch.
 - Labels and column headers are noun phrases.
 - Delete is for owned things and Remove for infrastructure.
 - A read failure inside a finishable form is a warning.

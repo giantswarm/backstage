@@ -13,7 +13,7 @@ import {
   EMPTY_ORGANIZATION_DIRECTORY,
   type OrganizationDirectory,
 } from '../../lib/organizations';
-import { namespacesSharingAName, tenantOf } from '../../lib/tenants';
+import { tenantOf } from '../../lib/tenants';
 import {
   SessionTableRow,
   STATE_IDLE_LABEL,
@@ -229,27 +229,51 @@ export function sessionOrganization(row: SessionTableRow): string | undefined {
   return row.agentNamespace || undefined;
 }
 
+/** The platform's namespace on an installation, as its `get_info` names it. */
+export type PlatformNamespaceOf = (installation: string) => string | undefined;
+
 /**
  * How the Organization filter names each namespace of `rows`: as every
  * Organization label does ({@link tenantOf}), with the namespace beside a
- * name another namespace reads too (`team-x (org-team-x)`).
+ * name another namespace reads too (`team-x (org-team-x)`, `None (kagent)`).
+ * The filter's value is the bare namespace, across installations, and each
+ * installation names its own platform namespace (`platformOf`): a namespace
+ * reads as the platform's only where it is the platform's on every
+ * installation of its rows, and by its name otherwise.
  */
 function sessionOrganizationLabels(
   rows: SessionTableRow[],
   directory: OrganizationDirectory,
+  platformOf: PlatformNamespaceOf,
 ): Map<string, string> {
-  const namespaces = rows
-    .map(row => sessionOrganization(row))
-    .filter((namespace): namespace is string => namespace !== undefined);
-  const sharingAName = namespacesSharingAName(namespaces, directory);
-  return new Map(
-    namespaces.map(namespace => {
-      const name = tenantOf(namespace, directory);
-      return [
+  const platformEverywhere = new Map<string, boolean>();
+  for (const row of rows) {
+    const namespace = sessionOrganization(row);
+    if (namespace !== undefined) {
+      platformEverywhere.set(
         namespace,
-        sharingAName.has(namespace) ? `${name} (${namespace})` : name,
-      ];
-    }),
+        (platformEverywhere.get(namespace) ?? true) &&
+          platformOf(row.installation) === namespace,
+      );
+    }
+  }
+  const names = new Map(
+    [...platformEverywhere].map(([namespace, isPlatform]) => [
+      namespace,
+      tenantOf(namespace, directory, isPlatform ? namespace : undefined),
+    ]),
+  );
+  const byName = new Map<string, number>();
+  for (const name of names.values()) {
+    byName.set(name.toLowerCase(), (byName.get(name.toLowerCase()) ?? 0) + 1);
+  }
+  return new Map(
+    [...names].map(([namespace, name]) => [
+      namespace,
+      (byName.get(name.toLowerCase()) ?? 0) > 1
+        ? `${name} (${namespace})`
+        : name,
+    ]),
   );
 }
 
@@ -301,7 +325,9 @@ function sessionFacetSpecs(
       id: SESSION_ORGANIZATION_FACET,
       label: 'Organization',
       value: row => sessionOrganization(row),
-      optionLabel: value => tenantOf(value, directory),
+      // A namespace without rows is named as it is: which installation's
+      // platform it would be is not known.
+      optionLabel: value => tenantOf(value, directory, undefined),
     },
     {
       id: SESSION_AGENT_FACET,
@@ -332,18 +358,25 @@ export function sessionFacets(
     showAgents = true,
     showEnvironments = true,
     directory = EMPTY_ORGANIZATION_DIRECTORY,
+    platformOf = () => undefined,
   }: {
     showStates: boolean;
     showAgents?: boolean;
     showEnvironments?: boolean;
     /** Which namespace is which organization, as agent-manager answered. */
     directory?: OrganizationDirectory;
+    /** Each installation's platform namespace, as its `get_info` names it. */
+    platformOf?: PlatformNamespaceOf;
   },
 ): CatalogFacet<SessionTableRow>[] {
   const agentLabels = new Map(
     sessionAgentOptions(rows).map(option => [option.id, option.label]),
   );
-  const organizationLabels = sessionOrganizationLabels(rows, directory);
+  const organizationLabels = sessionOrganizationLabels(
+    rows,
+    directory,
+    platformOf,
+  );
   return sessionFacetSpecs(directory)
     .filter(
       facet =>
@@ -362,7 +395,8 @@ export function sessionFacets(
           return {
             ...facet,
             optionLabel: (value: string) =>
-              organizationLabels.get(value) ?? tenantOf(value, directory),
+              organizationLabels.get(value) ??
+              tenantOf(value, directory, undefined),
           };
         default:
           return facet;

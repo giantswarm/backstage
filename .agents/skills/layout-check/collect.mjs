@@ -352,6 +352,45 @@ export function collectLayout(options) {
   const items = [];
 
   /**
+   * Containers that overlap their children on purpose: an avatar stack by
+   * its class, or a uniform stack, two or more children of one size where
+   * every child after the first is pulled over the one before by the same
+   * negative margin (the connector avatars of an agent card). A one-off
+   * pull (an alert pulled into the card below it) is no stack.
+   */
+  const STACK_CLASS = /AvatarGroup|AvatarStack/;
+  const MARGINS = ['marginTop', 'marginRight', 'marginBottom', 'marginLeft'];
+  const pullOf = e => {
+    const s = style(e);
+    return MARGINS.map(m => Math.min(0, parseFloat(s[m]) || 0)).join(' ');
+  };
+  const NO_PULL = '0 0 0 0';
+  const overlapsOnPurpose = memo(p => {
+    if ([...p.classList].some(c => STACK_CLASS.test(c))) return true;
+    const children = [...p.children].filter(
+      c => visible(c) && !['absolute', 'fixed'].includes(style(c).position),
+    );
+    if (children.length < 2) return false;
+    const pull = pullOf(children[1]);
+    if (pull === NO_PULL) return false;
+    const { width, height } = rectOf(children[0]);
+    return children.every(
+      (c, i) =>
+        (i === 0 || pullOf(c) === pull) &&
+        Math.abs(rectOf(c).width - width) <= 1 &&
+        Math.abs(rectOf(c).height - height) <= 1,
+    );
+  });
+  /** The nearest container at or above `el` that overlaps its children on purpose, and which child `el` is in. */
+  const stackOf = el => {
+    for (let a = el; a && a.parentElement && a !== body; a = a.parentElement) {
+      const p = a.parentElement;
+      if (overlapsOnPurpose(p)) return { id: idOf(p), index: [...p.children].indexOf(a) };
+    }
+    return undefined;
+  };
+
+  /**
    * The nearest absolutely positioned element at or above `el` within its
    * layer: something placed over its neighbours on purpose (a badge on a
    * button, an icon in a field).
@@ -375,6 +414,7 @@ export function collectLayout(options) {
       layer: layer ? idOf(layer) : 0,
       placed: placed ? idOf(placed) : 0,
       rects,
+      stack: stackOf(el),
       ...extra,
     });
   };
@@ -1004,6 +1044,122 @@ export function collectLayout(options) {
     });
   }
 
+  // Boxes with a surface of their own, for the touching rule: a background
+  // colour that differs from what is behind them, a border all round, or a
+  // shadow (alerts, cards, callouts, banners). A background image alone is
+  // none (a cover image, a gradient strip), and neither is a skeleton. Left
+  // out: what is too small to be a box (a badge, a dot), controls and what
+  // is in them (a link styled as a card is a box, what is inside it is
+  // not), anything in a table (cells and rows join by design), boxes in a
+  // group of controls meant to join (a button group, a segmented control,
+  // an input group, a toolbar, tabs, radio cards), and a field's own box (an
+  // input with its attached button): fields are spaced by their form. A
+  // `role=group` that holds other things (an accordion's or disclosure's
+  // panel) is checked like the rest of the page.
+  const FIELD =
+    'input:not([type=hidden]):not([type=checkbox]):not([type=radio]), textarea, select, [role=combobox], [role=searchbox], [role=textbox], [role=spinbutton]';
+  const NOT_LINK_CONTROL = CONTROL.split(', ')
+    .filter(sel => sel !== 'a[href]' && sel !== '[role=link]')
+    .join(', ');
+  const JOINED =
+    '[role=radiogroup], [role=toolbar], [role=tablist], [role=menubar], [class*=ButtonGroup], [class*=InputGroup], [class*=Segmented]';
+  const NOT_SURFACE = 'img, svg, video, canvas, picture, iframe, [class*=Skeleton], [aria-busy=true]';
+  const SURFACE_MIN_W = 48;
+  const SURFACE_MIN_H = 28;
+  /** No paint: `transparent`, or an alpha of 0 in any notation. */
+  const transparent = c =>
+    !c ||
+    c === 'transparent' ||
+    /^(?:rgba|hsla)\((?:[^,]*,){3}\s*0(?:\.0*)?%?\s*\)$/.test(c) ||
+    /\/\s*0(?:\.0*)?%?\s*\)$/.test(c);
+  /**
+   * Whether a `role=group` is a group of controls meant to join: each of
+   * its children a control, or a box no taller than a control holding one.
+   */
+  const controlGroup = memo(g => {
+    const children = [...g.children].filter(visible);
+    return (
+      children.length > 0 &&
+      children.every(
+        c =>
+          c.matches(CONTROL) ||
+          (rectOf(c).height <= 48 && [...c.querySelectorAll(CONTROL)].some(laidOut)),
+      )
+    );
+  });
+  /** The colour painted behind `el`: its nearest ancestor's background. */
+  const backdropOf = memo(el => {
+    for (let e = el.parentElement; e; e = e.parentElement) {
+      const c = style(e).backgroundColor;
+      if (!transparent(c)) return c;
+    }
+    return 'rgb(255, 255, 255)';
+  });
+  /** Whether a `box-shadow` paints: a colour with alpha and a length. */
+  const paintsShadow = value =>
+    Boolean(value) &&
+    value !== 'none' &&
+    value.split(/,(?![^(]*\))/).some(shadow => {
+      const color = /(?:rgba?|hsla?|oklch|oklab|lch|lab|color)\([^)]*\)|transparent/.exec(shadow);
+      const lengths = shadow.replace(color ? color[0] : '', '').match(/-?[\d.]+px/g) ?? [];
+      return (!color || !transparent(color[0])) && lengths.some(l => parseFloat(l) !== 0);
+    });
+  /** What makes `el` a box of its own, or undefined. */
+  const surfaceOf = el => {
+    const s = style(el);
+    if (!transparent(s.backgroundColor) && s.backgroundColor !== backdropOf(el)) {
+      return 'background';
+    }
+    const bordered = ['Top', 'Right', 'Bottom', 'Left'].every(
+      side =>
+        px(s[`border${side}Width`]) > 0 &&
+        s[`border${side}Style`] !== 'none' &&
+        !transparent(s[`border${side}Color`]),
+    );
+    if (bordered) return 'border';
+    if (paintsShadow(s.boxShadow)) return 'shadow';
+    return undefined;
+  };
+  const surfaceEls = new Map();
+  for (const el of body.querySelectorAll('*')) {
+    if (ignored(el) || !visible(el)) continue;
+    const s = style(el);
+    if (s.display === 'inline' || s.display === 'contents') continue;
+    const r = rectOf(el);
+    if (r.width < SURFACE_MIN_W || r.height < SURFACE_MIN_H) continue;
+    if (el.closest(NOT_LINK_CONTROL)) continue;
+    if (el.parentElement?.closest('a[href], [role=link]')) continue;
+    if (el.closest(`${TABLE}, ${CELL}, ${ROW}`)) continue;
+    if (el.closest(JOINED)) continue;
+    const group = el.closest('[role=group]');
+    if (group && controlGroup(group)) continue;
+    if (el.closest(NOT_SURFACE)) continue;
+    const kind = surfaceOf(el);
+    if (!kind) continue;
+    const field = [...el.querySelectorAll(FIELD)].find(visible);
+    if (field && r.height <= rectOf(field).height + 16) continue;
+    surfaceEls.set(el, kind);
+  }
+  const surfaces = [];
+  for (const [el, kind] of surfaceEls) {
+    const ancestors = [];
+    for (let e = el.parentElement; e && e !== doc; e = e.parentElement) {
+      if (surfaceEls.has(e)) ancestors.push(idOf(e));
+    }
+    const layer = layerOf(el);
+    const placed = placedOf(el, layer);
+    surfaces.push({
+      id: idOf(el),
+      ...describe(el),
+      box: box(rectOf(el)),
+      kind,
+      layer: layer ? idOf(layer) : 0,
+      placed: placed ? idOf(placed) : 0,
+      ancestors,
+      stack: stackOf(el),
+    });
+  }
+
   // Wider than the viewport: the page scrolls sideways, or an element sticks
   // out where nothing scrolls.
   const sticking = [];
@@ -1030,6 +1186,7 @@ export function collectLayout(options) {
     space,
     vanished,
     tableScrolls,
+    surfaces,
     sticking,
   };
 }

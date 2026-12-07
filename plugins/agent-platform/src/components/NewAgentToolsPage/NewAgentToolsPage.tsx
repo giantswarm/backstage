@@ -32,7 +32,14 @@ import { useSignInTool } from '../../hooks/useSignInTool';
 import { useSkillCatalog } from '../../hooks/useSkillCatalog';
 import { useToolsetPresets } from '../../hooks/useToolsetPresets';
 import { useToolsetResolution } from '../../hooks/useToolsetResolution';
+import { useWizardApproval } from '../../hooks/useWizardApproval';
+import {
+  approvalEnforcementOf,
+  approvalNotEnforced,
+} from '../../lib/agentApproval';
+import { AgentApprovalSettings } from '../AgentApprovalSettings';
 import { filterCatalogue } from '../../lib/filterCatalogue';
+import { publicServerOwnerOf } from '../../lib/publicNamespaces';
 import { SIGN_IN_TOOL_SELECTOR } from '../../lib/signInTool';
 import {
   buildCatalogue,
@@ -48,6 +55,7 @@ import {
   unsignedServerSelectors,
 } from '../../lib/toolset';
 import { useNewAgentForm } from '../NewAgentFormProvider';
+import { useOrganizationDirectory } from '../OrganizationDirectoryProvider';
 import { AgentWizardFrame, useAgentWizardLinks } from '../AgentWizardFrame';
 import { ToolsetResolutionList } from '../ToolsetResolutionList';
 import { AccessLevelCards } from './AccessLevelCards';
@@ -243,6 +251,8 @@ export function NewAgentToolsPage() {
     setToolsChatOnly,
     setToolsetBase: setKeptBase,
     setSignInToolDeclined,
+    setApprovalSetting,
+    setApprovalDefault,
     isComplete,
     isToolsetValid,
     toolsetProblems,
@@ -255,15 +265,31 @@ export function NewAgentToolsPage() {
   const musterApi = useMusterPluginApi();
   const presets = useToolsetPresets(installation);
   const catalogue = useMusterToolCatalogue(installation);
-  const { servers: installationServers, isLoading: isLoadingServers } =
-    useMusterServers(installation);
+  const {
+    servers: installationServers,
+    isLoading: isLoadingServers,
+    labels,
+  } = useMusterServers(installation);
   // The connectors follow the agent's organization: another one's servers
-  // are not offered. Editing, the agent's own namespace.
+  // are not offered, except those every organization shares in its public
+  // namespace. Editing, the agent's own namespace.
   const tenant = edit ? edit.agent.namespace : state.tenant;
+  const { publicOwnerOf, isLoadingOf: isLoadingOrganizationsOf } =
+    useOrganizationDirectory();
+  // The organization of a public namespace's server, as agent-manager names
+  // it: such a server is offered to every agent, with its organization.
+  const publicServerOwner = useCallback(
+    (key: string) =>
+      publicServerOwnerOf(key, namespace =>
+        installation ? publicOwnerOf(installation, namespace) : undefined,
+      ),
+    [publicOwnerOf, installation],
+  );
   const {
     servers,
     tools: catalogueTools,
     serversRequiringAuth,
+    connecting,
   } = useMemo(
     () =>
       connectorsForTenant(
@@ -271,12 +297,16 @@ export function NewAgentToolsPage() {
         catalogue.tools,
         tenant,
         catalogue.serversRequiringAuth,
+        key => publicServerOwner(key) !== undefined,
+        catalogue.connecting,
       ),
     [
       installationServers,
       catalogue.tools,
       tenant,
       catalogue.serversRequiringAuth,
+      catalogue.connecting,
+      publicServerOwner,
     ],
   );
   // A connector muster signs in to per session or per person needs muster's
@@ -289,6 +319,21 @@ export function NewAgentToolsPage() {
     Boolean(state.signInToolDeclined),
   );
   const resolution = useToolsetResolution(installation, signIn.toolset);
+  // The agent's approval settings on the list as it will be saved, and what
+  // muster reports for it (tool approval).
+  const approval = useWizardApproval(
+    installation,
+    signIn.toolset,
+    state.approval,
+    resolution,
+    edit?.agent.grants,
+  );
+  const offersApproval =
+    approval.supported &&
+    !state.toolsChatOnly &&
+    signIn.toolset.length > 0 &&
+    // An agent whose chart takes no settings keeps the connectors' ones.
+    !(edit && edit.agent.approvalSettings === false);
   // A removal stands while a connector needs the tool; once none does, the
   // next one that does gets it again.
   const signInNeeded = signIn.isLoading || signIn.connectors.length > 0;
@@ -313,11 +358,29 @@ export function NewAgentToolsPage() {
     [signIn.connectors.length, setSignInToolDeclined],
   );
 
+  // Which servers are a public namespace's is known once the organization
+  // directory has read the installation.
   const isCatalogueLoading =
-    Boolean(musterApi) && (catalogue.isLoading || isLoadingServers);
+    Boolean(musterApi) &&
+    (catalogue.isLoading ||
+      isLoadingServers ||
+      (installation !== undefined && isLoadingOrganizationsOf(installation)));
   const groups = useMemo(
-    () => buildCatalogue(catalogueTools, servers, serversRequiringAuth),
-    [catalogueTools, servers, serversRequiringAuth],
+    () =>
+      buildCatalogue(
+        catalogueTools,
+        servers,
+        serversRequiringAuth,
+        publicServerOwner,
+        connecting,
+      ),
+    [
+      catalogueTools,
+      servers,
+      serversRequiringAuth,
+      publicServerOwner,
+      connecting,
+    ],
   );
   const connectors = useMemo(() => connectorsOf(groups), [groups]);
   const inventory = useMemo(() => catalogueInventory(groups), [groups]);
@@ -354,6 +417,8 @@ export function NewAgentToolsPage() {
   const presetResolved =
     presetBase !== undefined &&
     !isCatalogueLoading &&
+    !catalogue.connecting?.length &&
+    !presetResolution.connecting?.length &&
     presetResolution.status === 'resolved' &&
     !presetResolution.truncated;
   // While the toolset holds a preset, the grid and the catalogue show what it
@@ -1048,6 +1113,23 @@ export function NewAgentToolsPage() {
               </Flex>
             </CardBody>
           </Card>
+        )}
+
+        {/* How it asks comes after the individual tools, so opening them
+            shows the catalogue right below the link. */}
+        {offersApproval && (
+          <AgentApprovalSettings
+            selection={signIn.toolset}
+            draft={approval.draft}
+            report={approval.report}
+            servers={servers}
+            labelOf={server => labels.get(server) ?? server}
+            onSetting={setApprovalSetting}
+            onDefault={setApprovalDefault}
+            viaGit={edit?.writeMode === 'commit'}
+            notEnforced={approvalNotEnforced(edit?.agent)}
+            pending={approvalEnforcementOf(edit?.agent) === 'pending'}
+          />
         )}
 
         {/* The organization's own connectors: no muster servers, so apart

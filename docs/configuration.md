@@ -82,7 +82,30 @@ gs:
     clientSecret: ${CLUSTER_TOKEN_BROKER_CLIENT_SECRET}
     # Optional. Usually unset -- the broker's per-audience config owns the scope.
     # scope: ...
+    # Optional. How long a failed exchange is answered again without asking the
+    # broker, per person, installation and subject token. 0s turns it off.
+    # failedExchangeTtl: 30s
 ```
+
+Concurrent requests for the same person, installation and subject token share
+one exchange. These are local, in-memory caches per backend process. Only failed
+broker responses are cached; transport failures and timeouts are retried on the
+next request. The broker gets 10 seconds for the complete response, including
+its body. A timeout answers `broker_timeout`.
+
+The token and failure caches are keyed by person, installation and a SHA-256
+hash of the subject token, so a refreshed token or a new sign-in bypasses a
+previous failure and never receives a cluster token minted for another session.
+
+`broker_timeout`, `broker_unreachable`, `broker_unavailable`,
+`broker_client_invalid`, `subject_invalid` and `exchange_failed` are portal
+error reasons, not OAuth error codes or MCP protocol fields. The route is a
+portal API that calls an RFC 8693 token endpoint. Dex's `connector_id` is an
+upstream Dex extension. A rejected subject token (`invalid_grant`,
+`invalid_token`, muster's RFC 8693 `invalid_request`, or Dex's `access_denied`)
+logs at `info`; a 429 or 503 answers `broker_unavailable`; every broker fault
+logs at `warn` (`docs/logging.md`). Logs omit broker response bodies and
+credentials.
 
 ### Without muster: a Dex target per installation
 
@@ -161,6 +184,53 @@ to opt out: the frontend then sends no Mimir queries for that installation and
 renders neutral "metrics unavailable" states instead of errors, and the backend
 Mimir proxy refuses queries for it. `baseDomain` cannot carry this meaning
 because other features (e.g. agent avatars) require it on every installation.
+
+### Metrics from another installation's Mimir (`mimir`)
+
+Use `mimir` when an installation's series land in another Mimir than its own,
+for example a platform on a workload cluster whose metrics go to its management
+cluster's Mimir:
+
+```yaml
+gs:
+  installations:
+    gerbil:
+      baseDomain: gerbil.example.net
+      mimir:
+        url: https://observability.golem.example.net # default: https://observability.<baseDomain>
+        tenant: giantswarm # the default
+        matchers: # default: none
+          cluster_id: gerbil
+```
+
+- `url` is the Mimir's address without `/prometheus`, and `tenant` the
+  `X-Scope-OrgID` header. The person's OIDC token for the installation is
+  forwarded as everywhere else, so that Mimir must accept it.
+- `matchers` are added to every vector and matrix selector of every query of
+  the installation, in `MimirService` (gs-node), which every Mimir query of the
+  portal passes through: the frontend's `/api/gs/mimir/query` and
+  `/mimir/query_range` and agent-platform-backend's model cost. The PromQL is
+  parsed with the Prometheus project's `@prometheus-io/lezer-promql` and
+  rewritten, as prom-label-proxy does. A matcher the query already has on an
+  enforced label stays, next to the enforced one, so the selector reads the
+  intersection: `cluster_id=~"golem|gerbil"` becomes
+  `cluster_id=~"golem|gerbil",cluster_id="gerbil"`.
+- A query whose matcher cannot select the enforced value (`cluster_id="golem"`,
+  `cluster_id!="gerbil"`, a regex that does not match `gerbil`) asks about
+  another cluster. It is not sent: the backend answers 400 with the reason
+  `outside_installation_matchers`, and the page shows what it shows without
+  metrics. On such an installation, the cluster and deployment pages of every
+  cluster but the enforced one show no metrics. A query that does not parse is
+  refused with a plain 400, an error.
+- Each key is optional and overrides one default on its own. The block is
+  checked when the backend starts: an invalid one (a `url` that is not
+  http(s), an empty `tenant`, a matcher name that is not a label name, an empty
+  or non-string matcher value) is logged once as an error naming the
+  installation and the key, and that installation's metrics are then
+  unavailable (503), while the other installations work.
+- Without `mimir`, queries go to `https://observability.<baseDomain>` with
+  tenant `giantswarm`, unchanged. `mimirEnabled: false` still turns the metrics
+  off, with or without `mimir`.
 
 ### Cluster-access status element
 
@@ -248,7 +318,7 @@ set it to `[]`.
 
 A `giantswarm-ad` sign-in is looked up in the catalog by email, and a
 `giantswarm-github` sign-in by GitHub login, or by email when the token has no
-`preferred_username`. The `giantswarm-simple-oidc` and
+`preferred_username`. The `giantswarm-gazelle-oidc` and
 `giantswarm-graveler-oidc` connectors federate to the Dex of gazelle and
 graveler. Their sign-ins are looked up as if made through the connector the
 person used on that Dex, which the federated `user_id` names, so a person who

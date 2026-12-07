@@ -27,7 +27,6 @@ import {
 const PAYMENTS = {
   namespace: 'agents-payments-x7k2q',
   organization: 'payments',
-  parent: 'org-acme',
 };
 
 const VALUES = {
@@ -63,17 +62,29 @@ const analyticsApi = mockApis.analytics.mock();
 
 /** Why the organization directory cannot answer for gazelle, when it cannot. */
 let mockDirectoryFailure: string | undefined;
+/** gazelle's get_info has named no platform namespace (it failed). */
+let mockPlatformUnknown = false;
 jest.mock('../components/OrganizationDirectoryProvider', () => {
   const actual = jest.requireActual(
     '../components/OrganizationDirectoryProvider',
   );
+  const { withTestPlatformNamespace } = jest.requireActual(
+    '../lib/__fixtures__/organizations',
+  );
   return {
     ...actual,
     useOrganizationDirectory: () => {
-      const value = actual.useOrganizationDirectory();
-      return mockDirectoryFailure
-        ? { ...value, failureOf: () => mockDirectoryFailure }
+      // The hook renders outside the plugin's providers: the platform's
+      // namespace gazelle's get_info names is given.
+      const value = withTestPlatformNamespace(
+        actual.useOrganizationDirectory(),
+      );
+      const known = mockPlatformUnknown
+        ? { ...value, platformNamespaceOf: () => undefined }
         : value;
+      return mockDirectoryFailure
+        ? { ...known, failureOf: () => mockDirectoryFailure }
+        : known;
     },
   };
 });
@@ -134,10 +145,15 @@ async function saveWith(
       }
       // agent-manager without commit mode, unless `answer` says otherwise:
       // the writes are live.
+      // Its platform namespace is `kagent`, unless `answer` names another.
       if (tool === 'x_agent-manager_get_info') {
         return Promise.resolve()
           .then(() => answer(tool))
-          .catch(() => ({ capabilities: {} }));
+          .catch(() => ({ capabilities: {} }))
+          .then(info => ({
+            namespaces: { default: 'kagent', managed: [] },
+            ...(info as object),
+          }));
       }
       return answer(tool);
     },
@@ -252,6 +268,7 @@ const pending = async () => ({
 beforeEach(() => {
   analyticsApi.captureEvent.mockClear();
   mockDirectoryFailure = undefined;
+  mockPlatformUnknown = false;
 });
 
 describe('useSaveOrganizationModel', () => {
@@ -311,9 +328,10 @@ describe('useSaveOrganizationModel', () => {
     expect(await screen.findByTestId('answer')).toHaveTextContent(
       `/customize/models/credentials/gazelle/kagent/${CREDENTIAL_OPERATION}`,
     );
+    expect(setCalls(callTool)[0]).not.toHaveProperty('organization');
+    expect(setCalls(callTool)[0]).not.toHaveProperty('namespace');
     expect(setCalls(callTool)).toEqual([
       expect.objectContaining({
-        namespace: 'kagent',
         provider: 'GeminiVertexAI',
         projectID: 'vertex-test',
         location: 'global',
@@ -332,6 +350,17 @@ describe('useSaveOrganizationModel', () => {
       "Could not tell whether agents-payments-x7k2q is an organization's namespace or the installation's",
     );
     expect(setCalls(callTool)).toEqual([]);
+  });
+
+  it("writes no model of the installation's own where get_info named no platform namespace", async () => {
+    mockPlatformUnknown = true;
+    mockDirectoryFailure = 'Could not reach agent-manager on gazelle.';
+    const callTool = await saveWith({ values: VALUES }, pending);
+
+    expect(await screen.findByTestId('error')).toHaveTextContent(
+      'Could not tell which namespace holds the models of gazelle, so no model was written.',
+    );
+    expect(writeCalls(callTool)).toEqual([]);
   });
 
   it("still saves in the installation's namespace while the organizations cannot be read", async () => {
@@ -356,7 +385,7 @@ describe('useSaveOrganizationModel', () => {
     expect(callTool).toHaveBeenCalledWith(
       'x_agent-manager_set_organization_model',
       {
-        namespace: PAYMENTS.namespace,
+        organization: PAYMENTS.organization,
         name: 'claude-sonnet',
         provider: 'Anthropic',
         model: 'claude-sonnet-4-6',
@@ -371,6 +400,27 @@ describe('useSaveOrganizationModel', () => {
     );
     // The model is not written yet: the credential form's save tracks it.
     expect(analyticsApi.captureEvent).not.toHaveBeenCalled();
+  });
+
+  it('tracks a new model agent-manager wrote at once, its key already there', async () => {
+    await saveWith({ organization: PAYMENTS, values: VALUES }, async () => ({
+      organization: PAYMENTS.organization,
+      kind: 'model',
+      name: 'claude-sonnet',
+      created: true,
+      credentials: [
+        {
+          secret: 'tenant-credential-claude-sonnet',
+          key: 'apiKey',
+          state: 'present',
+        },
+      ],
+    }));
+
+    expect(await screen.findByTestId('answer')).toBeInTheDocument();
+    expect(analyticsApi.captureEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'AgentPlatform.modelCreated' }),
+    );
   });
 
   it('refuses a create on a name the organization already has, changing nothing', async () => {
@@ -433,7 +483,7 @@ describe('useSaveOrganizationModel', () => {
     const callTool = await saveWith(
       { organization: PAYMENTS, values: VALUES, original: SONNET },
       async () => ({
-        namespace: PAYMENTS.namespace,
+        organization: PAYMENTS.organization,
         kind: 'model',
         name: 'claude-sonnet',
         defaultModel: 'claude-sonnet',
@@ -478,7 +528,6 @@ describe('useSaveOrganizationModel', () => {
               organizations: [
                 {
                   name: PAYMENTS.organization,
-                  parent: PAYMENTS.parent,
                   namespace: PAYMENTS.namespace,
                   ...(orphaned ? { orphaned } : {}),
                   permissions: { manage: false, member: true },
@@ -631,7 +680,7 @@ describe('useSaveOrganizationModel', () => {
       [
         'x_agent-manager_replace_organization_credential',
         {
-          namespace: PAYMENTS.namespace,
+          organization: PAYMENTS.organization,
           secret: 'tenant-credential-claude-sonnet',
           key: 'apiKey',
           requestId: expect.any(String),
@@ -643,6 +692,53 @@ describe('useSaveOrganizationModel', () => {
     ]);
     // Nothing is written until the key is saved on the form.
     expect(analyticsApi.captureEvent).not.toHaveBeenCalled();
+  });
+
+  it("writes a model of the organization's public namespace by its name with public, its new key too", async () => {
+    const PAYMENTS_PUBLIC = { ...PAYMENTS, namespace: 'payments-shared-x7k2q' };
+    const publicSonnet = new ModelConfig(
+      {
+        ...SONNET.jsonData,
+        metadata: {
+          name: 'claude-sonnet',
+          namespace: PAYMENTS_PUBLIC.namespace,
+        },
+      } as ModelConfigInterface,
+      'gazelle',
+    );
+    const callTool = await saveWith(
+      {
+        organization: { ...PAYMENTS_PUBLIC, public: true },
+        values: VALUES,
+        original: publicSonnet,
+        replaceKey: true,
+      },
+      async tool =>
+        tool === 'x_agent-manager_replace_organization_credential'
+          ? replaced()
+          : present(),
+    );
+
+    // The key is entered on the public namespace's credential form.
+    expect(await screen.findByTestId('answer')).toHaveTextContent(
+      `/credentials/gazelle/${PAYMENTS_PUBLIC.namespace}/${CREDENTIAL_OPERATION}`,
+    );
+    // Never the name alone: that acts on the organization namespace.
+    const place = { organization: PAYMENTS.organization, public: true };
+    expect(writeCalls(callTool)).toEqual([
+      [
+        'x_agent-manager_set_organization_model',
+        expect.objectContaining({ ...place, name: 'claude-sonnet' }),
+        'gazelle',
+        expect.anything(),
+      ],
+      [
+        'x_agent-manager_replace_organization_credential',
+        expect.objectContaining(place),
+        'gazelle',
+        expect.anything(),
+      ],
+    ]);
   });
 
   it('asks for each new key with a fresh requestId, so a refused replacement starts again', async () => {

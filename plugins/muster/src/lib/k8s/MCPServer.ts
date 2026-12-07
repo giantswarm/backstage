@@ -6,6 +6,7 @@ import {
   parseTags,
   TAGS_ANNOTATION,
 } from '@giantswarm/backstage-plugin-ui-react';
+import type { MCPServerApproval } from '../../apis/types';
 
 /**
  * Label muster sets on every aggregated MCPServer CR identifying the target
@@ -167,7 +168,8 @@ export interface MCPServerSigV4 {
   /**
    * The signing region. Required, and it must match the region in `spec.url` —
    * the endpoint checks the signature's credential scope. This is NOT the
-   * region the backend operates in; that one travels in `spec.meta`.
+   * region the backend operates in; that one travels in
+   * `spec.requestMeta.AWS_REGION`.
    */
   region: string;
   /**
@@ -216,6 +218,13 @@ export interface MCPServerAuthorizationServer {
 
 export interface MCPServerAuth {
   type?: 'oauth' | 'none' | 'sigv4';
+  /**
+   * Whom a person's grant belongs to: their login session (`session`, the
+   * default) or the person, across the portal and every agent conversation
+   * (`subject`). For a server whose authorization server muster discovers;
+   * a pinned one may set it on `authorizationServer` instead.
+   */
+  grantScope?: 'session' | 'subject';
   forwardToken?: boolean;
   requiredAudiences?: string[];
   tokenExchange?: MCPServerTokenExchange;
@@ -238,14 +247,21 @@ interface MCPServerInterface extends KubeObjectInterface {
     timeout?: number;
     auth?: MCPServerAuth;
     /**
-     * Entries merged into `params._meta` of every outbound JSON-RPC request
-     * that carries `params`. Provider-agnostic (it applies to plain
-     * streamable-http and sse alike), but the motivating case is the
-     * AWS-hosted server, which reads the region it OPERATES in from
-     * `params._meta.AWS_REGION` — a different value from the sigv4 signing
-     * region. Only allowed when `type` is not `stdio`.
+     * Entries added to `params._meta` of every outbound JSON-RPC request that
+     * carries `params`. Provider-agnostic (it applies to plain streamable-http
+     * and sse alike); the AWS-hosted server reads the region it OPERATES in
+     * from `AWS_REGION` here, a different value from the sigv4 signing region,
+     * and muster requires it on a sigv4 server. Only allowed when `type` is
+     * not `stdio`.
      */
+    requestMeta?: Record<string, string>;
+    /** The former name of `requestMeta`, still read by muster. */
     meta?: Record<string, string>;
+    /**
+     * The connector's tool approval settings; absent on a connector nobody
+     * reviewed (every tool `Allow`).
+     */
+    approval?: MCPServerApproval;
   };
   status?: {
     state?: MCPServerState;
@@ -441,8 +457,14 @@ export class MCPServer extends KubeObject<MCPServerInterface> {
     return this.jsonData.spec?.auth;
   }
 
-  getMeta() {
-    return this.jsonData.spec?.meta;
+  /** `spec.approval`, or undefined on a connector without settings. */
+  getApproval(): MCPServerApproval | undefined {
+    return this.jsonData.spec?.approval;
+  }
+
+  /** `spec.requestMeta`, or the deprecated `spec.meta` when only that is set. */
+  getRequestMeta() {
+    return this.jsonData.spec?.requestMeta ?? this.jsonData.spec?.meta;
   }
 
   /**

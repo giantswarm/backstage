@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { EffectBadge } from '../EffectBadge';
+import { EffectBadge } from '@giantswarm/backstage-plugin-ui-react';
 import { WorkflowEffectBadge } from './WorkflowEffectBadge';
 
 describe('WorkflowEffectBadge', () => {
@@ -60,6 +60,15 @@ describe('WorkflowEffectBadge', () => {
     expect(
       screen.getByText('Changes things').closest('[tabindex]'),
     ).toHaveAccessibleDescription('At least one step can change things.');
+  });
+
+  it('explains itself only through its tooltip, in a workflow’s words', () => {
+    render(<WorkflowEffectBadge effect="reads" />);
+    const badge = screen.getByText('Reads');
+    expect(badge).toHaveTextContent(/^Reads$/);
+    expect(badge.querySelector('svg.lucide-eye')).not.toBeNull();
+    expect(badge.closest('[title]')).toBeNull();
+    expect(screen.queryByText(/This tool/)).toBeNull();
   });
 
   it('leaves a tool’s badge without a hint or a tab stop', async () => {

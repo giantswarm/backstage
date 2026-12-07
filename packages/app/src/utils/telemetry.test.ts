@@ -305,24 +305,30 @@ describe('getTelemetryPageViewPayload', () => {
     ['/profile/whatever', { page: 'Profile' }, '/profile/*'],
     ['/organizations', { page: 'Organizations' }, '/organizations'],
     [
-      '/organizations/acme-prod/org-acme/payments',
+      '/organizations/acme-prod/payments',
       { page: 'Organization detail' },
-      '/organizations/:installation/:parent/:name',
+      '/organizations/:installation/:name',
     ],
     [
-      '/organizations/acme-prod/org-acme/payments/models',
-      { page: 'Organization detail', view: 'models' },
-      '/organizations/:installation/:parent/:name/models',
+      '/organizations/acme-prod/payments/connectors',
+      { page: 'Organization detail', view: 'connectors' },
+      '/organizations/:installation/:name/connectors',
     ],
+    // The former Models tab redirects to Members.
     [
-      `/organizations/acme-prod/org-acme/payments/credentials/${'a1'.repeat(24)}`,
-      { page: 'Organization credential form' },
-      '/organizations/:installation/:parent/:name/credentials/:operation',
-    ],
-    [
-      '/organizations/acme-prod/org-acme/payments/whatever',
+      '/organizations/acme-prod/payments/models',
       { page: 'Organization detail', view: 'redirect' },
-      '/organizations/:installation/:parent/:name/*',
+      '/organizations/:installation/:name/*',
+    ],
+    [
+      `/organizations/acme-prod/payments/credentials/${'a1'.repeat(24)}`,
+      { page: 'Organization credential form' },
+      '/organizations/:installation/:name/credentials/:operation',
+    ],
+    [
+      '/organizations/acme-prod/payments/whatever',
+      { page: 'Organization detail', view: 'redirect' },
+      '/organizations/:installation/:name/*',
     ],
     [
       '/organizations/acme-prod',
@@ -564,6 +570,16 @@ describe('getTelemetryPageViewPayload', () => {
       '/platform/clusters/:installation/:namespace/:name/node-pools',
     ],
     [
+      '/platform/clusters/meadow/org-fern/alder-birch/gateways',
+      { page: 'Platform cluster', view: 'gateways' },
+      '/platform/clusters/:installation/:namespace/:name/gateways',
+    ],
+    [
+      '/platform/clusters/meadow/org-giantswarm/meadow/rbac',
+      { page: 'Platform cluster', view: 'rbac' },
+      '/platform/clusters/:installation/:namespace/:name/rbac',
+    ],
+    [
       '/platform/clusters/meadow/org-fern/alder-birch/ssh-access',
       { page: 'Platform cluster', view: 'ssh-access' },
       '/platform/clusters/:installation/:namespace/:name/ssh-access',
@@ -726,6 +742,7 @@ describe('getTelemetryPageViewPayload', () => {
       { page: 'Hive plan detail', path: '/hive/plans/pr/:number' },
     ],
     ['/hive/knowledge', { page: 'Hive knowledge', path: '/hive/knowledge' }],
+    ['/hive/reviews', { page: 'Hive reviews', path: '/hive/reviews' }],
     ['/metrics', { page: 'Metrics', path: '/metrics' }],
     ['/search', { page: 'Search', path: '/search' }],
   ])('reports %s', (pathname, payload) => {
@@ -904,6 +921,8 @@ describe('getTelemetryPageViewPayload', () => {
       '/platform/clusters',
       '/platform/clusters/meadow/org-fern/alder-birch',
       '/platform/clusters/meadow/org-fern/alder-birch/node-pools',
+      '/platform/clusters/meadow/org-fern/alder-birch/gateways',
+      '/platform/clusters/meadow/org-giantswarm/meadow/rbac',
       '/platform/clusters/meadow/org-fern/alder-birch/ssh-access',
       '/customize/agents',
       '/customize/skills',
@@ -982,7 +1001,7 @@ describe('getTelemetryPageViewPayload', () => {
       '/usage/connectors',
       '/profile',
       '/organizations',
-      '/organizations/acme-prod/org-acme/payments/egress',
+      '/organizations/acme-prod/payments/egress',
       // The old tree, redirect-only until the end of 2026.
       '/agent-platform',
       '/agent-platform/agents/gazelle/agent-platform/pr-reviewer',
@@ -1015,6 +1034,7 @@ describe('getTelemetryPageViewPayload', () => {
       '/hive/plans',
       '/hive/plans/pr/22',
       '/hive/knowledge',
+      '/hive/reviews',
       '/api-docs',
       '/repositories',
       '/repositories/create',

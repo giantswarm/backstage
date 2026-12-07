@@ -366,18 +366,26 @@ export function musterOrganizationsQueryKey(installation: string) {
   ] as const;
 }
 
+/**
+ * `list_agents` with `public: true` on one installation: the agents of every
+ * public namespace, and the public namespaces with their organizations.
+ */
+export function musterPublicAgentsQueryKey(installation: string) {
+  return [
+    'muster',
+    'agent-platform',
+    'agent-manager-public-agents',
+    installation,
+  ] as const;
+}
+
 /** `get_organization` of one organization. */
-export function musterOrganizationQueryKey(
-  installation: string,
-  parent: string,
-  name: string,
-) {
+export function musterOrganizationQueryKey(installation: string, name: string) {
   return [
     'muster',
     'agent-platform',
     'agent-manager-organization',
     installation,
-    parent,
     name,
   ] as const;
 }
@@ -389,7 +397,6 @@ export function musterOrganizationQueryKey(
  */
 export function musterOrganizationErasureQueryKey(
   installation: string,
-  parent: string,
   name: string,
 ) {
   return [
@@ -397,36 +404,53 @@ export function musterOrganizationErasureQueryKey(
     'agent-platform',
     'agent-manager-organization-erasure',
     installation,
-    parent,
     name,
   ] as const;
 }
 
-/** `list_organization_members` of one organization namespace. */
+/** `list_organization_members` of one organization, by its name. */
 export function musterOrganizationMembersQueryKey(
   installation: string,
-  namespace: string,
+  organization: string,
 ) {
   return [
     'muster',
     'agent-platform',
     'agent-manager-organization-members',
     installation,
-    namespace,
+    organization,
   ] as const;
 }
 
-/** `list_organization_connectors` of one organization namespace. */
+/** `list_organization_connectors` of one organization, by its name. */
 export function musterOrganizationConnectorsQueryKey(
   installation: string,
-  namespace: string,
+  organization: string,
 ) {
   return [
     'muster',
     'agent-platform',
     'agent-manager-organization-connectors',
     installation,
-    namespace,
+    organization,
+  ] as const;
+}
+
+/** `move_agent`'s dry run of one agent's move, read while its dialog is open. */
+export function musterAgentMoveDryRunQueryKey(
+  installation: string,
+  organization: string,
+  name: string,
+  to: string,
+) {
+  return [
+    'muster',
+    'agent-platform',
+    'agent-manager-move-dry-run',
+    installation,
+    organization,
+    name,
+    to,
   ] as const;
 }
 
@@ -655,5 +679,23 @@ export function agentManagerCredentialOperationQueryKey(
     'credential-operation',
     installation,
     operation,
+  ] as const;
+}
+
+/**
+ * What muster reports for an agent's tool list (`filter_tools` with
+ * `agentTools`), keyed by the list as sent; under `['muster']`, so a sign-in
+ * reads it again.
+ */
+export function musterAgentApprovalReportQueryKey(
+  installation: string,
+  agentTools: string,
+) {
+  return [
+    'muster',
+    'agent-platform',
+    'agent-approval-report',
+    installation,
+    agentTools,
   ] as const;
 }

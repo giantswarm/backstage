@@ -8,6 +8,7 @@ import {
 import {
   CLIENT_CAPABILITIES_META_KEY,
   type CallToolRequest,
+  type CallToolResult,
   Client as SdkClient,
   type InputRequiredResult,
   isInputRequiredResult,
@@ -21,6 +22,8 @@ import {
   musterServerOfTool,
   MUSTER_INPUT_REQUIRED_STATUS,
   type MusterInputAnswer,
+  type MusterProviderAppGrant,
+  musterProviderAppGrantsOf,
   type MusterUrlElicitation,
   readJwtClaims,
   serverInfoIconOf,
@@ -28,8 +31,10 @@ import {
 import {
   type ClosableMcpClient,
   describeMcpFailure,
+  isEndpointUnreachableAtConnect,
   isRecoverableSessionError,
   McpClientCache,
+  type McpFailurePhase,
 } from '../mcp';
 import {
   AUTH_LOGIN_TOOL,
@@ -86,6 +91,7 @@ const LIST_TOOLS_MAX_PAGES = 20;
 
 /** What the paging reads of a `list_tools` page; the rest passes through. */
 type ListToolsPage = Record<string, unknown> & {
+  connecting?: string[];
   tools?: unknown[];
   truncated?: boolean;
 };
@@ -115,6 +121,14 @@ export interface MusterInstallationConfig extends MusterServerConfig {
    * then to the only prometheus-ish server.
    */
   prometheusServer?: string;
+  /**
+   * Where this muster serves its own pages (approval page, sign-in start):
+   * its `aggregator.oauth.mcpClient.publicUrl`. Set only when that is not on
+   * the host of `url`, e.g. a `url` that reaches muster from inside the
+   * cluster; the portal trusts a URL elicitation's link to those pages by it
+   * (otherwise by `url`'s origin).
+   */
+  publicUrl?: string;
   /**
    * Where the entry came from: `derived` from a `gs.installations` entry's
    * `baseDomain`, `configured` in `muster.installations` (or the legacy
@@ -331,11 +345,11 @@ function subjectOf(token: string | undefined): string | undefined {
 }
 
 /** muster's structured mark of a call a replica stop interrupted. */
-const INTERRUPTED_META = 'giantswarm.io/interrupted';
+const INTERRUPTED_META = 'io.giantswarm.muster/interrupted';
 
 /**
  * Whether muster marked an errored result interrupted: `_meta` carries
- * `"giantswarm.io/interrupted": {"reason", "retryable"}`
+ * `"io.giantswarm.muster/interrupted": {"reason", "retryable"}`
  * (docs/explanation/mcp-aggregation.md of giantswarm/muster), on the result
  * or on the wrapped result in its text.
  */
@@ -355,17 +369,21 @@ function interruptedOf(meta: unknown, text: string | undefined): boolean {
 /**
  * The server an errored result is muster's auth_required answer for, and the
  * sign-in link it carries: `structuredContent: {status: "auth_required",
- * server, authUrl?}`, on the result or on the wrapped result in its text.
+ * server, authUrl?, apps?}`, on the result or on the wrapped result in its
+ * text. `apps` names the provider Apps the call needs the person's grant of,
+ * when that, not a sign-in to the server, is what muster asks for.
  */
 function authRequiredOf(
   structuredContent: unknown,
   text: string | undefined,
-): { server: string; authUrl?: string } | undefined {
+):
+  | { server: string; authUrl?: string; apps: MusterProviderAppGrant[] }
+  | undefined {
   const structured = (structuredContent ??
     (text === undefined
       ? undefined
       : innerResultOf(text)?.structuredContent)) as
-    | { status?: unknown; server?: unknown; authUrl?: unknown }
+    | { status?: unknown; server?: unknown; authUrl?: unknown; apps?: unknown }
     | null
     | undefined;
   if (
@@ -378,7 +396,11 @@ function authRequiredOf(
     typeof structured.authUrl === 'string' && structured.authUrl !== ''
       ? structured.authUrl
       : undefined;
-  return { server: structured.server, authUrl };
+  return {
+    server: structured.server,
+    authUrl,
+    apps: musterProviderAppGrantsOf(structured.apps),
+  };
 }
 
 /**
@@ -464,6 +486,8 @@ export const MUSTER_TOOL_ERROR_STATUS: Record<MusterToolErrorKind, number> = {
 const CONNECTOR_WRITE_TOOLS = new Set([
   'core_mcpserver_create',
   'core_mcpserver_update',
+  'core_mcpserver_connect',
+  'core_mcpserver_set_approval',
   'core_mcpserver_validate',
 ]);
 
@@ -485,7 +509,12 @@ const CONNECTOR_WRITE_TOOLS = new Set([
  *   server describes the issuer differently, the stored client belongs to
  *   another authorization server, a server outside muster's namespace);
  * - an admission policy denied the MCPServer (`ValidatingAdmissionPolicy …
- *   denied request: …`, e.g. a Secret its writer may not get).
+ *   denied request: …`, e.g. a Secret its writer may not get);
+ * - `core_mcpserver_set_approval`'s `expectedGeneration` is stale (`conflict:
+ *   MCP server 'x' changed since it was read …`);
+ * - a split write was sent another write's arguments (`core_mcpserver_update
+ *   does not take url: use core_mcpserver_connect …`), refused before
+ *   anything is written.
  *
  * A failure in the same breath as a refusal stays a failure: a server left
  * behind because removing it failed too.
@@ -498,6 +527,8 @@ const CONNECTOR_REFUSALS = [
   /^Cannot (create|update) MCP server '[^']*': /,
   /^Cannot store the client credentials of MCP server '[^']*'(, so it was not (created|updated))?: (Permission denied: your user may not |Secret "[^"]*" already exists in namespace )/,
   /ValidatingAdmissionPolicy '[^']*' with binding '[^']*' denied request: /,
+  /^core_mcpserver_[a-z_]+ does not take [^:]+: use core_mcpserver_/,
+  /^conflict: MCP server '[^']*' changed since it was read /,
 ];
 const CONNECTOR_FAILURES = [/Removing the server failed too/];
 
@@ -524,7 +555,7 @@ const TOOLSET_REFUSALS = [/^toolset \[/, /^toolset encodes to /];
 /**
  * The kind of a tool's error, from its message; undefined when unknown.
  * `interrupted` is muster's structured mark of a rollout's interruption
- * (`_meta["giantswarm.io/interrupted"]`), which the text match only backs up.
+ * (`_meta["io.giantswarm.muster/interrupted"]`), which the text match only backs up.
  */
 export function musterToolErrorKindOf(
   message: string,
@@ -628,6 +659,8 @@ export class MusterAuthRequiredError extends MusterToolError {
     override readonly server: string,
     readonly authUrl: string | undefined,
     [message, ...details]: string[],
+    /** The provider Apps to grant, when muster asks for those. */
+    readonly apps: MusterProviderAppGrant[] = [],
   ) {
     super(
       message ?? `auth_required: server '${server}' requires authentication`,
@@ -722,6 +755,14 @@ export interface ToolCallClient extends ClosableMcpClient {
 const musterFetch = createMusterFetch();
 
 /**
+ * How long opening an MCP session to a muster may take in all: the transport's
+ * protocol discovery, its fallback to `initialize` and any connection either
+ * opens. `MUSTER_CONNECT_TIMEOUT_MS` bounds one connection only, and the
+ * clients open more than one before they give up.
+ */
+export const MUSTER_SESSION_OPEN_TIMEOUT_MS = 5_000;
+
+/**
  * An official MCP SDK client of muster. It speaks protocol 2026-07-28 where
  * muster does, whose calls carry their own capabilities; an `input_required`
  * answer comes back to the caller (manual mode) rather than failing the call.
@@ -741,7 +782,18 @@ async function connectToolCallClient(
       inputRequired: { autoFulfill: false },
     },
   );
-  await client.connect(transport);
+  const signal = AbortSignal.timeout(MUSTER_SESSION_OPEN_TIMEOUT_MS);
+  const closeOnDeadline = () => void transport.close();
+  signal.addEventListener('abort', closeOnDeadline, { once: true });
+  try {
+    await client.connect(transport, { signal });
+  } catch (error) {
+    // Closing the transport makes the SDK report a closed connection; the
+    // deadline is what happened.
+    throw signal.aborted ? signal.reason : error;
+  } finally {
+    signal.removeEventListener('abort', closeOnDeadline);
+  }
   return {
     callTool: client.callTool.bind(client),
     close: async () => {
@@ -781,6 +833,7 @@ export class MusterMcpClient {
           headers,
           fetch: musterFetch,
         },
+        initializationOptions: { timeout: MUSTER_SESSION_OPEN_TIMEOUT_MS },
       }),
     private readonly toolCallClientFactory: (
       headers: Record<string, string> | undefined,
@@ -842,7 +895,10 @@ export class MusterMcpClient {
     try {
       return await call();
     } catch (error) {
-      if (error instanceof MusterAuthRequiredError) {
+      // A provider App grant is not a sign-in to the server: it is not
+      // held, so a reload or a second tab gets muster's answer with its Apps,
+      // and the call after the grant reaches muster.
+      if (error instanceof MusterAuthRequiredError && error.apps.length === 0) {
         this.signIns.remember(caller, toolName, {
           server: error.server,
           authUrl: error.authUrl,
@@ -953,7 +1009,7 @@ export class MusterMcpClient {
           this.headersFor(options.authToken),
         );
       } catch (error) {
-        throw this.explain(error);
+        throw this.explain(error, 'connect');
       }
       try {
         const result = await client.callTool(
@@ -1143,7 +1199,7 @@ export class MusterMcpClient {
     try {
       return await this.connectTo(cache, factory, options);
     } catch (error) {
-      throw this.explain(error);
+      throw this.explain(error, 'connect');
     }
   }
 
@@ -1155,8 +1211,8 @@ export class MusterMcpClient {
    * that are not the transport's -- a tool's own error, a 401 that the
    * frontend turns into its sign-in prompt -- pass through unchanged.
    */
-  private explain(error: unknown): unknown {
-    const reason = describeMcpFailure(error);
+  private explain(error: unknown, phase: McpFailurePhase = 'call'): unknown {
+    const reason = describeMcpFailure(error, phase);
     if (reason === undefined) {
       return error;
     }
@@ -1167,7 +1223,10 @@ export class MusterMcpClient {
       installation: this.installation.name,
       cause: messageOf(error),
     });
-    return new MusterUnreachableError(this.installation.name, reason);
+    return new MusterUnreachableError(this.installation.name, reason, {
+      endpointUnreachable:
+        phase === 'connect' && isEndpointUnreachableAtConnect(error),
+    });
   }
 
   /**
@@ -1281,6 +1340,21 @@ export class MusterMcpClient {
     return content;
   }
 
+  /** The complete call_tool result, including its envelope and native media. */
+  async callToolResult(
+    toolName: string,
+    args: Record<string, unknown>,
+    options?: MusterCallOptions,
+  ): Promise<CallToolResult> {
+    const result = await this.gated(toolName, options, async () => {
+      const answer = await this.executeCallTool(toolName, args, options);
+      this.unwrapCallTool(answer, toolName);
+      return answer as CallToolResult;
+    });
+    this.noteAuthTool(toolName, args, options, {});
+    return result;
+  }
+
   /**
    * Every tool of the caller's catalogue. `list_tools` answers one page, so
    * this reads page after page until one is not `truncated`, as muster's own
@@ -1304,6 +1378,16 @@ export class MusterMcpClient {
             filtered_count: tools.length + added.length,
             total: next.total,
             truncated: next.truncated,
+            ...(all.connecting || next.connecting
+              ? {
+                  connecting: [
+                    ...new Set([
+                      ...(all.connecting ?? []),
+                      ...(next.connecting ?? []),
+                    ]),
+                  ],
+                }
+              : {}),
           }
         : next;
       // A page without tools cannot move the offset on, whatever it claims.
@@ -1535,6 +1619,7 @@ export class MusterMcpClient {
           authRequired.server,
           authRequired.authUrl,
           texts,
+          authRequired.apps,
         );
       }
       const [message, ...details] = texts;

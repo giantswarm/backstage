@@ -39,6 +39,8 @@ import {
   FRAME_MS,
   runtimeLostText,
   streamedTurn,
+  WORKING_STEP_MS,
+  workingToolFrames,
   type Agent,
   type V1Object,
 } from './kagentConversations';
@@ -85,8 +87,16 @@ type StoredSession = {
   record: SessionRecordWire;
   /** A2A v1 tasks, oldest first. */
   tasks: V1Object[];
-  /** The task that keeps running without frames, the seeded running turn. */
+  /**
+   * The task that keeps running, the seeded running turn: its calls land
+   * ({@link workingToolFrames}), and then it runs on without frames.
+   */
   keepsWorking?: string;
+  /**
+   * Lands the running turn's calls, from the session's first read on: until
+   * then, nobody would see them land.
+   */
+  startReplay?: () => void;
   /** The next frame of each turn being replayed, by task. */
   timers: Map<string, ReturnType<typeof setTimeout>>;
   /** The streams following each task. */
@@ -373,6 +383,8 @@ export class KagentFixtureState {
               tasks,
               ...(session.turn === 'working' && {
                 keepsWorking: newest.id as string,
+                startReplay: () =>
+                  this.startReplay(session.id, newest.id as string),
               }),
               timers: new Map(),
               followers: new Map(),
@@ -383,6 +395,29 @@ export class KagentFixtureState {
       this.installations.set(installation, sessions);
     }
     return sessions;
+  }
+
+  /** Starts landing the seeded running turn's calls, once. */
+  private startReplay(sessionId: string, taskId: string): void {
+    const seeded = this.data.sessions.find(
+      candidate => candidate.id === sessionId,
+    )!;
+    const session = this.sessionsOf(seeded.installation).get(sessionId);
+    if (!session?.startReplay) {
+      return;
+    }
+    session.startReplay = undefined;
+    this.run(
+      session,
+      taskId,
+      workingToolFrames({
+        sessionId,
+        taskId,
+        agent: seeded.agent,
+        startsAt: this.now(),
+      }),
+      WORKING_STEP_MS,
+    );
   }
 
   /**
@@ -491,6 +526,7 @@ export class KagentFixtureState {
         `Not authorized to use the kagent API for installation '${installation}'`,
       );
     }
+    session.startReplay?.();
     return normalizeTaskList(this.tasksBody(session)).tasks;
   }
 
@@ -639,6 +675,7 @@ export class KagentFixtureState {
     session.timers.delete(taskId);
     if (session.keepsWorking === taskId) {
       session.keepsWorking = undefined;
+      session.startReplay = undefined;
     }
     const frame: V1Object = {
       statusUpdate: {
@@ -671,11 +708,12 @@ export class KagentFixtureState {
     }
   }
 
-  /** Replays `frames` as task `taskId`'s turn, one per {@link FRAME_MS}. */
+  /** Replays `frames` as task `taskId`'s turn, one per `every` ms. */
   private run(
     session: StoredSession,
     taskId: string,
     frames: V1Object[],
+    every: number = FRAME_MS,
   ): void {
     this.touch(session);
     let next = 0;
@@ -696,7 +734,7 @@ export class KagentFixtureState {
       }
       this.emit(session, taskId, frame);
       if (next < frames.length) {
-        session.timers.set(taskId, setTimeout(step, FRAME_MS));
+        session.timers.set(taskId, setTimeout(step, every));
       } else {
         session.timers.delete(taskId);
       }
@@ -943,8 +981,9 @@ export class KagentFixtureState {
 
   /**
    * Follows a turn again: its snapshot first, then its frames from now on, or
-   * the snapshot alone of a turn already over. The seeded running turn has no
-   * frames: its stream stays open until it is canceled or cut.
+   * the snapshot alone of a turn already over. The seeded running turn lands
+   * its calls from its first read on, and then has no frames: its stream
+   * stays open until it is canceled or cut.
    */
   subscribeToTask(
     installation: string,
@@ -954,6 +993,7 @@ export class KagentFixtureState {
     signal?: AbortSignal,
   ): Promise<StreamEnd> {
     const session = this.session(installation, sessionId);
+    session.startReplay?.();
     const task = session.tasks.find(candidate => candidate.id === taskId);
     if (!task) {
       throw kagentError(

@@ -1,12 +1,15 @@
 /**
  * Tenants: who an agent belongs to (giantswarm/giantswarm#36698, D1 and D6).
  *
- * A tenant is a namespace: the installation's `kagent` namespace is the
- * platform tenant, the platform's agents for everyone, and an organization
- * namespace is that organization's tenant. Which namespace is which
+ * A tenant is a namespace: the installation's platform namespace, the one
+ * agent-manager's `get_info` names (`namespaces.default`), is the platform
+ * tenant, the platform's agents for everyone, and an organization namespace
+ * is that organization's tenant. Each installation names its own platform
+ * namespace, so every function here takes it (`platform`): `undefined` while
+ * it is unknown, when no namespace is the platform's. Which namespace is which
  * organization comes only from agent-manager's answers, which read the
- * namespace's `agent-platform.giantswarm.io/organization` and `/parent`
- * labels (an {@link OrganizationDirectory}); a namespace's name is never
+ * organization namespace its `Organization` reports (an
+ * {@link OrganizationDirectory}); a namespace's name is never
  * parsed to decide that (giantswarm/giantswarm#38891), only to name a Giant
  * Swarm organization's `org-<name>` namespace by the organization under
  * "Organization" and in a sentence (`tenantOf`, `tenantInSentence`).
@@ -25,8 +28,32 @@ import type {
   OrganizationNamespace,
 } from './organizations';
 
-/** The platform tenant's namespace: the installation's `kagent` namespace. */
-export const PLATFORM_TENANT_NAMESPACE = 'kagent';
+/**
+ * Whether `namespace` is the platform tenant: the platform namespace its
+ * installation's `get_info` names (`platform`). No namespace is while that
+ * is unknown.
+ */
+export function isPlatformNamespace(
+  namespace: string,
+  platform: string | undefined,
+): boolean {
+  return Boolean(platform) && namespace === platform;
+}
+
+/**
+ * Whether the owner of `namespace` cannot be named yet: its installation's
+ * answers are still read (`pending`: its organizations and its `get_info`,
+ * which names the platform's namespace), and the namespace is no
+ * organization `directory` already names. A list then shows no owner for
+ * it, so no owner shows that later changes meaning.
+ */
+export function isOwnerPending(
+  namespace: string,
+  directory: OrganizationDirectory,
+  pending: boolean,
+): boolean {
+  return pending && !directory.has(namespace);
+}
 
 /**
  * Records who created an agent, on its HelmRelease and its `Agent`: written
@@ -119,8 +146,9 @@ function organizationReadOf(
 export function tenantOf(
   namespace: string,
   directory: OrganizationDirectory,
+  platform: string | undefined,
 ): string {
-  if (namespace === PLATFORM_TENANT_NAMESPACE) {
+  if (isPlatformNamespace(namespace, platform)) {
     return NO_ORGANIZATION;
   }
   const organization = organizationReadOf(namespace, directory);
@@ -143,10 +171,11 @@ export function tenantOf(
 export function namespacesSharingAName(
   namespaces: Iterable<string>,
   directory: OrganizationDirectory,
+  platform: string | undefined,
 ): Set<string> {
   const byName = new Map<string, string[]>();
   for (const namespace of new Set(namespaces)) {
-    const name = tenantOf(namespace, directory).toLowerCase();
+    const name = tenantOf(namespace, directory, platform).toLowerCase();
     byName.set(name, [...(byName.get(name) ?? []), namespace]);
   }
   return new Set([...byName.values()].filter(group => group.length > 1).flat());
@@ -163,14 +192,25 @@ export function namespacesSharingAName(
 export function ownerOf(
   namespace: string,
   directory: OrganizationDirectory,
+  platform: string | undefined,
 ): string {
-  if (namespace === PLATFORM_TENANT_NAMESPACE) {
+  if (isPlatformNamespace(namespace, platform)) {
     return PLATFORM_LABEL;
   }
   const organization = organizationNameOf(namespace, directory);
   if (organization === undefined) {
     return `namespace ${namespace}`;
   }
+  return organizationAsOwner(organization);
+}
+
+/**
+ * An organization, by its name, as a value under the label "Owner": its plain
+ * name, or `organization <name>` where the plain name would read as the
+ * platform. {@link ownerOf} names an organization namespace's owner by it,
+ * and an agent of an organization's public namespace has that owner too.
+ */
+export function organizationAsOwner(organization: string): string {
   return organization.toLowerCase() === PLATFORM_LABEL.toLowerCase()
     ? `organization ${organization}`
     : organization;
@@ -183,10 +223,11 @@ export function ownerOf(
 export function ownerDisplayOf(
   namespace: string,
   directory: OrganizationDirectory,
+  platform: string | undefined,
 ): string {
   return (
     organizationOf(namespace, directory)?.displayName ||
-    ownerOf(namespace, directory)
+    ownerOf(namespace, directory, platform)
   );
 }
 
@@ -225,8 +266,9 @@ export function creatorOf(
 export function tenantKindOf(
   namespace: string,
   directory: OrganizationDirectory,
+  platform: string | undefined,
 ): TenantKind {
-  if (namespace === PLATFORM_TENANT_NAMESPACE) {
+  if (isPlatformNamespace(namespace, platform)) {
     return 'platform';
   }
   return organizationOf(namespace, directory) === undefined
@@ -241,6 +283,7 @@ export function tenantKindOf(
 export function tenantGroups(
   choices: readonly string[],
   directory: OrganizationDirectory,
+  platform: string | undefined,
 ): {
   kinds: TenantKind[];
   byKind: Record<TenantKind, string[]>;
@@ -251,7 +294,7 @@ export function tenantGroups(
     namespace: [],
   };
   for (const namespace of choices) {
-    byKind[tenantKindOf(namespace, directory)].push(namespace);
+    byKind[tenantKindOf(namespace, directory, platform)].push(namespace);
   }
   const kinds = (['platform', 'organization', 'namespace'] as const).filter(
     kind => byKind[kind].length > 0,
@@ -267,8 +310,9 @@ export function tenantGroups(
 export function defaultTenant(
   choices: readonly string[],
   directory: OrganizationDirectory,
+  platform: string | undefined,
 ): string | undefined {
-  const { kinds, byKind } = tenantGroups(choices, directory);
+  const { kinds, byKind } = tenantGroups(choices, directory, platform);
   return kinds.length > 0 ? byKind[kinds[0]][0] : undefined;
 }
 
@@ -281,8 +325,9 @@ export function defaultTenant(
 export function tenantInSentence(
   namespace: string,
   directory: OrganizationDirectory,
+  platform: string | undefined,
 ): string {
-  if (namespace === PLATFORM_TENANT_NAMESPACE) {
+  if (isPlatformNamespace(namespace, platform)) {
     return 'the platform';
   }
   const organization = organizationReadOf(namespace, directory);
@@ -299,8 +344,9 @@ export function tenantInSentence(
 export function tenantAdminsOf(
   namespace: string,
   directory: OrganizationDirectory,
+  platform: string | undefined,
 ): string {
-  if (namespace === PLATFORM_TENANT_NAMESPACE) {
+  if (isPlatformNamespace(namespace, platform)) {
     return 'your platform team';
   }
   const organization = organizationNameOf(namespace, directory);

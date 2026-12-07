@@ -72,6 +72,7 @@
     "@giantswarm/backstage-plugin-plans": "workspace:^",
     "@giantswarm/backstage-plugin-platform-capabilities": "workspace:^",
     "@giantswarm/backstage-plugin-repositories": "workspace:^",
+    "@giantswarm/backstage-plugin-review-queue": "workspace:^",
     "@giantswarm/backstage-plugin-roadmap": "workspace:^",
     "@giantswarm/backstage-plugin-ui-react": "workspace:^",
     "@material-ui/core": "^4.12.2",
@@ -109,6 +110,7 @@
     "@types/react-dom": "*",
     "@types/react-helmet": "^6.1.0",
     "@types/zen-observable": "^0",
+    "agentation": "^3.1.2",
     "cross-env": "^10.0.0"
   },
   "browserslist": {

@@ -7,6 +7,7 @@ import {
   useState,
 } from 'react';
 import { Alert, Button, Flex, Text } from '@backstage/ui';
+// eslint-disable-next-line @typescript-eslint/no-restricted-imports -- BUI has no progress indicator for an active turn.
 import { CircularProgress, makeStyles } from '@material-ui/core';
 import { DateComponent } from '@giantswarm/backstage-plugin-ui-react';
 
@@ -20,9 +21,7 @@ import { WorkSummary } from './WorkSummary';
 import {
   authorLabel,
   groupIntoTurns,
-  isConversationSegment,
   isUserItem,
-  openApprovalId,
   segmentTurn,
 } from './helpers';
 import { AgentAvatar } from '../AgentAvatar';
@@ -244,17 +243,6 @@ export type SessionTimelineProps = {
   /** Names a tool call's connector in the plain register (UX review M2). */
   connectorOf?: ConnectorOf;
   /**
-   * Whether the agent's tool activity is shown. Off leaves the conversation
-   * and whatever waits on the person (see `isConversationSegment`); the
-   * "Working…" row stays, so a turn in progress still says so.
-   */
-  showToolActivity?: boolean;
-  /**
-   * The session waits on the person (an input-required state), so its open
-   * approval stays in sight with tool activity hidden.
-   */
-  isAwaitingPerson?: boolean;
-  /**
    * The message the person just sent from this page, by its `messageId`: the
    * echo's and kagent's copy carry the same. While its turn is the newest turn
    * on screen it is at least
@@ -287,8 +275,6 @@ export function SessionTimeline({
   isCancellingTurn = false,
   firstMessageCaption,
   connectorOf,
-  showToolActivity = true,
-  isAwaitingPerson = false,
   reservedMessageId,
 }: SessionTimelineProps) {
   const classes = useStyles();
@@ -443,9 +429,6 @@ export function SessionTimeline({
    * opens onto its exact call; a row inside one is technical, because opening
    * the summary was already the decision to see how the work was done.
    */
-  const openApproval = showToolActivity
-    ? undefined
-    : openApprovalId(timeline.items, isAwaitingPerson);
   const firstUserMessageId = firstMessageCaption
     ? timeline.items.find(item => item.kind === 'user-message')?.id
     : undefined;
@@ -458,15 +441,11 @@ export function SessionTimeline({
   // nothing. Its number stays taken, so the turns around it keep theirs.
   const shownTurns = turns
     .slice(firstShown)
-    .map((turn, offset) => {
-      const allSegments = segmentTurn(turn.items);
-      const segments = showToolActivity
-        ? allSegments
-        : allSegments.filter(segment =>
-            isConversationSegment(segment, openApproval),
-          );
-      return { turn, turnIndex: firstShown + offset, segments };
-    })
+    .map((turn, offset) => ({
+      turn,
+      turnIndex: firstShown + offset,
+      segments: segmentTurn(turn.items),
+    }))
     .filter(({ segments }) => segments.length > 0);
   // Reserved only while it is the newest turn on screen: a later turn (sent
   // from elsewhere) takes the end, and the room goes.
@@ -605,7 +584,7 @@ export function SessionTimeline({
                 {turn.at && (
                   <>
                     {' · '}
-                    <DateComponent value={turn.at} />
+                    <DateComponent value={turn.at} relative />
                   </>
                 )}
               </Text>

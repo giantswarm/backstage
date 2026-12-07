@@ -16,6 +16,8 @@ import {
   StatusDot,
 } from '@giantswarm/backstage-plugin-ui-react';
 
+import { publicOwnerName } from '../../lib/publicNamespaces';
+import { OWNER_LABEL } from '../../lib/tenants';
 import {
   bucketLabel,
   countNoun,
@@ -33,6 +35,7 @@ import {
   readOnlySelectors,
   unlistedPicks,
 } from './connectorChoice';
+import { PublicBadge } from '../PublicBadge';
 
 /** Connectors shown before *Show more*: a few rows of the two-column grid. */
 export const INITIAL_CONNECTORS = 12;
@@ -76,6 +79,9 @@ function toolsLine(
   readOnlyCount: number,
   state: ConnectorState,
 ): string {
+  if (bucket.connection === 'connecting') {
+    return 'Connecting for your session. Tools refresh automatically.';
+  }
   if (bucket.needsSignIn) {
     return 'You can choose All now. Its tools show after you sign in.';
   }
@@ -181,6 +187,15 @@ function ConnectorCard({
     >
       <Flex direction="column" gap="1" className={classes.name}>
         <Text weight="bold">{name}</Text>
+        {bucket.publicOwner && (
+          // A public namespace's connector, which its organization shares
+          // with everyone: the organization, as the agent lists name the
+          // owner of a public agent, and the Public badge.
+          <Text variant="body-small" color="secondary">
+            {`${OWNER_LABEL}: ${publicOwnerName(bucket.publicOwner)}`}{' '}
+            <PublicBadge owner={bucket.publicOwner} noun="connector" />
+          </Text>
+        )}
         {bucket.organizationOwn && (
           // The organization page's words: its connectors "of its own",
           // apart from the platform's shared ones.

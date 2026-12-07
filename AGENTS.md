@@ -99,6 +99,13 @@ yarn fixtures stop     # when you are done: a frontend and a backend per checkou
 `?fixtures=<scenario>` switches the data set without a restart:
 `docs/fixtures.md`, "Scenarios".
 
+The path of a seeded state (an approval pending, a running turn, a long user
+message) is in [`docs/fixtures-index.md`](docs/fixtures-index.md), the
+generated index of seeded states. Take a check step's path from it rather
+than opening items one by one, and name the item. An item you add for a
+state gets a `shows` note and the index is regenerated with
+`yarn fixtures index`: `docs/fixtures.md`, "The index of seeded states".
+
 Open the portal in the chrome-devtools MCP only when it runs with `--isolated`
 or a `--userDataDir` of your checkout (`claude mcp get chrome-devtools` shows
 its arguments): its default profile is shared, so a second session's Chrome

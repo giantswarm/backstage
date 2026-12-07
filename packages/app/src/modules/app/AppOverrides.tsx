@@ -58,6 +58,7 @@ import {
   GrafanaIcon,
 } from '../../assets/icons/CustomIcons';
 import { BrandingFavicon } from '../branding';
+import { AgentationToolbar } from './AgentationToolbar';
 import { DarkThemeProvider, LightThemeProvider } from './customThemes';
 import { GSPageLayout } from './GSPageLayout';
 import { ScopedStorageApi } from './scopedStorageApi';
@@ -256,6 +257,12 @@ export const appOverrides = createFrontendModule({
       name: 'external-url-consent-dialog',
       params: {
         element: <ExternalUrlConsentDialogHost />,
+      },
+    }),
+    AppRootElementBlueprint.make({
+      name: 'agentation-toolbar',
+      params: {
+        element: <AgentationToolbar />,
       },
     }),
     AppRootElementBlueprint.make({

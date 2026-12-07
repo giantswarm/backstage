@@ -164,6 +164,120 @@ html[data-agent-shell]
 }
 
 /*
+ * Buttons other than the primary one. bui fills a secondary button with the
+ * surface it sits on (white on the shell's page) and leaves a tertiary one
+ * unfilled, so a button's label floated, inset by its padding, beside the
+ * content it lines up with. Every secondary and tertiary button and button
+ * link, and every secondary icon button, takes a fill instead: the primary's
+ * hue, much lighter, on the page and in a card alike. A row of [Edit]
+ * [Cancel] [Copy] so shows three boxes, whatever their variants. A destructive
+ * button keeps bui's red, filled; a disabled one keeps its fill and drops the
+ * hover. On a grey surface a button keeps bui's next step up, tertiary too.
+ * The colours follow the nearest theme mode, like the links': a toast's
+ * buttons sit on bui's dark surfaces.
+ *
+ * Left as bui draws them, hover and press included:
+ * - a tertiary icon button (a more-actions menu, a dismiss): it stands alone,
+ *   and its icon marks it. One that sits in a row of filled buttons is made
+ *   secondary in its component;
+ * - a dialog's close, a tertiary bui button holding an icon;
+ * - the composer's controls, which read as part of its box (ComposerFrame);
+ * - a button on a solid surface (`agent-platform-solid-surface`, the user's
+ *   message bubble), which takes the surface's foreground: a light fill
+ *   would put that light text on a light box.
+ * Inside bui's components layer, so a component's unlayered overrides win.
+ */
+html[data-agent-shell] [data-theme-mode='light'] {
+  --agent-shell-button-bg: #eaf0f6;
+  --agent-shell-button-bg-hover: #dfe9f1;
+  --agent-shell-button-bg-pressed: #d5e2ec;
+}
+
+html[data-agent-shell] [data-theme-mode='dark'] {
+  --agent-shell-button-bg: #384957;
+  --agent-shell-button-bg-hover: #405364;
+  --agent-shell-button-bg-pressed: #485e70;
+}
+
+@layer components {
+  html[data-agent-shell]
+    :is(
+      :is(.bui-Button, .bui-ButtonLink):is(
+        [data-variant='secondary'],
+        [data-variant='tertiary']
+      ),
+      .bui-ButtonIcon[data-variant='secondary']
+    ):not(
+      [data-destructive='true'],
+      [data-on-bg='neutral-2'],
+      [data-on-bg='neutral-3'],
+      [name='close'][slot='close'],
+      .agent-platform-composer *,
+      .agent-platform-solid-surface *
+    ) {
+    --bg: var(--agent-shell-button-bg);
+    --bg-hover: var(--agent-shell-button-bg-hover);
+    --bg-active: var(--agent-shell-button-bg-pressed);
+  }
+
+  html[data-agent-shell]
+    :is(
+      .bui-Button,
+      .bui-ButtonLink
+    )[data-variant='tertiary'][data-on-bg='neutral-2']:not(
+      [data-destructive='true'],
+      [name='close'][slot='close'],
+      .agent-platform-composer *,
+      .agent-platform-solid-surface *
+    ) {
+    --bg: var(--bui-bg-neutral-3);
+  }
+
+  html[data-agent-shell]
+    :is(
+      .bui-Button,
+      .bui-ButtonLink
+    )[data-variant='tertiary'][data-on-bg='neutral-3']:not(
+      [data-destructive='true'],
+      [name='close'][slot='close'],
+      .agent-platform-composer *,
+      .agent-platform-solid-surface *
+    ) {
+    --bg: var(--bui-bg-neutral-4);
+  }
+
+  html[data-agent-shell]
+    .bui-Button[data-variant='tertiary'][data-destructive='true']:not(
+      .agent-platform-composer *,
+      .agent-platform-solid-surface *
+    ) {
+    --bg: var(--bui-bg-danger);
+    --bg-hover: var(--bg-danger-hover);
+  }
+
+  /* More specific than the fill, so a disabled button's hover and press stay
+     its fill. */
+  html[data-agent-shell]
+    :is(
+      :is(.bui-Button, .bui-ButtonLink):is(
+        [data-variant='secondary'],
+        [data-variant='tertiary']
+      ),
+      .bui-ButtonIcon[data-variant='secondary']
+    ):is([data-disabled='true'], [data-ispending='true']):not(
+      [data-destructive='true'],
+      [data-on-bg='neutral-2'],
+      [data-on-bg='neutral-3'],
+      [name='close'][slot='close'],
+      .agent-platform-composer *,
+      .agent-platform-solid-surface *
+    ) {
+    --bg-hover: var(--bg);
+    --bg-active: var(--bg);
+  }
+}
+
+/*
  * Form fields. bui draws a field as a borderless fill (`--bui-bg-neutral-1`,
  * one step darker on a raised surface) with a 1px inset `--bui-ring` only
  * while focused — no token gives a field an edge at rest, so on the shell's

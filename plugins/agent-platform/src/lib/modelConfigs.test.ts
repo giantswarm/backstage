@@ -8,23 +8,44 @@ import {
   modelConfigFieldErrors,
   modelNameError,
   modelConfigFormChanged,
+  isEditOwnerUndecided,
   modelConfigEditOwner,
   modelConfigFormValues,
   modelConfigOwner,
   ModelConfigFormValues,
+  modelOrganizationOf,
+  modelPlaceArguments,
   providerName,
   providersFor,
   serviceAccountKeyError,
   serviceAccountKeySummary,
   validateModelConfigForm,
 } from './modelConfigs';
-import { organizationDirectory } from './organizations';
+import {
+  organizationDirectory,
+  type OrganizationListing,
+} from './organizations';
 
 // The organization agent-manager names `org-acme` as; the namespace's name
 // says nothing.
 const directory = organizationDirectory([
-  { namespace: 'org-acme', organization: 'acme', parent: 'org-parent' },
+  { namespace: 'org-acme', organization: 'acme' },
 ]);
+
+/** acme's public namespace, as `list_organizations` names it. */
+const ACME_PUBLIC = 'acme-shared-x7k2q';
+
+/** The person's organizations: acme, with its public namespace. */
+const PUBLIC_LISTING: OrganizationListing = {
+  organizations: [
+    {
+      name: 'acme',
+      namespace: 'org-acme',
+      publicNamespace: ACME_PUBLIC,
+      permissions: { manage: false, member: true },
+    },
+  ],
+};
 
 const CLUSTER = 'gazelle';
 
@@ -299,27 +320,174 @@ describe("an Organization's model", () => {
           labels: { 'app.kubernetes.io/managed-by': 'agent-manager' },
         },
       });
-    expect(modelConfigEditOwner(written('org-acme'), directory)).toBe(
-      undefined,
-    );
-    expect(modelConfigEditOwner(written('kagent'), directory)).toBe(undefined);
+    expect(
+      modelConfigEditOwner(written('org-acme'), {
+        directory,
+        listing: undefined,
+        platform: 'kagent',
+      }),
+    ).toBe(undefined);
   });
 
-  it('goes through the listener in org-* namespaces only', () => {
-    expect(isListenerRouted('org-acme', directory)).toBe(true);
-    expect(isListenerRouted('kagent', directory)).toBe(false);
-    expect(isListenerRouted('org-', directory)).toBe(false);
+  // The installation's models are in the platform's namespace its
+  // `get_info` names: `kagent` before the change-over, `public-agents`
+  // after it. agent-manager's write in the other one is no model of the
+  // installation, so it stays agent-manager's; while none is named, so are
+  // both.
+  it.each([
+    ['kagent', 'public-agents'],
+    ['public-agents', 'kagent'],
+  ])(
+    "edits the installation's models through agent-manager in %s, not in %s",
+    (platform, other) => {
+      const written = (namespace: string) =>
+        makeModelConfig({
+          metadata: {
+            namespace,
+            labels: { 'app.kubernetes.io/managed-by': 'agent-manager' },
+          },
+        });
+      expect(
+        modelConfigEditOwner(written(platform), {
+          directory,
+          listing: undefined,
+          platform,
+        }),
+      ).toBeUndefined();
+      expect(
+        modelConfigEditOwner(written(other), {
+          directory,
+          listing: undefined,
+          platform,
+        }),
+      ).toBe('agent-manager');
+      expect(
+        modelConfigEditOwner(written(platform), {
+          directory,
+          listing: undefined,
+          platform: undefined,
+        }),
+      ).toBe('agent-manager');
+    },
+  );
+
+  it("holds the edit owner of agent-manager's model outside the organizations while no platform namespace is named", () => {
+    const written = (namespace: string, managedBy = 'agent-manager') =>
+      makeModelConfig({
+        metadata: {
+          namespace,
+          labels: { 'app.kubernetes.io/managed-by': managedBy },
+        },
+      });
+    const undecided = (
+      namespace: string,
+      platform?: string,
+      managedBy?: string,
+    ) =>
+      isEditOwnerUndecided(
+        written(namespace, managedBy),
+        directory,
+        platform,
+        PUBLIC_LISTING,
+      );
+    expect(undecided('kagent')).toBe(true);
+    expect(undecided('kagent', 'kagent')).toBe(false);
+    expect(undecided('org-acme')).toBe(false);
+    expect(undecided(ACME_PUBLIC)).toBe(false);
+    expect(undecided('kagent', undefined, 'agentlab')).toBe(false);
+  });
+
+  it('goes through the listener in organization namespaces and their public namespaces only', () => {
+    const routed = (namespace: string) =>
+      isListenerRouted(namespace, directory, PUBLIC_LISTING);
+    expect(routed('org-acme')).toBe(true);
+    expect(routed(ACME_PUBLIC)).toBe(true);
+    expect(routed('kagent')).toBe(false);
+    expect(routed('org-')).toBe(false);
   });
 
   it('is offered the providers the listener can serve', () => {
-    expect(providersFor('org-acme', directory)).toEqual([
+    expect(providersFor('org-acme', directory, undefined)).toEqual([
       'Anthropic',
       'OpenAI',
       'AnthropicVertexAI',
       'GeminiVertexAI',
     ]);
-    expect(providersFor('kagent', directory)).toContain('AnthropicVertexAI');
+    expect(providersFor('kagent', directory, undefined)).toContain(
+      'AnthropicVertexAI',
+    );
   });
+});
+
+describe("a model of an organization's public namespace", () => {
+  const model = (namespace: string, labels: Record<string, string>) =>
+    makeModelConfig({ metadata: { namespace, labels } });
+  const byAgentManager = { 'app.kubernetes.io/managed-by': 'agent-manager' };
+  const fromGit = {
+    'kustomize.toolkit.fluxcd.io/name': 'acme',
+    ...byAgentManager,
+  };
+
+  it('is its organization’s, by the name and public, as list_organizations names it', () => {
+    expect(modelOrganizationOf(ACME_PUBLIC, directory, PUBLIC_LISTING)).toEqual(
+      {
+        namespace: ACME_PUBLIC,
+        organization: 'acme',
+        public: true,
+        publicOwner: { organization: 'acme', member: true },
+      },
+    );
+    expect(
+      modelPlaceArguments(
+        modelOrganizationOf(ACME_PUBLIC, directory, PUBLIC_LISTING),
+      ),
+    ).toEqual({ organization: 'acme', public: true });
+    // The organization namespace goes by the name alone.
+    expect(
+      modelPlaceArguments(
+        modelOrganizationOf('org-acme', directory, PUBLIC_LISTING),
+      ),
+    ).toEqual({ organization: 'acme' });
+  });
+
+  it.each([
+    ['agent-manager wrote', byAgentManager, 'apply'],
+    ['Flux applies from the organization in mode commit', fromGit, 'commit'],
+  ] as const)(
+    'is edited through agent-manager when %s it',
+    (_case, labels, contentMode) => {
+      expect(
+        modelConfigEditOwner(model(ACME_PUBLIC, labels), {
+          directory,
+          listing: PUBLIC_LISTING,
+          platform: 'kagent',
+          contentMode,
+        }),
+      ).toBeUndefined();
+    },
+  );
+
+  // A namespace list_organizations does not name as the public namespace of
+  // one of the person's organizations is none, whatever its name says.
+  it.each([
+    ["named like acme's public namespace", 'org-acme-public', PUBLIC_LISTING],
+    ['while the organizations are read', ACME_PUBLIC, undefined],
+  ] as const)(
+    'is no organization’s in a namespace %s',
+    (_case, namespace, listing) => {
+      expect(
+        modelOrganizationOf(namespace, directory, listing),
+      ).toBeUndefined();
+      expect(isListenerRouted(namespace, directory, listing)).toBe(false);
+      expect(
+        modelConfigEditOwner(model(namespace, byAgentManager), {
+          directory,
+          listing,
+          platform: 'kagent',
+        }),
+      ).toBe('agent-manager');
+    },
+  );
 });
 
 describe('the default mark on create', () => {});

@@ -1,16 +1,22 @@
 /**
  * Agent Platform organizations, as agent-manager's organization tools answer
- * them (giantswarm/giantswarm#38891).
+ * them (giantswarm/giantswarm#39492).
  *
- * An organization is an `AgentPlatformOrganization` in a parent namespace;
- * agent-platform-operator keeps its organization namespace
- * (`agents-<name>-<random>`), labelled with the organization's name and its
- * parent. The portal learns which namespace is which organization only from
- * agent-manager's answers, which read those labels: a namespace's name is
- * never parsed.
+ * An organization is an `Organization` (`security.giantswarm.io`,
+ * cluster-scoped) with the Agent Platform enabled, identified by its name
+ * alone. agent-platform-operator keeps its organization namespace and
+ * reports it in the object's status; its admins are the object's
+ * `spec.admins`. The portal learns which namespace is which organization
+ * only from agent-manager's answers: a namespace's name is never parsed or
+ * computed.
  */
 
 import { listOf } from './listOf';
+import {
+  publicOwnerOf,
+  type PublicAgentListing,
+  type PublicOwner,
+} from './publicNamespaces';
 
 /** `get_info`'s capability for the organization tools. */
 export const ORGANIZATIONS_CAPABILITY = 'organizations';
@@ -22,12 +28,18 @@ export const ORGANIZATIONS_CAPABILITY = 'organizations';
 export type OrganizationNamespace = {
   /** The organization namespace, e.g. `agents-payments-x7k2q`. */
   namespace: string;
-  /** The organization's name (`agent-platform.giantswarm.io/organization`). */
+  /** The organization's name: the name of its `Organization`. */
   organization: string;
-  /** The parent namespace it lives in (`agent-platform.giantswarm.io/parent`). */
-  parent: string;
-  /** The display name (`agent-platform.giantswarm.io/display-name`), if set. */
+  /** The display name, if set. */
   displayName?: string;
+};
+
+/** A group or a person, as a RoleBinding or `spec.admins` names them. */
+export type OrganizationSubject = {
+  /** `Group` or `User`. */
+  kind: string;
+  name: string;
+  namespace?: string;
 };
 
 /** A condition of the organization as the operator reports it. */
@@ -43,13 +55,24 @@ export type OrganizationCondition = {
  */
 export const ORPHANED_DELETE_MERGED = 'DeleteMerged';
 
-/** `get_organization`'s organization. */
-export type AgentPlatformOrganization = {
+/** `get_organization`'s organization: the summary of its `Organization`. */
+export type OrganizationSummary = {
   name: string;
-  parent: string;
-  /** The display name (`agent-platform.giantswarm.io/display-name`). */
   displayName?: string;
+  /** The organization namespace, once the operator reported it. */
   namespace?: string;
+  /**
+   * The organization's public namespace, where it shares agents with every
+   * person on the installation (`lib/publicNamespaces.ts`), once the
+   * operator reported it. Absent from an agent-manager older than it.
+   */
+  publicNamespace?: string;
+  /**
+   * `spec.admins`: the groups and people the organization is handed to,
+   * whom the operator binds to `agent-platform:admin` in its namespace.
+   * Absent from an answer that predates the field.
+   */
+  admins?: OrganizationSubject[];
   harnesses: string[];
   workerReplicas: number;
   ready?: OrganizationCondition;
@@ -97,6 +120,11 @@ export type OrganizationErasure = {
   /** The RoleBindings to the organization's roles. */
   members: string[];
   snapshotPrefix?: string;
+  /**
+   * organization-operator's namespace of the `Organization` (`org-<name>`),
+   * on an installation where it runs: it goes with the organization.
+   */
+  organizationNamespace?: string;
   /** Only agents with a session; `null` when they could not be listed. */
   sessions: OrganizationAgentSessions[] | null;
   /** Why `sessions` is `null`. */
@@ -125,7 +153,7 @@ export type OrganizationCommit = {
 
 /** `delete_organization`'s answer. */
 export type OrganizationDeleteResult = {
-  organization: AgentPlatformOrganization;
+  organization: OrganizationSummary;
   erases?: OrganizationErasure;
   deleted: boolean;
   next?: string;
@@ -146,10 +174,7 @@ export type OrganizationDeleteMode =
  * Missing from git.
  */
 export function organizationDeleteMode(
-  organization: Pick<
-    AgentPlatformOrganization,
-    'deleting' | 'orphaned' | 'gitops'
-  >,
+  organization: Pick<OrganizationSummary, 'deleting' | 'orphaned' | 'gitops'>,
 ): OrganizationDeleteMode | undefined {
   if (organization.deleting) {
     return undefined;
@@ -232,9 +257,9 @@ export function modeArgument(mode: OrganizationWriteMode | undefined): {
  */
 export type OrganizationPermissions = {
   /**
-   * `update` on the AgentPlatformOrganization in its parent namespace
-   * (agent-platform:organizations-admin): reading it whole, deleting and
-   * erasing it.
+   * `update` on the cluster-scoped `Organization`
+   * (agent-platform:organizations-admin): reading it whole, changing its
+   * admins, deleting and erasing it.
    */
   manage: boolean;
   /** `list` on Agents in the organization namespace: a member of any role. */
@@ -258,6 +283,29 @@ export function mayCreateAgentsIn(
   organization: Pick<ListedOrganization, 'permissions'>,
 ): boolean {
   return organization.permissions.createAgents !== false;
+}
+
+/**
+ * Where the New agent form lets the person create agents among the
+ * organizations of `listing`: the namespaces of those they belong to and
+ * may create agents in (`choices`), and of those they belong to and may not
+ * (`blocked`, offered disabled). An organization without its namespace yet
+ * is neither. The first-run card decides by the same answer.
+ */
+export function organizationTenantChoices(listing: OrganizationListing): {
+  choices: string[];
+  blocked: string[];
+} {
+  const choices: string[] = [];
+  const blocked: string[] = [];
+  for (const organization of listing.organizations) {
+    if (organization.permissions.member && organization.namespace) {
+      (mayCreateAgentsIn(organization) ? choices : blocked).push(
+        organization.namespace,
+      );
+    }
+  }
+  return { choices, blocked };
 }
 
 /**
@@ -300,14 +348,15 @@ export function createAgentsRefusedOn(installation: string): string {
  */
 export type ListedOrganization = {
   name: string;
-  parent: string;
   displayName?: string;
   /** The organization namespace, once the operator created it. */
   namespace?: string;
+  /** The organization's public namespace, once the operator created it. */
+  publicNamespace?: string;
   orphaned?: OrganizationCondition;
   deleting?: boolean;
   permissions: OrganizationPermissions;
-  organization?: AgentPlatformOrganization;
+  organization?: OrganizationSummary;
 };
 
 /** `list_organizations`: the organizations the person manages or belongs to. */
@@ -327,7 +376,6 @@ export function organizationNamespacesOf(
           {
             namespace: organization.namespace,
             organization: organization.name,
-            parent: organization.parent,
             ...(organization.displayName
               ? { displayName: organization.displayName }
               : {}),
@@ -337,9 +385,101 @@ export function organizationNamespacesOf(
   );
 }
 
+/**
+ * The reads that tell which organization a namespace is: `get_info`, whose
+ * capability says whether the installation serves organizations, and
+ * `list_organizations`.
+ */
+export type OrganizationReads = {
+  info: () => Promise<{
+    capabilities?: Record<string, boolean>;
+    namespaces?: { default?: string };
+  }>;
+  listing: () => Promise<OrganizationListing>;
+  /**
+   * `list_agents` with `public: true`, which names the public namespaces of
+   * the organizations the person is no member of. Absent: the client reads
+   * it itself, uncached.
+   */
+  publicListing?: () => Promise<PublicAgentListing>;
+};
+
+/**
+ * Where an agent tool acts on a namespace, as agent-manager takes it: an
+ * organization's namespace by the organization's name, its public namespace
+ * by the name and `public: true`, any other namespace as it is.
+ */
+export type AgentPlace =
+  { namespace: string } | { organization: string; public?: true };
+
+/**
+ * Where an agent tool acts on `namespace`, and the public namespace's owner
+ * when it is one. Only where the installation serves organizations: its
+ * organization namespaces from `list_organizations`, its public namespaces
+ * from `publicNamespace` there and, for the organizations the person is no
+ * member of, from `list_agents` with `public: true`. A failed `get_info` or
+ * `list_organizations` fails the call with its own reason. A failed public
+ * listing names no public namespace: the namespace then goes as it is, and
+ * agent-manager refuses a public one with its organization's name, so nothing
+ * is written to a namespace the portal could not name.
+ */
+export async function agentPlaceOf(
+  namespace: string,
+  reads: Required<OrganizationReads>,
+): Promise<{ place: AgentPlace; owner?: PublicOwner }> {
+  const info = await reads.info();
+  if (info.capabilities?.[ORGANIZATIONS_CAPABILITY] !== true) {
+    return { place: { namespace } };
+  }
+  const listing = await reads.listing();
+  const organization = listing.organizations.find(
+    listed => listed.namespace === namespace,
+  );
+  if (organization) {
+    return { place: { organization: organization.name } };
+  }
+  let owner = publicOwnerOf(namespace, listing, undefined);
+  if (!owner) {
+    const publicListing = await reads.publicListing().catch(() => undefined);
+    owner = publicOwnerOf(namespace, listing, publicListing);
+  }
+  return owner
+    ? { place: { organization: owner.organization, public: true }, owner }
+    : { place: { namespace } };
+}
+
+/**
+ * The name of the organization whose namespace `namespace` is, as
+ * `list_organizations` names it: agent-manager's tools take an organization
+ * by its name, never by its namespace. None where the installation serves no
+ * organizations or the listing names no organization with that namespace.
+ */
+export async function organizationOfNamespace(
+  namespace: string,
+  reads: OrganizationReads,
+): Promise<string | undefined> {
+  const info = await reads.info();
+  if (info.capabilities?.[ORGANIZATIONS_CAPABILITY] !== true) {
+    return undefined;
+  }
+  const listing = await reads.listing();
+  return listing.organizations.find(listed => listed.namespace === namespace)
+    ?.name;
+}
+
+/**
+ * Why a model write in `namespace` is refused: the namespace is neither the
+ * installation's models' nor that of an organization the person belongs to,
+ * and agent-manager's model tools take only those, the organization by its
+ * name.
+ */
+export function modelNamespaceRefused(namespace: string): string {
+  return `${namespace} is neither the installation's models namespace nor the namespace of an organization you belong to, so nothing was written.`;
+}
+
 /** What the status notices of an organization read. */
 export type OrganizationStatus = Pick<
-  AgentPlatformOrganization,
+  OrganizationSummary,
   | 'deleting'
   | 'erasureStep'
   | 'orphaned'
@@ -349,25 +489,52 @@ export type OrganizationStatus = Pick<
 
 /** `get_organization`: the organization, and what a delete would erase. */
 export type OrganizationDetails = {
-  organization: AgentPlatformOrganization;
+  organization: OrganizationSummary;
   /** Absent until the operator created the organization namespace. */
   erases?: OrganizationErasure;
 };
 
-/** The roles of an organization, as the member tools take them. */
+/** The roles of an organization, as the member list shows them. */
 export const MEMBER_ROLES = ['admin', 'editor', 'user'] as const;
 export type MemberRole = (typeof MEMBER_ROLES)[number];
 
-/** What each role may do, in the words of agent-manager's tool schema. */
-export const MEMBER_ROLE_DESCRIPTIONS: Record<MemberRole, string> = {
-  admin: 'manages members, models and credentials',
-  editor: 'creates agents',
-  user: 'uses them',
+/**
+ * The roles the member tools give and take: never admin. The admins are
+ * the `Organization`'s `spec.admins`, changed with `update_organization`.
+ */
+export const MEMBER_FORM_ROLES = ['editor', 'user'] as const;
+export type MemberFormRole = (typeof MEMBER_FORM_ROLES)[number];
+
+/** Each role as the page names it, in the table and in the role select. */
+export const MEMBER_ROLE_LABELS: Record<MemberRole, string> = {
+  admin: 'Admin',
+  editor: 'Agent platform editor',
+  user: 'Agent platform user',
 };
 
+/** What each role may do, under its label in the role select. */
+export const MEMBER_ROLE_DESCRIPTIONS: Record<MemberRole, string> = {
+  admin: 'Manages the organization',
+  editor: 'Creates agents',
+  user: 'Uses agents',
+};
+
+/** A role's label; a role the portal does not know is shown as it comes. */
+export function memberRoleLabel(role: string): string {
+  return MEMBER_ROLE_LABELS[role as MemberRole] ?? role;
+}
+
 /**
- * The RoleBinding that holds the first admins. Admission keeps its last admin
- * while the organization lives, so removing that one is refused.
+ * Under every field that takes a group or a person: the cluster sees an
+ * identity as Dex names it, with the connector's name in front. Not checked
+ * here; agent-manager decides.
+ */
+export const CONNECTOR_PREFIX_HINT =
+  "Prefix it with the Dex connector's name and a colon. Example: for the connector customer-ad and the identity provider group platform-admins, the identifier is customer-ad:platform-admins.";
+
+/**
+ * The RoleBinding agent-platform-operator writes from the `Organization`'s
+ * `spec.admins`: the member tools do not change it.
  */
 export const FIRST_ADMINS_BINDING = 'organization-admins';
 
@@ -380,30 +547,217 @@ export type OrganizationMember = {
   role: MemberRole;
   /** The RoleBinding that grants it. */
   binding: string;
+  /**
+   * Where an admin comes from: the `Organization`'s `spec.admins`, in
+   * agent-manager's words. Absent on every other member.
+   */
+  from?: string;
 };
 
 export type OrganizationMembers = {
-  namespace: string;
+  /** The organization, as agent-manager answered it. */
+  organization: string;
   members: OrganizationMember[];
 };
 
 /** A group or a person to add or remove (`add_organization_member`). */
 export type MemberRequest = {
-  namespace: string;
-  role?: MemberRole;
+  /** The organization's name: the name of its `Organization`. */
+  organization: string;
+  role?: MemberFormRole;
   /** A pull request instead of a live write ({@link organizationContentMode}). */
   mode?: 'commit';
 } & ({ group: string; user?: never } | { user: string; group?: never });
 
 /** `add_organization_member` and `remove_organization_member`. */
 export type MemberResult = {
-  namespace: string;
+  /** The organization, as agent-manager answered it. */
+  organization?: string;
+  /** Its namespace, a detail. */
+  namespace?: string;
   member: OrganizationMember;
   changed: boolean;
   bindings?: string[];
   /** The pull request of a change in mode commit. */
   commit?: OrganizationCommit;
+  /** What a remove left as it was: an admin role, which the object holds. */
+  note?: string;
 };
+
+/** An organization's admins by kind, as the create and update tools take them. */
+export type OrganizationAdmins = {
+  /** Identity provider groups, as the API server sees them. */
+  adminGroups: string[];
+  /** People, as the API server sees them. */
+  adminUsers: string[];
+};
+
+/** `spec.admins` split by kind; another kind of subject is left out. */
+export function adminsOf(
+  subjects: readonly OrganizationSubject[] | undefined,
+): OrganizationAdmins {
+  const of = (kind: string) =>
+    (subjects ?? [])
+      .filter(subject => subject.kind === kind)
+      .map(subject => subject.name);
+  return { adminGroups: of('Group'), adminUsers: of('User') };
+}
+
+/**
+ * The admins as `list_organization_members` lists them: the members that
+ * come from `spec.admins` (`from`), for a reader who is given no summary of
+ * the `Organization`.
+ */
+export function adminsOfMembers(
+  members: readonly OrganizationMember[],
+): OrganizationAdmins {
+  return adminsOf(members.filter(member => member.from));
+}
+
+/** Whether two admin lists hold the same names, in any order. */
+export function sameAdmins(a: OrganizationAdmins, b: OrganizationAdmins) {
+  const same = (x: string[], y: string[]) =>
+    x.length === y.length && x.every(name => y.includes(name));
+  return same(a.adminGroups, b.adminGroups) && same(a.adminUsers, b.adminUsers);
+}
+
+/**
+ * Names typed one per line: each trimmed, the empty lines and the repeats
+ * left out, in the order typed.
+ */
+export function namesPerLine(text: string): string[] {
+  return [
+    ...new Set(
+      text
+        .split(/\r?\n/)
+        .map(line => line.trim())
+        .filter(Boolean),
+    ),
+  ];
+}
+
+/** `create_organization`: an `Organization` with the Agent Platform on. */
+export type OrganizationCreateRequest = {
+  name: string;
+  displayName?: string;
+  /**
+   * A pull request in the installation's repository instead of a live
+   * write: the organization exists once it is merged.
+   */
+  mode?: 'commit';
+} & Partial<OrganizationAdmins>;
+
+/**
+ * Whether an installation's agent-manager opens pull requests for
+ * organizations, as `get_info` says it: the `commit` capability with the
+ * organization tools. agent-manager still refuses mode commit where its
+ * organizations repository is not configured.
+ */
+export function offersOrganizationPullRequests(
+  capabilities: Record<string, boolean> | undefined,
+): boolean {
+  return (
+    capabilities?.commit === true &&
+    capabilities?.[ORGANIZATIONS_CAPABILITY] === true
+  );
+}
+
+/**
+ * The ways the Create organization dialog offers, in the order it shows
+ * them; the first is selected. The pull request is first: an installation
+ * whose agent-manager opens pull requests was set up to use them.
+ */
+export const ORGANIZATION_CREATE_MODES: readonly OrganizationWriteMode[] = [
+  'commit',
+  'apply',
+];
+
+/** How each way of creating an organization reads in the dialog. */
+export const ORGANIZATION_CREATE_MODE_LABELS: Record<
+  OrganizationWriteMode,
+  string
+> = {
+  commit:
+    'With a pull request — in the installation’s repository, opened as you; the organization is created once it is merged',
+  apply: 'Directly — the organization is created now',
+};
+
+/**
+ * Beside the choice: what follows from it, and that it stays. agent-manager
+ * keeps each organization's writes in the mode it was created in.
+ */
+export const ORGANIZATION_CREATE_MODE_DESCRIPTION =
+  'You cannot change this later. An organization created with a pull request is changed with pull requests from then on, also its models, members and connectors. One created directly is changed directly.';
+
+/** What a create's pull request does once merged. */
+export const CREATE_PULL_REQUEST_NEXT =
+  'The organization is created once the pull request is merged and Flux applies it; then it shows on the Organizations page.';
+
+/**
+ * `create_organization`'s answer. agent-manager writes the object and does
+ * not wait for the operator: `next` says what the operator does next.
+ */
+export type OrganizationCreateResult = {
+  organization: OrganizationSummary;
+  created: boolean;
+  next?: string;
+  /** The pull request of a create in mode commit. */
+  commit?: OrganizationCommit;
+};
+
+/**
+ * `update_organization` of the admins: each kind given replaces that kind
+ * of `spec.admins`; `[]` removes them.
+ */
+export type OrganizationAdminsUpdate = {
+  name: string;
+  /** A pull request for an organization applied from git. */
+  mode?: 'commit';
+} & Partial<OrganizationAdmins>;
+
+/** `update_organization`'s answer. */
+export type OrganizationUpdateResult = {
+  before?: OrganizationSummary;
+  after?: OrganizationSummary;
+  changed?: string[];
+  commit?: OrganizationCommit;
+};
+
+/**
+ * An organization's name, as `create_organization` takes it: the name of
+ * its `Organization`, at most 56 characters, a DNS label. agent-manager
+ * checks it again.
+ */
+export const ORGANIZATION_NAME_MAX_LENGTH = 56;
+
+/** Why `name` cannot name a new organization; `undefined` when it can. */
+export function organizationNameProblem(name: string): string | undefined {
+  if (!name) {
+    return 'Enter a name for the organization.';
+  }
+  if (name.length > ORGANIZATION_NAME_MAX_LENGTH) {
+    return `Use at most ${ORGANIZATION_NAME_MAX_LENGTH} characters.`;
+  }
+  if (!/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(name)) {
+    return 'Use lowercase letters, digits and hyphens, starting and ending with a letter or a digit, e.g. payments.';
+  }
+  return undefined;
+}
+
+/**
+ * Whether the operator reports the organization ready: it has its
+ * namespace, and its `AgentPlatformReady` condition (agent-manager's
+ * `ready`), where the person reads it, is not `False`. A member reads no
+ * condition: the namespace says it there.
+ */
+export function isOrganizationReady(
+  organization: Pick<ListedOrganization, 'namespace' | 'organization'>,
+): boolean {
+  return (
+    Boolean(organization.namespace) &&
+    organization.organization?.ready?.status !== 'False'
+  );
+}
 
 /**
  * Whether a credential's Secret exists, as agent-manager 3.3 and later ask it
@@ -487,7 +841,19 @@ export type OrganizationModelRequest = {
   insecureSkipTLSVerify?: boolean;
   noCredential?: boolean;
   create?: boolean;
+  /**
+   * The model's namespace: the installation's models' or an organization's.
+   * The client sends the organization by its name, or none for the
+   * installation's models.
+   */
   namespace: string;
+  /** The organization of `namespace`, by its name, when the caller knows it. */
+  organization?: string;
+  /**
+   * `namespace` is that organization's public namespace: the call goes out
+   * with `public: true`.
+   */
+  public?: boolean;
   name: string;
   provider?: string;
   model?: string;
@@ -514,7 +880,13 @@ export type OrganizationModelRequest = {
  * the models, connectors or egress policies that read it.
  */
 export type OrganizationCredentialReplacement = {
+  /**
+   * As {@link OrganizationModelRequest}'s `namespace`, `organization` and
+   * `public`.
+   */
   namespace: string;
+  organization?: string;
+  public?: boolean;
   /** The credential Secret, by name. */
   secret: string;
   /** The key of that Secret the objects read. */

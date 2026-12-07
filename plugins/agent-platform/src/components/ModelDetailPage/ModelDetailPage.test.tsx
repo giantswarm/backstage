@@ -71,19 +71,36 @@ const mockRecheckDeletable = jest.fn();
 // How the organization's content is written: live, as without commit mode,
 // unless a case says otherwise.
 let mockContentMode: 'apply' | 'commit' = 'apply';
+// Replace key's request: its gating and its dialog are
+// ModelsRouter.replaceKey.test.tsx's.
+const mockKeyRequest = {
+  mutate: jest.fn(),
+  reset: jest.fn(),
+  isPending: false,
+  error: null,
+  data: undefined,
+};
+jest.mock('../../hooks/useOrganizationCredentialRequest', () => ({
+  useOrganizationCredentialRequest: () => mockKeyRequest,
+}));
 jest.mock('../../hooks/useOrganizationContentMode', () => ({
   useOrganizationContentModeOf: () => mockContentMode,
 }));
 
 // The organizations agent-manager names, where a case needs them (`org-acme`
-// is one); otherwise the provider's own answer.
+// is one); otherwise the provider's own answer, with the platform's
+// namespace `get_info` names.
 let mockDirectory: unknown;
 jest.mock('../OrganizationDirectoryProvider', () => {
   const actual = jest.requireActual('../OrganizationDirectoryProvider');
+  const { withTestPlatformNamespace } = jest.requireActual(
+    '../../lib/__fixtures__/organizations',
+  );
   return {
     ...actual,
     useOrganizationDirectory: () =>
-      mockDirectory ?? actual.useOrganizationDirectory(),
+      mockDirectory ??
+      withTestPlatformNamespace(actual.useOrganizationDirectory()),
   };
 });
 
@@ -1248,6 +1265,102 @@ describe('ModelDetailPage', () => {
       expect(
         screen.getByText(/opus became the default while this page was open/),
       ).toBeInTheDocument();
+    });
+  });
+
+  describe("a model of an organization's public namespace", () => {
+    /** acme's public namespace, as list_organizations names it. */
+    const ACME_PUBLIC = 'acme-shared-x7k2q';
+
+    /** A model agent-manager wrote in `namespace`. */
+    function writtenIn(namespace: string) {
+      mockUseResource.mockReturnValue({
+        resource: sonnet({
+          namespace,
+          labels: { 'app.kubernetes.io/managed-by': 'agent-manager' },
+        }),
+        isLoading: false,
+        errors: [],
+      });
+      return renderPage(`/customize/models/inst-1/${namespace}/sonnet`);
+    }
+
+    beforeEach(() => {
+      mockDirectory = {
+        ...jest.requireActual('../../lib/__fixtures__/organizations')
+          .TEST_ORGANIZATION_DIRECTORY,
+        organizationsOf: () => ({
+          organizations: [
+            {
+              name: 'acme',
+              namespace: 'org-acme',
+              publicNamespace: ACME_PUBLIC,
+              permissions: { manage: false, member: true },
+            },
+          ],
+        }),
+      };
+    });
+
+    it('offers an admin Set as default and Edit, saved through agent-manager, with the Public badge', async () => {
+      await writtenIn(ACME_PUBLIC);
+
+      expect(screen.getByText('Public')).toBeInTheDocument();
+      const facts = screen.getByRole('region', { name: 'Model details' });
+      expect(
+        within(facts).getByText(
+          'Edits made here are saved through agent-manager.',
+        ),
+      ).toBeInTheDocument();
+      // The place by its organization, never by the namespace's name.
+      expect(
+        within(facts).getByText(
+          'The public namespace of acme has no default model.',
+        ),
+      ).toBeInTheDocument();
+      const setDefault = screen.getByRole('button', { name: 'Set as default' });
+      expect(setDefault).toBeEnabled();
+      await userEvent.click(setDefault);
+      expect(mockSetDefault).toHaveBeenCalledWith({
+        modelConfig: expect.objectContaining({ cluster: 'inst-1' }),
+      });
+      await waitFor(() =>
+        expect(toasts.getToasts().map(toast => toast.description)).toEqual([
+          'New agents for the public namespace of acme start with it. Agents that already run on another model keep it.',
+        ]),
+      );
+
+      await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+      expect(
+        await screen.findByText('The Connect-a-model flow, prefilled'),
+      ).toBeInTheDocument();
+    });
+
+    it('offers no change to a person the access review does not let change it', async () => {
+      mockMayUpdate = false;
+      await writtenIn(ACME_PUBLIC);
+
+      expect(screen.getByText('Public')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+      expect(
+        screen.queryByRole('button', { name: 'Set as default' }),
+      ).toBeNull();
+    });
+
+    it('takes a namespace named like a public namespace, which agent-manager does not name, for none', async () => {
+      await writtenIn('org-acme-public');
+
+      expect(screen.queryByText('Public')).toBeNull();
+      const facts = screen.getByRole('region', { name: 'Model details' });
+      expect(
+        within(facts).getByText(
+          'agent-manager would revert edits made here, so change the model where agent-manager is configured.',
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+      expect(
+        screen.getByRole('button', { name: 'Set as default' }),
+      ).toBeDisabled();
     });
   });
 });

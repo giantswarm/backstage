@@ -1,5 +1,4 @@
-import { useRef, useState } from 'react';
-import { useRouteRef } from '@backstage/frontend-plugin-api';
+import { useState } from 'react';
 import {
   Alert,
   Button,
@@ -8,83 +7,24 @@ import {
   type ColumnConfig,
   Flex,
   Table,
-  Tag,
-  TagGroup,
   Text,
-  TextField,
-  Select,
 } from '@backstage/ui';
-import {
-  ConfirmDialog,
-  EmptyStateCard,
-  PageSection,
-  tableRowId,
-  useFieldValidation,
-} from '@giantswarm/backstage-plugin-ui-react';
+import { PageSection, tableRowId } from '@giantswarm/backstage-plugin-ui-react';
 
 import { useAgentManagerEgressPolicies } from '../../hooks/useAgentManagerEgressPolicies';
-import { useAgentManagerModelConfigs } from '../../hooks/useAgentManagerModelConfigs';
 import { useOrganizationConnectors } from '../../hooks/useOrganization';
 import { useOrganizationAccess } from '../../hooks/useOrganizationAccess';
-import {
-  type CredentialRequest,
-  useOrganizationCredentialRequest,
-} from '../../hooks/useOrganizationCredentialRequest';
-import { credentialRequestErrorMessage } from '../../lib/credentialRequestErrors';
+import { useOrganizationCredentialRequest } from '../../hooks/useOrganizationCredentialRequest';
+import type { AgentManagerEgressPolicy } from '../../lib/agentManager';
 import type {
-  AgentManagerEgressPolicy,
-  AgentManagerModelConfig,
-} from '../../lib/agentManager';
-import {
-  LISTENER_PROVIDERS,
-  MODEL_PROVIDER_OPTIONS,
-  modelNameError,
-} from '../../lib/modelConfigs';
-import { slugify } from '../../lib/slugify';
-import {
-  INITIAL_MODEL_SETTINGS,
-  modelSettingsSummary,
-  type ModelSettingsValues,
-  refusedSettingErrors,
-} from '../../lib/modelSettings';
-import { useModelSettingsSupport } from '../../hooks/useModelSettingsSupport';
-import { ModelSettingsFields } from '../ModelConfigForm';
-import {
-  CONTENT_PULL_REQUEST_NEXT,
-  CONTENT_PULL_REQUEST_UNCHANGED,
-  type OrganizationConnector,
-  type OrganizationNamespace,
+  OrganizationConnector,
+  OrganizationNamespace,
 } from '../../lib/organizations';
-import { PullRequestOutcome } from '../PullRequestOutcome';
+import {
+  ReplaceCredentialDialog,
+  type ReplaceCredentialTarget,
+} from '../ReplaceCredentialDialog';
 import { WrappingCellText } from './WrappingCellText';
-import { modelDetailRouteRef } from '../../routes';
-
-/**
- * The pull request a dialog's write opened, in mode commit: the dialog stays
- * open with it, and nothing is listed until it is merged.
- */
-function DialogPullRequest({
-  request,
-}: {
-  request: ReturnType<typeof useOrganizationCredentialRequest>;
-}) {
-  const commit = request.data?.form ? undefined : request.data?.commit;
-  return commit ? (
-    <PullRequestOutcome
-      commit={commit}
-      next={CONTENT_PULL_REQUEST_NEXT}
-      unchanged={CONTENT_PULL_REQUEST_UNCHANGED}
-      testId="organization-content-pull-request"
-    />
-  ) : null;
-}
-
-/** Whether a dialog's write ended in a pull request, which it shows. */
-function openedPullRequest(
-  request: ReturnType<typeof useOrganizationCredentialRequest>,
-): boolean {
-  return Boolean(request.data?.commit && !request.data.form);
-}
 
 type TabProps = {
   installation: string;
@@ -123,429 +63,6 @@ function ReadState({
   return null;
 }
 
-type ModelRow = AgentManagerModelConfig & { id: string };
-
-/**
- * A new model of the organization: its name, provider and model id, and,
- * where the installation's agent-manager takes them, its settings (a new
- * Anthropic model caches its prompts). The
- * technical name is filled in from the name. The key
- * is not asked here: agent-manager prepares a credential request for it and
- * the next page, the credential form, takes it.
- */
-function AddModelDialog({
-  isOpen,
-  onOpenChange,
-  request,
-  settings,
-}: {
-  isOpen: boolean;
-  onOpenChange: (open: boolean) => void;
-  request: ReturnType<typeof useOrganizationCredentialRequest>;
-  /** Whether to offer the model's settings. */
-  settings: boolean;
-}) {
-  const [name, setName] = useState('');
-  const [settingsValues, setSettingsValues] = useState<ModelSettingsValues>(
-    INITIAL_MODEL_SETTINGS,
-  );
-  const [provider, setProvider] = useState<string>(LISTENER_PROVIDERS[0]);
-  const [model, setModel] = useState('');
-  const scope = useRef<HTMLDivElement>(null);
-  const validation = useFieldValidation(scope, { isOpen });
-  const displayName = name.trim();
-  const technicalName = slugify(displayName);
-  const trimmedModel = model.trim();
-  // The dialog has no technical name field: a name it cannot be made from is
-  // refused in terms of the name.
-  let nameError: string | undefined;
-  if (!displayName) {
-    nameError = 'Enter a name for the model.';
-  } else if (!technicalName) {
-    nameError =
-      'Use at least one letter a–z or digit in the name: the model’s technical name is made from them.';
-  } else {
-    nameError = modelNameError(technicalName);
-  }
-  const modelError = trimmedModel
-    ? undefined
-    : "Enter the provider's model id.";
-  // A refused setting shows under it, and leaves once it changes.
-  const settingErrors = refusedSettingErrors(request.error);
-  const hasSettingError = Object.keys(settingErrors).length > 0;
-  const close = (open: boolean) => {
-    if (!open) {
-      setName('');
-      setModel('');
-      setProvider(LISTENER_PROVIDERS[0]);
-      setSettingsValues(INITIAL_MODEL_SETTINGS);
-    }
-    onOpenChange(open);
-  };
-  return (
-    <ConfirmDialog
-      isOpen={isOpen}
-      onOpenChange={close}
-      title="Add a model"
-      confirmLabel="Continue to the key"
-      busyLabel="Preparing…"
-      isBusy={request.isPending}
-      isDone={openedPullRequest(request)}
-      error={hasSettingError ? undefined : request.error?.message}
-      onConfirm={() => {
-        if (nameError || modelError) {
-          validation.reveal();
-          return;
-        }
-        request.mutate(
-          {
-            kind: 'model',
-            name: technicalName,
-            displayName,
-            provider,
-            model: trimmedModel,
-            ...(settings ? { settings: settingsValues } : {}),
-          },
-          {
-            onSuccess: ({ form, commit }) => {
-              if (!form && !commit) close(false);
-            },
-          },
-        );
-      }}
-    >
-      <Flex direction="column" gap="3" ref={scope}>
-        <TextField
-          label="Name"
-          description={
-            technicalName
-              ? `People creating agents see the model under this name. Its technical name is ${technicalName}; it cannot be changed once the model exists.`
-              : 'People creating agents see the model under this name, e.g. Claude Sonnet.'
-          }
-          isRequired
-          value={name}
-          onChange={setName}
-          {...validation.textFieldProps('name', nameError)}
-        />
-        <Select
-          label="Provider"
-          selectedKey={provider}
-          options={LISTENER_PROVIDERS.map(id => ({
-            id,
-            label:
-              MODEL_PROVIDER_OPTIONS.find(option => option.id === id)?.label ??
-              id,
-          }))}
-          onSelectionChange={key => key && setProvider(String(key))}
-        />
-        <TextField
-          label="Model"
-          description="The provider's model id, e.g. claude-sonnet-4-6."
-          isRequired
-          value={model}
-          onChange={setModel}
-          {...validation.textFieldProps('model', modelError)}
-        />
-        {settings && (
-          <ModelSettingsFields
-            provider={provider}
-            values={settingsValues}
-            onChange={patch => {
-              if (Object.keys(patch).some(field => field in settingErrors)) {
-                request.reset();
-              }
-              setSettingsValues(previous => ({ ...previous, ...patch }));
-            }}
-            framed={false}
-            errors={settingErrors}
-          />
-        )}
-        <Text color="secondary">
-          You enter the organization's key for it on the next page. It is never
-          shown back.
-        </Text>
-        <DialogPullRequest request={request} />
-      </Flex>
-    </ConfirmDialog>
-  );
-}
-
-/**
- * Asks before a new key or credential value is requested for an existing
- * object: the current one stays until the new one is saved on the form.
- */
-function ReplaceCredentialDialog({
-  target,
-  onClose,
-  request,
-}: {
-  target?: { label: string; request: CredentialRequest };
-  onClose: () => void;
-  request: ReturnType<typeof useOrganizationCredentialRequest>;
-}) {
-  return (
-    <ConfirmDialog
-      isOpen={target !== undefined}
-      onOpenChange={open => !open && onClose()}
-      title={target ? `Replace the credential of ${target.label}?` : ''}
-      confirmLabel="Continue"
-      busyLabel="Preparing…"
-      isBusy={request.isPending}
-      isDone={openedPullRequest(request)}
-      error={
-        request.error ? credentialRequestErrorMessage(request.error) : undefined
-      }
-      onConfirm={() =>
-        target &&
-        request.mutate(target.request, {
-          onSuccess: ({ form, commit }) => {
-            if (!form && !commit) onClose();
-          },
-        })
-      }
-    >
-      <Flex direction="column" gap="3">
-        <Text>
-          You enter the new value on the next page, which lists every object
-          that uses this credential and where each sends it. The current value
-          stays in use until you save the new one there.
-        </Text>
-        <DialogPullRequest request={request} />
-      </Flex>
-    </ConfirmDialog>
-  );
-}
-
-/**
- * An organization's models, as agent-manager reads its ModelConfigs
- * (`list_model_configs`), with the default mark agent-manager resolves.
- * Every organization brings its own key: Add model asks agent-manager for
- * the model, which prepares a credential request, and the person enters the
- * key on the Dev Portal's credential form, where it is never shown back.
- */
-export function ModelsTab({
-  installation,
-  organization,
-  changesDisabledBy,
-}: WritingTabProps) {
-  const off = changesDisabledBy !== undefined;
-  const models = useAgentManagerModelConfigs(
-    installation,
-    organization.namespace,
-  );
-  const request = useOrganizationCredentialRequest(installation, organization);
-  const access = useOrganizationAccess(installation, organization.namespace);
-  // The settings show where the installation's agent-manager takes and
-  // reports them; an older one reports none.
-  const settings = useModelSettingsSupport(installation) === true;
-  // Each model's page, where it is edited, made the default or deleted.
-  const modelDetailLink = useRouteRef(modelDetailRouteRef);
-  const [adding, setAdding] = useState(false);
-  const [replacing, setReplacing] = useState<{
-    label: string;
-    request: CredentialRequest;
-  }>();
-  // A dialog open when the changes turn off closes: its confirm would write.
-  const dialogs = (
-    <>
-      <AddModelDialog
-        isOpen={adding && !off}
-        onOpenChange={open => {
-          setAdding(open);
-          request.reset();
-        }}
-        request={request}
-        settings={settings}
-      />
-      <ReplaceCredentialDialog
-        target={off ? undefined : replacing}
-        onClose={() => {
-          setReplacing(undefined);
-          request.reset();
-        }}
-        request={request}
-      />
-    </>
-  );
-  const addModel = access.models ? (
-    <Button
-      variant="secondary"
-      isDisabled={off}
-      aria-describedby={changesDisabledBy}
-      onPress={() => setAdding(true)}
-    >
-      Add model
-    </Button>
-  ) : undefined;
-
-  if (models.isLoading || access.isLoading || models.failure) {
-    return (
-      <ReadState
-        isLoading={models.isLoading || access.isLoading}
-        failure={models.failure}
-        noun="models"
-      />
-    );
-  }
-  if (models.modelConfigs.length === 0) {
-    // With the changes off no model is added any more; the status alert
-    // above says why.
-    let emptyDescription: string | undefined;
-    if (!off) {
-      emptyDescription = access.models
-        ? 'Add a model with your own key to run agents. The key is entered once and never shown back.'
-        : 'An admin of the organization adds a model with its own key to run agents.';
-    }
-    return (
-      <>
-        <EmptyStateCard
-          title="This organization has no model yet"
-          description={emptyDescription}
-          actions={addModel}
-        />
-        {dialogs}
-      </>
-    );
-  }
-
-  const columns: ColumnConfig<ModelRow>[] = [
-    {
-      id: 'name',
-      label: 'Name',
-      isRowHeader: true,
-      defaultWidth: '2fr',
-      cell: row => (
-        <CellText
-          title={row.displayName || row.name}
-          description={row.displayName ? row.name : undefined}
-          href={modelDetailLink?.({
-            installation,
-            namespace: organization.namespace,
-            name: row.name,
-          })}
-        />
-      ),
-    },
-    {
-      id: 'model',
-      label: 'Model',
-      defaultWidth: '2fr',
-      cell: row => (
-        <CellText
-          title={row.model ?? '—'}
-          description={row.provider ?? undefined}
-        />
-      ),
-    },
-    ...(settings
-      ? [
-          {
-            id: 'settings',
-            label: 'Settings',
-            defaultWidth: '2fr',
-            // "Token limit 128,000" and "Prompt caching, 5 minutes" whole.
-            minWidth: 200,
-            cell: (row: ModelRow) => {
-              const summary = modelSettingsSummary(row);
-              return (
-                <CellText
-                  title={summary?.tokens ?? summary?.caching ?? '—'}
-                  description={summary?.tokens ? summary.caching : undefined}
-                />
-              );
-            },
-          } satisfies ColumnConfig<ModelRow>,
-        ]
-      : []),
-    {
-      id: 'default',
-      label: 'Default',
-      defaultWidth: '1fr',
-      cell: row => (
-        <Cell>
-          {row.default ? (
-            <TagGroup aria-label={`${row.name} marks`}>
-              <Tag id="default">Default</Tag>
-            </TagGroup>
-          ) : null}
-        </Cell>
-      ),
-    },
-    {
-      id: 'accepted',
-      label: 'Accepted',
-      defaultWidth: '2fr',
-      // The header whole beside the Settings column.
-      minWidth: 110,
-      cell: row => {
-        let title = 'Unknown';
-        if (row.accepted === true) {
-          title = 'Yes';
-        } else if (row.accepted === false) {
-          title = 'No';
-        }
-        return <CellText title={title} description={row.message} />;
-      },
-    },
-    {
-      id: 'key',
-      label: 'Key',
-      defaultWidth: '1fr',
-      // "Replace key" whole.
-      minWidth: 110,
-      cell: row => (
-        <Cell>
-          {access.credentials ? (
-            <Button
-              variant="tertiary"
-              size="small"
-              aria-label={`Replace the key of ${row.name}`}
-              isDisabled={off}
-              aria-describedby={changesDisabledBy}
-              onPress={() =>
-                setReplacing({
-                  label: row.name,
-                  request: { kind: 'model-key', name: row.name },
-                })
-              }
-            >
-              Replace key
-            </Button>
-          ) : null}
-        </Cell>
-      ),
-    },
-  ];
-  const hasDefault = models.modelConfigs.some(model => model.default);
-
-  return (
-    <PageSection
-      title="Models"
-      description="The models the organization's agents run on, each with the organization's own key."
-      action={addModel}
-    >
-      <Flex direction="column" gap="3">
-        {!hasDefault && (
-          <Alert
-            status="warning"
-            title="No default model"
-            description="The organization's curated agents run on its default model. An admin marks one as the default."
-          />
-        )}
-        <Table<ModelRow>
-          columnConfig={columns}
-          data={models.modelConfigs.map(model => ({
-            ...model,
-            id: tableRowId('model', model.name),
-          }))}
-          pagination={{ type: 'none' }}
-        />
-      </Flex>
-      {dialogs}
-    </PageSection>
-  );
-}
-
 type ConnectorRow = OrganizationConnector & { id: string };
 
 /**
@@ -580,14 +97,11 @@ export function ConnectorsTab({
 }: WritingTabProps) {
   const connectors = useOrganizationConnectors(
     installation,
-    organization.namespace,
+    organization.organization,
   );
   const request = useOrganizationCredentialRequest(installation, organization);
   const access = useOrganizationAccess(installation, organization.namespace);
-  const [replacing, setReplacing] = useState<{
-    label: string;
-    request: CredentialRequest;
-  }>();
+  const [replacing, setReplacing] = useState<ReplaceCredentialTarget>();
   if (connectors.isLoading || access.isLoading || connectors.failure) {
     return (
       <ReadState
@@ -783,10 +297,7 @@ export function EgressTab({
   );
   const request = useOrganizationCredentialRequest(installation, organization);
   const access = useOrganizationAccess(installation, organization.namespace);
-  const [replacing, setReplacing] = useState<{
-    label: string;
-    request: CredentialRequest;
-  }>();
+  const [replacing, setReplacing] = useState<ReplaceCredentialTarget>();
   if (policies.isLoading || access.isLoading || policies.failure) {
     return (
       <ReadState

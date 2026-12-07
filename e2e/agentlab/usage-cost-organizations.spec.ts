@@ -50,21 +50,30 @@ const SPEND = [4, 2, 3, 1, 0.5];
 const TOKENS = [400_000, 200_000, 300_000, 100_000, 50_000];
 const CALLS = [40, 20, 30, 10, 5];
 
-/** The organization matcher a narrowed query carries, if any. */
-function narrowedTo(query: string): string | undefined {
-  return /agent_namespace="([^"]+)"/.exec(query)?.[1];
+/**
+ * The namespaces a narrowed query's organization matcher names, if any: one
+ * by equality, or an organization's two lines as a regular expression of
+ * the two (`agent_namespace=~"<namespace>|<public namespace>"`).
+ */
+function narrowedTo(query: string): string[] | undefined {
+  const one = /agent_namespace="([^"]+)"/.exec(query)?.[1];
+  if (one !== undefined) {
+    return [one];
+  }
+  return /agent_namespace=~"([^"]+)"/.exec(query)?.[1].split('|');
 }
 
 function perAgent(
   values: number[],
   labels: Record<string, string>,
-  only: string | undefined,
+  only: string[] | undefined,
 ): Series[] {
   return AGENTS.map((agent, index) => ({
     labels: { ...agent, ...labels },
     value: values[index],
   })).filter(
-    series => only === undefined || series.labels.agent_namespace === only,
+    series =>
+      only === undefined || only.includes(series.labels.agent_namespace),
   );
 }
 
@@ -72,7 +81,9 @@ function perAgent(
  * Answers the agent-labelled vectors of `llmUsageQueries` for two
  * organizations, the platform and unattributed traffic, narrowed as the
  * query asks; the organizations-seen query (a count over the token metric)
- * gets the same series, whose namespaces are all it reads.
+ * gets the same series, whose namespaces are all it reads. The cluster's
+ * namespaces (kube-state-metrics' `kube_namespace_created`) are the stubbed
+ * agents' own, so no option is marked as a removed organization's.
  */
 async function answerGatewayVectors(page: Page): Promise<void> {
   await page.route('**/api/gs/mimir/query?*', async route => {
@@ -89,6 +100,12 @@ async function answerGatewayVectors(page: Page): Promise<void> {
       query.includes('agentgateway_gen_ai_server_request_duration_count')
     ) {
       body = vector(perAgent(CALLS, { gen_ai_response_model: MODEL }, only));
+    } else if (query.includes('kube_namespace_created')) {
+      body = vector(
+        [...new Set(AGENTS.map(agent => agent.agent_namespace))]
+          .filter(namespace => namespace !== 'unknown')
+          .map(namespace => ({ labels: { namespace }, value: 1 })),
+      );
     } else {
       await route.fallback();
       return;

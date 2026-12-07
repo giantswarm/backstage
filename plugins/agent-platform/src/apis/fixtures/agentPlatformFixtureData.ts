@@ -5,6 +5,8 @@ import {
 } from '@giantswarm/backstage-plugin-agent-platform-common';
 import { TAGS_ANNOTATION } from '@giantswarm/backstage-plugin-gs-common';
 import {
+  FIXTURE_MODEL_CONFIG,
+  FIXTURE_PLATFORM_NAMESPACE,
   inInstallation,
   type AgentState,
   type FixtureAgent,
@@ -25,19 +27,23 @@ import {
 } from '@giantswarm/backstage-plugin-kubernetes-react';
 
 import type {
+  AgentApprovalSetting,
+  AgentManagedBy,
   AgentManagerAgent,
   AgentObjectStatus,
   AgentPluginEntry,
   AgentSkillEntry,
+  AgentToolEntry,
 } from '../../lib/agentManager';
 import { DEFAULT_MODEL_ANNOTATION } from '../../lib/defaultModel';
 import { DEFAULT_WORKSPACE_ANNOTATION } from '../../lib/defaultWorkspace';
 import { MUSTER_MCP_SERVER_NAME, TOOLSET_HEADER } from '../../lib/toolset';
 import {
   ORPHANED_DELETE_MERGED,
-  type AgentPlatformOrganization,
+  type OrganizationSummary,
   type ListedOrganization,
   type OrganizationPermissions,
+  type OrganizationSubject,
 } from '../../lib/organizations';
 import { FIXTURE_USER } from './fixtureIdentity';
 import { runtimeLostFailure } from './kagentConversations';
@@ -51,8 +57,13 @@ import { runtimeLostFailure } from './kagentConversations';
 /** The Harness every fixture agent runs on. */
 export const FIXTURE_HARNESS = 'kagent';
 
-/** The ModelConfig every fixture agent reads. */
-export const FIXTURE_MODEL_CONFIG = 'default';
+/**
+ * The platform's namespace the fixture agent-manager's `get_info` names
+ * (`namespaces.default`), where it keeps the installation's models, and the
+ * ModelConfig every fixture agent reads: the data set's. The portal reads
+ * the namespace from `get_info` only.
+ */
+export { FIXTURE_MODEL_CONFIG, FIXTURE_PLATFORM_NAMESPACE };
 
 /** The toolset of the agents the data set builds. */
 export const FIXTURE_TOOLSET = ['preset:read-only'];
@@ -72,6 +83,13 @@ export type FixtureAgentDetails = {
   skills?: AgentSkillEntry[];
   plugins?: AgentPluginEntry[];
   toolset?: string[];
+  /**
+   * The tool list with its approval settings, where agent-manager takes
+   * them (tool approval); its selectors are `toolset`.
+   */
+  tools?: AgentToolEntry[];
+  /** The list's default approval setting. */
+  defaultApproval?: AgentApprovalSetting;
   egress?: string[];
   egressPolicyRefs?: string[];
   /** The organization's own connectors it binds (`connectors`). */
@@ -88,6 +106,13 @@ export type FixtureAgentDetails = {
    * settles; `modelConfig` by default.
    */
   observedModelConfig?: string;
+  /** How agent-manager manages it (`managed`); `helmrelease` by default. */
+  managed?: AgentManagedBy;
+  /**
+   * Why agent-manager cannot confirm the Flux labels of its release, in its
+   * words (`helmRelease.gitOpsUnconfirmed`), with `managed: 'unconfirmed'`.
+   */
+  gitOpsUnconfirmed?: string;
 };
 
 /** An agent of the data set, with what agent-manager wrote of it. */
@@ -279,7 +304,9 @@ function verdictOf(verdict: Verdict | undefined): boolean | null {
 /**
  * An agent as agent-manager's `get_agent` reads it back. Its HelmRelease is
  * ready apart from the agent: the release installs a failed agent as well.
- * One whose release failed has no Agent object.
+ * One whose release failed has no Agent object. One whose release's Flux
+ * labels agent-manager cannot confirm (`managed: 'unconfirmed'`) is no more
+ * GitOps-owned than any other, and says why.
  */
 export function agentManagerAgentOf(
   agent: FixtureAgentRecord,
@@ -320,12 +347,15 @@ export function agentManagerAgentOf(
       defaultWorkspace: agent.defaultWorkspace,
     }),
     status,
-    managed: 'helmrelease',
+    managed: agent.managed ?? 'helmrelease',
     helmRelease: {
       name: agent.name,
       namespace: agent.namespace,
       suspended: false,
       gitOpsOwned: false,
+      ...(agent.gitOpsUnconfirmed && {
+        gitOpsUnconfirmed: agent.gitOpsUnconfirmed,
+      }),
       deleting: false,
       ...(exists
         ? { ready: true, reason: 'InstallSucceeded' }
@@ -343,17 +373,45 @@ export function agentManagerAgentOf(
 const LAST_APPLIED_REVISION =
   'main@sha1:4f9c2e1a7b3d8e6f0a5c9b2d1e7f3a8c6b4d2e0f';
 
+/** The admins group of a fixture organization, in its `spec.admins`. */
+export function fixtureAdminGroupOf(name: string): string {
+  return `${name}-admins`;
+}
+
+/**
+ * A fixture organization's `spec.admins`: its admins group, and the
+ * signed-in person where they are an admin of it.
+ */
+export function fixtureAdminsOf(
+  organization: FixtureOrganization,
+): OrganizationSubject[] {
+  return [
+    { kind: 'Group', name: fixtureAdminGroupOf(organization.name) },
+    ...(organization.role === 'admin'
+      ? [{ kind: 'User', name: FIXTURE_USER.email }]
+      : []),
+  ];
+}
+
+/**
+ * A fixture organization as fixture mode keeps it: its admins once a write
+ * changed them (`update_organization`), the data set's otherwise.
+ */
+export type FixtureOrganizationState = FixtureOrganization & {
+  admins?: OrganizationSubject[];
+};
+
 /** An organization as `get_organization` answers it. */
 function platformOrganizationOf(
-  organization: FixtureOrganization,
-): AgentPlatformOrganization {
+  organization: FixtureOrganizationState,
+): OrganizationSummary {
   const { state } = organization;
   const orphaned = state === 'orphaned' || state === 'pendingErase';
   return {
     name: organization.name,
-    parent: organization.parent,
     displayName: organization.displayName,
     ...(organization.namespace && { namespace: organization.namespace }),
+    admins: organization.admins ?? fixtureAdminsOf(organization),
     harnesses: [FIXTURE_HARNESS],
     workerReplicas: 2,
     ready:
@@ -403,13 +461,12 @@ export function permissionsOf(role: OrganizationRole): OrganizationPermissions {
  * otherwise.
  */
 export function listedOrganizationOf(
-  organization: FixtureOrganization,
+  organization: FixtureOrganizationState,
 ): ListedOrganization {
   const details = platformOrganizationOf(organization);
   const permissions = permissionsOf(organization.role);
   return {
     name: organization.name,
-    parent: organization.parent,
     displayName: organization.displayName,
     ...(organization.namespace && { namespace: organization.namespace }),
     ...(details.orphaned && { orphaned: details.orphaned }),
@@ -534,7 +591,10 @@ export function providerBlockOf(
 /**
  * A model as the `ModelConfig` object the pages list, accepted and resolved
  * (but for a missing key Secret, `keyMissing`), the namespace's default
- * annotated as agent-manager marks it.
+ * annotated as agent-manager marks it. agent-manager labels what it writes as
+ * its own (`app.kubernetes.io/managed-by`), as Helm labels the models it
+ * renders: the model page saves agent-manager's model of an organization, or
+ * of its public namespace, through agent-manager.
  */
 export function modelConfigObjectOf(
   model: FixtureModel,
@@ -558,9 +618,11 @@ export function modelConfigObjectOf(
           'meta.helm.sh/release-namespace': model.namespace,
         }),
       },
-      ...(model.helmRelease && {
-        labels: { 'app.kubernetes.io/managed-by': 'Helm' },
-      }),
+      labels: {
+        'app.kubernetes.io/managed-by': model.helmRelease
+          ? 'Helm'
+          : 'agent-manager',
+      },
     },
     spec: {
       provider: model.provider,

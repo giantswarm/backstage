@@ -47,6 +47,11 @@ export const portalEvents = defineEvents({
       'An agent was deleted in the Agent Platform, live or committed to Git as a pull request; a live delete that found nothing left to remove is not counted.',
     attributes: { mode: ['apply', 'commit'] },
   },
+  'AgentPlatform.agentMoved': {
+    description:
+      "An organization's agent was moved between its organization namespace and its public namespace, from the agent's page, live or committed to Git as a pull request.",
+    attributes: { to: ['public', 'private'], mode: ['apply', 'commit'] },
+  },
   'AgentPlatform.sessionStarted': {
     description: 'A session with an agent was started.',
     attributes: {
@@ -125,11 +130,6 @@ export const portalEvents = defineEvents({
       "An agent was added to, or removed from, the person's favorites.",
     attributes: { change: ['added', 'removed'] },
   },
-  'AgentPlatform.toolActivityChanged': {
-    description:
-      "The session page's tool activity was shown or hidden, a choice kept for the person's later sessions.",
-    attributes: { change: ['shown', 'hidden'] },
-  },
   'AgentPlatform.sessionNotificationLevelChanged': {
     description:
       "A session's notification level was set: `default`, `all` or `muted`.",
@@ -186,8 +186,18 @@ export const portalEvents = defineEvents({
       "A group or a person was added to an Agent Platform organization with a role, on the organization's page, as the signed-in person.",
     attributes: {
       kind: ['group', 'person'],
-      role: ['admin', 'editor', 'user'],
+      role: ['editor', 'user'],
     },
+  },
+  'AgentPlatform.organizationCreated': {
+    description:
+      'An Agent Platform organization was created on the Organizations page, as the signed-in person: agent-manager wrote its Organization, with its admins.',
+    attributes: {},
+  },
+  'AgentPlatform.organizationAdminsChanged': {
+    description:
+      "An Agent Platform organization's admins were changed on its page, as the signed-in person: agent-manager wrote them into its Organization.",
+    attributes: {},
   },
   'AgentPlatform.organizationCredentialSaved': {
     description:
@@ -238,6 +248,11 @@ export const portalEvents = defineEvents({
   'Muster.mcpServerUpdated': {
     description:
       "An MCP server's definition was edited in muster: through the wizard opened from its Edit, as JSON on its page, or on its update tool's page.",
+    attributes: {},
+  },
+  'Muster.toolApprovalSaved': {
+    description:
+      "A connector's tool approval settings were saved in muster: in the connector wizard's Test & Tools step, or on the tool's page.",
     attributes: {},
   },
   'Muster.mcpServerConnectionChanged': {

@@ -22,6 +22,7 @@ import {
   type SessionEntryPoint,
   type UseCreateSessionOptions,
 } from './useCreateSession';
+import { answeringInfo } from '../lib/__testUtils__/answeringInfo';
 
 // The organizations agent-manager names for the person
 // (`list_organizations`).
@@ -55,7 +56,8 @@ const callTool = jest.fn(
     return { session: { id: sessionsByRequest.get(requestId) } };
   },
 );
-const musterApi = { callTool } as unknown as MusterApi;
+// An agent tool reads get_info first; `callTool` records only the others.
+const musterApi = { callTool: answeringInfo(callTool) } as unknown as MusterApi;
 
 /** The arguments of each `start_session` call, in order. */
 function startCalls() {
@@ -382,12 +384,18 @@ describe('useCreateSession', () => {
 
   it('says a refusal from the controller as one that names the agent’s organization', async () => {
     // agent-manager's answer when the controller refuses CreateSession
-    // (PermissionDenied): the person may not use that tenant's agents.
-    callTool.mockRejectedValueOnce(
-      new Error(
+    // (PermissionDenied): the person may not use that tenant's agents. The
+    // client reads the organizations first, to name the agent's one.
+    const answer = callTool.getMockImplementation()!;
+    callTool.mockImplementation(async (name, args, installation) => {
+      if (name !== 'x_agent-manager_start_session') {
+        return answer(name, args, installation);
+      }
+      callTool.mockImplementation(answer);
+      throw new Error(
         'forbidden: kagent: create session: not allowed to create session',
-      ),
-    );
+      );
+    });
     const { result } = renderWith();
 
     await act(async () => {
@@ -454,6 +462,44 @@ describe('useCreateSession', () => {
     expect(keys).toHaveLength(2);
     expect(keys[0]).toBe(keys[1]);
   });
+
+  it.each([
+    [
+      'refused by the approval settings',
+      "approval_unavailable: reading agent kagent/default-agent's tool approval settings: its renderer cannot be found",
+    ],
+    [
+      'refused by kagent as a spent key',
+      'conflict: requestId "r" belongs to a session that no longer exists; start again with a new requestId (or none)',
+    ],
+    ['refused by muster', 'forbidden: muster refused the sandbox binding'],
+  ])(
+    'mints a new key when the same prompt is retried after a start %s',
+    async (_why, refusal) => {
+      // A refused start leaves no session behind: kagent's session for it was
+      // deleted again, which spends its key, so the retry is a new submission.
+      callTool.mockRejectedValueOnce(new Error(refusal));
+      const { result } = renderWith();
+
+      await act(async () => {
+        await result.current
+          .createSession({ agent, prompt: 'Why is the ingress failing?' })
+          .catch(() => {});
+      });
+      let sessionId: string | undefined;
+      await act(async () => {
+        sessionId = await result.current.createSession({
+          agent,
+          prompt: 'Why is the ingress failing?',
+        });
+      });
+
+      const keys = startCalls().map(call => call.args.requestId);
+      expect(keys).toHaveLength(2);
+      expect(keys[0]).not.toBe(keys[1]);
+      expect(sessionId).toBeDefined();
+    },
+  );
 
   it('mints a new key for a different prompt, and after a successful create', async () => {
     const { result } = renderWith();

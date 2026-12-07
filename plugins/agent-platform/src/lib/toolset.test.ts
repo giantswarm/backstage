@@ -580,6 +580,64 @@ describe('buildCatalogue', () => {
     ]);
   });
 
+  it("names a public namespace's server by its organization, not as the organization's own, whether a CR, a tool or the sign-in list names it", () => {
+    const quince = { organization: 'quince', member: false };
+    // The directory names `shared-zz9` public; its name says nothing.
+    const publicOwnerOf = (key: string) =>
+      key.startsWith('shared-zz9/') ? quince : undefined;
+    const registered = buildCatalogue(
+      [
+        tool('x_shared-zz9_notes_read', {
+          server: 'shared-zz9/notes',
+          kind: 'tool',
+        }),
+        tool('x_agents-acme_wiki_read', {
+          server: 'agents-acme/wiki',
+          kind: 'tool',
+        }),
+      ],
+      [
+        {
+          name: 'shared-zz9/handbook',
+          group: 'registered',
+          toolNamePrefix: 'x_shared-zz9_handbook',
+          oauth: false,
+        },
+      ],
+      ['shared-zz9/calendar'],
+      publicOwnerOf,
+    ).flatMap(group => group.servers);
+
+    expect(
+      registered.map(({ name, publicOwner, organizationOwn }) => ({
+        name,
+        publicOwner,
+        organizationOwn,
+      })),
+    ).toEqual([
+      {
+        name: 'agents-acme/wiki',
+        publicOwner: undefined,
+        organizationOwn: true,
+      },
+      {
+        name: 'shared-zz9/calendar',
+        publicOwner: quince,
+        organizationOwn: undefined,
+      },
+      {
+        name: 'shared-zz9/handbook',
+        publicOwner: quince,
+        organizationOwn: undefined,
+      },
+      {
+        name: 'shared-zz9/notes',
+        publicOwner: quince,
+        organizationOwn: undefined,
+      },
+    ]);
+  });
+
   it('attributes tools by prefix on an aggregator that reports no server field', () => {
     const groups = buildCatalogue(
       [tool('x_kubernetes_get_pods'), tool('core_service_list')],
@@ -1001,18 +1059,23 @@ describe('selectionForTenant', () => {
     'server:agents-risk-p3m9z/wiki',
     'tool:x_agents-payments-x7k2q_wiki_search',
     'tool:x_kagent_list_agents',
+    'tool:x_public-agents_notes_read',
     'preset:read-only',
   ];
 
+  // `platform`: the platform's namespace get_info names on the installation,
+  // `kagent` before the change-over, `public-agents` after it.
   it.each([
     [
       'another organization',
       'agents-payments-x7k2q',
       'agents-risk-p3m9z',
+      'kagent',
       [
         'server:github',
         'server:agents-risk-p3m9z/wiki',
         'tool:x_kagent_list_agents',
+        'tool:x_public-agents_notes_read',
         'preset:read-only',
       ],
     ],
@@ -1021,11 +1084,42 @@ describe('selectionForTenant', () => {
       'an organization, from the platform',
       'kagent',
       'agents-payments-x7k2q',
+      'kagent',
       [
         'server:github',
         'server:agents-payments-x7k2q/wiki',
         'tool:x_agents-payments-x7k2q_wiki_search',
         'tool:x_kagent_list_agents',
+        'tool:x_public-agents_notes_read',
+        'preset:read-only',
+      ],
+    ],
+    [
+      'an organization, from the platform after the change-over',
+      'public-agents',
+      'agents-payments-x7k2q',
+      'public-agents',
+      [
+        'server:github',
+        'server:agents-payments-x7k2q/wiki',
+        'tool:x_agents-payments-x7k2q_wiki_search',
+        'tool:x_kagent_list_agents',
+        'tool:x_public-agents_notes_read',
+        'preset:read-only',
+      ],
+    ],
+    [
+      // The namespace left may be the platform's: no tool goes by its name.
+      'another organization, with no platform namespace named',
+      'agents-payments-x7k2q',
+      'agents-risk-p3m9z',
+      undefined,
+      [
+        'server:github',
+        'server:agents-risk-p3m9z/wiki',
+        'tool:x_agents-payments-x7k2q_wiki_search',
+        'tool:x_kagent_list_agents',
+        'tool:x_public-agents_notes_read',
         'preset:read-only',
       ],
     ],
@@ -1033,13 +1127,110 @@ describe('selectionForTenant', () => {
       'another installation',
       'agents-payments-x7k2q',
       null,
-      ['server:github', 'tool:x_kagent_list_agents', 'preset:read-only'],
+      'kagent',
+      [
+        'server:github',
+        'tool:x_kagent_list_agents',
+        'tool:x_public-agents_notes_read',
+        'preset:read-only',
+      ],
     ],
-    ['no namespace yet', 'agents-payments-x7k2q', undefined, selection],
+    [
+      'no namespace yet',
+      'agents-payments-x7k2q',
+      undefined,
+      'kagent',
+      selection,
+    ],
   ])(
     'keeps for %s only what the agent there is offered',
-    (_, leaving, tenant, kept) => {
-      expect(selectionForTenant(selection, leaving, tenant)).toEqual(kept);
+    (_, leaving, tenant, platform, kept) => {
+      expect(selectionForTenant(selection, leaving, tenant, platform)).toEqual(
+        kept,
+      );
     },
   );
+
+  // A public namespace's name says nothing of its organization: the
+  // directory names it public, from agent-manager's answers.
+  const isPublicNamespace = (namespace: string) => namespace === 'shared-zz9';
+
+  // A public connector's All, another's Read-only (its tools one by one), an
+  // organization's own connector and a tool of one of muster's own.
+  const withPublic = [
+    'server:shared-zz9/handbook',
+    'tool:x_shared-zz9_notes_read',
+    'server:agents-payments-x7k2q/wiki',
+    'tool:x_kubernetes_get_pods',
+  ];
+  const publicKept = [
+    'server:shared-zz9/handbook',
+    'tool:x_shared-zz9_notes_read',
+    'tool:x_kubernetes_get_pods',
+  ];
+
+  it.each([
+    [
+      'another organization',
+      'agents-payments-x7k2q',
+      'agents-risk-p3m9z',
+      publicKept,
+    ],
+    [
+      'the organization first picked',
+      undefined,
+      'agents-risk-p3m9z',
+      publicKept,
+    ],
+    [
+      'an organization, from the public namespace',
+      'shared-zz9',
+      'agents-risk-p3m9z',
+      publicKept,
+    ],
+    [
+      'another installation',
+      'agents-payments-x7k2q',
+      null,
+      ['tool:x_kubernetes_get_pods'],
+    ],
+  ])(
+    "keeps a public namespace's connectors, All and Read-only, for %s only while the installation stays",
+    (_, leaving, tenant, kept) => {
+      expect(
+        selectionForTenant(
+          withPublic,
+          leaving,
+          tenant,
+          'kagent',
+          isPublicNamespace,
+        ),
+      ).toEqual(kept);
+    },
+  );
+});
+
+it('keeps connecting family members and unknown servers pending without sign-in offers', () => {
+  const servers: ServerInfo[] = [
+    {
+      name: 'kubernetes-a',
+      family: 'kubernetes',
+      toolNamePrefix: 'x_kubernetes',
+      group: 'infrastructure',
+      oauth: true,
+      state: 'Connected',
+    },
+  ];
+  const groups = buildCatalogue([], servers, ['kubernetes-a'], undefined, [
+    'kubernetes-a',
+    'org-example/wiki',
+  ]);
+  const buckets = groups.flatMap(group => group.servers);
+  for (const name of ['kubernetes', 'org-example/wiki']) {
+    expect(buckets.find(bucket => bucket.name === name)).toMatchObject({
+      connection: 'connecting',
+      needsSignIn: false,
+      tools: [],
+    });
+  }
 });

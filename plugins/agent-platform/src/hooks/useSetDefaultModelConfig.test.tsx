@@ -8,6 +8,7 @@ import {
   type ModelConfigInterface,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
 
+import type { OrganizationListing } from '../lib/organizations';
 import { useSetDefaultModelConfig } from './useSetDefaultModelConfig';
 
 const mockCallTool = jest.fn();
@@ -29,16 +30,28 @@ const mockDescribeTool = jest.fn(async () => ({
 }));
 jest.mock('./useMusterPluginApi', () => ({
   useMusterPluginApi: () => ({
-    callTool: mockCallTool,
+    // get_info names gazelle's platform namespace beside what a case answers.
+    callTool: async (name: string, ...rest: unknown[]) => {
+      const answer = await mockCallTool(name, ...rest);
+      return name === 'x_agent-manager_get_info'
+        ? { namespaces: { default: 'kagent', managed: [] }, ...answer }
+        : answer;
+    },
     describeTool: mockDescribeTool,
   }),
 }));
 let mockDirectoryFailure: string | undefined;
+// The person's organizations on gazelle (`list_organizations`), where a case
+// names them.
+let mockListing: OrganizationListing | undefined;
 jest.mock('../components/OrganizationDirectoryProvider', () => ({
   ...jest.requireActual('../components/OrganizationDirectoryProvider'),
   useOrganizationDirectory: () => ({
     directory: new Map(),
     installations: ['gazelle'],
+    organizationsOf: () => mockListing,
+    // The platform's namespace gazelle's get_info names.
+    platformNamespaceOf: () => 'kagent',
     isLoadingOf: () => false,
     failureOf: () => mockDirectoryFailure,
     discoveryFailureOf: () => undefined,
@@ -76,6 +89,7 @@ const model = new ModelConfig(
 
 beforeEach(() => {
   mockDirectoryFailure = undefined;
+  mockListing = undefined;
   mockCallTool.mockReset();
   analyticsApi.captureEvent.mockClear();
 });
@@ -88,8 +102,8 @@ it('sets the installation default through agent-manager without a credential val
   });
   expect(mockCallTool).toHaveBeenCalledWith(
     'x_agent-manager_set_organization_model',
+    // The installation's models: no organization.
     {
-      namespace: 'kagent',
       name: 'sonnet',
       default: true,
       requestId: expect.any(String),
@@ -103,6 +117,46 @@ it('sets the installation default through agent-manager without a credential val
       action: 'AgentPlatform.defaultModelSet',
       attributes: {},
     }),
+  );
+});
+
+it("moves the mark of an organization's public model by the organization's name with public", async () => {
+  // Never the name alone: that acts on the organization namespace.
+  mockListing = {
+    organizations: [
+      {
+        name: 'payments',
+        namespace: 'agents-payments-x7k2q',
+        publicNamespace: 'payments-shared-x7k2q',
+        permissions: { manage: false, member: true },
+      },
+    ],
+  };
+  mockCallTool.mockResolvedValue({ defaultModel: 'sonnet' });
+  const publicModel = new ModelConfig(
+    {
+      apiVersion: 'api.kagent.dev/v1alpha3',
+      kind: 'ModelConfig',
+      metadata: { name: 'sonnet', namespace: 'payments-shared-x7k2q' },
+      spec: { provider: 'Anthropic', model: 'claude-sonnet' },
+    } as ModelConfigInterface,
+    'gazelle',
+  );
+  const { result } = setup();
+  await act(async () => {
+    await result.current.setDefault({ modelConfig: publicModel });
+  });
+  expect(mockCallTool).toHaveBeenCalledWith(
+    'x_agent-manager_set_organization_model',
+    {
+      organization: 'payments',
+      public: true,
+      name: 'sonnet',
+      default: true,
+      requestId: expect.any(String),
+    },
+    'gazelle',
+    { urlElicitation: false },
   );
 });
 
@@ -217,7 +271,6 @@ describe('in an organization applied from git, where agent-manager opens pull re
             organizations: [
               {
                 name: 'payments',
-                parent: 'org-acme',
                 namespace: NAMESPACE,
                 ...(orphaned ? { orphaned } : {}),
                 permissions: { manage: false, member: true },

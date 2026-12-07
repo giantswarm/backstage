@@ -42,27 +42,47 @@ const useStyles = makeStyles({
 });
 
 export type OrganizationSelectProps = {
+  /**
+   * The Usage screen's installation: its `get_info` names the platform's
+   * namespace there, which reads as `None`.
+   */
+  installation: string | undefined;
   /** The namespaces on offer, in the order to show them. */
   namespaces: string[];
+  /**
+   * The namespaces on offer that are a removed organization's: still
+   * offered, so their spend stays reachable, and marked as removed.
+   */
+  removed?: ReadonlySet<string>;
   /** The selected namespace, or `undefined` for every organization. */
   value: string | undefined;
   onChange: (namespace: string | undefined) => void;
 };
 
+/** The line under a removed organization's namespace. */
+export const REMOVED_ORGANIZATION_DESCRIPTION =
+  'Removed: this namespace no longer exists';
+
 /**
- * The line under an option's name: what the platform is, since "None" alone
- * says little in a list of organizations; an organization's namespace, which
- * its name is not; for another namespace, its namespace only when another
- * option reads the same (`org-acme` and `agents-acme-x7k2q` both read
- * `acme`, `org-team-x` and `team-x` both `team-x`), so the two never look
- * like one, and nothing otherwise.
+ * The line under an option's name: that a removed organization's namespace
+ * is removed; what the platform is, since "None" alone says little in a list
+ * of organizations; an organization's namespace, which its name is not; for
+ * another namespace, its namespace only when another option reads the same
+ * (`org-acme` and `agents-acme-x7k2q` both read `acme`, `org-team-x` and
+ * `team-x` both `team-x`), so the two never look like one, and nothing
+ * otherwise.
  */
 function describe(
   namespace: string,
   directory: OrganizationDirectory,
+  platform: string | undefined,
   sharesItsName: boolean,
+  isRemoved: boolean,
 ): string | undefined {
-  switch (tenantKindOf(namespace, directory)) {
+  if (isRemoved) {
+    return REMOVED_ORGANIZATION_DESCRIPTION;
+  }
+  switch (tenantKindOf(namespace, directory, platform)) {
     case 'platform':
       return 'Platform: agents available to every organization';
     case 'organization':
@@ -88,14 +108,18 @@ function cutsNameShort(root: HTMLElement | null): boolean {
  *
  * A selection the options do not hold (a deep link to a namespace with no
  * calls and no agents) is kept as an option, so the control shows the scope
- * the page is actually on.
+ * the page is actually on. A removed organization's namespace (`removed`)
+ * says so under its name.
  */
 export function OrganizationSelect({
+  installation,
   namespaces,
+  removed,
   value,
   onChange,
 }: OrganizationSelectProps) {
-  const { directory } = useOrganizationDirectory();
+  const { directory, platformNamespaceOf } = useOrganizationDirectory();
+  const platform = installation ? platformNamespaceOf(installation) : undefined;
   const classes = useStyles();
   const offered =
     value !== undefined && !namespaces.includes(value)
@@ -103,9 +127,9 @@ export function OrganizationSelect({
       : namespaces;
   const labelled = offered.map(namespace => ({
     namespace,
-    label: tenantOf(namespace, directory),
+    label: tenantOf(namespace, directory, platform),
   }));
-  const sharingAName = namespacesSharingAName(offered, directory);
+  const sharingAName = namespacesSharingAName(offered, directory, platform);
   const selectedLabel =
     labelled.find(option => option.namespace === value)?.label ??
     ALL_ORGANIZATIONS_LABEL;
@@ -137,7 +161,9 @@ export function OrganizationSelect({
               description: describe(
                 namespace,
                 directory,
+                platform,
                 sharingAName.has(namespace),
+                removed?.has(namespace) ?? false,
               ),
             })),
           ]}

@@ -41,6 +41,8 @@ jest.mock('@giantswarm/backstage-plugin-gs', () => ({
     isLoading: false,
   }),
   useInstallationInventory: () => ({
+    // No entries: the organization directory asks muster's whole list.
+    entries: [],
     installationsWith: () => ['gazelle'],
     isLoading: false,
     isProbing: false,
@@ -51,7 +53,6 @@ jest.mock('@giantswarm/backstage-plugin-gs', () => ({
 const PAYMENTS = {
   namespace: 'agents-payments-x7k2q',
   organization: 'payments',
-  parent: 'org-acme',
 };
 
 /** A model agent-manager wrote with `set_organization_model`. */
@@ -95,9 +96,14 @@ function fakeKubernetes(namespace: string) {
   return { proxy } as unknown as KubernetesApi;
 }
 
+/** The payments organization's public namespace. */
+const PAYMENTS_PUBLIC = 'agents-payments-public-x7k2q';
+
 async function renderEdit(namespace: string) {
   const { api } = fakeOrganizationsMuster({
-    mine: { organizations: [PAYMENTS] },
+    mine: {
+      organizations: [{ ...PAYMENTS, publicNamespace: PAYMENTS_PUBLIC }],
+    },
   });
   await renderInTestApp(
     <TestApiProvider
@@ -146,4 +152,28 @@ describe('ModelsRouter · Edit model of an organization', () => {
       await screen.findByText(/asserted by agent-manager, which would revert/),
     ).toBeInTheDocument();
   });
+
+  it.each([
+    ['its own agents', PAYMENTS.namespace, 'payments, for its own agents.'],
+    ['its public agents', PAYMENTS_PUBLIC, 'payments, for its public agents.'],
+  ])(
+    'shows the owner and visibility of a model for %s, read-only',
+    async (_for, namespace, says) => {
+      await renderEdit(namespace);
+
+      expect(
+        await screen.findByText(
+          (_content, element) =>
+            element?.tagName === 'P' &&
+            (element.textContent ?? '').startsWith(`Owner: ${says}`),
+        ),
+      ).toHaveTextContent(
+        'A model keeps its owner and visibility; add a new one for another.',
+      );
+      expect(
+        screen.queryByRole('radiogroup', { name: 'Visibility' }),
+      ).toBeNull();
+      expect(screen.queryByRole('button', { name: /Owner/ })).toBeNull();
+    },
+  );
 });

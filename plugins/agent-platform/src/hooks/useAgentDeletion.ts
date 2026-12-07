@@ -7,6 +7,7 @@ import {
   type CommitAgentResult,
   type DeleteAgentResult,
 } from '../lib/agentManager';
+import { musterPublicAgentsQueryKey } from '../lib/queryKeys';
 import { useAgentManagerClient } from './useAgentManager';
 import { classifyCreateFailure } from './useCreateAgent';
 import type { AgentWriteFailure } from './useUpdateAgent';
@@ -68,13 +69,17 @@ export function useAgentDeletion(
     // persisted to localStorage, so a stale pre-deletion template could
     // otherwise be rehydrated on reload. Prefixes of the kubernetes-react keys,
     // so one entry per operation covers every api.kagent.dev list and instance.
-    return Promise.all(
-      ['list', 'get'].map(operation =>
+    return Promise.all([
+      ...['list', 'get'].map(operation =>
         queryClient.invalidateQueries({
           queryKey: ['cluster', installation, operation, 'api.kagent.dev'],
         }),
       ),
-    ).then(() => undefined);
+      // The public listing names a public namespace only while it holds one.
+      queryClient.invalidateQueries({
+        queryKey: musterPublicAgentsQueryKey(installation),
+      }),
+    ]).then(() => undefined);
   }, [queryClient, installation]);
 
   const deletion = useTrackedMutation({

@@ -17,8 +17,8 @@ import {
   externalUrlConsentApiRef,
 } from '../../apis/externalUrlConsent';
 import {
-  type ExternalUrlWarning,
   describeExternalUrl,
+  externalUrlWarningText,
 } from '../../apis/externalUrlConsent/describeExternalUrl';
 
 const useStyles = makeStyles({
@@ -38,23 +38,14 @@ const useStyles = makeStyles({
   },
 });
 
-const WARNING_TEXT: Record<ExternalUrlWarning, (domain: string) => string> = {
-  punycode: () =>
-    'The domain is an internationalized name, shown in its punycode form (xn--…). Such names can imitate a familiar site: make sure it is the one you expect.',
-  insecure: () =>
-    'The page is not served over HTTPS: what you enter on it can be read on the way.',
-  userinfo: domain =>
-    `The address has a user name before the domain. It leads to ${domain}, not to the name before the @.`,
-};
-
 export type ExternalUrlConsentDialogProps = {
   request: PendingExternalUrlConsent;
   onAnswer: (answer: ExternalUrlConsentAnswer) => void;
 };
 
 /**
- * Asks before opening an address a server provided: the full address as
- * text with its domain highlighted, warnings for a punycode domain, plain
+ * Asks before opening an address a server provided: its full host, the full
+ * address as text with its registrable domain highlighted, warnings for a punycode domain, plain
  * http and user info, and an explicit Open. The address is never a link.
  * Escape, a click outside and the close button answer `cancel`; "Don't open"
  * answers `decline`.
@@ -92,10 +83,21 @@ export function ExternalUrlConsentDialog({
                   “{request.message}”
                 </Text>
               ) : null}
+              {/* The full host, as the browser's address bar will show it:
+                  the registrable domain alone hides the name that tells
+                  services apart on a shared or wildcard-DNS domain
+                  (muster.127.0.0.1.nip.io is not nip.io). The address below
+                  keeps the registrable domain highlighted, against
+                  look-alikes such as login.github.com.evil.example. */}
               <Text variant="body-medium">
-                Domain:{' '}
-                <Text as="span" variant="body-medium" weight="bold">
-                  {described.domain}
+                Host:{' '}
+                <Text
+                  as="span"
+                  variant="body-medium"
+                  weight="bold"
+                  data-testid="external-url-host"
+                >
+                  {described.hostname}
                 </Text>
               </Text>
               <div className={classes.address} data-testid="external-url">
@@ -107,7 +109,10 @@ export function ExternalUrlConsentDialog({
                 <Alert
                   key={warning}
                   status="warning"
-                  description={WARNING_TEXT[warning](described.domain)}
+                  description={externalUrlWarningText(
+                    warning,
+                    described.domain,
+                  )}
                 />
               ))}
             </>

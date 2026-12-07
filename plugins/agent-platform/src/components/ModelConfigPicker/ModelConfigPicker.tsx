@@ -47,7 +47,7 @@ export function ModelConfigPicker({ error }: ModelConfigPickerProps = {}) {
   const classes = useSelectableCardStyles();
   const errorId = `${useId()}-error`;
   const { state, edit, selectModelConfig } = useNewAgentForm();
-  const { directory } = useOrganizationDirectory();
+  const { directory, platformNamespaceOf } = useOrganizationDirectory();
   const { isLoading, modelConfigsFor, unreachableInstallations } =
     useModelConfigs();
   const newModelLink = useRouteRef(newModelRouteRef);
@@ -117,7 +117,11 @@ export function ModelConfigPicker({ error }: ModelConfigPickerProps = {}) {
     state.modelConfigName === preselected.getName() &&
     state.modelConfigNamespace === (preselected.getNamespace() ?? '');
   const where = namespace
-    ? tenantInSentence(namespace, directory)
+    ? tenantInSentence(
+        namespace,
+        directory,
+        platformNamespaceOf(installation ?? ''),
+      )
     : (installation ?? '');
 
   if (!installation) {

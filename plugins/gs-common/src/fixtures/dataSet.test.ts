@@ -6,6 +6,7 @@ import {
   INSTALLATION_STATES,
   ORGANIZATION_STATES,
   SESSION_STATES,
+  SESSION_TITLES,
   SESSION_TURNS,
   DAY,
   WORKFLOW_STATES,
@@ -23,7 +24,8 @@ import {
   HOSTED_MODEL_STATES,
   MODEL_BACKEND_STATES,
 } from './hostingBuilders';
-import { MAX_NAME_LENGTH } from './names';
+import { capitalize, MAX_NAME_LENGTH, WORDS } from './names';
+import { scenarioDataSet } from './scenarios';
 
 const now = Date.parse('2026-11-14T12:00:00Z');
 const kubernetesName = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/;
@@ -49,9 +51,21 @@ describe('createFixtureDataSet', () => {
   it('has the served installations, two reachable and one not', () => {
     const { installations } = createFixtureDataSet({ now });
     expect(installations).toEqual([
-      { name: FIXTURE_INSTALLATION, state: 'reachable' },
-      { name: FIXTURE_INSTALLATIONS[1], state: 'reachable' },
-      { name: FIXTURE_INSTALLATIONS[2], state: 'unreachable' },
+      expect.objectContaining({
+        name: FIXTURE_INSTALLATION,
+        state: 'reachable',
+        governance: 'trusted',
+      }),
+      expect.objectContaining({
+        name: FIXTURE_INSTALLATIONS[1],
+        state: 'reachable',
+        governance: 'governed',
+      }),
+      expect.objectContaining({
+        name: FIXTURE_INSTALLATIONS[2],
+        state: 'unreachable',
+        governance: 'trusted',
+      }),
     ]);
   });
 
@@ -160,7 +174,9 @@ describe('createFixtureDataSet', () => {
           2 * DAY,
         );
         expect(session.state).toBe(
-          session.turn === 'approval' || session.turn === 'askUser'
+          ['approval', 'askUser', 'approvalLink', 'signInLink'].includes(
+            session.turn,
+          )
             ? 'suspended'
             : 'ready',
         );
@@ -429,6 +445,7 @@ describe('builder settings', () => {
       connectors: { count: 7 },
       sessions: { count: 4 },
       turnSessions: { count: 2 },
+      messageSessions: { count: 3 },
       workflows: { count: 1 },
       executions: { count: 6 },
     });
@@ -436,7 +453,7 @@ describe('builder settings', () => {
     expect(data.organizations).toHaveLength(2 * 3);
     expect(data.agents).toHaveLength(2 * 3 * 5);
     expect(data.connectors).toHaveLength(2 * 7);
-    expect(data.sessions).toHaveLength(2 * 3 * 5 * 4 + 2 * 2);
+    expect(data.sessions).toHaveLength(2 * 3 * 5 * 4 + 2 * 2 + 2 * 3);
     expect(data.workflows).toHaveLength(2);
     expect(data.executions).toHaveLength(2 * 6);
   });
@@ -459,6 +476,7 @@ describe('builder settings', () => {
       connectors: { nameLength: 50 },
       sessions: { nameLength: 80 },
       turnSessions: { nameLength: 80 },
+      messageSessions: { nameLength: 80 },
       workflows: { nameLength: 30 },
     });
     expect(data.installations.slice(0, 3).map(i => i.name)).toEqual([
@@ -478,10 +496,21 @@ describe('builder settings', () => {
     for (const connector of data.connectors) {
       expect(connector.name.length).toBeGreaterThanOrEqual(50);
     }
+    const words = new Set<string>(WORDS.map(capitalize));
     for (const session of data.sessions) {
-      // Whole words, not cut at the name's limit.
+      // What it shows, then whole words, not cut at the name's limit, and
+      // at most the number of a repeated title.
       expect(session.title.length).toBeGreaterThanOrEqual(MAX_NAME_LENGTH);
-      expect(session.title).toMatch(/^([A-Z][a-z]+)( [A-Z][a-z]+)*$/);
+      const shows = SESSION_TITLES.find(title =>
+        session.title.startsWith(`${title} `),
+      );
+      expect(shows).toBeDefined();
+      const rest = session.title.slice(shows!.length + 1).split(' ');
+      if (/^\d+$/.test(rest[rest.length - 1])) {
+        rest.pop();
+      }
+      expect(rest.length).toBeGreaterThan(0);
+      expect(rest.filter(word => !words.has(word))).toEqual([]);
     }
     for (const agent of data.agents) {
       expect(agent.displayName.toLowerCase().replace(/ /g, '-')).toMatch(
@@ -539,12 +568,82 @@ describe('builder settings', () => {
       toolchains: [],
       skillRepositories: [],
       modelBackends: [],
+      models: [],
       gpuClusters: [],
       gpuPools: [],
       cacheClaims: [],
       hostedModels: [],
       clusters: [],
+      rbacBindings: [],
+      removedNamespaces: [],
     });
+  });
+
+  it('gives the management clusters RBAC bindings, system ones only in the second installation', () => {
+    const { rbacBindings, clusters } = createFixtureDataSet({ now });
+    const isSystem = (subject: { name: string; namespace?: string }) =>
+      subject.name.startsWith('system:') ||
+      Boolean(subject.namespace?.startsWith('kube-'));
+    const subjectsOf = (installation: string) =>
+      inInstallation(rbacBindings, installation).flatMap(b => b.subjects);
+
+    expect(subjectsOf(FIXTURE_INSTALLATIONS[1]).every(isSystem)).toBe(true);
+    for (const installation of [
+      FIXTURE_INSTALLATIONS[0],
+      FIXTURE_INSTALLATIONS[2],
+    ]) {
+      const subjects = subjectsOf(installation);
+      expect(subjects.some(isSystem)).toBe(true);
+      expect(new Set(subjects.map(s => s.kind))).toEqual(
+        new Set(['User', 'Group', 'ServiceAccount']),
+      );
+      // A RoleBinding in each organization namespace of its workload clusters.
+      const organizations = inInstallation(clusters, installation)
+        .filter(c => c.kind === 'workload')
+        .map(c => `org-${c.organization}`);
+      const namespaces = new Set(
+        inInstallation(rbacBindings, installation).map(b => b.namespace),
+      );
+      for (const namespace of organizations) {
+        expect(namespaces).toContain(namespace);
+      }
+    }
+    for (const binding of rbacBindings) {
+      expect(binding.namespace !== undefined).toBe(
+        binding.kind === 'RoleBinding',
+      );
+    }
+  });
+
+  it.each(['base', 'many', 'long-names'] as const)(
+    'keeps the RBAC bindings’ and their subjects’ names to a Kubernetes name’s limit, and apart, in %s',
+    scenario => {
+      const { rbacBindings } = scenarioDataSet(scenario);
+      const names = rbacBindings.flatMap(binding => [
+        binding.name,
+        ...binding.subjects.map(subject => subject.name),
+      ]);
+      for (const name of names) {
+        expect(name.length).toBeLessThanOrEqual(MAX_NAME_LENGTH);
+      }
+      // No two bindings of an installation share a kind, namespace and name.
+      const keys = rbacBindings.map(
+        b => `${b.installation}/${b.kind}/${b.namespace ?? ''}/${b.name}`,
+      );
+      expect(new Set(keys).size).toBe(keys.length);
+    },
+  );
+
+  it('counts the RBAC bindings of people by rbacSubjects, and builds none for a count of 0', () => {
+    const subjects = (count: number) =>
+      createFixtureDataSet({ now, rbacSubjects: { count } })
+        .rbacBindings.filter(b => b.name.startsWith('view-'))
+        .map(b => b.subjects[0].name);
+    expect(subjects(10)).toHaveLength(20);
+    expect(new Set(subjects(10)).size).toBe(20);
+    expect(
+      createFixtureDataSet({ now, rbacSubjects: { count: 0 } }).rbacBindings,
+    ).toEqual([]);
   });
 
   it('gives each installation its management cluster and workload clusters in every state', () => {

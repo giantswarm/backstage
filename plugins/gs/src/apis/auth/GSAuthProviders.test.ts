@@ -701,6 +701,29 @@ describe('GSAuthProviders cluster-token mint', () => {
       'http://backend/api/auth/cluster-token/c',
     ]);
   });
+
+  it('records a broker timeout as degraded cluster access with its own message', async () => {
+    const { api, statusApi } = createMintApi({
+      sessionAlive: true,
+      hasUserGesture: () => false,
+    });
+    const respond = fetchSpy.getMockImplementation()!;
+    fetchSpy.mockImplementation(async (input, init) =>
+      String(input).includes('/api/auth/cluster-token/')
+        ? new Response(JSON.stringify({ reason: 'broker_timeout' }), {
+            status: 502,
+          })
+        : respond(input, init),
+    );
+
+    const cluster = await api.getKubernetesAuthApi('oidc-b');
+    await expect(cluster!.getIdToken({ optional: true })).resolves.toBe('');
+    expect(statusApi.recordDegraded).toHaveBeenCalledWith(
+      'b',
+      'Token broker did not answer in time -- try again shortly',
+    );
+    expect(statusApi.recordSessionExpired).not.toHaveBeenCalled();
+  });
 });
 
 describe('GSAuthProviders lasting ID tokens', () => {

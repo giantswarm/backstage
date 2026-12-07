@@ -1,10 +1,5 @@
 import { mockApis, renderInTestApp } from '@backstage/frontend-test-utils';
-import {
-  analyticsApiRef,
-  storageApiRef,
-  toastApiRef,
-  type StorageApi,
-} from '@backstage/frontend-plugin-api';
+import { analyticsApiRef, storageApiRef } from '@backstage/frontend-plugin-api';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState, type ReactNode } from 'react';
@@ -134,6 +129,15 @@ jest.mock('../../hooks/useMusterServers', () => ({
     labels: mockConnectorLabels,
     isLoading: false,
     isUnavailable: false,
+  }),
+}));
+
+// The origin of the session's muster, which a URL elicitation's link returns
+// from (`UrlElicitationPanel`).
+jest.mock('../../hooks/useMusterPages', () => ({
+  useMusterPages: () => ({
+    origin: 'https://muster.example.example.com',
+    basePath: '',
   }),
 }));
 
@@ -1530,7 +1534,13 @@ describe('SessionDetailPage', () => {
       expect(
         screen.queryByRole('button', { name: 'Send answer' }),
       ).not.toBeInTheDocument();
-      expect(screen.getByText(/request could not be read/)).toBeInTheDocument();
+      // The whole sentence: the page has no way to answer here, so the note
+      // states the problem and sends nobody outside the portal.
+      expect(
+        screen.getByText(
+          'The agent is waiting for your answer, but its request could not be read.',
+        ),
+      ).toBeInTheDocument();
     });
 
     it('submits an answer naming the task it resumes', async () => {
@@ -2507,6 +2517,57 @@ describe('SessionDetailPage', () => {
         decision: 'approve',
         answers: [["I've signed in"]],
         text: "I've signed in",
+      });
+    });
+  });
+
+  describe('a URL elicitation the agent waits on', () => {
+    it("shows muster's message with Open and Done where it cannot decide the approval inline", async () => {
+      mockUseSessionDetail.mockReturnValue({
+        ...loadedView,
+        isAgentWorking: false,
+        state: awaitingInput,
+        pendingConfirmation: {
+          taskId: 'task-1',
+          asks: 'url',
+          questions: [],
+          elicitation: {
+            id: 'call-7',
+            server: 'muster',
+            message:
+              'Alert Review wants to acknowledge an incident in PagerDuty.',
+            url: 'https://muster.example.example.com/approvals/0f3c9a',
+            elicitationId: 'el-9b1d',
+          },
+          askedIn: 'status-1',
+        },
+      });
+      const user = userEvent.setup();
+      const open = jest.fn().mockResolvedValue('accept');
+      await render([[externalUrlConsentApiRef, { open }]]);
+
+      const card = screen.getByTestId('url-elicitation-card');
+      expect(card).toHaveTextContent(
+        'Alert Review wants to acknowledge an incident in PagerDuty.',
+      );
+      expect(card).toHaveTextContent('muster.example.example.com');
+      await user.click(
+        within(card).getByRole('button', {
+          name: 'Open (opens in a new tab)',
+        }),
+      );
+      // Without muster's decision API (no muster plugin here) the approval
+      // page opens as sent: no return, the person says Done.
+      expect(open.mock.lastCall[0].url).toBe(
+        'https://muster.example.example.com/approvals/0f3c9a',
+      );
+
+      await user.click(within(card).getByRole('button', { name: 'Done' }));
+      expect(mockAnswer).toHaveBeenCalledWith({
+        taskId: 'task-1',
+        decision: 'approve',
+        text: 'Done.',
+        askedIn: 'status-1',
       });
     });
   });
@@ -3798,9 +3859,8 @@ describe('SessionDetailPage', () => {
   describe('the header', () => {
     const renderShell = render;
 
-    // The "Show tool activity" choice lives in the test app's localStorage,
-    // shared by every test here: one failing test must not leave it off for
-    // the rest.
+    // The test app's localStorage is shared by every test here: one failing
+    // test must not leave a stored choice behind for the rest.
     afterEach(() => window.localStorage.clear());
 
     it('heads the page with the platform-standard frame', async () => {
@@ -3951,9 +4011,6 @@ describe('SessionDetailPage', () => {
         expect(
           within(header).getByRole('link', { name: 'Issue tracker' }),
         ).toBeVisible();
-        expect(
-          screen.getAllByRole('switch', { name: 'Show tool activity' }),
-        ).toHaveLength(1);
         expect(screen.getByTestId('installation-chip')).not.toBeVisible();
         expect(screen.getByText(/^Started/)).not.toBeVisible();
       } finally {
@@ -3961,178 +4018,24 @@ describe('SessionDetailPage', () => {
       }
     });
 
-    /** The "Show tool activity" switch on the session's meta line (S9). */
-    const toolActivitySwitch = () =>
-      screen.getByRole('switch', { name: 'Show tool activity' });
-
-    it('puts the tool activity switch on the line with the start, not among the actions', async () => {
-      await renderShell();
-
-      const started = screen.getByText(/^Started/);
-      // The header holds both, the switch after the start.
-      const header = screen.getByTestId('shell-page-header');
-      expect(header).toContainElement(started);
-      expect(header).toContainElement(toolActivitySwitch());
-      expect(
-        started.compareDocumentPosition(toolActivitySwitch()) &
-          Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy();
-      expect(lastProvidedActions().props).not.toHaveProperty('toolActivity');
-    });
-
-    it('hides the tool activity from the switch, and remembers it', async () => {
-      // S9: one switch, on by default, kept per person like the pin.
-      await renderShell();
-
-      expect(toolActivitySwitch()).toBeChecked();
-      expect(
-        screen.getByRole('button', { name: /Used 2 tools/ }),
-      ).toBeInTheDocument();
-
-      await userEvent.click(toolActivitySwitch());
-
-      await waitFor(() => expect(toolActivitySwitch()).not.toBeChecked());
-      expect(
-        screen.queryByRole('button', { name: /Used 2 tools/ }),
-      ).not.toBeInTheDocument();
-      expect(screen.getByText(/You have two open issues/)).toBeInTheDocument();
-    });
-
-    describe('toggled while reading, from the compact header', () => {
-      let observer: ReturnType<typeof mockIntersectionObserver>;
-      let scrollBy: jest.SpyInstance;
-      let rect: jest.SpyInstance;
-      beforeEach(() => {
-        observer = mockIntersectionObserver();
-        scrollBy = jest
-          .spyOn(window, 'scrollBy')
-          .mockImplementation(() => undefined);
-        // jsdom lays nothing out. The agent's reply is the entry in view;
-        // every work summary is laid out above it, 80px each, and the rest
-        // is far above the view.
-        const summaries = () =>
-          document.querySelectorAll('[data-testid="timeline-work-summary"]')
-            .length;
-        rect = jest
-          .spyOn(Element.prototype, 'getBoundingClientRect')
-          .mockImplementation(function layout(this: Element) {
-            const top = this.matches('[data-testid="timeline-agent-message"]')
-              ? 200 + summaries() * 80
-              : -1000;
-            return {
-              top,
-              bottom: top + 40,
-              left: 0,
-              right: 0,
-              width: 0,
-              height: 40,
-              x: 0,
-              y: top,
-              toJSON: () => ({}),
-            };
-          });
-      });
-      afterEach(() => {
-        rect.mockRestore();
-        scrollBy.mockRestore();
-        observer.restore();
-      });
-
-      it('keeps the reply being read where it is on screen', async () => {
-        await renderShell();
-        act(() => observer.report('above'));
-        const hidden =
-          document.querySelectorAll('[data-testid="timeline-work-summary"]')
-            .length * 80;
-        expect(hidden).toBeGreaterThan(0);
-
-        await userEvent.click(toolActivitySwitch());
-
-        await waitFor(() => expect(toolActivitySwitch()).not.toBeChecked());
-        // The summaries above it went, so the page follows the reply up.
-        expect(scrollBy).toHaveBeenCalledWith({
-          top: -hidden,
-          behavior: 'instant',
-        });
-
-        scrollBy.mockClear();
-        await userEvent.click(toolActivitySwitch());
-
-        await waitFor(() => expect(toolActivitySwitch()).toBeChecked());
-        expect(scrollBy).toHaveBeenCalledWith({
-          top: hidden,
-          behavior: 'instant',
-        });
-      });
-
-      it('stays compact while the conversation reflows around the switch', async () => {
-        await renderShell();
-        act(() => observer.report('above'));
-        const header = screen.getByTestId('shell-page-header');
-
-        await userEvent.click(toolActivitySwitch());
-        // The reflow nudges the conversation's start a few pixels into view
-        // and back: no flicker.
-        act(() => observer.report(8));
-        act(() => observer.report(-4));
-        act(() => observer.report(8));
-
-        expect(header).toHaveAttribute('data-compact');
-        await waitFor(() => expect(toolActivitySwitch()).not.toBeChecked());
-        expect(header).toHaveAttribute('data-compact');
-      });
-    });
-
-    it('says why the switch went back when the choice could not be stored', async () => {
-      const post = jest.fn();
+    it('shows the tool activity folded, with no switch to hide it', async () => {
+      // A choice stored by the switch the page once had, where it kept it,
+      // changes nothing.
       const storage = mockApis.storage();
-      jest
-        .spyOn(storage.forBucket('agent-platform'), 'set')
-        .mockRejectedValue(new Error('The settings backend is down.'));
-      await renderShell([
-        [storageApiRef, storage],
-        [toastApiRef, { post }],
-      ]);
+      await storage.forBucket('agent-platform').set('showToolActivity', false);
+      await renderShell([[storageApiRef, storage]]);
 
-      await userEvent.click(toolActivitySwitch());
-
-      await waitFor(() =>
-        expect(post).toHaveBeenCalledWith(
-          expect.objectContaining({
-            title: 'Could not hide tool activity',
-            description: 'The settings backend is down.',
-            status: 'danger',
-          }),
-        ),
-      );
-      await waitFor(() => expect(toolActivitySwitch()).toBeChecked());
-      expect(
-        screen.getByRole('button', { name: /Used 2 tools/ }),
-      ).toBeInTheDocument();
-    });
-
-    it('holds the conversation and the switch until the stored choice is read', async () => {
-      // UserSettingsStorage answers "unknown" first and reads in the
-      // background; showing the work and then hiding it would flash.
-      const never = { subscribe: () => ({ unsubscribe: () => {} }) };
-      const bucket = {
-        snapshot: (key: string) => ({ key, presence: 'unknown' }),
-        observe$: () => never,
-        set: jest.fn(),
-        remove: jest.fn(),
-      };
-      const storage = { ...bucket, forBucket: () => bucket };
-      await renderShell([[storageApiRef, storage as unknown as StorageApi]]);
-
-      expect(screen.getByTestId('progress')).toBeInTheDocument();
-      expect(
-        screen.queryByText(/You have two open issues/),
-      ).not.toBeInTheDocument();
       expect(
         screen.queryByRole('switch', { name: 'Show tool activity' }),
       ).not.toBeInTheDocument();
-      // The rest of the line does not wait.
-      expect(screen.getByText(/^Started/)).toBeInTheDocument();
+      const summaries = screen.getAllByTestId('timeline-work-summary');
+      expect(summaries.length).toBeGreaterThan(0);
+      for (const summary of summaries) {
+        expect(within(summary).getAllByRole('button')[0]).toHaveAttribute(
+          'aria-expanded',
+          'false',
+        );
+      }
     });
 
     it('keeps the cost chip in the composer there too', async () => {

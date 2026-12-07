@@ -275,7 +275,8 @@ export function CustomizeModelsPanel({ search }: CustomizeModelsPanelProps) {
     noAccessInstallations: agentsNoAccess,
   } = useAgents();
   const { modelDetail: modelDetailRoute } = useCustomizePaths();
-  const { directory } = useOrganizationDirectory();
+  const { directory, platformNamespaceOf, isLoadingOf } =
+    useOrganizationDirectory();
 
   const usage = useMemo(() => agentsByModel(agents), [agents]);
   // A count is known once every environment's agents are read: until then
@@ -293,9 +294,25 @@ export function CustomizeModelsPanel({ search }: CustomizeModelsPanelProps) {
       return usage.get(row.id) ?? 0;
     };
     return distinguishModelRows(
-      modelRows.map(row => toModelListRow(row, directory, modelUseOf(row))),
+      modelRows.map(row =>
+        toModelListRow(
+          row,
+          directory,
+          modelUseOf(row),
+          platformNamespaceOf(row.installation),
+          isLoadingOf(row.installation),
+        ),
+      ),
     );
-  }, [modelRows, directory, usage, agentsRead, unreadKey]);
+  }, [
+    modelRows,
+    directory,
+    platformNamespaceOf,
+    isLoadingOf,
+    usage,
+    agentsRead,
+    unreadKey,
+  ]);
   const facets = useMemo(() => modelFacets(listRows), [listRows]);
   const searched = useMemo(
     () => searchModels(listRows, search),

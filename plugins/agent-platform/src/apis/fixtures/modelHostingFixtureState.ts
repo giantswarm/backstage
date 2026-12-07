@@ -262,7 +262,14 @@ type Job = {
   error?: string;
 };
 
-type Pool = Omit<FixtureGpuPool, 'createdAt'> & {
+/**
+ * The records of the data set as the state keeps them, and as a write in
+ * the session adds them: without the note of what a seeded one shows.
+ */
+type Backend = Omit<FixtureModelBackend, 'shows'>;
+type Claim = Omit<FixtureCacheClaim, 'shows'>;
+
+type Pool = Omit<FixtureGpuPool, 'createdAt' | 'shows'> & {
   createdAt: number;
   /** An in-session delete: when it started. */
   removingSince?: number;
@@ -270,15 +277,15 @@ type Pool = Omit<FixtureGpuPool, 'createdAt'> & {
   launched?: boolean;
 };
 
-type Cluster = FixtureGpuCluster & { backend?: string };
+type Cluster = Omit<FixtureGpuCluster, 'shows'> & { backend?: string };
 
 type InstallationState = {
-  backends: FixtureModelBackend[];
+  backends: Backend[];
   models: Model[];
   jobs: Job[];
   clusters: Cluster[];
   pools: Pool[];
-  claims: FixtureCacheClaim[];
+  claims: Claim[];
 };
 
 type Node = {
@@ -534,8 +541,8 @@ export class ModelHostingFixtureState {
     state: InstallationState,
     name: string | undefined,
     operation: string,
-    offers: (b: FixtureModelBackend) => boolean,
-  ): FixtureModelBackend {
+    offers: (b: Backend) => boolean,
+  ): Backend {
     if (name) {
       const named = state.backends.find(b => b.name === name);
       if (!named) {
@@ -568,7 +575,7 @@ export class ModelHostingFixtureState {
     state: InstallationState,
     reference: string,
     name: string | undefined,
-  ): FixtureModelBackend {
+  ): Backend {
     if (!reference) {
       throw invalid('model name is required');
     }
@@ -591,7 +598,7 @@ export class ModelHostingFixtureState {
     return on[0];
   }
 
-  private reachable(backend: FixtureModelBackend): void {
+  private reachable(backend: Backend): void {
     if (!backend.healthy) {
       throw refusal(
         'unavailable',
@@ -602,7 +609,7 @@ export class ModelHostingFixtureState {
 
   private descriptor(
     state: InstallationState,
-    backend: FixtureModelBackend,
+    backend: Backend,
   ): Record<string, unknown> {
     const kserve = backend.kind === 'kserve';
     return {
@@ -673,7 +680,7 @@ export class ModelHostingFixtureState {
   private covered(
     state: InstallationState,
     name: string | undefined,
-  ): { backends: FixtureModelBackend[]; errors?: Record<string, string> } {
+  ): { backends: Backend[]; errors?: Record<string, string> } {
     const scope = name
       ? [this.backend(state, name, 'list', () => true)]
       : state.backends;
@@ -786,10 +793,7 @@ export class ModelHostingFixtureState {
   }
 
   /** The nodes of a backend: the ready nodes of its cluster's pools, or its host. */
-  private nodes(
-    state: InstallationState,
-    backend: FixtureModelBackend,
-  ): Node[] {
+  private nodes(state: InstallationState, backend: Backend): Node[] {
     if (backend.kind !== 'kserve') {
       return [
         {
@@ -859,7 +863,7 @@ export class ModelHostingFixtureState {
 
   private nodeAnswers(
     state: InstallationState,
-    backend: FixtureModelBackend,
+    backend: Backend,
   ): Record<string, unknown>[] {
     const cluster = state.clusters.find(c => c.name === backend.cluster);
     const mounted = state.claims.find(
@@ -1102,7 +1106,7 @@ export class ModelHostingFixtureState {
 
   private fit(
     state: InstallationState,
-    backend: FixtureModelBackend,
+    backend: Backend,
     request: {
       model?: string;
       preset?: string;
@@ -1421,7 +1425,7 @@ export class ModelHostingFixtureState {
         'mode commit (a pull request opened as you) is not offered by this server: it is not registered with its GitHub App (chart value github.enabled), so it holds no GitHub authorization of yours — use mode apply',
       );
     }
-    let backend: FixtureModelBackend;
+    let backend: Backend;
     if (request.backend) {
       backend = this.backend(state, request.backend, 'load', () => true);
     } else if (request.preset) {
@@ -1685,7 +1689,7 @@ export class ModelHostingFixtureState {
     if (args.dryRun === true) {
       return { dryRun: true, document, configMap };
     }
-    const backend: FixtureModelBackend = {
+    const backend: Backend = {
       installation,
       name,
       kind: kind === 'kserve' ? 'kserve' : 'ollama',
@@ -1808,7 +1812,7 @@ export class ModelHostingFixtureState {
     return cluster;
   }
 
-  private claimAnswer(cluster: Cluster, claim: FixtureCacheClaim): CacheClaim {
+  private claimAnswer(cluster: Cluster, claim: Claim): CacheClaim {
     return {
       namespace: SERVING_NAMESPACE,
       name: claim.name,
@@ -2512,7 +2516,7 @@ function releaseReady(state: FixtureGpuPool['state']): boolean | null {
   return state === 'creating' ? null : true;
 }
 
-function namespaceOf(cluster: FixtureGpuCluster): string {
+function namespaceOf(cluster: Cluster): string {
   return `org-${cluster.organization}`;
 }
 
@@ -2520,13 +2524,13 @@ function presetOf(name: string | undefined): FixtureServingPreset | undefined {
   return FIXTURE_SERVING_PRESETS.find(p => p.name === name);
 }
 
-function hostOf(backend: FixtureModelBackend): string {
+function hostOf(backend: Backend): string {
   return backend.endpoint
     ? new URL(backend.endpoint).hostname
     : `${backend.name}.${backend.installation}.example.com`;
 }
 
-function downMessage(backend: FixtureModelBackend): string {
+function downMessage(backend: Backend): string {
   return `Get "${backend.endpoint ?? `http://${hostOf(backend)}:11434`}/api/version": dial tcp 10.0.12.7:11434: connect: connection refused`;
 }
 

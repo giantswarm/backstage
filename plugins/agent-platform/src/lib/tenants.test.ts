@@ -2,14 +2,22 @@ import { organizationDirectory } from './organizations';
 import {
   creatorOf,
   defaultTenant,
+  isOwnerPending,
   organizationOf,
   namespacesSharingAName,
   ownerDisplayOf,
   ownerOf,
+  tenantAdminsOf,
   tenantGroups,
   tenantInSentence,
+  tenantKindOf,
   tenantOf,
 } from './tenants';
+
+// The platform's namespace the installation's `get_info` names
+// (`namespaces.default`) before the change-over to the platform public
+// namespace.
+const PLATFORM = 'kagent';
 
 // Which namespace is which organization, as agent-manager's
 // `list_organizations` answers it from the namespaces' labels. The
@@ -17,10 +25,10 @@ import {
 // Organization's namespace that no answer names, so it is no Agent Platform
 // organization, only named as the Giant Swarm one.
 const directory = organizationDirectory([
-  { namespace: 'agents-acme-x7k2q', organization: 'acme', parent: 'org-acme' },
-  { namespace: 'agents-beta-p3m9z', organization: 'beta', parent: 'org-acme' },
-  { namespace: 'agents-none-a1b2c', organization: 'none', parent: 'org-x' },
-  { namespace: 'agents-pf-d4e5f', organization: 'platform', parent: 'org-x' },
+  { namespace: 'agents-acme-x7k2q', organization: 'acme' },
+  { namespace: 'agents-beta-p3m9z', organization: 'beta' },
+  { namespace: 'agents-none-a1b2c', organization: 'none' },
+  { namespace: 'agents-pf-d4e5f', organization: 'platform' },
 ]);
 
 describe('creatorOf', () => {
@@ -73,7 +81,7 @@ describe('tenantOf', () => {
     ['NONE', 'namespace NONE'],
     ['agents-pf-d4e5f', 'platform'],
   ])('names namespace %s as %s', (namespace, tenant) => {
-    expect(tenantOf(namespace, directory)).toBe(tenant);
+    expect(tenantOf(namespace, directory, PLATFORM)).toBe(tenant);
   });
 });
 
@@ -92,6 +100,7 @@ describe('namespacesSharingAName', () => {
           'TEAM-X',
         ],
         directory,
+        PLATFORM,
       ),
     ).toEqual(
       new Set([
@@ -115,7 +124,7 @@ describe('ownerOf', () => {
     ['agents-pf-d4e5f', 'organization platform'],
     ['agents-none-a1b2c', 'none'],
   ])('names namespace %s as %s', (namespace, owner) => {
-    expect(ownerOf(namespace, directory)).toBe(owner);
+    expect(ownerOf(namespace, directory, PLATFORM)).toBe(owner);
   });
 });
 
@@ -124,13 +133,11 @@ describe('ownerDisplayOf', () => {
     {
       namespace: 'agents-default-x7k2q',
       organization: 'default',
-      parent: 'org-gs',
       displayName: 'Lab',
     },
     {
       namespace: 'agents-acme-x7k2q',
       organization: 'acme',
-      parent: 'org-acme',
     },
   ]);
 
@@ -140,7 +147,7 @@ describe('ownerDisplayOf', () => {
     ['agents-acme-x7k2q', 'acme'],
     ['team-a', 'namespace team-a'],
   ])('names namespace %s as %s', (namespace, owner) => {
-    expect(ownerDisplayOf(namespace, named)).toBe(owner);
+    expect(ownerDisplayOf(namespace, named, PLATFORM)).toBe(owner);
   });
 });
 
@@ -154,7 +161,7 @@ describe('tenantInSentence', () => {
     ['org-legacy', 'the legacy organization'],
     ['org-none', 'namespace org-none'],
   ])('names namespace %s as %s in a sentence', (namespace, tenant) => {
-    expect(tenantInSentence(namespace, directory)).toBe(tenant);
+    expect(tenantInSentence(namespace, directory, PLATFORM)).toBe(tenant);
   });
 });
 
@@ -183,6 +190,7 @@ describe('tenantGroups', () => {
           'agents-beta-p3m9z',
         ],
         directory,
+        PLATFORM,
       ),
     ).toEqual({
       kinds: ['platform', 'organization', 'namespace'],
@@ -195,10 +203,9 @@ describe('tenantGroups', () => {
   });
 
   it('lists only the kinds present', () => {
-    expect(tenantGroups(['kagent', 'team-a'], directory).kinds).toEqual([
-      'platform',
-      'namespace',
-    ]);
+    expect(
+      tenantGroups(['kagent', 'team-a'], directory, PLATFORM).kinds,
+    ).toEqual(['platform', 'namespace']);
   });
 });
 
@@ -209,6 +216,75 @@ describe('defaultTenant', () => {
     [['team-b', 'team-a'], 'team-b'],
     [[], undefined],
   ])('picks the first offered of %j', (choices, expected) => {
-    expect(defaultTenant(choices, directory)).toBe(expected);
+    expect(defaultTenant(choices, directory, PLATFORM)).toBe(expected);
+  });
+});
+
+describe("the platform's namespace", () => {
+  // Each installation names its own in `get_info`: `kagent` before the
+  // change-over, `public-agents` after it. The other one is then a
+  // namespace like any other, and none is the platform's while `get_info`
+  // has not named one.
+  it.each([
+    ['kagent', 'kagent', 'public-agents'],
+    ['public-agents', 'public-agents', 'kagent'],
+  ])(
+    'with get_info naming %s, %s is the platform and %s a namespace',
+    (platform, platformNamespace, other) => {
+      expect(ownerOf(platformNamespace, directory, platform)).toBe('Platform');
+      expect(tenantOf(platformNamespace, directory, platform)).toBe('None');
+      expect(tenantKindOf(platformNamespace, directory, platform)).toBe(
+        'platform',
+      );
+      expect(tenantInSentence(platformNamespace, directory, platform)).toBe(
+        'the platform',
+      );
+      expect(tenantAdminsOf(platformNamespace, directory, platform)).toBe(
+        'your platform team',
+      );
+      expect(
+        defaultTenant(
+          ['agents-acme-x7k2q', other, platformNamespace],
+          directory,
+          platform,
+        ),
+      ).toBe(platformNamespace);
+
+      expect(ownerOf(other, directory, platform)).toBe(`namespace ${other}`);
+      expect(tenantOf(other, directory, platform)).toBe(other);
+      expect(tenantKindOf(other, directory, platform)).toBe('namespace');
+      expect(tenantInSentence(other, directory, platform)).toBe(
+        `namespace ${other}`,
+      );
+      expect(tenantAdminsOf(other, directory, platform)).toBe(
+        'the namespace’s admins',
+      );
+    },
+  );
+
+  it.each(['kagent', 'public-agents'])(
+    'is none while get_info has named none: %s is named as a namespace',
+    namespace => {
+      expect(ownerOf(namespace, directory, undefined)).toBe(
+        `namespace ${namespace}`,
+      );
+      expect(tenantKindOf(namespace, directory, undefined)).toBe('namespace');
+      expect(tenantOf(namespace, directory, undefined)).toBe(namespace);
+    },
+  );
+});
+
+describe('isOwnerPending', () => {
+  it.each([
+    // While the installation's answers are read, only a namespace the
+    // directory already names as an organization has an owner.
+    ['kagent', true, true],
+    ['public-agents', true, true],
+    ['agents-acme-x7k2q', true, false],
+    // Once they are read, or could not be, every namespace has one.
+    ['kagent', false, false],
+    ['public-agents', false, false],
+  ])('%s, pending %p: %p', (namespace, pending, expected) => {
+    expect(isOwnerPending(namespace, directory, pending)).toBe(expected);
   });
 });

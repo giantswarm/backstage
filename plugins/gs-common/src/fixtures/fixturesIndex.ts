@@ -1,0 +1,378 @@
+import { fixturePublicAgentsOf } from './builders';
+import { fixtureClusterNamespaceOf } from './clusterBuilders';
+import { FIXTURE_INSTALLATIONS } from '../fixtureMode';
+import { createFixtureDataSet, type FixtureDataSet } from './dataSet';
+import {
+  FIXTURE_SERVING_PRESETS,
+  isUnlistedHostedModel,
+  type FixtureHostedModel,
+} from './hostingBuilders';
+
+/**
+ * The index of seeded states (docs/fixtures-index.md): per page, one row per
+ * state an item of the base data set shows (its `shows` note), with the
+ * item's name and the path that opens it. `yarn fixtures index` writes it,
+ * formatted by Prettier; `fixturesIndex.test.ts` fails when the committed
+ * file differs.
+ */
+
+/** One state on a page: what shows it, what it shows, where. */
+export type FixtureIndexRow = {
+  /** The item's name as the page lists it. */
+  name: string;
+  shows: string;
+  /**
+   * The path in the base scenario, without the host, unless it names
+   * another with `?fixtures=`.
+   */
+  path: string;
+};
+
+/** A page of the index: its heading, its route and its rows. */
+export type FixtureIndexPage = {
+  title: string;
+  /**
+   * The route template, as the app mounts the page; absent for a group whose
+   * rows each name the page that shows their state.
+   */
+  route?: string;
+  rows: (data: FixtureDataSet) => FixtureIndexRow[];
+};
+
+/** The installations whose items a page can open: those the portal reaches. */
+function reachable(data: FixtureDataSet): Set<string> {
+  return new Set(
+    data.installations
+      .filter(installation => installation.state === 'reachable')
+      .map(installation => installation.name),
+  );
+}
+
+/**
+ * The first item of each note, in the order of the list, from the
+ * installations the portal reaches.
+ */
+function firstOfEachNote<T extends { installation: string; shows: string }>(
+  data: FixtureDataSet,
+  items: readonly T[],
+  row: (item: T) => Omit<FixtureIndexRow, 'shows'>,
+): FixtureIndexRow[] {
+  const served = reachable(data);
+  return firstOfEach(
+    items.filter(item => served.has(item.installation)),
+    row,
+  );
+}
+
+/**
+ * The first item of each note, in the order of the list, from every
+ * installation: for a page whose items on an unreachable installation show
+ * a state of their own.
+ */
+function firstOfEach<T extends { shows: string }>(
+  items: readonly T[],
+  row: (item: T) => Omit<FixtureIndexRow, 'shows'>,
+): FixtureIndexRow[] {
+  const rows = new Map<string, FixtureIndexRow>();
+  for (const item of items) {
+    if (!rows.has(item.shows)) {
+      rows.set(item.shows, { ...row(item), shows: item.shows });
+    }
+  }
+  return [...rows.values()];
+}
+
+/** Model hosting's address, scoped to one installation by its Environment selector. */
+const HOSTING = '/customize/models/hosting';
+const scoped = (path: string, installation: string) =>
+  `${path}?installation=${installation}`;
+
+/**
+ * A hosted model as Running models names it: a KServe download by its
+ * Hugging Face repository, anything else by its own name.
+ */
+function hostedModelName(data: FixtureDataSet, model: FixtureHostedModel) {
+  const kserve = data.modelBackends.some(
+    b =>
+      b.installation === model.installation &&
+      b.name === model.backend &&
+      b.kind === 'kserve',
+  );
+  const download =
+    model.state === 'downloading' || model.state === 'pullFailed';
+  return (
+    (kserve &&
+      download &&
+      FIXTURE_SERVING_PRESETS.find(p => p.name === model.preset)?.model) ||
+    model.name
+  );
+}
+
+/**
+ * The pages of the index. An area whose items carry notes adds its page
+ * here.
+ */
+export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
+  {
+    title: 'Session',
+    route: '/sessions/:installation/:sessionId',
+    rows: data =>
+      firstOfEachNote(data, data.sessions, session => ({
+        name: session.title,
+        path: `/sessions/${session.installation}/${session.id}`,
+      })),
+  },
+  {
+    title: 'Agent',
+    route: '/customize/agents/:installation/:namespace/:name',
+    rows: data =>
+      firstOfEachNote(
+        data,
+        [
+          ...data.agents,
+          ...data.installations.flatMap(installation =>
+            fixturePublicAgentsOf(data.organizations, installation.name),
+          ),
+        ],
+        agent => ({
+          name: agent.displayName,
+          path: `/customize/agents/${agent.installation}/${agent.namespace}/${agent.name}`,
+        }),
+      ),
+  },
+  {
+    title: 'Connector',
+    route: '/customize/connectors/:installation/:server',
+    rows: data =>
+      firstOfEachNote(data, data.connectors, connector => ({
+        name: connector.displayName,
+        path: `/customize/connectors/${connector.installation}/${connector.name}`,
+      })),
+  },
+  {
+    title: "An organization's connector",
+    // `-` marks the address of a connector outside muster's namespace.
+    route: '/customize/connectors/:installation/-/:namespace/:server',
+    rows: data =>
+      firstOfEachNote(data, data.organizationConnectors, connector => ({
+        name: connector.displayName,
+        path: `/customize/connectors/${connector.installation}/-/${connector.namespace}/${connector.name}`,
+      })),
+  },
+  {
+    title: 'Workspace',
+    route: '/customize/workspaces/:installation/:organization/:name',
+    rows: data =>
+      firstOfEachNote(data, data.workspaces, workspace => ({
+        name: workspace.name,
+        path: `/customize/workspaces/${workspace.installation}/${workspace.organization}/${workspace.name}`,
+      })),
+  },
+  {
+    title: 'Toolchain',
+    route: '/customize/toolchains/:installation/:name',
+    rows: data =>
+      firstOfEachNote(data, data.toolchains, toolchain => {
+        const shared =
+          data.toolchains.filter(
+            other =>
+              other.installation === toolchain.installation &&
+              other.name === toolchain.name,
+          ).length > 1;
+        return {
+          name: toolchain.name,
+          path: `/customize/toolchains/${toolchain.installation}/${toolchain.name}${
+            shared ? `?source=${toolchain.source}` : ''
+          }`,
+        };
+      }),
+  },
+  {
+    title: 'Toolchain source',
+    route: '/customize/toolchains',
+    rows: data =>
+      firstOfEachNote(data, data.toolchainSources, source => ({
+        name: source.repository,
+        path: '/customize/toolchains',
+      })),
+  },
+  {
+    title: 'Workflow',
+    route: '/customize/workflows/:installation/:name',
+    rows: data =>
+      firstOfEachNote(data, data.workflows, workflow => ({
+        name: workflow.name,
+        path: `/customize/workflows/${workflow.installation}/${workflow.name}`,
+      })),
+  },
+  {
+    title: 'Cluster',
+    route: '/platform/clusters/:installation/:namespace/:name',
+    rows: data =>
+      firstOfEachNote(data, data.clusters, cluster => ({
+        name: cluster.name,
+        path: `/platform/clusters/${cluster.installation}/${fixtureClusterNamespaceOf(cluster)}/${cluster.name}`,
+      })),
+  },
+  {
+    // What the person may do on the list, by scenario: Create organization
+    // follows their right to create an `Organization`.
+    title: 'Organizations',
+    route: '/organizations',
+    rows: () => [
+      {
+        name: 'base',
+        shows:
+          'You may create organizations: Create organization, which offers every environment that answered.',
+        path: '/organizations',
+      },
+      {
+        name: 'no-org-create',
+        shows:
+          'You may create no organization (no agent-platform:organizations-admin): no Create organization.',
+        path: '/organizations?fixtures=no-org-create',
+      },
+    ],
+  },
+  {
+    title: 'Organization',
+    route: '/organizations/:installation/:name',
+    rows: data =>
+      firstOfEach(data.organizations, organization => ({
+        name: organization.displayName,
+        path: `/organizations/${organization.installation}/${organization.name}`,
+      })),
+  },
+  {
+    // An installation has no page of its own in fixture mode: each row opens
+    // the page where its state shows.
+    title: 'Installations',
+    rows: data =>
+      data.installations
+        .filter(installation =>
+          (FIXTURE_INSTALLATIONS as readonly string[]).includes(
+            installation.name,
+          ),
+        )
+        .map(installation => ({
+          name: installation.name,
+          shows: installation.shows,
+          path:
+            installation.state === 'reachable'
+              ? `/customize/connectors?installation=${installation.name}`
+              : '/organizations',
+        })),
+  },
+  {
+    title: 'Model',
+    route: '/customize/models/:installation/:namespace/:name',
+    // The model pages read the ModelConfigs from the cluster, so a model of
+    // an installation whose muster the portal cannot reach opens too.
+    rows: data =>
+      firstOfEach(data.models, model => ({
+        name: model.displayName ?? model.name,
+        path: `/customize/models/${model.installation}/${model.namespace}/${model.name}`,
+      })),
+  },
+  {
+    title: 'Usage',
+    route: '/usage/cost',
+    // The Organization filter offers a removed organization's namespace
+    // where the window reaches back to its spend: Cost, over the default 30
+    // days.
+    rows: data =>
+      firstOfEachNote(data, data.removedNamespaces, removed => ({
+        name: removed.namespace,
+        path: scoped('/usage/cost', removed.installation),
+      })),
+  },
+  {
+    title: 'Model hosting: Running models',
+    route: HOSTING,
+    rows: data => [
+      ...firstOfEachNote(data, data.modelBackends, backend => ({
+        name: backend.kind === 'kserve' ? 'KServe' : 'Ollama',
+        path: scoped(HOSTING, backend.installation),
+      })),
+      ...firstOfEachNote(
+        data,
+        data.hostedModels.filter(m => !isUnlistedHostedModel(m)),
+        model => ({
+          name: hostedModelName(data, model),
+          path: scoped(HOSTING, model.installation),
+        }),
+      ),
+    ],
+  },
+  {
+    title: 'Model hosting: GPU pools',
+    route: `${HOSTING}/capacity`,
+    rows: data =>
+      firstOfEachNote(data, data.gpuPools, pool => ({
+        name: pool.name,
+        path: scoped(`${HOSTING}/capacity`, pool.installation),
+      })),
+  },
+  {
+    title: 'Model hosting: Model cache',
+    route: `${HOSTING}/cache`,
+    rows: data => [
+      ...firstOfEachNote(data, data.gpuClusters, cluster => ({
+        name: cluster.name,
+        path: scoped(`${HOSTING}/cache`, cluster.installation),
+      })),
+      ...firstOfEachNote(data, data.cacheClaims, claim => ({
+        name: claim.name,
+        path: scoped(`${HOSTING}/cache`, claim.installation),
+      })),
+    ],
+  },
+];
+
+/** A markdown table cell: on one line, its pipes escaped. */
+export function tableCell(text: string): string {
+  return text.replace(/\s*\n\s*/g, ' ').replace(/\|/g, '\\|');
+}
+
+/**
+ * A markdown table, unpadded: Prettier pads its columns by the text's
+ * display width, which `yarn fixtures index` leaves to it.
+ */
+function table(header: string[], rows: string[][]): string[] {
+  const line = (row: string[]) => `| ${row.map(tableCell).join(' | ')} |`;
+  return [
+    line(header),
+    `| ${header.map(() => '---').join(' | ')} |`,
+    ...rows.map(line),
+  ];
+}
+
+/**
+ * The index's markdown, from the base data set unless another is given, as
+ * Prettier reads it: `yarn fixtures index` writes it through Prettier.
+ */
+export function fixturesIndexMarkdown(
+  data: FixtureDataSet = createFixtureDataSet(),
+  pages: readonly FixtureIndexPage[] = FIXTURE_INDEX_PAGES,
+): string {
+  const lines = [
+    '<!-- Generated by `yarn fixtures index` from the `shows` notes of the fixture data set. Do not edit it by hand: change the note and regenerate. -->',
+    '',
+    '# Fixture mode: seeded states',
+    '',
+    "Where fixture mode's base data set shows each state, by page: the item's name, what it shows and its path. Add the path to the URL `yarn fixtures start` prints. How the index is made and how to add a note: [`fixtures.md`](fixtures.md#the-index-of-seeded-states).",
+  ];
+  for (const page of pages) {
+    lines.push(
+      '',
+      `## ${page.title}`,
+      '',
+      ...(page.route ? [`\`${page.route}\``, ''] : []),
+      ...table(
+        ['Name', 'Shows', 'Path'],
+        page.rows(data).map(row => [row.name, row.shows, `\`${row.path}\``]),
+      ),
+    );
+  }
+  return `${lines.join('\n')}\n`;
+}

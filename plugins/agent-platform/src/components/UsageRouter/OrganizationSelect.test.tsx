@@ -24,6 +24,7 @@ describe('OrganizationSelect', () => {
     const user = userEvent.setup();
     render(
       <OrganizationSelect
+        installation="gazelle"
         namespaces={['kagent', 'org-acme', 'org-marian', 'team-x']}
         value={undefined}
         onChange={() => {}}
@@ -50,11 +51,55 @@ describe('OrganizationSelect', () => {
     ]);
   });
 
+  it('says under a removed organization’s namespace that it is removed, and still answers a choice of it', async () => {
+    const user = userEvent.setup();
+    const onChange = jest.fn();
+    render(
+      <OrganizationSelect
+        installation="gazelle"
+        namespaces={['org-acme', 'agents-gone-x1']}
+        removed={new Set(['agents-gone-x1'])}
+        value={undefined}
+        onChange={onChange}
+      />,
+    );
+
+    await user.click(trigger());
+    expect(
+      screen.getAllByRole('option').map(option => option.textContent),
+    ).toEqual([
+      'All organizations',
+      'acmeorg-acme',
+      'agents-gone-x1Removed: this namespace no longer exists',
+    ]);
+    await user.click(screen.getByRole('option', { name: /agents-gone-x1/ }));
+    expect(onChange).toHaveBeenLastCalledWith('agents-gone-x1');
+  });
+
+  it('marks a removed selection the options do not hold', async () => {
+    const user = userEvent.setup();
+    render(
+      <OrganizationSelect
+        installation="gazelle"
+        namespaces={['org-acme']}
+        removed={new Set(['agents-gone-x1'])}
+        value="agents-gone-x1"
+        onChange={() => {}}
+      />,
+    );
+
+    await user.click(trigger());
+    expect(
+      screen.getByRole('option', { name: /agents-gone-x1/ }),
+    ).toHaveTextContent('Removed: this namespace no longer exists');
+  });
+
   it('answers a choice with the namespace, and every organization with nothing', async () => {
     const user = userEvent.setup();
     const onChange = jest.fn();
     const { rerender } = render(
       <OrganizationSelect
+        installation="gazelle"
         namespaces={['kagent', 'org-acme']}
         value={undefined}
         onChange={onChange}
@@ -68,6 +113,7 @@ describe('OrganizationSelect', () => {
     // The control is the URL's: the parent answers the choice with the value.
     rerender(
       <OrganizationSelect
+        installation="gazelle"
         namespaces={['kagent', 'org-acme']}
         value="org-acme"
         onChange={onChange}
@@ -84,6 +130,7 @@ describe('OrganizationSelect', () => {
     const user = userEvent.setup();
     render(
       <OrganizationSelect
+        installation="gazelle"
         namespaces={['kagent']}
         value="org-deep-link"
         onChange={() => {}}
@@ -103,6 +150,7 @@ describe('OrganizationSelect', () => {
     const namespaces = ['kagent', 'org-agent-platform-test-b'];
     const { rerender } = render(
       <OrganizationSelect
+        installation="gazelle"
         namespaces={namespaces}
         value={undefined}
         onChange={onChange}
@@ -117,6 +165,7 @@ describe('OrganizationSelect', () => {
 
     rerender(
       <OrganizationSelect
+        installation="gazelle"
         namespaces={namespaces}
         value="org-agent-platform-test-b"
         onChange={onChange}
@@ -130,6 +179,7 @@ describe('OrganizationSelect', () => {
     const user = userEvent.setup();
     render(
       <OrganizationSelect
+        installation="gazelle"
         // `org-acme` is a Giant Swarm organization no answer names, beside
         // the organization acme; `org-team-x` and `team-x` read the same too.
         namespaces={['org-acme', 'org-acme-x', 'org-team-x', 'team-x']}
@@ -154,6 +204,7 @@ describe('OrganizationSelect', () => {
     const name = 'a-rather-long-organization-name-that-would-widen-the-header';
     const { container, rerender } = render(
       <OrganizationSelect
+        installation="gazelle"
         namespaces={['kagent', `org-${name}`]}
         value={`org-${name}`}
         onChange={() => {}}
@@ -168,6 +219,7 @@ describe('OrganizationSelect', () => {
 
     rerender(
       <OrganizationSelect
+        installation="gazelle"
         namespaces={['kagent', `org-${name}`]}
         value={undefined}
         onChange={() => {}}
@@ -210,6 +262,7 @@ describe('OrganizationSelect', () => {
       const name = 'a-rather-long-organization-name';
       render(
         <OrganizationSelect
+          installation="gazelle"
           namespaces={['kagent', `org-${name}`]}
           value={`org-${name}`}
           onChange={() => {}}
@@ -226,6 +279,7 @@ describe('OrganizationSelect', () => {
       const user = userEvent.setup();
       render(
         <OrganizationSelect
+          installation="gazelle"
           namespaces={['kagent', 'org-acme']}
           value="org-acme"
           onChange={() => {}}

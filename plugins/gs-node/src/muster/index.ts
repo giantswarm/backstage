@@ -4,6 +4,7 @@
  * (muster, plans, roadmap).
  */
 export * from './MusterMcpClient';
+export * from './approvalTool';
 export * from './musterInstallations';
 export * from './authLogin';
 export * from './serverGateway';

@@ -5,11 +5,13 @@ import { useTrackedMutation } from '@giantswarm/backstage-plugin-analytics-react
 import {
   AgentManagerError,
   AgentManagerNotConnectedError,
+  type AgentApprovalChange,
   type AgentSpec,
   type CommitAgentResult,
   type CreateAgentResult,
 } from '../lib/agentManager';
 import { markAgentDeployed } from '../lib/pendingAgentCreations';
+import { musterPublicAgentsQueryKey } from '../lib/queryKeys';
 import { useAgentManagerClient } from './useAgentManager';
 
 /**
@@ -31,9 +33,25 @@ export type CreateAgentFailure = {
   signInRequired?: boolean;
 };
 
+/**
+ * A live create: the result, and when the approval settings `create_agent`
+ * does not take were refused afterwards, agent-manager's words (the agent
+ * exists, with the connectors' settings where those would have been).
+ */
+export type DeployAgentResult = CreateAgentResult & {
+  approvalFailure?: string;
+};
+
 export type CreateAgentState = {
-  /** `create_agent` as the person: applies the release live. */
-  deploy: (spec: AgentSpec) => Promise<CreateAgentResult>;
+  /**
+   * `create_agent` as the person: applies the release live; then, with
+   * `followUp`, `set_agent_approval` for what `create_agent` does not take
+   * (an `Allow` over a connector's `Ask`, an allowing default).
+   */
+  deploy: (
+    spec: AgentSpec,
+    followUp?: AgentApprovalChange,
+  ) => Promise<DeployAgentResult>;
   /** `create_agent` with `mode: commit`: a pull request instead. */
   commit: (spec: AgentSpec) => Promise<CommitAgentResult>;
   isDeploying: boolean;
@@ -89,21 +107,53 @@ export function useCreateAgent(
       markAgentDeployed(installation, spec);
       // Every api.kagent.dev list on this installation, keyed the way the
       // kubernetes-react read hooks key them; the roster re-reads on its next
-      // render and the detail page reads fresh anyway.
-      return queryClient.invalidateQueries({
-        queryKey: ['cluster', installation, 'list', 'api.kagent.dev'],
-      });
+      // render and the detail page reads fresh anyway. So do an
+      // organization's own lists, and the public listing, which names a
+      // public namespace only once it holds an agent.
+      return Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ['cluster', installation, 'list', 'api.kagent.dev'],
+        }),
+        queryClient.invalidateQueries({
+          queryKey: musterPublicAgentsQueryKey(installation),
+        }),
+      ]);
     },
     [queryClient, installation],
   );
 
   const deployMutation = useTrackedMutation({
-    mutationFn: (spec: AgentSpec) => requireClient().createAgent(spec),
+    mutationFn: async ({
+      spec,
+      followUp,
+    }: {
+      spec: AgentSpec;
+      followUp?: AgentApprovalChange;
+    }): Promise<DeployAgentResult> => {
+      const agentManager = requireClient();
+      const result = await agentManager.createAgent(spec);
+      if (!followUp) {
+        return result;
+      }
+      try {
+        await agentManager.setAgentApproval(
+          spec.namespace,
+          spec.name,
+          followUp,
+        );
+        return result;
+      } catch (error) {
+        return {
+          ...result,
+          approvalFailure: classifyCreateFailure(error).message,
+        };
+      }
+    },
     event: () => ({
       name: 'AgentPlatform.agentCreated',
       attributes: { mode: 'deploy' },
     }),
-    onSuccess: (_result, spec) => onDeployed(spec),
+    onSuccess: (_result, { spec }) => onDeployed(spec),
   });
   const commitMutation = useTrackedMutation({
     mutationFn: (spec: AgentSpec) => requireClient().commitAgent(spec),
@@ -113,7 +163,12 @@ export function useCreateAgent(
     }),
   });
 
-  const { mutateAsync: deploy, reset: resetDeploy } = deployMutation;
+  const { mutateAsync: deployAsync, reset: resetDeploy } = deployMutation;
+  const deploy = useCallback(
+    (spec: AgentSpec, followUp?: AgentApprovalChange) =>
+      deployAsync({ spec, followUp }),
+    [deployAsync],
+  );
   const { mutateAsync: commit, reset: resetCommit } = commitMutation;
   const error = deployMutation.error ?? commitMutation.error;
 

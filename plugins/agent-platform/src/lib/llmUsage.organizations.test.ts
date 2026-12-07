@@ -18,11 +18,41 @@ const unknown = { agent_namespace: 'unknown', agent: 'unknown' };
 
 // The organization agent-manager names the namespace as.
 const organizations = organizationDirectory([
-  { namespace: 'org-alpha', organization: 'alpha', parent: 'org-parent' },
+  { namespace: 'org-alpha', organization: 'alpha' },
 ]);
-const options = { unknownLabel: 'Unattributed', organizations };
+// The platform's namespace gazelle's `get_info` names.
+const options = {
+  unknownLabel: 'Unattributed',
+  organizations,
+  platformNamespace: 'kagent',
+};
 
 describe('reduceByOrganization', () => {
+  // After the change-over the platform's namespace is `public-agents`, and
+  // calls still labelled `kagent` are a namespace like any other.
+  it.each([
+    ['kagent', 'kagent', 'public-agents'],
+    ['public-agents', 'public-agents', 'kagent'],
+  ])(
+    "reads the namespace get_info names (%s) as None, and %s's other as itself",
+    (platformNamespace, platformRow, other) => {
+      const rows = reduceByOrganization({
+        ...options,
+        platformNamespace,
+        cost: [
+          sample({ agent_namespace: platformRow, agent: 'a' }, '2'),
+          sample({ agent_namespace: other, agent: 'b' }, '1'),
+        ],
+        tokens: [],
+        calls: [],
+      });
+      expect(rows.map(row => [row.namespace, row.label, row.kind])).toEqual([
+        [platformRow, 'None', 'platform'],
+        [other, other, 'namespace'],
+      ]);
+    },
+  );
+
   it('rolls every agent of a namespace into one row, named as the Agents list names it', () => {
     const rows = reduceByOrganization({
       ...options,
@@ -190,6 +220,7 @@ describe('buildLlmUsage', () => {
     const usage = buildLlmUsage({
       agents,
       organizations,
+      platformNamespace: 'kagent',
       installation: 'gazelle',
       hrefFor: () => undefined,
       unknownAgentLabel: 'Unattributed',

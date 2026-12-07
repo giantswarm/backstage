@@ -21,7 +21,9 @@ import {
   selectAgentsInventoryFailure,
   selectKagentMissing,
   selectUnknownPin,
+  withPublicAgents,
 } from './helpers';
+import type { PublicAgentSummary } from '../../lib/publicNamespaces';
 import { organizationDirectory } from '../../lib/organizations';
 
 function makeAgent(
@@ -262,7 +264,7 @@ describe('toAgentRow', () => {
 
     // The organization as agent-manager names the namespace.
     const organizations = organizationDirectory([
-      { namespace: 'org-acme', organization: 'acme', parent: 'org-parent' },
+      { namespace: 'org-acme', organization: 'acme' },
     ]);
     expect(
       toAgentRow(agent, [], undefined, undefined, undefined, organizations),
@@ -270,6 +272,49 @@ describe('toAgentRow', () => {
       tenant: 'acme',
       createdBy: 'ana@acme.example',
     });
+  });
+
+  // The platform's namespace is the one the installation's get_info names:
+  // `kagent` before the change-over, `public-agents` after it.
+  it.each([
+    ['kagent', 'public-agents'],
+    ['public-agents', 'kagent'],
+  ])(
+    'names an agent in %s, the platform namespace, Platform, and one in %s a namespace',
+    (platform, other) => {
+      const directory = organizationDirectory([]);
+      const ownerIn = (namespace: string) =>
+        toAgentRow(
+          makeAgent({ name: 'helper', namespace }),
+          [],
+          undefined,
+          undefined,
+          undefined,
+          directory,
+          platform,
+        ).tenant;
+      expect(ownerIn(platform)).toBe('Platform');
+      expect(ownerIn(other)).toBe(`namespace ${other}`);
+    },
+  );
+
+  it('names no owner while the installation is read, but an organization it knows', () => {
+    const organizations = organizationDirectory([
+      { namespace: 'org-acme', organization: 'acme' },
+    ]);
+    const pendingOwnerIn = (namespace: string) =>
+      toAgentRow(
+        makeAgent({ name: 'helper', namespace }),
+        [],
+        undefined,
+        undefined,
+        undefined,
+        organizations,
+        undefined,
+        true,
+      );
+    expect(pendingOwnerIn('kagent')).not.toHaveProperty('tenant');
+    expect(pendingOwnerIn('org-acme').tenant).toBe('acme');
   });
 
   it('carries the creator’s name where one is recorded', () => {
@@ -1007,5 +1052,91 @@ describe('agentManagerSessionGate', () => {
         'golem',
       ),
     ).toEqual({});
+  });
+});
+
+describe('withPublicAgents', () => {
+  // Opaque names: the owner comes from agent-manager's answers only.
+  const owners: Record<string, { organization: string; member: boolean }> = {
+    'share-3fa': { organization: 'lumen', member: false },
+    'share-91c': { organization: 'payments', member: true },
+  };
+  const ownerOf = (namespace: string) => owners[namespace];
+  const summary = (
+    partial: Partial<PublicAgentSummary> & { name: string; namespace: string },
+  ): PublicAgentSummary => ({
+    organization: owners[partial.namespace].organization,
+    ready: true,
+    ...partial,
+  });
+
+  it('names the organization of a public agent the read holds, once', () => {
+    const read = [
+      toAgentRow(makeAgent({ name: 'guide', namespace: 'share-3fa' }), []),
+      toAgentRow(makeAgent({ name: 'helper', namespace: 'team-a' }), []),
+    ];
+    const rows = withPublicAgents(
+      read,
+      'installation-1',
+      [summary({ name: 'guide', namespace: 'share-3fa' })],
+      ownerOf,
+    );
+    expect(
+      rows.map(row => [row.id, row.tenant, row.publicOwner?.organization]),
+    ).toEqual([
+      ['installation-1/share-3fa/guide', 'lumen', 'lumen'],
+      ['installation-1/team-a/helper', 'namespace team-a', undefined],
+    ]);
+  });
+
+  it('joins a public agent the read does not hold, from its summary', () => {
+    const [row] = withPublicAgents(
+      [],
+      'installation-1',
+      [
+        summary({
+          name: 'triage',
+          namespace: 'share-91c',
+          displayName: 'Triage desk',
+          toolset: ['preset:read-only'],
+          ready: null,
+          defaultWorkspace: 'share-91c/notes',
+          defaultToolchains: ['go@0.1.0'],
+        }),
+      ],
+      ownerOf,
+    );
+    expect(row).toMatchObject({
+      id: 'installation-1/share-91c/triage',
+      name: 'Triage desk',
+      technicalName: 'triage',
+      tenant: 'payments',
+      publicOwner: { organization: 'payments' },
+      readiness: 'pending',
+      defaultWorkspace: 'notes',
+      defaultToolchains: [{ name: 'go', version: '0.1.0' }],
+      toolset: {
+        state: 'declared',
+        selectors: ['preset:read-only'],
+        carrier: 'triage',
+      },
+    });
+  });
+
+  it.each([
+    [
+      'no toolset but muster bound',
+      { implicitFullAccess: true },
+      { state: 'implicit-full' },
+    ],
+    ['no toolset and no muster', {}, { state: 'no-gateway' }],
+  ])('says a summary with %s as its toolset', (_case, fields, toolset) => {
+    const [row] = withPublicAgents(
+      [],
+      'installation-1',
+      [summary({ name: 'guide', namespace: 'share-3fa', ...fields })],
+      ownerOf,
+    );
+    expect(row.toolset).toMatchObject(toolset);
   });
 });

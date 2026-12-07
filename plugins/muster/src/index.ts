@@ -22,7 +22,15 @@ export type {
   ConnectorName,
   ConnectorNamesResponse,
   MusterApi,
+  ApprovalDecisionResult,
+  ApprovalLookup,
+  ApprovalFailure,
+  ApprovalRefusal,
+  ApprovalView,
+  ApprovalValue,
+  ApprovalStepView,
   MusterAuthProvidersApi,
+  MusterProviderAppGrant,
   MusterUnauthorizedReason,
   McpServerRuntime,
   MusterToolProgress,
@@ -34,6 +42,10 @@ export type {
   ToolKind,
   ToolSummary,
   ToolsetPreset,
+  ToolApproval,
+  ToolApprovalSource,
+  AgentToolsArgument,
+  ToolConnectorRef,
 } from './apis';
 export {
   MCPServer,
@@ -65,6 +77,16 @@ export {
 } from './lib/toolAnnotations';
 export type { ToolEffect } from './lib/toolAnnotations';
 export { serverPageResolver } from './lib/toolGrouping';
+export {
+  APPROVAL_SETTINGS,
+  APPROVAL_SETTING_HINTS,
+  APPROVAL_SETTING_LABELS,
+  BUILT_IN_HINT,
+  approvalSourceLabel,
+  reportedSetting,
+  storedSetting,
+} from './lib/toolApproval';
+export type { ApprovalSetting } from './lib/toolApproval';
 export {
   ORGANIZATION_CONNECTOR_SEGMENT,
   connectorPageHref,
@@ -111,6 +133,7 @@ export {
   useMusterInstance,
   useMusterInstallations,
   musterInstallationsQueryKey,
+  selectMusterInstallations,
 } from './components/MusterInstanceProvider';
 export type {
   MusterInstance,
@@ -126,6 +149,9 @@ export {
   toolTableItem,
   ToolMarkers,
   hasMarkers,
+  ApprovalBadge,
+  ApprovalRadioGroup,
+  MarkerBadge,
   ServerSignIn,
   useConnectorLabel,
   useConnectorLabels,
@@ -146,6 +172,9 @@ export type {
   ToolTableItem,
   ToolRowMode,
   ToolMarkersProps,
+  ApprovalBadgeProps,
+  ApprovalRadioGroupProps,
+  MarkerBadgeProps,
   ServerSignInProps,
   ServerSignInState,
   SignedIn,
@@ -214,6 +243,8 @@ export type {
   ProviderAppSignInProps,
 } from './components/ProviderAppSignIn';
 export { ProviderAppConnections } from './components/ProviderAppConnections';
+export { ConnectingServersNotice } from './components/ConnectingServersNotice';
+export { connectingServersRefetchInterval } from './lib/connectingServers';
 export type { ProviderAppConnectionsProps } from './components/ProviderAppConnections';
 export {
   McpSignInProvider,

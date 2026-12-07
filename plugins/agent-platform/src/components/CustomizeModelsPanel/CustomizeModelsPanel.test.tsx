@@ -79,12 +79,17 @@ let mockDirectory = new Map<
   {
     namespace: string;
     organization: string;
-    parent: string;
     displayName?: string;
   }
 >();
+// The platform's namespace every installation's get_info names, and none
+// still being read.
 jest.mock('../OrganizationDirectoryProvider', () => ({
-  useOrganizationDirectory: () => ({ directory: mockDirectory }),
+  useOrganizationDirectory: () => ({
+    directory: mockDirectory,
+    platformNamespaceOf: () => 'kagent',
+    isLoadingOf: () => false,
+  }),
 }));
 jest.mock('../AgentsDataProvider', () => ({
   useAgents: () => ({ rows: agents, ...mockAgentsRead }),
@@ -144,7 +149,6 @@ const labDirectory = () =>
       {
         namespace: LAB_NAMESPACE,
         organization: 'default',
-        parent: 'org-gs',
         displayName: 'Lab',
       },
     ],
@@ -358,7 +362,6 @@ describe('CustomizeModelsPanel', () => {
         {
           namespace: other,
           organization: 'lab',
-          parent: 'org-other',
           displayName: 'Lab',
         },
       ],

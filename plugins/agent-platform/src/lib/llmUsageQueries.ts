@@ -5,6 +5,7 @@ import {
   AgentgatewayGenAiServerRequestDuration as RequestDuration,
   AgentgatewayGenAiServerTimePerOutputToken as TimePerOutputToken,
   AgentgatewayRequestsTotal as Requests,
+  KubeNamespaceCreated,
 } from '@giantswarm/backstage-plugin-gs';
 import {
   counterIncrease,
@@ -69,9 +70,11 @@ export type LlmUsageQueryOptions = {
   days?: number;
   /**
    * Only the traffic of agents in this organization, the Kubernetes namespace
-   * an agent runs in (`agent_namespace`). All agents when absent.
+   * an agent runs in (`agent_namespace`), or in several: an organization's
+   * organization namespace and its public namespace, its two lines of spend
+   * (`usageLinesOf`). All agents when absent.
    */
-  org?: string;
+  org?: string | readonly string[];
   /**
    * One calendar month (`YYYY-MM`, UTC) instead of the days: a past month is
    * its exact days, evaluated at its end; the current month is month-to-date.
@@ -182,13 +185,34 @@ export function windowDaysOf(days: number | undefined): number {
   return Math.max(1, Math.round(days));
 }
 
+/** The namespaces `org` names, none for every organization. */
+function namespacesOf(org: LlmUsageQueryOptions['org']): readonly string[] {
+  if (org === undefined) {
+    return [];
+  }
+  return (typeof org === 'string' ? [org] : org).filter(Boolean);
+}
+
+/** A value as a regular expression that matches it alone, literally. */
+function regexLiteral(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 /**
  * The label matcher restricting a gen_ai metric to one organization, or the
- * empty string. The value is escaped, so a namespace read from the URL cannot
- * change the query's shape.
+ * empty string: one namespace by equality, an organization's two lines by a
+ * regular expression of the two (PromQL anchors it). The values are escaped,
+ * so a namespace read from the URL cannot change the query's shape.
  */
-function orgSelector(org: string | undefined): string {
-  return org ? `{agent_namespace="${promqlString(org)}"}` : '';
+function orgSelector(org: LlmUsageQueryOptions['org']): string {
+  const namespaces = namespacesOf(org);
+  if (namespaces.length === 0) {
+    return '';
+  }
+  if (namespaces.length === 1) {
+    return `{agent_namespace="${promqlString(namespaces[0])}"}`;
+  }
+  return `{agent_namespace=~"${promqlString(namespaces.map(regexLiteral).join('|'))}"}`;
 }
 
 /**
@@ -236,6 +260,24 @@ export function organizationsSeenQueryFor(
   const { range, at } = usageWindowSpec(options);
   const pin = at === undefined ? '' : ` @ ${at}`;
   return `count by (agent_namespace) (last_over_time(${TokenUsage.name}_sum[${range}]${pin}))`;
+}
+
+/**
+ * How far back a namespace's kube-state-metrics series counts as the
+ * namespace being there now: a gap in the exporter's scrapes shorter than
+ * this removes nothing.
+ */
+export const NAMESPACE_PRESENT_LOOKBACK = '1h';
+
+/**
+ * The namespaces the cluster has now, one series per `namespace`, as
+ * kube-state-metrics reports them, for the Organization scope to tell the
+ * namespace of a removed organization from a current one. Never pinned to the
+ * window: a namespace is removed now, whatever window the page reads. The
+ * value is a count of series and is not read.
+ */
+export function namespacesPresentQuery(): string {
+  return `count by (namespace) (last_over_time(${KubeNamespaceCreated.name}[${NAMESPACE_PRESENT_LOOKBACK}]))`;
 }
 
 /**
@@ -334,7 +376,9 @@ export function llmUsageQueriesFor({
  * same window as {@link llmUsageQueriesFor}: the monthly view's by-person
  * table (giantswarm/backstage#2672). No model calls: the duration histogram
  * is the server's, and the label is not asserted on it. Tokens keep
- * `gen_ai_token_type` so each person's tokens are counted once.
+ * `gen_ai_token_type` so each person's tokens are counted once. Over several
+ * namespaces (an organization's two lines) they keep `agent_namespace` too,
+ * so each line has its own persons.
  */
 export function byPersonQueriesFor({
   days,
@@ -344,9 +388,10 @@ export function byPersonQueriesFor({
 }: LlmUsageQueryOptions = {}) {
   const { range, at } = usageWindowSpec({ days, month, now });
   const only = orgSelector(org);
+  const byLine = namespacesOf(org).length > 1 ? 'agent_namespace, ' : '';
   return {
-    cost: `sum by (user) ${counterIncrease(`${Cost.name}${only}`, range, undefined, at)}`,
-    tokens: `sum by (user, gen_ai_token_type) ${counterIncrease(`${TokenUsage.name}_sum${only}`, range, undefined, at)}`,
+    cost: `sum by (${byLine}user) ${counterIncrease(`${Cost.name}${only}`, range, undefined, at)}`,
+    tokens: `sum by (${byLine}user, gen_ai_token_type) ${counterIncrease(`${TokenUsage.name}_sum${only}`, range, undefined, at)}`,
   };
 }
 

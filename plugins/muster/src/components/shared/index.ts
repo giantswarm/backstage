@@ -2,12 +2,24 @@ export { SectionHeader } from './SectionHeader';
 export type { SectionHeaderProps } from './SectionHeader';
 export { StateBadge } from './StateBadge';
 export type { StateBadgeProps } from './StateBadge';
-export { EffectBadge } from './EffectBadge';
-export type { EffectBadgeProps } from './EffectBadge';
 export { WorkflowEffectBadge } from './WorkflowEffectBadge';
 export type { WorkflowEffectBadgeProps } from './WorkflowEffectBadge';
-export { MarkerBadge } from './MarkerBadge';
-export type { MarkerBadgeProps } from './MarkerBadge';
+// `EffectBadge` and `MarkerBadge` moved to `ui-react` when the agent
+// platform's approval card needed the effect badge too. Re-exported from here
+// so muster's own call sites and its public `src/index.ts` surface stay
+// unchanged.
+export {
+  EffectBadge,
+  MarkerBadge,
+} from '@giantswarm/backstage-plugin-ui-react';
+export type {
+  EffectBadgeProps,
+  MarkerBadgeProps,
+} from '@giantswarm/backstage-plugin-ui-react';
+export { ApprovalBadge } from './ApprovalBadge';
+export type { ApprovalBadgeProps } from './ApprovalBadge';
+export { ApprovalRadioGroup } from './ApprovalRadioGroup';
+export type { ApprovalRadioGroupProps } from './ApprovalRadioGroup';
 // `Stat` moved to `ui-react` when the agent-platform Usage page needed it too.
 // Re-exported from here so muster's own call sites and its public
 // `src/index.ts` surface stay unchanged.
@@ -66,6 +78,7 @@ export {
   needsSignIn,
   signInRefusalOf,
   useServerNeedsSignIn,
+  useServerSignedIn,
   useServerSignIn,
 } from './useServerSignIn';
 export type {
@@ -96,3 +109,9 @@ export type {
 } from './DefinitionEditorDialog';
 export { TruncatedListNote } from './TruncatedListNote';
 export type { TruncatedListNoteProps } from './TruncatedListNote';
+export {
+  toolApprovalFacet,
+  toolEffectFacet,
+  ToolListToolbar,
+  useToolListFilter,
+} from './ToolListFilter';

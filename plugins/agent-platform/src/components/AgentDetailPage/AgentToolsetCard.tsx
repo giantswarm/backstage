@@ -1,9 +1,13 @@
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useRouteRef } from '@backstage/frontend-plugin-api';
 import { Alert, Flex, Text } from '@backstage/ui';
 import { makeStyles } from '@material-ui/core';
 import { Agent } from '@giantswarm/backstage-plugin-kubernetes-react';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- These pages share muster's session catalogue and connector UI.
 import {
+  ApprovalBadge,
+  approvalSourceLabel,
+  reportedSetting,
   serverPageResolver,
   ServerSignIn,
   useConnectorLabels,
@@ -22,6 +26,18 @@ import { useMusterPluginApi } from '../../hooks/useMusterPluginApi';
 import { useMusterServers } from '../../hooks/useMusterServers';
 import { useMusterToolCatalogue } from '../../hooks/useMusterToolCatalogue';
 import { useToolsetResolution } from '../../hooks/useToolsetResolution';
+import { useAgentApproval } from '../../hooks/useAgentApproval';
+import {
+  AGENT_APPROVAL_SETTING_HINTS,
+  APPROVAL_NOT_ENFORCED_NOTE,
+  reportSummary,
+} from '../../lib/agentApproval';
+import {
+  publicOwnerName,
+  publicServerOwnerOf,
+  type PublicOwner,
+} from '../../lib/publicNamespaces';
+import { OWNER_LABEL } from '../../lib/tenants';
 import {
   buildCatalogue,
   parseSelector,
@@ -34,6 +50,8 @@ import {
 import { musterServersExternalRouteRef } from '../../routes';
 import { useConnectorPageLinks } from '../../hooks/useConnectorPageLinks';
 import { ToolsetResolutionList } from '../ToolsetResolutionList';
+import { useOrganizationDirectory } from '../OrganizationDirectoryProvider';
+import { PublicBadge } from '../PublicBadge';
 
 const useStyles = makeStyles(theme => ({
   selectors: {
@@ -61,6 +79,13 @@ const useStyles = makeStyles(theme => ({
     color: theme.palette.text.secondary,
     textDecoration: 'line-through',
   },
+  // The organization beside a public namespace's server reads as text, not
+  // as part of the selector.
+  publicOwner: {
+    fontFamily: theme.typography.fontFamily,
+    textDecoration: 'none',
+    display: 'inline-block',
+  },
   heading: {
     marginTop: theme.spacing(1),
   },
@@ -74,14 +99,18 @@ function selectorTitle(selector: string, isUnmatched: boolean) {
 
 /**
  * The declared selectors as chips — a preset by its label, anything else as
- * written — the ones matching nothing for the viewer struck through.
+ * written — the ones matching nothing for the viewer struck through. A
+ * public namespace's server (`publicOwnerOf`) names its organization, with
+ * the Public badge.
  */
 function DeclaredSelectors({
   selectors,
   unmatched,
+  publicOwnerOf,
 }: {
   selectors: string[];
   unmatched: string[];
+  publicOwnerOf: (selector: string) => PublicOwner | undefined;
 }) {
   const classes = useStyles();
   const missing = new Set(unmatched);
@@ -97,6 +126,7 @@ function DeclaredSelectors({
         >
           {visible.map(selector => {
             const isUnmatched = missing.has(selector);
+            const publicOwner = publicOwnerOf(selector);
             return (
               <span
                 key={selector}
@@ -112,6 +142,12 @@ function DeclaredSelectors({
               >
                 {selectorLabel(selector)}
                 {isUnmatched ? ' (matches nothing for you)' : ''}
+                {publicOwner && (
+                  <span className={classes.publicOwner}>
+                    {` · ${OWNER_LABEL}: ${publicOwnerName(publicOwner)} `}
+                    <PublicBadge owner={publicOwner} noun="connector" />
+                  </span>
+                )}
               </span>
             );
           })}
@@ -177,7 +213,25 @@ export function AgentToolsetCard({ agent }: { agent: Agent }) {
     [declared],
   );
   const shape = toolsetShape(selectors);
+  // The organization of a public namespace's server the toolset names, as
+  // agent-manager names the namespace's organization.
+  const { publicOwnerOf } = useOrganizationDirectory();
+  const publicOwnerOfSelector = useCallback(
+    (selector: string) => {
+      const parsed = parseSelector(selector);
+      return parsed?.kind === 'server'
+        ? publicServerOwnerOf(parsed.name, serverNamespace =>
+            publicOwnerOf(installation, serverNamespace),
+          )
+        : undefined;
+    },
+    [publicOwnerOf, installation],
+  );
   const { info: managerInfo } = useAgentManagerInfo(installation);
+  // The agent's approval of each tool (tool approval), when agent-manager
+  // reports its settings: a column of the list below.
+  const approval = useAgentApproval(installation, namespace, agent.getName());
+  const approvalReady = approval.active && approval.report.status === 'ready';
   const isBound = managerInfo?.capabilities?.toolsetBound === true;
 
   const musterApi = useMusterPluginApi();
@@ -297,6 +351,7 @@ export function AgentToolsetCard({ agent }: { agent: Agent }) {
         <DeclaredSelectors
           selectors={selectors}
           unmatched={resolution.unmatched}
+          publicOwnerOf={publicOwnerOfSelector}
         />
         <ToolsetEnforcement isBound={isBound} />
         {shape === 'full' && (
@@ -344,14 +399,61 @@ export function AgentToolsetCard({ agent }: { agent: Agent }) {
           className={classes.heading}
         >
           Resolves to, for you
-          {resolution.status === 'resolved'
+          {resolution.status === 'resolved' && !resolution.connecting?.length
             ? ` (${resolution.tools.length})`
             : ''}
         </Text>
+        {approvalReady && (
+          <Text variant="body-small">
+            Approval for this agent:{' '}
+            {reportSummary(
+              approval.report,
+              approval.notEnforced,
+              approval.pending,
+            )}
+            .
+          </Text>
+        )}
+        {approval.active && approval.notEnforced && (
+          <Alert
+            status="warning"
+            title="Approval settings not enforced"
+            description={APPROVAL_NOT_ENFORCED_NOTE}
+          />
+        )}
         <ToolsetResolutionList
           resolution={resolution}
           servers={servers}
           toolHref={toolHref}
+          trailingOf={
+            approvalReady
+              ? tool => {
+                  const reported = approval.byName.get(tool.name)?.approval;
+                  if (!reported) {
+                    return null;
+                  }
+                  return (
+                    <span
+                      title={
+                        approval.notEnforced
+                          ? `${approvalSourceLabel(reported.source)} (saved, not enforced)`
+                          : approvalSourceLabel(reported.source)
+                      }
+                    >
+                      <ApprovalBadge
+                        setting={reportedSetting(reported)}
+                        builtIn={reported.source === 'builtin'}
+                        hint={
+                          AGENT_APPROVAL_SETTING_HINTS[
+                            reportedSetting(reported)
+                          ]
+                        }
+                      />
+                    </span>
+                  );
+                }
+              : undefined
+          }
         />
       </Flex>
     );

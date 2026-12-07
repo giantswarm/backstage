@@ -12,10 +12,21 @@ import {
 
 import { AgentManagerError } from '../lib/agentManager';
 import type { CredentialCommit } from '../lib/credentialOperations';
-import { modelConfigEditOwner } from '../lib/modelConfigs';
+import {
+  isEditOwnerUndecided,
+  modelConfigEditOwner,
+  modelOrganizationOf,
+  modelPlaceArguments,
+} from '../lib/modelConfigs';
 import { modeArgument } from '../lib/organizations';
-import { musterModelDeleteCheckQueryKey } from '../lib/queryKeys';
-import { useOrganizationDirectory } from '../components/OrganizationDirectoryProvider';
+import {
+  musterAgentManagerModelConfigsQueryKey,
+  musterModelDeleteCheckQueryKey,
+} from '../lib/queryKeys';
+import {
+  organizationsUndecided,
+  useOrganizationDirectory,
+} from '../components/OrganizationDirectoryProvider';
 import { useAgentManagerClient } from './useAgentManager';
 import {
   useOrganizationContentMode,
@@ -61,7 +72,9 @@ export class AgentManagerUnavailableError extends Error {
  * request that removes the model's file, and the answer carries it
  * (`commit`); the model stays until it is merged. That mode also lets a model
  * Flux applies from the organization's path be deleted
- * (`modelConfigEditOwner`).
+ * (`modelConfigEditOwner`). A model of the organization's public namespace
+ * is deleted, and checked, by the organization's name with `public: true`
+ * (`modelOrganizationOf`).
  *
  * Call this from inside the plugin's `QueryClientProvider` — from the page,
  * not the actions element handed to `useProvidePageHeaderActions` (see
@@ -74,16 +87,29 @@ export function useDeleteModelConfig(modelConfig: ModelConfig | undefined) {
 
   const cluster = modelConfig?.cluster ?? '';
   const client = useAgentManagerClient(cluster);
-  const { directory } = useOrganizationDirectory();
+  const organizations = useOrganizationDirectory();
+  const { directory, platformNamespaceOf } = organizations;
   const name = modelConfig?.getName();
   const namespace = modelConfig?.getNamespace();
+  // The person's organizations here, which name the public namespaces of
+  // their own.
+  const listing = organizations.organizationsOf(cluster);
+  // How agent-manager's tools take the model's organization, if it has one.
+  const place = modelPlaceArguments(
+    modelOrganizationOf(namespace ?? '', directory, listing),
+  );
   const contentMode = useOrganizationContentMode();
   const pageMode = useOrganizationContentModeOf(
     modelConfig ? cluster : undefined,
     namespace,
   );
   const owner = modelConfig
-    ? modelConfigEditOwner(modelConfig, directory, pageMode)
+    ? modelConfigEditOwner(modelConfig, {
+        directory,
+        listing,
+        platform: platformNamespaceOf(cluster),
+        contentMode: pageMode,
+      })
     : undefined;
 
   const deleteCheck = useQuery({
@@ -97,6 +123,7 @@ export function useDeleteModelConfig(modelConfig: ModelConfig | undefined) {
       try {
         await client!.deleteModel(namespace!, name!, {
           dryRun: true,
+          ...place,
           ...modeArgument(await contentMode(cluster, namespace!)),
         });
       } catch (error) {
@@ -122,8 +149,28 @@ export function useDeleteModelConfig(modelConfig: ModelConfig | undefined) {
   const isAllowed = deleteCheck.data === true;
   // A Flux model of an organization waits for the mode, which decides
   // whether it is offered at all.
+  // A model agent-manager wrote outside the known organizations, while the
+  // platform's namespace is not known: it may be the installation's own.
+  // While the directory reads, it waits; once that failed, it says why.
+  const platformUndecided = Boolean(
+    modelConfig &&
+    isEditOwnerUndecided(
+      modelConfig,
+      directory,
+      platformNamespaceOf(cluster),
+      listing,
+    ),
+  );
+  const platformFailure =
+    platformUndecided && !organizations.isLoadingOf(cluster)
+      ? `Could not tell whether this is one of ${cluster}'s own models, which are deleted through agent-manager. ${
+          organizationsUndecided(organizations, cluster) ??
+          'agent-manager has not named the namespace of its models.'
+        }`
+      : undefined;
   const modePending =
-    !pageMode && Boolean(namespace && directory.has(namespace));
+    (!pageMode && place.organization !== undefined) ||
+    (platformUndecided && !platformFailure);
   const isCheckingPermission = deleteCheck.isLoading || modePending;
   const unavailable = useMemo(
     () =>
@@ -132,7 +179,12 @@ export function useDeleteModelConfig(modelConfig: ModelConfig | undefined) {
         : undefined,
     [modelConfig, client, cluster],
   );
-  const checkError = unavailable ?? (deleteCheck.error as Error | null);
+  const undecided = useMemo(
+    () => (platformFailure ? new Error(platformFailure) : undefined),
+    [platformFailure],
+  );
+  const checkError =
+    unavailable ?? undecided ?? (deleteCheck.error as Error | null);
   const { refetch } = deleteCheck;
   const recheckDeletable = useCallback(() => {
     refetch();
@@ -214,12 +266,18 @@ export function useDeleteModelConfig(modelConfig: ModelConfig | undefined) {
       if (!client || !namespace) {
         throw new Error('agent-manager is not reachable on this installation.');
       }
-      const result = await client.deleteModel(
-        namespace,
-        name,
-        modeArgument(await contentMode(cluster, namespace)),
-      );
-      await invalidateReads([gvk]);
+      const result = await client.deleteModel(namespace, name, {
+        ...place,
+        ...modeArgument(await contentMode(cluster, namespace)),
+      });
+      await Promise.all([
+        invalidateReads([gvk]),
+        // The organization page lists the namespace's models through
+        // agent-manager: its row goes too.
+        queryClient.invalidateQueries({
+          queryKey: musterAgentManagerModelConfigsQueryKey(cluster, namespace),
+        }),
+      ]);
       // A pull request deletes nothing until it is merged.
       return {
         deleted: Boolean(result.deleted),
@@ -248,13 +306,17 @@ export function useDeleteModelConfig(modelConfig: ModelConfig | undefined) {
        * Why agent-manager's dry run could not say whether this person may
        * delete the model (not a refusal: that withholds the affordance).
        */
-      checkError: modelConfig && !owner ? checkError : null,
+      // An undecided owner withholds it too, and says why once the
+      // directory failed (`platformFailure`).
+      checkError:
+        modelConfig && (!owner || platformUndecided) ? checkError : null,
       recheckDeletable,
       /**
        * The tool that owns the CR (`'Helm'`, `'Flux'`, `'agentlab'`, …), when
-       * that is what withholds the affordance — for the page to explain.
+       * that is what withholds the affordance — for the page to explain. None
+       * while it may be the installation's own model (`isEditOwnerUndecided`).
        */
-      owner,
+      owner: platformUndecided ? undefined : owner,
       deleteModelConfig,
       isDeleting: mutation.isPending,
       error: mutation.error as Error | null,
@@ -265,6 +327,7 @@ export function useDeleteModelConfig(modelConfig: ModelConfig | undefined) {
     [
       modelConfig,
       owner,
+      platformUndecided,
       isAllowed,
       isCheckingPermission,
       checkError,

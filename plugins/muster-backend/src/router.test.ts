@@ -877,6 +877,39 @@ describe('createRouter', () => {
         expect(probe).toHaveBeenLastCalledWith(golemProbe);
       });
 
+      it('refuses the next calls at once when no session could be opened at the address', async () => {
+        const { cache, pending, probe } = controlledCache();
+        const probing = await buildMultiApp(twoMusters, {
+          reachability: cache,
+        });
+        pending.get(gazelleProbe)!({ reachable: true, checkedAt: Date.now() });
+        pending.get(golemProbe)!({ reachable: true, checkedAt: Date.now() });
+        await new Promise(resolve => setTimeout(resolve, 0));
+        callTool.mockRejectedValueOnce(
+          new MusterUnreachableError(
+            'golem',
+            'no MCP endpoint answers at this address (HTTP 404)',
+            { endpointUnreachable: true },
+          ),
+        );
+
+        const first = await request(probing)
+          .get('/servers?installation=golem')
+          .set(MUSTER_AUTH_HEADER, token);
+        const second = await request(probing)
+          .get('/servers?installation=golem')
+          .set(MUSTER_AUTH_HEADER, token);
+
+        expect(first.status).toBe(503);
+        expect(second.status).toBe(503);
+        expect(second.body.error).toMatchObject({
+          message:
+            'golem did not answer: not reachable from this portal (no MCP endpoint answers at this address (HTTP 404))',
+        });
+        expect(callTool).toHaveBeenCalledTimes(1);
+        expect(probe).toHaveBeenCalledTimes(2);
+      });
+
       it('probes again at once when the status read fails while the probe still says reachable', async () => {
         const { cache, pending, probe } = controlledCache();
         const probing = await buildMultiApp(twoMusters, {
@@ -1025,6 +1058,7 @@ describe('createRouter', () => {
               name: 'gazelle',
               url: 'https://muster-internal.gazelle.example.test/mcp',
               authProvider: 'mcp-muster',
+              publicUrl: 'https://muster.example.example.test',
             },
           ],
         },
@@ -1038,6 +1072,7 @@ describe('createRouter', () => {
           {
             name: 'gazelle',
             endpoint: 'https://muster-internal.gazelle.example.test/mcp',
+            publicUrl: 'https://muster.example.example.test',
             requiresAuth: true,
             reachable: true,
           },
@@ -1107,6 +1142,27 @@ describe('createRouter', () => {
     expect(listTools).toHaveBeenCalledWith({});
   });
 
+  it('preserves pending session connectors on list and filter answers', async () => {
+    const answer = {
+      tools: [],
+      connecting: ['org-example/wiki', 'kubernetes'],
+    };
+    listTools.mockResolvedValue(answer);
+    filterTools.mockResolvedValue(answer);
+
+    expect((await request(app).get('/tools')).body).toEqual(answer);
+    expect(
+      (await request(app).get('/tools/filter?pattern=x_wiki_*')).body,
+    ).toEqual(answer);
+    expect(
+      (
+        await request(app)
+          .post('/tools/filter')
+          .send({ toolset: ['server:wiki'] })
+      ).body,
+    ).toEqual(answer);
+  });
+
   it('filters tools with query params', async () => {
     filterTools.mockResolvedValue({ tools: [] });
 
@@ -1132,6 +1188,31 @@ describe('createRouter', () => {
     expect(filterTools).toHaveBeenCalledWith({ toolset, limit: 1000 }, {});
     expect(response.body.toolset).toEqual(toolset);
   });
+
+  it("forwards an agent's tool list as agentTools for approval reporting", async () => {
+    const agentTools = {
+      tools: ['server:github', { 'tool:x_github_merge': 'Allow' }],
+      default: 'Ask',
+      grants: [{ entry: 'tool:x_github_merge', server: 'github', uid: 'u1' }],
+    };
+    filterTools.mockResolvedValue({ tools: [] });
+    const response = await request(app)
+      .post('/tools/filter?limit=500')
+      .send({ agentTools });
+    expect(response.status).toBe(200);
+    expect(filterTools).toHaveBeenCalledWith({ agentTools, limit: 500 }, {});
+  });
+
+  it.each([{ agentTools: [] }, { agentTools: { tools: 'server:x' } }])(
+    'rejects a malformed agentTools $agentTools',
+    async ({ agentTools }) => {
+      const response = await request(app)
+        .post('/tools/filter')
+        .send({ agentTools });
+      expect(response.status).toBe(400);
+      expect(filterTools).not.toHaveBeenCalled();
+    },
+  );
 
   it.each([{ toolset: null }, { toolset: 'preset:none' }, { toolset: [1] }])(
     'rejects a malformed JSON toolset $toolset',
@@ -2169,6 +2250,28 @@ describe('createRouter', () => {
 
       expect(response.status).toBe(401);
       expect(response.body.error.reason).toBe('server_sign_in_required');
+    });
+
+    it('passes on the provider Apps muster asks the person to grant', async () => {
+      callTool.mockRejectedValue(
+        new MusterAuthRequiredError(
+          'workspace-manager',
+          'https://muster.example/start?s=1',
+          [
+            "auth_required: server 'workspace-manager' needs your grant of a provider App for this call.",
+          ],
+          [{ app: 'github', authUrl: 'https://muster.example/start?s=1' }],
+        ),
+      );
+
+      const response = await create();
+
+      expect(response.status).toBe(401);
+      expect(response.body.error).toMatchObject({
+        reason: 'server_sign_in_required',
+        server: 'workspace-manager',
+        apps: [{ app: 'github', authUrl: 'https://muster.example/start?s=1' }],
+      });
     });
 
     it("keeps muster's expired-token answer a 401", async () => {

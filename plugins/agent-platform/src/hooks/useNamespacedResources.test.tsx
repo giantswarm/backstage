@@ -34,9 +34,13 @@ jest.mock('./useAgentManager', () => ({
 }));
 
 const mockGetInfo = jest.fn();
+const mockListOrganizations = jest.fn();
+const mockListPublicAgents = jest.fn();
 jest.mock('../apis/AgentManagerClient', () => ({
   AgentManagerClient: jest.fn().mockImplementation(() => ({
     getInfo: () => mockGetInfo(),
+    listOrganizations: () => mockListOrganizations(),
+    listPublicAgents: () => mockListPublicAgents(),
   })),
 }));
 
@@ -114,20 +118,28 @@ function renderNamespaced(
 }
 
 describe('agentNamespacesOf', () => {
-  it('always reads the platform namespace beside agent-manager’s', () => {
-    expect(
-      agentNamespacesOf({
-        namespaces: { default: 'agents', managed: ['team-a'] },
-      } as never),
-    ).toEqual(['kagent', 'agents', 'team-a']);
-  });
+  // The platform's namespace is the default get_info names: `kagent` before
+  // the change-over, `public-agents` after it.
+  it.each(['kagent', 'public-agents'])(
+    'reads the platform namespace get_info names (%s) beside the managed ones',
+    platform => {
+      expect(
+        agentNamespacesOf({
+          namespaces: { default: platform, managed: ['team-a'] },
+        } as never),
+      ).toEqual([platform, 'team-a']);
+    },
+  );
 
-  it('falls back to the platform namespace on an empty or missing answer', () => {
+  it('reads the kagent components’ namespace on an empty or missing answer', () => {
     expect(
       agentNamespacesOf({ namespaces: { default: '', managed: [] } } as never),
     ).toEqual(['kagent']);
     expect(agentNamespacesOf({} as never)).toEqual(['kagent']);
-    expect(agentNamespacesOf(undefined)).toEqual(['kagent']);
+    expect(agentNamespacesOf(undefined, ['team-a'])).toEqual([
+      'kagent',
+      'team-a',
+    ]);
   });
 });
 
@@ -135,8 +147,101 @@ describe('useNamespacedResources', () => {
   beforeEach(() => {
     mockFetchResourceList.mockReset();
     mockGetInfo.mockReset();
+    mockListOrganizations.mockReset();
+    mockListPublicAgents.mockReset();
+    mockListPublicAgents.mockResolvedValue({
+      agents: [],
+      publicNamespaces: [],
+    });
     mockMusterApi = {};
     mockPresence = 'available';
+  });
+
+  it('reads the public namespaces agent-manager names, whose agents every person may list', async () => {
+    mockGetInfo.mockResolvedValue({
+      namespaces: { default: 'kagent', managed: [] },
+      capabilities: { organizations: true },
+    });
+    mockListOrganizations.mockResolvedValue({ organizations: [] });
+    mockListPublicAgents.mockResolvedValue({
+      agents: [],
+      publicNamespaces: [{ namespace: 'share-3fa', organization: 'quince' }],
+    });
+    namespaces({ kagent: 'read', 'share-3fa': 'read' });
+
+    // The controller does not name it.
+    const { result } = renderNamespaced(['gazelle'], async () => []);
+
+    await waitFor(() =>
+      expect(result.current.pendingInstallations).toEqual([]),
+    );
+    expect(listedNamespaces()).toEqual(['kagent', 'share-3fa']);
+    expect(result.current.resources.map(mc => mc.getNamespace())).toEqual([
+      'kagent',
+      'share-3fa',
+    ]);
+  });
+
+  it('waits for the person’s organizations, then reads their namespaces, which agent-manager’s managed list and the Agents do not name yet', async () => {
+    // An organization made a moment ago: agent-manager's `managed` does not
+    // name its namespace yet, and it holds no Agent the controller lists.
+    mockGetInfo.mockResolvedValue({
+      namespaces: { default: 'kagent', managed: [] },
+      capabilities: { organizations: true },
+    });
+    let answerListing: (listing: unknown) => void = () => {};
+    mockListOrganizations.mockReturnValue(
+      new Promise(resolve => {
+        answerListing = resolve;
+      }),
+    );
+    namespaces({ kagent: 'read', 'agents-acme': 'read' });
+
+    const { result } = renderNamespaced(['gazelle'], async () => []);
+
+    await waitFor(() => expect(mockListOrganizations).toHaveBeenCalled());
+    expect(result.current.pendingInstallations).toEqual(['gazelle']);
+    expect(listedNamespaces()).toEqual([]);
+
+    answerListing({
+      organizations: [
+        {
+          name: 'acme',
+          namespace: 'agents-acme',
+          permissions: { member: true, createAgents: true },
+        },
+        // Not ready: the operator has not reported its namespace yet.
+        { name: 'fresh', permissions: { manage: true, member: false } },
+      ],
+    });
+    await waitFor(() =>
+      expect(result.current.pendingInstallations).toEqual([]),
+    );
+    expect(listedNamespaces()).toEqual(['kagent', 'agents-acme']);
+    expect(result.current.resources.map(mc => mc.getNamespace())).toEqual([
+      'kagent',
+      'agents-acme',
+    ]);
+  });
+
+  it('reads agent-manager’s other namespaces when the person’s organizations cannot be read', async () => {
+    mockGetInfo.mockResolvedValue({
+      namespaces: { default: 'kagent', managed: ['team-a'] },
+      capabilities: { organizations: true },
+    });
+    mockListOrganizations.mockRejectedValue(
+      new Error('backend_error: the API server did not answer in time'),
+    );
+    namespaces({ kagent: 'read', 'team-a': 'read' });
+
+    const { result } = renderNamespaced(['gazelle']);
+
+    await waitFor(() =>
+      expect(result.current.pendingInstallations).toEqual([]),
+    );
+    expect(mockListOrganizations).toHaveBeenCalled();
+    expect(result.current.unreadInstallations).toEqual([]);
+    expect(listedNamespaces()).toEqual(['kagent', 'team-a']);
   });
 
   it('reads the models of the namespaces a person with a namespaced RoleBinding may read, skipping the refused ones', async () => {
@@ -154,10 +259,13 @@ describe('useNamespacedResources', () => {
     expect(
       result.current.resources.map(mc => [mc.cluster, mc.getNamespace()]),
     ).toEqual([['gazelle', 'kagent']]);
+    // It names the namespaces it answered in, so the refused one is known
+    // to be unread.
     expect(result.current.clustersData).toEqual([
       {
         cluster: 'gazelle',
         data: [modelConfigJson('anthropic-main', 'kagent')],
+        namespaces: ['kagent'],
       },
     ]);
     expect(listedNamespaces()).toEqual(['kagent', 'team-a']);
@@ -262,7 +370,7 @@ describe('useNamespacedResources', () => {
     expect(result.current.resources).toEqual([]);
   });
 
-  it('reads the platform namespace when agent-manager fails to answer', async () => {
+  it('reads the kagent components’ namespace when agent-manager fails to answer', async () => {
     mockGetInfo.mockRejectedValue(new Error('agent-manager is not reachable'));
     namespaces({ kagent: 'read' });
 
@@ -272,7 +380,7 @@ describe('useNamespacedResources', () => {
     expect(result.current.unreadInstallations).toEqual([]);
   });
 
-  it('leaves an installation unread when agent-manager fails to answer and the platform namespace is empty', async () => {
+  it('leaves an installation unread when agent-manager fails to answer and the kagent components’ namespace is empty', async () => {
     mockGetInfo.mockRejectedValue(new Error('agent-manager is not reachable'));
     namespaces({ kagent: 'empty' });
 
@@ -285,7 +393,7 @@ describe('useNamespacedResources', () => {
     expect(result.current.clustersData).toEqual([]);
   });
 
-  it('leaves an installation unread when muster could not say whether agent-manager runs and the platform namespace is empty', async () => {
+  it('leaves an installation unread when muster could not say whether agent-manager runs and the kagent components’ namespace is empty', async () => {
     mockPresence = 'unknown';
     namespaces({ kagent: 'empty' });
 
@@ -298,7 +406,7 @@ describe('useNamespacedResources', () => {
     expect(result.current.clustersData).toEqual([]);
   });
 
-  it('reads an empty platform namespace as none where muster lists no agent-manager', async () => {
+  it('reads an empty kagent components’ namespace as none where muster lists no agent-manager', async () => {
     mockPresence = 'missing';
     namespaces({ kagent: 'empty' });
 
@@ -306,13 +414,13 @@ describe('useNamespacedResources', () => {
 
     await waitFor(() =>
       expect(result.current.clustersData).toEqual([
-        { cluster: 'gazelle', data: [] },
+        { cluster: 'gazelle', data: [], namespaces: ['kagent'] },
       ]),
     );
     expect(result.current.unreadInstallations).toEqual([]);
   });
 
-  it('asks no agent-manager its muster does not list, and reads the platform namespace', async () => {
+  it('asks no agent-manager its muster does not list, and reads the kagent components’ namespace', async () => {
     mockPresence = 'missing';
     namespaces({ kagent: 'read' });
 

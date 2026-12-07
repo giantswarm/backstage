@@ -1,6 +1,8 @@
 import { useApi } from '@backstage/frontend-plugin-api';
 import { useQuery } from '@tanstack/react-query';
 import { musterApiRef } from '../../apis';
+import { connectingServersRefetchInterval } from '../../lib/connectingServers';
+import { musterPollingOptions } from '../../lib/musterPolling';
 
 /**
  * The limit of one catalogue read.
@@ -26,5 +28,8 @@ export function useToolCatalogue(
     // The list and a server page read it in turn; moving
     // between them within half a minute is not a reason to read it again.
     staleTime: 30_000,
+    ...musterPollingOptions(connectingServersRefetchInterval, {
+      refetchOnVisible: false,
+    }),
   });
 }

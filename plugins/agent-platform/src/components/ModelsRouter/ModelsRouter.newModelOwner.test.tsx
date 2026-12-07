@@ -5,7 +5,7 @@ import { renderInTestApp } from '@backstage/frontend-test-utils';
 import { TestApiProvider } from '@backstage/test-utils';
 import { kubernetesApiRef } from '@backstage/plugin-kubernetes-react';
 import { QueryClient } from '@tanstack/react-query';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { musterApiRef } from '@giantswarm/backstage-plugin-muster';
 import { PageHeaderActionsProvider } from '@giantswarm/backstage-plugin-ui-react';
@@ -47,6 +47,8 @@ jest.mock('@giantswarm/backstage-plugin-gs', () => ({
     isLoading: false,
   }),
   useInstallationInventory: () => ({
+    // No entries: the organization directory asks muster's whole list.
+    entries: [],
     installationsWith: () => ['gazelle'],
     isLoading: false,
     isProbing: false,
@@ -75,8 +77,10 @@ jest.mock('../ServedModelRowsProvider', () => ({
 const PAYMENTS = {
   namespace: 'agents-payments-x7k2q',
   organization: 'payments',
-  parent: 'org-acme',
 };
+
+/** The payments Organization's public namespace. */
+const PUBLIC = 'agents-payments-public-x7k2q';
 
 /**
  * A member of the payments Organization on gazelle, whose agent-manager
@@ -179,10 +183,115 @@ describe('Add a model, under the Models tab: the owner', () => {
     );
     expect(toolCalls(callTool, 'set_organization_model')).toEqual([
       expect.objectContaining({
-        namespace: PAYMENTS.namespace,
+        organization: PAYMENTS.organization,
         name: 'sonnet',
       }),
     ]);
+  });
+
+  it("offers an Organization's public namespace to its admins, and saves its model there with public", async () => {
+    const user = userEvent.setup();
+    const { callTool, proxy } = await renderNewModel({
+      ...MEMBER,
+      mine: { organizations: [{ ...PAYMENTS, publicNamespace: PUBLIC }] },
+    });
+
+    const owner = await screen.findByRole('button', { name: /Owner/ });
+    await waitFor(() =>
+      expect(reviewedNamespaces(proxy)).toEqual(
+        ['kagent', PAYMENTS.namespace, PUBLIC].sort(),
+      ),
+    );
+    // Owners only: the public namespace is the organization's Visibility.
+    await user.click(owner);
+    expect(
+      screen.getAllByRole('option').map(option => option.textContent),
+    ).toEqual(['Platform', 'payments']);
+    await user.click(screen.getByRole('option', { name: 'payments' }));
+    const visibility = screen.getByRole('radiogroup', { name: 'Visibility' });
+    expect(
+      within(visibility).getByRole('radio', { name: /^Organization/ }),
+    ).toBeChecked();
+    await user.click(
+      within(visibility).getByRole('radio', { name: /^Public/ }),
+    );
+
+    // The organization's own key, on the credential form.
+    expect(
+      await screen.findByText(/You enter the credential on the next page/),
+    ).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/^Name/), 'sonnet');
+    await user.type(screen.getByRole('textbox', { name: /^Model/ }), 'claude');
+    await user.click(
+      screen.getByRole('button', { name: 'Continue to credential' }),
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId('path')).toHaveTextContent(
+        `/customize/models/credentials/gazelle/${PUBLIC}/${CREDENTIAL_OPERATION}`,
+      ),
+    );
+    expect(toolCalls(callTool, 'set_organization_model')).toEqual([
+      expect.objectContaining({
+        organization: PAYMENTS.organization,
+        public: true,
+        name: 'sonnet',
+      }),
+    ]);
+  });
+
+  it("offers an Organization's public namespace to nobody the cluster refuses its ModelConfigs", async () => {
+    const user = userEvent.setup();
+    const { proxy } = await renderNewModel({
+      ...MEMBER,
+      mine: { organizations: [{ ...PAYMENTS, publicNamespace: PUBLIC }] },
+      namespaceAccess: { [PUBLIC]: { modelconfigs: false } },
+    });
+
+    const owner = await screen.findByRole('button', { name: /Owner/ });
+    await waitFor(() => expect(reviewedNamespaces(proxy)).toContain(PUBLIC));
+    await Promise.all(proxy.mock.results.map(result => result.value));
+    await user.click(owner);
+    expect(
+      screen.getAllByRole('option').map(option => option.textContent),
+    ).toEqual(['Platform', 'payments']);
+    // No owner offers Public: no Visibility.
+    expect(screen.queryByRole('radiogroup', { name: 'Visibility' })).toBeNull();
+  });
+
+  it('offers Visibility for an organization only, off with the reason for the platform', async () => {
+    const user = userEvent.setup();
+    await renderNewModel({
+      ...MEMBER,
+      mine: { organizations: [{ ...PAYMENTS, publicNamespace: PUBLIC }] },
+    });
+
+    const visibility = await screen.findByRole('radiogroup', {
+      name: 'Visibility',
+    });
+    // The platform is picked first: no visibility applies.
+    expect(
+      within(visibility).getByRole('radio', { name: /^Public/ }),
+    ).toBeDisabled();
+    expect(
+      within(visibility).getByRole('radio', { name: /^Organization/ }),
+    ).not.toBeChecked();
+    expect(
+      within(visibility).getByText(
+        'Only an organization’s model can be public.',
+      ),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Owner/ }));
+    await user.click(screen.getByRole('option', { name: 'payments' }));
+    expect(
+      within(visibility).getByRole('radio', { name: /^Public/ }),
+    ).toBeEnabled();
+    expect(
+      within(visibility).queryByText(
+        'Only an organization’s model can be public.',
+      ),
+    ).toBeNull();
   });
 
   it('shows no owner picker when only the platform namespace qualifies', async () => {

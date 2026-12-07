@@ -3,6 +3,7 @@ import type { MusterApi } from '@giantswarm/backstage-plugin-muster';
 
 import {
   AGENT_MANAGER_TOOLS,
+  AgentManagerError,
   agentManagerToolName,
   classifyAgentManagerError,
   type AgentManagerAgent,
@@ -13,6 +14,11 @@ import {
   type AgentSpec,
   type AgentStatus,
   type AgentUpdate,
+  type AgentApprovalChange,
+  type AgentApprovalGrant,
+  type SetAgentApprovalResult,
+  splitAgentUpdate,
+  agentGenerationOf,
   type WriteMode,
   type CommitAgentResult,
   type CreateAgentResult,
@@ -25,6 +31,28 @@ import {
 } from '../lib/agentManager';
 import type { CredentialResourceResult } from '../lib/credentialOperations';
 import { modelEndpointProblem } from '../lib/modelEndpoint';
+import { isPlatformNamespace } from '../lib/tenants';
+import {
+  agentPlaceOf,
+  modeArgument,
+  modelNamespaceRefused,
+  ORGANIZATIONS_CAPABILITY,
+  organizationOfNamespace,
+  type AgentPlace,
+  type OrganizationReads,
+} from '../lib/organizations';
+import {
+  NO_PUBLIC_LISTING,
+  publicListingOf,
+  publicOwnerOf,
+  type PublicAgentListing,
+  type PublicOwner,
+} from '../lib/publicNamespaces';
+import type {
+  AgentMoveRequest,
+  AgentMoveResult,
+  OrganizationAgent,
+} from '../lib/agentMoves';
 import type {
   MemberRequest,
   MemberResult,
@@ -32,8 +60,12 @@ import type {
   OrganizationConnector,
   OrganizationCredentialReplacement,
   OrganizationModelRequest,
-  AgentPlatformOrganization,
+  OrganizationSummary,
+  OrganizationAdminsUpdate,
+  OrganizationCreateRequest,
+  OrganizationCreateResult,
   OrganizationDeleteResult,
+  OrganizationUpdateResult,
   OrganizationDetails,
   OrganizationErasure,
   OrganizationMembers,
@@ -49,6 +81,64 @@ function toolchainArgs(toolchains: StartSessionRequest['toolchains']) {
   return toolchains.length > 0 ? { toolchains } : { noToolchains: true };
 }
 
+/** muster's answer for a tool it does not serve. */
+function isToolNotFound(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return (
+    /tool not found|unknown tool|no tool/i.test(message) ||
+    (error instanceof Error && error.name === 'NotFoundError') ||
+    (error as { status?: number })?.status === 404
+  );
+}
+
+/**
+ * A refusal of the second write of an update, after the first landed: said
+ * so, keeping agent-manager's code and words.
+ */
+export class PartialAgentWriteError extends AgentManagerError {
+  constructor(
+    code: AgentManagerError['code'],
+    message: string,
+    /** The tool that refused; everything written before it landed. */
+    readonly failedTool: string,
+    options?: ErrorOptions,
+  ) {
+    super(code, message, options);
+  }
+}
+
+function partialWriteError(error: unknown, tool: AgentManagerTool): Error {
+  if (error instanceof AgentManagerError) {
+    return new PartialAgentWriteError(
+      error.code,
+      `Saved: the agent's name, description, instructions and model. Not saved (${tool} refused it): what it can reach and its approval settings. ${error.message}`,
+      tool,
+      { cause: error },
+    );
+  }
+  return error instanceof Error ? error : new Error(String(error));
+}
+
+/**
+ * A write after another of the same update: its precondition is the
+ * generation the one before wrote, when agent-manager reported it; without
+ * one, none (the first write already checked the read).
+ */
+function chainGeneration(
+  args: AgentUpdate,
+  previous: UpdateAgentResult,
+  update: AgentUpdate,
+): AgentUpdate {
+  if (update.expectedGeneration === undefined) {
+    return args;
+  }
+  const { expectedGeneration: _, ...rest } = args;
+  const written = agentGenerationOf(previous.agent);
+  return written === undefined
+    ? rest
+    : { ...rest, expectedGeneration: written };
+}
+
 /**
  * The tools that may prepare a credential request. Their calls declare no URL
  * elicitation: agent-manager then answers the request's id
@@ -62,6 +152,26 @@ const CREDENTIAL_REQUEST_TOOLS: ReadonlySet<AgentManagerTool> = new Set([
   AGENT_MANAGER_TOOLS.setOrganizationModel,
   AGENT_MANAGER_TOOLS.replaceOrganizationCredential,
 ]);
+
+/**
+ * `erases` with every list present: agent-manager answers them `null` when
+ * the organization has no namespace yet and only organization-operator's
+ * namespace goes with it. `sessions` keeps its `null`, which says they could
+ * not be counted.
+ */
+function erasureOf(erases: OrganizationErasure): OrganizationErasure {
+  return {
+    ...erases,
+    namespace: erases.namespace ?? '',
+    agents: erases.agents ?? [],
+    helmReleases: erases.helmReleases ?? [],
+    models: erases.models ?? [],
+    connectors: erases.connectors ?? [],
+    egressPolicies: erases.egressPolicies ?? [],
+    credentials: erases.credentials ?? [],
+    members: erases.members ?? [],
+  };
+}
 
 /** `list_model_configs`' answer, as the client reads it. */
 export type ListModelConfigsAnswer = {
@@ -82,7 +192,148 @@ export class AgentManagerClient {
   constructor(
     private readonly musterApi: MusterApi,
     readonly installation: string,
-  ) {}
+    reads?: OrganizationReads,
+  ) {
+    this.reads = {
+      info: () => this.getInfo(),
+      listing: () => this.listOrganizations(),
+      publicListing: () => this.listPublicAgents(),
+      ...reads,
+    };
+  }
+
+  /**
+   * `get_info`, `list_organizations` and `list_agents` with `public: true`,
+   * which tell an organization's namespaces and the installation's own;
+   * cached where the caller has a cache, read afresh otherwise.
+   */
+  private readonly reads: Required<OrganizationReads>;
+
+  /**
+   * The organization's name whose namespace `namespace` is, if any. `info`:
+   * the `get_info` answer the caller already read, so it is not read again.
+   */
+  private organizationOf(
+    namespace: string,
+    info?: Awaited<ReturnType<OrganizationReads['info']>>,
+  ): Promise<string | undefined> {
+    return organizationOfNamespace(
+      namespace,
+      info ? { ...this.reads, info: async () => info } : this.reads,
+    );
+  }
+
+  /**
+   * Where an agent tool acts on `namespace`, and the owner of a public
+   * namespace: an organization's namespace by the organization's name, as
+   * agent-manager takes it; an organization's public namespace by the name
+   * and `public: true`; any other namespace as it is (`agentPlaceOf`). The
+   * platform's namespace, the one `get_info` names (`namespaces.default`),
+   * needs no read of the organizations. A failed read of `get_info` or
+   * `list_organizations` fails the call with its own reason: sent as it is,
+   * the namespace would come back refused in words about the tool's
+   * arguments.
+   */
+  async findPlace(
+    namespace: string,
+  ): Promise<{ place: AgentPlace; owner?: PublicOwner }> {
+    if (!namespace) {
+      return { place: { namespace } };
+    }
+    const info = await this.reads.info();
+    if (isPlatformNamespace(namespace, info.namespaces?.default)) {
+      return { place: { namespace } };
+    }
+    return agentPlaceOf(namespace, { ...this.reads, info: async () => info });
+  }
+
+  /** Where an agent tool acts on `namespace` ({@link findPlace}). */
+  private async agentPlace(namespace: string): Promise<AgentPlace> {
+    return (await this.findPlace(namespace)).place;
+  }
+
+  /**
+   * Where a model tool acts on `namespace`: no organization for the
+   * installation's models, in the platform namespace `get_info` names
+   * (`namespaces.default`), the organization's name for an organization's
+   * namespace (`known`, when the caller knows it), and the name with
+   * `public: true` for its public namespace (`isPublic` with `known`, or the
+   * `publicNamespace` of the person's own organizations). Any other namespace
+   * is refused before the call: without an organization agent-manager acts on
+   * its own platform namespace's models, whatever namespace the portal meant.
+   * `get_info` is read afresh here.
+   */
+  private async modelPlace(
+    namespace: string,
+    known?: string,
+    isPublic?: boolean,
+  ): Promise<{ organization?: string; public?: true }> {
+    if (known) {
+      return isPublic
+        ? { organization: known, public: true }
+        : { organization: known };
+    }
+    // Read afresh, not from the cache: a write goes where agent-manager's
+    // configuration says now.
+    const info = await this.getInfo();
+    if (isPlatformNamespace(namespace, info.namespaces?.default)) {
+      return {};
+    }
+    const organization = await this.organizationOf(namespace, info);
+    if (organization) {
+      return { organization };
+    }
+    // The public namespace of one of the person's own organizations: its
+    // admins write its models. Only `list_organizations` names it here.
+    if (info.capabilities?.[ORGANIZATIONS_CAPABILITY] === true) {
+      const owner = publicOwnerOf(
+        namespace,
+        await this.reads.listing(),
+        undefined,
+      );
+      if (owner) {
+        return { organization: owner.organization, public: true };
+      }
+    }
+    throw new Error(modelNamespaceRefused(namespace));
+  }
+
+  private splitUpdates?: Promise<boolean>;
+
+  /**
+   * Whether this agent-manager splits an update over `update_agent` (what an
+   * agent is) and `update_agent_access` (what it can reach), as it does
+   * since tool approval: `update_agent_access` can be described. Read once
+   * per client. A failed read is an older agent-manager (one `update_agent`
+   * takes everything), or a transient failure, after which a new one refuses
+   * the single update in its own words before writing anything.
+   */
+  takesSplitUpdates(): Promise<boolean> {
+    // A muster API that describes no tools (a reduced one) has none to ask.
+    if (typeof this.musterApi.describeTool !== 'function') {
+      return Promise.resolve(false);
+    }
+    this.splitUpdates ??= Promise.resolve()
+      .then(() =>
+        this.musterApi.describeTool(
+          agentManagerToolName(AGENT_MANAGER_TOOLS.updateAgentAccess),
+          this.installation,
+        ),
+      )
+      .then(
+        detail => Boolean(detail),
+        error => {
+          // Only a tool muster does not know is an older agent-manager; any
+          // other failure is asked again next time, never remembered.
+          if (isToolNotFound(error)) {
+            return false;
+          }
+          this.splitUpdates = undefined;
+          throw error;
+        },
+      );
+    return this.splitUpdates;
+  }
 
   private async call<T>(
     tool: AgentManagerTool,
@@ -121,17 +372,27 @@ export class AgentManagerClient {
   }
 
   /** The dry run: the manifests a create would apply, and every violation. */
-  validateAgent(spec: AgentSpec): Promise<ValidateAgentResult> {
-    return this.call<ValidateAgentResult>(AGENT_MANAGER_TOOLS.validateAgent, {
-      ...spec,
-    });
+  async validateAgent(spec: AgentSpec): Promise<ValidateAgentResult> {
+    return this.call<ValidateAgentResult>(
+      AGENT_MANAGER_TOOLS.validateAgent,
+      await this.placed(spec),
+    );
   }
 
   /** Applies the release as the person. */
-  createAgent(spec: AgentSpec): Promise<CreateAgentResult> {
-    return this.call<CreateAgentResult>(AGENT_MANAGER_TOOLS.createAgent, {
-      ...spec,
-    });
+  async createAgent(spec: AgentSpec): Promise<CreateAgentResult> {
+    return this.call<CreateAgentResult>(
+      AGENT_MANAGER_TOOLS.createAgent,
+      await this.placed(spec),
+    );
+  }
+
+  /** An agent tool's arguments with `namespace` as {@link agentPlace} says. */
+  private async placed<T extends { namespace: string }>(
+    args: T,
+  ): Promise<Omit<T, 'namespace'> & AgentPlace> {
+    const { namespace, ...rest } = args;
+    return { ...rest, ...(await this.agentPlace(namespace)) };
   }
 
   /**
@@ -139,27 +400,27 @@ export class AgentManagerClient {
    * giantswarm/agent-manager#24). Offered only when `get_info` reports the
    * `commit` capability.
    */
-  commitAgent(spec: AgentSpec): Promise<CommitAgentResult> {
+  async commitAgent(spec: AgentSpec): Promise<CommitAgentResult> {
     return this.call<CommitAgentResult>(AGENT_MANAGER_TOOLS.createAgent, {
-      ...spec,
+      ...(await this.placed(spec)),
       mode: 'commit',
     });
   }
 
   /** One verdict on the Agent's readiness on the Harness it names. */
-  getAgentStatus(namespace: string, name: string): Promise<AgentStatus> {
-    return this.call<AgentStatus>(AGENT_MANAGER_TOOLS.getAgentStatus, {
-      namespace,
-      name,
-    });
+  async getAgentStatus(namespace: string, name: string): Promise<AgentStatus> {
+    return this.call<AgentStatus>(
+      AGENT_MANAGER_TOOLS.getAgentStatus,
+      await this.placed({ namespace, name }),
+    );
   }
 
   /** The agent as agent-manager reads it: what an edit starts from. */
-  getAgent(namespace: string, name: string): Promise<AgentManagerAgent> {
-    return this.call<AgentManagerAgent>(AGENT_MANAGER_TOOLS.getAgent, {
-      namespace,
-      name,
-    });
+  async getAgent(namespace: string, name: string): Promise<AgentManagerAgent> {
+    return this.call<AgentManagerAgent>(
+      AGENT_MANAGER_TOOLS.getAgent,
+      await this.placed({ namespace, name }),
+    );
   }
 
   /** The ModelConfigs of a namespace — the values `modelConfig` may take. */
@@ -168,7 +429,7 @@ export class AgentManagerClient {
   ): Promise<AgentManagerModelConfig[]> {
     const result = await this.call<ListModelConfigsAnswer>(
       AGENT_MANAGER_TOOLS.listModelConfigs,
-      { namespace },
+      await this.agentPlace(namespace),
     );
     return result.modelConfigs ?? [];
   }
@@ -183,7 +444,10 @@ export class AgentManagerClient {
   ): Promise<AgentManagerEgressPolicy[]> {
     const result = await this.call<{
       egressPolicies?: AgentManagerEgressPolicy[];
-    }>(AGENT_MANAGER_TOOLS.listEgressPolicies, { namespace });
+    }>(
+      AGENT_MANAGER_TOOLS.listEgressPolicies,
+      await this.agentPlace(namespace),
+    );
     return result.egressPolicies ?? [];
   }
 
@@ -194,34 +458,156 @@ export class AgentManagerClient {
    * answers as `commitUpdateAgent` would: an agent applied from git is
    * validated rather than refused with `gitops_owned`.
    */
-  validateUpdate(
+  async validateUpdate(
     update: AgentUpdate,
     mode: WriteMode = 'apply',
   ): Promise<ValidateAgentResult> {
     return this.call<ValidateAgentResult>(AGENT_MANAGER_TOOLS.validateAgent, {
-      ...update,
+      ...(await this.placed(update)),
       update: true,
       ...(mode === 'commit' ? { mode } : {}),
     });
   }
 
-  /** Merges `update` into the release's values and writes it, as the person. */
-  updateAgent(update: AgentUpdate): Promise<UpdateAgentResult> {
-    return this.call<UpdateAgentResult>(AGENT_MANAGER_TOOLS.updateAgent, {
-      ...update,
-    });
+  /**
+   * The writes of one update, in order: `update_agent` with everything on an
+   * older agent-manager; on one with tool approval, `update_agent` with what
+   * the agent is, then `update_agent_access` with what it can reach, each
+   * only when it carries a field.
+   */
+  private async updateWrites(
+    update: AgentUpdate,
+  ): Promise<{ tool: AgentManagerTool; args: AgentUpdate }[]> {
+    if (!(await this.takesSplitUpdates())) {
+      return [{ tool: AGENT_MANAGER_TOOLS.updateAgent, args: update }];
+    }
+    const { describe, access } = splitAgentUpdate(update);
+    // The precondition goes with the first write; each next one carries the
+    // generation the one before it wrote (`chainGeneration`).
+    if (update.expectedGeneration !== undefined) {
+      const first = describe ?? access;
+      if (first) {
+        first.expectedGeneration = update.expectedGeneration;
+      }
+    }
+    const writes: { tool: AgentManagerTool; args: AgentUpdate }[] = [];
+    if (describe) {
+      writes.push({ tool: AGENT_MANAGER_TOOLS.updateAgent, args: describe });
+    }
+    if (access) {
+      writes.push({
+        tool: AGENT_MANAGER_TOOLS.updateAgentAccess,
+        args: access,
+      });
+    }
+    // Nothing to change still answers the agent as it is.
+    return writes.length > 0
+      ? writes
+      : [{ tool: AGENT_MANAGER_TOOLS.updateAgent, args: update }];
+  }
+
+  /**
+   * Merges `update` into the release's values and writes it, as the person:
+   * one write, or two on an agent-manager with tool approval. When the
+   * second is refused after the first landed, the refusal says so.
+   */
+  async updateAgent(update: AgentUpdate): Promise<UpdateAgentResult> {
+    const writes = await this.updateWrites(update);
+    let merged: UpdateAgentResult | undefined;
+    for (const write of writes) {
+      let result: UpdateAgentResult;
+      const args = merged
+        ? chainGeneration(write.args, merged, update)
+        : write.args;
+      try {
+        result = await this.call<UpdateAgentResult>(
+          write.tool,
+          await this.placed(args),
+        );
+      } catch (error) {
+        throw merged ? partialWriteError(error, write.tool) : error;
+      }
+      merged = merged
+        ? {
+            ...result,
+            before: merged.before,
+            changed: [...new Set([...merged.changed, ...result.changed])],
+            dropped: [...(merged.dropped ?? []), ...(result.dropped ?? [])],
+            warnings: [...(merged.warnings ?? []), ...(result.warnings ?? [])],
+            ...((merged.sessionsUpdated === false ||
+              result.sessionsUpdated === false) && { sessionsUpdated: false }),
+          }
+        : result;
+    }
+    return merged!;
   }
 
   /**
    * Lands the update as a pull request in the owning GitOps repository instead
    * (`mode: commit`, giantswarm/agent-manager#24). Offered only when `get_info`
-   * reports the `commit` capability.
+   * reports the `commit` capability. On an agent-manager with tool approval a
+   * change to what the agent is and to what it can reach are a pull request
+   * each: the earlier one is in `earlier`.
    */
-  commitUpdateAgent(update: AgentUpdate): Promise<CommitAgentResult> {
-    return this.call<CommitAgentResult>(AGENT_MANAGER_TOOLS.updateAgent, {
-      ...update,
-      mode: 'commit',
-    });
+  async commitUpdateAgent(update: AgentUpdate): Promise<CommitAgentResult> {
+    const writes = await this.updateWrites(update);
+    const results: CommitAgentResult[] = [];
+    for (const write of writes) {
+      try {
+        results.push(
+          await this.call<CommitAgentResult>(write.tool, {
+            ...(await this.placed(write.args)),
+            mode: 'commit',
+          }),
+        );
+      } catch (error) {
+        throw results.length > 0 ? partialWriteError(error, write.tool) : error;
+      }
+    }
+    const last = results[results.length - 1];
+    return results.length > 1
+      ? { ...last, earlier: results.slice(0, -1) }
+      : last;
+  }
+
+  /**
+   * `set_agent_approval`: the settings on entries of the agent's tool list
+   * and its default — the only write that lets the agent skip a connector's
+   * `Ask` (agent-manager checks the person is that connector's admin and
+   * records the grant). Live only for a grant: a release in git carries none.
+   */
+  async setAgentApproval(
+    namespace: string,
+    name: string,
+    change: AgentApprovalChange,
+    mode: WriteMode = 'apply',
+  ): Promise<SetAgentApprovalResult & CommitAgentResult> {
+    return this.call<SetAgentApprovalResult & CommitAgentResult>(
+      AGENT_MANAGER_TOOLS.setAgentApproval,
+      {
+        ...(await this.placed({ namespace, name })),
+        ...change,
+        ...(mode === 'commit' ? { mode } : {}),
+      },
+    );
+  }
+
+  /**
+   * `list_approval_grants`: the agents of a namespace that may skip a
+   * connector's `Ask`, and who let them. Read as the person.
+   */
+  async listApprovalGrants(options: {
+    namespace?: string;
+    server?: string;
+  }): Promise<AgentApprovalGrant[]> {
+    const result = await this.call<{ grants?: AgentApprovalGrant[] }>(
+      AGENT_MANAGER_TOOLS.listApprovalGrants,
+      {
+        ...(options.namespace && (await this.agentPlace(options.namespace))),
+        ...(options.server && { server: options.server }),
+      },
+    );
+    return result.grants ?? [];
   }
 
   /**
@@ -231,11 +617,15 @@ export class AgentManagerClient {
    * commit would, such as a release whose file is not in agent-manager's
    * directory.
    */
-  dryRunCommitUpdateAgent(
+  async dryRunCommitUpdateAgent(
     update: AgentUpdate,
   ): Promise<UpdateAgentCommitDryRun> {
-    return this.call<UpdateAgentCommitDryRun>(AGENT_MANAGER_TOOLS.updateAgent, {
-      ...update,
+    // On an agent-manager with tool approval, the write that carries what the
+    // agent can reach (skills, Harness) is the one that would be refused.
+    const writes = await this.updateWrites(update);
+    const write = writes[writes.length - 1];
+    return this.call<UpdateAgentCommitDryRun>(write.tool, {
+      ...(await this.placed(write.args)),
       mode: 'commit',
       dryRun: true,
     });
@@ -247,11 +637,14 @@ export class AgentManagerClient {
    * when nothing else references it. Never with `force`: a GitOps-owned or
    * suspended release is agent-manager's refusal to show, not ours to override.
    */
-  deleteAgent(namespace: string, name: string): Promise<DeleteAgentResult> {
-    return this.call<DeleteAgentResult>(AGENT_MANAGER_TOOLS.deleteAgent, {
-      namespace,
-      name,
-    });
+  async deleteAgent(
+    namespace: string,
+    name: string,
+  ): Promise<DeleteAgentResult> {
+    return this.call<DeleteAgentResult>(
+      AGENT_MANAGER_TOOLS.deleteAgent,
+      await this.placed({ namespace, name }),
+    );
   }
 
   /**
@@ -259,13 +652,12 @@ export class AgentManagerClient {
    * request instead (`mode: commit`, giantswarm/agent-manager#24). Offered only
    * when `get_info` reports the `commit` capability.
    */
-  commitDeleteAgent(
+  async commitDeleteAgent(
     namespace: string,
     name: string,
   ): Promise<CommitAgentResult> {
     return this.call<CommitAgentResult>(AGENT_MANAGER_TOOLS.deleteAgent, {
-      namespace,
-      name,
+      ...(await this.placed({ namespace, name })),
       mode: 'commit',
     });
   }
@@ -279,11 +671,17 @@ export class AgentManagerClient {
    */
   async startSession(
     request: StartSessionRequest,
+    /**
+     * Where the caller already found the agent ({@link findPlace}), so the
+     * session starts where the caller checked it (the notice before a public
+     * agent's first session); read here otherwise.
+     */
+    place?: AgentPlace,
   ): Promise<StartSessionResult & { sessionId: string }> {
     const result = await this.call<StartSessionResult>(
       AGENT_MANAGER_TOOLS.startSession,
       {
-        namespace: request.namespace,
+        ...(place ?? (await this.agentPlace(request.namespace))),
         name: request.name,
         ...(request.message ? { message: request.message } : {}),
         requestId: request.requestId,
@@ -308,6 +706,32 @@ export class AgentManagerClient {
   }
 
   /**
+   * `list_agents` with `public: true` and no `organization`: the agents of
+   * every public namespace the person may list, each with its organization,
+   * and the public namespaces that hold an agent or an MCP server. An
+   * agent-manager without public namespaces names none: it answers without
+   * `public: true` (`publicListingOf`), or refuses the argument or the
+   * listing (`invalid_request`, `unsupported`).
+   */
+  async listPublicAgents(): Promise<PublicAgentListing> {
+    let answer: unknown;
+    try {
+      answer = await this.call<unknown>(AGENT_MANAGER_TOOLS.listAgents, {
+        public: true,
+      });
+    } catch (error) {
+      if (
+        error instanceof AgentManagerError &&
+        (error.code === 'invalid_request' || error.code === 'unsupported')
+      ) {
+        return NO_PUBLIC_LISTING;
+      }
+      throw error;
+    }
+    return publicListingOf(answer);
+  }
+
+  /**
    * The organizations the person manages or belongs to, each with what they
    * may do with it, asked with their own token.
    */
@@ -320,27 +744,69 @@ export class AgentManagerClient {
   }
 
   /**
-   * One organization, by its parent namespace and name, and what a delete
-   * would erase. agent-manager answers the organization's fields and
-   * `erases` side by side.
+   * One organization, by its name, and what a delete would erase.
+   * agent-manager answers the organization's fields and `erases` side by
+   * side.
    */
-  async getOrganization(
-    parent: string,
-    name: string,
-  ): Promise<OrganizationDetails> {
+  async getOrganization(name: string): Promise<OrganizationDetails> {
     const { erases, ...organization } = await this.call<
-      AgentPlatformOrganization & { erases?: OrganizationErasure }
-    >(AGENT_MANAGER_TOOLS.getOrganization, { namespace: parent, name });
-    return { organization, ...(erases ? { erases } : {}) };
+      OrganizationSummary & { erases?: OrganizationErasure }
+    >(AGENT_MANAGER_TOOLS.getOrganization, { name });
+    return {
+      organization,
+      ...(erases ? { erases: erasureOf(erases) } : {}),
+    };
+  }
+
+  /**
+   * Creates an organization as the person: one `Organization` with the
+   * Agent Platform on and its admins in `spec.admins`. agent-manager writes
+   * no RoleBinding and does not wait for the operator.
+   */
+  createOrganization(
+    request: OrganizationCreateRequest,
+  ): Promise<OrganizationCreateResult> {
+    return this.call<OrganizationCreateResult>(
+      AGENT_MANAGER_TOOLS.createOrganization,
+      {
+        name: request.name,
+        ...(request.displayName ? { displayName: request.displayName } : {}),
+        ...(request.adminGroups?.length
+          ? { adminGroups: request.adminGroups }
+          : {}),
+        ...(request.adminUsers?.length
+          ? { adminUsers: request.adminUsers }
+          : {}),
+        ...modeArgument(request.mode),
+      },
+    );
+  }
+
+  /**
+   * Changes an organization's admins as the person: each kind given
+   * replaces that kind of `spec.admins`, `[]` removes them, and a kind left
+   * out stays.
+   */
+  updateOrganizationAdmins(
+    request: OrganizationAdminsUpdate,
+  ): Promise<OrganizationUpdateResult> {
+    return this.call<OrganizationUpdateResult>(
+      AGENT_MANAGER_TOOLS.updateOrganization,
+      {
+        name: request.name,
+        ...(request.adminGroups ? { adminGroups: request.adminGroups } : {}),
+        ...(request.adminUsers ? { adminUsers: request.adminUsers } : {}),
+        ...(request.mode ? { mode: request.mode } : {}),
+      },
+    );
   }
 
   /**
    * Deletes an organization as the person. Without `confirm` it opens the
    * pull request that removes it from git (`mode: commit`); with `confirm`
-   * (`parent/name`, as typed) it erases it.
+   * (its name, as typed) it erases it.
    */
   deleteOrganization(request: {
-    parent: string;
     name: string;
     confirm?: string;
     mode?: 'commit';
@@ -348,7 +814,6 @@ export class AgentManagerClient {
     return this.call<OrganizationDeleteResult>(
       AGENT_MANAGER_TOOLS.deleteOrganization,
       {
-        namespace: request.parent,
         name: request.name,
         ...(request.confirm ? { confirm: request.confirm } : {}),
         ...(request.mode ? { mode: request.mode } : {}),
@@ -356,18 +821,27 @@ export class AgentManagerClient {
     );
   }
 
-  /** An organization's members: groups first, each with its role. */
+  /**
+   * An organization's members, by the organization's name: groups first,
+   * each with its role.
+   */
   async listOrganizationMembers(
-    namespace: string,
+    organization: string,
   ): Promise<OrganizationMembers> {
     const result = await this.call<Partial<OrganizationMembers>>(
       AGENT_MANAGER_TOOLS.listOrganizationMembers,
-      { namespace },
+      { organization },
     );
-    return { namespace, members: result.members ?? [] };
+    return {
+      organization: result.organization ?? organization,
+      members: result.members ?? [],
+    };
   }
 
-  /** Binds a group (offered first) or a person to a role, as the person. */
+  /**
+   * Binds a group (offered first) or a person to a role in an organization,
+   * by its name, as the person.
+   */
   addOrganizationMember(request: MemberRequest): Promise<MemberResult> {
     return this.call<MemberResult>(AGENT_MANAGER_TOOLS.addOrganizationMember, {
       ...request,
@@ -375,9 +849,9 @@ export class AgentManagerClient {
   }
 
   /**
-   * Unbinds a group or a person from a role, as the person. Admission keeps
-   * the last admin of `organization-admins`: that refusal comes back as
-   * agent-manager's error, with the way out in its message.
+   * Unbinds a group or a person from the editor or user role, as the
+   * person. An admin stays one: the admins are the `Organization`'s
+   * `spec.admins`, and agent-manager's `note` says so.
    */
   removeOrganizationMember(request: MemberRequest): Promise<MemberResult> {
     return this.call<MemberResult>(
@@ -386,13 +860,13 @@ export class AgentManagerClient {
     );
   }
 
-  /** An organization's connectors (RemoteMCPServers). */
+  /** An organization's connectors (RemoteMCPServers), by its name. */
   async listOrganizationConnectors(
-    namespace: string,
+    organization: string,
   ): Promise<OrganizationConnector[]> {
     const result = await this.call<{ connectors?: OrganizationConnector[] }>(
       AGENT_MANAGER_TOOLS.listOrganizationConnectors,
-      { namespace },
+      { organization },
     );
     return result.connectors ?? [];
   }
@@ -407,9 +881,13 @@ export class AgentManagerClient {
   ): Promise<CredentialResourceResult> {
     const endpointProblem = modelEndpointProblem(request.endpoint ?? '');
     if (endpointProblem) throw new Error(endpointProblem);
+    const { namespace, organization, public: isPublic, ...rest } = request;
     return this.call<CredentialResourceResult>(
       AGENT_MANAGER_TOOLS.setOrganizationModel,
-      { ...request },
+      {
+        ...(await this.modelPlace(namespace, organization, isPublic)),
+        ...rest,
+      },
     );
   }
 
@@ -418,15 +896,26 @@ export class AgentManagerClient {
    * deletion as the caller and writes nothing: its answer is whether the
    * caller may delete the model.
    */
-  deleteModel(
+  async deleteModel(
     namespace: string,
     name: string,
-    options: { dryRun?: boolean; mode?: 'commit' } = {},
+    options: {
+      dryRun?: boolean;
+      mode?: 'commit';
+      /** The organization of `namespace`, by its name, when known. */
+      organization?: string;
+      /** `namespace` is that organization's public namespace. */
+      public?: boolean;
+    } = {},
   ): Promise<CredentialResourceResult> {
     return this.call<CredentialResourceResult>(
       AGENT_MANAGER_TOOLS.deleteOrganizationObject,
       {
-        namespace,
+        ...(await this.modelPlace(
+          namespace,
+          options.organization,
+          options.public,
+        )),
         name,
         kind: 'model',
         ...(options.dryRun ? { dryRun: true } : {}),
@@ -440,12 +929,51 @@ export class AgentManagerClient {
    * (`replace_organization_credential`): a credential request that writes
    * the Secret only, for every object that reads it.
    */
-  replaceOrganizationCredential(
+  async replaceOrganizationCredential(
     request: OrganizationCredentialReplacement,
   ): Promise<CredentialResourceResult> {
+    const { namespace, organization, public: isPublic, ...rest } = request;
     return this.call<CredentialResourceResult>(
       AGENT_MANAGER_TOOLS.replaceOrganizationCredential,
-      { ...request },
+      {
+        ...(await this.modelPlace(namespace, organization, isPublic)),
+        ...rest,
+      },
     );
+  }
+
+  /**
+   * The agents of one of an organization's namespaces, by the organization's
+   * name: `list_agents` with `organization`, and `public: true` for its
+   * public namespace. agent-manager lists each Agent with its release, and a
+   * release that has not rendered its Agent yet, so a moved or created agent
+   * shows where it is at once.
+   */
+  async listOrganizationAgents(
+    organization: string,
+    isPublic: boolean,
+  ): Promise<OrganizationAgent[]> {
+    const result = await this.call<{ agents?: OrganizationAgent[] }>(
+      AGENT_MANAGER_TOOLS.listAgents,
+      { organization, ...(isPublic ? { public: true } : {}) },
+    );
+    return result.agents ?? [];
+  }
+
+  /**
+   * `move_agent`: moves an organization's agent from its organization
+   * namespace to its public namespace (`to: public`) or back, as the person.
+   * With `dryRun` agent-manager checks the move and answers what it ends,
+   * writing nothing. It takes `to`, not `public`: a move acts in both
+   * namespaces.
+   */
+  moveAgent(request: AgentMoveRequest): Promise<AgentMoveResult> {
+    return this.call<AgentMoveResult>(AGENT_MANAGER_TOOLS.moveAgent, {
+      organization: request.organization,
+      name: request.name,
+      to: request.to,
+      ...(request.mode ? { mode: request.mode } : {}),
+      ...(request.dryRun ? { dryRun: true } : {}),
+    });
   }
 }

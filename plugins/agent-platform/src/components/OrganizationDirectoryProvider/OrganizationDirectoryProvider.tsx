@@ -5,17 +5,26 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Muster owns the shared installation query key.
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Muster owns the shared installation query key and which installations run it.
 import {
   installationErrorLine,
   isMusterAuthFailure,
   musterInstallationsQueryKey,
   musterServerListQueryKey,
+  selectMusterInstallations,
   useMusterServerAvailability,
 } from '@giantswarm/backstage-plugin-muster';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- The installation inventory is gs's, shared by the whole portal.
+import {
+  classifyInventoryFailure,
+  installationInventoryQueryKey,
+  inventoryFailureCopy,
+  useInstallationInventory,
+} from '@giantswarm/backstage-plugin-gs';
 import { isAwaitingData } from '@giantswarm/backstage-plugin-ui-react';
 
 import { AgentManagerClient } from '../../apis/AgentManagerClient';
+import { publicAgentsQuery } from '../../hooks/publicAgentsQuery';
 import {
   AGENT_MANAGER_SERVER,
   AgentManagerNotConnectedError,
@@ -25,6 +34,7 @@ import { useTurnedOffInstallations } from '../../hooks/useTurnedOffInstallations
 import {
   musterAgentManagerInfoQueryKey,
   musterOrganizationsQueryKey,
+  musterPublicAgentsQueryKey,
 } from '../../lib/queryKeys';
 import {
   EMPTY_ORGANIZATION_DIRECTORY,
@@ -34,6 +44,13 @@ import {
   type OrganizationNamespace,
   type OrganizationListing,
 } from '../../lib/organizations';
+import {
+  publicOwnerOf,
+  type PublicAgentListing,
+  type PublicAgentSummary,
+  type PublicOwner,
+} from '../../lib/publicNamespaces';
+import { PublicAgentNoticeProvider } from '../PublicAgentNotice';
 
 export type OrganizationDirectoryValue = {
   /** Which organization each namespace is, on every installation read. */
@@ -51,7 +68,8 @@ export type OrganizationDirectoryValue = {
   /**
    * The installations it could not be learned of whether they serve
    * organizations, in muster's order, each with why. An installation that
-   * answered without organizations is not one of them.
+   * answered without organizations is not one of them, and neither is one
+   * the installation inventory says runs no muster.
    */
   uncheckedInstallations: UncheckedInstallation[];
   /**
@@ -67,8 +85,9 @@ export type OrganizationDirectoryValue = {
   /**
    * Why it could not be learned whether `installation` serves
    * organizations, if it could not: muster's installations unread, the
-   * installation not among them, or its agent-manager unreachable or
-   * unasked. Another installation's failure is not this one's.
+   * installation not among them, running no muster, its inventory unread,
+   * or its agent-manager unreachable or unasked. Another installation's
+   * failure is not this one's.
    */
   discoveryFailureOf: (installation: string) => string | undefined;
   /**
@@ -80,6 +99,34 @@ export type OrganizationDirectoryValue = {
   signInOf: (installation: string) => AgentManagerSignIn | undefined;
   /** The person's organizations on one installation, once answered. */
   organizationsOf: (installation: string) => OrganizationListing | undefined;
+  /**
+   * The platform's namespace on `installation`: the one its agent-manager's
+   * `get_info` names (`namespaces.default`), where agents for every person
+   * and the installation's models live. `undefined` while `get_info` is read
+   * (`isLoadingOf`) and where it could not be read: then no namespace there
+   * is the platform's.
+   */
+  platformNamespaceOf: (installation: string) => string | undefined;
+  /**
+   * The organization whose public namespace `namespace` is on
+   * `installation`, and whether the person is a member of it, as
+   * agent-manager names it (`publicOwnerOf`): `undefined` for any other
+   * namespace, and while its answers are read. Never from the namespace's
+   * name, and apart from `directory`, which holds organization namespaces
+   * only: a tool that takes an organization from there acts on the
+   * organization namespace.
+   */
+  publicOwnerOf: (
+    installation: string,
+    namespace: string,
+  ) => PublicOwner | undefined;
+  /**
+   * The agents of every public namespace on `installation` the person may
+   * list, as `list_agents` with `public: true` answered them; none while it
+   * is read, where it failed, and where the installation has no public
+   * namespaces.
+   */
+  publicAgentsOf: (installation: string) => PublicAgentSummary[];
   /** Why an installation's organizations could not be read, if they could not. */
   failureOf: (installation: string) => string | undefined;
   /**
@@ -189,6 +236,9 @@ const EMPTY: OrganizationDirectoryValue = {
   discoveryFailureOf: () => undefined,
   signInOf: () => undefined,
   organizationsOf: () => undefined,
+  platformNamespaceOf: () => undefined,
+  publicOwnerOf: () => undefined,
+  publicAgentsOf: () => [],
   failureOf: () => undefined,
   recheck: async () => {},
   isLoading: false,
@@ -201,9 +251,15 @@ const OrganizationDirectoryContext =
 /**
  * Reads, on every installation whose agent-manager reports the
  * `organizations` capability, the organizations the signed-in person manages
- * or belongs to (`list_organizations`, as the person). What every page below names
- * an agent's organization by: the namespace's labels, as agent-manager
- * answers them, never the namespace's name.
+ * or belongs to (`list_organizations`, as the person), and the public
+ * namespaces of every organization that share an agent or an MCP server
+ * (`list_agents` with `public: true`). What every page below names an
+ * agent's organization by: the namespace's labels, as agent-manager answers
+ * them, never the namespace's name.
+ *
+ * It also holds the notice before a person's first session on another
+ * organization's public agent (`PublicAgentNoticeProvider`), so every page
+ * that starts a session has it.
  *
  * Outside it, no namespace is an organization: a page names it as a
  * namespace.
@@ -242,9 +298,48 @@ function ReadOrganizationDirectory({ children }: { children: ReactNode }) {
   // An installation the person turned off is asked nothing and is no
   // organization source: as if muster did not list it.
   const turnedOff = useTurnedOffInstallations();
-  const names = (musterInstallations.data?.installations ?? [])
+  // The backend derives a muster address for every installation it knows,
+  // whether it runs muster or not. Which do is the installation inventory's
+  // answer, by the muster plugin's own rule (`selectMusterInstallations`);
+  // without an inventory (no `gs.installations`), the backend's list is all
+  // there is. Only those are asked: one without muster cannot serve
+  // organizations to the portal, and its server list would only fail.
+  const inventory = useInstallationInventory();
+  const backendInstallations = musterInstallations.data?.installations ?? [];
+  // No entries while the installations config loads is no answer yet, not
+  // "no inventory": nothing is asked until it has loaded.
+  const withMuster =
+    inventory.isLoading && inventory.entries.length === 0
+      ? []
+      : selectMusterInstallations(backendInstallations, inventory, undefined);
+  const names = withMuster
     .map(installation => installation.name)
     .filter(installation => !turnedOff.includes(installation));
+  // What the inventory says of each other installation muster lists:
+  // - it answered without muster: never asked, never unchecked;
+  // - it may still answer: still being read, never unchecked yet;
+  // - it cannot answer (its cluster access, a failed probe): it may run
+  //   muster, so it is unchecked, with why, though muster is not asked.
+  const inventoryPending = inventory.isLoading || inventory.isProbing;
+  const inventoryEntries = new Map(
+    inventory.entries.map(entry => [entry.installation, entry]),
+  );
+  const withoutMuster: string[] = [];
+  const awaitingInventory: string[] = [];
+  const unreadByInventory: string[] = [];
+  for (const { name: installation } of backendInstallations) {
+    const entry = inventoryEntries.get(installation);
+    if (turnedOff.includes(installation) || names.includes(installation)) {
+      continue;
+    }
+    if (entry?.probe === 'answered' && !entry.components.muster) {
+      withoutMuster.push(installation);
+    } else if (inventoryPending) {
+      awaitingInventory.push(installation);
+    } else if (entry) {
+      unreadByInventory.push(installation);
+    }
+  }
   const availability = useMusterServerAvailability(AGENT_MANAGER_SERVER, names);
   const available = availability.available;
 
@@ -262,6 +357,14 @@ function ReadOrganizationDirectory({ children }: { children: ReactNode }) {
     (_, index) =>
       infos[index]?.data?.capabilities?.[ORGANIZATIONS_CAPABILITY] === true,
   );
+  // Each installation's platform namespace, as its `get_info` names it.
+  const platformNamespaces: Record<string, string> = {};
+  available.forEach((installation, index) => {
+    const platform = infos[index]?.data?.namespaces?.default;
+    if (platform) {
+      platformNamespaces[installation] = platform;
+    }
+  });
   // Never read, muster's installations leave every installation's answer
   // unknown; a failed refetch keeps the last list, which still decides.
   const listingError = musterInstallations.data
@@ -285,6 +388,27 @@ function ReadOrganizationDirectory({ children }: { children: ReactNode }) {
   ) => {
     installationErrors[installation] = { reason, message };
   };
+  for (const installation of unreadByInventory) {
+    const entry = inventoryEntries.get(installation)!;
+    const failure = classifyInventoryFailure(entry);
+    if (failure) {
+      noteUnchecked(
+        installation,
+        'failed',
+        `The portal could not check whether ${installation} runs Muster. ${
+          inventoryFailureCopy(failure).sentence
+        }`,
+      );
+    } else if (entry.accessState === 'session-expired') {
+      noteUnchecked(installation, 'portalSignIn');
+    } else {
+      noteUnchecked(
+        installation,
+        'failed',
+        `The portal has no working access to ${installation} now, so it could not check whether ${installation} runs Muster.`,
+      );
+    }
+  }
   for (const installation of names) {
     const presence = availability.presenceOf(installation);
     if (presence === 'unknown' && availability.failedOf(installation)) {
@@ -342,6 +466,15 @@ function ReadOrganizationDirectory({ children }: { children: ReactNode }) {
       retry: false,
     })),
   });
+  // The public namespaces of every organization, where agent-manager serves
+  // organizations. A failure names none: their agents are then named by
+  // their namespace, and agent-manager refuses a call that names one.
+  const publics = useQueries({
+    queries: supported.map(installation => ({
+      ...publicAgentsQuery(musterApi, installation),
+      enabled: Boolean(musterApi),
+    })),
+  });
   supported.forEach((installation, index) => {
     const error = mine[index]?.error;
     if (!error) {
@@ -363,9 +496,10 @@ function ReadOrganizationDirectory({ children }: { children: ReactNode }) {
   });
 
   const isListing = Boolean(musterApi) && isAwaitingData(musterInstallations);
-  // Each installation whose own reads are still out: its server list, its
-  // `get_info`, its `list_organizations`.
+  // Each installation whose own reads are still out: its inventory, its
+  // server list, its `get_info`, its `list_organizations`.
   const loadingInstallations = [
+    ...awaitingInventory,
     ...names.filter(
       installation =>
         availability.presenceOf(installation) === 'unknown' &&
@@ -373,12 +507,15 @@ function ReadOrganizationDirectory({ children }: { children: ReactNode }) {
     ),
     ...available.filter((_, index) => isAwaitingData(infos[index])),
     ...supported.filter((_, index) => isAwaitingData(mine[index])),
+    ...supported.filter((_, index) => isAwaitingData(publics[index])),
   ];
   const isLoading =
     isListing ||
+    awaitingInventory.length > 0 ||
     availability.isLoading ||
     infos.some(query => isAwaitingData(query)) ||
-    mine.some(query => isAwaitingData(query));
+    mine.some(query => isAwaitingData(query)) ||
+    publics.some(query => isAwaitingData(query));
   // Keyed on contents: `useQueries` returns fresh arrays every render.
   const signature = JSON.stringify(
     supported.map((installation, index) => [
@@ -387,18 +524,40 @@ function ReadOrganizationDirectory({ children }: { children: ReactNode }) {
       mine[index]?.error ? String(mine[index].error.message) : null,
     ]),
   );
+  const publicSignature = JSON.stringify(
+    supported.map((installation, index) => [
+      installation,
+      publics[index]?.data ?? null,
+    ]),
+  );
   const discoverySignature = JSON.stringify({
     listingError: listingError ?? null,
     // Once muster has listed its installations, one it does not list is
     // unknown, not decided: agent-manager is reached through muster only,
     // so whether it serves organizations there cannot be learned. Without
-    // the muster plugin nothing is listed and nothing is held.
-    listed: musterInstallations.data ? names : null,
+    // the muster plugin nothing is listed and nothing is held. Listed are
+    // the installations asked, and those the inventory could not read, in
+    // muster's order.
+    listed: musterInstallations.data
+      ? backendInstallations
+          .map(installation => installation.name)
+          .filter(
+            installation =>
+              names.includes(installation) ||
+              unreadByInventory.includes(installation),
+          )
+      : null,
+    // Unknown for good: agent-manager is reached through muster only.
+    withoutMuster,
+    unreadByInventory,
+    // Not every installation muster may run on is known yet.
+    awaitingInventory: awaitingInventory.length > 0,
     turnedOff: (musterInstallations.data?.installations ?? [])
       .map(installation => installation.name)
       .filter(installation => turnedOff.includes(installation)),
     installationErrors,
     signIns,
+    platformNamespaces,
   });
   const loadingSignature = JSON.stringify([
     isListing,
@@ -417,15 +576,26 @@ function ReadOrganizationDirectory({ children }: { children: ReactNode }) {
     const failures = new Map(
       entries.map(([installation, , failure]) => [installation, failure]),
     );
+    const publicListings = new Map(
+      (
+        JSON.parse(publicSignature) as [string, PublicAgentListing | null][]
+      ).flatMap(([installation, listing]) =>
+        listing ? [[installation, listing] as const] : [],
+      ),
+    );
     const discovery = JSON.parse(discoverySignature) as {
       listingError: string | null;
       listed: string[] | null;
+      withoutMuster: string[];
+      unreadByInventory: string[];
+      awaitingInventory: boolean;
       turnedOff: string[];
       installationErrors: Record<
         string,
         { reason: UncheckedReason; message: string }
       >;
       signIns: Record<string, AgentManagerSignIn>;
+      platformNamespaces: Record<string, string>;
     };
     const unchecked = (discovery.listed ?? [])
       .filter(installation => discovery.installationErrors[installation])
@@ -451,14 +621,20 @@ function ReadOrganizationDirectory({ children }: { children: ReactNode }) {
       listingError: discovery.listingError ?? undefined,
       uncheckedInstallations: unchecked,
       turnedOffInstallations: discovery.turnedOff,
+      // An installation the inventory may still add could yet be checked.
       noneChecked:
-        unchecked.length > 0 && unchecked.length === discovery.listed?.length,
+        !discovery.awaitingInventory &&
+        unchecked.length > 0 &&
+        unchecked.length === discovery.listed?.length,
       discoveryFailureOf: installation => {
         if (discovery.listingError) {
           return discovery.listingError;
         }
         if (discovery.turnedOff.includes(installation)) {
           return `${installation} is turned off in your Environments settings, so whether it serves organizations is unknown.`;
+        }
+        if (discovery.withoutMuster.includes(installation)) {
+          return `${installation} runs no Muster, so the portal cannot check whether it serves organizations.`;
         }
         if (discovery.listed && !discovery.listed.includes(installation)) {
           return `muster does not list ${installation}, so whether it serves organizations is unknown.`;
@@ -467,9 +643,27 @@ function ReadOrganizationDirectory({ children }: { children: ReactNode }) {
       },
       signInOf: installation => discovery.signIns[installation],
       organizationsOf: installation => answers.get(installation) ?? undefined,
+      platformNamespaceOf: installation =>
+        Object.hasOwn(discovery.platformNamespaces, installation)
+          ? discovery.platformNamespaces[installation]
+          : undefined,
+      publicOwnerOf: (installation, namespace) =>
+        publicOwnerOf(
+          namespace,
+          answers.get(installation) ?? undefined,
+          publicListings.get(installation),
+        ),
+      publicAgentsOf: installation =>
+        publicListings.get(installation)?.agents ?? [],
       failureOf: installation => failures.get(installation) ?? undefined,
       recheck: async installation => {
         await Promise.all([
+          // Whether it runs muster, when the inventory could not read it.
+          discovery.unreadByInventory.includes(installation)
+            ? queryClient.invalidateQueries({
+                queryKey: installationInventoryQueryKey(installation),
+              })
+            : undefined,
           // Whether its muster lists agent-manager, when that read failed.
           queryClient.invalidateQueries({
             queryKey: musterServerListQueryKey(installation),
@@ -480,16 +674,26 @@ function ReadOrganizationDirectory({ children }: { children: ReactNode }) {
           queryClient.refetchQueries({
             queryKey: musterOrganizationsQueryKey(installation),
           }),
+          queryClient.refetchQueries({
+            queryKey: musterPublicAgentsQueryKey(installation),
+          }),
         ]);
       },
       isLoading,
       isLoadingOf: installation => listing || loading.includes(installation),
     };
-  }, [signature, discoverySignature, loadingSignature, isLoading, queryClient]);
+  }, [
+    signature,
+    publicSignature,
+    discoverySignature,
+    loadingSignature,
+    isLoading,
+    queryClient,
+  ]);
 
   return (
     <OrganizationDirectoryContext.Provider value={value}>
-      {children}
+      <PublicAgentNoticeProvider>{children}</PublicAgentNoticeProvider>
     </OrganizationDirectoryContext.Provider>
   );
 }

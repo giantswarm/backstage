@@ -317,7 +317,6 @@ describe('the shell list’s dropdown filters (T92)', () => {
       {
         namespace: 'agents-acme-x7k2q',
         organization: 'acme',
-        parent: 'org-acme',
       },
     ]);
     const fleet = withSessionStates(
@@ -361,6 +360,7 @@ describe('the shell list’s dropdown filters (T92)', () => {
     const organization = sessionFacets(fleet, {
       showStates: false,
       directory,
+      platformOf: () => 'kagent',
     }).find(facet => facet.id === 'tenant')!;
     expect(
       ['agents-acme-x7k2q', 'kagent', 'org-marian', 'team-x', 'org-team-x'].map(
@@ -373,5 +373,50 @@ describe('the shell list’s dropdown filters (T92)', () => {
       'team-x (team-x)',
       'team-x (org-team-x)',
     ]);
+  });
+});
+
+describe('the Organization filter across installations', () => {
+  // gazelle has not changed over (its platform namespace is `kagent`),
+  // graveler has (`public-agents`): the filter's value is the bare
+  // namespace, so one reads None only where it is the platform's on every
+  // installation of its sessions.
+  it('names a namespace None only where every installation calls it the platform', () => {
+    const platformOf = (installation: string) =>
+      ({ gazelle: 'kagent', graveler: 'public-agents' })[installation];
+    const label = (fleet: SessionRow[], namespace: string) =>
+      sessionFacets(withSessionStates(fleet, undefined), {
+        showStates: false,
+        platformOf,
+      })
+        .find(facet => facet.id === 'tenant')!
+        .optionLabel?.(namespace);
+
+    const gazellePlatform = row('a', 'SRE', {
+      namespace: 'kagent',
+      name: 'sre',
+      installation: 'gazelle',
+    });
+    const gravelerPlatform = row('b', 'SRE', {
+      namespace: 'public-agents',
+      name: 'sre',
+      installation: 'graveler',
+    });
+    const gazelleShared = row('c', 'Notes', {
+      namespace: 'public-agents',
+      name: 'notes',
+      installation: 'gazelle',
+    });
+
+    expect(label([gazellePlatform], 'kagent')).toBe('None');
+    expect(label([gravelerPlatform], 'public-agents')).toBe('None');
+    // Two platforms read alike: each keeps its namespace.
+    expect(label([gazellePlatform, gravelerPlatform], 'kagent')).toBe(
+      'None (kagent)',
+    );
+    // public-agents is the platform's on graveler, not on gazelle.
+    expect(label([gravelerPlatform, gazelleShared], 'public-agents')).toBe(
+      'public-agents',
+    );
   });
 });

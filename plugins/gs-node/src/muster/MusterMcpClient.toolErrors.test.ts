@@ -9,6 +9,7 @@ import {
   musterServerOfTool,
   musterToolErrorKindOf,
 } from './MusterMcpClient';
+import { toMusterUnauthorizedError } from './musterUnauthorized';
 
 const SECRET = 'do-not-leak-this-secret';
 
@@ -224,6 +225,27 @@ describe('MusterMcpClient tool errors', () => {
     ).not.toHaveProperty('status');
   });
 
+  it.each(['core_mcpserver_update', 'core_mcpserver_connect'])(
+    "answers %s's refusal of another split write's arguments 422",
+    async tool => {
+      const refusal = `${tool} does not take url: use core_mcpserver_connect or core_mcpserver_set_approval`;
+
+      expect((await toolError(refusal, tool)).error).toMatchObject({
+        kind: 'connector_refused',
+        status: 422,
+      });
+    },
+  );
+
+  it("answers set_approval's stale expectedGeneration 422", async () => {
+    const refusal =
+      "conflict: MCP server 'jira' changed since it was read (generation 4 now, expectedGeneration 3): read it again with core_mcpserver_get and apply the change to what it holds now";
+
+    expect(
+      (await toolError(refusal, 'core_mcpserver_set_approval')).error,
+    ).toMatchObject({ kind: 'connector_refused', status: 422 });
+  });
+
   it("keeps muster's sign-in a 401", async () => {
     const { client } = buildClient({
       content: [
@@ -244,6 +266,55 @@ describe('MusterMcpClient tool errors', () => {
     expect(error.status).toBe(401);
   });
 
+  it("keeps the provider Apps muster's grant answer names", async () => {
+    // muster's answer to a call of a server that receives the person's
+    // provider App grants, made without them (its provider_app_signin.go).
+    const text =
+      "auth_required: server 'workspace-manager' needs your grant of a provider App for this call. Sign in once per App, then call again:\n- github: https://muster.example/oauth/proxy/start?state=s1";
+    const { client } = buildClient({
+      content: [{ type: 'text', text }],
+      structuredContent: {
+        status: 'auth_required',
+        server: 'workspace-manager',
+        authUrl: 'https://muster.example/oauth/proxy/start?state=s1',
+        apps: [
+          {
+            app: 'github',
+            authUrl: 'https://muster.example/oauth/proxy/start?state=s1',
+          },
+          { app: 'chatgpt', userCode: 'ABCD', verificationUrl: 'https://x' },
+        ],
+      },
+      isError: true,
+    });
+
+    const error = (await client
+      .callTool('x_workspace-manager_authorize_workspace', {})
+      .catch(e => e)) as MusterAuthRequiredError;
+
+    expect(error).toBeInstanceOf(MusterAuthRequiredError);
+    expect(error.server).toBe('workspace-manager');
+    expect(error.apps).toEqual([
+      {
+        app: 'github',
+        authUrl: 'https://muster.example/oauth/proxy/start?state=s1',
+      },
+      { app: 'chatgpt' },
+    ]);
+
+    const unauthorized = toMusterUnauthorizedError(error, {
+      installation: 'gazelle',
+    });
+    expect(unauthorized).toMatchObject({
+      reason: 'server_sign_in_required',
+      server: 'workspace-manager',
+      apps: error.apps,
+    });
+    expect(unauthorized?.message).toContain('github, chatgpt');
+    // Frontends that read no `reason` match this phrase.
+    expect(unauthorized?.message).toMatch(/requires authentication/);
+  });
+
   it.each([
     ['on the call_tool result', 'outer'],
     ['on the wrapped result', 'inner'],
@@ -251,7 +322,10 @@ describe('MusterMcpClient tool errors', () => {
     "reads muster's interruption mark %s, whatever the text",
     async (_, where) => {
       const meta = {
-        'giantswarm.io/interrupted': { reason: 'shutdown', retryable: true },
+        'io.giantswarm.muster/interrupted': {
+          reason: 'shutdown',
+          retryable: true,
+        },
       };
       const inner = {
         content: [{ type: 'text', text: 'the call was cancelled' }],
@@ -274,6 +348,33 @@ describe('MusterMcpClient tool errors', () => {
         message: 'the call was cancelled',
       });
       expect(logger.info).toHaveBeenCalled();
+    },
+  );
+
+  it.each(['outer', 'inner'])(
+    'ignores the legacy interruption mark on the %s result',
+    async where => {
+      const meta = {
+        'giantswarm.io/interrupted': { reason: 'shutdown', retryable: true },
+      };
+      const inner = {
+        content: [{ type: 'text', text: 'the call was cancelled' }],
+        isError: true,
+        ...(where === 'inner' ? { _meta: meta } : {}),
+      };
+      const { client } = buildClient({
+        content: [{ type: 'text', text: JSON.stringify(inner) }],
+        isError: true,
+        ...(where === 'outer' ? { _meta: meta } : {}),
+      });
+
+      const error = (await client
+        .callTool('x_agent-manager_list_agents', {})
+        .catch(e => e)) as MusterToolError;
+
+      expect(error.kind).toBeUndefined();
+      expect(error.status).toBeUndefined();
+      expect(error.message).toBe('the call was cancelled');
     },
   );
 

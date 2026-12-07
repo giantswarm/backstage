@@ -1,9 +1,12 @@
-import { useEffect } from 'react';
+import { useContext, useEffect, useState } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
 
 import { useAgentManagerInfo } from '../../../hooks/useAgentManager';
+import { useMusterPluginApi } from '../../../hooks/useMusterPluginApi';
+import { organizationsQuery } from '../../../hooks/organizationsQuery';
 import {
-  mayCreateAgentsIn,
   ORGANIZATIONS_CAPABILITY,
+  organizationTenantChoices,
 } from '../../../lib/organizations';
 import {
   type TenantChoicesUnread,
@@ -50,6 +53,35 @@ export function useTenantChoicesSync(): TenantChoicesSync {
     byOrganization && installation
       ? organizations.organizationsOf(installation)
       : undefined;
+  // The directory keeps its answers for a minute. When the form opens, it
+  // reads again each answer the directory holds from before it opened, into
+  // the same entries, on every installation, picked or not: an organization
+  // the person was added to a moment ago is then a choice, and its models
+  // are read (`useNamespacedResources` reads the same entries), also where
+  // they decide which environments the form offers. The wizard's steps share
+  // one mount of this hook (`NewAgentStep` is not keyed by step), so a step
+  // change reads nothing again. An answer read since the form opened is
+  // kept; a read that failed is read again on Check again.
+  const musterApi = useMusterPluginApi();
+  const queryClient = useContext(QueryClientContext);
+  const [openedAt] = useState(() => Date.now());
+  const answeredKey = edit
+    ? ''
+    : organizations.installations
+        .filter(name => organizations.organizationsOf(name) !== undefined)
+        .join(',');
+  useEffect(() => {
+    if (!queryClient || !musterApi || !answeredKey) {
+      return;
+    }
+    for (const name of answeredKey.split(',')) {
+      const options = organizationsQuery(musterApi, name);
+      const readAt = queryClient.getQueryState(options.queryKey)?.dataUpdatedAt;
+      if (readAt !== undefined && readAt < openedAt) {
+        queryClient.prefetchQuery({ ...options, staleTime: 0 });
+      }
+    }
+  }, [queryClient, musterApi, answeredKey, openedAt]);
   const organizationsFailed =
     byOrganization &&
     Boolean(installation) &&
@@ -58,21 +90,25 @@ export function useTenantChoicesSync(): TenantChoicesSync {
   // are the choices, the others are shown disabled. A `createAgents` that
   // agent-manager does not send is not known, and keeps the organization a
   // choice (`mayCreateAgentsIn`).
-  const memberships = mine?.organizations.flatMap(organization =>
-    organization.permissions.member && organization.namespace
-      ? [{ namespace: organization.namespace, organization }]
-      : [],
-  );
-  const choices = byOrganization
-    ? memberships?.flatMap(({ namespace, organization }) =>
-        mayCreateAgentsIn(organization) ? [namespace] : [],
-      )
-    : info?.namespaces?.managed;
-  const blocked = byOrganization
-    ? memberships?.flatMap(({ namespace, organization }) =>
-        mayCreateAgentsIn(organization) ? [] : [namespace],
-      )
-    : undefined;
+  const memberships = mine ? organizationTenantChoices(mine) : undefined;
+  // An agent of an organization's public namespace (its Public owner) goes
+  // there alone, where agent-manager lists it among the places the person
+  // may create agents in (an access review as the person); else nowhere.
+  const publicAgent =
+    state.publicAgent && state.publicAgent.installation === installation
+      ? state.publicAgent
+      : undefined;
+  let choices: string[] | undefined;
+  if (publicAgent) {
+    if (info?.namespaces?.managed?.includes(publicAgent.namespace)) {
+      choices = [publicAgent.namespace];
+    } else if (info) {
+      choices = [];
+    }
+  } else {
+    choices = byOrganization ? memberships?.choices : info?.namespaces?.managed;
+  }
+  const blocked = publicAgent ? undefined : memberships?.blocked;
   // Both lists in one key, so a change of either is taken.
   const choicesKey =
     choices === undefined
@@ -114,7 +150,7 @@ export function useTenantChoicesSync(): TenantChoicesSync {
     isPending:
       Boolean(installation) &&
       (isLoading ||
-        (byOrganization && !mine && !organizationsFailed) ||
+        (byOrganization && !publicAgent && !mine && !organizationsFailed) ||
         isTaking),
   };
 }

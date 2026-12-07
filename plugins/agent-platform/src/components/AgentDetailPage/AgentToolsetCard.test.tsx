@@ -36,6 +36,20 @@ jest.mock('../../hooks/useAgentManager', () => ({
   useAgentManagerInfo: (...args: unknown[]) => mockUseAgentManagerInfo(...args),
 }));
 
+// The organization directory the plugin's routes mount; none by default, as
+// a page outside it reads. A test sets what agent-manager names.
+let mockDirectory: Record<string, unknown> | undefined;
+jest.mock('../OrganizationDirectoryProvider', () => {
+  const actual = jest.requireActual('../OrganizationDirectoryProvider');
+  return {
+    ...actual,
+    useOrganizationDirectory: () => ({
+      ...actual.useOrganizationDirectory(),
+      ...mockDirectory,
+    }),
+  };
+});
+
 function managerInfo(toolsetBound?: boolean) {
   mockUseAgentManagerInfo.mockReturnValue({
     info:
@@ -280,6 +294,7 @@ const card = () =>
 
 describe('AgentToolsetCard', () => {
   beforeEach(() => {
+    mockDirectory = undefined;
     mockUseResources.mockReset();
     managerInfo();
     CARRIERS = [carrier()];
@@ -417,6 +432,32 @@ describe('AgentToolsetCard', () => {
 
     expect(screen.getByText('Full gateway access')).toBeInTheDocument();
     expect(screen.getByText(/platform tools included/)).toBeInTheDocument();
+  });
+
+  it("names a public namespace's server by its organization's display name, with the Public badge", async () => {
+    // agent-manager names `shared-zz9` the public namespace of `quince`; its
+    // name says nothing of it.
+    mockDirectory = {
+      publicOwnerOf: (installation: string, namespace: string) =>
+        installation === 'gazelle' && namespace === 'shared-zz9'
+          ? { organization: 'quince', displayName: 'Quince', member: false }
+          : undefined,
+    };
+    const { api } = makeApi(resolvedAnswer());
+    await renderCard(
+      withToolset('server:shared-zz9/wiki,server:agents-acme/wiki'),
+      api,
+    );
+
+    const declared = screen.getByRole('list', { name: 'Declared toolset' });
+    const [shared, own] = within(declared).getAllByRole('listitem');
+    expect(shared).toHaveTextContent(
+      'server:shared-zz9/wiki · Owner: Quince Public',
+    );
+    expect(
+      within(shared).getByRole('button', { name: 'What Public means' }),
+    ).toBeInTheDocument();
+    expect(own.textContent).toBe('server:agents-acme/wiki');
   });
 
   it('shows the declared selectors and what they resolve to for the viewer, per group', async () => {

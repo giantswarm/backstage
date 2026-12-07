@@ -5,6 +5,7 @@ import {
   awaitsDefaultModel,
   classifyAgentManagerError,
   helmInstallCommand,
+  isOwnershipUncertain,
   isSettledVerdict,
   looksNotConnected,
   codingEgressRefusal,
@@ -23,6 +24,26 @@ describe('agentManagerToolName', () => {
 });
 
 describe('classifyAgentManagerError', () => {
+  it("reads muster-backend's provider App 401 as muster's sign-in, as before", () => {
+    // `auth_required: …` alone is agent-manager's own refusal; muster's 401
+    // is told apart by its reason, which the App grant keeps.
+    const message =
+      "auth_required: server 'agent-manager' requires authentication: it needs your grant of a provider App (github) for this call.";
+    expect(looksNotConnected(message)).toBe(true);
+    const error = classifyAgentManagerError(
+      new MusterUnauthorizedError(
+        message,
+        'server_sign_in_required',
+        'agent-manager',
+        'gazelle',
+        'MusterUnauthorizedError',
+        [{ app: 'github' }],
+      ),
+    );
+    expect(error).toBeInstanceOf(AgentManagerNotConnectedError);
+    expect((error as AgentManagerNotConnectedError).signInRequired).toBe(true);
+  });
+
   it("reads agent-manager's code prefix and keeps its message", () => {
     const error = classifyAgentManagerError(
       new Error(
@@ -275,5 +296,24 @@ describe('awaitsDefaultModel', () => {
 
   it('does not hold before agent-manager has answered', () => {
     expect(awaitsDefaultModel(undefined)).toBe(false);
+  });
+});
+
+describe('isOwnershipUncertain', () => {
+  // The one allowlist every write surface reads: a value it does not name
+  // gets no write path, live or by pull request.
+  it.each([
+    ['unconfirmed', true],
+    // A newer agent-manager's value: read-only, never written on a guess.
+    ['flux-maybe', true],
+    ['helmrelease', false],
+    ['gitops', false],
+    ['platform', false],
+    ['none', false],
+    ['unknown', false],
+    // Not read, or no answer: the writes stay offered, as before.
+    [undefined, false],
+  ])('%s: %s', (managed, unconfirmed) => {
+    expect(isOwnershipUncertain(managed)).toBe(unconfirmed);
   });
 });

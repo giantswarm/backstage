@@ -59,6 +59,7 @@ import { useAgentManagerAgent } from '../../hooks/useAgentManagerAgent';
 import { useUpdateAgent } from '../../hooks/useUpdateAgent';
 import {
   awaitsDefaultModel,
+  ownershipUncertainReason,
   type CommitAgentResult,
 } from '../../lib/agentManager';
 import { useLastUsedAgent } from '../../hooks/useLastUsedAgent';
@@ -72,10 +73,14 @@ import { AvatarSize } from '../../lib/agentAvatar';
 import { clientLookupOf } from '../../lib/serving';
 import { toolsetHasTools } from '../../lib/toolset';
 import {
+  agentDetailRouteRef,
   agentEditRouteRef,
   agentsRouteRef,
   sessionDetailRouteRef,
 } from '../../routes';
+import { useAgentMoveOffer } from '../../hooks/useAgentMoveOffer';
+import type { AgentMoveResult } from '../../lib/agentMoves';
+import { MoveAgentDialog, type AgentMoveTarget } from '../MoveAgentDialog';
 import {
   agentManagerSessionGate,
   AgentRow,
@@ -90,7 +95,7 @@ import {
 } from '../AgentsTable/readinessStatus';
 import { NewSessionDialog } from '../NewSessionDialog';
 import { isStartableAgent } from '../../lib/startableAgent';
-import { tenantInSentence } from '../../lib/tenants';
+import { agentWritesNeed } from '../../lib/publicNamespaces';
 import { ServingProvider, useServing } from '../ServingProvider';
 import { toneOfIntent } from '../../lib/customize';
 import {
@@ -98,7 +103,12 @@ import {
   useCustomizePaths,
 } from '../../hooks/useCustomizePaths';
 import { AgentCreationProgress } from '../AgentCreationProgress';
-import { AgentActionsMenu, agentWriteMode } from './AgentActionsMenu';
+import {
+  AgentActionsMenu,
+  agentManagerAbsenceReason,
+  agentWriteMode,
+} from './AgentActionsMenu';
+import { AgentOwnershipUncertainAlert } from './AgentOwnershipUncertainAlert';
 import { AgentDeleteDialog, isCommitSettled } from './AgentDeleteDialog';
 import { agentTabs } from './AgentDetailTabs';
 import { agentFacts, AgentPlainOverview } from './AgentPlainOverview';
@@ -208,7 +218,8 @@ function ReadinessBadge({ readiness }: { readiness: ReadinessPresentation }) {
 }
 
 function AgentDetailPageContent() {
-  const { directory } = useOrganizationDirectory();
+  const { directory, platformNamespaceOf, isLoadingOf, publicOwnerOf } =
+    useOrganizationDirectory();
   const { installation = '', namespace = '', name = '' } = useParams();
   const buildAvatarUrl = useAgentAvatarUrl();
 
@@ -309,11 +320,22 @@ function AgentDetailPageContent() {
               undefined,
               undefined,
               directory,
+              platformNamespaceOf(installation),
+              isLoadingOf(installation),
             ),
             ...agentManagerSessionGate(availability, installation),
           }
         : undefined,
-    [agent, modelConfig, resolveServing, availability, installation, directory],
+    [
+      agent,
+      modelConfig,
+      resolveServing,
+      availability,
+      installation,
+      directory,
+      platformNamespaceOf,
+      isLoadingOf,
+    ],
   );
   const sessions = useAgentSessions(installation, namespace, name, agentRow);
 
@@ -354,6 +376,9 @@ function AgentDetailPageContent() {
   const isGitOpsOwned = managerAgent?.managed === 'gitops';
   // The platform's own agent (the default one, say): read-only in every mode.
   const isPlatformOwned = managerAgent?.managed === 'platform';
+  // Flux labels the Kustomization cannot confirm, or an ownership this portal
+  // does not know: read-only too, a pull request included.
+  const ownershipUncertain = ownershipUncertainReason(managerAgent?.managed);
   const canCommit = agentManagerInfo?.capabilities?.commit === true;
 
   // A live write runs as the person against the agent's HelmRelease in its
@@ -367,6 +392,7 @@ function AgentDetailPageContent() {
     !isReadingManagerAgent &&
     !isGitOpsOwned &&
     !isPlatformOwned &&
+    !ownershipUncertain &&
     writesAsPerson;
   const helmRelease = {
     group: HelmRelease.group,
@@ -392,6 +418,7 @@ function AgentDetailPageContent() {
       isUnavailable: availability.isUnavailable,
       isGitOpsOwned,
       isPlatformOwned,
+      ownershipUncertain,
       canCommit,
       isVerdictPending:
         isReadingManagerAgent ||
@@ -405,6 +432,7 @@ function AgentDetailPageContent() {
       availability.isUnavailable,
       isGitOpsOwned,
       isPlatformOwned,
+      ownershipUncertain,
       canCommit,
       isReadingManagerAgent,
       isReadingManagerInfo,
@@ -417,6 +445,18 @@ function AgentDetailPageContent() {
   );
 
   const writeMode = agentWriteMode(agentManagerGate);
+  // A write dialog keeps the mode it opened with, but not past a fresh read
+  // that leaves the agent no write while it is open: its ownership turned
+  // uncertain, it became the platform's, agent-manager went away. The dialog
+  // then writes nothing, live or by pull request, and says why where there is
+  // a reason; a verdict read again has none, and only locks its confirm.
+  const readOnly = useMemo(
+    () =>
+      writeMode === undefined
+        ? { reason: agentManagerAbsenceReason(agentManagerGate, installation) }
+        : undefined,
+    [writeMode, agentManagerGate, installation],
+  );
   /**
    * Edit and Update skills are also offered for an agent applied from git when
    * agent-manager can commit: the Edit agent page and the Update skills dialog
@@ -432,6 +472,25 @@ function AgentDetailPageContent() {
           ...(agentManagerGate.mayDelete ? [] : ['deleting']),
         ]
       : [];
+
+  // Between an organization's namespace and its public one, for the people
+  // who may write both: the agent's address changes with its namespace.
+  const moveOffer = useAgentMoveOffer({
+    installation,
+    namespace,
+    managed: managerAgent?.managed,
+    writeMode,
+    deleting: managerAgent?.helmRelease?.deleting === true,
+  });
+  // The move asked about, with the organization as the dialog names it.
+  // Let go once the dialog closes, which it does when the offer goes away
+  // (the organization goes to Pending erase, the access changes), so it does
+  // not open again on its own once the offer comes back.
+  const [moving, setMoving] = useState<{
+    target: AgentMoveTarget;
+    organizationLabel: string;
+  }>();
+  const agentDetailRoute = useRouteRef(agentDetailRouteRef);
 
   const deletion = useAgentDeletion(installation, namespace, name);
   const updating = useUpdateAgent(installation);
@@ -540,6 +599,11 @@ function AgentDetailPageContent() {
 
   const { deleteAgent, commit: commitDeletion } = deletion;
   const confirmDelete = useCallback(async () => {
+    // The dialog's confirm is gone once the writes are withdrawn; checked
+    // here too, at the write itself.
+    if (readOnly) {
+      return;
+    }
     try {
       await deleteAgent();
     } catch {
@@ -567,16 +631,19 @@ function AgentDetailPageContent() {
     if (agentsRoute) {
       navigate(agentsRoute());
     }
-  }, [deleteAgent, toastApi, agent, name, agentsRoute, navigate]);
+  }, [readOnly, deleteAgent, toastApi, agent, name, agentsRoute, navigate]);
 
   const commitDelete = useCallback(async () => {
+    if (readOnly) {
+      return;
+    }
     setCommitResult(undefined);
     try {
       setCommitResult(await commitDeletion());
     } catch {
       // Left to the dialog.
     }
-  }, [commitDeletion]);
+  }, [readOnly, commitDeletion]);
 
   // After Update skills or Change Harness the page watches the new revision
   // converge exactly as it does after a create — through the same handoff, on
@@ -700,6 +767,37 @@ function AgentDetailPageContent() {
     [createSession, navigate, rememberAgent, sessionDetailRoute],
   );
 
+  const agentLabel = agent?.getDisplayName() || name;
+  const openMove = useCallback(() => {
+    if (!moveOffer) {
+      return;
+    }
+    setMoving({
+      target: {
+        organization: moveOffer.organization,
+        name,
+        to: moveOffer.to,
+        ...(moveOffer.mode ? { mode: moveOffer.mode } : {}),
+        label: agentLabel,
+      },
+      organizationLabel: moveOffer.organizationLabel,
+    });
+  }, [moveOffer, name, agentLabel]);
+  // Its new page: the namespace `move_agent` moved it to.
+  const onMoved = useCallback(
+    (result: AgentMoveResult) => {
+      const href = agentDetailRoute?.({
+        installation,
+        namespace: result.to.namespace,
+        name: result.name || name,
+      });
+      if (href) {
+        navigate(href, { replace: true });
+      }
+    },
+    [agentDetailRoute, installation, name, navigate],
+  );
+
   // `agent` is memoized on the fetched JSON, the gate on its two values, and the
   // handlers are stable, so this element's identity only changes when one of
   // them actually does — which is what keeps the header slot from
@@ -717,9 +815,19 @@ function AgentDetailPageContent() {
           onUpdateSkills={openUpdateSkills}
           onChangeHarness={openChangeHarness}
           onDelete={openDelete}
+          move={moveOffer}
+          onMove={openMove}
         />
       ) : null,
-    [agent, agentManagerGate, openUpdateSkills, openChangeHarness, openDelete],
+    [
+      agent,
+      agentManagerGate,
+      openUpdateSkills,
+      openChangeHarness,
+      openDelete,
+      moveOffer,
+      openMove,
+    ],
   );
   // An installation where agent-manager cannot start a session as the person
   // withholds "Use this agent" too, and the note above the tabs says why.
@@ -918,6 +1026,11 @@ function AgentDetailPageContent() {
         }
       />
 
+      <AgentOwnershipUncertainAlert
+        managed={managerAgent?.managed}
+        gitOpsUnconfirmed={managerAgent?.helmRelease?.gitOpsUnconfirmed}
+      />
+
       {refusedWrites.length > 0 && (
         <Alert
           status="info"
@@ -929,14 +1042,17 @@ function AgentDetailPageContent() {
                   refusedWrites[0] === 'editing' ? 'edit' : 'delete'
                 } this agent`
           }
-          description={`${
+          description={agentWritesNeed(
             refusedWrites.length === 2
               ? 'Editing and deleting'
-              : refusedWrites[0].replace(/^./, c => c.toUpperCase())
-          } the agents of ${tenantInSentence(
+              : refusedWrites[0].replace(/^./, c => c.toUpperCase()),
             namespace,
-            directory,
-          )} needs the agent-platform:editor role in its namespace, which your platform team grants.`}
+            {
+              directory,
+              platform: platformNamespaceOf(installation),
+              publicOwner: publicOwnerOf(installation, namespace),
+            },
+          )}
         />
       )}
 
@@ -981,6 +1097,7 @@ function AgentDetailPageContent() {
           onOpenChange={setDeleteOpen}
           deletion={deletion}
           mode={deleteMode}
+          readOnly={readOnly}
           onConfirm={confirmDelete}
           onCommit={commitDelete}
           commitResult={commitResult}
@@ -995,6 +1112,7 @@ function AgentDetailPageContent() {
         onOpenChange={setUpdateSkillsOpen}
         skillCount={agent.getSkills().length}
         mode={updateSkillsMode}
+        readOnly={readOnly}
         updating={updating}
         onUpdated={onSkillsUpdated}
       />
@@ -1010,9 +1128,21 @@ function AgentDetailPageContent() {
           isOpen={isChangeHarnessOpen}
           onOpenChange={setChangeHarnessOpen}
           mode={changeHarnessMode}
+          readOnly={readOnly}
           updating={updating}
           editHref={agentEditRoute?.({ installation, namespace, name })}
           onChanged={onHarnessChanged}
+        />
+      )}
+      {/* Mounted until it closes, so a move in progress still says it
+          moved and opens the agent's new page once the offer is gone. */}
+      {moving && (
+        <MoveAgentDialog
+          installation={installation}
+          organizationLabel={moving.organizationLabel}
+          target={moveOffer ? moving.target : undefined}
+          onClose={() => setMoving(undefined)}
+          onMoved={onMoved}
         />
       )}
     </>
@@ -1057,6 +1187,7 @@ function AgentDetailPageContent() {
               // none, no Harness is marked as the platform's on a guess.
               platformHarness: agentManagerInfo?.harness?.name,
               directory,
+              platformNamespace: platformNamespaceOf(installation),
             })}
           />
         ) : undefined

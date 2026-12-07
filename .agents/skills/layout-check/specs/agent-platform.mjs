@@ -33,6 +33,66 @@ const ORGANIZATION_CONNECTOR_SEGMENT = (() => {
   return match[1];
 })();
 
+/**
+ * The path of the item the index of seeded states lists with a note that
+ * contains `shows`: the base data set's, read from docs/fixtures-index.md,
+ * which `yarn fixtures index` writes from the data set this module, run by
+ * Node, cannot import.
+ */
+const indexedPath = shows => indexedItem(shows).path;
+
+/**
+ * The name and path of the first item the index of seeded states lists with
+ * a note that contains `shows` and a path that contains `within`.
+ */
+const indexedItem = (shows, within = '') => {
+  const index = readFileSync(
+    new URL('../../../../docs/fixtures-index.md', import.meta.url),
+    'utf8',
+  );
+  const item = index
+    .split('\n')
+    .filter(line => line.startsWith('| ') && line.includes(shows))
+    .map(line => ({
+      name: line.split('|')[1].trim(),
+      path: /`([^`]+)`\s*\|\s*$/.exec(line)?.[1],
+    }))
+    .find(({ path }) => path?.includes(within));
+  if (!item) {
+    throw new Error(`docs/fixtures-index.md lists nothing that shows "${shows}"`);
+  }
+  return item;
+};
+
+/**
+ * Opens the agent page at `path()`. Base only: the index lists the base data
+ * set's.
+ */
+const openAgent = path => async ({ page, scenario, skip }) => {
+  if (scenario !== 'base') skip("the agent is the base data set's");
+  await page.goto(new URL(path(), page.url()).href);
+};
+
+/**
+ * Opens Make public… in the agent page's actions menu, and waits for the
+ * dry run's `answer`.
+ */
+const moveDialog = answer => ({
+  name: 'move dialog',
+  run: async ({ page, skip }) => {
+    const menu = page.getByRole('button', { name: 'Agent actions' });
+    if (!(await shows(menu, 15000))) skip('no actions menu');
+    await menu.click();
+    const move = page.getByRole('menuitem', { name: /^Make public/ });
+    if (!(await shows(move))) skip('no Make public offered');
+    await move.click();
+    await page.getByRole('dialog').getByText(answer).first().waitFor();
+  },
+});
+
+/** The note of the organization whose admin the person is, in the index. */
+const ADMIN_ORGANIZATION = 'Ready, you its admin: Delete organization';
+
 /** Whether `locator` shows up within `ms`. */
 const shows = (locator, ms = 5000) =>
   locator
@@ -98,6 +158,23 @@ const sortBy = value => ({
   },
 });
 
+/** The agent page's Update all skills to latest… dialog. */
+const updateSkillsDialog = page =>
+  page.getByRole('dialog', { name: /^Update all skills of / });
+
+/** Opens Update all skills to latest… from the agent page's Agent actions. */
+const openUpdateSkills = async ({ page, skip }) => {
+  const actions = page.getByRole('button', { name: 'Agent actions' });
+  if (!(await shows(actions))) skip('no Agent actions');
+  await actions.click();
+  const item = page.getByRole('menuitem', {
+    name: 'Update all skills to latest…',
+  });
+  if (!(await shows(item))) skip('Update all skills to latest… is not offered');
+  await item.click();
+  await updateSkillsDialog(page).waitFor();
+};
+
 /** Turns on every column of the Platform section's clusters list. */
 const everyClusterColumn = {
   name: 'every column',
@@ -161,6 +238,85 @@ const openCluster = kind => async ({ page, skip }) => {
   if (!href) skip(`no ${kind} cluster on the list's first page`);
   await page.goto(new URL(href, page.url()).href);
 };
+
+/** Turns on the RBAC tab's "Show system subjects" switch. */
+const rbacSystemSubjects = {
+  name: 'system subjects',
+  run: async ({ page, skip }) => {
+    const label = page.getByText(/^Show system subjects \(\d+\)$/);
+    if (!(await shows(label))) skip('no subjects read');
+    // The input sits under bui's drawn switch: press its label.
+    await label.click();
+  },
+};
+
+/**
+ * Types a search into the RBAC tab's search field. The first text in the
+ * field brings bui's clear button, which takes 32px of the input inside the
+ * field's unchanged box: `shift: false` for that state.
+ */
+const rbacSearch = (name, query, { first = false } = {}) => ({
+  name,
+  ...(first && { shift: false }),
+  run: async ({ page, skip }) => {
+    const field = page.getByRole('searchbox', {
+      name: 'Search subjects, roles and bindings',
+    });
+    if (!(await shows(field)) || (await field.isDisabled())) {
+      skip('no subjects read');
+    }
+    await field.fill(query);
+  },
+});
+
+/** Opens the RBAC tab's first subject to its bindings. */
+const rbacFirstBindings = {
+  name: 'first subject opened',
+  run: async ({ page, skip }) => {
+    // In the table's rows, or on a phone the stacked list's.
+    const toggle = page
+      .locator(
+        'tbody button[aria-expanded="false"], ul[aria-label="Subjects"] button[aria-expanded="false"]',
+      )
+      .first();
+    if (!(await shows(toggle))) skip('no subject to open');
+    await toggle.click();
+  },
+};
+
+/** Selects the Gateways tab's second Gateway, by its name's button. */
+const gatewaysSecond = {
+  name: 'another gateway selected',
+  run: async ({ page, skip }) => {
+    // The Gateways table's rows, or on a phone the stacked list's; the
+    // rail has pressed buttons of its own.
+    const second = page
+      .locator(
+        'table button[aria-pressed="false"], ul[aria-label="Gateways"] button[aria-pressed="false"]',
+      )
+      .first();
+    if (!(await shows(second))) skip('no second gateway');
+    await second.click();
+  },
+};
+
+/**
+ * Types into the Gateways tab's finder. The first text in the field brings
+ * bui's clear button: `shift: false` for that state, as on the RBAC tab.
+ */
+const gatewaysSearch = (name, query, { first = false } = {}) => ({
+  name,
+  ...(first && { shift: false }),
+  run: async ({ page, skip }) => {
+    const field = page.getByRole('searchbox', {
+      name: 'Find a gateway by hostname, route or policy',
+    });
+    if (!(await shows(field)) || (await field.isDisabled())) {
+      skip('no gateways read');
+    }
+    await field.fill(query);
+  },
+});
 
 /**
  * Opens a tab of a ready workload cluster's page, by its tab. In `loading`
@@ -255,6 +411,39 @@ const openNodePool = want => async ({ page, skip }) => {
 
 export default [
   { name: 'Home', path: '/' },
+  {
+    // A start in a workspace whose provider App the person has not granted:
+    // muster's auth_required answer, read as the sign-in card above the box.
+    name: 'Home, start in a workspace not granted',
+    path: '/',
+    states: [
+      {
+        name: 'agent and workspace picked',
+        run: async ({ page, skip }) => {
+          const recent = page.getByRole('button', { name: 'Alder Vetch' });
+          if (!(await shows(recent))) skip('no recent agent on meadow');
+          await recent.click();
+          const picker = page.getByRole('button', { name: /Workspace$/ });
+          if (!(await shows(picker))) skip('the agent offers no workspace');
+          await picker.click();
+          const option = page.getByRole('option', { name: /^mallow-chicory/ });
+          if (!(await shows(option))) skip('no workspace mallow-chicory');
+          await option.click();
+          await page.getByRole('textbox', { name: 'Prompt' }).fill('List it');
+        },
+        // The agent picker takes the agent's name in place of its prompt.
+        shift: false,
+      },
+      {
+        name: 'sign-in card',
+        run: async ({ page }) => {
+          await page.getByRole('button', { name: 'Start', exact: true }).click();
+          await page.getByTestId(/^provider-connect-/).first().waitFor();
+        },
+        shift: false,
+      },
+    ],
+  },
   { name: 'Sessions', path: '/sessions' },
   {
     name: 'Session',
@@ -273,6 +462,25 @@ export default [
     '/usage',
     '/edit',
   ]),
+  {
+    // At phone width the page's side column folds under "Details", an
+    // accordion whose panel is a role=group the touching rule still checks.
+    name: 'Agent · Details open',
+    path: '/customize/agents',
+    widths: [375],
+    setup: openFirst('/customize/agents/'),
+    states: [
+      {
+        name: 'Details open',
+        run: async ({ page, skip }) => {
+          const details = page.getByRole('button', { name: 'Details', exact: true });
+          if (!(await shows(details))) skip('no Details fold-out');
+          await details.click();
+        },
+        shift: false,
+      },
+    ],
+  },
   {
     name: 'New session dialog with toolchains',
     path: '/customize/agents',
@@ -303,6 +511,74 @@ export default [
         },
       },
     ],
+  },
+  {
+    // A write dialog whose writes a fresh read withdraws while it is open
+    // (giantswarm/backstage#3707): agent-manager's fixture reads the base
+    // data set's `writesWithdrawn` agent unconfirmed from 10 seconds after
+    // its first read, and Update all skills to latest… reads the agent
+    // again when it opens 15 seconds or more after the page did.
+    name: 'Agent · writes withdrawn',
+    path: '/customize/agents',
+    setup: async ({ page, scenario, skip }) => {
+      if (scenario !== 'base') skip("the agent is the base data set's");
+      await page.goto(
+        new URL(indexedPath('You can no longer change this agent'), page.url())
+          .href,
+      );
+    },
+    states: [
+      { name: 'Update skills open', run: openUpdateSkills },
+      {
+        name: 'writes withdrawn',
+        run: async step => {
+          const { page } = step;
+          const dialog = updateSkillsDialog(page);
+          const withdrawn = dialog.getByText(
+            'You can no longer change this agent',
+          );
+          // A first open 15 seconds or more after the page's read (a slow
+          // load) read the agent again already: the menu offers the dialog
+          // no more, so it stays open.
+          if (!(await withdrawn.isVisible())) {
+            await page.keyboard.press('Escape');
+            await dialog.waitFor({ state: 'detached' });
+            // The page's reading of the agent is stale after 15 seconds.
+            await page.waitForTimeout(16000);
+            await openUpdateSkills(step);
+          }
+          await withdrawn.waitFor();
+        },
+        // The dialog offers only Close now.
+        shift: false,
+      },
+    ],
+  },
+  {
+    // The move to public of an agent whose model the public namespace
+    // lacks: the dry run's switch to its default model, above the sessions
+    // (giantswarm/giantswarm#39774). The admin's organization's failed agent
+    // runs on a model no namespace holds.
+    name: 'Agent · move with a model change',
+    path: '/customize/agents',
+    setup: openAgent(
+      () =>
+        indexedItem(
+          'its ModelConfig "retired" is not found',
+          `/agents-${indexedPath(ADMIN_ORGANIZATION).split('/').pop()}-`,
+        ).path,
+    ),
+    states: [moveDialog(/^Its model changes from /)],
+  },
+  {
+    // The move to public of an organization whose public namespace has no
+    // model: refused, with what to do, and no Make public.
+    name: 'Agent · move refused, no public model',
+    path: '/customize/agents',
+    setup: openAgent(
+      () => indexedItem('Ready, of an organization missing from git').path,
+    ),
+    states: [moveDialog(/^Nothing was moved\./)],
   },
   { name: 'New agent', path: '/customize/agents/new' },
   { name: 'Skills', path: '/customize/skills' },
@@ -376,6 +652,14 @@ export default [
     '/used-by',
     '/edit',
   ]).map(p => ({ ...p, setup: openFirstModel(p.name) })),
+  // The model whose key Secret is missing, in a namespace no organization
+  // owns: its delete check fails, so an alert stands above the tab's first
+  // box (Overview's readiness alert, Usage's tiles).
+  ...['', '/usage'].map(tab => ({
+    name: `Model · incomplete${tab ? ` ${tab}` : ''}`,
+    path: '/customize/models',
+    setup: openModelNamed('claude-direct', tab),
+  })),
   { name: 'Add a model', path: '/customize/models/new' },
   { name: 'Model hosting', path: '/customize/models/hosting' },
   { name: 'Hosting capacity', path: '/customize/models/hosting/capacity' },
@@ -407,6 +691,52 @@ export default [
   { name: 'Usage · Cost', path: '/usage/cost' },
   { name: 'Usage · Your sessions', path: '/usage/your-sessions' },
   { name: 'Usage · Connectors', path: '/usage/connectors' },
+  {
+    // A removed organization's namespace in the Organization select
+    // (giantswarm/backstage#3720): listed last, "Removed: …" under its name.
+    name: 'Usage · Cost · removed organization',
+    path: '/usage/cost',
+    setup: async ({ page, scenario, skip }) => {
+      if (scenario !== 'base') skip("the namespace is the base data set's");
+      await page.goto(
+        new URL(
+          indexedPath("A removed organization's namespace"),
+          page.url(),
+        ).href,
+      );
+    },
+    states: [
+      {
+        name: 'Organization select open',
+        run: async ({ page, skip }) => {
+          const select = page.locator(
+            '.agent-platform-usage-organization-select button',
+          );
+          if (!(await shows(select))) skip('no Organization select');
+          await select.click();
+          // The mark is the option's description, not its name.
+          await page
+            .getByRole('option')
+            .filter({ hasText: 'no longer exists' })
+            .first()
+            .waitFor();
+        },
+        shift: false,
+      },
+    ],
+  },
+  {
+    // Another organization's public agent, read-only: its alert names that
+    // organization's admins (giantswarm/backstage#3720).
+    name: "Agent · another organization's public agent",
+    path: '/customize/agents',
+    setup: async ({ page, scenario, skip }) => {
+      if (scenario !== 'base') skip("the agent is the base data set's");
+      await page.goto(
+        new URL(indexedPath("only Quince's admins"), page.url()).href,
+      );
+    },
+  },
   { name: 'Profile', path: '/profile' },
   {
     name: 'Platform · Clusters',
@@ -432,6 +762,43 @@ export default [
     name: 'Platform node pools',
     path: '/platform/clusters',
     setup: openClusterTab('node-pools', /^Node pools/),
+  },
+  {
+    // A served environment's management cluster, by its address: its name
+    // is the environment's in every scenario (none at all in `empty`).
+    name: 'Platform RBAC',
+    path: '/platform/clusters/meadow/org-giantswarm/meadow/rbac',
+    // Found through a binding only (its row opens, the match marked), then
+    // a system subject the switch hides, shown, then nothing.
+    states: [
+      rbacFirstBindings,
+      rbacSearch('search: a binding', 'guest', { first: true }),
+      rbacSearch('search: a hidden system subject', 'coredns'),
+      rbacSystemSubjects,
+      rbacSearch('search: no match', 'no-such-subject'),
+    ],
+  },
+  {
+    // Only system subjects: the table's empty state, then the switch.
+    name: 'Platform RBAC · system only',
+    path: '/platform/clusters/fennel/org-giantswarm/fennel/rbac',
+    states: [rbacSystemSubjects],
+  },
+  {
+    // The first Gateway, another one, then the finder: a route on the
+    // second Gateway, a route attached only through a ListenerSet (marked
+    // in "Not attached to a gateway"), and nothing.
+    name: 'Platform Gateways',
+    path: '/platform/clusters',
+    setup: openClusterTab('gateways', 'Gateways'),
+    states: [
+      gatewaysSecond,
+      gatewaysSearch('search: a route on another gateway', 'ledger', {
+        first: true,
+      }),
+      gatewaysSearch('search: outside any gateway', 'event-webhooks'),
+      gatewaysSearch('search: no match', 'no-such-route'),
+    ],
   },
   {
     name: 'Platform SSH access',
@@ -470,6 +837,21 @@ function openFirstModel(name) {
       return;
     }
     await openFirst('/customize/models/', tab)(step);
+  };
+}
+
+/** The page of the first model called `model` the list links, with `tab`. */
+function openModelNamed(model, tab) {
+  return async ({ page, skip }) => {
+    const href = await page.evaluate(
+      m =>
+        [...document.querySelectorAll('a[href^="/customize/models/"]')]
+          .map(a => a.getAttribute('href').split('?')[0])
+          .find(h => h.endsWith(`/${m}`)),
+      model,
+    );
+    if (!href) skip(`no model ${model} listed`);
+    await page.goto(new URL(href + tab, page.url()).href);
   };
 }
 

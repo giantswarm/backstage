@@ -149,12 +149,30 @@ const MARKERS = [
     marker: 'GPU nodes for model hosting',
   },
   {
+    source: 'plugins/gs-common/src/fixtures/rbacBuilders.ts',
+    marker: 'system::leader-locking-kube-scheduler',
+  },
+  {
+    source: 'plugins/gs/src/apis/kubernetes/fixtures/rbacObjects.ts',
+    marker: '-fixture-rbac-',
+  },
+  {
+    source: 'plugins/gs-common/src/fixtures/gatewayApiSeries.ts',
+    marker: 'legacy-edge',
+  },
+  {
     source: 'plugins/gs-common/src/fixtures/gatewayUsage.ts',
     marker: 'sorrel@example.com',
   },
   {
     source: 'plugins/gs-common/src/fixtures/scenarios.ts',
     marker: 'the error fixture scenario fails every call',
+  },
+  {
+    // The agentation toolbar (PolyForm Shield licence): development builds
+    // in fixture mode only, never a shipped one.
+    source: 'node_modules/agentation/dist/index.mjs',
+    marker: 'feedback-toolbar-settings',
   },
 ];
 

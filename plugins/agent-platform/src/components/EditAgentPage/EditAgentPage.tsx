@@ -23,11 +23,15 @@ import { useAgentManagerAgent } from '../../hooks/useAgentManagerAgent';
 import { useCloseHref } from '../../hooks/useCloseHref';
 import { useSkillCatalog } from '../../hooks/useSkillCatalog';
 import { formStateOfAgent } from '../../lib/agentEdit';
-import type { AgentManagerAgent, WriteMode } from '../../lib/agentManager';
+import {
+  ownershipUncertainReason,
+  type AgentManagerAgent,
+  type WriteMode,
+} from '../../lib/agentManager';
 import type { DiscoveredSkill } from '../../lib/skills';
 import type { DiscoveredPlugin } from '../../lib/plugins';
 import { musterAgentManagerAgentQueryKey } from '../../lib/queryKeys';
-import { tenantInSentence } from '../../lib/tenants';
+import { agentWritesNeed } from '../../lib/publicNamespaces';
 import { agentDetailRouteRef } from '../../routes';
 import {
   agentManagerAbsenceReason,
@@ -112,7 +116,8 @@ function EditAgentWizard({
  * opens the form, and the review reports the save's own answer.
  */
 export function EditAgentPage() {
-  const { directory } = useOrganizationDirectory();
+  const { directory, platformNamespaceOf, publicOwnerOf } =
+    useOrganizationDirectory();
   const { installation = '', namespace = '', name = '' } = useParams();
   const agentDetailLink = useRouteRef(agentDetailRouteRef);
   const detailHref = agentDetailLink?.({ installation, namespace, name });
@@ -147,6 +152,8 @@ export function EditAgentPage() {
     isUnavailable: availability.isUnavailable,
     isGitOpsOwned,
     isPlatformOwned: agent?.managed === 'platform',
+    // Read-only, so no form and no pull request, whatever `canCommit` says.
+    ownershipUncertain: ownershipUncertainReason(agent?.managed),
     canCommit,
     isVerdictPending: isLoading || (isGitOpsOwned && isInfoLoading),
   };
@@ -249,10 +256,11 @@ export function EditAgentPage() {
     body = (
       <EmptyStateCard
         title="You cannot change this agent"
-        description={`Changing the agents of ${tenantInSentence(
-          namespace,
+        description={agentWritesNeed('Changing', namespace, {
           directory,
-        )} needs the agent-platform:editor role in its namespace, which your platform team grants.`}
+          platform: platformNamespaceOf(installation),
+          publicOwner: publicOwnerOf(installation, namespace),
+        })}
         actions={backLink}
       />
     );
