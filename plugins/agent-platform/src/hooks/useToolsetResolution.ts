@@ -1,6 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { isAwaitingData } from '@giantswarm/backstage-plugin-ui-react';
-import type { ToolSummary } from '@giantswarm/backstage-plugin-muster';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- These pages share muster's session catalogue and connector UI.
+import {
+  connectingServersRefetchInterval,
+  type ToolSummary,
+} from '@giantswarm/backstage-plugin-muster';
 
 import { musterToolsetResolutionQueryKey } from '../lib/queryKeys';
 import {
@@ -24,6 +28,7 @@ export const RESOLUTION_PAGE_SIZE = 1000;
 export type ToolsetResolution = {
   /** The tools the toolset resolves to for the caller, when muster answered. */
   tools: ToolSummary[];
+  connecting?: string[];
   /** Selectors that match nothing for the caller (a renamed tool, a server they cannot see). */
   unmatched: string[];
   /** The page did not hold the whole resolution. */
@@ -80,6 +85,7 @@ export function useToolsetResolution(
   const { data, error, isPending, fetchStatus, refetch } = useQuery({
     queryKey: musterToolsetResolutionQueryKey(installation ?? '', selectors),
     enabled,
+    refetchInterval: connectingServersRefetchInterval,
     queryFn: () =>
       musterApi!
         .filterTools({
@@ -123,7 +129,8 @@ export function useToolsetResolution(
   }
   return {
     tools: data.tools ?? [],
-    unmatched: data.toolset_unmatched ?? [],
+    unmatched: data.connecting?.length ? [] : (data.toolset_unmatched ?? []),
+    connecting: data.connecting,
     truncated: Boolean(data.truncated),
     isLoading: false,
     status: 'resolved',

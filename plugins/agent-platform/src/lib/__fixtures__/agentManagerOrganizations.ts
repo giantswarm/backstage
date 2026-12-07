@@ -17,6 +17,10 @@ import type {
   OrganizationUpdateResult,
 } from '../organizations';
 
+/** The resources whose access reviews a scenario answers. */
+type AccessResource =
+  'rolebindings' | 'modelconfigs' | 'secrets' | 'organizations';
+
 /**
  * What agent-manager answers on one installation, `gazelle`, through its
  * muster, as its organization tools shape their answers
@@ -27,7 +31,11 @@ export type OrganizationsScenario = {
    * The organizations the person belongs to, as `list_organizations` lists
    * them for a member; `organization` below is listed as one they manage.
    */
-  mine?: { organizations: OrganizationNamespace[]; none?: string };
+  mine?: {
+    /** Each with the public namespace `list_organizations` names, if any. */
+    organizations: (OrganizationNamespace & { publicNamespace?: string })[];
+    none?: string;
+  };
   /** The status `list_organizations` gives a member with each of `mine`. */
   memberStatus?: Pick<ListedOrganization, 'orphaned' | 'deleting'>;
   /**
@@ -79,10 +87,14 @@ export type OrganizationsScenario = {
    */
   access?: Partial<
     Record<
-      'rolebindings' | 'modelconfigs' | 'secrets' | 'organizations',
+      | AccessResource
+      // One verb on a resource, over the resource's answer.
+      | `${AccessResource}/${'create' | 'update' | 'delete'}`,
       boolean
     >
   >;
+  /** The resources whose access reviews fail, as an API server's 500. */
+  accessFails?: AccessResource[];
   /** The same per namespace, over `access`, for the namespaces named. */
   namespaceAccess?: Record<string, OrganizationsScenario['access']>;
   /** The namespaces `get_info` lists as managed; none when left out. */
@@ -109,6 +121,11 @@ export type OrganizationsScenario = {
   modelKeys?: Record<string, { secret: string; key: string }>;
   /** What `replace_organization_credential` fails with. */
   replaceError?: string;
+  /**
+   * `replace_organization_credential` is finished at once: nothing is left
+   * to enter on the credential form.
+   */
+  replaceDone?: boolean;
   /** The Secret a replacement names does not exist yet. */
   secretMissing?: boolean;
   /**
@@ -176,6 +193,9 @@ export function listedOrganizations(
       return {
         name: organization.organization,
         namespace: organization.namespace,
+        ...(organization.publicNamespace
+          ? { publicNamespace: organization.publicNamespace }
+          : {}),
         ...(readable
           ? {
               displayName: managed?.displayName,
@@ -217,6 +237,7 @@ export function fakeOrganizationAccess(
   access: OrganizationsScenario['access'] = {},
   modelKeys: OrganizationsScenario['modelKeys'] = {},
   namespaceAccess: OrganizationsScenario['namespaceAccess'] = {},
+  accessFails: OrganizationsScenario['accessFails'] = [],
 ) {
   const proxy = jest.fn(
     async ({ path, init }: { path: string; init?: RequestInit }) => {
@@ -246,13 +267,21 @@ export function fakeOrganizationAccess(
       if (!path.endsWith('/selfsubjectaccessreviews')) {
         throw new Error(`unexpected Kubernetes request ${path}`);
       }
-      const { namespace, resource } = JSON.parse(String(init?.body)).spec
+      const { namespace, resource, verb } = JSON.parse(String(init?.body)).spec
         .resourceAttributes as {
         namespace: string;
-        resource: keyof NonNullable<OrganizationsScenario['access']>;
+        resource: AccessResource;
+        verb: 'create' | 'update' | 'delete';
       };
+      if (accessFails.includes(resource)) {
+        return new Response(JSON.stringify({ message: 'internal error' }), {
+          status: 500,
+        });
+      }
+      const answer = (of: OrganizationsScenario['access'] = {}) =>
+        of[`${resource}/${verb}`] ?? of[resource];
       const allowed =
-        namespaceAccess[namespace]?.[resource] ?? access[resource] ?? true;
+        answer(namespaceAccess[namespace]) ?? answer(access) ?? true;
       return new Response(JSON.stringify({ status: { allowed } }), {
         status: 201,
       });
@@ -552,6 +581,14 @@ export function fakeOrganizationsMuster(scenario: OrganizationsScenario) {
           namespaceOf(scenario, args, 'optional');
           if (scenario.replaceError) {
             throw new Error(scenario.replaceError);
+          }
+          if (scenario.replaceDone) {
+            return {
+              organization: args.organization,
+              kind: 'credential',
+              name: args.secret,
+              pending: false,
+            };
           }
           return {
             organization: args.organization,

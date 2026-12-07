@@ -19,7 +19,8 @@ const STALE_TIME = 5 * 60 * 1000;
  * Kubernetes resource, so write affordances can be hidden from read-only users.
  *
  * Fails closed: both the in-flight state and a failed review report
- * `allowed: false`.
+ * `allowed: false`; `isError` tells a failed review from a no, for a page
+ * that says why an action is missing.
  */
 export function useSelfSubjectAccessReview(
   cluster: string,
@@ -66,5 +67,6 @@ export function useSelfSubjectAccessReview(
   return {
     allowed: queryInfo.data === true,
     isLoading: isAwaitingData(queryInfo),
+    isError: queryInfo.isError,
   };
 }

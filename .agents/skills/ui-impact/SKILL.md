@@ -81,7 +81,9 @@ Work out, from the code (not from screenshots):
 5. **check**: 2 to 4 steps to verify it live: the path, the clicks, what to
    look for. Steps that work on agentlab are best. Never a step that
    creates, deletes or submits real data unless it's the only way, and then
-   say so in the step.
+   say so in the step. For a step in fixture mode, take the path of the
+   state from [`docs/fixtures-index.md`](../../../docs/fixtures-index.md)
+   and name the item, instead of asking the tester to find or create one.
 6. **headline** (3 to 6 words, a short name) and **summary** (one
    sentence: what a person notices).
 

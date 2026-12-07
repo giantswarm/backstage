@@ -15,6 +15,8 @@ import {
   mimirServiceRef,
 } from '@giantswarm/backstage-plugin-gs-node';
 import { ManagementClusterVersionsService } from './services/ManagementClusterVersions';
+import { FleetAccessService } from './services/FleetAccess';
+import { InstallationReader } from './services/InstallationReader';
 
 /**
  * GS backend plugin
@@ -53,6 +55,11 @@ export const gsPlugin = createBackendPlugin({
         const githubCredentialsProvider =
           DefaultGithubCredentialsProvider.fromIntegrations(integrations);
 
+        const installationReader = new InstallationReader({
+          config,
+          auth,
+          discovery,
+        });
         httpRouter.use(
           await createRouter({
             config,
@@ -61,9 +68,11 @@ export const gsPlugin = createBackendPlugin({
             githubCredentialsProvider,
             httpAuth,
             managementClusterVersions: new ManagementClusterVersionsService({
-              config,
-              auth,
-              discovery,
+              reader: installationReader,
+              logger,
+            }),
+            fleetAccess: new FleetAccessService({
+              reader: installationReader,
               logger,
             }),
             logger,

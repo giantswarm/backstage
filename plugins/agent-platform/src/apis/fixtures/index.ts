@@ -30,8 +30,9 @@ export function agentPlatformKubernetesObjectsOf(
 
 /**
  * The agent-platform fixtures' answer to an access review of an
- * installation: whether the person may create an organization's models, from
- * their role there. Undefined for a review they don't decide.
+ * installation: whether the person may create an organization, or change its
+ * models, members or credentials, from their role there. Undefined for a
+ * review they don't decide.
  */
 export function agentPlatformAccessReviewOf(
   installation: string,
@@ -40,6 +41,7 @@ export function agentPlatformAccessReviewOf(
     group?: string;
     resource?: string;
     namespace?: string;
+    name?: string;
   },
 ): boolean | undefined {
   return agentManagerFixtureState().allows(installation, attributes);

@@ -769,14 +769,61 @@ export function helmInstallCommand(
 /**
  * How agent-manager manages an agent: `helmrelease` — a HelmRelease it can
  * write live; `gitops` — the release is applied by a Flux Kustomization, its
- * desired state lives in git and a live write is refused; `platform` — the
- * platform's own agent (labelled `agent-platform.giantswarm.io/managed-by:
- * agent-platform`), refused in every mode, a pull request too; `none` — a bare
- * `Agent` object with no release behind it, refused as well; `unknown` means
- * Flux details are withheld, with the reason in `releaseWithheld`.
+ * desired state lives in git and a live write is refused; `unconfirmed` — the
+ * release's Flux labels name a Kustomization that cannot confirm them
+ * (`helmRelease.gitOpsUnconfirmed` says why), so Flux may apply it and a live
+ * write is refused; `platform` — the platform's own agent (labelled
+ * `agent-platform.giantswarm.io/managed-by: agent-platform`), refused in every
+ * mode, a pull request too; `none` — a bare `Agent` object with no release
+ * behind it, refused as well; `unknown` means Flux details are withheld, with
+ * the reason in `releaseWithheld`.
  */
 export type AgentManagedBy =
-  'helmrelease' | 'gitops' | 'platform' | 'none' | 'unknown';
+  'helmrelease' | 'gitops' | 'unconfirmed' | 'platform' | 'none' | 'unknown';
+
+/**
+ * Whether the portal cannot tell how an agent is written: agent-manager's
+ * `managed: 'unconfirmed'`, or a value this portal does not know (a newer
+ * agent-manager's). Such an agent is read-only here — no live write and no
+ * pull request either, never a write path on a guess. Not for an agent whose
+ * reading settled without an answer (`undefined`): its writes stay offered,
+ * and agent-manager refuses on confirm if it must.
+ *
+ * "Uncertain", not "unconfirmed": agent-manager's `unconfirmed` is one value,
+ * this set is wider. Giving `unconfirmed` a pull request later means taking
+ * it out of this set, never giving the set one: a value the portal does not
+ * know stays read-only.
+ */
+export function isOwnershipUncertain(managed: string | undefined): boolean {
+  switch (managed) {
+    case undefined:
+    case 'helmrelease':
+    case 'gitops':
+    case 'platform':
+    case 'none':
+    case 'unknown':
+      return false;
+    default:
+      return true;
+  }
+}
+
+/**
+ * Why an agent whose ownership is uncertain (`isOwnershipUncertain`) is
+ * read-only, in one sentence: for `unconfirmed`, that Flux may apply its
+ * release but its Kustomization cannot confirm it; for a value this portal
+ * does not know, just that. Absent for any other agent.
+ */
+export function ownershipUncertainReason(
+  managed: string | undefined,
+): string | undefined {
+  if (!isOwnershipUncertain(managed)) {
+    return undefined;
+  }
+  return managed === 'unconfirmed'
+    ? 'Flux may apply its release, but the Flux Kustomization that the release’s labels name cannot confirm that, so it is read-only here.'
+    : 'agent-manager reports an ownership that this portal does not know, so it is read-only here.';
+}
 
 /** What `get_agent` says about the release that owns the agent. */
 export type AgentHelmReleaseRef = {
@@ -788,6 +835,12 @@ export type AgentHelmReleaseRef = {
   chartVersion?: string;
   suspended: boolean;
   gitOpsOwned: boolean;
+  /**
+   * Why the release's Flux labels cannot be confirmed (`managed:
+   * 'unconfirmed'`): the Kustomization they name is gone, has recorded no
+   * inventory yet, or cannot be read. Absent otherwise.
+   */
+  gitOpsUnconfirmed?: string;
   deleting: boolean;
 };
 

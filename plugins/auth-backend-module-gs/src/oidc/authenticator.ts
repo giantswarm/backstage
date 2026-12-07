@@ -1,9 +1,11 @@
+import { LoggerService } from '@backstage/backend-plugin-api';
 import { AuthenticationError } from '@backstage/errors';
 import { OAuthAuthenticator } from '@backstage/plugin-auth-node';
 import {
   oidcAuthenticator,
   OidcAuthResult,
 } from '@backstage/plugin-auth-backend-module-oidc-provider';
+import { oauthTokenErrorCode } from '../oauth2/errors';
 
 type OidcContext = ReturnType<typeof oidcAuthenticator.initialize>;
 type DiscoveryPromise = OidcContext['promise'];
@@ -135,3 +137,58 @@ export const gsOidcAuthenticator: OAuthAuthenticator<
     return oidcAuthenticator.refresh(input, ctx);
   },
 };
+
+/**
+ * Why a refresh failed, without any token or identity value: the OAuth
+ * `error` code the issuer answered (openid-client's `OPError`), else the
+ * error's name. Messages are left out, as openid-client puts claim values in
+ * some of them.
+ */
+const REFRESH_ERROR_NAMES = new Set([
+  'Error',
+  'TypeError',
+  'OPError',
+  'RPError',
+  'AuthenticationError',
+  'InputError',
+  'AggregateError',
+  'TimeoutError',
+]);
+
+function refreshFailureReason(error: unknown): string {
+  const oauthError = oauthTokenErrorCode(
+    (error as { error?: unknown } | null)?.error,
+  );
+  if (oauthError) {
+    return oauthError;
+  }
+  const name = error instanceof Error ? error.name : undefined;
+  return name && REFRESH_ERROR_NAMES.has(name) ? name : 'unknown';
+}
+
+/**
+ * `authenticator` with each failed refresh logged at `info` (out of Sentry,
+ * which receives `warn` and above): the route answers it with a 401 that
+ * logs nothing. A refresh without a refresh cookie fails before the
+ * authenticator is asked, and is not logged here.
+ */
+export function logRefreshFailures<TContext, TProfile>(
+  authenticator: OAuthAuthenticator<TContext, TProfile>,
+  logger: LoggerService,
+  providerId: string,
+): OAuthAuthenticator<TContext, TProfile> {
+  return {
+    ...authenticator,
+    async refresh(input, ctx) {
+      try {
+        return await authenticator.refresh(input, ctx);
+      } catch (error) {
+        logger.info('Session refresh failed', {
+          provider: providerId,
+          reason: refreshFailureReason(error),
+        });
+        throw error;
+      }
+    },
+  };
+}

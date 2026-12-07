@@ -10,9 +10,19 @@ export {
   CONNECTOR_STATES,
   DAY,
   FOREIGN_ORGANIZATION,
+  FOREIGN_PUBLIC_AGENT,
+  fixturePublicAgentsOf,
   fixturePublicNamespaceOf,
+  organizationShows,
+  OWN_PUBLIC_AGENT,
   MINUTE,
+  SESSION_MESSAGES,
   SESSION_TURNS,
+  OLDER_AGENT_MANAGER_INSTALLATION,
+  ORGANIZATION_PULL_REQUEST_INSTALLATION,
+  UNCONFIRMED_AGENT_INSTALLATION,
+  WITHOUT_TOOL_APPROVAL,
+  type AgentSeed,
   type AgentState,
   type ConnectorState,
   type FixtureAgent,
@@ -20,10 +30,14 @@ export {
   type FixtureExecution,
   type FixtureInstallation,
   type FixtureOrganization,
+  type FixturePublicAgent,
   type FixtureSession,
+  type FixtureShows,
+  type GovernanceMode,
   type FixtureToolsetPreset,
   type FixtureWorkflow,
   type OrganizationRole,
+  type SessionMessage,
   type SessionTurn,
 } from './builders';
 export {
@@ -64,6 +78,19 @@ export {
   type FixtureServingPreset,
 } from './hostingBuilders';
 export {
+  buildModels,
+  FIXTURE_MODEL_CONFIG,
+  FIXTURE_PLATFORM_NAMESPACE,
+  HELM_PLATFORM_MODEL,
+  INCOMPLETE_MODEL,
+  INCOMPLETE_MODEL_INSTALLATION,
+  INCOMPLETE_ORGANIZATION_MODEL,
+  MODEL_STATES,
+  UNUSED_VERTEX_MODEL,
+  type FixtureModelConfig,
+  type ModelState,
+} from './modelBuilders';
+export {
   counterIncreaseOf,
   counterValueAt,
   FIXTURE_AGENT_MODEL,
@@ -73,9 +100,12 @@ export {
   gatewaySeries,
   gatewaySeriesOf,
   labelKey,
+  REMOVED_ORGANIZATION_NAMESPACE,
   type FixtureCounterSeries,
   type FixtureGatewayDay,
+  type FixtureRemovedNamespace,
 } from './gatewayUsage';
+export { namespaceSeries, namespaceSeriesOf } from './namespaceSeries';
 export {
   CLUSTER_STATES,
   MANAGEMENT_ORGANIZATION,
@@ -84,6 +114,7 @@ export {
   type FixtureCluster,
   type FixtureClusterNode,
   type FixtureClusterPool,
+  fixtureClusterNamespaceOf,
 } from './clusterBuilders';
 export {
   type FixtureRbacBinding,
@@ -91,6 +122,11 @@ export {
 } from './rbacBuilders';
 export { clusterNodeSeries, clusterNodeSeriesOf } from './clusterNodeSeries';
 export { gatewayApiSeries, gatewayApiSeriesOf } from './gatewayApiSeries';
+export {
+  FIXTURE_INDEX_PAGES,
+  type FixtureIndexPage,
+  type FixtureIndexRow,
+} from './fixturesIndex';
 export { capitalize, createNamer, fitName } from './names';
 export { createRandom, hashOf, type FixtureRandom } from './random';
 export {

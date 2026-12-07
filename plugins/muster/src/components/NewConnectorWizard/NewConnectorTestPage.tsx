@@ -16,6 +16,8 @@ import {
 import { musterServerListQueryKey } from '../../hooks/useMusterServerAvailability';
 import { musterApiRef } from '../../apis';
 import { musterPollingOptions } from '../../lib/musterPolling';
+import { connectingServersRefetchInterval } from '../../lib/connectingServers';
+import { ConnectingServersNotice } from '../ConnectingServersNotice';
 import { isForbiddenError, NO_EDIT_RIGHTS_MESSAGE } from '../../lib/authError';
 import type { McpServerListResponse, ToolSummary } from '../../apis/types';
 import { mcpServerStateSeverity, type MCPServerState } from '../../lib/k8s';
@@ -237,6 +239,9 @@ export function NewConnectorTestPage() {
     queryKey: ['muster', 'server-tools', installation, pattern],
     queryFn: () => musterApi.filterTools({ installation, pattern, limit: 200 }),
     enabled: toolsEnabled,
+    ...musterPollingOptions(connectingServersRefetchInterval, {
+      refetchOnVisible: false,
+    }),
   });
   const tools = useMemo(() => toolsQuery.data?.tools ?? [], [toolsQuery.data]);
   // muster answers one page (the 200 asked for); its total counts every match,
@@ -378,7 +383,17 @@ export function NewConnectorTestPage() {
   }
 
   let status;
-  if (connected && tools.length > 0) {
+  if (toolsQuery.error) {
+    status = (
+      <Alert
+        status="danger"
+        title="Could not read the tools"
+        description={(toolsQuery.error as Error).message}
+      />
+    );
+  } else if (toolsQuery.data?.connecting?.includes(serverName)) {
+    status = <ConnectingServersNotice names={[displayName]} />;
+  } else if (connected && tools.length > 0) {
     status = (
       <div className={classes.connected}>
         <CheckIcon aria-hidden />

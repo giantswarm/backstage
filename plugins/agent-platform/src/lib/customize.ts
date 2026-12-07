@@ -84,6 +84,17 @@ export function harnessLabel(name: string, title?: string): string {
 export const STALE_MODEL_DETAIL =
   'The controller has not reconciled the latest change yet.';
 
+/** What a model's state is read from ({@link modelStatus}). */
+export type ModelStatusInput = Pick<
+  ModelRow,
+  | 'readiness'
+  | 'readinessMessage'
+  | 'failedCondition'
+  | 'isStale'
+  | 'apiKeySecret'
+  | 'servedBy'
+>;
+
 /**
  * A model's state: the controller's verdict on the ModelConfig first, then
  * what the serving layer says about the model behind it — in the Running
@@ -94,7 +105,7 @@ export const STALE_MODEL_DETAIL =
  * rejects the settings (`Accepted`), "Incomplete" when it accepts them but
  * cannot find what they refer to, such as the key Secret (`ResolvedRefs`).
  */
-export function modelStatus(row: ModelRow): CustomizeStatus {
+export function modelStatus(row: ModelStatusInput): CustomizeStatus {
   if (row.readiness === 'notAccepted') {
     return {
       label:

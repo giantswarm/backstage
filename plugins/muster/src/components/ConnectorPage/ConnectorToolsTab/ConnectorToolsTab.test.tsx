@@ -67,6 +67,28 @@ function renderTab(
 
 const location = () => screen.getByRole('status', { name: 'Location' });
 
+it('shows a named pending connector instead of an empty tools list', async () => {
+  await renderInTestApp(
+    <ConnectorToolsTab
+      server="jira"
+      installation="example"
+      tools={{
+        tools: [],
+        connecting: ['jira'],
+        truncated: false,
+        isLoading: false,
+        shortName: name => name,
+      }}
+      emptyExplanation={{ text: 'No tools.', tone: 'neutral' }}
+    />,
+  );
+  expect(screen.getByText('Connecting to connectors')).toBeInTheDocument();
+  expect(
+    screen.getByText(/jira: connecting for your session/),
+  ).toBeInTheDocument();
+  expect(screen.queryByText('No tools.')).not.toBeInTheDocument();
+});
+
 /** A tool's page as far as these tests go: its name and the browser's Back. */
 function ToolPageProbe() {
   const { tool } = useParams();
@@ -237,6 +259,17 @@ describe('ConnectorToolsTab', () => {
         .getAllByRole('option')
         .map(option => option.textContent),
     ).toEqual(['Reads 100', 'Changes things 200']);
+    // Each option is the effect badge the rows carry, icon included.
+    expect(
+      screen
+        .getByRole('option', { name: 'Reads 100' })
+        .querySelector('.bui-Badge svg.lucide-eye'),
+    ).not.toBeNull();
+    expect(
+      screen
+        .getByRole('option', { name: 'Changes things 200' })
+        .querySelector('.bui-Badge svg.lucide-zap'),
+    ).not.toBeNull();
     await userEvent.keyboard('{Escape}');
 
     await userEvent.click(

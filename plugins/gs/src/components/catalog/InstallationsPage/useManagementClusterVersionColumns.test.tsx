@@ -10,6 +10,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, screen, waitFor } from '@testing-library/react';
 import { gsAuthProvidersApiRef } from '../../../apis/auth';
 import {
+  ManagementClustersClient,
+  managementClustersApiRef,
+} from '../../../apis/managementClusters';
+import {
   __resetInstallationsConfigForTests,
   setInstallationsConfig,
 } from '../../../apis/installations';
@@ -95,17 +99,22 @@ function wrapper(
     defaultOptions: { queries: { retry: false } },
   });
   const getIdToken = options.getIdToken ?? (async () => 'main-id-token');
+  const discoveryApi = { getBaseUrl: async () => 'http://backend/api/gs' };
+  const authProvidersApi = { getMainAuthApi: () => ({ getIdToken }) } as any;
   return ({ children }: PropsWithChildren<{}>) => (
     <TestApiProvider
       apis={[
         [fetchApiRef, { fetch }],
         [kubernetesApiRef, { proxy: options.proxy ?? browserProxy({}) } as any],
-        [discoveryApiRef, { getBaseUrl: async () => 'http://backend/api/gs' }],
+        [discoveryApiRef, discoveryApi],
+        [gsAuthProvidersApiRef, authProvidersApi],
         [
-          gsAuthProvidersApiRef,
-          {
-            getMainAuthApi: () => ({ getIdToken }),
-          } as any,
+          managementClustersApiRef,
+          new ManagementClustersClient({
+            discoveryApi,
+            fetchApi: { fetch },
+            authProvidersApi,
+          }),
         ],
       ]}
     >

@@ -13,10 +13,7 @@ import {
   type CommitAgentResult,
   type UpdateAgentResult,
 } from '../lib/agentManager';
-import {
-  musterAgentManagerAgentQueryKey,
-  musterOrganizationsAgentsQueryKey,
-} from '../lib/queryKeys';
+import { musterAgentManagerAgentQueryKey } from '../lib/queryKeys';
 import { useAgentManagerClient } from './useAgentManager';
 import {
   classifyCreateFailure,
@@ -166,11 +163,6 @@ export function useUpdateAgent(
         }),
         queryClient.invalidateQueries({
           queryKey: ['cluster', installation, 'get', 'api.kagent.dev'],
-        }),
-        // An organization's page lists its agents, by name and description,
-        // from agent-manager.
-        queryClient.invalidateQueries({
-          queryKey: musterOrganizationsAgentsQueryKey(installation),
         }),
         // agent-manager's reading of the agent is read again now, inactive or
         // not: it is what the edit wizard seeds from, and an invalidated but

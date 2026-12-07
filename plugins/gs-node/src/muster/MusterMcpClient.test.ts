@@ -465,6 +465,21 @@ describe('MusterMcpClient', () => {
     expect(result.servers_requiring_auth).toEqual([{ name: 'pro' }]);
   });
 
+  it('keeps connecting servers from every catalogue page', async () => {
+    const paged = pagedListTools(2500);
+    const execute = jest.fn(async (args: { offset?: number }) => {
+      const answer = await paged(args);
+      const page = JSON.parse(answer.content[0].text);
+      page.connecting = args.offset ? ['org-example/wiki'] : ['kubernetes'];
+      answer.content[0].text = JSON.stringify(page);
+      return answer;
+    });
+    const { client } = buildClient(execute);
+    await expect(client.listTools()).resolves.toMatchObject({
+      connecting: ['kubernetes', 'org-example/wiki'],
+    });
+  });
+
   it('fails the listing when a later page fails', async () => {
     const paged = pagedListTools(2500);
     const execute = jest.fn(async (args: { offset?: number }) =>
