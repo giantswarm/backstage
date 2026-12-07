@@ -176,7 +176,7 @@ export function SessionContextPopover({
     contextValue = `${formatTokens(context.usedTokens)} of ${formatTokens(
       context.windowTokens,
     )} · ${formatPercent(context.percent)}`;
-    chipLabel = `${formatPercent(context.percent)} of context window used`;
+    chipLabel = `${formatPercent(context.percent)} used`;
   } else if (context.kind === 'tokens' || context.kind === 'over-window') {
     // Above the configured window the count stands, without a share of a
     // window it contradicts.

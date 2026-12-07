@@ -17,6 +17,7 @@ export {
   OWN_PUBLIC_AGENT,
   MINUTE,
   SESSION_MESSAGES,
+  SESSION_USAGES,
   SESSION_TURNS,
   OLDER_AGENT_MANAGER_INSTALLATION,
   ORGANIZATION_PULL_REQUEST_INSTALLATION,
@@ -38,6 +39,7 @@ export {
   type FixtureWorkflow,
   type OrganizationRole,
   type SessionMessage,
+  type SessionUsage,
   type SessionTurn,
 } from './builders';
 export {

@@ -59,9 +59,7 @@ describe('SessionContextPopover', () => {
     publishConfig({ 'claude-*': 200000 });
     await render();
 
-    expect(chip()).toHaveAccessibleName(
-      'Context window: 12% of context window used',
-    );
+    expect(chip()).toHaveAccessibleName('Context window: 12% used');
     expect(chip()).toHaveTextContent(/^12%$/);
     expectNoCost(chip());
 

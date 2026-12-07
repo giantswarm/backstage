@@ -772,6 +772,22 @@ function withMessage(task: V1Object, session: FixtureSession): V1Object {
   };
 }
 
+/**
+ * A newest turn on a session's `usage`: for `turnTotal`, every usage bag a
+ * total over several calls, as the claude Harness reports it (`numTurns` 3,
+ * with a cost), so the turn measures no call's context.
+ */
+function withUsage(task: V1Object, session: FixtureSession): V1Object {
+  if (session.usage !== 'turnTotal') {
+    return task;
+  }
+  return walk(task, (key, value) =>
+    key === 'adk_usage_metadata'
+      ? { ...(withReportedCost(value) as V1Object), numTurns: 3 }
+      : value,
+  ) as V1Object;
+}
+
 /** How long before the next turn a seeded turn ended. */
 const TURN_GAP_MS = 20 * MINUTE;
 
@@ -797,7 +813,7 @@ export function conversationOf(session: FixtureSession): V1Object[] {
   );
   const newest = tasks.length - 1;
   return tasks.map((task, position) =>
-    position === newest ? withMessage(task, session) : task,
+    position === newest ? withUsage(withMessage(task, session), session) : task,
   );
 }
 

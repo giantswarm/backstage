@@ -5,6 +5,7 @@ import {
   startSessionOnReadyAgent,
   test,
 } from './fixtures';
+import { expectContextChipForTurn } from './sessionContext';
 import { KUBECONFIG, kubectl, NEEDS_KUBECONFIG } from './kubectl';
 
 /**
@@ -91,14 +92,16 @@ test('a codex agent from the wizard answers a turn, and its session shows the us
       'the composer offers Send again once the turn is over',
     ).toBeVisible({ timeout: 60_000 });
 
+    expect(
+      await expectContextChipForTurn(admin),
+      'codex reports its usage per call, so the chip shows the context',
+    ).toBe(true);
     await admin.getByRole('button', { name: /^Context window: / }).click();
     const costs = admin.getByRole('dialog', { name: 'Context window' });
     await expect(
       costs,
       "the codex turn's tokens, read off its final task status",
-    ).toContainText(/Tokens in \/ out\s*[1-9][\d.,]*k?\s*\/\s*[1-9]/, {
-      timeout: 60_000,
-    });
+    ).toContainText(/Tokens in \/ out\s*[1-9][\d.,]*k?\s*\/\s*[1-9]/);
     await expect(costs).toContainText(/Turns\s*1(?!\d)/);
     await expect(costs).not.toContainText(/cost/i);
     await test.info().attach('the codex session context chip', {

@@ -6,6 +6,7 @@ import {
   startSessionOnReadyAgent,
   test,
 } from './fixtures';
+import { expectContextChipForTurn } from './sessionContext';
 
 /**
  * A Harness carries no per-turn budget or turn cap: the wizard's runtime
@@ -75,15 +76,17 @@ test('a Claude Code agent shows no limits, and its turn what it used', async ({
       'the composer offers Send again once the turn is over',
     ).toBeVisible({ timeout: 60_000 });
 
-    // The chip's popover: a one-call turn's bag is one call's, so it is the
-    // context; the runtime's cost is not shown.
-    await admin.getByRole('button', { name: /^Context window: / }).click();
-    const context = admin.getByRole('dialog', { name: 'Context window' });
-    await expect(
-      context,
-      "the claude turn's tokens, read off its final task status",
-    ).toContainText(/Tokens in \/ out\s*[1-9]/, { timeout: 60_000 });
-    await expect(context).not.toContainText(/cost/i);
+    // The claude runtime reports a turn total: the chip shows when the turn
+    // was one call (`numTurns` 1), and no cost either way.
+    if (await expectContextChipForTurn(admin)) {
+      await admin.getByRole('button', { name: /^Context window: / }).click();
+      const context = admin.getByRole('dialog', { name: 'Context window' });
+      await expect(
+        context,
+        "the claude turn's tokens, read off its final task status",
+      ).toContainText(/Tokens in \/ out\s*[1-9]/);
+      await expect(context).not.toContainText(/cost/i);
+    }
   } catch (error) {
     failure = error;
   }

@@ -5,6 +5,7 @@ import {
   startSessionOnReadyAgent,
   test,
 } from './fixtures';
+import { expectContextChipForTurn } from './sessionContext';
 import { KUBECONFIG, kubectl, NEEDS_KUBECONFIG } from './kubectl';
 import { lab } from './lab';
 
@@ -101,15 +102,10 @@ test('an omp agent from the "oh-my-pi" card answers a turn, and its session show
       'the composer offers Send again once the turn is over',
     ).toBeVisible({ timeout: 60_000 });
 
-    await expect(
-      admin.getByTestId('session-dock'),
-      'the turn’s price is not shown',
-    ).not.toContainText(/cost|\$\d/i);
-    // A turn total counts as the context only when it is one call's
-    // (`numTurns` 1); otherwise the chip has nothing to show and is absent.
-    const chip = admin.getByRole('button', { name: /^Context window: / });
-    if (await chip.count()) {
-      await chip.click();
+    // omp reports a turn total with its price: the chip shows when the turn
+    // was one call (`numTurns` 1), and no cost either way.
+    if (await expectContextChipForTurn(admin)) {
+      await admin.getByRole('button', { name: /^Context window: / }).click();
       const context = admin.getByRole('dialog', { name: 'Context window' });
       await expect(
         context,

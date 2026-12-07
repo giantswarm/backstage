@@ -4556,8 +4556,8 @@ estimates at $0.0064. A long session, whose own mix is mostly cache reads like
 the window's, comes out close. Pricing the two apart takes spend by token type,
 which the cost metric does not carry (see below).
 
-The estimate stays a 7-day average, and says so wherever it shows: the cost
-popover's basis line (`describeCostBasis`) and the Your sessions note
+The estimate stays a 7-day average, and says so wherever it shows: the Your
+sessions strip's hint (`describeCostBasis`) and its table note
 (`ByAgentTable`) call it the average cost per token over the last 7 days and
 add `AVERAGE_RATE_CAVEAT`: "An average can be low for short sessions that read
 little from cache."
@@ -4819,7 +4819,7 @@ attach order cannot interleave two plugins' tabs.
 - **Agents that bypass the gateway.** An agent calling a provider directly
   produces no `agentgateway_*` series; only its sessions appear on Your
   sessions, and a large gap between the two is the symptom.
-- **Tokens/second and context-window usage from kagent.** kagent records only
+- **Tokens/second from kagent.** kagent records only
   `promptTokenCount` and `candidatesTokenCount`. The gateway's figures cover
   only its own calls, so neither maps to a session. `totalTokens` is still read
   from kagent, because thinking tokens can make it exceed its parts.
