@@ -89,6 +89,7 @@ const LIST_TOOLS_MAX_PAGES = 20;
 
 /** What the paging reads of a `list_tools` page; the rest passes through. */
 type ListToolsPage = Record<string, unknown> & {
+  connecting?: string[];
   tools?: unknown[];
   truncated?: boolean;
 };
@@ -1352,6 +1353,16 @@ export class MusterMcpClient {
             filtered_count: tools.length + added.length,
             total: next.total,
             truncated: next.truncated,
+            ...(all.connecting || next.connecting
+              ? {
+                  connecting: [
+                    ...new Set([
+                      ...(all.connecting ?? []),
+                      ...(next.connecting ?? []),
+                    ]),
+                  ],
+                }
+              : {}),
           }
         : next;
       // A page without tools cannot move the offset on, whatever it claims.

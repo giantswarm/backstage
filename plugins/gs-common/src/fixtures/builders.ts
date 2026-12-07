@@ -671,7 +671,7 @@ const CONNECTOR_SHOWS: Record<ConnectorState, string> = {
   'Auth Required':
     'Sign in needed: no tools until you sign in, with Sign in on the list and the page.',
   'Awaiting Session':
-    'Connecting per session with your identity: no tools until muster has connected it for you.',
+    'Connecting in the session catalogue: muster lists it under connecting, with no tools until it has connected for you.',
   Starting: 'Starting: its tools cannot be shown while it connects.',
   Connecting: 'Connecting: its tools cannot be shown while it connects.',
   Stopped: 'Deactivated: no tools, and Turn on in the connector’s menu.',

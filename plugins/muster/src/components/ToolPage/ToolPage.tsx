@@ -1,4 +1,5 @@
 import { ReactNode, useMemo } from 'react';
+import { ConnectingServersNotice } from '../ConnectingServersNotice';
 import {
   Navigate,
   Route,
@@ -247,6 +248,9 @@ function ToolPageContent() {
         description={serverTools.error.message}
       />
     );
+  } else if (row && !offered && serverTools.connecting?.length) {
+    withTabs = false;
+    body = <ConnectingServersNotice names={serverTools.connecting} />;
   } else if (!row || !offered) {
     const serverHref = row ? toolsHref : listHref;
     withTabs = false;

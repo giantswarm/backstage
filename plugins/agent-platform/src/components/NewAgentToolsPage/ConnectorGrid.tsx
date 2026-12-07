@@ -79,6 +79,9 @@ function toolsLine(
   readOnlyCount: number,
   state: ConnectorState,
 ): string {
+  if (bucket.connection === 'connecting') {
+    return 'Connecting for your session. Tools refresh automatically.';
+  }
   if (bucket.needsSignIn) {
     return 'You can choose All now. Its tools show after you sign in.';
   }

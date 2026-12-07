@@ -3,6 +3,7 @@ import { useRouteRef } from '@backstage/frontend-plugin-api';
 import { Alert, Flex, Text } from '@backstage/ui';
 import { makeStyles } from '@material-ui/core';
 import { Agent } from '@giantswarm/backstage-plugin-kubernetes-react';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- These pages share muster's session catalogue and connector UI.
 import {
   ApprovalBadge,
   approvalSourceLabel,
@@ -398,7 +399,7 @@ export function AgentToolsetCard({ agent }: { agent: Agent }) {
           className={classes.heading}
         >
           Resolves to, for you
-          {resolution.status === 'resolved'
+          {resolution.status === 'resolved' && !resolution.connecting?.length
             ? ` (${resolution.tools.length})`
             : ''}
         </Text>

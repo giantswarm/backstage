@@ -1,9 +1,10 @@
 import { useEffect } from 'react';
-import { useApi, SessionState } from '@backstage/core-plugin-api';
+import { configApiRef, useApi, SessionState } from '@backstage/core-plugin-api';
 import { kubernetesApiRef } from '@backstage/plugin-kubernetes-react';
 import { isSessionExpiredError } from '@giantswarm/backstage-plugin-kubernetes-react';
 import { gsAuthProvidersApiRef } from '../../apis/auth';
 import { ClusterTokenError } from '../../apis/auth/DefaultAuthConnector';
+import { getOIDCScopes } from '../../apis/auth/scopes';
 import { clusterAccessStatusApiRef } from '../../apis/clusterAccessStatus';
 import { KubernetesClient } from '../../apis/kubernetes';
 
@@ -121,6 +122,7 @@ export function useBrowserProbe(installations: readonly string[]) {
   const kubernetesApi = useApi(kubernetesApiRef);
   const authProvidersApi = useApi(gsAuthProvidersApiRef);
   const statusApi = useApi(clusterAccessStatusApiRef);
+  const configApi = useApi(configApiRef);
   // The list's contents, not its identity, decide whether the probes restart.
   const installationsKey = installations.join('\n');
 
@@ -204,16 +206,23 @@ export function useBrowserProbe(installations: readonly string[]) {
     const mainAuthApi = authProvidersApi.getMainAuthApi();
     let paused = false;
     const tick = async () => {
-      let token: string | undefined;
+      let accessToken: string | undefined;
       try {
-        token = await mainAuthApi.getIdToken({ optional: true });
+        // getIdToken only requires openid; a cached session may lack the
+        // configured scopes the Kubernetes providers request when refreshing.
+        accessToken = await mainAuthApi.getAccessToken(
+          getOIDCScopes(configApi),
+          {
+            optional: true,
+          },
+        );
       } catch {
-        token = undefined;
+        accessToken = undefined;
       }
       if (cancelled) {
         return;
       }
-      paused = !token;
+      paused = !accessToken;
       if (!paused) {
         connectAll();
       }
@@ -225,11 +234,11 @@ export function useBrowserProbe(installations: readonly string[]) {
       .subscribe(sessionState => {
         if (paused && sessionState === SessionState.SignedIn) {
           paused = false;
-          connectAll();
+          void tick();
         }
       });
 
-    connectAll();
+    void tick();
     const interval = setInterval(() => {
       void tick();
     }, REFRESH_INTERVAL_MS);
@@ -239,5 +248,5 @@ export function useBrowserProbe(installations: readonly string[]) {
       clearInterval(interval);
       sessionSubscription.unsubscribe();
     };
-  }, [kubernetesApi, authProvidersApi, statusApi, installationsKey]);
+  }, [kubernetesApi, authProvidersApi, statusApi, configApi, installationsKey]);
 }

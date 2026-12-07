@@ -119,7 +119,12 @@ export function readOnlyFits(
 export type ConnectorStatus = {
   reach: Extract<
     ConnectorReach,
-    'connected' | 'sign-in' | 'not-connected' | 'partial' | 'deactivated'
+    | 'connected'
+    | 'connecting'
+    | 'sign-in'
+    | 'not-connected'
+    | 'partial'
+    | 'deactivated'
   >;
   label: string;
   tone: StatusDotTone;
@@ -143,7 +148,10 @@ export function connectorStatus(bucket: ServerBucket): ConnectorStatus {
     return {
       reach: connection,
       label: connectionLabel(connection),
-      tone: connection === 'deactivated' ? 'neutral' : 'warning',
+      tone:
+        connection === 'deactivated' || connection === 'connecting'
+          ? 'neutral'
+          : 'warning',
     };
   }
   const severity = mcpServerStateSeverity(bucket.state as MCPServerState);

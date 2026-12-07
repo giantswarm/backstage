@@ -358,6 +358,12 @@ export class MusterFixtureApi implements MusterApi {
     return this.snapshot(installation).connectors;
   }
 
+  private connecting(installation: string): string[] {
+    return this.liveConnectors(installation)
+      .filter(connector => connector.state === 'Awaiting Session')
+      .map(connectorKeyOf);
+  }
+
   private async dispatch(
     name: string,
     args: Record<string, unknown>,
@@ -593,6 +599,7 @@ export class MusterFixtureApi implements MusterApi {
       filtered_count: all.length,
       truncated,
       tools: items,
+      connecting: this.connecting(installation),
       ...(options.agentTools && {
         agentTools: {
           entries: [...options.agentTools.tools],
@@ -685,6 +692,7 @@ export class MusterFixtureApi implements MusterApi {
   async listTools(installation?: string): Promise<ListToolsResponse> {
     const target = this.reachable(installation);
     return {
+      connecting: this.connecting(target),
       // With their annotations, as muster's list_tools answers: what a tool
       // does ("Reads" or "Changes things") is read from them.
       tools: this.catalogue(target).map(
