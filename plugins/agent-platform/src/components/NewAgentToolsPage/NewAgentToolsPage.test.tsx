@@ -1301,8 +1301,15 @@ describe('NewAgentToolsPage', () => {
     // agent-manager names `quince`'s and the agent's own organization's.
     const QUINCE_PUBLIC = 'shared-zz9';
     const PAYMENTS_PUBLIC = 'shared-ab1';
-    const owners: Record<string, { organization: string; member: boolean }> = {
-      [QUINCE_PUBLIC]: { organization: 'quince', member: false },
+    const owners: Record<
+      string,
+      { organization: string; displayName?: string; member: boolean }
+    > = {
+      [QUINCE_PUBLIC]: {
+        organization: 'quince',
+        displayName: 'Quince',
+        member: false,
+      },
       [PAYMENTS_PUBLIC]: { organization: 'payments', member: true },
     };
     const servers = [
@@ -1334,7 +1341,8 @@ describe('NewAgentToolsPage', () => {
       await connectorsListed();
 
       for (const [name, organization] of [
-        ['Quince wiki', 'quince'],
+        // By its display name where it has one.
+        ['Quince wiki', 'Quince'],
         ['Payments shared wiki', 'payments'],
       ]) {
         const card = connector(name);

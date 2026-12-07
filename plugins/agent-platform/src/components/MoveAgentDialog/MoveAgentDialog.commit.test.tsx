@@ -111,7 +111,7 @@ describe('MoveAgentDialog', () => {
 
     await userEvent
       .setup()
-      .click(within(dialog).getByRole('button', { name: 'Move agent' }));
+      .click(within(dialog).getByRole('button', { name: 'Make public' }));
 
     expect(
       await within(dialog).findByText(
