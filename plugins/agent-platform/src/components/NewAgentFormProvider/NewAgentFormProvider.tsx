@@ -2,6 +2,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
@@ -51,12 +52,13 @@ import {
 } from '../../lib/plugins';
 import {
   publicAgentRefused,
-  publicServerOwnerOf,
   type PublicAgentTarget,
 } from '../../lib/publicNamespaces';
 import { withoutSignInTool } from '../../lib/signInTool';
 import {
   normalizeSelection,
+  type PublicNamespaceCheck,
+  publicToolNamespaces,
   selectionForTenant,
   toggleSelector,
   toolsetProblems,
@@ -113,11 +115,11 @@ export type NewAgentFormState = {
    */
   tenant?: string;
   /**
-   * Creating only: the public namespace of an organization its page started
-   * the agent in (New public agent). While set, it is the one place offered
-   * on its installation, and the Owner field says so with the Public badge;
-   * Choose another owner clears it, as does another environment and Start
-   * over. Part of the draft, so a reload keeps it.
+   * Creating only: the public namespace of an organization picked as the
+   * agent's Public owner (its admins only). While set, it is the one place
+   * offered on its installation; picking Organization clears it, as does
+   * another environment and Start over. Part of the draft, so a reload
+   * keeps it.
    */
   publicAgent?: PublicAgentTarget;
   /**
@@ -222,6 +224,16 @@ export type NewAgentFormState = {
    * (`declaredToolset`), so `preset:none` itself never sits in this list.
    */
   toolset: string[];
+  /**
+   * The namespaces of the tools picked one by one (`tool:x_<namespace>_…`)
+   * that the organization directory has named public while the form held
+   * them, on the form's environment: another environment drops those tools
+   * also where the directory cannot say it at that moment (it still reads
+   * the environment left, that read failed, or the installation inventory
+   * cannot read it). Only added to while the environment stays; part of the
+   * draft, so a restored one keeps it. Not part of the agent.
+   */
+  publicToolNamespaces?: string[];
   /**
    * The Tools step's *Nothing outside the chat*: the toolset is empty and the
    * step's selection below is turned off until another access level is
@@ -548,8 +560,8 @@ function hasCreateInput(state: NewAgentFormState): boolean {
     state.selectedPlugins.length > 0 ||
     state.toolset.length > 0 ||
     state.toolsChatOnly !== initialState.toolsChatOnly ||
-    // Chosen on an organization's page (New public agent): kept as a draft,
-    // so a reload creates the agent where it was started.
+    // A Public owner picked: kept as a draft, so a reload creates the agent
+    // where it was picked.
     state.publicAgent !== undefined
   );
 }
@@ -563,7 +575,7 @@ function withOwnTenant(
   tenant: string,
   directory: OrganizationDirectory,
   platform: string | undefined,
-  isPublicServer: (key: string) => boolean,
+  isPublicNamespace: PublicNamespaceCheck,
 ): NewAgentFormState {
   return withTenant(
     {
@@ -576,7 +588,7 @@ function withOwnTenant(
     },
     tenant,
     platform,
-    isPublicServer,
+    isPublicNamespace,
   );
 }
 
@@ -586,7 +598,7 @@ function withOwnTenant(
  * preselects the tenant's default instead. EgressPolicies are the namespace's
  * own, so the picked ones go too, and so do the connectors of another
  * organization's namespace ({@link selectionForTenant}), but not those of a
- * public namespace (`isPublicServer`), and the organization's own connectors
+ * public namespace (`isPublicNamespace`), and the organization's own connectors
  * picked. `platform`: the platform's namespace on the form's installation,
  * as its `get_info` names it.
  */
@@ -594,7 +606,7 @@ function withTenant(
   state: NewAgentFormState,
   tenant: string | undefined,
   platform: string | undefined,
-  isPublicServer: (key: string) => boolean,
+  isPublicNamespace: PublicNamespaceCheck,
 ): NewAgentFormState {
   if (state.tenant === tenant) {
     return state;
@@ -604,7 +616,7 @@ function withTenant(
     state.tenant,
     tenant,
     platform,
-    isPublicServer,
+    isPublicNamespace,
   );
   if (!state.modelConfigNamespace || state.modelConfigNamespace === tenant) {
     return { ...state, tenant, toolset, egressPolicyRefs: [], connectors: [] };
@@ -725,18 +737,48 @@ export function NewAgentFormProvider({
       platformNamespaceOf(installation ?? ''),
     [platformNamespaceOf],
   );
-  // Whether a muster server of an installation is a public namespace's, as
-  // agent-manager names the namespace's organization, and so stays when the
-  // owner changes. While the directory still reads the installation, any
-  // server may be one: it stays rather than go without a word.
-  const publicServerOf = useCallback(
-    (installation: string | undefined) => (key: string) =>
-      isLoadingOf(installation ?? '') ||
-      publicServerOwnerOf(key, namespace =>
-        publicOwnerOf(installation ?? '', namespace),
-      ) !== undefined,
+  // Whether a namespace of an installation is a public namespace, as
+  // agent-manager names the namespace's organization: its connectors stay
+  // when the owner changes, and go with the installation. While the
+  // directory still reads the installation, any namespace it names no
+  // organization for may be one (`undefined`): its servers stay rather than
+  // go without a word, and nothing goes for being public.
+  const publicNamespaceOf = useCallback(
+    (installation: string | undefined) =>
+      (namespace: string): boolean | undefined => {
+        if (publicOwnerOf(installation ?? '', namespace) !== undefined) {
+          return true;
+        }
+        return isLoadingOf(installation ?? '') ? undefined : false;
+      },
     [publicOwnerOf, isLoadingOf],
   );
+  // The same check on a change of environment, for the one left: a namespace
+  // whose picked tools the form recorded as public (`publicToolNamespaces`)
+  // is public, whatever the directory can say now.
+  const publicNamespaceLeftOf = useCallback(
+    (prev: NewAgentFormState): PublicNamespaceCheck => {
+      const isPublic = publicNamespaceOf(prev.installation);
+      return namespace =>
+        prev.publicToolNamespaces?.includes(namespace) || isPublic(namespace);
+    },
+    [publicNamespaceOf],
+  );
+  // Records the public namespaces of the tools picked one by one
+  // (`publicToolNamespaces`) once the directory names them: when a tool is
+  // picked, or later, when the directory has read the installation.
+  useEffect(() => {
+    setState(prev => {
+      const recorded = publicToolNamespaces(
+        prev.toolset,
+        prev.publicToolNamespaces,
+        publicNamespaceOf(prev.installation),
+      );
+      return recorded === prev.publicToolNamespaces
+        ? prev
+        : { ...prev, publicToolNamespaces: recorded };
+    });
+  }, [publicNamespaceOf, state.toolset, state.installation]);
   // Where agent-manager serves the organization tools, the choices are the
   // organizations the person belongs to.
   const byOrganization =
@@ -954,7 +996,8 @@ export function NewAgentFormProvider({
       ...tagUpdaters,
       // Changing the installation clears the model and Harness selections:
       // both are scoped to an installation, so the previous pick may not exist
-      // here; so are an organization's connectors.
+      // here; so are an organization's connectors and a public namespace's,
+      // with the tools picked one by one from them.
       setInstallation: installation =>
         setState(prev => ({
           ...prev,
@@ -972,7 +1015,12 @@ export function NewAgentFormProvider({
                   prev.tenant,
                   null,
                   platformOf(prev.installation),
+                  publicNamespaceLeftOf(prev),
                 ),
+          publicToolNamespaces:
+            prev.installation === installation
+              ? prev.publicToolNamespaces
+              : undefined,
           tenantChoices: undefined,
           tenantChoicesBlocked: undefined,
           tenantChoicesUnread: undefined,
@@ -1026,7 +1074,7 @@ export function NewAgentFormProvider({
             },
             tenant,
             platformOf(prev.installation),
-            publicServerOf(prev.installation),
+            publicNamespaceOf(prev.installation),
           );
         }),
       setTenantChoicesUnread: unread =>
@@ -1043,20 +1091,33 @@ export function NewAgentFormProvider({
           ) {
             return prev;
           }
-          // Another place: what belonged to the one before goes, as on a
-          // change of environment, the selectors of its namespace among
-          // them. The choices are read again for the new place: until then
-          // nothing is picked, so the agent goes nowhere unseen.
+          // Another place: what belonged to the one before goes, the
+          // selectors of its namespace among them. On the same environment
+          // the public namespaces' connectors stay, as on a change of owner;
+          // Choose another owner leaves the toolset to the owner picked next
+          // (`withTenant`), since the place it leaves is a public namespace,
+          // whose connectors every owner is offered. Another environment
+          // drops every namespace's. The choices are read again for the new
+          // place: until then nothing is picked, so the agent goes nowhere
+          // unseen.
+          const installation = target?.installation ?? prev.installation;
+          const sameInstallation = installation === prev.installation;
           return {
             ...prev,
             publicAgent: target,
-            installation: target?.installation ?? prev.installation,
+            installation,
             toolset: selectionForTenant(
               prev.toolset,
               prev.tenant,
-              null,
+              sameInstallation ? target?.namespace : null,
               platformOf(prev.installation),
+              sameInstallation
+                ? publicNamespaceOf(prev.installation)
+                : publicNamespaceLeftOf(prev),
             ),
+            publicToolNamespaces: sameInstallation
+              ? prev.publicToolNamespaces
+              : undefined,
             tenantChoices: undefined,
             tenantChoicesBlocked: undefined,
             tenantChoicesUnread: undefined,
@@ -1078,7 +1139,7 @@ export function NewAgentFormProvider({
             tenant,
             directory,
             platformOf(prev.installation),
-            publicServerOf(prev.installation),
+            publicNamespaceOf(prev.installation),
           ),
         ),
       selectTenantKind: kind =>
@@ -1103,7 +1164,7 @@ export function NewAgentFormProvider({
                 tenant,
                 directory,
                 platform,
-                publicServerOf(prev.installation),
+                publicNamespaceOf(prev.installation),
               )
             : prev;
         }),
@@ -1344,7 +1405,8 @@ export function NewAgentFormProvider({
     storedTags,
     directory,
     platformOf,
-    publicServerOf,
+    publicNamespaceOf,
+    publicNamespaceLeftOf,
     byOrganization,
     maxInlineSelectors,
   ]);

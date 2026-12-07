@@ -42,7 +42,7 @@ export type NotifiableSessionsView = {
 
 /**
  * The person's sessions and their states, for the Notification inbox in the
- * Agent Platform shell. Mount inside {@link AgentPlatformProviders}.
+ * Agent Platform shell. Mount inside a {@link SessionsDataProvider}.
  *
  * The states are the shell's own session-states read: the same query keys as
  * the rail's dots, every 10 s while the tab is visible. Unlike the rail, the

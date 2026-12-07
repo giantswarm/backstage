@@ -64,6 +64,7 @@ import {
   mimirServiceRef,
 } from '@giantswarm/backstage-plugin-gs-node';
 import { ManagementClusterVersionsService } from './services/ManagementClusterVersions';
+import { FleetAccessService } from './services/FleetAccess';
 
 const containerRegistry = {} as unknown as typeof containerRegistryServiceRef.T;
 const mimir = {} as unknown as typeof mimirServiceRef.T;
@@ -79,6 +80,12 @@ const managementClusterVersions = {
     readInBrowser: ['elsewhere'],
   })),
 } as unknown as ManagementClusterVersionsService;
+const fleetAccess = {
+  read: jest.fn(() => ({
+    installations: { golem: { state: 'healthy' } },
+    readInBrowser: ['elsewhere'],
+  })),
+} as unknown as FleetAccessService;
 
 function makeConfig(data: JsonObject): RootConfigService {
   return mockServices.rootConfig({ data });
@@ -92,6 +99,7 @@ async function buildApp(config: RootConfigService) {
     githubCredentialsProvider,
     httpAuth: mockServices.httpAuth(),
     managementClusterVersions,
+    fleetAccess,
   });
   const app = express();
   app.use(router);
@@ -199,6 +207,7 @@ async function buildAppWithErrors(
     githubCredentialsProvider,
     httpAuth: mockServices.httpAuth(),
     managementClusterVersions,
+    fleetAccess,
   });
   const app = express();
   app.use(router);
@@ -393,6 +402,35 @@ describe('GET /installations/versions', () => {
   });
 });
 
+describe('GET /installations/access', () => {
+  it('serves the fleet access checked with the forwarded main session', async () => {
+    const app = await buildApp(makeConfig({}));
+
+    const response = await request(app)
+      .get('/installations/access')
+      .set('gs-subject-token', 'subject');
+
+    expect(response.status).toBe(200);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.body).toEqual({
+      installations: { golem: { state: 'healthy' } },
+      readInBrowser: ['elsewhere'],
+    });
+    expect(fleetAccess.read).toHaveBeenCalledWith(
+      expect.objectContaining({ principal: expect.anything() }),
+      'subject',
+    );
+  });
+
+  it('refuses a request without the main session', async () => {
+    const app = await buildAppWithErrors({});
+
+    const response = await request(app).get('/installations/access');
+
+    expect(response.status).toBe(400);
+  });
+});
+
 describe('GET /github/raw-content', () => {
   const fetchGitHubRawContentMock = fetchGitHubRawContent as jest.Mock;
 
@@ -522,6 +560,7 @@ describe('GET /agent-skills', () => {
       githubCredentialsProvider,
       httpAuth: mockServices.httpAuth(),
       managementClusterVersions,
+      fleetAccess,
     });
     const app = express();
     app.use(router);
@@ -784,6 +823,7 @@ describe('GET /agent-skills/content', () => {
       githubCredentialsProvider,
       httpAuth: mockServices.httpAuth(),
       managementClusterVersions,
+      fleetAccess,
     });
     const app = express();
     app.use(router);
@@ -1231,6 +1271,7 @@ describe('GET /agent-skills/content/file', () => {
       githubCredentialsProvider,
       httpAuth: mockServices.httpAuth(),
       managementClusterVersions,
+      fleetAccess,
     });
     const app = express();
     app.use(router);
@@ -1760,6 +1801,7 @@ describe('POST /agent-skills/pull-request', () => {
       githubCredentialsProvider,
       httpAuth: mockServices.httpAuth(),
       managementClusterVersions,
+      fleetAccess,
       ...(withLogger ? { logger: mockServices.logger.mock() } : {}),
     });
     const app = express();
@@ -2214,6 +2256,7 @@ describe('skill repositories with ref, path and readOnly', () => {
       githubCredentialsProvider,
       httpAuth: mockServices.httpAuth(),
       managementClusterVersions,
+      fleetAccess,
     });
     const app = express();
     app.use(router);

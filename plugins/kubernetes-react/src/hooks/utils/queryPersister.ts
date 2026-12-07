@@ -15,6 +15,50 @@ import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persi
 export const LEGACY_SHARED_PERSISTER_KEY = 'REACT_QUERY_OFFLINE_CACHE';
 
 /**
+ * Every plugin persister key ends with this, so {@link removePersistedQueryClients}
+ * finds each plugin's blobs without a list of the plugins.
+ */
+export const PERSISTED_QUERY_CACHE_KEY_SUFFIX = '-react-query-cache';
+
+/**
+ * Set by {@link removePersistedQueryClients}: from then on no persister of
+ * this page writes, so a throttled write still pending at sign-out cannot put
+ * the signed-out person's cache back.
+ */
+let persistenceStopped = false;
+
+/**
+ * Removes every plugin's persisted query cache, for every person, and stops
+ * the persisters of this page from writing again. Called on sign-out: the
+ * cache holds what the signed-out person could read, and the next person on
+ * this browser must not get it back.
+ */
+export function removePersistedQueryClients(
+  storage?: Pick<Storage, 'length' | 'key' | 'removeItem'>,
+): void {
+  persistenceStopped = true;
+  try {
+    const target = storage ?? window.localStorage;
+    const keys: string[] = [];
+    for (let index = 0; index < target.length; index += 1) {
+      const name = target.key(index);
+      if (
+        name !== null &&
+        (name.endsWith(PERSISTED_QUERY_CACHE_KEY_SUFFIX) ||
+          name.includes(`${PERSISTED_QUERY_CACHE_KEY_SUFFIX}:`))
+      ) {
+        keys.push(name);
+      }
+    }
+    for (const name of keys) {
+      target.removeItem(name);
+    }
+  } catch {
+    // Storage may be unavailable (privacy mode); nothing was persisted then.
+  }
+}
+
+/**
  * Default ceiling for one plugin's serialised cache, in UTF-16 code units (what
  * `JSON.stringify(...).length` measures and what browsers charge localStorage
  * against). Well under the ~5 MB origin budget even with three plugins at their
@@ -41,10 +85,17 @@ type PersistedQuery = DehydratedState['queries'][number];
 
 export interface PluginQueryPersisterOptions {
   /**
-   * The localStorage key. One per plugin, and never the library default: two
-   * providers on one key merge their caches (see {@link LEGACY_SHARED_PERSISTER_KEY}).
+   * The plugin's key, ending with {@link PERSISTED_QUERY_CACHE_KEY_SUFFIX}.
+   * One per plugin, and never the library default: two providers on one key
+   * merge their caches (see {@link LEGACY_SHARED_PERSISTER_KEY}).
    */
   key: string;
+  /**
+   * The signed-in user's entity reference. Storage keys are
+   * `<key>:<userEntityRef>`, so users never restore each other's entries.
+   * An unknown identity (rejected or empty) disables restores and writes.
+   */
+  getUserEntityRef: () => Promise<string | undefined>;
   /** Defaults to `window.localStorage`. */
   storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
   /** Passed through to the async storage persister (library default 1 s). */
@@ -202,9 +253,9 @@ export function deserializePersistedClient(raw: string): PersistedQueryClient {
  * The persister every plugin `QueryClientProvider` that wraps
  * `PersistQueryClientProvider` should use.
  *
- * - **Its own key**, so plugins stop merging caches (see
- *   {@link LEGACY_SHARED_PERSISTER_KEY}); the legacy shared blob is removed on
- *   creation because it otherwise keeps its ~5 MB of the origin's quota.
+ * - **Its own key per person**, so plugins and people never share entries.
+ *   Unscoped storage keys are removed on creation to protect cached data.
+ * - **Nothing written after sign-out** ({@link removePersistedQueryClients}).
  * - **A size guard** on every write: over `maxChars`, the oldest queries are
  *   left out of the persisted copy ({@link trimPersistedClient}).
  * - **Quota errors** are retried with the client halved (oldest first) a few
@@ -213,7 +264,8 @@ export function deserializePersistedClient(raw: string): PersistedQueryClient {
  */
 export function createPluginQueryPersister({
   key,
-  storage = window.localStorage,
+  getUserEntityRef,
+  storage,
   throttleTime,
   maxChars = DEFAULT_PERSISTED_CACHE_MAX_CHARS,
 }: PluginQueryPersisterOptions) {
@@ -222,14 +274,49 @@ export function createPluginQueryPersister({
       `createPluginQueryPersister: "${key}" is the shared library default; pick a key of the plugin's own`,
     );
   }
+  if (!key.endsWith(PERSISTED_QUERY_CACHE_KEY_SUFFIX)) {
+    throw new Error(
+      `createPluginQueryPersister: "${key}" must end with "${PERSISTED_QUERY_CACHE_KEY_SUFFIX}"`,
+    );
+  }
+  let targetStorage = storage;
   try {
-    storage.removeItem(LEGACY_SHARED_PERSISTER_KEY);
+    targetStorage ??= window.localStorage;
+    targetStorage.removeItem(LEGACY_SHARED_PERSISTER_KEY);
+    targetStorage.removeItem(key);
   } catch {
     // Storage may be unavailable (privacy mode); persistence simply won't work.
   }
 
+  let storageKey: Promise<string | undefined> | undefined;
+  const resolveStorageKey = () => {
+    storageKey ??= getUserEntityRef().then(
+      ref => (ref ? `${key}:${ref}` : undefined),
+      () => undefined,
+    );
+    return storageKey;
+  };
+  const userStorage = {
+    getItem: async () => {
+      const name = await resolveStorageKey();
+      return name && !persistenceStopped ? targetStorage?.getItem(name) : null;
+    },
+    setItem: async (_: string, value: string) => {
+      const name = await resolveStorageKey();
+      if (name && !persistenceStopped) {
+        targetStorage?.setItem(name, value);
+      }
+    },
+    removeItem: async () => {
+      const name = await resolveStorageKey();
+      if (name) {
+        targetStorage?.removeItem(name);
+      }
+    },
+  };
+
   return createAsyncStoragePersister({
-    storage,
+    storage: userStorage,
     key,
     throttleTime,
     serialize: (client: PersistedQueryClient) =>

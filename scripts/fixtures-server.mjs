@@ -14,6 +14,9 @@
  *   yarn fixtures touch    keep the running server from stopping as idle,
  *                          for a long run against it; starts none
  *   yarn fixtures stop     stop it
+ *   yarn fixtures index    write docs/fixtures-index.md, the index of the
+ *                          states the base data set shows, from the items'
+ *                          `shows` notes (scripts/fixtures-index.mts)
  *
  * The state is in `.fixtures-server.json` at the checkout's root: the URLs,
  * the ports, the process ids, the idle time and a token. The supervisor
@@ -568,10 +571,26 @@ function status() {
   console.log(JSON.stringify(state, null, 2));
 }
 
+/** Writes docs/fixtures-index.md; needs no server. */
+function index() {
+  execFileSync(
+    path.join(root, 'node_modules', '.bin', 'tsx'),
+    [path.join(root, 'scripts', 'fixtures-index.mts')],
+    { stdio: 'inherit' },
+  );
+}
+
 const command = process.argv[2] ?? 'start';
-const commands = { start, stop: () => stopServer(), status, touch, run };
+const commands = {
+  start,
+  stop: () => stopServer(),
+  status,
+  touch,
+  index,
+  run,
+};
 if (!commands[command]) {
-  console.error(`Usage: yarn fixtures [start|status|touch|stop]`);
+  console.error(`Usage: yarn fixtures [start|status|touch|stop|index]`);
   process.exit(2);
 }
 try {

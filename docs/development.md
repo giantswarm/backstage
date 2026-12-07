@@ -248,7 +248,20 @@ Choose one of:
 When the main session expires you get exactly one main-login prompt, then work
 resumes -- there are no per-cluster popups. Per-cluster access health (healthy /
 degraded / session-expired, with a reason) is shown by the cluster-access status
-element in the sidebar.
+element in the sidebar. The backend checks it for every installation it can
+read as the person, in one request per page (`GET /api/gs/installations/access`);
+the browser probes only the installations that request leaves out. Set
+`gs.clusterAccess.readOnServer: false` to have the browser probe every
+broker-covered installation itself.
+
+Before a browser probe cycle, the main login provider checks the OAuth scopes
+from `gs.auth.scopes` and `gs.auth.extraScopes` silently. If it cannot supply
+them, the cycle pauses until a later check or sign-in succeeds. This uses
+Backstage's scope-aware `getAccessToken` getter to check the session; the
+returned access token is not sent to Kubernetes. The broker still exchanges
+the main session's ID token. Dex's `audience:server:client_id:<client>` scope
+is a [Dex cross-client audience mechanism](https://dexidp.io/docs/configuration/custom-scopes-claims-clients/#cross-client-trust-and-authorized-party),
+not a standard OAuth scope or MCP authorization mechanism.
 
 > The legacy per-cluster "headless" backend (one backend + `oidc-<mc>` provider
 > per cluster) has been retired; do not set up per-cluster providers or

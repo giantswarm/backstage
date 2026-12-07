@@ -28,6 +28,11 @@ const useStyles = makeStyles({
     maxWidth: '100%',
     overflowWrap: 'anywhere',
   },
+  // On a wide viewport a truncated line ends in an ellipsis inside the
+  // cell, rather than running under the next column, beside a badge too.
+  bounded: {
+    maxWidth: '100%',
+  },
 });
 
 export type NameCellProps = {
@@ -81,7 +86,7 @@ export function NameCell({
           <Link
             href={href}
             variant="body-medium"
-            className={isPhone ? classes.name : undefined}
+            className={isPhone ? classes.name : classes.bounded}
             truncate={isPhone ? undefined : true}
             title={hover ? title : undefined}
           >
@@ -91,7 +96,7 @@ export function NameCell({
           <Text
             as="p"
             variant="body-medium"
-            className={isPhone ? classes.name : undefined}
+            className={isPhone ? classes.name : classes.bounded}
             truncate={isPhone ? undefined : true}
             title={hover ? title : undefined}
           >
@@ -102,7 +107,7 @@ export function NameCell({
           <Text
             variant="body-small"
             color="secondary"
-            className={isPhone ? classes.description : undefined}
+            className={isPhone ? classes.description : classes.bounded}
             truncate={isPhone ? undefined : true}
             title={hover ? description : undefined}
           >

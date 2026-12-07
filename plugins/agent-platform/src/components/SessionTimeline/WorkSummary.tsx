@@ -1,5 +1,6 @@
 import { ReactNode, useState } from 'react';
 import { Badge } from '@backstage/ui';
+import { countNoun } from '@giantswarm/backstage-plugin-ui-react';
 import { Collapse, makeStyles } from '@material-ui/core';
 import CheckIcon from '@material-ui/icons/Check';
 import ChevronRightIcon from '@material-ui/icons/ChevronRight';
@@ -54,6 +55,10 @@ const useStyles = makeStyles(theme => ({
     from: { transform: 'rotate(0deg)' },
     to: { transform: 'rotate(-360deg)' },
   },
+  // The step count of a live run, so the folded line moves as calls land.
+  progress: {
+    whiteSpace: 'nowrap',
+  },
   chevron: {
     width: 16,
     height: 16,
@@ -90,8 +95,7 @@ export type WorkSummaryProps = {
   items: TimelineItem[];
   /**
    * The run is still being added to — the agent is working and this is where
-   * its work lands. It then starts open, so the progress is visible, and folds
-   * once the turn ends (unless the reader opened or closed it themselves).
+   * its work lands. The folded line then turns and counts the steps.
    */
   isLive: boolean;
   /** Whether the agent is mid-turn, for the pending calls' marker. */
@@ -104,8 +108,8 @@ export type WorkSummaryProps = {
  * One line standing for a run of the agent's work — "✓ Used 3 tools ›" — that
  * opens onto the steps, per the prototype's turn anatomy.
  *
- * Folded once the turn is done: the reply is what the reader came for. Opening
- * it shows the full technical trace directly — exact tool names, arguments and
+ * Folded until the reader opens it, live or not: the reply is what the reader
+ * came for, and the folded line shows that work is going on. Opening it shows the full technical trace directly — exact tool names, arguments and
  * results — with no second "show technical details" step: clicking the
  * summary *is* the decision to learn more (PO, 2026-10-10).
  */
@@ -117,13 +121,10 @@ export function WorkSummary({
   children,
 }: WorkSummaryProps) {
   const classes = useStyles();
-  // `undefined` until the reader decides; until then the default follows the
-  // run — open while live, folded otherwise — so a turn that ends folds its
-  // work away without a remount.
-  const [override, setOverride] = useState<boolean | undefined>(undefined);
-  const isOpen = override ?? isLive;
+  const [isOpen, setOpen] = useState(false);
   const panelId = `work-summary-${id}`;
   const { label, technicalLabel } = summarizeWork(items);
+  const steps = countNoun(items.length, 'step');
 
   const hasUnansweredCall =
     !isAgentWorking &&
@@ -149,10 +150,11 @@ export function WorkSummary({
         // The panel exists only while open (see the Collapse below), so the
         // reference does too — it never points at an element that isn't there.
         aria-controls={isOpen ? panelId : undefined}
-        onClick={() => setOverride(!isOpen)}
+        onClick={() => setOpen(!isOpen)}
       >
         {status}
         <span>{label}</span>
+        {isLive && <span className={classes.progress}>· {steps}</span>}
         {hasUnansweredCall && <Badge size="small">no result</Badge>}
         <ChevronRightIcon
           className={`${classes.chevron} ${isOpen ? classes.chevronOpen : ''}`}
@@ -161,8 +163,9 @@ export function WorkSummary({
       </button>
       {/* Mounted only while open: a long agentic session folds hundreds of
           tool calls, each with its own payload fold-outs, and keeping every
-          folded trace in the DOM was most of the page's weight (T39). A live
-          run starts open, so its progress mounts as it arrives. */}
+          folded trace in the DOM was most of the page's weight (T39). Opened
+          mid-run, it mounts the steps so far and takes the rest as they
+          arrive. */}
       <Collapse
         in={isOpen}
         timeout={ANIMATION_DURATION}

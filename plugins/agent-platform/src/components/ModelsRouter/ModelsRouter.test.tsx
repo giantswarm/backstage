@@ -62,6 +62,10 @@ jest.mock('../ModelHostingKpis', () => ({
 const scopeState = { scope: 'all' };
 jest.mock('@giantswarm/backstage-plugin-gs', () => ({
   ...jest.requireActual('@giantswarm/backstage-plugin-gs'),
+  // No inventory: the organization directory asks muster's whole list.
+  useInstallationInventory: jest.requireActual(
+    '../../lib/__fixtures__/installationInventory',
+  ).useFakeInstallationInventory,
   useInstallationScope: () => scopeState,
 }));
 jest.mock('../EnvironmentSelect', () => ({

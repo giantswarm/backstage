@@ -310,9 +310,15 @@ describe('getTelemetryPageViewPayload', () => {
       '/organizations/:installation/:name',
     ],
     [
+      '/organizations/acme-prod/payments/connectors',
+      { page: 'Organization detail', view: 'connectors' },
+      '/organizations/:installation/:name/connectors',
+    ],
+    // The former Models tab redirects to Members.
+    [
       '/organizations/acme-prod/payments/models',
-      { page: 'Organization detail', view: 'models' },
-      '/organizations/:installation/:name/models',
+      { page: 'Organization detail', view: 'redirect' },
+      '/organizations/:installation/:name/*',
     ],
     [
       `/organizations/acme-prod/payments/credentials/${'a1'.repeat(24)}`,

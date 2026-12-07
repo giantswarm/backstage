@@ -509,10 +509,23 @@ function Seed({
   ) : null;
 }
 
-/** Exposes the composed toolset for assertions on the step's output. */
+/**
+ * Exposes the composed toolset for assertions on the step's output. Outside
+ * {@link Seed}, so it stays while the step-1 fields are incomplete.
+ */
 function ToolsetProbe() {
   const { state } = useNewAgentForm();
   return <output data-testid="toolset">{state.toolset.join(' | ')}</output>;
+}
+
+/** Picks another environment, as the first step's Environment field does. */
+function EnvironmentButton({ installation }: { installation: string }) {
+  const { setInstallation } = useNewAgentForm();
+  return (
+    <button type="button" onClick={() => setInstallation(installation)}>
+      {`Environment ${installation}`}
+    </button>
+  );
 }
 
 /**
@@ -549,6 +562,8 @@ async function renderStep(
     servers?: MCPServer[];
     /** The namespaces the agent may go to, the first one picked. */
     tenants?: string[];
+    /** Renders a control that picks this environment instead. */
+    otherInstallation?: string;
   } = {},
 ) {
   mockUseResources.mockImplementation(
@@ -595,8 +610,11 @@ async function renderStep(
         >
           <Seed tenants={options.tenants}>
             {options.roundTrip ? <RoundTrip /> : <NewAgentToolsPage />}
-            <ToolsetProbe />
           </Seed>
+          <ToolsetProbe />
+          {options.otherInstallation && (
+            <EnvironmentButton installation={options.otherInstallation} />
+          )}
         </NewAgentFormProvider>
       </PageHeaderActionsProvider>
     </QueryClientProvider>
@@ -1283,8 +1301,15 @@ describe('NewAgentToolsPage', () => {
     // agent-manager names `quince`'s and the agent's own organization's.
     const QUINCE_PUBLIC = 'shared-zz9';
     const PAYMENTS_PUBLIC = 'shared-ab1';
-    const owners: Record<string, { organization: string; member: boolean }> = {
-      [QUINCE_PUBLIC]: { organization: 'quince', member: false },
+    const owners: Record<
+      string,
+      { organization: string; displayName?: string; member: boolean }
+    > = {
+      [QUINCE_PUBLIC]: {
+        organization: 'quince',
+        displayName: 'Quince',
+        member: false,
+      },
       [PAYMENTS_PUBLIC]: { organization: 'payments', member: true },
     };
     const servers = [
@@ -1316,7 +1341,8 @@ describe('NewAgentToolsPage', () => {
       await connectorsListed();
 
       for (const [name, organization] of [
-        ['Quince wiki', 'quince'],
+        // By its display name where it has one.
+        ['Quince wiki', 'Quince'],
         ['Payments shared wiki', 'payments'],
       ]) {
         const card = connector(name);
@@ -1338,6 +1364,79 @@ describe('NewAgentToolsPage', () => {
       await ownPicks(user);
       await user.click(access('Quince wiki', 'All'));
       expect(toolsetOutput()).toBe(`server:${QUINCE_PUBLIC}/wiki`);
+    });
+
+    /** A tool of a public namespace's `wiki`, as muster names it. */
+    const publicWikiTool = (
+      namespace: string,
+      tool: string,
+      annotations: ToolSummary['annotations'],
+    ): ToolSummary => ({
+      name: `x_${namespace}_wiki_${tool}`,
+      summary: `The wiki's ${tool}`,
+      server: `${namespace}/wiki`,
+      kind: 'tool',
+      annotations,
+    });
+    const paymentsSharedWikiTools = [
+      publicWikiTool(PAYMENTS_PUBLIC, 'search', { readOnlyHint: true }),
+      publicWikiTool(PAYMENTS_PUBLIC, 'delete', { destructiveHint: true }),
+    ];
+
+    it("keeps public connectors' All and Read-only over a change of owner, and drops both with the environment", async () => {
+      const { api } = makeMusterApi({
+        signedIn: false,
+        evaluatesToolsets: true,
+        extraTools: paymentsSharedWikiTools,
+      });
+      await renderStep({
+        api,
+        servers,
+        tenants: [PAYMENTS, RISK],
+        otherInstallation: 'meadow',
+      });
+      const user = userEvent.setup();
+      await connectorsListed();
+      await ownPicks(user);
+      await user.click(access('Quince wiki', 'All'));
+      await user.click(access('Payments shared wiki', 'Read-only'));
+      await user.click(access('kubernetes', 'Read-only'));
+      const picked = `server:${QUINCE_PUBLIC}/wiki | tool:x_${PAYMENTS_PUBLIC}_wiki_search | tool:x_kubernetes_get_pods`;
+      expect(toolsetOutput()).toBe(picked);
+
+      await user.click(screen.getByRole('button', { name: `Owner ${RISK}` }));
+      expect(toolsetOutput()).toBe(picked);
+
+      await user.click(
+        screen.getByRole('button', { name: 'Environment meadow' }),
+      );
+      expect(toolsetOutput()).toBe('tool:x_kubernetes_get_pods');
+    });
+
+    it("keeps muster's own tools over a change of environment while the directory reads the one left", async () => {
+      const { api } = makeMusterApi({
+        signedIn: false,
+        evaluatesToolsets: true,
+      });
+      await renderStep({
+        api,
+        servers,
+        tenants: [PAYMENTS],
+        otherInstallation: 'meadow',
+      });
+      const user = userEvent.setup();
+      await connectorsListed();
+      await ownPicks(user);
+      await user.click(access('kubernetes', 'Read-only'));
+      answerDirectory({
+        isLoadingOf: () => true,
+        publicOwnerOf: () => undefined,
+      });
+
+      await user.click(
+        screen.getByRole('button', { name: 'Environment meadow' }),
+      );
+      expect(toolsetOutput()).toBe('tool:x_kubernetes_get_pods');
     });
 
     it('keeps a saved public connector while the directory reads the installation, then reads it back as chosen, the individual tools closed', async () => {
@@ -2471,6 +2570,28 @@ describe('NewAgentToolsPage', () => {
         screen.queryByRole('heading', { name: 'Individual tools' }),
       ).not.toBeInTheDocument();
       expect(toolsetOutput()).toBe('preset:infrastructure');
+    });
+
+    it('shows a whole connector that has a display name as All, the individual tools closed', async () => {
+      const { api } = makeMusterApi({
+        signedIn: false,
+        evaluatesToolsets: true,
+      });
+      const saved = `server:${PAYMENTS}/wiki`;
+      await renderStep({
+        api,
+        servers: [...SERVER_CRS, organizationServer(PAYMENTS, 'Payments wiki')],
+        tenants: [PAYMENTS],
+        installation: 'gazelle',
+        toolset: [saved],
+      });
+      await connectorsListed();
+
+      await waitFor(() => expect(access('Payments wiki', 'All')).toBeChecked());
+      expect(individualToggle()).toHaveTextContent(
+        'Choose individual tools instead',
+      );
+      expect(toolsetOutput()).toBe(saved);
     });
 
     it('shows a preset with more beside it as own picks, the grid showing both, every selector kept', async () => {

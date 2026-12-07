@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { ShellScopeProvider } from '@giantswarm/backstage-plugin-ui-react';
 
 import { TEST_ORGANIZATION_DIRECTORY } from '../../lib/__fixtures__/organizations';
+import { organizationDirectory } from '../../lib/organizations';
 import { organizationsRouteRef } from '../../routes';
 import type { OrganizationDirectoryValue } from '../OrganizationDirectoryProvider';
 import { OwnerValue } from './OwnerValue';
@@ -122,6 +123,28 @@ describe('OwnerValue', () => {
     expect(screen.getByText('acme')).toBeInTheDocument();
   });
 
+  it('names an organization by its display name, linking to its page', async () => {
+    mockDirectory = {
+      ...TEST_ORGANIZATION_DIRECTORY,
+      directory: organizationDirectory([
+        {
+          namespace: 'agents-bramble-heather',
+          organization: 'bramble-heather',
+          displayName: 'Bramble Heather',
+        },
+      ]),
+    };
+    await renderInTestApp(
+      <OwnerValue namespace="agents-bramble-heather" installation="gazelle" />,
+      { mountedRoutes: { '/organizations': organizationsRouteRef } },
+    );
+
+    expect(
+      screen.getByRole('link', { name: 'Bramble Heather' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('bramble-heather')).toBeNull();
+  });
+
   it.each([
     ['links it for a person its listing names', true],
     ['names it without a link for anyone else', false],
@@ -154,10 +177,10 @@ describe('OwnerValue', () => {
       );
 
       expect(screen.getByText('Public')).toBeInTheDocument();
-      expect(screen.queryByRole('link', { name: 'quince' }) !== null).toBe(
+      expect(screen.queryByRole('link', { name: 'Quince' }) !== null).toBe(
         listed,
       );
-      expect(screen.getByText(/^quince/)).toBeInTheDocument();
+      expect(screen.getByText(/^Quince/)).toBeInTheDocument();
       await userEvent.click(
         screen.getByRole('button', { name: 'What Public means' }),
       );

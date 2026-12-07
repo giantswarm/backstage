@@ -1,9 +1,10 @@
-import { FIXTURE_INSTALLATIONS } from '../fixtureMode';
+import { FIXTURE_INSTALLATION, FIXTURE_INSTALLATIONS } from '../fixtureMode';
 import {
   createNamer,
   fitName,
   fixtureSentence,
   MAX_NAME_LENGTH,
+  type FixtureName,
 } from './names';
 import type { FixtureRandom } from './random';
 
@@ -105,6 +106,26 @@ export const SESSION_TURNS = [
 /** A session's newest turn; `none` for a session that has run none. */
 export type SessionTurn = (typeof SESSION_TURNS)[number] | 'none';
 
+/**
+ * What a seeded session's conversation shows besides its newest turn's
+ * state: `long`, a user message long enough for the timeline to collapse it;
+ * `codeBlock`, an answer with a code block of lines too long for its width.
+ */
+export const SESSION_MESSAGES = ['long', 'codeBlock'] as const;
+export type SessionMessage = (typeof SESSION_MESSAGES)[number];
+
+/**
+ * What a seeded item demonstrates, for the index of seeded states
+ * (docs/fixtures-index.md, `yarn fixtures index`): one sentence a tester
+ * looking for that state recognizes. A builder sets it next to the item's
+ * name, from the state it gives the item. It describes the item as seeded:
+ * a fixture write that changes the item later leaves it as it was.
+ */
+export type FixtureShows = {
+  /** One sentence, starting with what the page shows. */
+  shows: string;
+};
+
 /** Whether muster offers a workflow (`WorkflowListItem.available`). */
 export const WORKFLOW_STATES = ['available', 'unavailable'] as const;
 export type WorkflowState = (typeof WORKFLOW_STATES)[number];
@@ -113,12 +134,20 @@ export type WorkflowState = (typeof WORKFLOW_STATES)[number];
 export const EXECUTION_STATES = ['completed', 'failed', 'inprogress'] as const;
 export type ExecutionState = (typeof EXECUTION_STATES)[number];
 
-export type FixtureInstallation = {
+/**
+ * The governance mode an installation's muster reports
+ * (`core_mcpserver_list`'s `governance`): `trusted`, or `governed`, where a
+ * new connector's tools start stricter.
+ */
+export type GovernanceMode = 'trusted' | 'governed';
+
+export type FixtureInstallation = FixtureShows & {
   name: string;
   state: InstallationState;
+  governance: GovernanceMode;
 };
 
-export type FixtureOrganization = {
+export type FixtureOrganization = FixtureShows & {
   installation: string;
   name: string;
   displayName: string;
@@ -128,7 +157,17 @@ export type FixtureOrganization = {
   role: OrganizationRole;
 };
 
-export type FixtureAgent = {
+/**
+ * What agent-manager's fixture seeds on one agent besides its state: Flux
+ * labels it cannot confirm, so the agent is read-only; the same labels from
+ * a while after its first read on, so a write dialog open then has its
+ * writes withdrawn; or an approval exception someone else granted on its
+ * Tools tab.
+ */
+export type AgentSeed =
+  'gitOpsUnconfirmed' | 'writesWithdrawn' | 'approvalException';
+
+export type FixtureAgent = FixtureShows & {
   installation: string;
   /** The organization the agent belongs to, by name. */
   organization: string;
@@ -143,9 +182,11 @@ export type FixtureAgent = {
    * nothing, so its agent is `pending`.
    */
   release: ReleaseState;
+  /** What agent-manager's fixture seeds on it, if anything. */
+  seeded?: AgentSeed[];
 };
 
-export type FixtureConnector = {
+export type FixtureConnector = FixtureShows & {
   installation: string;
   /**
    * The namespace of its MCPServer outside muster's own, an organization's,
@@ -160,21 +201,24 @@ export type FixtureConnector = {
   toolsCount: number;
 };
 
-export type FixtureSession = {
+export type FixtureSession = FixtureShows & {
   installation: string;
   /** kagent's session id: opaque, here a UUID. */
   id: string;
+  /** Says what the session shows (`shows`), in the base data set. */
   title: string;
   agent: { namespace: string; name: string };
   state: SessionState;
   /** What its newest turn came to; its conversation ends with it. */
   turn: SessionTurn;
+  /** What its newest turn's user message shows, if anything particular. */
+  message?: SessionMessage;
   /** RFC 3339. */
   createdAt: string;
   updatedAt: string;
 };
 
-export type FixtureWorkflow = {
+export type FixtureWorkflow = FixtureShows & {
   installation: string;
   name: string;
   description: string;
@@ -265,9 +309,24 @@ export function isoAgo(context: BuilderContext, ms: number): string {
 }
 
 /**
+ * An installation's note, by whether the portal reaches its muster. Its
+ * governance mode is no state a page shows (only the preset a new
+ * connector starts with), so the note leaves it out.
+ */
+const INSTALLATION_SHOWS: Record<InstallationState, string> = {
+  reachable:
+    'Reachable: Customize · Connectors lists its connectors, Connected, Sign in needed, Failed and Deactivated among them.',
+  unreachable:
+    'Not reachable: Organizations could not be checked on it, as the portal cannot reach Muster there, and its pages say it did not answer.',
+  unknown:
+    'Not checked yet: the portal has not settled whether it reaches its muster.',
+};
+
+/**
  * Installations: {@link FIXTURE_INSTALLATIONS} first, the ones fixture mode
  * serves, whatever the name length; any beyond them have made-up names and
  * are not served. The base data set has two reachable and one unreachable.
+ * The second one's muster is governed, every other trusted.
  */
 export function buildInstallations(
   context: BuilderContext,
@@ -281,10 +340,15 @@ export function buildInstallations(
       count: FIXTURE_INSTALLATIONS.length,
       states: ['reachable', 'reachable', 'unreachable'],
     },
-    (_, state, nameLength, index) => ({
-      name: FIXTURE_INSTALLATIONS[index] ?? name(nameLength).name,
-      state,
-    }),
+    (_, state, nameLength, index) => {
+      const governance: GovernanceMode = index === 1 ? 'governed' : 'trusted';
+      return {
+        name: FIXTURE_INSTALLATIONS[index] ?? name(nameLength).name,
+        state,
+        governance,
+        shows: INSTALLATION_SHOWS[state],
+      };
+    },
   );
 }
 
@@ -294,6 +358,61 @@ export function buildInstallations(
  * pages show what each role may do.
  */
 const READY_ROLES: readonly OrganizationRole[] = ['admin', 'user', 'editor'];
+
+/**
+ * An organization's note, by its state and, while ready, the person's role
+ * in it: what its page shows.
+ */
+const ORGANIZATION_SHOWS: Record<Exclude<OrganizationState, 'ready'>, string> &
+  Record<`ready/${OrganizationRole}`, string> = {
+  'ready/admin':
+    'Ready, you its admin: Delete organization, Add member and Remove under Members, and Add group and Add person under Admins.',
+  'ready/editor':
+    'Ready, you a member with the Agent platform editor role: no Delete organization, Members and Admins only listed, and a note that only its admins add and remove members.',
+  'ready/user':
+    'Ready, you a member with the Agent platform user role: no Delete organization, Members and Admins only listed, and a note that only its admins add and remove members.',
+  'ready/none':
+    'Ready, you no member of it: no Delete organization, and Admins only listed.',
+  pending:
+    'Not ready yet in the list; its page says the operator has not created its namespace yet, with no tabs.',
+  orphaned:
+    'Missing from git: its file was removed without a delete pull request, its workers are stopped, and the last commit that held it is named; below it, No default model, as none of its models is marked the default.',
+  pendingErase:
+    'Pending erase: its delete pull request merged, its members, models and credentials can no longer be changed, and Erase now is offered.',
+  deleting:
+    'Erasing: it is being erased, its members, models and credentials can no longer be changed, and Technical details name the erasure step.',
+};
+
+/**
+ * The note of an organization on an installation the portal does not reach,
+ * or has not reached yet: its page shows only that, whatever its state.
+ */
+const UNREACHED_ORGANIZATION_SHOWS: Record<
+  Exclude<InstallationState, 'reachable'>,
+  string
+> = {
+  unreachable:
+    'Unreachable installation: Could not read agent-manager on the installation, it did not answer, with Check again.',
+  unknown:
+    'Installation not checked yet: the page waits for agent-manager on the installation to answer.',
+};
+
+/**
+ * What an organization's page shows, as its note says it: by the state of
+ * its installation, its own and, while ready, the person's role in it.
+ */
+export function organizationShows(
+  installation: InstallationState,
+  state: OrganizationState,
+  role: OrganizationRole,
+): string {
+  if (installation !== 'reachable') {
+    return UNREACHED_ORGANIZATION_SHOWS[installation];
+  }
+  return state === 'ready'
+    ? ORGANIZATION_SHOWS[`ready/${role}`]
+    : ORGANIZATION_SHOWS[state];
+}
 
 /**
  * Organizations, `count` in each installation. The person manages every
@@ -340,6 +459,7 @@ export function buildOrganizations(
       // only to read: the data set keeps its suffixed names, which the
       // gateway's usage figures are derived from.
       const suffix = hex(context, 5);
+      const role = roleOf(installation.name, state);
       return {
         installation: installation.name,
         name: organization.name,
@@ -354,7 +474,8 @@ export function buildOrganizations(
           )}-${suffix}`,
         }),
         state,
-        role: roleOf(installation.name, state),
+        role,
+        shows: organizationShows(installation.state, state, role),
       };
     },
   );
@@ -369,6 +490,53 @@ export type AgentBuilderSettings = BuilderSettings<AgentState> & {
   releaseFailures?: number;
 };
 
+/** An agent's note, by its state, as its page shows it. */
+const AGENT_SHOWS: Record<AgentState, string> = {
+  ready: 'Ready, with Use this agent to start a session.',
+  notReady:
+    'Not ready: sessions can start once the agent is ready, while its Harness boots it.',
+  failed:
+    'Failed: sessions cannot start, as its ModelConfig "retired" is not found.',
+  pending:
+    'Pending: the controller has not reported on the current version of the agent yet.',
+};
+
+/**
+ * The note of a ready agent of an organization missing from git, whose
+ * public namespace holds no model.
+ */
+const AGENT_OF_ORPHANED_SHOWS =
+  'Ready, of an organization missing from git: Make public… in its actions menu is refused, as the public namespace has no model to switch it to.';
+
+/** The note of a pending agent whose release failed. */
+const AGENT_RELEASE_FAILED_SHOWS =
+  "Deploying: the agent's release did not become ready, as its Helm install failed.";
+
+/** The notes of the agents agent-manager's fixture seeds something on. */
+const AGENT_SEED_SHOWS: Record<AgentSeed, string> = {
+  gitOpsUnconfirmed:
+    'Ready and read-only: You can use this agent, not change it, as agent-manager cannot confirm the Flux Kustomization its release names.',
+  writesWithdrawn:
+    'Not ready, its writes withdrawn by a fresh read: Update all skills to latest…, opened 15 seconds after the page loads, reads the agent again and says You can no longer change this agent.',
+  approvalException:
+    "Ready, with an Allow someone else granted on a tool of its organization's wiki that asks first: the Tools tab lists the tool, and Edit's Tools step says only the wiki's admins can allow it.",
+};
+
+/** An agent's note, by its state, its release and its organization. */
+function agentShows(
+  state: AgentState,
+  releaseFailed: boolean,
+  organization: FixtureOrganization,
+): string {
+  if (releaseFailed) {
+    return AGENT_RELEASE_FAILED_SHOWS;
+  }
+  if (state === 'ready' && organization.state === 'orphaned') {
+    return AGENT_OF_ORPHANED_SHOWS;
+  }
+  return AGENT_SHOWS[state];
+}
+
 /**
  * Agents, `count` in each organization that has a namespace: a pending
  * organization has none to run them in.
@@ -380,11 +548,11 @@ export function buildAgents(
 ): FixtureAgent[] {
   const name = createNamer(context.random);
   let releaseFailures = settings.releaseFailures ?? 1;
-  return each(
+  const agents = each(
     organizations.filter(organization => organization.namespace),
     settings,
     { count: AGENT_STATES.length, states: AGENT_STATES },
-    (organization, state, nameLength) => {
+    (organization, state, nameLength): FixtureAgent => {
       const agent = name(nameLength);
       const releaseFailed = state === 'pending' && releaseFailures > 0;
       if (releaseFailed) {
@@ -399,10 +567,121 @@ export function buildAgents(
         description: fixtureSentence(context.random),
         state,
         release: releaseFailed ? 'failed' : 'ready',
+        shows: agentShows(state, releaseFailed, organization),
       };
     },
   );
+  seedAgents(agents, organizations);
+  return agents;
 }
+
+/**
+ * The installation whose agent-manager reports the `commit` capability and
+ * writes an organization's changes through pull requests.
+ */
+export const ORGANIZATION_PULL_REQUEST_INSTALLATION: string =
+  FIXTURE_INSTALLATIONS[1];
+
+/**
+ * The installation whose agent-manager is an older one: it predates model
+ * credential operations, organization connectors and tool approval.
+ */
+export const OLDER_AGENT_MANAGER_INSTALLATION: string =
+  FIXTURE_INSTALLATIONS[1];
+
+/**
+ * The installation where agent-manager's fixture reports one agent's Flux
+ * labels unconfirmed (`managed: 'unconfirmed'`): the one that writes through
+ * pull requests, so its page shows that no pull request is offered for it
+ * either.
+ */
+export const UNCONFIRMED_AGENT_INSTALLATION =
+  ORGANIZATION_PULL_REQUEST_INSTALLATION;
+
+/**
+ * The installation whose agent-manager predates tool approval, so none of
+ * its agents has an approval exception.
+ */
+export const WITHOUT_TOOL_APPROVAL = OLDER_AGENT_MANAGER_INSTALLATION;
+
+/**
+ * Marks the agents agent-manager's fixture seeds something on, and gives
+ * them its note (an agent seeded both ways keeps the read-only one, which
+ * its page leads with): on {@link UNCONFIRMED_AGENT_INSTALLATION}, in the
+ * first ready organization the person is an editor of, whose role would let
+ * them change its agents otherwise, the first ready agent, read-only from the
+ * start, and the first one not ready (`notReady`), whose writes a read after
+ * the first withdraws (no fixture test writes to either); on every other
+ * installation, the last ready agent of a ready organization, which an
+ * exception over its organization's own connector is seeded on.
+ */
+function seedAgents(
+  agents: FixtureAgent[],
+  organizations: readonly FixtureOrganization[],
+): void {
+  const seed = (agent: FixtureAgent | undefined, seeded: AgentSeed) => {
+    if (agent) {
+      agent.seeded = [...(agent.seeded ?? []), seeded];
+      agent.shows = AGENT_SEED_SHOWS[agent.seeded[0]];
+    }
+  };
+  for (const installation of new Set(agents.map(a => a.installation))) {
+    const ready = organizations.filter(
+      organization =>
+        organization.installation === installation &&
+        organization.state === 'ready',
+    );
+    const own = agents.filter(
+      agent => agent.installation === installation && agent.state === 'ready',
+    );
+    if (installation === UNCONFIRMED_AGENT_INSTALLATION) {
+      const editors = ready.find(
+        organization => organization.role === 'editor',
+      );
+      seed(
+        own.find(agent => agent.namespace === editors?.namespace),
+        'gitOpsUnconfirmed',
+      );
+      seed(
+        agents.find(
+          agent =>
+            agent.namespace === editors?.namespace &&
+            agent.installation === installation &&
+            agent.state === 'notReady',
+        ),
+        'writesWithdrawn',
+      );
+    }
+    if (installation !== WITHOUT_TOOL_APPROVAL) {
+      const namespaces = new Set(ready.map(o => o.namespace));
+      seed(
+        own.filter(agent => namespaces.has(agent.namespace)).pop(),
+        'approvalException',
+      );
+    }
+  }
+}
+
+/** A connector's note, by its state, as its page shows it. */
+const CONNECTOR_SHOWS: Record<ConnectorState, string> = {
+  Connected:
+    'Connected, its tool settings not reviewed: Allow — not reviewed, with Review tool settings.',
+  Running:
+    'Connected (muster reports it Running), its tool settings not reviewed: Allow — not reviewed, with Review tool settings.',
+  'Auth Required':
+    'Sign in needed: no tools until you sign in, with Sign in on the list and the page.',
+  'Awaiting Session':
+    'Connecting in the session catalogue: muster lists it under connecting, with no tools until it has connected for you.',
+  Starting: 'Starting: its tools cannot be shown while it connects.',
+  Connecting: 'Connecting: its tools cannot be shown while it connects.',
+  Stopped: 'Deactivated: no tools, and Turn on in the connector’s menu.',
+  Disconnected: 'Disconnected: its tools cannot be shown.',
+  Failed: 'Failed: no tools, as the server did not answer within the timeout.',
+};
+
+/** The note of the connector muster's fixture starts reviewed. */
+const REVIEWED_CONNECTOR_SHOWS =
+  'Connected, its tool settings reviewed: the Tools tab sets each tool to Allow, Ask or Disable.';
 
 /** Connectors (MCP servers behind muster), `count` in each installation. */
 export function buildConnectors(
@@ -411,12 +690,20 @@ export function buildConnectors(
   settings: BuilderSettings<ConnectorState> = {},
 ): FixtureConnector[] {
   const name = createNamer(context.random);
+  const reviewed = new Set<string>();
   return each(
     installations,
     settings,
     { count: CONNECTOR_STATES.length, states: CONNECTOR_STATES },
-    (installation, state, nameLength) => {
+    (installation, state, nameLength): FixtureConnector => {
       const connector = name(nameLength);
+      // muster's fixture starts the first connected one of an installation
+      // reviewed (`musterFixtureState.ts`).
+      const isReviewed =
+        state === 'Connected' && !reviewed.has(installation.name);
+      if (isReviewed) {
+        reviewed.add(installation.name);
+      }
       return {
         installation: installation.name,
         name: connector.name,
@@ -425,6 +712,7 @@ export function buildConnectors(
         url: `https://${connector.name}.example.com/mcp`,
         state,
         toolsCount: context.random.int(1, 24),
+        shows: isReviewed ? REVIEWED_CONNECTOR_SHOWS : CONNECTOR_SHOWS[state],
       };
     },
   );
@@ -455,6 +743,8 @@ export function buildOrganizationConnectors(
             url: `https://wiki.${organization.name}.example.com/mcp`,
             state: 'Connected' as const,
             toolsCount: 6,
+            shows:
+              "An organization's own connector, connected and reviewed, which you have no rights to edit.",
           },
         ]
       : [],
@@ -483,6 +773,69 @@ export function fixturePublicNamespaceOf(organization: string): string {
 }
 
 /**
+ * The public agent of the first ready organization the fixture person is an
+ * admin of: a member's, so its start shows no notice. The other
+ * organizations' public namespaces stay empty, and are named nowhere.
+ */
+export const OWN_PUBLIC_AGENT = 'triage-desk';
+
+/** The public agent of {@link FOREIGN_ORGANIZATION}: its start shows the notice. */
+export const FOREIGN_PUBLIC_AGENT = 'onboarding-guide';
+
+/** An agent of a public namespace, as the fixtures place it. */
+export type FixturePublicAgent = FixtureShows & {
+  installation: string;
+  /** The organization whose public namespace it is in, by name. */
+  organization: string;
+  namespace: string;
+  name: string;
+  displayName: string;
+};
+
+/**
+ * The agents of the public namespaces on one installation: {@link
+ * OWN_PUBLIC_AGENT} where the person is an admin of a ready organization, and
+ * {@link FOREIGN_PUBLIC_AGENT} of {@link FOREIGN_ORGANIZATION}. One place, so
+ * agent-manager's fixture lists the agents the gateway's fixture metrics
+ * charge to these namespaces.
+ */
+export function fixturePublicAgentsOf(
+  organizations: readonly FixtureOrganization[],
+  installation: string,
+): FixturePublicAgent[] {
+  const own = organizations.find(
+    organization =>
+      organization.installation === installation &&
+      organization.state === 'ready' &&
+      organization.role === 'admin',
+  );
+  return [
+    ...(own
+      ? [
+          {
+            installation,
+            organization: own.name,
+            namespace: fixturePublicNamespaceOf(own.name),
+            name: OWN_PUBLIC_AGENT,
+            displayName: 'Triage desk',
+            shows:
+              'A public agent of an organization you are an admin of, shared with everyone, with Edit, and the move back to its organization in its actions menu.',
+          },
+        ]
+      : []),
+    {
+      installation,
+      organization: FOREIGN_ORGANIZATION.name,
+      namespace: fixturePublicNamespaceOf(FOREIGN_ORGANIZATION.name),
+      name: FOREIGN_PUBLIC_AGENT,
+      displayName: 'Onboarding guide',
+      shows:
+        "Another organization's public agent (Quince's): You can use this agent, not change it, as only Quince's admins change the agents it shares.",
+    },
+  ];
+}
+
+/**
  * The connectors of the public namespaces: one in the public namespace of
  * {@link FOREIGN_ORGANIZATION} on every installation, which muster serves to
  * every person and the toolset picker offers every agent. Drawn from no
@@ -505,6 +858,8 @@ export function buildPublicConnectors(
     url: `https://handbook.${name}.example.com/mcp`,
     state: 'Connected' as const,
     toolsCount: 4,
+    shows:
+      "Another organization's connector (Quince's), shared with everyone, which you have no rights to edit.",
   }));
 }
 
@@ -527,6 +882,160 @@ export function runnableAgents(
   );
 }
 
+/** A seeded session's title and note, by what it shows. */
+type SessionShows = { title: string; shows: string };
+
+/** The sessions of each agent, by their runtime's state. */
+const SESSION_STATE_SHOWS: Record<SessionState, SessionShows> = {
+  ready: {
+    title: 'Turn completed',
+    shows:
+      'A finished turn: tool calls the person approved, the answer, and a PNG attached to the prompt.',
+  },
+  suspended: {
+    title: 'Runtime suspended',
+    shows:
+      'A finished turn, idle; kagent reports the runtime suspended, and a new message resumes it.',
+  },
+  creating: {
+    title: 'Runtime starting',
+    shows:
+      'No messages yet: kagent is still creating the runtime, and refuses a message until it is ready.',
+  },
+  failed: {
+    title: 'Runtime failed',
+    shows:
+      'A finished turn, idle; kagent reports the runtime failed (its worker stopped answering), and refuses a message.',
+  },
+  deleting: {
+    title: 'Runtime being deleted',
+    shows:
+      'A finished turn, idle; kagent is deleting the runtime, and refuses a message.',
+  },
+};
+
+/** The sessions of each installation, by their newest turn. */
+const SESSION_TURN_SHOWS: Record<SessionTurn, SessionShows> = {
+  none: {
+    title: 'No turn yet',
+    shows: 'A session with no turn yet, on a ready runtime.',
+  },
+  completed: SESSION_STATE_SHOWS.ready,
+  working: {
+    title: 'Turn running',
+    shows:
+      'The agent at work, Working…: its tool calls land one by one under a folded summary that counts the steps, the stream stays open, and Stop the turn cancels it.',
+  },
+  approval: {
+    title: 'Approval pending',
+    shows:
+      "A tool call waiting on the person's decision, with Allow and Decline in the chat.",
+  },
+  askUser: {
+    title: 'Questions pending',
+    shows:
+      'The agent asks two questions, one with choices and one in free text, one at a time, and waits for the answers.',
+  },
+  approvalLink: {
+    title: 'Approval link pending',
+    shows:
+      "muster's approval page for a tool call the session's own agent asks for, in the chat with Approve and Decline.",
+  },
+  signInLink: {
+    title: 'Sign-in pending',
+    shows:
+      "A connector's sign-in through muster (Miro): Open (in a new tab), Done and Not now in the chat.",
+  },
+  failed: {
+    title: 'Turn failed',
+    shows:
+      'The model provider refused the turn: Could not get an answer from the model, with its technical details.',
+  },
+  canceled: {
+    title: 'Turn stopped',
+    shows:
+      'A turn the person stopped while the agent wrote its reply: This turn was canceled.',
+  },
+  runtimeLost: {
+    title: 'Runtime lost',
+    shows:
+      "kagent lost the session's runtime: the newest turn failed with a timeout, the session cannot continue, and Continue in a new session offers a way on.",
+  },
+};
+
+/**
+ * The approval link's session outside {@link FIXTURE_INSTALLATION}, where
+ * the link is another agent's request (`approvalLinkTask` in
+ * agent-platform's `kagentConversations.ts`).
+ */
+const OTHER_AGENT_APPROVAL_LINK: SessionShows = {
+  title: "Other agent's approval",
+  shows:
+    "muster's approval page for a tool call another agent (Release Helper) asks for, in the chat with Approve and Decline and a note naming that agent.",
+};
+
+/** The sessions of each installation, by their user message. */
+const SESSION_MESSAGE_SHOWS: Record<SessionMessage, SessionShows> = {
+  long: {
+    title: 'Long user message',
+    shows:
+      "A user message of more than ten lines, cut to ten with Show more and Show less once opened, and the agent's answer to it; no attachment.",
+  },
+  codeBlock: {
+    title: 'Long code lines',
+    shows:
+      "The agent's answer presents a new agent's system prompt in a code block whose lines are longer than the timeline is wide, wrapped instead of scrolling sideways.",
+  },
+};
+
+/** The titles of the seeded sessions, before any drawn words or number. */
+export const SESSION_TITLES: readonly string[] = [
+  ...new Set(
+    [
+      ...Object.values(SESSION_STATE_SHOWS),
+      ...Object.values(SESSION_TURN_SHOWS),
+      OTHER_AGENT_APPROVAL_LINK,
+      ...Object.values(SESSION_MESSAGE_SHOWS),
+    ].map(shows => shows.title),
+  ),
+];
+
+/**
+ * A seeded session's title: what it shows, then, for a length of at least
+ * `nameLength`, the words of the name drawn for it until the title is that
+ * long.
+ */
+function sessionTitle(
+  shows: SessionShows,
+  drawn: FixtureName,
+  nameLength: number,
+): string {
+  let title = shows.title;
+  for (const word of drawn.displayName.split(' ')) {
+    if (title.length >= nameLength) {
+      break;
+    }
+    title += ` ${word}`;
+  }
+  return title;
+}
+
+/**
+ * Numbers the repeated titles of each installation's sessions, the second
+ * one `2` and so on, so a list tells them apart.
+ */
+export function numberRepeatedTitles(
+  sessions: readonly FixtureSession[],
+): FixtureSession[] {
+  const seen = new Map<string, number>();
+  return sessions.map(session => {
+    const key = `${session.installation}/${session.title}`;
+    const n = (seen.get(key) ?? 0) + 1;
+    seen.set(key, n);
+    return n > 1 ? { ...session, title: `${session.title} ${n}` } : session;
+  });
+}
+
 /** kagent sessions, `count` with each agent that can run them (`runnableAgents`). */
 export function buildSessions(
   context: BuilderContext,
@@ -541,10 +1050,15 @@ export function buildSessions(
     { count: 3, states: SESSION_STATES },
     (agent, state, nameLength) => {
       const created = context.random.int(1, 30 * DAY);
+      // Drawn in this order since before the titles said what they show, so
+      // the ids stayed as they were.
+      const id = uuid(context);
+      const shows = SESSION_STATE_SHOWS[state];
       return {
         installation: agent.installation,
-        id: uuid(context),
-        title: title(nameLength).displayName,
+        id,
+        title: sessionTitle(shows, title(nameLength), nameLength),
+        shows: shows.shows,
         agent: { namespace: agent.namespace, name: agent.name },
         state,
         turn: state === 'creating' ? 'none' : 'completed',
@@ -608,10 +1122,16 @@ export function buildTurnSessions(
       const moved = context.random.int(MINUTE, 2 * DAY);
       // Created before every turn of its conversation, earlier ones included.
       const created = moved + context.random.int(HOUR, 3 * DAY);
+      const id = uuid(context);
+      const shows =
+        turn === 'approvalLink' && installation.name !== FIXTURE_INSTALLATION
+          ? OTHER_AGENT_APPROVAL_LINK
+          : SESSION_TURN_SHOWS[turn];
       return {
         installation: installation.name,
-        id: uuid(context),
-        title: title(nameLength).displayName,
+        id,
+        title: sessionTitle(shows, title(nameLength), nameLength),
+        shows: shows.shows,
         agent: { namespace: agent.namespace, name: agent.name },
         state: RUNTIME_OF_TURN[turn],
         turn,
@@ -620,6 +1140,77 @@ export function buildTurnSessions(
       };
     },
   );
+}
+
+/**
+ * Sessions whose newest turn's user message shows something of its own
+ * (`SESSION_MESSAGES`), `count` per installation with a ready agent of a
+ * ready organization: a completed turn, moved in the last two days. Drawn
+ * after every other list, so adding them changed none.
+ */
+export function buildMessageSessions(
+  context: BuilderContext,
+  installations: readonly FixtureInstallation[],
+  agents: readonly FixtureAgent[],
+  organizations: readonly FixtureOrganization[],
+  settings: BuilderSettings<SessionMessage> = {},
+): FixtureSession[] {
+  const title = createNamer(context.random);
+  const runnable = runnableAgents(agents, organizations);
+  return each(
+    installations.filter(installation =>
+      runnable.some(agent => agent.installation === installation.name),
+    ),
+    settings,
+    { count: SESSION_MESSAGES.length, states: SESSION_MESSAGES },
+    (installation, message, nameLength, index) => {
+      const candidates = runnable.filter(
+        agent => agent.installation === installation.name,
+      );
+      const agent = candidates[index % candidates.length];
+      const moved = context.random.int(MINUTE, 2 * DAY);
+      const created = moved + context.random.int(HOUR, 3 * DAY);
+      const shows = SESSION_MESSAGE_SHOWS[message];
+      return {
+        installation: installation.name,
+        id: uuid(context),
+        title: sessionTitle(shows, title(nameLength), nameLength),
+        shows: shows.shows,
+        agent: { namespace: agent.namespace, name: agent.name },
+        state: 'ready',
+        turn: 'completed',
+        message,
+        createdAt: isoAgo(context, created),
+        updatedAt: isoAgo(context, moved),
+      };
+    },
+  );
+}
+
+/** What a workflow's page shows of its state, the start of its note. */
+const WORKFLOW_STATE_SHOWS: Record<WorkflowState, string> = {
+  available: 'Every step calls a tool a connector offers',
+  unavailable:
+    'Validation warning: its last step calls a tool no connector offers',
+};
+
+const TAG_COUNTS = ['no tags', 'one tag', 'two tags'];
+
+/**
+ * What the Workflows list shows of a workflow's source, category and tags,
+ * as {@link workflowGrouping} gave them: the end of its note.
+ */
+function workflowGroupingShows({
+  gitops,
+  category,
+  tags,
+}: Pick<FixtureWorkflow, 'category' | 'tags' | 'gitops'>): string {
+  const source = gitops ? 'listed as GitOps' : 'listed as manually added';
+  const count = TAG_COUNTS[tags.length] ?? `${tags.length} tags`;
+  if (!category && tags.length === 0) {
+    return `${source}, with neither a category nor tags`;
+  }
+  return `${source}, with ${category ? 'a category and ' : ''}${count}`;
 }
 
 /** muster workflows, `count` in each installation. */
@@ -633,13 +1224,17 @@ export function buildWorkflows(
     installations,
     settings,
     { count: 3, states: WORKFLOW_STATES },
-    (installation, state, nameLength, index) => ({
-      installation: installation.name,
-      name: name(nameLength).name,
-      description: fixtureSentence(context.random),
-      state,
-      ...workflowGrouping(index, nameLength),
-    }),
+    (installation, state, nameLength, index) => {
+      const grouping = workflowGrouping(index, nameLength);
+      return {
+        installation: installation.name,
+        name: name(nameLength).name,
+        description: fixtureSentence(context.random),
+        state,
+        ...grouping,
+        shows: `${WORKFLOW_STATE_SHOWS[state]}; ${workflowGroupingShows(grouping)}.`,
+      };
+    },
   );
 }
 

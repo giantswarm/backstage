@@ -73,6 +73,11 @@ jest.mock('../../hooks/useToolsetSelectorLimit', () => ({
   useToolsetSelectorLimit: () => 128,
 }));
 
+// Whether a public namespace holds a model: the Owner field's, not asked here.
+jest.mock('../../hooks/useNamespaceModelStates', () => ({
+  useNamespaceModelStates: (_installation: unknown, namespaces: string[]) =>
+    new Map(namespaces.map(namespace => [namespace, 'ready'])),
+}));
 jest.mock('../../hooks/useAgentManager', () => ({
   useAgentManagerInfo: (installation: string | undefined) => ({
     info: installation

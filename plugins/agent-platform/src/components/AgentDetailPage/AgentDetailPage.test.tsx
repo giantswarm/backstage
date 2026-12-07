@@ -30,6 +30,7 @@ import {
   formatLocalDateFull,
   getRelativeDate,
 } from '@giantswarm/backstage-plugin-ui-react';
+import type { PublicOwner } from '../../lib/publicNamespaces';
 import type { ServerInfo } from '../../lib/toolset';
 import { AgentDetailPage } from './AgentDetailPage';
 
@@ -44,11 +45,19 @@ jest.mock('../../hooks/useAgentApprovalReport', () => ({
   }),
 }));
 
+// The organization whose public namespace the agent's is, where a case names
+// one, as agent-manager names it.
+let mockPublicOwner: PublicOwner | undefined;
+afterEach(() => {
+  mockPublicOwner = undefined;
+});
 jest.mock('../OrganizationDirectoryProvider', () => ({
   ...jest.requireActual('../OrganizationDirectoryProvider'),
-  useOrganizationDirectory: () =>
-    jest.requireActual('../../lib/__fixtures__/organizations')
+  useOrganizationDirectory: () => ({
+    ...jest.requireActual('../../lib/__fixtures__/organizations')
       .TEST_ORGANIZATION_DIRECTORY,
+    publicOwnerOf: () => mockPublicOwner,
+  }),
 }));
 
 // The real Agent/ModelConfig classes are used to build fixtures — only the fetch
@@ -201,7 +210,13 @@ jest.mock('../../hooks/useAgentManager', () => ({
 // `get_agent`, which the page reads for one thing only: whether agent-manager
 // can write to this agent at all (`managed`). Undefined is the unread case —
 // not connected, refused, still in flight — where the actions stay offered.
-let managerAgent: { managed: string; releaseWithheld?: string } | undefined;
+let managerAgent:
+  | {
+      managed: string;
+      releaseWithheld?: string;
+      helmRelease?: { gitOpsUnconfirmed?: string };
+    }
+  | undefined;
 let isReadingManagerAgent = false;
 
 jest.mock('../../hooks/useAgentManagerAgent', () => ({
@@ -2590,6 +2605,66 @@ describe('AgentDetailPage: the frame and the plain Overview', () => {
       ).toEqual(['View manifest']);
     });
 
+    const UNCONFIRMED_REASON =
+      'agent-manager cannot confirm that the Flux Kustomization flux-giantswarm/agents, which the release’s labels name, applies it (not found): Flux may apply it, so mode apply refuses it';
+
+    it.each([
+      [
+        // Flux labels whose Kustomization cannot confirm them: agent-manager
+        // would take a pull request, which this portal does not offer. Its
+        // reason names the Kustomization to pass on, so it shows unfolded.
+        'unconfirmed',
+        UNCONFIRMED_REASON,
+        /^Flux may apply its release, .* read-only here\. Ask your platform team to check the Kustomization that agent-manager names below\.$/,
+        UNCONFIRMED_REASON,
+        false,
+      ],
+      // A newer agent-manager's value: read-only, never written on a guess.
+      [
+        'flux-maybe',
+        undefined,
+        /^agent-manager reports an ownership that this portal does not know, so it is read-only here\.$/,
+        'managed: flux-maybe',
+        true,
+      ],
+    ])(
+      'offers no Edit, Update skills, menu writes or pull request for an agent managed %s, and says why',
+      async (managed, gitOpsUnconfirmed, lead, managerSays, folded) => {
+        withAgentManager(managed);
+        managerAgent = { managed, helmRelease: { gitOpsUnconfirmed } };
+        canCommit = true;
+        stubResources({ resource: makeAgent() });
+
+        await renderShell();
+
+        expect(
+          screen.getByText('You can use this agent, not change it'),
+        ).toBeInTheDocument();
+        expect(screen.getByText(lead)).toBeInTheDocument();
+        const fold = screen.getByRole('button', {
+          name: 'What agent-manager reports',
+        });
+        expect(fold).toHaveAttribute('aria-expanded', String(!folded));
+        if (folded) {
+          await userEvent.click(fold);
+        }
+        expect(screen.getByText(managerSays)).toBeVisible();
+
+        expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+        expect(
+          screen.queryByRole('button', {
+            name: 'Update all skills to latest…',
+          }),
+        ).toBeNull();
+        await userEvent.click(
+          screen.getByRole('button', { name: 'Agent actions' }),
+        );
+        expect(
+          screen.getAllByRole('menuitem').map(item => item.textContent),
+        ).toEqual(['View manifest']);
+      },
+    );
+
     it('offers a user of the agent’s namespace no Edit, and says whose editors may change the agent', async () => {
       withAgentManager();
       mockDeniedVerbs = new Set(['update', 'delete']);
@@ -2609,6 +2684,29 @@ describe('AgentDetailPage: the frame and the plain Overview', () => {
       expect(
         screen.getByRole('button', { name: 'Use this agent' }),
       ).toBeInTheDocument();
+    });
+
+    it("names another organization's admins, not the platform team, on its public agent", async () => {
+      withAgentManager();
+      mockDeniedVerbs = new Set(['update', 'delete']);
+      mockPublicOwner = {
+        organization: 'quince',
+        displayName: 'Quince Labs',
+        member: false,
+      };
+      stubResources({ resource: makeAgent() });
+
+      await renderShell();
+
+      expect(
+        await screen.findByText('You can use this agent, not change it'),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          'Editing and deleting the agents that the Quince Labs organization shares with everyone is up to its admins. Ask one of them.',
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/platform team/)).toBeNull();
     });
 
     it('says which one write the person may not make', async () => {
