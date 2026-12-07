@@ -11,10 +11,7 @@ import {
   type CreateAgentResult,
 } from '../lib/agentManager';
 import { markAgentDeployed } from '../lib/pendingAgentCreations';
-import {
-  musterOrganizationsAgentsQueryKey,
-  musterPublicAgentsQueryKey,
-} from '../lib/queryKeys';
+import { musterPublicAgentsQueryKey } from '../lib/queryKeys';
 import { useAgentManagerClient } from './useAgentManager';
 
 /**
@@ -116,9 +113,6 @@ export function useCreateAgent(
       return Promise.all([
         queryClient.invalidateQueries({
           queryKey: ['cluster', installation, 'list', 'api.kagent.dev'],
-        }),
-        queryClient.invalidateQueries({
-          queryKey: musterOrganizationsAgentsQueryKey(installation),
         }),
         queryClient.invalidateQueries({
           queryKey: musterPublicAgentsQueryKey(installation),

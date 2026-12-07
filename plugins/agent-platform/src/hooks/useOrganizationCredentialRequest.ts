@@ -4,6 +4,7 @@ import { useApi } from '@backstage/core-plugin-api';
 import { toastApiRef, useRouteRef } from '@backstage/frontend-plugin-api';
 import { kubernetesApiRef } from '@backstage/plugin-kubernetes-react';
 import { useTrackedMutation } from '@giantswarm/backstage-plugin-analytics-react';
+import { ModelConfig } from '@giantswarm/backstage-plugin-kubernetes-react';
 
 import {
   credentialFormOf,
@@ -11,12 +12,7 @@ import {
   type CredentialResourceResult,
   preparedCredentialOperation,
 } from '../lib/credentialOperations';
-import { AgentManagerError } from '../lib/agentManager';
-import {
-  modeArgument,
-  modelNameTakenMessage,
-  type OrganizationNamespace,
-} from '../lib/organizations';
+import { modeArgument, type OrganizationNamespace } from '../lib/organizations';
 import {
   musterAgentManagerModelConfigsQueryKey,
   musterOrganizationConnectorsQueryKey,
@@ -26,41 +22,21 @@ import {
   organizationCredentialsRouteRef,
 } from '../routes';
 import { useAgentManagerClient } from './useAgentManager';
-import { useEnsureModelOperations } from './useEnsureModelOperations';
 import { useOrganizationContentMode } from './useOrganizationContentMode';
 import { readModelKeyReference } from './modelKeyReference';
-import {
-  modelSettingRefusal,
-  type ModelSettingsValues,
-  newModelSettingsArguments,
-} from '../lib/modelSettings';
 
 /**
- * What a tab asks agent-manager for: a model, a new key for a model (its
- * Secret and key read from the model first), or a new value for one key of a
- * credential Secret (a connector's, as `list_organization_connectors` names
- * it).
+ * What is asked of agent-manager: a new key for a model (its Secret and key
+ * read from the model first), or a new value for one key of a credential
+ * Secret (a connector's, as `list_organization_connectors` names it).
  */
 export type CredentialRequest =
-  | {
-      kind: 'model';
-      name: string;
-      displayName: string;
-      provider: string;
-      model: string;
-      /**
-       * The settings the dialog offered (token limit, prompt caching); sent
-       * only where the installation's tool takes them.
-       */
-      settings?: ModelSettingsValues;
-    }
   | { kind: 'model-key'; name: string }
   | { kind: 'credential'; secret: string; key: string };
 
 /**
- * Asks agent-manager, as the person, for a write that needs a credential:
- * a new model (`set_organization_model`), or a new key or credential value
- * for an existing object (`replace_organization_credential`, which writes the
+ * Asks agent-manager, as the person, for a new key or credential value for
+ * an existing object (`replace_organization_credential`, which writes the
  * Secret only, never the object). The
  * tool takes no value; it prepares a credential request and answers its id
  * (`credentialOperation`), and the person is taken to the portal's own form
@@ -83,7 +59,6 @@ export function useOrganizationCredentialRequest(
   organization: OrganizationNamespace & { public?: boolean },
 ) {
   const client = useAgentManagerClient(installation);
-  const ensureModelOperations = useEnsureModelOperations();
   const contentMode = useOrganizationContentMode();
   const kubernetesApi = useApi(kubernetesApiRef);
   const queryClient = useQueryClient();
@@ -103,41 +78,6 @@ export function useOrganizationCredentialRequest(
     const requestId = crypto.randomUUID();
     const mode = modeArgument(await contentMode(installation, namespace));
     switch (request.kind) {
-      case 'model': {
-        const { createOnly, settings } =
-          await ensureModelOperations(installation);
-        try {
-          return await client.setOrganizationModel({
-            namespace,
-            organization: organization.organization,
-            ...place,
-            name: request.name,
-            displayName: request.displayName,
-            provider: request.provider,
-            model: request.model,
-            // A new model: a model of that name is refused, not changed,
-            // where the tool takes it (an older agent-manager refuses it).
-            ...(createOnly ? { create: true } : {}),
-            ...(settings && request.settings
-              ? newModelSettingsArguments(request.provider, request.settings)
-              : {}),
-            requestId,
-            ...mode,
-          });
-        } catch (error) {
-          if (
-            error instanceof AgentManagerError &&
-            error.code === 'already_exists'
-          ) {
-            throw new Error(modelNameTakenMessage(namespace, request.name), {
-              cause: error,
-            });
-          }
-          const refusal = modelSettingRefusal(error, request.provider);
-          if (refusal) throw refusal;
-          throw error;
-        }
-      }
       case 'model-key': {
         // A rotation writes the Secret only: the model is not sent again.
         const { secret, key } = await readModelKeyReference({
@@ -179,16 +119,9 @@ export function useOrganizationCredentialRequest(
     Error,
     CredentialRequest
   >({
-    event: ({ result, form, commit }, request) =>
-      request.kind === 'model' && !form && !commit
-        ? {
-            name:
-              result.created === false
-                ? 'AgentPlatform.modelUpdated'
-                : 'AgentPlatform.modelCreated',
-            attributes: {},
-          }
-        : null,
+    event: null,
+    untrackedReason:
+      'Only prepares a credential request: the credential form reports the save (AgentPlatform.organizationCredentialSaved).',
     mutationFn: async request => {
       const result = await send(request);
       const operation = preparedCredentialOperation(result);
@@ -221,7 +154,7 @@ export function useOrganizationCredentialRequest(
             );
       return { result, form };
     },
-    onSuccess: ({ form, commit }) => {
+    onSuccess: ({ form, commit }, request) => {
       if (form) {
         navigate(form);
         return undefined;
@@ -248,6 +181,18 @@ export function useOrganizationCredentialRequest(
             organization.organization,
           ),
         }),
+        // The model's own page reads it from the cluster.
+        ...(request.kind === 'model-key'
+          ? [
+              queryClient.invalidateQueries({
+                predicate: ({ queryKey }) =>
+                  queryKey[0] === 'cluster' &&
+                  queryKey[1] === installation &&
+                  queryKey.includes(ModelConfig.group) &&
+                  queryKey.includes(ModelConfig.plural),
+              }),
+            ]
+          : []),
       ]);
     },
   });

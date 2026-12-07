@@ -142,6 +142,7 @@ export function connectorStatus(
 /** Whether a person can reach a connector's tools now, in a few buckets. */
 export type ConnectorReach =
   | 'connected'
+  | 'connecting'
   | 'portal-only'
   | 'partial'
   | 'sign-in'
@@ -150,6 +151,7 @@ export type ConnectorReach =
 
 export const CONNECTOR_REACH_LABELS: Record<ConnectorReach, string> = {
   connected: 'Connected',
+  connecting: 'Connecting',
   // Named as the row's state, so the filter and the row agree.
   'portal-only': PORTAL_ONLY_LABEL,
   partial: 'Partly connected',
@@ -161,6 +163,7 @@ export const CONNECTOR_REACH_LABELS: Record<ConnectorReach, string> = {
 /** The order the Connection filter offers its buckets in. */
 export const CONNECTOR_REACH_ORDER: readonly ConnectorReach[] = [
   'connected',
+  'connecting',
   'portal-only',
   'partial',
   'sign-in',

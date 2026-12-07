@@ -108,9 +108,10 @@ export type SessionTurn = (typeof SESSION_TURNS)[number] | 'none';
 
 /**
  * What a seeded session's conversation shows besides its newest turn's
- * state: `long`, a user message long enough for the timeline to collapse it.
+ * state: `long`, a user message long enough for the timeline to collapse it;
+ * `codeBlock`, an answer with a code block of lines too long for its width.
  */
-export const SESSION_MESSAGES = ['long'] as const;
+export const SESSION_MESSAGES = ['long', 'codeBlock'] as const;
 export type SessionMessage = (typeof SESSION_MESSAGES)[number];
 
 /**
@@ -365,17 +366,17 @@ const READY_ROLES: readonly OrganizationRole[] = ['admin', 'user', 'editor'];
 const ORGANIZATION_SHOWS: Record<Exclude<OrganizationState, 'ready'>, string> &
   Record<`ready/${OrganizationRole}`, string> = {
   'ready/admin':
-    'Ready, you its admin: Delete organization, and Add group and Add person under Admins.',
+    'Ready, you its admin: Delete organization, Add member and Remove under Members, and Add group and Add person under Admins.',
   'ready/editor':
-    'Ready, you a member with the Agent platform editor role: no Delete organization, and Admins only listed.',
+    'Ready, you a member with the Agent platform editor role: no Delete organization, Members and Admins only listed, and a note that only its admins add and remove members.',
   'ready/user':
-    'Ready, you a member with the Agent platform user role: no Delete organization, and Admins only listed.',
+    'Ready, you a member with the Agent platform user role: no Delete organization, Members and Admins only listed, and a note that only its admins add and remove members.',
   'ready/none':
     'Ready, you no member of it: no Delete organization, and Admins only listed.',
   pending:
     'Not ready yet in the list; its page says the operator has not created its namespace yet, with no tabs.',
   orphaned:
-    'Missing from git: its file was removed without a delete pull request, its workers are stopped, and the last commit that held it is named.',
+    'Missing from git: its file was removed without a delete pull request, its workers are stopped, and the last commit that held it is named; below it, No default model, as none of its models is marked the default.',
   pendingErase:
     'Pending erase: its delete pull request merged, its members, models and credentials can no longer be changed, and Erase now is offered.',
   deleting:
@@ -500,6 +501,13 @@ const AGENT_SHOWS: Record<AgentState, string> = {
     'Pending: the controller has not reported on the current version of the agent yet.',
 };
 
+/**
+ * The note of a ready agent of an organization missing from git, whose
+ * public namespace holds no model.
+ */
+const AGENT_OF_ORPHANED_SHOWS =
+  'Ready, of an organization missing from git: Make public… in its actions menu is refused, as the public namespace has no model to switch it to.';
+
 /** The note of a pending agent whose release failed. */
 const AGENT_RELEASE_FAILED_SHOWS =
   "Deploying: the agent's release did not become ready, as its Helm install failed.";
@@ -513,6 +521,21 @@ const AGENT_SEED_SHOWS: Record<AgentSeed, string> = {
   approvalException:
     "Ready, with an Allow someone else granted on a tool of its organization's wiki that asks first: the Tools tab lists the tool, and Edit's Tools step says only the wiki's admins can allow it.",
 };
+
+/** An agent's note, by its state, its release and its organization. */
+function agentShows(
+  state: AgentState,
+  releaseFailed: boolean,
+  organization: FixtureOrganization,
+): string {
+  if (releaseFailed) {
+    return AGENT_RELEASE_FAILED_SHOWS;
+  }
+  if (state === 'ready' && organization.state === 'orphaned') {
+    return AGENT_OF_ORPHANED_SHOWS;
+  }
+  return AGENT_SHOWS[state];
+}
 
 /**
  * Agents, `count` in each organization that has a namespace: a pending
@@ -544,7 +567,7 @@ export function buildAgents(
         description: fixtureSentence(context.random),
         state,
         release: releaseFailed ? 'failed' : 'ready',
-        shows: releaseFailed ? AGENT_RELEASE_FAILED_SHOWS : AGENT_SHOWS[state],
+        shows: agentShows(state, releaseFailed, organization),
       };
     },
   );
@@ -648,7 +671,7 @@ const CONNECTOR_SHOWS: Record<ConnectorState, string> = {
   'Auth Required':
     'Sign in needed: no tools until you sign in, with Sign in on the list and the page.',
   'Awaiting Session':
-    'Connecting per session with your identity: no tools until muster has connected it for you.',
+    'Connecting in the session catalogue: muster lists it under connecting, with no tools until it has connected for you.',
   Starting: 'Starting: its tools cannot be shown while it connects.',
   Connecting: 'Connecting: its tools cannot be shown while it connects.',
   Stopped: 'Deactivated: no tools, and Turn on in the connector’s menu.',
@@ -796,7 +819,7 @@ export function fixturePublicAgentsOf(
             name: OWN_PUBLIC_AGENT,
             displayName: 'Triage desk',
             shows:
-              'A public agent of an organization you are an admin of, shared with everyone, with Edit.',
+              'A public agent of an organization you are an admin of, shared with everyone, with Edit, and the move back to its organization in its actions menu.',
           },
         ]
       : []),
@@ -807,7 +830,7 @@ export function fixturePublicAgentsOf(
       name: FOREIGN_PUBLIC_AGENT,
       displayName: 'Onboarding guide',
       shows:
-        "Another organization's public agent (Quince's): You can use this agent, not change it.",
+        "Another organization's public agent (Quince's): You can use this agent, not change it, as only Quince's admins change the agents it shares.",
     },
   ];
 }
@@ -957,6 +980,11 @@ const SESSION_MESSAGE_SHOWS: Record<SessionMessage, SessionShows> = {
     title: 'Long user message',
     shows:
       "A user message of more than ten lines, cut to ten with Show more and Show less once opened, and the agent's answer to it; no attachment.",
+  },
+  codeBlock: {
+    title: 'Long code lines',
+    shows:
+      "The agent's answer presents a new agent's system prompt in a code block whose lines are longer than the timeline is wide, wrapped instead of scrolling sideways.",
   },
 };
 

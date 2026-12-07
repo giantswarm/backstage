@@ -7,10 +7,7 @@ import {
   type CommitAgentResult,
   type DeleteAgentResult,
 } from '../lib/agentManager';
-import {
-  musterOrganizationsAgentsQueryKey,
-  musterPublicAgentsQueryKey,
-} from '../lib/queryKeys';
+import { musterPublicAgentsQueryKey } from '../lib/queryKeys';
 import { useAgentManagerClient } from './useAgentManager';
 import { classifyCreateFailure } from './useCreateAgent';
 import type { AgentWriteFailure } from './useUpdateAgent';
@@ -78,11 +75,7 @@ export function useAgentDeletion(
           queryKey: ['cluster', installation, operation, 'api.kagent.dev'],
         }),
       ),
-      // An organization's page lists its agents from agent-manager, and the
-      // public listing names a public namespace only while it holds one.
-      queryClient.invalidateQueries({
-        queryKey: musterOrganizationsAgentsQueryKey(installation),
-      }),
+      // The public listing names a public namespace only while it holds one.
       queryClient.invalidateQueries({
         queryKey: musterPublicAgentsQueryKey(installation),
       }),

@@ -50,6 +50,26 @@ export class SharedCallCache<T> {
     return loading;
   }
 
+  /**
+   * The answer stored under `key`, without waiting: undefined while there is
+   * none, in which case the load starts (or the running one continues) in the
+   * background and a later peek or read finds its answer. An answer kept for
+   * zero milliseconds is never stored, so peek never sees it; a rejected load
+   * leaves nothing stored and the next peek loads again.
+   */
+  peek(
+    key: string,
+    load: () => Promise<T>,
+    keepFor: (value: T) => number,
+  ): { value: T } | undefined {
+    const entry = this.entries.get(key);
+    if (entry && entry.expires > Date.now()) {
+      return { value: entry.value };
+    }
+    this.read(key, load, keepFor).catch(() => undefined);
+    return undefined;
+  }
+
   /** Drops the answer stored under `key`, if any. */
   forget(key: string | undefined) {
     if (key !== undefined) {

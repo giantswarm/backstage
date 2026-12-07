@@ -12,7 +12,6 @@ import {
   useResources,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
 import {
-  ALL_INSTALLATIONS,
   applyInstallationScope,
   useInstallationInventory,
   useInstallations,
@@ -20,6 +19,7 @@ import {
   type InstallationScope,
 } from '@giantswarm/backstage-plugin-gs';
 import { useNamespacedFallback } from '../../hooks/useNamespacedResources';
+import { homeFirst } from '../../hooks/homeFirst';
 
 export type ModelConfigsContextValue = {
   /** Discovery/list still in flight across the fleet. */
@@ -72,19 +72,8 @@ const ModelConfigsContext = createContext<ModelConfigsContextValue | undefined>(
  * Shared by the installation select (to only offer usable installations) and
  * the model picker (to list a selected installation's models) so the fleet is
  * only queried once.
- *
- * `pinnedOver`: an installation the reads take instead of one the section's
- * scope pins, such as the place an organization's page starts a public agent
- * in, on another installation than Customize is pinned to. Under every
- * installation the scope already covers it and stays as it is.
  */
-export function ModelConfigsProvider({
-  children,
-  pinnedOver,
-}: {
-  children: ReactNode;
-  pinnedOver?: string;
-}) {
+export function ModelConfigsProvider({ children }: { children: ReactNode }) {
   const { installations } = useInstallations();
   const allInstallations = installations.map(installation => installation.name);
 
@@ -95,11 +84,7 @@ export function ModelConfigsProvider({
   // unreachable/forbidden ones (each of which otherwise hangs for the full
   // proxy timeout and retries before settling, dominating the tail).
   const inventory = useInstallationInventory();
-  const { scope: sectionScope, home } = useInstallationScope();
-  const scope =
-    pinnedOver && sectionScope !== ALL_INSTALLATIONS
-      ? pinnedOver
-      : sectionScope;
+  const { scope, home } = useInstallationScope();
   const scopedInstallations = applyInstallationScope(
     inventory.installationsWith('kagent'),
     scope,
@@ -128,17 +113,11 @@ export function ModelConfigsProvider({
     ReadonlySet<string>
   >(() => new Set());
 
-  // Home first, literally: the home installation is queried alone, and the
-  // others only once it has answered, so its models are on screen before any
-  // other installation is asked. A portal without a home, or a scope that
-  // leaves the home out, queries everything in scope from the start.
-  const homeSettled =
-    home === undefined ||
-    !scopedInstallations.includes(home) ||
-    settledInstallations.has(home);
-  const queriedInstallations = homeSettled
-    ? scopedInstallations
-    : scopedInstallations.filter(installation => installation === home);
+  const { homeSettled, queried: queriedInstallations } = homeFirst(
+    scopedInstallations,
+    home,
+    home !== undefined && settledInstallations.has(home),
+  );
 
   // We type against a single ModelConfig version (v1alpha3), so skip API
   // version discovery: it adds two round-trips per cluster plus its own retry

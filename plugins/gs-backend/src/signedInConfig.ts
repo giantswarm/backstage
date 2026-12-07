@@ -43,6 +43,8 @@ export const SIGNED_IN_CONFIG_PATHS: readonly string[] = [
   // Tuning knobs of the Kubernetes proxy client, read on its first request.
   'gs.kubernetes.proxyTimeoutMs',
   'gs.kubernetes.proxyMaxConcurrency',
+  // Whether the sidebar's cluster access check runs on the backend.
+  'gs.clusterAccess.readOnServer',
   // The muster installations the portal proxies to: their names enumerate
   // the fleet's codenames, their auth provider names the token to forward.
   // Endpoints, headers and Prometheus servers stay with the proxy.
