@@ -877,6 +877,39 @@ describe('createRouter', () => {
         expect(probe).toHaveBeenLastCalledWith(golemProbe);
       });
 
+      it('refuses the next calls at once when no session could be opened at the address', async () => {
+        const { cache, pending, probe } = controlledCache();
+        const probing = await buildMultiApp(twoMusters, {
+          reachability: cache,
+        });
+        pending.get(gazelleProbe)!({ reachable: true, checkedAt: Date.now() });
+        pending.get(golemProbe)!({ reachable: true, checkedAt: Date.now() });
+        await new Promise(resolve => setTimeout(resolve, 0));
+        callTool.mockRejectedValueOnce(
+          new MusterUnreachableError(
+            'golem',
+            'no MCP endpoint answers at this address (HTTP 404)',
+            { endpointUnreachable: true },
+          ),
+        );
+
+        const first = await request(probing)
+          .get('/servers?installation=golem')
+          .set(MUSTER_AUTH_HEADER, token);
+        const second = await request(probing)
+          .get('/servers?installation=golem')
+          .set(MUSTER_AUTH_HEADER, token);
+
+        expect(first.status).toBe(503);
+        expect(second.status).toBe(503);
+        expect(second.body.error).toMatchObject({
+          message:
+            'golem did not answer: not reachable from this portal (no MCP endpoint answers at this address (HTTP 404))',
+        });
+        expect(callTool).toHaveBeenCalledTimes(1);
+        expect(probe).toHaveBeenCalledTimes(2);
+      });
+
       it('probes again at once when the status read fails while the probe still says reachable', async () => {
         const { cache, pending, probe } = controlledCache();
         const probing = await buildMultiApp(twoMusters, {
