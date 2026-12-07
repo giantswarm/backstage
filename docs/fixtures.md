@@ -481,7 +481,12 @@ from kagent.
   session whose `message` is `codeBlock` ("Long code lines") has the agent
   answer with a new agent's system prompt in a code block whose lines are
   wider than the timeline (`CODE_BLOCK_REPLY`), to a short request
-  (`CODE_BLOCK_USER_MESSAGE`), likewise without either. The
+  (`CODE_BLOCK_USER_MESSAGE`), likewise without either. A session whose
+  `message` is `musterTools` ("Muster tool calls") has the agent call each of
+  muster's meta tools through a toolserver (`muster.call_tool`, with the
+  toolserver's extra `arguments` level), on the installation's first two
+  serving connectors (`musterToolsCalls`), and one `call_tool` without the
+  tool's name, which the timeline shows as it came. The
   states no v1 recording has are derived from one, with the words of the
   older recordings of that state. About one agent in three
   (`reportsCost`, by its name) has a runtime that reports a cost, as the
@@ -954,7 +959,8 @@ modules and tests import (`giantswarm/no-fixture-imports` fails on any other imp
   `turnSessions` setting), moved in the last two days, drawn after every other
   list so adding them changed none, and one per kind of user message
   (`SESSION_MESSAGES`, the `messageSessions` setting: a long one, and one
-  whose answer has a long-lined code block, "Long code lines"), drawn after
+  whose answer has a long-lined code block, "Long code lines", and one
+  whose turn calls muster's meta tools, "Muster tool calls"), drawn after
   the clusters. Each session is named after what it shows ("Approval
   pending", "Runtime lost"), numbered where an installation has several
   ("Turn completed 2"); in `long-names` drawn words follow until the name is 63

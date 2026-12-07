@@ -22,6 +22,7 @@ import {
   readMessageText,
   readAttachment,
   readPartText,
+  type MusterMetaRef,
   unwrapProxiedCall,
 } from '@giantswarm/backstage-plugin-agent-platform-common';
 import { readConfirmationHints, withoutHints } from './kagentConfirmation';
@@ -675,6 +676,7 @@ function ingestDataPart(
   pushCallItem(turn, {
     name: effective.name,
     via: effective.via,
+    muster: effective.muster,
     args: effective.args,
     result: undefined,
     isPending: true,
@@ -802,6 +804,7 @@ function pushCallItem(
   input: {
     name: string | undefined;
     via?: string;
+    muster?: MusterMetaRef;
     args: unknown;
     result: unknown;
     isPending: boolean;
@@ -826,6 +829,7 @@ function pushCallItem(
         kind: 'tool-call',
         toolName: input.name ?? 'unknown tool',
         ...(input.via ? { via: input.via } : {}),
+        ...(input.muster ? { muster: input.muster } : {}),
       };
   turn.items = [...turn.items, item];
   turn.nextItemId += 1;

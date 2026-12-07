@@ -6,6 +6,7 @@ import {
   MUSTER_PROXY_LABEL,
   readUsageReport,
   readNestedTokenUsage,
+  readMusterMetaCall,
   readProposedCall,
   readTokenUsage,
   unwrapProxiedCall,
@@ -24,7 +25,53 @@ describe('unwrapProxiedCall', () => {
       name: 'x_kubernetes_get',
       args: { namespace: 'kagent' },
       via: MUSTER_PROXY_LABEL,
+      muster: { tool: 'call_tool', identifier: 'call_tool' },
     });
+  });
+
+  it('looks through a toolserver prefix and its extra arguments wrapper', () => {
+    expect(
+      unwrapProxiedCall({
+        id: 'c2',
+        name: 'meadow-agent.call_tool',
+        args: {
+          arguments: {
+            name: 'x_kubernetes_logs',
+            arguments: { namespace: 'kagent', tailLines: 1000 },
+          },
+        },
+      }),
+    ).toEqual({
+      id: 'c2',
+      name: 'x_kubernetes_logs',
+      args: { namespace: 'kagent', tailLines: 1000 },
+      via: MUSTER_PROXY_LABEL,
+      muster: { tool: 'call_tool', identifier: 'meadow-agent.call_tool' },
+    });
+  });
+
+  it('gives any other meta tool its own arguments, keeping its name', () => {
+    expect(
+      unwrapProxiedCall({
+        id: 'c3',
+        name: 'meadow-agent.filter_tools',
+        args: { arguments: { pattern: 'x_kubernetes_*' } },
+      }),
+    ).toEqual({
+      id: 'c3',
+      name: 'meadow-agent.filter_tools',
+      args: { pattern: 'x_kubernetes_*' },
+      muster: { tool: 'filter_tools', identifier: 'meadow-agent.filter_tools' },
+    });
+  });
+
+  it('leaves a namespaced call_tool without a tool name as it came', () => {
+    const call = {
+      name: 'meadow-agent.call_tool',
+      args: { arguments: { arguments: { namespace: 'kagent' } } },
+    };
+
+    expect(unwrapProxiedCall(call)).toBe(call);
   });
 
   it('unwraps a proxied call that genuinely has no arguments', () => {
@@ -37,6 +84,7 @@ describe('unwrapProxiedCall', () => {
       name: 'x_core_ping',
       args: undefined,
       via: MUSTER_PROXY_LABEL,
+      muster: { tool: 'call_tool', identifier: 'call_tool' },
     });
   });
 
@@ -59,6 +107,53 @@ describe('unwrapProxiedCall', () => {
   });
 });
 
+describe('readMusterMetaCall', () => {
+  it.each([
+    ['call_tool', 'call_tool'],
+    ['meadow-agent.call_tool', 'call_tool'],
+    ['muster.v2.list_core_tools', 'list_core_tools'],
+    ['meadow-agent.get_prompt', 'get_prompt'],
+  ])('reads %s as %s', (name, tool) => {
+    expect(
+      readMusterMetaCall({ name, args: { name: 'x', uri: 'u' } })?.tool,
+    ).toBe(tool);
+  });
+
+  it('reads a call with no arguments', () => {
+    expect(readMusterMetaCall({ name: 'meadow-agent.list_tools' })).toEqual({
+      tool: 'list_tools',
+      identifier: 'meadow-agent.list_tools',
+    });
+  });
+
+  it('takes the wrapper off only when it is the one key', () => {
+    expect(
+      readMusterMetaCall({
+        name: 'filter_tools',
+        args: { arguments: { pattern: 'a' }, limit: 5 },
+      })?.args,
+    ).toEqual({ arguments: { pattern: 'a' }, limit: 5 });
+  });
+
+  it.each([
+    ['a tool that is no meta tool', { name: 'x_kubernetes_logs', args: {} }],
+    ['a prefix and nothing else', { name: 'meadow-agent.', args: {} }],
+    ['a name that only ends like one', { name: 'my_call_tool', args: {} }],
+    ['a payload that is no object', { name: 'filter_tools', args: 'pods' }],
+    ['a payload that is a list', { name: 'filter_tools', args: ['pods'] }],
+    [
+      'describe_tool without the tool',
+      { name: 'meadow-agent.describe_tool', args: { arguments: {} } },
+    ],
+    [
+      'get_resource without the uri',
+      { name: 'get_resource', args: { arguments: { uri: '' } } },
+    ],
+  ])('reads nothing for %s', (_, call) => {
+    expect(readMusterMetaCall(call)).toBeUndefined();
+  });
+});
+
 describe('readProposedCall', () => {
   it('names the tool behind call_tool, its own arguments and the hint', () => {
     expect(
@@ -77,6 +172,7 @@ describe('readProposedCall', () => {
       name: 'x_site-control_schedule_rollback',
       args: { release: 'v1.2.3', window: 'tonight' },
       via: MUSTER_PROXY_LABEL,
+      muster: { tool: 'call_tool', identifier: 'call_tool' },
       hint: 'Please approve.',
     });
   });

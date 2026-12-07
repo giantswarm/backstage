@@ -16,6 +16,7 @@ import {
 import {
   hashOf,
   MINUTE,
+  type FixtureConnector,
   type FixtureSession,
   type SessionTurn,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
@@ -743,6 +744,207 @@ export const CODE_BLOCK_REPLY = [
   'It will use the GitHub connector to read the pull requests.',
 ].join('\n');
 
+/**
+ * The user message of a session whose message is `musterTools`: a question
+ * the agent answers by finding, describing and calling tools through muster.
+ */
+export const MUSTER_TOOLS_USER_MESSAGE =
+  'Which records does the team keep, and what do the connectors document about their limits?';
+
+/** The agent's answer to {@link MUSTER_TOOLS_USER_MESSAGE}. */
+export const MUSTER_TOOLS_REPLY =
+  'There are three records, the newest from this morning. The connector documents its limits in its config resource: 100 records per page and 10 requests a second. One call failed because I left out the tool name; the others answered.';
+
+/**
+ * The toolserver muster is reached through in the seeded `musterTools`
+ * session: kagent puts its name before each of muster's tools.
+ */
+export const FIXTURE_MUSTER_TOOLSERVER = 'muster';
+
+/** One call of the seeded `musterTools` session and what it answered. */
+type MusterToolsCall = { tool: string; args: V1Object; output: string };
+
+/**
+ * The calls of the seeded `musterTools` session, one of each of muster's
+ * meta tools, with the toolserver's prefix and its `arguments` wrapper as
+ * kagent writes them, and one `call_tool` without the tool's name, which the
+ * timeline shows as it came. `connector` is the installation's first serving
+ * connector, `other` another, whose tool is described; their tools are named
+ * as muster's fixture names them (`x_<name>_<verb>_<noun>`).
+ */
+export function musterToolsCalls(
+  connector: Pick<FixtureConnector, 'name' | 'displayName'>,
+  other: Pick<FixtureConnector, 'name'> = connector,
+): MusterToolsCall[] {
+  const list = `x_${connector.name}_list_records`;
+  const described = `x_${other.name}_get_records`;
+  const prompt = `x_${connector.name}_summarize`;
+  const readme = `${connector.name}://docs/readme`;
+  const limits = `${connector.name}://config/limits`;
+  const json = (value: unknown) => JSON.stringify(value, null, 2);
+  const content = (text: string) =>
+    JSON.stringify({ isError: false, content: [{ type: 'text', text }] });
+  return [
+    {
+      tool: 'list_core_tools',
+      args: { arguments: {} },
+      output: json({ tools: ['core_mcpserver_list', 'core_auth_login'] }),
+    },
+    {
+      tool: 'filter_tools',
+      args: { arguments: { pattern: `x_${connector.name}_*` } },
+      output: json({ filtered_count: 1, tools: [{ name: list }] }),
+    },
+    {
+      tool: 'filter_tools',
+      args: { arguments: { query: 'records the team keeps' } },
+      output: json({ filtered_count: 1, tools: [{ name: list }] }),
+    },
+    {
+      tool: 'describe_tool',
+      args: { arguments: { name: described } },
+      output: json({
+        name: described,
+        description: 'Get the records.',
+        inputSchema: {
+          type: 'object',
+          properties: { name: { type: 'string' } },
+        },
+      }),
+    },
+    {
+      tool: 'call_tool',
+      args: { arguments: { name: list, arguments: { limit: 20 } } },
+      output: content(
+        json({ items: ['standup-notes', 'release-plan', 'on-call-rota'] }),
+      ),
+    },
+    {
+      tool: 'list_tools',
+      args: { arguments: {} },
+      output: json({ total: 1, tools: [{ name: list }] }),
+    },
+    {
+      tool: 'filter_resources',
+      args: { arguments: { pattern: '*limits*', server: connector.name } },
+      output: json({ resources: [{ uri: limits }] }),
+    },
+    {
+      tool: 'list_resources',
+      args: { arguments: {} },
+      output: json({ resources: [{ uri: readme }, { uri: limits }] }),
+    },
+    {
+      tool: 'describe_resource',
+      args: { arguments: { uri: limits } },
+      output: json({ uri: limits, mimeType: 'text/markdown' }),
+    },
+    {
+      tool: 'get_resource',
+      args: { arguments: { uri: limits } },
+      output: `# Limits of ${connector.displayName}\n\n100 records per page, 10 requests a second.`,
+    },
+    {
+      tool: 'filter_prompts',
+      args: { arguments: { pattern: '*summarize*' } },
+      output: json({ prompts: [{ name: prompt }] }),
+    },
+    {
+      tool: 'list_prompts',
+      args: { arguments: {} },
+      output: json({ prompts: [{ name: prompt }] }),
+    },
+    {
+      tool: 'describe_prompt',
+      args: { arguments: { name: prompt } },
+      output: json({ name: prompt, arguments: [] }),
+    },
+    {
+      tool: 'get_prompt',
+      args: { arguments: { name: prompt } },
+      output: json({
+        messages: [{ role: 'user', content: 'Summarize today.' }],
+      }),
+    },
+    {
+      // Not the shape muster's call_tool takes: no tool name.
+      tool: 'call_tool',
+      args: { arguments: { arguments: { limit: 5 } } },
+      output: content('tool name is required'),
+    },
+  ];
+}
+
+/**
+ * The installation's connectors of muster's own namespace that serve this
+ * session, for the `musterTools` session's calls; made-up ones when it has
+ * none, so the calls still read (without a connector to name).
+ */
+function servingConnectors(
+  connectors: readonly FixtureConnector[],
+  installation: string,
+): [FixtureConnector, FixtureConnector] | [] {
+  const serving = connectors.filter(
+    connector =>
+      connector.installation === installation &&
+      !connector.namespace &&
+      (connector.state === 'Connected' || connector.state === 'Running'),
+  );
+  return serving.length > 0 ? [serving[0], serving[1] ?? serving[0]] : [];
+}
+
+/** How far apart the `musterTools` session's calls are. */
+const MUSTER_TOOLS_STEP_MS = 300;
+
+/**
+ * The artifacts of {@link musterToolsCalls}: each call and its result, from
+ * the recorded call through muster, a step apart between the prompt and the
+ * answer.
+ */
+function musterToolsArtifacts(
+  target: Pick<Target, 'sessionId' | 'taskId' | 'agent' | 'endsAt'>,
+  connectors: readonly FixtureConnector[],
+  installation: string,
+): V1Object[] {
+  const [connector, other] = servingConnectors(connectors, installation);
+  const calls = musterToolsCalls(
+    connector ?? { name: 'records', displayName: 'Records' },
+    other,
+  );
+  const recorded = recordedToolCall();
+  return calls.flatMap((call, index) => {
+    const id = `${target.taskId.slice(0, 8)}-muster-${index}`;
+    // Between the recorded prompt, 7s before the turn ends, and its answer.
+    const at = target.endsAt - 6000 + index * MUSTER_TOOLS_STEP_MS;
+    const name = `${FIXTURE_MUSTER_TOOLSERVER}.${call.tool}`;
+    return [false, true].map(result => {
+      const artifact = recast(result ? recorded.result : recorded.call, {
+        ...target,
+        endsAt: at,
+      });
+      const [part] = artifact.parts as V1Object[];
+      return {
+        ...artifact,
+        artifactId: `${id}${result ? '-result' : ''}`,
+        parts: [
+          {
+            ...part,
+            data: result
+              ? { id, name, response: { output: call.output } }
+              : { id, name, args: call.args },
+          },
+        ],
+        metadata: {
+          ...(artifact.metadata as V1Object),
+          'kagent.dev/timeline-position': new Date(
+            at + (result ? MUSTER_TOOLS_STEP_MS / 2 : 0),
+          ).toISOString(),
+        },
+      };
+    });
+  });
+}
+
 /** The texts of a session's newest turn, for its `message`. */
 const MESSAGE_TEXTS: Record<
   NonNullable<FixtureSession['message']>,
@@ -750,14 +952,24 @@ const MESSAGE_TEXTS: Record<
 > = {
   long: { prompt: LONG_USER_MESSAGE, answer: LONG_USER_MESSAGE_REPLY },
   codeBlock: { prompt: CODE_BLOCK_USER_MESSAGE, answer: CODE_BLOCK_REPLY },
+  musterTools: {
+    prompt: MUSTER_TOOLS_USER_MESSAGE,
+    answer: MUSTER_TOOLS_REPLY,
+  },
 };
 
 /**
  * A completed turn on a session's `message`: the person's message alone (no
- * attachment, no tool calls) and the agent's answer to it, with the recorded
- * answer's usage and times.
+ * attachment) and the agent's answer to it, with the recorded answer's usage
+ * and times; no tool calls but, for `musterTools`, the calls through muster
+ * before the answer.
  */
-function withMessage(task: V1Object, session: FixtureSession): V1Object {
+function withMessage(
+  task: V1Object,
+  session: FixtureSession,
+  target: Target,
+  connectors: readonly FixtureConnector[],
+): V1Object {
   if (!session.message) {
     return task;
   }
@@ -768,7 +980,12 @@ function withMessage(task: V1Object, session: FixtureSession): V1Object {
   return {
     ...task,
     history: [{ ...prompt, parts: [{ text: texts.prompt }] }],
-    artifacts: [{ ...answer, parts: [{ text: texts.answer }] }],
+    artifacts: [
+      ...(session.message === 'musterTools'
+        ? musterToolsArtifacts(target, connectors, session.installation)
+        : []),
+      { ...answer, parts: [{ text: texts.answer }] },
+    ],
   };
 }
 
@@ -778,26 +995,31 @@ const TURN_GAP_MS = 20 * MINUTE;
 /**
  * A seeded session's conversation as the kagent API v2 lists its tasks,
  * oldest first: its newest turn ends at the session's `updatedAt` in the state
- * of `session.turn`, earlier ones before it.
+ * of `session.turn`, earlier ones before it. `connectors` are the data set's,
+ * whose tools a `musterTools` session calls.
  */
-export function conversationOf(session: FixtureSession): V1Object[] {
+export function conversationOf(
+  session: FixtureSession,
+  connectors: readonly FixtureConnector[] = [],
+): V1Object[] {
   if (session.turn === 'none') {
     return [];
   }
   const builders = TURNS[session.turn];
   const endsAt = Date.parse(session.updatedAt);
-  const tasks = builders.map((build, position) =>
-    build({
-      sessionId: session.id,
-      taskId: seededTaskId(session.id, position),
-      agent: session.agent,
-      installation: session.installation,
-      endsAt: endsAt - (builders.length - 1 - position) * TURN_GAP_MS,
-    }),
-  );
+  const targets: Target[] = builders.map((_, position) => ({
+    sessionId: session.id,
+    taskId: seededTaskId(session.id, position),
+    agent: session.agent,
+    installation: session.installation,
+    endsAt: endsAt - (builders.length - 1 - position) * TURN_GAP_MS,
+  }));
+  const tasks = builders.map((build, position) => build(targets[position]));
   const newest = tasks.length - 1;
   return tasks.map((task, position) =>
-    position === newest ? withMessage(task, session) : task,
+    position === newest
+      ? withMessage(task, session, targets[position], connectors)
+      : task,
   );
 }
 

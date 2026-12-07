@@ -109,9 +109,10 @@ export type SessionTurn = (typeof SESSION_TURNS)[number] | 'none';
 /**
  * What a seeded session's conversation shows besides its newest turn's
  * state: `long`, a user message long enough for the timeline to collapse it;
- * `codeBlock`, an answer with a code block of lines too long for its width.
+ * `codeBlock`, an answer with a code block of lines too long for its width;
+ * `musterTools`, an answer after a call of each of muster's meta tools.
  */
-export const SESSION_MESSAGES = ['long', 'codeBlock'] as const;
+export const SESSION_MESSAGES = ['long', 'codeBlock', 'musterTools'] as const;
 export type SessionMessage = (typeof SESSION_MESSAGES)[number];
 
 /**
@@ -985,6 +986,11 @@ const SESSION_MESSAGE_SHOWS: Record<SessionMessage, SessionShows> = {
     title: 'Long code lines',
     shows:
       "The agent's answer presents a new agent's system prompt in a code block whose lines are longer than the timeline is wide, wrapped instead of scrolling sideways.",
+  },
+  musterTools: {
+    title: 'Muster tool calls',
+    shows:
+      "The agent's calls through muster's tools, under a toolserver prefix: each row says what it did with the connector and tool or what it looked for, opens onto the exact call, and one call_tool that does not fit shows as it came.",
   },
 };
 

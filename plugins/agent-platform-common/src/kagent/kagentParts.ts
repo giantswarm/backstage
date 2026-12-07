@@ -63,45 +63,140 @@ export const MUSTER_PROXY_TOOL_NAME = 'call_tool';
 export const MUSTER_PROXY_LABEL = 'Muster';
 
 /**
- * Look through muster's `call_tool` wrapper to the tool actually invoked.
+ * muster's meta tools: how an agent finds, describes and calls the
+ * connectors' tools, and reads their resources and prompts.
+ */
+export const MUSTER_META_TOOLS = [
+  MUSTER_PROXY_TOOL_NAME,
+  'describe_tool',
+  'filter_tools',
+  'list_tools',
+  'list_core_tools',
+  'filter_resources',
+  'get_resource',
+  'describe_resource',
+  'list_resources',
+  'filter_prompts',
+  'get_prompt',
+  'describe_prompt',
+  'list_prompts',
+] as const;
+export type MusterMetaTool = (typeof MUSTER_META_TOOLS)[number];
+
+const META_TOOLS: ReadonlySet<string> = new Set(MUSTER_META_TOOLS);
+
+/**
+ * The argument a meta tool cannot do without. A call of one without it does
+ * not fit the shape this module reads, and keeps its raw form.
+ */
+const REQUIRED_ARGUMENT: Partial<Record<MusterMetaTool, string>> = {
+  call_tool: 'name',
+  describe_tool: 'name',
+  get_resource: 'uri',
+  describe_resource: 'uri',
+  get_prompt: 'name',
+  describe_prompt: 'name',
+};
+
+/** A call of one of muster's meta tools, as {@link readMusterMetaCall} reads it. */
+export type MusterMetaCall = {
+  /** The meta tool, without the toolserver's prefix. */
+  tool: MusterMetaTool;
+  /** The name the agent called it by, e.g. `muster.call_tool`. */
+  identifier: string;
+  /** Its own arguments, out of the toolserver's `arguments` wrapper. */
+  args?: Record<string, unknown>;
+};
+
+/** Which meta tool a call was, by the name the agent called it by. */
+export type MusterMetaRef = Pick<MusterMetaCall, 'tool' | 'identifier'>;
+
+/**
+ * The meta tool a call's name names, with or without the toolserver's prefix
+ * kagent puts before it (`<toolserver>.call_tool`).
+ */
+function metaToolOf(name: string | undefined): MusterMetaTool | undefined {
+  if (!name) {
+    return undefined;
+  }
+  const dot = name.lastIndexOf('.');
+  const bare = dot > 0 ? name.slice(dot + 1) : name;
+  return META_TOOLS.has(bare) ? (bare as MusterMetaTool) : undefined;
+}
+
+/**
+ * Read a call of one of muster's meta tools, or `undefined` when the call is
+ * none or its payload does not fit.
  *
- * Agents call most MCP tools via muster, so without this every row reads
- * `call_tool` and the real tool is buried in the arguments:
+ * Through a kagent toolserver the name carries the toolserver's prefix
+ * (`muster.call_tool`) and the payload one more level, `{ arguments: {…} }`;
+ * both are looked through. The wrapper is only taken off when it is the
+ * payload's one key, so nothing beside it is dropped. A payload that is not an
+ * object, or lacks the argument its tool needs (`name`, `uri`), does not fit.
+ */
+export function readMusterMetaCall(
+  call: FunctionCall,
+): MusterMetaCall | undefined {
+  const tool = metaToolOf(call.name);
+  if (!tool || !call.name) {
+    return undefined;
+  }
+  let args: Record<string, unknown> | undefined;
+  if (call.args !== undefined && call.args !== null) {
+    args = asRecord(call.args);
+    if (!args) {
+      return undefined;
+    }
+    const keys = Object.keys(args);
+    const inner = asRecord(args.arguments);
+    if (keys.length === 1 && keys[0] === 'arguments' && inner) {
+      args = inner;
+    }
+  }
+  const required = REQUIRED_ARGUMENT[tool];
+  if (required && !asNonEmptyString(args?.[required])) {
+    return undefined;
+  }
+  return { tool, identifier: call.name, ...(args && { args }) };
+}
+
+/**
+ * Look through muster's meta tools to what the agent did.
  *
- * ```
- * call_tool  arguments: {…}, name: x_kubernetes_get
- * ```
+ * Agents call most MCP tools via muster's `call_tool`, so without this every
+ * row reads `call_tool` and the real tool is buried in the arguments, which
+ * makes a run of calls impossible to scan (giantswarm/klaus-gateway#163 for
+ * the Slack surface). A `call_tool` comes back as the tool it called, with
+ * that tool's own arguments and `via: 'Muster'`; any other meta tool keeps
+ * its name and comes back with its own arguments out of the toolserver's
+ * wrapper. Either carries `muster`, the meta call as read.
  *
- * which makes a run of calls impossible to scan — the problem reported in
- * giantswarm/klaus-gateway#163 for the Slack surface. Unwrapped, the row names
- * `x_kubernetes_get` and carries `via: 'muster'`.
- *
- * Only unwraps when the payload really is *nothing but* the wrapper: a non-empty
- * `name`, and no key other than `name` and `arguments`. Anything else is returned
- * untouched, so a future change to `call_tool` degrades to showing the wrapper
- * rather than losing the call.
- *
- * That second condition is what makes the promise true. Keying only on `name`
- * would mean that if muster renamed or nested the inner arguments, every proxied
- * row would still show the real tool name while `args` silently became
- * `undefined` — the call's whole payload gone, rendered as a row with nothing to
- * expand. Checking that no other key exists distinguishes that case from a
- * genuinely argument-less proxied call (`{ name }` alone), which still unwraps
- * because there is nothing there to lose.
+ * `call_tool` only unwraps when the payload is *nothing but* the wrapper: a
+ * non-empty `name`, and no key other than `name` and `arguments`. Keying only
+ * on `name` would mean that if muster renamed or nested the inner arguments,
+ * the row would show the real tool name while `args` silently became
+ * `undefined`. A call that does not fit is returned untouched, so it shows
+ * the raw call rather than losing it.
  */
 export function unwrapProxiedCall(call: FunctionCall): FunctionCall & {
   /** Set when the call reached its tool through a proxy. */
   via?: string;
+  /** Set when the call is one of muster's meta tools. */
+  muster?: MusterMetaRef;
 } {
-  if (call.name !== MUSTER_PROXY_TOOL_NAME) {
+  const muster = readMusterMetaCall(call);
+  if (!muster) {
     return call;
   }
-  const args = asRecord(call.args);
-  const innerName = asNonEmptyString(args?.name);
-  if (!innerName) {
-    return call;
+  if (muster.tool !== MUSTER_PROXY_TOOL_NAME) {
+    return {
+      id: call.id,
+      name: call.name,
+      args: muster.args,
+      muster: { tool: muster.tool, identifier: muster.identifier },
+    };
   }
-  const carriesOnlyWrapperKeys = Object.keys(args ?? {}).every(
+  const carriesOnlyWrapperKeys = Object.keys(muster.args ?? {}).every(
     key => key === 'name' || key === 'arguments',
   );
   if (!carriesOnlyWrapperKeys) {
@@ -109,9 +204,10 @@ export function unwrapProxiedCall(call: FunctionCall): FunctionCall & {
   }
   return {
     id: call.id,
-    name: innerName,
-    args: args?.arguments,
+    name: muster.args?.name as string,
+    args: muster.args?.arguments,
     via: MUSTER_PROXY_LABEL,
+    muster: { tool: muster.tool, identifier: muster.identifier },
   };
 }
 
@@ -126,7 +222,9 @@ export function unwrapProxiedCall(call: FunctionCall): FunctionCall & {
  */
 export function readProposedCall(
   confirmationArgs: unknown,
-): (FunctionCall & { via?: string; hint?: string }) | undefined {
+):
+  | (FunctionCall & { via?: string; muster?: MusterMetaRef; hint?: string })
+  | undefined {
   const args = asRecord(confirmationArgs);
   const original = asRecord(args?.originalFunctionCall);
   if (!original) {
@@ -141,6 +239,7 @@ export function readProposedCall(
     ...(effective.name !== undefined && { name: effective.name }),
     ...(effective.args !== undefined && { args: effective.args }),
     ...(effective.via !== undefined && { via: effective.via }),
+    ...(effective.muster !== undefined && { muster: effective.muster }),
     ...(hint !== undefined && { hint }),
   };
 }

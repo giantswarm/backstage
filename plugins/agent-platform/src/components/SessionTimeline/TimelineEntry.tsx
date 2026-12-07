@@ -7,7 +7,10 @@ import {
   CANCELED_STATE,
   classifyFailureText,
   isCredentialsRefusedText,
+  type MusterMetaRef,
 } from '@giantswarm/backstage-plugin-agent-platform-common';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Connector identity is owned by the Muster plugin.
+import { ConnectorLogo } from '@giantswarm/backstage-plugin-muster';
 import { PHONE_MEDIA } from '@giantswarm/backstage-plugin-ui-react';
 import { TimelineItem } from '../../lib/kagentTimeline';
 import { ActivityRow, InertActivityRow } from './ActivityRow';
@@ -24,6 +27,7 @@ import {
   formatTokens,
   hasExpandableDetail,
   humanizeToolName,
+  musterCallLine,
   summarizeArgs,
 } from './helpers';
 
@@ -54,6 +58,56 @@ const useStyles = makeStyles(theme => ({
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     minWidth: 0,
+  },
+  // A meta tool's label never gives way: it says what the row is.
+  musterLabel: {
+    fontSize: '0.8125rem',
+    fontWeight: 500,
+    whiteSpace: 'nowrap',
+    flexShrink: 0,
+  },
+  // The connector gives way only past a share of the row, so a long name
+  // cannot squeeze the tool out.
+  connector: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: theme.spacing(0.5),
+    fontSize: '0.8125rem',
+    whiteSpace: 'nowrap',
+    minWidth: 0,
+    maxWidth: '40%',
+    flexShrink: 0,
+    '& > span:last-child': {
+      overflow: 'hidden',
+      textOverflow: 'ellipsis',
+    },
+  },
+  // The tool or argument after a label: ellipsized, and no wider than its
+  // text, so the pending marker follows it.
+  argument: {
+    fontFamily: 'monospace',
+    fontSize: '0.75rem',
+    color: theme.palette.text.secondary,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    minWidth: 0,
+  },
+  // Under the exact name in an opened meta tool row: the wrapper it ran in.
+  identifier: {
+    fontFamily: 'monospace',
+    fontSize: '0.75rem',
+    color: theme.palette.text.secondary,
+    overflowWrap: 'anywhere',
+  },
+  exactName: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: theme.spacing(0.25),
+    minWidth: 0,
+    '& > span:first-child': {
+      overflowWrap: 'anywhere',
+    },
   },
   summary: {
     fontFamily: 'monospace',
@@ -118,7 +172,7 @@ const useStyles = makeStyles(theme => ({
  */
 export type ConnectorOf = (
   toolName: string,
-) => { connector: string; tool: string } | undefined;
+) => { connector: string; tool: string; icon?: string } | undefined;
 
 export type TimelineEntryProps = {
   item: TimelineItem;
@@ -195,11 +249,24 @@ function CallDetail({
     item.kind === 'tool-call' || item.kind === 'approval'
       ? item.toolName
       : undefined;
+  // A meta tool's row names it in words in either register, so its detail
+  // always leads with the exact call: the tool, and the wrapper it ran in.
+  const muster =
+    item.kind === 'tool-call' || item.kind === 'approval'
+      ? item.muster
+      : undefined;
+  const wrapper =
+    muster && muster.identifier !== exactName ? muster.identifier : undefined;
 
   return (
     <div className={classes.payloads}>
-      {!technical && exactName && (
-        <span className={classes.rowName}>{exactName}</span>
+      {(muster || !technical) && exactName && (
+        <span className={classes.exactName} data-testid="timeline-exact-name">
+          <span className={classes.rowName}>{exactName}</span>
+          {wrapper && (
+            <span className={classes.identifier}>through {wrapper}</span>
+          )}
+        </span>
       )}
       {args && <PayloadBlock label={argsLabel(item)} content={args} />}
       {result && <PayloadBlock label="Result" content={result} />}
@@ -271,6 +338,59 @@ function ToolLabel({
 }
 
 /**
+ * A row of one of muster's meta tools, in either register: what the agent
+ * did ("Find tools"), the connector and tool a `call_tool` or
+ * `describe_tool` names, or the argument the others looked for. Never the
+ * toolserver's prefix or the raw arguments: those are in the detail. The
+ * values are the agent's, so they are only ever rendered as text.
+ */
+function MusterCallLabel({
+  muster,
+  toolName,
+  args,
+  connectorOf,
+}: {
+  muster: MusterMetaRef;
+  toolName: string;
+  args: unknown;
+  connectorOf?: ConnectorOf;
+}) {
+  const classes = useStyles();
+  const line = musterCallLine(muster, toolName, args);
+  const owner = line.tool ? connectorOf?.(line.tool) : undefined;
+  const detail = line.tool ?? line.summary;
+  return (
+    <>
+      <span className={classes.musterLabel}>
+        {line.label}
+        {detail ? ':' : ''}
+      </span>
+      {/* The spaces are for the row's accessible name; the flex gap spaces
+          it on screen. */}
+      {owner && ' '}
+      {owner && (
+        <span className={classes.connector} data-testid="timeline-connector">
+          <ConnectorLogo
+            name={owner.connector}
+            icon={owner.icon}
+            size={18}
+            round
+            decorative
+          />
+          <span title={owner.connector}>{owner.connector}</span>
+        </span>
+      )}
+      {detail && ' '}
+      {detail && (
+        <span className={classes.argument} title={detail}>
+          {detail}
+        </span>
+      )}
+    </>
+  );
+}
+
+/**
  * The one-line header of a trace entry.
  *
  * `technical` decides the register. Plain names what happened in words — the
@@ -302,6 +422,22 @@ function CollapsedSummary({
         </span>
       );
     case 'tool-call':
+      if (item.muster) {
+        return (
+          <span className={classes.triggerContent}>
+            <MusterCallLabel
+              muster={item.muster}
+              toolName={item.toolName}
+              args={item.args}
+              connectorOf={connectorOf}
+            />
+            <PendingMarker
+              isPending={item.isPending}
+              isAgentWorking={isAgentWorking}
+            />
+          </span>
+        );
+      }
       return (
         <span className={classes.triggerContent}>
           <ToolLabel
@@ -346,15 +482,26 @@ function CollapsedSummary({
               ? 'User input requested'
               : 'Approval requested'}
           </span>
-          {proposedTool && (
-            <ToolLabel
+          {/* A proposed meta tool other than call_tool is named in words, as
+              its call is; call_tool's row names the tool it would call. */}
+          {proposedTool && item.muster && item.muster.tool !== 'call_tool' && (
+            <MusterCallLabel
+              muster={item.muster}
               toolName={proposedTool}
-              via={item.via}
-              technical={technical}
+              args={item.args}
               connectorOf={connectorOf}
-              exactNameClassName={classes.summary}
             />
           )}
+          {proposedTool &&
+            (!item.muster || item.muster.tool === 'call_tool') && (
+              <ToolLabel
+                toolName={proposedTool}
+                via={item.via}
+                technical={technical}
+                connectorOf={connectorOf}
+                exactNameClassName={classes.summary}
+              />
+            )}
           <ApprovalVerdict item={item} />
         </span>
       );

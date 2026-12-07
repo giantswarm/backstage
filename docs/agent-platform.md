@@ -2514,13 +2514,38 @@ matches it. Tests lay them out with `mockCollapsibleLayout` from
 
 **Calls through Muster are unwrapped** (`unwrapProxiedCall`,
 [klaus-gateway#163](https://github.com/giantswarm/klaus-gateway/issues/163)), so
-a row names the real tool. In plain rows the badge is the tool's connector as
-Customize names it (from the installation's `MCPServer` CRs, the family for a
-family member) and the title drops the connector's prefix; technical rows keep
-the exact name and a `via Muster` badge. The payload must be only
-the wrapper: a non-empty `name` and no key besides `name` and `arguments`.
-Anything else shows the proxy call intact rather than losing arguments.
-`{ name }` without `arguments` still unwraps.
+a row names the real tool. Muster's meta tools are recognised with or without
+the kagent toolserver's prefix (`<toolserver>.call_tool`) and with the extra
+`{ arguments: {…} }` level the toolserver wraps their payload in
+(`readMusterMetaCall`); the wrapper comes off only when it is the payload's one
+key. Their rows, in either register, say what the agent did in words and never
+show the prefix or raw JSON (`musterCallLine`):
+
+| Meta tool                            | Row                                                            |
+| ------------------------------------ | -------------------------------------------------------------- |
+| `call_tool`                          | Tool call: connector logo and name, the tool called            |
+| `describe_tool`                      | Get tool info: connector logo and name, the tool (`name`)      |
+| `filter_tools`                       | Find tools: `pattern`, else `query`, else `description_filter` |
+| `list_tools` / `list_core_tools`     | List tools / List core tools                                   |
+| `filter_resources`                   | Find resources: `pattern` · `server`                           |
+| `get_resource` / `describe_resource` | Get resource / Get resource info: `uri`                        |
+| `list_resources`                     | List resources                                                 |
+| `filter_prompts`                     | Find prompts: `pattern`                                        |
+| `get_prompt` / `describe_prompt`     | Get prompt / Get prompt info: `name`                           |
+| `list_prompts`                       | List prompts                                                   |
+
+The connector is named as Customize names it (from the installation's
+`MCPServer` CRs, the family for a family member), with its `.status.icon`
+through muster's `ConnectorLogo`, or its letter. Opening the row shows the
+exact tool, the wrapper it ran in (`through muster.call_tool`), the unwrapped
+arguments and the result. A `call_tool` payload must be only the wrapper: a
+non-empty `name` and no key besides `name` and `arguments`; `describe_tool`,
+`get_prompt` and `describe_prompt` need a `name`, the resource reads a `uri`.
+Anything else shows the call intact (its name, prefix included, and its raw
+arguments) rather than losing arguments. `{ name }` without `arguments` still
+unwraps. Other proxied rows (an approval's proposed `call_tool`) keep the plain
+title with the connector's badge, or the exact name and a `via Muster` badge in
+the technical register.
 
 Approvals never fold into work summaries, because they record the user's own
 decision. kagent repeats each user message under the **same `messageId`** every
