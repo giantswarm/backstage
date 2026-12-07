@@ -27,7 +27,6 @@ import {
 } from '../../lib/organizations';
 import { organizationsRouteRef } from '../../routes';
 import type { PublicOwner } from '../../lib/publicNamespaces';
-import { AgentsTab } from './AgentsTab';
 import { MembersTab } from './MembersTab';
 import { EgressTab, ModelsTab } from './ResourceTabs';
 import { ORGANIZATION_PAGE_TABS } from './organizationTabs';
@@ -92,11 +91,11 @@ function OrganizationConnectorsRedirect({
 }
 
 /**
- * One Agent Platform organization: its Members, Agents, Models and Egress,
- * each a tab read from agent-manager's organization tools as the signed-in
- * person; Agents and Models show its public namespace's to its admins too,
- * apart from its own. Its connectors are on the Connectors list under
- * Customize, filtered by their owner; `connectors` leads there. The organization and its namespace come from
+ * One Agent Platform organization: its Members, Models and Egress, each a
+ * tab read from agent-manager's organization tools as the signed-in person;
+ * Models shows its public namespace's to its admins too, apart from its own.
+ * Its agents and connectors are on Customize, each filtered by owner;
+ * `connectors` leads there. The organization and its namespace come from
  * `list_organizations`, never from a name: a member who does not manage it
  * gets its status only, one who manages it its summary too.
  * `get_organization`, which also previews the erasure, is asked only to
@@ -411,18 +410,6 @@ export function OrganizationPage({
             }
           />
           <Route
-            path="agents"
-            element={
-              <AgentsTab
-                installation={installation}
-                organization={organization}
-                publicNamespace={publicNamespace}
-                owner={owner}
-                changesDisabledBy={changesDisabledBy}
-              />
-            }
-          />
-          <Route
             path="models"
             element={
               <ModelsTab
@@ -456,7 +443,8 @@ export function OrganizationPage({
               />
             }
           />
-          {/* An address the page does not have lands on Members. */}
+          {/* An address the page does not have lands on Members: the
+              Agents tab's old one too, whose agents are on Customize. */}
           <Route
             path="*"
             element={<Navigate to={`${basePath}${search}`} replace />}

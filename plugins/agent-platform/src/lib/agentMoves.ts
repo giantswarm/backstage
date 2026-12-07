@@ -156,6 +156,42 @@ export function othersUncountedReason(
 }
 
 /** Where a move goes, as the dialog names it in a sentence. */
+/**
+ * A move's words, as the person sees the action: Make public, or Limit to
+ * the organization (`organizationLabel`, its display name).
+ */
+export function agentMoveWords(
+  to: AgentMoveTarget,
+  organizationLabel: string,
+): {
+  /** The action, as the menu item, the dialog's confirm and its title say it. */
+  action: string;
+  /** The confirm while the move runs. */
+  busy: string;
+  /** The dialog's title, for the agent `label`. */
+  ask: (label: string) => string;
+  /** The toast after it. */
+  done: (label: string) => string;
+  /** A refused dry run's title. */
+  failed: (label: string) => string;
+} {
+  return to === 'public'
+    ? {
+        action: 'Make public',
+        busy: 'Making public…',
+        ask: label => `Make "${label}" public?`,
+        done: label => `Made ${label} public`,
+        failed: label => `Could not make ${label} public`,
+      }
+    : {
+        action: `Limit to ${organizationLabel}`,
+        busy: 'Limiting…',
+        ask: label => `Limit "${label}" to ${organizationLabel}?`,
+        done: label => `Limited ${label} to ${organizationLabel}`,
+        failed: label => `Could not limit ${label} to ${organizationLabel}`,
+      };
+}
+
 export type AgentMovePlace = {
   toPublic: boolean;
   /** The organization as the page names it. */

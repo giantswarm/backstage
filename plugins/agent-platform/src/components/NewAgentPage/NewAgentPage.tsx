@@ -58,12 +58,8 @@ const useStyles = makeStyles({
 });
 
 export function NewAgentPage() {
-  // A public agent's place decides where its models are read: a Customize
-  // pin on another environment would otherwise leave that one the sole
-  // environment with models, and the field would move the agent there.
-  const { state } = useNewAgentForm();
   return (
-    <ModelConfigsProvider pinnedOver={state.publicAgent?.installation}>
+    <ModelConfigsProvider>
       <NewAgentPageContent />
     </ModelConfigsProvider>
   );

@@ -84,7 +84,10 @@ read, the agent's page shows a placeholder for the owner and the lists name
 no owner, unless the namespace is an organization already known; where it
 cannot be read, the owner is the namespace as it is (`namespace kagent`),
 never "Platform". Beside "Platform", an info icon (`InfoHint`, a button the keyboard reaches)
-says "Available to all organizations" (`OwnerValue`). (The code and
+says "Available to all organizations" (`OwnerValue`). The agent's page names an
+organization by its display name where it has one ("Bramble Heather" for
+`bramble-heather`), for an organization's agent and a public one alike
+(`ownerDisplayOf`, `publicOwnerName`); the agent lists keep the plain name. (The code and
 agent-manager call this the agent's tenant; the UI never does.) The agent's
 page names it beside the overview. Where the agents belong to more than one,
 the filter bar filters by it (**Owner**, the platform's agents under the
@@ -1182,7 +1185,7 @@ one time. agent-platform-operator keeps the organization's namespace and
 reports it in the object's status; the portal reads it from agent-manager's
 answers and never computes it.
 
-The page's tabs are Members (the index), Agents, Models and Egress
+The page's tabs are Members (the index), Models and Egress
 (`ORGANIZATION_PAGE_TABS`). The organization's muster connectors are on the
 Connectors list, filtered by their owner, where `…/connectors` leads.
 
@@ -1327,8 +1330,8 @@ acts on the organization namespace.
   organization's own, which stays for the agent's own organization
   namespace. A change of the agent's owner keeps it, with the tools picked
   one by one from it (`tool:x_<public namespace>_…`, its Read-only), and so
-  do **Choose another owner** and **New public agent** on the same
-  environment; another environment drops both (`selectionForTenant`). The
+  does a change between the **Organization** and **Public** owners on the
+  same environment; another environment drops both (`selectionForTenant`). The
   form records the public namespaces of the tools picked one by one once the
   organization directory names them (`publicToolNamespaces`, kept in the
   draft), so another environment drops them also where the directory cannot
@@ -1339,68 +1342,44 @@ acts on the organization namespace.
   them in each public namespace the listing names; a namespace whose list is
   refused or fails adds nothing and shows no error. The agent page's
   Toolset names the organization and the badge beside such a selector.
-- **The organization's page.** Its Agents tab lists the organization
-  namespace's agents and, apart from them and with the Public badge, the
-  public namespace's (`list_agents` with `organization`, and `public: true`
-  for the public one; agent-manager lists a release before its Agent
-  renders, so a moved or created agent shows where it is at once). The
-  Models tab shows the public namespace's models as **Public models**,
-  apart from the organization's. Both sections give each model's Status in
-  the words of Customize › Models (`reportedModelStatus`, which reads
-  `list_model_configs`' `accepted` and `resolvedRefs` into `modelStatus`):
-  Configured, Not accepted, Incomplete or Pending. Incomplete
-  (`resolvedRefs: false`) says in its hint that the key was not found,
-  since agent-manager names that condition but not its message, and the
-  row keeps **Replace key**. The public namespace is the one
-  `list_organizations` names as `publicNamespace`, also while it is empty.
-  The public sections and their controls show where the person's
-  SelfSubjectAccessReviews in the public namespace allow them: create
-  HelmReleases for the public agents and **New public agent**
-  (`usePublicNamespaceAccess`), create ModelConfigs for the public models and
-  **Add model**, update Secrets for **Replace key** (`useOrganizationAccess`
-  in the public namespace). Today these are the organization's admins;
-  anybody else sees the page as before, and nothing of the public namespace
-  is read for them.
-  - **New public agent** opens the New agent form with the public namespace
-    as its place (`newPublicAgentState`, in the router state, never the
-    address). The form holds it (`publicAgent`, kept in the draft) and
-    offers that place alone where `get_info` lists it as `managed`; the
-    Owner field says so with the badge, and **Choose another owner** offers
-    the person's organizations again. The create goes out with
-    `organization` and `public: true`, live or by pull request. While the
-    public namespace has no model, the button is off and says to add a
-    public model first. The public place decides where the form's models
-    are read: with Customize pinned to another environment,
-    `ModelConfigsProvider` reads the public place's environment instead of
-    the pinned one (`pinnedOver`), so the Environment field does not move
-    the agent to the pinned environment. With no pin nothing changes, and
-    another environment picked by hand drops the public place as before.
-    Once **Choose another owner** drops it, the form follows the pin again.
-  - **Public models.** Add model and Replace key are the organization's
-    model and credential flow with `public: true` on
-    `set_organization_model` and `replace_organization_credential`; the key
-    is entered on the credential form. The client also finds a public
-    namespace's organization in `list_organizations` for a model write that
-    names the namespace alone. Each row links to the model's own page, which
-    shows the Public badge and offers **Edit**, **Set as default** and
-    **Delete** where the person's access review and agent-manager's dry run
-    allow them, as for a model of the organization namespace: the page's
-    checks (`modelOrganizationOf`, which `modelConfigEditOwner`,
-    `isListenerRouted` and `isEditOwnerUndecided` read) take a namespace for
-    a public one only where `list_organizations` names it as the
-    `publicNamespace` of one of the person's organizations, never by its
-    name, and every write goes out with `organization` and `public: true`
-    (`modelPlaceArguments`).
-  - **Move.** **Move to public** on an organization agent, and **Move to
-    <organization>** on a public one, call `move_agent` (`to: public` or
-    `private`) where the reviews allow creating HelmReleases in the target
-    and deleting them in the source. Its dialog shows the move's dry run
-    first: the person's own sessions that end, that every other person's
-    end too (counted where kagent lets the person list them, a platform
-    admin), the connectors the tool list names outside the public
-    namespaces, and agent-manager's notes. **Move agent** moves it;
-    **Cancel** moves nothing. An agent applied from git moves by pull
-    request. A refused dry run offers no Move agent.
+- **The New agent form.** Its Owner field offers **Organization** and
+  **Public** as radios to a person who may create agents in the public
+  namespace of one of their organizations: one `list_organizations` names
+  as a member, with a `publicNamespace` that `get_info` lists among the
+  person's `managed` namespaces (an access review as the person), and
+  whose changes are not off (Pending erase, Erasing). Today these are the
+  organization's admins; anybody else sees the field as before. Public
+  lists those organizations by name; only one whose public namespace is
+  known to hold a model (`list_model_configs`) is picked. One with none
+  yet is shown disabled, with a line that links to New model to add a
+  public model first; while the models are read, or where the read failed,
+  it is disabled with that reason, and Public waits until one is ready. The form holds the pick
+  (`publicAgent`, kept in the draft) and offers that place alone; picking
+  Organization offers the person's organizations again. A draft that holds
+  a public place the person may no longer create in says so, with
+  **Choose another owner**. The create goes out with `organization` and
+  `public: true`, live or by pull request.
+- **The agent's page.** Its actions menu offers **Make public…** on an
+  agent of an organization namespace and **Limit to <organization>…**
+  (its display name) on a public one (`useAgentMoveOffer`, the words from
+  `agentMoveWords`), where the person's
+  SelfSubjectAccessReviews allow creating HelmReleases in the target and
+  deleting them in the source (`usePublicNamespaceAccess`, today the
+  organization's admins), the agent's other writes are offered, and the
+  organization's changes are not off. Not for an agent being removed, nor
+  while `get_agent` has not said who owns it. The move calls `move_agent` (`to:
+public` or `private`). Its dialog (`MoveAgentDialog`) shows the move's dry
+  run first: one sentence on who can use the agent then (everyone on the
+  installation, or only the organization's members), that its page moves
+  to a new address, the person's own sessions that end, that every other
+  person's end too (counted where kagent lets the person list them, a
+  platform admin), the connectors the tool list names outside the public
+  namespaces, and agent-manager's notes. Its title and confirm use the
+  menu's words (**Make public**, **Limit to <organization>**); the confirm
+  moves it and opens the agent's page at its new address, since its
+  namespace changed; **Cancel** moves nothing. An agent applied from git
+  moves by pull request, which the dialog shows. A refused dry run offers
+  no confirm.
   - **The model of a moved agent.** The two namespaces of an organization
     have models of their own, often named differently. Where the target has
     no model of the agent's name, agent-manager 4.2.0-rc.28 and later
@@ -1416,9 +1395,42 @@ acts on the organization namespace.
     the dialog says so in plain words with the agent's model and what to do
     on the Models tab (`moveModelRefusal`, pinned to agent-manager's
     wording; any other wording shows as agent-manager says it), and offers
-    no Move agent. An older agent-manager sends no `modelChange` and
+    no confirm. An older agent-manager sends no `modelChange` and
     refuses a model the target lacks in its own words: the dialog shows
     those, as before.
+- **The organization's page.** Its agents are on Customize › Agents, with
+  the Owner filter; the page has no Agents tab, and its former address
+  (`/organizations/<installation>/<organization>/agents`) opens Members. The
+  Models tab shows the public namespace's models as **Public models**,
+  apart from the organization's. Both sections give each model's Status in
+  the words of Customize › Models (`reportedModelStatus`, which reads
+  `list_model_configs`' `accepted` and `resolvedRefs` into `modelStatus`):
+  Configured, Not accepted, Incomplete or Pending. Incomplete
+  (`resolvedRefs: false`) says in its hint that the key was not found,
+  since agent-manager names that condition but not its message, and the
+  row keeps **Replace key**. The public namespace is the one
+  `list_organizations` names as `publicNamespace`, also while it is empty.
+  The public sections and their controls show where the person's
+  SelfSubjectAccessReviews in the public namespace allow them: create
+  ModelConfigs for the public models and **Add model**, update Secrets for
+  **Replace key** (`useOrganizationAccess` in the public namespace). Today
+  these are the organization's admins; anybody else sees the page as
+  before, and nothing of the public namespace is read for them.
+  - **Public models.** Add model and Replace key are the organization's
+    model and credential flow with `public: true` on
+    `set_organization_model` and `replace_organization_credential`; the key
+    is entered on the credential form. The client also finds a public
+    namespace's organization in `list_organizations` for a model write that
+    names the namespace alone. Each row links to the model's own page, which
+    shows the Public badge and offers **Edit**, **Set as default** and
+    **Delete** where the person's access review and agent-manager's dry run
+    allow them, as for a model of the organization namespace: the page's
+    checks (`modelOrganizationOf`, which `modelConfigEditOwner`,
+    `isListenerRouted` and `isEditOwnerUndecided` read) take a namespace for
+    a public one only where `list_organizations` names it as the
+    `publicNamespace` of one of the person's organizations, never by its
+    name, and every write goes out with `organization` and `public: true`
+    (`modelPlaceArguments`).
   - A public write in mode commit that agent-manager refuses because the
     organization's content path has no kustomization file (an organization
     created directly has none) shows that in plain words, with the folder

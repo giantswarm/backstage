@@ -7,10 +7,10 @@ import type { OrganizationNamespace } from '../../lib/organizations';
 import {
   isOwnerPending,
   isPlatformNamespace,
-  organizationAsOwner,
   organizationOf,
-  ownerOf,
+  ownerDisplayOf,
 } from '../../lib/tenants';
+import { publicOwnerName } from '../../lib/publicNamespaces';
 import { useOrganizationDirectory } from '../OrganizationDirectoryProvider';
 import { PublicBadge } from '../PublicBadge';
 
@@ -48,7 +48,7 @@ function OrganizationLink({
 
 /**
  * Who an agent belongs to, as a value under the label "Owner": the
- * organization's plain name, linking to the organization's page, as
+ * organization's display name (its name where it has none), linking to the organization's page, as
  * agent-manager names the namespace's organization; or, for an agent in the
  * platform's namespace that the installation's `get_info` names, which is no
  * organization, "Platform" with an info icon that says it is available to all
@@ -75,7 +75,7 @@ export function OwnerValue({
   } = useOrganizationDirectory();
   const publicOwner = publicOwnerOf(installation, namespace);
   if (publicOwner) {
-    const label = organizationAsOwner(publicOwner.organization);
+    const label = publicOwnerName(publicOwner);
     const listed = organizationsOf(installation)?.organizations.some(
       organization => organization.name === publicOwner.organization,
     );
@@ -102,7 +102,7 @@ export function OwnerValue({
     );
   }
   const platform = platformNamespaceOf(installation);
-  const owner = ownerOf(namespace, directory, platform);
+  const owner = ownerDisplayOf(namespace, directory, platform);
   if (!isPlatformNamespace(namespace, platform)) {
     const organization = organizationOf(namespace, directory);
     return (

@@ -44,6 +44,11 @@ let mockReading = false;
 const mockRefetch = jest.fn();
 /** Whether there is a muster plugin to ask. */
 let mockCanRead = true;
+// Whether a public namespace holds a model: none is offered here.
+jest.mock('../../../hooks/useNamespaceModelStates', () => ({
+  useNamespaceModelStates: (_installation: unknown, namespaces: string[]) =>
+    new Map(namespaces.map(namespace => [namespace, 'ready'])),
+}));
 jest.mock('../../../hooks/useToolsetSelectorLimit', () => ({
   useToolsetSelectorLimit: () => 128,
 }));
