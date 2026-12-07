@@ -58,11 +58,8 @@ import {
   publicOwnerName,
 } from '../../lib/publicNamespaces';
 import { useModelNamespaces } from '../../hooks/useModelNamespaces';
-import {
-  modelNamespaceOf,
-  modelOwnerChoices,
-  type ModelVisibility,
-} from '../../lib/modelOwners';
+import { modelOwnerChoices } from '../../lib/modelOwners';
+import { namespaceOfOwner, type Visibility } from '../../lib/owners';
 import { ModelOwnerField, ModelOwnerSummary } from './ModelOwnerField';
 import { platformModelsUnknown } from '../../hooks/modelScope';
 import { useSaveOrganizationModel } from '../../hooks/useSaveOrganizationModel';
@@ -234,7 +231,7 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
     [namespaces, directory, listing, platform],
   );
   const [chosenOwner, setChosenOwner] = useState<string>();
-  const [chosenVisibility, setChosenVisibility] = useState<ModelVisibility>();
+  const [chosenVisibility, setChosenVisibility] = useState<Visibility>();
   const owner = owners.find(choice => choice.id === chosenOwner) ?? owners[0];
   // A new model's owners are still being learned.
   const choosingOwner = isLoadingNamespaces;
@@ -258,7 +255,7 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
   if (edit) {
     target = edit.modelConfig.getNamespace();
   } else if (owner) {
-    target = modelNamespaceOf(owner, chosenVisibility);
+    target = namespaceOfOwner(owner, chosenVisibility);
   } else {
     target = platform;
   }

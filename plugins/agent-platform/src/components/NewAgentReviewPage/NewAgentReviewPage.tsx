@@ -80,6 +80,9 @@ import { useFormHarnessRuntime } from '../../hooks/useFormHarnessRuntime';
 import { ValidationRefusal } from '../ValidationRefusal';
 import { useOrganizationDirectory } from '../OrganizationDirectoryProvider';
 import { PublicBadge } from '../PublicBadge';
+import { VISIBILITY_LABEL, visibilityText } from '../VisibilityField';
+import type { Visibility } from '../../lib/owners';
+import { OWNER_LABEL, ownerDisplayOf, tenantKindOf } from '../../lib/tenants';
 import {
   contentNotKustomized,
   contentNotKustomizedReason,
@@ -245,10 +248,22 @@ function CreateAgentReview() {
   const approvalUnknown = draftHasSettings && approval.support === 'unread';
   const namespace = spec.namespace;
   // An organization's public namespace, which its page started the agent in.
-  const { publicOwnerOf } = useOrganizationDirectory();
+  const { publicOwnerOf, directory, platformNamespaceOf } =
+    useOrganizationDirectory();
   const publicOwner = state.installation
     ? publicOwnerOf(state.installation, namespace)
     : undefined;
+  // The Owner and Visibility the Details step asked for, in its words.
+  const platform = platformNamespaceOf(state.installation ?? '');
+  const ownerName = publicOwner
+    ? publicOwnerName(publicOwner)
+    : ownerDisplayOf(namespace, directory, platform);
+  let visibility: Visibility | undefined;
+  if (publicOwner) {
+    visibility = 'public';
+  } else if (tenantKindOf(namespace, directory, platform) === 'organization') {
+    visibility = 'organization';
+  }
 
   // The platform Harness the runtime field shows, for its summary row.
   const { platformChoice } = useRuntimeChoices();
@@ -466,6 +481,12 @@ function CreateAgentReview() {
           )}
           {spec.tags && (
             <PlainRow label="Tags">{spec.tags.join(', ')}</PlainRow>
+          )}
+          {namespace && <PlainRow label={OWNER_LABEL}>{ownerName}</PlainRow>}
+          {namespace && visibility && (
+            <PlainRow label={VISIBILITY_LABEL}>
+              {visibilityText('agent', visibility, state.installation ?? '')}
+            </PlainRow>
           )}
           <PlainRow label="Model">
             {state.modelDisplayName ?? state.modelConfigName}

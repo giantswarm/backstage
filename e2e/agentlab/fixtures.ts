@@ -826,11 +826,12 @@ async function restoreInboxToasts(page: Page): Promise<void> {
  *
  * Where the person may create agents in several places, the wizard picks
  * `options.organization`, by its name, or else Platform, or, where Platform
- * is not offered, the lab's organization ({@link lab.organization}). The
- * places are `get_info`'s `namespaces.managed` (the Owner field: Platform
- * beside the organizations), or, where agent-manager serves the organization
- * tools, the organizations the person belongs to (the Organization field: no
- * Platform). The only place is picked by the wizard itself. A person who
+ * is not offered, the lab's organization ({@link lab.organization}), in the
+ * Owner dropdown, with Visibility left on Organization. The places are
+ * `get_info`'s `namespaces.managed` (Platform beside the organizations), or,
+ * where agent-manager serves the organization tools, the organizations the
+ * person belongs to (no Platform). The only place is picked by the wizard
+ * itself. A person who
  * belongs to no organization cannot create, and the wizard says so: that
  * fails at once.
  *
@@ -879,18 +880,14 @@ export async function createAgentInWizard(
     .getByRole('textbox', { name: 'Instructions' })
     .fill('You are a test agent. Answer with exactly what you are asked for.');
   const models = page.getByRole('radiogroup', { name: 'Model' });
-  // Platform beside the organizations: the Owner radio group, whose
-  // Organization radio brings the organization dropdown. The organizations
-  // alone: that dropdown, as the Owner or Organization field. A Select's name
-  // is its value and its label: "acme Organization", "acme Owner".
-  const owner = page.getByRole('radiogroup', { name: 'Owner' });
-  const organizationPicker = page.getByRole('button', {
-    name: /\b(Organization|Owner)$/,
-  });
+  // The Owner dropdown: the platform, the organizations and other
+  // namespaces in one list. A Select's name is its value and its label:
+  // "acme Owner".
+  const ownerPicker = page.getByRole('button', { name: /\bOwner$/ });
   // The only place, stated in a line: under More options (opened above), or
   // under an Environment dropdown in the main form.
   const soleOwner = page.getByText(
-    /^(Owner: .+, the only one you may create agents for|Organization: .+, the only organization you belong to) on .+\.$/,
+    /^Owner: .+, the only (one you may create agents for|organization you belong to) on .+\.$/,
   );
   const noOrganization = page.getByText(
     /^You belong to no organization on .+$/,
@@ -899,31 +896,27 @@ export async function createAgentInWizard(
   // list_my_organizations) answers; the models may be offered before. Decide
   // on the owner only once it is known.
   await expect(
-    owner.or(organizationPicker).or(soleOwner).or(noOrganization).first(),
+    ownerPicker.or(soleOwner).or(noOrganization).first(),
   ).toBeVisible({ timeout: 60_000 });
   if (await noOrganization.isVisible()) {
     throw new Error(
       `${await noOrganization.innerText()}: the wizard offers no place to create the agent in: no organization of the lab binds the user (agent-manager's list_organizations)`,
     );
   }
-  if (await owner.isVisible()) {
-    await owner
-      .getByRole('radio', {
-        name: options.organization ? /^Organization/ : /^Platform/,
-      })
-      .check();
-  }
-  // Without Platform on offer, the lab's own organization: other runs on a
-  // shared lab may add organizations the admin belongs to, which sort before
-  // it.
-  const organization =
-    options.organization ??
-    (!(await owner.isVisible()) && (await organizationPicker.isVisible())
-      ? lab.organization.name
-      : undefined);
-  if (organization && (await organizationPicker.isVisible())) {
-    await organizationPicker.click();
-    await page.getByRole('option', { name: organization, exact: true }).click();
+  if (await ownerPicker.isVisible()) {
+    // Platform is preselected where it is offered. Without it, the lab's own
+    // organization: other runs on a shared lab may add organizations the
+    // admin belongs to, which sort before it.
+    const platformPicked = /^Platform/.test(await ownerPicker.innerText());
+    const organization =
+      options.organization ??
+      (platformPicked ? undefined : lab.organization.name);
+    if (organization) {
+      await ownerPicker.click();
+      await page
+        .getByRole('option', { name: organization, exact: true })
+        .click();
+    }
   }
   if (options.model) {
     await models.getByRole('radio', { name: options.model }).check();

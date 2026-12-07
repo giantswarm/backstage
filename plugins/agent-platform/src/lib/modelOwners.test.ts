@@ -1,9 +1,5 @@
-import {
-  modelNamespaceOf,
-  modelOwnerChoices,
-  visibilitiesOf,
-  visibilityOf,
-} from './modelOwners';
+import { modelOwnerChoices } from './modelOwners';
+import { namespaceOfOwner, visibilitiesOf, visibilityOf } from './owners';
 import {
   organizationDirectory,
   type OrganizationListing,
@@ -85,7 +81,7 @@ describe('modelOwnerChoices', () => {
       publicNamespace: GLOBEX_PUBLIC,
     });
     expect(visibilitiesOf(owner)).toEqual(['public']);
-    expect(modelNamespaceOf(owner, 'organization')).toBe(GLOBEX_PUBLIC);
+    expect(namespaceOfOwner(owner, 'organization')).toBe(GLOBEX_PUBLIC);
   });
 });
 
@@ -100,7 +96,7 @@ describe('the namespace a visibility resolves to', () => {
   it('sends the platform’s model to its namespace, with no visibility', () => {
     expect(visibilitiesOf(platform)).toEqual([]);
     expect(visibilityOf(platform, 'public')).toBeUndefined();
-    expect(modelNamespaceOf(platform, 'public')).toBe(PLATFORM);
+    expect(namespaceOfOwner(platform, 'public')).toBe(PLATFORM);
   });
 
   it.each([
@@ -111,13 +107,13 @@ describe('the namespace a visibility resolves to', () => {
     "sends an organization's model chosen %s to its %s namespace",
     (chosen, visibility, namespace) => {
       expect(visibilityOf(acme, chosen)).toBe(visibility);
-      expect(modelNamespaceOf(acme, chosen)).toBe(namespace);
+      expect(namespaceOfOwner(acme, chosen)).toBe(namespace);
     },
   );
 
   it('keeps an organization without a public namespace for the person on Organization', () => {
     expect(visibilitiesOf(globex)).toEqual(['organization']);
     expect(visibilityOf(globex, 'public')).toBe('organization');
-    expect(modelNamespaceOf(globex, 'public')).toBe('org-globex');
+    expect(namespaceOfOwner(globex, 'public')).toBe('org-globex');
   });
 });
