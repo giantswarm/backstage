@@ -11,6 +11,7 @@ import type { MusterApi } from '@giantswarm/backstage-plugin-muster';
 import { getInstallationOidcToken } from '../lib/installationOidcToken';
 import { portalSessionError } from '../lib/portalSession';
 import {
+  loadedModelOf,
   modelConfigRefSchema,
   modelManagerBackendSchema,
   modelManagerFitResultSchema,
@@ -200,7 +201,7 @@ export class ModelManagerApiClient implements ModelManagerApi {
       MODEL_MANAGER_TOOLS.loadModel,
       compact(request),
     );
-    const parsed = modelManagerModelSchema.safeParse(body);
+    const parsed = modelManagerModelSchema.safeParse(loadedModelOf(body));
     if (!parsed.success) {
       throw upstreamError(
         `model-manager on ${installation} loaded ${request.model ?? request.preset} but answered a model this portal cannot read.`,
