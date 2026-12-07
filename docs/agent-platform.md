@@ -46,8 +46,8 @@ Slack banner appears only where `agentPlatform.integrations.slack` is on.
 The session view (`/sessions/<installation>/<id>`) collapses a
 turn's tool calls into one expandable line, takes answers to the agent's
 permission requests and questions in a card on the chat bar, and stops a
-running turn. Its cost chip shows an estimated cost, the runtime-reported cost
-where there is one, tokens and how full the context window is. Pins follow the
+running turn. Its context chip shows how full the context window is, with the
+session's tokens and turns behind it; it shows no cost. Pins follow the
 person across browsers. A lost runtime is explained in place, with a way to a
 fresh session on the same agent.
 
@@ -2656,9 +2656,16 @@ item**, **results** or **evaluation**; do not re-add them speculatively.
 Delegation entries are inert, because the child session id is unreliable and
 subagent sessions are filtered out.
 
-### The cost + context popover (`SessionCostPopover`)
+### The context popover (`SessionContextPopover`)
 
-Costs use `gs.installations.<name>.currency`, USD otherwise.
+The chip shows only the context window: a ring and a share when the model's
+window is configured, else the raw count ("24.0k ctx"). Without a reading (no
+turn yet, or "Not reported" below) it is not rendered, rather than showing a
+dash. The popover adds the session's tokens in and out and its turns.
+
+**It shows no cost.** A session on a subscription (a ChatGPT account, say) has
+no price, and an average $/token rate applied to it, or a runtime's
+API-equivalent figure, would read as one. Costs live on the usage pages.
 
 **Token counts are cumulative billed usage.** Every model call re-sends the
 context, so a 4-turn session reached 1.4M prompt tokens across 14 calls. There
@@ -2683,8 +2690,8 @@ The numerator is `buildTimeline`'s `context`, read by `readUsageReport`:
   excluded.
 - The claude Harness writes one bag per turn, summed over its calls
   (`numTurns`, with `costUsd`). Only a bag with `numTurns` exactly 1 is one
-  call's; any other, a missing or malformed count included, reads "Not
-  reported".
+  call's; any other, a missing or malformed count included, counts as "Not
+  reported", and the chip is not rendered.
 
 No share shows beside a raw count, and a line under the row says why: the
 table names no window for the model, or the call was larger than the
@@ -2694,18 +2701,6 @@ agent has since left). The share is never capped at 100%.
 Some sessions' `adk_usage_metadata` has only `promptTokenCount` and
 `candidatesTokenCount`; the total is then derived. A reported total wins,
 because it includes separately billed thinking tokens.
-
-**Est. cost** multiplies the tokens by the $/token this agent (else the
-installation) achieved over the last 7 days, because gateway metrics carry no
-session label (see
-[One cost is measured, the other is estimated](#one-cost-is-measured-the-other-is-estimated--and-the-labels-say-which)).
-It reads `—` without a usable price. It takes two Mimir queries, so
-`mimirEnabled: false` removes only this figure.
-
-**Reported cost** sums the claude Harness's `costUsd` from the
-`kagent.dev/a2a/usage` bag of each turn's final status message, deduplicated by
-message id. ADK reports no cost, so the platform Harness shows no row. A turn
-cancelled before Claude Code reports usage is missing from the sum.
 
 ### Work summaries and technical detail in place
 
@@ -4485,25 +4480,24 @@ token.
   model's Usage): **Spend** ("Est. spend" when converted to another currency),
   in tiles and tables alike. The gateway prices each call from its catalogue as
   it happens; this is measured. Every tile says whose calls it covers.
-- **Per session** (the cost popover): **Est. cost**, kagent's tokens times
-  a gateway-derived $/token over 7 days, so the rate reflects the current model
-  mix. See the tier chain below.
 - **Your sessions, total and per agent**: **Cost**, the gateway's price for the
   caller's own calls (see
   [Your sessions' cost is the caller's own](#your-sessions-cost-is-the-callers-own-read-server-side)).
   Where it cannot be read, **Est. cost** at one rate, the installation's blend
   across all models, because the table is one query; the footnote then names
-  why and points to the session page.
-- **Per session, reported** (the cost popover): **Reported cost**, the runtime's
-  own per-turn figure, summed. Only the claude Harness reports one.
+  why.
 
 Keep this naming: the gateway figure is as good as its catalogue, and the
-session figure cannot be exact.
+estimate cannot be exact.
 
 #### The rate tier chain, and why a known model never falls back
 
 `useTokenRates` resolves in this order; `describeCostBasis` explains the winning
 tier in a tooltip.
+
+Its one caller, the usage table's fallback estimate, asks for the installation
+only, so it lands on `installation` or `none`; the `model` and `agent` tiers
+have no caller.
 
 | tier           | when                                               | what it is                                                             |
 | -------------- | -------------------------------------------------- | ---------------------------------------------------------------------- |

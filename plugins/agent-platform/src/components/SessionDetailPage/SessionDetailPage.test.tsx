@@ -145,24 +145,8 @@ jest.mock('../../hooks/useKagentCapabilities', () => ({
   useKagentCapabilities: () => ({ isUserScoped: true }),
 }));
 
-// Stubbed for the same reason as the write hooks below: it reaches Mimir
-// through the gs plugin's api ref, and this test mounts no APIs. An empty
-// `rates` makes the estimated cost read "—", which is asserted explicitly in
-// one test rather than assumed away here. A test that needs a priced estimate
-// sets `mockPricedRate`; `beforeEach` clears it.
-let mockPricedRate: number | undefined;
-jest.mock('../../hooks/useTokenRates', () => ({
-  useTokenRates: () => ({
-    rates: mockPricedRate === undefined ? {} : { blended: mockPricedRate },
-    tier: mockPricedRate === undefined ? 'none' : 'installation',
-    model: undefined,
-    isLoading: false,
-    isAvailable: true,
-    windowDays: 7,
-  }),
-}));
-
-// Stubbed like `useTokenRates`: it reads Mimir through the gs plugin's api ref.
+// Stubbed: it reads Mimir through the gs plugin's api ref, and this test
+// mounts no APIs.
 // The refusals on a timeline are covered in SessionTimeline's tests; a test
 // sets `mockEgressRefusals` for one, and `beforeEach` clears it.
 let mockEgressRefusals: EgressRefusal[] = [];
@@ -458,7 +442,6 @@ function lastProvidedActions() {
 
 describe('SessionDetailPage', () => {
   beforeEach(() => {
-    mockPricedRate = undefined;
     mockEgressRefusals = [];
     mockUseEgressRemedy.mockReset();
     // As the hook does before it reads the agent: the `tcp` remedy needs
@@ -597,31 +580,42 @@ describe('SessionDetailPage', () => {
     expect(screen.getByText('Working')).toBeInTheDocument();
   });
 
-  it('puts the session totals behind the composer’s chip', async () => {
-    // The prototype's cost + context popover: tokens, turns and costs live
-    // behind one chip in the composer's controls — always on screen with the
-    // docked box — rather than in the page header, which scrolls away.
+  it('puts the context window behind the composer’s chip', async () => {
+    // The context popover: context, tokens and turns live behind one chip in
+    // the composer's controls — always on screen with the docked box — rather
+    // than in the page header, which scrolls away.
     await render();
 
-    const chip = screen.getByRole('button', {
-      name: /Session cost and context/,
-    });
+    const chip = screen.getByRole('button', { name: /^Context window: / });
     expect(
       within(screen.getByTestId('composer-card')).getByRole('button', {
-        name: /Session cost and context/,
+        name: /^Context window: /,
       }),
     ).toBe(chip);
     await userEvent.click(chip);
 
-    expect(screen.getByText('Tokens in / out')).toBeInTheDocument();
-    expect(screen.getByText('Turns')).toBeInTheDocument();
-    expect(screen.getByText('Est. cost')).toBeInTheDocument();
-    expect(screen.getByText('Context used')).toBeInTheDocument();
+    const dialog = screen.getByRole('dialog', { name: 'Context window' });
+    expect(within(dialog).getByText('Context used')).toBeInTheDocument();
+    expect(within(dialog).getByText('Tokens in / out')).toBeInTheDocument();
+    expect(within(dialog).getByText('Turns')).toBeInTheDocument();
+  });
+
+  it('shows no cost on the page', async () => {
+    // A subscription has no price, and an average rate applied to it would
+    // be invented; the usage pages carry costs.
+    await render();
+
+    await userEvent.click(
+      screen.getByRole('button', { name: /^Context window: / }),
+    );
+
+    expect(screen.queryByText(/cost/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/\$\d/)).not.toBeInTheDocument();
   });
 
   it('keeps the chip in reach when the composer is withheld', async () => {
-    // A read-only share has no box to carry the chip, but its cost is still
-    // worth seeing — the chip docks beside the withheld reason instead.
+    // A read-only share has no box to carry the chip — it docks beside the
+    // withheld reason instead.
     mockUseSessionDetail.mockReturnValue({
       ...loadedView,
       detail: { ...detail, readOnly: true },
@@ -629,11 +623,12 @@ describe('SessionDetailPage', () => {
     await render();
 
     expect(
-      screen.getByRole('button', { name: /Session cost and context/ }),
+      screen.getByRole('button', { name: /^Context window: / }),
     ).toBeInTheDocument();
   });
 
-  it('shows the cost a claude Harness turn reported beside the estimate', async () => {
+  it('shows neither the chip nor a cost when a runtime reports no context', async () => {
+    // The claude Harness reports turn totals only, and a reported cost.
     const claudeTasks = normalizeTaskList(tasksClaudeHarness).tasks;
     mockUseSessionDetail.mockReturnValue({
       ...loadedView,
@@ -642,81 +637,10 @@ describe('SessionDetailPage', () => {
     });
     await render();
 
-    await userEvent.click(
-      screen.getByRole('button', { name: /Session cost and context/ }),
-    );
-
-    expect(screen.getByText('Est. cost')).toBeInTheDocument();
-    expect(screen.getByText('Reported cost')).toBeInTheDocument();
-    // Twice on purpose: the chip leads with the reported figure, and the
-    // popover row repeats it beside its label.
-    expect(screen.getAllByText('$0.131').length).toBeGreaterThan(0);
-  });
-
-  it('names the tokens the estimate priced as the rows above it show them', async () => {
-    // The reported session: kagent's total of 48,478 tokens, in exact digits
-    // in the basis line, sat under an input count reading 48.0k and looked
-    // like a rounding error. The basis now names the counts the rows show.
-    mockPricedRate = 0.000003;
-    mockUseSessionDetail.mockReturnValue({
-      ...loadedView,
-      timeline: {
-        ...timeline,
-        tokens: { total: 48_478, prompt: 48_012, completion: 466 },
-      },
-    });
-    await render();
-
-    await userEvent.click(
-      screen.getByRole('button', { name: /Session cost and context/ }),
-    );
-
-    const dialog = screen.getByRole('dialog', {
-      name: 'Session cost and context',
-    });
-    expect(within(dialog).getByText('48.0k / 466')).toBeInTheDocument();
     expect(
-      within(dialog).getByText(
-        /applied to the 48\.0k input and 466 output tokens/,
-      ),
-    ).toBeInTheDocument();
-    expect(within(dialog).queryByText(/48,478/)).not.toBeInTheDocument();
-    expect(within(dialog).queryByText(/other tokens/)).not.toBeInTheDocument();
-  });
-
-  it('says how many tokens the estimate leaves unpriced', async () => {
-    // Thinking a model reports apart from its output is in kagent's total and
-    // in neither part, so the estimate does not price it, and the line says so.
-    mockPricedRate = 0.000003;
-    mockUseSessionDetail.mockReturnValue({
-      ...loadedView,
-      timeline: {
-        ...timeline,
-        tokens: { total: 68_478, prompt: 48_012, completion: 466 },
-      },
-    });
-    await render();
-
-    await userEvent.click(
-      screen.getByRole('button', { name: /Session cost and context/ }),
-    );
-
-    expect(
-      within(
-        screen.getByRole('dialog', { name: 'Session cost and context' }),
-      ).getByText(/kagent also counted 20\.0k other tokens, such as thinking/),
-    ).toBeInTheDocument();
-  });
-
-  it('shows no reported cost when the runtime reports none', async () => {
-    await render();
-
-    await userEvent.click(
-      screen.getByRole('button', { name: /Session cost and context/ }),
-    );
-
-    expect(screen.getByText('Est. cost')).toBeInTheDocument();
-    expect(screen.queryByText('Reported cost')).not.toBeInTheDocument();
+      screen.queryByRole('button', { name: /Context window/ }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/\$0\.131/)).not.toBeInTheDocument();
   });
 
   it('shows the start but no last activity or duration', async () => {
@@ -4038,12 +3962,12 @@ describe('SessionDetailPage', () => {
       }
     });
 
-    it('keeps the cost chip in the composer there too', async () => {
+    it('keeps the context chip in the composer there too', async () => {
       await renderShell();
 
       expect(
         within(screen.getByTestId('composer-card')).getByRole('button', {
-          name: /Session cost and context/,
+          name: /^Context window: /,
         }),
       ).toBeInTheDocument();
     });
@@ -4344,9 +4268,9 @@ describe('SessionDetailPage', () => {
       expect(within(dock).getByTestId('composer-folded')).toHaveTextContent(
         'Issue tracker is waiting for your answer above.',
       );
-      // The cost chip stays reachable beside the caption.
+      // The context chip stays reachable beside the caption.
       expect(
-        within(dock).getByRole('button', { name: /Session cost and context/ }),
+        within(dock).getByRole('button', { name: /^Context window: / }),
       ).toBeInTheDocument();
     });
 
@@ -4360,7 +4284,7 @@ describe('SessionDetailPage', () => {
 
     it('docks the notice with its button, and no box, once an answer was not taken', async () => {
       // The question card goes, and the session takes no more messages: the
-      // dock holds the notice, its button and the cost chip.
+      // dock holds the notice, its button and the context chip.
       layout = mockPhoneLayout();
       mockUseSessionDetail.mockReturnValue(waitingView);
       const notTaken = new Error('kagent did not take the answer.');
@@ -4393,7 +4317,7 @@ describe('SessionDetailPage', () => {
         }),
       ).toBeInTheDocument();
       expect(
-        within(dock).getByRole('button', { name: /Session cost and context/ }),
+        within(dock).getByRole('button', { name: /^Context window: / }),
       ).toBeInTheDocument();
     });
   });

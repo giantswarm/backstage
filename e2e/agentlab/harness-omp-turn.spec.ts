@@ -15,8 +15,9 @@ import { lab } from './lab';
  * omp-harness image), so the card is titled by the Harness's
  * `ui.giantswarm.io/display-name`, "oh-my-pi", which the kagent chart renders
  * from the `harnesses[]` entry. omp takes claude's Anthropic-protocol
- * ModelConfig and reports a price per turn, so the cost chip lists the tokens
- * and a reported cost.
+ * ModelConfig and reports a price per turn, which the session does not show;
+ * its bag is a turn total, so the context chip shows only when the bag counts
+ * one call, and then lists the tokens.
  *
  * Needs a lab offering omp: the `omp` Harness (`agentlab configure --coding
  * --coding-harnesses claude,omp --coding-images omp=<digest>`) and an Anthropic
@@ -100,27 +101,23 @@ test('an omp agent from the "oh-my-pi" card answers a turn, and its session show
       'the composer offers Send again once the turn is over',
     ).toBeVisible({ timeout: 60_000 });
 
-    await admin
-      .getByRole('button', { name: /^Session cost and context/ })
-      .click();
-    const costs = admin.getByRole('dialog', {
-      name: 'Session cost and context',
-    });
     await expect(
-      costs,
-      "the omp turn's tokens, read off its final task status",
-    ).toContainText(/Tokens in \/ out\s*[1-9][\d.,]*k?\s*\/\s*[1-9]/, {
-      timeout: 60_000,
-    });
-    await expect(costs).toContainText(/Turns\s*1(?!\d)/);
-    await expect(
-      costs.getByText('Reported cost'),
-      'omp reports the turn’s price, so the reported cost is shown',
-    ).toBeVisible();
-    await test.info().attach('the omp session cost chip', {
-      body: await costs.screenshot(),
-      contentType: 'image/png',
-    });
+      admin.getByTestId('session-dock'),
+      'the turn’s price is not shown',
+    ).not.toContainText(/cost|\$\d/i);
+    // A turn total counts as the context only when it is one call's
+    // (`numTurns` 1); otherwise the chip has nothing to show and is absent.
+    const chip = admin.getByRole('button', { name: /^Context window: / });
+    if (await chip.count()) {
+      await chip.click();
+      const context = admin.getByRole('dialog', { name: 'Context window' });
+      await expect(
+        context,
+        "the omp turn's tokens, read off its final task status",
+      ).toContainText(/Tokens in \/ out\s*[1-9][\d.,]*k?\s*\/\s*[1-9]/);
+      await expect(context).toContainText(/Turns\s*1(?!\d)/);
+      await expect(context).not.toContainText(/cost/i);
+    }
   } catch (error) {
     failure = error;
   }

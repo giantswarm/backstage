@@ -10,9 +10,9 @@ import {
 /**
  * A Harness carries no per-turn budget or turn cap: the wizard's runtime
  * picker, the review and the agent's status card show no limits for an agent
- * on the lab's Claude Code Harness (`claude`). What a turn spent still shows:
- * the claude runtime reports its cost on the turn's final task status, and the
- * session's cost chip lists it as the reported cost.
+ * on the lab's Claude Code Harness (`claude`). What a turn used still shows:
+ * the claude runtime reports a one-call turn's tokens on its final task
+ * status, and the session's context chip lists them, with no cost.
  *
  * Needs the lab's `claude` Harness (agent-platform's coding agents) and a
  * working Anthropic key behind the lab's default model (`lab.defaultModel`); one short turn.
@@ -36,7 +36,7 @@ async function expectNoLimits(page: Page, where: string) {
   ).toHaveCount(0);
 }
 
-test('a Claude Code agent shows no limits, and its turn its reported cost', async ({
+test('a Claude Code agent shows no limits, and its turn what it used', async ({
   admin,
 }) => {
   test.setTimeout(15 * 60_000);
@@ -75,19 +75,15 @@ test('a Claude Code agent shows no limits, and its turn its reported cost', asyn
       'the composer offers Send again once the turn is over',
     ).toBeVisible({ timeout: 60_000 });
 
-    // The chip's popover: the claude runtime's own figure beside the estimate.
-    await admin
-      .getByRole('button', { name: /^Session cost and context/ })
-      .click();
-    const costs = admin.getByRole('dialog', {
-      name: 'Session cost and context',
-    });
+    // The chip's popover: a one-call turn's bag is one call's, so it is the
+    // context; the runtime's cost is not shown.
+    await admin.getByRole('button', { name: /^Context window: / }).click();
+    const context = admin.getByRole('dialog', { name: 'Context window' });
     await expect(
-      costs.getByText('Reported cost'),
-      'the claude turn reported its cost on its final task status',
-    ).toBeVisible({ timeout: 60_000 });
-    // formatUsd shows a cheap turn as `<$0.01`, any other as `$1.23`.
-    await expect(costs).toContainText(/Reported cost\s*(<\$0\.01|\$\d)/);
+      context,
+      "the claude turn's tokens, read off its final task status",
+    ).toContainText(/Tokens in \/ out\s*[1-9]/, { timeout: 60_000 });
+    await expect(context).not.toContainText(/cost/i);
   } catch (error) {
     failure = error;
   }
