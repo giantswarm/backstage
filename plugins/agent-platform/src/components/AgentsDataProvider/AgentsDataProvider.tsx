@@ -61,6 +61,7 @@ import {
   type PublicJoinContext,
 } from './helpers';
 import { useOrganizationDirectory } from '../OrganizationDirectoryProvider';
+import { homeFirst } from '../../hooks/homeFirst';
 
 export type AgentsContextValue = {
   /**
@@ -283,20 +284,12 @@ export function AgentsDataProvider({ children }: { children: ReactNode }) {
   );
   const listedAtKey = JSON.stringify(listedAt);
 
-  // Home first, literally: the home installation is queried alone, and the
-  // others only once it has answered (rows, an empty list, or a failure), so
-  // its rows are on screen before any other installation is asked. On a
-  // repeat visit its answer comes from the persisted cache, so the others
-  // follow at once. A portal without a home, or a scope that leaves the home
-  // out, queries everything in scope from the start.
-  const homeSettled =
-    home === undefined ||
-    !scopedInstallations.includes(home) ||
-    home in agentsByInstallation ||
-    erroredInstallations.includes(home);
-  const queriedInstallations = homeSettled
-    ? scopedInstallations
-    : scopedInstallations.filter(installation => installation === home);
+  const { homeSettled, queried: queriedInstallations } = homeFirst(
+    scopedInstallations,
+    home,
+    home !== undefined &&
+      (home in agentsByInstallation || erroredInstallations.includes(home)),
+  );
 
   // Single Agent version (v1alpha3), so skip API version discovery — it
   // adds round-trips per cluster for no benefit here. `clustersData` is the raw
