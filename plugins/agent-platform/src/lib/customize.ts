@@ -12,7 +12,6 @@ import {
 } from '../components/SessionsDataProvider/helpers';
 import type { ModelRow } from '../components/ModelsTable';
 import { READINESS_PRESENTATION } from '../components/AgentsTable/readinessStatus';
-import type { AgentManagerModelConfig } from './agentManager';
 import { matches } from './search';
 import { providerName } from './modelConfigs';
 import {
@@ -85,13 +84,6 @@ export function harnessLabel(name: string, title?: string): string {
 export const STALE_MODEL_DETAIL =
   'The controller has not reconciled the latest change yet.';
 
-/**
- * Why a model agent-manager reports Incomplete is so: agent-manager names
- * the condition but not its message.
- */
-export const MISSING_KEY_DETAIL =
-  'Its key was not found: agents on this model do not run until the key is entered.';
-
 /** What a model's state is read from ({@link modelStatus}). */
 export type ModelStatusInput = Pick<
   ModelRow,
@@ -143,39 +135,6 @@ export function modelStatus(row: ModelStatusInput): CustomizeStatus {
   }
   const { label, intent } = SERVED_MODEL_READINESS[readiness];
   return { label, tone: toneOfIntent(intent) };
-}
-
-/**
- * The state of a model as agent-manager's `list_model_configs` reports it,
- * in {@link modelStatus}'s words. `accepted` and `resolvedRefs` mirror the
- * controller's two conditions, checked in its order: a `false` fails, a
- * `null` is not reported yet (Pending), and a `resolvedRefs` left out, by an
- * agent-manager older than the field, says nothing, so `accepted` decides.
- * `message` is the Accepted condition's, so it explains Not accepted only.
- */
-export function reportedModelStatus(
-  model: Pick<AgentManagerModelConfig, 'accepted' | 'resolvedRefs' | 'message'>,
-): CustomizeStatus {
-  const { accepted, message } = model;
-  const resolvedRefs =
-    model.resolvedRefs === undefined ? accepted : model.resolvedRefs;
-  if (accepted === false) {
-    return modelStatus({
-      readiness: 'notAccepted',
-      failedCondition: ModelConfigConditionType.Accepted,
-      readinessMessage: message || undefined,
-    });
-  }
-  if (resolvedRefs === false) {
-    return modelStatus({
-      readiness: 'notAccepted',
-      failedCondition: ModelConfigConditionType.ResolvedRefs,
-      readinessMessage: MISSING_KEY_DETAIL,
-    });
-  }
-  return modelStatus({
-    readiness: accepted && resolvedRefs ? 'accepted' : 'pending',
-  });
 }
 
 /** How many agents use something: "1 agent", "3 agents"; none for 0. */

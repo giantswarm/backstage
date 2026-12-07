@@ -88,17 +88,17 @@ describe('agentMoveRefusal', () => {
     [
       'modelConfig "claude" does not exist in namespace public-agents-payments, and public-agents-payments has no default model for the move to switch the agent to (ModelConfigs there: own): have an admin mark one as the default (annotation agent-platform.giantswarm.io/is-default-model-config=true), or change the agent\'s model, first; nothing was written',
       toPublic,
-      'Nothing was moved. There is no public model named claude, which it runs on, and none of the public models is the default, so the move has no model to switch it to. Set one as the default on the Models tab, or add one named claude, then try again.',
+      'Nothing was moved. There is no public model named claude, which it runs on, and none of the public models is the default, so the move has no model to switch it to. Set one as the default under Customize → Models, or add one named claude, then try again.',
     ],
     [
       'modelConfig "claude" does not exist in namespace agents-payments, and agents-payments has no default model (haiku, opus are all marked as the default) for the move to switch the agent to (ModelConfigs there: haiku, opus, own): have an admin mark one as the default (annotation agent-platform.giantswarm.io/is-default-model-config=true), or change the agent\'s model, first; nothing was written',
       toPrivate,
-      'Nothing was moved. Payments has no model named claude, which it runs on, and several models of Payments are marked as the default, so the move has no model to switch it to. Set one as the default on the Models tab, or add one named claude, then try again.',
+      'Nothing was moved. Payments has no model named claude, which it runs on, and several models of Payments are marked as the default, so the move has no model to switch it to. Set one as the default under Customize → Models, or add one named claude, then try again.',
     ],
     [
       'modelConfig "own" does not exist in namespace public-agents-payments, which has no ModelConfigs, so no default model for the move to switch the agent to: an admin of the organization adds one in the portal or with set_organization_model, then call again; nothing was written',
       toPublic,
-      'Nothing was moved. It runs on own, and there is no public model yet to switch it to. Add a public model on the Models tab, then try again.',
+      'Nothing was moved. It runs on own, and there is no public model yet to switch it to. Add a public model under Customize → Models, then try again.',
     ],
   ])(
     'says a missing default model in plain words: %#',
