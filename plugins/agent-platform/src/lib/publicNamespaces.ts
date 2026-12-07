@@ -340,39 +340,15 @@ export function publicWriteRefusal(error: unknown): string {
 }
 
 /**
- * Where the New agent form creates an agent that an organization's page
- * started in its public namespace: the installation, the organization and
- * its public namespace, as `list_organizations` names it.
+ * Where the New agent form creates an agent of an organization's public
+ * namespace, picked as its Public owner: the installation, the organization
+ * and its public namespace, as `list_organizations` names it.
  */
 export type PublicAgentTarget = {
   installation: string;
   organization: string;
   namespace: string;
 };
-
-/**
- * The router state the organization's page opens the New agent form with,
- * for an agent of its public namespace. In the state rather than the
- * address: the form's address is the create's own, never a query.
- */
-export function newPublicAgentState(target: PublicAgentTarget): {
-  publicAgent: PublicAgentTarget;
-} {
-  return { publicAgent: target };
-}
-
-/** The public target of {@link newPublicAgentState}, if `state` holds one. */
-export function publicAgentTargetOf(
-  state: unknown,
-): PublicAgentTarget | undefined {
-  if (!isRecord(state) || !isRecord(state.publicAgent)) {
-    return undefined;
-  }
-  const { installation, organization, namespace } = state.publicAgent;
-  return nonEmpty(installation) && nonEmpty(organization) && nonEmpty(namespace)
-    ? { installation, organization, namespace }
-    : undefined;
-}
 
 /**
  * The New agent form's problem when agent-manager does not offer the public

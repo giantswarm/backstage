@@ -1,10 +1,6 @@
 import type { ModelConfig } from '@giantswarm/backstage-plugin-kubernetes-react';
-import { formatCount } from '@giantswarm/backstage-plugin-agent-platform-common';
 
-import {
-  AgentManagerError,
-  type AgentManagerModelConfig,
-} from './agentManager';
+import { AgentManagerError } from './agentManager';
 
 /** How long a cached prompt stays: the values kagent's `cacheTTL` takes. */
 export type CacheTTL = '5m' | '1h';
@@ -189,38 +185,6 @@ export function modelSettingsChanged(
 /** The cache time as people read it. */
 export function cacheTTLLabel(ttl: string | undefined): string {
   return CACHE_TTL_OPTIONS.find(option => option.id === ttl)?.label ?? '';
-}
-
-/**
- * A listed model's stored settings (`list_model_configs`), in two lines:
- * the token limit and the prompt caching. `undefined` for a provider without
- * either.
- */
-export function modelSettingsSummary(
-  model: Pick<
-    AgentManagerModelConfig,
-    'provider' | 'maxTokens' | 'promptCaching' | 'cacheTTL'
-  >,
-): { tokens?: string; caching?: string } | undefined {
-  const { maxTokens, caching } = providerSettings(model.provider);
-  if (!maxTokens && !caching) return undefined;
-  let tokens: string | undefined;
-  if (maxTokens) {
-    tokens =
-      model.maxTokens && model.maxTokens > 0
-        ? `Token limit ${formatCount(model.maxTokens)}`
-        : 'Provider’s token limit';
-  }
-  let cachingLine: string | undefined;
-  if (caching) {
-    const ttl = cacheTTLLabel(model.cacheTTL);
-    if (model.promptCaching) {
-      cachingLine = ttl ? `Prompt caching, ${ttl}` : 'Prompt caching';
-    } else {
-      cachingLine = 'No prompt caching';
-    }
-  }
-  return { tokens, caching: cachingLine };
 }
 
 /** The settings' names as the form labels them. */

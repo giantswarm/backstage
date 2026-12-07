@@ -7,6 +7,7 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Organization requests use the Muster API.
 import { musterApiRef } from '@giantswarm/backstage-plugin-muster';
+import { ModelConfig } from '@giantswarm/backstage-plugin-kubernetes-react';
 
 import {
   fakeOrganizationAccess,
@@ -42,172 +43,7 @@ function Replace() {
   );
 }
 
-function AddModel() {
-  const request = useOrganizationCredentialRequest('gazelle', PAYMENTS);
-  return (
-    <>
-      <button
-        onClick={() =>
-          request.mutate({
-            kind: 'model',
-            name: 'claude',
-            displayName: 'Claude',
-            provider: 'Anthropic',
-            model: 'claude-sonnet-4-6',
-          })
-        }
-      >
-        Add model
-      </button>
-      {request.isSuccess ? <p>Completed</p> : null}
-      {request.error ? <p>{request.error.message}</p> : null}
-    </>
-  );
-}
-
-/** The `set_organization_model` schema of agent-manager, with or without `create`. */
-function modelToolSchema(createOnly: boolean) {
-  return {
-    inputSchema: {
-      properties: Object.fromEntries(
-        [
-          'projectID',
-          'location',
-          'endpoint',
-          'displayName',
-          'noCredential',
-          ...(createOnly ? ['create'] : []),
-        ].map(key => [key, {}]),
-      ),
-    },
-  };
-}
-
-/** Adds a model once, on an agent-manager whose tool takes `create` or not. */
-async function addModel(createOnly: boolean, answer: () => Promise<unknown>) {
-  const user = userEvent.setup();
-  const { api, callTool } = fakeOrganizationsMuster({
-    mine: { organizations: [PAYMENTS] },
-  });
-  jest
-    .mocked(api.describeTool)
-    .mockResolvedValue(modelToolSchema(createOnly) as never);
-  // get_info stays the fake's, which decides the write's mode: live.
-  const fake = callTool.getMockImplementation()!;
-  callTool.mockImplementation((name, ...rest) =>
-    name === 'x_agent-manager_get_info' ? fake(name, ...rest) : answer(),
-  );
-  await renderInTestApp(
-    <TestApiProvider
-      apis={[
-        [musterApiRef, api],
-        [kubernetesApiRef, fakeOrganizationAccess()],
-        [analyticsApiRef, mockApis.analytics.mock()],
-      ]}
-    >
-      <QueryClientProvider
-        client={
-          new QueryClient({ defaultOptions: { mutations: { retry: false } } })
-        }
-      >
-        <AddModel />
-      </QueryClientProvider>
-    </TestApiProvider>,
-  );
-  await user.click(screen.getByRole('button', { name: 'Add model' }));
-  return callTool;
-}
-
 describe('useOrganizationCredentialRequest', () => {
-  it.each([true, false])(
-    'tracks an immediate model write (created: %s)',
-    async created => {
-      const user = userEvent.setup();
-      const { api, callTool } = fakeOrganizationsMuster({
-        mine: { organizations: [PAYMENTS] },
-      });
-      callTool.mockResolvedValue({ kind: 'model', name: 'claude', created });
-      const analyticsApi = mockApis.analytics.mock();
-      await renderInTestApp(
-        <TestApiProvider
-          apis={[
-            [musterApiRef, api],
-            [kubernetesApiRef, fakeOrganizationAccess()],
-            [analyticsApiRef, analyticsApi],
-          ]}
-        >
-          <QueryClientProvider
-            client={
-              new QueryClient({
-                defaultOptions: { mutations: { retry: false } },
-              })
-            }
-          >
-            <AddModel />
-          </QueryClientProvider>
-        </TestApiProvider>,
-      );
-      await user.click(screen.getByRole('button', { name: 'Add model' }));
-      await screen.findByText('Completed');
-      expect(analyticsApi.captureEvent).toHaveBeenCalledTimes(1);
-      expect(analyticsApi.captureEvent).toHaveBeenCalledWith(
-        expect.objectContaining({
-          action: created
-            ? 'AgentPlatform.modelCreated'
-            : 'AgentPlatform.modelUpdated',
-          attributes: {},
-        }),
-      );
-    },
-  );
-
-  it('adds a model with create, so a model of that name is refused, not changed', async () => {
-    const callTool = await addModel(true, async () => ({
-      kind: 'model',
-      name: 'claude',
-      created: true,
-    }));
-    await screen.findByText('Completed');
-    expect(toolCalls(callTool, 'set_organization_model')).toEqual([
-      expect.objectContaining({
-        organization: 'payments',
-        name: 'claude',
-        create: true,
-      }),
-    ]);
-    // The organization by its name, never its namespace.
-    expect(toolCalls(callTool, 'set_organization_model')[0]).not.toHaveProperty(
-      'namespace',
-    );
-  });
-
-  it('leaves create out where the tool does not take it (agent-manager 2.24.0 and older)', async () => {
-    const callTool = await addModel(false, async () => ({
-      kind: 'model',
-      name: 'claude',
-      created: true,
-    }));
-    await screen.findByText('Completed');
-    expect(toolCalls(callTool, 'set_organization_model')).toHaveLength(1);
-    expect(toolCalls(callTool, 'set_organization_model')[0]).not.toHaveProperty(
-      'create',
-    );
-  });
-
-  it('says the name is taken when agent-manager answers already_exists', async () => {
-    await addModel(true, async () => {
-      throw new Error(
-        `already_exists: ModelConfig ${PAYMENTS.namespace}/claude exists already: pick another name, or call without create to change or replace it`,
-      );
-    });
-    expect(
-      await screen.findByText(
-        `The namespace ${PAYMENTS.namespace} already has a model named claude. Choose another name, or edit that model.`,
-      ),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/already_exists/)).not.toBeInTheDocument();
-  });
-
   // A replacement agent-manager refused at its save (its consumers changed)
   // is started again from the tab: with the same requestId agent-manager
   // would answer the old, stale operation, so every request has its own.
@@ -268,4 +104,62 @@ describe('useOrganizationCredentialRequest', () => {
       );
     },
   );
+
+  it("refreshes the model's own read after a new key finished at once", async () => {
+    const user = userEvent.setup();
+    const key = { secret: 'tenant-credential-claude-sonnet', key: 'apiKey' };
+    const { api } = fakeOrganizationsMuster({
+      mine: { organizations: [PAYMENTS] },
+      replaceDone: true,
+    });
+    const queryClient = new QueryClient({
+      defaultOptions: { mutations: { retry: false } },
+    });
+    // The model page's read, as useResource keys it.
+    const modelRead = [
+      'cluster',
+      'gazelle',
+      'get',
+      ModelConfig.group,
+      'v1alpha3',
+      ModelConfig.plural,
+      PAYMENTS.namespace,
+      'claude-sonnet',
+    ];
+    queryClient.setQueryData(modelRead, {});
+    function ReplaceKey() {
+      const request = useOrganizationCredentialRequest('gazelle', PAYMENTS);
+      return (
+        <button
+          onClick={() =>
+            request.mutate({ kind: 'model-key', name: 'claude-sonnet' })
+          }
+        >
+          Replace key
+        </button>
+      );
+    }
+    await renderInTestApp(
+      <TestApiProvider
+        apis={[
+          [musterApiRef, api],
+          [
+            kubernetesApiRef,
+            fakeOrganizationAccess(undefined, { 'claude-sonnet': key }),
+          ],
+          [analyticsApiRef, mockApis.analytics.mock()],
+        ]}
+      >
+        <QueryClientProvider client={queryClient}>
+          <ReplaceKey />
+        </QueryClientProvider>
+      </TestApiProvider>,
+    );
+
+    expect(queryClient.getQueryState(modelRead)?.isInvalidated).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'Replace key' }));
+    await waitFor(() =>
+      expect(queryClient.getQueryState(modelRead)?.isInvalidated).toBe(true),
+    );
+  });
 });

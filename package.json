@@ -103,7 +103,7 @@
     "jsonpath-plus": "10.4.0",
     "protobufjs": "8.8.1",
     "@protobufjs/inquire": "1.1.2",
-    "tar": "7.5.22",
+    "tar": "8.0.2",
     "multer": "2.5.0",
     "node-forge": "1.4.4",
     "ws": "8.23.0",
@@ -151,7 +151,7 @@
     "prismjs@npm:~1.27.0": "1.30.0",
     "buffer-equal-constant-time@npm:1.0.1": "patch:buffer-equal-constant-time@npm%3A1.0.1#~/.yarn/patches/buffer-equal-constant-time-npm-1.0.1-41826f3419.patch",
     "@yarnpkg/core@npm:^4.9.1": "4.9.2",
-    "@yarnpkg/core/got": "^11.7.0",
+    "@yarnpkg/core/got": "^16.0.0",
     "@yarnpkg/cli@npm:^4.7.0": "4.18.1",
     "@backstage/backend-defaults@backstage:^": "patch:@backstage/backend-defaults@npm%3A0.19.0#~/.yarn/patches/@backstage-backend-defaults-npm-0.19.0.patch"
   },

@@ -329,11 +329,11 @@ dry run, name the switch in `modelChange` and in a note, and the moved agent
 runs on the default, in a pull request too; a target with no default model
 (none marked, several, or no model at all) refuses the move in
 agent-manager's words (`invalid_request`). On `meadow` in `base`, Bramble Heather's
-failed agent runs on `retired`, which no namespace holds, so its Move to
+failed agent runs on `retired`, which no namespace holds, so its Make
 public names the switch to the public namespace's `default`, and the
 moved agent turns ready one settling time (`SETTLE_MS`) later; Sorrel
-Foxglove's public namespace has no model, so the Move to public of any of
-its agents is refused. On `fennel`, a public
+Foxglove's public namespace has no model, so Make public on any of its
+agents is refused. On `fennel`, a public
 write in mode commit (a create or a move) is refused, as agent-manager does,
 because the content path of an organization created directly has no
 kustomization file; an organization applied from git (Missing from git,
@@ -390,9 +390,9 @@ uses and whose key Secret is missing, so kagent reports it Incomplete and
 `list_model_configs` reports it with `resolvedRefs: false`. On `meadow`, the
 organization that shares `triage-desk` (Bramble Heather in `base`, which the
 person is an admin of) has `claude-haiku` ("Claude Haiku") with its key
-Secret missing in both its namespaces: its Models tab and its Public models
-each show one Incomplete model with its hint and Replace key, and a key
-saved on the credential form creates the Secret, so the model turns
+Secret missing in both its namespaces: each model's page shows it
+Incomplete with its hint and offers Replace key in its actions menu, and a
+key saved on the credential form creates the Secret, so the model turns
 Configured (`INCOMPLETE_ORGANIZATION_MODEL`). `fennel`'s agent-manager predates
 model credential operations: its `set_organization_model` schema lacks the
 model fields, so the portal refuses every model write there.

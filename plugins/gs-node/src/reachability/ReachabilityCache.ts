@@ -189,12 +189,28 @@ export class ReachabilityCache {
     return run;
   }
 
+  /**
+   * Record `url` as unreachable now, for `reason`, without a probe: a real
+   * request found what a probe cannot, such as an address that answers its
+   * probe but has no MCP endpoint, or a connection that never completed. The
+   * answer lasts the negative TTL like a probed one, and the next probe
+   * replaces it.
+   */
+  markUnreachable(url: string, reason: string): void {
+    this.failures.set(url, UNREACHABLE_AFTER_FAILED_PROBES);
+    this.store(url, { reachable: false, reason, checkedAt: this.now() });
+  }
+
   private record(url: string, result: EndpointProbeResult) {
     const failures = result.reachable ? 0 : (this.failures.get(url) ?? 0) + 1;
     this.failures.set(url, failures);
     if (failures > 0 && failures < UNREACHABLE_AFTER_FAILED_PROBES) {
       return;
     }
+    this.store(url, result);
+  }
+
+  private store(url: string, result: EndpointProbeResult) {
     const previous = this.entries.get(url);
     this.entries.set(url, result);
     const changed =

@@ -31,7 +31,11 @@ export type OrganizationsScenario = {
    * The organizations the person belongs to, as `list_organizations` lists
    * them for a member; `organization` below is listed as one they manage.
    */
-  mine?: { organizations: OrganizationNamespace[]; none?: string };
+  mine?: {
+    /** Each with the public namespace `list_organizations` names, if any. */
+    organizations: (OrganizationNamespace & { publicNamespace?: string })[];
+    none?: string;
+  };
   /** The status `list_organizations` gives a member with each of `mine`. */
   memberStatus?: Pick<ListedOrganization, 'orphaned' | 'deleting'>;
   /**
@@ -117,6 +121,11 @@ export type OrganizationsScenario = {
   modelKeys?: Record<string, { secret: string; key: string }>;
   /** What `replace_organization_credential` fails with. */
   replaceError?: string;
+  /**
+   * `replace_organization_credential` is finished at once: nothing is left
+   * to enter on the credential form.
+   */
+  replaceDone?: boolean;
   /** The Secret a replacement names does not exist yet. */
   secretMissing?: boolean;
   /**
@@ -184,6 +193,9 @@ export function listedOrganizations(
       return {
         name: organization.organization,
         namespace: organization.namespace,
+        ...(organization.publicNamespace
+          ? { publicNamespace: organization.publicNamespace }
+          : {}),
         ...(readable
           ? {
               displayName: managed?.displayName,
@@ -569,6 +581,14 @@ export function fakeOrganizationsMuster(scenario: OrganizationsScenario) {
           namespaceOf(scenario, args, 'optional');
           if (scenario.replaceError) {
             throw new Error(scenario.replaceError);
+          }
+          if (scenario.replaceDone) {
+            return {
+              organization: args.organization,
+              kind: 'credential',
+              name: args.secret,
+              pending: false,
+            };
           }
           return {
             organization: args.organization,

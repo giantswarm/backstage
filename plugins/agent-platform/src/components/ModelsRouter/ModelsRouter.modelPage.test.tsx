@@ -3,6 +3,7 @@ import { Route, Routes } from 'react-router-dom';
 import { analyticsApiRef } from '@backstage/frontend-plugin-api';
 import { mockApis, renderInTestApp } from '@backstage/frontend-test-utils';
 import { TestApiProvider } from '@backstage/test-utils';
+import { kubernetesApiRef } from '@backstage/plugin-kubernetes-react';
 import { screen } from '@testing-library/react';
 import {
   ModelConfig,
@@ -14,7 +15,10 @@ import {
   PageHeaderActionsProvider,
 } from '@giantswarm/backstage-plugin-ui-react';
 
-import { fakeOrganizationsMuster } from '../../lib/__fixtures__/agentManagerOrganizations';
+import {
+  fakeOrganizationAccess,
+  fakeOrganizationsMuster,
+} from '../../lib/__fixtures__/agentManagerOrganizations';
 import {
   agentsRouteRef,
   customizeExternalRouteRef,
@@ -145,6 +149,7 @@ async function renderModelPage(namespace: string) {
     <TestApiProvider
       apis={[
         [musterApiRef, api],
+        [kubernetesApiRef, fakeOrganizationAccess()],
         [analyticsApiRef, mockApis.analytics.mock()],
       ]}
     >
