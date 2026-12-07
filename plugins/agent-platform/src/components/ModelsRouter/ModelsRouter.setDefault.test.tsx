@@ -39,6 +39,13 @@ import { ModelsRouter } from './ModelsRouter';
 // page reads besides is a fixed answer.
 let mockModel: ModelConfig;
 let mockListed: ModelConfig[] = [];
+// No inventory: the organization directory asks muster's whole list.
+jest.mock('@giantswarm/backstage-plugin-gs', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs'),
+  useInstallationInventory: jest.requireActual(
+    '../../lib/__fixtures__/installationInventory',
+  ).useFakeInstallationInventory,
+}));
 jest.mock('@giantswarm/backstage-plugin-kubernetes-react', () => ({
   ...jest.requireActual('@giantswarm/backstage-plugin-kubernetes-react'),
   useResource: () => ({ resource: mockModel, isLoading: false, errors: [] }),

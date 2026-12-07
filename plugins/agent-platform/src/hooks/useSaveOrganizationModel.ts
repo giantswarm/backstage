@@ -12,6 +12,7 @@ import {
   isVertexAIProvider,
   modelConfigFormChanged,
   modelConfigFormValues,
+  modelPlaceArguments,
   providerHasEndpoint,
   type ModelConfigFormValues,
 } from '../lib/modelConfigs';
@@ -42,8 +43,12 @@ import { useEnsureModelOperations } from './useEnsureModelOperations';
 import { useOrganizationContentMode } from './useOrganizationContentMode';
 
 export type SaveOrganizationModelInput = {
-  /** The organization namespace the model is in, or goes to. */
-  organization?: OrganizationNamespace;
+  /**
+   * The organization namespace the model is in, or goes to; with `public`,
+   * the organization's public namespace (`modelOrganizationOf`), whose
+   * models go out with `public: true`.
+   */
+  organization?: OrganizationNamespace & { public?: boolean };
   namespace?: string;
   values: ModelConfigFormValues;
   /** The model being edited; absent for a create. */
@@ -157,6 +162,13 @@ export function useSaveOrganizationModel(installation: string | undefined) {
       const organizationName =
         organization?.organization ??
         organizations.directory.get(namespace)?.organization;
+      // A model of the organization's public namespace goes out with
+      // `public: true`: the name alone is the organization namespace.
+      const place = modelPlaceArguments(
+        organizationName
+          ? { organization: organizationName, public: organization?.public }
+          : undefined,
+      );
       const scopeRefusal = organization
         ? undefined
         : modelScopeRefusal(organizations, installation, namespace);
@@ -180,7 +192,7 @@ export function useSaveOrganizationModel(installation: string | undefined) {
         return client
           .setOrganizationModel({
             ...request,
-            ...(organizationName ? { organization: organizationName } : {}),
+            ...place,
             // Only a new model's write, and only where the tool takes it: an
             // older agent-manager refuses an argument it does not know.
             ...(create && createOnly ? { create: true } : {}),
@@ -318,7 +330,7 @@ export function useSaveOrganizationModel(installation: string | undefined) {
         const { secret, key } = modelKeyReference(original);
         const result = await client.replaceOrganizationCredential({
           namespace,
-          ...(organizationName ? { organization: organizationName } : {}),
+          ...place,
           secret,
           key,
           requestId: crypto.randomUUID(),

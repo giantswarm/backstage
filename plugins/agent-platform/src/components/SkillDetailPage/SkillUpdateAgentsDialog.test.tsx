@@ -559,6 +559,30 @@ describe('updateVerdictOf', () => {
     });
   });
 
+  it('blocks an agent whose Flux labels agent-manager cannot confirm, even where it can commit', () => {
+    expect(
+      updateVerdictOf({
+        ...base,
+        canCommit: true,
+        read: {
+          agent: {
+            name: 'otter',
+            namespace: 'kagent',
+            exists: true,
+            ready: true,
+            managed: 'unconfirmed',
+          },
+          isLoading: false,
+        },
+      }),
+    ).toEqual({
+      kind: 'blocked',
+      reason: expect.stringMatching(
+        /^Flux may apply its release, .* so it is read-only here\.$/,
+      ),
+    });
+  });
+
   it('offers a live write when a read failed in another way, as Agent detail does', () => {
     expect(
       updateVerdictOf({

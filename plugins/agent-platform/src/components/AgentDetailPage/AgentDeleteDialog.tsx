@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Flex, Text } from '@backstage/ui';
 import {
   ConfirmDialog,
@@ -16,6 +17,7 @@ import type {
 import { CommitOutcome } from '../CommitOutcome';
 import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
 import { MissingReleaseFileAlert } from '../MissingReleaseFileAlert';
+import { AgentWritesWithdrawnAlert } from './AgentWritesWithdrawnAlert';
 
 export type AgentDeleteDialogProps = {
   installation: string;
@@ -32,6 +34,14 @@ export type AgentDeleteDialogProps = {
    * repository (`mode: commit`, giantswarm/agent-manager#24).
    */
   mode: 'apply' | 'commit';
+  /**
+   * Set by the page once a fresh read leaves it no write for the agent while
+   * the dialog is open (its ownership turned uncertain, say): nothing is
+   * deleted, live or by pull request. With the page's `reason` the dialog
+   * says why and offers only Close; without one it only locks confirm. A
+   * pull request it already opened stays shown.
+   */
+  readOnly?: { reason?: string };
   onConfirm: () => void;
   onCommit: () => void;
   /** What `mode: commit` answered: the pull request. */
@@ -82,17 +92,25 @@ export function AgentDeleteDialog({
   onOpenChange,
   deletion,
   mode,
+  readOnly,
   onConfirm,
   onCommit,
   commitResult,
 }: AgentDeleteDialogProps) {
   const { failure, isDeleting, isCommitting } = deletion;
   const viaPullRequest = mode === 'commit';
+  const isCommitted =
+    viaPullRequest &&
+    commitResult !== undefined &&
+    isCommitSettled(commitResult);
+  // The writes a fresh read took away while the dialog is open; a pull
+  // request it already opened stays as it is shown.
+  const withdrawn = isCommitted ? undefined : readOnly;
   const check = useAgentCommitCheck(
     installation,
     namespace,
     name,
-    isOpen && viaPullRequest,
+    isOpen && viaPullRequest && !withdrawn?.reason,
   );
 
   // What stands in the way: the delete's own refusal once it answered, the
@@ -117,6 +135,35 @@ export function AgentDeleteDialog({
   const shownError = refused?.kind === 'other' ? refused.message : undefined;
   const isChecking = !refused && check.status === 'checking';
 
+  let lead: ReactNode;
+  if (withdrawn?.reason) {
+    lead = <AgentWritesWithdrawnAlert reason={withdrawn.reason} />;
+  } else if (releaseOutside) {
+    lead = (
+      <MissingReleaseFileAlert
+        missing={releaseOutside.missing}
+        message={releaseOutside.message}
+        action="delete"
+      />
+    );
+  } else {
+    lead = (
+      <>
+        {viaPullRequest && (
+          <Text variant="body-medium">
+            This agent is applied from GitOps, so agent-manager opens a pull
+            request as you that removes its files. The agent is deleted once it
+            is merged.
+          </Text>
+        )}
+        <Text variant="body-medium">
+          {viaPullRequest ? 'That ends' : 'This ends'} every running session
+          with this agent, including other people's.
+        </Text>
+      </>
+    );
+  }
+
   return (
     <ConfirmDialog
       isOpen={isOpen}
@@ -132,38 +179,18 @@ export function AgentDeleteDialog({
       // for a viewer.
       error={shownError}
       isConfirmDisabled={
-        viaPullRequest && !refused && (isChecking || Boolean(connect))
+        Boolean(withdrawn) ||
+        (viaPullRequest && !refused && (isChecking || Boolean(connect)))
       }
       isDone={
-        viaPullRequest &&
-        (Boolean(releaseOutside) ||
-          (commitResult !== undefined && isCommitSettled(commitResult)))
+        Boolean(withdrawn?.reason) ||
+        (viaPullRequest && (Boolean(releaseOutside) || isCommitted))
       }
       onConfirm={viaPullRequest ? onCommit : onConfirm}
     >
       <Flex direction="column" gap="3">
-        {releaseOutside ? (
-          <MissingReleaseFileAlert
-            missing={releaseOutside.missing}
-            message={releaseOutside.message}
-            action="delete"
-          />
-        ) : (
-          <>
-            {viaPullRequest && (
-              <Text variant="body-medium">
-                This agent is applied from GitOps, so agent-manager opens a pull
-                request as you that removes its files. The agent is deleted once
-                it is merged.
-              </Text>
-            )}
-            <Text variant="body-medium">
-              {viaPullRequest ? 'That ends' : 'This ends'} every running session
-              with this agent, including other people's.
-            </Text>
-          </>
-        )}
-        {connect && (
+        {lead}
+        {connect && !withdrawn?.reason && (
           <ConnectAgentManagerAlert
             installation={installation}
             message={connect.message}
@@ -176,7 +203,7 @@ export function AgentDeleteDialog({
             onSignedIn={deletion.reset}
           />
         )}
-        {isChecking && (
+        {isChecking && !withdrawn?.reason && (
           <LoadingIndicator label="Asking agent-manager whether it can open the pull request…" />
         )}
         {viaPullRequest && commitResult && (

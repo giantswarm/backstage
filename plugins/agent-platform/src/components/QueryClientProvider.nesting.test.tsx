@@ -1,4 +1,7 @@
-import { render, screen } from '@testing-library/react';
+import { ReactNode } from 'react';
+import { render as renderWithoutApis, screen } from '@testing-library/react';
+import { identityApiRef } from '@backstage/core-plugin-api';
+import { mockApis, TestApiProvider } from '@backstage/test-utils';
 import {
   QueryClient,
   QueryClientProvider as TanstackQueryClientProvider,
@@ -28,6 +31,13 @@ jest.mock('@tanstack/react-query-persist-client', () => {
 });
 
 const clientsRead: QueryClient[] = [];
+
+const render = (ui: ReactNode) =>
+  renderWithoutApis(
+    <TestApiProvider apis={[[identityApiRef, mockApis.identity()]]}>
+      {ui}
+    </TestApiProvider>,
+  );
 
 const ClientReader = () => {
   clientsRead.push(useQueryClient());

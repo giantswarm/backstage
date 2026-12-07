@@ -29,6 +29,7 @@ import {
   parseAuthLoginResult,
   parseAuthLogoutResult,
   reportedErrorHandler,
+  SharedCallCache,
 } from '@giantswarm/backstage-plugin-gs-node';
 import {
   MusterInstallationConfig,
@@ -47,7 +48,7 @@ import {
   type McpToolLatencyResponse,
   type McpUsageRead,
 } from './mcpUsage';
-import { UsageCache, usageCacheKey } from './usageCache';
+import { USAGE_CACHE_TTL_MS, usageCacheKey } from './usageCache';
 import { isOnMusterPages, requestHandoffTicket } from './handoff';
 import {
   type WorkloadTokenSource,
@@ -516,31 +517,41 @@ export async function createRouter(
    */
   const isRefused = (installation: MusterInstallationConfig): boolean =>
     reachability.get(musterProbeUrl(installation.url)).reachable === false;
+  const refusalReason = (installation: MusterInstallationConfig) =>
+    reachability.get(musterProbeUrl(installation.url)).reason ?? 'no answer';
   /**
-   * The 503 a refused call fails with: neither logged nor sent to Sentry, as
-   * the probe logs each state change itself.
+   * The 503 a refused call fails with: not sent to Sentry, as the probe
+   * reports each state change itself.
    */
   const refusalOf = (installation: MusterInstallationConfig) =>
     new MusterUnreachableError(
       installation.name,
-      `not reachable from this portal (${
-        reachability.get(musterProbeUrl(installation.url)).reason ?? 'no answer'
-      })`,
+      `not reachable from this portal (${refusalReason(installation)})`,
     );
   /**
    * Probes again at once after a call to the installation could not reach
    * its muster, unless calls are already refused: a muster that stopped
    * answering while its probe still says reachable would otherwise cost every
    * call a connection attempt until the probe's positive answer expires.
-   * Deduplicated by the cache.
+   * Deduplicated by the cache. When the address has no reachable MCP
+   * endpoint at all (no connection, or a 404), calls are refused at once
+   * instead: the probe cannot see every such case (an address with no MCP
+   * endpoint answers it 404), and each call would wait for the same failure
+   * again.
    */
   const reprobeAfter = (error: unknown) => {
     if (!(error instanceof MusterUnreachableError)) {
       return;
     }
     const installation = installations.get(error.installation);
-    if (installation && !isRefused(installation)) {
-      void reachability.refresh(musterProbeUrl(installation.url));
+    if (!installation || isRefused(installation)) {
+      return;
+    }
+    const probeUrl = musterProbeUrl(installation.url);
+    if (error.endpointUnreachable) {
+      reachability.markUnreachable(probeUrl, error.reason);
+    } else {
+      void reachability.refresh(probeUrl);
     }
   };
 
@@ -584,6 +595,10 @@ export async function createRouter(
       );
     }
     if (!allowUnreachable && isRefused(installationConfig)) {
+      logger.info('Muster call refused: installation not reachable', {
+        installation: installationConfig.name,
+        reason: refusalReason(installationConfig),
+      });
       throw refusalOf(installationConfig);
     }
     return { config: installationConfig, client };
@@ -1363,9 +1378,9 @@ export async function createRouter(
 
   // --- MCP usage (derived from muster's own Prometheus metrics) ------------
 
-  const usageCache = new UsageCache<McpUsageRead>();
-  const toolLatencyCache = new UsageCache<McpToolLatencyResponse>();
-  const prometheusServerCache = new UsageCache<string | undefined>();
+  const usageCache = new SharedCallCache<McpUsageRead>();
+  const toolLatencyCache = new SharedCallCache<McpToolLatencyResponse>();
+  const prometheusServerCache = new SharedCallCache<string | undefined>();
 
   /**
    * The authenticated Backstage user, excluding the shared guest identity:
@@ -1401,7 +1416,7 @@ export async function createRouter(
     const prometheusServer = await prometheusServerCache.read(
       prometheusServerKey(installation, userEntityRef),
       () => findPrometheusServer(client, installation, callOptions),
-      found => found !== undefined,
+      found => (found !== undefined ? USAGE_CACHE_TTL_MS : 0),
     );
     return prometheusServer
       ? { ...installation, prometheusServer }
@@ -1506,7 +1521,7 @@ export async function createRouter(
         );
         return read;
       },
-      read => read.usage.available && read.complete,
+      read => (read.usage.available && read.complete ? USAGE_CACHE_TTL_MS : 0),
     );
     res.json(usage);
   });
@@ -1557,7 +1572,7 @@ export async function createRouter(
           );
           return latency;
         },
-        answer => answer.available,
+        answer => (answer.available ? USAGE_CACHE_TTL_MS : 0),
       ),
     );
   });

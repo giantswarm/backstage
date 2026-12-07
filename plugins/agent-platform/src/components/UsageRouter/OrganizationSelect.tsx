@@ -49,25 +49,39 @@ export type OrganizationSelectProps = {
   installation: string | undefined;
   /** The namespaces on offer, in the order to show them. */
   namespaces: string[];
+  /**
+   * The namespaces on offer that are a removed organization's: still
+   * offered, so their spend stays reachable, and marked as removed.
+   */
+  removed?: ReadonlySet<string>;
   /** The selected namespace, or `undefined` for every organization. */
   value: string | undefined;
   onChange: (namespace: string | undefined) => void;
 };
 
+/** The line under a removed organization's namespace. */
+export const REMOVED_ORGANIZATION_DESCRIPTION =
+  'Removed: this namespace no longer exists';
+
 /**
- * The line under an option's name: what the platform is, since "None" alone
- * says little in a list of organizations; an organization's namespace, which
- * its name is not; for another namespace, its namespace only when another
- * option reads the same (`org-acme` and `agents-acme-x7k2q` both read
- * `acme`, `org-team-x` and `team-x` both `team-x`), so the two never look
- * like one, and nothing otherwise.
+ * The line under an option's name: that a removed organization's namespace
+ * is removed; what the platform is, since "None" alone says little in a list
+ * of organizations; an organization's namespace, which its name is not; for
+ * another namespace, its namespace only when another option reads the same
+ * (`org-acme` and `agents-acme-x7k2q` both read `acme`, `org-team-x` and
+ * `team-x` both `team-x`), so the two never look like one, and nothing
+ * otherwise.
  */
 function describe(
   namespace: string,
   directory: OrganizationDirectory,
   platform: string | undefined,
   sharesItsName: boolean,
+  isRemoved: boolean,
 ): string | undefined {
+  if (isRemoved) {
+    return REMOVED_ORGANIZATION_DESCRIPTION;
+  }
   switch (tenantKindOf(namespace, directory, platform)) {
     case 'platform':
       return 'Platform: agents available to every organization';
@@ -94,11 +108,13 @@ function cutsNameShort(root: HTMLElement | null): boolean {
  *
  * A selection the options do not hold (a deep link to a namespace with no
  * calls and no agents) is kept as an option, so the control shows the scope
- * the page is actually on.
+ * the page is actually on. A removed organization's namespace (`removed`)
+ * says so under its name.
  */
 export function OrganizationSelect({
   installation,
   namespaces,
+  removed,
   value,
   onChange,
 }: OrganizationSelectProps) {
@@ -147,6 +163,7 @@ export function OrganizationSelect({
                 directory,
                 platform,
                 sharingAName.has(namespace),
+                removed?.has(namespace) ?? false,
               ),
             })),
           ]}

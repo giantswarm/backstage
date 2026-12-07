@@ -62,6 +62,7 @@ describe('fixture scenarios', () => {
       now: _now,
       installations,
       toolsetPresets,
+      models,
       ...lists
     } = scenarioDataSet('empty');
     expect(installations).toHaveLength(FIXTURE_INSTALLATIONS.length);
@@ -69,6 +70,11 @@ describe('fixture scenarios', () => {
       expect([list, items]).toEqual([list, []]);
     }
     expect(toolsetPresets).toEqual([]);
+    // No organization's: only each installation's own default and that of
+    // the public namespace another organization shares an agent from.
+    expect(new Set(models.map(model => model.state))).toEqual(
+      new Set(['platform', 'foreignPublicDefault']),
+    );
   });
 
   it('has hundreds of items in the lists of many', () => {

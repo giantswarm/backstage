@@ -10,6 +10,7 @@ import {
 import { useApi } from '@backstage/core-plugin-api';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { isAwaitingData } from '@giantswarm/backstage-plugin-ui-react';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Sessions use the shared installation inventory and scope.
 import {
   applyInstallationScope,
   useInstallationInventory,
@@ -31,7 +32,13 @@ import {
 } from '../../lib/readFailure';
 import { readSessionsOnce } from '../../lib/readSessionsOnce';
 import { PortalSessionEndedError } from '../../lib/portalSession';
-import { SessionRow, sortSessionRows, toSessionRow } from './helpers';
+import {
+  SessionRow,
+  sortSessionRows,
+  toSessionRow,
+  type SessionAgentIndex,
+} from './helpers';
+import { homeFirst } from '../../hooks/homeFirst';
 
 export type SessionsContextValue = {
   /**
@@ -138,8 +145,9 @@ const SessionsContext = createContext<SessionsContextValue | undefined>(
  * section's scope that runs kagent and that the backend proxies, and exposes
  * them as plain rows.
  *
- * Agent names and avatars are resolved against the `Agent` CRs loaded by
- * {@link AgentsDataProvider}, so this must be mounted inside one.
+ * Agent names are resolved against `agentIndex`; without one, against the
+ * `Agent` CRs loaded by {@link AgentsDataProvider}, which must then be mounted
+ * above.
  *
  * Unlike {@link AgentsDataProvider} this keeps **no sticky per-installation
  * cache**. That machinery exists there because `useResources` returns fresh
@@ -156,9 +164,50 @@ const SessionsContext = createContext<SessionsContextValue | undefined>(
 export function SessionsDataProvider({
   children,
   enabled = true,
+  agentIndex,
 }: {
   children: ReactNode;
   enabled?: boolean;
+  /** The agents sessions are named after; {@link AgentsDataProvider}'s when absent. */
+  agentIndex?: SessionAgentIndex;
+}) {
+  if (agentIndex) {
+    return (
+      <SessionsData enabled={enabled} agentIndex={agentIndex}>
+        {children}
+      </SessionsData>
+    );
+  }
+  return (
+    <SessionsDataNamedAfterLoadedAgents enabled={enabled}>
+      {children}
+    </SessionsDataNamedAfterLoadedAgents>
+  );
+}
+
+function SessionsDataNamedAfterLoadedAgents({
+  children,
+  enabled,
+}: {
+  children: ReactNode;
+  enabled: boolean;
+}) {
+  const agentIndex = useAgentIndex();
+  return (
+    <SessionsData enabled={enabled} agentIndex={agentIndex}>
+      {children}
+    </SessionsData>
+  );
+}
+
+function SessionsData({
+  children,
+  enabled,
+  agentIndex,
+}: {
+  children: ReactNode;
+  enabled: boolean;
+  agentIndex: SessionAgentIndex;
 }) {
   const kagentApi = useApi(kagentApiRef);
   const queryClient = useQueryClient();
@@ -239,24 +288,20 @@ export function SessionsDataProvider({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kagentKey, proxiedKey, notReachableKey, allowlistFailed, enabled]);
 
-  // Home first, literally: the home installation's sessions are requested
-  // alone, and the other installations' only once that request has answered
-  // (or failed), so the person's own sessions are on screen before any other
-  // installation is asked -- and before any other installation's token is
-  // minted. Read from the cache rather than from `sessionQueries` below, which
-  // this decides the `enabled` flags of; the home query is one of them, so its
+  // Home first (`homeFirst`): no other installation is asked, nor its token
+  // minted, before the home's sessions answered. The home's answer is read
+  // from the cache rather than from `sessionQueries` below, which this
+  // decides the `enabled` flags of; the home query is one of them, so its
   // answer re-renders this provider and the flags follow.
-  const homeTargeted = home !== undefined && targets.includes(home);
-  const homeState = homeTargeted
-    ? queryClient.getQueryState(sessionsQueryKey(home))
-    : undefined;
-  const homeSettled =
-    !homeTargeted ||
-    homeState?.status === 'success' ||
-    homeState?.status === 'error';
-  const queriedTargets = homeSettled
-    ? targets
-    : targets.filter(installation => installation === home);
+  const homeState =
+    home !== undefined && targets.includes(home)
+      ? queryClient.getQueryState(sessionsQueryKey(home))
+      : undefined;
+  const { homeSettled, queried: queriedTargets } = homeFirst(
+    targets,
+    home,
+    homeState?.status === 'success' || homeState?.status === 'error',
+  );
 
   const sessionQueries = useQueries({
     queries: targets.map(installation => ({
@@ -272,8 +317,6 @@ export function SessionsDataProvider({
   // The identity probes follow the same order: no request leaves for another
   // installation before the home has answered.
   const capabilitiesFor = useKagentCapabilitiesMap(queriedTargets);
-
-  const agentIndex = useAgentIndex();
 
   // useQueries returns fresh arrays every render, so key the memo on a stable
   // signature of the per-installation outcomes.

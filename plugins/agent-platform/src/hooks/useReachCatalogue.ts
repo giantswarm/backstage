@@ -1,6 +1,10 @@
 import { useMemo } from 'react';
 import { useQueries, type UseQueryResult } from '@tanstack/react-query';
-import type { MusterApi } from '@giantswarm/backstage-plugin-muster';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- These pages share muster's session catalogue and connector UI.
+import {
+  connectingServersRefetchInterval,
+  type MusterApi,
+} from '@giantswarm/backstage-plugin-muster';
 
 import { musterToolCatalogueQueryKey } from '../lib/queryKeys';
 import { buildCatalogue, type CatalogueGroup } from '../lib/toolset';
@@ -32,6 +36,7 @@ export function useReachCatalogue(
     !catalogue.isUnavailable &&
     !catalogue.isLoading &&
     !catalogue.error &&
+    !catalogue.connecting?.length &&
     !isLoadingServers;
   return useMemo(
     () =>
@@ -69,6 +74,7 @@ export function useReachCataloguesByInstallation(
     queries: installations.map(installation => ({
       queryKey: musterToolCatalogueQueryKey(installation),
       enabled: Boolean(musterApi),
+      refetchInterval: connectingServersRefetchInterval,
       // The same read as `useMusterToolCatalogue`, under the same key.
       queryFn: () =>
         musterApi!.listTools(installation).catch(failure => {
@@ -83,7 +89,7 @@ export function useReachCataloguesByInstallation(
     installations.forEach((installation, index) => {
       const answer = answers[index];
       const own = servers.get(installation);
-      if (!answer || !own || own.isLoading) {
+      if (!answer || answer.connecting?.length || !own || own.isLoading) {
         return;
       }
       byInstallation.set(

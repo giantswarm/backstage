@@ -289,6 +289,7 @@ export function NewAgentToolsPage() {
     servers,
     tools: catalogueTools,
     serversRequiringAuth,
+    connecting,
   } = useMemo(
     () =>
       connectorsForTenant(
@@ -297,12 +298,14 @@ export function NewAgentToolsPage() {
         tenant,
         catalogue.serversRequiringAuth,
         key => publicServerOwner(key) !== undefined,
+        catalogue.connecting,
       ),
     [
       installationServers,
       catalogue.tools,
       tenant,
       catalogue.serversRequiringAuth,
+      catalogue.connecting,
       publicServerOwner,
     ],
   );
@@ -369,8 +372,15 @@ export function NewAgentToolsPage() {
         servers,
         serversRequiringAuth,
         publicServerOwner,
+        connecting,
       ),
-    [catalogueTools, servers, serversRequiringAuth, publicServerOwner],
+    [
+      catalogueTools,
+      servers,
+      serversRequiringAuth,
+      publicServerOwner,
+      connecting,
+    ],
   );
   const connectors = useMemo(() => connectorsOf(groups), [groups]);
   const inventory = useMemo(() => catalogueInventory(groups), [groups]);
@@ -407,6 +417,8 @@ export function NewAgentToolsPage() {
   const presetResolved =
     presetBase !== undefined &&
     !isCatalogueLoading &&
+    !catalogue.connecting?.length &&
+    !presetResolution.connecting?.length &&
     presetResolution.status === 'resolved' &&
     !presetResolution.truncated;
   // While the toolset holds a preset, the grid and the catalogue show what it
@@ -944,21 +956,6 @@ export function NewAgentToolsPage() {
           </Flex>
         </section>
 
-        {offersApproval && (
-          <AgentApprovalSettings
-            selection={signIn.toolset}
-            draft={approval.draft}
-            report={approval.report}
-            servers={servers}
-            labelOf={server => labels.get(server) ?? server}
-            onSetting={setApprovalSetting}
-            onDefault={setApprovalDefault}
-            viaGit={edit?.writeMode === 'commit'}
-            notEnforced={approvalNotEnforced(edit?.agent)}
-            pending={approvalEnforcementOf(edit?.agent) === 'pending'}
-          />
-        )}
-
         {individualOpen && (
           <Card>
             <CardBody>
@@ -1116,6 +1113,23 @@ export function NewAgentToolsPage() {
               </Flex>
             </CardBody>
           </Card>
+        )}
+
+        {/* How it asks comes after the individual tools, so opening them
+            shows the catalogue right below the link. */}
+        {offersApproval && (
+          <AgentApprovalSettings
+            selection={signIn.toolset}
+            draft={approval.draft}
+            report={approval.report}
+            servers={servers}
+            labelOf={server => labels.get(server) ?? server}
+            onSetting={setApprovalSetting}
+            onDefault={setApprovalDefault}
+            viaGit={edit?.writeMode === 'commit'}
+            notEnforced={approvalNotEnforced(edit?.agent)}
+            pending={approvalEnforcementOf(edit?.agent) === 'pending'}
+          />
         )}
 
         {/* The organization's own connectors: no muster servers, so apart

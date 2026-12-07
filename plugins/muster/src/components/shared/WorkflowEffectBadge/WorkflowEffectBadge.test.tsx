@@ -62,6 +62,15 @@ describe('WorkflowEffectBadge', () => {
     ).toHaveAccessibleDescription('At least one step can change things.');
   });
 
+  it('explains itself only through its tooltip, in a workflow’s words', () => {
+    render(<WorkflowEffectBadge effect="reads" />);
+    const badge = screen.getByText('Reads');
+    expect(badge).toHaveTextContent(/^Reads$/);
+    expect(badge.querySelector('svg.lucide-eye')).not.toBeNull();
+    expect(badge.closest('[title]')).toBeNull();
+    expect(screen.queryByText(/This tool/)).toBeNull();
+  });
+
   it('leaves a tool’s badge without a hint or a tab stop', async () => {
     render(<EffectBadge effect="reads" />);
     await userEvent.tab();

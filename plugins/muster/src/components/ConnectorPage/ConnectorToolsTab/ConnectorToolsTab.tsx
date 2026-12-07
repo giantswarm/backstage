@@ -13,6 +13,7 @@ import {
   StackedRowList,
 } from '@giantswarm/backstage-plugin-ui-react';
 import { ToolSummary } from '../../../apis';
+import { ConnectingServersNotice } from '../../ConnectingServersNotice';
 import { toolEffect } from '../../../lib/toolAnnotations';
 import { toolMatchesQuery } from '../../../lib/toolSearch';
 import {
@@ -351,6 +352,9 @@ export function ConnectorToolsTab({
   );
 
   if (all.length === 0) {
+    if (tools.connecting?.length) {
+      return <ConnectingServersNotice names={tools.connecting} />;
+    }
     if (signInGate) {
       return <>{signInGate}</>;
     }
@@ -372,6 +376,7 @@ export function ConnectorToolsTab({
 
   return (
     <Flex direction="column" gap="0">
+      <ConnectingServersNotice names={tools.connecting ?? []} />
       {signInGate}
       {approvalNote}
       {reportsApproval &&

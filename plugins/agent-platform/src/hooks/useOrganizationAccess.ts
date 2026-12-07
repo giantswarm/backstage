@@ -6,12 +6,25 @@ import {
 
 /** What the person may change inside one organization namespace. */
 export type OrganizationAccess = {
-  /** Add and remove members: write the namespace's RoleBindings. */
-  members: boolean;
+  /**
+   * Add a member: create a RoleBinding of the namespace, or update the one
+   * of the role, as `add_organization_member` writes it.
+   */
+  addMembers: boolean;
+  /**
+   * Remove a member: update a RoleBinding of the namespace, or delete it
+   * when its last subject goes, as `remove_organization_member` writes it.
+   */
+  removeMembers: boolean;
   /** Add models: create ModelConfigs. */
   models: boolean;
   /** Replace a key or a credential: replace the namespace's Secrets. */
   credentials: boolean;
+  /**
+   * A review of the members' rights failed, so `addMembers` and
+   * `removeMembers` read `false` without the API server having said no.
+   */
+  membersUnknown: boolean;
   /** A review is still out: every right reads `false` until it answers. */
   isLoading: boolean;
 };
@@ -28,29 +41,73 @@ export function useOrganizationAccess(
   installation: string,
   namespace: string,
 ): OrganizationAccess {
-  const members = useSelfSubjectAccessReview(installation, {
+  const binding = (verb: string) => ({
     group: 'rbac.authorization.k8s.io',
     resource: 'rolebindings',
     namespace,
-    verb: 'create',
+    verb,
   });
-  const models = useSelfSubjectAccessReview(installation, {
-    group: ModelConfig.group,
-    resource: ModelConfig.plural,
+  const createBindings = useSelfSubjectAccessReview(
+    installation,
+    binding('create'),
+  );
+  const updateBindings = useSelfSubjectAccessReview(
+    installation,
+    binding('update'),
+  );
+  const deleteBindings = useSelfSubjectAccessReview(
+    installation,
+    binding('delete'),
+  );
+  const { models, credentials, isLoading } = useModelKeyAccess(
+    installation,
     namespace,
-    verb: 'create',
-  });
-  const credentials = useSelfSubjectAccessReview(installation, {
-    group: '',
-    resource: 'secrets',
-    namespace,
-    verb: 'update',
-  });
+  );
+  const memberReviews = [createBindings, updateBindings, deleteBindings];
   return {
-    members: members.allowed,
+    addMembers: createBindings.allowed && updateBindings.allowed,
+    removeMembers: updateBindings.allowed && deleteBindings.allowed,
+    membersUnknown: memberReviews.some(review => review.isError),
+    models,
+    credentials,
+    isLoading: isLoading || memberReviews.some(review => review.isLoading),
+  };
+}
+
+/**
+ * The model and key rights of {@link useOrganizationAccess} alone, for a
+ * page that offers no member action.
+ */
+export function useModelKeyAccess(
+  installation: string,
+  namespace: string,
+  /** Without `enabled`, no review is asked and every right reads `false`. */
+  options: { enabled?: boolean } = {},
+): Pick<OrganizationAccess, 'models' | 'credentials' | 'isLoading'> {
+  const models = useSelfSubjectAccessReview(
+    installation,
+    {
+      group: ModelConfig.group,
+      resource: ModelConfig.plural,
+      namespace,
+      verb: 'create',
+    },
+    options,
+  );
+  const credentials = useSelfSubjectAccessReview(
+    installation,
+    {
+      group: '',
+      resource: 'secrets',
+      namespace,
+      verb: 'update',
+    },
+    options,
+  );
+  return {
     models: models.allowed,
     credentials: credentials.allowed,
-    isLoading: members.isLoading || models.isLoading || credentials.isLoading,
+    isLoading: models.isLoading || credentials.isLoading,
   };
 }
 

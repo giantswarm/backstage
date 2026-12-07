@@ -1,3 +1,4 @@
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- These pages share muster's connector catalogue.
 import {
   MCPServer,
   type ToolSummary,
@@ -5,6 +6,24 @@ import {
 
 import { buildCatalogue, connectorOfTool } from '../lib/toolset';
 import { connectorsForTenant, serverInfoOf } from './useMusterServers';
+
+it('keeps pending connectors within the same organization visibility rules', () => {
+  const connecting = ['mine/wiki', 'other/wiki', 'public/wiki', 'kubernetes'];
+  expect(
+    connectorsForTenant(
+      [],
+      [],
+      'mine',
+      [],
+      key => key.startsWith('public/'),
+      connecting,
+    ).connecting,
+  ).toEqual(['mine/wiki', 'public/wiki', 'kubernetes']);
+  expect(
+    connectorsForTenant([], [], undefined, [], undefined, connecting)
+      .connecting,
+  ).toEqual(connecting);
+});
 
 function mcpServer(namespace: string, name: string, state = 'Connected') {
   return new MCPServer(

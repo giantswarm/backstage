@@ -33,6 +33,66 @@ const ORGANIZATION_CONNECTOR_SEGMENT = (() => {
   return match[1];
 })();
 
+/**
+ * The path of the item the index of seeded states lists with a note that
+ * contains `shows`: the base data set's, read from docs/fixtures-index.md,
+ * which `yarn fixtures index` writes from the data set this module, run by
+ * Node, cannot import.
+ */
+const indexedPath = shows => indexedItem(shows).path;
+
+/**
+ * The name and path of the first item the index of seeded states lists with
+ * a note that contains `shows` and a path that contains `within`.
+ */
+const indexedItem = (shows, within = '') => {
+  const index = readFileSync(
+    new URL('../../../../docs/fixtures-index.md', import.meta.url),
+    'utf8',
+  );
+  const item = index
+    .split('\n')
+    .filter(line => line.startsWith('| ') && line.includes(shows))
+    .map(line => ({
+      name: line.split('|')[1].trim(),
+      path: /`([^`]+)`\s*\|\s*$/.exec(line)?.[1],
+    }))
+    .find(({ path }) => path?.includes(within));
+  if (!item) {
+    throw new Error(`docs/fixtures-index.md lists nothing that shows "${shows}"`);
+  }
+  return item;
+};
+
+/**
+ * Opens the agent page at `path()`. Base only: the index lists the base data
+ * set's.
+ */
+const openAgent = path => async ({ page, scenario, skip }) => {
+  if (scenario !== 'base') skip("the agent is the base data set's");
+  await page.goto(new URL(path(), page.url()).href);
+};
+
+/**
+ * Opens Make public… in the agent page's actions menu, and waits for the
+ * dry run's `answer`.
+ */
+const moveDialog = answer => ({
+  name: 'move dialog',
+  run: async ({ page, skip }) => {
+    const menu = page.getByRole('button', { name: 'Agent actions' });
+    if (!(await shows(menu, 15000))) skip('no actions menu');
+    await menu.click();
+    const move = page.getByRole('menuitem', { name: /^Make public/ });
+    if (!(await shows(move))) skip('no Make public offered');
+    await move.click();
+    await page.getByRole('dialog').getByText(answer).first().waitFor();
+  },
+});
+
+/** The note of the organization whose admin the person is, in the index. */
+const ADMIN_ORGANIZATION = 'Ready, you its admin: Delete organization';
+
 /** Whether `locator` shows up within `ms`. */
 const shows = (locator, ms = 5000) =>
   locator
@@ -97,6 +157,23 @@ const sortBy = value => ({
     await page.getByRole('option', { name: value, exact: true }).click();
   },
 });
+
+/** The agent page's Update all skills to latest… dialog. */
+const updateSkillsDialog = page =>
+  page.getByRole('dialog', { name: /^Update all skills of / });
+
+/** Opens Update all skills to latest… from the agent page's Agent actions. */
+const openUpdateSkills = async ({ page, skip }) => {
+  const actions = page.getByRole('button', { name: 'Agent actions' });
+  if (!(await shows(actions))) skip('no Agent actions');
+  await actions.click();
+  const item = page.getByRole('menuitem', {
+    name: 'Update all skills to latest…',
+  });
+  if (!(await shows(item))) skip('Update all skills to latest… is not offered');
+  await item.click();
+  await updateSkillsDialog(page).waitFor();
+};
 
 /** Turns on every column of the Platform section's clusters list. */
 const everyClusterColumn = {
@@ -386,6 +463,25 @@ export default [
     '/edit',
   ]),
   {
+    // At phone width the page's side column folds under "Details", an
+    // accordion whose panel is a role=group the touching rule still checks.
+    name: 'Agent · Details open',
+    path: '/customize/agents',
+    widths: [375],
+    setup: openFirst('/customize/agents/'),
+    states: [
+      {
+        name: 'Details open',
+        run: async ({ page, skip }) => {
+          const details = page.getByRole('button', { name: 'Details', exact: true });
+          if (!(await shows(details))) skip('no Details fold-out');
+          await details.click();
+        },
+        shift: false,
+      },
+    ],
+  },
+  {
     name: 'New session dialog with toolchains',
     path: '/customize/agents',
     setup: openFirst('/customize/agents/'),
@@ -415,6 +511,74 @@ export default [
         },
       },
     ],
+  },
+  {
+    // A write dialog whose writes a fresh read withdraws while it is open
+    // (giantswarm/backstage#3707): agent-manager's fixture reads the base
+    // data set's `writesWithdrawn` agent unconfirmed from 10 seconds after
+    // its first read, and Update all skills to latest… reads the agent
+    // again when it opens 15 seconds or more after the page did.
+    name: 'Agent · writes withdrawn',
+    path: '/customize/agents',
+    setup: async ({ page, scenario, skip }) => {
+      if (scenario !== 'base') skip("the agent is the base data set's");
+      await page.goto(
+        new URL(indexedPath('You can no longer change this agent'), page.url())
+          .href,
+      );
+    },
+    states: [
+      { name: 'Update skills open', run: openUpdateSkills },
+      {
+        name: 'writes withdrawn',
+        run: async step => {
+          const { page } = step;
+          const dialog = updateSkillsDialog(page);
+          const withdrawn = dialog.getByText(
+            'You can no longer change this agent',
+          );
+          // A first open 15 seconds or more after the page's read (a slow
+          // load) read the agent again already: the menu offers the dialog
+          // no more, so it stays open.
+          if (!(await withdrawn.isVisible())) {
+            await page.keyboard.press('Escape');
+            await dialog.waitFor({ state: 'detached' });
+            // The page's reading of the agent is stale after 15 seconds.
+            await page.waitForTimeout(16000);
+            await openUpdateSkills(step);
+          }
+          await withdrawn.waitFor();
+        },
+        // The dialog offers only Close now.
+        shift: false,
+      },
+    ],
+  },
+  {
+    // The move to public of an agent whose model the public namespace
+    // lacks: the dry run's switch to its default model, above the sessions
+    // (giantswarm/giantswarm#39774). The admin's organization's failed agent
+    // runs on a model no namespace holds.
+    name: 'Agent · move with a model change',
+    path: '/customize/agents',
+    setup: openAgent(
+      () =>
+        indexedItem(
+          'its ModelConfig "retired" is not found',
+          `/agents-${indexedPath(ADMIN_ORGANIZATION).split('/').pop()}-`,
+        ).path,
+    ),
+    states: [moveDialog(/^Its model changes from /)],
+  },
+  {
+    // The move to public of an organization whose public namespace has no
+    // model: refused, with what to do, and no Make public.
+    name: 'Agent · move refused, no public model',
+    path: '/customize/agents',
+    setup: openAgent(
+      () => indexedItem('Ready, of an organization missing from git').path,
+    ),
+    states: [moveDialog(/^Nothing was moved\./)],
   },
   { name: 'New agent', path: '/customize/agents/new' },
   { name: 'Skills', path: '/customize/skills' },
@@ -488,6 +652,14 @@ export default [
     '/used-by',
     '/edit',
   ]).map(p => ({ ...p, setup: openFirstModel(p.name) })),
+  // The model whose key Secret is missing, in a namespace no organization
+  // owns: its delete check fails, so an alert stands above the tab's first
+  // box (Overview's readiness alert, Usage's tiles).
+  ...['', '/usage'].map(tab => ({
+    name: `Model · incomplete${tab ? ` ${tab}` : ''}`,
+    path: '/customize/models',
+    setup: openModelNamed('claude-direct', tab),
+  })),
   { name: 'Add a model', path: '/customize/models/new' },
   { name: 'Model hosting', path: '/customize/models/hosting' },
   { name: 'Hosting capacity', path: '/customize/models/hosting/capacity' },
@@ -519,6 +691,52 @@ export default [
   { name: 'Usage · Cost', path: '/usage/cost' },
   { name: 'Usage · Your sessions', path: '/usage/your-sessions' },
   { name: 'Usage · Connectors', path: '/usage/connectors' },
+  {
+    // A removed organization's namespace in the Organization select
+    // (giantswarm/backstage#3720): listed last, "Removed: …" under its name.
+    name: 'Usage · Cost · removed organization',
+    path: '/usage/cost',
+    setup: async ({ page, scenario, skip }) => {
+      if (scenario !== 'base') skip("the namespace is the base data set's");
+      await page.goto(
+        new URL(
+          indexedPath("A removed organization's namespace"),
+          page.url(),
+        ).href,
+      );
+    },
+    states: [
+      {
+        name: 'Organization select open',
+        run: async ({ page, skip }) => {
+          const select = page.locator(
+            '.agent-platform-usage-organization-select button',
+          );
+          if (!(await shows(select))) skip('no Organization select');
+          await select.click();
+          // The mark is the option's description, not its name.
+          await page
+            .getByRole('option')
+            .filter({ hasText: 'no longer exists' })
+            .first()
+            .waitFor();
+        },
+        shift: false,
+      },
+    ],
+  },
+  {
+    // Another organization's public agent, read-only: its alert names that
+    // organization's admins (giantswarm/backstage#3720).
+    name: "Agent · another organization's public agent",
+    path: '/customize/agents',
+    setup: async ({ page, scenario, skip }) => {
+      if (scenario !== 'base') skip("the agent is the base data set's");
+      await page.goto(
+        new URL(indexedPath("only Quince's admins"), page.url()).href,
+      );
+    },
+  },
   { name: 'Profile', path: '/profile' },
   {
     name: 'Platform · Clusters',
@@ -619,6 +837,21 @@ function openFirstModel(name) {
       return;
     }
     await openFirst('/customize/models/', tab)(step);
+  };
+}
+
+/** The page of the first model called `model` the list links, with `tab`. */
+function openModelNamed(model, tab) {
+  return async ({ page, skip }) => {
+    const href = await page.evaluate(
+      m =>
+        [...document.querySelectorAll('a[href^="/customize/models/"]')]
+          .map(a => a.getAttribute('href').split('?')[0])
+          .find(h => h.endsWith(`/${m}`)),
+      model,
+    );
+    if (!href) skip(`no model ${model} listed`);
+    await page.goto(new URL(href + tab, page.url()).href);
   };
 }
 
