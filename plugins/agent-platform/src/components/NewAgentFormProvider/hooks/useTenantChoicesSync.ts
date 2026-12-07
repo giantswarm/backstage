@@ -91,7 +91,7 @@ export function useTenantChoicesSync(): TenantChoicesSync {
   // agent-manager does not send is not known, and keeps the organization a
   // choice (`mayCreateAgentsIn`).
   const memberships = mine ? organizationTenantChoices(mine) : undefined;
-  // An agent an organization's page started in its public namespace goes
+  // An agent of an organization's public namespace (its Public owner) goes
   // there alone, where agent-manager lists it among the places the person
   // may create agents in (an access review as the person); else nowhere.
   const publicAgent =

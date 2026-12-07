@@ -7,7 +7,14 @@ import {
   AgentgatewayRequestsTotal,
 } from '../mimirMetrics';
 import { FIXTURE_INSTALLATION } from '../fixtureMode';
-import { DAY, type FixtureAgent } from './builders';
+import {
+  DAY,
+  fixturePublicAgentsOf,
+  type FixtureAgent,
+  type FixtureInstallation,
+  type FixtureOrganization,
+  type FixtureShows,
+} from './builders';
 import type { FixtureDataSet } from './dataSet';
 import { hashOf } from './random';
 
@@ -20,7 +27,10 @@ import { hashOf } from './random';
  *
  * - the agents with traffic are the ready agents of ready organizations, the
  *   ones with sessions, by their namespace and name (the gateway's
- *   `agent_namespace` and `agent`);
+ *   `agent_namespace` and `agent`), and, on an installation with such
+ *   agents, the agents of the public namespaces ({@link
+ *   fixturePublicAgentsOf}), which the teammates run, so an organization's
+ *   public line has spend;
  * - the person ({@link FIXTURE_PERSON_EMAIL}) calls the models through their
  *   sessions, on the days each session ran, and two teammates call them every
  *   working day of the {@link GATEWAY_HISTORY_DAYS} before, busier in some
@@ -28,7 +38,10 @@ import { hashOf } from './random';
  *   on the first installation a share of one agent's calls names no one
  *   (`unknown`);
  * - every agent runs on its organization's default model
- *   ({@link FIXTURE_AGENT_MODEL}), priced at its list price.
+ *   ({@link FIXTURE_AGENT_MODEL}), priced at its list price;
+ * - the namespace of an organization removed since
+ *   ({@link FixtureRemovedNamespace}) has the teammates' calls until the day
+ *   it was removed, so its spend stays in the windows that reach back to it.
  */
 
 /** The person fixture mode signs in, as the gateway's `user` label names them. */
@@ -36,6 +49,52 @@ export const FIXTURE_PERSON_EMAIL = 'guest@example.com';
 
 /** The model the fixture agents run on: their default ModelConfig's `spec.model`. */
 export const FIXTURE_AGENT_MODEL = 'gpt-4.1-mini';
+
+/**
+ * The namespace of an organization removed since, as the gateway's usage
+ * still names it: the cluster no longer has the namespace, and no
+ * agent-manager answer names its organization.
+ */
+export type FixtureRemovedNamespace = FixtureShows & {
+  installation: string;
+  namespace: string;
+  /** The agent that had calls there. */
+  agent: string;
+  /** How many days before the data set's `now` it was removed. */
+  removedDaysAgo: number;
+};
+
+/** The removed organization's namespace, on {@link FIXTURE_INSTALLATION}. */
+export const REMOVED_ORGANIZATION_NAMESPACE = 'agents-sedge-7c2d9';
+
+/**
+ * The namespaces of removed organizations: one on {@link
+ * FIXTURE_INSTALLATION}, where it has organizations of its own, removed
+ * twelve days ago, so its spend is in the default 30 days. Drawn from no
+ * random number, so adding it left every other list as it was.
+ */
+export function buildRemovedNamespaces(
+  installations: readonly Pick<FixtureInstallation, 'name' | 'state'>[],
+  organizations: readonly Pick<FixtureOrganization, 'installation'>[],
+): FixtureRemovedNamespace[] {
+  return installations.some(
+    ({ name, state }) => name === FIXTURE_INSTALLATION && state === 'reachable',
+  ) &&
+    organizations.some(
+      organization => organization.installation === FIXTURE_INSTALLATION,
+    )
+    ? [
+        {
+          installation: FIXTURE_INSTALLATION,
+          namespace: REMOVED_ORGANIZATION_NAMESPACE,
+          agent: 'intake-desk',
+          removedDaysAgo: 12,
+          shows:
+            "A removed organization's namespace with spend in the window: Removed under its name in the Organization filter, after the current ones, and its spend still in the totals.",
+        },
+      ]
+    : [];
+}
 
 /** Others who call the fixture agents. */
 const TEAMMATES = ['sorrel@example.com', 'yarrow@example.com'] as const;
@@ -263,12 +322,27 @@ export function gatewayDaysOf(
   };
 
   // The teammates: most working days, a few weekends, each calendar day's
-  // calls the same whenever the data set is built.
-  for (const agent of agents) {
+  // calls the same whenever the data set is built. Where they run any agent
+  // they also run the public namespaces' agents; the person does not, so the
+  // person's model cost still agrees with their sessions.
+  const publicAgents =
+    agents.length > 0
+      ? fixturePublicAgentsOf(data.organizations, installation)
+      : [];
+  // A removed organization's agent: its calls end the day it was removed.
+  const removed = data.removedNamespaces
+    .filter(entry => entry.installation === installation)
+    .map(entry => ({
+      namespace: entry.namespace,
+      name: entry.agent,
+      lastDay: today - entry.removedDaysAgo * DAY,
+    }));
+  for (const agent of [...agents, ...publicAgents, ...removed]) {
+    const lastDay = 'lastDay' in agent ? agent.lastDay : today;
     for (const user of TEAMMATES) {
       const id = [installation, agent.namespace, agent.name, user];
       const weight = 0.4 + 1.2 * unit(...id);
-      for (let day = firstDay; day <= today; day += DAY) {
+      for (let day = firstDay; day <= lastDay; day += DAY) {
         const weekday = new Date(day).getUTCDay();
         const weekend = weekday === 0 || weekday === 6;
         const chance = unit(...id, day, 'active');

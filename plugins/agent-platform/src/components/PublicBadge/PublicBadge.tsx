@@ -4,14 +4,18 @@ import { InfoHint } from '@giantswarm/backstage-plugin-ui-react';
 import {
   PUBLIC_BADGE,
   publicBadgeDescription,
+  type PublicBadgeNoun,
   type PublicOwner,
 } from '../../lib/publicNamespaces';
 
 export type PublicBadgeProps = {
   /** The organization whose public namespace shares it. */
   owner: PublicOwner;
-  /** What it is: an agent, a connector, or the model public agents run on. */
-  noun?: 'agent' | 'connector' | 'model';
+  /**
+   * What it is: an agent, a connector, the model public agents run on, or
+   * the spend of the public agents.
+   */
+  noun?: PublicBadgeNoun;
 };
 
 /**

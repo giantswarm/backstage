@@ -471,7 +471,7 @@ describe('useStickToEnd', () => {
   it('counts a change announced with markReaderChange as the reader’s', () => {
     renderAtEnd();
 
-    // The tool activity switch, in the header, adds summaries.
+    // A control outside the conversation changes it.
     act(() => api.markReaderChange());
     grow(page, 400);
     expect(page.state.top).toBe(1200);

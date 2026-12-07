@@ -95,6 +95,14 @@ export const KubeDaemonsetStatusNumberReady = {
   source: 'kube-state-metrics',
 } as const satisfies PrometheusMetric;
 
+export const KubeNamespaceCreated = {
+  name: 'kube_namespace_created',
+  description:
+    'Unix creation timestamp of a namespace: one series for each namespace the cluster has, gone once the namespace is deleted.',
+  type: 'gauge',
+  source: 'kube-state-metrics',
+} as const satisfies PrometheusMetric;
+
 export const KubeDeploymentLabels = {
   name: 'kube_deployment_labels',
   description:
@@ -580,6 +588,7 @@ export const MetricsRegistry: readonly PrometheusMetric[] = [
   KubeStatefulsetStatusReplicasReady,
   KubeDaemonsetStatusDesiredNumberScheduled,
   KubeDaemonsetStatusNumberReady,
+  KubeNamespaceCreated,
   KubeDeploymentLabels,
   KubeStatefulsetLabels,
   KubeDaemonsetLabels,

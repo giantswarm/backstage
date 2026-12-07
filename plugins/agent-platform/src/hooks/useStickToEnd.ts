@@ -9,7 +9,7 @@ export const AT_END_THRESHOLD_PX = 48;
 
 /**
  * How long after a reader opens or closes something in the conversation (Show
- * more, a tool activity row, a `<details>` fold, the tool activity switch) a
+ * more, a tool activity row, a `<details>` fold) a
  * change of its height is theirs rather than the agent's (ms).
  */
 export const READER_CHANGE_MS = 500;

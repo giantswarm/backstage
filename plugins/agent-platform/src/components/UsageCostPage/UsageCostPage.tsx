@@ -24,12 +24,14 @@ import {
   CostPerDayCard,
   DataStartNote,
   LlmByAgentTable,
+  LlmByLineTable,
   LlmByModelTable,
   LlmByOrganizationTable,
   LlmByPersonTable,
   LlmUsageState,
   PricingCoverageAlert,
   PricingCoverageNote,
+  USAGE_LINE_LABELS,
 } from '../LlmUsage';
 import { useOrganizationDirectory } from '../OrganizationDirectoryProvider';
 
@@ -40,6 +42,10 @@ const useStyles = makeStyles((theme: Theme) => ({
     gap: theme.spacing(3),
   },
 }));
+
+/** What a person is in the by-person tables, under the last of them. */
+const PERSON_NOTE =
+  "A person is the gateway's user label: whom the runtime ran the turn for, an email. No person recorded marks calls the runtime named nobody for, the Claude harness's among them, and every call of an environment that switched the label off.";
 
 /**
  * Where the money went: the window's spend against the previous one, the
@@ -61,6 +67,13 @@ const useStyles = makeStyles((theme: Theme) => ({
  * figures have to be readable somewhere that does not depend on telling two
  * fills apart.
  *
+ * **An organization's two lines** (giantswarm/giantswarm#39343): narrowed to
+ * an organization with a public namespace, every figure is the
+ * organization's, its private and its public line together, and the
+ * Private and public card splits it into the two; in a calendar month each
+ * line has its own by-person table. Across every organization, its row is
+ * the two lines together, as the narrowed view it opens.
+ *
  * **Without the gateway metrics** the page keeps the honest one-paragraph
  * state (`LlmUsageState`), compact in the content column — but when the
  * reader's own runtimes reported a cost through kagent, that figure shows
@@ -68,7 +81,8 @@ const useStyles = makeStyles((theme: Theme) => ({
  * measured, not estimated. Never a fleet total, and the tile says so.
  */
 export function UsageCostPage() {
-  const { directory, platformNamespaceOf } = useOrganizationDirectory();
+  const { directory, platformNamespaceOf, publicOwnerOf } =
+    useOrganizationDirectory();
   const classes = useStyles();
   // The window: days back from today, or one calendar month, the chargeback
   // view (giantswarm/backstage#2672): a month also reads the by-person rows.
@@ -106,6 +120,17 @@ export function UsageCostPage() {
     row.kind === 'unattributed'
       ? undefined
       : withUsageOrganization(pathname, search, row.namespace);
+  // The organization's two lines, where the scope has them, and whose they
+  // are for the Public badge: the organization `list_organizations` names
+  // for the public namespace.
+  const lines = usage?.lines;
+  const publicLine = lines?.find(line => line.kind === 'public');
+  const lineOwner = publicLine
+    ? (publicOwnerOf(installation ?? '', publicLine.namespace) ?? {
+        organization:
+          directory.get(namespace ?? '')?.organization ?? namespace ?? '',
+      })
+    : undefined;
 
   // Only read for the gateway-less fallback below; the query key is shared
   // with the Overview and the Your sessions tab, so this costs no extra round.
@@ -198,6 +223,16 @@ export function UsageCostPage() {
                 currency={currency}
               />
             </div>
+            {/* The organization's spend as its two lines: what it pays for
+                its own agents, and for the agents it shares. */}
+            {lines && lineOwner && (
+              <LlmByLineTable
+                lines={lines}
+                owner={lineOwner}
+                currency={currency}
+                note="The organization pays for both lines. Private is what the agents of its organization namespace spent; Public is what the agents it shares with everyone on the environment spent in its public namespace, whoever ran them."
+              />
+            )}
             {/* The roll-up by organization, the cost centre: only across
                 every organization — narrowed to one it would be one row,
                 and the caption already names it. */}
@@ -207,7 +242,7 @@ export function UsageCostPage() {
                 currency={currency}
                 hrefFor={hrefForOrganization}
                 emptyMessage="The gateway attributed no calls to an organization in this window."
-                note="An organization is the namespace its agents run in, so its row covers every agent and every user there. None is the platform's shared agents, available to every organization. Unattributed marks calls the gateway placed in no namespace; a call it could match to no agent still counts for its namespace. Open an organization to narrow every figure on this page to it."
+                note="An organization is the namespace its agents run in, so its row covers every agent and every user there, and also its public namespace, where it shares agents with everyone on the environment. None is the platform's shared agents, available to every organization. Unattributed marks calls the gateway placed in no namespace; a call it could match to no agent still counts for its namespace. Open an organization to narrow every figure on this page to it, with its private and its public line apart."
               />
             )}
             <LlmByAgentTable
@@ -216,15 +251,28 @@ export function UsageCostPage() {
               emptyMessage="The gateway attributed no calls to an agent in this window."
               note="The runtime names each call's agent and person; the gateway records them for calls through the Substrate egress and attributes any other call to the calling pod's ServiceAccount. A row covers everyone's traffic through that agent. Removed marks an agent this portal no longer knows, and its spend stays in the totals. Unattributed marks traffic matched to no caller."
             />
-            {/* The monthly view's chargeback rows: who, beside which agent. */}
-            {month !== undefined && (
-              <LlmByPersonTable
-                rows={usage.byPerson ?? []}
-                currency={currency}
-                emptyMessage="The gateway named no person on a call in this month."
-                note="A person is the gateway's user label: whom the runtime ran the turn for, an email. No person recorded marks calls the runtime named nobody for, the Claude harness's among them, and every call of an environment that switched the label off."
-              />
-            )}
+            {/* The monthly view's chargeback rows: who, beside which agent;
+                an organization's two lines each by person. */}
+            {month !== undefined &&
+              (lines ? (
+                lines.map((line, index) => (
+                  <LlmByPersonTable
+                    key={line.id}
+                    title={`${USAGE_LINE_LABELS[line.kind]} line by person`}
+                    rows={line.byPerson ?? []}
+                    currency={currency}
+                    emptyMessage={`The gateway named no person on a call of the ${USAGE_LINE_LABELS[line.kind].toLowerCase()} line in this month.`}
+                    note={index === lines.length - 1 ? PERSON_NOTE : undefined}
+                  />
+                ))
+              ) : (
+                <LlmByPersonTable
+                  rows={usage.byPerson ?? []}
+                  currency={currency}
+                  emptyMessage="The gateway named no person on a call in this month."
+                  note={PERSON_NOTE}
+                />
+              ))}
             <LlmByModelTable
               rows={usage.byModel}
               currency={currency}

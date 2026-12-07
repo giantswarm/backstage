@@ -7,7 +7,9 @@
 export type ClusterTokenErrorReason =
   | 'session-expired'
   | 'broker_unreachable'
+  | 'broker_timeout'
   | 'broker_unavailable'
+  | 'broker_client_invalid'
   | 'exchange_failed'
   | 'subject_invalid'
   | 'unknown';

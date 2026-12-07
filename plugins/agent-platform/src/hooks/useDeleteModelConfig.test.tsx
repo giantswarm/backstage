@@ -9,6 +9,7 @@ import {
   ModelConfigInterface,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
 import { AgentManagerError } from '../lib/agentManager';
+import type { OrganizationListing } from '../lib/organizations';
 import {
   AgentManagerUnavailableError,
   useDeleteModelConfig,
@@ -33,6 +34,9 @@ jest.mock('./useMusterPluginApi', () => ({
 }));
 let mockPlatform: string | undefined = 'kagent';
 let mockPlatformLoading = false;
+// The person's organizations on gazelle (`list_organizations`), where a case
+// names them.
+let mockListing: OrganizationListing | undefined;
 const ORGANIZATION_NAMESPACE = 'agents-payments-x7k2q';
 jest.mock('../components/OrganizationDirectoryProvider', () => ({
   ...jest.requireActual('../components/OrganizationDirectoryProvider'),
@@ -46,6 +50,7 @@ jest.mock('../components/OrganizationDirectoryProvider', () => ({
         },
       ],
     ]),
+    organizationsOf: () => mockListing,
     installations: ['gazelle'],
     // The platform's namespace gazelle's get_info names, unless a case says
     // it is still read or could not be read.
@@ -180,6 +185,7 @@ beforeEach(() => {
   mockCallTool.mockReset();
   mockPlatform = 'kagent';
   mockPlatformLoading = false;
+  mockListing = undefined;
 });
 
 describe('useDeleteModelConfig', () => {
@@ -423,6 +429,43 @@ describe("an organization's model, deleted in the organization's mode", () => {
       );
     },
   );
+
+  it("checks and deletes a model agent-manager wrote in the organization's public namespace, by its name with public", async () => {
+    const PUBLIC_NAMESPACE = 'payments-shared-x7k2q';
+    agentManager(false);
+    mockListing = {
+      organizations: [
+        {
+          name: 'payments',
+          namespace: ORGANIZATION_NAMESPACE,
+          publicNamespace: PUBLIC_NAMESPACE,
+          permissions: { manage: false, member: true },
+        },
+      ],
+    };
+    const { result } = setup({
+      modelConfig: makeModelConfig({
+        namespace: PUBLIC_NAMESPACE,
+        labels: { 'app.kubernetes.io/managed-by': 'agent-manager' },
+      }),
+    });
+    await waitFor(() => expect(result.current.isDeletable).toBe(true));
+    await act(async () => {
+      await result.current.deleteModelConfig();
+    });
+
+    // Never the name alone: that acts on the organization namespace.
+    const place = { organization: 'payments', public: true };
+    expect(mockDeleteModel).toHaveBeenCalledWith(PUBLIC_NAMESPACE, 'qwen3', {
+      dryRun: true,
+      ...place,
+    });
+    expect(mockDeleteModel).toHaveBeenLastCalledWith(
+      PUBLIC_NAMESPACE,
+      'qwen3',
+      place,
+    );
+  });
 
   it('answers the pull request, and reports no deletion', async () => {
     agentManager(true, IN_GIT);
