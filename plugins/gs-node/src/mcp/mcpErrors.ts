@@ -150,15 +150,13 @@ export type McpFailurePhase = 'connect' | 'call';
 
 /**
  * Whether a failure while opening the session says this portal cannot reach
- * an MCP server at the address at all: the session did not open in time, the
- * connection itself failed, or the address answered 404. Another HTTP status
- * (a 502 while an edge restarts) does not say that.
+ * an MCP server at the address at all: the connection itself failed, or the
+ * address answered 404. A session that did not open in time does not say
+ * that (the server may be slow, not absent), nor does another HTTP status (a
+ * 502 while an edge restarts).
  */
 export function isEndpointUnreachableAtConnect(error: unknown): boolean {
-  if (isConnectDeadlineError(error)) {
-    return true;
-  }
-  if (!isTransportError(error)) {
+  if (isConnectDeadlineError(error) || !isTransportError(error)) {
     return false;
   }
   const status = statusCodeOf(error);

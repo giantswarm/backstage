@@ -51,9 +51,9 @@ export class MusterUnreachableError extends ReportedServiceUnavailableError {
   }
 
   /**
-   * Whether no MCP session could be opened at the installation's address
-   * (no answer in time, no connection, or a 404), as opposed to a failure on
-   * a session that was open. Calls to it can be refused for a while instead
+   * Whether no MCP session can be opened at the installation's address (no
+   * connection, or a 404), as opposed to a slow answer or a failure on a
+   * session that was open. Calls to it can be refused for a while instead
    * of each waiting for the same failure.
    */
   get endpointUnreachable(): boolean {

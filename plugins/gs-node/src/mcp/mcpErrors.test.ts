@@ -192,16 +192,16 @@ describe('a failure while opening the session', () => {
     ).toBe('the MCP session did not open in time');
   });
 
-  it('counts a deadline, a failed connection and a 404 as an unreachable endpoint', () => {
-    expect(isEndpointUnreachableAtConnect(initTimeout)).toBe(true);
-    expect(isEndpointUnreachableAtConnect(abortTimeout)).toBe(true);
+  it('counts a failed connection and a 404 as an unreachable endpoint', () => {
     expect(isEndpointUnreachableAtConnect(refused)).toBe(true);
     expect(
       isEndpointUnreachableAtConnect(transportError(404, 'page not found')),
     ).toBe(true);
   });
 
-  it('does not count another HTTP answer, a 401 or a foreign error', () => {
+  it('does not count a missed deadline, another HTTP answer, a 401 or a foreign error', () => {
+    expect(isEndpointUnreachableAtConnect(initTimeout)).toBe(false);
+    expect(isEndpointUnreachableAtConnect(abortTimeout)).toBe(false);
     expect(
       isEndpointUnreachableAtConnect(transportError(502, 'bad gateway')),
     ).toBe(false);

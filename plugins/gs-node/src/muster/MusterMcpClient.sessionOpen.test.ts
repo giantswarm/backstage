@@ -121,7 +121,7 @@ describe('MusterMcpClient opening a session', () => {
     expect(error.message).toBe(
       'wallaby did not answer: the MCP session did not open in time',
     );
-    expect(error.endpointUnreachable).toBe(true);
+    expect(error.endpointUnreachable).toBe(false);
     await new Promise(resolve => setTimeout(resolve, 100));
     expect(endpoint.pending).toBe(0);
   }, 15_000);
@@ -144,6 +144,6 @@ describe('MusterMcpClient opening a session', () => {
     expect(error.message).toBe(
       'wallaby did not answer: the MCP session did not open in time',
     );
-    expect(error.endpointUnreachable).toBe(true);
+    expect(error.endpointUnreachable).toBe(false);
   }, 15_000);
 });
