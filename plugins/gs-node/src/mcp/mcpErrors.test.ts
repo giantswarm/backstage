@@ -6,6 +6,7 @@ import {
 import {
   describeMcpFailure,
   isClosedClientError,
+  isEndpointUnreachableAtConnect,
   isLostSessionError,
   isRecoverableSessionError,
   isUnauthorizedTransportError,
@@ -148,6 +149,66 @@ describe('describeMcpFailure', () => {
       undefined,
     );
     expect(describeMcpFailure(undefined)).toBeUndefined();
+  });
+});
+
+describe('a failure while opening the session', () => {
+  const initTimeout = Object.assign(
+    new Error('MCP client initialization timed out after 5000ms'),
+    { name: 'MCPClientError' },
+  );
+  const abortTimeout = new DOMException(
+    'The operation was aborted due to timeout',
+    'TimeoutError',
+  );
+  const refused = new TypeError('fetch failed', {
+    cause: Object.assign(new Error('connect ECONNREFUSED'), {
+      code: 'ECONNREFUSED',
+    }),
+  });
+
+  it('reads a 404 as no MCP endpoint, not as a lost session', () => {
+    const notFound = transportError(404, 'page not found');
+    expect(describeMcpFailure(notFound, 'connect')).toBe(
+      'no MCP endpoint answers at this address (HTTP 404)',
+    );
+    expect(describeMcpFailure(notFound)).toBe(
+      'the MCP session was lost and could not be re-established',
+    );
+  });
+
+  it('names a session that did not open in time, from either client', () => {
+    expect(describeMcpFailure(initTimeout, 'connect')).toBe(
+      'the MCP session did not open in time',
+    );
+    expect(describeMcpFailure(abortTimeout, 'connect')).toBe(
+      'the MCP session did not open in time',
+    );
+    expect(
+      describeMcpFailure(
+        new Error('aborted', { cause: abortTimeout }),
+        'connect',
+      ),
+    ).toBe('the MCP session did not open in time');
+  });
+
+  it('counts a deadline, a failed connection and a 404 as an unreachable endpoint', () => {
+    expect(isEndpointUnreachableAtConnect(initTimeout)).toBe(true);
+    expect(isEndpointUnreachableAtConnect(abortTimeout)).toBe(true);
+    expect(isEndpointUnreachableAtConnect(refused)).toBe(true);
+    expect(
+      isEndpointUnreachableAtConnect(transportError(404, 'page not found')),
+    ).toBe(true);
+  });
+
+  it('does not count another HTTP answer, a 401 or a foreign error', () => {
+    expect(
+      isEndpointUnreachableAtConnect(transportError(502, 'bad gateway')),
+    ).toBe(false);
+    expect(
+      isEndpointUnreachableAtConnect(transportError(401, 'token expired')),
+    ).toBe(false);
+    expect(isEndpointUnreachableAtConnect(new Error('boom'))).toBe(false);
   });
 });
 
