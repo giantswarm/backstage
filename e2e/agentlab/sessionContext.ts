@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect } from './fixtures';
 
 /** A usage bag as kagent records it, under `adk_usage_metadata` and alike. */
@@ -76,17 +76,16 @@ async function settledUsage(page: Page, timeout: number): Promise<UsageBag[]> {
 }
 
 /**
- * After a finished turn: the composer's context chip is there exactly when
- * the turn reported one call's context. A runtime that reports a turn total
- * (`numTurns`, as the claude Harness and omp do) has one only when the total
- * is one call's (`numTurns` 1); otherwise the chip is absent. Neither case
- * shows a cost. Returns whether the chip shows, for the spec to say which
- * case it saw.
+ * After a finished turn: the composer's context chip shows the context when
+ * the turn reported one call's, and "Context n/a" otherwise: a runtime that
+ * reports a turn total (`numTurns`, as the claude Harness and omp do) has one
+ * only when the total is one call's (`numTurns` 1). Neither case shows a
+ * cost. Opens the popover and returns it, with whether the turn was one call.
  */
 export async function expectContextChipForTurn(
   page: Page,
   timeout = 60_000,
-): Promise<boolean> {
+): Promise<{ oneCall: boolean; popover: Locator }> {
   const bags = await settledUsage(page, timeout);
   // One bag that is no call's makes the whole turn's reading a total.
   const oneCall = bags.every(isOneCall);
@@ -96,15 +95,20 @@ export async function expectContextChipForTurn(
     await expect(
       chip,
       'the turn reported one call’s context, so the chip shows it',
-    ).toBeVisible({ timeout: 10_000 });
+    ).not.toHaveAccessibleName('Context window: not reported', {
+      timeout: 10_000,
+    });
   } else {
     await expect(
       chip,
-      'the turn reported no call’s context, so there is no chip',
-    ).toHaveCount(0);
+      'the turn reported no call’s context, so the chip reads Context n/a',
+    ).toHaveText('Context n/a', { timeout: 10_000 });
   }
   await expect(dock, 'the session shows no cost').not.toContainText(
     /cost|\$\d/i,
   );
-  return oneCall;
+  await chip.click();
+  const popover = page.getByRole('dialog', { name: 'Context window' });
+  await expect(popover).not.toContainText(/cost/i);
+  return { oneCall, popover };
 }

@@ -17,8 +17,8 @@ import { lab } from './lab';
  * `ui.giantswarm.io/display-name`, "oh-my-pi", which the kagent chart renders
  * from the `harnesses[]` entry. omp takes claude's Anthropic-protocol
  * ModelConfig and reports a price per turn, which the session does not show;
- * its bag is a turn total, so the context chip shows only when the bag counts
- * one call, and then lists the tokens.
+ * its bag is a turn total, so the context chip shows the context only when
+ * the bag counts one call ("Context n/a" otherwise), and lists the tokens.
  *
  * Needs a lab offering omp: the `omp` Harness (`agentlab configure --coding
  * --coding-harnesses claude,omp --coding-images omp=<digest>`) and an Anthropic
@@ -102,18 +102,15 @@ test('an omp agent from the "oh-my-pi" card answers a turn, and its session show
       'the composer offers Send again once the turn is over',
     ).toBeVisible({ timeout: 60_000 });
 
-    // omp reports a turn total with its price: the chip shows when the turn
-    // was one call (`numTurns` 1), and no cost either way.
-    if (await expectContextChipForTurn(admin)) {
-      await admin.getByRole('button', { name: /^Context window: / }).click();
-      const context = admin.getByRole('dialog', { name: 'Context window' });
-      await expect(
-        context,
-        "the omp turn's tokens, read off its final task status",
-      ).toContainText(/Tokens in \/ out\s*[1-9][\d.,]*k?\s*\/\s*[1-9]/);
-      await expect(context).toContainText(/Turns\s*1(?!\d)/);
-      await expect(context).not.toContainText(/cost/i);
-    }
+    // omp reports a turn total with its price: the chip shows the context
+    // when the turn was one call (`numTurns` 1), "Context n/a" otherwise, and
+    // no cost either way. The popover lists the turn's tokens in both.
+    const { popover } = await expectContextChipForTurn(admin);
+    await expect(
+      popover,
+      "the omp turn's tokens, read off its final task status",
+    ).toContainText(/Tokens in \/ out\s*[1-9][\d.,]*k?\s*\/\s*[1-9]/);
+    await expect(popover).toContainText(/Turns\s*1(?!\d)/);
   } catch (error) {
     failure = error;
   }

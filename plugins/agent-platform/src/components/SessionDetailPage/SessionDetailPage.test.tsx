@@ -627,7 +627,7 @@ describe('SessionDetailPage', () => {
     ).toBeInTheDocument();
   });
 
-  it('shows neither the chip nor a cost when a runtime reports no context', async () => {
+  it('keeps the chip, reading “Context n/a”, when a runtime reports no context', async () => {
     // The claude Harness reports turn totals only, and a reported cost.
     const claudeTasks = normalizeTaskList(tasksClaudeHarness).tasks;
     mockUseSessionDetail.mockReturnValue({
@@ -638,8 +638,8 @@ describe('SessionDetailPage', () => {
     await render();
 
     expect(
-      screen.queryByRole('button', { name: /Context window/ }),
-    ).not.toBeInTheDocument();
+      screen.getByRole('button', { name: 'Context window: not reported' }),
+    ).toHaveTextContent('Context n/a');
     expect(screen.queryByText(/\$0\.131/)).not.toBeInTheDocument();
   });
 

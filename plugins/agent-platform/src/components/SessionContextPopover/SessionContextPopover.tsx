@@ -127,7 +127,7 @@ export type SessionContextPopoverProps = {
  * How full the session's context window is, behind one chip in the
  * composer's controls — always on screen, rather than scrolled away with the
  * page header. The popover, which opens upward for the same reason, adds the
- * session's token totals and turns.
+ * session's model, token totals and turns.
  *
  * **Context used** is the newest turn's largest model call (prompt plus
  * output; see `SessionTimeline.context`) against the model's context window
@@ -137,8 +137,9 @@ export type SessionContextPopoverProps = {
  * count above the configured window; a line under the row says which.
  *
  * Without a reading — no turn yet, or a runtime that reports only turn totals
- * (the claude Harness) — there is nothing for the chip to say, so it is not
- * rendered.
+ * (the claude Harness) — the chip reads "Context n/a" and the row "Not
+ * reported". It stays, so the popover's model and counts stay in reach and the
+ * chip does not come and go between turns.
  *
  * It shows no cost: a session on a subscription has no price, and an average
  * $/token rate applied to it would be invented. The usage pages carry costs.
@@ -193,7 +194,14 @@ export function SessionContextPopover({
           )} context window configured for this model: the setting may be too small, or the turn ran on another model.`
         : 'No context window is configured for this model, so no share is shown.';
   } else {
-    return null;
+    chip = 'Context n/a';
+    contextValue = 'Not reported';
+    chipLabel = 'not reported';
+    // A turn total says why; before any turn there is nothing to explain.
+    if (context.kind === 'unmeasured') {
+      windowHint =
+        'This runtime reports usage per turn, not per model call, so the context in use is not known.';
+    }
   }
 
   return (
@@ -217,6 +225,7 @@ export function SessionContextPopover({
           <Text variant="body-small" weight="bold">
             This session
           </Text>
+          {model && <Row label="Model" value={model} />}
           <Row label="Context used" value={contextValue} />
           {windowHint && (
             <Text

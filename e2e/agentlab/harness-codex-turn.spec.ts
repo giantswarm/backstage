@@ -92,12 +92,11 @@ test('a codex agent from the wizard answers a turn, and its session shows the us
       'the composer offers Send again once the turn is over',
     ).toBeVisible({ timeout: 60_000 });
 
+    const { oneCall, popover: costs } = await expectContextChipForTurn(admin);
     expect(
-      await expectContextChipForTurn(admin),
+      oneCall,
       'codex reports its usage per call, so the chip shows the context',
     ).toBe(true);
-    await admin.getByRole('button', { name: /^Context window: / }).click();
-    const costs = admin.getByRole('dialog', { name: 'Context window' });
     await expect(
       costs,
       "the codex turn's tokens, read off its final task status",

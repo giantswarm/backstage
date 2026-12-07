@@ -47,7 +47,7 @@ The session view (`/sessions/<installation>/<id>`) collapses a
 turn's tool calls into one expandable line, takes answers to the agent's
 permission requests and questions in a card on the chat bar, and stops a
 running turn. Its context chip shows how full the context window is, with the
-session's tokens and turns behind it; it shows no cost. Pins follow the
+session's model, tokens and turns behind it; it shows no cost. Pins follow the
 person across browsers. A lost runtime is explained in place, with a way to a
 fresh session on the same agent.
 
@@ -2660,8 +2660,11 @@ subagent sessions are filtered out.
 
 The chip shows only the context window: a ring and a share when the model's
 window is configured, else the raw count ("24.0k ctx"). Without a reading (no
-turn yet, or "Not reported" below) it is not rendered, rather than showing a
-dash. The popover adds the session's tokens in and out and its turns.
+turn yet, or "Not reported" below) it reads "Context n/a", and its Context used
+row "Not reported" (with the reason for a turn total). It is always there, so
+the popover stays in reach and the chip does not come and go between turns. The
+popover adds the session's model (`spec.model`, when it resolves), its tokens
+in and out and its turns.
 
 **It shows no cost.** A session on a subscription (a ChatGPT account, say) has
 no price, and an average $/token rate applied to it, or a runtime's
@@ -2691,7 +2694,7 @@ The numerator is `buildTimeline`'s `context`, read by `readUsageReport`:
 - The claude Harness writes one bag per turn, summed over its calls
   (`numTurns`, with `costUsd`). Only a bag with `numTurns` exactly 1 is one
   call's; any other, a missing or malformed count included, counts as "Not
-  reported", and the chip is not rendered.
+  reported", and the chip reads "Context n/a".
 
 No share shows beside a raw count, and a line under the row says why: the
 table names no window for the model, or the call was larger than the

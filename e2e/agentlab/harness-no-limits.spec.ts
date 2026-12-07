@@ -76,17 +76,14 @@ test('a Claude Code agent shows no limits, and its turn what it used', async ({
       'the composer offers Send again once the turn is over',
     ).toBeVisible({ timeout: 60_000 });
 
-    // The claude runtime reports a turn total: the chip shows when the turn
-    // was one call (`numTurns` 1), and no cost either way.
-    if (await expectContextChipForTurn(admin)) {
-      await admin.getByRole('button', { name: /^Context window: / }).click();
-      const context = admin.getByRole('dialog', { name: 'Context window' });
-      await expect(
-        context,
-        "the claude turn's tokens, read off its final task status",
-      ).toContainText(/Tokens in \/ out\s*[1-9]/);
-      await expect(context).not.toContainText(/cost/i);
-    }
+    // The claude runtime reports a turn total: the chip shows the context
+    // when the turn was one call (`numTurns` 1), "Context n/a" otherwise, and
+    // no cost either way. The popover lists the turn's tokens in both.
+    const { popover } = await expectContextChipForTurn(admin);
+    await expect(
+      popover,
+      "the claude turn's tokens, read off its final task status",
+    ).toContainText(/Tokens in \/ out\s*[1-9]/);
   } catch (error) {
     failure = error;
   }
