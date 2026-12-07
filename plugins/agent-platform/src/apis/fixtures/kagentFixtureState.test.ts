@@ -1,6 +1,7 @@
 import {
   isAgentWorking,
   MUSTER_META_TOOLS,
+  musterToolserversOf,
   normalizeTaskList,
   readAttachment,
   readRuntimeLoss,
@@ -19,6 +20,7 @@ import { buildTimeline } from '../../lib/kagentTimeline';
 import { AgentManagerFixtureState } from './agentManagerFixtureState';
 import {
   conversationOf,
+  FIXTURE_OTHER_TOOLSERVER,
   FIXTURE_QUESTIONS,
   FIXTURE_REPLY,
   FRAME_MS,
@@ -211,13 +213,17 @@ describe('KagentFixtureState: the seeded sessions', () => {
 
   it('calls each of muster’s meta tools on the muster tools session', () => {
     const { data, state } = setup();
-    const { id } = data.sessions.find(
-      session =>
-        session.installation === INSTALLATION &&
-        session.message === 'musterTools',
+    const session = data.sessions.find(
+      candidate =>
+        candidate.installation === INSTALLATION &&
+        candidate.message === 'musterTools',
     )!;
-    const tasks = state.listSessionTasks(INSTALLATION, id);
-    const { items } = buildTimeline(normalizeTaskList({ tasks }).tasks);
+    const agentName = session.agent.name;
+    const tasks = state.listSessionTasks(INSTALLATION, session.id);
+    const { items } = buildTimeline(
+      normalizeTaskList({ tasks }).tasks,
+      musterToolserversOf(agentName),
+    );
     const calls = items.filter(item => item.kind === 'tool-call');
     const texts = items
       .filter(
@@ -232,14 +238,15 @@ describe('KagentFixtureState: the seeded sessions', () => {
       'agent-message',
     ]);
 
-    // Every call answered, every meta tool among them, behind the prefix.
+    // Every call answered, every meta tool among them, behind the agent's
+    // carrier prefix.
     expect(calls.every(call => !call.isPending)).toBe(true);
     expect(new Set(calls.map(call => call.muster?.tool))).toEqual(
       new Set([...MUSTER_META_TOOLS, undefined]),
     );
     expect(
       calls.every(
-        call => call.muster?.identifier.startsWith('muster.') ?? true,
+        call => call.muster?.identifier.startsWith(`${agentName}.`) ?? true,
       ),
     ).toBe(true);
 
@@ -259,14 +266,20 @@ describe('KagentFixtureState: the seeded sessions', () => {
     expect(called.toolName).toBe(`x_${serving[0]}_list_records`);
     expect(described.args).toEqual({ name: `x_${serving[1]}_get_records` });
 
-    // The one that does not fit keeps its name and its wrapper.
-    const misfit = calls.filter(call => !call.muster);
-    expect(misfit).toEqual([
+    // Another server's meta-named tool and the call that does not fit keep
+    // their names and their wrappers.
+    const misfits = calls.filter(call => !call.muster);
+    expect(misfits).toEqual([
       expect.objectContaining({
-        toolName: 'muster.call_tool',
+        toolName: `${FIXTURE_OTHER_TOOLSERVER}.list_resources`,
+        args: { arguments: {} },
+      }),
+      expect.objectContaining({
+        toolName: `${agentName}.call_tool`,
         args: { arguments: { arguments: { limit: 5 } } },
       }),
     ]);
+    expect(misfits.every(call => !call.via)).toBe(true);
   });
 
   it('reads the confirmations a turn waits on', () => {

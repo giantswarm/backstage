@@ -138,11 +138,17 @@ export type StreamTurn = {
   openCalls: { callId: string; itemIndex: number }[];
   /** Monotonic id source for {@link items}. Internal. */
   nextItemId: number;
+  /** The session's muster toolservers (`musterToolserversOf`). */
+  musterToolservers?: readonly string[];
 };
 
-export function createStreamTurn(sentMessageId: string): StreamTurn {
+export function createStreamTurn(
+  sentMessageId: string,
+  musterToolservers?: readonly string[],
+): StreamTurn {
   return {
     sentMessageId,
+    ...(musterToolservers && { musterToolservers }),
     dispatched: false,
     items: [],
     isFinal: false,
@@ -672,7 +678,7 @@ function ingestDataPart(
   if (call.name === CONFIRMATION_TOOL_NAME || isInternalToolName(call.name)) {
     return;
   }
-  const effective = unwrapProxiedCall(call);
+  const effective = unwrapProxiedCall(call, turn.musterToolservers);
   pushCallItem(turn, {
     name: effective.name,
     via: effective.via,

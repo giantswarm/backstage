@@ -483,10 +483,11 @@ from kagent.
   wider than the timeline (`CODE_BLOCK_REPLY`), to a short request
   (`CODE_BLOCK_USER_MESSAGE`), likewise without either. A session whose
   `message` is `musterTools` ("Muster tool calls") has the agent call each of
-  muster's meta tools through a toolserver (`muster.call_tool`, with the
-  toolserver's extra `arguments` level), on the installation's first two
-  serving connectors (`musterToolsCalls`), and one `call_tool` without the
-  tool's name, which the timeline shows as it came. The
+  muster's meta tools through the toolserver named after the agent
+  (`<agent>.call_tool`, with the toolserver's extra `arguments` level), on the
+  installation's first two serving connectors (`musterToolsCalls`), then two
+  calls the timeline shows as they came: another server's `list_resources`
+  (`FIXTURE_OTHER_TOOLSERVER`) and a `call_tool` without the tool's name. The
   states no v1 recording has are derived from one, with the words of the
   older recordings of that state. About one agent in three
   (`reportsCost`, by its name) has a runtime that reports a cost, as the

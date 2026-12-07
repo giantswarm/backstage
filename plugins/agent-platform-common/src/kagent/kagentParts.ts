@@ -86,17 +86,119 @@ export type MusterMetaTool = (typeof MUSTER_META_TOOLS)[number];
 const META_TOOLS: ReadonlySet<string> = new Set(MUSTER_META_TOOLS);
 
 /**
- * The argument a meta tool cannot do without. A call of one without it does
- * not fit the shape this module reads, and keeps its raw form.
+ * The kagent toolserver every agent may reach muster through: the shared
+ * gateway `RemoteMCPServer` (`MUSTER_MCP_SERVER_NAME` in agent-platform).
  */
-const REQUIRED_ARGUMENT: Partial<Record<MusterMetaTool, string>> = {
-  call_tool: 'name',
-  describe_tool: 'name',
-  get_resource: 'uri',
-  describe_resource: 'uri',
-  get_prompt: 'name',
-  describe_prompt: 'name',
+export const MUSTER_GATEWAY_TOOLSERVER = 'muster';
+
+/**
+ * The toolservers that are muster for an agent's sessions: the shared gateway
+ * and the agent's own carrier, the `RemoteMCPServer` the agent chart renders
+ * named after the agent. The same rule as agent-platform's
+ * `isGatewayBinding`, by name, so it holds where only the session's agent
+ * name is known.
+ */
+export function musterToolserversOf(agentName?: string): string[] {
+  return agentName
+    ? [MUSTER_GATEWAY_TOOLSERVER, agentName]
+    : [MUSTER_GATEWAY_TOOLSERVER];
+}
+
+type ArgType = 'string' | 'number' | 'boolean' | 'object' | 'array';
+
+/**
+ * Each meta tool's arguments as muster declares them
+ * (giantswarm/muster `internal/metatools/provider.go`), and those it cannot
+ * do without. A payload with any other key, a value of another type, or a
+ * required argument missing or empty is not a call of muster's tool.
+ */
+const MUSTER_META_SCHEMAS: Record<
+  MusterMetaTool,
+  { args: Record<string, ArgType>; required?: string[] }
+> = {
+  call_tool: {
+    args: { name: 'string', arguments: 'object' },
+    required: ['name'],
+  },
+  describe_tool: { args: { name: 'string' }, required: ['name'] },
+  list_tools: { args: { limit: 'number', offset: 'number' } },
+  list_core_tools: { args: { include_schema: 'boolean' } },
+  filter_tools: {
+    args: {
+      toolset: 'array',
+      include_presets: 'boolean',
+      pattern: 'string',
+      description_filter: 'string',
+      query: 'string',
+      labels: 'object',
+      case_sensitive: 'boolean',
+      include_schema: 'boolean',
+      limit: 'number',
+      offset: 'number',
+    },
+  },
+  list_resources: { args: {} },
+  filter_resources: {
+    args: {
+      pattern: 'string',
+      server: 'string',
+      case_sensitive: 'boolean',
+      limit: 'number',
+      offset: 'number',
+    },
+  },
+  describe_resource: {
+    args: { uri: 'string', server: 'string' },
+    required: ['uri'],
+  },
+  get_resource: {
+    args: { uri: 'string', server: 'string' },
+    required: ['uri'],
+  },
+  list_prompts: { args: {} },
+  filter_prompts: {
+    args: {
+      pattern: 'string',
+      server: 'string',
+      case_sensitive: 'boolean',
+      limit: 'number',
+      offset: 'number',
+    },
+  },
+  describe_prompt: { args: { name: 'string' }, required: ['name'] },
+  get_prompt: {
+    args: { name: 'string', arguments: 'object' },
+    required: ['name'],
+  },
 };
+
+function hasType(value: unknown, type: ArgType): boolean {
+  switch (type) {
+    case 'array':
+      return Array.isArray(value);
+    case 'object':
+      return asRecord(value) !== undefined;
+    default:
+      // eslint-disable-next-line valid-typeof
+      return typeof value === type;
+  }
+}
+
+/** Whether a payload is one muster's `tool` accepts. */
+function fitsSchema(
+  tool: MusterMetaTool,
+  args: Record<string, unknown> | undefined,
+): boolean {
+  const schema = MUSTER_META_SCHEMAS[tool];
+  const entries = Object.entries(args ?? {});
+  return (
+    entries.every(
+      ([key, value]) =>
+        Object.prototype.hasOwnProperty.call(schema.args, key) &&
+        hasType(value, schema.args[key]),
+    ) && (schema.required ?? []).every(key => asNonEmptyString(args?.[key]))
+  );
+}
 
 /** A call of one of muster's meta tools, as {@link readMusterMetaCall} reads it. */
 export type MusterMetaCall = {
@@ -112,52 +214,49 @@ export type MusterMetaCall = {
 export type MusterMetaRef = Pick<MusterMetaCall, 'tool' | 'identifier'>;
 
 /**
- * The meta tool a call's name names, with or without the toolserver's prefix
- * kagent puts before it (`<toolserver>.call_tool`).
+ * Read a call of one of muster's meta tools, or `undefined` when the call is
+ * none, or not known to be muster's.
+ *
+ * Through a kagent toolserver the name carries the toolserver's prefix
+ * (`<toolserver>.call_tool`) and the payload one more level,
+ * `{ arguments: {…} }`. Such a call is muster's only when the toolserver is
+ * one of `toolservers` ({@link musterToolserversOf}): another server's
+ * `*.call_tool` or `*.list_resources` is that server's tool. The wrapper is
+ * taken off only when it is the payload's one key. A name without a prefix is
+ * muster's only when its payload fits muster's schema for that tool. Either
+ * way the payload must fit, so the arguments shown are those sent.
  */
-function metaToolOf(name: string | undefined): MusterMetaTool | undefined {
+export function readMusterMetaCall(
+  call: FunctionCall,
+  toolservers: readonly string[] = musterToolserversOf(),
+): MusterMetaCall | undefined {
+  const name = call.name;
   if (!name) {
     return undefined;
   }
   const dot = name.lastIndexOf('.');
+  const prefix = dot > 0 ? name.slice(0, dot) : undefined;
   const bare = dot > 0 ? name.slice(dot + 1) : name;
-  return META_TOOLS.has(bare) ? (bare as MusterMetaTool) : undefined;
-}
-
-/**
- * Read a call of one of muster's meta tools, or `undefined` when the call is
- * none or its payload does not fit.
- *
- * Through a kagent toolserver the name carries the toolserver's prefix
- * (`muster.call_tool`) and the payload one more level, `{ arguments: {…} }`;
- * both are looked through. The wrapper is only taken off when it is the
- * payload's one key, so nothing beside it is dropped. A payload that is not an
- * object, or lacks the argument its tool needs (`name`, `uri`), does not fit.
- */
-export function readMusterMetaCall(
-  call: FunctionCall,
-): MusterMetaCall | undefined {
-  const tool = metaToolOf(call.name);
-  if (!tool || !call.name) {
+  if (!META_TOOLS.has(bare) || (prefix && !toolservers.includes(prefix))) {
     return undefined;
   }
+  const tool = bare as MusterMetaTool;
   let args: Record<string, unknown> | undefined;
   if (call.args !== undefined && call.args !== null) {
     args = asRecord(call.args);
     if (!args) {
       return undefined;
     }
-    const keys = Object.keys(args);
     const inner = asRecord(args.arguments);
-    if (keys.length === 1 && keys[0] === 'arguments' && inner) {
+    const keys = Object.keys(args);
+    if (prefix && inner && keys.length === 1 && keys[0] === 'arguments') {
       args = inner;
     }
   }
-  const required = REQUIRED_ARGUMENT[tool];
-  if (required && !asNonEmptyString(args?.[required])) {
+  if (!fitsSchema(tool, args)) {
     return undefined;
   }
-  return { tool, identifier: call.name, ...(args && { args }) };
+  return { tool, identifier: name, ...(args && { args }) };
 }
 
 /**
@@ -171,20 +270,25 @@ export function readMusterMetaCall(
  * its name and comes back with its own arguments out of the toolserver's
  * wrapper. Either carries `muster`, the meta call as read.
  *
- * `call_tool` only unwraps when the payload is *nothing but* the wrapper: a
- * non-empty `name`, and no key other than `name` and `arguments`. Keying only
- * on `name` would mean that if muster renamed or nested the inner arguments,
- * the row would show the real tool name while `args` silently became
- * `undefined`. A call that does not fit is returned untouched, so it shows
- * the raw call rather than losing it.
+ * Only a call {@link readMusterMetaCall} knows to be muster's is looked
+ * through, so its payload fits muster's schema: a `call_tool` carries a
+ * non-empty `name` and at most an object of `arguments`. Keying only on
+ * `name` would mean that if muster renamed or nested the inner arguments, the
+ * row would show the real tool name while `args` silently became
+ * `undefined`. Any other call is returned untouched, so it shows the raw call
+ * rather than losing it. `toolservers` are the session's muster toolservers
+ * ({@link musterToolserversOf}).
  */
-export function unwrapProxiedCall(call: FunctionCall): FunctionCall & {
+export function unwrapProxiedCall(
+  call: FunctionCall,
+  toolservers?: readonly string[],
+): FunctionCall & {
   /** Set when the call reached its tool through a proxy. */
   via?: string;
   /** Set when the call is one of muster's meta tools. */
   muster?: MusterMetaRef;
 } {
-  const muster = readMusterMetaCall(call);
+  const muster = readMusterMetaCall(call, toolservers);
   if (!muster) {
     return call;
   }
@@ -195,12 +299,6 @@ export function unwrapProxiedCall(call: FunctionCall): FunctionCall & {
       args: muster.args,
       muster: { tool: muster.tool, identifier: muster.identifier },
     };
-  }
-  const carriesOnlyWrapperKeys = Object.keys(muster.args ?? {}).every(
-    key => key === 'name' || key === 'arguments',
-  );
-  if (!carriesOnlyWrapperKeys) {
-    return call;
   }
   return {
     id: call.id,
@@ -217,29 +315,50 @@ export function unwrapProxiedCall(call: FunctionCall): FunctionCall & {
  * kagent wraps it as `args.originalFunctionCall` on the `adk_request_confirmation`
  * call (`buildApprovalMessage` in kagent's UI reads the same field). It is looked
  * through muster's `call_tool` as an executed call is, so a reader names the tool
- * that would run and shows that tool's own arguments. `hint` is the runtime's
+ * that would run and shows that tool's own arguments. Any other of muster's meta
+ * tools keeps its name and its arguments as sent, with `muster` saying which
+ * tool it is and its own arguments. `hint` is the runtime's
  * instruction to an API client (`args.toolConfirmation.hint`), when it gave one.
  */
 export function readProposedCall(
   confirmationArgs: unknown,
+  toolservers?: readonly string[],
 ):
-  | (FunctionCall & { via?: string; muster?: MusterMetaRef; hint?: string })
+  | (FunctionCall & { via?: string; muster?: MusterMetaCall; hint?: string })
   | undefined {
   const args = asRecord(confirmationArgs);
   const original = asRecord(args?.originalFunctionCall);
   if (!original) {
     return undefined;
   }
-  const effective = unwrapProxiedCall({
-    name: asNonEmptyString(original.name),
-    args: original.args,
-  });
+  const effective = unwrapProxiedCall(
+    {
+      name: asNonEmptyString(original.name),
+      args: original.args,
+    },
+    toolservers,
+  );
   const hint = asNonEmptyString(asRecord(args?.toolConfirmation)?.hint);
+  // A meta tool other than call_tool keeps its own name, so its arguments
+  // stay as Allow sends them; the meta tool's own go with `muster`.
+  const ownName =
+    effective.muster !== undefined &&
+    effective.muster.tool !== MUSTER_PROXY_TOOL_NAME;
+  const muster =
+    ownName && effective.muster
+      ? {
+          ...effective.muster,
+          ...(asRecord(effective.args) && {
+            args: asRecord(effective.args),
+          }),
+        }
+      : effective.muster;
+  const proposedArgs = ownName ? original.args : effective.args;
   return {
     ...(effective.name !== undefined && { name: effective.name }),
-    ...(effective.args !== undefined && { args: effective.args }),
+    ...(proposedArgs !== undefined && { args: proposedArgs }),
     ...(effective.via !== undefined && { via: effective.via }),
-    ...(effective.muster !== undefined && { muster: effective.muster }),
+    ...(muster !== undefined && { muster }),
     ...(hint !== undefined && { hint }),
   };
 }

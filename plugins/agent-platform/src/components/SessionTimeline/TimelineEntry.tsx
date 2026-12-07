@@ -338,27 +338,37 @@ function ToolLabel({
 }
 
 /**
- * A row of one of muster's meta tools, in either register: what the agent
- * did ("Find tools"), the connector and tool a `call_tool` or
- * `describe_tool` names, or the argument the others looked for. Never the
- * toolserver's prefix or the raw arguments: those are in the detail. The
- * values are the agent's, so they are only ever rendered as text.
+ * A row of one of muster's meta tools: what the agent did ("Find tools"),
+ * the connector and tool a `call_tool` or `describe_tool` names, or the
+ * argument the others looked for. Never the toolserver's prefix or the raw
+ * arguments: those are in the detail. The technical register (every row in
+ * a work summary) gives the tool's exact name, the plain one (an approval)
+ * the tool's name in words. The values are the agent's, so they are only
+ * ever rendered as text.
  */
 function MusterCallLabel({
   muster,
   toolName,
   args,
+  technical,
   connectorOf,
 }: {
   muster: MusterMetaRef;
   toolName: string;
   args: unknown;
+  technical: boolean;
   connectorOf?: ConnectorOf;
 }) {
   const classes = useStyles();
   const line = musterCallLine(muster, toolName, args);
   const owner = line.tool ? connectorOf?.(line.tool) : undefined;
-  const detail = line.tool ?? line.summary;
+  // Plain names the tool in words, without the connector's prefix the
+  // connector beside it already says; technical keeps the exact name.
+  let toolText = line.tool;
+  if (line.tool && !technical) {
+    toolText = humanizeToolName(owner?.tool ?? line.tool);
+  }
+  const detail = toolText ?? line.summary;
   return (
     <>
       <span className={classes.musterLabel}>
@@ -429,6 +439,7 @@ function CollapsedSummary({
               muster={item.muster}
               toolName={item.toolName}
               args={item.args}
+              technical={technical}
               connectorOf={connectorOf}
             />
             <PendingMarker
@@ -482,26 +493,27 @@ function CollapsedSummary({
               ? 'User input requested'
               : 'Approval requested'}
           </span>
-          {/* A proposed meta tool other than call_tool is named in words, as
-              its call is; call_tool's row names the tool it would call. */}
-          {proposedTool && item.muster && item.muster.tool !== 'call_tool' && (
+          {/* A proposed call of muster's meta tools is named as its call is;
+              the meta tool's own arguments are on `muster` where `args` keep
+              the call as Allow sends it. */}
+          {proposedTool && item.muster && (
             <MusterCallLabel
               muster={item.muster}
               toolName={proposedTool}
-              args={item.args}
+              args={item.muster.args ?? item.args}
+              technical={technical}
               connectorOf={connectorOf}
             />
           )}
-          {proposedTool &&
-            (!item.muster || item.muster.tool === 'call_tool') && (
-              <ToolLabel
-                toolName={proposedTool}
-                via={item.via}
-                technical={technical}
-                connectorOf={connectorOf}
-                exactNameClassName={classes.summary}
-              />
-            )}
+          {proposedTool && !item.muster && (
+            <ToolLabel
+              toolName={proposedTool}
+              via={item.via}
+              technical={technical}
+              connectorOf={connectorOf}
+              exactNameClassName={classes.summary}
+            />
+          )}
           <ApprovalVerdict item={item} />
         </span>
       );

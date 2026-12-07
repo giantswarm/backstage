@@ -71,14 +71,15 @@ describe('TimelineEntry, a call of one of muster’s meta tools', () => {
     result: 'line 1',
   });
 
-  it.each([true, false])(
+  it.each([
+    [true, 'Tool call: Kubernetes x_kubernetes_logs'],
+    [false, 'Tool call: Kubernetes Logs'],
+  ])(
     'names a call_tool’s connector and tool, technical: %s',
-    async technical => {
+    async (technical, name) => {
       const row = await renderRow(logsCall, technical);
 
-      expect(row).toHaveAccessibleName(
-        'Tool call: Kubernetes x_kubernetes_logs',
-      );
+      expect(row).toHaveAccessibleName(name);
       expect(screen.getByTestId('timeline-connector')).toHaveTextContent(
         'Kubernetes',
       );
@@ -182,6 +183,27 @@ describe('TimelineEntry, a call of one of muster’s meta tools', () => {
 
     expect(row).toHaveTextContent('<img src=x onerror=alert(1)>');
     expect(row.querySelector('img')).toBeNull();
+  });
+
+  it('names a proposed meta call as its row does, with what Allow sends', async () => {
+    const row = await renderRow({
+      kind: 'approval',
+      id: '0:0:0',
+      taskIndex: 0,
+      asks: 'approval',
+      toolName: 'meadow-agent.filter_tools',
+      muster: {
+        tool: 'filter_tools',
+        identifier: 'meadow-agent.filter_tools',
+        args: { pattern: 'x_kubernetes_*' },
+      },
+      args: { arguments: { pattern: 'x_kubernetes_*' } },
+    });
+
+    expect(row).toHaveAccessibleName(/Find tools: x_kubernetes_\*/);
+    expect(row).not.toHaveTextContent('meadow-agent');
+    await userEvent.click(row);
+    expect(document.body).toHaveTextContent('"arguments"');
   });
 
   it('shows a call that did not fit as it came', async () => {

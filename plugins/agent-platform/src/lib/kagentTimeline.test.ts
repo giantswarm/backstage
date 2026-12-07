@@ -995,6 +995,7 @@ describe('buildTimeline', () => {
           },
           'meadow-agent.call_tool',
         ),
+        ['muster', 'meadow-agent'],
       );
 
       expect(items[0]).toMatchObject({
@@ -1010,6 +1011,7 @@ describe('buildTimeline', () => {
       const args = { arguments: { arguments: { namespace: 'kagent' } } };
       const { items } = buildTimeline(
         proxiedTasks(args, 'meadow-agent.call_tool'),
+        ['muster', 'meadow-agent'],
       );
 
       expect(items[0]).toMatchObject({

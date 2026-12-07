@@ -896,15 +896,18 @@ describe('applyStreamEvent', () => {
     });
 
     it('looks through a toolserver prefix and its extra arguments level', () => {
-      const turn = fold([
-        statusUpdate(
-          agentMessage([
-            callPart('call-1', 'meadow-agent.filter_tools', {
-              arguments: { pattern: 'x_kubernetes_*' },
-            }),
-          ]),
-        ),
-      ]);
+      const turn = fold(
+        [
+          statusUpdate(
+            agentMessage([
+              callPart('call-1', 'meadow-agent.filter_tools', {
+                arguments: { pattern: 'x_kubernetes_*' },
+              }),
+            ]),
+          ),
+        ],
+        createStreamTurn('sent-1', ['muster', 'meadow-agent']),
+      );
 
       expect(turn.items).toEqual([
         expect.objectContaining({

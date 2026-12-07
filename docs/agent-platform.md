@@ -2514,12 +2514,24 @@ matches it. Tests lay them out with `mockCollapsibleLayout` from
 
 **Calls through Muster are unwrapped** (`unwrapProxiedCall`,
 [klaus-gateway#163](https://github.com/giantswarm/klaus-gateway/issues/163)), so
-a row names the real tool. Muster's meta tools are recognised with or without
-the kagent toolserver's prefix (`<toolserver>.call_tool`) and with the extra
-`{ arguments: {…} }` level the toolserver wraps their payload in
-(`readMusterMetaCall`); the wrapper comes off only when it is the payload's one
-key. Their rows, in either register, say what the agent did in words and never
-show the prefix or raw JSON (`musterCallLine`):
+a row names the real tool. A call counts as one of Muster's meta tools
+(`readMusterMetaCall`) only when it is known to be Muster's:
+
+- With a kagent toolserver prefix (`<toolserver>.call_tool`), the toolserver
+  must be Muster's for the session's agent: `muster`, or the agent's own name,
+  which the agent chart gives the RemoteMCPServer that carries Muster (the
+  Tools tab's `isGatewayBinding` rule; `musterToolserversOf`). The toolserver
+  wraps the payload in one extra `{ arguments: {…} }` level, which comes off
+  only when it is the payload's one key.
+- Without a prefix, the name alone proves nothing, so the arguments must fit
+  Muster's schema for that tool: every key one Muster knows, with its type, and
+  the required ones (`name`, `uri`) non-empty.
+
+Another server's `*.call_tool`, or a bare `list_tools` whose arguments don't
+fit, keeps the ordinary row, without "via Muster". The same rule counts a
+`call_tool` as the tool it called on the Usage page (`reduceSessionUsage`).
+Their rows say what the agent did in words and never show the prefix or raw
+JSON (`musterCallLine`):
 
 | Meta tool                            | Row                                                            |
 | ------------------------------------ | -------------------------------------------------------------- |
@@ -2543,9 +2555,13 @@ non-empty `name` and no key besides `name` and `arguments`; `describe_tool`,
 `get_prompt` and `describe_prompt` need a `name`, the resource reads a `uri`.
 Anything else shows the call intact (its name, prefix included, and its raw
 arguments) rather than losing arguments. `{ name }` without `arguments` still
-unwraps. Other proxied rows (an approval's proposed `call_tool`) keep the plain
-title with the connector's badge, or the exact name and a `via Muster` badge in
-the technical register.
+unwraps. Tool rows render only in the technical register, inside work
+summaries, so they read as in the table, with the tool's exact name. An
+approval row is plain: a meta call reads the same way, with the tool's name in
+words and without the connector's prefix ("Tool call: Kubernetes Logs"). The
+approval card names a proposed meta call as its row does ("wants to run “Find
+tools” for x_github_*") and shows the arguments as Allow sends them, wrapper
+included.
 
 Approvals never fold into work summaries, because they record the user's own
 decision. kagent repeats each user message under the **same `messageId`** every

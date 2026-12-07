@@ -29,7 +29,11 @@ import ChevronRightIcon from '@material-ui/icons/ChevronRight';
 import SecurityIcon from '@material-ui/icons/Security';
 import { MessageMarkdown } from '../SessionTimeline/MessageMarkdown';
 import type { ConnectorOf } from '../SessionTimeline/TimelineEntry';
-import { formatPayload, humanizeToolName } from '../SessionTimeline/helpers';
+import {
+  formatPayload,
+  humanizeToolName,
+  musterCallLine,
+} from '../SessionTimeline/helpers';
 import type {
   ConfirmationAnswer,
   PendingAnswer,
@@ -597,7 +601,28 @@ function ConfirmationPanel({
   const asker = agentName || 'The agent';
   let approvalTitle: string;
   const owner = pending.toolName ? connectorOf?.(pending.toolName) : undefined;
-  if (pending.toolName) {
+  // Another of muster's meta tools than call_tool is named in words, as its
+  // timeline row is; its arguments below stay as Allow sends them.
+  const meta =
+    pending.toolName && pending.muster && pending.muster.tool !== 'call_tool'
+      ? musterCallLine(
+          pending.muster,
+          pending.toolName,
+          pending.muster.args ?? pending.args,
+        )
+      : undefined;
+  const metaOwner = meta?.tool ? connectorOf?.(meta.tool) : undefined;
+  if (meta) {
+    let target = '';
+    if (meta.tool) {
+      target = ` for “${humanizeToolName(metaOwner?.tool ?? meta.tool)}”${
+        metaOwner ? ` on ${metaOwner.connector}` : ''
+      }`;
+    } else if (meta.summary) {
+      target = ` for ${meta.summary}`;
+    }
+    approvalTitle = `${asker} wants to run “${meta.label}”${target}`;
+  } else if (pending.toolName) {
     approvalTitle = `${asker} wants to run “${humanizeToolName(
       owner?.tool ?? pending.toolName,
     )}”${owner ? ` on ${owner.connector}` : ''}`;

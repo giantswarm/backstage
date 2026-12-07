@@ -756,19 +756,30 @@ export const MUSTER_TOOLS_REPLY =
   'There are three records, the newest from this morning. The connector documents its limits in its config resource: 100 records per page and 10 requests a second. One call failed because I left out the tool name; the others answered.';
 
 /**
- * The toolserver muster is reached through in the seeded `musterTools`
- * session: kagent puts its name before each of muster's tools.
+ * The toolserver of an organization's connector, which the seeded
+ * `musterTools` session calls a tool of that shares a name with one of
+ * muster's, and which is not muster's.
  */
-export const FIXTURE_MUSTER_TOOLSERVER = 'muster';
+export const FIXTURE_OTHER_TOOLSERVER = 'wiki';
 
-/** One call of the seeded `musterTools` session and what it answered. */
-type MusterToolsCall = { tool: string; args: V1Object; output: string };
+/**
+ * One call of the seeded `musterTools` session and what it answered. Through
+ * the agent's carrier, the toolserver kagent names muster by for this agent,
+ * unless `toolserver` says otherwise.
+ */
+type MusterToolsCall = {
+  tool: string;
+  toolserver?: string;
+  args: V1Object;
+  output: string;
+};
 
 /**
  * The calls of the seeded `musterTools` session, one of each of muster's
- * meta tools, with the toolserver's prefix and its `arguments` wrapper as
- * kagent writes them, and one `call_tool` without the tool's name, which the
- * timeline shows as it came. `connector` is the installation's first serving
+ * meta tools, with the toolserver's prefix (the agent's carrier) and its
+ * `arguments` wrapper as kagent writes them; one `list_resources` of another
+ * toolserver and one `call_tool` without the tool's name, which the timeline
+ * shows as they came. `connector` is the installation's first serving
  * connector, `other` another, whose tool is described; their tools are named
  * as muster's fixture names them (`x_<name>_<verb>_<noun>`).
  */
@@ -867,6 +878,13 @@ export function musterToolsCalls(
       }),
     },
     {
+      // Another server's tool of the same name as muster's: its own row.
+      tool: 'list_resources',
+      toolserver: FIXTURE_OTHER_TOOLSERVER,
+      args: { arguments: {} },
+      output: json({ resources: [] }),
+    },
+    {
       // Not the shape muster's call_tool takes: no tool name.
       tool: 'call_tool',
       args: { arguments: { arguments: { limit: 5 } } },
@@ -916,7 +934,7 @@ function musterToolsArtifacts(
     const id = `${target.taskId.slice(0, 8)}-muster-${index}`;
     // Between the recorded prompt, 7s before the turn ends, and its answer.
     const at = target.endsAt - 6000 + index * MUSTER_TOOLS_STEP_MS;
-    const name = `${FIXTURE_MUSTER_TOOLSERVER}.${call.tool}`;
+    const name = `${call.toolserver ?? target.agent.name}.${call.tool}`;
     return [false, true].map(result => {
       const artifact = recast(result ? recorded.result : recorded.call, {
         ...target,
