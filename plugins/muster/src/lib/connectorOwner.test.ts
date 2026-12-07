@@ -1,8 +1,9 @@
 import {
   connectorOwnerLabels,
   connectorOwnerName,
-  connectorOwnerOfSearch,
+  connectorOwnersOfSearch,
   PLATFORM_OWNER_KEY,
+  withConnectorOwnersSearch,
 } from './connectorOwner';
 
 describe('connectorOwnerName', () => {
@@ -17,6 +18,13 @@ describe('connectorOwnerName', () => {
     expect(connectorOwnerName('org-b', 'gazelle', ownerOf)).toBeUndefined();
     // Nothing names it: the namespace itself.
     expect(connectorOwnerName('org-b', 'gazelle', undefined)).toBe('org-b');
+  });
+
+  it("names the platform's own namespace the platform", () => {
+    const ownerOf = () => PLATFORM_OWNER_KEY;
+    expect(connectorOwnerName('agents-platform', 'gazelle', ownerOf)).toBe(
+      'Platform',
+    );
   });
 });
 
@@ -44,12 +52,28 @@ describe('connectorOwnerLabels', () => {
   });
 });
 
-describe('connectorOwnerOfSearch', () => {
-  it('reads ?owner=, and nothing from an empty one', () => {
-    expect(connectorOwnerOfSearch('?installation=gazelle&owner=org-a')).toBe(
+describe('connectorOwnersOfSearch', () => {
+  it('reads ?owner=, a list without repeats, and nothing from an empty one', () => {
+    expect(
+      connectorOwnersOfSearch('?installation=gazelle&owner=org-a'),
+    ).toEqual(['org-a']);
+    expect(connectorOwnersOfSearch('?owner=org-a,-,org-a,')).toEqual([
       'org-a',
-    );
-    expect(connectorOwnerOfSearch('?owner=')).toBeUndefined();
-    expect(connectorOwnerOfSearch('')).toBeUndefined();
+      '-',
+    ]);
+    expect(connectorOwnersOfSearch('?owner=')).toEqual([]);
+    expect(connectorOwnersOfSearch('')).toEqual([]);
+  });
+});
+
+describe('withConnectorOwnersSearch', () => {
+  it('sets the owners, keeps the rest, and drops the parameter for none', () => {
+    expect(
+      withConnectorOwnersSearch('?installation=gazelle', ['org-a', '-']),
+    ).toBe('?installation=gazelle&owner=org-a,-');
+    expect(
+      withConnectorOwnersSearch('?installation=gazelle&owner=org-a', []),
+    ).toBe('?installation=gazelle');
+    expect(withConnectorOwnersSearch('?owner=org-a', [])).toBe('');
   });
 });

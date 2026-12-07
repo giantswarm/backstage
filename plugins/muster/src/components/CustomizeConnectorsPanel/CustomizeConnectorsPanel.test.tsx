@@ -1,4 +1,5 @@
 import { type ReactNode, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -1506,6 +1507,129 @@ describe('CustomizeConnectorsPanel', () => {
           'Platform 2',
           'Gazelle (org-gazelle) 2',
           'Gazelle (org-golem) 1',
+        ]);
+      });
+
+      /** The address, and the ways a person changes it besides the filter. */
+      function AddressControls() {
+        const location = useLocation();
+        const navigate = useNavigate();
+        return (
+          <>
+            <output aria-label="Address">{location.search}</output>
+            <button onClick={() => navigate({ search: '?owner=org-gazelle' })}>
+              Open Gazelle's link
+            </button>
+            <button onClick={() => navigate(-1)}>Back</button>
+            <button
+              onClick={() => {
+                // As the Environment selector does: the scope into the
+                // address, the rest of it kept.
+                mockInstance = { activeInstallation: 'meadow' };
+                const params = new URLSearchParams(location.search);
+                params.set('installation', 'meadow');
+                navigate({ search: `?${params}`.replace(/%2C/gi, ',') });
+              }}
+            >
+              Switch to meadow
+            </button>
+          </>
+        );
+      }
+      const renderWithAddress = (path: string) =>
+        renderInPanelApp(
+          <>
+            <CustomizeConnectorsPanel search="" ownerOf={ownerOf} />
+            <AddressControls />
+          </>,
+          { path },
+        );
+      const address = () =>
+        screen.getByRole('status', { name: 'Address' }).textContent;
+
+      it('names an owner the address picks that has no connector', async () => {
+        await renderInPanelApp(
+          <CustomizeConnectorsPanel
+            search=""
+            ownerOf={(_, namespace) =>
+              namespace === 'org-quince'
+                ? 'Quince'
+                : ownerOf('gazelle', namespace)
+            }
+          />,
+          { path: '/customize/connectors?owner=org-quince' },
+        );
+
+        expect(
+          await screen.findByRole('button', { name: /Filter by owner/ }),
+        ).toHaveTextContent('Quince');
+        expect(await filterOptions('owner')).toContain('Quince 0');
+      });
+
+      it('follows a new address that picks another owner', async () => {
+        await renderWithAddress('/customize/connectors?owner=org-golem');
+
+        await screen.findByRole('button', { name: /Filter by owner/ });
+        expect(names()).toEqual([expect.stringContaining('Golem wiki')]);
+        await userEvent.click(
+          screen.getByRole('button', { name: "Open Gazelle's link" }),
+        );
+        expect(names()).toEqual([
+          expect.stringContaining('Gazelle status'),
+          expect.stringContaining('Gazelle wiki'),
+        ]);
+      });
+
+      it('writes a pick into the address, so Back undoes it', async () => {
+        await renderWithAddress('/customize/connectors');
+
+        await screen.findByRole('button', { name: /Filter by owner/ });
+        await pickFilter('owner', 'Golem 1');
+        expect(address()).toBe('?owner=org-golem');
+        expect(names()).toEqual([expect.stringContaining('Golem wiki')]);
+
+        await userEvent.click(screen.getByRole('button', { name: 'Back' }));
+        expect(address()).toBe('');
+        expect(names()).toHaveLength(5);
+      });
+
+      it('drops the owner from the address when the pick is undone', async () => {
+        await renderWithAddress('/customize/connectors?owner=org-golem');
+
+        await screen.findByRole('button', { name: /Filter by owner/ });
+        await pickFilter('owner', 'Golem 1');
+        expect(address()).toBe('');
+        expect(names()).toHaveLength(5);
+      });
+
+      it("drops an organization's owner, not the platform, when the installation changes", async () => {
+        await renderWithAddress(
+          '/customize/connectors?installation=gazelle&owner=org-golem,-',
+        );
+
+        await screen.findByRole('button', { name: /Filter by owner/ });
+        await userEvent.click(
+          screen.getByRole('button', { name: 'Switch to meadow' }),
+        );
+        await waitFor(() =>
+          expect(address()).toBe('?installation=meadow&owner=-'),
+        );
+      });
+
+      it("offers the platform once, its own namespace's connectors among it", async () => {
+        await renderInPanelApp(
+          <CustomizeConnectorsPanel
+            search=""
+            ownerOf={(installation, namespace) =>
+              namespace === 'org-golem' ? '-' : ownerOf(installation, namespace)
+            }
+          />,
+        );
+
+        await screen.findByRole('button', { name: /Filter by owner/ });
+        expect(await filterOptions('owner')).toEqual([
+          'Platform 3',
+          'Gazelle 2',
         ]);
       });
 

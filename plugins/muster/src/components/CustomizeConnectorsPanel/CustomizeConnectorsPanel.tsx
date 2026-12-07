@@ -1,5 +1,12 @@
-import { type ReactNode, useCallback, useEffect, useMemo } from 'react';
-import { useLocation } from 'react-router-dom';
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import {
   Alert,
   Button,
@@ -48,7 +55,9 @@ import {
   connectorOwnerKey,
   connectorOwnerLabels,
   connectorOwnerName,
-  connectorOwnerOfSearch,
+  connectorOwnersOfSearch,
+  OWNER_FACET_ID,
+  withConnectorOwnersSearch,
   type ConnectorOwnerOf,
   OWNER_LABEL,
   PLATFORM_OWNER_KEY,
@@ -214,7 +223,7 @@ function connectorFacets(
 ): CatalogFacet<Row>[] {
   return [
     {
-      id: 'owner',
+      id: OWNER_FACET_ID,
       label: OWNER_LABEL,
       value: row => row.owner,
       optionLabel: key => ownerLabels.get(key) ?? key,
@@ -701,7 +710,7 @@ function ConnectorsTable({
           status: { label: 'Connecting', tone: 'neutral' },
           reach: 'connecting',
           tags: entry.tags,
-          owner: connectorOwnerKey(entry.row),
+          owner: connectorOwnerKey(entry.row, installation, ownerOf),
         };
       }
       const status = instance?.auth;
@@ -734,11 +743,12 @@ function ConnectorsTable({
           : {}),
         ...(reach ? { reach } : {}),
         tags: entry.tags,
-        owner: connectorOwnerKey(entry.row),
+        owner: connectorOwnerKey(entry.row, installation, ownerOf),
       };
     },
     [
       installation,
+      ownerOf,
       authStatus.data,
       musterSession,
       catalogue.data,
@@ -758,28 +768,65 @@ function ConnectorsTable({
         : serverListEntries(listRows, search).map(toRow),
     [allRows, listRows, search, toRow],
   );
-  // Each owner by its name, once the namespace's organization is read.
+  // The owners the address picks (`?owner=`, an organization page's link):
+  // the filter follows them, and writes its own picks back.
+  const linkedOwners = connectorOwnersOfSearch(location.search);
+  const linkedOwnersKey = linkedOwners.join(',');
+  // Each owner by its name, once the namespace's organization is read: a
+  // picked one too, which no connector may have.
   const ownerLabels = useMemo(
     () =>
       connectorOwnerLabels(
         new Map(
-          allRows.map(row => [
-            row.owner,
-            connectorOwnerName(row.owner, installation, ownerOf),
-          ]),
+          [
+            ...allRows.map(row => row.owner),
+            ...(linkedOwnersKey ? linkedOwnersKey.split(',') : []),
+          ].map(key => [key, connectorOwnerName(key, installation, ownerOf)]),
         ),
       ),
-    [allRows, installation, ownerOf],
+    [allRows, linkedOwnersKey, installation, ownerOf],
   );
   const facets = useMemo(() => connectorFacets(ownerLabels), [ownerLabels]);
-  // An owner the address picks (`?owner=`, an organization page's link).
-  const linkedOwner = connectorOwnerOfSearch(location.search);
   const filters = useCatalogFilters({
     items: allRows,
     searched: searchedRows,
     facets,
-    initialSelection: linkedOwner ? { owner: [linkedOwner] } : undefined,
+    initialSelection:
+      linkedOwners.length > 0 ? { [OWNER_FACET_ID]: linkedOwners } : undefined,
   });
+  // A new address (a link, Back) picks its owners. Re-picked while
+  // rendering, so the list never shows the old owners' rows.
+  const [ownersFrom, setOwnersFrom] = useState(linkedOwnersKey);
+  if (linkedOwnersKey !== ownersFrom) {
+    setOwnersFrom(linkedOwnersKey);
+    filters.select(OWNER_FACET_ID, linkedOwners);
+  }
+  // A pick or a clear goes into the address as a new entry, so Back undoes it.
+  const navigate = useNavigate();
+  const { select: selectFilter, clear: clearFilters } = filters;
+  const writeOwners = useCallback(
+    (owners: readonly string[]) => {
+      if (owners.join(',') !== linkedOwnersKey) {
+        navigate({
+          search: withConnectorOwnersSearch(location.search, owners),
+        });
+      }
+    },
+    [navigate, location.search, linkedOwnersKey],
+  );
+  const onSelectFilter = useCallback(
+    (facetId: string, values: readonly string[]) => {
+      selectFilter(facetId, values);
+      if (facetId === OWNER_FACET_ID) {
+        writeOwners(values);
+      }
+    },
+    [selectFilter, writeOwners],
+  );
+  const onClearFilters = useCallback(() => {
+    clearFilters();
+    writeOwners([]);
+  }, [clearFilters, writeOwners]);
   // One list by name, muster and the platform's own connectors among the
   // rest; a header click sorts by its column, a second one reverses it.
   const { tableProps } = useTable<Row>({
@@ -947,7 +994,7 @@ function ConnectorsTable({
           plural={toolsSearched ? 'connectors or tools' : 'connectors'}
           search={search}
           isFiltered={filters.isFiltered}
-          onClearFilters={filters.clear}
+          onClearFilters={onClearFilters}
         />
         {unsearched.length > 0 && (
           <Text as="p" variant="body-medium" color="secondary">
@@ -982,8 +1029,8 @@ function ConnectorsTable({
       />
       <CatalogFilterBar
         dimensions={filters.dimensions}
-        onSelect={filters.select}
-        onClear={filters.clear}
+        onSelect={onSelectFilter}
+        onClear={onClearFilters}
       />
       {showAddPrompt && (
         <EmptyStateCard
@@ -1039,8 +1086,49 @@ function ConnectorsTable({
   );
 }
 
+/**
+ * An organization's namespace is one installation's: when the person
+ * switches the installation, the address drops the owners it picks but the
+ * platform. Back and Forward restore an address as it was, and a link that
+ * brings its own owners keeps them.
+ */
+function useOwnersOfInstallation(installation: string | undefined) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const navigationType = useNavigationType();
+  const owners = connectorOwnersOfSearch(location.search);
+  const ownersKey = owners.join(',');
+  const seen = useRef<{ installation: string; ownersKey: string }>();
+  useEffect(() => {
+    if (!installation) {
+      return;
+    }
+    const previous = seen.current;
+    seen.current = { installation, ownersKey };
+    if (
+      !previous ||
+      previous.installation === installation ||
+      previous.ownersKey !== ownersKey ||
+      navigationType === 'POP'
+    ) {
+      return;
+    }
+    const kept = owners.filter(owner => owner === PLATFORM_OWNER_KEY);
+    if (kept.length < owners.length) {
+      seen.current = { installation, ownersKey: kept.join(',') };
+      navigate(
+        { search: withConnectorOwnersSearch(location.search, kept) },
+        { replace: true },
+      );
+    }
+    // `owners` and the search follow `ownersKey` and the installation.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [installation, ownersKey, navigationType, navigate]);
+}
+
 function Panel({ search, ownerOf }: CustomizeConnectorsPanelProps) {
   const { activeInstallation, isLoading } = useMusterInstance();
+  useOwnersOfInstallation(activeInstallation);
   const sessionEnd = useMainSessionEnd();
 
   let body;

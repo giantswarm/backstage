@@ -1,6 +1,9 @@
 import { useCallback } from 'react';
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- The Connectors list and its Owner filter are muster's.
-import type { ConnectorOwnerOf } from '@giantswarm/backstage-plugin-muster';
+import {
+  type ConnectorOwnerOf,
+  PLATFORM_OWNER_KEY,
+} from '@giantswarm/backstage-plugin-muster';
 import { useOrganizationDirectory } from '../components/OrganizationDirectoryProvider';
 import { publicOwnerName } from '../lib/publicNamespaces';
 import { isOwnerPending, ownerDisplayOf, tenantKindOf } from '../lib/tenants';
@@ -8,8 +11,9 @@ import { isOwnerPending, ownerDisplayOf, tenantKindOf } from '../lib/tenants';
 /**
  * How muster's Connectors list names the owner of a connector's namespace,
  * in the words of the Models tab's Owner filter: an organization by its
- * display name, a public namespace by its organization's, the platform as
- * `Platform`, any other namespace as itself; nothing while the
+ * display name, a public namespace by its organization's, any other
+ * namespace as itself; the platform's namespace as muster's platform key, so
+ * the list offers the platform once; nothing while the
  * installation's organizations are read. Inside an
  * `OrganizationDirectoryProvider` (the Customize screen's data).
  */
@@ -26,7 +30,11 @@ export function useConnectorOwnerOf(): ConnectorOwnerOf {
         return undefined;
       }
       const platform = platformNamespaceOf(installation);
-      return tenantKindOf(namespace, directory, platform) === 'namespace'
+      const kind = tenantKindOf(namespace, directory, platform);
+      if (kind === 'platform') {
+        return PLATFORM_OWNER_KEY;
+      }
+      return kind === 'namespace'
         ? namespace
         : ownerDisplayOf(namespace, directory, platform);
     },

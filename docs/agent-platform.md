@@ -243,12 +243,17 @@ shows its endpoint to copy for MCP clients.
 
 The **Owner** filter, where the list holds connectors of more than one owner,
 tells muster's own apart from the organizations': `Platform` for muster, its
-families and the MCPServers of muster's namespace, and for an MCPServer of an
+families and the MCPServers of muster's namespace and of the platform's
+namespace agent-manager names, and for an MCPServer of an
 organization's namespace the organization as agent-platform names it (its
 display name, the organization's for its public namespace, the namespace
 itself where it is no organization's). The options are keyed by namespace,
-so two owners that read alike each name their namespace, and
-`?owner=<namespace>` picks one: an organization page's
+so two owners that read alike each name their namespace. The address holds
+the picks, `?owner=<namespace>` (several comma-separated, `-` for the
+platform): a link presets them, a new address picks its own, a pick or a
+clear is a new history entry that Back undoes, and switching the
+installation drops every owner but the platform. An owner the address picks
+that has no connector is still offered, named, at 0. An organization page's
 `/organizations/<installation>/<name>/connectors` leads to
 `/customize/connectors?installation=<installation>&owner=<namespace>`. muster
 takes the names through the `ownerOf` prop of `CustomizeConnectorsPanel`

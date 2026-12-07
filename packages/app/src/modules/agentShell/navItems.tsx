@@ -93,7 +93,7 @@ export const agentShellNavItems: AgentShellNavItem[] = [
   },
   {
     // The Agent Platform organizations the person belongs to, and each
-    // one's members, models, connectors and egress.
+    // one's members, models and egress.
     id: 'organizations',
     title: 'Organizations',
     icon: <GroupIcon fontSize="small" />,

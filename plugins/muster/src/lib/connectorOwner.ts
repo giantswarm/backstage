@@ -9,6 +9,9 @@ import type { ServerPageRow } from './serverGrouping';
  * server of any other namespace, muster's `<namespace>/<name>`.
  */
 
+/** The Owner filter's facet id. */
+export const OWNER_FACET_ID = 'owner';
+
 /** The label of the Owner filter, as on the Agents and Models tabs. */
 export const OWNER_LABEL = 'Owner';
 
@@ -29,9 +32,10 @@ export const CONNECTOR_OWNER_PARAM = 'owner';
 
 /**
  * How the list names the owner of a namespace on an installation: the
- * organization's name as the person reads it, or `undefined` while that is
- * still read. Another plugin passes it (agent-platform knows the
- * organizations); without one a namespace reads as itself.
+ * organization's name as the person reads it, {@link PLATFORM_OWNER_KEY}
+ * for the platform's own namespace, or `undefined` while that is still read.
+ * Another plugin passes it (agent-platform knows the organizations); without
+ * one a namespace reads as itself.
  */
 export type ConnectorOwnerOf = (
   installation: string,
@@ -45,13 +49,23 @@ function organizationNamespaceOf(server: MCPServer): string | undefined {
 
 /**
  * The owner key of a list row: the namespace of an organization's server,
- * else the platform's.
+ * else the platform's, which a namespace `ownerOf` names the platform's is
+ * too.
  */
-export function connectorOwnerKey(row: ServerPageRow): string {
-  return (
-    (row.kind === 'server' ? organizationNamespaceOf(row.server) : undefined) ??
-    PLATFORM_OWNER_KEY
-  );
+export function connectorOwnerKey(
+  row: ServerPageRow,
+  installation: string,
+  ownerOf: ConnectorOwnerOf | undefined,
+): string {
+  const namespace =
+    row.kind === 'server' ? organizationNamespaceOf(row.server) : undefined;
+  if (
+    namespace === undefined ||
+    ownerOf?.(installation, namespace) === PLATFORM_OWNER_KEY
+  ) {
+    return PLATFORM_OWNER_KEY;
+  }
+  return namespace;
 }
 
 /**
@@ -67,7 +81,8 @@ export function connectorOwnerName(
   if (key === PLATFORM_OWNER_KEY) {
     return PLATFORM_OWNER_LABEL;
   }
-  return ownerOf ? ownerOf(installation, key) : key;
+  const name = ownerOf ? ownerOf(installation, key) : key;
+  return name === PLATFORM_OWNER_KEY ? PLATFORM_OWNER_LABEL : name;
 }
 
 /**
@@ -98,7 +113,30 @@ export function connectorOwnerLabels(
   return labels;
 }
 
-/** The owner a list's address picks (`?owner=`), if any. */
-export function connectorOwnerOfSearch(search: string): string | undefined {
-  return new URLSearchParams(search).get(CONNECTOR_OWNER_PARAM) || undefined;
+/**
+ * The owners a list's address picks (`?owner=a,b`), in order, without
+ * repeats: a namespace never holds a comma.
+ */
+export function connectorOwnersOfSearch(search: string): string[] {
+  const value = new URLSearchParams(search).get(CONNECTOR_OWNER_PARAM) ?? '';
+  return [...new Set(value.split(',').filter(owner => owner !== ''))];
+}
+
+/**
+ * `search` with its owner parameter set to `owners`, or dropped when there
+ * are none: `?…` or the empty string.
+ */
+export function withConnectorOwnersSearch(
+  search: string,
+  owners: readonly string[],
+): string {
+  const params = new URLSearchParams(search);
+  if (owners.length > 0) {
+    params.set(CONNECTOR_OWNER_PARAM, owners.join(','));
+  } else {
+    params.delete(CONNECTOR_OWNER_PARAM);
+  }
+  // Commas stay readable: an owner never holds one.
+  const query = params.toString().replace(/%2C/gi, ',');
+  return query ? `?${query}` : '';
 }
