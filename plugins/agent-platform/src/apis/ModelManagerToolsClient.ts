@@ -5,7 +5,7 @@ import {
 } from '../lib/portalSession';
 
 import {
-  loadModelAnswerModel,
+  loadedModelOf,
   modelManagerFitResultSchema,
   modelManagerLoadAnswerSchema,
   type ModelManagerFitResult,
@@ -147,7 +147,7 @@ export class ModelManagerToolsClient {
     const answer = await this.call<unknown>(MODEL_MANAGER_TOOLS.loadModel, {
       ...request,
     });
-    return modelManagerLoadAnswerSchema.parse(loadModelAnswerModel(answer));
+    return modelManagerLoadAnswerSchema.parse(loadedModelOf(answer));
   }
 
   /**

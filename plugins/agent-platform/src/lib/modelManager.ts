@@ -641,12 +641,12 @@ export const modelManagerFitResultSchema = z.looseObject({
 export type ModelManagerFitResult = z.infer<typeof modelManagerFitResultSchema>;
 
 /**
- * The loaded model in `load_model`'s answer. model-manager#519 answers it
- * under `result` (`{dryRun, mode, result}`); earlier releases answer the model
- * itself. Whatever is not an object under `result` is taken as the model, so
- * the schema that parses it decides.
+ * The loaded model in `load_model`'s answer: its `result` member from
+ * model-manager 2.0.0 on (`{dryRun, mode, result}`), the answer itself from
+ * earlier releases. An answer that holds neither is returned unchanged, for
+ * the caller's schema to refuse.
  */
-export function loadModelAnswerModel(answer: unknown): unknown {
+export function loadedModelOf(answer: unknown): unknown {
   if (typeof answer !== 'object' || answer === null) {
     return answer;
   }

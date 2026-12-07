@@ -98,14 +98,8 @@ describe('ModelManagerToolsClient', () => {
   it.each([
     ['flat', loadedOnKserve],
     [
-      'enveloped under result (model-manager#519)',
-      {
-        dryRun: false,
-        mode: 'apply',
-        backend: 'kserve',
-        model: 'Qwen/Qwen3-8B-FP8',
-        result: loadedOnKserve,
-      },
+      'under result (model-manager 2.0.0)',
+      { dryRun: false, mode: 'apply', result: loadedOnKserve },
     ],
   ])(
     'reads a load_model answer %s as the loaded model',
@@ -142,7 +136,7 @@ describe('ModelManagerToolsClient', () => {
     const client = new ModelManagerToolsClient(api, 'inst-1');
     await expect(
       client.loadModel({ model: 'qwen3-8b-fp8', backend: 'kserve' }),
-    ).rejects.toThrow();
+    ).rejects.toThrow(/name/);
   });
 
   it('parses a text answer and classifies a not-connected muster', async () => {

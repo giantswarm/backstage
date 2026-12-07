@@ -256,12 +256,10 @@ describe('ModelManagerApiClient', () => {
   it.each([
     ['flat', { name: 'qwen3:0.6b', backend: 'ollama', loaded: true }],
     [
-      'enveloped under result (model-manager#519)',
+      'under result (model-manager 2.0.0)',
       {
         dryRun: false,
         mode: 'apply',
-        backend: 'ollama',
-        model: 'qwen3:0.6b',
         result: { name: 'qwen3:0.6b', backend: 'ollama', loaded: true },
       },
     ],
