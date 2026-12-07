@@ -10,3 +10,8 @@ Yarn applies patches in `.yarn/patches/` before dependency build scripts run.
 The global `tar@8.0.2` resolution retains the security fixes unavailable in tar 7.
 The node-gyp patch must apply before native modules compile, so it uses Yarn's
 patch protocol.
+
+The root ESLint dependency stays on 8.57.1 to match the installed Backstage CLI's
+lint API. ESLint 10 rejects the `extensions` option that the CLI passes. Upgrade
+it together with a Backstage CLI that supports the new ESLint API and the
+repository's lint configuration.

@@ -14,6 +14,11 @@
   ],
   packageRules: [
     {
+      // Backstage CLI's lint API and the repository's ESLint configuration require ESLint 8.
+      matchPackageNames: ['eslint'],
+      allowedVersions: '<9',
+    },
+    {
       // The `ai` core and the @ai-sdk/* providers are locked together by
       // language-model spec version (ai@7 speaks provider spec v4), so they
       // move in one PR. A provider major without the matching core major fails
