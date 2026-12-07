@@ -17,7 +17,11 @@
  */
 
 import type { AgentManagerErrorCode } from './agentManager';
-import type { OrganizationListing } from './organizations';
+import type {
+  OrganizationDirectory,
+  OrganizationListing,
+} from './organizations';
+import { tenantInSentence } from './tenants';
 
 /** A public namespace, with the organization whose it is. */
 export type PublicNamespace = {
@@ -53,6 +57,17 @@ export type PublicAgentSummary = {
   implicitFullAccess?: boolean;
   /** The Agent's verdict; `null` while it has not reported. */
   ready: boolean | null;
+  /**
+   * `false` while the agent's release has not rendered the Agent object (a
+   * first install still running or failed). Absent, it is taken to exist.
+   */
+  exists?: boolean;
+  /** The agent's release is being uninstalled. */
+  deleting?: boolean;
+  /** Why the release is not Ready, where it reports that (`InstallFailed`). */
+  releaseReason?: string;
+  /** The release's own words for that. */
+  releaseMessage?: string;
 };
 
 /** `list_agents` with `public: true` and no `organization`, as the portal reads it. */
@@ -166,8 +181,55 @@ export function publicOwnerName(owner: PublicOwner): string {
   return owner.displayName || owner.organization;
 }
 
+/**
+ * Who may make the agent writes the person may not (`writes`: "Editing and
+ * deleting", "Editing", "Changing", …) in `namespace`, as a sentence. In a
+ * public namespace ({@link publicOwnerOf} names its owner) only its
+ * organization's admins write: the organization by its name, never the
+ * platform team. Anywhere else, as before: the agent-platform:editor role,
+ * which the platform team grants.
+ */
+export function agentWritesNeed(
+  writes: string,
+  namespace: string,
+  {
+    directory,
+    platform,
+    publicOwner,
+  }: {
+    directory: OrganizationDirectory;
+    platform: string | undefined;
+    publicOwner: PublicOwner | undefined;
+  },
+): string {
+  if (publicOwner) {
+    return `${writes} the agents that the ${publicOwnerName(publicOwner)} organization shares with everyone is up to its admins. Ask one of them.`;
+  }
+  return `${writes} the agents of ${tenantInSentence(
+    namespace,
+    directory,
+    platform,
+  )} needs the agent-platform:editor role in its namespace, which your platform team grants.`;
+}
+
+/**
+ * A public namespace inside a sentence, as a model's page names the place
+ * whose new agents start with its default model: `the public namespace of
+ * <organization>`.
+ */
+export function publicNamespaceInSentence(owner: PublicOwner): string {
+  return `the public namespace of ${publicOwnerName(owner)}`;
+}
+
 /** The badge an agent or a connector of a public namespace carries. */
 export const PUBLIC_BADGE = 'Public';
+
+/**
+ * What of a public namespace a Public badge is on: an agent, a connector, the
+ * model its agents run on, or the spend of its agents (the Usage page's
+ * public line).
+ */
+export type PublicBadgeNoun = 'agent' | 'connector' | 'model' | 'spend';
 
 /**
  * What the Public badge says, for its tooltip and its accessible
@@ -178,12 +240,16 @@ export const PUBLIC_BADGE = 'Public';
  */
 export function publicBadgeDescription(
   owner: PublicOwner,
-  noun: 'agent' | 'connector' | 'model' = 'agent',
+  noun: PublicBadgeNoun = 'agent',
 ): string {
   const name = publicOwnerName(owner);
   // A public model is no shared choice: the public agents run on it.
   if (noun === 'model') {
     return `Public: ${name}'s public agents run on this model, with ${name}'s key, for everyone on the environment.`;
+  }
+  // The Usage page's public line: what those agents cost, and whose it is.
+  if (noun === 'spend') {
+    return `Public: what the agents ${name} shares with everyone on the environment spent, whoever ran them. It counts toward ${name}'s spend.`;
   }
   return `Public: ${name} shares this ${noun} with everyone on the environment. It may use ${name}'s credentials.`;
 }
@@ -274,39 +340,15 @@ export function publicWriteRefusal(error: unknown): string {
 }
 
 /**
- * Where the New agent form creates an agent that an organization's page
- * started in its public namespace: the installation, the organization and
- * its public namespace, as `list_organizations` names it.
+ * Where the New agent form creates an agent of an organization's public
+ * namespace, picked as its Public owner: the installation, the organization
+ * and its public namespace, as `list_organizations` names it.
  */
 export type PublicAgentTarget = {
   installation: string;
   organization: string;
   namespace: string;
 };
-
-/**
- * The router state the organization's page opens the New agent form with,
- * for an agent of its public namespace. In the state rather than the
- * address: the form's address is the create's own, never a query.
- */
-export function newPublicAgentState(target: PublicAgentTarget): {
-  publicAgent: PublicAgentTarget;
-} {
-  return { publicAgent: target };
-}
-
-/** The public target of {@link newPublicAgentState}, if `state` holds one. */
-export function publicAgentTargetOf(
-  state: unknown,
-): PublicAgentTarget | undefined {
-  if (!isRecord(state) || !isRecord(state.publicAgent)) {
-    return undefined;
-  }
-  const { installation, organization, namespace } = state.publicAgent;
-  return nonEmpty(installation) && nonEmpty(organization) && nonEmpty(namespace)
-    ? { installation, organization, namespace }
-    : undefined;
-}
 
 /**
  * The New agent form's problem when agent-manager does not offer the public

@@ -345,7 +345,7 @@ export function fakeInboxMusterExports() {
 export function fakeInboxPluginExports() {
   return {
     useOrganizationsAvailable: () => false,
-    AgentPlatformProviders: ({ children }: { children: ReactNode }) => (
+    AgentPlatformShellProviders: ({ children }: { children: ReactNode }) => (
       <>{children}</>
     ),
     AgentAvatar: ({ name }: { name: string }) => (

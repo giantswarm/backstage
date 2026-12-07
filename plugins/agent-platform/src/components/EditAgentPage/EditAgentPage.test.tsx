@@ -28,6 +28,7 @@ import {
   musterAgentManagerAgentQueryKey,
   musterCommitAgentUpdateDryRunQueryKey,
 } from '../../lib/queryKeys';
+import type { PublicOwner } from '../../lib/publicNamespaces';
 import { agentsRouteRef } from '../../routes';
 import { EditAgentPage } from './EditAgentPage';
 import {
@@ -145,6 +146,12 @@ jest.mock('../NewAgentToolsPage', () => ({
 }));
 jest.mock('../AgentAvatarPreview', () => ({ AgentAvatarPreview: () => null }));
 
+// The organization whose public namespace the agent's is, where a case names
+// one, as agent-manager names it.
+let mockPublicOwner: PublicOwner | undefined;
+afterEach(() => {
+  mockPublicOwner = undefined;
+});
 // The page renders outside the plugin's providers: the directory reads no
 // `get_info`, so it is given the platform's namespace agent-manager names.
 jest.mock('../OrganizationDirectoryProvider', () => {
@@ -154,8 +161,14 @@ jest.mock('../OrganizationDirectoryProvider', () => {
   );
   return {
     ...actual,
-    useOrganizationDirectory: () =>
-      withTestPlatformNamespace(actual.useOrganizationDirectory()),
+    useOrganizationDirectory: () => {
+      const directory = withTestPlatformNamespace(
+        actual.useOrganizationDirectory(),
+      );
+      return mockPublicOwner
+        ? { ...directory, publicOwnerOf: () => mockPublicOwner }
+        : directory;
+    },
   };
 });
 // The skills step reads the fleet's agents for its Usage filter (T60); the
@@ -1255,6 +1268,23 @@ describe('EditAgentPage', () => {
     expect(screen.queryByLabelText(/^Name/)).not.toBeInTheDocument();
   });
 
+  it('has no form, nor a pull request, for an agent whose Flux labels agent-manager cannot confirm', async () => {
+    const { callTool } = await renderEdit(BASE, {
+      agent: { ...AGENT, managed: 'unconfirmed' },
+      info: { ...INFO, capabilities: { commit: true } },
+    });
+
+    expect(
+      await screen.findByText('This agent cannot be edited from here'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/^Flux may apply its release, .* read-only here\.$/),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Name/)).not.toBeInTheDocument();
+    // Not even the pull request's dry run.
+    expect(callsOf(callTool, 'x_agent-manager_update_agent')).toHaveLength(0);
+  });
+
   it('has no form for a person who may not update the agent’s release, and says whose role may', async () => {
     mockDeniedVerbs = new Set(['update']);
     await renderEdit(BASE);
@@ -1266,6 +1296,21 @@ describe('EditAgentPage', () => {
       screen.getByText(/needs the agent-platform:editor role/),
     ).toBeInTheDocument();
     expect(screen.queryByLabelText(/^Name/)).not.toBeInTheDocument();
+  });
+
+  it('names the admins of the organization that shares a public agent as who may change it', async () => {
+    mockDeniedVerbs = new Set(['update']);
+    mockPublicOwner = { organization: 'quince', member: false };
+    await renderEdit(BASE);
+
+    expect(
+      await screen.findByText('You cannot change this agent'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Changing the agents that the quince organization shares with everyone is up to its admins. Ask one of them.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('refuses a person who may not update the agent’s release, rather than reporting the read their role does not allow', async () => {

@@ -70,7 +70,7 @@
     "json-schema": "^0.4.0",
     "lodash": "^4.17.21",
     "lucide-react": "1.72.0",
-    "mermaid": "^11.14.0",
+    "mermaid": "^12.0.0",
     "qs": "^6.14.0",
     "react-aria-components": "~1.22.0",
     "react-helmet": "6.1.0",
@@ -82,7 +82,7 @@
     "rehype-sanitize": "^5.0.0",
     "remark-gfm": "^3.0.1",
     "tldts": "^7.0.5",
-    "use-local-storage-state": "^19.5.0"
+    "use-local-storage-state": "^20.0.0"
   },
   "peerDependencies": {
     "react": "^16.13.1 || ^17.0.0 || ^18.0.0",

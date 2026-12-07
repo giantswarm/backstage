@@ -210,6 +210,14 @@ export interface Config {
         };
       };
       /**
+       * How long a failed exchange is answered again without asking the
+       * broker, for one person, installation and subject token, e.g. `30s` or
+       * `PT1M`. `0s` turns it off. Default 30 seconds. Transport failures and
+       * timeouts are never kept.
+       * @visibility backend
+       */
+      failedExchangeTtl?: string;
+      /**
        * Optional scope sent with the RFC 8693 exchange request. Usually unset:
        * the broker's per-audience configuration owns the scope set.
        * @visibility backend
@@ -419,6 +427,17 @@ export interface Config {
        * spurious timeouts that only resolve on retry. Defaults to 6.
        */
       proxyMaxConcurrency?: number;
+    };
+
+    /** How the sidebar checks cluster access. Signed-in config. */
+    clusterAccess?: {
+      /**
+       * Whether the backend checks the person's access to every installation
+       * it can read as them, in one request per page
+       * (`GET /api/gs/installations/access`). When false, the browser probes
+       * each broker-covered installation itself. Defaults to true.
+       */
+      readOnServer?: boolean;
     };
   };
 }

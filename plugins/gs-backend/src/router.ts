@@ -77,6 +77,7 @@ import {
   SUBJECT_TOKEN_HEADER,
 } from '@giantswarm/backstage-plugin-gs-common';
 import { ManagementClusterVersionsService } from './services/ManagementClusterVersions';
+import { FleetAccessService } from './services/FleetAccess';
 
 export async function createRouter({
   config,
@@ -85,6 +86,7 @@ export async function createRouter({
   githubCredentialsProvider,
   httpAuth,
   managementClusterVersions,
+  fleetAccess,
   logger,
 }: {
   config: RootConfigService;
@@ -93,6 +95,7 @@ export async function createRouter({
   githubCredentialsProvider: GithubCredentialsProvider;
   httpAuth: HttpAuthService;
   managementClusterVersions: ManagementClusterVersionsService;
+  fleetAccess: FleetAccessService;
   logger?: LoggerService;
 }): Promise<express.Router> {
   const router = Router();
@@ -191,6 +194,26 @@ export async function createRouter({
     }
     res.setHeader('Cache-Control', 'no-store');
     res.json(await managementClusterVersions.read(credentials, subjectToken));
+  });
+
+  /**
+   * GET /installations/access
+   *
+   * Whether the signed-in person can reach each installation's cluster, in
+   * one request and without waiting: an installation still being checked
+   * answers `connecting`, and the next request finds its answer. The
+   * person's main Dex ID token travels in the `gs-subject-token` header. The
+   * installations only the browser can check as the person are listed apart
+   * (`readInBrowser`).
+   */
+  router.get('/installations/access', async (req, res) => {
+    const credentials = await httpAuth.credentials(req, { allow: ['user'] });
+    const subjectToken = req.header(SUBJECT_TOKEN_HEADER);
+    if (!subjectToken) {
+      throw new InputError(`Missing ${SUBJECT_TOKEN_HEADER} header`);
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(fleetAccess.read(credentials, subjectToken));
   });
 
   /**

@@ -28,6 +28,7 @@ import {
   type SkillRefreshEntry,
 } from '../../lib/skillRefresh';
 import { SkillRefreshSkeletonRow } from './SkillRefreshSkeletonRow';
+import { AgentWritesWithdrawnAlert } from './AgentWritesWithdrawnAlert';
 import { CommitOutcome } from '../CommitOutcome';
 import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
 import { MissingReleaseFileAlert } from '../MissingReleaseFileAlert';
@@ -230,6 +231,14 @@ export type AgentUpdateSkillsDialogProps = {
    * giantswarm/agent-manager#24). Fixed by the page when it opens the dialog.
    */
   mode?: WriteMode;
+  /**
+   * Set by the page once a fresh read leaves it no write for the agent while
+   * the dialog is open (its ownership turned uncertain, say): the dialog then
+   * writes nothing, live or by pull request. With the page's `reason` it says
+   * why and offers only Close; without one (a verdict read again) it only
+   * locks confirm. A pull request it already opened stays shown.
+   */
+  readOnly?: { reason?: string };
   /** The page's `useUpdateAgent`, shared with the edit flow's Save. */
   updating: UpdateAgentState;
   /**
@@ -281,6 +290,7 @@ export function AgentUpdateSkillsDialog({
   onOpenChange,
   skillCount,
   mode = 'apply',
+  readOnly,
   updating,
   onUpdated,
 }: AgentUpdateSkillsDialogProps) {
@@ -301,6 +311,9 @@ export function AgentUpdateSkillsDialog({
   // next open starts from the dry run again.
   const [commitResult, setCommitResult] = useState<CommitAgentResult>();
   const isCommitted = commitResult?.commit !== undefined;
+  // The writes a fresh read took away while the dialog is open; a pull
+  // request it already opened stays as it is shown.
+  const withdrawn = isCommitted ? undefined : readOnly;
 
   const current = useMemo(() => agent?.skills ?? [], [agent]);
   const validatedSkills = validated.result?.manifests.values.skills as
@@ -317,6 +330,7 @@ export function AgentUpdateSkillsDialog({
   // even when nothing would change.
   const opensPullRequest =
     viaPullRequest &&
+    !withdrawn?.reason &&
     Boolean(validated.result) &&
     !failure &&
     violations.length === 0 &&
@@ -364,8 +378,9 @@ export function AgentUpdateSkillsDialog({
     !failure &&
     !missing &&
     violations.length === 0 &&
-    !isCommitted;
-  const canConfirm = showsNote && changesAnything;
+    !isCommitted &&
+    !withdrawn?.reason;
+  const canConfirm = showsNote && changesAnything && !withdrawn;
 
   const onConfirm = async () => {
     if (!canConfirm) {
@@ -412,9 +427,10 @@ export function AgentUpdateSkillsDialog({
       confirmLabel={viaPullRequest ? 'Open pull request' : 'Update all skills'}
       busyLabel={viaPullRequest ? 'Opening pull request…' : 'Updating…'}
       isBusy={updating.isUpdating || updating.isCommitting}
-      // Nothing left to confirm once the pull request is open, or once
-      // agent-manager said it cannot open one: only Close stays.
-      isDone={isCommitted || Boolean(missing)}
+      // Nothing left to confirm once the pull request is open, once
+      // agent-manager said it cannot open one, or once the writes are
+      // withdrawn: only Close stays.
+      isDone={isCommitted || Boolean(missing) || Boolean(withdrawn?.reason)}
       isConfirmDisabled={!canConfirm}
       error={
         updating.failure && !notConnected && !missing
@@ -425,11 +441,14 @@ export function AgentUpdateSkillsDialog({
       width="min(90vw, 720px)"
     >
       <Flex direction="column" gap="3">
+        {withdrawn?.reason && (
+          <AgentWritesWithdrawnAlert reason={withdrawn.reason} />
+        )}
         <Text variant="body-medium">
           Every git skill moves to the latest commit of its repository's default
           branch. Nothing else about the agent changes.
         </Text>
-        {viaPullRequest && !missing && (
+        {viaPullRequest && !missing && !withdrawn?.reason && (
           <Text variant="body-medium">
             This agent is applied from GitOps, so agent-manager opens a pull
             request as you with the new pins. The skills move once it is merged.

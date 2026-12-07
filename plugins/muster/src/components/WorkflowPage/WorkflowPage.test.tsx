@@ -962,6 +962,15 @@ describe('WorkflowPage', () => {
     await waitFor(() => expect(box('s0')).toHaveTextContent('Reads'));
     expect(box('s1')).toHaveTextContent('Changes things');
     expect(box('f0')).not.toHaveTextContent(/Reads|Changes things/);
+    // The same badge as a connector's tool list: its icon at the compact size.
+    expect(
+      within(box('s0')).getByText('Reads').querySelector('svg.lucide-eye'),
+    ).not.toBeNull();
+    expect(
+      within(box('s1'))
+        .getByText('Changes things')
+        .querySelector('svg.lucide-zap'),
+    ).not.toBeNull();
 
     // The step's details say how its last run went.
     await userEvent.click(node('s1'));
@@ -1819,6 +1828,14 @@ describe('WorkflowPage at phone width', () => {
     expect(card('f0')).toHaveAttribute('data-run-status', 'notRun');
     await waitFor(() => expect(card('s0')).toHaveTextContent('Reads'));
     expect(card('s1')).toHaveTextContent('Changes things');
+    expect(
+      within(card('s0')).getByText('Reads').querySelector('svg.lucide-eye'),
+    ).not.toBeNull();
+    expect(
+      within(card('s1'))
+        .getByText('Changes things')
+        .querySelector('svg.lucide-zap'),
+    ).not.toBeNull();
     expect(
       screen.getByRole('button', {
         name: /^Step 2: .*skipped in the last run/,

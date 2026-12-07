@@ -34,7 +34,12 @@ import {
   type UpdateAgentState,
 } from '../../hooks/useUpdateAgent';
 import type { MusterServerPresence } from '@giantswarm/backstage-plugin-muster';
-import { agentManagerBlocker, type AgentUpdate } from '../../lib/agentManager';
+import {
+  agentManagerBlocker,
+  isOwnershipUncertain,
+  ownershipUncertainReason,
+  type AgentUpdate,
+} from '../../lib/agentManager';
 import type { AgentRow } from '../AgentsDataProvider';
 import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
 import { ShowMore, USED_BY_ROWS } from '../ShowMore';
@@ -167,6 +172,11 @@ export function updateVerdictOf({
       reason: 'It is owned by the platform, so it is read-only.',
     };
   }
+  // No pull request either, whatever `canCommit` says.
+  const uncertain = ownershipUncertainReason(read.agent?.managed);
+  if (uncertain) {
+    return { kind: 'blocked', reason: uncertain };
+  }
   if (read.agent?.managed === 'gitops') {
     if (isInfoLoading) {
       return { kind: 'checking' };
@@ -225,10 +235,12 @@ function VerdictProbe({
     reachable ? agent.installation : undefined,
   );
   const release = read.agent?.helmRelease;
-  // Neither is asked: a pull request needs no access, the platform's own
-  // agent is never written.
+  // None is asked: a pull request needs no access, the platform's own agent
+  // and one whose ownership is uncertain are never written.
   const skipsAccess =
-    read.agent?.managed === 'gitops' || read.agent?.managed === 'platform';
+    read.agent?.managed === 'gitops' ||
+    read.agent?.managed === 'platform' ||
+    isOwnershipUncertain(read.agent?.managed);
   const { allowed: mayUpdate, isLoading: isCheckingPermission } =
     useSelfSubjectAccessReview(
       agent.installation,

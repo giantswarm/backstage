@@ -1,11 +1,25 @@
 import { dump } from 'js-yaml';
 import {
+  buildModels,
   FIXTURE_AGENT_MODEL,
+  HELM_PLATFORM_MODEL,
+  INCOMPLETE_MODEL,
+  INCOMPLETE_MODEL_INSTALLATION,
+  INCOMPLETE_ORGANIZATION_MODEL,
+  UNUSED_VERTEX_MODEL,
+  type FixtureModelConfig,
   FOREIGN_ORGANIZATION,
+  FOREIGN_PUBLIC_AGENT,
   fixtureDataSet,
+  fixtureScenario,
+  fixturePublicAgentsOf,
   fixturePublicNamespaceOf,
+  organizationShows,
+  OWN_PUBLIC_AGENT,
   onFixtureScenarioReset,
   inInstallation,
+  ORGANIZATION_PULL_REQUEST_INSTALLATION,
+  UNCONFIRMED_AGENT_INSTALLATION,
   type AgentState,
   type FixtureDataSet,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
@@ -104,7 +118,11 @@ import type {
   PublicAgentSummary,
   PublicNamespace,
 } from '../../lib/publicNamespaces';
-import type { AgentMoveResult, OrganizationAgent } from '../../lib/agentMoves';
+import type {
+  AgentMoveModelChange,
+  AgentMoveResult,
+  OrganizationAgent,
+} from '../../lib/agentMoves';
 
 /**
  * agent-manager's state in fixture mode (docs/fixtures.md): the base data
@@ -134,20 +152,19 @@ export const OPERATION_TTL_MS = 30 * 60 * 1000;
 /** The model the agents the data set builds as failed read: none has it. */
 export const RETIRED_MODEL_CONFIG = 'retired';
 
-/** The Vertex AI model each organization has and no agent uses. */
-export const UNUSED_VERTEX_MODEL = 'gemini-vertex';
-
-/** The installation's default model, which its Helm release renders. */
-export const HELM_PLATFORM_MODEL = 'platform-default';
-
 /**
- * Where the one model whose key Secret is missing lives: in the first
- * namespace of this installation, which no organization is, so
- * Customize › Models shows an Incomplete model, unused, owned by a bare
- * namespace.
+ * The models the data set seeds by name (`modelBuilders.ts` in gs-common):
+ * the Vertex AI model no agent uses, the installation's Helm-rendered
+ * default, the model whose key Secret is missing, on its installation, and
+ * the one in both namespaces of an organization the person is an admin of.
  */
-export const INCOMPLETE_MODEL_INSTALLATION = 'tarragon';
-export const INCOMPLETE_MODEL = 'claude-direct';
+export {
+  HELM_PLATFORM_MODEL,
+  INCOMPLETE_MODEL,
+  INCOMPLETE_MODEL_INSTALLATION,
+  INCOMPLETE_ORGANIZATION_MODEL,
+  UNUSED_VERTEX_MODEL,
+};
 
 /**
  * The installation whose agent-manager reports the `commit` capability and
@@ -157,9 +174,10 @@ export const INCOMPLETE_MODEL = 'claude-direct';
  * review offer the choice there. It must be an installation the data set
  * keeps reachable. Nothing live comes of it:
  * the pull request is never merged. Every other write in mode commit is
- * refused, there too.
+ * refused, there too. The data set names it, as it places the agent whose
+ * Flux labels agent-manager cannot confirm there.
  */
-export const ORGANIZATION_PULL_REQUEST_INSTALLATION = 'fennel';
+export { ORGANIZATION_PULL_REQUEST_INSTALLATION };
 
 /** The pull request a create of `name` in mode commit opens. */
 export function organizationCreatePullRequest(
@@ -178,6 +196,19 @@ export function organizationCreatePullRequest(
     ],
   };
 }
+
+/** The API group of the cluster-scoped `Organization`. */
+const ORGANIZATION_GROUP = 'security.giantswarm.io';
+
+/**
+ * The resources of an organization namespace only its admins write
+ * (`group/resource`): its RoleBindings, which the member tools write, and
+ * its Secrets, which hold its keys and credentials.
+ */
+const ADMIN_WRITES = new Set([
+  'rbac.authorization.k8s.io/rolebindings',
+  '/secrets',
+]);
 
 /** The Secrets agent-manager owns, and writes, in the installation namespace. */
 const PLATFORM_CREDENTIAL_PREFIX = 'tenant-credential-';
@@ -232,6 +263,11 @@ type StoredAgent = FixtureAgentRecord & {
   previousModelConfig?: string;
   /** agent-manager's own records of the agent's exceptions (tool approval). */
   grants?: AgentApprovalGrant[];
+  /**
+   * When the release's Flux labels turn unconfirmed (`writesWithdrawn`):
+   * {@link RELABEL_MS} after its first read, unset before it.
+   */
+  relabelsAt?: number;
 };
 
 /** What `set_agent_approval` declares. */
@@ -289,15 +325,15 @@ type InstallationState = {
  */
 export { FOREIGN_ORGANIZATION };
 
-/** The public agent of {@link FOREIGN_ORGANIZATION}: its start shows the notice. */
-export const FOREIGN_PUBLIC_AGENT = 'onboarding-guide';
-
 /**
- * The public agent of the first organization the person is an admin of: a
- * member's, so its start shows no notice. The other organizations' public
- * namespaces stay empty, and are named nowhere.
+ * The public agents (the data set's, `fixturePublicAgentsOf`): {@link
+ * OWN_PUBLIC_AGENT} of the first organization the person is an admin of, a
+ * member's, so its start shows no notice, and {@link FOREIGN_PUBLIC_AGENT} of
+ * {@link FOREIGN_ORGANIZATION}, whose start shows it. The other
+ * organizations' public namespaces stay empty, and are named nowhere. The
+ * gateway's fixture metrics charge their calls to these namespaces.
  */
-export const OWN_PUBLIC_AGENT = 'triage-desk';
+export { FOREIGN_PUBLIC_AGENT, OWN_PUBLIC_AGENT };
 
 /**
  * An organization's public namespace, as the fixture's operator names it.
@@ -567,23 +603,31 @@ function agentCommit(
 
 /**
  * One exception the data set starts with, so the agent's Tools step, its
- * detail and the connector's Tools tab show one, and saving shows it go: on
- * the last ready agent whose organization's connector muster's fixture
- * starts reviewed, an `Allow` over the connector's first asking tool,
- * granted by someone else. The guest is no admin of an organization's
+ * detail and the connector's Tools tab show one, and saving shows it go: an
+ * `Allow` over the first asking tool of the agent's organization connector,
+ * which muster's fixture starts reviewed, granted by someone else. On the
+ * agent the data set marks (`seeded` has `approvalException`), whose note
+ * says so; should muster's report not offer one there, on the last ready
+ * agent whose connector does. The guest is no admin of an organization's
  * connector, so a save of theirs drops it.
  */
 function seedException(
   installation: string,
   agents: Map<string, StoredAgent>,
 ): void {
-  for (const agent of [...agents.values()].reverse()) {
-    if (
-      agent.state !== 'ready' ||
-      agent.namespace === FIXTURE_PLATFORM_NAMESPACE
-    ) {
-      continue;
-    }
+  const ready = [...agents.values()]
+    .reverse()
+    .filter(
+      agent =>
+        agent.state === 'ready' &&
+        agent.namespace !== FIXTURE_PLATFORM_NAMESPACE,
+    );
+  const marked = (agent: StoredAgent) =>
+    Boolean(agent.seeded?.includes('approvalException'));
+  for (const agent of [
+    ...ready.filter(marked),
+    ...ready.filter(candidate => !marked(candidate)),
+  ]) {
     const connector = `server:${agent.namespace}/wiki`;
     let report;
     try {
@@ -615,6 +659,86 @@ function seedException(
     ];
     return;
   }
+}
+
+/**
+ * Where agent-manager reports one agent `managed: 'unconfirmed'`, and a
+ * second one from {@link RELABEL_MS} after its first read:
+ * {@link ORGANIZATION_PULL_REQUEST_INSTALLATION}, so its page shows that no
+ * pull request is offered for it either. The data set names it and marks
+ * the agents.
+ */
+export { UNCONFIRMED_AGENT_INSTALLATION };
+
+/** The Flux Kustomization that the unconfirmed agent's release labels name, and that is gone. */
+const GONE_KUSTOMIZATION = { namespace: 'flux-giantswarm', name: 'agents' };
+const GONE_KUSTOMIZATION_REF = `${GONE_KUSTOMIZATION.namespace}/${GONE_KUSTOMIZATION.name}`;
+
+/**
+ * Why the Kustomization cannot confirm the labels, as agent-manager's
+ * resolver (gitops-commit's `target`) words a Kustomization that is gone.
+ */
+function goneKustomizationOf(agent: FixtureAgentRecord): string {
+  return `not GitOps-applied: labels unconfirmed: HelmRelease ${agent.namespace}/${agent.name} is labelled as applied by Kustomization ${GONE_KUSTOMIZATION_REF}, which does not exist`;
+}
+
+/**
+ * One agent whose release carries the Flux labels of a Kustomization that is
+ * gone, so agent-manager reports it `managed: 'unconfirmed'` with its reason,
+ * and refuses its writes (`mustConfirmFlux`): the one the data set marks
+ * (`seeded: 'gitOpsUnconfirmed'`), the ready agent of the first ready
+ * organization the person is an editor of, whose role would let them change
+ * it otherwise. None of the fixtures' tests writes to it. A data set without
+ * such an agent has none.
+ */
+function seedUnconfirmed(agents: Map<string, StoredAgent>): void {
+  const agent = [...agents.values()].find(candidate =>
+    candidate.seeded?.includes('gitOpsUnconfirmed'),
+  );
+  if (agent) {
+    labelUnconfirmed(agent);
+  }
+}
+
+/** The release's Flux labels name {@link GONE_KUSTOMIZATION}: unconfirmed. */
+function labelUnconfirmed(agent: StoredAgent): void {
+  agent.managed = 'unconfirmed';
+  agent.gitOpsUnconfirmed = `agent-manager cannot confirm that the Flux Kustomization ${GONE_KUSTOMIZATION_REF}, which the release's labels name, applies it (${goneKustomizationOf(agent)}): Flux may apply it, so mode apply refuses it`;
+}
+
+/**
+ * How long after its first `get_agent` the agent the data set marks
+ * `writesWithdrawn` reads unconfirmed, as if its release's Flux labels then
+ * named {@link GONE_KUSTOMIZATION}. Shorter than the 15 seconds the agent
+ * page trusts its reading for (`useAgentManagerAgent`), so the read Update
+ * all skills to latest… makes when it opens after those finds it so, while
+ * the dialog holds the mode it opened with.
+ */
+export const RELABEL_MS = 10_000;
+
+/**
+ * agent-manager's refusals of a write to a release whose Flux labels it
+ * cannot confirm, in its words (`gitOpsRefusal`, `targetError`): mode apply
+ * is `gitops_owned`, since Flux may apply the release and undo the write;
+ * mode commit is a `conflict`, since agent-manager finds no target of its own
+ * and the caller must name one, here the organization's content path. The
+ * fixture takes no named target, so it refuses mode commit too.
+ */
+function mustConfirmFlux(agent: StoredAgent, commits: boolean): void {
+  if (agent.managed !== 'unconfirmed') {
+    return;
+  }
+  const nameTarget = `name the organization's content path (repository ${FIXTURE_CONFIGS_REPOSITORY}, branch main, path "organizations/${agent.organization}")`;
+  if (commits) {
+    throw refusal(
+      'conflict',
+      `${goneKustomizationOf(agent)}: ${nameTarget}, or call again once Flux applied the Kustomization`,
+    );
+  }
+  throw refusal(
+    'gitops_owned',
+    `HelmRelease ${agent.namespace}/${agent.name} carries the labels of Flux Kustomization "${GONE_KUSTOMIZATION.name}", which agent-manager cannot confirm or follow to a commit target (${goneKustomizationOf(agent)}): Flux may apply it and undo a live write. Use mode commit, and ${nameTarget} where it finds none`,
+  );
 }
 
 /**
@@ -724,113 +848,59 @@ export class AgentManagerFixtureState {
           FOREIGN_ORGANIZATION.name,
         ].map(name => [publicNamespaceName(name), name]),
       );
-      const ownPublic = organizations.find(
-        organization =>
-          organization.state === 'ready' && organization.role === 'admin',
-      );
-      const publicAgents: StoredAgent[] = [
-        ...(ownPublic
-          ? [
-              {
-                installation,
-                organization: ownPublic.name,
-                namespace: publicNamespaceName(ownPublic.name),
-                name: OWN_PUBLIC_AGENT,
-                displayName: 'Triage desk',
-                description: `Sorts the requests ${ownPublic.displayName} receives from other teams.`,
-              },
-            ]
-          : []),
-        {
-          installation,
-          organization: FOREIGN_ORGANIZATION.name,
-          namespace: publicNamespaceName(FOREIGN_ORGANIZATION.name),
-          name: FOREIGN_PUBLIC_AGENT,
-          displayName: 'Onboarding guide',
-          description: `Answers questions about working with ${FOREIGN_ORGANIZATION.displayName}.`,
-        },
-      ].map(agent => ({
-        ...agent,
-        state: 'ready' as const,
-        release: 'ready' as const,
-        modelConfig: FIXTURE_MODEL_CONFIG,
-        toolset: [...FIXTURE_TOOLSET],
-      }));
+      const displayNameOf = (organization: string) =>
+        organizations.find(listed => listed.name === organization)
+          ?.displayName ?? FOREIGN_ORGANIZATION.displayName;
+      const publicAgents: StoredAgent[] = fixturePublicAgentsOf(
+        organizations,
+        installation,
+      )
+        .map(agent => ({
+          ...agent,
+          description:
+            agent.name === OWN_PUBLIC_AGENT
+              ? `Sorts the requests ${displayNameOf(agent.organization)} receives from other teams.`
+              : `Answers questions about working with ${displayNameOf(agent.organization)}.`,
+        }))
+        .map(agent => ({
+          ...agent,
+          state: 'ready' as const,
+          release: 'ready' as const,
+          modelConfig: FIXTURE_MODEL_CONFIG,
+          toolset: [...FIXTURE_TOOLSET],
+        }));
       for (const agent of publicAgents) {
         agents.set(keyOf(agent.namespace, agent.name), agent);
       }
-      const models = new Map<string, FixtureModel>();
+      // Built as the data set builds them (`models`), but from the
+      // organizations the state starts with, which the public agents above
+      // come from too: every agent's model exists, also where a test
+      // changed an organization after the data set was built.
+      const models = new Map<string, FixtureModel>(
+        buildModels(
+          [
+            this.data.installations.find(i => i.name === installation) ?? {
+              name: installation,
+              state: 'reachable',
+            },
+          ],
+          organizations,
+        ).map(model => [
+          keyOf(model.namespace, model.name),
+          fixtureModelOf(model),
+        ]),
+      );
       const members = new Map<string, OrganizationMember[]>();
-      // The public namespace's own model, where it shares an agent.
-      for (const namespace of new Set(
-        publicAgents.map(agent => agent.namespace),
-      )) {
-        models.set(keyOf(namespace, FIXTURE_MODEL_CONFIG), {
-          namespace,
-          name: FIXTURE_MODEL_CONFIG,
-          provider: 'OpenAI',
-          model: FIXTURE_AGENT_MODEL,
-          default: true,
-          secret: `${FIXTURE_MODEL_CONFIG}-model-key`,
-          key: keyNameOf('OpenAI'),
-        });
-      }
       for (const organization of organizations) {
-        if (!organization.namespace) {
-          continue;
+        if (organization.namespace) {
+          members.set(organization.namespace, membersOf(organization));
         }
-        models.set(keyOf(organization.namespace, FIXTURE_MODEL_CONFIG), {
-          namespace: organization.namespace,
-          name: FIXTURE_MODEL_CONFIG,
-          provider: 'OpenAI',
-          model: FIXTURE_AGENT_MODEL,
-          default: true,
-          secret: `${FIXTURE_MODEL_CONFIG}-model-key`,
-          key: keyNameOf('OpenAI'),
-          maxTokens: 8192,
-        });
-        models.set(keyOf(organization.namespace, UNUSED_VERTEX_MODEL), {
-          namespace: organization.namespace,
-          name: UNUSED_VERTEX_MODEL,
-          displayName: 'Gemini on Vertex AI',
-          provider: 'GeminiVertexAI',
-          model: 'gemini-2.5-flash',
-          default: false,
-          secret: `${UNUSED_VERTEX_MODEL}-model-key`,
-          key: keyNameOf('GeminiVertexAI'),
-          projectID: 'fixture-models',
-          location: 'europe-west1',
-        });
-        members.set(organization.namespace, membersOf(organization));
       }
-      const firstNamespace = organizations.find(
-        organization => organization.namespace,
-      )?.namespace;
-      if (installation === INCOMPLETE_MODEL_INSTALLATION && firstNamespace) {
-        models.set(keyOf(firstNamespace, INCOMPLETE_MODEL), {
-          namespace: firstNamespace,
-          name: INCOMPLETE_MODEL,
-          displayName: 'Claude Sonnet',
-          provider: 'Anthropic',
-          model: 'claude-sonnet-4-5',
-          default: false,
-          secret: `${INCOMPLETE_MODEL}-model-key`,
-          key: keyNameOf('Anthropic'),
-          keyMissing: true,
-        });
-      }
-      models.set(keyOf(FIXTURE_PLATFORM_NAMESPACE, HELM_PLATFORM_MODEL), {
-        namespace: FIXTURE_PLATFORM_NAMESPACE,
-        name: HELM_PLATFORM_MODEL,
-        provider: 'OpenAI',
-        model: 'gpt-4.1',
-        default: true,
-        secret: 'kagent-openai',
-        key: keyNameOf('OpenAI'),
-        helmRelease: 'kagent',
-      });
       if (takesToolApproval(installation)) {
         seedException(installation, agents);
+      }
+      if (installation === UNCONFIRMED_AGENT_INSTALLATION) {
+        seedUnconfirmed(agents);
       }
       state = {
         organizations,
@@ -848,7 +918,21 @@ export class AgentManagerFixtureState {
     }
     this.finishErasures(state);
     this.finishCreates(state);
+    this.finishRelabels(state);
     return state;
+  }
+
+  /**
+   * Turns the release of the agent marked `writesWithdrawn` unconfirmed
+   * once its time is up: from then on every read and write finds it so.
+   */
+  private finishRelabels(state: InstallationState): void {
+    for (const agent of state.agents.values()) {
+      if (agent.relabelsAt !== undefined && this.now() >= agent.relabelsAt) {
+        delete agent.relabelsAt;
+        labelUnconfirmed(agent);
+      }
+    }
   }
 
   private changed(): void {
@@ -1330,6 +1414,13 @@ export class AgentManagerFixtureState {
   ): OrganizationCreateResult {
     const state = this.stateOf(installation);
     const name = request.name ?? '';
+    // As agent-manager checks `create` on Organizations first.
+    if (fixtureScenario() === 'no-org-create') {
+      throw refusal(
+        'forbidden',
+        `${FIXTURE_USER.email} may not create Organizations: that needs the agent-platform:organizations-admin role`,
+      );
+    }
     if (!/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(name) || name.length > 56) {
       throw refusal(
         'invalid_request',
@@ -1378,6 +1469,12 @@ export class AgentManagerFixtureState {
       state: 'pending',
       // The person who created it manages it.
       role: 'admin',
+      shows: organizationShows(
+        this.data.installations.find(i => i.name === installation)?.state ??
+          'unknown',
+        'pending',
+        'admin',
+      ),
       admins,
     };
     state.organizations.push(organization);
@@ -1536,7 +1633,8 @@ export class AgentManagerFixtureState {
       provider: model.provider,
       model: model.model,
       accepted: true,
-      resolvedRefs: true,
+      // kagent finds no key Secret for a model whose key is missing.
+      resolvedRefs: !model.keyMissing,
       default: model.default,
       ...(model.helmRelease && { managedBy: 'Helm' }),
       ...(model.displayName && { displayName: model.displayName }),
@@ -2217,6 +2315,7 @@ export class AgentManagerFixtureState {
       settledState,
       writtenAt,
       previousModelConfig,
+      relabelsAt: _relabelsAt,
       createdAt: _,
       ...record
     } = agent;
@@ -2307,6 +2406,15 @@ export class AgentManagerFixtureState {
     name: string,
   ): AgentManagerAgent {
     const stored = this.stored(installation, namespace, name);
+    // The first read of the agent marked `writesWithdrawn` sets the time
+    // its labels turn unconfirmed; it still reads as it was.
+    if (
+      stored.seeded?.includes('writesWithdrawn') &&
+      stored.managed === undefined &&
+      stored.relabelsAt === undefined
+    ) {
+      stored.relabelsAt = this.now() + RELABEL_MS;
+    }
     return this.agentAnswerOf(
       installation,
       this.view(stored),
@@ -2609,6 +2717,7 @@ export class AgentManagerFixtureState {
       description: spec.description ?? '',
       state: 'pending',
       release: 'ready',
+      shows: 'An agent created while the page was open.',
       tags: spec.tags ?? [],
       systemMessage: spec.systemMessage,
       modelConfig: spec.modelConfig,
@@ -2850,6 +2959,7 @@ export class AgentManagerFixtureState {
     }
     this.mustWriteAgentsIn(installation, update.namespace);
     const agent = this.stored(installation, update.namespace, update.name);
+    mustConfirmFlux(agent, commits);
     if (takesToolApproval(installation)) {
       mustBeAt(agent, update.expectedGeneration);
     }
@@ -2937,6 +3047,7 @@ export class AgentManagerFixtureState {
     const commits = commitsAgent(mode, installation);
     this.mustWriteAgentsIn(installation, namespace);
     const agent = this.stored(installation, namespace, name);
+    mustConfirmFlux(agent, commits);
     if (commits) {
       return agentCommit('delete', agent, false);
     }
@@ -3025,7 +3136,8 @@ export class AgentManagerFixtureState {
    * `move_agent`: moves an organization's agent between its organization
    * namespace and its public namespace, as agent-manager does. The writes
    * of both namespaces are the person's (an admin of the organization);
-   * the target must not hold the name and must hold the agent's model. The
+   * the target must not hold the name, and a model it lacks becomes its
+   * default model (`moveModel`). The
    * dry run, and the move, name the person's own sessions that end and say
    * that every other person's end too: an organization's admin may not count
    * them. On a move to the public namespace, the tool list's selectors of an
@@ -3063,13 +3175,7 @@ export class AgentManagerFixtureState {
         `a HelmRelease named ${request.name} already exists in namespace ${to}; the agent moves only into a namespace where its name is free; nothing was written`,
       );
     }
-    const model = agent.modelConfig ?? FIXTURE_MODEL_CONFIG;
-    if (!state.models.has(keyOf(to, model))) {
-      throw refusal(
-        'conflict',
-        `ModelConfig ${to}/${model} not found; move_agent takes the agent's values unchanged, so the target namespace ${to} must hold what they name: change the agent, or add it there, first; nothing was written`,
-      );
-    }
+    const modelChange = this.moveModel(installation, to, agent.modelConfig);
     if (commits) {
       this.mustBeKustomized(installation, shared);
     }
@@ -3112,6 +3218,7 @@ export class AgentManagerFixtureState {
         othersUnavailable: `the Sessions of every other person who ran the agent go too, and are not counted: kagent answered PermissionDenied: ${FIXTURE_USER.email} may not list sessions in the whole cluster`,
         note: `kagent deletes every Session of the agent's Agent in ${from} with it, running and stopped ones: yours, and those of every other person who ran the agent`,
       },
+      ...(modelChange && { modelChange, notes: [modelChange.reason] }),
       ...(privateServers.length > 0 && {
         privateServers,
         warnings: [
@@ -3124,18 +3231,82 @@ export class AgentManagerFixtureState {
     if (request.dryRun) {
       return result;
     }
+    // The moved release names the target's default model in place of one
+    // the target lacks.
+    const moved = modelChange ? { modelConfig: modelChange.to } : {};
     if (commits) {
       const { commit } = agentCommit(
         'create',
-        { ...this.view(agent), namespace: to },
+        { ...this.view(agent), namespace: to, ...moved },
         false,
       );
       return { ...result, moved: true, commit };
     }
+    // A model that resolves again makes a failed agent ready once it
+    // settled, as `update_agent` does.
+    const current = this.view(agent);
+    const recovers =
+      modelChange !== undefined &&
+      (agent.settledState ?? current.state) === 'failed';
     state.agents.delete(keyOf(from, request.name));
-    state.agents.set(keyOf(to, request.name), { ...agent, namespace: to });
+    state.agents.set(keyOf(to, request.name), {
+      ...agent,
+      namespace: to,
+      ...moved,
+      ...(recovers && {
+        state: current.state,
+        settlesAt: this.now() + SETTLE_MS,
+        settledState: 'ready' as const,
+      }),
+    });
     this.changed();
     return { ...result, moved: true };
+  }
+
+  /**
+   * The model the agent runs on in the move's target, as agent-manager's
+   * `moveModel` decides it (giantswarm/agent-manager#569): the model stays
+   * where the target holds one of its name, and values that name no model
+   * stay as they are. A model the target lacks becomes the target's default
+   * model, which the answer names as its `modelChange`; a target without
+   * exactly one default model refuses the move, in agent-manager's words.
+   */
+  private moveModel(
+    installation: string,
+    to: string,
+    model: string | undefined,
+  ): AgentMoveModelChange | undefined {
+    if (!model || this.stateOf(installation).models.has(keyOf(to, model))) {
+      return undefined;
+    }
+    const models = this.modelsIn(installation, to);
+    if (models.length === 0) {
+      throw refusal(
+        'invalid_request',
+        `modelConfig "${model}" does not exist in namespace ${to}, which has no ModelConfigs, so no default model for the move to switch the agent to: an admin of the organization adds one in the portal or with set_organization_model, then call again; nothing was written`,
+      );
+    }
+    const marked = models
+      .filter(candidate => candidate.default)
+      .map(candidate => candidate.name)
+      .sort();
+    if (marked.length !== 1) {
+      const several =
+        marked.length > 1
+          ? ` (${marked.join(', ')} are all marked as the default)`
+          : '';
+      const names = models.map(candidate => candidate.name).sort();
+      throw refusal(
+        'invalid_request',
+        `modelConfig "${model}" does not exist in namespace ${to}, and ${to} has no default model${several} for the move to switch the agent to (ModelConfigs there: ${names.join(', ')}): have an admin mark one as the default (annotation agent-platform.giantswarm.io/is-default-model-config=true), or change the agent's model, first; nothing was written`,
+      );
+    }
+    const [def] = marked;
+    return {
+      from: model,
+      to: def,
+      reason: `modelConfig ${model} does not exist in namespace ${to}: the move switches the agent to ${def}, the default model of ${to}`,
+    };
   }
 
   /**
@@ -3203,9 +3374,13 @@ export class AgentManagerFixtureState {
 
   /**
    * Whether the person may do `verb` on `resource` of `group` in `namespace`,
-   * for an access review the fixture Kubernetes API answers: a model
-   * (`ModelConfig`) of an organization is written by its admins only, as
-   * `set_organization_model` requires; undefined for anything else.
+   * for an access review the fixture Kubernetes API answers, from their role
+   * in the organization: a model (`ModelConfig`) of an organization is
+   * written by its admins only, as `set_organization_model` requires, and so
+   * are its RoleBindings (its members) and Secrets (its keys and
+   * credentials). An `Organization` is created by an organizations-admin,
+   * whom the `no-org-create` scenario takes away, and deleted by one who
+   * manages it. Undefined for anything else.
    */
   allows(
     installation: string,
@@ -3214,9 +3389,28 @@ export class AgentManagerFixtureState {
       group,
       resource,
       namespace,
-    }: { verb?: string; group?: string; resource?: string; namespace?: string },
+      name,
+    }: {
+      verb?: string;
+      group?: string;
+      resource?: string;
+      namespace?: string;
+      name?: string;
+    },
   ): boolean | undefined {
     const state = this.stateOf(installation);
+    if (group === ORGANIZATION_GROUP && resource === 'organizations') {
+      if (verb === 'create') {
+        return fixtureScenario() !== 'no-org-create';
+      }
+      if (verb === 'delete' || verb === 'update') {
+        const named = state.organizations.find(
+          candidate => candidate.name === name,
+        );
+        return Boolean(named && permissionsOf(named.role).manage);
+      }
+      return undefined;
+    }
     // A public namespace: agent-platform-operator binds its organization's
     // admins there, and every person only to use its agents.
     const owner = namespace ? state.publicNamespaces.get(namespace) : undefined;
@@ -3236,6 +3430,11 @@ export class AgentManagerFixtureState {
     const organization = state.organizations.find(
       candidate => candidate.namespace && candidate.namespace === namespace,
     );
+    if (organization && ADMIN_WRITES.has(`${group ?? ''}/${resource}`)) {
+      return verb === 'get' || verb === 'list' || verb === 'watch'
+        ? undefined
+        : permissionsOf(organization.role).manage;
+    }
     if (
       !organization ||
       group !== ModelConfig.group ||
@@ -3459,4 +3658,59 @@ onFixtureScenarioReset(() => {
 export function agentManagerFixtureState(): AgentManagerFixtureState {
   state ??= new AgentManagerFixtureState();
   return state;
+}
+
+/** A seeded model as agent-manager's fixture keeps it, by what it is. */
+function fixtureModelOf(model: FixtureModelConfig): FixtureModel {
+  const { namespace, name, displayName } = model;
+  const named = { namespace, name, ...(displayName && { displayName }) };
+  switch (model.state) {
+    case 'unused':
+      return {
+        ...named,
+        provider: 'GeminiVertexAI',
+        model: 'gemini-2.5-flash',
+        default: false,
+        secret: `${name}-model-key`,
+        key: keyNameOf('GeminiVertexAI'),
+        projectID: 'fixture-models',
+        location: 'europe-west1',
+      };
+    case 'incomplete':
+    case 'organizationIncomplete':
+    case 'ownPublicIncomplete':
+      return {
+        ...named,
+        provider: 'Anthropic',
+        model:
+          model.state === 'incomplete'
+            ? 'claude-sonnet-4-5'
+            : 'claude-haiku-4-5',
+        default: false,
+        secret: `${name}-model-key`,
+        key: keyNameOf('Anthropic'),
+        keyMissing: true,
+      };
+    case 'platform':
+      return {
+        ...named,
+        provider: 'OpenAI',
+        model: 'gpt-4.1',
+        default: true,
+        secret: 'kagent-openai',
+        key: keyNameOf('OpenAI'),
+        helmRelease: 'kagent',
+      };
+    default:
+      return {
+        ...named,
+        provider: 'OpenAI',
+        model: FIXTURE_AGENT_MODEL,
+        default: model.state !== 'organizationNoDefault',
+        secret: `${name}-model-key`,
+        key: keyNameOf('OpenAI'),
+        ...((model.state === 'organizationDefault' ||
+          model.state === 'organizationNoDefault') && { maxTokens: 8192 }),
+      };
+  }
 }

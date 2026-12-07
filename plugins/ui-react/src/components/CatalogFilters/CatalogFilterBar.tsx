@@ -108,11 +108,21 @@ function FilterDropdown({
           textValue={option.label}
           showSelectionIndicator
         >
-          {/* Read as "acme/skills 31": the space is collapsed in the row. */}
-          <span style={OPTION_STYLE}>
-            <span style={OPTION_LABEL_STYLE} title={option.label}>
-              {option.label}
-            </span>{' '}
+          {/* Read as "acme/skills 31": the space is collapsed in the row.
+              An option drawn as a box of its own (a badge, its icon first)
+              has no baseline to share with the count: centres line up. */}
+          <span
+            style={
+              option.content
+                ? { ...OPTION_STYLE, alignItems: 'center' }
+                : OPTION_STYLE
+            }
+          >
+            {option.content ?? (
+              <span style={OPTION_LABEL_STYLE} title={option.label}>
+                {option.label}
+              </span>
+            )}{' '}
             <span style={OPTION_COUNT_STYLE}>{option.count}</span>
           </span>
         </SelectItem>

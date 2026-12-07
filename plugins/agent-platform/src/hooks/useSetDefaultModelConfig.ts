@@ -9,6 +9,7 @@ import {
   type CredentialCommit,
   preparedCredentialOperation,
 } from '../lib/credentialOperations';
+import { modelOrganizationOf, modelPlaceArguments } from '../lib/modelConfigs';
 import { modeArgument } from '../lib/organizations';
 import { modelCredentialsRouteRef } from '../routes';
 import { invalidateModelReads } from './defaultModelWrites';
@@ -32,7 +33,9 @@ export type SetDefaultModelConfigInput = {
 /**
  * Moves a namespace's default mark to a model (`set_organization_model` with
  * `default`), in its organization's mode ({@link useOrganizationContentMode}):
- * the installation's models, which are no organization's, live.
+ * the installation's models, which are no organization's, live. A model of
+ * an organization's public namespace goes out by the organization's name
+ * with `public: true` (`modelOrganizationOf`).
  */
 export function useSetDefaultModelConfig() {
   const queryClient = useQueryClient();
@@ -66,7 +69,13 @@ export function useSetDefaultModelConfig() {
         const mode = await contentMode(installation, namespace);
         const result = await agentManagerOf(installation).setOrganizationModel({
           namespace,
-          organization: organizations.directory.get(namespace)?.organization,
+          ...modelPlaceArguments(
+            modelOrganizationOf(
+              namespace,
+              organizations.directory,
+              organizations.organizationsOf(installation),
+            ),
+          ),
           name: modelConfig.getName(),
           default: true,
           requestId: crypto.randomUUID(),

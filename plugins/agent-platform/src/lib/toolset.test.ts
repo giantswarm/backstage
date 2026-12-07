@@ -1153,11 +1153,20 @@ describe('selectionForTenant', () => {
 
   // A public namespace's name says nothing of its organization: the
   // directory names it public, from agent-manager's answers.
-  const isPublicServer = (key: string) => key.startsWith('shared-zz9/');
+  const isPublicNamespace = (namespace: string) => namespace === 'shared-zz9';
 
+  // A public connector's All, another's Read-only (its tools one by one), an
+  // organization's own connector and a tool of one of muster's own.
   const withPublic = [
     'server:shared-zz9/handbook',
+    'tool:x_shared-zz9_notes_read',
     'server:agents-payments-x7k2q/wiki',
+    'tool:x_kubernetes_get_pods',
+  ];
+  const publicKept = [
+    'server:shared-zz9/handbook',
+    'tool:x_shared-zz9_notes_read',
+    'tool:x_kubernetes_get_pods',
   ];
 
   it.each([
@@ -1165,17 +1174,28 @@ describe('selectionForTenant', () => {
       'another organization',
       'agents-payments-x7k2q',
       'agents-risk-p3m9z',
-      ['server:shared-zz9/handbook'],
+      publicKept,
     ],
     [
       'the organization first picked',
       undefined,
       'agents-risk-p3m9z',
-      ['server:shared-zz9/handbook'],
+      publicKept,
     ],
-    ['another installation', 'agents-payments-x7k2q', null, []],
+    [
+      'an organization, from the public namespace',
+      'shared-zz9',
+      'agents-risk-p3m9z',
+      publicKept,
+    ],
+    [
+      'another installation',
+      'agents-payments-x7k2q',
+      null,
+      ['tool:x_kubernetes_get_pods'],
+    ],
   ])(
-    "keeps a public namespace's server for %s only while the installation stays",
+    "keeps a public namespace's connectors, All and Read-only, for %s only while the installation stays",
     (_, leaving, tenant, kept) => {
       expect(
         selectionForTenant(
@@ -1183,9 +1203,34 @@ describe('selectionForTenant', () => {
           leaving,
           tenant,
           'kagent',
-          isPublicServer,
+          isPublicNamespace,
         ),
       ).toEqual(kept);
     },
   );
+});
+
+it('keeps connecting family members and unknown servers pending without sign-in offers', () => {
+  const servers: ServerInfo[] = [
+    {
+      name: 'kubernetes-a',
+      family: 'kubernetes',
+      toolNamePrefix: 'x_kubernetes',
+      group: 'infrastructure',
+      oauth: true,
+      state: 'Connected',
+    },
+  ];
+  const groups = buildCatalogue([], servers, ['kubernetes-a'], undefined, [
+    'kubernetes-a',
+    'org-example/wiki',
+  ]);
+  const buckets = groups.flatMap(group => group.servers);
+  for (const name of ['kubernetes', 'org-example/wiki']) {
+    expect(buckets.find(bucket => bucket.name === name)).toMatchObject({
+      connection: 'connecting',
+      needsSignIn: false,
+      tools: [],
+    });
+  }
 });
