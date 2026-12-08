@@ -2660,8 +2660,10 @@ subagent sessions are filtered out.
 
 The chip shows only the context window: a ring and a share when the model's
 window is configured, else the raw count ("24.0k ctx"). Without a reading (no
-turn yet, or "Not reported" below) it reads "Context n/a", and its Context used
-row "Not reported" (with the reason for a turn total). It is always there, so
+turn yet, or "Not reported" below) it shows the model's name instead, cut with
+an ellipsis past 16em ("Context n/a" when the model is not known either), and
+its Context used row "Not reported" (with the reason for a turn total). Its
+text is set in the normal weight in every state. It is always there, so
 the popover stays in reach and the chip does not come and go between turns. The
 popover adds the session's model (`spec.model`, when it resolves), its tokens
 in and out and its turns.
@@ -2694,7 +2696,7 @@ The numerator is `buildTimeline`'s `context`, read by `readUsageReport`:
 - The claude Harness writes one bag per turn, summed over its calls
   (`numTurns`, with `costUsd`). Only a bag with `numTurns` exactly 1 is one
   call's; any other, a missing or malformed count included, counts as "Not
-  reported", and the chip reads "Context n/a".
+  reported", and the chip shows the model's name.
 
 No share shows beside a raw count, and a line under the row says why: the
 table names no window for the model, or the call was larger than the

@@ -1003,7 +1003,7 @@ const SESSION_USAGE_SHOWS: Record<SessionUsage, SessionShows> = {
   turnTotal: {
     title: 'Turn total over several calls',
     shows:
-      "The newest turn reports one usage total over several model calls, as the claude Harness does: no context reading, so the composer's chip reads Context n/a.",
+      "The newest turn reports one usage total over several model calls, as the claude Harness does: no context reading, so the composer's chip shows the model's name.",
   },
 };
 

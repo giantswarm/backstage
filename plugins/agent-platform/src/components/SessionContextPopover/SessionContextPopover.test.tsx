@@ -139,15 +139,20 @@ describe('SessionContextPopover', () => {
     expect(within(dialog).queryByText(/%/)).not.toBeInTheDocument();
   });
 
-  it('reads “Context n/a” when a runtime reports only turn totals', async () => {
+  it('shows the model on the chip when a runtime reports only turn totals', async () => {
     // The claude Harness reports one bag per turn, summed over its calls: no
     // call's context. The chip stays, so the popover's model and counts stay
     // in reach and the chip does not come and go between turns.
     publishConfig({ 'claude-*': 200000 });
     await render({ context: { tokens: 71338, perCall: false } });
 
-    expect(chip()).toHaveAccessibleName('Context window: not reported');
-    expect(chip()).toHaveTextContent(/^Context n\/a$/);
+    expect(chip()).toHaveAccessibleName(
+      'Context window: not reported, model claude-sonnet-4-5',
+    );
+    expect(chip()).toHaveTextContent(/^claude-sonnet-4-5$/);
+    // A long name is cut with an ellipsis on the chip; the full name is
+    // on hover and in the popover.
+    expect(within(chip()).getByTitle('claude-sonnet-4-5')).toBeInTheDocument();
 
     const dialog = await open();
 
@@ -167,7 +172,7 @@ describe('SessionContextPopover', () => {
     expectNoCost(dialog);
   });
 
-  it('reads “Context n/a” before the first reading, without a reason', async () => {
+  it('shows the model before the first reading, without a reason', async () => {
     publishConfig({ 'claude-*': 200000 });
     await render({
       context: undefined,
@@ -175,7 +180,7 @@ describe('SessionContextPopover', () => {
       taskCount: 0,
     });
 
-    expect(chip()).toHaveTextContent(/^Context n\/a$/);
+    expect(chip()).toHaveTextContent(/^claude-sonnet-4-5$/);
 
     const dialog = await open();
 
@@ -192,6 +197,15 @@ describe('SessionContextPopover', () => {
     const dialog = await open();
     const row = within(dialog).getByText('Model').parentElement as HTMLElement;
     expect(within(row).getByText('claude-sonnet-4-5')).toBeInTheDocument();
+  });
+
+  it('reads “Context n/a” with neither a reading nor a model', async () => {
+    publishConfig({ 'claude-*': 200000 });
+    await render({ model: undefined, context: undefined });
+
+    expect(chip()).toHaveAccessibleName('Context window: not reported');
+    expect(chip()).toHaveTextContent(/^Context n\/a$/);
+    expect(within(await open()).queryByText('Model')).not.toBeInTheDocument();
   });
 
   it('shows no model row when the model is not known', async () => {

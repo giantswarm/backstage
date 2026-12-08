@@ -958,7 +958,7 @@ modules and tests import (`giantswarm/no-fixture-imports` fails on any other imp
   the clusters, and one per kind of usage (`SESSION_USAGES`, the
   `usageSessions` setting: "Turn total over several calls", whose newest
   turn reports one total over several calls, as the claude Harness does, so
-  the composer's chip reads "Context n/a"), drawn last. The seeded agents' model
+  the composer's chip shows the model's name), drawn last. The seeded agents' model
   has a context window in `app-config.fixtures.yaml`, so the other sessions'
   context chip shows its ring and share. Each session is named after what it shows ("Approval
   pending", "Runtime lost"), numbered where an installation has several

@@ -77,7 +77,7 @@ test('a Claude Code agent shows no limits, and its turn what it used', async ({
     ).toBeVisible({ timeout: 60_000 });
 
     // The claude runtime reports a turn total: the chip shows the context
-    // when the turn was one call (`numTurns` 1), "Context n/a" otherwise, and
+    // when the turn was one call (`numTurns` 1), the model's name otherwise, and
     // no cost either way. The popover lists the turn's tokens in both.
     const { popover } = await expectContextChipForTurn(admin);
     await expect(

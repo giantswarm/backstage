@@ -22,6 +22,8 @@ const useStyles = makeStyles(theme => ({
     background: `var(--bui-bg-neutral-2, ${theme.palette.action.hover})`,
     color: `var(--bui-fg-secondary, ${theme.palette.text.secondary})`,
     whiteSpace: 'nowrap',
+    // A quiet figure, not a call to action: bui sets its buttons' text bold.
+    fontWeight: 'normal',
     '& > span': {
       gap: theme.spacing(1.25),
     },
@@ -33,6 +35,15 @@ const useStyles = makeStyles(theme => ({
     display: 'inline-flex',
     alignItems: 'center',
     gap: theme.spacing(0.75),
+    fontWeight: 'normal',
+  },
+  // A model name can be long; the chip keeps to a width that leaves the
+  // composer's controls room, and the popover names it in full.
+  modelName: {
+    display: 'block',
+    maxWidth: '16em',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
   },
   content: {
     // Narrow enough for a 375px viewport with the pane's own padding.
@@ -137,9 +148,10 @@ export type SessionContextPopoverProps = {
  * count above the configured window; a line under the row says which.
  *
  * Without a reading — no turn yet, or a runtime that reports only turn totals
- * (the claude Harness) — the chip reads "Context n/a" and the row "Not
- * reported". It stays, so the popover's model and counts stay in reach and the
- * chip does not come and go between turns.
+ * (the claude Harness) — the chip shows the model's name ("Context n/a" when
+ * that is not known either) and the row "Not reported". It stays, so the
+ * popover's model and counts stay in reach and the chip does not come and go
+ * between turns.
  *
  * It shows no cost: a session on a subscription has no price, and an average
  * $/token rate applied to it would be invented. The usage pages carry costs.
@@ -194,9 +206,15 @@ export function SessionContextPopover({
           )} context window configured for this model: the setting may be too small, or the turn ran on another model.`
         : 'No context window is configured for this model, so no share is shown.';
   } else {
-    chip = 'Context n/a';
+    chip = model ? (
+      <span className={classes.modelName} title={model}>
+        {model}
+      </span>
+    ) : (
+      'Context n/a'
+    );
     contextValue = 'Not reported';
-    chipLabel = 'not reported';
+    chipLabel = model ? `not reported, model ${model}` : 'not reported';
     // A turn total says why; before any turn there is nothing to explain.
     if (context.kind === 'unmeasured') {
       windowHint =

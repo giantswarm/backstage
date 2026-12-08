@@ -26,7 +26,7 @@ Where fixture mode's base data set shows each state, by page: the item's name, w
 | Other agent's approval        | muster's approval page for a tool call another agent (Release Helper) asks for, in the chat with Approve and Decline and a note naming that agent.               | `/sessions/fennel/4b478f4b-19e7-1c53-0d21-89566b7e13c1` |
 | Long user message             | A user message of more than ten lines, cut to ten with Show more and Show less once opened, and the agent's answer to it; no attachment.                         | `/sessions/meadow/3ac8dee4-0920-ee3c-2e46-c3be5a92bcdc` |
 | Long code lines               | The agent's answer presents a new agent's system prompt in a code block whose lines are longer than the timeline is wide, wrapped instead of scrolling sideways. | `/sessions/meadow/41d60704-1456-f4c9-3934-0f78f7fc488c` |
-| Turn total over several calls | The newest turn reports one usage total over several model calls, as the claude Harness does: no context reading, so the composer's chip reads Context n/a.      | `/sessions/meadow/c317aca1-41ba-226e-e367-f6452fa40dfd` |
+| Turn total over several calls | The newest turn reports one usage total over several model calls, as the claude Harness does: no context reading, so the composer's chip shows the model's name. | `/sessions/meadow/c317aca1-41ba-226e-e367-f6452fa40dfd` |
 
 ## Agent
 

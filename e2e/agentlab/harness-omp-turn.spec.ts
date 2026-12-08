@@ -18,7 +18,7 @@ import { lab } from './lab';
  * from the `harnesses[]` entry. omp takes claude's Anthropic-protocol
  * ModelConfig and reports a price per turn, which the session does not show;
  * its bag is a turn total, so the context chip shows the context only when
- * the bag counts one call ("Context n/a" otherwise), and lists the tokens.
+ * the bag counts one call (the model's name otherwise), and lists the tokens.
  *
  * Needs a lab offering omp: the `omp` Harness (`agentlab configure --coding
  * --coding-harnesses claude,omp --coding-images omp=<digest>`) and an Anthropic
@@ -103,7 +103,7 @@ test('an omp agent from the "oh-my-pi" card answers a turn, and its session show
     ).toBeVisible({ timeout: 60_000 });
 
     // omp reports a turn total with its price: the chip shows the context
-    // when the turn was one call (`numTurns` 1), "Context n/a" otherwise, and
+    // when the turn was one call (`numTurns` 1), the model's name otherwise, and
     // no cost either way. The popover lists the turn's tokens in both.
     const { popover } = await expectContextChipForTurn(admin);
     await expect(

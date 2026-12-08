@@ -77,7 +77,7 @@ async function settledUsage(page: Page, timeout: number): Promise<UsageBag[]> {
 
 /**
  * After a finished turn: the composer's context chip shows the context when
- * the turn reported one call's, and "Context n/a" otherwise: a runtime that
+ * the turn reported one call's, and the model's name otherwise: a runtime that
  * reports a turn total (`numTurns`, as the claude Harness and omp do) has one
  * only when the total is one call's (`numTurns` 1). Neither case shows a
  * cost. Opens the popover and returns it, with whether the turn was one call.
@@ -95,14 +95,16 @@ export async function expectContextChipForTurn(
     await expect(
       chip,
       'the turn reported one call’s context, so the chip shows it',
-    ).not.toHaveAccessibleName('Context window: not reported', {
+    ).not.toHaveAccessibleName(/^Context window: not reported/, {
       timeout: 10_000,
     });
   } else {
     await expect(
       chip,
-      'the turn reported no call’s context, so the chip reads Context n/a',
-    ).toHaveText('Context n/a', { timeout: 10_000 });
+      'the turn reported no call’s context, so the chip names the model',
+    ).toHaveAccessibleName(/^Context window: not reported, model \S/, {
+      timeout: 10_000,
+    });
   }
   await expect(dock, 'the session shows no cost').not.toContainText(
     /cost|\$\d/i,
