@@ -4,10 +4,12 @@ import { lab } from './lab';
 import { skipWithoutModelManager } from './model-manager.fixture';
 
 /**
- * An LM Studio endpoint nothing listens on — the discard port of the host
- * that serves the lab's Ollama — so the backend registers and lists no models.
+ * An LM Studio endpoint nothing listens on: the discard port on
+ * model-manager's own loopback, which refuses the connection at once, so the
+ * backend registers and lists no models. A host's port can drop packets
+ * instead, and every list then waits out the LM Studio client's timeout.
  */
-const UNSERVED_ENDPOINT = `http://${new URL(lab.ollamaEndpoint).hostname}:9`;
+const UNSERVED_ENDPOINT = 'http://127.0.0.1:9';
 
 /** Running models, where Add model backend returns to after a Deploy or a Cancel. */
 const SERVING_VIEW = /\/customize\/models\/hosting\/?$/;
