@@ -1,6 +1,7 @@
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderInTestApp } from '@backstage/frontend-test-utils';
+import { useReducer } from 'react';
 import { useLocation } from 'react-router-dom';
 
 import type {
@@ -15,6 +16,13 @@ let mockState: NetworkPoliciesState;
 let mockScope = 'meadow';
 let mockMayReplace = true;
 const mockMutate = jest.fn();
+let mockListingError: string | undefined;
+let mockOrganizations: {
+  namespace: string;
+  publicNamespace?: string;
+  deleting?: boolean;
+}[];
+const mockRefetchQueries = jest.fn();
 
 jest.mock('../../hooks/useNetworkPolicies', () => ({
   useNetworkPolicies: () => mockState,
@@ -41,11 +49,17 @@ jest.mock('../../hooks/useOrganizationCredentialRequest', () => ({
 }));
 jest.mock('../OrganizationDirectoryProvider', () => ({
   useOrganizationDirectory: () => ({
-    installations: ['meadow', 'fennel'],
+    installations: mockListingError ? [] : ['meadow', 'fennel'],
+    listingError: mockListingError,
     uncheckedInstallations: [],
     isLoading: false,
+    organizationsOf: () => ({ organizations: mockOrganizations }),
     recheck: jest.fn(),
   }),
+}));
+jest.mock('@tanstack/react-query', () => ({
+  ...jest.requireActual('@tanstack/react-query'),
+  useQueryClient: () => ({ refetchQueries: mockRefetchQueries }),
 }));
 jest.mock('@giantswarm/backstage-plugin-gs', () => ({
   ...jest.requireActual('@giantswarm/backstage-plugin-gs'),
@@ -142,14 +156,22 @@ function Location() {
   return <span data-testid="search">{search}</span>;
 }
 
-function renderPanel(path = '/customize/netpolicies') {
-  return renderInTestApp(
+/** Renders the panel again, as a refetch would: set by `Harness`. */
+let rerenderPanel = () => {};
+
+function Harness() {
+  const [, tick] = useReducer((n: number) => n + 1, 0);
+  rerenderPanel = tick;
+  return (
     <>
       <CustomizeNetworkPoliciesPanel search="" />
       <Location />
-    </>,
-    { initialRouteEntries: [path] },
+    </>
   );
+}
+
+function renderPanel(path = '/customize/netpolicies') {
+  return renderInTestApp(<Harness />, { initialRouteEntries: [path] });
 }
 
 const bodyRows = () => screen.getAllByRole('row').slice(1);
@@ -160,6 +182,12 @@ describe('CustomizeNetworkPoliciesPanel', () => {
     mockScope = 'meadow';
     mockMayReplace = true;
     mockMutate.mockReset();
+    mockListingError = undefined;
+    mockOrganizations = [
+      { namespace: 'agents-bramble', publicNamespace: 'public-agents-bramble' },
+      { namespace: 'agents-juniper' },
+    ];
+    mockRefetchQueries.mockReset();
   });
 
   it('lists each policy with its owner and origins, the added header named', async () => {
@@ -171,16 +199,14 @@ describe('CustomizeNetworkPoliciesPanel', () => {
     const registry = bodyRows().find(item =>
       item.textContent?.includes('package-registry'),
     )!;
-    expect(
-      within(registry).getByText('Bramble Heather (agents-bramble)'),
-    ).toBeInTheDocument();
+    expect(within(registry).getByText('Bramble Heather')).toBeInTheDocument();
     expect(
       within(registry).getByText(
         'https://registry.example.com:443 (adds Authorization)',
       ),
     ).toBeInTheDocument();
-    // An organization's own namespace and its public one read alike: each
-    // names its namespace.
+    // A public namespace adds its namespace, so it never reads as its
+    // organization's own.
     const table = screen.getByRole('grid');
     expect(
       within(table).getByText('Bramble Heather (public-agents-bramble)'),
@@ -282,7 +308,7 @@ describe('CustomizeNetworkPoliciesPanel', () => {
       screen.getAllByRole('option').map(option => option.textContent),
     ).toEqual([
       expect.stringMatching(/^Platform/),
-      expect.stringMatching(/^Bramble Heather \(agents-bramble\)/),
+      expect.stringMatching(/^Bramble Heather \d/),
       expect.stringMatching(/^Bramble Heather \(public-agents-bramble\)/),
       expect.stringMatching(/^Juniper Sage/),
     ]);
@@ -347,7 +373,11 @@ describe('CustomizeNetworkPoliciesPanel', () => {
       rows: [],
       supportedInstallations: [],
       installationFailures: [
-        { installation: 'meadow', message: 'agent-manager did not answer.' },
+        {
+          installation: 'meadow',
+          message: 'agent-manager did not answer.',
+          what: 'installation',
+        },
       ],
     });
     await renderPanel();
@@ -373,5 +403,108 @@ describe('CustomizeNetworkPoliciesPanel', () => {
       await screen.findByLabelText('Reading your network policies…'),
     ).toBeInTheDocument();
     expect(screen.queryByText('No network policies')).not.toBeInTheDocument();
+  });
+  it('says what failed and where nothing is served when no installation could be read', async () => {
+    mockScope = 'all';
+    mockState = state({
+      rows: [],
+      supportedInstallations: [],
+      unsupportedInstallations: ['fennel'],
+      installationFailures: [
+        {
+          installation: 'meadow',
+          message: 'agent-manager did not answer.',
+          what: 'installation',
+        },
+      ],
+    });
+    await renderPanel();
+
+    expect(
+      screen.getByText('Could not read the network policies'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'agent-manager did not answer. agent-manager on fennel does not support network policies.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Check again' }),
+    ).toBeInTheDocument();
+  });
+
+  it('says the environments could not be read, and reads them again', async () => {
+    mockListingError = 'muster did not answer.';
+    mockState = state({ rows: [], supportedInstallations: [] });
+    await renderPanel();
+
+    expect(
+      screen.getByText('Could not read the network policies'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'The environments could not be read: muster did not answer.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('Network policies are not available here'),
+    ).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    expect(mockRefetchQueries).toHaveBeenCalled();
+  });
+
+  it('names the organizations as unread where the platform policies are listed', async () => {
+    mockState = state({
+      installationFailures: [
+        {
+          installation: 'meadow',
+          message: 'list_organizations failed.',
+          what: 'organizations',
+        },
+      ],
+    });
+    await renderPanel();
+
+    expect(
+      screen.getByText(
+        'Could not read the network policies of your organizations on meadow',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('Could not read the network policies on meadow'),
+    ).not.toBeInTheDocument();
+  });
+
+  it('names a public namespace apart even where only it has policies', async () => {
+    mockState = state({
+      rows: state().rows.filter(item => item.source.owner !== 'agents-bramble'),
+    });
+    await renderPanel();
+
+    expect(
+      within(screen.getByRole('grid')).getByText(
+        'Bramble Heather (public-agents-bramble)',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('closes Replace when the organization turns Erasing', async () => {
+    await renderPanel();
+    await userEvent.click(
+      screen.getByRole('button', {
+        name: 'Replace the credential of package-registry',
+      }),
+    );
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    mockOrganizations = [
+      { namespace: 'agents-bramble', deleting: true },
+      { namespace: 'agents-juniper' },
+    ];
+    mockState = state();
+    await act(async () => rerenderPanel());
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(mockMutate).not.toHaveBeenCalled();
   });
 });

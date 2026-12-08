@@ -220,6 +220,7 @@ export {
   OWNER_LABEL,
   PLATFORM_OWNER_KEY,
   PLATFORM_OWNER_LABEL,
+  withConnectorOwnersSearch,
 } from './lib/connectorOwner';
 export {
   useLinkedOwners,

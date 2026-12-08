@@ -65,10 +65,15 @@ export type NetworkPolicyReadFailure = {
   message: string;
 };
 
-/** An installation nothing could be read on, and why. */
+/**
+ * An installation whose policies are not all known, and why: nothing could
+ * be read there (`installation`), or its organizations could not be listed
+ * while the platform's policies were read (`organizations`).
+ */
 export type NetworkPolicyInstallationFailure = {
   installation: string;
   message: string;
+  what: 'installation' | 'organizations';
 };
 
 export type NetworkPoliciesState = {
@@ -131,6 +136,7 @@ export function useNetworkPolicies(
       installationFailures.push({
         installation,
         message: classifyReadFailure(info.error).message,
+        what: 'installation',
       });
       return;
     }
@@ -157,7 +163,11 @@ export function useNetworkPolicies(
     if (!listing) {
       const failure = failureOf(installation);
       if (failure) {
-        installationFailures.push({ installation, message: failure });
+        installationFailures.push({
+          installation,
+          message: failure,
+          what: platform ? 'organizations' : 'installation',
+        });
       } else {
         isLoading ||= isLoadingOf(installation);
       }

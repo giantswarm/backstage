@@ -210,16 +210,38 @@ describe('useNetworkPolicies', () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     expect(result.current.installationFailures).toEqual([
-      { installation: 'fennel', message: 'agent-manager did not answer' },
+      {
+        installation: 'fennel',
+        message: 'agent-manager did not answer',
+        what: 'installation',
+      },
+      // Without a platform namespace, nothing of tarragon was read.
       {
         installation: 'tarragon',
         message: 'Your organizations could not be read.',
+        what: 'installation',
       },
     ]);
     expect(result.current.rows).toHaveLength(4);
 
     act(() => result.current.recheck());
     expect(mockRecheck).toHaveBeenCalledWith('tarragon');
+  });
+
+  it('says only the organizations failed where the platform policies were read', async () => {
+    mockListings = {};
+    mockListingFailures.meadow = 'Your organizations could not be read.';
+    const { result } = render(['meadow']);
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(result.current.installationFailures).toEqual([
+      {
+        installation: 'meadow',
+        message: 'Your organizations could not be read.',
+        what: 'organizations',
+      },
+    ]);
+    expect(result.current.rows.map(row => row.name)).toEqual(['models']);
   });
 
   it('is empty with every read answered when no namespace has a policy', async () => {

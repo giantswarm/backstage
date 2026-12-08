@@ -65,19 +65,28 @@ export function useOwnerFilterAddress<T>(
   return { onSelect, onClear };
 }
 
+const isPlatformOwner = (owner: string) => owner === PLATFORM_OWNER_KEY;
+
 /**
  * An organization's namespace is one installation's: when the person
  * switches the installation (or the scope), the address drops the owners it
- * picks but the platform. Back and Forward restore an address as it was, and
- * a link that brings its own owners keeps them.
+ * picks that `keeps` does not keep for the new value (by default, all but
+ * the platform). Back and Forward restore an address as it was, and a link
+ * that brings its own owners keeps them.
  */
-export function useOwnersOfInstallation(installation: string | undefined) {
+export function useOwnersOfInstallation(
+  installation: string | undefined,
+  keeps: (owner: string) => boolean = isPlatformOwner,
+) {
   const location = useLocation();
   const navigate = useNavigate();
   const navigationType = useNavigationType();
   const owners = connectorOwnersOfSearch(location.search);
   const ownersKey = owners.join(',');
   const seen = useRef<{ installation: string; ownersKey: string }>();
+  // Read when the value changes, as it is then.
+  const keepsNow = useRef(keeps);
+  keepsNow.current = keeps;
   useEffect(() => {
     if (!installation) {
       return;
@@ -92,7 +101,7 @@ export function useOwnersOfInstallation(installation: string | undefined) {
     ) {
       return;
     }
-    const kept = owners.filter(owner => owner === PLATFORM_OWNER_KEY);
+    const kept = owners.filter(owner => keepsNow.current(owner));
     if (kept.length < owners.length) {
       seen.current = { installation, ownersKey: kept.join(',') };
       navigate(

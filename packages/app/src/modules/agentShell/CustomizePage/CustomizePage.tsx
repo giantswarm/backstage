@@ -120,7 +120,7 @@ export const CUSTOMIZE_TABS: CustomizeTab[] = [
     id: 'netpolicies',
     title: 'Network policies',
     searchLabel: 'Search network policies',
-    component: 'muster',
+    component: 'kagent',
   },
   {
     id: 'workflows',

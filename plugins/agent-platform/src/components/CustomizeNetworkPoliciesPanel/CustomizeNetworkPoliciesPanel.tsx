@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
   Button,
@@ -19,6 +20,7 @@ import {
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- The Owner filter, its address and its words are muster's, shared with the Connectors list.
 import {
   connectorOwnerLabels,
+  musterInstallationsQueryKey,
   OWNER_FACET_ID,
   OWNER_LABEL,
   PLATFORM_OWNER_KEY,
@@ -49,6 +51,7 @@ import { useSortOnShownColumn } from '../../hooks/useSortOnShownColumn';
 import { listOf } from '../../lib/listOf';
 import type { OrganizationNamespace } from '../../lib/organizations';
 import { useOrganizationDirectory } from '../OrganizationDirectoryProvider';
+import { areChangesOff } from '../OrganizationPage/OrganizationStatusAlert';
 import {
   ReplaceCredentialDialog,
   type ReplaceCredentialTarget,
@@ -252,29 +255,62 @@ export function CustomizeNetworkPoliciesPanel({
       ),
     [directory.uncheckedInstallations, scope],
   );
-  useOwnersOfInstallation(scope);
+  // All keeps every owner picked; one installation those that are there.
+  const keepsOwner = useCallback(
+    (owner: string) => {
+      if (owner === PLATFORM_OWNER_KEY || scope === ALL_INSTALLATIONS) {
+        return true;
+      }
+      // Unread there, no organization is known to be there.
+      const listing = directory.organizationsOf(scope);
+      return (
+        listing !== undefined &&
+        listing.organizations.some(
+          organization =>
+            organization.namespace === owner ||
+            organization.publicNamespace === owner,
+        )
+      );
+    },
+    [directory, scope],
+  );
+  useOwnersOfInstallation(scope, keepsOwner);
   const policies = useNetworkPolicies(installations);
+  // Where nothing could be read, and where only the platform's policies were.
   const installationFailures = [
     ...unchecked.map(({ installation, message }) => ({
       installation,
       message,
     })),
-    ...policies.installationFailures,
+    ...policies.installationFailures.filter(
+      failure => failure.what === 'installation',
+    ),
   ];
+  const organizationFailures = policies.installationFailures.filter(
+    failure => failure.what === 'organizations',
+  );
+  const listingError = directory.listingError;
   const showsInstallation =
     scope === ALL_INSTALLATIONS && policies.supportedInstallations.length > 1;
 
   const linkedOwners = useLinkedOwners();
   const linkedOwnersKey = linkedOwners.key;
   const listRows = useMemo<Row[]>(() => {
+    // A public namespace always adds its namespace, so it never reads as
+    // its organization's own; the rest add theirs where two read alike.
     const labels = connectorOwnerLabels(
       new Map(
-        policies.rows.map(row => [row.source.owner, row.source.ownerName]),
+        policies.rows
+          .filter(row => row.source.kind !== 'public')
+          .map(row => [row.source.owner, row.source.ownerName]),
       ),
     );
     return policies.rows.map(row => ({
       ...row,
-      ownerLabel: labels.get(row.source.owner) ?? row.source.ownerName,
+      ownerLabel:
+        row.source.kind === 'public'
+          ? `${row.source.ownerName} (${row.source.namespace})`
+          : (labels.get(row.source.owner) ?? row.source.ownerName),
     }));
   }, [policies.rows]);
   const facets = useMemo<CatalogFacet<Row>[]>(() => {
@@ -316,6 +352,25 @@ export function CustomizeNetworkPoliciesPanel({
   });
 
   const [replacing, setReplacing] = useState<Replacing>();
+  // The organization turned Pending erase or Erasing: its Replace closes,
+  // so its confirm can't write, and stays closed.
+  const replacingOff = useMemo(() => {
+    if (!replacing) {
+      return false;
+    }
+    const listed = directory
+      .organizationsOf(replacing.installation)
+      ?.organizations.find(
+        organization =>
+          organization.namespace === replacing.organization.namespace,
+      );
+    return listed ? areChangesOff(listed) : false;
+  }, [directory, replacing]);
+  useEffect(() => {
+    if (replacingOff) {
+      setReplacing(undefined);
+    }
+  }, [replacingOff]);
   const withReplace = listRows.some(isReplaceable);
   const replaceCell = useCallback(
     (row: Row) =>
@@ -440,7 +495,13 @@ export function CustomizeNetworkPoliciesPanel({
   );
 
   const readFailures = policies.failures;
+  const queryClient = useQueryClient();
   const checkAgain = () => {
+    if (listingError) {
+      void queryClient.refetchQueries({
+        queryKey: musterInstallationsQueryKey(),
+      });
+    }
     policies.recheck();
     unchecked.forEach(({ installation }) => {
       void directory.recheck(installation);
@@ -461,19 +522,25 @@ export function CustomizeNetworkPoliciesPanel({
     body = <LoadingIndicator label="Reading your network policies…" />;
   } else if (
     nothingRead &&
-    installationFailures.length > 0 &&
-    policies.unsupportedInstallations.length === 0
+    (listingError !== undefined || installationFailures.length > 0)
   ) {
+    // What failed, and where agent-manager serves no network policies.
+    const unsupported = policies.unsupportedInstallations;
     body = (
       <EmptyStateCard
         title="Could not read the network policies"
-        description={installationFailures
-          .map(failure => failure.message)
+        description={[
+          listingError && `The environments could not be read: ${listingError}`,
+          ...installationFailures.map(failure => failure.message),
+          unsupported.length > 0 &&
+            `agent-manager on ${listOf(unsupported)} does not support network policies.`,
+        ]
+          .filter(Boolean)
           .join(' ')}
         actions={checkAgainButton}
       />
     );
-  } else if (nothingRead && installationFailures.length === 0) {
+  } else if (nothingRead) {
     const unsupported = policies.unsupportedInstallations;
     body = (
       <EmptyStateCard
@@ -488,7 +555,8 @@ export function CustomizeNetworkPoliciesPanel({
   } else if (
     listRows.length === 0 &&
     readFailures.length === 0 &&
-    installationFailures.length === 0
+    installationFailures.length === 0 &&
+    organizationFailures.length === 0
   ) {
     body = (
       <EmptyStateCard
@@ -497,6 +565,7 @@ export function CustomizeNetworkPoliciesPanel({
       />
     );
   } else if (listRows.length === 0) {
+    // The alerts above say what could not be read.
     body = null;
   } else if (shown === 0) {
     body = (
@@ -557,6 +626,18 @@ export function CustomizeNetworkPoliciesPanel({
           customActions={checkAgainButton}
         />
       )}
+      {partial && organizationFailures.length > 0 && (
+        <Alert
+          status="warning"
+          title={`Could not read the network policies of your organizations on ${listOf(
+            organizationFailures.map(failure => failure.installation),
+          )}`}
+          description={`The platform's are listed. ${organizationFailures
+            .map(failure => failure.message)
+            .join(' ')}`}
+          customActions={checkAgainButton}
+        />
+      )}
       {partial && policies.unsupportedInstallations.length > 0 && (
         <Alert
           status="info"
@@ -569,7 +650,7 @@ export function CustomizeNetworkPoliciesPanel({
       {/* Measured whatever it holds, so the layout is known before the
           rows arrive. */}
       <div ref={fit.ref}>{body}</div>
-      {replacing && (
+      {replacing && !replacingOff && (
         <ReplaceDialog
           key={`${replacing.installation}/${replacing.organization.namespace}`}
           replacing={replacing}

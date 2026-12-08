@@ -1,13 +1,8 @@
 import { fixturePublicAgentsOf } from './builders';
 import { WITHOUT_EGRESS_POLICIES } from './networkPolicyBuilders';
-
-/**
- * The Owner filter's key for the platform, as muster's Connectors list and
- * the Network policies list take it in `?owner=`.
- */
-const PLATFORM_OWNER_KEY = '-';
 import { fixtureClusterNamespaceOf } from './clusterBuilders';
 import { FIXTURE_INSTALLATIONS } from '../fixtureMode';
+import { PLATFORM_OWNER_KEY } from '../organizationNamespace';
 import { createFixtureDataSet, type FixtureDataSet } from './dataSet';
 import {
   FIXTURE_SERVING_PRESETS,

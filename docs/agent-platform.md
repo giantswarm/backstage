@@ -526,8 +526,9 @@ the person in, its namespace and its public namespace. The reads share their
 cache with the New agent form's EgressPolicy picker.
 
 Each row has the policy's **Name**, its **Owner** (Platform, or the
-organization's display name; the organization namespace and its public one
-each name their namespace, as the options of the Owner filter do), its
+organization's display name; a public namespace always adds its namespace,
+whether its organization's own holds a policy, and two other owners that
+read alike add theirs, as the options of the Owner filter do), its
 **Origins**, each with "adds <header>" where the gateway adds a credential,
 the **Environment** when more than one installation answered, and **Replace
 credential**, one per credential Secret and key, on a policy of an
@@ -537,11 +538,22 @@ organization is Pending erase or Erasing. It opens the shared credential form
 as a model's Replace key does. The **Owner** filter works as the Connectors
 list's: `?owner=<namespace>` (several comma-separated, `-` for the platform),
 a pick a new history entry, shown only where there is more than one owner.
+Switching the Environment to All keeps the owners picked; switching to one
+installation keeps those that are there. The Environment control describes
+kagent's installations, as on Models. A Replace open when the organization
+turns Pending erase or Erasing closes. Where a replacement only network
+policies read has to start again (stale, expired, the consumers changed),
+the credential form names Customize › Network policies and links there, on
+the policy's installation and filtered by its owner.
 
 A namespace whose read failed is named in a warning with Check again, and
 the rest is listed. An installation whose agent-manager lacks the
 `egressPolicies` capability says it does not support network policies; one
-whose agent-manager or organizations could not be read says so. "No network
+whose agent-manager could not be read says so; one whose organizations could
+not be read says that of the organizations, while its platform policies are
+listed. Where nothing could be read (muster's list of environments, or every
+installation), "Could not read the network policies" says why, names the
+installations without the capability, and offers Check again. "No network
 policies" shows only when every read answered.
 
 ### Models

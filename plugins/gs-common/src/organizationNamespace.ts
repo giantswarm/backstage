@@ -5,6 +5,13 @@
 export const ORGANIZATION_NAMESPACE_PREFIX = 'org-';
 
 /**
+ * The platform's key among a list's owners, as the Owner filters of the
+ * Connectors and Network policies lists take it in `?owner=`: `-` is no
+ * Kubernetes name, so no namespace has it.
+ */
+export const PLATFORM_OWNER_KEY = '-';
+
+/**
  * The Giant Swarm organization a namespace names by that convention
  * (`org-marian` is `marian`), or `undefined` for any other namespace and for
  * the prefix alone.
