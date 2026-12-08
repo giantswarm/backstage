@@ -801,9 +801,9 @@ describe('NewAgentReviewPage', () => {
     expect(
       specSentTo(callTool, 'x_agent-manager_validate_agent').connectors,
     ).toEqual(['jira']);
-    expect(plainRow('Connectors from the organization page')).toHaveTextContent(
-      'jira',
-    );
+    expect(
+      plainRow("Connectors with the organization's credential"),
+    ).toHaveTextContent('jira');
     await user.click(deployButton());
     await waitFor(() =>
       expect(callTool).toHaveBeenCalledWith(

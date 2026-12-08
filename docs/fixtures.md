@@ -401,8 +401,8 @@ Each organization lists five connectors (`list_organization_connectors`), one
 in each state the agent form tells apart: `issue-tracker` and `docs-search`
 ready, `deepwiki` with its credential missing and not accepted by kagent,
 `status-page`, which another Helm chart renders (`managedBy: Helm`), and
-`helpdesk`, an agent's muster binding (`musterBindingOf`), which neither the
-form nor the Connectors tab shows. `create_agent`, `update_agent` and
+`helpdesk`, an agent's muster binding (`musterBindingOf`), which the form
+does not show. `create_agent`, `update_agent` and
 `validate_agent` take `connectors`, refuse a name the organization lacks or a
 muster binding as agent-manager does, and `get_agent` reads them back. The
 agent-manager reports version 3.3.4. `fennel`'s reports 3.2.0: it sends no

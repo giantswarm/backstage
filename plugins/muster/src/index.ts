@@ -213,6 +213,11 @@ export type {
   ConnectorPageTabPath,
   ConnectorPageTarget,
 } from './components/ConnectorPage';
+export {
+  CONNECTOR_OWNER_PARAM,
+  PLATFORM_OWNER_KEY,
+} from './lib/connectorOwner';
+export type { ConnectorOwnerOf } from './lib/connectorOwner';
 export { useWorkflowPageTarget } from './components/WorkflowPage';
 export type { WorkflowPageTarget } from './components/WorkflowPage';
 export { WORKFLOW_PAGE_TABS } from './components/WorkflowPage';
