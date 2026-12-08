@@ -190,7 +190,7 @@ describe("OrganizationPage: its public namespace's former tabs", () => {
       );
       expect(
         (await screen.findAllByRole('tab')).map(item => item.textContent),
-      ).toEqual(['Members', 'Connectors', 'Egress']);
+      ).toEqual(['Members', 'Egress']);
       // Nothing of the public namespace is read on the page any more.
       expect(
         callTool.mock.calls.filter(call =>

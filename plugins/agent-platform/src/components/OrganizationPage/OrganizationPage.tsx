@@ -14,6 +14,7 @@ import {
 import { useSelfSubjectAccessReview } from '@giantswarm/backstage-plugin-kubernetes-react';
 
 import { useAgentManagerAvailability } from '../../hooks/useAgentManager';
+import { useOrganizationConnectorsHref } from '../../hooks/useOrganizationConnectorsHref';
 import {
   useOrganizationDetails,
   useOrganizations,
@@ -26,7 +27,7 @@ import {
 } from '../../lib/organizations';
 import { organizationsRouteRef } from '../../routes';
 import { MembersTab } from './MembersTab';
-import { ConnectorsTab, EgressTab } from './ResourceTabs';
+import { EgressTab } from './ResourceTabs';
 import { ORGANIZATION_PAGE_TABS } from './organizationTabs';
 import { OrganizationDeleteDialog } from './OrganizationDeleteDialog';
 import {
@@ -73,9 +74,27 @@ function useOrganizationFrame(title: string) {
 }
 
 /**
- * One Agent Platform organization: its Members, Connectors and Egress,
- * each a tab read from agent-manager's organization tools as the signed-in
- * person. Its agents and models are on Customize. The organization and its namespace come from
+ * `…/connectors`: the Connectors list, its Owner filter set to the
+ * organization; the page itself while muster's route is unbound.
+ */
+function OrganizationConnectorsRedirect({
+  installation,
+  namespace,
+  basePath,
+}: {
+  installation: string;
+  namespace: string;
+  basePath: string;
+}) {
+  const href = useOrganizationConnectorsHref(installation, namespace);
+  return <Navigate to={href ?? basePath} replace />;
+}
+
+/**
+ * One Agent Platform organization: its Members and Egress, each a tab read
+ * from agent-manager's organization tools as the signed-in person. Its
+ * agents, models and connectors are on Customize, each filtered by owner;
+ * `connectors` leads there. The organization and its namespace come from
  * `list_organizations`, never from a name: a member who does not manage it
  * gets its status only, one who manages it its summary too.
  * `get_organization`, which also previews the erasure, is asked only to
@@ -301,7 +320,7 @@ export function OrganizationPage({
             <EmptyStateCard
               title={`${title} is not ready yet`}
               description={[
-                `The operator has not created the namespace of ${name} on the installation ${installation} yet. This page shows its members and connectors once it has.`,
+                `The operator has not created the namespace of ${name} on the installation ${installation} yet. This page shows its members and egress policies once it has.`,
                 object?.ready?.status === 'False' && object.ready.message,
                 createdNext &&
                   (createdNext.endsWith('.') ? createdNext : `${createdNext}.`),
@@ -385,13 +404,15 @@ export function OrganizationPage({
               />
             }
           />
+          {/* The organization's connectors are listed under Customize, by
+              their owner. */}
           <Route
             path="connectors"
             element={
-              <ConnectorsTab
+              <OrganizationConnectorsRedirect
                 installation={installation}
-                organization={organization}
-                changesDisabledBy={changesDisabledBy}
+                namespace={namespace}
+                basePath={basePath}
               />
             }
           />
