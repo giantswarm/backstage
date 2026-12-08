@@ -225,14 +225,23 @@ describe('the fixture model-manager', () => {
     expect(twice.alreadyServing).toBe(true);
   });
 
-  it('refuses a serve that fits no node', async () => {
-    const { tools } = setup();
-    const error = await failureOf(
-      tools.loadModel({ model: 'qwen3-coder-30b-a3b', backend: 'kserve' }),
-    );
-    expect(error.name).toBe('PreconditionFailedError');
-    expect(error.message).toMatch(/^does_not_fit: model does not fit: /);
-  });
+  it.each(['pullModel', 'loadModel'] as const)(
+    'refuses %s that fits no node with the fit reason',
+    async operation => {
+      const { api, tools } = setup();
+      const request = { model: 'qwen3-coder-30b-a3b', backend: 'kserve' };
+      const fit = await tools.checkFit(request);
+      expect(fit.fits).toBe(false);
+      expect(fit.reason).toEqual(expect.any(String));
+      const error = await failureOf(
+        operation === 'pullModel'
+          ? api.pullModel(INSTALLATION, request)
+          : tools.loadModel(request),
+      );
+      expect(error.name).toBe('PreconditionFailedError');
+      expect(error.message).toBe(`does_not_fit: ${fit.reason}`);
+    },
+  );
 
   it('refuses in model-manager words', async () => {
     const { api, tools } = setup();
@@ -243,25 +252,23 @@ describe('the fixture model-manager', () => {
     );
     expect(busy.name).toBe('ConflictError');
     expect(busy.message).toBe(
-      `conflict: conflict: ${served.name} is served by LLMInferenceService ${served.name}; unload it first`,
+      `conflict: ${served.name} is served by LLMInferenceService ${served.name}; unload it first`,
     );
     const missing = await failureOf(api.unloadModel(INSTALLATION, 'nothing'));
     expect(missing.name).toBe('NotFoundError');
     expect(missing.message).toBe(
-      'not_found: model not found: nothing is on none of the backends (kserve, ollama)',
+      'not_found: nothing is on none of the backends (kserve, ollama)',
     );
     const unknown = await failureOf(
       api.listModels(INSTALLATION, { backend: 'lemonade' }),
     );
     expect(unknown.message).toBe(
-      'invalid_request: invalid request: unknown backend "lemonade" (configured: kserve, ollama)',
+      'invalid_request: unknown backend "lemonade" (configured: kserve, ollama)',
     );
     const noFit = await failureOf(
       api.fitCheck(INSTALLATION, { model: 'x', backend: 'ollama' }),
     );
-    expect(noFit.message).toBe(
-      'unsupported: operation not supported: fit check on ollama',
-    );
+    expect(noFit.message).toBe('unsupported: fit check on ollama');
     const commit = await failureOf(
       tools.addBackend(
         { kind: 'ollama', endpoint: 'http://h:11434' },
@@ -321,7 +328,7 @@ describe('the fixture model-manager', () => {
     ).toContain('lemonade');
     const missing = await failureOf(tools.addBackend({ kind: 'ollama' }));
     expect(missing.message).toBe(
-      'invalid_request: invalid request: spec.endpoint: required for ollama',
+      'invalid_request: spec.endpoint: required for ollama',
     );
     const removed = await tools.removeBackend('lemonade');
     expect(removed).toEqual(expect.objectContaining({ removed: true }));
@@ -338,9 +345,7 @@ describe('the fixture model-manager', () => {
     ]) {
       const error = await failureOf(call);
       expect(error.name).toBe('NotFoundError');
-      expect(error.message).toBe(
-        'not_found: model not found: gone is not on kserve',
-      );
+      expect(error.message).toBe('not_found: gone is not on kserve');
     }
   });
 
@@ -355,7 +360,7 @@ describe('the fixture model-manager', () => {
       }),
     );
     expect(split.message).toBe(
-      'invalid_request: invalid request: none of the nodes gone is a node of kserve',
+      'invalid_request: none of the nodes gone is a node of kserve',
     );
     const [node] = (
       await api.listNodes(INSTALLATION, { backend: 'kserve' })

@@ -53,7 +53,7 @@ export function modelManagerFixtureServer(
       ) as { models: { name: string }[] };
       const model = models.find(m => m.name === name);
       if (!model) {
-        throw new Error(`not_found: model not found: ${name}`);
+        throw new Error(`not_found: model ${name}`);
       }
       return model;
     },
