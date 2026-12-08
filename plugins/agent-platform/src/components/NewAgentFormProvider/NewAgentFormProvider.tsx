@@ -41,6 +41,7 @@ import {
 } from '../../lib/tenants';
 import { systemMessageProblem } from '../../lib/systemMessage';
 import { egressProblem, parseEgressText } from '../../lib/egress';
+import type { HarnessRuntime } from '@giantswarm/backstage-plugin-kubernetes-react';
 import { isCodingRuntime, type HarnessChoice } from '../../lib/harnesses';
 import { DiscoveredSkill, skillId } from '../../lib/skills';
 import {
@@ -48,6 +49,7 @@ import {
   DiscoveredPlugin,
   pluginEntryKey,
   pluginId,
+  pluginRunsOn,
   SelectedPlugin,
 } from '../../lib/plugins';
 import {
@@ -369,6 +371,12 @@ export type NewAgentFormContextValue = TagsFieldUpdaters & {
   togglePluginSkill: (plugin: DiscoveredPlugin, skill: string) => void;
   /** Editing only: drops one of the kept plugins (see `keptPlugins`). */
   removeKeptPlugin: (plugin: AgentPluginEntry) => void;
+  /**
+   * Drops the picked plugins a Harness of this runtime cannot load (Claude
+   * Code plugins off the `claude` Harness), so a runtime changed after the
+   * skills step sends none agent-manager would refuse.
+   */
+  dropPluginsNotRunningOn: (runtime: HarnessRuntime | undefined) => void;
   /**
    * Adds the selector if absent, removes it if present. `preset:full` replaces
    * the whole selection and adding anything else drops it; `preset:none` clears
@@ -1370,6 +1378,19 @@ export function NewAgentFormProvider({
             kept => pluginEntryKey(kept) !== pluginEntryKey(plugin),
           ),
         })),
+      dropPluginsNotRunningOn: runtime =>
+        setState(prev =>
+          prev.selectedPlugins.every(({ plugin }) =>
+            pluginRunsOn(plugin, runtime),
+          )
+            ? prev
+            : {
+                ...prev,
+                selectedPlugins: prev.selectedPlugins.filter(({ plugin }) =>
+                  pluginRunsOn(plugin, runtime),
+                ),
+              },
+        ),
       reset,
       isDraftLoaded,
       isDraftRestored,

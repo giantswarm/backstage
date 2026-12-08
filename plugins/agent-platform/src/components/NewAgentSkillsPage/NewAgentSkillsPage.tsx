@@ -42,7 +42,8 @@ import { ModelConfigsProvider } from '../ModelConfigsProvider';
 import { SkillsFilterBar, useSkillFilters } from '../SkillsFilterBar';
 import { KeptSkills } from './KeptSkills';
 import { KeptPlugins, PluginCards } from './PluginCards';
-import { repeatedSkillNames } from '../../lib/plugins';
+import { pluginRunsOn, repeatedSkillNames } from '../../lib/plugins';
+import { useFormHarnessRuntime } from '../../hooks/useFormHarnessRuntime';
 import { AUTO_EXPAND_MAX } from '../ToolsetResolutionList';
 import {
   SelectableCard,
@@ -362,11 +363,12 @@ function NewAgentSkillsPageContent() {
     selectAllPluginSkills,
     togglePluginSkill,
     removeKeptPlugin,
+    dropPluginsNotRunningOn,
     isComplete,
   } = useNewAgentForm();
   const {
     skills,
-    plugins,
+    plugins: discoveredPlugins,
     isLoading,
     error,
     hasRepositories,
@@ -375,6 +377,20 @@ function NewAgentSkillsPageContent() {
     truncated,
     privateRepositories,
   } = useSkillCatalog(state.installation);
+
+  // Only the plugins the agent's Harness loads: Claude Code plugins on the
+  // Claude Code runtime alone. Picks made for another runtime are dropped once
+  // it is known, so the review never sends one agent-manager would refuse.
+  const { runtime } = useFormHarnessRuntime();
+  const plugins = useMemo(
+    () => discoveredPlugins.filter(plugin => pluginRunsOn(plugin, runtime)),
+    [discoveredPlugins, runtime],
+  );
+  useEffect(() => {
+    if (runtime !== undefined) {
+      dropPluginsNotRunningOn(runtime);
+    }
+  }, [runtime, dropPluginsNotRunningOn]);
 
   const [query, setQuery] = useState('');
   const trimmed = query.trim();
