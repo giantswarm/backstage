@@ -816,6 +816,73 @@ async function restoreInboxToasts(page: Page): Promise<void> {
 }
 
 /**
+ * The display names of the organizations agent-manager's `list_organizations`
+ * answers on `page`, by organization name, filled in as the answers arrive.
+ */
+function recordDisplayNames(page: Page): Map<string, string> {
+  const names = new Map<string, string>();
+  const collect = (value: unknown): void => {
+    if (typeof value === 'string') {
+      try {
+        collect(JSON.parse(value));
+      } catch {
+        // Not JSON: no organizations in it.
+      }
+      return;
+    }
+    if (!value || typeof value !== 'object') {
+      return;
+    }
+    const record = value as Record<string, unknown>;
+    if (Array.isArray(record.organizations)) {
+      for (const entry of record.organizations) {
+        const organization = entry as { name?: unknown; displayName?: unknown };
+        if (
+          typeof organization.name === 'string' &&
+          typeof organization.displayName === 'string' &&
+          organization.displayName
+        ) {
+          names.set(organization.name, organization.displayName);
+        }
+      }
+      return;
+    }
+    Object.values(record).forEach(collect);
+  };
+  page.on('response', async response => {
+    if (!response.url().includes('/api/muster/call')) {
+      return;
+    }
+    try {
+      const call = JSON.parse(response.request().postData() ?? '{}') as {
+        name?: string;
+      };
+      if (call.name?.endsWith('_list_organizations')) {
+        collect(await response.json());
+      }
+    } catch {
+      // An answer that is gone or not JSON names no organization.
+    }
+  });
+  return names;
+}
+
+/**
+ * An organization's option in the Owner dropdown: its display name where it
+ * has one, followed by its name where the display name alone does not tell
+ * it apart, else its name.
+ */
+function ownerOptionName(
+  name: string,
+  displayName: string | undefined,
+): RegExp {
+  const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return displayName
+    ? new RegExp(`^${escape(displayName)}( \\(${escape(name)}\\))?$`)
+    : new RegExp(`^${escape(name)}$`);
+}
+
+/**
  * Creates an agent in the New agent wizard the way a person does, as the
  * page's user: Details (no skills, no tools, the model the wizard preselects,
  * the place's default ModelConfig, unless `model` names another: the model
@@ -826,11 +893,12 @@ async function restoreInboxToasts(page: Page): Promise<void> {
  *
  * Where the person may create agents in several places, the wizard picks
  * `options.organization`, by its name, or else Platform, or, where Platform
- * is not offered, the lab's organization ({@link lab.organization}). The
- * places are `get_info`'s `namespaces.managed` (the Owner field: Platform
- * beside the organizations), or, where agent-manager serves the organization
- * tools, the organizations the person belongs to (the Organization field: no
- * Platform). The only place is picked by the wizard itself. A person who
+ * is not offered, the lab's organization ({@link lab.organization}), in the
+ * Owner dropdown, with Visibility left on Organization. The places are
+ * `get_info`'s `namespaces.managed` (Platform beside the organizations), or,
+ * where agent-manager serves the organization tools, the organizations the
+ * person belongs to (no Platform). The only place is picked by the wizard
+ * itself. A person who
  * belongs to no organization cannot create, and the wizard says so: that
  * fails at once.
  *
@@ -858,6 +926,9 @@ export async function createAgentInWizard(
   // the foot of Review.
   await dismissInboxToasts(page);
   // --- Step 1: Details -----------------------------------------------------
+  // The display names of the person's organizations, as the Owner dropdown
+  // labels them, from agent-manager's answers the page reads.
+  const displayNames = recordDisplayNames(page);
   await open(page, '/customize/agents/new');
   await expectWizardStep(page, 'Details');
   await expect(
@@ -879,19 +950,18 @@ export async function createAgentInWizard(
     .getByRole('textbox', { name: 'Instructions' })
     .fill('You are a test agent. Answer with exactly what you are asked for.');
   const models = page.getByRole('radiogroup', { name: 'Model' });
-  // Platform beside the organizations: the Owner radio group, whose
-  // Organization radio brings the organization dropdown. The organizations
-  // alone: that dropdown, as the Owner or Organization field. A Select's name
-  // is its value and its label: "acme Organization", "acme Owner".
-  const owner = page.getByRole('radiogroup', { name: 'Owner' });
-  const organizationPicker = page.getByRole('button', {
-    name: /\b(Organization|Owner)$/,
-  });
+  // The Owner dropdown: the platform, the organizations and other
+  // namespaces in one list. A Select's name is its value and its label:
+  // "acme Owner".
+  const ownerPicker = page.getByRole('button', { name: /\bOwner$/ });
   // The only place, stated in a line: under More options (opened above), or
   // under an Environment dropdown in the main form.
   const soleOwner = page.getByText(
-    /^(Owner: .+, the only one you may create agents for|Organization: .+, the only organization you belong to) on .+\.$/,
+    /^Owner: .+, the only (one you may create agents for|organization you belong to) on .+\.$/,
   );
+  // The only owner with a Visibility to choose: named as text, the
+  // Visibility radios below it, Organization picked.
+  const visibility = page.getByRole('radiogroup', { name: 'Visibility' });
   const noOrganization = page.getByText(
     /^You belong to no organization on .+$/,
   );
@@ -899,31 +969,29 @@ export async function createAgentInWizard(
   // list_my_organizations) answers; the models may be offered before. Decide
   // on the owner only once it is known.
   await expect(
-    owner.or(organizationPicker).or(soleOwner).or(noOrganization).first(),
+    ownerPicker.or(soleOwner).or(visibility).or(noOrganization).first(),
   ).toBeVisible({ timeout: 60_000 });
   if (await noOrganization.isVisible()) {
     throw new Error(
       `${await noOrganization.innerText()}: the wizard offers no place to create the agent in: no organization of the lab binds the user (agent-manager's list_organizations)`,
     );
   }
-  if (await owner.isVisible()) {
-    await owner
-      .getByRole('radio', {
-        name: options.organization ? /^Organization/ : /^Platform/,
-      })
-      .check();
-  }
-  // Without Platform on offer, the lab's own organization: other runs on a
-  // shared lab may add organizations the admin belongs to, which sort before
-  // it.
-  const organization =
-    options.organization ??
-    (!(await owner.isVisible()) && (await organizationPicker.isVisible())
-      ? lab.organization.name
-      : undefined);
-  if (organization && (await organizationPicker.isVisible())) {
-    await organizationPicker.click();
-    await page.getByRole('option', { name: organization, exact: true }).click();
+  if (await ownerPicker.isVisible()) {
+    // Platform is preselected where it is offered. Without it, the lab's own
+    // organization: other runs on a shared lab may add organizations the
+    // admin belongs to, which sort before it.
+    const platformPicked = /^Platform/.test(await ownerPicker.innerText());
+    const organization =
+      options.organization ??
+      (platformPicked ? undefined : lab.organization.name);
+    if (organization) {
+      await ownerPicker.click();
+      await page
+        .getByRole('option', {
+          name: ownerOptionName(organization, displayNames.get(organization)),
+        })
+        .click();
+    }
   }
   if (options.model) {
     await models.getByRole('radio', { name: options.model }).check();

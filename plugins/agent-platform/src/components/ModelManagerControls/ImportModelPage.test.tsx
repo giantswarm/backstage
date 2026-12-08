@@ -315,7 +315,7 @@ describe('ImportModelPage', () => {
 
   it('stays with the refusal when model-manager rejects the download', async () => {
     const refused = new Error(
-      'model does not fit: 104.8 GiB exceed the 86.1 GiB available',
+      'does_not_fit: 104.8 GiB exceed the 86.1 GiB available',
     );
     refused.name = 'PreconditionFailedError';
     pullModel.mockRejectedValue(refused);

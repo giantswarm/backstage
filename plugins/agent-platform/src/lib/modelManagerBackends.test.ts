@@ -78,7 +78,7 @@ describe('modelManagerBackends', () => {
   it("keeps model-manager's refusal verbatim with its code, and tells not-connected apart", () => {
     const refused = classifyModelManagerToolError(
       new Error(
-        'conflict: conflict: backend ollama is configured statically by the chart values (--backends); remove it there to register it at runtime',
+        'conflict: backend ollama is configured statically by the chart values (--backends); remove it there to register it at runtime',
       ),
     );
     expect(refused).toBeInstanceOf(ModelManagerToolError);

@@ -1,63 +1,27 @@
-import {
-  Card,
-  CardBody,
-  Flex,
-  Radio,
-  RadioGroup,
-  Select,
-  Text,
-} from '@backstage/ui';
+import { Card, CardBody, Flex, Select, Text } from '@backstage/ui';
 import {
   searchableIf,
   SectionHeader,
 } from '@giantswarm/backstage-plugin-ui-react';
 
 import {
-  type ModelOwnerChoice,
-  type ModelVisibility,
+  type OwnerChoice,
+  type Visibility,
   visibilitiesOf,
   visibilityOf,
-} from '../../lib/modelOwners';
+} from '../../lib/owners';
 import { OWNER_LABEL } from '../../lib/tenants';
-
-export const VISIBILITY_LABEL = 'Visibility';
-
-/**
- * Each visibility on its radio, in the words of the New agent form's
- * Organization and Public.
- */
-function visibilityText(
-  visibility: ModelVisibility,
-  installation: string,
-): string {
-  return visibility === 'public'
-    ? `Public — for the organization’s public agents, which everyone on ${installation} uses`
-    : 'Organization — for the organization’s own agents, which its people use';
-}
-
-/** Why Visibility is off for an owner that is no organization. */
-export const VISIBILITY_PLATFORM_REASON =
-  'Only an organization’s model can be public.';
-
-/** Why one of an organization's visibilities is off. */
-function visibilityHeldReason(
-  owner: ModelOwnerChoice,
-  missing: ModelVisibility,
-): string {
-  return missing === 'public'
-    ? `You may not add models for ${owner.label}’s public agents.`
-    : `You may add models only for ${owner.label}’s public agents.`;
-}
+import { VisibilityField } from '../VisibilityField';
 
 export type ModelOwnerFieldProps = {
   installation: string;
-  owners: readonly ModelOwnerChoice[];
+  owners: readonly OwnerChoice[];
   /** The owner picked, one of `owners`. */
-  owner: ModelOwnerChoice;
+  owner: OwnerChoice;
   /** The visibility chosen, as the person last chose it. */
-  visibility?: ModelVisibility;
+  visibility?: Visibility;
   onOwnerChange: (id: string) => void;
-  onVisibilityChange: (visibility: ModelVisibility) => void;
+  onVisibilityChange: (visibility: Visibility) => void;
 };
 
 /**
@@ -76,18 +40,6 @@ export function ModelOwnerField({
   onVisibilityChange,
 }: ModelOwnerFieldProps) {
   const offersVisibility = owners.some(choice => choice.publicNamespace);
-  const offered = visibilitiesOf(owner);
-  const current = visibilityOf(owner, visibility);
-  let reason: string | undefined;
-  if (!owner.isOrganization) {
-    reason = VISIBILITY_PLATFORM_REASON;
-  } else if (offered.length === 1) {
-    reason = visibilityHeldReason(
-      owner,
-      offered[0] === 'public' ? 'organization' : 'public',
-    );
-  }
-
   return (
     <Card>
       <CardBody>
@@ -119,23 +71,14 @@ export function ModelOwnerField({
             </Text>
           )}
           {offersVisibility && (
-            <RadioGroup
-              label={VISIBILITY_LABEL}
-              description={reason}
-              value={current ?? null}
-              isDisabled={!owner.isOrganization}
-              onChange={value => onVisibilityChange(value as ModelVisibility)}
-            >
-              {(['organization', 'public'] as const).map(choice => (
-                <Radio
-                  key={choice}
-                  value={choice}
-                  isDisabled={!offered.includes(choice)}
-                >
-                  {visibilityText(choice, installation)}
-                </Radio>
-              ))}
-            </RadioGroup>
+            <VisibilityField
+              subject="model"
+              installation={installation}
+              owner={owner}
+              offered={visibilitiesOf(owner)}
+              value={visibilityOf(owner, visibility)}
+              onChange={onVisibilityChange}
+            />
           )}
         </Flex>
       </CardBody>
@@ -154,7 +97,7 @@ export function ModelOwnerSummary({
 }: {
   owner: string;
   /** For an organization's model only. */
-  visibility?: ModelVisibility;
+  visibility?: Visibility;
 }) {
   return (
     <Text as="p" variant="body-small" color="secondary">

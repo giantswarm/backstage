@@ -238,13 +238,6 @@ export function ownerDisplayOf(
  */
 export type TenantKind = 'platform' | 'organization' | 'namespace';
 
-/** Each kind as the New agent form offers it. */
-export const TENANT_KIND_LABELS: Record<TenantKind, string> = {
-  platform: PLATFORM_LABEL,
-  organization: 'Organization',
-  namespace: 'Other namespace',
-};
-
 /**
  * Who an agent's creator reads as: the recorded name, else the recorded
  * email, else, outside an organization, the platform — such an agent was put there by GitOps
@@ -278,7 +271,8 @@ export function tenantKindOf(
 
 /**
  * The namespaces of `choices` by their kind, and the kinds present, in the
- * order the form offers them: Platform, Organization, Other namespace.
+ * order the form offers them: the platform, the organizations, the other
+ * namespaces.
  */
 export function tenantGroups(
   choices: readonly string[],

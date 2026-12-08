@@ -1,3 +1,4 @@
+import type { HarnessRuntime } from '@giantswarm/backstage-plugin-kubernetes-react';
 import { matchesQuery } from '@giantswarm/backstage-plugin-ui-react';
 
 import type { AgentPluginEntry } from './agentManager';
@@ -49,6 +50,18 @@ export type SelectedPlugin = {
   plugin: DiscoveredPlugin;
   skills: string[];
 };
+
+/**
+ * Whether an agent on a Harness of this runtime can load the plugin: an Agent
+ * Plugins package on every runtime, a Claude Code plugin on `claude` alone
+ * (agent-manager refuses one elsewhere). An unknown runtime takes none.
+ */
+export function pluginRunsOn(
+  plugin: Pick<DiscoveredPlugin, 'format'>,
+  runtime: HarnessRuntime | undefined,
+): boolean {
+  return plugin.format !== 'claude-code' || runtime === 'claude';
+}
 
 /**
  * A plugin's or skill's directory as one form: no leading `./` or `/`, no
