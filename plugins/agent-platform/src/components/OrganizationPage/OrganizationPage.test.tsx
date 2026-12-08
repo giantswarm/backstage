@@ -15,7 +15,6 @@ import { PageHeaderActionsProvider } from '@giantswarm/backstage-plugin-ui-react
 
 import {
   CONTENT_PULL_REQUEST,
-  CREDENTIAL_OPERATION,
   fakeOrganizationAccess,
   fakeOrganizationsMuster,
   toolCalls,
@@ -458,14 +457,6 @@ describe('OrganizationPage', () => {
         gitops: 'flux-giantswarm/agent-platform-organizations',
         orphaned: { status: 'True', reason: 'DeleteMerged' },
         deleting: true,
-      },
-    };
-    const MISSING_FROM_GIT: OrganizationsScenario = {
-      ...SCENARIO,
-      organization: {
-        ...ORGANIZATION,
-        gitops: 'flux-giantswarm/agent-platform-organizations',
-        orphaned: { status: 'True', reason: 'MissingFromGit' },
       },
     };
 
