@@ -472,7 +472,7 @@ function operationPhase(
 
 /**
  * The Dev Portal's credential form of one organization's request: opened
- * from the Models or Egress tab, or from the link an agent or a tool
+ * from a model's page, the Egress tab, or the link an agent or a tool
  * sends (agent-manager's URL elicitation, `credentials.uiURL` with the
  * operation's id as its last segment). It reads the operation's
  * confirmation before any value can be typed, posts the values with the
@@ -730,7 +730,7 @@ export function CredentialFormPage({
           description={
             namespace
               ? 'A credential is entered for one request: from Models, from an organization’s page, or from the link an agent sends you.'
-              : `A credential is entered for one request: from the Models or Egress tab of ${name}, or from the link an agent sends you.`
+              : `A credential is entered for one request: from a model’s page, from the Egress tab of ${name}, or from the link an agent sends you.`
           }
           actions={backLink}
         />

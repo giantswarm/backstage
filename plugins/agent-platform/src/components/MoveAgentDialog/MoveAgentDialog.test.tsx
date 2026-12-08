@@ -422,7 +422,7 @@ describe('MoveAgentDialog', () => {
     const dialog = await screen.findByRole('dialog');
     expect(
       await within(dialog).findByText(
-        `Nothing was moved. It runs on ${FIXTURE_MODEL_CONFIG}, and there is no public model yet to switch it to. Add a public model on the Models tab, then try again.`,
+        `Nothing was moved. It runs on ${FIXTURE_MODEL_CONFIG}, and there is no public model yet to switch it to. Add a public model under Customize → Models, then try again.`,
       ),
     ).toBeInTheDocument();
     expect(

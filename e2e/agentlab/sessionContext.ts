@@ -1,0 +1,116 @@
+import type { Locator, Page } from '@playwright/test';
+import { expect } from './fixtures';
+
+/** A usage bag as kagent records it, under `adk_usage_metadata` and alike. */
+type UsageBag = {
+  totalTokenCount?: number;
+  promptTokenCount?: number;
+  candidatesTokenCount?: number;
+  numTurns?: number;
+  costUsd?: number;
+};
+
+/** The usage bags anywhere in `value`, those that count tokens. */
+function usageBags(value: unknown, into: UsageBag[] = []): UsageBag[] {
+  if (Array.isArray(value)) {
+    value.forEach(item => usageBags(item, into));
+  } else if (value && typeof value === 'object') {
+    for (const [key, item] of Object.entries(value)) {
+      if (/usage_metadata$/.test(key) && item && typeof item === 'object') {
+        const bag = item as UsageBag;
+        const tokens =
+          bag.totalTokenCount ??
+          (bag.promptTokenCount ?? 0) + (bag.candidatesTokenCount ?? 0);
+        if (tokens > 0) {
+          into.push(bag);
+        }
+      } else {
+        usageBags(item, into);
+      }
+    }
+  }
+  return into;
+}
+
+/**
+ * Whether a bag is one model call's, as the portal reads it
+ * (`readUsageReport`): a bag without `numTurns` or `costUsd` is ADK's per-call
+ * bag, and a turn total (the claude Harness, omp) is one call's only with
+ * `numTurns` exactly 1.
+ */
+function isOneCall(bag: UsageBag): boolean {
+  return (!('numTurns' in bag) && !('costUsd' in bag)) || bag.numTurns === 1;
+}
+
+/**
+ * The open session's newest turn's usage bags, once they have landed, read
+ * from the conversation the page itself reads.
+ *
+ * Reloads the page and reads its first read of the session's tasks, until
+ * the newest turn counts tokens: the usage rides on the turn's final status,
+ * which can land after the composer offers Send again.
+ */
+async function settledUsage(page: Page, timeout: number): Promise<UsageBag[]> {
+  const sessionId = new URL(page.url()).pathname.split('/').pop();
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    const read = page.waitForResponse(
+      r =>
+        r.ok() &&
+        new URL(r.url()).pathname.endsWith(
+          `/kagent/sessions/${sessionId}/tasks`,
+        ),
+      { timeout: Math.max(1_000, deadline - Date.now()) },
+    );
+    await page.reload();
+    const body = (await (await read).json()) as { tasks?: unknown[] };
+    const bags = usageBags(body.tasks?.[body.tasks.length - 1]);
+    if (bags.length > 0) {
+      return bags;
+    }
+    await page.waitForTimeout(3_000);
+  }
+  throw new Error(
+    `The newest turn of session ${sessionId} counted no tokens within ${timeout} ms.`,
+  );
+}
+
+/**
+ * After a finished turn: the composer's context chip shows the context when
+ * the turn reported one call's, and the model's name otherwise: a runtime that
+ * reports a turn total (`numTurns`, as the claude Harness and omp do) has one
+ * only when the total is one call's (`numTurns` 1). Neither case shows a
+ * cost. Opens the popover and returns it, with whether the turn was one call.
+ */
+export async function expectContextChipForTurn(
+  page: Page,
+  timeout = 60_000,
+): Promise<{ oneCall: boolean; popover: Locator }> {
+  const bags = await settledUsage(page, timeout);
+  // One bag that is no call's makes the whole turn's reading a total.
+  const oneCall = bags.every(isOneCall);
+  const dock = page.getByTestId('session-dock');
+  const chip = dock.getByRole('button', { name: /^Context window: / });
+  if (oneCall) {
+    await expect(
+      chip,
+      'the turn reported one call’s context, so the chip shows it',
+    ).not.toHaveAccessibleName(/^Context window: not reported/, {
+      timeout: 10_000,
+    });
+  } else {
+    await expect(
+      chip,
+      'the turn reported no call’s context, so the chip names the model',
+    ).toHaveAccessibleName(/^Context window: not reported, model \S/, {
+      timeout: 10_000,
+    });
+  }
+  await expect(dock, 'the session shows no cost').not.toContainText(
+    /cost|\$\d/i,
+  );
+  await chip.click();
+  const popover = page.getByRole('dialog', { name: 'Context window' });
+  await expect(popover).not.toContainText(/cost/i);
+  return { oneCall, popover };
+}

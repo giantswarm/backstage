@@ -71,6 +71,18 @@ const mockRecheckDeletable = jest.fn();
 // How the organization's content is written: live, as without commit mode,
 // unless a case says otherwise.
 let mockContentMode: 'apply' | 'commit' = 'apply';
+// Replace key's request: its gating and its dialog are
+// ModelsRouter.replaceKey.test.tsx's.
+const mockKeyRequest = {
+  mutate: jest.fn(),
+  reset: jest.fn(),
+  isPending: false,
+  error: null,
+  data: undefined,
+};
+jest.mock('../../hooks/useOrganizationCredentialRequest', () => ({
+  useOrganizationCredentialRequest: () => mockKeyRequest,
+}));
 jest.mock('../../hooks/useOrganizationContentMode', () => ({
   useOrganizationContentModeOf: () => mockContentMode,
 }));

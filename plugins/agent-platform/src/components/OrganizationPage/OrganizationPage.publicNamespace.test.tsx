@@ -3,8 +3,7 @@ import { analyticsApiRef, toastApiRef } from '@backstage/frontend-plugin-api';
 import { mockApis, renderInTestApp } from '@backstage/frontend-test-utils';
 import { TestApiProvider } from '@backstage/test-utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { screen, waitFor } from '@testing-library/react';
 import {
   kubernetesApiRef,
   type KubernetesApi,
@@ -168,14 +167,7 @@ async function renderPage(
     organization,
     namespace: listed.namespace!,
     publicNamespace: listed.publicNamespace!,
-    agentsIn: (namespace: string) =>
-      state.listAgentsIn(INSTALLATION, namespace).map(agent => agent.name),
   };
-}
-
-/** A section of the page, by its heading. */
-async function section(name: string) {
-  return (await screen.findByRole('region', { name })) as HTMLElement;
 }
 
 beforeEach(() => {
@@ -183,84 +175,28 @@ beforeEach(() => {
   toasts = mockApis.toast();
 });
 
-describe("OrganizationPage: the organization's public namespace", () => {
-  it('has no Agents tab, and sends its old address to Members', async () => {
-    const { organization } = await renderPage('admin', '/agents');
+describe("OrganizationPage: its public namespace's former tabs", () => {
+  // The public namespace's agents and models were on these tabs; both are
+  // on Customize now, filtered by Owner.
+  it.each(['/agents', '/models'])(
+    'has no tab at %s, and sends its old address to Members',
+    async tab => {
+      const { organization, callTool } = await renderPage('admin', tab);
 
-    await waitFor(() =>
-      expect(screen.getByRole('status', { name: 'path' })).toHaveTextContent(
-        new RegExp(`^/organizations/${INSTALLATION}/${organization.name}$`),
-      ),
-    );
-    expect(
-      await screen.findByRole('tab', { name: 'Members' }),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole('tab', { name: 'Agents' })).toBeNull();
-  });
-
-  it('shows a person who is no admin no public model, and reads nothing of the public namespace', async () => {
-    const { callTool } = await renderPage('user', '/models');
-
-    await section('Models');
-    expect(screen.queryByRole('region', { name: 'Public models' })).toBeNull();
-    expect(screen.queryByText('No public model yet')).toBeNull();
-    expect(
-      callTool.mock.calls.filter(
-        ([name, args]) =>
-          (name === 'x_agent-manager_list_model_configs' ||
-            name === 'x_agent-manager_list_agents') &&
-          args.organization !== undefined &&
-          args.public === true,
-      ),
-    ).toEqual([]);
-  });
-
-  it('shows the public model with its badge, linked to its page, and adds one there with public', async () => {
-    const user = userEvent.setup();
-    const { callTool, organization, publicNamespace } = await renderPage(
-      'admin',
-      '/models',
-    );
-    const shared = await section('Public models');
-    // Its own page, where an admin edits it, makes it the default or
-    // deletes it.
-    expect(
-      await within(shared).findByRole('link', { name: 'default' }),
-    ).toHaveAttribute(
-      'href',
-      `/customize/models/${INSTALLATION}/${publicNamespace}/default`,
-    );
-    expect(
-      within(within(shared).getByRole('row', { name: /^default/ })).getByText(
-        'Public',
-      ),
-    ).toBeInTheDocument();
-
-    await user.click(within(shared).getByRole('button', { name: 'Add model' }));
-    const dialog = await screen.findByRole('dialog', {
-      name: 'Add a public model',
-    });
-    await user.type(within(dialog).getByLabelText(/^Name/), 'Public Sonnet');
-    await user.type(
-      within(dialog).getByLabelText(/^Model/),
-      'claude-sonnet-4-6',
-    );
-    await user.click(
-      within(dialog).getByRole('button', { name: 'Continue to the key' }),
-    );
-
-    expect(await screen.findByTestId('location')).toHaveTextContent(
-      `/customize/models/credentials/${INSTALLATION}/${publicNamespace}/`,
-    );
-    expect(callTool).toHaveBeenCalledWith(
-      'x_agent-manager_set_organization_model',
-      expect.objectContaining({
-        organization: organization.name,
-        public: true,
-        name: 'public-sonnet',
-      }),
-      INSTALLATION,
-      expect.anything(),
-    );
-  });
+      await waitFor(() =>
+        expect(screen.getByRole('status', { name: 'path' })).toHaveTextContent(
+          new RegExp(`^/organizations/${INSTALLATION}/${organization.name}$`),
+        ),
+      );
+      expect(
+        (await screen.findAllByRole('tab')).map(item => item.textContent),
+      ).toEqual(['Members', 'Egress']);
+      // Nothing of the public namespace is read on the page any more.
+      expect(
+        callTool.mock.calls.filter(call =>
+          JSON.stringify(call).includes('"public":true'),
+        ),
+      ).toEqual([]);
+    },
+  );
 });

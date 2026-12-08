@@ -189,7 +189,7 @@ describe('New agent: the organization picker', () => {
 
     expect(
       await screen.findByText(/the only organization you belong to on gazelle/),
-    ).toHaveTextContent(/^Organization: payments,/);
+    ).toHaveTextContent(/^Owner: payments,/);
     expect(
       await screen.findByRole('radio', {
         name: 'Select model sonnet-model, default',
@@ -215,7 +215,7 @@ describe('New agent: the organization picker', () => {
         name: 'Select model sonnet-model, default',
       }),
     ).toHaveAttribute('aria-checked', 'true');
-    await user.click(screen.getByRole('button', { name: /Organization$/ }));
+    await user.click(screen.getByRole('button', { name: /Owner$/ }));
     expect(
       screen.getAllByRole('option').map(option => option.textContent),
     ).toEqual(['payments', 'risk']);
@@ -282,7 +282,7 @@ describe('New agent: the organization picker', () => {
 
     expect(
       await screen.findByText(/the only organization you belong to on gazelle/),
-    ).toHaveTextContent(/^Organization: payments,/);
+    ).toHaveTextContent(/^Owner: payments,/);
     expect(
       await screen.findByRole('radio', {
         name: 'Select model sonnet-model, default',
@@ -321,7 +321,7 @@ describe('New agent: the organization picker', () => {
 
     expect(
       await screen.findByText(/the only organization you belong to on gazelle/),
-    ).toHaveTextContent(/^Organization: payments,/);
+    ).toHaveTextContent(/^Owner: payments,/);
     expect(toolCalls(callTool, 'list_organizations')).toHaveLength(2);
   });
 });
@@ -345,7 +345,7 @@ describe('New agent: organizations the person may not create agents in', () => {
       expect(form()).toHaveTextContent(`tenant=${PAYMENTS.namespace} error=`),
     );
     // Said under the picker without opening it, and tied to it.
-    const picker = screen.getByRole('button', { name: /Organization$/ });
+    const picker = screen.getByRole('button', { name: /Owner$/ });
     expect(picker).toHaveAccessibleDescription(
       expect.stringContaining(
         'You may not create agents in risk: you need the editor role there.',
@@ -376,9 +376,7 @@ describe('New agent: organizations the person may not create agents in', () => {
       models,
     });
 
-    await user.click(
-      await screen.findByRole('button', { name: /Organization$/ }),
-    );
+    await user.click(await screen.findByRole('button', { name: /Owner$/ }));
     const risk = screen.getByRole('option', { name: 'risk' });
     expect(risk).not.toHaveAttribute('aria-disabled');
     await user.click(risk);
@@ -396,7 +394,7 @@ describe('New agent: organizations the person may not create agents in', () => {
 
     expect(
       await screen.findByText(/the only organization you belong to on gazelle/),
-    ).toHaveTextContent(/^Organization: payments,/);
+    ).toHaveTextContent(/^Owner: payments,/);
     expect(form()).toHaveTextContent(`tenant=${PAYMENTS.namespace} error=`);
   });
 
@@ -417,7 +415,7 @@ describe('New agent: organizations the person may not create agents in', () => {
         'You belong to payments and risk, where you may use agents but not create them. Creating agents needs the editor role in an organization, which its admins can give you.',
       ),
     ).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Organization$/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Owner$/ })).toBeNull();
     expect(form()).toHaveTextContent(
       'tenant= error=You may not create agents in your organizations on gazelle: that needs the editor role in an organization.',
     );
@@ -442,7 +440,7 @@ describe('New agent: organizations the person may not create agents in', () => {
     );
     // Shown at the field, tied to it, without a Continue first.
     expect(
-      screen.getByRole('button', { name: /Organization$/ }),
+      screen.getByRole('button', { name: /Owner$/ }),
     ).toHaveAccessibleDescription(expect.stringContaining(problem));
   });
 
@@ -466,6 +464,6 @@ describe('New agent: organizations the person may not create agents in', () => {
         'You may not create agents in your organizations on gazelle',
       ),
     ).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Organization$/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Owner$/ })).toBeNull();
   });
 });

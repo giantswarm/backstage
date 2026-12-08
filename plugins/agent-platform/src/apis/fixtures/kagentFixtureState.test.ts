@@ -13,6 +13,7 @@ import {
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
 
 import { readPendingConfirmation } from '../../lib/kagentHitl';
+import { buildTimeline } from '../../lib/kagentTimeline';
 import { applyStreamEvent, createStreamTurn } from '../../lib/kagentStreamTurn';
 import { AgentManagerFixtureState } from './agentManagerFixtureState';
 import {
@@ -203,6 +204,29 @@ describe('KagentFixtureState: the seeded sessions', () => {
     );
     expect(texts).toEqual([CODE_BLOCK_USER_MESSAGE, CODE_BLOCK_REPLY]);
     expect(CODE_BLOCK_REPLY).toMatch(/```text\n.{200,}\n/);
+  });
+
+  it('gives the turn total session no context reading, and the others one', () => {
+    const { data, state } = setup();
+    const contextOf = (session: FixtureSession) =>
+      buildTimeline(
+        normalizeTaskList(state.listSessionTasks(INSTALLATION, session.id))
+          .tasks,
+      ).context;
+    const total = data.sessions.find(
+      session =>
+        session.installation === INSTALLATION && session.usage === 'turnTotal',
+    )!;
+    // A total over several calls, as the claude Harness reports one: no
+    // call's context is known, so the composer shows no context chip.
+    expect(contextOf(total)).toMatchObject({ perCall: false });
+    const completed = data.sessions.find(
+      session =>
+        session.installation === INSTALLATION &&
+        session.turn === 'completed' &&
+        !session.usage,
+    )!;
+    expect(contextOf(completed)).toMatchObject({ perCall: true });
   });
 
   it('reads the confirmations a turn waits on', () => {

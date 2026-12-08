@@ -17,6 +17,7 @@ import {
   type SessionAgentIndex,
 } from '../components/SessionsDataProvider/helpers';
 import { useNamespacedFallback } from './useNamespacedResources';
+import { homeFirst } from './homeFirst';
 
 const AGENTS_OPTIONS = {
   enableDiscovery: false,
@@ -39,13 +40,11 @@ export function useSessionAgentIndex(): SessionAgentIndex {
   );
 
   const [answeredHome, setAnsweredHome] = useState<string>();
-  const homeSettled =
-    home === undefined ||
-    !scopedInstallations.includes(home) ||
-    answeredHome === home;
-  const queriedInstallations = homeSettled
-    ? scopedInstallations
-    : scopedInstallations.filter(installation => installation === home);
+  const { queried: queriedInstallations } = homeFirst(
+    scopedInstallations,
+    home,
+    home !== undefined && answeredHome === home,
+  );
 
   const { resources, clustersData, errors } = useNamespacedFallback(
     useResources(queriedInstallations, Agent, {}, AGENTS_OPTIONS),

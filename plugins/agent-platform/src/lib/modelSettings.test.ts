@@ -8,7 +8,6 @@ import {
   changedModelSettingsArguments,
   INITIAL_MODEL_SETTINGS,
   modelSettingRefusal,
-  modelSettingsSummary,
   newModelSettingsArguments,
   providerSettings,
   refusedSettingErrors,
@@ -121,34 +120,6 @@ describe('storedModelSettings', () => {
     expect(storedModelSettings(modelConfig({ provider: 'Anthropic' }))).toEqual(
       { maxTokens: undefined, promptCaching: false, cacheTTL: '5m' },
     );
-  });
-});
-
-describe('modelSettingsSummary', () => {
-  it('says the token limit and the caching', () => {
-    expect(
-      modelSettingsSummary({
-        provider: 'Anthropic',
-        maxTokens: 8192,
-        promptCaching: true,
-        cacheTTL: '5m',
-      }),
-    ).toEqual({
-      tokens: 'Token limit 8,192',
-      caching: 'Prompt caching, 5 minutes',
-    });
-    expect(
-      modelSettingsSummary({ provider: 'Anthropic', promptCaching: false }),
-    ).toEqual({
-      tokens: 'Provider’s token limit',
-      caching: 'No prompt caching',
-    });
-  });
-
-  it('has nothing to say for a provider without settings', () => {
-    expect(
-      modelSettingsSummary({ provider: 'GeminiVertexAI' }),
-    ).toBeUndefined();
   });
 });
 

@@ -26,14 +26,37 @@ export class MusterUnreachableError extends ReportedServiceUnavailableError {
   // A private field and a getter rather than an own property, which the
   // error middleware would serialize into the response body.
   readonly #installation: string;
+  readonly #reason: string;
+  readonly #endpointUnreachable: boolean;
 
-  constructor(installation: string, reason: string) {
+  constructor(
+    installation: string,
+    reason: string,
+    { endpointUnreachable = false }: { endpointUnreachable?: boolean } = {},
+  ) {
     super(musterUnreachableMessage(installation, reason));
     this.#installation = installation;
+    this.#reason = reason;
+    this.#endpointUnreachable = endpointUnreachable;
   }
 
   /** The installation whose muster could not be reached. */
   get installation(): string {
     return this.#installation;
+  }
+
+  /** Why, in the plain words of the message. */
+  get reason(): string {
+    return this.#reason;
+  }
+
+  /**
+   * Whether no MCP session can be opened at the installation's address (no
+   * connection, or a 404), as opposed to a slow answer or a failure on a
+   * session that was open. Calls to it can be refused for a while instead
+   * of each waiting for the same failure.
+   */
+  get endpointUnreachable(): boolean {
+    return this.#endpointUnreachable;
   }
 }

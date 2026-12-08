@@ -390,9 +390,9 @@ uses and whose key Secret is missing, so kagent reports it Incomplete and
 `list_model_configs` reports it with `resolvedRefs: false`. On `meadow`, the
 organization that shares `triage-desk` (Bramble Heather in `base`, which the
 person is an admin of) has `claude-haiku` ("Claude Haiku") with its key
-Secret missing in both its namespaces: its Models tab and its Public models
-each show one Incomplete model with its hint and Replace key, and a key
-saved on the credential form creates the Secret, so the model turns
+Secret missing in both its namespaces: each model's page shows it
+Incomplete with its hint and offers Replace key in its actions menu, and a
+key saved on the credential form creates the Secret, so the model turns
 Configured (`INCOMPLETE_ORGANIZATION_MODEL`). `fennel`'s agent-manager predates
 model credential operations: its `set_organization_model` schema lacks the
 model fields, so the portal refuses every model write there.
@@ -955,7 +955,12 @@ modules and tests import (`giantswarm/no-fixture-imports` fails on any other imp
   list so adding them changed none, and one per kind of user message
   (`SESSION_MESSAGES`, the `messageSessions` setting: a long one, and one
   whose answer has a long-lined code block, "Long code lines"), drawn after
-  the clusters. Each session is named after what it shows ("Approval
+  the clusters, and one per kind of usage (`SESSION_USAGES`, the
+  `usageSessions` setting: "Turn total over several calls", whose newest
+  turn reports one total over several calls, as the claude Harness does, so
+  the composer's chip shows the model's name), drawn last. The seeded agents' model
+  has a context window in `app-config.fixtures.yaml`, so the other sessions'
+  context chip shows its ring and share. Each session is named after what it shows ("Approval
   pending", "Runtime lost"), numbered where an installation has several
   ("Turn completed 2"); in `long-names` drawn words follow until the name is 63
   characters long. Each installation's
