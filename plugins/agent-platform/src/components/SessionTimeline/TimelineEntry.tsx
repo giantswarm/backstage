@@ -39,9 +39,11 @@ const useStyles = makeStyles(theme => ({
     minWidth: 0,
     flex: 1,
   },
-  // One line that ellipsizes rather than widening the row: at phone width a
-  // long tool name would otherwise push the row past the viewport, since
-  // `nowrap` text cannot shrink below its content without `minWidth: 0`.
+  // The exact tool name in an opened row's detail, in monospace as the
+  // arguments and result under it. One line that ellipsizes rather than
+  // widening the row: at phone width a long tool name would otherwise push the
+  // row past the viewport, since `nowrap` text cannot shrink below its content
+  // without `minWidth: 0`.
   rowName: {
     fontFamily: 'monospace',
     fontSize: '0.8125rem',
@@ -51,6 +53,9 @@ const useStyles = makeStyles(theme => ({
     textOverflow: 'ellipsis',
     minWidth: 0,
   },
+  // A collapsed row's title, a tool's exact name included: in the text's own
+  // font, as the meta tools' labels; the exact call is in monospace once the
+  // row is opened.
   rowTitle: {
     fontSize: '0.8125rem',
     fontWeight: 500,
@@ -230,27 +235,21 @@ function argsLabel(item: TimelineItem): string {
 }
 
 /** Label and payloads for a tool call or a delegation. */
-function CallDetail({
-  item,
-  technical,
-}: {
-  item: TimelineItem;
-  technical: boolean;
-}) {
+function CallDetail({ item }: { item: TimelineItem }) {
   const classes = useStyles();
   const payloads = expandablePayloads(item);
   if (!payloads) {
     return null;
   }
   const { args, result } = payloads;
-  // A plain row's header names the tool in words; opening it is asking for
-  // the exact call, so the identifier leads the detail.
+  // A row's header names the tool in the text's font, in words in the plain
+  // register; opening it is asking for the exact call, so the identifier
+  // leads the detail, in monospace as the payloads.
   const exactName =
     item.kind === 'tool-call' || item.kind === 'approval'
       ? item.toolName
       : undefined;
-  // A meta tool's row names it in words in either register, so its detail
-  // always leads with the exact call: the tool, and the wrapper it ran in.
+  // A meta tool's detail also names the wrapper it ran in.
   const muster =
     item.kind === 'tool-call' || item.kind === 'approval'
       ? item.muster
@@ -260,7 +259,7 @@ function CallDetail({
 
   return (
     <div className={classes.payloads}>
-      {(muster || !technical) && exactName && (
+      {exactName && (
         <span className={classes.exactName} data-testid="timeline-exact-name">
           <span className={classes.rowName}>{exactName}</span>
           {wrapper && (
@@ -308,19 +307,19 @@ function ToolLabel({
   via,
   technical,
   connectorOf,
-  exactNameClassName,
 }: {
   toolName: string;
   via?: string;
   technical: boolean;
   connectorOf?: ConnectorOf;
-  exactNameClassName: string;
 }) {
   const classes = useStyles();
   if (technical) {
     return (
       <>
-        <span className={exactNameClassName}>{toolName}</span>
+        <span className={classes.rowTitle} title={toolName}>
+          {toolName}
+        </span>
         {via && <Badge size="small">via {via}</Badge>}
       </>
     );
@@ -456,7 +455,6 @@ function CollapsedSummary({
             via={item.via}
             technical={technical}
             connectorOf={connectorOf}
-            exactNameClassName={classes.rowName}
           />
           <PendingMarker
             isPending={item.isPending}
@@ -511,7 +509,6 @@ function CollapsedSummary({
               via={item.via}
               technical={technical}
               connectorOf={connectorOf}
-              exactNameClassName={classes.summary}
             />
           )}
           <ApprovalVerdict item={item} />
@@ -754,7 +751,7 @@ export function TimelineEntry({
             <MessageBody text={item.text} />
           </div>
         ) : (
-          <CallDetail item={item} technical={technical} />
+          <CallDetail item={item} />
         )}
       </ActivityRow>
     </div>

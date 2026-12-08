@@ -2563,6 +2563,11 @@ approval card names a proposed meta call as its row does ("wants to run “Find
 tools” for x_github_*") and shows the arguments as Allow sends them, wrapper
 included.
 
+A collapsed row reads in the text's own font, an ordinary tool's exact name
+included, as the meta tools' labels do; only its short argument summary is in
+monospace. Opening any tool row leads with the exact tool name in monospace,
+above the arguments and the result.
+
 Approvals never fold into work summaries, because they record the user's own
 decision. kagent repeats each user message under the **same `messageId`** every
 turn, so session-wide dedupe is required; one message can carry prose and

@@ -206,6 +206,21 @@ describe('TimelineEntry, a call of one of muster’s meta tools', () => {
     expect(document.body).toHaveTextContent('"arguments"');
   });
 
+  it('names an ordinary tool in the row’s font, and in monospace once opened', async () => {
+    const row = await renderRow(
+      toolCall({ toolName: 'wiki.list_resources', args: { arguments: {} } }),
+    );
+    const name = screen.getByTitle('wiki.list_resources');
+
+    expect(getComputedStyle(name).fontFamily).not.toMatch(/monospace/);
+    await userEvent.click(row);
+    expect(
+      getComputedStyle(
+        screen.getByTestId('timeline-exact-name').firstElementChild!,
+      ).fontFamily,
+    ).toMatch(/monospace/);
+  });
+
   it('shows a call that did not fit as it came', async () => {
     const row = await renderRow(
       toolCall({
