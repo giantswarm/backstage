@@ -22,7 +22,11 @@ import {
   type OrganizationsScenario,
 } from '../../lib/__fixtures__/agentManagerOrganizations';
 import { musterOrganizationsQueryKey } from '../../lib/queryKeys';
-import { modelsRouteRef, organizationsRouteRef } from '../../routes';
+import {
+  modelsRouteRef,
+  musterServersExternalRouteRef,
+  organizationsRouteRef,
+} from '../../routes';
 import { OrganizationPage } from './OrganizationPage';
 
 const PAYMENTS = {
@@ -149,6 +153,7 @@ async function renderPage(
               path="/customize/models/credentials/:installation/:namespace/:operation"
               element={<LocationProbe />}
             />
+            <Route path="/customize/connectors" element={<LocationProbe />} />
             <Route
               path="/organizations/:installation/:name/*"
               element={
@@ -164,6 +169,7 @@ async function renderPage(
       mountedRoutes: {
         '/organizations': organizationsRouteRef,
         '/customize/models': modelsRouteRef,
+        '/customize/connectors': musterServersExternalRouteRef,
       },
     },
   );
@@ -487,11 +493,6 @@ describe('OrganizationPage', () => {
         screen.getByRole('button', { name: /^Remove jane@example.com/ }),
         screen.getByRole('button', { name: 'Add member' }),
       ],
-      '/connectors': async () => [
-        await screen.findByRole('button', {
-          name: 'Replace the credential of jira',
-        }),
-      ],
       '/egress': async () => [
         await screen.findByRole('button', {
           name: 'Replace the credential of payments-api',
@@ -501,7 +502,6 @@ describe('OrganizationPage', () => {
 
     it.each([
       ['Members', ''],
-      ['Connectors', '/connectors'],
       ['Egress', '/egress'],
     ])('turns every change on %s off and says why', async (_tab, path) => {
       await renderPage(path, PENDING_ERASE);
@@ -518,7 +518,6 @@ describe('OrganizationPage', () => {
 
     it.each([
       ['Members', ''],
-      ['Connectors', '/connectors'],
       ['Egress', '/egress'],
     ])(
       'turns every change on %s off while it is Erasing and says why',
@@ -538,9 +537,6 @@ describe('OrganizationPage', () => {
 
     it.each([
       ['Members', '', 'in git', IN_GIT],
-      ['Connectors', '/connectors', 'in git', IN_GIT],
-      ['Members', '', 'Missing from git', MISSING_FROM_GIT],
-      ['Connectors', '/connectors', 'Missing from git', MISSING_FROM_GIT],
       ['Egress', '/egress', 'in git', IN_GIT],
       ['Egress', '/egress', 'Missing from git', MISSING_FROM_GIT],
     ])(
@@ -559,19 +555,7 @@ describe('OrganizationPage', () => {
 
     it.each([
       ['Remove', '', /^Remove payments-team/, 'Pending erase'],
-      [
-        'Replace credential',
-        '/connectors',
-        /^Replace the credential of jira$/,
-        'Pending erase',
-      ],
       ['Remove', '', /^Remove payments-team/, 'Erasing'],
-      [
-        'Replace credential',
-        '/connectors',
-        /^Replace the credential of jira$/,
-        'Erasing',
-      ],
       [
         'Replace credential',
         '/egress',
@@ -614,6 +598,14 @@ describe('OrganizationPage', () => {
     );
   });
 
+  it("sends the former Connectors tab to the Connectors list, filtered by the organization's namespace", async () => {
+    await renderPage('/connectors', SCENARIO);
+
+    expect(await screen.findByTestId('location')).toHaveTextContent(
+      `/customize/connectors?installation=gazelle&owner=${PAYMENTS.namespace}`,
+    );
+  });
+
   it('shows the members agent-manager lists, each with its role, asked by the organization name', async () => {
     const { callTool } = await renderPage('', SCENARIO);
 
@@ -623,11 +615,13 @@ describe('OrganizationPage', () => {
     ).toBeInTheDocument();
     expect(within(table).getByText('jane@example.com')).toBeInTheDocument();
     expect(within(table).getByText('Person')).toBeInTheDocument();
-    for (const tab of ['Members', 'Connectors', 'Egress']) {
+    for (const tab of ['Members', 'Egress']) {
       expect(screen.getByRole('tab', { name: tab })).toBeInTheDocument();
     }
-    // An organization's models are on Customize › Models.
-    expect(screen.queryByRole('tab', { name: 'Models' })).toBeNull();
+    // An organization's agents, models and connectors are on Customize.
+    for (const tab of ['Agents', 'Models', 'Connectors']) {
+      expect(screen.queryByRole('tab', { name: tab })).toBeNull();
+    }
     // The tools take the organization by its name, never its namespace.
     expect(toolCalls(callTool, 'list_organization_members')).toEqual([
       { organization: PAYMENTS.organization },
@@ -1345,125 +1339,6 @@ describe('OrganizationPage', () => {
     });
   });
 
-  it('asks for a new connector credential on the credential form', async () => {
-    const user = userEvent.setup();
-    const { callTool } = await renderPage('/connectors', SCENARIO);
-
-    await user.click(
-      await screen.findByRole('button', {
-        name: 'Replace the credential of jira',
-      }),
-    );
-    await user.click(
-      within(await screen.findByRole('dialog')).getByRole('button', {
-        name: 'Continue',
-      }),
-    );
-
-    // Only the Secret and key: the connector, its URL and any egress
-    // policy's destinations are not sent, so they cannot change.
-    await waitFor(() =>
-      expect(toolCalls(callTool, 'replace_organization_credential')).toEqual([
-        {
-          organization: PAYMENTS.organization,
-          secret: 'tenant-credential-jira',
-          key: 'token',
-          requestId: expect.any(String),
-        },
-      ]),
-    );
-    expect(await screen.findByTestId('location')).toHaveTextContent(
-      `/organizations/gazelle/payments/credentials/${CREDENTIAL_OPERATION}`,
-    );
-  });
-
-  it('offers one Replace per Secret of a connector with several', async () => {
-    await renderPage('/connectors', {
-      ...SCENARIO,
-      connectors: [
-        {
-          name: 'jira',
-          url: 'https://jira.example.com/mcp',
-          credentials: [
-            {
-              header: 'Authorization',
-              secret: 'tenant-credential-jira',
-              key: 'token',
-            },
-            {
-              header: 'X-Api-Key',
-              secret: 'tenant-credential-jira-key',
-              key: 'token',
-            },
-          ],
-        },
-      ],
-    });
-
-    expect(
-      await screen.findByRole('button', {
-        name: 'Replace the credential of jira (Authorization)',
-      }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', {
-        name: 'Replace the credential of jira (X-Api-Key)',
-      }),
-    ).toBeInTheDocument();
-  });
-
-  it('shows the connectors and their credentials by Secret name', async () => {
-    await renderPage('/connectors', SCENARIO);
-
-    expect(await screen.findByText('jira')).toBeInTheDocument();
-    expect(
-      screen.getByText('Authorization ← tenant-credential-jira'),
-    ).toBeInTheDocument();
-  });
-
-  it.each([
-    {
-      agentManager: '3.3.4, which marks the muster bindings',
-      version: '3.3.4',
-      mark: { musterBindingOf: 'reviewer' },
-      listed: ['jira', 'status-page'],
-    },
-    {
-      agentManager: 'older, which does not mark them',
-      version: '3.3.3',
-      mark: {},
-      listed: ['jira'],
-    },
-  ])(
-    "lists a connector another chart renders, never an agent's muster binding, with agent-manager $agentManager",
-    async ({ version, mark, listed }) => {
-      const helmRendered = { credentials: [], managedBy: 'Helm' };
-      await renderPage('/connectors', {
-        ...SCENARIO,
-        agentManagerVersion: version,
-        connectors: [
-          ...SCENARIO.connectors!,
-          {
-            name: 'reviewer',
-            url: 'https://muster.example.com/mcp',
-            ...helmRendered,
-            ...mark,
-          },
-          {
-            name: 'status-page',
-            url: 'https://status.example.com/mcp',
-            ...helmRendered,
-          },
-        ],
-      });
-
-      await screen.findByText('jira');
-      for (const name of ['jira', 'status-page', 'reviewer']) {
-        expect(screen.queryByText(name) !== null).toBe(listed.includes(name));
-      }
-    },
-  );
-
   it('shows the egress policies and their origins', async () => {
     await renderPage('/egress', SCENARIO);
 
@@ -2119,15 +1994,6 @@ describe('OrganizationPage', () => {
       ).not.toBeInTheDocument();
     });
 
-    it('offers a member no credential change on a connector', async () => {
-      await renderPage('/connectors', MEMBER_ONLY);
-
-      expect(await screen.findByText('jira')).toBeInTheDocument();
-      expect(
-        screen.queryByRole('button', { name: /^Replace the credential of / }),
-      ).not.toBeInTheDocument();
-    });
-
     it('shows a member the egress policies as before, with no credential change', async () => {
       await renderPage('/egress', MEMBER_ONLY);
 
@@ -2139,11 +2005,11 @@ describe('OrganizationPage', () => {
     });
 
     it('offers an organization admin who does not manage the organization its changes', async () => {
-      const { callTool } = await renderPage('/connectors', SCENARIO);
+      const { callTool } = await renderPage('/egress', SCENARIO);
 
       expect(
         await screen.findByRole('button', {
-          name: 'Replace the credential of jira',
+          name: 'Replace the credential of payments-api',
         }),
       ).toBeInTheDocument();
       expect(toolCalls(callTool, 'get_organization')).toHaveLength(0);
@@ -2469,14 +2335,6 @@ describe('OrganizationPage', () => {
           'Remove',
           'remove_organization_member',
         ),
-      "replaces a connector's credential": scenario =>
-        confirmIn(
-          '/connectors',
-          scenario,
-          'Replace the credential of jira',
-          'Continue',
-          'replace_organization_credential',
-        ),
       "replaces an egress policy's credential": scenario =>
         confirmIn(
           '/egress',
@@ -2569,15 +2427,15 @@ describe('OrganizationPage', () => {
 
     it("shows agent-manager's refusal of a pull request for a live object, and keeps the action", async () => {
       const sentence =
-        "RemoteMCPServer agents-payments/jira was written live, not applied from git, so no file in the organization's content path defines it: change it with mode apply";
+        "Secret agents-payments/tenant-credential-stripe was written live, not applied from git, so no file in the organization's content path defines it: change it with mode apply";
       const user = userEvent.setup();
-      await renderPage('/connectors', {
+      await renderPage('/egress', {
         ...FROM_GIT,
         replaceError: `conflict: ${sentence}`,
       });
       await user.click(
         await screen.findByRole('button', {
-          name: 'Replace the credential of jira',
+          name: 'Replace the credential of payments-api',
         }),
       );
       const dialog = await screen.findByRole('dialog');

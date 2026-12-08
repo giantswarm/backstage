@@ -42,6 +42,7 @@ import {
   EnvironmentSelect,
   ModelHostingEntry,
   useCanAddSkill,
+  useConnectorOwnerOf,
   useCustomizeData,
   useTrackCustomizeView,
   WorkflowCreateAssist,
@@ -208,7 +209,7 @@ function TabPanel({ tab, search }: { tab: CustomizeTabId; search: string }) {
     case 'toolchains':
       return <CustomizeToolchainsPanel search={search} />;
     case 'connectors':
-      return <CustomizeConnectorsPanel search={search} />;
+      return <ConnectorsTabPanel search={search} />;
     case 'models':
       return <CustomizeModelsPanel search={search} />;
     default:
@@ -221,6 +222,15 @@ function TabPanel({ tab, search }: { tab: CustomizeTabId; search: string }) {
         />
       );
   }
+}
+
+/**
+ * muster's Connectors list, its Owner filter naming the organizations as
+ * agent-platform knows them.
+ */
+function ConnectorsTabPanel({ search }: { search: string }) {
+  const ownerOf = useConnectorOwnerOf();
+  return <CustomizeConnectorsPanel search={search} ownerOf={ownerOf} />;
 }
 
 function renderWorkflowCreateAssist(installation: string) {
