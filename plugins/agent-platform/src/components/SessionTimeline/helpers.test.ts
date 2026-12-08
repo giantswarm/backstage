@@ -1,6 +1,7 @@
 import {
   groupIntoTurns,
   humanizeToolName,
+  musterCallLine,
   segmentTurn,
   summarizeWork,
 } from './helpers';
@@ -229,5 +230,106 @@ describe('summarizeWork', () => {
     });
     // One load whose arguments name no skill is still one skill loaded.
     expect(summarizeWork([load('x')]).label).toBe('Loaded 1 skill');
+  });
+});
+
+describe('musterCallLine', () => {
+  const ref = (tool: string) =>
+    ({ tool, identifier: `meadow-agent.${tool}` }) as Parameters<
+      typeof musterCallLine
+    >[0];
+
+  it.each([
+    [
+      'call_tool',
+      'x_kubernetes_logs',
+      {},
+      { label: 'Tool call', tool: 'x_kubernetes_logs' },
+    ],
+    [
+      'describe_tool',
+      'meadow-agent.describe_tool',
+      { name: 'x_kubernetes_get' },
+      { label: 'Get tool info', tool: 'x_kubernetes_get' },
+    ],
+    [
+      'filter_tools',
+      'n',
+      { pattern: 'x_kubernetes_*', query: 'pods' },
+      { label: 'Find tools', summary: 'x_kubernetes_*' },
+    ],
+    [
+      'filter_tools',
+      'n',
+      { query: 'list pods' },
+      { label: 'Find tools', summary: 'list pods' },
+    ],
+    [
+      'filter_tools',
+      'n',
+      { description_filter: 'logs' },
+      { label: 'Find tools', summary: 'logs' },
+    ],
+    ['filter_tools', 'n', {}, { label: 'Find tools' }],
+    ['list_tools', 'n', undefined, { label: 'List tools' }],
+    ['list_core_tools', 'n', undefined, { label: 'List core tools' }],
+    [
+      'filter_resources',
+      'n',
+      { pattern: '*.md', server: 'wiki' },
+      { label: 'Find resources', summary: '*.md · wiki' },
+    ],
+    [
+      'filter_resources',
+      'n',
+      { server: 'wiki' },
+      { label: 'Find resources', summary: 'wiki' },
+    ],
+    [
+      'get_resource',
+      'n',
+      { uri: 'wiki://runbooks' },
+      { label: 'Get resource', summary: 'wiki://runbooks' },
+    ],
+    [
+      'describe_resource',
+      'n',
+      { uri: 'wiki://runbooks' },
+      { label: 'Get resource info', summary: 'wiki://runbooks' },
+    ],
+    ['list_resources', 'n', {}, { label: 'List resources' }],
+    [
+      'filter_prompts',
+      'n',
+      { pattern: 'triage*' },
+      { label: 'Find prompts', summary: 'triage*' },
+    ],
+    [
+      'get_prompt',
+      'n',
+      { name: 'triage' },
+      { label: 'Get prompt', summary: 'triage' },
+    ],
+    [
+      'describe_prompt',
+      'n',
+      { name: 'triage' },
+      { label: 'Get prompt info', summary: 'triage' },
+    ],
+    ['list_prompts', 'n', {}, { label: 'List prompts' }],
+  ])('reads %s %#', (tool, toolName, args, line) => {
+    expect(musterCallLine(ref(tool), toolName, args)).toEqual(line);
+  });
+
+  it('puts a multi-line argument on one line', () => {
+    expect(
+      musterCallLine(ref('filter_tools'), 'n', { query: ' list\n  pods ' }),
+    ).toEqual({ label: 'Find tools', summary: 'list pods' });
+  });
+
+  it('shows no argument that is not text', () => {
+    expect(
+      musterCallLine(ref('filter_tools'), 'n', { pattern: { a: 1 } }),
+    ).toEqual({ label: 'Find tools' });
   });
 });

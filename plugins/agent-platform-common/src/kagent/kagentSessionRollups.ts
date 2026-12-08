@@ -16,6 +16,7 @@ import { readNewestTaskState } from './kagentSessionState';
 import type { SessionStateEntry } from './kagentSessionStates';
 import type { KagentSession } from './kagentSessions';
 import type { A2aTaskWire } from './kagentTaskSchema';
+import { musterToolserversOf } from './kagentParts';
 import {
   addTally,
   emptyTally,
@@ -188,8 +189,15 @@ export class SessionUsageRollup {
   constructor(private readonly window: { startMs: number; endMs: number }) {}
 
   /** One session's tasks, attributed to its agent. */
-  add(session: Pick<KagentSession, 'agentId'>, tasks: A2aTaskWire[]): void {
-    const usage = reduceSessionUsage(tasks, this.window);
+  add(
+    session: Pick<KagentSession, 'agentId' | 'agent'>,
+    tasks: A2aTaskWire[],
+  ): void {
+    const usage = reduceSessionUsage(
+      tasks,
+      this.window,
+      musterToolserversOf(session.agent?.name),
+    );
 
     // A session only counts toward `sessions` if it had a turn *inside* the
     // window. Otherwise a 30-day count would include conversations that saw

@@ -895,6 +895,33 @@ describe('applyStreamEvent', () => {
       ]);
     });
 
+    it('looks through a toolserver prefix and its extra arguments level', () => {
+      const turn = fold(
+        [
+          statusUpdate(
+            agentMessage([
+              callPart('call-1', 'meadow-agent.filter_tools', {
+                arguments: { pattern: 'x_kubernetes_*' },
+              }),
+            ]),
+          ),
+        ],
+        createStreamTurn('sent-1', ['muster', 'meadow-agent']),
+      );
+
+      expect(turn.items).toEqual([
+        expect.objectContaining({
+          kind: 'tool-call',
+          toolName: 'meadow-agent.filter_tools',
+          muster: {
+            tool: 'filter_tools',
+            identifier: 'meadow-agent.filter_tools',
+          },
+          args: { pattern: 'x_kubernetes_*' },
+        }),
+      ]);
+    });
+
     it('renders a delegation to another agent as an agent call', () => {
       const turn = fold([
         statusUpdate(
