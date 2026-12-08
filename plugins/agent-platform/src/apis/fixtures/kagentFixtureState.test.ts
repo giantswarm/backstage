@@ -15,7 +15,6 @@ import {
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
 
 import { readPendingConfirmation } from '../../lib/kagentHitl';
-import { buildTimeline } from '../../lib/kagentTimeline';
 import { applyStreamEvent, createStreamTurn } from '../../lib/kagentStreamTurn';
 import { buildTimeline } from '../../lib/kagentTimeline';
 import { AgentManagerFixtureState } from './agentManagerFixtureState';
