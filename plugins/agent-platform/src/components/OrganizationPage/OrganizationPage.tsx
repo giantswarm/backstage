@@ -25,16 +25,15 @@ import {
   type OrganizationNamespace,
 } from '../../lib/organizations';
 import { organizationsRouteRef } from '../../routes';
-import type { PublicOwner } from '../../lib/publicNamespaces';
-import { AgentsTab } from './AgentsTab';
 import { MembersTab } from './MembersTab';
-import { ConnectorsTab, EgressTab, ModelsTab } from './ResourceTabs';
+import { ConnectorsTab, EgressTab } from './ResourceTabs';
 import { ORGANIZATION_PAGE_TABS } from './organizationTabs';
 import { OrganizationDeleteDialog } from './OrganizationDeleteDialog';
 import {
   areChangesOff,
   OrganizationStatusAlert,
 } from './OrganizationStatusAlert';
+import { OrganizationModelsAlert } from './OrganizationModelsAlert';
 
 export type OrganizationPageProps = {
   installation: string;
@@ -74,10 +73,9 @@ function useOrganizationFrame(title: string) {
 }
 
 /**
- * One Agent Platform organization: its Members, Agents, Models, Connectors
- * and Egress, each a tab read from agent-manager's organization tools as the
- * signed-in person; Agents and Models show its public namespace's to its
- * admins too, apart from its own. The organization and its namespace come from
+ * One Agent Platform organization: its Members, Connectors and Egress,
+ * each a tab read from agent-manager's organization tools as the signed-in
+ * person. Its agents and models are on Customize. The organization and its namespace come from
  * `list_organizations`, never from a name: a member who does not manage it
  * gets its status only, one who manages it its summary too.
  * `get_organization`, which also previews the erasure, is asked only to
@@ -303,7 +301,7 @@ export function OrganizationPage({
             <EmptyStateCard
               title={`${title} is not ready yet`}
               description={[
-                `The operator has not created the namespace of ${name} on the installation ${installation} yet. This page shows its members, models and connectors once it has.`,
+                `The operator has not created the namespace of ${name} on the installation ${installation} yet. This page shows its members and connectors once it has.`,
                 object?.ready?.status === 'False' && object.ready.message,
                 createdNext &&
                   (createdNext.endsWith('.') ? createdNext : `${createdNext}.`),
@@ -341,15 +339,6 @@ export function OrganizationPage({
     namespace,
     organization: name,
   };
-  // Its public namespace, where its admins share agents with everyone, as
-  // agent-manager names it: never from the organization namespace's name.
-  const publicNamespace = listed?.publicNamespace ?? object?.publicNamespace;
-  // The organization as the Public badge names it.
-  const owner: PublicOwner = {
-    organization: name,
-    ...(title !== name ? { displayName: title } : {}),
-    ...(listed ? { member: listed.permissions.member } : {}),
-  };
   // The operator created the namespace and reports the organization not
   // ready: its tabs still work, and the reason is said above them.
   const notReady =
@@ -379,6 +368,11 @@ export function OrganizationPage({
             }
           />
         )}
+        <OrganizationModelsAlert
+          installation={installation}
+          namespace={namespace}
+          changesOff={changesDisabledBy !== undefined}
+        />
         <Routes>
           <Route
             index
@@ -387,30 +381,6 @@ export function OrganizationPage({
                 installation={installation}
                 organization={organization}
                 listed={listed}
-                changesDisabledBy={changesDisabledBy}
-              />
-            }
-          />
-          <Route
-            path="agents"
-            element={
-              <AgentsTab
-                installation={installation}
-                organization={organization}
-                publicNamespace={publicNamespace}
-                owner={owner}
-                changesDisabledBy={changesDisabledBy}
-              />
-            }
-          />
-          <Route
-            path="models"
-            element={
-              <ModelsTab
-                installation={installation}
-                organization={organization}
-                publicNamespace={publicNamespace}
-                owner={owner}
                 changesDisabledBy={changesDisabledBy}
               />
             }
@@ -435,7 +405,9 @@ export function OrganizationPage({
               />
             }
           />
-          {/* An address the page does not have lands on Members. */}
+          {/* An address the page does not have lands on Members, among them
+              the former `agents` and `models` tabs': an organization's agents
+              and models are on Customize. */}
           <Route
             path="*"
             element={<Navigate to={`${basePath}${search}`} replace />}

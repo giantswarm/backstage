@@ -115,11 +115,11 @@ export type NewAgentFormState = {
    */
   tenant?: string;
   /**
-   * Creating only: the public namespace of an organization its page started
-   * the agent in (New public agent). While set, it is the one place offered
-   * on its installation, and the Owner field says so with the Public badge;
-   * Choose another owner clears it, as does another environment and Start
-   * over. Part of the draft, so a reload keeps it.
+   * Creating only: the public namespace of an organization picked as the
+   * agent's Public owner (its admins only). While set, it is the one place
+   * offered on its installation; picking Organization clears it, as does
+   * another environment and Start over. Part of the draft, so a reload
+   * keeps it.
    */
   publicAgent?: PublicAgentTarget;
   /**
@@ -560,8 +560,8 @@ function hasCreateInput(state: NewAgentFormState): boolean {
     state.selectedPlugins.length > 0 ||
     state.toolset.length > 0 ||
     state.toolsChatOnly !== initialState.toolsChatOnly ||
-    // Chosen on an organization's page (New public agent): kept as a draft,
-    // so a reload creates the agent where it was started.
+    // A Public owner picked: kept as a draft, so a reload creates the agent
+    // where it was picked.
     state.publicAgent !== undefined
   );
 }

@@ -253,6 +253,42 @@ describe('ModelManagerApiClient', () => {
     ]);
   });
 
+  it.each([
+    ['flat', { name: 'qwen3:0.6b', backend: 'ollama', loaded: true }],
+    [
+      'under result (model-manager 2.0.0)',
+      {
+        dryRun: false,
+        mode: 'apply',
+        result: { name: 'qwen3:0.6b', backend: 'ollama', loaded: true },
+      },
+    ],
+  ])('reads a load answer %s as the loaded model', async (_shape, answer) => {
+    callTool.mockResolvedValueOnce(answer);
+    const loaded = await buildClient().loadModel('lab', {
+      model: 'qwen3:0.6b',
+    });
+    expect(loaded).toMatchObject({
+      name: 'qwen3:0.6b',
+      backend: 'ollama',
+      loaded: true,
+    });
+  });
+
+  it.each([
+    ['without a model', { loaded: true }],
+    ['with an envelope and no model', { dryRun: false, mode: 'apply' }],
+    [
+      'with a result that is no model',
+      { dryRun: false, mode: 'apply', result: { loaded: true } },
+    ],
+  ])('refuses a load answer %s', async (_shape, answer) => {
+    callTool.mockResolvedValueOnce(answer);
+    await expect(
+      buildClient().loadModel('lab', { model: 'qwen3:0.6b' }),
+    ).rejects.toThrow(/answered a model this portal cannot read/);
+  });
+
   it('checks a fit by model or preset and searches the hub with a limit', async () => {
     callTool.mockResolvedValueOnce({ model: 'Qwen/Qwen3-4B', fits: true });
     const fit = await buildClient().fitCheck('gpu', {
