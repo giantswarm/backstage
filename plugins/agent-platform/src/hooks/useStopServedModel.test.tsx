@@ -174,7 +174,7 @@ describe('useStopServedModel', () => {
     ).rejects.toThrow(/not managed/);
     expect(mockDeleteResource).not.toHaveBeenCalled();
 
-    const notFound = new Error('model not found: nothing serves qwen3-14b');
+    const notFound = new Error('not_found: nothing serves qwen3-14b');
     notFound.name = 'NotFoundError';
     unloadModel.mockRejectedValue(notFound);
     await expect(
