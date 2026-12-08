@@ -146,14 +146,18 @@ function ValidatedPicker() {
 }
 
 const form = () => screen.getByRole('status', { name: 'form' });
-const owner = () => screen.getByRole('radiogroup', { name: 'Owner' });
-const radio = (name: RegExp) => screen.getByRole('radio', { name });
-/** The organization dropdown under the radio group, by its radio's name. */
-const organizations = () =>
-  screen.getByRole('button', { name: /Organization$/ });
+/** The Owner dropdown. */
+const owner = () => screen.getByRole('button', { name: /Owner$/ });
 const options = () =>
   screen.getAllByRole('option').map(option => option.textContent);
-const DESCRIPTION = 'Who can use the agent, and whose editors can change it.';
+const DESCRIPTION =
+  'An agent belongs to its owner: the platform or one organization, whose editors change it.';
+
+/** Picks `name` in the Owner dropdown. */
+async function pickOwner(name: string) {
+  await userEvent.click(owner());
+  await userEvent.click(screen.getByRole('option', { name }));
+}
 
 describe('useOwnerField', () => {
   beforeEach(() => {
@@ -195,52 +199,34 @@ describe('useOwnerField', () => {
     expect(screen.queryByRole('radiogroup')).toBeNull();
   });
 
-  it('offers Platform or Organization as radios, Platform picked, the organizations only once Organization is chosen', async () => {
-    mockManaged = { gazelle: ['org-acme', 'kagent', 'org-beta'] };
+  it('offers the platform, the organizations and other namespaces in one Owner dropdown, the platform picked', async () => {
+    mockManaged = { gazelle: ['org-acme', 'team-a', 'kagent', 'org-beta'] };
     await renderPicker();
 
     expect(
       await screen.findByRole('region', { name: 'main' }),
     ).toContainElement(owner());
     // Labelled like the form's other fields, no heading.
-    expect(screen.getByText(DESCRIPTION)).toBeInTheDocument();
+    expect(owner()).toHaveAccessibleDescription(DESCRIPTION);
     expect(screen.queryByRole('heading')).toBeNull();
     expect(screen.queryByText(/Tenant|tenant /)).toBeNull();
-    expect(
-      screen
-        .getAllByRole('radio')
-        .map(option => option.closest('label')?.textContent),
-    ).toEqual([
-      'Platform — the platform’s agents, for everyone',
-      'Organization — one organization’s agents, for its people',
-    ]);
-    // The platform by default; no organization dropdown with it.
-    expect(radio(/^Platform/)).toBeChecked();
+    // No kind to choose first, and no Visibility where no owner is public.
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+    // The platform by default.
+    expect(owner()).toHaveTextContent(/^Platform/);
     expect(form()).toHaveTextContent(
       'tenant=kagent model=kagent/anthropic-main error=',
     );
-    expect(screen.queryByRole('button', { name: /Organization$/ })).toBeNull();
 
-    // Organization brings its dropdown, the first organization picked, never
-    // a placeholder.
-    await userEvent.click(radio(/^Organization/));
-    expect(radio(/^Organization/)).toBeChecked();
-    // Organization over the platform's preselected model: it goes.
-    expect(form()).toHaveTextContent('tenant=org-acme model=/ error=');
-    expect(organizations()).toHaveTextContent(/^acme/);
-    expect(organizations()).not.toHaveTextContent(/Select an option/);
-    await userEvent.click(organizations());
-    expect(options()).toEqual(['acme', 'beta']);
+    await userEvent.click(owner());
+    expect(options()).toEqual(['Platform', 'acme', 'beta', 'namespace team-a']);
     await userEvent.click(screen.getByRole('option', { name: 'beta' }));
-    expect(form()).toHaveTextContent('tenant=org-beta');
-    expect(organizations()).toHaveTextContent(/^beta/);
+    // An organization over the platform's preselected model: it goes.
+    expect(form()).toHaveTextContent('tenant=org-beta model=/ error=');
+    expect(owner()).toHaveTextContent(/^beta/);
 
-    // Back to the platform, and back again: the person's organization returns.
-    await userEvent.click(radio(/^Platform/));
-    expect(form()).toHaveTextContent('tenant=kagent');
-    expect(screen.queryByRole('button', { name: /Organization$/ })).toBeNull();
-    await userEvent.click(radio(/^Organization/));
-    expect(form()).toHaveTextContent('tenant=org-beta');
+    await pickOwner('namespace team-a');
+    expect(form()).toHaveTextContent('tenant=team-a');
   });
 
   it('offers the organizations alone where the platform is not the person’s, the first picked', async () => {
@@ -250,27 +236,10 @@ describe('useOwnerField', () => {
     await screen.findByRole('region', { name: 'main' });
     expect(screen.queryByRole('radiogroup')).toBeNull();
     expect(form()).toHaveTextContent('tenant=org-acme');
-    const dropdown = screen.getByRole('button', { name: /Owner$/ });
-    expect(dropdown).toHaveTextContent(/^acme/);
-    expect(screen.getByText(DESCRIPTION)).toBeInTheDocument();
-    await userEvent.click(dropdown);
+    expect(owner()).toHaveTextContent(/^acme/);
+    expect(owner()).toHaveAccessibleDescription(DESCRIPTION);
+    await userEvent.click(owner());
     expect(options()).toEqual(['acme', 'beta']);
-  });
-
-  it('offers Other namespace as a third radio, its namespaces by their own name', async () => {
-    mockManaged = { gazelle: ['team-a', 'kagent', 'org-acme', 'team-b'] };
-    await renderPicker();
-
-    await screen.findByRole('region', { name: 'main' });
-    expect(screen.getAllByRole('radio')).toHaveLength(3);
-    expect(form()).toHaveTextContent('tenant=kagent');
-    await userEvent.click(radio(/^Other namespace/));
-    expect(form()).toHaveTextContent('tenant=team-a');
-    const dropdown = screen.getByRole('button', { name: /Other namespace$/ });
-    await userEvent.click(dropdown);
-    expect(options()).toEqual(['team-a', 'team-b']);
-    await userEvent.click(screen.getByRole('option', { name: 'team-b' }));
-    expect(form()).toHaveTextContent('tenant=team-b');
   });
 
   it('keeps the person’s pick with the environment where it is offered there too', async () => {
@@ -281,17 +250,14 @@ describe('useOwnerField', () => {
     await renderPicker();
 
     await screen.findByRole('region', { name: 'main' });
-    await userEvent.click(radio(/^Organization/));
-    await userEvent.click(organizations());
-    await userEvent.click(screen.getByRole('option', { name: 'beta' }));
+    await pickOwner('beta');
     await userEvent.click(
       screen.getByRole('button', { name: 'Switch to golem' }),
     );
 
     await screen.findByRole('region', { name: 'main' });
     expect(form()).toHaveTextContent('tenant=org-beta');
-    expect(radio(/^Organization/)).toBeChecked();
-    expect(organizations()).toHaveTextContent(/^beta/);
+    expect(owner()).toHaveTextContent(/^beta/);
   });
 
   it('picks the platform on the new environment where it does not offer the pick', async () => {
@@ -302,14 +268,14 @@ describe('useOwnerField', () => {
     await renderPicker();
 
     await screen.findByRole('region', { name: 'main' });
-    await userEvent.click(radio(/^Organization/));
+    await pickOwner('acme');
     await userEvent.click(
       screen.getByRole('button', { name: 'Switch to golem' }),
     );
 
     await screen.findByRole('region', { name: 'main' });
     expect(form()).toHaveTextContent(/^tenant=kagent .*error=$/);
-    expect(radio(/^Platform/)).toBeChecked();
+    expect(owner()).toHaveTextContent(/^Platform/);
   });
 
   it('takes the answer again on switching back to an environment that answers the same', async () => {
@@ -344,18 +310,13 @@ describe('useOwnerField', () => {
     await renderPicker();
 
     await screen.findByRole('region', { name: 'main' });
-    await userEvent.click(radio(/^Organization/));
-    await userEvent.click(organizations());
-    await userEvent.click(screen.getByRole('option', { name: 'beta' }));
+    await pickOwner('beta');
     expect(form()).toHaveTextContent('tenant=org-beta');
 
     await userEvent.click(screen.getByRole('button', { name: 'Start over' }));
     await screen.findByRole('region', { name: 'main' });
     expect(form()).toHaveTextContent('tenant=kagent');
-    expect(radio(/^Platform/)).toBeChecked();
-    // Nor does Organization bring back the discarded pick.
-    await userEvent.click(radio(/^Organization/));
-    expect(form()).toHaveTextContent('tenant=org-acme');
+    expect(owner()).toHaveTextContent(/^Platform/);
   });
 
   it('asks for no owner where agent-manager answers without a list, and lets Continue through', async () => {
@@ -441,8 +402,8 @@ describe('useOwnerField', () => {
 
     await screen.findByRole('region', { name: 'main' });
     await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
-    expect(radio(/^Platform/)).toBeChecked();
-    expect(owner()).not.toHaveAttribute('data-invalid');
+    expect(owner()).toHaveTextContent(/^Platform/);
+    expect(owner()).not.toHaveAttribute('aria-invalid', 'true');
     expect(form()).toHaveTextContent(/error=$/);
     expect(screen.queryByText('Choose an owner.')).toBeNull();
   });

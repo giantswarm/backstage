@@ -111,20 +111,20 @@ is the agent's name, its hit area stretched over the row, so the star is a
 button of its own above it.
 
 The New agent form asks for the owner on Details, from the places agent-manager
-lets the person create in (`get_info.namespaces.managed`). Where it offers the
-platform and organizations, the **Owner** field is a radio group, **Platform**
-or **Organization** (and **Other namespace** for a managed namespace that is
-no organization, not `org-<name>`), so the either/or stays in sight: the
-platform is no organization. **Platform** is preselected. Choosing
-**Organization** shows a dropdown of the organizations by plain name below it,
-one always picked: the person's own last pick of an organization, else the
-first. Where it offers organizations only, the field is that dropdown alone,
-its first preselected. The only place is picked and stated in a line under
-**More options** ("Owner: **acme**, the only one you may create agents for on
-…"), as is the case for the platform alone. A pick of the person's own stays
-while another environment offers it; an environment that does not falls back
-to Platform, or its first organization. Editing an agent never moves it. The
-usage pages, which group by organization, keep the label **Organization**
+lets the person create in (`get_info.namespaces.managed`), as New model asks
+for a model's: one **Owner** dropdown of the platform (**Platform**), the
+organizations by display name and any other managed namespace that is no
+organization (`namespace <name>`), in that order (`agentOwnerChoices`), one
+always picked: the platform where it is offered, else the first. An
+organization whose display name another owner shares, or that reads
+"Platform", has its name after it (`withDistinctLabels`, New model's too). Below it,
+where some owner offers Public, **Visibility** (see "Public agents"). The
+only place, with no Visibility to choose, is picked and stated in a line
+under **More options** ("Owner: **acme**, the only one you may create agents
+for on …"), as is the case for the platform alone. A pick of the person's own
+stays while another environment offers it; an environment that does not falls
+back to Platform, or its first organization. Editing an agent never moves it.
+The usage pages, which group by organization, keep the label **Organization**
 there, with "None" for the platform's agents.
 
 Continue needs the owner: while agent-manager's `get_info` is read it says
@@ -1126,7 +1126,7 @@ ModelConfigs (`useModelNamespaces`), by display name, and apart from it
 the organization's own agents (its organization namespace), or **Public**,
 its public agents, which everyone on the environment uses (its public
 namespace, as `list_organizations` names it, under the same review). The
-radios use the words of the New agent form's Organization and Public.
+field is New agent's too (`VisibilityField`), in each form's words.
 Visibility shows where some owner offers Public, disabled with "Only an
 organization’s model can be public." for the platform; where an
 organization offers the person only one, the other radio is disabled and the field says why. A public model
@@ -1347,8 +1347,8 @@ acts on the organization namespace.
   organization's own, which stays for the agent's own organization
   namespace. A change of the agent's owner keeps it, with the tools picked
   one by one from it (`tool:x_<public namespace>_…`, its Read-only), and so
-  does a change between the **Organization** and **Public** owners on the
-  same environment; another environment drops both (`selectionForTenant`). The
+  does a change between the **Organization** and **Public** visibilities on
+  the same environment; another environment drops both (`selectionForTenant`). The
   form records the public namespaces of the tools picked one by one once the
   organization directory names them (`publicToolNamespaces`, kept in the
   draft), so another environment drops them also where the directory cannot
@@ -1359,23 +1359,28 @@ acts on the organization namespace.
   them in each public namespace the listing names; a namespace whose list is
   refused or fails adds nothing and shows no error. The agent page's
   Toolset names the organization and the badge beside such a selector.
-- **The New agent form.** Its Owner field offers **Organization** and
-  **Public** as radios to a person who may create agents in the public
-  namespace of one of their organizations: one `list_organizations` names
-  as a member, with a `publicNamespace` that `get_info` lists among the
-  person's `managed` namespaces (an access review as the person), and
-  whose changes are not off (Pending erase, Erasing). Today these are the
-  organization's admins; anybody else sees the field as before. Public
-  lists those organizations by name; only one whose public namespace is
-  known to hold a model (`list_model_configs`) is picked. One with none
-  yet is shown disabled, with a line that links to New model to add a
-  public model first; while the models are read, or where the read failed,
-  it is disabled with that reason, and Public waits until one is ready. The form holds the pick
-  (`publicAgent`, kept in the draft) and offers that place alone; picking
-  Organization offers the person's organizations again. A draft that holds
-  a public place the person may no longer create in says so, with
-  **Choose another owner**. The create goes out with `organization` and
-  `public: true`, live or by pull request.
+- **The New agent form.** Under Owner, **Visibility** offers
+  **Organization** (preselected) and **Public**, as New model does
+  (`VisibilityField`), where some organization offers the person its public
+  namespace: one `list_organizations` names as a member, with a
+  `publicNamespace` that `get_info` lists among the person's `managed`
+  namespaces (an access review as the person), and whose changes are not
+  off (Pending erase, Erasing). Today these are the organization's admins.
+  For an organization that does not, Public is disabled with "You may not
+  create public agents for <organization>."; for the platform the field is
+  disabled with "Only an organization’s agent can be public.". Public is
+  picked only where the public namespace is known to hold a model
+  (`list_model_configs`): with none yet it is disabled with that reason and
+  a link to New model to add a public model first; while the models are
+  read, or where the read failed, it is disabled with that reason. A
+  visibility chosen stays over a change of owner where the new owner offers
+  it. The form holds the pick (`publicAgent`, kept in the draft) and offers
+  that place alone; Organization offers the person's organizations again.
+  A draft that holds a public place the person may no longer create in
+  says so, with **Choose another owner**. Moving between Organization and
+  Public keeps the Owner and Visibility fields and the focus where they are.
+  Review names the Owner, and the Visibility where Details asked for it. The create goes out with `organization` and `public: true`,
+  live or by pull request.
 - **The agent's page.** Its actions menu offers **Make public…** on an
   agent of an organization namespace and **Limit to <organization>…**
   (its display name) on a public one (`useAgentMoveOffer`, the words from

@@ -32,13 +32,7 @@ import {
   skillEntryKey,
 } from '../../lib/agentEdit';
 import { slugify } from '../../lib/slugify';
-import {
-  defaultTenant,
-  ownerOf,
-  tenantGroups,
-  tenantKindOf,
-  type TenantKind,
-} from '../../lib/tenants';
+import { defaultTenant, ownerOf } from '../../lib/tenants';
 import { systemMessageProblem } from '../../lib/systemMessage';
 import { egressProblem, parseEgressText } from '../../lib/egress';
 import { isCodingRuntime, type HarnessChoice } from '../../lib/harnesses';
@@ -67,7 +61,6 @@ import {
   createAgentsRefusedIn,
   createAgentsRefusedOn,
   ORGANIZATIONS_CAPABILITY,
-  type OrganizationDirectory,
 } from '../../lib/organizations';
 import { useOrganizationDirectory } from '../OrganizationDirectoryProvider';
 
@@ -128,11 +121,6 @@ export type NewAgentFormState = {
    * Part of the draft, cleared by Start over.
    */
   ownTenant?: string;
-  /**
-   * Creating only: the person's own last pick of each kind, so choosing
-   * Organization again brings back theirs.
-   */
-  ownTenantByKind?: Partial<Record<TenantKind, string>>;
   modelConfigName: string | undefined;
   modelConfigNamespace: string | undefined;
   /**
@@ -314,18 +302,16 @@ export type NewAgentFormContextValue = TagsFieldUpdaters & {
   /**
    * Creates the agent in an organization's public namespace (its
    * installation picked with it), or, with `undefined`, offers the owners of
-   * the person's organizations again.
+   * the person's organizations again. `next`, with `undefined`: the tenant
+   * to pick once they are read, recorded as the person's own pick. No tenant
+   * is held meanwhile, so the step is not checked again.
    */
-  setPublicAgent: (target: PublicAgentTarget | undefined) => void;
+  setPublicAgent: (
+    target: PublicAgentTarget | undefined,
+    next?: string,
+  ) => void;
   /** Picks the tenant; a model of another namespace is dropped. */
   selectTenant: (tenant: string) => void;
-  /**
-   * Chooses the kind of owner (Platform, Organization, Other namespace) and
-   * picks a tenant of it at once, so the kind's dropdown always has a value:
-   * the person's own last pick of that kind where it is still a choice, else
-   * the kind's first.
-   */
-  selectTenantKind: (kind: TenantKind) => void;
   selectModelConfig: (
     name: string,
     namespace: string,
@@ -568,12 +554,11 @@ function hasCreateInput(state: NewAgentFormState): boolean {
 
 /**
  * The state with `tenant` picked by the person themselves ({@link withTenant}),
- * remembered as their own pick, overall and of its kind.
+ * remembered as their own pick.
  */
 function withOwnTenant(
   state: NewAgentFormState,
   tenant: string,
-  directory: OrganizationDirectory,
   platform: string | undefined,
   isPublicNamespace: PublicNamespaceCheck,
 ): NewAgentFormState {
@@ -581,10 +566,6 @@ function withOwnTenant(
     {
       ...state,
       ownTenant: tenant,
-      ownTenantByKind: {
-        ...state.ownTenantByKind,
-        [tenantKindOf(tenant, directory, platform)]: tenant,
-      },
     },
     tenant,
     platform,
@@ -1083,7 +1064,7 @@ export function NewAgentFormProvider({
             ? prev
             : { ...prev, tenantChoicesUnread: unread },
         ),
-      setPublicAgent: target =>
+      setPublicAgent: (target, next) =>
         setState(prev => {
           if (
             prev.publicAgent?.namespace === target?.namespace &&
@@ -1105,6 +1086,7 @@ export function NewAgentFormProvider({
           return {
             ...prev,
             publicAgent: target,
+            ...(!target && next ? { ownTenant: next } : {}),
             installation,
             toolset: selectionForTenant(
               prev.toolset,
@@ -1137,37 +1119,10 @@ export function NewAgentFormProvider({
           withOwnTenant(
             prev,
             tenant,
-            directory,
             platformOf(prev.installation),
             publicNamespaceOf(prev.installation),
           ),
         ),
-      selectTenantKind: kind =>
-        setState(prev => {
-          const platform = platformOf(prev.installation);
-          if (
-            prev.tenant &&
-            tenantKindOf(prev.tenant, directory, platform) === kind
-          ) {
-            return prev;
-          }
-          const members = tenantGroups(
-            prev.tenantChoices ?? [],
-            directory,
-            platform,
-          ).byKind[kind];
-          const own = prev.ownTenantByKind?.[kind];
-          const tenant = own && members.includes(own) ? own : members[0];
-          return tenant
-            ? withOwnTenant(
-                prev,
-                tenant,
-                directory,
-                platform,
-                publicNamespaceOf(prev.installation),
-              )
-            : prev;
-        }),
       // The ModelConfig's namespace is the agent's, and an Agent names a
       // Harness of its own namespace, so a model in another namespace drops
       // the Harness pick. A model outside the picked tenant is not taken: a
