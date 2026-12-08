@@ -1,4 +1,11 @@
 import { fixturePublicAgentsOf } from './builders';
+import { WITHOUT_EGRESS_POLICIES } from './networkPolicyBuilders';
+
+/**
+ * The Owner filter's key for the platform, as muster's Connectors list and
+ * the Network policies list take it in `?owner=`.
+ */
+const PLATFORM_OWNER_KEY = '-';
 import { fixtureClusterNamespaceOf } from './clusterBuilders';
 import { FIXTURE_INSTALLATIONS } from '../fixtureMode';
 import { createFixtureDataSet, type FixtureDataSet } from './dataSet';
@@ -158,6 +165,35 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
         name: connector.displayName,
         path: `/customize/connectors/${connector.installation}/-/${connector.namespace}/${connector.name}`,
       })),
+  },
+  {
+    // Each policy opens the list filtered to its owner, on its installation.
+    title: 'Network policies',
+    route: '/customize/netpolicies',
+    rows: data => [
+      ...firstOfEachNote(data, data.egressPolicies, policy => ({
+        name: `${policy.name} (${policy.ownerName})`,
+        path: `/customize/netpolicies?installation=${policy.installation}&owner=${
+          policy.organization ? policy.namespace : PLATFORM_OWNER_KEY
+        }`,
+      })),
+      ...firstOfEachNote(data, data.egressReadFailures, failure => ({
+        name: failure.ownerName,
+        path: `/customize/netpolicies?installation=${failure.installation}`,
+      })),
+      {
+        name: WITHOUT_EGRESS_POLICIES,
+        shows:
+          'agent-manager there does not support network policies: the list says so, never that there are none.',
+        path: `/customize/netpolicies?installation=${WITHOUT_EGRESS_POLICIES}`,
+      },
+      {
+        name: 'empty',
+        shows:
+          'Every read answered and no namespace has a network policy: No network policies.',
+        path: '/customize/netpolicies?fixtures=empty',
+      },
+    ],
   },
   {
     title: 'Workspace',

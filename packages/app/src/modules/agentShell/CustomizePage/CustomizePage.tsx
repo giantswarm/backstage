@@ -34,6 +34,7 @@ import {
   CustomizeAgentsPanel,
   CustomizeDataProvider,
   CustomizeModelsPanel,
+  CustomizeNetworkPoliciesPanel,
   CustomizeSkillsPanel,
   CustomizeToolchainsPanel,
   CustomizeWorkspacesIntro,
@@ -112,6 +113,14 @@ export const CUSTOMIZE_TABS: CustomizeTab[] = [
       label: 'Add a model',
       routeRef: agentPlatformPlugin.routes.newModel,
     },
+  },
+  {
+    // The network policies (kagent EgressPolicies) of the platform and of
+    // the person's organizations, read through agent-manager.
+    id: 'netpolicies',
+    title: 'Network policies',
+    searchLabel: 'Search network policies',
+    component: 'muster',
   },
   {
     id: 'workflows',
@@ -212,6 +221,8 @@ function TabPanel({ tab, search }: { tab: CustomizeTabId; search: string }) {
       return <ConnectorsTabPanel search={search} />;
     case 'models':
       return <CustomizeModelsPanel search={search} />;
+    case 'netpolicies':
+      return <CustomizeNetworkPoliciesPanel search={search} />;
     default:
       // Workflows are read-only here (D11): the way to a new one is the
       // workflow agent's hand-off, which agent-platform draws.
@@ -303,7 +314,7 @@ function CustomizeTabContent({ tab }: { tab: CustomizeTab }) {
       // · Agent Platform". Without it every tab carried the bare "Customize"
       // (live round 2, R5).
       documentTitle={[tab.title, 'Customize']}
-      description="Manage the agents, skills, connectors, models, workspaces and toolchains behind your sessions."
+      description="Manage the agents, skills, connectors, models, network policies, workspaces and toolchains behind your sessions."
       actions={
         tab.id === 'workspaces' ? (
           <Flex gap="3" align="end" style={{ flexWrap: 'wrap' }}>

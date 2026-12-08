@@ -71,6 +71,22 @@ Where fixture mode's base data set shows each state, by page: the item's name, w
 | Bramble Heather wiki | An organization's own connector, connected and reviewed, which you have no rights to edit.           | `/customize/connectors/meadow/-/agents-bramble-heather-c333b/wiki` |
 | Quince handbook      | Another organization's connector (Quince's), shared with everyone, which you have no rights to edit. | `/customize/connectors/meadow/-/public-agents-quince/handbook`     |
 
+## Network policies
+
+`/customize/netpolicies`
+
+| Name                               | Shows                                                                                                                                               | Path                                                                             |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| model-providers (Platform)         | The platform's: Platform under Owner, first in the Owner filter.                                                                                    | `/customize/netpolicies?installation=meadow&owner=-`                             |
+| package-registry (Bramble Heather) | An origin the egress gateway adds a credential to (adds Authorization), with Replace credential, as you are an admin of its organization.           | `/customize/netpolicies?installation=meadow&owner=agents-bramble-heather-c333b`  |
+| docs-sites (Bramble Heather)       | Several origins, none with a credential: no Replace credential.                                                                                     | `/customize/netpolicies?installation=meadow&owner=agents-bramble-heather-c333b`  |
+| package-registry (Juniper Sage)    | An origin the egress gateway adds a credential to (adds Authorization), without Replace credential: only the admins of its organization replace it. | `/customize/netpolicies?installation=meadow&owner=agents-juniper-sage-20107`     |
+| package-registry (Thistle Willow)  | Of an organization Pending erase or Erasing: no Replace credential, as nothing of it changes any more.                                              | `/customize/netpolicies?installation=meadow&owner=agents-thistle-willow-ed040`   |
+| shared-docs (Bramble Heather)      | Of your organization's public namespace: its owner names the namespace, as the organization's own reads alike.                                      | `/customize/netpolicies?installation=meadow&owner=public-agents-bramble-heather` |
+| Sorrel Foxglove                    | Its read fails: the list names the organization in a warning with Check again, and lists the rest.                                                  | `/customize/netpolicies?installation=meadow`                                     |
+| fennel                             | agent-manager there does not support network policies: the list says so, never that there are none.                                                 | `/customize/netpolicies?installation=fennel`                                     |
+| empty                              | Every read answered and no namespace has a network policy: No network policies.                                                                     | `/customize/netpolicies?fixtures=empty`                                          |
+
 ## Workspace
 
 `/customize/workspaces/:installation/:organization/:name`

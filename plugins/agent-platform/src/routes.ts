@@ -143,8 +143,8 @@ export const organizationDetailRouteRef = createSubRouteRef({
 // (`/organizations/<installation>/<name>/credentials/<operation>`),
 // where a model key or a connector credential is entered and never shown
 // back. agent-manager's `credentials.uiURL` names it with the operation's id
-// as the last segment; a model's page and the Egress tab open it with the id
-// agent-manager answers.
+// as the last segment; a model's page and the Network policies list open it
+// with the id agent-manager answers.
 export const organizationCredentialsRouteRef = createSubRouteRef({
   path: '/:installation/:name/credentials/:operation',
   parent: organizationsRouteRef,

@@ -97,6 +97,7 @@ jest.mock('@giantswarm/backstage-plugin-agent-platform', () => {
     CustomizeAgentsPanel: mockPanel('Agents'),
     CustomizeSkillsPanel: mockPanel('Skills'),
     CustomizeModelsPanel: mockPanel('Models'),
+    CustomizeNetworkPoliciesPanel: mockPanel('Network policies'),
     ModelHostingEntry: function MockModelHostingEntry() {
       return <p>Model hosting entry</p>;
     },
@@ -247,6 +248,7 @@ describe('CustomizePage', () => {
       ['Skills (71)', '/customize/skills'],
       ['Connectors (7)', '/customize/connectors'],
       ['Models (3)', '/customize/models'],
+      ['Network policies', '/customize/netpolicies'],
       ['Workflows (2)', '/customize/workflows'],
     ]);
     expect(screen.getByRole('tab', { selected: true })).toHaveTextContent(
@@ -302,6 +304,7 @@ describe('CustomizePage', () => {
       'Skills (71)',
       'Connectors',
       'Models',
+      'Network policies',
       'Workflows',
     ]);
     expect(document.querySelector('[data-count="loading"]')).toBeNull();
@@ -372,6 +375,7 @@ describe('CustomizePage', () => {
 
   it.each([
     ['skills', 'Skills'],
+    ['netpolicies', 'Network policies'],
     ['workflows', 'Workflows'],
   ])('offers no create action on the %s tab', async (tab, panel) => {
     await renderCustomize(`/customize/${tab}`);
@@ -700,6 +704,7 @@ describe('CustomizePage', () => {
         'Skills (71)',
         'Connectors (7)',
         'Models (3)',
+        'Network policies',
         'Workflows (2)',
         'Workspaces (2)',
       ]);
@@ -759,6 +764,7 @@ describe('CustomizePage', () => {
         'Skills',
         'Connectors',
         'Models',
+        'Network policies',
         'Workflows',
         'Workspaces',
         'Toolchains',

@@ -4,6 +4,7 @@ export const CUSTOMIZE_TAB_IDS = [
   'skills',
   'connectors',
   'models',
+  'netpolicies',
   'workflows',
   'workspaces',
   'toolchains',

@@ -1,12 +1,4 @@
-import {
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
-import { useLocation, useNavigate, useNavigationType } from 'react-router-dom';
+import { type ReactNode, useCallback, useEffect, useMemo } from 'react';
 import {
   Alert,
   Button,
@@ -55,13 +47,16 @@ import {
   connectorOwnerKey,
   connectorOwnerLabels,
   connectorOwnerName,
-  connectorOwnersOfSearch,
   OWNER_FACET_ID,
-  withConnectorOwnersSearch,
   type ConnectorOwnerOf,
   OWNER_LABEL,
   PLATFORM_OWNER_KEY,
 } from '../../lib/connectorOwner';
+import {
+  useLinkedOwners,
+  useOwnerFilterAddress,
+  useOwnersOfInstallation,
+} from '../../hooks/useOwnerFilterAddress';
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- The portal session is the gs plugin's main sign-in.
 import { useMainSessionEnd } from '@giantswarm/backstage-plugin-gs';
 import { SESSION_ENDED_DESCRIPTION } from '../../lib/sessionEnded';
@@ -623,7 +618,6 @@ function ConnectorsTable({
   installation: string;
   ownerOf?: ConnectorOwnerOf;
 }) {
-  const location = useLocation();
   const { mcpServers, activeInstallationInfo } = useMusterInstance();
   const session = useMusterSession();
   const requiresAuth = activeInstallationInfo?.requiresAuth ?? false;
@@ -770,8 +764,8 @@ function ConnectorsTable({
   );
   // The owners the address picks (`?owner=`, an organization page's link):
   // the filter follows them, and writes its own picks back.
-  const linkedOwners = connectorOwnersOfSearch(location.search);
-  const linkedOwnersKey = linkedOwners.join(',');
+  const linkedOwners = useLinkedOwners();
+  const linkedOwnersKey = linkedOwners.key;
   // Each owner by its name, once the namespace's organization is read: a
   // picked one too, which no connector may have.
   const ownerLabels = useMemo(
@@ -792,41 +786,12 @@ function ConnectorsTable({
     searched: searchedRows,
     facets,
     initialSelection:
-      linkedOwners.length > 0 ? { [OWNER_FACET_ID]: linkedOwners } : undefined,
+      linkedOwners.owners.length > 0
+        ? { [OWNER_FACET_ID]: linkedOwners.owners }
+        : undefined,
   });
-  // A new address (a link, Back) picks its owners. Re-picked while
-  // rendering, so the list never shows the old owners' rows.
-  const [ownersFrom, setOwnersFrom] = useState(linkedOwnersKey);
-  if (linkedOwnersKey !== ownersFrom) {
-    setOwnersFrom(linkedOwnersKey);
-    filters.select(OWNER_FACET_ID, linkedOwners);
-  }
-  // A pick or a clear goes into the address as a new entry, so Back undoes it.
-  const navigate = useNavigate();
-  const { select: selectFilter, clear: clearFilters } = filters;
-  const writeOwners = useCallback(
-    (owners: readonly string[]) => {
-      if (owners.join(',') !== linkedOwnersKey) {
-        navigate({
-          search: withConnectorOwnersSearch(location.search, owners),
-        });
-      }
-    },
-    [navigate, location.search, linkedOwnersKey],
-  );
-  const onSelectFilter = useCallback(
-    (facetId: string, values: readonly string[]) => {
-      selectFilter(facetId, values);
-      if (facetId === OWNER_FACET_ID) {
-        writeOwners(values);
-      }
-    },
-    [selectFilter, writeOwners],
-  );
-  const onClearFilters = useCallback(() => {
-    clearFilters();
-    writeOwners([]);
-  }, [clearFilters, writeOwners]);
+  const { onSelect: onSelectFilter, onClear: onClearFilters } =
+    useOwnerFilterAddress(filters, linkedOwners);
   // One list by name, muster and the platform's own connectors among the
   // rest; a header click sorts by its column, a second one reverses it.
   const { tableProps } = useTable<Row>({
@@ -1084,46 +1049,6 @@ function ConnectorsTable({
       {list}
     </Flex>
   );
-}
-
-/**
- * An organization's namespace is one installation's: when the person
- * switches the installation, the address drops the owners it picks but the
- * platform. Back and Forward restore an address as it was, and a link that
- * brings its own owners keeps them.
- */
-function useOwnersOfInstallation(installation: string | undefined) {
-  const location = useLocation();
-  const navigate = useNavigate();
-  const navigationType = useNavigationType();
-  const owners = connectorOwnersOfSearch(location.search);
-  const ownersKey = owners.join(',');
-  const seen = useRef<{ installation: string; ownersKey: string }>();
-  useEffect(() => {
-    if (!installation) {
-      return;
-    }
-    const previous = seen.current;
-    seen.current = { installation, ownersKey };
-    if (
-      !previous ||
-      previous.installation === installation ||
-      previous.ownersKey !== ownersKey ||
-      navigationType === 'POP'
-    ) {
-      return;
-    }
-    const kept = owners.filter(owner => owner === PLATFORM_OWNER_KEY);
-    if (kept.length < owners.length) {
-      seen.current = { installation, ownersKey: kept.join(',') };
-      navigate(
-        { search: withConnectorOwnersSearch(location.search, kept) },
-        { replace: true },
-      );
-    }
-    // `owners` and the search follow `ownersKey` and the installation.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [installation, ownersKey, navigationType, navigate]);
 }
 
 function Panel({ search, ownerOf }: CustomizeConnectorsPanelProps) {
