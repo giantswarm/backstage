@@ -112,6 +112,33 @@ jest.mock('../../hooks/useAgentManager', () => ({
   }),
 }));
 
+// The runtime of the agent's Harness, which decides the plugins offered.
+// Claude Code unless a test says otherwise; `setRuntime` re-renders the step.
+const mockRuntime: {
+  value: string | undefined;
+  listeners: Set<() => void>;
+} = { value: 'claude', listeners: new Set() };
+jest.mock('../../hooks/useFormHarnessRuntime', () => ({
+  useFormHarnessRuntime: () => {
+    const { useEffect: useMountEffect, useReducer } =
+      jest.requireActual('react');
+    const [, rerender] = useReducer((n: number) => n + 1, 0);
+    useMountEffect(() => {
+      mockRuntime.listeners.add(rerender);
+      return () => {
+        mockRuntime.listeners.delete(rerender);
+      };
+    }, []);
+    return { runtime: mockRuntime.value };
+  },
+}));
+function setRuntime(runtime: string | undefined) {
+  act(() => {
+    mockRuntime.value = runtime;
+    mockRuntime.listeners.forEach(listener => listener());
+  });
+}
+
 jest.mock('../ModelConfigsProvider', () => ({
   ...jest.requireActual('../ModelConfigsProvider'),
   ModelConfigsProvider: ({ children }: { children: ReactNode }) => children,
@@ -119,6 +146,7 @@ jest.mock('../ModelConfigsProvider', () => ({
 
 beforeEach(() => {
   mockAgentManagerInfo = undefined;
+  mockRuntime.value = 'claude';
   Object.assign(mockCatalog, RESOLVED);
   Object.assign(mockAgents, { rows: [], isLoading: false });
 });
@@ -970,6 +998,62 @@ describe('NewAgentSkillsPage', () => {
       expect(
         screen.getByText('A skill name is used twice'),
       ).toBeInTheDocument();
+    });
+
+    it('offers Agent Plugins packages alone off the Claude Code runtime', async () => {
+      mockRuntime.value = 'kagent';
+      await renderStep();
+
+      expect(
+        await screen.findByRole('checkbox', { name: 'Plugin review' }),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole('checkbox', { name: 'Plugin commits' }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('list', { name: 'Claude Code plugins' }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('offers no plugins, and keeps the plain title, when the runtime takes none of them', async () => {
+      mockCatalog.plugins = [PLUGINS[1]];
+      mockRuntime.value = 'codex';
+      await renderStep();
+
+      expect(
+        await screen.findByRole('heading', { name: 'Select skills' }),
+      ).toBeInTheDocument();
+      expect(screen.queryByText('Plugins')).not.toBeInTheDocument();
+    });
+
+    it('drops a picked Claude Code plugin when the runtime is no longer Claude Code', async () => {
+      const user = userEvent.setup();
+      await renderStep();
+      await user.click(
+        await screen.findByRole('checkbox', { name: 'Plugin commits' }),
+      );
+      await user.click(screen.getByRole('checkbox', { name: 'Plugin review' }));
+      expect(pickedPlugins()).toHaveLength(2);
+
+      setRuntime('kagent');
+
+      expect(pickedPlugins()).toEqual([
+        expect.objectContaining({ path: 'plugins/review' }),
+      ]);
+    });
+
+    it('keeps the picks while the runtime is not read yet', async () => {
+      const user = userEvent.setup();
+      await renderStep();
+      await user.click(
+        await screen.findByRole('checkbox', { name: 'Plugin commits' }),
+      );
+
+      setRuntime(undefined);
+
+      expect(pickedPlugins()).toEqual([
+        expect.objectContaining({ path: 'plugins/commits' }),
+      ]);
     });
 
     it('keeps the plain title without plugins', async () => {
