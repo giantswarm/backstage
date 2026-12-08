@@ -12098,8 +12098,8 @@ __metadata:
   linkType: hard
 
 "@kubernetes/client-node@npm:^2.0.0":
-  version: 2.0.0
-  resolution: "@kubernetes/client-node@npm:2.0.0"
+  version: 2.0.2
+  resolution: "@kubernetes/client-node@npm:2.0.2"
   dependencies:
     "@types/js-yaml": "npm:^4.0.1"
     "@types/node": "npm:^26.0.0"
@@ -12117,7 +12117,7 @@ __metadata:
     tar-fs: "npm:^3.0.9"
     undici: "npm:^8.7.0"
     ws: "npm:^8.18.2"
-  checksum: 10c0/d3c0f492c177c5e349df3a52115d700d59f63f435b65d0354ab659c50f79dffed0018d367cd0b93052949d3d3626bd1c3d0ce875df394012eab3be03ce105111
+  checksum: 10c0/c10e6e9877eef264da639618b0e7450da6dbd42fd4be9949fcef29bf89b884242294dd67ef50ccd2a2f36cc4177f8a622aef787069d7ecd1200ff9eef22dc4a9
   languageName: node
   linkType: hard
 
