@@ -19,66 +19,41 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@ai-sdk/anthropic@npm:4.0.89":
-  version: 4.0.89
-  resolution: "@ai-sdk/anthropic@npm:4.0.89"
+"@ai-sdk/anthropic@npm:4.0.115, @ai-sdk/anthropic@npm:^4.0.15":
+  version: 4.0.115
+  resolution: "@ai-sdk/anthropic@npm:4.0.115"
   dependencies:
-    "@ai-sdk/provider": "npm:4.0.34"
-    "@ai-sdk/provider-utils": "npm:5.0.69"
+    "@ai-sdk/provider": "npm:4.0.40"
+    "@ai-sdk/provider-utils": "npm:5.0.88"
   peerDependencies:
     zod: ^3.25.76 || ^4.1.8
-  checksum: 10c0/fd2bf3bb60558ced2f6937cca4657dafaede995d8ab5e4eb58c83386f4639564ac330b32d20c23192361c6d81935a612d3b679b28bec0d39e2dab65a8ae60636
-  languageName: node
-  linkType: hard
-
-"@ai-sdk/anthropic@npm:^4.0.15":
-  version: 4.0.90
-  resolution: "@ai-sdk/anthropic@npm:4.0.90"
-  dependencies:
-    "@ai-sdk/provider": "npm:4.0.34"
-    "@ai-sdk/provider-utils": "npm:5.0.70"
-  peerDependencies:
-    zod: ^3.25.76 || ^4.1.8
-  checksum: 10c0/92e9d3f07e1ed1a3ce02829a1ac444f01fc63b1876f153a31fe7d9c8e20afb20d33004ddf81de72be38f1749c074004f84926cce76abd87a499153922325dba4
+  checksum: 10c0/ab02e28acb65086a89dab923f941786230f2a5645a579f7e9b0dd774271902e5285999877a11fb5d5a0461b7c6f01121337210f8698e89be175c940edea344cb
   languageName: node
   linkType: hard
 
 "@ai-sdk/azure@npm:^4.0.16":
-  version: 4.0.111
-  resolution: "@ai-sdk/azure@npm:4.0.111"
+  version: 4.0.138
+  resolution: "@ai-sdk/azure@npm:4.0.138"
   dependencies:
-    "@ai-sdk/deepseek": "npm:3.0.74"
-    "@ai-sdk/openai": "npm:4.0.103"
-    "@ai-sdk/provider": "npm:4.0.34"
-    "@ai-sdk/provider-utils": "npm:5.0.69"
+    "@ai-sdk/deepseek": "npm:3.0.94"
+    "@ai-sdk/openai": "npm:4.0.130"
+    "@ai-sdk/provider": "npm:4.0.40"
+    "@ai-sdk/provider-utils": "npm:5.0.88"
   peerDependencies:
     zod: ^3.25.76 || ^4.1.8
-  checksum: 10c0/dbba52239f02991cf9754e91fb8bb2cefb1d1cb134dd2bc61023d492edeb3df0c7195ffbc3343de00047a757b9e10d429034dd968fce18ff8261415de4ec98da
+  checksum: 10c0/5387bd1b2800ddd494e58089a79fce5e81b3868945cef6085c7378e4c9e71fbbc2765ee04f407867a356eea2cc9a312d6870f90f2035bd098ebd43c32327af35
   languageName: node
   linkType: hard
 
-"@ai-sdk/deepseek@npm:3.0.74":
-  version: 3.0.74
-  resolution: "@ai-sdk/deepseek@npm:3.0.74"
+"@ai-sdk/deepseek@npm:3.0.94":
+  version: 3.0.94
+  resolution: "@ai-sdk/deepseek@npm:3.0.94"
   dependencies:
-    "@ai-sdk/provider": "npm:4.0.34"
-    "@ai-sdk/provider-utils": "npm:5.0.69"
+    "@ai-sdk/provider": "npm:4.0.40"
+    "@ai-sdk/provider-utils": "npm:5.0.88"
   peerDependencies:
     zod: ^3.25.76 || ^4.1.8
-  checksum: 10c0/7554e619e34e265df9157e9c262ff9421cedac219fd1c87ecb40e59c613c6c0631c1dc6b7a06419643611b34f09fae653660604404709633ed826150381df4d1
-  languageName: node
-  linkType: hard
-
-"@ai-sdk/gateway@npm:4.0.127":
-  version: 4.0.127
-  resolution: "@ai-sdk/gateway@npm:4.0.127"
-  dependencies:
-    "@ai-sdk/provider": "npm:4.0.34"
-    "@ai-sdk/provider-utils": "npm:5.0.69"
-    "@vercel/oidc": "npm:3.2.0"
-  peerDependencies:
-    zod: ^3.25.76 || ^4.1.8
-  checksum: 10c0/3e9de007c9b3af458d4a217b1a923308cc3fdf3b0b2bb49dd548b8ea9a5b505c0317a89548c69e20bb13d3b71b92d22b2d3aabbbe40eae08660d7d640db3b507
+  checksum: 10c0/cae361d88a987a5f5de97e2cf8359bae8070295ce8b754c89968a918b150fd8b8348dea8d07f877210c711920c1b56fab5be05819fcb748285cb4ddc3cd89121
   languageName: node
   linkType: hard
 
@@ -96,34 +71,34 @@ __metadata:
   linkType: hard
 
 "@ai-sdk/google-vertex@npm:^5.0.73":
-  version: 5.0.123
-  resolution: "@ai-sdk/google-vertex@npm:5.0.123"
+  version: 5.0.155
+  resolution: "@ai-sdk/google-vertex@npm:5.0.155"
   dependencies:
-    "@ai-sdk/anthropic": "npm:4.0.89"
-    "@ai-sdk/google": "npm:4.0.106"
-    "@ai-sdk/openai-compatible": "npm:3.0.79"
-    "@ai-sdk/provider": "npm:4.0.34"
-    "@ai-sdk/provider-utils": "npm:5.0.69"
-    google-auth-library: "npm:^10.6.2"
+    "@ai-sdk/anthropic": "npm:4.0.115"
+    "@ai-sdk/google": "npm:4.0.133"
+    "@ai-sdk/openai-compatible": "npm:3.0.100"
+    "@ai-sdk/provider": "npm:4.0.40"
+    "@ai-sdk/provider-utils": "npm:5.0.88"
+    google-auth-library: "npm:^11.3.1"
   peerDependencies:
     zod: ^3.25.76 || ^4.1.8
-  checksum: 10c0/3197ccfb8c934d10e8f12a2de05a3277b7a4b7905f5c5a0d69be278b344cdc70c7ca5db66172b6d660b71108e45ffc2170fa9a87c58969ca8ec5da4ec2d9c654
+  checksum: 10c0/cf9a269632458b38c055c82a7ddd0014dd9da4dc52e51055d0e51b1640070eab90377b19ce84d264309e7517c9eddd9a200481b9a5545e95405098fd83bd8b8e
   languageName: node
   linkType: hard
 
-"@ai-sdk/google@npm:4.0.106":
-  version: 4.0.106
-  resolution: "@ai-sdk/google@npm:4.0.106"
+"@ai-sdk/google@npm:4.0.133":
+  version: 4.0.133
+  resolution: "@ai-sdk/google@npm:4.0.133"
   dependencies:
-    "@ai-sdk/provider": "npm:4.0.34"
-    "@ai-sdk/provider-utils": "npm:5.0.69"
+    "@ai-sdk/provider": "npm:4.0.40"
+    "@ai-sdk/provider-utils": "npm:5.0.88"
   peerDependencies:
     zod: ^3.25.76 || ^4.1.8
-  checksum: 10c0/2c1fb26060e085f745357a8af9e8c540c6c14fc25714f77988adc3b55e95fb39dca651d3b54286814215a604ce768aa7a60b3ba8ccdeaecd7cb18dc198c5b233
+  checksum: 10c0/d4965a7ad90c86fef6068e78f0b0727c4acf8ff32fc57ed294aa58885b5be5ca1ab2119eab5b18c6b01f2034b7df3acfeb9c7fa5261caa65615414107aff9fd7
   languageName: node
   linkType: hard
 
-"@ai-sdk/mcp@npm:2.0.110, @ai-sdk/mcp@npm:^2.0.84":
+"@ai-sdk/mcp@npm:2.0.110, @ai-sdk/mcp@npm:^2.0.14, @ai-sdk/mcp@npm:^2.0.84":
   version: 2.0.110
   resolution: "@ai-sdk/mcp@npm:2.0.110"
   dependencies:
@@ -137,98 +112,27 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@ai-sdk/mcp@npm:^2.0.14":
-  version: 2.0.86
-  resolution: "@ai-sdk/mcp@npm:2.0.86"
+"@ai-sdk/openai-compatible@npm:3.0.100, @ai-sdk/openai-compatible@npm:^3.0.11":
+  version: 3.0.100
+  resolution: "@ai-sdk/openai-compatible@npm:3.0.100"
   dependencies:
-    "@ai-sdk/provider": "npm:4.0.34"
-    "@ai-sdk/provider-utils": "npm:5.0.70"
-    cross-spawn: "npm:^7.0.6"
-    pkce-challenge: "npm:^5.0.1"
+    "@ai-sdk/provider": "npm:4.0.40"
+    "@ai-sdk/provider-utils": "npm:5.0.88"
   peerDependencies:
     zod: ^3.25.76 || ^4.1.8
-  checksum: 10c0/07fbe8dc4e88e40cd60fddeae6dee0720b5305c3c3879a4ee45390cd63a1d4750ff7d7f87e2fd4de7ac20d0c308e08b0ca5f09b763ba3801192f7f337b765e97
+  checksum: 10c0/22f56760fc8769ad011c8a56ca121b1fb6840f1c84118a4d0ebd192640f411c71f49f0934a81f9314d2eeceb716ef2f3be70943bb6c044dea7218a60d086ba80
   languageName: node
   linkType: hard
 
-"@ai-sdk/openai-compatible@npm:3.0.79":
-  version: 3.0.79
-  resolution: "@ai-sdk/openai-compatible@npm:3.0.79"
+"@ai-sdk/openai@npm:4.0.130, @ai-sdk/openai@npm:^4.0.15":
+  version: 4.0.130
+  resolution: "@ai-sdk/openai@npm:4.0.130"
   dependencies:
-    "@ai-sdk/provider": "npm:4.0.34"
-    "@ai-sdk/provider-utils": "npm:5.0.69"
+    "@ai-sdk/provider": "npm:4.0.40"
+    "@ai-sdk/provider-utils": "npm:5.0.88"
   peerDependencies:
     zod: ^3.25.76 || ^4.1.8
-  checksum: 10c0/a6824e3c32062c0f55b1d16daa3ebbbd4e46c948344d43d099895fa1ba291067eb2e63d1571c29a147e4dda5e888fce8b10c3f4eb0b2b6ab4b39cde2d4af4fba
-  languageName: node
-  linkType: hard
-
-"@ai-sdk/openai-compatible@npm:^3.0.11":
-  version: 3.0.72
-  resolution: "@ai-sdk/openai-compatible@npm:3.0.72"
-  dependencies:
-    "@ai-sdk/provider": "npm:4.0.30"
-    "@ai-sdk/provider-utils": "npm:5.0.63"
-  peerDependencies:
-    zod: ^3.25.76 || ^4.1.8
-  checksum: 10c0/b86f6bb4c3d7e329ae1bae7796bd602abe124a734f80cedca6e72313808d2d1ec578a6d765a9aa6eb8e69e65b6bc1e571bce521da5dc3e04d753c6c63801897a
-  languageName: node
-  linkType: hard
-
-"@ai-sdk/openai@npm:4.0.103, @ai-sdk/openai@npm:^4.0.15":
-  version: 4.0.103
-  resolution: "@ai-sdk/openai@npm:4.0.103"
-  dependencies:
-    "@ai-sdk/provider": "npm:4.0.34"
-    "@ai-sdk/provider-utils": "npm:5.0.69"
-  peerDependencies:
-    zod: ^3.25.76 || ^4.1.8
-  checksum: 10c0/529e681667f6aa81cdadfc745951c4f4da153a37d9ec9d00048dbd2fe6207f81560cd78300760bb36f461125026685337ab5653e019285218ee1ca0f065dd02b
-  languageName: node
-  linkType: hard
-
-"@ai-sdk/provider-utils@npm:5.0.63":
-  version: 5.0.63
-  resolution: "@ai-sdk/provider-utils@npm:5.0.63"
-  dependencies:
-    "@ai-sdk/provider": "npm:4.0.30"
-    "@standard-schema/spec": "npm:^1.1.0"
-    "@workflow/serde": "npm:4.1.0"
-    eventsource-parser: "npm:^3.0.8"
-    undici: "npm:^7.29.0"
-  peerDependencies:
-    zod: ^3.25.76 || ^4.1.8
-  checksum: 10c0/09058983ebc3f41d1e0b95bdbe89ad6c833c7c05e7f158eb3958c430f281f256c1743e7197fa53b4fc4e37cdccc0bf5ad97bdf81efe72e19a20bb151fe85644c
-  languageName: node
-  linkType: hard
-
-"@ai-sdk/provider-utils@npm:5.0.69":
-  version: 5.0.69
-  resolution: "@ai-sdk/provider-utils@npm:5.0.69"
-  dependencies:
-    "@ai-sdk/provider": "npm:4.0.34"
-    "@standard-schema/spec": "npm:^1.1.0"
-    "@workflow/serde": "npm:4.1.0"
-    eventsource-parser: "npm:^3.0.8"
-    undici: "npm:^7.29.0"
-  peerDependencies:
-    zod: ^3.25.76 || ^4.1.8
-  checksum: 10c0/0a697959da7c60a2e18955057f58caf4b3ec79bcfc29f51f901d7665bfe1631b5d539d27681978cef1bd50c2aa211c155a6a9d1938a8f27827b96162d0790987
-  languageName: node
-  linkType: hard
-
-"@ai-sdk/provider-utils@npm:5.0.70":
-  version: 5.0.70
-  resolution: "@ai-sdk/provider-utils@npm:5.0.70"
-  dependencies:
-    "@ai-sdk/provider": "npm:4.0.34"
-    "@standard-schema/spec": "npm:^1.1.0"
-    "@workflow/serde": "npm:4.1.0"
-    eventsource-parser: "npm:^3.0.8"
-    undici: "npm:^7.29.0"
-  peerDependencies:
-    zod: ^3.25.76 || ^4.1.8
-  checksum: 10c0/19fb204bd92451a5051f3f213feb810f53cf2927c4d92c84d8cd67aa60755cccb94d505203859eeb666b4a30db6c612d3bfe6682b185f01c03eb009ea77f5270
+  checksum: 10c0/35397166c183deee6953fd6ad2b1c8969b82f61fd30dcdb495a14e4ef877002b3f4c316dd2e113bd9f575c5baefcd8ccc58db9387f3e57b5fc00a7800ffccd01
   languageName: node
   linkType: hard
 
@@ -243,24 +147,6 @@ __metadata:
   peerDependencies:
     zod: ^3.25.76 || ^4.1.8
   checksum: 10c0/2cc8e10dfb770ee6b6349cfefe00e28541f0b04aa6b6c52e809e75bd9358cf115cd9c5ab599b5605e57e92a005ed80c44a8e5a83522c6959e67ec2672a2cc2cf
-  languageName: node
-  linkType: hard
-
-"@ai-sdk/provider@npm:4.0.30":
-  version: 4.0.30
-  resolution: "@ai-sdk/provider@npm:4.0.30"
-  dependencies:
-    json-schema: "npm:^0.4.0"
-  checksum: 10c0/7f690a6c21ddea8ba92f75c64b6f9b873476c7c2b628b5278983f74e270931f9fb23797bea28e5f10e242f54ee81ca0d0c66af6c8d4838b23d3332924c68a628
-  languageName: node
-  linkType: hard
-
-"@ai-sdk/provider@npm:4.0.34":
-  version: 4.0.34
-  resolution: "@ai-sdk/provider@npm:4.0.34"
-  dependencies:
-    json-schema: "npm:^0.4.0"
-  checksum: 10c0/23c20d2e11acceb0194005f3896b74bf80f3b7f15e531e0c565fdc0d17e2054d17b720bf1668bfd99b86529612db91caca4c40aeabc660be41cdff58df2c200f
   languageName: node
   linkType: hard
 
@@ -23773,7 +23659,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"ai@npm:7.1.1":
+"ai@npm:7.1.1, ai@npm:^7.0.101, ai@npm:^7.0.28":
   version: 7.1.1
   resolution: "ai@npm:7.1.1"
   dependencies:
@@ -23783,19 +23669,6 @@ __metadata:
   peerDependencies:
     zod: ^3.25.76 || ^4.1.8
   checksum: 10c0/7bc4ad907e5170701f853ce0bb9ad3f4fd4bad46b14c1a7dd38dfbef479ca221dc5737a0f834c37485dc28c91707ec7ce11d6422c1998d21f8255cbc97ffa069
-  languageName: node
-  linkType: hard
-
-"ai@npm:^7.0.101, ai@npm:^7.0.28":
-  version: 7.0.154
-  resolution: "ai@npm:7.0.154"
-  dependencies:
-    "@ai-sdk/gateway": "npm:4.0.127"
-    "@ai-sdk/provider": "npm:4.0.34"
-    "@ai-sdk/provider-utils": "npm:5.0.69"
-  peerDependencies:
-    zod: ^3.25.76 || ^4.1.8
-  checksum: 10c0/e56516b467fbaa8251277a606baa8e344bfb2f03c832dc734a9f818e11e4755bd9fc3cbd9fb52dcd30cc56e95fc280d7e2fbc4920890cce9a7a29776a2e0a5b0
   languageName: node
   linkType: hard
 
@@ -30555,25 +30428,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"gaxios@npm:^7.0.0, gaxios@npm:^7.1.4":
-  version: 7.2.0
-  resolution: "gaxios@npm:7.2.0"
+"gaxios@npm:^8.3.1":
+  version: 8.3.3
+  resolution: "gaxios@npm:8.3.3"
   dependencies:
     extend: "npm:^3.0.2"
     https-proxy-agent: "npm:^7.0.1"
     node-fetch: "npm:^3.3.2"
-  checksum: 10c0/a70ea81446224aa385e235f4d318a431b3cbb246be4489a07c7f2ed55f96ddacbb799863f118f2d402e321ade6f5398dd126695f67f103d2d94c2700cec2a1e8
-  languageName: node
-  linkType: hard
-
-"gcp-metadata@npm:8.1.2":
-  version: 8.1.2
-  resolution: "gcp-metadata@npm:8.1.2"
-  dependencies:
-    gaxios: "npm:^7.0.0"
-    google-logging-utils: "npm:^1.0.0"
-    json-bigint: "npm:^1.0.0"
-  checksum: 10c0/15a61231a9410dc11c2828d2c9fdc8b0a939f1af746195c44edc6f2ffea0acab52cef3a7b9828069a36fd5d68bda730f7328a415fe42a01258f6e249dfba6908
+  checksum: 10c0/868b34bb7ea8d44933971a6d9a1c6f3da6b5d468a56c100b250f82aa819a36cf4f375330c51f0e91624a60a8206008be32e9a2bc9c725fb1e7af39e70d0c3f42
   languageName: node
   linkType: hard
 
@@ -30595,6 +30457,17 @@ __metadata:
     google-logging-utils: "npm:1.1.3"
     json-bigint: "npm:^1.0.0"
   checksum: 10c0/dffba44f5192d73c515f04fd9ce7da89e5d05403d75c93d308bb3909044721038eac581cd08652679eaf570b232c65fae8591ba06ec8370945e1ca94609ab8aa
+  languageName: node
+  linkType: hard
+
+"gcp-metadata@npm:^9.2.1":
+  version: 9.2.3
+  resolution: "gcp-metadata@npm:9.2.3"
+  dependencies:
+    gaxios: "npm:^8.3.1"
+    google-logging-utils: "npm:^2.1.0"
+    json-bigint: "npm:^1.0.0"
+  checksum: 10c0/86c4fc28edd923ddd7c3a05b986cda1f395a12a9c090bb8d5e094f8330fca48c3a2b34f40c69752effdb72f05f8cf28e52dcba05052d57472302abb0abdade84
   languageName: node
   linkType: hard
 
@@ -31010,17 +30883,17 @@ __metadata:
   languageName: node
   linkType: hard
 
-"google-auth-library@npm:^10.6.2":
-  version: 10.9.0
-  resolution: "google-auth-library@npm:10.9.0"
+"google-auth-library@npm:^11.3.1":
+  version: 11.3.4
+  resolution: "google-auth-library@npm:11.3.4"
   dependencies:
     base64-js: "npm:^1.3.0"
     ecdsa-sig-formatter: "npm:^1.0.11"
-    gaxios: "npm:^7.1.4"
-    gcp-metadata: "npm:8.1.2"
-    google-logging-utils: "npm:1.1.3"
+    gaxios: "npm:^8.3.1"
+    gcp-metadata: "npm:^9.2.1"
+    google-logging-utils: "npm:^2.1.0"
     jws: "npm:^4.0.0"
-  checksum: 10c0/d731d0bff429c63e995a954f4a08ccbcdb159bff322c529c467e89a98de215fff6630ddf94c9a29a1737ab8d820ff5943b7131c51faabae04497f146d62636dc
+  checksum: 10c0/836b2aa66d1c7eb04a800c76df6e8702b0d66a614736183207d50633a300d52ad7ba8148acba684d77f33542bb88a1fe51cf04fa335a261b71d18a67f9e0c967
   languageName: node
   linkType: hard
 
@@ -31065,10 +30938,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"google-logging-utils@npm:^1.0.0":
-  version: 1.1.4
-  resolution: "google-logging-utils@npm:1.1.4"
-  checksum: 10c0/860873974dd31678553f1074eb8fcf49c6417807086f4645ee8d4eaa81e8dce39f8f7a4b6856be4fda6e5d812b2df10e7abeb6dfe28353d28724cf81357c5a53
+"google-logging-utils@npm:^2.1.0":
+  version: 2.3.0
+  resolution: "google-logging-utils@npm:2.3.0"
+  checksum: 10c0/850032d084bfdf0497154b20d65884cf92c213343eea6f61247c8330c55cb772c765e5ff22541ef7cbe391e6d9c567b6aaa8963aab2c205f157697963735fc79
   languageName: node
   linkType: hard
 
@@ -45436,7 +45309,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"undici@npm:7.30.1, undici@npm:^7.29.0":
+"undici@npm:7.30.1":
   version: 7.30.1
   resolution: "undici@npm:7.30.1"
   checksum: 10c0/c838089b010e8e28a9a5358d4bf4621e0c8d7bb70058b23e819667349c4c0b6791a7c8bc9bbe94ff0923db132faae0d9d9592b9743eda4f2b49466fa57482213
