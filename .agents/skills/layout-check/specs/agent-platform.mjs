@@ -158,6 +158,34 @@ const sortBy = value => ({
   },
 });
 
+/**
+ * New agent's Owner picked, and its Visibility where `visibility` is given:
+ * Public on an owner with a public model, or the held Public of one
+ * without.
+ */
+const newAgentOwner = (owner, visibility) => ({
+  name: `Owner: ${owner}${visibility ? `, ${visibility}` : ''}`,
+  run: async ({ page, skip }) => {
+    const picker = page.getByRole('button', { name: /Owner$/ });
+    if (!(await shows(picker))) skip('no Owner dropdown');
+    await picker.click();
+    const option = page.getByRole('option', { name: owner, exact: true });
+    if (!(await shows(option))) skip(`no owner ${owner}`);
+    await option.click();
+    if (visibility) {
+      const radio = page.getByRole('radio', { name: new RegExp(`^${visibility}`) });
+      if (!(await shows(radio)) || (await radio.isDisabled())) {
+        skip(`no ${visibility} for ${owner}`);
+      }
+      // The input is visually hidden: its label takes the click.
+      await radio.locator('xpath=ancestor::label').click();
+      await page
+        .getByRole('radio', { name: new RegExp(`^${visibility}`), checked: true })
+        .waitFor();
+    }
+  },
+});
+
 /** The agent page's Update all skills to latest… dialog. */
 const updateSkillsDialog = page =>
   page.getByRole('dialog', { name: /^Update all skills of / });
@@ -580,7 +608,11 @@ export default [
     ),
     states: [moveDialog(/^Nothing was moved\./)],
   },
-  { name: 'New agent', path: '/customize/agents/new' },
+  {
+    name: 'New agent',
+    path: '/customize/agents/new',
+    states: [newAgentOwner('Bramble Heather', 'Public'), newAgentOwner('Sorrel Foxglove')],
+  },
   { name: 'Skills', path: '/customize/skills' },
   ...record('Skill', '/customize/skills', '/customize/skills/', [
     '',
