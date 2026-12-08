@@ -53,7 +53,7 @@ export function modelManagerFixtureServer(
       ) as { models: { name: string }[] };
       const model = models.find(m => m.name === name);
       if (!model) {
-        throw new Error(`not_found: model not found: ${name}`);
+        throw new Error(`not_found: model ${name}`);
       }
       return model;
     },
@@ -68,12 +68,15 @@ export function modelManagerFixtureServer(
         backend: optional(args, 'backend'),
         mode: optional(args, 'mode'),
       }),
-    [MODEL_MANAGER_TOOLS.loadModel]: (args, { installation }) =>
-      state().loadModel(installation, {
+    [MODEL_MANAGER_TOOLS.loadModel]: (args, { installation }) => ({
+      dryRun: false,
+      mode: 'apply',
+      result: state().loadModel(installation, {
         ...serveRequest(args),
         keepAlive: optional(args, 'keepAlive'),
         mode: optional(args, 'mode'),
       }),
+    }),
     [MODEL_MANAGER_TOOLS.unloadModel]: (args, { installation }) =>
       state().unloadModel(installation, {
         model: text(args, 'model'),

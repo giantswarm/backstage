@@ -131,10 +131,7 @@ export type ByAgentTableProps = {
  *
  * **The rate here is the installation's blend across every model**, one rate
  * for the whole table, because the table is one query and its rows span
- * models. The session detail page does better — it prices one session at its
- * own model's rate, and shows nothing rather than borrowing another model's —
- * and the note below says so, because a reader comparing the two surfaces
- * deserves to know which is the sharper number.
+ * models, and the note below says so.
  */
 export function ByAgentTable({
   rows,
@@ -463,9 +460,7 @@ export function ByAgentTable({
             {rateWindowDays
               ? ` over ${lastDaysNoun(rateWindowDays)}`
               : ''} — <strong>a blend across every model</strong>, not each
-            agent&apos;s own. {AVERAGE_RATE_CAVEAT} Session pages use each
-            session&apos;s own model rate, so the figures differ. It is not a
-            billed figure.
+            agent&apos;s own. {AVERAGE_RATE_CAVEAT} It is not a billed figure.
           </>
         )}
         {showsEstimate && !hasRate && (

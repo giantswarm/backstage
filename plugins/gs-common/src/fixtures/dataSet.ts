@@ -6,6 +6,7 @@ import {
   buildExecutions,
   buildInstallations,
   buildMessageSessions,
+  buildUsageSessions,
   buildOrganizations,
   buildSessions,
   buildToolsetPresets,
@@ -27,6 +28,7 @@ import {
   type InstallationState,
   type OrganizationState,
   type SessionMessage,
+  type SessionUsage,
   type SessionState,
   type SessionTurn,
   type WorkflowState,
@@ -147,6 +149,11 @@ export type FixtureDataSetSettings = {
    * whose user message shows something of its own, beside the others.
    */
   messageSessions?: BuilderSettings<SessionMessage>;
+  /**
+   * Per installation with a ready agent of a ready organization: sessions
+   * whose newest turn's usage shows something of its own, beside the others.
+   */
+  usageSessions?: BuilderSettings<SessionUsage>;
   /** Per installation. */
   workflows?: BuilderSettings<WorkflowState>;
   /** Per workflow. */
@@ -262,6 +269,14 @@ export function createFixtureDataSet(
     organizations,
     settings.messageSessions,
   );
+  // Drawn last, so adding them left every list above as it was.
+  const usageSessions = buildUsageSessions(
+    context,
+    installations,
+    agents,
+    organizations,
+    settings.usageSessions,
+  );
   return {
     now: context.now,
     installations,
@@ -276,6 +291,7 @@ export function createFixtureDataSet(
       ...sessions,
       ...turnSessions,
       ...messageSessions,
+      ...usageSessions,
     ]),
     workflows,
     executions,

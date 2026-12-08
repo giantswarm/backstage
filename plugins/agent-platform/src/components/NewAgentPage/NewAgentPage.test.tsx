@@ -116,6 +116,7 @@ jest.mock('./hooks/useOwnerField', () => ({
     return {
       ...mockField(mockOwner, 'tenant picker'),
       sole: mockOwner === 'line' ? 'org-acme' : undefined,
+      soleLabel: mockOwner === 'line' ? 'acme' : undefined,
     };
   },
 }));
