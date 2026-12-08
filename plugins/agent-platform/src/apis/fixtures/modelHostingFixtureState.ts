@@ -1111,7 +1111,7 @@ export class ModelHostingFixtureState {
       nodes?: string[];
       placement?: ModelManagerPlacement;
     },
-  ): ModelManagerFitResult {
+  ): ModelManagerFitResult & { reason: string } {
     if (!request.model && !request.preset) {
       throw invalid('model or preset is required');
     }
@@ -1178,7 +1178,7 @@ export class ModelHostingFixtureState {
           ? `no node of ${backend.name} is up: the pool ${pool.name} launches a ${pool.instanceTypes[0]} when the model is served`
           : `no GPU node pool serves ${backend.name}: add one first`,
         ...(pool && { instanceType: pool.instanceTypes[0] }),
-      } as ModelManagerFitResult;
+      } satisfies ModelManagerFitResult;
     }
     if (request.placement === 'split') {
       const named = request.nodes?.length
@@ -1212,7 +1212,7 @@ export class ModelHostingFixtureState {
         freeBytes: Math.round(free(tightest)),
         reason: splitReason(),
         recommendedNodes: named.map(n => n.name),
-      } as ModelManagerFitResult;
+      } satisfies ModelManagerFitResult;
     }
     // Copies: the nodes named (one copy on each), the node named, or the
     // roomiest; each must have the preset's GPUs and the room for it.
@@ -1256,7 +1256,7 @@ export class ModelHostingFixtureState {
         refused ??
         `${gib(requiredBytes)} (weights ${gib(weightsBytes)} + overhead ${gib(overheadBytes)}) fits ${gib(free(node))} free of ${gib(node.budgetBytes)} on ${targets.map(n => n.name).join(', ')}`,
       recommendedNodes: targets.map(n => n.name),
-    } as ModelManagerFitResult;
+    } satisfies ModelManagerFitResult;
   }
 
   pullModel(
@@ -1455,7 +1455,7 @@ export class ModelHostingFixtureState {
     if (failed) {
       failed.state = 'downloaded';
     }
-    let fit: ModelManagerFitResult;
+    let fit: ModelManagerFitResult & { reason: string };
     try {
       fit = this.fit(state, backend, request);
     } finally {

@@ -225,14 +225,23 @@ describe('the fixture model-manager', () => {
     expect(twice.alreadyServing).toBe(true);
   });
 
-  it('refuses a serve that fits no node', async () => {
-    const { tools } = setup();
-    const error = await failureOf(
-      tools.loadModel({ model: 'qwen3-coder-30b-a3b', backend: 'kserve' }),
-    );
-    expect(error.name).toBe('PreconditionFailedError');
-    expect(error.message).toMatch(/^does_not_fit: /);
-  });
+  it.each(['pullModel', 'loadModel'] as const)(
+    'refuses %s that fits no node with the fit reason',
+    async operation => {
+      const { api, tools } = setup();
+      const request = { model: 'qwen3-coder-30b-a3b', backend: 'kserve' };
+      const fit = await tools.checkFit(request);
+      expect(fit.fits).toBe(false);
+      expect(fit.reason).toEqual(expect.any(String));
+      const error = await failureOf(
+        operation === 'pullModel'
+          ? api.pullModel(INSTALLATION, request)
+          : tools.loadModel(request),
+      );
+      expect(error.name).toBe('PreconditionFailedError');
+      expect(error.message).toBe(`does_not_fit: ${fit.reason}`);
+    },
+  );
 
   it('refuses in model-manager words', async () => {
     const { api, tools } = setup();
