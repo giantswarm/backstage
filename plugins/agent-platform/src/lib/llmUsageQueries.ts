@@ -11,11 +11,13 @@ import {
   counterIncrease,
   durationSeconds,
   formatDuration,
-  previousUsageMonth,
   promqlString,
+} from '@giantswarm/backstage-plugin-agent-platform-common';
+import {
+  previousUsageMonth,
   usageMonthBounds,
   type UsageMonth,
-} from '@giantswarm/backstage-plugin-agent-platform-common';
+} from '@giantswarm/backstage-plugin-ui-react';
 
 /**
  * Every PromQL query the LLM usage views run, in one place. Built by

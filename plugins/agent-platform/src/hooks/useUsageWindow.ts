@@ -7,7 +7,7 @@ import {
   usageWindowDaysOnly,
   type UsageWindow,
   type UsageWindowDays,
-} from '../lib/usageWindow';
+} from '@giantswarm/backstage-plugin-ui-react';
 
 export type UsageWindowView = {
   /** The window the gateway views read: days back from today, or a month. */

@@ -26,11 +26,14 @@ import type { EgressRefusal } from '../../lib/egressRefusals';
 import { remedyNeedsAgent } from '../../lib/egressRemedy';
 import { TINY_PNG_BASE64 } from '../../lib/__fixtures__/images';
 import {
-  formatBytes,
   normalizeSessionDetail,
   normalizeTaskList,
   readNewestTaskState,
 } from '@giantswarm/backstage-plugin-agent-platform-common';
+import {
+  formatBytes,
+  externalUrlConsentApiRef,
+} from '@giantswarm/backstage-plugin-ui-react';
 import { buildContinuationPrompt } from '../../lib/continuationPrompt';
 import { PortalSessionEndedError } from '../../lib/portalSession';
 import { SessionDetailPage } from './SessionDetailPage';
@@ -48,7 +51,6 @@ import {
   tasksClaudeHarness,
   tasksV099,
 } from '@giantswarm/backstage-plugin-agent-platform-common/testFixtures';
-import { externalUrlConsentApiRef } from '@giantswarm/backstage-plugin-ui-react';
 
 // The route params the page reads. Driven directly rather than through a router so
 // each state can be rendered in isolation. The navigation is the page's own only

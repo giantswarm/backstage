@@ -3,10 +3,11 @@ import { Text } from '@backstage/ui';
 import {
   MetricsUnavailableAlert,
   UnreachableInstallationsAlert,
+  lastDaysNoun,
+  usageWindowPhrase,
 } from '@giantswarm/backstage-plugin-ui-react';
 import type { LlmUsageViewModel } from '../../../hooks/useLlmUsageView';
 import { WINDOW_DAYS } from '../../../lib/llmUsageQueries';
-import { lastDaysNoun, usageWindowPhrase } from '../../../lib/usageWindow';
 import { InstallationScopeNote } from '../../InstallationScopeNote';
 import { NotReachableInstallationsNote } from '../../NotReachableInstallationsNote';
 

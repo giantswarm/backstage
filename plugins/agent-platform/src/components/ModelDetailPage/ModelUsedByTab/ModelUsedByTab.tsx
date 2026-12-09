@@ -5,7 +5,7 @@ import { formatMoney, useCurrency } from '../../../lib/formatNumbers';
 import type { AgentRow } from '../../AgentsDataProvider';
 import { type AgentUsage, AgentUsageList } from '../../AgentUsageList';
 import { MODEL_USAGE_WINDOW_DAYS, type ModelUsage } from '../useModelUsage';
-import { lastDaysNoun } from '../../../lib/usageWindow';
+import { lastDaysNoun } from '@giantswarm/backstage-plugin-ui-react';
 
 export type ModelUsedByTabProps = {
   installation: string;

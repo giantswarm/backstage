@@ -3,6 +3,7 @@ import {
   countNoun,
   Stat,
   StatGrid,
+  formatCount,
 } from '@giantswarm/backstage-plugin-ui-react';
 
 import {
@@ -10,7 +11,6 @@ import {
   useGpuNodePools,
 } from '../../hooks/useClusterManager';
 import { useNodeSizePrices } from '../../hooks/useNodeSizePrices';
-import { formatCount } from '../../lib/formatNumbers';
 import { describeHourlyRange, totalHourlyCost } from '../../lib/poolPricing';
 import { SERVED_MODEL_READINESS } from '../../lib/serving';
 import { useServedModelRows } from '../ServedModelRowsProvider';

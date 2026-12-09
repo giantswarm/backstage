@@ -6,8 +6,6 @@ import {
   lastDaysLabel,
   lastDaysNoun,
   type UsageWindowDays,
-} from '@giantswarm/backstage-plugin-agent-platform-common';
-import {
   EmptyStateCard,
   INITIAL_ROWS,
   LoadingIndicator,

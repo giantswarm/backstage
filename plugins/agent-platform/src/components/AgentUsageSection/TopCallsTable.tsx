@@ -3,8 +3,11 @@ import { makeStyles, Paper, Theme } from '@material-ui/core';
 import { Cell, Table, Text, useTable } from '@backstage/ui';
 import type { ColumnConfig } from '@backstage/ui';
 import type { UsageRemainder } from '@giantswarm/backstage-plugin-agent-platform-common';
-import { columnMax, DataBar } from '@giantswarm/backstage-plugin-ui-react';
-import { formatCount } from '../../lib/formatNumbers';
+import {
+  columnMax,
+  DataBar,
+  formatCount,
+} from '@giantswarm/backstage-plugin-ui-react';
 import { useMeasureColor } from '../../lib/measures';
 
 const useStyles = makeStyles((theme: Theme) => ({

@@ -8,8 +8,6 @@ import {
   lastDaysLabel,
   USAGE_WINDOW_PARAM,
   type UsageWindowDays,
-} from '@giantswarm/backstage-plugin-agent-platform-common';
-import {
   INITIAL_ROWS,
   ShowMore,
   Stat,

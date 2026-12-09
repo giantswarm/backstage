@@ -4,7 +4,7 @@ import {
   formatUsageWindowParam,
   USAGE_WINDOW_PARAM,
   type UsageWindowDays,
-} from '@giantswarm/backstage-plugin-agent-platform-common';
+} from '@giantswarm/backstage-plugin-ui-react';
 import { withQuery } from '../../lib/installationLink';
 import type { ConnectorPageTabPath } from '../ConnectorPage/connectorTabs';
 import {

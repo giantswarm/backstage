@@ -2,10 +2,12 @@ import { screen, within } from '@testing-library/react';
 import { renderInTestApp } from '@backstage/frontend-test-utils';
 import { usageRouteRef } from '../../routes';
 import type { LlmUsage } from '../../lib/llmUsage';
-import { formatDayWithYear } from '../../lib/formatDay';
+import {
+  formatDayWithYear,
+  SHELL_CONTENT_MAX_WIDTH,
+} from '@giantswarm/backstage-plugin-ui-react';
 import type { LlmUsageViewModel } from '../../hooks/useLlmUsageView';
 import { UsageOverviewPage } from './UsageOverviewPage';
-import { SHELL_CONTENT_MAX_WIDTH } from '@giantswarm/backstage-plugin-ui-react';
 
 // The organizations agent-manager names for the person
 // (`list_organizations`).

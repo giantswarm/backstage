@@ -3,15 +3,13 @@ import {
   Stat,
   StatDelta,
   StatGrid,
-} from '@giantswarm/backstage-plugin-ui-react';
-import { spendChangePct } from '../../../lib/usageKpis';
-import {
   lastDaysNoun,
   previousUsageMonth,
   usageMonthLabel,
   type UsageWindow,
   usageWindowNoun,
-} from '../../../lib/usageWindow';
+} from '@giantswarm/backstage-plugin-ui-react';
+import { spendChangePct } from '../../../lib/usageKpis';
 import {
   formatMoney,
   formatPercent,

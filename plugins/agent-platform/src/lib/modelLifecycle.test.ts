@@ -9,7 +9,7 @@ import {
   weightsMessage,
   weightsTypicalSeconds,
 } from './modelLifecycle';
-import { formatBytes } from './formatNumbers';
+import { formatBytes } from '@giantswarm/backstage-plugin-ui-react';
 import type { ServedModelStep } from './serving';
 
 const T0 = '2026-09-17T06:59:00Z';

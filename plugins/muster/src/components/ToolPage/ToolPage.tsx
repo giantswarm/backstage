@@ -11,8 +11,6 @@ import { Alert, Link } from '@backstage/ui';
 import {
   parseUsageWindowParam,
   USAGE_WINDOW_PARAM,
-} from '@giantswarm/backstage-plugin-agent-platform-common';
-import {
   EmptyStateCard,
   LoadingIndicator,
   ShellPage,

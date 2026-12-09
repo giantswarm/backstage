@@ -4548,7 +4548,7 @@ to Overview, and the old `/agent-platform/usage/…` addresses (`overview`, `mcp
 `technical`) redirect to their view. `UsageScopeBar` sets the
 environment (Usage's own choice, independent of Customize's; see
 [The installation scope](#the-installation-scope)) and the window: the last 7, 30 or 90 days, or a calendar month
-(`?window=7d`, `?window=2026-10`; `lib/usageWindow.ts`). The window control is
+(`?window=7d`, `?window=2026-10`; `usageWindow.ts` in `ui-react`). The window control is
 `UsageWindowSelect`: a select labelled "Time range" with "Last 7 days", "Last
 30 days" and "Last 90 days", then this month so far and the two before it, the
 same label, box and height as the Environment select beside it. In a month

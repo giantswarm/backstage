@@ -2,7 +2,7 @@ import { Text } from '@backstage/ui';
 import {
   formatDayWithYear,
   usageDataStart,
-} from '@giantswarm/backstage-plugin-agent-platform-common';
+} from '@giantswarm/backstage-plugin-ui-react';
 
 import type { McpUsage } from '../../../apis';
 import { bucketDay } from '../utils/bucketDay';

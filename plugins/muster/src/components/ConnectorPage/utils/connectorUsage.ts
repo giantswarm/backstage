@@ -1,4 +1,4 @@
-import { DEFAULT_USAGE_WINDOW_DAYS } from '@giantswarm/backstage-plugin-agent-platform-common';
+import { DEFAULT_USAGE_WINDOW_DAYS } from '@giantswarm/backstage-plugin-ui-react';
 
 import { connectorAuthName } from '../../../lib/connectorKey';
 import { MCPServer } from '../../../lib/k8s';

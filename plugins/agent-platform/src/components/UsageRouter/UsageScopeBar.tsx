@@ -7,7 +7,7 @@ import { useUsageInstallation } from '../../hooks/useUsageInstallation';
 import { useUsageOrganization } from '../../hooks/useUsageOrganization';
 import { useUsageOrganizations } from '../../hooks/useUsageOrganizations';
 import { useSessionUsage } from '../../hooks/useSessionUsage';
-import type { UsageWindow } from '../../lib/usageWindow';
+import type { UsageWindow } from '@giantswarm/backstage-plugin-ui-react';
 
 /**
  * The Usage screen's scope controls: which environment (installation) it

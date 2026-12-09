@@ -2,15 +2,15 @@ import { screen } from '@testing-library/react';
 import { renderInTestApp } from '@backstage/frontend-test-utils';
 import { usageRouteRef } from '../../routes';
 import type { LlmUsage } from '../../lib/llmUsage';
-import { formatDayWithYear } from '../../lib/formatDay';
 import {
+  formatDayWithYear,
   previousUsageMonth,
   usageMonthLabel,
   usageMonthOf,
-} from '../../lib/usageWindow';
+  SHELL_CONTENT_MAX_WIDTH,
+} from '@giantswarm/backstage-plugin-ui-react';
 import type { LlmUsageViewModel } from '../../hooks/useLlmUsageView';
 import { UsageCostPage } from './UsageCostPage';
-import { SHELL_CONTENT_MAX_WIDTH } from '@giantswarm/backstage-plugin-ui-react';
 
 // The organizations agent-manager names for the person
 // (`list_organizations`).

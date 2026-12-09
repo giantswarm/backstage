@@ -10,11 +10,12 @@ import {
   useFittingColumns,
   StackedRowList,
   type StackedRowItem,
+  formatCount,
+  lastDaysNoun,
 } from '@giantswarm/backstage-plugin-ui-react';
 import { estimateCost, type TokenRates } from '../../lib/costEstimate';
 import { AVERAGE_RATE_CAVEAT } from '../../lib/costBasis';
 import {
-  formatCount,
   formatMoney,
   formatTokens,
   formatUsd,
@@ -23,7 +24,6 @@ import {
 } from '../../lib/formatNumbers';
 import { useMeasureColor } from '../../lib/measures';
 import { useSortOnShownColumn } from '../../hooks/useSortOnShownColumn';
-import { lastDaysNoun } from '../../lib/usageWindow';
 import { NameCell } from '../LlmUsage/NameCell';
 import { USAGE_COLUMN_MIN_WIDTH } from '../LlmUsage/columnWidths';
 import { sortUsageRows } from './helpers';

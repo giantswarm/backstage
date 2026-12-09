@@ -2,11 +2,9 @@ import { useMemo } from 'react';
 import {
   ComposerAttachment,
   ComposerAttachmentList,
-} from '@giantswarm/backstage-plugin-ui-react';
-import {
   formatBytes,
-  type MessageImageType,
-} from '@giantswarm/backstage-plugin-agent-platform-common';
+} from '@giantswarm/backstage-plugin-ui-react';
+import { type MessageImageType } from '@giantswarm/backstage-plugin-agent-platform-common';
 import type { ComposerImage } from '../../lib/messageImages';
 
 /** What the type the bytes were checked to be is called. */

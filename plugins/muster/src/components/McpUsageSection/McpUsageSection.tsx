@@ -12,8 +12,6 @@ import {
   parseUsageWindowParam,
   USAGE_WINDOW_PARAM,
   type UsageWindowDays,
-} from '@giantswarm/backstage-plugin-agent-platform-common';
-import {
   SectionHeader,
   ShowMore,
   isAwaitingData,

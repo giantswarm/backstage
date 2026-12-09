@@ -1,3 +1,4 @@
+import { utcDayKey } from '@giantswarm/backstage-plugin-gs-common';
 import { A2aTaskWire } from './kagentTaskSchema';
 import { normalizeTimestamp } from './kagentSessions';
 import {
@@ -66,11 +67,6 @@ export function emptyTally(): UsageTally {
     totalTokens: 0,
     toolCalls: 0,
   };
-}
-
-/** `YYYY-MM-DD` in UTC. */
-export function utcDayKey(epochMs: number): string {
-  return new Date(epochMs).toISOString().slice(0, 10);
 }
 
 const MUSTER_TOOL_PREFIX = 'x_';

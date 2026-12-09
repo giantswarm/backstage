@@ -1,13 +1,16 @@
 import { makeStyles, Theme } from '@material-ui/core';
-import { Stat, type Tone } from '@giantswarm/backstage-plugin-ui-react';
+import {
+  Stat,
+  type Tone,
+  formatCount,
+  formatSeconds,
+  lastDaysNoun,
+} from '@giantswarm/backstage-plugin-ui-react';
 import type { LlmReliability } from '../../../lib/llmUsage';
 import {
-  formatCount,
   formatPercent,
-  formatSeconds,
   formatTokensPerSecond,
 } from '../../../lib/formatNumbers';
-import { lastDaysNoun } from '../../../lib/usageWindow';
 
 const useStyles = makeStyles((theme: Theme) => ({
   strip: {

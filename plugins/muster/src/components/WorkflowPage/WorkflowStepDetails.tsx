@@ -1,11 +1,14 @@
 import { Fragment, ReactNode } from 'react';
 import { Box, Button, Flex, Link, Text } from '@backstage/ui';
 import { makeStyles } from '@material-ui/core';
-import { countNoun, PHONE_MEDIA } from '@giantswarm/backstage-plugin-ui-react';
+import {
+  countNoun,
+  PHONE_MEDIA,
+  formatMilliseconds,
+} from '@giantswarm/backstage-plugin-ui-react';
 import type { WorkflowCondition, WorkflowSubStep } from '../../lib/k8s';
 import { TOOL_EFFECT_LABELS, type ToolEffect } from '../../lib/toolAnnotations';
 import { ServerPrefixInfo } from '../../lib/toolGrouping';
-import { formatMilliseconds } from '@giantswarm/backstage-plugin-agent-platform-common';
 import {
   conditionSummary,
   formatArgValue,

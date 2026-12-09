@@ -7,7 +7,10 @@ import {
   todayPartialRange,
 } from '../lib/llmUsageQueries';
 import type { OrganizationListing } from '../lib/organizations';
-import { previousUsageMonth, usageMonthOf } from '../lib/usageWindow';
+import {
+  previousUsageMonth,
+  usageMonthOf,
+} from '@giantswarm/backstage-plugin-ui-react';
 import { useLlmUsage } from './useLlmUsage';
 
 /** The installation-wide queries the hook runs by default. */

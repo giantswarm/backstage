@@ -1,6 +1,12 @@
 import { useLocation } from 'react-router-dom';
 import { Flex, Link, Text } from '@backstage/ui';
-import { ContentColumn, Stat } from '@giantswarm/backstage-plugin-ui-react';
+import {
+  ContentColumn,
+  Stat,
+  lastDaysNoun,
+  usageWindowNoun,
+  usageWindowPhrase,
+} from '@giantswarm/backstage-plugin-ui-react';
 import { makeStyles, Theme } from '@material-ui/core';
 import { useLlmUsageView } from '../../hooks/useLlmUsageView';
 import { useSessionUsage } from '../../hooks/useSessionUsage';
@@ -14,11 +20,6 @@ import {
 import type { LlmOrganizationRow } from '../../lib/llmUsage';
 import { tenantInSentence } from '../../lib/tenants';
 import { withUsageOrganization } from '../../lib/usageOrganization';
-import {
-  lastDaysNoun,
-  usageWindowNoun,
-  usageWindowPhrase,
-} from '../../lib/usageWindow';
 import {
   CostKpiTiles,
   CostPerDayCard,

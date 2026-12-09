@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useRouteRef } from '@backstage/frontend-plugin-api';
-import { pickMimirError } from '@giantswarm/backstage-plugin-ui-react';
+import {
+  pickMimirError,
+  type UsageWindow,
+} from '@giantswarm/backstage-plugin-ui-react';
 import {
   useMimirQuery,
   useMimirRangeQuery,
@@ -26,7 +29,6 @@ import {
   type LlmUsageQueryOptions,
 } from '../lib/llmUsageQueries';
 import { publicNamespacesOf, usageLinesOf } from '../lib/usageOrganization';
-import type { UsageWindow } from '../lib/usageWindow';
 import { useOrganizationDirectory } from '../components/OrganizationDirectoryProvider';
 
 export type LlmUsageView = {

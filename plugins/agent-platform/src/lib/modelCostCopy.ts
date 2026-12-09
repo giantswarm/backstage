@@ -1,12 +1,12 @@
 import {
   describeMimirFailure,
   OLDER_METRICS_UNAVAILABLE,
+  lastDaysNoun,
 } from '@giantswarm/backstage-plugin-ui-react';
 import type {
   ModelCostFallbackReason,
   ModelCostView,
 } from '../hooks/useModelCost';
-import { lastDaysNoun } from './usageWindow';
 
 /**
  * The one line that says why "Your sessions" shows an estimate rather than

@@ -10,7 +10,11 @@ import { useUsageOrganization } from '../../hooks/useUsageOrganization';
 import { useUsageWindow } from '../../hooks/useUsageWindow';
 import { useCurrency } from '../../lib/formatNumbers';
 import { tenantInSentence } from '../../lib/tenants';
-import { usageWindowNoun, usageWindowPhrase } from '../../lib/usageWindow';
+import {
+  usageWindowNoun,
+  usageWindowPhrase,
+  ContentColumn,
+} from '@giantswarm/backstage-plugin-ui-react';
 import {
   CALLS_SERIES,
   type LlmDailySeries,
@@ -31,7 +35,6 @@ import {
   type TopAgentsRow,
   type UsageKpiSessions,
 } from '../LlmUsage';
-import { ContentColumn } from '@giantswarm/backstage-plugin-ui-react';
 import { sessionCountForWindow } from '../AgentUsageSection/helpers';
 import { useOrganizationDirectory } from '../OrganizationDirectoryProvider';
 

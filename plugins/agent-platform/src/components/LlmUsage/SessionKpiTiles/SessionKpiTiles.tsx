@@ -1,7 +1,11 @@
 import type { SessionUsageResponse } from '@giantswarm/backstage-plugin-agent-platform-common';
-import { Stat, StatGrid } from '@giantswarm/backstage-plugin-ui-react';
-import { formatCount, formatTokens } from '../../../lib/formatNumbers';
-import { lastDaysNoun } from '../../../lib/usageWindow';
+import {
+  Stat,
+  StatGrid,
+  formatCount,
+  lastDaysNoun,
+} from '@giantswarm/backstage-plugin-ui-react';
+import { formatTokens } from '../../../lib/formatNumbers';
 
 export type SessionKpiTilesProps = {
   /** The kagent fan-out's answer for the resolved installation. */
