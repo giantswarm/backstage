@@ -693,6 +693,28 @@ export default [
     setup: openModelNamed('claude-direct', tab),
   })),
   { name: 'Add a model', path: '/customize/models/new' },
+  {
+    // The policies of every organization, a read that failed named above
+    // them; then one owner picked in the Owner filter.
+    name: 'Network policies',
+    path: '/customize/netpolicies',
+    states: [
+      {
+        name: 'one owner picked',
+        run: async ({ page, skip }) => {
+          const filter = page.getByRole('button', { name: /Filter by owner/ });
+          if ((await filter.count()) === 0) {
+            skip('fewer than two owners');
+            return;
+          }
+          await filter.click();
+          await page.getByRole('option').nth(1).click();
+          await page.keyboard.press('Escape');
+        },
+      },
+    ],
+  },
+
   { name: 'Model hosting', path: '/customize/models/hosting' },
   { name: 'Hosting capacity', path: '/customize/models/hosting/capacity' },
   { name: 'Hosting cache', path: '/customize/models/hosting/cache' },

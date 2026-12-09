@@ -58,7 +58,7 @@ always the person's own: kagent answers only for the caller.
 ## Customize
 
 `/customize` (`CustomizePage`) has the tabs Agents, Skills, Connectors, Models,
-Workflows, Workspaces and Toolchains; Workspaces and Toolchains only where an
+Workflows, Workspaces, Toolchains and Network policies; Workspaces and Toolchains only where an
 installation in scope runs their manager. An environment selector appears when there is more than one
 environment.
 
@@ -510,6 +510,51 @@ through agent-manager.
   generation moved (agent-manager's `conflict` reads the same). Partial saves
   say what landed; `sessionsUpdated: false` or `warnings` keeps the review open.
   With unknown schema support an agent with settings is not saved.
+
+### Network policies
+
+`/customize/netpolicies` (`CustomizeNetworkPoliciesPanel`) lists the network
+policies, kagent EgressPolicies: the origins an agent that picks one may
+reach besides its own, and the credential header the egress gateway adds to
+a request for an origin. `useNetworkPolicies` reads them through
+agent-manager's `list_egress_policies` as the person, one call per namespace
+(the tool takes one namespace and offers no wider read): on each installation
+in scope whose agent-manager serves organizations and announces the
+`egressPolicies` capability, the platform's namespace (`get_info`'s
+`namespaces.default`) and, for each organization `list_organizations` lists
+the person in, its namespace and its public namespace. The reads share their
+cache with the New agent form's EgressPolicy picker.
+
+Each row has the policy's **Name**, its **Owner** (Platform, or the
+organization's display name; a public namespace always adds its namespace,
+whether its organization's own holds a policy, and two other owners that
+read alike add theirs, as the options of the Owner filter do), its
+**Origins**, each with "adds <header>" where the gateway adds a credential,
+the **Environment** when more than one installation answered, and **Replace
+credential**, one per credential Secret and key, on a policy of an
+organization's own namespace, to a person who may update its Secrets (the
+SelfSubjectAccessReview `useModelKeyAccess` asks), except while the
+organization is Pending erase or Erasing. It opens the shared credential form
+as a model's Replace key does. The **Owner** filter works as the Connectors
+list's: `?owner=<namespace>` (several comma-separated, `-` for the platform),
+a pick a new history entry, shown only where there is more than one owner.
+Switching the Environment to All keeps the owners picked; switching to one
+installation keeps those that are there. The Environment control describes
+kagent's installations, as on Models. A Replace open when the organization
+turns Pending erase or Erasing closes. Where a replacement only network
+policies read has to start again (stale, expired, the consumers changed),
+the credential form names Customize › Network policies and links there, on
+the policy's installation and filtered by its owner.
+
+A namespace whose read failed is named in a warning with Check again, and
+the rest is listed. An installation whose agent-manager lacks the
+`egressPolicies` capability says it does not support network policies; one
+whose agent-manager could not be read says so; one whose organizations could
+not be read says that of the organizations, while its platform policies are
+listed. Where nothing could be read (muster's list of environments, or every
+installation), "Could not read the network policies" says why, names the
+installations without the capability, and offers Check again. "No network
+policies" shows only when every read answered.
 
 ### Models
 
@@ -1162,7 +1207,7 @@ The model form (`NewModelPage`, `ModelConfigFormFields`, `EditModelPage`) collec
 
 **Every model write goes through agent-manager.** Installation and organization models use `set_organization_model`, `replace_organization_credential` and `delete_organization_object` as the person. The portal checks the manager tool schema and refuses an incompatible version. It never creates, patches or deletes model credential Secrets through its Kubernetes client. A new model's write (New model) sends `create: true`, so a model of that name made since the form's list read is refused with `already_exists` instead of changed; the page then says the name is taken. Every agent-manager release with the model fields the schema check requires (3.1.0 and later) takes `create`; the portal still sends it only where the tool schema lists it, so a release without it is never sent an argument it would refuse. Installation writes require cluster-admin authorization; organization writes require the organization admin role. Helm and Flux ownership guards still apply. Deleting a model retains its credential Secret.
 
-**Credentials belong to the shared credential form.** A new model, Replace key on a model's page, or Replace credential on an organization's Egress tab, opens the manager operation. Organization operations use `/organizations/<installation>/<name>/credentials/<operation>`; installation operations use `/customize/models/credentials/<installation>/<namespace>/<operation>`. The operation declares its target, consumers and input format. `google-service-account-json` presents the JSON uploader, while `text` or an omitted format presents the ordinary value field. JSON and API keys never enter the model form, MCP arguments, browser storage or analytics. The manager validates a Google service-account key and its project before saving; the browser displays only its project and email. The old inline key form and direct Kubernetes write hook are removed.
+**Credentials belong to the shared credential form.** A new model, Replace key on a model's page, or Replace credential on Customize › Network policies, opens the manager operation. Organization operations use `/organizations/<installation>/<name>/credentials/<operation>`; installation operations use `/customize/models/credentials/<installation>/<namespace>/<operation>`. The operation declares its target, consumers and input format. `google-service-account-json` presents the JSON uploader, while `text` or an omitted format presents the ordinary value field. JSON and API keys never enter the model form, MCP arguments, browser storage or analytics. The manager validates a Google service-account key and its project before saving; the browser displays only its project and email. The old inline key form and direct Kubernetes write hook are removed.
 
 A replacement writes only the referenced Secret, after confirming every consumer and destination. `credential_consumers_changed` refuses a stale request without writing; prepare another with a fresh `requestId`. `already_exists` at a save means the object the request creates exists by then: the form says the name is taken, takes no value, and cancels the request when it is still pending. Reads and saves recheck the current identity and authorization. Strong ETags, expiry, recovery and GitOps ownership checks apply to both scopes. Commit mode requires an explicit installation model directory; it never constructs an organization for the installation.
 
@@ -1227,9 +1272,11 @@ one time. agent-platform-operator keeps the organization's namespace and
 reports it in the object's status; the portal reads it from agent-manager's
 answers and never computes it.
 
-The page's tabs are Members (the index) and Egress
-(`ORGANIZATION_PAGE_TABS`). The organization's muster connectors are on the
-Connectors list, filtered by their owner, where `…/connectors` leads.
+The page has one tab, Members (the index, `ORGANIZATION_PAGE_TABS`). The
+organization's muster connectors are on the Connectors list, filtered by
+their owner, where `…/connectors` leads; its network policies are on
+Customize › Network policies, filtered by owner. The former `…/egress`
+address lands on Members, as any unknown tab does.
 
 **Create organization** (in the page header, where the person may create an
 `Organization` on an installation) asks for the name, a display name and

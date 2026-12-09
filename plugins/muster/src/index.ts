@@ -215,8 +215,18 @@ export type {
 } from './components/ConnectorPage';
 export {
   CONNECTOR_OWNER_PARAM,
+  connectorOwnerLabels,
+  OWNER_FACET_ID,
+  OWNER_LABEL,
   PLATFORM_OWNER_KEY,
+  PLATFORM_OWNER_LABEL,
+  withConnectorOwnersSearch,
 } from './lib/connectorOwner';
+export {
+  useLinkedOwners,
+  useOwnerFilterAddress,
+  useOwnersOfInstallation,
+} from './hooks/useOwnerFilterAddress';
 export type { ConnectorOwnerOf } from './lib/connectorOwner';
 export { useWorkflowPageTarget } from './components/WorkflowPage';
 export type { WorkflowPageTarget } from './components/WorkflowPage';

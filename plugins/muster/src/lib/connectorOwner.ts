@@ -1,3 +1,4 @@
+import { PLATFORM_OWNER_KEY } from '@giantswarm/backstage-plugin-gs-common';
 import type { MCPServer } from './k8s';
 import { isOrganizationServer } from './connectorKey';
 import type { ServerPageRow } from './serverGrouping';
@@ -18,11 +19,8 @@ export const OWNER_LABEL = 'Owner';
 /** The platform as an owner, as on the Agents and Models tabs. */
 export const PLATFORM_OWNER_LABEL = 'Platform';
 
-/**
- * The platform's key among the owners: `-` is no Kubernetes name, so no
- * namespace has it (the form a connector page's address uses).
- */
-export const PLATFORM_OWNER_KEY = '-';
+/** The platform's key among the owners (gs-common's, shared with its fixtures). */
+export { PLATFORM_OWNER_KEY };
 
 /**
  * The query parameter that picks an owner in the Connectors list's Owner

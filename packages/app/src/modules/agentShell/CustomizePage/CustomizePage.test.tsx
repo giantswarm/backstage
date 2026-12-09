@@ -97,6 +97,7 @@ jest.mock('@giantswarm/backstage-plugin-agent-platform', () => {
     CustomizeAgentsPanel: mockPanel('Agents'),
     CustomizeSkillsPanel: mockPanel('Skills'),
     CustomizeModelsPanel: mockPanel('Models'),
+    CustomizeNetworkPoliciesPanel: mockPanel('Network policies'),
     ModelHostingEntry: function MockModelHostingEntry() {
       return <p>Model hosting entry</p>;
     },
@@ -248,6 +249,7 @@ describe('CustomizePage', () => {
       ['Connectors (7)', '/customize/connectors'],
       ['Models (3)', '/customize/models'],
       ['Workflows (2)', '/customize/workflows'],
+      ['Network policies', '/customize/netpolicies'],
     ]);
     expect(screen.getByRole('tab', { selected: true })).toHaveTextContent(
       'Agents',
@@ -303,6 +305,7 @@ describe('CustomizePage', () => {
       'Connectors',
       'Models',
       'Workflows',
+      'Network policies',
     ]);
     expect(document.querySelector('[data-count="loading"]')).toBeNull();
   });
@@ -372,6 +375,7 @@ describe('CustomizePage', () => {
 
   it.each([
     ['skills', 'Skills'],
+    ['netpolicies', 'Network policies'],
     ['workflows', 'Workflows'],
   ])('offers no create action on the %s tab', async (tab, panel) => {
     await renderCustomize(`/customize/${tab}`);
@@ -702,6 +706,7 @@ describe('CustomizePage', () => {
         'Models (3)',
         'Workflows (2)',
         'Workspaces (2)',
+        'Network policies',
       ]);
       expect(screen.getByText(/^Workspaces panel/)).toBeInTheDocument();
       // The Organization scope beside the Environment control.
@@ -762,6 +767,7 @@ describe('CustomizePage', () => {
         'Workflows',
         'Workspaces',
         'Toolchains',
+        'Network policies',
       ]);
       expect(screen.getByText(/^Toolchains panel/)).toBeInTheDocument();
       expect(
