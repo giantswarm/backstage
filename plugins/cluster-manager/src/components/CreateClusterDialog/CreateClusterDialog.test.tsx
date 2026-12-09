@@ -4,15 +4,14 @@ import { mockApis, TestApiProvider } from '@backstage/test-utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import {
-  musterApiRef,
-  type MusterApi,
-} from '@giantswarm/backstage-plugin-muster';
+import { musterApiRef } from '@giantswarm/backstage-plugin-muster';
 
-import type {
-  ClusterReleasesResult,
-  ClusterWriteResult,
-} from '../../lib/clusterManager';
+import {
+  makeCreateClusterMusterApi as makeMusterApi,
+  NOT_FROM_GIT,
+  RELEASES,
+  type CreateClusterScenario as Scenario,
+} from '../../__testUtils__/createClusterMusterApi';
 import { signInLands } from '@giantswarm/backstage-plugin-muster/testUtils';
 import {
   CreateClusterDialog,
@@ -51,147 +50,6 @@ jest.mock('@giantswarm/backstage-plugin-kubernetes-react', () => ({
     errors: [],
   }),
 }));
-
-const RELEASES: ClusterReleasesResult = {
-  providers: ['aws'],
-  releases: [
-    {
-      name: 'aws-34.0.0',
-      provider: 'aws',
-      version: '34.0.0',
-      state: 'preview',
-      releaseChart: {
-        url: 'oci://x/release-aws',
-        version: '34.0.0',
-        published: true,
-      },
-      offered: false,
-      note: 'state preview: create_cluster creates only active releases',
-    },
-    {
-      name: 'aws-33.1.0',
-      provider: 'aws',
-      version: '33.1.0',
-      state: 'active',
-      kubernetesVersion: '1.33.4',
-      releaseChart: {
-        url: 'oci://x/release-aws',
-        version: '33.1.0',
-        published: true,
-      },
-      offered: true,
-    },
-  ],
-};
-
-const DRY_RUN: ClusterWriteResult = {
-  cluster: 'demo1',
-  namespace: 'org-acme',
-  pool: '',
-  mode: 'apply',
-  dryRun: true,
-  release: '33.1.0',
-  objects: [
-    {
-      apiVersion: 'helm.toolkit.fluxcd.io/v2',
-      kind: 'HelmRelease',
-      name: 'demo1',
-      namespace: 'org-acme',
-      action: 'would-create',
-    },
-  ],
-  manifests: [
-    {
-      apiVersion: 'helm.toolkit.fluxcd.io/v2',
-      kind: 'HelmRelease',
-      metadata: { name: 'demo1', namespace: 'org-acme' },
-    },
-  ],
-};
-
-const COMMIT = {
-  repository: 'acme/fleet',
-  base: 'main',
-  directory:
-    'management-clusters/inst-1/organizations/acme/workload-clusters/demo1',
-  kustomization: 'flux-giantswarm/inst-1-gitops',
-  prune: true,
-  branch: 'cluster-manager/demo1',
-  files: [{ path: 'demo1/helmrelease.yaml', action: 'create' }],
-};
-
-type Scenario = {
-  /** The installation's cluster-manager takes mode commit for create_cluster. */
-  commit?: boolean;
-  /** create_cluster in mode commit refuses: the organization is not reconciled from git. */
-  commitRefused?: boolean;
-  /** create_cluster refuses every call: muster's session is not connected. */
-  notConnected?: boolean;
-  /** list_releases never answers. */
-  releasesPending?: boolean;
-};
-
-const NOT_FROM_GIT =
-  'Organization acme: no Flux Kustomization reconciles it — commit mode needs the repository that owns it';
-
-function makeMusterApi(scenario: Scenario = {}) {
-  const callTool = jest.fn(
-    async (name: string, args: Record<string, unknown>) => {
-      switch (name) {
-        case 'x_cluster-manager_get_info':
-          return {
-            version: '0.25.1',
-            modes: {
-              apply: true,
-              commit: scenario.commit ?? false,
-              commitTools: ['create_cluster', 'delete_cluster'],
-            },
-            tools: ['create_cluster', 'delete_cluster', 'list_releases'],
-          };
-        case 'x_cluster-manager_list_releases':
-          return scenario.releasesPending ? new Promise(() => {}) : RELEASES;
-        case 'x_cluster-manager_list_clusters':
-          return { clusters: [{ name: 'taken1', namespace: 'org-acme' }] };
-        case 'x_cluster-manager_create_cluster': {
-          if (scenario.notConnected) {
-            throw new Error('tool not found: x_cluster-manager_create_cluster');
-          }
-          if (args.mode === 'commit') {
-            if (scenario.commitRefused) {
-              throw new Error(NOT_FROM_GIT);
-            }
-            return {
-              ...DRY_RUN,
-              mode: 'commit',
-              dryRun: Boolean(args.dryRun),
-              commit: args.dryRun
-                ? COMMIT
-                : {
-                    ...COMMIT,
-                    pullRequest: 'https://github.com/acme/fleet/pull/7',
-                    number: 7,
-                    author: 'jane',
-                  },
-            };
-          }
-          return args.dryRun
-            ? DRY_RUN
-            : {
-                ...DRY_RUN,
-                dryRun: false,
-                objects: DRY_RUN.objects.map(o => ({
-                  ...o,
-                  action: 'created',
-                })),
-              };
-        }
-        default:
-          throw new Error(`unexpected tool ${name}`);
-      }
-    },
-  );
-  return { api: { callTool } as unknown as MusterApi, callTool };
-}
 
 const analyticsApi = mockApis.analytics.mock();
 

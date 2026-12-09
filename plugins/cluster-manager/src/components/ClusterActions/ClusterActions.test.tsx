@@ -28,6 +28,10 @@ jest.mock('../../hooks/useClusterManager', () => ({
         : undefined,
   }),
   useInstallationsOffering: (installations: string[]) => installations,
+  useInstallationsOfferingState: (installations: string[]) => ({
+    installations,
+    isLoading: false,
+  }),
 }));
 
 jest.mock('../DeleteClusterDialog', () => ({

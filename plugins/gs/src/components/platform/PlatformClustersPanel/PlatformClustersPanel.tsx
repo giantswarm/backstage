@@ -1,4 +1,10 @@
-import { type MouseEvent, useEffect, useMemo, useState } from 'react';
+import {
+  type MouseEvent,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import { useNavigate } from 'react-router-dom';
 import { makeStyles } from '@material-ui/core';
 import {
@@ -31,6 +37,7 @@ import {
   UnreachableInstallationsAlert,
   useCatalogFilters,
   usePhoneLayout,
+  useProvidePageHeaderActions,
 } from '@giantswarm/backstage-plugin-ui-react';
 import {
   useClusterAccessStatus,
@@ -557,8 +564,15 @@ function UnlistedEnvironments({ everything }: { everything: boolean }) {
  * and release, with a column picker at the end of the filter bar and headers
  * that sort. Each row opens its cluster's page. Mounted inside a
  * `PlatformClustersProvider`, and a `PlatformLinksProvider` for the links.
+ * `createAction`, the app's Create cluster, goes to the page's header; memoize
+ * it, as `useProvidePageHeaderActions` asks.
  */
-export function PlatformClustersPanel() {
+export function PlatformClustersPanel({
+  createAction,
+}: {
+  createAction?: ReactNode;
+} = {}) {
+  useProvidePageHeaderActions(createAction ?? null);
   const { data, relatedReadFailures } = useClustersData();
   const {
     status,

@@ -816,6 +816,22 @@ paged to the row opened) without reading the clusters again. At phone width the 
 environment, organization and release. The classic `/clusters` and
 `/installations` pages are unchanged.
 
+**Create cluster** sits in the list's header, by the classic Clusters page's
+rule: where an environment's muster registers a cluster-manager that offers
+`create_cluster`, and disabled, saying why, where cluster-manager is listed
+only on environments whose muster has no per-user sign-in. It opens
+`/platform/clusters/new` (`CreateClusterPage` from the cluster-manager plugin,
+at the app's `platformNewClusterRouteRef`), a wizard built like New agent:
+Details, the classic dialog's form with its installation picker labelled
+Environment (shown with more than one), and Review
+(`/platform/clusters/new/review`), both modes' dry runs with their notes and
+the pull request's files, the rendered manifests folded under Technical
+details. A Deploy lands on the new cluster's page, which shows it being
+created; a Commit stays on the review with the pull request and Back to
+clusters. Where neither dry run passed, the review says it could not create
+the cluster and the notes say why. The classic dialog and this page share
+the form (`useCreateClusterForm`).
+
 A cluster's page, `/platform/clusters/<installation>/<namespace>/<name>`
 (`PlatformClusterPage` from the gs plugin, at the app's
 `platformClusterRouteRef`), reads the cluster as the classic cluster page does

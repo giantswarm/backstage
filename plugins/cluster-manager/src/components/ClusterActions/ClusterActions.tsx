@@ -1,17 +1,16 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Button } from '@backstage/ui';
 import { DisabledAction } from '@giantswarm/backstage-plugin-ui-react';
 import {
   useClusterPageTarget,
-  useInstallations,
   type ClusterPageTarget,
 } from '@giantswarm/backstage-plugin-gs';
 
 import {
   useClusterManagerAvailability,
   useClusterManagerInfo,
-  useInstallationsOffering,
 } from '../../hooks/useClusterManager';
+import { useCreateClusterOffer } from '../../hooks/useCreateClusterOffer';
 import {
   CLUSTER_MANAGER_TOOLS,
   offersCommit,
@@ -26,45 +25,16 @@ import { DeleteClusterDialog } from '../DeleteClusterDialog';
  * installation's muster registers a cluster-manager that offers
  * `create_cluster`. Where cluster-manager is listed only on installations
  * whose muster has no per-user sign-in, the button is there, disabled, and
- * says why; nothing elsewhere.
+ * says why; nothing elsewhere (`useCreateClusterOffer`).
  */
 export function CreateClusterAction() {
-  const { installations } = useInstallations();
-  const names = useMemo(
-    () => installations.map(installation => installation.name),
-    [installations],
-  );
-  const { available, sharedIdentity, isLoading } =
-    useClusterManagerAvailability(names);
-  const offering = useInstallationsOffering(
-    available,
-    CLUSTER_MANAGER_TOOLS.createCluster,
-  );
+  const { installations, disabledReason } = useCreateClusterOffer();
   const [isOpen, setOpen] = useState(false);
 
-  if (offering.length === 0) {
-    if (available.length > 0 || isLoading || sharedIdentity.length === 0) {
-      return null;
-    }
-    return (
-      <DisabledAction
-        reason={sharedIdentityReason(
-          'Clusters are created through cluster-manager',
-          sharedIdentity,
-        )}
-      >
-        {describedBy => (
-          <Button
-            variant="primary"
-            size="small"
-            isDisabled
-            aria-describedby={describedBy}
-          >
-            Create cluster
-          </Button>
-        )}
-      </DisabledAction>
-    );
+  if (installations.length === 0) {
+    return disabledReason ? (
+      <DisabledCreateCluster reason={disabledReason} />
+    ) : null;
   }
   return (
     <>
@@ -74,9 +44,27 @@ export function CreateClusterAction() {
       <CreateClusterDialog
         isOpen={isOpen}
         onOpenChange={setOpen}
-        installations={offering}
+        installations={installations}
       />
     </>
+  );
+}
+
+/** Create cluster, disabled, saying why. */
+export function DisabledCreateCluster({ reason }: { reason: string }) {
+  return (
+    <DisabledAction reason={reason}>
+      {describedBy => (
+        <Button
+          variant="primary"
+          size="small"
+          isDisabled
+          aria-describedby={describedBy}
+        >
+          Create cluster
+        </Button>
+      )}
+    </DisabledAction>
   );
 }
 

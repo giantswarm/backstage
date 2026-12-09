@@ -149,6 +149,17 @@ export function useInstallationsOffering(
   installations: string[],
   tool: ClusterManagerTool,
 ): string[] {
+  return useInstallationsOfferingState(installations, tool).installations;
+}
+
+/**
+ * `useInstallationsOffering`, and whether an installation's `get_info` is
+ * still to answer: a page that needs the answer waits for it.
+ */
+export function useInstallationsOfferingState(
+  installations: string[],
+  tool: ClusterManagerTool,
+): { installations: string[]; isLoading: boolean } {
   const musterApi = useMusterPluginApi();
   const queries = useQueries({
     queries: installations.map(installation => ({
@@ -165,7 +176,15 @@ export function useInstallationsOffering(
       offersTool(query.data, tool) ? installations[index] : '',
     )
     .join('|');
-  return useMemo(() => signature.split('|').filter(Boolean), [signature]);
+  const offering = useMemo(
+    () => signature.split('|').filter(Boolean),
+    [signature],
+  );
+  return {
+    installations: offering,
+    isLoading:
+      Boolean(musterApi) && queries.some(query => isAwaitingData(query)),
+  };
 }
 
 export {
