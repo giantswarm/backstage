@@ -14,8 +14,11 @@ describe('releaseNotesUrl', () => {
     expect(releaseNotesUrl('eks', '37.0.0')).toBe(
       'https://github.com/giantswarm/releases/tree/master/eks/v37.0.0',
     );
-    expect(releaseNotesUrl('capa', 'v31.1.0')).toBe(
-      'https://github.com/giantswarm/releases/tree/master/aws/v31.1.0',
+    expect(releaseNotesUrl('aws', 'v37.0.0')).toBe(
+      'https://github.com/giantswarm/releases/tree/master/capa/v37.0.0',
+    );
+    expect(releaseNotesUrl('azure', '37.0.0')).toBe(
+      'https://github.com/giantswarm/releases/tree/master/azure/v37.0.0',
     );
   });
 });

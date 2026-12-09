@@ -6,6 +6,8 @@ const PROVIDER_LABELS: Record<string, string> = {
   aws: 'AWS',
   eks: 'EKS',
   azure: 'Azure',
+  aks: 'AKS',
+  proxmox: 'Proxmox',
   vsphere: 'vSphere',
   'cloud-director': 'VMware Cloud Director',
   gcp: 'Google Cloud',
@@ -21,11 +23,11 @@ const RELEASES_TREE = 'https://github.com/giantswarm/releases/tree/master';
 
 /**
  * The providers whose directory in giantswarm/releases is not named by their
- * id; every other provider's directory is its id.
+ * id. The repository's provider directories are aks, azure, capa,
+ * cloud-director, eks, proxmox and vsphere: only aws differs.
  */
 const RELEASES_DIRECTORIES: Record<string, string> = {
-  capa: 'aws',
-  capz: 'azure',
+  aws: 'capa',
 };
 
 /** The release notes of a provider's release: its directory in giantswarm/releases. */

@@ -194,7 +194,7 @@ describe('CreateClusterPage', () => {
       screen.getByRole('link', { name: /Release notes for 33\.1\.0/ }),
     ).toHaveAttribute(
       'href',
-      'https://github.com/giantswarm/releases/tree/master/aws/v33.1.0',
+      'https://github.com/giantswarm/releases/tree/master/capa/v33.1.0',
     );
   });
 
