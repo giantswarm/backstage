@@ -68,13 +68,26 @@ describe('ExternalLink', () => {
   });
 
   // A flex link (the default) makes each of its child nodes a flex item, and
-  // a flex item drops the spaces at its ends: the words must sit in one box.
+  // a flex item drops the spaces at its ends: the words must sit in one box,
+  // with the icon.
   it.each([
-    ['a string', 'open it in full', 'open it in full'],
+    ['a string', 'view it in full', 'view it in full'],
     [
       'text and elements',
       ['Read ', <code key="c">SKILL.md</code>, ' first'],
       'Read SKILL.md first',
+    ],
+    [
+      'a fragment',
+      <>
+        Read <code>SKILL.md</code> first
+      </>,
+      'Read SKILL.md first',
+    ],
+    [
+      'text in pieces',
+      ['proposed in ', 'example-org/api', '#', 12],
+      'proposed in example-org/api#12',
     ],
   ])('keeps the spaces of %s in one box', (_, children, text) => {
     render(<ExternalLink href="https://example.com">{children}</ExternalLink>);
@@ -82,11 +95,40 @@ describe('ExternalLink', () => {
     const link = screen.getByRole('link', {
       name: `${text} (opens in a new tab)`,
     });
-    const nodes = [...link.childNodes];
-    expect(nodes.filter(node => node.nodeType === Node.TEXT_NODE)).toEqual([]);
-    expect(
-      nodes.filter(node => node.textContent?.includes(text.split(' ')[0])),
-    ).toHaveLength(1);
-    expect(link.firstElementChild?.textContent).toMatch(new RegExp(`^${text}`));
+    expect(link.childNodes).toHaveLength(1);
+    const box = link.firstElementChild!;
+    expect(box.textContent?.startsWith(text)).toBe(true);
+    expect(box.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+  });
+
+  it('holds the icon to the last word of text in pieces', () => {
+    const repo = 'example-org/api';
+    const number = 12;
+    render(
+      <ExternalLink href="https://example.com" display="inline">
+        proposed in {repo}#{number}
+      </ExternalLink>,
+    );
+
+    const held = screen
+      .getByRole('link')
+      .querySelector('span[style*="nowrap"]');
+    expect(held?.textContent).toBe('example-org/api#12 (opens in a new tab)');
+  });
+
+  // A truncating child must be the link's flex item: an inline box would
+  // ignore its overflow and ellipsis.
+  it.each([
+    ['one element', <span key="t">example-org/api</span>],
+    ['elements only', [<b key="i">!</b>, <span key="t">example-org/api</span>]],
+  ])('leaves %s as the link’s own children', (_, children) => {
+    render(<ExternalLink href="https://example.com">{children}</ExternalLink>);
+
+    const link = screen.getByRole('link');
+    const title = [...link.children].find(
+      child => child.textContent === 'example-org/api',
+    );
+    expect(title?.tagName).toBe('SPAN');
+    expect(title?.parentElement).toBe(link);
   });
 });

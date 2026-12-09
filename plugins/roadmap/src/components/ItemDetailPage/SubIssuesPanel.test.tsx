@@ -62,7 +62,7 @@ describe('SubIssuesPanel', () => {
     act(() => focusManager.setFocused(true));
 
     expect(
-      await screen.findByText('Audit the empty states', { exact: false }),
+      await screen.findByRole('link', { name: /Audit the empty states/ }),
     ).toBeInTheDocument();
     expect(screen.queryByText('No sub-issues linked yet.')).toBeNull();
   });

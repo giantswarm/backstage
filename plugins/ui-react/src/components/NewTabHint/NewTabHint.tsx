@@ -1,4 +1,10 @@
-import type { ReactNode } from 'react';
+import {
+  Children,
+  Fragment,
+  isValidElement,
+  type ReactElement,
+  type ReactNode,
+} from 'react';
 import { VisuallyHidden } from '@backstage/ui';
 import { styled } from '@material-ui/core';
 import LaunchOutlinedIcon from '@material-ui/icons/LaunchOutlined';
@@ -36,20 +42,35 @@ const NO_WRAP = { whiteSpace: 'nowrap' } as const;
 export const LONG_WORD = 24;
 const HELD_TAIL = 4;
 
+/** The pieces of `children`, with fragments opened up. */
+const piecesOf = (children: ReactNode): ReactNode[] =>
+  Children.toArray(children).flatMap(child =>
+    isValidElement(child) && child.type === Fragment
+      ? piecesOf(
+          (child as ReactElement<{ children?: ReactNode }>).props.children,
+        )
+      : [child],
+  );
+
+const isText = (piece: ReactNode): piece is string | number =>
+  typeof piece === 'string' || typeof piece === 'number';
+
 /**
  * A link's or button's text followed by `NewTabHint`, the icon held to the
  * text's last word so a line never breaks between them and leaves the icon
  * on a line of its own. A long last word (a URL) breaks where its container
  * lets it (`overflow-wrap`), with the icon held to its last characters. Text
- * that is not a plain string is followed by the hint as it is.
+ * in several pieces (`{repo}#{number}`) counts as one string.
  *
- * Text in several pieces is held in one inline box: in a flex link each piece
- * would be a flex item, which drops the spaces at its ends. A single element
- * stays the link's flex item, so it can truncate.
+ * Text is held in one inline box with the icon: in a flex link each piece
+ * would be a flex item, which drops the spaces at its ends. Text mixed with
+ * elements gets the same box, the icon after its last piece. Elements alone
+ * stay the link's flex items, followed by the hint, so one can truncate.
  */
 export const WithNewTabHint = ({ children }: { children: ReactNode }) => {
-  if (typeof children === 'string') {
-    const match = children.match(/^([\s\S]*\s)?(\S+)\s*$/);
+  const pieces = piecesOf(children);
+  if (pieces.length > 0 && pieces.every(isText)) {
+    const match = pieces.join('').match(/^([\s\S]*\s)?(\S+)\s*$/);
     if (match) {
       const word = match[2];
       const long = word.length > LONG_WORD;
@@ -66,9 +87,19 @@ export const WithNewTabHint = ({ children }: { children: ReactNode }) => {
       );
     }
   }
+  if (pieces.some(isText)) {
+    return (
+      <span>
+        {pieces.map((piece, i) => (
+          <Fragment key={i}>{piece}</Fragment>
+        ))}
+        <NewTabHint />
+      </span>
+    );
+  }
   return (
     <>
-      {Array.isArray(children) ? <span>{children}</span> : children}
+      {children}
       <NewTabHint />
     </>
   );
