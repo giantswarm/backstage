@@ -5,12 +5,14 @@ import {
   fetchApiRef,
 } from '@backstage/frontend-plugin-api';
 import { EntityContentBlueprint } from '@backstage/plugin-catalog-react/alpha';
+import { InstallationColumnsBlueprint } from '@giantswarm/backstage-plugin-gs-react';
 import {
   platformCapabilitiesApiRef,
   PlatformCapabilitiesApiClient,
   platformCapabilitiesAuthApiRef,
 } from './apis';
 import { isInstallationEntity } from './lib/entity';
+import { useInstallationCapabilityColumns } from './components/columns';
 
 // Disabled by default: platform capabilities are Giant Swarm's own
 // automation over the installations' repositories and must not appear in
@@ -33,6 +35,15 @@ const capabilitiesEntityContent = EntityContentBlueprint.make({
   },
 });
 
+// The capability columns of the gs plugin's Installations page
+// (`page:gs/installations`): one per capability, with its state on the row's
+// installation. Enabled, because the hook returns no columns while the api is
+// disabled: the columns follow the api.
+const installationCapabilityColumns = InstallationColumnsBlueprint.make({
+  name: 'capabilities',
+  params: { useColumns: useInstallationCapabilityColumns },
+});
+
 // No `name`: the extension id is plain `api:platform-capabilities`.
 const platformCapabilitiesApi = ApiBlueprint.make({
   disabled: true,
@@ -51,5 +62,9 @@ const platformCapabilitiesApi = ApiBlueprint.make({
 
 export const platformCapabilitiesPlugin = createFrontendPlugin({
   pluginId: 'platform-capabilities',
-  extensions: [capabilitiesEntityContent, platformCapabilitiesApi],
+  extensions: [
+    capabilitiesEntityContent,
+    platformCapabilitiesApi,
+    installationCapabilityColumns,
+  ],
 });
