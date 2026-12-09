@@ -5,6 +5,7 @@ import {
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
 
 import {
+  AWS_ONLY_INSTALLATION,
   ClusterCreationFixtureState,
   clusterCreationFixtureState,
 } from './clusterCreationFixtureState';
@@ -42,7 +43,7 @@ describe('ClusterCreationFixtureState', () => {
   it('lists the provider lines and their releases, offering the active ones only', () => {
     const { providers, releases } = new ClusterCreationFixtureState(
       data,
-    ).listReleases();
+    ).listReleases('meadow');
     expect(providers).toEqual(['aws', 'azure']);
     expect(
       releases.filter(r => r.offered).every(r => r.state === 'active'),
@@ -50,6 +51,18 @@ describe('ClusterCreationFixtureState', () => {
     expect(releases.find(r => r.state === 'preview')?.note).toMatch(
       /creates only active releases/,
     );
+  });
+
+  it('names the azure line without an offered release where the installation creates aws only', () => {
+    const state = new ClusterCreationFixtureState(data);
+    const { providers, releases } = state.listReleases(AWS_ONLY_INSTALLATION);
+    expect(providers).toEqual(['aws', 'azure']);
+    const azure = releases.filter(r => r.provider === 'azure');
+    expect(azure).not.toHaveLength(0);
+    expect(
+      azure.every(r => !r.offered && /aws clusters only/.test(r.note!)),
+    ).toBe(true);
+    expect(releases.some(r => r.provider === 'aws' && r.offered)).toBe(true);
   });
 
   it('dry-runs an apply without taking the name, then applies it', () => {

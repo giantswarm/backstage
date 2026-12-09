@@ -14,6 +14,7 @@ import {
 } from '@giantswarm/backstage-plugin-ui-react';
 
 import {
+  RELEASES,
   makeCreateClusterMusterApi,
   type CreateClusterScenario,
 } from '../../__testUtils__/createClusterMusterApi';
@@ -241,6 +242,63 @@ describe('CreateClusterPage', () => {
         name: /Choose an environment first\s*Release/,
       }),
     ).toBeDisabled();
+  });
+
+  it('offers only the providers with a release it creates', async () => {
+    const user = userEvent.setup();
+    await renderPage({
+      releases: {
+        providers: ['aws', 'azure'],
+        releases: [
+          ...RELEASES.releases,
+          {
+            ...RELEASES.releases[1],
+            name: 'azure-33.0.2',
+            provider: 'azure',
+            version: '33.0.2',
+            offered: false,
+            note: 'provider azure: this installation creates aws clusters only',
+          },
+        ],
+      },
+    });
+    await chooseEnvironment(user);
+
+    await user.click(
+      await screen.findByRole('button', { name: /AWS\s*Provider/ }),
+    );
+    expect(
+      (await screen.findAllByRole('option')).map(o => o.textContent),
+    ).toEqual(['AWS']);
+  });
+
+  it('says why where no provider has a release it creates, instead of empty pickers', async () => {
+    const user = userEvent.setup();
+    await renderPage({
+      releases: {
+        providers: ['azure'],
+        releases: [
+          {
+            ...RELEASES.releases[1],
+            name: 'azure-33.0.2',
+            provider: 'azure',
+            version: '33.0.2',
+            offered: false,
+            note: 'provider azure: this installation creates aws clusters only',
+          },
+        ],
+      },
+    });
+    await chooseEnvironment(user);
+
+    expect(
+      await screen.findByText('No cluster can be created on inst-1'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/this installation creates aws clusters only/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Provider/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Release/ })).toBeNull();
   });
 
   it('links no release notes before a release is chosen', async () => {

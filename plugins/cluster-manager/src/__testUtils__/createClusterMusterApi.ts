@@ -92,6 +92,8 @@ export type CreateClusterScenario = {
   releasesPending?: boolean;
   /** list_releases fails this many times before it answers. */
   releasesFailures?: number;
+  /** What list_releases answers, in place of `RELEASES`. */
+  releases?: ClusterReleasesResult;
   /** create_cluster's dry runs answer once this settles. */
   dryRunGate?: Promise<void>;
   /** create_cluster's writes (not its dry runs) answer once this settles. */
@@ -125,7 +127,10 @@ export function makeCreateClusterMusterApi(
             scenario.releasesFailures -= 1;
             throw new Error('cluster-manager did not answer');
           }
-          return scenario.releasesPending ? new Promise(() => {}) : RELEASES;
+          if (scenario.releasesPending) {
+            return new Promise(() => {});
+          }
+          return scenario.releases ?? RELEASES;
         case 'x_cluster-manager_list_clusters':
           return { clusters: [{ name: 'taken1', namespace: 'org-acme' }] };
         case 'x_cluster-manager_create_cluster': {

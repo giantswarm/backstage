@@ -172,6 +172,26 @@ function ReleaseFields({ form }: { form: CreateClusterForm }) {
       />
     );
   }
+  if (target && releases.providers.length === 0) {
+    const reasons = releases.noProviderReasons;
+    return (
+      <div>
+        <Alert
+          role="alert"
+          status="warning"
+          icon
+          title={`No cluster can be created on ${target}`}
+          description={
+            reasons.length > 0
+              ? `None of its providers has a release to create a cluster with: ${reasons.map(reason => reason.replace(/\.$/, '')).join('; ')}.`
+              : 'None of its providers has a release to create a cluster with.'
+          }
+        />
+        {/* Review pressed meanwhile: why it waits. */}
+        {providerError.message}
+      </div>
+    );
+  }
   const noEnvironment = 'Choose an environment first';
   return (
     <>
@@ -180,7 +200,7 @@ function ReleaseFields({ form }: { form: CreateClusterForm }) {
           label="Provider"
           isRequired
           isDisabled={releases.providers.length === 0}
-          placeholder={target ? 'No provider offered' : noEnvironment}
+          placeholder={noEnvironment}
           options={releases.providers.map(id => ({
             id,
             label: providerLabel(id),

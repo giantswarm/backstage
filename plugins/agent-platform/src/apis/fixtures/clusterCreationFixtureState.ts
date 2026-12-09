@@ -66,6 +66,29 @@ const RELEASES: ClusterRelease[] = [
   release('azure', '32.1.0', 'active', '1.32.7', '2026-07-21'),
 ];
 
+/**
+ * The installation whose cluster-manager creates aws clusters only: its
+ * `list_releases` still names the azure line, with no release offered, as
+ * an AWS installation's does.
+ */
+export const AWS_ONLY_INSTALLATION = 'fennel';
+
+/** The releases `list_releases` names on `installation`. */
+function releasesOf(installation: string): ClusterRelease[] {
+  if (installation !== AWS_ONLY_INSTALLATION) {
+    return RELEASES;
+  }
+  return RELEASES.map(r =>
+    r.provider === 'aws'
+      ? r
+      : {
+          ...r,
+          offered: false,
+          note: `provider ${r.provider}: this installation creates aws clusters only`,
+        },
+  );
+}
+
 /** The values' top-level keys the release charts' schema takes. */
 const VALUES_KEYS = ['global'];
 
@@ -136,9 +159,10 @@ export class ClusterCreationFixtureState {
 
   constructor(private readonly data: FixtureDataSet) {}
 
-  listReleases(): ClusterReleasesResult {
-    const providers = [...new Set(RELEASES.map(r => r.provider))];
-    return { providers, releases: RELEASES };
+  listReleases(installation: string): ClusterReleasesResult {
+    const releases = releasesOf(installation);
+    const providers = [...new Set(releases.map(r => r.provider))];
+    return { providers, releases };
   }
 
   createCluster(
@@ -159,7 +183,7 @@ export class ClusterCreationFixtureState {
         `organization ${organization} not found in ${installation}: create_cluster creates clusters in an organization you can see`,
       );
     }
-    const chosen = RELEASES.find(
+    const chosen = releasesOf(installation).find(
       r =>
         r.provider === provider &&
         (args.release === undefined ? r.offered : r.version === args.release),

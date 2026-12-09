@@ -26,6 +26,9 @@ import {
   offersTool,
   type CacheClaim,
   type ClusterApiStatus,
+  noProviderReasons,
+  offeredProviders,
+  type ClusterRelease,
 } from './clusterManager';
 
 describe('clusterApiNote', () => {
@@ -512,5 +515,49 @@ describe('the model cache’s standing cost (giantswarm/backstage#2493)', () => 
     ).toBe(true);
     expect(offersTool({ tools: [] }, 'remove_model_cache')).toBe(false);
     expect(offersTool(undefined, 'remove_model_cache')).toBe(false);
+  });
+});
+
+describe('offeredProviders', () => {
+  const release = (provider: string, offered: boolean, note?: string) =>
+    ({
+      name: `${provider}-1.0.0`,
+      provider,
+      version: '1.0.0',
+      state: offered ? 'active' : 'deprecated',
+      releaseChart: { url: 'oci://x', version: '1.0.0', published: true },
+      offered,
+      note,
+    }) as ClusterRelease;
+
+  it('keeps only the provider lines with a release create_cluster creates', () => {
+    expect(
+      offeredProviders({
+        providers: ['aws', 'azure', 'eks'],
+        releases: [
+          release('aws', false),
+          release('aws', true),
+          release('azure', false, 'creates aws clusters only'),
+        ],
+      }),
+    ).toEqual(['aws']);
+  });
+
+  it('says why none is left: the result’s note, else its releases’ notes once each', () => {
+    const releases = [
+      release('azure', false, 'creates aws clusters only'),
+      release('azure', false, 'creates aws clusters only'),
+      release('eks', false),
+    ];
+    expect(
+      noProviderReasons({ providers: ['azure', 'eks'], releases }),
+    ).toEqual(['creates aws clusters only']);
+    expect(
+      noProviderReasons({
+        providers: ['azure'],
+        releases,
+        note: 'no release chart is published',
+      }),
+    ).toEqual(['no release chart is published']);
   });
 });

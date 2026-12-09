@@ -596,7 +596,37 @@ export type ClusterRelease = {
 export type ClusterReleasesResult = {
   providers: string[];
   releases: ClusterRelease[];
+  /** Why the installation offers what it does, where cluster-manager says. */
+  note?: string;
 };
+
+/**
+ * The provider lines a cluster can be created on: those with at least one
+ * release `create_cluster` creates. `list_releases` names every line the
+ * installation has Release CRs for, offered or not.
+ */
+export function offeredProviders(result: ClusterReleasesResult): string[] {
+  return result.providers.filter(provider =>
+    result.releases.some(
+      release => release.provider === provider && release.offered,
+    ),
+  );
+}
+
+/**
+ * Why no provider line can be used, in cluster-manager's words: the result's
+ * note, else the notes of its releases, each once.
+ */
+export function noProviderReasons(result: ClusterReleasesResult): string[] {
+  if (result.note) {
+    return [result.note];
+  }
+  return [
+    ...new Set(
+      result.releases.flatMap(release => (release.note ? [release.note] : [])),
+    ),
+  ];
+}
 
 /** What the Create cluster dialog sends to `create_cluster`; the tool fills every default. */
 export type CreateClusterInput = {

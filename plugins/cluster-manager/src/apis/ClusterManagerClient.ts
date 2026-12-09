@@ -117,6 +117,7 @@ export class ClusterManagerClient {
     return {
       providers: result.providers ?? [],
       releases: result.releases ?? [],
+      ...(result.note && { note: result.note }),
     };
   }
 

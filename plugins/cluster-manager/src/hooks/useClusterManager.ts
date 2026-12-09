@@ -27,6 +27,8 @@ import {
   type WriteMode,
   type CreateNodePoolSchema,
   type PlaceNoun,
+  noProviderReasons,
+  offeredProviders,
 } from '../lib/clusterManager';
 import {
   musterCreateNodePoolSchemaQueryKey,
@@ -373,7 +375,13 @@ export function useClusterReleases(installation: string | undefined) {
   });
   const isLoading = isAwaitingData({ isPending, fetchStatus });
   return {
-    providers: data?.providers ?? [],
+    // Only the lines a cluster can be created on.
+    providers: data ? offeredProviders(data) : [],
+    /** Why no line is offered, where every one was filtered out. */
+    noProviderReasons:
+      data && offeredProviders(data).length === 0
+        ? noProviderReasons(data)
+        : [],
     releases: data?.releases ?? [],
     isLoading: Boolean(client) && isLoading,
     error: (error as Error) ?? null,

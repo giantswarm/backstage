@@ -68,7 +68,8 @@ export function clusterManagerFixtureServer(
     [CLUSTER_MANAGER_TOOLS.getInfo]: () => state().clusterManagerInfo(),
     [CLUSTER_MANAGER_TOOLS.listClusters]: (_, { installation }) =>
       state().listClusters(installation),
-    [CLUSTER_MANAGER_TOOLS.listReleases]: () => creation().listReleases(),
+    [CLUSTER_MANAGER_TOOLS.listReleases]: (_, { installation }) =>
+      creation().listReleases(installation),
     [CLUSTER_MANAGER_TOOLS.createCluster]: (args, { installation }) =>
       creation().createCluster(installation, args),
     [CLUSTER_MANAGER_TOOLS.listNodePools]: (args, { installation }) =>
