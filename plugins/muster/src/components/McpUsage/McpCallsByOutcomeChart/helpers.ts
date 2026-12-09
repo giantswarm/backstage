@@ -1,11 +1,9 @@
 import {
   formatLocalTime,
   formatLocalDateFull,
-} from '@giantswarm/backstage-plugin-ui-react';
-import {
   formatDayTick,
   formatDayTooltip,
-} from '@giantswarm/backstage-plugin-agent-platform-common';
+} from '@giantswarm/backstage-plugin-ui-react';
 
 import { bucketDay } from '../utils/bucketDay';
 

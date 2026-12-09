@@ -1,7 +1,9 @@
 import { Text } from '@backstage/ui';
-import { DateComponent } from '@giantswarm/backstage-plugin-ui-react';
+import {
+  DateComponent,
+  formatCount,
+} from '@giantswarm/backstage-plugin-ui-react';
 import { SessionUsageResponse } from '@giantswarm/backstage-plugin-agent-platform-common';
-import { formatCount } from '../../lib/formatNumbers';
 
 export type CoverageNoteProps = {
   usage: SessionUsageResponse;

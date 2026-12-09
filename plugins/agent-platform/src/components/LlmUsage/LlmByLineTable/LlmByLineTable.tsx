@@ -1,10 +1,13 @@
 import { useCallback, useMemo } from 'react';
 import { Cell, Table, useTable } from '@backstage/ui';
 import type { ColumnConfig } from '@backstage/ui';
-import { columnMax, DataBar } from '@giantswarm/backstage-plugin-ui-react';
+import {
+  columnMax,
+  DataBar,
+  formatCount,
+} from '@giantswarm/backstage-plugin-ui-react';
 import type { LlmUsageLine, LlmUsageLineKind } from '../../../lib/llmUsage';
 import {
-  formatCount,
   formatMoney,
   formatPercent,
   formatTokens,

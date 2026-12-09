@@ -5,8 +5,8 @@ import {
   describeMimirFailure,
   usePhoneLayout,
   useTouchInput,
+  formatCount,
 } from '@giantswarm/backstage-plugin-ui-react';
-import { formatCount } from '../../../lib/formatNumbers';
 import { UsageCard } from '../UsageCard';
 import {
   formatHeatmapDay,

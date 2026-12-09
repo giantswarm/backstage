@@ -8,7 +8,7 @@ import {
 import { makeStyles } from '@material-ui/core';
 
 import { NoPreviewReason } from '@giantswarm/backstage-plugin-agent-platform-common';
-import { formatBytes } from '../../../lib/formatNumbers';
+import { formatBytes } from '@giantswarm/backstage-plugin-ui-react';
 import { TimelineItem } from '../../../lib/kagentTimeline';
 
 const useStyles = makeStyles(theme => ({

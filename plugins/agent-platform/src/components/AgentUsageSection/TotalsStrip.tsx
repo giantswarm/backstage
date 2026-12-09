@@ -1,18 +1,17 @@
 import { makeStyles, Theme } from '@material-ui/core';
 import { Skeleton } from '@backstage/ui';
-import { Stat } from '@giantswarm/backstage-plugin-ui-react';
+import { Stat, formatCount } from '@giantswarm/backstage-plugin-ui-react';
+import { lastDaysNoun } from '@giantswarm/backstage-plugin-gs-react';
 import { SessionUsageTotals } from '@giantswarm/backstage-plugin-agent-platform-common';
 import { type TokenRates } from '../../lib/costEstimate';
 import { sessionSpend } from '../../lib/usageKpis';
 import {
-  formatCount,
   formatMoney,
   formatTokens,
   formatUsd,
   USD,
   type Currency,
 } from '../../lib/formatNumbers';
-import { lastDaysNoun } from '../../lib/usageWindow';
 
 const useStyles = makeStyles((theme: Theme) => ({
   strip: {

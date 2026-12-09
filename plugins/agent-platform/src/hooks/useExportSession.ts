@@ -1,8 +1,7 @@
 import { useCallback, useRef } from 'react';
 import { toastApiRef, useApi } from '@backstage/frontend-plugin-api';
 import { QueryClient } from '@tanstack/react-query';
-import { saveFile } from '@giantswarm/backstage-plugin-ui-react';
-import { formatCount } from '@giantswarm/backstage-plugin-agent-platform-common';
+import { saveFile, formatCount } from '@giantswarm/backstage-plugin-ui-react';
 import {
   useTrackedMutation,
   type PortalEventAttributes,

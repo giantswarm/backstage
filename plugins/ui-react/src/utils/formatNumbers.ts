@@ -1,10 +1,6 @@
 /**
- * Number and duration formatting shared by the Agent Platform's plugins: the agent-platform
- * plugin and muster put counts, latencies and sizes side by side on one page
- * (Usage), so they format them through one implementation. Here rather than in
- * either plugin because muster must not depend on agent-platform; here rather
- * than in `ui-react` because these are the platform's own quantities, not
- * generic display.
+ * Counts, durations and sizes, formatted one way across the portal: the
+ * agent-platform and muster plugins put them side by side on one page (Usage).
  *
  * **One fixed presentation, `en-US`, whatever the browser's locale**: the
  * decimal mark is fixed by `toFixed`, so the thousands grouping is fixed to

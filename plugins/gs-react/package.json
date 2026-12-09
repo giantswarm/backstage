@@ -2,7 +2,7 @@
   "name": "@giantswarm/backstage-plugin-gs-react",
   "version": "0.1.1",
   "license": "Apache-2.0",
-  "description": "Web library shared by the Giant Swarm frontend plugins: the configuration the signed-in portal reads, and InstallationColumnsBlueprint, with which other plugins add columns to the Installations page",
+  "description": "Web library shared by the Giant Swarm frontend plugins: the configuration the signed-in portal reads, the Usage screen's time window, and InstallationColumnsBlueprint, with which other plugins add columns to the Installations page",
   "main": "src/index.ts",
   "types": "src/index.ts",
   "publishConfig": {

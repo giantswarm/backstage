@@ -1,4 +1,4 @@
-import { formatDayTooltip } from '@giantswarm/backstage-plugin-agent-platform-common';
+import { formatDayTooltip } from '@giantswarm/backstage-plugin-ui-react';
 /**
  * The arithmetic behind `ActivityHeatmap`, kept apart from the drawing so the
  * calendar layout and the colour levels are testable without an SVG.

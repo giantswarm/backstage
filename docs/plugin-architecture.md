@@ -94,7 +94,8 @@ The libraries and their domains:
 - `flux-react`: the views, cards and hooks that show Flux resources, and the
   blueprints for extending them.
 - `gs-react`: the signed-in person's configuration, the lifetime of their ID
-  token, and the blueprints other plugins attach to gs's pages with.
+  token, the Usage screen's time window and its URL parameter, and the
+  blueprints other plugins attach to gs's pages with.
 - `analytics-react`: the portal's events and the hooks that track them
   (`docs/telemetry.md`).
 - `error-reporter-react`: the error reporter's API ref.

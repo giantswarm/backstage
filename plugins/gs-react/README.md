@@ -1,6 +1,6 @@
 # gs-react
 
-Web library shared by the Giant Swarm frontend plugins: the signed-in config, the ID token's lifetime, and the blueprints with which other plugins attach to the gs plugin's pages.
+Web library shared by the Giant Swarm frontend plugins: the signed-in config, the ID token's lifetime, the Usage screen's time window, and the blueprints with which other plugins attach to the gs plugin's pages.
 
 ## The signed-in config
 
@@ -43,6 +43,14 @@ To read a new key in the browser: leave its `config.d.ts` entry at the
 default (backend) visibility, add the path to `SIGNED_IN_CONFIG_PATHS` and read
 it through this package. `@visibility frontend` is reserved for what the
 sign-in page itself needs.
+
+## The Usage screen's time window
+
+`usageWindow` holds the time window the Usage pages show (the last N days or
+a calendar month), its URL parameter (`USAGE_WINDOW_PARAM`, parsed and
+written by `parseUsageWindowParam` and `formatUsageWindowParam`), the options
+offered and the labels for them, for every plugin that shows or links to
+usage.
 
 ## Columns on the Installations page
 

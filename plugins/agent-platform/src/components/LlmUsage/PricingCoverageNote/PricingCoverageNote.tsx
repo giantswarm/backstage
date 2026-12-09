@@ -6,9 +6,9 @@ import {
   ShowMore,
   usePhoneColumns,
   usePhoneLayout,
+  formatCount,
 } from '@giantswarm/backstage-plugin-ui-react';
 import type { UnpricedModelRow } from '../../../lib/llmUsage';
-import { formatCount } from '../../../lib/formatNumbers';
 import { sortUsageRows } from '../../AgentUsageSection/helpers';
 import { UsageCard } from '../UsageCard';
 import { NameCell } from '../NameCell';

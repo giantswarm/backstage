@@ -1,8 +1,8 @@
 import { describeMimirFailure } from '@giantswarm/backstage-plugin-ui-react';
+import { lastDaysNoun } from '@giantswarm/backstage-plugin-gs-react';
 import type { TokenRateTier } from '../hooks/useTokenRates';
 import { pricedTokenCount } from './costEstimate';
 import { formatTokens } from './formatNumbers';
-import { lastDaysNoun } from './usageWindow';
 
 export type CostBasis = {
   tier: TokenRateTier;
