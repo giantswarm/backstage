@@ -2,7 +2,7 @@ import { renderInTestApp } from '@backstage/frontend-test-utils';
 import { kubernetesApiRef } from '@backstage/plugin-kubernetes-react';
 import { TestApiProvider } from '@backstage/test-utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- cluster-manager is reached and signed in to through muster.
 import {
@@ -41,8 +41,25 @@ const DRY_RUN: ClusterWriteResult = {
       action: 'would-delete',
     },
   ],
-  withCluster: ['demo1-gpu00', 'demo1-gpu-operator', 'demo1-agent-platform'],
+  withCluster: [
+    'org-acme/demo1-agent-platform',
+    'org-acme/demo1-coredns',
+    'org-acme/demo1-gpu-operator',
+    'org-acme/demo1-gpu00',
+  ],
   models: ['qwen3-4b'],
+};
+
+/** `list_clusters`' entry of the cluster: what cluster-manager added to it. */
+const MANAGED = {
+  name: 'demo1',
+  namespace: 'org-acme',
+  organization: 'acme',
+  poolReleases: [{ name: 'demo1-gpu00', namespace: 'org-acme' }],
+  gpuOperator: { readiness: { release: { name: 'demo1-gpu-operator' } } },
+  serving: {
+    readiness: { release: { name: 'demo1-agent-platform' }, children: [] },
+  },
 };
 
 const UNINSTALL_STEP =
@@ -240,6 +257,9 @@ function makeMusterApi(scenario: Scenario = {}) {
   let dryRuns = 0;
   const callTool = jest.fn(
     async (name: string, args: Record<string, unknown>) => {
+      if (name === 'x_cluster-manager_list_clusters') {
+        return { clusters: [MANAGED] };
+      }
       if (name !== 'x_cluster-manager_delete_cluster') {
         throw new Error(`unexpected tool ${name}`);
       }
@@ -324,13 +344,19 @@ async function deleteCluster(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: 'Delete cluster' }));
 }
 
-const writesOf = (callTool: jest.Mock) =>
+/** The calls of `delete_cluster`: the dialog reads `list_clusters` beside them. */
+const deletesOf = (callTool: jest.Mock) =>
   callTool.mock.calls.filter(
+    call => call[0] === 'x_cluster-manager_delete_cluster',
+  );
+
+const writesOf = (callTool: jest.Mock) =>
+  deletesOf(callTool).filter(
     call => !(call[1] as Record<string, unknown>).dryRun,
   );
 
 const dryRunsOf = (callTool: jest.Mock) =>
-  callTool.mock.calls.filter(
+  deletesOf(callTool).filter(
     call => (call[1] as Record<string, unknown>).dryRun,
   );
 
@@ -339,14 +365,24 @@ describe('DeleteClusterDialog', () => {
     const user = userEvent.setup();
     const { callTool } = await renderDialog({}, false);
 
+    expect(await screen.findByTestId('removal-summary')).toHaveTextContent(
+      'Deletes cluster demo1 in organization acme from inst-1, with its 1 GPU node pool, GPU operator and model serving, 1 app and 1 served model.',
+    );
+    // The objects by kind, each closed.
+    const kinds = within(screen.getByTestId('removal-groups'));
+    expect(kinds.getByRole('button', { name: 'HelmRelease' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    await user.click(screen.getByRole('button', { name: 'Technical details' }));
+    const details = await screen.findByTestId('removal-technical-details');
     expect(
-      await screen.findByText(
-        'Goes with the cluster: demo1-gpu00, demo1-gpu-operator, demo1-agent-platform.',
-      ),
-    ).toBeInTheDocument();
+      within(details).getByRole('list', { name: 'Objects' }),
+    ).toHaveTextContent('HelmRelease org-acme/demo1');
+    expect(within(details).getByTitle('Would be deleted')).toBeInTheDocument();
     expect(
-      screen.getByText('Served on it, and gone with it: qwen3-4b.'),
-    ).toBeInTheDocument();
+      within(details).getByRole('list', { name: 'Models served' }),
+    ).toHaveTextContent('qwen3-4b');
     const remove = screen.getByRole('button', { name: 'Delete cluster' });
     // Pressable before the name is typed: the field says what is missing.
     await user.click(remove);
@@ -535,10 +571,6 @@ describe('DeleteClusterDialog', () => {
           'Still being removed: HelmRelease org-acme/demo1-llm-d.',
         ),
       );
-      expect(whatGoes).toHaveTextContent(
-        'HelmRelease org-acme/demo1-observability: would-delete',
-      );
-      expect(whatGoes).not.toHaveTextContent('demo1-llm-d: would-delete');
       await deleteCluster(user);
 
       const first = await screen.findByTestId('delete-pass');
@@ -945,7 +977,11 @@ describe('DeleteClusterDialog', () => {
     let land: () => void = () => {};
     let applies = 0;
     muster.callTool.mockImplementation(async (name, args) => {
-      if (!args.dryRun && ++applies === 2) {
+      if (
+        name === 'x_cluster-manager_delete_cluster' &&
+        !args.dryRun &&
+        ++applies === 2
+      ) {
         await new Promise<void>(resolve => {
           land = resolve;
         });
@@ -1025,7 +1061,7 @@ describe('DeleteClusterDialog', () => {
     const dryRunsAndApply = muster.callTool.getMockImplementation()!;
     let land: () => void = () => {};
     muster.callTool.mockImplementation(async (name, args) => {
-      if (!args.dryRun) {
+      if (name === 'x_cluster-manager_delete_cluster' && !args.dryRun) {
         await new Promise<void>(resolve => {
           land = resolve;
         });

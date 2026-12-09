@@ -1,14 +1,12 @@
-import { Flex, Text } from '@backstage/ui';
+import { Flex, Skeleton, Text } from '@backstage/ui';
 import {
   countNoun,
   SimpleAccordion,
 } from '@giantswarm/backstage-plugin-ui-react';
 
 import { useManagedClusters } from '../../../hooks/useClusterManager';
-import type {
-  ClusterWriteResult,
-  ObjectAction,
-} from '../../../lib/clusterManager';
+import type { ClusterWriteResult } from '../../../lib/clusterManager';
+import { ObjectActionList } from '../../ObjectActionList';
 import {
   summarizeRemoval,
   type RemovalGroup,
@@ -44,8 +42,9 @@ export function RemovalPreview({
   states,
 }: RemovalPreviewProps) {
   // Tells the GPU pools and serving releases cluster-manager added from the
-  // cluster's default apps; without it they all count as apps.
-  const { clusters } = useManagedClusters(installation);
+  // cluster's default apps; without it they all count as apps. The sentence
+  // waits for it, so its counts don't change under the reader.
+  const { clusters, isLoading } = useManagedClusters(installation);
   const managed = clusters.find(
     c => c.name === name && c.namespace === result.namespace,
   );
@@ -55,11 +54,15 @@ export function RemovalPreview({
   );
   return (
     <Flex direction="column" gap="3" data-testid="what-goes">
-      <Text variant="body-medium" data-testid="removal-summary">
-        Deletes cluster <strong>{name}</strong> in organization{' '}
-        <strong>{organization}</strong> from <strong>{installation}</strong>
-        {withWhat(summary)}.
-      </Text>
+      {isLoading ? (
+        <Skeleton width="100%" height={20} />
+      ) : (
+        <Text variant="body-medium" data-testid="removal-summary">
+          Deletes cluster <strong>{name}</strong> in organization{' '}
+          <strong>{organization}</strong> from <strong>{installation}</strong>
+          {withWhat(summary)}.
+        </Text>
+      )}
       {result.modelsNote && (
         <Text variant="body-small" color="secondary">
           Served models: {result.modelsNote}
@@ -105,18 +108,7 @@ function withWhat(summary: RemovalSummary): string {
 /** The objects of one kind, closed until opened. */
 function KindGroup({ group }: { group: RemovalGroup }) {
   return (
-    <SimpleAccordion
-      title={
-        <>
-          {group.kind}{' '}
-          <Text as="span" variant="body-small" color="secondary">
-            {group.items.length}
-          </Text>
-        </>
-      }
-      headingLevel={4}
-      lazy
-    >
+    <SimpleAccordion title={group.kind} headingLevel={4} lazy>
       <Flex direction="column" gap="1" data-testid="removal-group">
         {group.items.map(item => (
           <Text key={`${item.namespace}/${item.name}`} variant="body-small">
@@ -135,34 +127,59 @@ function KindGroup({ group }: { group: RemovalGroup }) {
   );
 }
 
-/** The dry run's answer in full: every object with its action, the releases that go with the cluster, the warnings and the next step. */
-function TechnicalDetails({ result }: { result: ClusterWriteResult }) {
-  const line = (object: ObjectAction) =>
-    `${object.kind} ${object.namespace ? `${object.namespace}/` : ''}${object.name}: ${object.action}`;
+/** A list of plain strings, one per row. */
+function NameList({ label, names }: { label: string; names: string[] }) {
   return (
-    <Flex direction="column" gap="2" data-testid="removal-technical-details">
-      <Text variant="body-small">
-        delete_cluster's dry run: what it deletes itself, and the releases that
-        go with the cluster's uninstall.
-      </Text>
-      <Text variant="body-small" color="secondary">
-        {result.objects.map(line).join(' · ')}
-      </Text>
-      {(result.withCluster ?? []).length > 0 && (
-        <Text variant="body-small" color="secondary">
-          With the cluster: {(result.withCluster ?? []).join(', ')}
-        </Text>
-      )}
-      {(result.models ?? []).length > 0 && (
-        <Text variant="body-small" color="secondary">
-          Served on it: {(result.models ?? []).join(', ')}
-        </Text>
-      )}
-      {(result.warnings ?? []).map(warning => (
-        <Text key={warning} variant="body-small" color="secondary">
-          {warning}
-        </Text>
+    <ul
+      aria-label={label}
+      style={{
+        margin: 0,
+        paddingLeft: 'var(--bui-space-5)',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 'var(--bui-space-1)',
+      }}
+    >
+      {names.map(name => (
+        <li key={name}>
+          <Text variant="body-small">{name}</Text>
+        </li>
       ))}
+    </ul>
+  );
+}
+
+/** Deletes that will happen, shown with the green check. */
+const DELETES = ['would-delete', 'delete'];
+
+/** The dry run's answer in full: every object with its action, the releases that go with the cluster, the served models and the next step. The warnings are left out: the ones a dry run gives repeat the models. */
+function TechnicalDetails({ result }: { result: ClusterWriteResult }) {
+  const withCluster = result.withCluster ?? [];
+  const models = result.models ?? [];
+  return (
+    <Flex direction="column" gap="3" data-testid="removal-technical-details">
+      <Flex direction="column" gap="1">
+        <Text variant="body-small" weight="bold">
+          Deleted by delete_cluster
+        </Text>
+        <ObjectActionList objects={result.objects} checked={DELETES} />
+      </Flex>
+      {withCluster.length > 0 && (
+        <Flex direction="column" gap="1">
+          <Text variant="body-small" weight="bold">
+            Removed with the cluster&apos;s uninstall
+          </Text>
+          <NameList label="Removed with the uninstall" names={withCluster} />
+        </Flex>
+      )}
+      {models.length > 0 && (
+        <Flex direction="column" gap="1">
+          <Text variant="body-small" weight="bold">
+            Models served
+          </Text>
+          <NameList label="Models served" names={models} />
+        </Flex>
+      )}
       {result.nextStep && (
         <Text variant="body-small" color="secondary">
           Next: {result.nextStep}

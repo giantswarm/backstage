@@ -376,13 +376,6 @@ export function DeleteClusterDialog({
           <DialogHeader>Delete cluster {name}?</DialogHeader>
           <DialogBody>
             <Flex direction="column" gap="3" ref={scope}>
-              <Text variant="body-medium">
-                Removes {name} from {installation} as you, through
-                cluster-manager: helm-controller uninstalls the cluster and its
-                default apps, and what cluster-manager created on it goes with
-                it.
-              </Text>
-
               {checking && (
                 <Flex direction="column" gap="1" data-testid="delete-checking">
                   <Text variant="body-small" color="secondary">
