@@ -39,6 +39,7 @@ function fakeAuthProviders(broker: string[]) {
     getProviders: () => [],
     getMainAuthApi: () => ({
       getIdToken: () => Promise.resolve('main-token'),
+      getAccessToken: () => Promise.resolve('main-token'),
       sessionState$: () => ({ subscribe: () => ({ unsubscribe: () => {} }) }),
     }),
   } as any;

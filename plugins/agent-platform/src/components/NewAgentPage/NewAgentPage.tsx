@@ -28,7 +28,6 @@ import { AgentAvatarPreview } from '../AgentAvatarPreview';
 import { ModelConfigsProvider, useModelConfigs } from '../ModelConfigsProvider';
 import { useEnvironmentField } from './hooks/useEnvironmentField';
 import { useOwnerField } from './hooks/useOwnerField';
-import { ownerOf } from '../../lib/tenants';
 import { ModelConfigPicker } from '../ModelConfigPicker';
 import { HarnessPicker, useRuntimeChoices } from '../HarnessPicker';
 import { DefaultWorkspacePicker } from '../DefaultWorkspacePicker';
@@ -43,7 +42,6 @@ import {
   runtimeLabel,
 } from '../../lib/harnesses';
 import { MAX_SYSTEM_MESSAGE_LENGTH } from '../../lib/systemMessage';
-import { useOrganizationDirectory } from '../OrganizationDirectoryProvider';
 
 const useStyles = makeStyles({
   // The info button sits in the line of text, on its baseline.
@@ -58,19 +56,14 @@ const useStyles = makeStyles({
 });
 
 export function NewAgentPage() {
-  // A public agent's place decides where its models are read: a Customize
-  // pin on another environment would otherwise leave that one the sole
-  // environment with models, and the field would move the agent there.
-  const { state } = useNewAgentForm();
   return (
-    <ModelConfigsProvider pinnedOver={state.publicAgent?.installation}>
+    <ModelConfigsProvider>
       <NewAgentPageContent />
     </ModelConfigsProvider>
   );
 }
 
 function NewAgentPageContent() {
-  const { directory, platformNamespaceOf } = useOrganizationDirectory();
   const classes = useStyles();
   const navigate = useNavigate();
   const links = useAgentWizardLinks();
@@ -220,9 +213,7 @@ function NewAgentPageContent() {
         : state.harness.name;
   }
   const defaultsSummary = `${runtimeName} runtime${
-    !pairInMain && owner.sole
-      ? `, owner ${ownerOf(owner.sole, directory, platformNamespaceOf(state.installation ?? ''))}`
-      : ''
+    !pairInMain && owner.soleLabel ? `, owner ${owner.soleLabel}` : ''
   }${
     state.defaultWorkspace
       ? `, default workspace ${state.defaultWorkspace}`

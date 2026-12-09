@@ -156,6 +156,42 @@ export function othersUncountedReason(
 }
 
 /** Where a move goes, as the dialog names it in a sentence. */
+/**
+ * A move's words, as the person sees the action: Make public, or Limit to
+ * the organization (`organizationLabel`, its display name).
+ */
+export function agentMoveWords(
+  to: AgentMoveTarget,
+  organizationLabel: string,
+): {
+  /** The action, as the menu item, the dialog's confirm and its title say it. */
+  action: string;
+  /** The confirm while the move runs. */
+  busy: string;
+  /** The dialog's title, for the agent `label`. */
+  ask: (label: string) => string;
+  /** The toast after it. */
+  done: (label: string) => string;
+  /** A refused dry run's title. */
+  failed: (label: string) => string;
+} {
+  return to === 'public'
+    ? {
+        action: 'Make public',
+        busy: 'Making public…',
+        ask: label => `Make "${label}" public?`,
+        done: label => `Made ${label} public`,
+        failed: label => `Could not make ${label} public`,
+      }
+    : {
+        action: `Limit to ${organizationLabel}`,
+        busy: 'Limiting…',
+        ask: label => `Limit "${label}" to ${organizationLabel}?`,
+        done: label => `Limited ${label} to ${organizationLabel}`,
+        failed: label => `Could not limit ${label} to ${organizationLabel}`,
+      };
+}
+
 export type AgentMovePlace = {
   toPublic: boolean;
   /** The organization as the page names it. */
@@ -220,7 +256,7 @@ export function moveModelRefusal(
 
 /**
  * {@link moveModelRefusal} in plain words, with what the person does about
- * it on the organization's Models tab.
+ * it under Customize › Models.
  */
 export function moveModelRefusalReason(
   { model, reason }: MoveModelRefusal,
@@ -228,8 +264,8 @@ export function moveModelRefusalReason(
 ): string {
   if (reason === 'noModels') {
     return toPublic
-      ? `Nothing was moved. It runs on ${model}, and there is no public model yet to switch it to. Add a public model on the Models tab, then try again.`
-      : `Nothing was moved. It runs on ${model}, and ${organizationLabel} has no model yet to switch it to. Add a model on the Models tab, then try again.`;
+      ? `Nothing was moved. It runs on ${model}, and there is no public model yet to switch it to. Add a public model under Customize → Models, then try again.`
+      : `Nothing was moved. It runs on ${model}, and ${organizationLabel} has no model yet to switch it to. Add a model under Customize → Models, then try again.`;
   }
   const models = toPublic ? 'public models' : `models of ${organizationLabel}`;
   const missing = toPublic
@@ -239,7 +275,7 @@ export function moveModelRefusalReason(
     reason === 'severalDefaults'
       ? `several ${models} are marked as the default`
       : `none of the ${models} is the default`;
-  return `Nothing was moved. ${missing}, which it runs on, and ${defaults}, so the move has no model to switch it to. Set one as the default on the Models tab, or add one named ${model}, then try again.`;
+  return `Nothing was moved. ${missing}, which it runs on, and ${defaults}, so the move has no model to switch it to. Set one as the default under Customize → Models, or add one named ${model}, then try again.`;
 }
 
 /**

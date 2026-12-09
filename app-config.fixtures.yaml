@@ -88,6 +88,12 @@ roadmap:
 
 agentPlatform:
   fixtures: true
+  # The context window of the model the seeded agents run on
+  # (FIXTURE_AGENT_MODEL), so a session's context chip shows its ring and share.
+  # Merged into app-config.yaml's table, which names only Claude models.
+  models:
+    contextWindows:
+      'gpt-4.1-mini': 1047576
   # The skill repositories of the data set, served by the fixture
   # SkillDiscoveryApi rather than read from GitHub (`portalSkillRepositories`
   # in the agent-platform plugin's fixtures; a test checks the list).

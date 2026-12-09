@@ -12,11 +12,12 @@ import type { OrganizationConnector } from './organizations';
 /**
  * What the Tools step and the review call them. Apart from the muster
  * servers of the organization's namespace, which the step's connector cards
- * mark "The organization's own connector": these are the ones the
- * organization page's Connectors tab lists.
+ * mark "The organization's own connector": an agent calls these with the
+ * credential the organization stored, and the portal lists them nowhere
+ * else.
  */
 export const ORGANIZATION_CONNECTORS_LABEL =
-  'Connectors from the organization page';
+  "Connectors with the organization's credential";
 
 /**
  * Whether a write tool's input schema takes `connectors`: agent-manager

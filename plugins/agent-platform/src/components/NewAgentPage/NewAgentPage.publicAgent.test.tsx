@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes, useNavigate } from 'react-router-dom';
+import { Route, Routes } from 'react-router-dom';
 import { identityApiRef } from '@backstage/frontend-plugin-api';
 import { mockApis, renderInTestApp } from '@backstage/frontend-test-utils';
 import { TestApiProvider } from '@backstage/test-utils';
@@ -22,10 +22,10 @@ import { agentManagerFixtureServer } from '../../apis/fixtures/mcpServers/agentM
 import { answerInventory } from '../../lib/__fixtures__/installationInventory';
 import { musterApiOf } from '../../lib/__testUtils__/musterApiOf';
 import {
-  newPublicAgentState,
   publicAgentRefused,
   type PublicAgentTarget,
 } from '../../lib/publicNamespaces';
+import { modelsRouteRef } from '../../routes';
 import { NewAgentFormProvider, useNewAgentForm } from '../NewAgentFormProvider';
 import { NewAgentStep } from '../NewAgentStep';
 import { ModelConfigPicker } from '../ModelConfigPicker';
@@ -82,8 +82,8 @@ jest.mock('@giantswarm/backstage-plugin-gs', () => ({
  * The Owner field and the model picker as the Details step places them, and
  * what the form holds; Pick connectors sets the toolset the Tools step would
  * (`picks`, by the owner held), Environment picks another environment as the
- * Environment field does, and New public agent is the organization page's
- * button for `target`, or for its organization on another environment.
+ * Environment field does, and Hold the public place sets `target` as a
+ * draft brought back would, or its organization on another environment.
  */
 function Step({
   target,
@@ -92,9 +92,9 @@ function Step({
   target: PublicAgentTarget;
   picks: (tenant: string) => string[];
 }) {
-  const { state, fieldErrors, setToolset, setInstallation } = useNewAgentForm();
+  const { state, fieldErrors, setToolset, setInstallation, setPublicAgent } =
+    useNewAgentForm();
   const { isLoadingOf } = useOrganizationDirectory();
-  const navigate = useNavigate();
   // Every problem shows at once, as after a blocked Continue.
   const owner = useOwnerField({ errorFor: (_field, problem) => problem });
   return (
@@ -119,48 +119,50 @@ function Step({
       >
         Pick connectors
       </button>
+      <button type="button" onClick={() => setInstallation(INSTALLATION)}>
+        {`Environment ${INSTALLATION}`}
+      </button>
       <button type="button" onClick={() => setInstallation(OTHER_INSTALLATION)}>
         {`Environment ${OTHER_INSTALLATION}`}
       </button>
-      <button
-        type="button"
-        onClick={() => navigate('/new', { state: newPublicAgentState(target) })}
-      >
-        New public agent
+      <button type="button" onClick={() => setPublicAgent(target)}>
+        Hold the public place
       </button>
       <button
         type="button"
         onClick={() =>
-          navigate('/new', {
-            state: newPublicAgentState({
-              ...target,
-              installation: OTHER_INSTALLATION,
-            }),
-          })
+          setPublicAgent({ ...target, installation: OTHER_INSTALLATION })
         }
       >
-        {`New public agent on ${OTHER_INSTALLATION}`}
+        {`Hold the public place on ${OTHER_INSTALLATION}`}
       </button>
     </>
   );
 }
 
 /**
- * The Details step, opened by an organization's page with New public agent
- * for the public namespace of the person's organization of `role`.
+ * The Details step, with the public namespace of the person's organization
+ * of `role` as the owner: picked in the Owner field (`field`, an admin's
+ * way), or held by the form as a draft brings it back (`draft`).
  * `publicListing`: `list_agents` with `public: true` waits until the test
  * calls `answerPublicListing` (`held`), or fails (`failed`).
+ * `modelReads`: `list_model_configs` waits until the test calls
+ * `answerModelReads` (`held`).
  */
 async function openFor(
   role: OrganizationRole,
   {
     reopen = false,
+    entry = role === 'admin' ? 'field' : 'draft',
     picks = () => [],
     publicListing,
+    modelReads,
   }: {
     reopen?: boolean;
+    entry?: 'field' | 'draft' | 'none';
     picks?: (tenant: string) => string[];
     publicListing?: 'held' | 'failed';
+    modelReads?: 'held';
   } = {},
 ) {
   const data = createFixtureDataSet({ now: NOW });
@@ -169,6 +171,10 @@ async function openFor(
   let answerPublicListing = () => {};
   const held = new Promise<void>(resolve => {
     answerPublicListing = resolve;
+  });
+  let answerModelReads = () => {};
+  const modelReadsHeld = new Promise<void>(resolve => {
+    answerModelReads = resolve;
   });
   const musterApi = {
     ...fixtureApi,
@@ -181,6 +187,11 @@ async function openFor(
         return publicListing === 'held'
           ? held.then(() => fixtureApi.callTool(name, args, installation))
           : Promise.reject(new Error('agent-manager did not answer'));
+      }
+      if (modelReads && name.endsWith('_list_model_configs')) {
+        return modelReadsHeld.then(() =>
+          fixtureApi.callTool(name, args, installation),
+        );
       }
       return fixtureApi.callTool(name, args, installation);
     },
@@ -225,16 +236,6 @@ async function openFor(
           <NewAgentFormProvider persistDraft>
             <Routes>
               <Route
-                path="/start"
-                element={
-                  <Navigate
-                    to="/new"
-                    replace
-                    state={newPublicAgentState(target)}
-                  />
-                }
-              />
-              <Route
                 path="/new"
                 element={
                   <NewAgentStep details>
@@ -248,17 +249,82 @@ async function openFor(
       </QueryClientProvider>
     </TestApiProvider>,
     {
-      // Reopened: the form's own address, as a reload brings it back.
-      initialRouteEntries: [reopen ? '/new' : '/start'],
+      initialRouteEntries: ['/new'],
+      mountedRoutes: { '/customize/models': modelsRouteRef },
       apis: [[identityApiRef, mockApis.identity({ userEntityRef: PERSON })]],
     },
   );
-  return { listed, target, answerPublicListing };
+  if (!reopen && entry !== 'none') {
+    await holdPublicPlace(target, entry, listed.displayName ?? listed.name);
+  }
+  return {
+    data,
+    state,
+    listed,
+    target,
+    answerPublicListing,
+    answerModelReads,
+  };
 }
 
 const form = () => screen.getByRole('status', { name: 'form' });
+/** The Owner field with Public picked. */
+const publicPicked = async () =>
+  expect(
+    await screen.findByRole('radio', { name: /^Public/, checked: true }),
+  ).toBeInTheDocument();
 const toolset = () => screen.getByRole('status', { name: 'toolset' });
 const directory = () => screen.getByRole('status', { name: 'directory' });
+
+/** Picks `name` in the Owner field, where it is not picked already. */
+async function pickOwner(name: string) {
+  const user = userEvent.setup();
+  const owner = await screen.findByRole('button', { name: /Owner$/ });
+  if (owner.textContent?.includes(name)) {
+    return;
+  }
+  await user.click(owner);
+  await user.click(
+    await screen.findByRole('option', { name: new RegExp(`^${name}`) }),
+  );
+}
+
+/** The environment of the form, picked where it is not yet. */
+async function pickEnvironment() {
+  const user = userEvent.setup();
+  const environment = await screen.findByRole('button', {
+    name: `Environment ${INSTALLATION}`,
+  });
+  if (!form().textContent?.includes(`installation=${INSTALLATION} `)) {
+    await user.click(environment);
+  }
+}
+
+/**
+ * The organization's public namespace as the agent's place, by `entry`: on
+ * the field, its organization (`owner`) as Owner and Public as Visibility.
+ */
+async function holdPublicPlace(
+  target: PublicAgentTarget,
+  entry: 'field' | 'draft',
+  owner: string,
+) {
+  const user = userEvent.setup();
+  if (entry === 'draft') {
+    await user.click(
+      await screen.findByRole('button', { name: 'Hold the public place' }),
+    );
+    return;
+  }
+  await pickEnvironment();
+  await pickOwner(owner);
+  const publicRadio = await screen.findByRole('radio', { name: /^Public/ });
+  await waitFor(() => expect(publicRadio).toBeEnabled());
+  await user.click(publicRadio);
+  await waitFor(() =>
+    expect(form()).toHaveTextContent(`tenant=${target.namespace} `),
+  );
+}
 
 beforeEach(() => {
   window.sessionStorage.clear();
@@ -266,15 +332,14 @@ beforeEach(() => {
 afterEach(() => answerInventory());
 
 describe('New agent: an agent of an organization’s public namespace', () => {
-  it('creates it in the public namespace the organization’s page started it in, said with the Public badge', async () => {
+  it('creates it in the public namespace an admin picks as its Public owner', async () => {
     const { listed, target } = await openFor('admin');
 
-    expect(
-      await screen.findByText(
-        new RegExp(`shared with everyone on ${INSTALLATION}`),
-      ),
-    ).toHaveTextContent(listed.displayName ?? listed.name);
-    expect(screen.getByText('Public')).toBeInTheDocument();
+    await publicPicked();
+    // Owner first, Visibility apart from it.
+    expect(screen.getByRole('button', { name: /Owner$/ })).toHaveTextContent(
+      listed.displayName ?? listed.name,
+    );
     await waitFor(() =>
       expect(form()).toHaveTextContent(
         `installation=${INSTALLATION} tenant=${target.namespace} error=`,
@@ -290,35 +355,87 @@ describe('New agent: an agent of an organization’s public namespace', () => {
 
   it('keeps the public place over a reload, with nothing typed yet', async () => {
     const { target } = await openFor('admin');
-    await screen.findByText(/shared with everyone/);
+    await publicPicked();
     cleanup();
 
     await openFor('admin', { reopen: true });
 
-    expect(await screen.findByText(/shared with everyone/)).toBeInTheDocument();
+    await publicPicked();
     await waitFor(() =>
       expect(form()).toHaveTextContent(`tenant=${target.namespace} error=`),
     );
   });
 
-  it("offers the person's organizations again on Choose another owner", async () => {
+  it("offers the person's organizations again on Organization", async () => {
     const user = userEvent.setup();
     const { listed, target } = await openFor('admin');
-    await screen.findByText(/shared with everyone/);
+    await publicPicked();
 
-    await user.click(
-      screen.getByRole('button', { name: 'Choose another owner' }),
-    );
+    await user.click(screen.getByRole('radio', { name: /^Organization/ }));
 
     await waitFor(() =>
       expect(form()).toHaveTextContent(/tenant=agents-\S+ error=$/),
     );
     expect(form()).not.toHaveTextContent(target.namespace);
-    expect(screen.queryByText('Public')).toBeNull();
+    expect(screen.getByRole('radio', { name: /^Organization/ })).toBeChecked();
     expect(listed.namespace).toBeDefined();
   });
 
-  it('keeps the public connectors picked on Choose another owner', async () => {
+  it('keeps the Owner and Visibility fields, and the focus, on a move between Public and Organization', async () => {
+    const user = userEvent.setup();
+    const { target } = await openFor('admin');
+    await publicPicked();
+    const owner = screen.getByRole('button', { name: /Owner$/ });
+    const visibility = screen.getByRole('radiogroup', { name: 'Visibility' });
+
+    await user.click(screen.getByRole('radio', { name: /^Organization/ }));
+    await waitFor(() =>
+      expect(form()).toHaveTextContent(/tenant=agents-\S+ error=$/),
+    );
+    // The same fields, never mounted again, and the radio keeps the focus.
+    expect(owner).toBeInTheDocument();
+    expect(visibility).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /^Organization/ })).toHaveFocus();
+    expect(screen.queryByText('Loading your draft…')).toBeNull();
+
+    await user.click(screen.getByRole('radio', { name: /^Public/ }));
+    await waitFor(() =>
+      expect(form()).toHaveTextContent(`tenant=${target.namespace} error=`),
+    );
+    expect(owner).toBeInTheDocument();
+    expect(visibility).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /^Public/ })).toHaveFocus();
+  });
+
+  it('keeps Public chosen over an owner that does not offer it, for the next owner that does', async () => {
+    const { state, listed, target } = await openFor('admin');
+    await publicPicked();
+    const empty = state
+      .listOrganizations(INSTALLATION)
+      .organizations.find(
+        organization =>
+          organization.permissions.manage &&
+          organization.namespace &&
+          organization.publicNamespace &&
+          state.listModelConfigs(INSTALLATION, organization.publicNamespace)
+            .length === 0,
+      )!;
+    expect(empty).toBeDefined();
+
+    await pickOwner(empty.displayName ?? empty.name);
+    await waitFor(() =>
+      expect(form()).toHaveTextContent(`tenant=${empty.namespace} error=`),
+    );
+    expect(screen.getByRole('radio', { name: /^Organization/ })).toBeChecked();
+
+    await pickOwner(listed.displayName ?? listed.name);
+    await waitFor(() =>
+      expect(form()).toHaveTextContent(`tenant=${target.namespace} error=`),
+    );
+    expect(screen.getByRole('radio', { name: /^Public/ })).toBeChecked();
+  });
+
+  it('keeps the public connectors picked on Organization', async () => {
     const user = userEvent.setup();
     const { target } = await openFor('admin', {
       // Another organization's public connector, All; the public
@@ -337,9 +454,7 @@ describe('New agent: an agent of an organization’s public namespace', () => {
     const picked = `server:${QUINCE_PUBLIC}/handbook | server:${target.namespace}/notes | tool:x_${target.namespace}_wiki_search`;
     expect(toolset().textContent).toBe(picked);
 
-    await user.click(
-      screen.getByRole('button', { name: 'Choose another owner' }),
-    );
+    await user.click(screen.getByRole('radio', { name: /^Organization/ }));
 
     await waitFor(() =>
       expect(form()).toHaveTextContent(/tenant=agents-\S+ error=$/),
@@ -347,9 +462,9 @@ describe('New agent: an agent of an organization’s public namespace', () => {
     expect(toolset().textContent).toBe(picked);
   });
 
-  it('drops the connectors of the organization left, and keeps the public ones, when New public agent starts on the same environment', async () => {
+  it('drops the connectors of the organization left, and keeps the public ones, when Public is picked on the same environment', async () => {
     const user = userEvent.setup();
-    const { target } = await openFor('admin', {
+    const { listed, target } = await openFor('admin', {
       // The organization's own connectors, All and Read-only, and another
       // organization's public connector.
       picks: tenant => [
@@ -358,17 +473,15 @@ describe('New agent: an agent of an organization’s public namespace', () => {
         `server:${QUINCE_PUBLIC}/handbook`,
       ],
     });
-    await screen.findByText(/shared with everyone/);
-    await user.click(
-      screen.getByRole('button', { name: 'Choose another owner' }),
-    );
+    await publicPicked();
+    await user.click(screen.getByRole('radio', { name: /^Organization/ }));
     await waitFor(() =>
       expect(form()).toHaveTextContent(/tenant=agents-\S+ error=$/),
     );
     await waitFor(() => expect(directory()).toHaveTextContent(/^read$/));
     await user.click(screen.getByRole('button', { name: 'Pick connectors' }));
 
-    await user.click(screen.getByRole('button', { name: 'New public agent' }));
+    await holdPublicPlace(target, 'field', listed.displayName ?? listed.name);
 
     await waitFor(() =>
       expect(form()).toHaveTextContent(`tenant=${target.namespace} error=`),
@@ -407,10 +520,10 @@ describe('New agent: an agent of an organization’s public namespace', () => {
       { inventoryFails: true, change: environmentButton },
     ],
     [
-      'when New public agent starts there while the public listing of the environment left is read',
+      'when the public place there is held while the public listing of the environment left is read',
       {
         publicListing: 'held',
-        change: `New public agent on ${OTHER_INSTALLATION}`,
+        change: `Hold the public place on ${OTHER_INSTALLATION}`,
       },
     ],
     [
@@ -487,5 +600,118 @@ describe('New agent: an agent of an organization’s public namespace', () => {
     expect(
       screen.getByRole('button', { name: 'Choose another owner' }),
     ).toBeInTheDocument();
+  });
+
+  it('offers Public only for the organizations the person is an admin of, and says why elsewhere', async () => {
+    const { data, state } = await openFor('admin', { entry: 'none' });
+    await pickEnvironment();
+    const listed = state.listOrganizations(INSTALLATION).organizations;
+    const nameOf = (name: string) => {
+      const organization = listed.find(candidate => candidate.name === name);
+      return organization?.displayName ?? name;
+    };
+    const withModels = (name: string) => {
+      const publicNamespace = listed.find(
+        candidate => candidate.name === name,
+      )?.publicNamespace;
+      return (
+        publicNamespace !== undefined &&
+        state.listModelConfigs(INSTALLATION, publicNamespace).length > 0
+      );
+    };
+    const ofRole = (role: OrganizationRole) =>
+      data.organizations
+        .filter(
+          organization =>
+            organization.installation === INSTALLATION &&
+            organization.role === role &&
+            // Its changes are off on Pending erase and while Erasing.
+            !['pendingErase', 'deleting'].includes(organization.state) &&
+            listed.some(
+              candidate =>
+                candidate.name === organization.name &&
+                candidate.namespace &&
+                candidate.publicNamespace,
+            ),
+        )
+        .map(organization => organization.name);
+    const admins = ofRole('admin').filter(withModels);
+    const editors = ofRole('editor');
+    expect(admins.length).toBeGreaterThan(0);
+    expect(editors.length).toBeGreaterThan(0);
+
+    for (const name of admins) {
+      await pickOwner(nameOf(name));
+      const publicRadio = screen.getByRole('radio', { name: /^Public/ });
+      await waitFor(() => expect(publicRadio).toBeEnabled());
+    }
+    for (const name of editors) {
+      await pickOwner(nameOf(name));
+      const publicRadio = screen.getByRole('radio', { name: /^Public/ });
+      await waitFor(() => expect(publicRadio).toBeDisabled());
+      expect(
+        screen.getByRole('radiogroup', { name: 'Visibility' }),
+      ).toHaveAccessibleDescription(
+        `You may not create public agents for ${nameOf(name)}.`,
+      );
+      expect(
+        screen.getByRole('radio', { name: /^Organization/ }),
+      ).toBeChecked();
+    }
+  });
+
+  it('holds back Public for an owner without a public model, and links to New model', async () => {
+    const { state } = await openFor('admin', { entry: 'none' });
+    const empty = state
+      .listOrganizations(INSTALLATION)
+      .organizations.find(
+        organization =>
+          organization.permissions.manage &&
+          organization.namespace &&
+          organization.publicNamespace &&
+          state.listModelConfigs(INSTALLATION, organization.publicNamespace)
+            .length === 0,
+      )!;
+    expect(empty).toBeDefined();
+    const name = empty.displayName ?? empty.name;
+    await pickEnvironment();
+    await pickOwner(name);
+
+    const publicRadio = screen.getByRole('radio', { name: /^Public/ });
+    await waitFor(() => expect(publicRadio).toBeDisabled());
+    expect(
+      screen.getByRole('radiogroup', { name: 'Visibility' }),
+    ).toHaveAccessibleDescription(
+      `${name} has no public model yet: public agents run on one.`,
+    );
+    expect(publicRadio).toHaveAccessibleDescription(/^Add a public model/);
+    expect(
+      screen.getByRole('link', { name: /^Add a public model/ }),
+    ).toHaveAttribute('href', '/customize/models/new');
+    expect(screen.getByRole('radio', { name: /^Organization/ })).toBeChecked();
+  });
+
+  it('holds Public back until the public models are read, and then creates in the public namespace', async () => {
+    const { listed, target, answerModelReads } = await openFor('admin', {
+      entry: 'none',
+      modelReads: 'held',
+    });
+    const user = userEvent.setup();
+    const name = listed.displayName ?? listed.name;
+    await pickEnvironment();
+    await pickOwner(name);
+    const publicRadio = await screen.findByRole('radio', { name: /^Public/ });
+    expect(publicRadio).toBeDisabled();
+    expect(
+      screen.getByRole('radiogroup', { name: 'Visibility' }),
+    ).toHaveAccessibleDescription(`Reading ${name}’s public models…`);
+
+    await act(async () => answerModelReads());
+    await waitFor(() => expect(publicRadio).toBeEnabled());
+    await user.click(publicRadio);
+
+    await waitFor(() =>
+      expect(form()).toHaveTextContent(`tenant=${target.namespace} `),
+    );
   });
 });

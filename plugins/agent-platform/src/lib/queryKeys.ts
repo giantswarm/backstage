@@ -436,32 +436,6 @@ export function musterOrganizationConnectorsQueryKey(
   ] as const;
 }
 
-/**
- * `list_agents` of one of an organization's namespaces, by its name: its
- * organization namespace, or its public namespace (`isPublic`).
- */
-export function musterOrganizationAgentsQueryKey(
-  installation: string,
-  organization: string,
-  isPublic: boolean,
-) {
-  return [
-    ...musterOrganizationsAgentsQueryKey(installation),
-    organization,
-    isPublic ? 'public' : 'private',
-  ] as const;
-}
-
-/** Every organization's agent lists on one installation, to read them again. */
-export function musterOrganizationsAgentsQueryKey(installation: string) {
-  return [
-    'muster',
-    'agent-platform',
-    'agent-manager-organization-agents',
-    installation,
-  ] as const;
-}
-
 /** `move_agent`'s dry run of one agent's move, read while its dialog is open. */
 export function musterAgentMoveDryRunQueryKey(
   installation: string,

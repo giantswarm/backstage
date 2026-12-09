@@ -533,15 +533,25 @@ export async function createRouter(
    * its muster, unless calls are already refused: a muster that stopped
    * answering while its probe still says reachable would otherwise cost every
    * call a connection attempt until the probe's positive answer expires.
-   * Deduplicated by the cache.
+   * Deduplicated by the cache. When the address has no reachable MCP
+   * endpoint at all (no connection, or a 404), calls are refused at once
+   * instead: the probe cannot see every such case (an address with no MCP
+   * endpoint answers it 404), and each call would wait for the same failure
+   * again.
    */
   const reprobeAfter = (error: unknown) => {
     if (!(error instanceof MusterUnreachableError)) {
       return;
     }
     const installation = installations.get(error.installation);
-    if (installation && !isRefused(installation)) {
-      void reachability.refresh(musterProbeUrl(installation.url));
+    if (!installation || isRefused(installation)) {
+      return;
+    }
+    const probeUrl = musterProbeUrl(installation.url);
+    if (error.endpointUnreachable) {
+      reachability.markUnreachable(probeUrl, error.reason);
+    } else {
+      void reachability.refresh(probeUrl);
     }
   };
 

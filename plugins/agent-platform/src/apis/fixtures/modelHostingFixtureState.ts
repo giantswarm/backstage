@@ -203,13 +203,10 @@ const HUB: readonly {
 function refusal(code: string, message: string): Error {
   return new Error(`${code}: ${message}`);
 }
-const notFound = (what: string) =>
-  refusal('not_found', `model not found: ${what}`);
-const invalid = (what: string) =>
-  refusal('invalid_request', `invalid request: ${what}`);
-const conflict = (what: string) => refusal('conflict', `conflict: ${what}`);
-const unsupported = (what: string) =>
-  refusal('unsupported', `operation not supported: ${what}`);
+const notFound = (what: string) => refusal('not_found', what);
+const invalid = (what: string) => refusal('invalid_request', what);
+const conflict = (what: string) => refusal('conflict', what);
+const unsupported = (what: string) => refusal('unsupported', what);
 
 /**
  * cluster-manager's refusal: the text, and the structured block the portal
@@ -1114,7 +1111,7 @@ export class ModelHostingFixtureState {
       nodes?: string[];
       placement?: ModelManagerPlacement;
     },
-  ): ModelManagerFitResult {
+  ): ModelManagerFitResult & { reason: string } {
     if (!request.model && !request.preset) {
       throw invalid('model or preset is required');
     }
@@ -1126,9 +1123,7 @@ export class ModelHostingFixtureState {
     );
     const hub = HUB.find(m => m.id === (preset?.model ?? request.model));
     if (!preset && !hub) {
-      throw notFound(
-        `${request.model ?? request.preset} on the Hugging Face Hub`,
-      );
+      throw notFound(`${request.model ?? request.preset} is not on the hub`);
     }
     const model = preset?.model ?? hub!.id;
     const weightsBytes = preset?.weightsBytes ?? hub!.weightsBytes;
@@ -1183,7 +1178,7 @@ export class ModelHostingFixtureState {
           ? `no node of ${backend.name} is up: the pool ${pool.name} launches a ${pool.instanceTypes[0]} when the model is served`
           : `no GPU node pool serves ${backend.name}: add one first`,
         ...(pool && { instanceType: pool.instanceTypes[0] }),
-      } as ModelManagerFitResult;
+      } satisfies ModelManagerFitResult;
     }
     if (request.placement === 'split') {
       const named = request.nodes?.length
@@ -1217,7 +1212,7 @@ export class ModelHostingFixtureState {
         freeBytes: Math.round(free(tightest)),
         reason: splitReason(),
         recommendedNodes: named.map(n => n.name),
-      } as ModelManagerFitResult;
+      } satisfies ModelManagerFitResult;
     }
     // Copies: the nodes named (one copy on each), the node named, or the
     // roomiest; each must have the preset's GPUs and the room for it.
@@ -1261,7 +1256,7 @@ export class ModelHostingFixtureState {
         refused ??
         `${gib(requiredBytes)} (weights ${gib(weightsBytes)} + overhead ${gib(overheadBytes)}) fits ${gib(free(node))} free of ${gib(node.budgetBytes)} on ${targets.map(n => n.name).join(', ')}`,
       recommendedNodes: targets.map(n => n.name),
-    } as ModelManagerFitResult;
+    } satisfies ModelManagerFitResult;
   }
 
   pullModel(
@@ -1301,7 +1296,7 @@ export class ModelHostingFixtureState {
         node: request.node,
       });
       if (!fit.fits) {
-        throw refusal('does_not_fit', `model does not fit: ${fit.reason}`);
+        throw refusal('does_not_fit', fit.reason);
       }
       node = fit.node;
       preset = fit.preset;
@@ -1444,7 +1439,7 @@ export class ModelHostingFixtureState {
         m => m.backend === backend.name && m.name === request.model,
       );
       if (!model) {
-        throw notFound(`${request.model}`);
+        throw notFound(`model ${request.model}`);
       }
       model.state = 'serving';
       return this.modelOf(state, model);
@@ -1460,7 +1455,7 @@ export class ModelHostingFixtureState {
     if (failed) {
       failed.state = 'downloaded';
     }
-    let fit: ModelManagerFitResult;
+    let fit: ModelManagerFitResult & { reason: string };
     try {
       fit = this.fit(state, backend, request);
     } finally {
@@ -1489,7 +1484,7 @@ export class ModelHostingFixtureState {
       };
     }
     if (!fit.fits) {
-      throw refusal('does_not_fit', `model does not fit: ${fit.reason}`);
+      throw refusal('does_not_fit', fit.reason);
     }
     const model: Model = existing ?? {
       backend: backend.name,

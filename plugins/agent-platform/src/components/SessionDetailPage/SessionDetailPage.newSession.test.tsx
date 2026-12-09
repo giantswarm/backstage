@@ -38,17 +38,6 @@ jest.mock('../../hooks/useAgentAvatarUrl', () => ({
   useAgentAvatarUrl: () => () => 'https://avatars.example/agent.png',
 }));
 
-// Mimir, through the gs plugin's API: not what this test is about.
-jest.mock('../../hooks/useTokenRates', () => ({
-  useTokenRates: () => ({
-    rates: {},
-    tier: 'none',
-    model: undefined,
-    isLoading: false,
-    isAvailable: true,
-    windowDays: 7,
-  }),
-}));
 jest.mock('../../hooks/useSessionEgressRefusals', () => ({
   useSessionEgressRefusals: () => [],
 }));

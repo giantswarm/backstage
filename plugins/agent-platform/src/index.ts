@@ -45,6 +45,7 @@ export {
   CustomizeDataProvider,
   useCustomizeData,
 } from './components/CustomizeDataProvider';
+export { useConnectorOwnerOf } from './hooks/useConnectorOwnerOf';
 export type {
   CustomizeCounts,
   CustomizeDataValue,

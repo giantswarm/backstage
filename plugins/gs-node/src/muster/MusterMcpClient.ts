@@ -31,8 +31,10 @@ import {
 import {
   type ClosableMcpClient,
   describeMcpFailure,
+  isEndpointUnreachableAtConnect,
   isRecoverableSessionError,
   McpClientCache,
+  type McpFailurePhase,
 } from '../mcp';
 import {
   AUTH_LOGIN_TOOL,
@@ -89,6 +91,7 @@ const LIST_TOOLS_MAX_PAGES = 20;
 
 /** What the paging reads of a `list_tools` page; the rest passes through. */
 type ListToolsPage = Record<string, unknown> & {
+  connecting?: string[];
   tools?: unknown[];
   truncated?: boolean;
 };
@@ -752,6 +755,14 @@ export interface ToolCallClient extends ClosableMcpClient {
 const musterFetch = createMusterFetch();
 
 /**
+ * How long opening an MCP session to a muster may take in all: the transport's
+ * protocol discovery, its fallback to `initialize` and any connection either
+ * opens. `MUSTER_CONNECT_TIMEOUT_MS` bounds one connection only, and the
+ * clients open more than one before they give up.
+ */
+export const MUSTER_SESSION_OPEN_TIMEOUT_MS = 5_000;
+
+/**
  * An official MCP SDK client of muster. It speaks protocol 2026-07-28 where
  * muster does, whose calls carry their own capabilities; an `input_required`
  * answer comes back to the caller (manual mode) rather than failing the call.
@@ -771,7 +782,18 @@ async function connectToolCallClient(
       inputRequired: { autoFulfill: false },
     },
   );
-  await client.connect(transport);
+  const signal = AbortSignal.timeout(MUSTER_SESSION_OPEN_TIMEOUT_MS);
+  const closeOnDeadline = () => void transport.close();
+  signal.addEventListener('abort', closeOnDeadline, { once: true });
+  try {
+    await client.connect(transport, { signal });
+  } catch (error) {
+    // Closing the transport makes the SDK report a closed connection; the
+    // deadline is what happened.
+    throw signal.aborted ? signal.reason : error;
+  } finally {
+    signal.removeEventListener('abort', closeOnDeadline);
+  }
   return {
     callTool: client.callTool.bind(client),
     close: async () => {
@@ -811,6 +833,7 @@ export class MusterMcpClient {
           headers,
           fetch: musterFetch,
         },
+        initializationOptions: { timeout: MUSTER_SESSION_OPEN_TIMEOUT_MS },
       }),
     private readonly toolCallClientFactory: (
       headers: Record<string, string> | undefined,
@@ -986,7 +1009,7 @@ export class MusterMcpClient {
           this.headersFor(options.authToken),
         );
       } catch (error) {
-        throw this.explain(error);
+        throw this.explain(error, 'connect');
       }
       try {
         const result = await client.callTool(
@@ -1176,7 +1199,7 @@ export class MusterMcpClient {
     try {
       return await this.connectTo(cache, factory, options);
     } catch (error) {
-      throw this.explain(error);
+      throw this.explain(error, 'connect');
     }
   }
 
@@ -1188,8 +1211,8 @@ export class MusterMcpClient {
    * that are not the transport's -- a tool's own error, a 401 that the
    * frontend turns into its sign-in prompt -- pass through unchanged.
    */
-  private explain(error: unknown): unknown {
-    const reason = describeMcpFailure(error);
+  private explain(error: unknown, phase: McpFailurePhase = 'call'): unknown {
+    const reason = describeMcpFailure(error, phase);
     if (reason === undefined) {
       return error;
     }
@@ -1200,7 +1223,10 @@ export class MusterMcpClient {
       installation: this.installation.name,
       cause: messageOf(error),
     });
-    return new MusterUnreachableError(this.installation.name, reason);
+    return new MusterUnreachableError(this.installation.name, reason, {
+      endpointUnreachable:
+        phase === 'connect' && isEndpointUnreachableAtConnect(error),
+    });
   }
 
   /**
@@ -1352,6 +1378,16 @@ export class MusterMcpClient {
             filtered_count: tools.length + added.length,
             total: next.total,
             truncated: next.truncated,
+            ...(all.connecting || next.connecting
+              ? {
+                  connecting: [
+                    ...new Set([
+                      ...(all.connecting ?? []),
+                      ...(next.connecting ?? []),
+                    ]),
+                  ],
+                }
+              : {}),
           }
         : next;
       // A page without tools cannot move the offset on, whatever it claims.

@@ -67,6 +67,20 @@ describe('useAgentIndex', () => {
     expect(indexedRow(result.current)?.name).toBe('Triage');
   });
 
+  it('takes a model read after the rows', () => {
+    // The ModelConfigs can land after the agents; the session page's context
+    // chip looks the window up by this model.
+    mockUseAgents.mockReturnValue({ rows: [agentRow()] });
+    const { result, rerender } = renderHook(() => useAgentIndex());
+
+    mockUseAgents.mockReturnValue({
+      rows: [agentRow({ modelName: 'claude-sonnet-4-6' })],
+    });
+    rerender();
+
+    expect(indexedRow(result.current)?.modelName).toBe('claude-sonnet-4-6');
+  });
+
   it('keeps the index while the rows say the same', () => {
     mockUseAgents.mockReturnValue({ rows: [agentRow()] });
     const { result, rerender } = renderHook(() => useAgentIndex());
