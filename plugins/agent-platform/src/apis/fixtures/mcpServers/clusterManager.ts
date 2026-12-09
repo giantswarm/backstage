@@ -4,7 +4,7 @@ import type { FixtureMcpServer } from '@giantswarm/backstage-plugin-muster';
 import {
   CLUSTER_MANAGER_SERVER,
   CLUSTER_MANAGER_TOOLS,
-} from '../../../lib/clusterManager';
+} from '@giantswarm/backstage-plugin-cluster-manager';
 import {
   FIXTURE_POOL_ACCELERATORS,
   modelHostingFixtureState,

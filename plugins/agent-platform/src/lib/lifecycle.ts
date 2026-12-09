@@ -1,5 +1,5 @@
 import { formatSeconds } from '@giantswarm/backstage-plugin-agent-platform-common';
-import type { LifecycleStepState } from './clusterManager';
+import type { LifecycleStepState } from '@giantswarm/backstage-plugin-cluster-manager';
 
 export type { LifecycleStepState };
 

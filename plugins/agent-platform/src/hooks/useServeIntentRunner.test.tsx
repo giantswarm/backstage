@@ -7,14 +7,17 @@ import {
   type MusterApi,
 } from '@giantswarm/backstage-plugin-muster';
 
-import type { ManagedCluster, NodePool } from '../lib/clusterManager';
+import type {
+  ManagedCluster,
+  NodePool,
+} from '@giantswarm/backstage-plugin-cluster-manager';
 import {
   modelManagerBackendsQueryKey,
   modelManagerModelsQueryKey,
 } from '../lib/queryKeys';
 import { newServeIntent, type ServeIntents } from '../lib/serveIntent';
 import type { ServedModel } from '../lib/serving';
-import type { GpuNodePoolRow } from './useClusterManager';
+import type { GpuNodePoolRow } from './useGpuNodePools';
 import { isPoolStackReady, useServeIntentRunner } from './useServeIntentRunner';
 import type { ServeIntentsStore } from './useServeIntents';
 

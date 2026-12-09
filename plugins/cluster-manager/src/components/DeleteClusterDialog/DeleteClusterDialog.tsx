@@ -39,8 +39,8 @@ import {
   type ModeVerdicts,
 } from '../../lib/clusterWrites';
 import { ClusterManagerCommitOutcome } from '../ClusterManagerCommitOutcome';
-import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
-import { PartialWriteOutcome } from '../GpuNodePools/PartialWriteOutcome';
+import { NotConnectedAlert } from '../NotConnectedAlert';
+import { PartialWriteOutcome } from '../PartialWriteOutcome/PartialWriteOutcome';
 import { NextPassOutcome } from './NextPassOutcome';
 import { PassOutcome } from './PassOutcome';
 import { mergeRemovalStates, readRemovalStates } from './beingRemoved';
@@ -478,7 +478,7 @@ export function DeleteClusterDialog({
                   />
                 )}
               {notConnected && (
-                <ConnectAgentManagerAlert
+                <NotConnectedAlert
                   installation={installation}
                   message={notConnected.message}
                   signInRequired={notConnected.signInRequired}

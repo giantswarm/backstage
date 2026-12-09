@@ -119,8 +119,10 @@ state that matters. A pull request that changes a page fixture mode can't
 show, reads a new field, adds a state or calls a new tool adds the fixtures in
 the same pull request (`docs/fixtures.md`, "The data set" and "Tool calls
 through muster"). For a tool the agent-platform or muster pages call, the
-drift guard (`fixtureToolCoverage.test.ts` in each) fails until the tool has a
-handler or the test lists it as not served, with a comment saying why. Nothing
+drift guard (`fixtureToolCoverage.test.ts` in each; agent-platform's also
+scans the cluster-manager plugin, whose fixture server it holds) fails until
+the tool has a handler or the test lists it as not served, with a comment
+saying why. Nothing
 checks bot-prs's calls through muster.
 
 Before you ask for review of a change to a page, look at it in a browser, and
@@ -188,7 +190,9 @@ package role:
   Installations; the scaffolder field extensions, registered with
   `createScaffolderFieldExtension` in `plugins/gs/src/plugin.ts`; the gsAuth,
   containerRegistry, kubernetes and scaffolder APIs; the catalog page and
-  entity cards), `agent-platform` (agents, sessions, usage), `muster` (the
+  entity cards), `agent-platform` (agents, sessions, usage), `cluster-manager`
+  (Create cluster and Delete through cluster-manager's tools, and the client
+  and hooks agent-platform's GPU node pools build on), `muster` (the
   Customize screen's Connectors and Workflows tabs), `flux` (a shell; the logic
   is in `flux-react`), `plans`, `roadmap`, `platform-capabilities`,
   `repositories`, `bot-prs`. `ai-chat` is deprecated: fixes only.

@@ -51,10 +51,10 @@ import {
 } from '../../lib/clusterWrites';
 import { useOpenGeneration } from '@giantswarm/backstage-plugin-ui-react';
 import { ClusterManagerCommitOutcome } from '../ClusterManagerCommitOutcome';
-import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
+import { NotConnectedAlert } from '../NotConnectedAlert';
 import { DIALOG_FORM_STYLE } from '@giantswarm/backstage-plugin-ui-react';
 import { ManifestList } from '../ManifestList';
-import { PartialWriteOutcome } from '../GpuNodePools/PartialWriteOutcome';
+import { PartialWriteOutcome } from '../PartialWriteOutcome/PartialWriteOutcome';
 
 /** The providers whose cloud identity is an `AWSClusterRoleIdentity`. */
 const AWS_IDENTITY_PROVIDERS = ['aws', 'eks'];
@@ -529,7 +529,7 @@ export function CreateClusterDialog({
                   />
                 )}
                 {notConnected && target && (
-                  <ConnectAgentManagerAlert
+                  <NotConnectedAlert
                     installation={target}
                     message={notConnected.message}
                     signInRequired={notConnected.signInRequired}

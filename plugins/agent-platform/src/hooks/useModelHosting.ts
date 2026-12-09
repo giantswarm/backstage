@@ -2,7 +2,7 @@ import {
   hasServingLayer,
   type ServingContextValue,
 } from '../components/ServingProvider';
-import { useClusterManagerAvailability } from './useClusterManager';
+import { useClusterManagerAvailability } from '@giantswarm/backstage-plugin-cluster-manager';
 import type { MusterServerAvailability } from '@giantswarm/backstage-plugin-muster';
 
 export type ModelHosting = {

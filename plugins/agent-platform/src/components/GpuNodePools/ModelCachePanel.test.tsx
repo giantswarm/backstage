@@ -12,8 +12,11 @@ import {
   type MockedLayout,
 } from '@giantswarm/backstage-plugin-ui-react/testUtils';
 
-import type { ModelCacheRow } from '../../hooks/useClusterManager';
-import type { CacheClaim, ManagedCluster } from '../../lib/clusterManager';
+import type { ModelCacheRow } from '../../hooks/useGpuNodePools';
+import type {
+  CacheClaim,
+  ManagedCluster,
+} from '@giantswarm/backstage-plugin-cluster-manager';
 import {
   CACHE_READ_ONLY_REASON,
   ModelCachePanel,

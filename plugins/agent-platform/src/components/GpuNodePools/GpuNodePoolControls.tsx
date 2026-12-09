@@ -13,12 +13,14 @@ import { DisabledAction } from '@giantswarm/backstage-plugin-ui-react';
 import {
   useClusterManagerAvailability,
   useClusterManagerInfo,
-  useGpuNodePools,
   useInstallationsOffering,
   useNodePoolWrite,
+} from '@giantswarm/backstage-plugin-cluster-manager';
+import {
+  useGpuNodePools,
   type GpuNodePoolRow,
   type ModelCacheRow,
-} from '../../hooks/useClusterManager';
+} from '../../hooks/useGpuNodePools';
 import {
   useHostingFlowOutcome,
   useOpenHostingFlow,
@@ -29,7 +31,7 @@ import { useServeIntents } from '../../hooks/useServeIntents';
 import {
   CLUSTER_MANAGER_TOOLS,
   type NodePoolWriteResult,
-} from '../../lib/clusterManager';
+} from '@giantswarm/backstage-plugin-cluster-manager';
 import { addGpuNodePoolRouteRef } from '../../routes';
 import { poolIdOf, servedModelOf } from '../../lib/serveIntent';
 import type { ServedModel } from '../../lib/serving';

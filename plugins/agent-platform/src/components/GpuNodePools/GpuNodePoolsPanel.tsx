@@ -40,7 +40,7 @@ import {
   type ConnectorSignIn,
 } from '@giantswarm/backstage-plugin-muster';
 
-import type { GpuNodePoolRow } from '../../hooks/useClusterManager';
+import type { GpuNodePoolRow } from '../../hooks/useGpuNodePools';
 import type { NodeSizePrices } from '../../hooks/useNodeSizePrices';
 import { describeWhereItRuns } from '../../lib/whereItRuns';
 import { poolPhaseLabel } from '../../lib/poolLifecycle';

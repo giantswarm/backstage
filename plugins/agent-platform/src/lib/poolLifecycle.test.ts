@@ -1,4 +1,7 @@
-import type { ManagedCluster, NodePool } from './clusterManager';
+import type {
+  ManagedCluster,
+  NodePool,
+} from '@giantswarm/backstage-plugin-cluster-manager';
 import { stepTiming } from './lifecycle';
 import {
   gpuNodePoolsRefetchInterval,

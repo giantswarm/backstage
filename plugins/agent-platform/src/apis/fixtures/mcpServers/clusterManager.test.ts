@@ -5,9 +5,9 @@ import {
   ClusterManagerError,
   mountedClaimOf,
   offersTool,
-} from '../../../lib/clusterManager';
+} from '@giantswarm/backstage-plugin-cluster-manager';
 import { musterApiOf } from '../../../lib/__testUtils__/musterApiOf';
-import { ClusterManagerClient } from '../../ClusterManagerClient';
+import { ClusterManagerClient } from '@giantswarm/backstage-plugin-cluster-manager';
 import { ModelManagerApiClient } from '../../ModelManagerApiClient';
 import { ModelManagerToolsClient } from '../../ModelManagerToolsClient';
 import { SETTLE_MS } from '../agentManagerFixtureState';

@@ -23,7 +23,7 @@ import {
   type ManagedCluster,
   type NodePoolWriteResult,
   type Refusal,
-} from '../../lib/clusterManager';
+} from '@giantswarm/backstage-plugin-cluster-manager';
 import { modelCacheRouteRef } from '../../routes';
 
 /** What this installation's `create_node_pool` takes of the two choices. */

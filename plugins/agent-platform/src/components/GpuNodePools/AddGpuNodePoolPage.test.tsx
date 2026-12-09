@@ -19,7 +19,7 @@ import type {
   NodePoolWriteResult,
   PresetFit,
   PresetSizeFit,
-} from '../../lib/clusterManager';
+} from '@giantswarm/backstage-plugin-cluster-manager';
 import type { ServeChoice } from '../../lib/serveIntent';
 import { signInLands } from '@giantswarm/backstage-plugin-muster/testUtils';
 import {

@@ -18,7 +18,7 @@ import {
   MusterTokenMintError,
   MusterUnauthorizedError,
 } from '@giantswarm/backstage-plugin-muster';
-import { classifyClusterManagerError } from '../lib/clusterManager';
+import { classifyClusterManagerError } from '@giantswarm/backstage-plugin-cluster-manager';
 import { classifyModelManagerToolError } from '../lib/modelManagerBackends';
 import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster';
 

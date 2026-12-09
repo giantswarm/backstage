@@ -10,7 +10,7 @@ import {
 import {
   CLUSTER_MANAGER_TOOLS,
   clusterManagerToolName,
-} from '../../lib/clusterManager';
+} from '@giantswarm/backstage-plugin-cluster-manager';
 import { agentPlatformFixtureMcpServers } from './mcpServers';
 
 /**
@@ -37,7 +37,12 @@ const UNRESOLVED = new Set<string>();
 
 describe('fixture mode’s tool handlers', () => {
   const report = fixtureToolCoverage({
-    srcDir: path.resolve(__dirname, '../..'),
+    // The fixture cluster-manager answers the cluster-manager plugin's calls
+    // too: its GPU node pools build on that plugin.
+    srcDir: [
+      path.resolve(__dirname, '../..'),
+      path.resolve(__dirname, '../../../../cluster-manager/src'),
+    ],
     handled: fixtureToolNames(agentPlatformFixtureMcpServers),
     notServed: NOT_SERVED,
     unresolved: UNRESOLVED,

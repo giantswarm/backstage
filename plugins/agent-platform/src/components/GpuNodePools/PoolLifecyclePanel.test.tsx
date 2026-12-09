@@ -2,8 +2,11 @@ import { renderInTestApp } from '@backstage/frontend-test-utils';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-import type { GpuNodePoolRow } from '../../hooks/useClusterManager';
-import type { ManagedCluster, NodePool } from '../../lib/clusterManager';
+import type { GpuNodePoolRow } from '../../hooks/useGpuNodePools';
+import type {
+  ManagedCluster,
+  NodePool,
+} from '@giantswarm/backstage-plugin-cluster-manager';
 import { newServeIntent, type ServeIntent } from '../../lib/serveIntent';
 import type { ServedModel } from '../../lib/serving';
 import { modelsRouteRef } from '../../routes';

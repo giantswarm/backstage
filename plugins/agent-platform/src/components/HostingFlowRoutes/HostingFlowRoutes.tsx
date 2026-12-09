@@ -12,11 +12,11 @@ import {
 } from '@giantswarm/backstage-plugin-ui-react';
 
 import { useCloseHref } from '../../hooks/useCloseHref';
-import { useClusterManagerAvailability } from '../../hooks/useClusterManager';
+import { useClusterManagerAvailability } from '@giantswarm/backstage-plugin-cluster-manager';
 import { useHostingFlowReturn } from '../../hooks/useHostingFlow';
 import { usePortalSessionEnded } from '../../hooks/usePortalSessionEnded';
 import { useServeIntents } from '../../hooks/useServeIntents';
-import type { NodePoolWriteResult } from '../../lib/clusterManager';
+import type { NodePoolWriteResult } from '@giantswarm/backstage-plugin-cluster-manager';
 import type { ModelManagerLoadAnswer } from '../../lib/modelManager';
 import type { AddBackendResult } from '../../lib/modelManagerBackends';
 import {

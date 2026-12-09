@@ -1,4 +1,7 @@
-import type { InstanceShape, NodePool } from './clusterManager';
+import type {
+  InstanceShape,
+  NodePool,
+} from '@giantswarm/backstage-plugin-cluster-manager';
 
 /**
  * What a GPU node pool costs per hour, from the on-demand list prices

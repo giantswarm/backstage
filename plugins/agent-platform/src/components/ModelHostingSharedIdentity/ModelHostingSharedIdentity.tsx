@@ -1,4 +1,4 @@
-import { useClusterManagerAvailability } from '../../hooks/useClusterManager';
+import { useClusterManagerAvailability } from '@giantswarm/backstage-plugin-cluster-manager';
 import { useModelManagerInstallations } from '../../hooks/useModelManagerInstallations';
 import { useServing } from '../ServingProvider';
 import { SharedIdentityNote } from '../SharedIdentityNote';

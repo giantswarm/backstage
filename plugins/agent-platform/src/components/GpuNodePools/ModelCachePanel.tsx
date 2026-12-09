@@ -37,14 +37,14 @@ import {
   type ConnectorSignIn,
 } from '@giantswarm/backstage-plugin-muster';
 
-import type { ModelCacheRow } from '../../hooks/useClusterManager';
+import type { ModelCacheRow } from '../../hooks/useGpuNodePools';
 import { describeWhereItRuns } from '../../lib/whereItRuns';
 import {
   cacheKeptByCluster,
   describeClaimSize,
   describeMonthlyPrice,
   describePriceSource,
-} from '../../lib/clusterManager';
+} from '@giantswarm/backstage-plugin-cluster-manager';
 
 /** The default order, and the one while the Installation column is hidden. */
 const BY_INSTALLATION = {

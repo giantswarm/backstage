@@ -8,10 +8,8 @@ import {
   useFieldValidation,
 } from '@giantswarm/backstage-plugin-ui-react';
 
-import type {
-  ModelCacheRow,
-  NodePoolWriteState,
-} from '../../hooks/useClusterManager';
+import type { NodePoolWriteState } from '@giantswarm/backstage-plugin-cluster-manager';
+import type { ModelCacheRow } from '../../hooks/useGpuNodePools';
 import {
   CLUSTER_MANAGER_SERVER,
   describeClaimSize,
@@ -19,11 +17,11 @@ import {
   describePriceSource,
   type NodePoolWriteResult,
   type Refusal,
-} from '../../lib/clusterManager';
+} from '@giantswarm/backstage-plugin-cluster-manager';
 import type { ServedModel } from '../../lib/serving';
 import { servingRouteRef } from '../../routes';
 import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
-import { PartialWriteOutcome } from './PartialWriteOutcome';
+import { PartialWriteOutcome } from '@giantswarm/backstage-plugin-cluster-manager';
 import { servedModelsOnCluster } from './RemoveGpuNodePoolDialog';
 
 export type RemoveModelCacheDialogProps = {

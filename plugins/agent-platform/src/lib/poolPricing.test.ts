@@ -1,4 +1,4 @@
-import type { InstanceShape } from './clusterManager';
+import type { InstanceShape } from '@giantswarm/backstage-plugin-cluster-manager';
 import {
   describeHourlyRange,
   poolPriceOf,

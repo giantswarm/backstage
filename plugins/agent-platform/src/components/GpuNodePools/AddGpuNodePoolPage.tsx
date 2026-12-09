@@ -24,7 +24,7 @@ import {
   useCreateNodePoolSchema,
   useManagedClusters,
   useNodePoolWrite,
-} from '../../hooks/useClusterManager';
+} from '@giantswarm/backstage-plugin-cluster-manager';
 import {
   CACHE_ARGUMENT,
   CLUSTER_MANAGER_SERVER,
@@ -42,18 +42,18 @@ import {
   type CreateNodePoolInput,
   type ManagedCluster,
   type NodePoolWriteResult,
-} from '../../lib/clusterManager';
+} from '@giantswarm/backstage-plugin-cluster-manager';
 import type { ServeChoice } from '../../lib/serveIntent';
 import {
   ConnectorSignInAlert,
   musterSignInRequiredOf,
 } from '@giantswarm/backstage-plugin-muster';
-import { ClusterManagerCommitOutcome } from '../ClusterManagerCommitOutcome';
+import { ClusterManagerCommitOutcome } from '@giantswarm/backstage-plugin-cluster-manager';
 import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
 import { HOSTING_FLOW_CONTEXT } from '../ModelHostingActions';
-import { ManifestList } from '../ManifestList';
+import { ManifestList } from '@giantswarm/backstage-plugin-cluster-manager';
 import { NodeSizePicker } from './NodeSizePicker';
-import { PartialWriteOutcome } from './PartialWriteOutcome';
+import { PartialWriteOutcome } from '@giantswarm/backstage-plugin-cluster-manager';
 import { PoolFitReview } from './PoolFitReview';
 import {
   CacheRefusalDetails,

@@ -5,10 +5,8 @@ import {
   StatGrid,
 } from '@giantswarm/backstage-plugin-ui-react';
 
-import {
-  useClusterManagerAvailability,
-  useGpuNodePools,
-} from '../../hooks/useClusterManager';
+import { useClusterManagerAvailability } from '@giantswarm/backstage-plugin-cluster-manager';
+import { useGpuNodePools } from '../../hooks/useGpuNodePools';
 import { useNodeSizePrices } from '../../hooks/useNodeSizePrices';
 import { formatCount } from '../../lib/formatNumbers';
 import { describeHourlyRange, totalHourlyCost } from '../../lib/poolPricing';

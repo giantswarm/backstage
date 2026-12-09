@@ -5,10 +5,6 @@ export {
 } from './AddGpuNodePoolPage';
 export { GpuNodePoolsPanel, sortGpuNodePoolsBy } from './GpuNodePoolsPanel';
 export {
-  PartialWriteOutcome,
-  type PartialWriteOutcomeProps,
-} from './PartialWriteOutcome';
-export {
   NodeSizePicker,
   SIZES_PICKER_ID,
   describeShape,

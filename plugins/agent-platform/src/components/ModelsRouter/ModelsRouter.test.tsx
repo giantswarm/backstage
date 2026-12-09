@@ -101,7 +101,8 @@ jest.mock('../ModelHostingSharedIdentity', () => ({
 let mockClusterManager: string[] = [];
 // Whether muster's server lists are still being read.
 let mockClusterManagerLoading = false;
-jest.mock('../../hooks/useClusterManager', () => ({
+jest.mock('@giantswarm/backstage-plugin-cluster-manager', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-cluster-manager'),
   useClusterManagerAvailability: () => ({
     available: mockClusterManager,
     isLoading: mockClusterManagerLoading,

@@ -1,4 +1,4 @@
-import type { ModelCacheRow } from '../../hooks/useClusterManager';
+import type { ModelCacheRow } from '../../hooks/useGpuNodePools';
 import type { GpuNode } from '../../lib/serving';
 import { cacheSize, countRunningModels, gpuUse } from './hostingKpis';
 

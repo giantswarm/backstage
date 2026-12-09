@@ -8,11 +8,12 @@ import {
   type MusterApi,
 } from '@giantswarm/backstage-plugin-muster';
 
-import {
-  useNodePoolWrite,
-  type ModelCacheRow,
-} from '../../hooks/useClusterManager';
-import type { CacheClaim, ManagedCluster } from '../../lib/clusterManager';
+import { useNodePoolWrite } from '@giantswarm/backstage-plugin-cluster-manager';
+import { type ModelCacheRow } from '../../hooks/useGpuNodePools';
+import type {
+  CacheClaim,
+  ManagedCluster,
+} from '@giantswarm/backstage-plugin-cluster-manager';
 import type { ServedModel } from '../../lib/serving';
 import { signInLands } from '@giantswarm/backstage-plugin-muster/testUtils';
 import {

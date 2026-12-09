@@ -1,7 +1,7 @@
 import { Alert } from '@backstage/ui';
 
 import type { CommitAgentResult } from '../../lib/agentManager';
-import { ClusterManagerCommitOutcome } from '../ClusterManagerCommitOutcome';
+import { ClusterManagerCommitOutcome } from '@giantswarm/backstage-plugin-cluster-manager';
 
 /**
  * What agent-manager's `mode: commit` answered (giantswarm/agent-manager#24):

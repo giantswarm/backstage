@@ -28,7 +28,7 @@ import {
   type ObjectAction,
   type PoolPhase,
   type PresetSizeFit,
-} from '../../lib/clusterManager';
+} from '@giantswarm/backstage-plugin-cluster-manager';
 import type {
   ModelManagerFitResult,
   ModelManagerJob,

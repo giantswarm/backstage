@@ -2,11 +2,14 @@ import { useMemo } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import { isAwaitingData } from '@giantswarm/backstage-plugin-ui-react';
 
-import { ClusterManagerClient } from '../apis/ClusterManagerClient';
+import { ClusterManagerClient } from '@giantswarm/backstage-plugin-cluster-manager';
 import { SIZING_POOL_NAME } from '../components/GpuNodePools/AddGpuNodePoolPage';
-import { cacheKeptByCluster, type InstanceShape } from '../lib/clusterManager';
+import {
+  cacheKeptByCluster,
+  type InstanceShape,
+} from '@giantswarm/backstage-plugin-cluster-manager';
 import { poolPriceOf, type PoolPrice } from '../lib/poolPricing';
-import type { GpuNodePoolRow } from './useClusterManager';
+import type { GpuNodePoolRow } from './useGpuNodePools';
 import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
 
 /** The prices change with AWS's list, not by the minute. */

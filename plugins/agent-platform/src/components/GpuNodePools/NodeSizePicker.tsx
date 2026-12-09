@@ -25,7 +25,7 @@ import {
   type NodePoolWriteResult,
   type PresetFit,
   type PresetSizeFit,
-} from '../../lib/clusterManager';
+} from '@giantswarm/backstage-plugin-cluster-manager';
 
 export type NodeSizePickerProps = {
   /** The shapes of the first dry run with the chart's defaults: the sizes to pick from; empty while none answered yet. */

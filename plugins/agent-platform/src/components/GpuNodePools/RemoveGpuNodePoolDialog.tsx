@@ -7,20 +7,18 @@ import {
   useFieldValidation,
 } from '@giantswarm/backstage-plugin-ui-react';
 
-import type {
-  GpuNodePoolRow,
-  NodePoolWriteState,
-} from '../../hooks/useClusterManager';
+import type { NodePoolWriteState } from '@giantswarm/backstage-plugin-cluster-manager';
+import type { GpuNodePoolRow } from '../../hooks/useGpuNodePools';
 import {
   CLUSTER_MANAGER_SERVER,
   type Refusal,
   type NodePoolWriteResult,
-} from '../../lib/clusterManager';
+} from '@giantswarm/backstage-plugin-cluster-manager';
 import type { ServedModel } from '../../lib/serving';
 import { servingRouteRef } from '../../routes';
-import { ClusterManagerCommitOutcome } from '../ClusterManagerCommitOutcome';
+import { ClusterManagerCommitOutcome } from '@giantswarm/backstage-plugin-cluster-manager';
 import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
-import { PartialWriteOutcome } from './PartialWriteOutcome';
+import { PartialWriteOutcome } from '@giantswarm/backstage-plugin-cluster-manager';
 
 /**
  * The models served on a cluster, from the served-models list the Serving page

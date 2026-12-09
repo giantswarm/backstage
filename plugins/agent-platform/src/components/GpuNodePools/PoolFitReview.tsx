@@ -21,7 +21,7 @@ import {
   type NodePoolWriteResult,
   type PresetFit,
   type PresetSizeFit,
-} from '../../lib/clusterManager';
+} from '@giantswarm/backstage-plugin-cluster-manager';
 import { describeShape } from './NodeSizePicker';
 
 export type PoolFitReviewProps = {
