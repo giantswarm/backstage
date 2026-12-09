@@ -476,6 +476,14 @@ describe('NewAgentReviewPage', () => {
     // Once agent-manager says it takes tags.
     await screen.findByText('Tags', { selector: 'dt' });
     expect(plainRow('Tags')).toHaveTextContent('review, go');
+    // The owner the Details step asked for, here a namespace the directory
+    // does not name, so no organization and no Visibility.
+    expect(plainRow('Owner')).toHaveTextContent('namespace kagent');
+    expect(
+      within(screen.getByLabelText('Summary')).queryByText('Visibility', {
+        selector: 'dt',
+      }),
+    ).toBeNull();
     // No display name was handed over, so the ModelConfig's name stands in.
     expect(plainRow('Model')).toHaveTextContent('opus-4-7');
     // The runtime field's mark; its title too, once the Harness is read.
@@ -793,9 +801,9 @@ describe('NewAgentReviewPage', () => {
     expect(
       specSentTo(callTool, 'x_agent-manager_validate_agent').connectors,
     ).toEqual(['jira']);
-    expect(plainRow('Connectors from the organization page')).toHaveTextContent(
-      'jira',
-    );
+    expect(
+      plainRow("Connectors with the organization's credential"),
+    ).toHaveTextContent('jira');
     await user.click(deployButton());
     await waitFor(() =>
       expect(callTool).toHaveBeenCalledWith(

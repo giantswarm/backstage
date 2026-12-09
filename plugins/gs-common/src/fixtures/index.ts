@@ -17,6 +17,7 @@ export {
   OWN_PUBLIC_AGENT,
   MINUTE,
   SESSION_MESSAGES,
+  SESSION_USAGES,
   SESSION_TURNS,
   OLDER_AGENT_MANAGER_INSTALLATION,
   ORGANIZATION_PULL_REQUEST_INSTALLATION,
@@ -38,6 +39,7 @@ export {
   type FixtureWorkflow,
   type OrganizationRole,
   type SessionMessage,
+  type SessionUsage,
   type SessionTurn,
 } from './builders';
 export {
@@ -100,9 +102,12 @@ export {
   gatewaySeries,
   gatewaySeriesOf,
   labelKey,
+  REMOVED_ORGANIZATION_NAMESPACE,
   type FixtureCounterSeries,
   type FixtureGatewayDay,
+  type FixtureRemovedNamespace,
 } from './gatewayUsage';
+export { namespaceSeries, namespaceSeriesOf } from './namespaceSeries';
 export {
   CLUSTER_STATES,
   MANAGEMENT_ORGANIZATION,

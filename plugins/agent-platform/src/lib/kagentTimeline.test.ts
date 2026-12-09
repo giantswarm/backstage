@@ -936,7 +936,7 @@ describe('buildTimeline', () => {
 
   describe('calls proxied through Muster', () => {
     /** A `call_tool` invocation wrapping the tool actually wanted. */
-    function proxiedTasks(args: unknown): A2aTaskWire[] {
+    function proxiedTasks(args: unknown, name = 'call_tool'): A2aTaskWire[] {
       return [
         {
           status: { state: 'completed', timestamp: '2026-07-24T09:00:00.000Z' },
@@ -949,7 +949,7 @@ describe('buildTimeline', () => {
                 {
                   kind: 'data',
                   metadata: { kagent_type: 'function_call' },
-                  data: { id: 'c1', name: 'call_tool', args },
+                  data: { id: 'c1', name, args },
                 },
               ],
             },
@@ -982,6 +982,44 @@ describe('buildTimeline', () => {
           resourceType: 'helmreleases',
         },
       });
+    });
+
+    it('looks through a toolserver prefix and the extra arguments level', () => {
+      const { items } = buildTimeline(
+        proxiedTasks(
+          {
+            arguments: {
+              name: 'x_kubernetes_logs',
+              arguments: { namespace: 'kagent', tailLines: 1000 },
+            },
+          },
+          'meadow-agent.call_tool',
+        ),
+        ['muster', 'meadow-agent'],
+      );
+
+      expect(items[0]).toMatchObject({
+        kind: 'tool-call',
+        toolName: 'x_kubernetes_logs',
+        via: 'Muster',
+        muster: { tool: 'call_tool', identifier: 'meadow-agent.call_tool' },
+        args: { namespace: 'kagent', tailLines: 1000 },
+      });
+    });
+
+    it('keeps a namespaced call_tool that does not fit as it came', () => {
+      const args = { arguments: { arguments: { namespace: 'kagent' } } };
+      const { items } = buildTimeline(
+        proxiedTasks(args, 'meadow-agent.call_tool'),
+        ['muster', 'meadow-agent'],
+      );
+
+      expect(items[0]).toMatchObject({
+        kind: 'tool-call',
+        toolName: 'meadow-agent.call_tool',
+        args,
+      });
+      expect(items[0]).not.toHaveProperty('muster');
     });
 
     it('leaves a call_tool whose payload lacks the wrapper shape alone', () => {

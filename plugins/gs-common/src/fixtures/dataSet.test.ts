@@ -446,6 +446,7 @@ describe('builder settings', () => {
       sessions: { count: 4 },
       turnSessions: { count: 2 },
       messageSessions: { count: 3 },
+      usageSessions: { count: 2 },
       workflows: { count: 1 },
       executions: { count: 6 },
     });
@@ -453,7 +454,7 @@ describe('builder settings', () => {
     expect(data.organizations).toHaveLength(2 * 3);
     expect(data.agents).toHaveLength(2 * 3 * 5);
     expect(data.connectors).toHaveLength(2 * 7);
-    expect(data.sessions).toHaveLength(2 * 3 * 5 * 4 + 2 * 2 + 2 * 3);
+    expect(data.sessions).toHaveLength(2 * 3 * 5 * 4 + 2 * 2 + 2 * 3 + 2 * 2);
     expect(data.workflows).toHaveLength(2);
     expect(data.executions).toHaveLength(2 * 6);
   });
@@ -477,6 +478,7 @@ describe('builder settings', () => {
       sessions: { nameLength: 80 },
       turnSessions: { nameLength: 80 },
       messageSessions: { nameLength: 80 },
+      usageSessions: { nameLength: 80 },
       workflows: { nameLength: 30 },
     });
     expect(data.installations.slice(0, 3).map(i => i.name)).toEqual([
@@ -575,6 +577,7 @@ describe('builder settings', () => {
       hostedModels: [],
       clusters: [],
       rbacBindings: [],
+      removedNamespaces: [],
     });
   });
 

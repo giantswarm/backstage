@@ -32,6 +32,8 @@ import {
   readTurnStatus,
   TokenUsage,
   TurnStatus,
+  type MusterMetaCall,
+  type MusterMetaRef,
   unwrapProxiedCall,
 } from '@giantswarm/backstage-plugin-agent-platform-common';
 
@@ -82,6 +84,11 @@ export type TimelineItem =
       toolName: string;
       /** The proxy the call travelled through, when it went through one. */
       via?: string;
+      /**
+       * Set when the call is one of muster's meta tools, `call_tool` included:
+       * which one, and the name the agent called it by.
+       */
+      muster?: MusterMetaRef;
       args?: unknown;
       /** The tool's result, once its `function_response` was seen. */
       result?: unknown;
@@ -117,6 +124,12 @@ export type TimelineItem =
       toolName?: string;
       /** The proxy the proposed call would travel through, when it names one. */
       via?: string;
+      /**
+       * Set when the proposed call is one of muster's meta tools. Other than
+       * for `call_tool`, {@link args} are the call's own, as Allow sends
+       * them, and `muster.args` are the meta tool's, out of the wrapper.
+       */
+      muster?: MusterMetaCall;
       /**
        * The questions themselves, when this is an `ask_user`.
        *
@@ -370,7 +383,11 @@ function readTurnEnding(
  * @param tasks - kagent's tasks, already in chronological order (it returns them
  *   `ORDER BY created_at ASC`).
  */
-export function buildTimeline(tasks: A2aTaskWire[]): SessionTimeline {
+export function buildTimeline(
+  tasks: A2aTaskWire[],
+  /** The session's muster toolservers (`musterToolserversOf`). */
+  musterToolservers?: readonly string[],
+): SessionTimeline {
   const items: TimelineItem[] = [];
   let tokens = EMPTY_USAGE;
   let context: ContextReading | undefined;
@@ -701,7 +718,7 @@ export function buildTimeline(tasks: A2aTaskWire[]): SessionTimeline {
         // internal `originalFunctionCall` wrapper as its arguments. The name is
         // sufficient and can't degrade like that.
         if (call.name === CONFIRMATION_TOOL_NAME) {
-          const proposed = readProposedCall(call.args);
+          const proposed = readProposedCall(call.args, musterToolservers);
           const isQuestion = proposed?.name === ASK_USER_TOOL_NAME;
           openApprovalIndex = items.length;
           items.push({
@@ -713,6 +730,7 @@ export function buildTimeline(tasks: A2aTaskWire[]): SessionTimeline {
             asks: isQuestion ? 'input' : 'approval',
             toolName: proposed?.name,
             ...(proposed?.via ? { via: proposed.via } : {}),
+            ...(proposed?.muster ? { muster: proposed.muster } : {}),
             questions: isQuestion
               ? readAskUserQuestions(proposed?.args)
               : undefined,
@@ -728,7 +746,7 @@ export function buildTimeline(tasks: A2aTaskWire[]): SessionTimeline {
         // Agents reach most MCP tools through muster's `call_tool`, so without
         // looking through that wrapper every row would read `call_tool` and the
         // real tool would be buried in the arguments.
-        const effective = unwrapProxiedCall(call);
+        const effective = unwrapProxiedCall(call, musterToolservers);
 
         const itemIndex = items.length;
         items.push(
@@ -743,6 +761,7 @@ export function buildTimeline(tasks: A2aTaskWire[]): SessionTimeline {
             result: undefined,
             isPending: true,
             via: effective.via,
+            muster: effective.muster,
           }),
         );
         if (call.id) {
@@ -848,8 +867,10 @@ function makeCallItem(input: {
   isPending: boolean;
   /** Set when the name and args came out of a proxy wrapper. */
   via?: string;
+  /** Set when the call is one of muster's meta tools. */
+  muster?: MusterMetaRef;
 }): TimelineItem {
-  const { name, via, ...rest } = input;
+  const { name, via, muster, ...rest } = input;
   if (isAgentToolName(name)) {
     return {
       ...rest,
@@ -865,6 +886,7 @@ function makeCallItem(input: {
     // dropping the item.
     toolName: name ?? 'unknown tool',
     ...(via ? { via } : {}),
+    ...(muster ? { muster } : {}),
   };
 }
 

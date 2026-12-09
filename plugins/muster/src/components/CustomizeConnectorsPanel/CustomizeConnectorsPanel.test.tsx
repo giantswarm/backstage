@@ -1,4 +1,5 @@
 import { type ReactNode, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -195,7 +196,10 @@ function currentPath() {
 }
 
 /** Renders `ui` with the panel's query client, APIs and routes. */
-async function renderInPanelApp(ui: ReactNode) {
+async function renderInPanelApp(
+  ui: ReactNode,
+  { path }: { path?: string } = {},
+) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -212,6 +216,7 @@ async function renderInPanelApp(ui: ReactNode) {
         '/customize/connectors': mcpServersRouteRef,
         '/customize': customizeExternalRouteRef,
       },
+      ...(path ? { initialRouteEntries: [path] } : {}),
     },
   );
   appHistory = result.apis.get(coreApis.appHistory)!;
@@ -236,6 +241,49 @@ describe('CustomizeConnectorsPanel', () => {
     api.signInServer.mockClear();
     api.getServerInfo.mockReset();
     api.getServerInfo.mockImplementation(async () => ({}));
+  });
+
+  it('shows a session connector as pending even when its resource is connected', async () => {
+    mockServers = [makeServer('kubernetes')];
+    api.filterTools.mockResolvedValue({
+      ...(await defaultFilterTools()),
+      tools: [],
+      connecting: ['kubernetes'],
+    } as Awaited<ReturnType<typeof defaultFilterTools>>);
+    await renderPanel();
+    expect(
+      await screen.findByText('Connecting to connectors'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/kubernetes: connecting for your session/),
+    ).toBeInTheDocument();
+    const row = screen.getByRole('row', { name: /kubernetes/i });
+    expect(within(row).getAllByText('Connecting').length).toBeGreaterThan(0);
+    expect(within(row).queryByText('0 tools')).not.toBeInTheDocument();
+    expect(within(row).queryByText('Connected')).not.toBeInTheDocument();
+  });
+
+  it('does not promise automatic connection refresh after a catalogue read fails', async () => {
+    api.filterTools.mockResolvedValue({
+      ...(await defaultFilterTools()),
+      connecting: ['kubernetes'],
+    } as Awaited<ReturnType<typeof defaultFilterTools>>);
+    await renderPanel();
+    expect(
+      await screen.findByText('Connecting to connectors'),
+    ).toBeInTheDocument();
+    api.filterTools.mockRejectedValue(new Error('Session expired'));
+    await act(async () => {
+      await queryClient.invalidateQueries({
+        queryKey: ['muster', 'tools-browse'],
+      });
+    });
+    expect(
+      await screen.findByText("Could not read the connectors' tools"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('Connecting to connectors'),
+    ).not.toBeInTheDocument();
   });
 
   it('offers one sign-in for a family whose members wait for grants', async () => {
@@ -1369,6 +1417,248 @@ describe('CustomizeConnectorsPanel', () => {
       );
       await userEvent.keyboard('{Escape}');
     };
+
+    describe('by owner', () => {
+      beforeEach(() => {
+        mockServers = [
+          makeServer('github'),
+          makeServer('wiki', {
+            namespace: 'org-gazelle',
+            displayName: 'Gazelle wiki',
+          }),
+          makeServer('status-page', {
+            namespace: 'org-gazelle',
+            displayName: 'Gazelle status',
+          }),
+          makeServer('wiki', {
+            namespace: 'org-golem',
+            displayName: 'Golem wiki',
+          }),
+        ];
+      });
+      /** The organizations as agent-platform names them. */
+      const ownerOf = (installation: string, namespace: string) =>
+        installation === 'gazelle'
+          ? ({ 'org-gazelle': 'Gazelle', 'org-golem': 'Golem' } as const)[
+              namespace as 'org-gazelle' | 'org-golem'
+            ]
+          : undefined;
+      const names = () =>
+        bodyRows().map(
+          row => within(row).getByRole('rowheader').textContent ?? '',
+        );
+
+      it('offers the platform first, then each organization by its name', async () => {
+        await renderInPanelApp(
+          <CustomizeConnectorsPanel search="" ownerOf={ownerOf} />,
+        );
+
+        await screen.findByRole('button', { name: /Filter by owner/ });
+        expect(await filterOptions('owner')).toEqual([
+          'Platform 2',
+          'Gazelle 2',
+          'Golem 1',
+        ]);
+      });
+
+      it("keeps an organization's connectors once it is picked", async () => {
+        await renderInPanelApp(
+          <CustomizeConnectorsPanel search="" ownerOf={ownerOf} />,
+        );
+
+        await screen.findByRole('button', { name: /Filter by owner/ });
+        await pickFilter('owner', 'Gazelle 2');
+        expect(names()).toEqual([
+          expect.stringContaining('Gazelle status'),
+          expect.stringContaining('Gazelle wiki'),
+        ]);
+      });
+
+      it('picks the owner the address names (?owner=)', async () => {
+        await renderInPanelApp(
+          <CustomizeConnectorsPanel search="" ownerOf={ownerOf} />,
+          { path: '/customize/connectors?owner=org-golem' },
+        );
+
+        expect(
+          await screen.findByRole('button', { name: /Filter by owner/ }),
+        ).toHaveTextContent('Golem');
+        expect(names()).toEqual([expect.stringContaining('Golem wiki')]);
+      });
+
+      it('names an organization by its namespace where no one names it', async () => {
+        await renderPanel();
+
+        await screen.findByRole('button', { name: /Filter by owner/ });
+        expect(await filterOptions('owner')).toEqual([
+          'Platform 2',
+          'org-gazelle 2',
+          'org-golem 1',
+        ]);
+      });
+
+      it('tells apart two owners that read alike by their namespace', async () => {
+        await renderInPanelApp(
+          <CustomizeConnectorsPanel search="" ownerOf={() => 'Gazelle'} />,
+        );
+
+        await screen.findByRole('button', { name: /Filter by owner/ });
+        expect(await filterOptions('owner')).toEqual([
+          'Platform 2',
+          'Gazelle (org-gazelle) 2',
+          'Gazelle (org-golem) 1',
+        ]);
+      });
+
+      /** The address, and the ways a person changes it besides the filter. */
+      function AddressControls() {
+        const location = useLocation();
+        const navigate = useNavigate();
+        return (
+          <>
+            <output aria-label="Address">{location.search}</output>
+            <button onClick={() => navigate({ search: '?owner=org-gazelle' })}>
+              Open Gazelle's link
+            </button>
+            <button onClick={() => navigate(-1)}>Back</button>
+            <button
+              onClick={() => {
+                // As the Environment selector does: the scope into the
+                // address, the rest of it kept.
+                mockInstance = { activeInstallation: 'meadow' };
+                const params = new URLSearchParams(location.search);
+                params.set('installation', 'meadow');
+                navigate({ search: `?${params}`.replace(/%2C/gi, ',') });
+              }}
+            >
+              Switch to meadow
+            </button>
+          </>
+        );
+      }
+      const renderWithAddress = (path: string) =>
+        renderInPanelApp(
+          <>
+            <CustomizeConnectorsPanel search="" ownerOf={ownerOf} />
+            <AddressControls />
+          </>,
+          { path },
+        );
+      const address = () =>
+        screen.getByRole('status', { name: 'Address' }).textContent;
+
+      it('names an owner the address picks that has no connector', async () => {
+        await renderInPanelApp(
+          <CustomizeConnectorsPanel
+            search=""
+            ownerOf={(_, namespace) =>
+              namespace === 'org-quince'
+                ? 'Quince'
+                : ownerOf('gazelle', namespace)
+            }
+          />,
+          { path: '/customize/connectors?owner=org-quince' },
+        );
+
+        expect(
+          await screen.findByRole('button', { name: /Filter by owner/ }),
+        ).toHaveTextContent('Quince');
+        expect(await filterOptions('owner')).toContain('Quince 0');
+      });
+
+      it('follows a new address that picks another owner', async () => {
+        await renderWithAddress('/customize/connectors?owner=org-golem');
+
+        await screen.findByRole('button', { name: /Filter by owner/ });
+        expect(names()).toEqual([expect.stringContaining('Golem wiki')]);
+        await userEvent.click(
+          screen.getByRole('button', { name: "Open Gazelle's link" }),
+        );
+        expect(names()).toEqual([
+          expect.stringContaining('Gazelle status'),
+          expect.stringContaining('Gazelle wiki'),
+        ]);
+      });
+
+      it('writes a pick into the address, so Back undoes it', async () => {
+        await renderWithAddress('/customize/connectors');
+
+        await screen.findByRole('button', { name: /Filter by owner/ });
+        await pickFilter('owner', 'Golem 1');
+        expect(address()).toBe('?owner=org-golem');
+        expect(names()).toEqual([expect.stringContaining('Golem wiki')]);
+
+        await userEvent.click(screen.getByRole('button', { name: 'Back' }));
+        expect(address()).toBe('');
+        expect(names()).toHaveLength(5);
+      });
+
+      it('drops the owner from the address when the pick is undone', async () => {
+        await renderWithAddress('/customize/connectors?owner=org-golem');
+
+        await screen.findByRole('button', { name: /Filter by owner/ });
+        await pickFilter('owner', 'Golem 1');
+        expect(address()).toBe('');
+        expect(names()).toHaveLength(5);
+      });
+
+      it("drops an organization's owner, not the platform, when the installation changes", async () => {
+        await renderWithAddress(
+          '/customize/connectors?installation=gazelle&owner=org-golem,-',
+        );
+
+        await screen.findByRole('button', { name: /Filter by owner/ });
+        await userEvent.click(
+          screen.getByRole('button', { name: 'Switch to meadow' }),
+        );
+        await waitFor(() =>
+          expect(address()).toBe('?installation=meadow&owner=-'),
+        );
+      });
+
+      it("offers the platform once, its own namespace's connectors among it", async () => {
+        await renderInPanelApp(
+          <CustomizeConnectorsPanel
+            search=""
+            ownerOf={(installation, namespace) =>
+              namespace === 'org-golem' ? '-' : ownerOf(installation, namespace)
+            }
+          />,
+        );
+
+        await screen.findByRole('button', { name: /Filter by owner/ });
+        expect(await filterOptions('owner')).toEqual([
+          'Platform 3',
+          'Gazelle 2',
+        ]);
+      });
+
+      it("offers no owner filter where every connector is the platform's", async () => {
+        mockServers = servers();
+        await renderPanel();
+
+        await screen.findByRole('button', { name: /Filter by sign-in/ });
+        expect(
+          screen.queryByRole('button', { name: /Filter by owner/ }),
+        ).not.toBeInTheDocument();
+      });
+    });
+
+    it('filters connectors that are connecting for this session', async () => {
+      api.filterTools.mockResolvedValue({
+        ...(await defaultFilterTools()),
+        connecting: ['kubernetes'],
+      } as Awaited<ReturnType<typeof defaultFilterTools>>);
+      await renderPanel();
+      await screen.findByText('Connecting to connectors');
+      expect(await filterOptions('connection')).toContain('Connecting 1');
+      await pickFilter('connection', 'Connecting 1');
+      expect(bodyRows()).toHaveLength(1);
+      expect(rowOf('kubernetes')).toBeInTheDocument();
+      expect(
+        within(rowOf('kubernetes')).getByText('1 tool'),
+      ).toBeInTheDocument();
+    });
 
     it('names only the connectors the filters keep', async () => {
       api.filterTools.mockImplementationOnce(async () => ({

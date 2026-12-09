@@ -11,9 +11,11 @@
 
 import {
   isOwnershipUncertain,
+  type AgentManagerErrorCode,
   type GitOpsCommit,
   type WriteMode,
 } from './agentManager';
+import { publicWriteRefusal } from './publicNamespaces';
 
 /** Where the agent goes: the public namespace, or the organization namespace. */
 export type AgentMoveTarget = 'public' | 'private';
@@ -59,6 +61,18 @@ export type AgentMoveSessions = {
   note?: string;
 };
 
+/**
+ * A move's switch of the agent's model (giantswarm/agent-manager#569): the
+ * target has no model of the name the agent's values give (`from`), so the
+ * moved release names the target's default model (`to`). `reason` is
+ * agent-manager's sentence for it, which its `notes` repeat.
+ */
+export type AgentMoveModelChange = {
+  from: string;
+  to: string;
+  reason: string;
+};
+
 /** `move_agent`'s answer, and its dry run's. */
 export type AgentMoveResult = {
   name: string;
@@ -66,6 +80,12 @@ export type AgentMoveResult = {
   to: AgentMoveEnd;
   /** Moved live, or the pull request opened; `false` on a dry run. */
   moved: boolean;
+  /**
+   * The switch to the target's default model, where the target lacks the
+   * agent's; absent when the model stays, and from an agent-manager before
+   * 4.2.0-rc.28, which switches none and refuses the move instead.
+   */
+  modelChange?: AgentMoveModelChange;
   sessions: AgentMoveSessions;
   /**
    * On a move to the public namespace: the tool list's selectors that name
@@ -133,6 +153,150 @@ export function othersUncountedReason(
     .replace(/\.$/, '')
     .trim();
   return reason ? `Not counted because ${reason}.` : undefined;
+}
+
+/** Where a move goes, as the dialog names it in a sentence. */
+/**
+ * A move's words, as the person sees the action: Make public, or Limit to
+ * the organization (`organizationLabel`, its display name).
+ */
+export function agentMoveWords(
+  to: AgentMoveTarget,
+  organizationLabel: string,
+): {
+  /** The action, as the menu item, the dialog's confirm and its title say it. */
+  action: string;
+  /** The confirm while the move runs. */
+  busy: string;
+  /** The dialog's title, for the agent `label`. */
+  ask: (label: string) => string;
+  /** The toast after it. */
+  done: (label: string) => string;
+  /** A refused dry run's title. */
+  failed: (label: string) => string;
+} {
+  return to === 'public'
+    ? {
+        action: 'Make public',
+        busy: 'Making public…',
+        ask: label => `Make "${label}" public?`,
+        done: label => `Made ${label} public`,
+        failed: label => `Could not make ${label} public`,
+      }
+    : {
+        action: `Limit to ${organizationLabel}`,
+        busy: 'Limiting…',
+        ask: label => `Limit "${label}" to ${organizationLabel}?`,
+        done: label => `Limited ${label} to ${organizationLabel}`,
+        failed: label => `Could not limit ${label} to ${organizationLabel}`,
+      };
+}
+
+export type AgentMovePlace = {
+  toPublic: boolean;
+  /** The organization as the page names it. */
+  organizationLabel: string;
+};
+
+/** A move's model switch, said simply: the title and the reason. */
+export function modelChangeWords(
+  change: AgentMoveModelChange,
+  { toPublic, organizationLabel }: AgentMovePlace,
+): { title: string; reason: string } {
+  const { from, to } = change;
+  return {
+    title: `Its model changes from ${from} to ${to}`,
+    reason: toPublic
+      ? `There is no public model named ${from}, so the move switches it to ${to}, the default public model.`
+      : `${organizationLabel} has no model named ${from}, so the move switches it to ${to}, the default model of ${organizationLabel}.`,
+  };
+}
+
+/**
+ * agent-manager's refusal of a move whose target lacks the agent's model and
+ * has no default model to switch it to (`moveModel` in its
+ * internal/agents/move.go): the target has no model at all, none marked as
+ * the default, or several.
+ */
+export type MoveModelRefusal = {
+  /** The model the agent runs on, which the target lacks. */
+  model: string;
+  reason: 'noModels' | 'noDefault' | 'severalDefaults';
+};
+
+// agent-manager reports this refusal only as `invalid_request` in prose, so
+// the message is parsed; the test pins agent-manager's exact wording. A
+// rewording there leaves agent-manager's own words, nothing worse.
+const MOVE_MODEL_REFUSED =
+  /modelConfig "([^"]+)" does not exist in namespace \S+?(?:, which has (no ModelConfigs), so no default model|, and \S+ has no default model( \(.+ are all marked as the default\))?) for the move to switch the agent to/;
+
+/**
+ * Whether a refusal is agent-manager's missing default model of a move's
+ * target, and of which model; `undefined` for any other refusal, which keeps
+ * its own words.
+ */
+export function moveModelRefusal(
+  failure: { code?: AgentManagerErrorCode; message: string } | undefined,
+): MoveModelRefusal | undefined {
+  if (failure?.code !== 'invalid_request') {
+    return undefined;
+  }
+  const match = failure.message.match(MOVE_MODEL_REFUSED);
+  if (!match) {
+    return undefined;
+  }
+  let reason: MoveModelRefusal['reason'] = 'noDefault';
+  if (match[2]) {
+    reason = 'noModels';
+  } else if (match[3]) {
+    reason = 'severalDefaults';
+  }
+  return { model: match[1], reason };
+}
+
+/**
+ * {@link moveModelRefusal} in plain words, with what the person does about
+ * it under Customize › Models.
+ */
+export function moveModelRefusalReason(
+  { model, reason }: MoveModelRefusal,
+  { toPublic, organizationLabel }: AgentMovePlace,
+): string {
+  if (reason === 'noModels') {
+    return toPublic
+      ? `Nothing was moved. It runs on ${model}, and there is no public model yet to switch it to. Add a public model under Customize → Models, then try again.`
+      : `Nothing was moved. It runs on ${model}, and ${organizationLabel} has no model yet to switch it to. Add a model under Customize → Models, then try again.`;
+  }
+  const models = toPublic ? 'public models' : `models of ${organizationLabel}`;
+  const missing = toPublic
+    ? `There is no public model named ${model}`
+    : `${organizationLabel} has no model named ${model}`;
+  const defaults =
+    reason === 'severalDefaults'
+      ? `several ${models} are marked as the default`
+      : `none of the ${models} is the default`;
+  return `Nothing was moved. ${missing}, which it runs on, and ${defaults}, so the move has no model to switch it to. Set one as the default under Customize → Models, or add one named ${model}, then try again.`;
+}
+
+/**
+ * The plain words of a move's refusal: a target without a default model to
+ * switch to, or a public write's refusal ({@link publicWriteRefusal}), said
+ * simply; any other in agent-manager's own words.
+ */
+export function agentMoveRefusal(
+  error: unknown,
+  place: AgentMovePlace,
+): string {
+  const refusal =
+    error instanceof Error
+      ? moveModelRefusal({
+          code: (error as { code?: AgentManagerErrorCode }).code,
+          message: error.message,
+        })
+      : undefined;
+  return refusal
+    ? moveModelRefusalReason(refusal, place)
+    : publicWriteRefusal(error);
 }
 
 /**

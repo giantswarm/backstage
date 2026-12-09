@@ -6,6 +6,7 @@ import {
   buildExecutions,
   buildInstallations,
   buildMessageSessions,
+  buildUsageSessions,
   buildOrganizations,
   buildSessions,
   buildToolsetPresets,
@@ -27,6 +28,7 @@ import {
   type InstallationState,
   type OrganizationState,
   type SessionMessage,
+  type SessionUsage,
   type SessionState,
   type SessionTurn,
   type WorkflowState,
@@ -54,6 +56,10 @@ import {
   type FixtureHostingSettings,
 } from './hostingBuilders';
 import { buildModels, type FixtureModelConfig } from './modelBuilders';
+import {
+  buildRemovedNamespaces,
+  type FixtureRemovedNamespace,
+} from './gatewayUsage';
 import {
   buildClusters,
   type FixtureCluster,
@@ -110,6 +116,12 @@ export type FixtureDataSet = {
    * makes them again from the organizations it starts with.
    */
   models: FixtureModelConfig[];
+  /**
+   * The namespaces of organizations removed since, which the gateway's usage
+   * still names. Made from the installations and organizations alone
+   * (`buildRemovedNamespaces`).
+   */
+  removedNamespaces: FixtureRemovedNamespace[];
 } & FixtureHostingData;
 
 /** The settings of a data set: the seed, "now", and each builder's. */
@@ -137,6 +149,11 @@ export type FixtureDataSetSettings = {
    * whose user message shows something of its own, beside the others.
    */
   messageSessions?: BuilderSettings<SessionMessage>;
+  /**
+   * Per installation with a ready agent of a ready organization: sessions
+   * whose newest turn's usage shows something of its own, beside the others.
+   */
+  usageSessions?: BuilderSettings<SessionUsage>;
   /** Per installation. */
   workflows?: BuilderSettings<WorkflowState>;
   /** Per workflow. */
@@ -252,6 +269,14 @@ export function createFixtureDataSet(
     organizations,
     settings.messageSessions,
   );
+  // Drawn last, so adding them left every list above as it was.
+  const usageSessions = buildUsageSessions(
+    context,
+    installations,
+    agents,
+    organizations,
+    settings.usageSessions,
+  );
   return {
     now: context.now,
     installations,
@@ -266,6 +291,7 @@ export function createFixtureDataSet(
       ...sessions,
       ...turnSessions,
       ...messageSessions,
+      ...usageSessions,
     ]),
     workflows,
     executions,
@@ -280,6 +306,7 @@ export function createFixtureDataSet(
     // Each installation's from a seed of its own: they draw nothing here.
     rbacBindings: buildRbacBindings(context, installations, clusters, settings),
     models: buildModels(installations, organizations),
+    removedNamespaces: buildRemovedNamespaces(installations, organizations),
     ...hosting,
   };
 }

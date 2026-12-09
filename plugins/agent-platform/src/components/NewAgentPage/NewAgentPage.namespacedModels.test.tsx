@@ -94,7 +94,7 @@ function reported(name: string, namespace: string): AgentManagerModelConfig {
   };
 }
 
-/** The Organization field and the model picker, as step 1 places them. */
+/** The Owner field and the model picker, as step 1 places them. */
 function Step() {
   const { state, setInstallation } = useNewAgentForm();
   useTenantChoicesSync();
@@ -152,7 +152,7 @@ describe('New agent: the models of an organization read namespace by namespace',
 
     expect(
       await screen.findByText(/the only organization you belong to on gazelle/),
-    ).toHaveTextContent(/^Organization: payments,/);
+    ).toHaveTextContent(/^Owner: payments,/);
     expect(
       await screen.findByRole('radio', {
         name: 'Select model sonnet-model, default',

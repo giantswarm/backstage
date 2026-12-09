@@ -3,6 +3,7 @@ import { useRouteRef } from '@backstage/frontend-plugin-api';
 import { Alert, Flex, Text } from '@backstage/ui';
 import { makeStyles } from '@material-ui/core';
 import { Agent } from '@giantswarm/backstage-plugin-kubernetes-react';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- These pages share muster's session catalogue and connector UI.
 import {
   ApprovalBadge,
   approvalSourceLabel,
@@ -32,10 +33,11 @@ import {
   reportSummary,
 } from '../../lib/agentApproval';
 import {
+  publicOwnerName,
   publicServerOwnerOf,
   type PublicOwner,
 } from '../../lib/publicNamespaces';
-import { OWNER_LABEL, organizationAsOwner } from '../../lib/tenants';
+import { OWNER_LABEL } from '../../lib/tenants';
 import {
   buildCatalogue,
   parseSelector,
@@ -142,9 +144,7 @@ function DeclaredSelectors({
                 {isUnmatched ? ' (matches nothing for you)' : ''}
                 {publicOwner && (
                   <span className={classes.publicOwner}>
-                    {` · ${OWNER_LABEL}: ${organizationAsOwner(
-                      publicOwner.organization,
-                    )} `}
+                    {` · ${OWNER_LABEL}: ${publicOwnerName(publicOwner)} `}
                     <PublicBadge owner={publicOwner} noun="connector" />
                   </span>
                 )}
@@ -399,7 +399,7 @@ export function AgentToolsetCard({ agent }: { agent: Agent }) {
           className={classes.heading}
         >
           Resolves to, for you
-          {resolution.status === 'resolved'
+          {resolution.status === 'resolved' && !resolution.connecting?.length
             ? ` (${resolution.tools.length})`
             : ''}
         </Text>

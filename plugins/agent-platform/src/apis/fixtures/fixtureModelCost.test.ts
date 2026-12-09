@@ -5,6 +5,7 @@ import {
   FIXTURE_AGENT_MODEL,
   FIXTURE_PERSON_EMAIL,
   fixturePublicAgentsOf,
+  REMOVED_ORGANIZATION_NAMESPACE,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
 import { encodeKagentAgentId } from '@giantswarm/backstage-plugin-agent-platform-common';
 import {
@@ -12,6 +13,7 @@ import {
   dailyRangeWindow,
   llmUsageQueriesFor,
   llmUsageRangeQueriesFor,
+  namespacesPresentQuery,
   organizationsSeenQueryFor,
   todayPartialQueries,
   todayPartialRange,
@@ -57,6 +59,7 @@ describe('the gateway metrics in fixture mode', () => {
       ...Object.values(tokenRateQueries()),
       ...Object.values(todayPartialQueries(todayPartialRange(now))),
       organizationsSeenQueryFor({ days: 30 }),
+      namespacesPresentQuery(),
     ].filter((q): q is string => q !== undefined);
     for (const promql of instant) {
       await expect(query('meadow', promql)).resolves.toMatchObject({
@@ -77,6 +80,28 @@ describe('the gateway metrics in fixture mode', () => {
     // Every query evaluated, none answered empty for want of support.
     expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
+  });
+
+  it("names a removed organization's namespace in the window's usage, and not among the cluster's namespaces", async () => {
+    const seenIn = async (promql: string, label: string) =>
+      (await query('meadow', promql)).data.result.map(s => s.metric[label]);
+
+    const seen = await seenIn(
+      organizationsSeenQueryFor({ days: 30 }),
+      'agent_namespace',
+    );
+    const present = await seenIn(namespacesPresentQuery(), 'namespace');
+
+    expect(seen).toContain(REMOVED_ORGANIZATION_NAMESPACE);
+    expect(present).not.toContain(REMOVED_ORGANIZATION_NAMESPACE);
+    // Every other namespace with usage is one the cluster has.
+    expect(
+      seen.filter(
+        namespace =>
+          namespace !== REMOVED_ORGANIZATION_NAMESPACE &&
+          !present.includes(namespace),
+      ),
+    ).toEqual([]);
   });
 
   it('prices the agents with sessions, on their default model', async () => {

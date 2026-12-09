@@ -686,13 +686,15 @@ export function serverOfTool(
  * prefix, with the tool's own part: `x_agentlab-mcp-kubernetes_get_pods` →
  * `{ connector: 'kubernetes', tool: 'get_pods' }` for a server of the
  * kubernetes family. The connector is named as Customize names it (the family
- * for a family member, by its display name where it has one). `undefined` for a name no server's prefix matches.
+ * for a family member, by its display name where it has one), with the
+ * matched server's `.status.icon` where it has one. `undefined` for a name no
+ * server's prefix matches.
  */
 export function connectorOfTool(
   name: string,
   servers: ServerInfo[],
   labels: ReadonlyMap<string, string> = connectorLabels(servers),
-): { connector: string; tool: string } | undefined {
+): { connector: string; tool: string; icon?: string } | undefined {
   let best: ServerInfo | undefined;
   for (const server of servers) {
     const prefix = server.toolNamePrefix;
@@ -708,6 +710,7 @@ export function connectorOfTool(
     ? {
         connector: labels.get(surfaceName(best)) ?? surfaceName(best),
         tool: name.slice(best.toolNamePrefix.length + 1),
+        ...(best.icon && { icon: best.icon }),
       }
     : undefined;
 }
@@ -840,7 +843,8 @@ export function bucketLabel(
 }
 
 /** A connector muster does not reach in full: the Customize page's terms. */
-export type ConnectorConnection = 'not-connected' | 'partial' | 'deactivated';
+export type ConnectorConnection =
+  'not-connected' | 'partial' | 'deactivated' | 'connecting';
 
 /** How a connector's connection reads, as the Customize page's Connection. */
 export function connectionLabel(connection: ConnectorConnection): string {
@@ -884,6 +888,7 @@ export function connectionOf(
 export function shownConnection(
   bucket: Pick<ServerBucket, 'needsSignIn' | 'tools' | 'connection'>,
 ): ConnectorConnection | undefined {
+  if (bucket.connection === 'connecting') return 'connecting';
   return bucket.needsSignIn || bucket.tools.length > 0
     ? undefined
     : bucket.connection;
@@ -937,6 +942,7 @@ export function buildCatalogue(
   servers: ServerInfo[],
   serversRequiringAuth: string[],
   publicOwnerOf?: (key: string) => PublicOwner | undefined,
+  connecting: readonly string[] = [],
 ): CatalogueGroup[] {
   // A public namespace's server is checked first: an agent of a public
   // namespace has that namespace as its own.
@@ -1051,14 +1057,14 @@ export function buildCatalogue(
 
   // A server muster reports as needing auth but no CR and no tool named — not
   // a family member, whose sign-in state already sits on the family's bucket.
-  for (const name of needsAuth) {
+  for (const name of new Set([...needsAuth, ...connecting])) {
     if (!buckets.has(surfaceOfCr.get(name) ?? name)) {
       buckets.set(name, {
         name,
         isFamily: false,
         tools: [],
-        needsSignIn: true,
-        canSignIn: true,
+        needsSignIn: needsAuth.has(name),
+        canSignIn: needsAuth.has(name),
         unknownServer: true,
         ...ownershipOf(name),
         group: 'registered',
@@ -1070,9 +1076,15 @@ export function buildCatalogue(
     const { group: key, ...rest } = bucket;
     // Tools listed means the session sees the server: the CR-level state is
     // then stale for this caller, and the sign-in offer would be misleading.
-    const needsSignIn = rest.tools.length === 0 && rest.needsSignIn;
     const crs = members.get(rest.name);
-    const connection = crs ? connectionOf(crs, rest.isFamily) : undefined;
+    const pending = connecting.some(
+      name => name === rest.name || crs?.some(server => server.name === name),
+    );
+    const needsSignIn = !pending && rest.tools.length === 0 && rest.needsSignIn;
+    let connection = crs ? connectionOf(crs, rest.isFamily) : undefined;
+    if (pending) {
+      connection = 'connecting';
+    }
     group(key).servers.push({
       ...rest,
       needsSignIn,

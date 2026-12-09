@@ -434,13 +434,13 @@ describe('AgentToolsetCard', () => {
     expect(screen.getByText(/platform tools included/)).toBeInTheDocument();
   });
 
-  it("names a public namespace's server by its organization, with the Public badge", async () => {
+  it("names a public namespace's server by its organization's display name, with the Public badge", async () => {
     // agent-manager names `shared-zz9` the public namespace of `quince`; its
     // name says nothing of it.
     mockDirectory = {
       publicOwnerOf: (installation: string, namespace: string) =>
         installation === 'gazelle' && namespace === 'shared-zz9'
-          ? { organization: 'quince', member: false }
+          ? { organization: 'quince', displayName: 'Quince', member: false }
           : undefined,
     };
     const { api } = makeApi(resolvedAnswer());
@@ -452,7 +452,7 @@ describe('AgentToolsetCard', () => {
     const declared = screen.getByRole('list', { name: 'Declared toolset' });
     const [shared, own] = within(declared).getAllByRole('listitem');
     expect(shared).toHaveTextContent(
-      'server:shared-zz9/wiki · Owner: quince Public',
+      'server:shared-zz9/wiki · Owner: Quince Public',
     );
     expect(
       within(shared).getByRole('button', { name: 'What Public means' }),

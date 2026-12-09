@@ -1,4 +1,5 @@
 import {
+  agentMoveRefusal,
   moveModeOf,
   othersMovedSessions,
   othersUncountedReason,
@@ -71,6 +72,45 @@ describe('othersUncountedReason', () => {
         sessions({ others: { running: 1, stopped: 0 }, othersUnavailable: '' }),
       ),
     ).toBeUndefined();
+  });
+});
+
+describe('agentMoveRefusal', () => {
+  const refused = (message: string) =>
+    Object.assign(new Error(message), { code: 'invalid_request' });
+  const toPublic = { toPublic: true, organizationLabel: 'Payments' };
+  const toPrivate = { toPublic: false, organizationLabel: 'Payments' };
+
+  // agent-manager's refusals of a target without a default model to switch
+  // the agent to, word for word (giantswarm/agent-manager#569,
+  // TestARefusedMoveWritesAndDeletesNothing).
+  it.each([
+    [
+      'modelConfig "claude" does not exist in namespace public-agents-payments, and public-agents-payments has no default model for the move to switch the agent to (ModelConfigs there: own): have an admin mark one as the default (annotation agent-platform.giantswarm.io/is-default-model-config=true), or change the agent\'s model, first; nothing was written',
+      toPublic,
+      'Nothing was moved. There is no public model named claude, which it runs on, and none of the public models is the default, so the move has no model to switch it to. Set one as the default under Customize → Models, or add one named claude, then try again.',
+    ],
+    [
+      'modelConfig "claude" does not exist in namespace agents-payments, and agents-payments has no default model (haiku, opus are all marked as the default) for the move to switch the agent to (ModelConfigs there: haiku, opus, own): have an admin mark one as the default (annotation agent-platform.giantswarm.io/is-default-model-config=true), or change the agent\'s model, first; nothing was written',
+      toPrivate,
+      'Nothing was moved. Payments has no model named claude, which it runs on, and several models of Payments are marked as the default, so the move has no model to switch it to. Set one as the default under Customize → Models, or add one named claude, then try again.',
+    ],
+    [
+      'modelConfig "own" does not exist in namespace public-agents-payments, which has no ModelConfigs, so no default model for the move to switch the agent to: an admin of the organization adds one in the portal or with set_organization_model, then call again; nothing was written',
+      toPublic,
+      'Nothing was moved. It runs on own, and there is no public model yet to switch it to. Add a public model under Customize → Models, then try again.',
+    ],
+  ])(
+    'says a missing default model in plain words: %#',
+    (message, place, words) =>
+      expect(agentMoveRefusal(refused(message), place)).toBe(words),
+  );
+
+  it('keeps the words of an agent-manager before the switch, which refuses every model the target lacks', () => {
+    const message =
+      'modelConfig "claude-sonnet" does not exist in namespace public-agents-payments; valid: claude-haiku, own; move_agent takes the agent\'s values unchanged, so the target namespace public-agents-payments must hold what they name: change the agent, or add it there, first; nothing was written';
+
+    expect(agentMoveRefusal(refused(message), toPublic)).toBe(message);
   });
 });
 

@@ -39,20 +39,59 @@ const ORGANIZATION_CONNECTOR_SEGMENT = (() => {
  * which `yarn fixtures index` writes from the data set this module, run by
  * Node, cannot import.
  */
-const indexedPath = shows => {
+const indexedPath = shows => indexedItem(shows).path;
+
+/**
+ * The name and path of the first item the index of seeded states lists with
+ * a note that contains `shows` and a path that contains `within`.
+ */
+const indexedItem = (shows, within = '') => {
   const index = readFileSync(
     new URL('../../../../docs/fixtures-index.md', import.meta.url),
     'utf8',
   );
-  const row = index
+  const item = index
     .split('\n')
-    .find(line => line.startsWith('| ') && line.includes(shows));
-  const path = row && /`([^`]+)`\s*\|\s*$/.exec(row)?.[1];
-  if (!path) {
+    .filter(line => line.startsWith('| ') && line.includes(shows))
+    .map(line => ({
+      name: line.split('|')[1].trim(),
+      path: /`([^`]+)`\s*\|\s*$/.exec(line)?.[1],
+    }))
+    .find(({ path }) => path?.includes(within));
+  if (!item) {
     throw new Error(`docs/fixtures-index.md lists nothing that shows "${shows}"`);
   }
-  return path;
+  return item;
 };
+
+/**
+ * Opens the agent page at `path()`. Base only: the index lists the base data
+ * set's.
+ */
+const openAgent = path => async ({ page, scenario, skip }) => {
+  if (scenario !== 'base') skip("the agent is the base data set's");
+  await page.goto(new URL(path(), page.url()).href);
+};
+
+/**
+ * Opens Make public… in the agent page's actions menu, and waits for the
+ * dry run's `answer`.
+ */
+const moveDialog = answer => ({
+  name: 'move dialog',
+  run: async ({ page, skip }) => {
+    const menu = page.getByRole('button', { name: 'Agent actions' });
+    if (!(await shows(menu, 15000))) skip('no actions menu');
+    await menu.click();
+    const move = page.getByRole('menuitem', { name: /^Make public/ });
+    if (!(await shows(move))) skip('no Make public offered');
+    await move.click();
+    await page.getByRole('dialog').getByText(answer).first().waitFor();
+  },
+});
+
+/** The note of the organization whose admin the person is, in the index. */
+const ADMIN_ORGANIZATION = 'Ready, you its admin: Delete organization';
 
 /** Whether `locator` shows up within `ms`. */
 const shows = (locator, ms = 5000) =>
@@ -116,6 +155,34 @@ const sortBy = value => ({
     if (!(await shows(sort))) skip('no Sort picker: no agents listed');
     await sort.click();
     await page.getByRole('option', { name: value, exact: true }).click();
+  },
+});
+
+/**
+ * New agent's Owner picked, and its Visibility where `visibility` is given:
+ * Public on an owner with a public model, or the held Public of one
+ * without.
+ */
+const newAgentOwner = (owner, visibility) => ({
+  name: `Owner: ${owner}${visibility ? `, ${visibility}` : ''}`,
+  run: async ({ page, skip }) => {
+    const picker = page.getByRole('button', { name: /Owner$/ });
+    if (!(await shows(picker))) skip('no Owner dropdown');
+    await picker.click();
+    const option = page.getByRole('option', { name: owner, exact: true });
+    if (!(await shows(option))) skip(`no owner ${owner}`);
+    await option.click();
+    if (visibility) {
+      const radio = page.getByRole('radio', { name: new RegExp(`^${visibility}`) });
+      if (!(await shows(radio)) || (await radio.isDisabled())) {
+        skip(`no ${visibility} for ${owner}`);
+      }
+      // The input is visually hidden: its label takes the click.
+      await radio.locator('xpath=ancestor::label').click();
+      await page
+        .getByRole('radio', { name: new RegExp(`^${visibility}`), checked: true })
+        .waitFor();
+    }
   },
 });
 
@@ -515,7 +582,37 @@ export default [
       },
     ],
   },
-  { name: 'New agent', path: '/customize/agents/new' },
+  {
+    // The move to public of an agent whose model the public namespace
+    // lacks: the dry run's switch to its default model, above the sessions
+    // (giantswarm/giantswarm#39774). The admin's organization's failed agent
+    // runs on a model no namespace holds.
+    name: 'Agent · move with a model change',
+    path: '/customize/agents',
+    setup: openAgent(
+      () =>
+        indexedItem(
+          'its ModelConfig "retired" is not found',
+          `/agents-${indexedPath(ADMIN_ORGANIZATION).split('/').pop()}-`,
+        ).path,
+    ),
+    states: [moveDialog(/^Its model changes from /)],
+  },
+  {
+    // The move to public of an organization whose public namespace has no
+    // model: refused, with what to do, and no Make public.
+    name: 'Agent · move refused, no public model',
+    path: '/customize/agents',
+    setup: openAgent(
+      () => indexedItem('Ready, of an organization missing from git').path,
+    ),
+    states: [moveDialog(/^Nothing was moved\./)],
+  },
+  {
+    name: 'New agent',
+    path: '/customize/agents/new',
+    states: [newAgentOwner('Bramble Heather', 'Public'), newAgentOwner('Sorrel Foxglove')],
+  },
   { name: 'Skills', path: '/customize/skills' },
   ...record('Skill', '/customize/skills', '/customize/skills/', [
     '',
@@ -626,6 +723,52 @@ export default [
   { name: 'Usage · Cost', path: '/usage/cost' },
   { name: 'Usage · Your sessions', path: '/usage/your-sessions' },
   { name: 'Usage · Connectors', path: '/usage/connectors' },
+  {
+    // A removed organization's namespace in the Organization select
+    // (giantswarm/backstage#3720): listed last, "Removed: …" under its name.
+    name: 'Usage · Cost · removed organization',
+    path: '/usage/cost',
+    setup: async ({ page, scenario, skip }) => {
+      if (scenario !== 'base') skip("the namespace is the base data set's");
+      await page.goto(
+        new URL(
+          indexedPath("A removed organization's namespace"),
+          page.url(),
+        ).href,
+      );
+    },
+    states: [
+      {
+        name: 'Organization select open',
+        run: async ({ page, skip }) => {
+          const select = page.locator(
+            '.agent-platform-usage-organization-select button',
+          );
+          if (!(await shows(select))) skip('no Organization select');
+          await select.click();
+          // The mark is the option's description, not its name.
+          await page
+            .getByRole('option')
+            .filter({ hasText: 'no longer exists' })
+            .first()
+            .waitFor();
+        },
+        shift: false,
+      },
+    ],
+  },
+  {
+    // Another organization's public agent, read-only: its alert names that
+    // organization's admins (giantswarm/backstage#3720).
+    name: "Agent · another organization's public agent",
+    path: '/customize/agents',
+    setup: async ({ page, scenario, skip }) => {
+      if (scenario !== 'base') skip("the agent is the base data set's");
+      await page.goto(
+        new URL(indexedPath("only Quince's admins"), page.url()).href,
+      );
+    },
+  },
   { name: 'Profile', path: '/profile' },
   {
     name: 'Platform · Clusters',

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Routes, Route } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -22,6 +22,15 @@ import {
 // Each test walks the real multi-step flow with plenty of typing, which gets
 // slow when the whole plugin suite runs in parallel (same as BotPrsPage).
 jest.setTimeout(30_000);
+
+jest.mock('../QueryClientProvider', () => ({
+  ...jest.requireActual('../QueryClientProvider'),
+  QueryClientProvider: ({ children }: { children: React.ReactNode }) => (
+    <>{children}</>
+  ),
+}));
+
+jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
 
 /** Registered servers of the active installation, per test. */
 let mockMcpServers: MCPServer[] = [];
@@ -176,8 +185,6 @@ describe('NewConnectorTestPage', () => {
   });
 
   it('reads the settings before offering them', async () => {
-    // First of the file's tests to read muster's tools: the wizard's query
-    // client is the module's own, so a later test finds them cached.
     withSetApproval();
     connectedWith(approvalTools());
     let answer: () => void = () => {};
@@ -249,6 +256,43 @@ describe('NewConnectorTestPage', () => {
     expect(screen.queryByRole('button', { name: /^Show / })).toBeNull();
   });
 
+  it('shows session discovery as pending even when the runtime is connected', async () => {
+    listServers.mockResolvedValue({
+      mcpServers: [{ name: 'jira', state: 'Connected', toolsCount: 0 }],
+    });
+    filterTools.mockResolvedValue({
+      total: 0,
+      filtered_count: 0,
+      truncated: false,
+      tools: [],
+      connecting: ['jira'],
+    });
+    await renderTestStep();
+    expect(
+      await screen.findByText('Connecting to connectors'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Jira: connecting for your session/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/No tools reported yet/)).not.toBeInTheDocument();
+  });
+
+  it('reports a failed tools read instead of describing an empty catalogue', async () => {
+    listServers.mockResolvedValue({
+      mcpServers: [{ name: 'jira', state: 'Connected', toolsCount: 0 }],
+    });
+    filterTools.mockRejectedValue(new Error('Session expired'));
+    await renderTestStep();
+    expect(
+      await screen.findByText('Could not read the tools'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Session expired')).toBeInTheDocument();
+    expect(
+      screen.queryByText('Connecting to connectors'),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/No tools reported yet/)).not.toBeInTheDocument();
+  });
+
   it('fits a phone: one line for the steps, long tool names wrap beside their setting', async () => {
     const layout = mockPhoneLayout();
     try {
@@ -260,7 +304,13 @@ describe('NewConnectorTestPage', () => {
         filtered_count: 1,
         truncated: false,
         tools: [
-          tool('transition_issue_to_the_next_status_in_its_workflow', false),
+          {
+            ...tool(
+              'transition_issue_to_the_next_status_in_its_workflow',
+              false,
+            ),
+            approval: { setting: 'allow', source: 'connector' },
+          },
         ],
       });
 
@@ -655,7 +705,9 @@ describe('NewConnectorTestPage: Test & Tools', () => {
 
     const presets = screen.getByRole('group', { name: 'Start from' });
     expect(within(presets).queryByRole('radio')).toBeNull();
-    within(presets).getByRole('button', { name: 'Recommended' }).focus();
+    act(() => {
+      within(presets).getByRole('button', { name: 'Recommended' }).focus();
+    });
     await userEvent.keyboard('{ArrowRight}{ArrowRight}{ArrowLeft}{ArrowDown}');
     await userEvent.tab();
 

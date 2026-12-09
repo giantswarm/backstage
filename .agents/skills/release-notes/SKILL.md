@@ -153,6 +153,8 @@ publishing, check:
 - Every PR of the original is in the new body (compare the `pull/<n>` links).
 - No installation or customer names (PRs sometimes name them).
 - The live body still equals the saved original, so nobody's edit is lost.
+  Read it the way the original was saved:
+  `gh release view v2.92.2 -R giantswarm/backstage --json body --jq .body | diff - v2.92.2.orig.md`
 
 End the body with the marker, then:
 
@@ -160,4 +162,14 @@ End the body with the marker, then:
 gh release edit v2.92.2 -R giantswarm/backstage --notes-file v2.92.2.md
 ```
 
-Read the body back afterwards and compare it with the file.
+Read the body back afterwards and compare it with the file. `--jq .body`
+prints the body followed by a newline, so add that newline to the file's
+side right away:
+
+```bash
+gh release view v2.92.2 -R giantswarm/backstage --json body --jq .body \
+  | diff - <(cat v2.92.2.md; echo) && echo match
+```
+
+Don't add the newline to the file itself: GitHub stores the body as sent,
+and the read-back would then carry one more.

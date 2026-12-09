@@ -136,7 +136,9 @@ describe('the index of seeded states', () => {
       for (const { name } of installations) {
         const notes = new Map<string, Set<string>>();
         for (const s of sessions.filter(i => i.installation === name)) {
-          const kind = `${s.state}/${s.turn}/${s.message ?? ''}`;
+          const kind = `${s.state}/${s.turn}/${s.message ?? ''}/${
+            s.usage ?? ''
+          }`;
           notes.set(kind, new Set([...(notes.get(kind) ?? []), s.shows]));
         }
         expect([...notes.values()].filter(set => set.size > 1)).toEqual([]);
@@ -282,6 +284,23 @@ describe('the index of seeded states', () => {
       .filter(item => reachable.includes(item.installation))
       .map(item => tableCell(item.shows));
     expect(notes.filter(note => !index.includes(note))).toEqual([]);
+  });
+
+  it("lists a removed organization's namespace of the base data set, on an installation the portal reaches", () => {
+    const data = createFixtureDataSet();
+    const index = fixturesIndexMarkdown(data);
+    const reachable = data.installations
+      .filter(installation => installation.state === 'reachable')
+      .map(installation => installation.name);
+    const shown = data.removedNamespaces.filter(removed =>
+      reachable.includes(removed.installation),
+    );
+
+    expect(shown).not.toEqual([]);
+    for (const removed of shown) {
+      expect(removed.shows).toMatch(/^\S.*\.$/);
+      expect(index).toContain(tableCell(removed.shows));
+    }
   });
 
   it('marks the agents agent-manager seeds something on, once per installation', () => {

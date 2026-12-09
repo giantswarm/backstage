@@ -6,6 +6,7 @@ import {
   describeSessionState,
   findNewestStatefulTaskIndex,
   parsePart,
+  type MusterMetaCall,
   readProposedCall,
   readUrlElicitationRequest,
   type UrlElicitationRequest,
@@ -51,6 +52,12 @@ export type PendingConfirmation = {
   toolName?: string;
   /** The proxy the proposed call would travel through, when it would. */
   via?: string;
+  /**
+   * Set when the proposed call is one of muster's meta tools: which one, and,
+   * other than for `call_tool`, its own arguments out of the toolserver's
+   * wrapper ({@link args} keeps them as sent).
+   */
+  muster?: MusterMetaCall;
   /** The proposed call's arguments, for an `'approval'` — what Allow would run. */
   args?: unknown;
   /** The questions, for an `'input'`. Empty otherwise. */
@@ -130,6 +137,8 @@ function readQuestions(args: unknown): AskUserQuestion[] {
  */
 export function readPendingConfirmation(
   tasks: A2aTaskWire[],
+  /** The session's muster toolservers (`musterToolserversOf`). */
+  musterToolservers?: readonly string[],
 ): PendingConfirmation | undefined {
   // The task whose state *is* the session's state — the same one the badge and the
   // working indicator read. Emphatically not "the newest task that awaits input":
@@ -198,8 +207,10 @@ export function readPendingConfirmation(
       }
 
       // Looked through muster's `call_tool`, so the card names the tool that
-      // would actually run and shows the arguments Allow would send.
-      const proposed = readProposedCall(record.args);
+      // would actually run and shows the arguments Allow would send. Another
+      // of muster's meta tools keeps its name and arguments as sent, and
+      // `muster` lets the card say it in words.
+      const proposed = readProposedCall(record.args, musterToolservers);
       const toolName = proposed?.name;
       const isQuestion = toolName === ASK_USER_TOOL_NAME;
       const questions = isQuestion ? readQuestions(proposed?.args) : [];
@@ -225,6 +236,7 @@ export function readPendingConfirmation(
         asks: 'approval',
         toolName,
         ...(proposed?.via !== undefined && { via: proposed.via }),
+        ...(proposed?.muster !== undefined && { muster: proposed.muster }),
         ...(proposed?.args !== undefined && { args: proposed.args }),
         questions,
         ...askedIn,

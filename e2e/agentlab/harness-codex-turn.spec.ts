@@ -5,14 +5,15 @@ import {
   startSessionOnReadyAgent,
   test,
 } from './fixtures';
+import { expectContextChipForTurn } from './sessionContext';
 import { KUBECONFIG, kubectl, NEEDS_KUBECONFIG } from './kubectl';
 
 /**
  * A coding agent on the codex Harness, created in the wizard, answers a turn,
  * and its session shows what the turn used the way a claude one does: the
  * session views read the usage on the turn's final task status and do not
- * branch on the runtime. Codex reports tokens and no price, so the cost chip
- * lists the tokens and the estimate, and no reported cost.
+ * branch on the runtime. Codex reports tokens, so the context chip lists
+ * them, with no cost.
  *
  * Needs a lab offering codex: the `codex` Harness (kagent 1.14 or later, whose
  * codex runtime writes the turn's usage) and a ModelConfig in the Responses
@@ -91,24 +92,18 @@ test('a codex agent from the wizard answers a turn, and its session shows the us
       'the composer offers Send again once the turn is over',
     ).toBeVisible({ timeout: 60_000 });
 
-    await admin
-      .getByRole('button', { name: /^Session cost and context/ })
-      .click();
-    const costs = admin.getByRole('dialog', {
-      name: 'Session cost and context',
-    });
+    const { oneCall, popover: costs } = await expectContextChipForTurn(admin);
+    expect(
+      oneCall,
+      'codex reports its usage per call, so the chip shows the context',
+    ).toBe(true);
     await expect(
       costs,
       "the codex turn's tokens, read off its final task status",
-    ).toContainText(/Tokens in \/ out\s*[1-9][\d.,]*k?\s*\/\s*[1-9]/, {
-      timeout: 60_000,
-    });
+    ).toContainText(/Tokens in \/ out\s*[1-9][\d.,]*k?\s*\/\s*[1-9]/);
     await expect(costs).toContainText(/Turns\s*1(?!\d)/);
-    await expect(
-      costs.getByText('Reported cost'),
-      'codex reports no price, so no reported cost is shown',
-    ).toHaveCount(0);
-    await test.info().attach('the codex session cost chip', {
+    await expect(costs).not.toContainText(/cost/i);
+    await test.info().attach('the codex session context chip', {
       body: await costs.screenshot(),
       contentType: 'image/png',
     });

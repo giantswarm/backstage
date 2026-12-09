@@ -115,7 +115,7 @@ const ACME_ONLY: OrganizationConnector = {
   name: 'acme-tracker',
 };
 
-/** A copy of what the platform curates: the Connectors tab offers no Replace. */
+/** A copy of what the platform curates: the organization sets no credential. */
 const CURATED_NO_CREDENTIAL: OrganizationConnector = {
   ...NO_CREDENTIAL,
   name: 'platform-wiki',
@@ -228,7 +228,7 @@ async function renderSection(
   return { callTool };
 }
 
-const SECTION = 'Connectors from the organization page';
+const SECTION = "Connectors with the organization's credential";
 const section = () => screen.getByRole('region', { name: SECTION });
 const picked = () => screen.getByTestId('connectors').textContent;
 
@@ -304,14 +304,14 @@ describe('OrganizationConnectors', () => {
     expect(screen.queryByText(/Not in the organization any more/)).toBeNull();
   });
 
-  it("says each connector's state in words, sends a missing credential to the Connectors tab's Replace credential, and still lets it be picked", async () => {
+  it("says each connector's state in words, says who sets a missing credential, and still lets it be picked", async () => {
     const user = userEvent.setup();
     await renderSection();
     const deepwiki = await screen.findByRole('checkbox', { name: 'deepwiki' });
 
     expect(deepwiki).toHaveAccessibleDescription(
       expect.stringContaining(
-        'An admin of the organization sets it with Replace credential',
+        'An admin of the organization sets it by asking an agent with the Agent Manager tools',
       ),
     );
     expect(deepwiki).toHaveAccessibleDescription(
@@ -319,11 +319,8 @@ describe('OrganizationConnectors', () => {
         'Not accepted: the agent cannot use this connector until it is fixed. DiscoveryFailed: secret tenant-credential-deepwiki not found.',
       ),
     );
-    expect(
-      within(section()).getByRole('link', {
-        name: /Open the Connectors tab/,
-      }),
-    ).toHaveAttribute('href', '/organizations/gazelle/otter/connectors');
+    // The portal lists these connectors nowhere else to link to.
+    expect(within(section()).queryByRole('link')).toBeNull();
     expect(
       screen.getByRole('checkbox', { name: 'jira' }),
     ).toHaveAccessibleDescription('Ready to use.');
@@ -336,7 +333,7 @@ describe('OrganizationConnectors', () => {
     expect(picked()).toBe('deepwiki');
   });
 
-  it('sends a missing credential of a curated connector nowhere: the Connectors tab cannot set it', async () => {
+  it('sends a missing credential of a curated connector nowhere: the organization cannot set it', async () => {
     await renderSection({ tenant: 'org-acme' });
     const curated = await screen.findByRole('checkbox', {
       name: 'platform-wiki',
@@ -344,16 +341,13 @@ describe('OrganizationConnectors', () => {
 
     expect(curated).toHaveAccessibleDescription(
       expect.stringContaining(
-        'The platform curates this connector, so its credential is not set on the organization page.',
+        'The platform curates this connector, so the organization does not set its credential.',
       ),
     );
-    expect(curated).not.toHaveAccessibleDescription(/Replace credential/);
-    expect(
-      within(section()).queryByRole('link', { name: /Connectors tab/ }),
-    ).toBeNull();
+    expect(curated).not.toHaveAccessibleDescription(/Agent Manager tools/);
   });
 
-  it('says who adds a connector to an organization with none, and only links to its connectors', async () => {
+  it('says who adds a connector to an organization with none', async () => {
     await renderSection({ tenant: 'org-alpha' });
 
     expect(
@@ -361,12 +355,8 @@ describe('OrganizationConnectors', () => {
         /An admin of the organization adds one by asking an agent/,
       ),
     ).toBeInTheDocument();
-    expect(
-      within(section()).getByRole('link', {
-        name: /See the organization's connectors/,
-      }),
-    ).toHaveAttribute('href', '/organizations/gazelle/alpha/connectors');
     expect(within(section()).queryByText(/Add one/)).toBeNull();
+    expect(within(section()).queryByRole('link')).toBeNull();
   });
 
   it.each([
