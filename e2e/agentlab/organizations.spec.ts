@@ -505,7 +505,7 @@ test.describe('agents per organization', () => {
       ).toBeVisible({ timeout: 60_000 });
       await expect(
         alice.getByText(
-          `Organization: ${organization}, the only organization you belong to on ${lab.installation}.`,
+          `Owner: ${organization}, the only organization you belong to on ${lab.installation}.`,
           { exact: true },
         ),
         'the only organization is picked and stated under More options, not offered',

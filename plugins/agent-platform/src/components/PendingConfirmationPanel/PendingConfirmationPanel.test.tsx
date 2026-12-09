@@ -381,6 +381,52 @@ describe('PendingConfirmationPanel', () => {
       ).toBeInTheDocument();
     });
 
+    it('names a proposed meta call as its timeline row does', () => {
+      renderPanel(
+        {
+          ...approval,
+          toolName: 'meadow-agent.describe_tool',
+          muster: {
+            tool: 'describe_tool',
+            identifier: 'meadow-agent.describe_tool',
+            args: { name: 'x_files_delete_file' },
+          },
+          args: { arguments: { name: 'x_files_delete_file' } },
+        },
+        {
+          connectorOf: name =>
+            name.startsWith('x_files_')
+              ? { connector: 'files', tool: name.slice('x_files_'.length) }
+              : undefined,
+        },
+      );
+
+      expect(
+        screen.getByText(
+          'The agent wants to run “Get tool info” for “Delete file” on files',
+        ),
+      ).toBeInTheDocument();
+      // The arguments as Allow sends them, wrapper and all.
+      expect(screen.getByText(/"arguments"/)).toBeInTheDocument();
+    });
+
+    it('names a proposed search by what it looks for', () => {
+      renderPanel({
+        ...approval,
+        toolName: 'filter_tools',
+        muster: {
+          tool: 'filter_tools',
+          identifier: 'filter_tools',
+          args: { pattern: 'x_files_*' },
+        },
+        args: { pattern: 'x_files_*' },
+      });
+
+      expect(
+        screen.getByText('The agent wants to run “Find tools” for x_files_*'),
+      ).toBeInTheDocument();
+    });
+
     it('shows the exact arguments Allow would run', () => {
       renderPanel({ ...approval, args: { path: '/tmp/x', recursive: true } });
 

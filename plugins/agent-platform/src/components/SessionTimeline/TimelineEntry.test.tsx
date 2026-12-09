@@ -1,0 +1,235 @@
+import { renderInTestApp } from '@backstage/frontend-test-utils';
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+import { TimelineItem } from '../../lib/kagentTimeline';
+import { ConnectorOf, TimelineEntry } from './TimelineEntry';
+
+const ICON = 'data:image/svg+xml;base64,PHN2Zy8+';
+
+/** The fixture's connectors: Kubernetes with an icon, Wiki without. */
+const connectorOf: ConnectorOf = toolName => {
+  if (toolName.startsWith('x_kubernetes_')) {
+    return {
+      connector: 'Kubernetes',
+      tool: toolName.slice('x_kubernetes_'.length),
+      icon: ICON,
+    };
+  }
+  if (toolName.startsWith('x_wiki_')) {
+    return { connector: 'Wiki', tool: toolName.slice('x_wiki_'.length) };
+  }
+  return undefined;
+};
+
+function toolCall(
+  fields: Partial<Extract<TimelineItem, { kind: 'tool-call' }>>,
+): TimelineItem {
+  return {
+    kind: 'tool-call',
+    id: '0:0:0',
+    taskIndex: 0,
+    toolName: 'unknown tool',
+    isPending: false,
+    result: 'ok',
+    ...fields,
+  };
+}
+
+async function renderRow(item: TimelineItem, technical = true) {
+  await renderInTestApp(
+    <TimelineEntry
+      item={item}
+      technical={technical}
+      connectorOf={connectorOf}
+    />,
+  );
+  return screen.getByRole('button');
+}
+
+describe('TimelineEntry, a call of one of muster’s meta tools', () => {
+  // jsdom loads no image, and bui's Avatar shows its `<img>` only once its
+  // preload has: as `stubImageLoad` in the muster plugin, every image loads.
+  const RealImage = window.Image;
+  beforeEach(() => {
+    window.Image = class {
+      onload: (() => void) | null = null;
+      set src(_value: string) {
+        setTimeout(() => this.onload?.());
+      }
+    } as unknown as typeof Image;
+  });
+  afterEach(() => {
+    window.Image = RealImage;
+  });
+
+  const logsCall = toolCall({
+    toolName: 'x_kubernetes_logs',
+    via: 'Muster',
+    muster: { tool: 'call_tool', identifier: 'meadow-agent.call_tool' },
+    args: { namespace: 'kagent', tailLines: 1000 },
+    result: 'line 1',
+  });
+
+  it.each([
+    [true, 'Tool call: Kubernetes x_kubernetes_logs'],
+    [false, 'Tool call: Kubernetes Logs'],
+  ])(
+    'names a call_tool’s connector and tool, technical: %s',
+    async (technical, name) => {
+      const row = await renderRow(logsCall, technical);
+
+      expect(row).toHaveAccessibleName(name);
+      expect(screen.getByTestId('timeline-connector')).toHaveTextContent(
+        'Kubernetes',
+      );
+      await waitFor(() =>
+        expect(row.querySelector(`img[src="${ICON}"]`)).not.toBeNull(),
+      );
+      expect(row).not.toHaveTextContent('meadow-agent');
+      expect(row).not.toHaveTextContent('tailLines');
+      expect(row).not.toHaveTextContent('via Muster');
+    },
+  );
+
+  it('opens onto the exact call, its arguments and its result', async () => {
+    const row = await renderRow(logsCall);
+    await userEvent.click(row);
+
+    expect(screen.getByTestId('timeline-exact-name')).toHaveTextContent(
+      'x_kubernetes_logsthrough meadow-agent.call_tool',
+    );
+    // The tool's own arguments, out of the wrapper.
+    expect(document.body).toHaveTextContent('"tailLines": 1000');
+    expect(document.body).not.toHaveTextContent('"arguments"');
+    expect(screen.getByText('line 1')).toBeInTheDocument();
+  });
+
+  it('names the connector of a described tool with its letter when it has no icon', async () => {
+    const row = await renderRow(
+      toolCall({
+        toolName: 'meadow-agent.describe_tool',
+        muster: {
+          tool: 'describe_tool',
+          identifier: 'meadow-agent.describe_tool',
+        },
+        args: { name: 'x_wiki_search' },
+      }),
+    );
+
+    expect(row).toHaveAccessibleName('Get tool info: Wiki x_wiki_search');
+    expect(row.querySelector('img')).toBeNull();
+  });
+
+  it('names a tool no connector has without one', async () => {
+    const row = await renderRow(
+      toolCall({
+        toolName: 'x_retired_tool',
+        via: 'Muster',
+        muster: { tool: 'call_tool', identifier: 'call_tool' },
+      }),
+    );
+
+    expect(row).toHaveAccessibleName('Tool call: x_retired_tool');
+    expect(screen.queryByTestId('timeline-connector')).toBeNull();
+  });
+
+  it('shows what a search looked for', async () => {
+    const row = await renderRow(
+      toolCall({
+        toolName: 'meadow-agent.filter_tools',
+        muster: {
+          tool: 'filter_tools',
+          identifier: 'meadow-agent.filter_tools',
+        },
+        args: { pattern: 'x_kubernetes_*' },
+      }),
+    );
+
+    expect(row).toHaveAccessibleName('Find tools: x_kubernetes_*');
+    await userEvent.click(row);
+    expect(screen.getByTestId('timeline-exact-name')).toHaveTextContent(
+      /^meadow-agent\.filter_tools$/,
+    );
+  });
+
+  it('names a listing alone, and still opens onto its name', async () => {
+    const row = await renderRow(
+      toolCall({
+        toolName: 'meadow-agent.list_core_tools',
+        muster: {
+          tool: 'list_core_tools',
+          identifier: 'meadow-agent.list_core_tools',
+        },
+        result: undefined,
+      }),
+    );
+
+    expect(row).toHaveAccessibleName('List core tools');
+    await userEvent.click(row);
+    expect(screen.getByTestId('timeline-exact-name')).toHaveTextContent(
+      'meadow-agent.list_core_tools',
+    );
+  });
+
+  it('renders the agent’s text as text, never as markup', async () => {
+    const row = await renderRow(
+      toolCall({
+        toolName: 'filter_tools',
+        muster: { tool: 'filter_tools', identifier: 'filter_tools' },
+        args: { query: '<img src=x onerror=alert(1)>' },
+      }),
+    );
+
+    expect(row).toHaveTextContent('<img src=x onerror=alert(1)>');
+    expect(row.querySelector('img')).toBeNull();
+  });
+
+  it('names a proposed meta call as its row does, with what Allow sends', async () => {
+    const row = await renderRow({
+      kind: 'approval',
+      id: '0:0:0',
+      taskIndex: 0,
+      asks: 'approval',
+      toolName: 'meadow-agent.filter_tools',
+      muster: {
+        tool: 'filter_tools',
+        identifier: 'meadow-agent.filter_tools',
+        args: { pattern: 'x_kubernetes_*' },
+      },
+      args: { arguments: { pattern: 'x_kubernetes_*' } },
+    });
+
+    expect(row).toHaveAccessibleName(/Find tools: x_kubernetes_\*/);
+    expect(row).not.toHaveTextContent('meadow-agent');
+    await userEvent.click(row);
+    expect(document.body).toHaveTextContent('"arguments"');
+  });
+
+  it('names an ordinary tool in the row’s font, and in monospace once opened', async () => {
+    const row = await renderRow(
+      toolCall({ toolName: 'wiki.list_resources', args: { arguments: {} } }),
+    );
+    const name = screen.getByTitle('wiki.list_resources');
+
+    expect(getComputedStyle(name).fontFamily).not.toMatch(/monospace/);
+    await userEvent.click(row);
+    expect(
+      getComputedStyle(
+        screen.getByTestId('timeline-exact-name').firstElementChild!,
+      ).fontFamily,
+    ).toMatch(/monospace/);
+  });
+
+  it('shows a call that did not fit as it came', async () => {
+    const row = await renderRow(
+      toolCall({
+        toolName: 'meadow-agent.call_tool',
+        args: { arguments: { arguments: { namespace: 'kagent' } } },
+      }),
+    );
+
+    expect(row).toHaveTextContent('meadow-agent.call_tool');
+    expect(row).toHaveTextContent('arguments:');
+  });
+});

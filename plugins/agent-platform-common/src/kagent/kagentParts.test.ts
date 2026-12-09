@@ -4,12 +4,27 @@ import {
   isFunctionCallPart,
   isInternalToolName,
   MUSTER_PROXY_LABEL,
+  musterToolserversOf,
   readUsageReport,
   readNestedTokenUsage,
+  readMusterMetaCall,
   readProposedCall,
   readTokenUsage,
   unwrapProxiedCall,
 } from './kagentParts';
+
+// The toolservers of an agent named meadow-agent: its carrier and muster.
+const TOOLSERVERS = musterToolserversOf('meadow-agent');
+
+describe('musterToolserversOf', () => {
+  it('names muster and the agent carrier', () => {
+    expect(musterToolserversOf('meadow-agent')).toEqual([
+      'muster',
+      'meadow-agent',
+    ]);
+    expect(musterToolserversOf()).toEqual(['muster']);
+  });
+});
 
 describe('unwrapProxiedCall', () => {
   it('looks through the wrapper to the tool actually invoked', () => {
@@ -24,7 +39,71 @@ describe('unwrapProxiedCall', () => {
       name: 'x_kubernetes_get',
       args: { namespace: 'kagent' },
       via: MUSTER_PROXY_LABEL,
+      muster: { tool: 'call_tool', identifier: 'call_tool' },
     });
+  });
+
+  it('looks through a toolserver prefix and its extra arguments wrapper', () => {
+    expect(
+      unwrapProxiedCall(
+        {
+          id: 'c2',
+          name: 'meadow-agent.call_tool',
+          args: {
+            arguments: {
+              name: 'x_kubernetes_logs',
+              arguments: { namespace: 'kagent', tailLines: 1000 },
+            },
+          },
+        },
+        TOOLSERVERS,
+      ),
+    ).toEqual({
+      id: 'c2',
+      name: 'x_kubernetes_logs',
+      args: { namespace: 'kagent', tailLines: 1000 },
+      via: MUSTER_PROXY_LABEL,
+      muster: { tool: 'call_tool', identifier: 'meadow-agent.call_tool' },
+    });
+  });
+
+  it('gives any other meta tool its own arguments, keeping its name', () => {
+    expect(
+      unwrapProxiedCall(
+        {
+          id: 'c3',
+          name: 'meadow-agent.filter_tools',
+          args: { arguments: { pattern: 'x_kubernetes_*' } },
+        },
+        TOOLSERVERS,
+      ),
+    ).toEqual({
+      id: 'c3',
+      name: 'meadow-agent.filter_tools',
+      args: { pattern: 'x_kubernetes_*' },
+      muster: { tool: 'filter_tools', identifier: 'meadow-agent.filter_tools' },
+    });
+  });
+
+  it('leaves a namespaced call_tool without a tool name as it came', () => {
+    const call = {
+      name: 'meadow-agent.call_tool',
+      args: { arguments: { arguments: { namespace: 'kagent' } } },
+    };
+
+    expect(unwrapProxiedCall(call, TOOLSERVERS)).toBe(call);
+  });
+
+  it.each([
+    ['another server', 'wiki.call_tool'],
+    ['the agent carrier when not told of it', 'meadow-agent.call_tool'],
+  ])('leaves a call_tool of %s alone', (_, name) => {
+    const call = {
+      name,
+      args: { arguments: { name: 'x_kubernetes_logs', arguments: {} } },
+    };
+
+    expect(unwrapProxiedCall(call)).toBe(call);
   });
 
   it('unwraps a proxied call that genuinely has no arguments', () => {
@@ -37,6 +116,7 @@ describe('unwrapProxiedCall', () => {
       name: 'x_core_ping',
       args: undefined,
       via: MUSTER_PROXY_LABEL,
+      muster: { tool: 'call_tool', identifier: 'call_tool' },
     });
   });
 
@@ -59,6 +139,79 @@ describe('unwrapProxiedCall', () => {
   });
 });
 
+describe('readMusterMetaCall', () => {
+  it.each([
+    ['call_tool', { name: 'x_a_b' }, 'call_tool'],
+    ['meadow-agent.call_tool', { arguments: { name: 'x_a_b' } }, 'call_tool'],
+    ['muster.list_core_tools', { arguments: {} }, 'list_core_tools'],
+    ['meadow-agent.get_prompt', { arguments: { name: 'p' } }, 'get_prompt'],
+    ['get_resource', { uri: 'file:///a' }, 'get_resource'],
+    ['list_tools', { limit: 5, offset: 10 }, 'list_tools'],
+  ])('reads %s as %s', (name, args, tool) => {
+    expect(readMusterMetaCall({ name, args }, TOOLSERVERS)?.tool).toBe(tool);
+  });
+
+  it('reads a call with no arguments', () => {
+    expect(
+      readMusterMetaCall({ name: 'meadow-agent.list_tools' }, TOOLSERVERS),
+    ).toEqual({
+      tool: 'list_tools',
+      identifier: 'meadow-agent.list_tools',
+    });
+  });
+
+  it('keeps the arguments of a call with no prefix as they are', () => {
+    expect(
+      readMusterMetaCall({
+        name: 'get_prompt',
+        args: { name: 'p', arguments: { topic: 'a' } },
+      })?.args,
+    ).toEqual({ name: 'p', arguments: { topic: 'a' } });
+  });
+
+  it.each([
+    ['a tool that is no meta tool', { name: 'x_kubernetes_logs', args: {} }],
+    ['a prefix and nothing else', { name: 'meadow-agent.', args: {} }],
+    ['a name that only ends like one', { name: 'my_call_tool', args: {} }],
+    ['a payload that is no object', { name: 'filter_tools', args: 'pods' }],
+    ['a payload that is a list', { name: 'filter_tools', args: ['pods'] }],
+    [
+      'describe_tool without the tool',
+      { name: 'meadow-agent.describe_tool', args: { arguments: {} } },
+    ],
+    [
+      'get_resource without the uri',
+      { name: 'get_resource', args: { uri: '' } },
+    ],
+    [
+      'a list_tools with keys muster does not know',
+      { name: 'list_tools', args: { server: 'github' } },
+    ],
+    [
+      'a bare call still in a wrapper',
+      { name: 'list_tools', args: { arguments: {} } },
+    ],
+    [
+      'a limit that is no number',
+      { name: 'list_tools', args: { limit: 'all' } },
+    ],
+    [
+      'a call_tool whose arguments are no object',
+      { name: 'call_tool', args: { name: 'x_a_b', arguments: 'pods' } },
+    ],
+    [
+      "another server's meta-named tool",
+      { name: 'wiki.list_resources', args: { arguments: {} } },
+    ],
+    [
+      'a server name with a dot in it',
+      { name: 'muster.v2.list_core_tools', args: { arguments: {} } },
+    ],
+  ])('reads nothing for %s', (_, call) => {
+    expect(readMusterMetaCall(call, TOOLSERVERS)).toBeUndefined();
+  });
+});
+
 describe('readProposedCall', () => {
   it('names the tool behind call_tool, its own arguments and the hint', () => {
     expect(
@@ -77,7 +230,31 @@ describe('readProposedCall', () => {
       name: 'x_site-control_schedule_rollback',
       args: { release: 'v1.2.3', window: 'tonight' },
       via: MUSTER_PROXY_LABEL,
+      muster: { tool: 'call_tool', identifier: 'call_tool' },
       hint: 'Please approve.',
+    });
+  });
+
+  it('gives a prefixed meta call the arguments Allow sends and the read ones apart', () => {
+    expect(
+      readProposedCall(
+        {
+          originalFunctionCall: {
+            id: 'c2',
+            name: 'meadow-agent.filter_tools',
+            args: { arguments: { pattern: 'x_github_*' } },
+          },
+        },
+        TOOLSERVERS,
+      ),
+    ).toEqual({
+      name: 'meadow-agent.filter_tools',
+      args: { arguments: { pattern: 'x_github_*' } },
+      muster: {
+        tool: 'filter_tools',
+        identifier: 'meadow-agent.filter_tools',
+        args: { pattern: 'x_github_*' },
+      },
     });
   });
 

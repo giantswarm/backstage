@@ -686,13 +686,15 @@ export function serverOfTool(
  * prefix, with the tool's own part: `x_agentlab-mcp-kubernetes_get_pods` →
  * `{ connector: 'kubernetes', tool: 'get_pods' }` for a server of the
  * kubernetes family. The connector is named as Customize names it (the family
- * for a family member, by its display name where it has one). `undefined` for a name no server's prefix matches.
+ * for a family member, by its display name where it has one), with the
+ * matched server's `.status.icon` where it has one. `undefined` for a name no
+ * server's prefix matches.
  */
 export function connectorOfTool(
   name: string,
   servers: ServerInfo[],
   labels: ReadonlyMap<string, string> = connectorLabels(servers),
-): { connector: string; tool: string } | undefined {
+): { connector: string; tool: string; icon?: string } | undefined {
   let best: ServerInfo | undefined;
   for (const server of servers) {
     const prefix = server.toolNamePrefix;
@@ -708,6 +710,7 @@ export function connectorOfTool(
     ? {
         connector: labels.get(surfaceName(best)) ?? surfaceName(best),
         tool: name.slice(best.toolNamePrefix.length + 1),
+        ...(best.icon && { icon: best.icon }),
       }
     : undefined;
 }

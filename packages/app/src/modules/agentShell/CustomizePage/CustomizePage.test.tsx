@@ -87,6 +87,7 @@ jest.mock('@giantswarm/backstage-plugin-agent-platform', () => {
     CustomizeDataProvider: ({ children }: { children: ReactNode }) => children,
     useCustomizeData: () => mockCustomizeData,
     useCanAddSkill: () => mockCanAddSkill,
+    useConnectorOwnerOf: () => () => undefined,
     useTrackCustomizeView: (muster: unknown) => {
       const { useEffect } = jest.requireActual('react');
       useEffect(() => {

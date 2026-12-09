@@ -133,11 +133,8 @@ import {
 } from '../SessionTimeline';
 import { COLUMN_GAP, JumpToBottom } from './JumpToBottom';
 import { END_CHROME_ATTRIBUTE, useJumpToBottom } from './hooks/useJumpToBottom';
-import { SessionCostPopover } from '../SessionCostPopover';
-import { estimateCost } from '../../lib/costEstimate';
-import { describeCostBasis } from '../../lib/costBasis';
+import { SessionContextPopover } from '../SessionContextPopover';
 import { TimelineItem } from '../../lib/kagentTimeline';
-import { useTokenRates } from '../../hooks/useTokenRates';
 import { useSessionEgressRefusals } from '../../hooks/useSessionEgressRefusals';
 import { useEgressRemedy } from '../../hooks/useEgressRemedy';
 import { remedyNeedsAgent } from '../../lib/egressRemedy';
@@ -363,9 +360,8 @@ function shownMessage(error: Error | null | undefined): string | undefined {
  * What the prototype shows and this cannot, because kagent stores none of it:
  * tokens-per-second, the owning team, the trigger that started the session, a
  * linked work item, produced results, and evaluation. Please don't re-add them
- * speculatively — there is no data behind them. Cost (estimated + reported) and
- * context-window usage live in the composer's `SessionCostPopover` chip, from
- * the data that does exist.
+ * speculatively — there is no data behind them. Context-window usage lives in
+ * the composer's `SessionContextPopover` chip, from the data that does exist.
  */
 function SessionDetail() {
   const classes = useStyles();
@@ -641,31 +637,6 @@ function SessionDetail() {
   // Kept here, not in the prompt: the dialog stays open, reading Connected,
   // after the prompt has gone.
   const [isChatGptDialogOpen, setChatGptDialogOpen] = useState(false);
-
-  // The $/token to price this session's tokens at, and which observation it
-  // came from. The **model** is what matters: pricing an Opus session at the
-  // installation's Sonnet-derived blend halved a real session's figure, so a
-  // known model with no observed price yields no rate rather than borrowing
-  // another model's — see `useTokenRates`.
-  //
-  // Two Mimir queries, independent of everything above, so an installation
-  // without an observability stack loses this one stat and keeps the page.
-  const {
-    rates,
-    tier: rateTier,
-    windowDays: rateWindowDays,
-    error: rateError,
-  } = useTokenRates(installation, {
-    namespace: agent?.namespace,
-    name: agent?.name,
-    model: row?.agentModel,
-  });
-
-  const estimatedCostUsd = estimateCost(
-    timeline.tokens.prompt,
-    timeline.tokens.completion,
-    rates,
-  );
 
   // What the composer needs to know about images: whether this agent can take
   // them, and how much the conversation already carries — every turn sends
@@ -1379,33 +1350,15 @@ function SessionDetail() {
     );
   }
 
-  /* Cost and context, per the prototype: one chip in the composer's own
-     controls, so it stays on screen with the docked box however long the
-     conversation gets. Estimated cost is labeled as one and names its basis;
-     reported cost appears only when the runtime reported any; context is a
-     share only when the model's context window is configured. The details
-     popover opens above the chip. */
-  const costChip = (
-    <SessionCostPopover
-      installation={row.installation}
+  /* Context-window use: one chip in the composer's own controls, so it
+     stays on screen with the docked box however long the conversation gets.
+     The details popover opens above the chip. */
+  const contextChip = (
+    <SessionContextPopover
       model={row.agentModel}
       tokens={timeline.tokens}
       context={timeline.context}
       taskCount={taskCount}
-      estimatedCostUsd={estimatedCostUsd}
-      costBasis={describeCostBasis({
-        tier: rateTier,
-        error: rateError,
-        model: row.agentModel,
-        installation: row.installation,
-        windowDays: rateWindowDays,
-        inputTokens: timeline.tokens.prompt,
-        outputTokens: timeline.tokens.completion,
-        unpricedTokens:
-          timeline.tokens.total -
-          timeline.tokens.prompt -
-          timeline.tokens.completion,
-      })}
     />
   );
 
@@ -1460,14 +1413,14 @@ function SessionDetail() {
     !cannotContinue;
   let bottomControl: ReactNode;
   if (composerWithheldReason) {
-    // The chip keeps the session's totals in reach even where there is no box
-    // to carry it — a read-only share still has a cost worth seeing.
+    // The chip keeps the session's context in reach even where there is no
+    // box to carry it.
     bottomControl = (
       <Flex align="center" justify="between" gap="2">
         <Text variant="body-small" color="secondary">
           {composerWithheldReason}
         </Text>
-        {costChip}
+        {contextChip}
       </Flex>
     );
   } else {
@@ -1604,9 +1557,9 @@ function SessionDetail() {
         ) && <PortalSessionEndedAlert />}
         {/* A session that cannot go on takes no more messages, so it shows no
             box: the notice above is the way on. The chip keeps the session's
-            totals in reach without one. */}
+            context in reach without one. */}
         {cannotContinue ? (
-          <Flex justify="end">{costChip}</Flex>
+          <Flex justify="end">{contextChip}</Flex>
         ) : (
           <SessionComposer
             attachment={
@@ -1665,7 +1618,7 @@ function SessionDetail() {
             restore={send.failed ?? redraft}
             onStop={isConfirming ? undefined : stopTurn}
             isStopping={cancellation.isCancelling}
-            details={costChip}
+            details={contextChip}
             // The user arrived here by starting the session — typing in a composer
             // one screen ago — and the navigation dropped the focus. Restoring it to
             // the box is continuity, the one case the a11y rule does not have in mind;

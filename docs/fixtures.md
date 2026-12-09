@@ -401,8 +401,8 @@ Each organization lists five connectors (`list_organization_connectors`), one
 in each state the agent form tells apart: `issue-tracker` and `docs-search`
 ready, `deepwiki` with its credential missing and not accepted by kagent,
 `status-page`, which another Helm chart renders (`managedBy: Helm`), and
-`helpdesk`, an agent's muster binding (`musterBindingOf`), which neither the
-form nor the Connectors tab shows. `create_agent`, `update_agent` and
+`helpdesk`, an agent's muster binding (`musterBindingOf`), which the form
+does not show. `create_agent`, `update_agent` and
 `validate_agent` take `connectors`, refuse a name the organization lacks or a
 muster binding as agent-manager does, and `get_agent` reads them back. The
 agent-manager reports version 3.3.4. `fennel`'s reports 3.2.0: it sends no
@@ -481,7 +481,13 @@ from kagent.
   session whose `message` is `codeBlock` ("Long code lines") has the agent
   answer with a new agent's system prompt in a code block whose lines are
   wider than the timeline (`CODE_BLOCK_REPLY`), to a short request
-  (`CODE_BLOCK_USER_MESSAGE`), likewise without either. The
+  (`CODE_BLOCK_USER_MESSAGE`), likewise without either. A session whose
+  `message` is `musterTools` ("Muster tool calls") has the agent call each of
+  muster's meta tools through the toolserver named after the agent
+  (`<agent>.call_tool`, with the toolserver's extra `arguments` level), on the
+  installation's first two serving connectors (`musterToolsCalls`), then two
+  calls the timeline shows as they came: another server's `list_resources`
+  (`FIXTURE_OTHER_TOOLSERVER`) and a `call_tool` without the tool's name. The
   states no v1 recording has are derived from one, with the words of the
   older recordings of that state. About one agent in three
   (`reportsCost`, by its name) has a runtime that reports a cost, as the
@@ -954,8 +960,14 @@ modules and tests import (`giantswarm/no-fixture-imports` fails on any other imp
   `turnSessions` setting), moved in the last two days, drawn after every other
   list so adding them changed none, and one per kind of user message
   (`SESSION_MESSAGES`, the `messageSessions` setting: a long one, and one
-  whose answer has a long-lined code block, "Long code lines"), drawn after
-  the clusters. Each session is named after what it shows ("Approval
+  whose answer has a long-lined code block, "Long code lines", and one
+  whose turn calls muster's meta tools, "Muster tool calls"), drawn after
+  the clusters, and one per kind of usage (`SESSION_USAGES`, the
+  `usageSessions` setting: "Turn total over several calls", whose newest
+  turn reports one total over several calls, as the claude Harness does, so
+  the composer's chip shows the model's name), drawn last. The seeded agents' model
+  has a context window in `app-config.fixtures.yaml`, so the other sessions'
+  context chip shows its ring and share. Each session is named after what it shows ("Approval
   pending", "Runtime lost"), numbered where an installation has several
   ("Turn completed 2"); in `long-names` drawn words follow until the name is 63
   characters long. Each installation's

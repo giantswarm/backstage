@@ -414,7 +414,7 @@ agentPlatform:
 ## Context windows: `agentPlatform.models.contextWindows`
 
 No platform component reports a hosted model's context window, so the context
-indicator (`SessionCostPopover`) takes it from here. Keys are model-name
+indicator (`SessionContextPopover`) takes it from here. Keys are model-name
 patterns matched case-insensitively against the ModelConfig's `spec.model` (`*`
 matches any run of characters; the most specific pattern wins); values are
 tokens. An unmatched model shows its raw token count instead of a percentage.

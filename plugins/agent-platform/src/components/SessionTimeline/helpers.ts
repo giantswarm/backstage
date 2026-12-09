@@ -1,3 +1,7 @@
+import type {
+  MusterMetaRef,
+  MusterMetaTool,
+} from '@giantswarm/backstage-plugin-agent-platform-common';
 import { countNoun } from '@giantswarm/backstage-plugin-ui-react';
 import { TimelineItem } from '../../lib/kagentTimeline';
 import { decodeAgentIdLabel } from '../SessionsDataProvider/helpers';
@@ -43,12 +47,13 @@ export function expandablePayloads(
   if (item.kind === 'approval' && item.questions?.length) {
     return undefined;
   }
-  // A proxied tool proposed with no arguments still folds out, so the exact
-  // name of the tool that would run can be read.
+  // A proxied tool proposed with no arguments, or a call of one of muster's
+  // meta tools with none, still folds out, so the exact name can be read.
+  const showsName =
+    (item.kind === 'approval' && item.via) ||
+    (item.kind === 'tool-call' && item.muster);
   const args = formatPayload(
-    item.kind === 'approval' && item.via && item.args === undefined
-      ? {}
-      : item.args,
+    showsName && item.args === undefined ? {} : item.args,
   );
   // An approval has no result — it carries the *proposed* call, which never ran as
   // this item.
@@ -69,6 +74,87 @@ export function expandablePayloads(
  */
 export function hasExpandableDetail(item: TimelineItem): boolean {
   return item.kind === 'reasoning' || Boolean(expandablePayloads(item));
+}
+
+/** What a row says of each of muster's meta tools. */
+const MUSTER_LABELS: Record<MusterMetaTool, string> = {
+  call_tool: 'Tool call',
+  describe_tool: 'Get tool info',
+  filter_tools: 'Find tools',
+  list_tools: 'List tools',
+  list_core_tools: 'List core tools',
+  filter_resources: 'Find resources',
+  get_resource: 'Get resource',
+  describe_resource: 'Get resource info',
+  list_resources: 'List resources',
+  filter_prompts: 'Find prompts',
+  get_prompt: 'Get prompt',
+  describe_prompt: 'Get prompt info',
+  list_prompts: 'List prompts',
+};
+
+/**
+ * The arguments a meta tool's row shows, in the order it reads them: the
+ * first of a group that is set (`filter_tools` searches by one of three),
+ * each group in turn.
+ */
+const MUSTER_SUMMARY_ARGS: Partial<Record<MusterMetaTool, string[][]>> = {
+  filter_tools: [['pattern', 'query', 'description_filter']],
+  filter_resources: [['pattern'], ['server']],
+  get_resource: [['uri']],
+  describe_resource: [['uri']],
+  filter_prompts: [['pattern']],
+  get_prompt: [['name']],
+  describe_prompt: [['name']],
+};
+
+/** A row of one of muster's meta tools, in words. */
+export type MusterCallLine = {
+  /** What the agent did, e.g. "Find tools". */
+  label: string;
+  /** The tool it called or described, whose connector the row names. */
+  tool?: string;
+  /** The argument that says what it looked for, on one line. */
+  summary?: string;
+};
+
+/** A non-empty argument as one line of text, or `undefined`. */
+function argText(args: unknown, key: string): string | undefined {
+  if (!args || typeof args !== 'object' || Array.isArray(args)) {
+    return undefined;
+  }
+  const value = (args as Record<string, unknown>)[key];
+  if (typeof value !== 'string' && typeof value !== 'number') {
+    return undefined;
+  }
+  const text = String(value).replace(/\s+/g, ' ').trim();
+  return text || undefined;
+}
+
+/**
+ * What a row of one of muster's meta tools says in place of its raw call:
+ * its label, the tool a `call_tool` or `describe_tool` names, and the one
+ * argument that says what the others looked for. `toolName` is the row's,
+ * which for a `call_tool` is the tool it called.
+ */
+export function musterCallLine(
+  muster: MusterMetaRef,
+  toolName: string,
+  args: unknown,
+): MusterCallLine {
+  const label = MUSTER_LABELS[muster.tool];
+  if (muster.tool === 'call_tool') {
+    return { label, tool: toolName };
+  }
+  if (muster.tool === 'describe_tool') {
+    return { label, tool: argText(args, 'name') };
+  }
+  const parts = (MUSTER_SUMMARY_ARGS[muster.tool] ?? [])
+    .map(keys =>
+      keys.map(key => argText(args, key)).find(text => text !== undefined),
+    )
+    .filter((text): text is string => text !== undefined);
+  return parts.length > 0 ? { label, summary: parts.join(' · ') } : { label };
 }
 
 export type TimelineTurn = {
