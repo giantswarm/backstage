@@ -305,7 +305,16 @@ const LOAD_SKILL_TOOL = 'load_skill';
 function loadedSkillKey(
   item: Extract<TimelineItem, { kind: 'tool-call' }>,
 ): string {
-  return builtinCallLine(LOAD_SKILL_TOOL, item.args)?.summary ?? item.id;
+  const args = item.args;
+  if (args && typeof args === 'object' && !Array.isArray(args)) {
+    const record = args as Record<string, unknown>;
+    for (const key of ['name', 'skill_name', 'skill']) {
+      if (typeof record[key] === 'string' && record[key]) {
+        return record[key] as string;
+      }
+    }
+  }
+  return item.id;
 }
 
 /**

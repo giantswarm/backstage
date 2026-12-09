@@ -1038,7 +1038,7 @@ const SESSION_MESSAGE_SHOWS: Record<SessionMessage, SessionShows> = {
   musterTools: {
     title: 'Muster tool calls',
     shows:
-      "The agent's calls through muster's tools, under a toolserver prefix: each row says what it did with the connector and tool (without the tool's x_<server>_ prefix) or what it looked for, opens onto the exact call; the harness's built-ins read as Use skill, Read file and Write file with the skill or the file's path; then another server's list_resources and a call_tool that does not fit show as they came.",
+      "The agent's calls through muster's tools, under a toolserver prefix: each row says what it did with the connector and tool (without the tool's x_<server>_ prefix) or what it looked for, opens onto the exact call; the harness's built-ins read as Use skill, Read file and Write file with the skill or the file's path, the write after an approved approval row that names the file the same way; then another server's list_resources and a call_tool that does not fit show as they came.",
   },
 };
 

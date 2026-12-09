@@ -195,8 +195,11 @@ export type TimelineEntryProps = {
    * and approval with a readable line — what it did, via which connector, and
    * its status — and folds the exact call (tool identifier, arguments,
    * result) out in place. Technical heads it with the exact tool name and the
-   * argument summary, as inside an opened work summary. Either way the detail
-   * is a disclosure on the row, never a view-wide switch.
+   * argument summary, as inside an opened work summary, except for the rows
+   * `CallLineLabel` reads in words: muster's meta tools, whose tool drops the
+   * prefix of the connector named beside it, and the built-ins
+   * `builtinCallLine` knows. Either way the detail is a disclosure on the
+   * row, never a view-wide switch.
    */
   technical?: boolean;
   /**
@@ -344,8 +347,9 @@ function ToolLabel({
  * arguments: those are in the detail. The tool is named without its
  * connector's `x_<server>_` prefix, which the connector beside it already
  * says: exactly in the technical register (every row in a work summary), in
- * words in the plain one (an approval). The values are the agent's, so they
- * are only ever rendered as text.
+ * words in the plain one (an approval). Its hover title keeps the whole name,
+ * so two servers of one connector family can be told apart. The values are
+ * the agent's, so they are only ever rendered as text.
  */
 function CallLineLabel({
   line,
@@ -358,7 +362,8 @@ function CallLineLabel({
 }) {
   const classes = useStyles();
   const owner = line.tool ? connectorOf?.(line.tool) : undefined;
-  let toolText = owner?.tool ?? line.tool;
+  // `||`: a tool named exactly the prefix leaves no own part.
+  let toolText = owner?.tool || line.tool;
   if (toolText && !technical) {
     toolText = humanizeToolName(toolText);
   }
@@ -386,7 +391,7 @@ function CallLineLabel({
       )}
       {detail && ' '}
       {detail && (
-        <span className={classes.argument} title={detail}>
+        <span className={classes.argument} title={line.tool ?? detail}>
           {detail}
         </span>
       )}
@@ -400,7 +405,8 @@ function CallLineLabel({
  * `technical` decides the register. Plain names what happened in words — the
  * tool's name split into a phrase, the connector it went via, its status — and
  * omits the argument summary, which is exactly the raw payload the plain view
- * exists to spare the reader. Technical keeps the exact identifiers.
+ * exists to spare the reader. Technical keeps the exact identifiers, except
+ * where `CallLineLabel` reads a row in words.
  */
 function CollapsedSummary({
   item,
@@ -482,9 +488,23 @@ function CollapsedSummary({
       // The proposed tool names what needs approving, which is the point of
       // the row. For a question it is always `ask_user` — noise.
       const proposedTool = item.asks === 'approval' ? item.toolName : undefined;
+      // A proposed built-in names what it would act on, as its call row
+      // does: which file a write would change is what is being approved.
+      const proposedBuiltin =
+        proposedTool && !item.muster && !item.via
+          ? builtinCallLine(proposedTool, item.args)
+          : undefined;
       return (
         <span className={classes.triggerContent}>
-          <span className={classes.rowTitle}>
+          {/* Beside a call read in words, the title keeps its width and the
+              argument, which has a hover title, gives way. */}
+          <span
+            className={
+              proposedTool && (item.muster || proposedBuiltin)
+                ? classes.musterLabel
+                : classes.rowTitle
+            }
+          >
             {item.asks === 'input'
               ? 'User input requested'
               : 'Approval requested'}
@@ -503,7 +523,14 @@ function CollapsedSummary({
               connectorOf={connectorOf}
             />
           )}
-          {proposedTool && !item.muster && (
+          {proposedBuiltin && (
+            <CallLineLabel
+              line={proposedBuiltin}
+              technical={technical}
+              connectorOf={connectorOf}
+            />
+          )}
+          {proposedTool && !item.muster && !proposedBuiltin && (
             <ToolLabel
               toolName={proposedTool}
               via={item.via}

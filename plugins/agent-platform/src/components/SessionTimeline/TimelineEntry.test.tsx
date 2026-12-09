@@ -93,6 +93,24 @@ describe('TimelineEntry, a call of one of muster’s meta tools', () => {
     },
   );
 
+  it('keeps the whole tool name on hover', async () => {
+    await renderRow(logsCall);
+
+    expect(screen.getByTitle('x_kubernetes_logs')).toHaveTextContent(/^logs$/);
+  });
+
+  it('keeps the name of a tool that is only its connector’s prefix', async () => {
+    const row = await renderRow(
+      toolCall({
+        toolName: 'x_kubernetes_',
+        via: 'Muster',
+        muster: { tool: 'call_tool', identifier: 'call_tool' },
+      }),
+    );
+
+    expect(row).toHaveAccessibleName('Tool call: Kubernetes x_kubernetes_');
+  });
+
   it('opens onto the exact call, its arguments and its result', async () => {
     const row = await renderRow(logsCall);
     await userEvent.click(row);
@@ -267,6 +285,31 @@ describe('TimelineEntry, a call of one of the harness’s built-ins', () => {
       expect(document.body).toHaveTextContent(`"${key}":`);
     }
   });
+
+  it.each([true, false])(
+    'names the file a proposed write would change, technical: %s',
+    async technical => {
+      const row = await renderRow(
+        {
+          kind: 'approval',
+          id: '0:0:0',
+          taskIndex: 0,
+          asks: 'approval',
+          toolName: 'write_file',
+          args: { file_path: 'notes/records.md', content: 'notes' },
+        },
+        technical,
+      );
+
+      expect(row).toHaveAccessibleName(/Write file: notes\/records\.md/);
+      expect(row).not.toHaveTextContent('content');
+      await userEvent.click(row);
+      expect(screen.getByTestId('timeline-exact-name')).toHaveTextContent(
+        /^write_file$/,
+      );
+      expect(document.body).toHaveTextContent('"content": "notes"');
+    },
+  );
 
   it('keeps the raw row for a write without a path', async () => {
     const row = await renderRow(

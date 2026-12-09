@@ -2649,7 +2649,9 @@ unwraps. Tool rows render only in the technical register, inside work
 summaries, so they read as in the table, with the tool's exact name less the
 `x_<server>_` prefix of the connector the row names beside it ("Tool call:
 Cluster Manager create_cluster" for `x_cluster-manager_create_cluster`); a tool
-no connector's prefix matches keeps its whole name. An approval row is plain:
+no connector's prefix matches keeps its whole name; the hover title keeps the
+whole name, so two servers of one connector family can be told apart. An
+approval row is plain:
 a meta call reads the same way, with the tool's name in words and without the
 connector's prefix ("Tool call: Kubernetes Logs"). The
 approval card names a proposed meta call as its row does ("wants to run “Find
@@ -2666,8 +2668,12 @@ The harness's built-ins read the same way, by what they acted on
 | `write_file` | Write file: `file_path` (or `path`)          |
 | `edit_file`  | Edit file: `file_path` (or `path`)           |
 
-A built-in call whose arguments name no skill or file, or a proxied tool of
-the same name, keeps the ordinary row. The other built-ins (`bash`,
+An approval row of a built-in reads the same way ("Approval requested Write
+file: notes/records.md"), and the approval card names its target ("wants to
+run “Write file” for notes/records.md"), so the person sees which file a write
+would change; opening the row or the card still shows every argument. A
+built-in call whose arguments name no skill or file, or a proxied tool of the
+same name, keeps the ordinary row. The other built-ins (`bash`,
 `list_files`, `grep_file`) keep it too.
 
 A collapsed row reads in the text's own font, an ordinary tool's exact name

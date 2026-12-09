@@ -234,9 +234,12 @@ describe('KagentFixtureState: the seeded sessions', () => {
     // The calls come between the question and the answer.
     expect(items.map(item => item.kind)).toEqual([
       'user-message',
-      ...calls.map(() => 'tool-call'),
+      ...items
+        .slice(1, -1)
+        .map(item => (item.kind === 'approval' ? 'approval' : 'tool-call')),
       'agent-message',
     ]);
+    expect(items.filter(item => item.kind === 'approval')).toHaveLength(1);
 
     // Every call answered, every meta tool among them, behind the agent's
     // carrier prefix.
@@ -279,6 +282,19 @@ describe('KagentFixtureState: the seeded sessions', () => {
       ['write_file', ['file_path', 'content']],
     ]);
     expect(calls[0].toolName).toBe('load_skill');
+
+    // The write was approved first: its approval row, decided, comes right
+    // before it, and names the same call.
+    const write = items.findIndex(
+      item => item.kind === 'tool-call' && item.toolName === 'write_file',
+    );
+    expect(items[write - 1]).toMatchObject({
+      kind: 'approval',
+      asks: 'approval',
+      toolName: 'write_file',
+      verdict: 'approved',
+      args: { file_path: 'notes/records.md' },
+    });
 
     // Another server's meta-named tool and the call that does not fit keep
     // their names and their wrappers.

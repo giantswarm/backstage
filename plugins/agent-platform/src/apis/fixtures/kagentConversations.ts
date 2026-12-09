@@ -1,4 +1,5 @@
 import {
+  CONFIRMATION_TOOL_NAME,
   HITL_EXTENSION_URI,
   RUNTIME_LOST_REASON,
 } from '@giantswarm/backstage-plugin-agent-platform-common';
@@ -766,12 +767,14 @@ export const FIXTURE_OTHER_TOOLSERVER = 'wiki';
  * One call of the seeded `musterTools` session and what it answered. Through
  * the agent's carrier, the toolserver kagent names muster by for this agent,
  * unless `toolserver` says otherwise, or the harness's own built-in, without
- * a toolserver, when `builtin` is set.
+ * a toolserver, when `builtin` is set. `approved`: the person approved it
+ * first, so an approval row and their decision come before it.
  */
 type MusterToolsCall = {
   tool: string;
   toolserver?: string;
   builtin?: boolean;
+  approved?: boolean;
   args: V1Object;
   output: string;
 };
@@ -895,6 +898,7 @@ export function musterToolsCalls(
     {
       tool: 'write_file',
       builtin: true,
+      approved: true,
       args: {
         file_path: 'notes/records.md',
         content:
@@ -962,32 +966,92 @@ function musterToolsArtifacts(
     const name = call.builtin
       ? call.tool
       : `${call.toolserver ?? target.agent.name}.${call.tool}`;
-    return [false, true].map(result => {
-      const artifact = recast(result ? recorded.result : recorded.call, {
-        ...target,
-        endsAt: at,
-      });
+    const position = (ms: number) => ({
+      'kagent.dev/timeline-position': new Date(ms).toISOString(),
+    });
+    const confirmation: V1Object[] = [];
+    if (call.approved) {
+      const artifact = recast(recorded.call, { ...target, endsAt: at });
       const [part] = artifact.parts as V1Object[];
-      return {
+      confirmation.push({
         ...artifact,
-        artifactId: `${id}${result ? '-result' : ''}`,
+        artifactId: `${id}-confirmation`,
         parts: [
           {
             ...part,
-            data: result
-              ? { id, name, response: { output: call.output } }
-              : { id, name, args: call.args },
+            data: {
+              id: `${id}-confirmation`,
+              name: CONFIRMATION_TOOL_NAME,
+              args: { originalFunctionCall: { id, name, args: call.args } },
+            },
           },
         ],
         metadata: {
           ...(artifact.metadata as V1Object),
-          'kagent.dev/timeline-position': new Date(
-            at + (result ? MUSTER_TOOLS_STEP_MS / 2 : 0),
-          ).toISOString(),
+          ...position(at - MUSTER_TOOLS_STEP_MS / 2),
         },
-      };
-    });
+      });
+    }
+    return [
+      ...confirmation,
+      ...[false, true].map(result => {
+        const artifact = recast(result ? recorded.result : recorded.call, {
+          ...target,
+          endsAt: at,
+        });
+        const [part] = artifact.parts as V1Object[];
+        return {
+          ...artifact,
+          artifactId: `${id}${result ? '-result' : ''}`,
+          parts: [
+            {
+              ...part,
+              data: result
+                ? { id, name, response: { output: call.output } }
+                : { id, name, args: call.args },
+            },
+          ],
+          metadata: {
+            ...(artifact.metadata as V1Object),
+            'kagent.dev/timeline-position': new Date(
+              at + (result ? MUSTER_TOOLS_STEP_MS / 2 : 0),
+            ).toISOString(),
+          },
+        };
+      }),
+    ];
   });
+}
+
+/**
+ * The person's decisions on the `musterTools` session's approved calls, as
+ * the user messages kagent records them, between each approval and its call.
+ */
+function musterToolsDecisions(
+  target: Pick<Target, 'taskId' | 'endsAt'>,
+  prompt: V1Object,
+): V1Object[] {
+  return musterToolsCalls({ name: 'records', displayName: 'Records' }).flatMap(
+    (call, index) =>
+      call.approved
+        ? [
+            {
+              ...prompt,
+              messageId: `${target.taskId.slice(0, 8)}-muster-${index}-decision`,
+              parts: [{ data: { decision_type: 'approve' } }],
+              metadata: {
+                ...(prompt.metadata as V1Object),
+                'kagent.dev/timeline-position': new Date(
+                  target.endsAt -
+                    6000 +
+                    index * MUSTER_TOOLS_STEP_MS -
+                    MUSTER_TOOLS_STEP_MS / 4,
+                ).toISOString(),
+              },
+            },
+          ]
+        : [],
+  );
 }
 
 /** The texts of a session's newest turn, for its `message`. */
@@ -1024,7 +1088,12 @@ function withMessage(
   const answer = artifacts[artifacts.length - 1];
   return {
     ...task,
-    history: [{ ...prompt, parts: [{ text: texts.prompt }] }],
+    history: [
+      { ...prompt, parts: [{ text: texts.prompt }] },
+      ...(session.message === 'musterTools'
+        ? musterToolsDecisions(target, prompt)
+        : []),
+    ],
     artifacts: [
       ...(session.message === 'musterTools'
         ? musterToolsArtifacts(target, connectors, session.installation)
