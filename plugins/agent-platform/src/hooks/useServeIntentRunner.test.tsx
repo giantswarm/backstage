@@ -7,6 +7,7 @@ import {
   type MusterApi,
 } from '@giantswarm/backstage-plugin-muster';
 
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
 import type {
   ManagedCluster,
   NodePool,

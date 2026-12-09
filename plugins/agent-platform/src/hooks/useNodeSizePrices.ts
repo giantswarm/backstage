@@ -2,8 +2,10 @@ import { useMemo } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import { isAwaitingData } from '@giantswarm/backstage-plugin-ui-react';
 
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
 import { ClusterManagerClient } from '@giantswarm/backstage-plugin-cluster-manager';
 import { SIZING_POOL_NAME } from '../components/GpuNodePools/AddGpuNodePoolPage';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
 import {
   cacheKeptByCluster,
   type InstanceShape,

@@ -1,6 +1,7 @@
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- fixture MCP servers are muster's.
 import type { FixtureMcpServer } from '@giantswarm/backstage-plugin-muster';
 
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- the fixture cluster-manager answers its tools.
 import {
   CLUSTER_MANAGER_SERVER,
   CLUSTER_MANAGER_TOOLS,

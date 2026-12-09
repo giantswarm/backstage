@@ -4,6 +4,7 @@ import { useRouteRef } from '@backstage/frontend-plugin-api';
 import CloseIcon from '@material-ui/icons/Close';
 
 import type { GpuNodePoolRow } from '../../hooks/useGpuNodePools';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
 import type { NodePoolWriteResult } from '@giantswarm/backstage-plugin-cluster-manager';
 import type { LifecycleStep } from '../../lib/lifecycle';
 import {

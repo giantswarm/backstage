@@ -1,3 +1,4 @@
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- cluster-manager is reached and signed in to through muster.
 import type { MusterApi } from '@giantswarm/backstage-plugin-muster';
 
 import type {

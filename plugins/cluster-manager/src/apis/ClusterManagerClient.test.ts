@@ -1,9 +1,11 @@
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- cluster-manager is reached and signed in to through muster.
 import {
   MusterUnauthorizedError,
   type MusterApi,
 } from '@giantswarm/backstage-plugin-muster';
 
 import { ClusterManagerNotConnectedError } from '../lib/clusterManager';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- cluster-manager is reached and signed in to through muster.
 import {
   PORTAL_SESSION_ENDED_MESSAGE,
   PortalSessionEndedError,

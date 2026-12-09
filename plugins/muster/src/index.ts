@@ -282,3 +282,4 @@ export {
   sharedIdentityTitle,
 } from './lib/sharedIdentity';
 export { useMusterPluginApi } from './hooks/useMusterPluginApi';
+export type { CommitFile, GitOpsCommit } from './lib/gitOpsCommit';

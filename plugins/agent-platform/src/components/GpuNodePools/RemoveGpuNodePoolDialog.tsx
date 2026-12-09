@@ -7,8 +7,10 @@ import {
   useFieldValidation,
 } from '@giantswarm/backstage-plugin-ui-react';
 
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
 import type { NodePoolWriteState } from '@giantswarm/backstage-plugin-cluster-manager';
 import type { GpuNodePoolRow } from '../../hooks/useGpuNodePools';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
 import {
   CLUSTER_MANAGER_SERVER,
   type Refusal,
@@ -16,8 +18,10 @@ import {
 } from '@giantswarm/backstage-plugin-cluster-manager';
 import type { ServedModel } from '../../lib/serving';
 import { servingRouteRef } from '../../routes';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
 import { ClusterManagerCommitOutcome } from '@giantswarm/backstage-plugin-cluster-manager';
 import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
 import { PartialWriteOutcome } from '@giantswarm/backstage-plugin-cluster-manager';
 
 /**

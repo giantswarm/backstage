@@ -19,6 +19,7 @@ import {
   WizardStepHeading,
 } from '@giantswarm/backstage-plugin-ui-react';
 
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
 import {
   CLUSTER_MANAGER_TOOLS,
   offersCommit,
@@ -27,6 +28,7 @@ import {
   useManagedClusters,
   useNodePoolWrite,
 } from '@giantswarm/backstage-plugin-cluster-manager';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
 import {
   CACHE_ARGUMENT,
   CLUSTER_MANAGER_SERVER,
@@ -50,11 +52,14 @@ import {
   ConnectorSignInAlert,
   musterSignInRequiredOf,
 } from '@giantswarm/backstage-plugin-muster';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
 import { ClusterManagerCommitOutcome } from '@giantswarm/backstage-plugin-cluster-manager';
 import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
 import { HOSTING_FLOW_CONTEXT } from '../ModelHostingActions';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
 import { ManifestList } from '@giantswarm/backstage-plugin-cluster-manager';
 import { NodeSizePicker } from './NodeSizePicker';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
 import { PartialWriteOutcome } from '@giantswarm/backstage-plugin-cluster-manager';
 import { PoolFitReview } from './PoolFitReview';
 import {

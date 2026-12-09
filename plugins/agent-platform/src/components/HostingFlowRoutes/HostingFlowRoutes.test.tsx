@@ -4,6 +4,7 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { PageHeaderActionsProvider } from '@giantswarm/backstage-plugin-ui-react';
 
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
 import type { NodePoolWriteResult } from '@giantswarm/backstage-plugin-cluster-manager';
 import type { ModelManagerLoadAnswer } from '../../lib/modelManager';
 import { modelsRouteRef } from '../../routes';

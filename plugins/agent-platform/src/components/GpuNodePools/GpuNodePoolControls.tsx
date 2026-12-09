@@ -10,6 +10,7 @@ import type { InstallationScope } from '@giantswarm/backstage-plugin-gs';
 import { splitConnectorSignIns } from '@giantswarm/backstage-plugin-muster';
 import { DisabledAction } from '@giantswarm/backstage-plugin-ui-react';
 
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
 import {
   offersCommit,
   useClusterManagerAvailability,
@@ -29,6 +30,7 @@ import {
 import { useNodeSizePrices } from '../../hooks/useNodeSizePrices';
 import { useServeIntentRunner } from '../../hooks/useServeIntentRunner';
 import { useServeIntents } from '../../hooks/useServeIntents';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
 import {
   CLUSTER_MANAGER_TOOLS,
   type NodePoolWriteResult,

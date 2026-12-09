@@ -4,12 +4,14 @@ import { TestApiProvider } from '@backstage/test-utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- cluster-manager is reached and signed in to through muster.
 import {
   musterApiRef,
   type MusterApi,
 } from '@giantswarm/backstage-plugin-muster';
 
 import type { ClusterWriteResult } from '../../lib/clusterManager';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- muster's test helpers.
 import { signInLands } from '@giantswarm/backstage-plugin-muster/testUtils';
 
 jest.mock('@giantswarm/backstage-plugin-muster', () =>

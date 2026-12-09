@@ -15,6 +15,7 @@ import {
   type FixtureServingPreset,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
 
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- the fixture cluster-manager answers its tools.
 import {
   CLUSTER_MANAGER_TOOLS,
   type CacheClaim,

@@ -1,4 +1,5 @@
 import { Alert, Flex, Text } from '@backstage/ui';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- cluster-manager is reached and signed in to through muster.
 import {
   ServerSignIn,
   type SignedIn,

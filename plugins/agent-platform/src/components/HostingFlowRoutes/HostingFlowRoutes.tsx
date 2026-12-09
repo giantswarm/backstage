@@ -12,10 +12,12 @@ import {
 } from '@giantswarm/backstage-plugin-ui-react';
 
 import { useCloseHref } from '../../hooks/useCloseHref';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
 import { useClusterManagerAvailability } from '@giantswarm/backstage-plugin-cluster-manager';
 import { useHostingFlowReturn } from '../../hooks/useHostingFlow';
 import { usePortalSessionEnded } from '../../hooks/usePortalSessionEnded';
 import { useServeIntents } from '../../hooks/useServeIntents';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
 import type { NodePoolWriteResult } from '@giantswarm/backstage-plugin-cluster-manager';
 import type { ModelManagerLoadAnswer } from '../../lib/modelManager';
 import type { AddBackendResult } from '../../lib/modelManagerBackends';

@@ -8,8 +8,10 @@ import {
   type MusterApi,
 } from '@giantswarm/backstage-plugin-muster';
 
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
 import { useNodePoolWrite } from '@giantswarm/backstage-plugin-cluster-manager';
 import { type GpuNodePoolRow } from '../../hooks/useGpuNodePools';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
 import type { NodePoolWriteResult } from '@giantswarm/backstage-plugin-cluster-manager';
 import type { ServedModel } from '../../lib/serving';
 import { signInLands } from '@giantswarm/backstage-plugin-muster/testUtils';

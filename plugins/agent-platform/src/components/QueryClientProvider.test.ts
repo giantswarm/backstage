@@ -18,6 +18,7 @@ import {
   MusterTokenMintError,
   MusterUnauthorizedError,
 } from '@giantswarm/backstage-plugin-muster';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
 import { classifyClusterManagerError } from '@giantswarm/backstage-plugin-cluster-manager';
 import { classifyModelManagerToolError } from '../lib/modelManagerBackends';
 import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster';

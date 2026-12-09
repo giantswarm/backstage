@@ -23,7 +23,8 @@ import {
   looksNotConnected,
   musterSignInRequiredOf,
 } from '@giantswarm/backstage-plugin-muster';
-import type { GitOpsCommit } from '@giantswarm/backstage-plugin-agent-platform-common';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- the managers' commit answer is muster's plumbing.
+import type { GitOpsCommit } from '@giantswarm/backstage-plugin-muster';
 import {
   isPortalSessionRefusal,
   PortalSessionEndedError,

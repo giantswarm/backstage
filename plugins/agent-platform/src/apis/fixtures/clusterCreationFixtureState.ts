@@ -3,6 +3,7 @@ import {
   fixtureDataSet,
   type FixtureDataSet,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- the fixture cluster-manager answers its tools.
 import type {
   ClusterRelease,
   ClusterReleasesResult,
@@ -10,7 +11,8 @@ import type {
   Manifest,
   ObjectAction,
 } from '@giantswarm/backstage-plugin-cluster-manager';
-import type { GitOpsCommit } from '@giantswarm/backstage-plugin-agent-platform-common';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- the managers' commit answer is muster's plumbing.
+import type { GitOpsCommit } from '@giantswarm/backstage-plugin-muster';
 import type { KubeObjectInterface } from '@giantswarm/backstage-plugin-kubernetes-react';
 
 import { FIXTURE_USER } from './fixtureIdentity';

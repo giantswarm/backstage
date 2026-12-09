@@ -153,13 +153,14 @@ reachable) goes into a library instead.
 These imports between frontend plugins exist and are being removed
 (giantswarm/giantswarm#39874). Don't take them as a pattern.
 
-| Plugin           | Imports                 |
-| ---------------- | ----------------------- |
-| `agent-platform` | `gs`, `muster`          |
-| `muster`         | `gs`                    |
-| `bot-prs`        | `gs`, `muster`          |
-| `review-queue`   | `gs`, `muster`          |
-| `gs`             | `platform-capabilities` |
+| Plugin            | Imports                                                              |
+| ----------------- | -------------------------------------------------------------------- |
+| `agent-platform`  | `gs`, `muster`, `cluster-manager` (GPU node pools, model hosting)    |
+| `cluster-manager` | `gs` (installation scope), `muster` (the gateway client and sign-in) |
+| `muster`          | `gs`                                                                 |
+| `bot-prs`         | `gs`, `muster`                                                       |
+| `review-queue`    | `gs`, `muster`                                                       |
+| `gs`              | `platform-capabilities`                                              |
 
 Until the libraries those moves create exist, a plugin that needs what a row
 already imports (installation scope from `gs`, the gateway client and sign-in

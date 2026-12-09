@@ -9,7 +9,9 @@ import {
   useMusterPluginApi,
 } from '@giantswarm/backstage-plugin-muster';
 
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
 import { ClusterManagerClient } from '@giantswarm/backstage-plugin-cluster-manager';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
 import {
   clusterApiNote,
   isManagedPool,
@@ -18,6 +20,7 @@ import {
   type ManagedCluster,
   type NodePool,
 } from '@giantswarm/backstage-plugin-cluster-manager';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
 import { musterClustersQueryKey } from '@giantswarm/backstage-plugin-cluster-manager';
 import {
   gpuNodePoolsRefetchInterval,

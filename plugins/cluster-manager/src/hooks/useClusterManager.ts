@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { isAwaitingData } from '@giantswarm/backstage-plugin-ui-react';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- cluster-manager is reached and signed in to through muster.
 import {
   type MusterServerAvailability,
   useMusterServerAvailability,
@@ -33,6 +34,7 @@ import {
   musterClusterReleasesQueryKey,
   musterClustersQueryKey,
 } from '../lib/queryKeys';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- cluster-manager is reached and signed in to through muster.
 import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
 
 /**

@@ -1,5 +1,6 @@
 import { createFixtureDataSet } from '@giantswarm/backstage-plugin-gs-common/fixtures';
 
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- the fixture cluster-manager answers its tools.
 import {
   CLUSTER_MANAGER_TOOLS,
   ClusterManagerError,
@@ -8,6 +9,7 @@ import {
   offersTool,
 } from '@giantswarm/backstage-plugin-cluster-manager';
 import { musterApiOf } from '../../../lib/__testUtils__/musterApiOf';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- the fixture cluster-manager answers its tools.
 import { ClusterManagerClient } from '@giantswarm/backstage-plugin-cluster-manager';
 import { ModelManagerApiClient } from '../../ModelManagerApiClient';
 import { ModelManagerToolsClient } from '../../ModelManagerToolsClient';

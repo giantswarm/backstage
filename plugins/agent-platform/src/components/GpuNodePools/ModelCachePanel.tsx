@@ -39,6 +39,7 @@ import {
 
 import type { ModelCacheRow } from '../../hooks/useGpuNodePools';
 import { describeWhereItRuns } from '../../lib/whereItRuns';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
 import {
   cacheKeptByCluster,
   describeClaimSize,

@@ -5,6 +5,7 @@ import {
   StatGrid,
 } from '@giantswarm/backstage-plugin-ui-react';
 
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
 import { useClusterManagerAvailability } from '@giantswarm/backstage-plugin-cluster-manager';
 import { useGpuNodePools } from '../../hooks/useGpuNodePools';
 import { useNodeSizePrices } from '../../hooks/useNodeSizePrices';
