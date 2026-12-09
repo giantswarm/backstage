@@ -1,9 +1,4 @@
-import {
-  Flex,
-  Radio,
-  RadioGroup,
-  Text,
-} from '@backstage/ui';
+import { Flex, Radio, RadioGroup, Text } from '@backstage/ui';
 import { SimpleAccordion } from '@giantswarm/backstage-plugin-ui-react';
 
 import type { WriteMode } from '../../lib/clusterManager';
