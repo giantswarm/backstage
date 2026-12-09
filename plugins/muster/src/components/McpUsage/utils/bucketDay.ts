@@ -1,4 +1,4 @@
-import { utcDayKey } from '@giantswarm/backstage-plugin-agent-platform-common';
+import { utcDayKey } from '@giantswarm/backstage-plugin-gs-common';
 
 /**
  * The `YYYY-MM-DD` UTC day a daily usage bucket starts on, from its ISO start.

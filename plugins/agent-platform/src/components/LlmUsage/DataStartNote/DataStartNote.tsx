@@ -1,6 +1,6 @@
 import { Text } from '@backstage/ui';
 import type { LlmUsage } from '../../../lib/llmUsage';
-import { formatDayWithYear } from '../../../lib/formatDay';
+import { formatDayWithYear } from '@giantswarm/backstage-plugin-ui-react';
 
 export type DataStartNoteProps = {
   usage: LlmUsage;

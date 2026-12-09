@@ -49,6 +49,7 @@ import {
   usePhoneColumns,
   useSplatBasePath,
   CommitSha,
+  formatBytes,
 } from '@giantswarm/backstage-plugin-ui-react';
 import { useServerSignIn } from '@giantswarm/backstage-plugin-muster';
 
@@ -66,7 +67,6 @@ import {
   useWorkspaceManagerClient,
 } from '../../hooks/useWorkspaceManager';
 import { useWorkspaceProviders } from '../../hooks/useWorkspaceEditor';
-import { formatBytes } from '../../lib/formatNumbers';
 import {
   sharedIdentityReason,
   sharedIdentityTitle,

@@ -15,27 +15,6 @@ import {
   useSearchParams,
 } from 'react-router-dom';
 import {
-  lastDaysLabel,
-  parseUsageWindowParam,
-  USAGE_WINDOW_PARAM,
-} from '@giantswarm/backstage-plugin-agent-platform-common';
-
-import {
-  toastApiRef,
-  useApi,
-  useRouteRef,
-} from '@backstage/frontend-plugin-api';
-import {
-  Alert,
-  Button,
-  ButtonIcon,
-  Flex,
-  Link,
-  Skeleton,
-  Text,
-} from '@backstage/ui';
-import MoreVertIcon from '@material-ui/icons/MoreVert';
-import {
   BreadcrumbItem,
   type Fact,
   CopyButton,
@@ -53,6 +32,27 @@ import {
   TagList,
   useSplatBasePath,
 } from '@giantswarm/backstage-plugin-ui-react';
+import {
+  lastDaysLabel,
+  parseUsageWindowParam,
+  USAGE_WINDOW_PARAM,
+} from '@giantswarm/backstage-plugin-gs-react';
+
+import {
+  toastApiRef,
+  useApi,
+  useRouteRef,
+} from '@backstage/frontend-plugin-api';
+import {
+  Alert,
+  Button,
+  ButtonIcon,
+  Flex,
+  Link,
+  Skeleton,
+  Text,
+} from '@backstage/ui';
+import MoreVertIcon from '@material-ui/icons/MoreVert';
 import {
   MCPServer,
   MCPServerSeverity,

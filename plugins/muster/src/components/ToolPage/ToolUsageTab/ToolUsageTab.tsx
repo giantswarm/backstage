@@ -1,7 +1,7 @@
 import { connectorAuthName } from '../../../lib/connectorKey';
 import { useMemo } from 'react';
 import { Link } from '@backstage/ui';
-import type { UsageWindowDays } from '@giantswarm/backstage-plugin-agent-platform-common';
+import type { UsageWindowDays } from '@giantswarm/backstage-plugin-gs-react';
 
 import type { ServerPageRow } from '../../../lib/serverGrouping';
 import { useConnectorUsage } from '../../ConnectorPage/hooks/useConnectorUsage';

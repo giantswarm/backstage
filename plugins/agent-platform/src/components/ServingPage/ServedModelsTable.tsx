@@ -32,6 +32,7 @@ import {
   stopRowPress,
   useFittingColumns,
   useNow,
+  formatBytes,
 } from '@giantswarm/backstage-plugin-ui-react';
 import {
   describeServedModel,
@@ -40,7 +41,6 @@ import {
   isServedKServeModel,
   lacksToolCalling,
 } from '../../lib/modelManagerServing';
-import { formatBytes } from '../../lib/formatNumbers';
 import {
   SERVED_MODEL_READINESS,
   SERVED_MODEL_READINESS_ORDER,

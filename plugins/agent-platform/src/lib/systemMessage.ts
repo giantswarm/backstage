@@ -1,4 +1,4 @@
-import { formatCount } from './formatNumbers';
+import { formatCount } from '@giantswarm/backstage-plugin-ui-react';
 
 /**
  * The agent chart and agent-manager refuse a longer system prompt: the

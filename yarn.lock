@@ -8926,6 +8926,7 @@ __metadata:
   resolution: "@giantswarm/backstage-plugin-agent-platform-common@workspace:plugins/agent-platform-common"
   dependencies:
     "@backstage/cli": "backstage:^"
+    "@giantswarm/backstage-plugin-gs-common": "workspace:^"
     zod: "npm:^4.4.3"
   languageName: unknown
   linkType: soft
@@ -9524,7 +9525,6 @@ __metadata:
     "@backstage/plugin-kubernetes-react": "backstage:^"
     "@backstage/test-utils": "backstage:^"
     "@backstage/ui": "backstage:^"
-    "@giantswarm/backstage-plugin-agent-platform-common": "workspace:^"
     "@giantswarm/backstage-plugin-analytics-react": "workspace:^"
     "@giantswarm/backstage-plugin-flux-react": "workspace:^"
     "@giantswarm/backstage-plugin-gs": "workspace:^"

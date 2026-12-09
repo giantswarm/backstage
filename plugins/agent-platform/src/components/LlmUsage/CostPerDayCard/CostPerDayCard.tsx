@@ -6,10 +6,11 @@ import {
   OTHER_SERIES_LABEL,
   StackedBarChart,
   type StackedBarChartSeries,
+  formatDayTick,
+  formatDayTooltip,
 } from '@giantswarm/backstage-plugin-ui-react';
 import { foldSeries, type LlmDailySeries } from '../../../lib/llmUsage';
 import { formatMoney, USD, type Currency } from '../../../lib/formatNumbers';
-import { formatDayTick, formatDayTooltip } from '../../../lib/formatDay';
 import { UsageCard } from '../UsageCard';
 
 /**

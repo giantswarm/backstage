@@ -23,11 +23,9 @@ import {
   saveFile,
   ShowMore,
   YamlEditorFormField,
-} from '@giantswarm/backstage-plugin-ui-react';
-import {
   formatBytes,
   formatMilliseconds,
-} from '@giantswarm/backstage-plugin-agent-platform-common';
+} from '@giantswarm/backstage-plugin-ui-react';
 import { detectTable } from '../../lib/resultShape';
 
 type ViewMode = 'parsed' | 'raw' | 'table';

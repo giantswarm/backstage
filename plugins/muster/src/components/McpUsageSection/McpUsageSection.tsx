@@ -8,16 +8,16 @@ import { useSearchParams } from 'react-router-dom';
 import {
   formatCount,
   formatSeconds,
-  lastDaysNoun,
-  parseUsageWindowParam,
-  USAGE_WINDOW_PARAM,
-  type UsageWindowDays,
-} from '@giantswarm/backstage-plugin-agent-platform-common';
-import {
   SectionHeader,
   ShowMore,
   isAwaitingData,
 } from '@giantswarm/backstage-plugin-ui-react';
+import {
+  lastDaysNoun,
+  parseUsageWindowParam,
+  USAGE_WINDOW_PARAM,
+  type UsageWindowDays,
+} from '@giantswarm/backstage-plugin-gs-react';
 
 import { musterApiRef } from '../../apis';
 import { connectorNames } from '../../lib/connectorName';

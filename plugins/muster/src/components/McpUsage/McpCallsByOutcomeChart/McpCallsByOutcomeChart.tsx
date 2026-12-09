@@ -1,6 +1,8 @@
 import { useTheme } from '@material-ui/core';
-import { formatCount } from '@giantswarm/backstage-plugin-agent-platform-common';
-import { StackedBarChart } from '@giantswarm/backstage-plugin-ui-react';
+import {
+  formatCount,
+  StackedBarChart,
+} from '@giantswarm/backstage-plugin-ui-react';
 
 import type { McpUsageBucket } from '../../../apis';
 import { McpUsageCard } from '../McpUsageCard';

@@ -1,20 +1,18 @@
 import { makeStyles, useTheme, Theme } from '@material-ui/core';
 import { Box, Text } from '@backstage/ui';
-import { InfoCard } from '@giantswarm/backstage-plugin-ui-react';
+import {
+  InfoCard,
+  formatDayTick,
+  formatDayTooltip,
+  StackedBarChart,
+  isAwaitingData,
+  formatMilliseconds,
+} from '@giantswarm/backstage-plugin-ui-react';
 import { Progress } from '@backstage/core-components';
 import { useApi } from '@backstage/frontend-plugin-api';
 import { useQuery } from '@tanstack/react-query';
-import {
-  formatDayTick,
-  formatDayTooltip,
-} from '@giantswarm/backstage-plugin-agent-platform-common';
-import {
-  StackedBarChart,
-  isAwaitingData,
-} from '@giantswarm/backstage-plugin-ui-react';
 import { musterApiRef } from '../../apis';
 import type { WorkflowStatsPerDay } from '../../apis';
-import { formatMilliseconds } from '@giantswarm/backstage-plugin-agent-platform-common';
 import { workflowRunKeys } from '../../lib/workflowRunKeys';
 import { Stat } from '../shared';
 

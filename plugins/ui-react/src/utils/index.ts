@@ -57,3 +57,15 @@ export type {
   PollInterval,
 } from './polling';
 export { DIALOG_FORM_STYLE, DIALOG_FOOTER_WRAP_STYLE } from './dialogForm';
+export {
+  formatDayTick,
+  formatDayTooltip,
+  formatDayWithYear,
+} from './formatDay';
+export {
+  groupedNumberFormat,
+  formatCount,
+  formatSeconds,
+  formatMilliseconds,
+  formatBytes,
+} from './formatNumbers';
