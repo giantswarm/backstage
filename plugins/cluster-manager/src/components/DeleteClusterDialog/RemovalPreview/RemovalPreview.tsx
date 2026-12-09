@@ -73,7 +73,7 @@ export function RemovalPreview({
           Still being removed: {describeObjects(going)}.
         </Text>
       )}
-      <Flex direction="column" gap="1" data-testid="removal-groups">
+      <Flex direction="column" gap="2" data-testid="removal-groups">
         <Text variant="body-small" color="secondary">
           What is deleted, by kind
         </Text>
