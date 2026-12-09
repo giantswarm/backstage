@@ -10,7 +10,6 @@ import {
 import {
   asConnected,
   isInfrastructureError,
-  MUSTER_AUTH_HEADER,
   MusterServerGateway,
   MusterServerNotConnectedError,
   reportedErrorHandler,
@@ -18,6 +17,7 @@ import {
 } from '@giantswarm/backstage-plugin-gs-node';
 import express from 'express';
 import Router from 'express-promise-router';
+import { MUSTER_AUTH_HEADER } from '@giantswarm/backstage-plugin-gs-common';
 
 /** A repository name, with or without the org: `muster` or `giantswarm/muster`. */
 const REPOSITORY_PATTERN = /^(?:[\w.-]+\/)?[\w.-]+$/;

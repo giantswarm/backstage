@@ -12,7 +12,8 @@ import {
   ReachabilityCache,
 } from '@giantswarm/backstage-plugin-gs-node';
 import { approvalIdOf } from './approvals';
-import { createRouter, MUSTER_AUTH_HEADER } from './router';
+import { createRouter } from './router';
+import { MUSTER_AUTH_HEADER } from '@giantswarm/backstage-plugin-gs-common';
 import {
   OTHER_PERSON_TOKEN,
   PERSON_REF,

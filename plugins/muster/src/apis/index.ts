@@ -5,4 +5,3 @@ export * from './installationToken';
 export * from './musterUnauthorized';
 export * from './urlElicitations';
 export * from './fixtureToolHandlers';
-export { looksNotConnected } from './notConnected';

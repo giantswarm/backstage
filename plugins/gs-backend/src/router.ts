@@ -59,7 +59,6 @@ import {
 } from './agentSkills/skillFiles';
 import {
   containerRegistryServiceRef,
-  MUSTER_AUTH_HEADER,
   MusterServerNotConnectedError,
   mimirServiceRef,
   reportedErrorHandler,
@@ -71,6 +70,7 @@ import {
 } from './agentSkills/skillManagerSources';
 import { readSignedInConfig } from './signedInConfig';
 import {
+  MUSTER_AUTH_HEADER,
   isValidTag,
   MAX_TAG_LENGTH,
   shortSha,

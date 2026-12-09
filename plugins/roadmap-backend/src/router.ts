@@ -9,7 +9,6 @@ import {
 } from '@backstage/errors';
 import {
   asConnected,
-  MUSTER_AUTH_HEADER,
   MusterServerGateway,
   MusterServerNotConnectedError,
   reportedErrorHandler,
@@ -18,6 +17,7 @@ import {
 import express from 'express';
 import Router from 'express-promise-router';
 import { BoardReadStore, MemoryBoardReadStore } from './BoardReadStore';
+import { MUSTER_AUTH_HEADER } from '@giantswarm/backstage-plugin-gs-common';
 
 /**
  * Board reads paginate the project, 100 items per sequential GraphQL call (a

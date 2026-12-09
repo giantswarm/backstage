@@ -3,7 +3,6 @@ import { AuthLoginResult } from './authLogin';
 import { MusterAuthRequiredError } from './MusterMcpClient';
 import {
   asConnected,
-  looksNotConnected,
   MusterServerGateway,
   MusterServerNotConnectedError,
   readMusterServerRef,
@@ -41,35 +40,6 @@ class FakeGateway implements MusterServerGateway {
     return 'Successfully logged out';
   }
 }
-
-describe('looksNotConnected', () => {
-  it.each([
-    'tool not found: x_github_list_pull_requests',
-    'Unknown tool: x_pro_list_issues',
-    NOT_AUTHENTICATED,
-    'Authentication required for github.',
-    'server pro requires authentication',
-    'session is not connected to server pro',
-  ])('recognises muster answering %j', message => {
-    expect(looksNotConnected(new Error(message))).toBe(true);
-  });
-
-  it("leaves the server's own failures alone", () => {
-    expect(looksNotConnected(new Error('GitHub responded with 500'))).toBe(
-      false,
-    );
-    expect(
-      looksNotConnected(
-        new Error('Tool execution failed: 403 Resource not accessible'),
-      ),
-    ).toBe(false);
-  });
-
-  it('reads non-Error throwables as their text', () => {
-    expect(looksNotConnected('tool not found: x_github_get_me')).toBe(true);
-    expect(looksNotConnected({ code: 500 })).toBe(false);
-  });
-});
 
 describe('asConnected', () => {
   let gateway: FakeGateway;

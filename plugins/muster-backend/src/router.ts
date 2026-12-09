@@ -58,19 +58,12 @@ import {
 import { assertOwnToken } from './ownToken';
 import type { CatalogService } from '@backstage/plugin-catalog-node';
 import { approvalIdOf, fetchApproval, decideApproval } from './approvals';
+import { MUSTER_AUTH_HEADER } from '@giantswarm/backstage-plugin-gs-common';
 
 const EXECUTION_STATUSES = ['inprogress', 'completed', 'failed'] as const;
 
 /** A shared identity cannot safely own a cached authorization result. */
 const SHARED_GUEST_USER = 'user:default/guest';
-
-/**
- * Header the muster frontend uses to forward the user's OAuth token for the
- * target installation's `authProvider`. Mirrors ai-chat's
- * `backstage-ai-chat-authorization-<provider>` scheme; the proxy talks to one
- * installation per request, so no provider suffix is needed.
- */
-export const MUSTER_AUTH_HEADER = 'backstage-muster-authorization';
 
 /**
  * The tools `/call` runs on an installation without a per-user session:

@@ -4,7 +4,6 @@ export {
   fixtureMcpServersDataRef,
   isMusterAuthFailure,
   isSessionExpiredError,
-  looksNotConnected,
   musterApiRef,
   musterAuthProvidersApiRef,
   MusterAnswerCutError,
