@@ -765,11 +765,13 @@ export const FIXTURE_OTHER_TOOLSERVER = 'wiki';
 /**
  * One call of the seeded `musterTools` session and what it answered. Through
  * the agent's carrier, the toolserver kagent names muster by for this agent,
- * unless `toolserver` says otherwise.
+ * unless `toolserver` says otherwise, or the harness's own built-in, without
+ * a toolserver, when `builtin` is set.
  */
 type MusterToolsCall = {
   tool: string;
   toolserver?: string;
+  builtin?: boolean;
   args: V1Object;
   output: string;
 };
@@ -777,9 +779,10 @@ type MusterToolsCall = {
 /**
  * The calls of the seeded `musterTools` session, one of each of muster's
  * meta tools, with the toolserver's prefix (the agent's carrier) and its
- * `arguments` wrapper as kagent writes them; one `list_resources` of another
- * toolserver and one `call_tool` without the tool's name, which the timeline
- * shows as they came. `connector` is the installation's first serving
+ * `arguments` wrapper as kagent writes them, between the harness's built-ins
+ * a skill load first and a file read and write last; one `list_resources` of
+ * another toolserver and one `call_tool` without the tool's name, which the
+ * timeline shows as they came. `connector` is the installation's first serving
  * connector, `other` another, whose tool is described; their tools are named
  * as muster's fixture names them (`x_<name>_<verb>_<noun>`).
  */
@@ -796,6 +799,12 @@ export function musterToolsCalls(
   const content = (text: string) =>
     JSON.stringify({ isError: false, content: [{ type: 'text', text }] });
   return [
+    {
+      tool: 'load_skill',
+      builtin: true,
+      args: { name: 'records-lookup' },
+      output: '# Records lookup\n\nFind the tool through muster, then call it.',
+    },
     {
       tool: 'list_core_tools',
       args: { arguments: {} },
@@ -878,6 +887,22 @@ export function musterToolsCalls(
       }),
     },
     {
+      tool: 'read_file',
+      builtin: true,
+      args: { file_path: 'notes/records.md' },
+      output: '# Records\n\nNone listed yet.',
+    },
+    {
+      tool: 'write_file',
+      builtin: true,
+      args: {
+        file_path: 'notes/records.md',
+        content:
+          '---\ntitle: Records\n---\n\n- standup-notes\n- release-plan\n- on-call-rota\n',
+      },
+      output: 'Wrote 3 lines to notes/records.md',
+    },
+    {
       // Another server's tool of the same name as muster's: its own row.
       tool: 'list_resources',
       toolserver: FIXTURE_OTHER_TOOLSERVER,
@@ -934,7 +959,9 @@ function musterToolsArtifacts(
     const id = `${target.taskId.slice(0, 8)}-muster-${index}`;
     // Between the recorded prompt, 7s before the turn ends, and its answer.
     const at = target.endsAt - 6000 + index * MUSTER_TOOLS_STEP_MS;
-    const name = `${call.toolserver ?? target.agent.name}.${call.tool}`;
+    const name = call.builtin
+      ? call.tool
+      : `${call.toolserver ?? target.agent.name}.${call.tool}`;
     return [false, true].map(result => {
       const artifact = recast(result ? recorded.result : recorded.call, {
         ...target,

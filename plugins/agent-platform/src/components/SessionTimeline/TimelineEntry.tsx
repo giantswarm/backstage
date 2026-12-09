@@ -7,7 +7,6 @@ import {
   CANCELED_STATE,
   classifyFailureText,
   isCredentialsRefusedText,
-  type MusterMetaRef,
 } from '@giantswarm/backstage-plugin-agent-platform-common';
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Connector identity is owned by the Muster plugin.
 import { ConnectorLogo } from '@giantswarm/backstage-plugin-muster';
@@ -23,6 +22,8 @@ import { UserMessage } from './UserMessage';
 import { WorkspaceNoticeEntry } from './WorkspaceNoticeEntry';
 import {
   agentCallLabel,
+  builtinCallLine,
+  CallLine,
   expandablePayloads,
   formatTokens,
   hasExpandableDetail,
@@ -337,35 +338,29 @@ function ToolLabel({
 }
 
 /**
- * A row of one of muster's meta tools: what the agent did ("Find tools"),
- * the connector and tool a `call_tool` or `describe_tool` names, or the
- * argument the others looked for. Never the toolserver's prefix or the raw
- * arguments: those are in the detail. The technical register (every row in
- * a work summary) gives the tool's exact name, the plain one (an approval)
- * the tool's name in words. The values are the agent's, so they are only
- * ever rendered as text.
+ * A row in words: what the agent did ("Find tools", "Write file"), the
+ * connector and tool a `call_tool` or `describe_tool` names, or the argument
+ * the call looked for or acted on. Never the toolserver's prefix or the raw
+ * arguments: those are in the detail. The tool is named without its
+ * connector's `x_<server>_` prefix, which the connector beside it already
+ * says: exactly in the technical register (every row in a work summary), in
+ * words in the plain one (an approval). The values are the agent's, so they
+ * are only ever rendered as text.
  */
-function MusterCallLabel({
-  muster,
-  toolName,
-  args,
+function CallLineLabel({
+  line,
   technical,
   connectorOf,
 }: {
-  muster: MusterMetaRef;
-  toolName: string;
-  args: unknown;
+  line: CallLine;
   technical: boolean;
   connectorOf?: ConnectorOf;
 }) {
   const classes = useStyles();
-  const line = musterCallLine(muster, toolName, args);
   const owner = line.tool ? connectorOf?.(line.tool) : undefined;
-  // Plain names the tool in words, without the connector's prefix the
-  // connector beside it already says; technical keeps the exact name.
-  let toolText = line.tool;
-  if (line.tool && !technical) {
-    toolText = humanizeToolName(owner?.tool ?? line.tool);
+  let toolText = owner?.tool ?? line.tool;
+  if (toolText && !technical) {
+    toolText = humanizeToolName(toolText);
   }
   const detail = toolText ?? line.summary;
   return (
@@ -430,14 +425,16 @@ function CollapsedSummary({
           </span>
         </span>
       );
-    case 'tool-call':
-      if (item.muster) {
+    case 'tool-call': {
+      // A built-in is the harness's own, never a proxied call's.
+      const line = item.muster
+        ? musterCallLine(item.muster, item.toolName, item.args)
+        : (!item.via && builtinCallLine(item.toolName, item.args)) || undefined;
+      if (line) {
         return (
           <span className={classes.triggerContent}>
-            <MusterCallLabel
-              muster={item.muster}
-              toolName={item.toolName}
-              args={item.args}
+            <CallLineLabel
+              line={line}
               technical={technical}
               connectorOf={connectorOf}
             />
@@ -465,6 +462,7 @@ function CollapsedSummary({
           )}
         </span>
       );
+    }
     case 'agent-call':
       return (
         <span className={classes.triggerContent}>
@@ -495,10 +493,12 @@ function CollapsedSummary({
               the meta tool's own arguments are on `muster` where `args` keep
               the call as Allow sends it. */}
           {proposedTool && item.muster && (
-            <MusterCallLabel
-              muster={item.muster}
-              toolName={proposedTool}
-              args={item.muster.args ?? item.args}
+            <CallLineLabel
+              line={musterCallLine(
+                item.muster,
+                proposedTool,
+                item.muster.args ?? item.args,
+              )}
               technical={technical}
               connectorOf={connectorOf}
             />

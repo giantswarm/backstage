@@ -266,9 +266,25 @@ describe('KagentFixtureState: the seeded sessions', () => {
     expect(called.toolName).toBe(`x_${serving[0]}_list_records`);
     expect(described.args).toEqual({ name: `x_${serving[1]}_get_records` });
 
+    // The harness's built-ins, unprefixed: a skill load first, then a file
+    // read and write by path.
+    const builtins = calls.filter(
+      call => !call.muster && !call.toolName.includes('.'),
+    );
+    expect(
+      builtins.map(call => [call.toolName, Object.keys(call.args as object)]),
+    ).toEqual([
+      ['load_skill', ['name']],
+      ['read_file', ['file_path']],
+      ['write_file', ['file_path', 'content']],
+    ]);
+    expect(calls[0].toolName).toBe('load_skill');
+
     // Another server's meta-named tool and the call that does not fit keep
     // their names and their wrappers.
-    const misfits = calls.filter(call => !call.muster);
+    const misfits = calls.filter(
+      call => !call.muster && call.toolName.includes('.'),
+    );
     expect(misfits).toEqual([
       expect.objectContaining({
         toolName: `${FIXTURE_OTHER_TOOLSERVER}.list_resources`,

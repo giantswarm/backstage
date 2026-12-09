@@ -2646,12 +2646,29 @@ non-empty `name` and no key besides `name` and `arguments`; `describe_tool`,
 Anything else shows the call intact (its name, prefix included, and its raw
 arguments) rather than losing arguments. `{ name }` without `arguments` still
 unwraps. Tool rows render only in the technical register, inside work
-summaries, so they read as in the table, with the tool's exact name. An
-approval row is plain: a meta call reads the same way, with the tool's name in
-words and without the connector's prefix ("Tool call: Kubernetes Logs"). The
+summaries, so they read as in the table, with the tool's exact name less the
+`x_<server>_` prefix of the connector the row names beside it ("Tool call:
+Cluster Manager create_cluster" for `x_cluster-manager_create_cluster`); a tool
+no connector's prefix matches keeps its whole name. An approval row is plain:
+a meta call reads the same way, with the tool's name in words and without the
+connector's prefix ("Tool call: Kubernetes Logs"). The
 approval card names a proposed meta call as its row does ("wants to run “Find
 tools” for x_github_*") and shows the arguments as Allow sends them, wrapper
 included.
+
+The harness's built-ins read the same way, by what they acted on
+(`builtinCallLine`); the names and arguments are kagent's ADK's:
+
+| Built-in     | Row                                          |
+| ------------ | -------------------------------------------- |
+| `load_skill` | Use skill: `name` (or `skill_name`, `skill`) |
+| `read_file`  | Read file: `file_path` (or `path`)           |
+| `write_file` | Write file: `file_path` (or `path`)          |
+| `edit_file`  | Edit file: `file_path` (or `path`)           |
+
+A built-in call whose arguments name no skill or file, or a proxied tool of
+the same name, keeps the ordinary row. The other built-ins (`bash`,
+`list_files`, `grep_file`) keep it too.
 
 A collapsed row reads in the text's own font, an ordinary tool's exact name
 included, as the meta tools' labels do; only its short argument summary is in
