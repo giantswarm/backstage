@@ -240,9 +240,12 @@ describe('SessionTimeline', () => {
     expect(summary).toHaveAttribute('aria-expanded', 'false');
     await userEvent.click(summary);
 
-    const call = screen.getByRole('button', { name: /load_skill/ });
+    const call = screen.getByRole('button', {
+      name: 'Use skill: cluster-triage',
+    });
     await userEvent.click(call);
-    expect(panelFor(call)).toHaveTextContent('cluster-triage');
+    expect(panelFor(call)).toHaveTextContent('load_skill');
+    expect(panelFor(call)).toHaveTextContent('# Cluster triage');
   });
 
   it('keeps the summary folded while the agent works on it, counting its steps', async () => {
