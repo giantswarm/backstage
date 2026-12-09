@@ -136,7 +136,9 @@ describe('the index of seeded states', () => {
       for (const { name } of installations) {
         const notes = new Map<string, Set<string>>();
         for (const s of sessions.filter(i => i.installation === name)) {
-          const kind = `${s.state}/${s.turn}/${s.message ?? ''}`;
+          const kind = `${s.state}/${s.turn}/${s.message ?? ''}/${
+            s.usage ?? ''
+          }`;
           notes.set(kind, new Set([...(notes.get(kind) ?? []), s.shows]));
         }
         expect([...notes.values()].filter(set => set.size > 1)).toEqual([]);

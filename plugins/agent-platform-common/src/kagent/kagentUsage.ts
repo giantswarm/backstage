@@ -185,6 +185,11 @@ function addUsage(tally: UsageTally, usage: TokenUsage | undefined): void {
 export function reduceSessionUsage(
   tasks: A2aTaskWire[],
   window: { startMs: number; endMs: number },
+  /**
+   * The session's muster toolservers (`musterToolserversOf`): a call of
+   * muster's `call_tool` through one counts as the tool it called.
+   */
+  musterToolservers?: readonly string[],
 ): SessionUsage {
   const tally = emptyTally();
   const days = new Map<string, UsageTally>();
@@ -269,7 +274,7 @@ export function reduceSessionUsage(
           continue;
         }
 
-        const effective = unwrapProxiedCall(call);
+        const effective = unwrapProxiedCall(call, musterToolservers);
         const name = effective.name ?? 'unknown tool';
         turn.toolCalls += 1;
         turnTools.push(name);

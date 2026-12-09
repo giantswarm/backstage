@@ -109,10 +109,19 @@ export type SessionTurn = (typeof SESSION_TURNS)[number] | 'none';
 /**
  * What a seeded session's conversation shows besides its newest turn's
  * state: `long`, a user message long enough for the timeline to collapse it;
- * `codeBlock`, an answer with a code block of lines too long for its width.
+ * `codeBlock`, an answer with a code block of lines too long for its width;
+ * `musterTools`, an answer after a call of each of muster's meta tools.
  */
-export const SESSION_MESSAGES = ['long', 'codeBlock'] as const;
+export const SESSION_MESSAGES = ['long', 'codeBlock', 'musterTools'] as const;
 export type SessionMessage = (typeof SESSION_MESSAGES)[number];
+
+/**
+ * What a seeded session's usage shows: `turnTotal`, a newest turn that
+ * reports one total over several model calls, as the claude Harness does, so
+ * no call's context is known.
+ */
+export const SESSION_USAGES = ['turnTotal'] as const;
+export type SessionUsage = (typeof SESSION_USAGES)[number];
 
 /**
  * What a seeded item demonstrates, for the index of seeded states
@@ -213,6 +222,8 @@ export type FixtureSession = FixtureShows & {
   turn: SessionTurn;
   /** What its newest turn's user message shows, if anything particular. */
   message?: SessionMessage;
+  /** What its newest turn's usage shows, if anything particular. */
+  usage?: SessionUsage;
   /** RFC 3339. */
   createdAt: string;
   updatedAt: string;
@@ -986,6 +997,20 @@ const SESSION_MESSAGE_SHOWS: Record<SessionMessage, SessionShows> = {
     shows:
       "The agent's answer presents a new agent's system prompt in a code block whose lines are longer than the timeline is wide, wrapped instead of scrolling sideways.",
   },
+  musterTools: {
+    title: 'Muster tool calls',
+    shows:
+      "The agent's calls through muster's tools, under a toolserver prefix: each row says what it did with the connector and tool or what it looked for, opens onto the exact call, then another server's list_resources and a call_tool that does not fit show as they came.",
+  },
+};
+
+/** The sessions of each installation, by their usage. */
+const SESSION_USAGE_SHOWS: Record<SessionUsage, SessionShows> = {
+  turnTotal: {
+    title: 'Turn total over several calls',
+    shows:
+      "The newest turn reports one usage total over several model calls, as the claude Harness does: no context reading, so the composer's chip shows the model's name.",
+  },
 };
 
 /** The titles of the seeded sessions, before any drawn words or number. */
@@ -996,6 +1021,7 @@ export const SESSION_TITLES: readonly string[] = [
       ...Object.values(SESSION_TURN_SHOWS),
       OTHER_AGENT_APPROVAL_LINK,
       ...Object.values(SESSION_MESSAGE_SHOWS),
+      ...Object.values(SESSION_USAGE_SHOWS),
     ].map(shows => shows.title),
   ),
 ];
@@ -1180,6 +1206,51 @@ export function buildMessageSessions(
         state: 'ready',
         turn: 'completed',
         message,
+        createdAt: isoAgo(context, created),
+        updatedAt: isoAgo(context, moved),
+      };
+    },
+  );
+}
+
+/**
+ * Sessions whose newest turn's usage shows something of its own
+ * (`SESSION_USAGES`), `count` per installation with a ready agent of a ready
+ * organization: a completed turn, moved in the last two days. Drawn after
+ * every other list, so adding them changed none.
+ */
+export function buildUsageSessions(
+  context: BuilderContext,
+  installations: readonly FixtureInstallation[],
+  agents: readonly FixtureAgent[],
+  organizations: readonly FixtureOrganization[],
+  settings: BuilderSettings<SessionUsage> = {},
+): FixtureSession[] {
+  const title = createNamer(context.random);
+  const runnable = runnableAgents(agents, organizations);
+  return each(
+    installations.filter(installation =>
+      runnable.some(agent => agent.installation === installation.name),
+    ),
+    settings,
+    { count: SESSION_USAGES.length, states: SESSION_USAGES },
+    (installation, usage, nameLength, index) => {
+      const candidates = runnable.filter(
+        agent => agent.installation === installation.name,
+      );
+      const agent = candidates[index % candidates.length];
+      const moved = context.random.int(MINUTE, 2 * DAY);
+      const created = moved + context.random.int(HOUR, 3 * DAY);
+      const shows = SESSION_USAGE_SHOWS[usage];
+      return {
+        installation: installation.name,
+        id: uuid(context),
+        title: sessionTitle(shows, title(nameLength), nameLength),
+        shows: shows.shows,
+        agent: { namespace: agent.namespace, name: agent.name },
+        state: 'ready',
+        turn: 'completed',
+        usage,
         createdAt: isoAgo(context, created),
         updatedAt: isoAgo(context, moved),
       };

@@ -87,6 +87,58 @@ describe('ModelManagerToolsClient', () => {
     expect(plan.modelConfigs).toEqual(['kagent/llama3']);
   });
 
+  const loadedOnKserve = {
+    name: 'qwen3-8b-fp8',
+    backend: 'kserve',
+    loaded: false,
+    running: { kind: 'LLMInferenceService', resource: 'qwen3-8b-fp8' },
+    fit: { model: 'qwen3-8b-fp8', fits: true },
+  };
+
+  it.each([
+    ['flat', loadedOnKserve],
+    [
+      'under result (model-manager 2.0.0)',
+      { dryRun: false, mode: 'apply', result: loadedOnKserve },
+    ],
+  ])(
+    'reads a load_model answer %s as the loaded model',
+    async (_shape, answer) => {
+      const { api, callTool } = makeMusterApi(answer);
+      const client = new ModelManagerToolsClient(api, 'inst-1');
+      const loaded = await client.loadModel({
+        model: 'qwen3-8b-fp8',
+        backend: 'kserve',
+      });
+      expect(callTool).toHaveBeenCalledWith(
+        'x_model-manager_load_model',
+        { model: 'qwen3-8b-fp8', backend: 'kserve' },
+        'inst-1',
+      );
+      expect(loaded).toMatchObject({
+        name: 'qwen3-8b-fp8',
+        backend: 'kserve',
+        running: { kind: 'LLMInferenceService', resource: 'qwen3-8b-fp8' },
+        fit: { fits: true },
+      });
+    },
+  );
+
+  it.each([
+    ['without a model', { loaded: true }],
+    ['with an envelope and no model', { dryRun: false, mode: 'apply' }],
+    [
+      'with a result that is no model',
+      { dryRun: false, mode: 'apply', result: { loaded: true } },
+    ],
+  ])('refuses a load_model answer %s', async (_shape, answer) => {
+    const { api } = makeMusterApi(answer);
+    const client = new ModelManagerToolsClient(api, 'inst-1');
+    await expect(
+      client.loadModel({ model: 'qwen3-8b-fp8', backend: 'kserve' }),
+    ).rejects.toThrow(/name/);
+  });
+
   it('parses a text answer and classifies a not-connected muster', async () => {
     const text = new ModelManagerToolsClient(
       { callTool: async () => '{"dryRun":true}' } as unknown as MusterApi,

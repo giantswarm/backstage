@@ -28,7 +28,6 @@ import { AgentAvatarPreview } from '../AgentAvatarPreview';
 import { ModelConfigsProvider, useModelConfigs } from '../ModelConfigsProvider';
 import { useEnvironmentField } from './hooks/useEnvironmentField';
 import { useOwnerField } from './hooks/useOwnerField';
-import { ownerOf } from '../../lib/tenants';
 import { ModelConfigPicker } from '../ModelConfigPicker';
 import { HarnessPicker, useRuntimeChoices } from '../HarnessPicker';
 import { DefaultWorkspacePicker } from '../DefaultWorkspacePicker';
@@ -43,7 +42,6 @@ import {
   runtimeLabel,
 } from '../../lib/harnesses';
 import { MAX_SYSTEM_MESSAGE_LENGTH } from '../../lib/systemMessage';
-import { useOrganizationDirectory } from '../OrganizationDirectoryProvider';
 
 const useStyles = makeStyles({
   // The info button sits in the line of text, on its baseline.
@@ -66,7 +64,6 @@ export function NewAgentPage() {
 }
 
 function NewAgentPageContent() {
-  const { directory, platformNamespaceOf } = useOrganizationDirectory();
   const classes = useStyles();
   const navigate = useNavigate();
   const links = useAgentWizardLinks();
@@ -216,9 +213,7 @@ function NewAgentPageContent() {
         : state.harness.name;
   }
   const defaultsSummary = `${runtimeName} runtime${
-    !pairInMain && owner.sole
-      ? `, owner ${ownerOf(owner.sole, directory, platformNamespaceOf(state.installation ?? ''))}`
-      : ''
+    !pairInMain && owner.soleLabel ? `, owner ${owner.soleLabel}` : ''
   }${
     state.defaultWorkspace
       ? `, default workspace ${state.defaultWorkspace}`

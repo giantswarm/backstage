@@ -390,7 +390,7 @@ describe('SessionComposer', () => {
   });
 
   it('renders the details slot inside the box, next to the action', async () => {
-    // The cost/context chip docks here so it stays on screen with the composer.
+    // The context chip docks here so it stays on screen with the composer.
     // It must survive every trailing state: beside Send and beside Stop.
     renderComposer({ details: <span data-testid="details-chip" /> });
 
@@ -570,7 +570,7 @@ describe('SessionComposer on a phone (T22)', () => {
     attachment: <div data-testid="attached-card">Which cluster?</div>,
     disabledReason:
       'Issue tracker is waiting for your answer. Answer the question above to continue.',
-    details: <button type="button">Session cost</button>,
+    details: <button type="button">Context window</button>,
   };
 
   it('folds the disabled box to its caption while a card is attached', () => {
@@ -583,9 +583,9 @@ describe('SessionComposer on a phone (T22)', () => {
     ).not.toBeInTheDocument();
     const folded = screen.getByTestId('composer-folded');
     expect(folded).toHaveTextContent(waiting.disabledReason);
-    // The cost chip stays in reach while the box is folded.
+    // The context chip stays in reach while the box is folded.
     expect(
-      screen.getByRole('button', { name: 'Session cost' }),
+      screen.getByRole('button', { name: 'Context window' }),
     ).toBeInTheDocument();
   });
 

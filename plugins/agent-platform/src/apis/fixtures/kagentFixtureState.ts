@@ -374,7 +374,7 @@ export class KagentFixtureState {
     if (!sessions) {
       sessions = new Map(
         inInstallation(this.data.sessions, installation).map(session => {
-          const tasks = conversationOf(session);
+          const tasks = conversationOf(session, this.data.connectors);
           const newest = tasks[tasks.length - 1];
           return [
             session.id,

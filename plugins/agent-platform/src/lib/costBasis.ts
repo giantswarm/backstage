@@ -38,8 +38,8 @@ export const AVERAGE_RATE_CAVEAT =
   'An average can be low for short sessions that read little from cache.';
 
 /**
- * The one line behind the session's estimated cost: what it was multiplied by,
- * or why there is nothing to show.
+ * The one line behind Your sessions' estimated cost (the totals strip's hint):
+ * what it was multiplied by, or why there is nothing to show.
  *
  * Each branch names its tier, because they differ by up to a factor of two and
  * the figure alone cannot tell them apart. The `none` branches carry the

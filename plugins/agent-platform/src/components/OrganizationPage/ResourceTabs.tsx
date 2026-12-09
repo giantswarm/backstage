@@ -12,19 +12,14 @@ import {
 import { PageSection, tableRowId } from '@giantswarm/backstage-plugin-ui-react';
 
 import { useAgentManagerEgressPolicies } from '../../hooks/useAgentManagerEgressPolicies';
-import { useOrganizationConnectors } from '../../hooks/useOrganization';
 import { useOrganizationAccess } from '../../hooks/useOrganizationAccess';
 import { useOrganizationCredentialRequest } from '../../hooks/useOrganizationCredentialRequest';
 import type { AgentManagerEgressPolicy } from '../../lib/agentManager';
-import type {
-  OrganizationConnector,
-  OrganizationNamespace,
-} from '../../lib/organizations';
+import type { OrganizationNamespace } from '../../lib/organizations';
 import {
   ReplaceCredentialDialog,
   type ReplaceCredentialTarget,
 } from '../ReplaceCredentialDialog';
-import { WrappingCellText } from './WrappingCellText';
 
 type TabProps = {
   installation: string;
@@ -61,179 +56,6 @@ function ReadState({
     );
   }
   return null;
-}
-
-type ConnectorRow = OrganizationConnector & { id: string };
-
-/**
- * A connector's credential Secrets and keys, once each, with the headers
- * that send each: several headers may read the same pair.
- */
-function credentialPairsOf(
-  connector: OrganizationConnector,
-): { secret: string; key: string; headers: string[] }[] {
-  const pairs = new Map<
-    string,
-    { secret: string; key: string; headers: string[] }
-  >();
-  for (const credential of connector.credentials) {
-    const id = `${credential.secret}/${credential.key}`;
-    const pair = pairs.get(id) ?? {
-      secret: credential.secret,
-      key: credential.key,
-      headers: [],
-    };
-    pair.headers.push(credential.header);
-    pairs.set(id, pair);
-  }
-  return [...pairs.values()];
-}
-
-/** An organization's connectors, its RemoteMCPServers. */
-export function ConnectorsTab({
-  installation,
-  organization,
-  changesDisabledBy,
-}: WritingTabProps) {
-  const connectors = useOrganizationConnectors(
-    installation,
-    organization.organization,
-  );
-  const request = useOrganizationCredentialRequest(installation, organization);
-  const access = useOrganizationAccess(installation, organization.namespace);
-  const [replacing, setReplacing] = useState<ReplaceCredentialTarget>();
-  if (connectors.isLoading || access.isLoading || connectors.failure) {
-    return (
-      <ReadState
-        isLoading={connectors.isLoading || access.isLoading}
-        failure={connectors.failure}
-        noun="connectors"
-      />
-    );
-  }
-  const rows = connectors.data ?? [];
-  const columns: ColumnConfig<ConnectorRow>[] = [
-    {
-      id: 'name',
-      label: 'Name',
-      isRowHeader: true,
-      defaultWidth: '2fr',
-      cell: row => (
-        <CellText
-          title={row.name}
-          description={row.curated ? 'curated by the platform' : undefined}
-        />
-      ),
-    },
-    {
-      id: 'url',
-      label: 'URL',
-      defaultWidth: '3fr',
-      cell: row => <CellText title={row.url} description={row.description} />,
-    },
-    {
-      id: 'credentials',
-      label: 'Credentials',
-      defaultWidth: '2fr',
-      // The header whole beside Replace credential.
-      minWidth: 130,
-      // Every header and Secret, read whole: the lines wrap.
-      cell: row => (
-        <WrappingCellText
-          title={
-            row.credentials.length === 0
-              ? 'None'
-              : row.credentials
-                  .map(
-                    credential => `${credential.header} ← ${credential.secret}`,
-                  )
-                  .join(', ')
-          }
-        />
-      ),
-    },
-    {
-      id: 'replace',
-      label: '',
-      defaultWidth: '1fr',
-      // The button's whole label, on a phone too, as on the Egress tab.
-      minWidth: 160,
-      cell: row => {
-        if (!access.credentials || row.curated) {
-          return <Cell />;
-        }
-        // One Replace per Secret and key: a rotation writes that Secret
-        // only, for every object that reads it; the connector is not sent.
-        const pairs = credentialPairsOf(row);
-        return (
-          <Cell>
-            <Flex gap="1" style={{ flexWrap: 'wrap' }}>
-              {pairs.map(pair => {
-                const what =
-                  pairs.length === 1
-                    ? row.name
-                    : `${row.name} (${pair.headers.join(', ')})`;
-                return (
-                  <Button
-                    key={`${pair.secret}/${pair.key}`}
-                    variant="tertiary"
-                    size="small"
-                    aria-label={`Replace the credential of ${what}`}
-                    isDisabled={changesDisabledBy !== undefined}
-                    aria-describedby={changesDisabledBy}
-                    onPress={() =>
-                      setReplacing({
-                        label: what,
-                        request: {
-                          kind: 'credential',
-                          secret: pair.secret,
-                          key: pair.key,
-                        },
-                      })
-                    }
-                  >
-                    {pairs.length === 1
-                      ? 'Replace credential'
-                      : `Replace ${pair.headers.join(', ')}`}
-                  </Button>
-                );
-              })}
-            </Flex>
-          </Cell>
-        );
-      },
-    },
-  ];
-  return (
-    <PageSection
-      title="Connectors"
-      description="The connectors the organization's agents reach, each credential by its Secret's name, never its value."
-    >
-      {rows.length === 0 ? (
-        <Text color="secondary">
-          The organization has no connector of its own.
-        </Text>
-      ) : (
-        <Table<ConnectorRow>
-          columnConfig={columns}
-          data={rows.map(row => ({
-            ...row,
-            id: tableRowId('connector', row.name),
-          }))}
-          pagination={{ type: 'none' }}
-        />
-      )}
-      <ReplaceCredentialDialog
-        // Closed when the changes turn off: its confirm would write.
-        target={changesDisabledBy === undefined ? replacing : undefined}
-        onClose={() => {
-          setReplacing(undefined);
-          request.reset();
-        }}
-        request={request}
-      />
-    </PageSection>
-  );
 }
 
 type EgressRow = AgentManagerEgressPolicy & { id: string };

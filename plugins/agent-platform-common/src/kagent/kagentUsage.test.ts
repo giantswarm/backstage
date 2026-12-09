@@ -292,6 +292,47 @@ describe('reduceSessionUsage', () => {
     expect(Object.fromEntries(usage.servers)).toEqual({ kubernetes: 1 });
   });
 
+  describe("a call_tool behind the agent's toolserver prefix", () => {
+    const tasks = [
+      task('t1', '2026-07-23T10:00:00Z', [
+        {
+          kind: 'message',
+          role: 'agent',
+          messageId: 'm1',
+          parts: [
+            {
+              kind: 'data',
+              data: {
+                name: 'meadow-agent.call_tool',
+                id: 'c1',
+                args: {
+                  arguments: { name: 'x_kubernetes_logs', arguments: {} },
+                },
+              },
+              metadata: { kagent_type: 'function_call' },
+            },
+          ],
+        },
+      ]),
+    ];
+
+    it('counts as the tool it called on that agent', () => {
+      const usage = reduceSessionUsage(tasks, WIDE, ['muster', 'meadow-agent']);
+
+      expect(Object.fromEntries(usage.tools)).toEqual({ x_kubernetes_logs: 1 });
+      expect(Object.fromEntries(usage.servers)).toEqual({ kubernetes: 1 });
+    });
+
+    it('counts as itself when the toolserver is not known to be muster', () => {
+      const usage = reduceSessionUsage(tasks, WIDE);
+
+      expect(Object.fromEntries(usage.tools)).toEqual({
+        'meadow-agent.call_tool': 1,
+      });
+      expect(Object.fromEntries(usage.servers)).toEqual({ null: 1 });
+    });
+  });
+
   it('counts neither the confirmation tool nor ask_user as a tool call', () => {
     // ADK plumbing, which kagent's own UI filters out too.
     const usage = reduceSessionUsage(

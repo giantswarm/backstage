@@ -6,6 +6,7 @@ import {
   AWAITING_INPUT_STATES,
   describeSessionState,
   isRuntimeLostFailureText,
+  musterToolserversOf,
   STREAM_MAX_DURATION_MS,
 } from '@giantswarm/backstage-plugin-agent-platform-common';
 import {
@@ -326,7 +327,10 @@ export function useStreamedTurn(
       onMissing?: OnMessageMissing,
     ): Promise<StreamTurn> => {
       const startedAt = Date.now();
-      let turn = createStreamTurn(messageId);
+      let turn = createStreamTurn(
+        messageId,
+        musterToolserversOf(agentRef.current?.name),
+      );
       setStreamTurn(turn);
       // A new turn: whatever became of the previous one's stream is history.
       setLostStream(null);
