@@ -13,7 +13,7 @@ import {
   getSignedInConfig,
 } from '@giantswarm/backstage-plugin-gs-react';
 import { SignedInConfigLoader } from './SignedInConfigLoader';
-import { getInstallationsConfig } from '../../apis/installations';
+import { getInstallationsConfig } from '@giantswarm/backstage-plugin-gs-react';
 
 function fakeApis({
   getCredentials = jest.fn().mockResolvedValue({ token: 'id-token' }),

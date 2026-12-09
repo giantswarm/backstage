@@ -25,7 +25,7 @@ import {
   InventoryFailureGate,
   useInstallationInventory,
   useInstallations,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-react';
 
 import { makeStyles } from '@material-ui/core/styles';
 

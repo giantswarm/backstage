@@ -34,8 +34,8 @@ jest.mock('../ServedModelRowsProvider', () => ({
     <>{children}</>
   ),
 }));
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
-  ...jest.requireActual('@giantswarm/backstage-plugin-gs'),
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useInstallations: () => ({
     installations: [{ name: 'gazelle' }],
     isLoading: false,

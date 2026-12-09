@@ -7,7 +7,7 @@ import {
   type InstallationInventory,
   type InstallationInventoryEntry,
   type InstallationScope,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-react';
 import { MusterApi, musterApiRef } from '../../apis';
 import type { MusterInstallationInfo } from '../../apis/types';
 import {
@@ -24,10 +24,10 @@ let mockScope: InstallationScope = 'all';
 const mockSetScope = jest.fn((next: InstallationScope) => {
   mockScope = next;
 });
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
   // The real module for `selectInventoryFailure`; the two hooks are the
   // provider's data sources and are what each test sets.
-  ...jest.requireActual('@giantswarm/backstage-plugin-gs'),
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   ALL_INSTALLATIONS: 'all',
   useInstallationInventory: () => mockInventory,
   useInstallationScope: () => ({

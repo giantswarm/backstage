@@ -66,8 +66,8 @@ jest.mock('../ModelConfigsProvider', () => ({
 
 // The portal's installations: the form's warm-up reads them. No inventory
 // unless a test says: the organization directory asks muster's whole list.
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
-  ...jest.requireActual('@giantswarm/backstage-plugin-gs'),
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useInstallations: () => ({
     installations: [{ name: 'meadow' }],
     isLoading: false,

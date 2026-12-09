@@ -1,4 +1,4 @@
-import { useHomeInstallation } from '@giantswarm/backstage-plugin-gs';
+import { useHomeInstallation } from '@giantswarm/backstage-plugin-gs-react';
 import { useMusterInstallations } from '../MusterInstanceProvider/useMusterInstallations';
 
 export type SignInInstallation = {

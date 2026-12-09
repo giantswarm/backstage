@@ -1,6 +1,9 @@
 import { useMemo } from 'react';
-import { useMimirQuery } from './useMimirQuery';
-import { MimirQueryResponse, MimirMetricSample } from '../../apis/mimir/types';
+import { useMimirQuery } from '@giantswarm/backstage-plugin-gs-react';
+import {
+  MimirQueryResponse,
+  MimirMetricSample,
+} from '@giantswarm/backstage-plugin-gs-react';
 import {
   KubeDeploymentSpecReplicas,
   KubeDeploymentStatusReplicasReady,

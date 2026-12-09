@@ -6,8 +6,8 @@ import {
   FleetAccessResponse,
 } from '@giantswarm/backstage-plugin-gs-common';
 import { NON_PERSISTED_QUERY_META } from '@giantswarm/backstage-plugin-kubernetes-react';
-import { gsAuthProvidersApiRef } from '../../apis/auth';
-import { clusterAccessStatusApiRef } from '../../apis/clusterAccessStatus';
+import { gsAuthProvidersApiRef } from '@giantswarm/backstage-plugin-gs-react';
+import { clusterAccessStatusApiRef } from '@giantswarm/backstage-plugin-gs-react';
 import { managementClustersApiRef } from '../../apis/managementClusters';
 
 /** How often the answer is asked again while an installation is connecting. */

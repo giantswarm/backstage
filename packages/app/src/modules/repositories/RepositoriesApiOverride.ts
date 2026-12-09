@@ -3,7 +3,7 @@ import {
   repositoriesAuthApiRef,
   RepositoriesMainAuth,
 } from '@giantswarm/backstage-plugin-repositories';
-import { gsAuthProvidersApiRef } from '@giantswarm/backstage-plugin-gs';
+import { gsAuthProvidersApiRef } from '@giantswarm/backstage-plugin-gs-react';
 import { getOptionalMainAuthApi } from '../auth/getOptionalMainAuthApi';
 
 /**

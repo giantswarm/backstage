@@ -2,7 +2,7 @@ import {
   enforceMatchers,
   QueryRefusedError,
 } from '@giantswarm/backstage-plugin-gs-common';
-import { clusterMetricsSelector } from './promql';
+import { clusterMetricsSelector } from '@giantswarm/backstage-plugin-gs-react';
 import { buildQuery as karpenterNodePoolQuery } from './useKarpenterNodePoolStatus';
 import { httpRouteHostnameQueries } from './useMimirHttpRouteHostnames';
 import { buildNodePoolCapacityQuery } from './useMimirNodePoolCapacity';

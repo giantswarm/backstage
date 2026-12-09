@@ -5,18 +5,18 @@ import { configApiRef } from '@backstage/core-plugin-api';
 import { kubernetesApiRef } from '@backstage/plugin-kubernetes-react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
+  fakeClusterAccessStatusApi,
+  fakeMutedInstallationsApi,
+} from '../../__testUtils__/fakeStores';
+import {
   ClusterAccessStatusApi,
   clusterAccessStatusApiRef,
-  ClusterAccessStatusStore,
-} from '../clusterAccessStatus';
+} from '../clusterAccessStatus/types';
 import {
   __resetInstallationsConfigForTests,
   setInstallationsConfig,
 } from '../installations';
-import {
-  mutedInstallationsApiRef,
-  MutedInstallationsStore,
-} from '../mutedInstallations';
+import { mutedInstallationsApiRef } from '../mutedInstallations/types';
 import { INVENTORY_PROBE_PATH } from './probeInstallationInventory';
 import { installationInventoryQueryKey } from './queryKey';
 import { useInstallationInventory } from './useInstallationInventory';
@@ -126,11 +126,11 @@ function setup({
       oidcTokenProvider: `oidc-${name}`,
     })),
   );
-  const statusApi = ClusterAccessStatusStore.create();
+  const statusApi = fakeClusterAccessStatusApi();
   for (const [installation, state] of Object.entries(states ?? {})) {
     record(statusApi, installation, state);
   }
-  const mutedApi = MutedInstallationsStore.create();
+  const mutedApi = fakeMutedInstallationsApi();
   for (const installation of muted) {
     mutedApi.setMuted(installation, true);
   }

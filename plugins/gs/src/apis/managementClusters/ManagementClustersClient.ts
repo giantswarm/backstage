@@ -5,7 +5,7 @@ import {
   SUBJECT_TOKEN_HEADER,
 } from '@giantswarm/backstage-plugin-gs-common';
 import { asLoginRequestCallerApi } from '../auth/loginRequestCaller';
-import { GSAuthProvidersApi } from '../auth/types';
+import { GSAuthProvidersApi } from '@giantswarm/backstage-plugin-gs-react';
 import { ManagementClustersApi } from './types';
 
 /** Thrown when the person has no main portal session to read with. */

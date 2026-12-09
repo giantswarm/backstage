@@ -1,8 +1,7 @@
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Mimir sample types are owned by the GS plugin.
 import type {
   MimirMatrixSample,
   MimirMetricSample,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-react';
 import type { AgentRow } from '../components/AgentsDataProvider';
 import {
   deriveTokenRates,

@@ -1,5 +1,5 @@
 import { renderHook } from '@testing-library/react';
-import type { MimirMetricSample } from '@giantswarm/backstage-plugin-gs';
+import type { MimirMetricSample } from '@giantswarm/backstage-plugin-gs-react';
 import { tokenRateQueries } from '../lib/llmUsageQueries';
 import { useTokenRates } from './useTokenRates';
 
@@ -10,8 +10,8 @@ let hasError = false;
 
 // Partial: the query templates in `llmUsageQueries` are built from this
 // module's metric constants, so replacing it wholesale leaves them undefined.
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
-  ...jest.requireActual('@giantswarm/backstage-plugin-gs'),
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useMimirQuery: ({ query }: { query: string }) => ({
     data: {
       status: 'success',

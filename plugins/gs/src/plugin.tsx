@@ -43,33 +43,30 @@ import {
   isEntityKlausPersonality,
   isEntityWithOciRepository,
 } from './components/utils/entity';
+import { GSAuthProviders } from './apis/auth';
 import {
   gsAuthProvidersApiRef,
-  GSAuthProviders,
   gsAuthApiRef,
   gsFallbackSignInAuthApiRef,
-} from './apis/auth';
-import {
-  clusterAccessStatusApiRef,
-  ClusterAccessStatusStore,
-} from './apis/clusterAccessStatus';
-import {
-  mutedInstallationsApiRef,
-  MutedInstallationsStore,
-} from './apis/mutedInstallations';
+} from '@giantswarm/backstage-plugin-gs-react';
+import { ClusterAccessStatusStore } from './apis/clusterAccessStatus';
+import { clusterAccessStatusApiRef } from '@giantswarm/backstage-plugin-gs-react';
+import { MutedInstallationsStore } from './apis/mutedInstallations';
+import { mutedInstallationsApiRef } from '@giantswarm/backstage-plugin-gs-react';
 import { isFixtureInstallation } from '@giantswarm/backstage-plugin-gs-common';
 import { installationColumnsDataRef } from '@giantswarm/backstage-plugin-gs-react';
 import { DiscoveryApiClient } from './apis/discovery/DiscoveryApiClient';
 import {
   getInstallationsConfigSnapshot,
   subscribeInstallationsConfig,
-} from './apis/installations';
+} from '@giantswarm/backstage-plugin-gs-react';
 import {
   ContainerRegistryClient,
   containerRegistryApiRef,
 } from './apis/containerRegistry';
 import { GitHubClient, gitHubApiRef } from './apis/github';
-import { MimirClient, mimirApiRef } from './apis/mimir';
+import { MimirClient } from './apis/mimir';
+import { mimirApiRef } from '@giantswarm/backstage-plugin-gs-react';
 import {
   ManagementClustersClient,
   managementClustersApiRef,

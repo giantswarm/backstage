@@ -4,11 +4,11 @@ import {
   mockApis,
 } from '@backstage/frontend-test-utils';
 
-import type { ClusterAccessStatusApi } from './apis/clusterAccessStatus';
+import type { ClusterAccessStatusApi } from '@giantswarm/backstage-plugin-gs-react';
 import {
   __resetInstallationsConfigForTests,
   setInstallationsConfig,
-} from './apis/installations';
+} from '@giantswarm/backstage-plugin-gs-react';
 import { gsPlugin } from './plugin';
 
 function createStatusApi(fixtures: boolean): ClusterAccessStatusApi {

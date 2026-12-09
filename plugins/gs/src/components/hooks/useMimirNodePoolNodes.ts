@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { useMimirQuery } from './useMimirQuery';
+import { useMimirQuery } from '@giantswarm/backstage-plugin-gs-react';
 import {
   KubeNodeStatusAllocatable,
   KubeNodeStatusCondition,
@@ -8,8 +8,8 @@ import {
   KubeletRunningPods,
   KubePodContainerResourceRequests,
 } from '@giantswarm/backstage-plugin-gs-common';
-import { MimirQueryResponse } from '../../apis/mimir/types';
-import { sanitizePromQLValue } from './promql';
+import { MimirQueryResponse } from '@giantswarm/backstage-plugin-gs-react';
+import { sanitizePromQLValue } from '@giantswarm/backstage-plugin-gs-react';
 
 export interface NodePoolNode {
   id: string;

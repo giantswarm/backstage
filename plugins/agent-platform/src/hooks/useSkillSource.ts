@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { useHomeInstallation } from '@giantswarm/backstage-plugin-gs';
+import { useHomeInstallation } from '@giantswarm/backstage-plugin-gs-react';
 
 import { SkillManagerClient } from '../apis/SkillManagerClient';
 import { SKILL_MANAGER_SERVER } from '../lib/skillManager';

@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { useInstallations } from '@giantswarm/backstage-plugin-gs';
+import { useInstallations } from '@giantswarm/backstage-plugin-gs-react';
 import { buildAgentAvatarUrl } from '../lib/agentAvatar';
 
 /**

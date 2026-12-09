@@ -50,7 +50,8 @@ jest.mock('../UsageConversationsPage', () => ({
 // anything else in the tree that reads it.
 const scopeState = { isSingleInstallation: false, isLoading: false };
 
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   SharedInstallationScope: ({ children }: { children: ReactNode }) => children,
   useInstallationScope: () => scopeState,
 }));

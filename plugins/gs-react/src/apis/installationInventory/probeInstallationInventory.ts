@@ -3,7 +3,6 @@ import {
   k8sErrorNameForStatus,
   k8sResponseReason,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
-import type { KubernetesClient } from '../kubernetes/KubernetesClient';
 import { parseApiGroupList } from './parseApiGroupList';
 import type { PlatformComponents } from './types';
 
@@ -83,18 +82,21 @@ export function isInventoryAuthError(error: unknown): boolean {
  * behind foreground page reads (`KubernetesClient.acquireProxySlot`). The home
  * installation is probed in the foreground, every other one in the background.
  * The Backstage `KubernetesApi` type does not carry the flag; the gs
- * `KubernetesClient` behind `kubernetesApiRef` does, hence the cast.
+ * `KubernetesClient` behind `kubernetesApiRef` does, hence the wider request.
  */
 export async function probeInstallationInventory(
   kubernetesApi: KubernetesApi,
   installation: string,
   options: { background: boolean },
 ): Promise<PlatformComponents> {
-  const response = await kubernetesApi.proxy({
+  const request: Parameters<KubernetesApi['proxy']>[0] & {
+    background: boolean;
+  } = {
     clusterName: installation,
     path: INVENTORY_PROBE_PATH,
     background: options.background,
-  } as Parameters<KubernetesClient['proxy']>[0]);
+  };
+  const response = await kubernetesApi.proxy(request);
 
   if (!response.ok) {
     throw new InventoryProbeError(

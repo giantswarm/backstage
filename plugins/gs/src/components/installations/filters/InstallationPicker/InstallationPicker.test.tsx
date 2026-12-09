@@ -3,7 +3,7 @@ import {
   renderInTestApp,
   TestApiProvider,
 } from '@backstage/frontend-test-utils';
-import { mutedInstallationsApiRef } from '../../../../apis/mutedInstallations';
+import { mutedInstallationsApiRef } from '@giantswarm/backstage-plugin-gs-react';
 import { MutedInstallationsStore } from '../../../../apis/mutedInstallations/MutedInstallationsStore';
 import { InstallationPicker } from './InstallationPicker';
 

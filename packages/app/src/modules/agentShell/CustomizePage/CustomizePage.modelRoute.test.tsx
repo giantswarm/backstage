@@ -24,7 +24,7 @@ import {
 import {
   clusterAccessStatusApiRef,
   mutedInstallationsApiRef,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-react';
 import { musterApiRef } from '@giantswarm/backstage-plugin-muster';
 import { CustomizePage } from './CustomizePage';
 
@@ -109,8 +109,8 @@ jest.mock('@giantswarm/backstage-plugin-kubernetes-react', () => {
 // One installation running kagent, its inventory read. The installations
 // config itself is the real store, seeded below, as gs reads it internally
 // too (whether Mimir runs there, say).
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
-  ...jest.requireActual('@giantswarm/backstage-plugin-gs'),
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useInstallationInventory: () => ({
     entries: [],
     home: 'grizzly',

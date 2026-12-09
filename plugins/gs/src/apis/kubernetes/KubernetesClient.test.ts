@@ -7,7 +7,7 @@ import { DiscoveryApiClient } from '../discovery/DiscoveryApiClient';
 import {
   __resetInstallationsConfigForTests,
   setInstallationsConfig,
-} from '../installations';
+} from '@giantswarm/backstage-plugin-gs-react';
 
 function abortError(): Error {
   const error = new Error('The operation was aborted');

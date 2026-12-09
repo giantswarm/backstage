@@ -3,7 +3,7 @@ import {
   mcpAuthProvidersApiRef,
   MCPAuthProviders,
 } from '@giantswarm/backstage-plugin-ai-chat';
-import { gsAuthProvidersApiRef } from '@giantswarm/backstage-plugin-gs';
+import { gsAuthProvidersApiRef } from '@giantswarm/backstage-plugin-gs-react';
 import { getOptionalMainAuthApi } from '../auth/getOptionalMainAuthApi';
 
 export const AiChatApiOverride = ApiBlueprint.make({

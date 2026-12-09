@@ -6,7 +6,7 @@ import {
   type Query,
 } from '@tanstack/react-query';
 import type { AgentReadiness } from '@giantswarm/backstage-plugin-kubernetes-react';
-import type { InstallationInventoryEntry } from '@giantswarm/backstage-plugin-gs';
+import type { InstallationInventoryEntry } from '@giantswarm/backstage-plugin-gs-react';
 import { markAgentDeployed } from '../../lib/pendingAgentCreations';
 import { musterPublicAgentsQueryKey } from '../../lib/queryKeys';
 import type {
@@ -42,10 +42,10 @@ let mockKagent: {
 // The section's installation scope: everything, or one pinned installation.
 let mockScope = 'all';
 
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
   // The pure inventory selectors (`installationsWithoutComponent` and the
   // like) are the real ones.
-  ...jest.requireActual('@giantswarm/backstage-plugin-gs'),
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   ALL_INSTALLATIONS: 'all',
   applyInstallationScope: (installations: string[], scope: string) =>
     scope === 'all'

@@ -5,7 +5,7 @@ import type { UsageWindow } from '@giantswarm/backstage-plugin-gs-react';
 import {
   useMimirQuery,
   useMimirRangeQuery,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-react';
 import { agentDetailRouteRef } from '../routes';
 import { useAgents } from '../components/AgentsDataProvider';
 import type { AgentRow } from '../components/AgentsDataProvider';

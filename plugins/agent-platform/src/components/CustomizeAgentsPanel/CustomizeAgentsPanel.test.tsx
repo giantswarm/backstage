@@ -10,7 +10,7 @@ import {
   mockDesktopLayout,
   mockPhoneLayout,
 } from '@giantswarm/backstage-plugin-ui-react/testUtils';
-import type { InstallationInventoryEntry } from '@giantswarm/backstage-plugin-gs';
+import type { InstallationInventoryEntry } from '@giantswarm/backstage-plugin-gs-react';
 import {
   musterApiRef,
   type MusterApi,
@@ -46,7 +46,7 @@ let mockAgents: Partial<AgentsContextValue>;
 // inventory and rows by the provider's own selectors.
 jest.mock('../AgentsDataProvider', () => {
   const helpers = jest.requireActual('../AgentsDataProvider/helpers');
-  const gs = jest.requireActual('@giantswarm/backstage-plugin-gs');
+  const gs = jest.requireActual('@giantswarm/backstage-plugin-gs-react');
   return {
     describeKagentSwitchedOff: helpers.describeKagentSwitchedOff,
     useAgents: () => {
@@ -99,8 +99,8 @@ jest.mock('../../hooks/useKagentCapabilities', () => ({
     caller: mockCaller,
   }),
 }));
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
-  ...jest.requireActual('@giantswarm/backstage-plugin-gs'),
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useInstallationInventory: () => ({ refresh: () => {} }),
   InventoryFailureGate: ({
     failure,

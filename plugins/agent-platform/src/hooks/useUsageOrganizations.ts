@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { useMimirQuery } from '@giantswarm/backstage-plugin-gs';
+import { useMimirQuery } from '@giantswarm/backstage-plugin-gs-react';
 import { useAgents } from '../components/AgentsDataProvider';
 import { UNKNOWN_AGENT_LABEL } from '../lib/llmUsage';
 import {

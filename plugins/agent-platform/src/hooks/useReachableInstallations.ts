@@ -4,7 +4,7 @@ import {
   ClusterAccessStatusEntry,
   clusterAccessStatusApiRef,
   useHomeInstallation,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-react';
 
 /** States we treat as worth querying. Only `healthy` — a confirmed apiserver
  * round-trip. `connecting` is deliberately excluded: the cluster-access warm-up

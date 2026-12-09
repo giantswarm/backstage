@@ -3,7 +3,7 @@ import {
   Agent,
   useResources,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
-import { useInstallationInventory } from '@giantswarm/backstage-plugin-gs';
+import { useInstallationInventory } from '@giantswarm/backstage-plugin-gs-react';
 import {
   type TagSourceProps,
   useReportTags,

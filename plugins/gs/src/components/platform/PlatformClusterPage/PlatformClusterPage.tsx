@@ -85,7 +85,7 @@ import {
   isManagementCluster,
   LIVE_CLUSTER_REFRESH_MS,
 } from '../../clusters/utils';
-import { useMimirAvailable } from '../../hooks/useMimirAvailable';
+import { useMimirAvailable } from '@giantswarm/backstage-plugin-gs-react';
 import { PlatformClusterGateways } from '../PlatformClusterGateways';
 import { PlatformClusterNodePools } from '../PlatformClusterNodePools';
 import { PlatformClusterRBAC } from '../PlatformClusterRBAC';

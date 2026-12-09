@@ -1,9 +1,8 @@
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- The installation inventory is gs's.
 import type {
   InstallationInventory,
   InstallationInventoryEntry,
   InstallationProbeState,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-react';
 import { act, useSyncExternalStore } from 'react';
 
 /** What the inventory's `GET /apis` probes have answered. */
@@ -25,7 +24,7 @@ export type InventoryAnswer = {
 };
 
 /**
- * gs `useInstallationInventory`'s answer. With no installation named and not
+ * gs-react's `useInstallationInventory` answer. With no installation named and not
  * `loading`, there is no inventory: a portal without `gs.installations`.
  */
 export function inventoryOf({
@@ -79,13 +78,13 @@ let current = inventoryOf();
 const listeners = new Set<() => void>();
 
 /**
- * Stands in for gs `useInstallationInventory`, answering what the test last
+ * Stands in for gs-react's `useInstallationInventory`, answering what the test last
  * gave {@link answerInventory}; no inventory until then. A test file puts it
  * in place:
  *
  * ```ts
- * jest.mock('@giantswarm/backstage-plugin-gs', () => ({
- *   ...jest.requireActual('@giantswarm/backstage-plugin-gs'),
+ * jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+ *   ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
  *   useInstallationInventory: jest.requireActual(
  *     '<path>/lib/__fixtures__/installationInventory',
  *   ).useFakeInstallationInventory,

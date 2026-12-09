@@ -12,7 +12,7 @@ import {
   installationsWithComponent,
   type InstallationInventoryEntry,
   type InstallationScope,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-react';
 import {
   agentsRouteRef,
   installationsExternalRouteRef,
@@ -72,6 +72,8 @@ jest.mock('../ServingProvider', () => ({
 }));
 
 let mockSlackConfigured = false;
+// Every installation the portal knows, as configured.
+const mockInstallationNames = jest.fn<string[], []>(() => ['gazelle', 'golem']);
 jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
   ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useSignedInConfig: () => ({
@@ -84,11 +86,6 @@ jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
     },
     isLoading: false,
   }),
-}));
-// Every installation the portal knows, as configured.
-const mockInstallationNames = jest.fn<string[], []>(() => ['gazelle', 'golem']);
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
-  ...jest.requireActual('@giantswarm/backstage-plugin-gs'),
   // No inventory: the organization directory asks muster's whole list.
   useInstallationInventory: jest.requireActual(
     '../../lib/__fixtures__/installationInventory',
@@ -97,8 +94,8 @@ jest.mock('@giantswarm/backstage-plugin-gs', () => ({
     installations: mockInstallationNames().map(name => ({ name })),
     isLoading: false,
   }),
-  // The gate itself, covered by its own tests in gs, renders a marker naming
-  // the environment it explains.
+  // The gate itself, covered by its own tests in gs-react, renders a marker
+  // naming the environment it explains.
   InventoryFailureGate: ({
     failure,
   }: {

@@ -40,8 +40,8 @@ jest.mock('../QueryClientProvider', () => {
 });
 
 // One environment, gazelle, which Add a model picks by itself.
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
-  ...jest.requireActual('@giantswarm/backstage-plugin-gs'),
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useInstallations: () => ({
     installations: [{ name: 'gazelle' }],
     isLoading: false,

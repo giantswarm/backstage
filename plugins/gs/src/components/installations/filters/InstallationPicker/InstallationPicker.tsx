@@ -5,7 +5,7 @@ import {
   useClustersInfo,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
 import { useDisabledInstallations } from '../../../hooks';
-import { useMutedInstallations } from '../../../../apis/mutedInstallations';
+import { useMutedInstallations } from '@giantswarm/backstage-plugin-gs-react';
 
 type InstallationPickerProps = {
   onActiveInstallationsChange: (installations: string[]) => void;

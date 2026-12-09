@@ -1,7 +1,7 @@
 import {
   ALL_INSTALLATIONS,
   type InstallationScope,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-react';
 
 /** The hide list for a table whose rows can only come from one installation. */
 export const HIDE_INSTALLATION: ReadonlyArray<'installation'> = [

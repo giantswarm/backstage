@@ -10,7 +10,7 @@ import { findTargetClusterName } from '../../../utils/findTargetCluster';
 import { getWorkloadNamespace } from '../../../utils/getWorkloadIdentifiers';
 import { useMimirHttpRouteHostnames } from '../../../../hooks/useMimirHttpRouteHostnames';
 import { HttpRouteHostname } from '../../../../hooks/useMimirHttpRouteHostnames';
-import { useMimirAvailable } from '../../../../hooks/useMimirAvailable';
+import { useMimirAvailable } from '@giantswarm/backstage-plugin-gs-react';
 import { CertificateCell } from './CertificateCell';
 
 type HostnameRow = HttpRouteHostname & { id: string };

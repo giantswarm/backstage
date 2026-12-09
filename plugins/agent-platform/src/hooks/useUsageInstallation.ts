@@ -4,7 +4,7 @@ import {
   applyInstallationScope,
   useInstallationInventory,
   useInstallationScope,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-react';
 import { useKagentInstallations } from './useKagentInstallations';
 
 export type UsageInstallationView = {

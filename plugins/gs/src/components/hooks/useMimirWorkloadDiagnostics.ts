@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
-import { useMimirQuery } from './useMimirQuery';
-import { MimirQueryResponse } from '../../apis/mimir/types';
+import { useMimirQuery } from '@giantswarm/backstage-plugin-gs-react';
+import { MimirQueryResponse } from '@giantswarm/backstage-plugin-gs-react';
 import {
   KubePodContainerStatusWaitingReason,
   KubePodContainerStatusTerminatedReason,

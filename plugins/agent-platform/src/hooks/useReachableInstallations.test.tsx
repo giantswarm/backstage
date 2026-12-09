@@ -5,7 +5,7 @@ import {
   ClusterAccessStatusApi,
   ClusterAccessStatusEntry,
   clusterAccessStatusApiRef,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-react';
 import { useReachableInstallations } from './useReachableInstallations';
 
 // The home installation comes from gs (`oidcTokenProvider` = `gs.authProvider`);
@@ -13,8 +13,8 @@ import { useReachableInstallations } from './useReachableInstallations';
 // mock factory.
 let mockHome: string | undefined;
 
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
-  ...jest.requireActual('@giantswarm/backstage-plugin-gs'),
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useHomeInstallation: () => ({
     home: mockHome ? { name: mockHome } : undefined,
     isLoading: false,

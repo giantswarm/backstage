@@ -14,7 +14,7 @@ import {
 import {
   mutedInstallationsApiRef,
   type MutedInstallationsApi,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-react';
 /* eslint-enable @backstage/no-mixed-plugin-imports */
 import {
   ExternalUrlConsentManager,
@@ -34,8 +34,8 @@ import { OrganizationsIndexPage } from './OrganizationsIndexPage';
 
 // Which installations run muster, as the test answers it: none known (no
 // inventory) unless a test says.
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
-  ...jest.requireActual('@giantswarm/backstage-plugin-gs'),
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useInstallationInventory: jest.requireActual(
     '../../lib/__fixtures__/installationInventory',
   ).useFakeInstallationInventory,

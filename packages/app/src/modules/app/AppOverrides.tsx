@@ -38,9 +38,9 @@ import {
 import { GithubAuth } from '@backstage/core-app-api';
 import {
   GSDiscoveryApiClient,
-  gsAuthProvidersApiRef,
   SignedInConfigLoader,
 } from '@giantswarm/backstage-plugin-gs';
+import { gsAuthProvidersApiRef } from '@giantswarm/backstage-plugin-gs-react';
 import { signalApiRef } from '@backstage/plugin-signals-react';
 import { errorReporterApiRef } from '@giantswarm/backstage-plugin-error-reporter-react';
 import {

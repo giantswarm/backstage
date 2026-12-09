@@ -8,8 +8,8 @@ import {
 } from 'react';
 import { useApi } from '@backstage/core-plugin-api';
 import { FiltersData, useFilters } from '@giantswarm/backstage-plugin-ui-react';
-import { clusterAccessStatusApiRef } from '../../../apis/clusterAccessStatus';
-import { useMutedInstallations } from '../../../apis/mutedInstallations';
+import { clusterAccessStatusApiRef } from '@giantswarm/backstage-plugin-gs-react';
+import { useMutedInstallations } from '@giantswarm/backstage-plugin-gs-react';
 import {
   getClusterKey,
   useControlPlanesForClusters,

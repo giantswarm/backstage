@@ -4,7 +4,7 @@ import {
   idTokenExpiresAt,
   idTokenLifetimeLeft,
 } from '@giantswarm/backstage-plugin-gs-react';
-import { AuthApi } from './types';
+import { AuthApi } from '@giantswarm/backstage-plugin-gs-react';
 
 type Options = {
   /** The OAuth2 API whose session the tokens belong to. */

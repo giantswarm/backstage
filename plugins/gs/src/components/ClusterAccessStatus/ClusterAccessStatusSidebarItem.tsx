@@ -24,11 +24,11 @@ import {
   showsAccessReason,
   useClusterAccessStatus,
   useSignInAgain,
-} from '../../apis/clusterAccessStatus';
+} from '@giantswarm/backstage-plugin-gs-react';
 import {
   mutedInstallationsApiRef,
   useMutedInstallations,
-} from '../../apis/mutedInstallations';
+} from '@giantswarm/backstage-plugin-gs-react';
 
 // The classic widget's hex for each shared tone (MUI icons take a colour).
 const TONE_COLORS: Record<ClusterAccessTone, string> = {
