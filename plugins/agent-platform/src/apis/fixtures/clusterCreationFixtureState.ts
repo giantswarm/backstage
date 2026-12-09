@@ -1,6 +1,8 @@
 import { dump } from 'js-yaml';
 import {
+  fixtureClusterNamespaceOf,
   fixtureDataSet,
+  onFixtureScenarioReset,
   type FixtureDataSet,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- the fixture cluster-manager answers its tools.
@@ -99,7 +101,8 @@ function refusal(message: string): Error {
  * it is being created (`kubernetesObjectsOf`).
  */
 export class ClusterCreationFixtureState {
-  private readonly created = new Map<string, Set<string>>();
+  /** The clusters created, per installation: their names and namespaces. */
+  private readonly created = new Map<string, Map<string, string>>();
   private pullRequests = 300;
   /** The objects applied, per installation: a new array on every apply. */
   private readonly applied = new Map<string, readonly KubeObjectInterface[]>();
@@ -142,9 +145,10 @@ export class ClusterCreationFixtureState {
     if (!chosen.offered) {
       throw refusal(`release ${chosen.name}: ${chosen.note}`);
     }
-    if (this.isTaken(installation, organization, name)) {
+    const takenIn = this.namespaceOf(installation, name);
+    if (takenIn) {
       throw refusal(
-        `cluster ${name} already exists in org-${organization}: choose another name`,
+        `cluster ${name} already exists in ${takenIn}: choose another name`,
       );
     }
     const extra = Object.keys(
@@ -196,7 +200,7 @@ export class ClusterCreationFixtureState {
       });
     }
     if (!dryRun) {
-      this.markTaken(installation, organization, name);
+      this.markTaken(installation, name, namespace);
       if (mode === 'apply') {
         this.apply(installation, manifests);
       }
@@ -248,20 +252,23 @@ export class ClusterCreationFixtureState {
     ]);
   }
 
-  private isTaken(installation: string, organization: string, name: string) {
-    return (
-      this.data.clusters.some(
-        c => c.installation === installation && c.name === name,
-      ) ||
-      Boolean(this.created.get(`${installation}/${organization}`)?.has(name))
+  /**
+   * The namespace of the installation's cluster of that name, seeded or
+   * created: cluster names are unique per installation.
+   */
+  private namespaceOf(installation: string, name: string): string | undefined {
+    const seeded = this.data.clusters.find(
+      c => c.installation === installation && c.name === name,
     );
+    return seeded
+      ? fixtureClusterNamespaceOf(seeded)
+      : this.created.get(installation)?.get(name);
   }
 
-  private markTaken(installation: string, organization: string, name: string) {
-    const key = `${installation}/${organization}`;
-    const names = this.created.get(key) ?? new Set<string>();
-    names.add(name);
-    this.created.set(key, names);
+  private markTaken(installation: string, name: string, namespace: string) {
+    const names = this.created.get(installation) ?? new Map<string, string>();
+    names.set(name, namespace);
+    this.created.set(installation, names);
   }
 
   /** The GitOps repository an organization's clusters are applied from, if any. */
@@ -322,7 +329,7 @@ export class ClusterCreationFixtureState {
       values?: unknown;
     },
   ): Manifest[] {
-    const global = {
+    const composed = {
       metadata: {
         name: cluster.name,
         organization: cluster.organization,
@@ -336,9 +343,14 @@ export class ClusterCreationFixtureState {
           awsClusterRoleIdentityName: String(cluster.identity),
         },
       }),
-      ...(((cluster.values as Record<string, unknown> | undefined)
-        ?.global as Record<string, unknown>) ?? {}),
     };
+    // The person's `global` under the composed one: their keys added, the
+    // cluster's name, organization and release kept.
+    const global = mergeDeep(
+      ((cluster.values as Record<string, unknown> | undefined)?.global as
+        Record<string, unknown> | undefined) ?? {},
+      composed,
+    );
     return [
       {
         apiVersion: 'v1',
@@ -369,7 +381,28 @@ export class ClusterCreationFixtureState {
   }
 }
 
+/** `over` merged onto `base` key by key; `over` wins where both hold a value that is no mapping. */
+function mergeDeep(
+  base: Record<string, unknown>,
+  over: Record<string, unknown>,
+): Record<string, unknown> {
+  const merged: Record<string, unknown> = { ...base };
+  for (const [key, value] of Object.entries(over)) {
+    const under = merged[key];
+    merged[key] =
+      isMapping(under) && isMapping(value) ? mergeDeep(under, value) : value;
+  }
+  return merged;
+}
+
+function isMapping(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 let shared: ClusterCreationFixtureState | undefined;
+onFixtureScenarioReset(() => {
+  shared = undefined;
+});
 
 /** The state every fixture handler of cluster creation shares, from the page's data set. */
 export function clusterCreationFixtureState(): ClusterCreationFixtureState {

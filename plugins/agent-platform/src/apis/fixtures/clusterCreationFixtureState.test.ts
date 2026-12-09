@@ -1,6 +1,13 @@
-import { fixtureDataSet } from '@giantswarm/backstage-plugin-gs-common/fixtures';
+import { load } from 'js-yaml';
+import {
+  fixtureDataSet,
+  setFixtureScenarioForTests,
+} from '@giantswarm/backstage-plugin-gs-common/fixtures';
 
-import { ClusterCreationFixtureState } from './clusterCreationFixtureState';
+import {
+  ClusterCreationFixtureState,
+  clusterCreationFixtureState,
+} from './clusterCreationFixtureState';
 
 const data = fixtureDataSet();
 
@@ -156,6 +163,73 @@ describe('ClusterCreationFixtureState', () => {
           dryRun: true,
         }),
       ).toThrow(/additional property controlPlane is not allowed/);
+    }
+  });
+
+  it('refuses a name taken anywhere on the installation, naming its namespace', () => {
+    const state = new ClusterCreationFixtureState(data);
+    const { gitOps } = organizations();
+    const other = data.organizations.find(
+      o =>
+        o.installation === gitOps.installation &&
+        o.name !== gitOps.organization,
+    )!;
+    state.createCluster(gitOps.installation, {
+      organization: gitOps.organization,
+      name: 'fixture8',
+      provider: 'aws',
+      mode: 'apply',
+    });
+    expect(() =>
+      state.createCluster(gitOps.installation, {
+        organization: other.name,
+        name: 'fixture8',
+        provider: 'aws',
+        mode: 'apply',
+        dryRun: true,
+      }),
+    ).toThrow(`cluster fixture8 already exists in org-${gitOps.organization}`);
+  });
+
+  it('keeps the composed name, organization and release under values.global', () => {
+    const { gitOps } = organizations();
+    const result = new ClusterCreationFixtureState(data).createCluster(
+      gitOps.installation,
+      {
+        organization: gitOps.organization,
+        name: 'fixture9',
+        provider: 'aws',
+        release: '33.1.0',
+        values: {
+          global: {
+            metadata: { name: 'other', labels: { team: 'a' } },
+            release: { version: '1.0.0' },
+          },
+        },
+        mode: 'apply',
+        dryRun: true,
+      },
+    );
+    const configMap = result.manifests!.find(m => m.kind === 'ConfigMap')!;
+    expect(load((configMap.data as { values: string }).values)).toMatchObject({
+      global: {
+        metadata: {
+          name: 'fixture9',
+          organization: gitOps.organization,
+          labels: { team: 'a' },
+        },
+        release: { version: '33.1.0' },
+      },
+    });
+  });
+
+  it('starts over when the fixture scenario changes', () => {
+    const before = clusterCreationFixtureState();
+    setFixtureScenarioForTests('many');
+    try {
+      expect(clusterCreationFixtureState()).not.toBe(before);
+    } finally {
+      setFixtureScenarioForTests(undefined);
     }
   });
 });

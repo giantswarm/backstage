@@ -690,8 +690,10 @@ and a cluster's first pool registers its KServe backend.
   managed through GitOps, with a made-up pull request numbered from 301, and
   is refused where none is. Values with a top-level key other than `global`
   are refused in both modes (the review's failing state: type
-  `controlPlane: {}` under Values), and so is a name taken in the
-  installation. A cluster created is kept in memory until the page reloads;
+  `controlPlane: {}` under Values), and so is a name taken anywhere in the
+  installation, naming the namespace that has it. A dry run answers after a
+  second and a write after two, so Checking…, Committing… and Deploying… show.
+  A cluster created is kept in memory until the page reloads;
   one deployed (mode `apply`) is served to the Kubernetes fixture as its
   ConfigMap and its HelmRelease, still reconciling, so the page Deploy lands
   on says it is being created.

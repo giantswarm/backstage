@@ -226,15 +226,15 @@ const everyClusterColumn = {
   },
 };
 
+/** A wizard footer's button, by its exact name. */
+const footerButton = (page, name) =>
+  page.locator('footer').getByRole('button', { name, exact: true }).first();
+
 /**
  * Opens a cluster's page from the Platform section's list, at any width: the
  * first ready workload cluster, the first management cluster (in `org-giantswarm`) or
  * the first one being deleted, by its row's link and text.
  */
-/** A wizard footer's button, by its exact name. */
-const footerButton = (page, name) =>
-  page.locator('footer').getByRole('button', { name, exact: true }).first();
-
 const openCluster = kind => async ({ page, skip }) => {
   // Table rows, or on a phone the stacked list's items.
   const rows = page.locator('tbody [role=row], li:has(a[href^="/platform/clusters/"])');
