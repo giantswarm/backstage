@@ -2668,7 +2668,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@backstage/backend-defaults@npm:0.19.1, @backstage/backend-defaults@npm:^0.19.0":
+"@backstage/backend-defaults@npm:0.19.1":
   version: 0.19.1
   resolution: "@backstage/backend-defaults@npm:0.19.1"
   dependencies:
