@@ -678,7 +678,21 @@ and a cluster's first pool registers its KServe backend.
   comes up after a while; deleting one is refused while a model is served on
   its nodes, naming them, unless forced; removing the cache is refused while
   a served model reads from it. Its pool and cache writes are mode `apply`
-  only, and it does not offer the Clusters page's `delete_cluster`.
+  only.
+- Deleting a cluster (Delete on a cluster's page, in the Platform section and
+  on the classic Clusters page) answers from `clusterDeletionFixtureState.ts`
+  for the GPU clusters, which `create_cluster` made: the others are refused
+  as not made by it, so their pages offer no Delete. Every second GPU cluster
+  is managed through GitOps (moss-thistle on meadow): `list_clusters` names
+  its `commitTarget`, mode `apply` is refused as in git, and mode `commit`
+  opens a removal pull request numbered from 401, taken as merged, so the
+  live step then deletes it. The rest are deployed directly (bramble-moss on
+  fennel): no `commitTarget`, mode `commit` refused, mode `apply` deletes.
+  The dry run names the cluster's release, source and values, the
+  backend registration, the served models and their presets, and the 29
+  default apps that go with the uninstall. A deleted cluster shows as
+  deleting for 30 seconds (`FIXTURE_CLUSTER_UNINSTALL_MS`), then is gone,
+  until the scenario is switched or the page reloads.
 - Creating a cluster (the Platform section's `/platform/clusters/new` and the
   classic Clusters page's dialog) answers from
   `clusterCreationFixtureState.ts`: `list_releases` names an `aws` and an

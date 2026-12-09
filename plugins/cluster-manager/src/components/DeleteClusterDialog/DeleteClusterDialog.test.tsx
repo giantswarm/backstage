@@ -10,7 +10,10 @@ import {
   type MusterApi,
 } from '@giantswarm/backstage-plugin-muster';
 
-import type { ClusterWriteResult } from '../../lib/clusterManager';
+import type {
+  ClusterWriteResult,
+  CommitTarget,
+} from '../../lib/clusterManager';
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- muster's test helpers.
 import { signInLands } from '@giantswarm/backstage-plugin-muster/testUtils';
 
@@ -192,9 +195,25 @@ const OTHER_OWNERS = dryRun([], { warnings: [OTHER_OWNER_WARNING] });
 /** One answer of cluster-manager: a result, or an error it throws. */
 type Answer = ClusterWriteResult | (() => Error);
 
+/** Where the removal of a cluster in git goes, as `list_clusters` reads it. */
+const IN_GIT_TARGET: CommitTarget = {
+  repository: 'acme/fleet',
+  branch: 'main',
+  path: 'management-clusters/inst-1/organizations/acme/workload-clusters',
+  kustomization: 'flux-giantswarm/inst-1-clusters-demo1',
+  prune: true,
+};
+
 type Scenario = {
-  /** delete_cluster in mode apply refuses: git owns the cluster. */
+  /**
+   * A Flux Kustomization applies the cluster from git: `list_clusters` names
+   * its commit target, and delete_cluster in mode apply refuses.
+   */
   inGit?: boolean;
+  /** `list_clusters`' commit target of the cluster, where not `inGit`'s. */
+  commitTarget?: CommitTarget;
+  /** `list_clusters` refuses. */
+  listRefused?: Error;
   /** Both modes refuse: the installation's own cluster. */
   ownCluster?: boolean;
   /** Nothing of the cluster is left from the start. */
@@ -258,7 +277,12 @@ function makeMusterApi(scenario: Scenario = {}) {
   const callTool = jest.fn(
     async (name: string, args: Record<string, unknown>) => {
       if (name === 'x_cluster-manager_list_clusters') {
-        return { clusters: [MANAGED] };
+        if (scenario.listRefused) {
+          throw scenario.listRefused;
+        }
+        const commitTarget =
+          scenario.commitTarget ?? (scenario.inGit ? IN_GIT_TARGET : null);
+        return { clusters: [{ ...MANAGED, commitTarget }] };
       }
       if (name !== 'x_cluster-manager_delete_cluster') {
         throw new Error(`unexpected tool ${name}`);
@@ -798,19 +822,37 @@ describe('DeleteClusterDialog', () => {
     });
   });
 
-  it('commits the removal where git owns the cluster, then runs the live step after the merge', async () => {
+  it('deletes a cluster deployed directly, without a choice of mode', async () => {
+    const { callTool } = await renderDialog();
+    await screen.findByTestId('what-goes');
+
+    expect(screen.getByTestId('delete-mode')).toHaveTextContent(
+      'This deletes the cluster directly on inst-1.',
+    );
+    expect(screen.queryByRole('radio')).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Delete cluster' }),
+    ).toBeInTheDocument();
+    // Only the mode the cluster is deleted in is asked.
+    expect(dryRunsOf(callTool).map(call => call[1].mode)).toEqual(['apply']);
+  });
+
+  it('removes a cluster in git by a pull request, then runs the live step after the merge', async () => {
     const user = userEvent.setup();
     const { callTool } = await renderDialog({ inGit: true });
     await screen.findByTestId('what-goes');
 
-    expect(screen.getByRole('radio', { name: /^Commit/ })).toBeChecked();
-    expect(screen.getByRole('radio', { name: /^Delete/ })).toBeDisabled();
+    expect(screen.getByTestId('delete-mode')).toHaveTextContent(
+      'The cluster is managed through GitOps, so this opens a pull request in acme/fleet that removes it.',
+    );
+    expect(screen.queryByRole('radio')).toBeNull();
     expect(
-      screen.getByText(`Delete is not possible: ${IN_GIT}`),
-    ).toBeInTheDocument();
+      screen.queryByRole('button', { name: 'Delete cluster' }),
+    ).not.toBeInTheDocument();
+    expect(dryRunsOf(callTool).map(call => call[1].mode)).toEqual(['commit']);
 
     await user.type(screen.getByLabelText(/Type demo1 to confirm/), 'demo1');
-    await user.click(screen.getByRole('button', { name: 'Commit removal' }));
+    await user.click(screen.getByRole('button', { name: 'Open pull request' }));
     expect(
       await screen.findByText('Pull request #9 opened'),
     ).toBeInTheDocument();
@@ -893,9 +935,7 @@ describe('DeleteClusterDialog', () => {
     expect(refused).toHaveTextContent(
       'demo1 is the installation’s own cluster: delete_cluster never removes it',
     );
-    expect(
-      screen.getByRole('button', { name: 'Delete cluster' }),
-    ).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Delete cluster' })).toBeNull();
     const before = callTool.mock.calls.length;
     await user.click(screen.getByRole('button', { name: 'Check again' }));
     await waitFor(() =>
@@ -1084,6 +1124,47 @@ describe('DeleteClusterDialog', () => {
     // The header's X; the footer's button reads Close too once the delete landed.
     await user.click(screen.getAllByRole('button', { name: 'Close' })[0]);
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('offers no confirmation for a cluster in git where cluster-manager opens no pull requests', async () => {
+    const { callTool } = await renderDialog({ inGit: true }, false);
+
+    expect(await screen.findByTestId('delete-refused')).toHaveTextContent(
+      'The cluster is managed through GitOps in acme/fleet, so it is removed by a pull request.',
+    );
+    expect(screen.queryByRole('button', { name: 'Delete cluster' })).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Open pull request' }),
+    ).toBeNull();
+    expect(dryRunsOf(callTool)).toHaveLength(0);
+  });
+
+  it("shows cluster-manager's reason where it cannot tell whether git owns the cluster", async () => {
+    const { callTool } = await renderDialog({
+      commitTarget: {
+        repository: '',
+        path: '',
+        note: 'you may not read Kustomization flux-giantswarm/inst-1-clusters-demo1, which its labels name',
+      },
+    });
+
+    expect(await screen.findByTestId('delete-refused')).toHaveTextContent(
+      'cluster-manager cannot tell whether the cluster is managed through GitOps: you may not read Kustomization flux-giantswarm/inst-1-clusters-demo1, which its labels name',
+    );
+    expect(screen.queryByRole('button', { name: 'Delete cluster' })).toBeNull();
+    expect(dryRunsOf(callTool)).toHaveLength(0);
+  });
+
+  it('offers no confirmation where list_clusters refuses', async () => {
+    const { callTool } = await renderDialog({
+      listRefused: new Error('the Cluster API is not served on inst-1'),
+    });
+
+    expect(await screen.findByTestId('delete-refused')).toHaveTextContent(
+      'the Cluster API is not served on inst-1',
+    );
+    expect(screen.queryByRole('button', { name: 'Delete cluster' })).toBeNull();
+    expect(dryRunsOf(callTool)).toHaveLength(0);
   });
 
   it('shows a cluster with nothing left as already removed', async () => {

@@ -20,6 +20,7 @@ import {
   clusterRefusal,
   modelHostingFixtureState,
   type GpuClusterContents,
+  fixtureCommitTargetOf,
   type ModelHostingFixtureState,
 } from './modelHostingFixtureState';
 
@@ -88,6 +89,8 @@ type DeleteClusterArgs = {
  */
 export class ClusterDeletionFixtureState {
   private pullRequests = 400;
+  /** The clusters whose removal pull request was opened: `installation/name`. */
+  private readonly committed = new Set<string>();
 
   constructor(
     private readonly data: FixtureDataSet,
@@ -144,13 +147,30 @@ export class ClusterDeletionFixtureState {
     };
     const action = (verb: string) => (dryRun ? `would-${verb}` : verb);
 
-    if (mode === 'commit') {
-      const repository = this.repositoryOf(installation, organization);
-      if (!repository) {
-        throw clusterRefusal(
-          `Organization ${organization}: no Flux Kustomization reconciles it — commit mode needs the repository that owns it`,
-        );
-      }
+    // As cluster-manager decides it: a release a Flux Kustomization applies
+    // from git is removed in git, one deployed directly is deleted live.
+    const target = fixtureCommitTargetOf({ ...cluster, installation });
+    if (mode === 'commit' && !target) {
+      throw clusterRefusal(
+        `cluster ${name} is not in ${this.repositoryOf(installation, organization) ?? 'any repository'} (no kustomization.yaml for it): it was landed in mode apply — remove it with mode apply`,
+      );
+    }
+    // Once its removal pull request was opened, it is taken as merged into a
+    // repository whose Kustomization does not prune: the live step deletes.
+    const merged = this.committed.has(`${installation}/${name}`);
+    if (
+      mode === 'apply' &&
+      target &&
+      !merged &&
+      deletion?.state !== 'deleting'
+    ) {
+      throw clusterRefusal(
+        `HelmRelease ${namespace}/${name} is in git: Flux Kustomization ${target.kustomization} applies it, so a live delete would be undone — remove the cluster from that repository (mode commit), and after the merge, where the Kustomization does not prune, with mode apply`,
+      );
+    }
+
+    if (mode === 'commit' && target) {
+      const repository = target.repository;
       result.objects = contents?.backend
         ? [
             {
@@ -163,8 +183,12 @@ export class ClusterDeletionFixtureState {
         : [];
       result.commit = this.commit(installation, organization, name, {
         repository,
+        kustomization: target.kustomization!,
         dryRun,
       });
+      if (!dryRun) {
+        this.committed.add(`${installation}/${name}`);
+      }
       return result;
     }
 
@@ -219,10 +243,13 @@ export class ClusterDeletionFixtureState {
     installation: string,
     organization: string,
     name: string,
-    { repository, dryRun }: { repository: string; dryRun: boolean },
+    {
+      repository,
+      kustomization,
+      dryRun,
+    }: { repository: string; kustomization: string; dryRun: boolean },
   ): GitOpsCommit {
     const directory = `management-clusters/${installation}/organizations/${organization}/workload-clusters/${name}`;
-    const kustomization = `flux-giantswarm/${installation}-gitops`;
     const commit: GitOpsCommit = {
       repository,
       base: 'main',

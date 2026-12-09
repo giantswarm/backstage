@@ -237,6 +237,12 @@ export type FixtureGpuCluster = FixtureShows & {
   /** Whether the slice serves from a model cache claim. */
   cache: boolean;
   createdAt: string;
+  /**
+   * The Git repository a Flux Kustomization applies the cluster's release
+   * from, where create_cluster committed it; absent where it deployed it
+   * directly.
+   */
+  gitOpsRepository?: string;
 };
 
 /**
@@ -482,6 +488,12 @@ export function buildHosting(
       // Every second cluster serves without a model cache.
       cache: index % 2 === 0,
       createdAt: isoAgo(context, context.random.int(30 * DAY, 200 * DAY)),
+      // Every second cluster was committed to git, the rest deployed
+      // directly: Delete opens a pull request for one, deletes the other.
+      ...(index % 2 === 0 &&
+        organization && {
+          gitOpsRepository: `${organization.name}-gitops`,
+        }),
       shows:
         index % 2 === 0
           ? 'A GPU cluster with a model cache: its mounted, kept and pending claims.'

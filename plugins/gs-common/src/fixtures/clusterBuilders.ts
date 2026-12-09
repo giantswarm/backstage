@@ -609,6 +609,9 @@ export function buildClusters(
     ),
     // cluster-manager adds GPU pools to the clusters it created.
     createdByClusterManager: true,
+    ...(cluster.gitOpsRepository && {
+      gitOpsRepository: cluster.gitOpsRepository,
+    }),
   }));
 
   // One Azure (CAPZ) workload cluster per installation, drawn from its own
@@ -721,7 +724,9 @@ const CLUSTER_SHOWS = {
   creating: 'Creating: no node pools and no nodes yet',
   deleting:
     'Deleting: the notice that the cluster is being deleted, its node pools still listed',
-  gpu: 'A workload cluster of GPU nodes, which model hosting serves from, created with create_cluster, so Delete is offered',
+  gpu: 'A workload cluster of GPU nodes, which model hosting serves from, created with create_cluster and deployed directly, so Delete deletes it directly',
+  gpuGitOps:
+    'A workload cluster of GPU nodes, which model hosting serves from, created with create_cluster and managed through GitOps, so Delete opens a pull request that removes it',
   azure: 'A workload cluster on Azure, its node pools Azure machine pools',
   gitOps: 'A workload cluster managed through GitOps (GitOps delivery)',
   byHand: 'A workload cluster applied by hand, with no GitOps delivery',
@@ -748,7 +753,7 @@ function withClusterNotes(clusters: ClusterRecord[]): FixtureCluster[] {
     } else if (cluster.state !== 'ready') {
       kind = cluster.state;
     } else if (cluster.description === GPU_CLUSTER_DESCRIPTION) {
-      kind = 'gpu';
+      kind = cluster.gitOpsRepository ? 'gpuGitOps' : 'gpu';
     } else if (cluster.provider === 'azure') {
       kind = 'azure';
     } else {

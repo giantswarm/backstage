@@ -476,12 +476,21 @@ function clusterManagerReleaseOf(
     [Labels.labelCluster]: cluster.name,
     'giantswarm.io/managed-by': CLUSTER_MANAGER,
   };
+  // Committed to git: the repository's Kustomization applies the release,
+  // and cluster-manager deletes it by a pull request.
+  const releaseLabels = cluster.gitOpsRepository
+    ? {
+        ...labels,
+        [`${KUSTOMIZE}/name`]: cluster.gitOpsRepository,
+        [`${KUSTOMIZE}/namespace`]: FLUX_NAMESPACE,
+      }
+    : labels;
   const values = `${cluster.name}-values`;
   const release = {
     apiVersion: `${HELM}/v2`,
     kind: 'HelmRelease',
     metadata: metadata('HelmRelease', cluster.name, {
-      labels,
+      labels: releaseLabels,
       finalizers: ['finalizers.fluxcd.io'],
       ...(deletionTimestamp && { deletionTimestamp }),
     }),

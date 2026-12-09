@@ -21,6 +21,7 @@ import {
   type CacheClaim,
   type ClusterApiStatus,
   type ClusterManagerInfo,
+  type CommitTarget,
   type InstanceShape,
   type ManagedCluster,
   type NodePool,
@@ -279,6 +280,29 @@ type Pool = Omit<FixtureGpuPool, 'createdAt' | 'shows'> & {
 };
 
 type Cluster = Omit<FixtureGpuCluster, 'shows'> & { backend?: string };
+
+/**
+ * Where commit mode writes a GPU cluster's releases, as `list_clusters`
+ * answers it: the repository create_cluster committed it to, `null` for one
+ * it deployed directly.
+ */
+export function fixtureCommitTargetOf(
+  cluster: Pick<
+    FixtureGpuCluster,
+    'installation' | 'organization' | 'gitOpsRepository'
+  >,
+): CommitTarget | null {
+  if (!cluster.gitOpsRepository) {
+    return null;
+  }
+  return {
+    repository: `example/${cluster.gitOpsRepository}`,
+    branch: 'main',
+    path: `management-clusters/${cluster.installation}/organizations/${cluster.organization}/workload-clusters`,
+    kustomization: `flux-giantswarm/${cluster.gitOpsRepository}`,
+    prune: true,
+  };
+}
 
 /** {@link ModelHostingFixtureState.gpuClusterContents}. */
 export type GpuClusterContents = {
@@ -1948,7 +1972,7 @@ export class ModelHostingFixtureState {
         ready: releaseReady(p.state),
       })),
       zones: cluster.zones,
-      commitTarget: null,
+      commitTarget: fixtureCommitTargetOf(cluster),
     };
   }
 

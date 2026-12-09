@@ -8,8 +8,6 @@ import {
   DialogFooter,
   DialogHeader,
   Flex,
-  Radio,
-  RadioGroup,
   Skeleton,
   Text,
   TextField,
@@ -19,23 +17,25 @@ import {
   useFieldValidation,
 } from '@giantswarm/backstage-plugin-ui-react';
 
-import { useClusterWrite } from '../../hooks/useClusterManager';
+import {
+  useClusterWrite,
+  useManagedClusters,
+} from '../../hooks/useClusterManager';
 import { useOpenGeneration } from '@giantswarm/backstage-plugin-ui-react';
 import {
   CLUSTER_MANAGER_SERVER,
+  classifyNodePoolWriteFailure,
   isNothingLeft,
   type ClusterWriteResult,
   type DeleteClusterInput,
   type ObjectAction,
-  type WriteMode,
 } from '../../lib/clusterManager';
 import {
-  judgeModes,
   modeBlocker,
   notConnectedOf,
   nothingLeftOf,
-  preferredMode,
   previewOf,
+  verdictOf,
   type ModeVerdicts,
 } from '../../lib/clusterWrites';
 import { ClusterManagerCommitOutcome } from '../ClusterManagerCommitOutcome';
@@ -45,6 +45,7 @@ import { NextPassOutcome } from './NextPassOutcome';
 import { PassOutcome } from './PassOutcome';
 import { RemovalPreview } from './RemovalPreview';
 import { mergeRemovalStates, readRemovalStates } from './beingRemoved';
+import { deleteModeOf, otherMode, type DeleteMode } from './deleteMode';
 import {
   REMOVAL_CHECK_INTERVAL_MS,
   REMOVAL_CHECK_LIMIT,
@@ -84,12 +85,15 @@ export type DeleteClusterDialogProps = {
 
 /**
  * Delete cluster — cluster-manager's `delete_cluster` through muster as the
- * signed-in person, behind typing the cluster's name. On opening it shows both
- * modes' dry runs: what goes with the cluster (its GPU pools, operator and
+ * signed-in person, behind typing the cluster's name. The person does not
+ * choose how: a cluster Flux applies from git is removed by a pull request
+ * (mode `commit`), any other deleted directly (mode `apply`), as
+ * `list_clusters`' `commitTarget` says (`deleteModeOf`). On opening it shows
+ * that mode's dry run: what goes with the cluster (its GPU pools, operator and
  * serving slice, the models served on it), or the refusal with its reason and
- * the way out. **Delete** removes the cluster's release as the person;
- * **Commit** opens the removal pull request and, once it is merged, offers
- * the live step its answer names. cluster-manager's `notFound.nothingLeft`
+ * the way out. **Delete cluster** removes the cluster's release as the
+ * person; **Open pull request** opens the removal pull request and, once it
+ * is merged, offers the live step its answer names. cluster-manager's `notFound.nothingLeft`
  * answer, to a dry run or a call, reads as the removal complete.
  *
  * Every call in mode apply is a pass of the removal, shown with what it
@@ -121,8 +125,10 @@ export function DeleteClusterDialog({
 }: DeleteClusterDialogProps) {
   const write = useClusterWrite(installation);
   const kubernetesApi = useApi(kubernetesApiRef);
+  const managedClusters = useManagedClusters(installation);
   const [verdicts, setVerdicts] = useState<ModeVerdicts>();
-  const [mode, setMode] = useState<WriteMode>();
+  const [decision, setDecision] = useState<DeleteMode>();
+  const mode = decision?.mode;
   const [typed, setTyped] = useState('');
   const [passes, setPasses] = useState<RemovalPass[]>([]);
   /** A pass in flight: no check runs beside it. */
@@ -183,20 +189,58 @@ export function DeleteClusterDialog({
     // A pasted name often carries a trailing space or newline.
     typed.trim() === name ? undefined : `Type ${name} to confirm the deletion.`;
 
-  /** The dry runs, again after a refusal the person has dealt with. */
+  /**
+   * How the cluster is deleted and that mode's dry run, again after a refusal
+   * the person has dealt with.
+   */
   const check = async () => {
     setVerdicts(undefined);
+    setDecision(undefined);
     const isCurrent = startAnswer();
-    const judged = await judgeModes(
-      dryRunMode => write.remove(input, { mode: dryRunMode, dryRun: true }),
-      commitOffered,
-    );
+    // Read afresh: a removal merged since changes the mode.
+    const listed = await managedClusters.refetch();
+    let decided: DeleteMode | undefined;
+    let judged: ModeVerdicts;
+    if (listed.error) {
+      // Signed out reads as not connected, the rest as cluster-manager's
+      // refusal: either way no mode is offered.
+      const failure = classifyNodePoolWriteFailure(listed.error);
+      judged = {
+        apply: { state: 'refused', failure },
+        commit: { state: 'refused', failure },
+      };
+    } else {
+      decided = deleteModeOf(
+        listed.data?.clusters.find(
+          c => c.name === name && c.namespace === `org-${organization}`,
+        ),
+        commitOffered,
+      );
+      if (decided.mode) {
+        const [settled] = await Promise.allSettled([
+          write.remove(input, { mode: decided.mode, dryRun: true }),
+        ]);
+        judged = {
+          [decided.mode]: verdictOf(settled),
+          [otherMode(decided.mode)]: {
+            state: 'unavailable',
+            reason: 'Not how this cluster is deleted.',
+          },
+        } as ModeVerdicts;
+      } else {
+        const unavailable = {
+          state: 'unavailable',
+          reason: decided.reason,
+        } as const;
+        judged = { apply: unavailable, commit: unavailable };
+      }
+    }
     if (!isCurrent()) {
       return;
     }
     write.reset();
     setVerdicts(judged);
-    setMode(preferredMode(judged));
+    setDecision(decided);
     if (judged.apply.state === 'ready') {
       // The preview shows already; a pass pressed before the read answers
       // waits for it (onPass).
@@ -216,7 +260,7 @@ export function DeleteClusterDialog({
       check();
     } else {
       setVerdicts(undefined);
-      setMode(undefined);
+      setDecision(undefined);
       setTyped('');
       setPasses([]);
       setPassFailed(false);
@@ -265,7 +309,7 @@ export function DeleteClusterDialog({
     }
   };
 
-  /** Delete or Commit, once the name is typed. */
+  /** Delete cluster or Open pull request, once the name is typed. */
   const onConfirm = () => {
     if (typedError) {
       validation.reveal();
@@ -292,6 +336,10 @@ export function DeleteClusterDialog({
   const preview = nothingLeft ? undefined : previewOf(verdicts);
   const refusedEverywhere =
     Boolean(verdicts) && !preview && !notConnected && !nothingLeft;
+  /** Why the cluster cannot be deleted: its mode's refusal, or why there is none. */
+  const refusals = decision?.mode
+    ? [modeBlocker(verdicts?.[decision.mode])]
+    : [modeBlocker(verdicts?.apply), modeBlocker(verdicts?.commit)];
   /** After a pass that was not cut short: what the next one would do. */
   const afterPass = Boolean(removed && !removed.partial && !nothingLeft);
   const watching =
@@ -402,10 +450,7 @@ export function DeleteClusterDialog({
                   title="cluster-manager refuses to delete this cluster"
                   description={
                     <Flex direction="column" gap="2">
-                      {[
-                        modeBlocker(verdicts.apply),
-                        modeBlocker(verdicts.commit),
-                      ]
+                      {refusals
                         .filter((reason): reason is string => Boolean(reason))
                         .filter(
                           (reason, index, all) => all.indexOf(reason) === index,
@@ -432,41 +477,13 @@ export function DeleteClusterDialog({
 
               {preview && verdicts && !started && (
                 <>
-                  <RadioGroup
-                    label="How"
-                    value={mode ?? null}
-                    onChange={value => setMode(value as WriteMode)}
-                    isDisabled={write.isBusy}
-                  >
-                    <Radio
-                      value="commit"
-                      isDisabled={verdicts.commit.state !== 'ready'}
-                    >
-                      Commit — the removal as a pull request as you in the
-                      repository that owns the cluster
-                    </Radio>
-                    <Radio
-                      value="apply"
-                      isDisabled={verdicts.apply.state !== 'ready'}
-                    >
-                      Delete — remove it from the installation as you, now
-                    </Radio>
-                  </RadioGroup>
-                  {[
-                    ['Commit', modeBlocker(verdicts.commit)],
-                    ['Delete', modeBlocker(verdicts.apply)],
-                  ]
-                    .filter(([, reason]) => reason)
-                    .map(([label, reason]) => (
-                      <Text
-                        key={label}
-                        variant="body-small"
-                        color="secondary"
-                        data-testid="mode-blocker"
-                      >
-                        {label} is not possible: {reason}
-                      </Text>
-                    ))}
+                  {decision?.mode && (
+                    <Text variant="body-medium" data-testid="delete-mode">
+                      {decision.mode === 'commit'
+                        ? `The cluster is managed through GitOps, so this opens a pull request in ${decision.repository} that removes it.`
+                        : `This deletes the cluster directly on ${installation}.`}
+                    </Text>
+                  )}
                   <TextField
                     label={`Type ${name} to confirm`}
                     value={typed}
@@ -585,7 +602,8 @@ export function DeleteClusterDialog({
               >
                 {started || nothingLeft ? 'Close' : 'Cancel'}
               </Button>
-              {!started && !nothingLeft && (
+              {/* Where no mode is possible, the refusal says why: nothing to confirm. */}
+              {!started && !nothingLeft && !refusedEverywhere && (
                 <Button
                   variant="primary"
                   destructive
@@ -605,9 +623,9 @@ export function DeleteClusterDialog({
   );
 }
 
-function deleteLabel(mode: WriteMode | undefined, busy: boolean): string {
+function deleteLabel(mode: DeleteMode['mode'], busy: boolean): string {
   if (mode === 'commit') {
-    return busy ? 'Committing…' : 'Commit removal';
+    return busy ? 'Opening pull request…' : 'Open pull request';
   }
   return busy ? 'Deleting…' : 'Delete cluster';
 }
