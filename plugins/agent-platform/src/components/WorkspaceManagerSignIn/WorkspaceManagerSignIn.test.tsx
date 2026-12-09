@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { WorkspaceManagerSignIn } from './WorkspaceManagerSignIn';
 
 let mockConnected = false;
+let mockHasMuster = true;
 jest.mock('@giantswarm/backstage-plugin-muster', () => ({
   ...jest.requireActual('@giantswarm/backstage-plugin-muster'),
   useServerSignIn: () => ({
@@ -15,7 +16,6 @@ jest.mock('@giantswarm/backstage-plugin-muster', () => ({
   ),
   useMusterPluginApi: () => (mockHasMuster ? {} : undefined),
 }));
-let mockHasMuster = true;
 
 describe('WorkspaceManagerSignIn', () => {
   beforeEach(() => {
