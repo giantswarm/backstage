@@ -56,3 +56,15 @@ export type {
   PollingRuleOptions,
   PollInterval,
 } from './polling';
+export {
+  formatDayTick,
+  formatDayTooltip,
+  formatDayWithYear,
+} from './formatDay';
+export {
+  groupedNumberFormat,
+  formatCount,
+  formatSeconds,
+  formatMilliseconds,
+  formatBytes,
+} from './formatNumbers';

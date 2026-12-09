@@ -1,5 +1,4 @@
 import {
-  formatBytes,
   MESSAGE_IMAGE_MAX_BYTES,
   MESSAGE_IMAGE_MAX_COUNT,
   MESSAGE_IMAGE_MAX_EDGE,
@@ -11,6 +10,7 @@ import {
   sniffImageType,
   SNIFF_BYTES,
 } from '@giantswarm/backstage-plugin-agent-platform-common';
+import { formatBytes } from '@giantswarm/backstage-plugin-ui-react';
 import type { AgentRow } from '../components/AgentsDataProvider';
 import { runtimeLabel } from './harnesses';
 

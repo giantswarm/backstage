@@ -9,16 +9,16 @@ import {
 } from 'react-router-dom';
 import { Alert, Link } from '@backstage/ui';
 import {
-  parseUsageWindowParam,
-  USAGE_WINDOW_PARAM,
-} from '@giantswarm/backstage-plugin-agent-platform-common';
-import {
   EmptyStateCard,
   LoadingIndicator,
   ShellPage,
   isAwaitingData,
   useSplatBasePath,
 } from '@giantswarm/backstage-plugin-ui-react';
+import {
+  parseUsageWindowParam,
+  USAGE_WINDOW_PARAM,
+} from '@giantswarm/backstage-plugin-gs-react';
 import {
   mcpServerDisplayNames,
   serverPageKey,

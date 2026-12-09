@@ -4,7 +4,7 @@
  */
 
 import { matches } from './search';
-import { formatBytes } from './formatNumbers';
+import { formatBytes } from '@giantswarm/backstage-plugin-ui-react';
 import { quantityToGiB } from './workspaceDraft';
 import type { LastSync, Workspace, WorkspaceSource } from './workspaceManager';
 

@@ -93,8 +93,8 @@ The libraries and their domains:
   the hooks that read them.
 - `flux-react`: the views, cards and hooks that show Flux resources, and the
   blueprints for extending them.
-- `gs-react`: the signed-in person's configuration and the lifetime of their ID
-  token.
+- `gs-react`: the signed-in person's configuration, the lifetime of their ID
+  token, and the Usage screen's time window and its URL parameter.
 - `analytics-react`: the portal's events and the hooks that track them
   (`docs/telemetry.md`).
 - `error-reporter-react`: the error reporter's API ref.

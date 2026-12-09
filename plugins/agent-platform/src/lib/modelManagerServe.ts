@@ -5,7 +5,7 @@ import type {
   ModelManagerPlacement,
   ModelManagerServeStep,
 } from './modelManager';
-import { formatBytes } from './formatNumbers';
+import { formatBytes } from '@giantswarm/backstage-plugin-ui-react';
 import {
   SERVED_MODEL_READINESS,
   type ServedModel,

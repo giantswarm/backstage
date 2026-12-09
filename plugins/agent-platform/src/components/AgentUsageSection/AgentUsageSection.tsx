@@ -7,6 +7,7 @@ import {
   SectionHeader,
   UnreachableInstallationsAlert,
 } from '@giantswarm/backstage-plugin-ui-react';
+import { lastDaysNoun } from '@giantswarm/backstage-plugin-gs-react';
 import { agentDetailRouteRef } from '../../routes';
 import { useSessionUsage } from '../../hooks/useSessionUsage';
 import { useMusterServers } from '../../hooks/useMusterServers';
@@ -40,7 +41,6 @@ import {
   sumDaily,
   toByAgentRows,
 } from './helpers';
-import { lastDaysNoun } from '../../lib/usageWindow';
 
 const useStyles = makeStyles((theme: Theme) => ({
   row: {

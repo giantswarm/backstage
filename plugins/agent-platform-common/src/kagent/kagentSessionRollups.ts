@@ -21,9 +21,9 @@ import {
   addTally,
   emptyTally,
   reduceSessionUsage,
-  utcDayKey,
   type UsageTally,
 } from './kagentUsage';
+import { utcDayKey } from '@giantswarm/backstage-plugin-gs-common';
 
 /**
  * The pure halves of the backend's session states and usage summaries

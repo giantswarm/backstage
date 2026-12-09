@@ -8,11 +8,8 @@ import type {
 } from '@giantswarm/backstage-plugin-agent-platform-common';
 
 import { contextWindowFor, contextUsage } from '../../lib/contextWindows';
-import {
-  formatCount,
-  formatPercent,
-  formatTokens,
-} from '../../lib/formatNumbers';
+import { formatCount } from '@giantswarm/backstage-plugin-ui-react';
+import { formatPercent, formatTokens } from '../../lib/formatNumbers';
 
 const useStyles = makeStyles(theme => ({
   // The context ring and its figure — one quiet bui button that opens the

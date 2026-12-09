@@ -16,9 +16,11 @@ import {
 } from '@backstage/ui';
 import { makeStyles } from '@material-ui/core';
 import type { KagentSessionWorkspace } from '@giantswarm/backstage-plugin-agent-platform-common';
-import { formatLocalDateFull } from '@giantswarm/backstage-plugin-ui-react';
+import {
+  formatLocalDateFull,
+  formatBytes,
+} from '@giantswarm/backstage-plugin-ui-react';
 
-import { formatBytes } from '../../lib/formatNumbers';
 import { useWorkspaceDetail } from '../../hooks/useWorkspaceActions';
 import type { SessionWorkspaceName } from '../../hooks/useWorkspaceNames';
 import {

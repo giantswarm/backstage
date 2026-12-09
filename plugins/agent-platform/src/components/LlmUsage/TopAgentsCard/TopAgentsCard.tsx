@@ -1,9 +1,12 @@
 import { makeStyles, Theme } from '@material-ui/core';
 import { Link } from '@backstage/core-components';
 import { Text } from '@backstage/ui';
-import { PHONE_MEDIA } from '@giantswarm/backstage-plugin-ui-react';
+import {
+  PHONE_MEDIA,
+  formatCount,
+} from '@giantswarm/backstage-plugin-ui-react';
 import { UsageCard } from '../UsageCard';
-import { formatCount, formatPercent } from '../../../lib/formatNumbers';
+import { formatPercent } from '../../../lib/formatNumbers';
 
 const useStyles = makeStyles((theme: Theme) => ({
   rows: {

@@ -1,8 +1,7 @@
 /**
  * The Usage screen's time-window control: the windows it offers and the URL
  * parameter they travel in, so every view of the screen reads the same scope
- * and a link carries it — the muster plugin's Connectors view included, which
- * is why this lives in the common package.
+ * and a link carries it — the muster plugin's Connectors view included.
  *
  * Three fixed choices of days rather than a free-form picker, offered by a
  * select ("Last 7 days", …), and beside them the calendar months
@@ -23,11 +22,8 @@ export const USAGE_WINDOW_PARAM = 'window';
 /**
  * The default, and the value that keeps the URL clean of the parameter.
  *
- * The same 30 days as `WINDOW_DAYS` in `llmUsageQueries` — stated here rather
- * than imported, because that module's initialiser reads the gs metric
- * registry, and this one is also loaded by the scope controls, which have no
- * business pulling the whole query layer in (and whose tests mock the gs
- * package away). `usageWindow.test.ts` keeps the two from drifting.
+ * The same 30 days as `WINDOW_DAYS` in agent-platform's `llmUsageQueries`,
+ * whose tests keep the two from drifting.
  */
 export const DEFAULT_USAGE_WINDOW_DAYS: UsageWindowDays = 30;
 

@@ -37,6 +37,7 @@ jest.mock('@giantswarm/backstage-plugin-kubernetes-react', () => ({
 
 let mockContextWindows: Record<string, unknown> | undefined;
 jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useSignedInConfig: () => ({
     config: {
       getOptional: (key: string) =>

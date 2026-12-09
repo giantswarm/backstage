@@ -2,10 +2,10 @@
  * Day labels for the per-day charts' axes and tooltips, and the data-start
  * notes.
  *
- * In the common package because both plugins label days — the agent-platform
- * Usage charts, and muster's tool-call chart (the Usage screen's Connectors
- * section, a connector's Usage tab) and a workflow's runs per day — and they
- * have to label the same day the same way. Every day here is a UTC calendar
+ * Every chart that plots days labels the same day the same way: the
+ * agent-platform Usage charts, muster's tool-call chart (the Usage screen's
+ * Connectors section, a connector's Usage tab) and a workflow's runs per day.
+ * Every day here is a UTC calendar
  * day, matching the `YYYY-MM-DD` keys the usage reducers produce and the
  * buckets muster-backend aligns to UTC midnight.
  */

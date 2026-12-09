@@ -281,7 +281,7 @@ A page built from a mockup or design canvas also follows the
 
 - Counts: `countNoun(n, noun)`. Name lists: `joinNames` and `groupNames`.
 - Numbers, durations and bytes: `formatCount`, `formatSeconds` and
-  `formatBytes` in `agent-platform-common/src/formatNumbers.ts`. Relative dates:
+  `formatBytes` (`ui-react`). Relative dates:
   `getRelativeDate` (`ui-react`). Absolute local dates, all in `ui-react`:
   `DateComponent`, `formatLocalDate` and `formatLocalDateFull` follow browser locale and local time; in a compact
   list cell, `formatLocalTime` and `formatLocalDay` (with

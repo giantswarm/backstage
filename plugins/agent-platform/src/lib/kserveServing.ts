@@ -11,7 +11,7 @@ import {
   Pod,
   type LLMInferenceServiceInterface,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
-import { formatSeconds } from '@giantswarm/backstage-plugin-agent-platform-common';
+import { formatSeconds } from '@giantswarm/backstage-plugin-ui-react';
 import { AGENT_PLATFORM_PRESET_LABEL } from './modelServingConfig';
 import {
   explanationWithoutReason,

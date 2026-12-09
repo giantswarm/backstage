@@ -5,8 +5,6 @@ import type { ColumnConfig } from '@backstage/ui';
 import {
   formatCount,
   formatSeconds,
-} from '@giantswarm/backstage-plugin-agent-platform-common';
-import {
   categoricalColors,
   columnMax,
   DataBar,

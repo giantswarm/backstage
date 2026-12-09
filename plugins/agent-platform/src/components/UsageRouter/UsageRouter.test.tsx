@@ -10,7 +10,7 @@ import {
   previousUsageMonth,
   usageMonthLabel,
   usageMonthOf,
-} from '../../lib/usageWindow';
+} from '@giantswarm/backstage-plugin-gs-react';
 import { UsageRouter } from './UsageRouter';
 import { USAGE_WINDOW_SELECT_CLASS_NAME } from './UsageWindowSelect';
 

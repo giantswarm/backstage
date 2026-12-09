@@ -32,6 +32,7 @@
     "postpack": "backstage-cli package postpack"
   },
   "dependencies": {
+    "@giantswarm/backstage-plugin-gs-common": "workspace:^",
     "zod": "^4.4.3"
   },
   "devDependencies": {
