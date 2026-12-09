@@ -17,6 +17,7 @@ import { useSkillSource, type SkillSource } from './useSkillSource';
 
 jest.mock('./useSkillSource', () => ({ useSkillSource: jest.fn() }));
 jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useSignedInConfig: jest.fn(),
 }));
 

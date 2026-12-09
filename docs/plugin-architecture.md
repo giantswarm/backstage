@@ -94,7 +94,8 @@ The libraries and their domains:
 - `flux-react`: the views, cards and hooks that show Flux resources, and the
   blueprints for extending them.
 - `gs-react`: the signed-in person's configuration, the lifetime of their ID
-  token, and the Usage screen's time window and its URL parameter.
+  token, the Usage screen's time window and its URL parameter, and the
+  blueprints other plugins attach to gs's pages with.
 - `analytics-react`: the portal's events and the hooks that track them
   (`docs/telemetry.md`).
 - `error-reporter-react`: the error reporter's API ref.
@@ -120,6 +121,9 @@ contributing plugin attaches an extension to it by node id. A deployment
 without the contributing plugin shows nothing in its place. Plugins and the app
 both own such pages:
 
+- `page:gs/installations` in `plugins/gs/src/plugin.tsx` takes `columns`,
+  through `InstallationColumnsBlueprint` of `gs-react`: platform-capabilities
+  attaches its capability columns there.
 - `page:gs/clusters` in `plugins/gs/src/plugin.tsx` takes `listActions` and
   `clusterActions`.
 - `page:app/agent-shell-customize` in
@@ -160,7 +164,6 @@ These imports between frontend plugins exist and are being removed
 | `muster`          | `gs`                                                                 |
 | `bot-prs`         | `gs`, `muster`                                                       |
 | `review-queue`    | `gs`, `muster`                                                       |
-| `gs`              | `platform-capabilities`                                              |
 
 Until the libraries those moves create exist, a plugin that needs what a row
 already imports (installation scope from `gs`, the gateway client and sign-in
