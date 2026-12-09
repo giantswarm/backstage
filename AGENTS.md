@@ -207,6 +207,14 @@ package role:
 
 ## Rules by area
 
+- Plugin boundaries: a plugin never imports another plugin. Code that several
+  plugins need goes into a library: `-react` for frontend-only code, `-common`
+  for code the backend needs too. Disabling
+  `@backstage/no-mixed-plugin-imports` is not a fix: move the symbol into a
+  library, or stop and ask. One plugin's UI on another's page goes through an
+  extension input or the shell page in `packages/app`, never an import. Where
+  code goes and the imports that still break the rule:
+  `docs/plugin-architecture.md`.
 - UI: new and edited UI code imports from bui (`@backstage/ui`); MUI v4 and
   `@backstage/core-components` only for the pieces bui lacks. The inventory,
   the swap table and the allowed legacy pieces: `docs/ui.md` and the `ui`
