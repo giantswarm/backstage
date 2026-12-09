@@ -13,6 +13,10 @@ import {
   GSAuthProvidersApi,
   gsAuthProvidersApiRef,
   MainSessionEnd,
+  ClusterAccessStatusApi,
+  getSignedInConfig,
+  InstallationConfig,
+  readInstallationsConfig,
 } from '@giantswarm/backstage-plugin-gs-react';
 import { MainSessionEndStore } from './mainSessionEnd';
 import { GiantSwarmIcon } from '../../assets/icons/CustomIcons';
@@ -32,14 +36,8 @@ import {
   LocalStorageSignInConnectorMemory,
   SignInConnectorMemory,
 } from './signInConnectorMemory';
-import { ClusterAccessStatusApi } from '@giantswarm/backstage-plugin-gs-react';
 import { SUBJECT_TOKEN_HEADER } from '@giantswarm/backstage-plugin-gs-common';
 import { SESSION_EXPIRED_MESSAGE } from '@giantswarm/backstage-plugin-kubernetes-react';
-import { getSignedInConfig } from '@giantswarm/backstage-plugin-gs-react';
-import {
-  InstallationConfig,
-  readInstallationsConfig,
-} from '@giantswarm/backstage-plugin-gs-react';
 import { hasUserGesture } from './userGesture';
 import {
   asLoginRequestCaller,

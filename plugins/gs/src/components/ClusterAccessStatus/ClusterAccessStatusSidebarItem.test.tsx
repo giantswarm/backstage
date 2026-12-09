@@ -8,10 +8,10 @@ import {
   ClusterAccessStatusApi,
   ClusterAccessStatusEntry,
   clusterAccessStatusApiRef,
+  mutedInstallationsApiRef,
+  gsAuthProvidersApiRef,
 } from '@giantswarm/backstage-plugin-gs-react';
 import { MutedInstallationsStore } from '../../apis/mutedInstallations';
-import { mutedInstallationsApiRef } from '@giantswarm/backstage-plugin-gs-react';
-import { gsAuthProvidersApiRef } from '@giantswarm/backstage-plugin-gs-react';
 import {
   ClusterAccessStatusSidebarItem,
   summarize,

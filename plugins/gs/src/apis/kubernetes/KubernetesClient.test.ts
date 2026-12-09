@@ -1,13 +1,13 @@
 import { ConfigReader } from '@backstage/config';
 import { FetchApi } from '@backstage/core-plugin-api';
-import { setSignedInConfig } from '@giantswarm/backstage-plugin-gs-react';
-import { KubernetesAuthProvidersApi } from '@backstage/plugin-kubernetes-react';
-import { KubernetesClient } from './KubernetesClient';
-import { DiscoveryApiClient } from '../discovery/DiscoveryApiClient';
 import {
+  setSignedInConfig,
   __resetInstallationsConfigForTests,
   setInstallationsConfig,
 } from '@giantswarm/backstage-plugin-gs-react';
+import { KubernetesAuthProvidersApi } from '@backstage/plugin-kubernetes-react';
+import { KubernetesClient } from './KubernetesClient';
+import { DiscoveryApiClient } from '../discovery/DiscoveryApiClient';
 
 function abortError(): Error {
   const error = new Error('The operation was aborted');

@@ -1,7 +1,12 @@
 import { useMemo } from 'react';
 import { keepPreviousData, useQueries } from '@tanstack/react-query';
 import { isAwaitingData } from '@giantswarm/backstage-plugin-ui-react';
-import { MimirMetricSample } from '@giantswarm/backstage-plugin-gs-react';
+import {
+  MimirMetricSample,
+  mimirQueryRetry,
+  sanitizePromQLValue,
+  useMimirQueryFn,
+} from '@giantswarm/backstage-plugin-gs-react';
 import {
   KubeDeploymentSpecReplicas,
   KubeDeploymentStatusReplicasReady,
@@ -16,10 +21,7 @@ import {
   KubeStatefulsetCreated,
   KubeDaemonsetCreated,
 } from '@giantswarm/backstage-plugin-gs-common';
-import { mimirQueryRetry } from '@giantswarm/backstage-plugin-gs-react';
-import { sanitizePromQLValue } from '@giantswarm/backstage-plugin-gs-react';
 import { useMimirInstallations } from './useMimirInstallations';
-import { useMimirQueryFn } from '@giantswarm/backstage-plugin-gs-react';
 
 export type WorkloadKind = 'deployment' | 'statefulset' | 'daemonset';
 

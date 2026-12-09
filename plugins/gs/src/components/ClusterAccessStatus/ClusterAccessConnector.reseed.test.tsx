@@ -6,11 +6,13 @@ import {
 import { ConfigReader } from '@backstage/config';
 import { configApiRef, errorApiRef } from '@backstage/core-plugin-api';
 import { kubernetesApiRef } from '@backstage/plugin-kubernetes-react';
-import { gsAuthProvidersApiRef } from '@giantswarm/backstage-plugin-gs-react';
+import {
+  gsAuthProvidersApiRef,
+  clusterAccessStatusApiRef,
+  mutedInstallationsApiRef,
+} from '@giantswarm/backstage-plugin-gs-react';
 import { ClusterAccessStatusStore } from '../../apis/clusterAccessStatus';
-import { clusterAccessStatusApiRef } from '@giantswarm/backstage-plugin-gs-react';
 import { MutedInstallationsStore } from '../../apis/mutedInstallations';
-import { mutedInstallationsApiRef } from '@giantswarm/backstage-plugin-gs-react';
 import { managementClustersApiRef } from '../../apis/managementClusters';
 import { ClusterAccessConnector } from './ClusterAccessConnector';
 

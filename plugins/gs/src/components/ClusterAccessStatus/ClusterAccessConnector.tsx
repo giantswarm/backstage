@@ -5,9 +5,11 @@ import {
   useApi,
   SessionState,
 } from '@backstage/core-plugin-api';
-import { gsAuthProvidersApiRef } from '@giantswarm/backstage-plugin-gs-react';
-import { clusterAccessStatusApiRef } from '@giantswarm/backstage-plugin-gs-react';
-import { useMutedInstallations } from '@giantswarm/backstage-plugin-gs-react';
+import {
+  gsAuthProvidersApiRef,
+  clusterAccessStatusApiRef,
+  useMutedInstallations,
+} from '@giantswarm/backstage-plugin-gs-react';
 import { QueryClientProvider } from '../QueryClientProvider';
 import { partitionAccess } from './partitionAccess';
 import { useBrowserProbe } from './useBrowserProbe';

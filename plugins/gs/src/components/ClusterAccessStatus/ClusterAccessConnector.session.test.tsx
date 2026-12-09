@@ -14,12 +14,12 @@ import { kubernetesApiRef } from '@backstage/plugin-kubernetes-react';
 import {
   gsAuthProvidersApiRef,
   type AuthApi,
+  clusterAccessStatusApiRef,
+  mutedInstallationsApiRef,
 } from '@giantswarm/backstage-plugin-gs-react';
 import { getOIDCScopes } from '../../apis/auth/scopes';
 import { ClusterAccessStatusStore } from '../../apis/clusterAccessStatus';
-import { clusterAccessStatusApiRef } from '@giantswarm/backstage-plugin-gs-react';
 import { MutedInstallationsStore } from '../../apis/mutedInstallations';
-import { mutedInstallationsApiRef } from '@giantswarm/backstage-plugin-gs-react';
 import { managementClustersApiRef } from '../../apis/managementClusters';
 import { ClusterAccessConnector } from './ClusterAccessConnector';
 

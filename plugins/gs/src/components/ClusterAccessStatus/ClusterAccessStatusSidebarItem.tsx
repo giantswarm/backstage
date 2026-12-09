@@ -24,8 +24,6 @@ import {
   showsAccessReason,
   useClusterAccessStatus,
   useSignInAgain,
-} from '@giantswarm/backstage-plugin-gs-react';
-import {
   mutedInstallationsApiRef,
   useMutedInstallations,
 } from '@giantswarm/backstage-plugin-gs-react';

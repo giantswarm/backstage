@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
-import { useMimirQuery } from '@giantswarm/backstage-plugin-gs-react';
 import {
+  useMimirQuery,
   MimirQueryResponse,
   MimirMetricSample,
 } from '@giantswarm/backstage-plugin-gs-react';

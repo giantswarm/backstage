@@ -161,12 +161,12 @@ reachable) goes into a library instead.
 These imports between frontend plugins exist and are being removed
 (giantswarm/giantswarm#39874). Don't take them as a pattern.
 
-| Plugin            | Imports                                                                                              |
-| ----------------- | ---------------------------------------------------------------------------------------------------- |
-| `agent-platform`  | `muster`, `cluster-manager` (GPU node pools, model hosting)                                          |
-| `cluster-manager` | `gs` (the Clusters page's target, `useClusterPageTarget`), `muster` (the gateway client and sign-in) |
-| `bot-prs`         | `muster`                                                                                             |
-| `review-queue`    | `muster`                                                                                             |
+| Plugin            | Imports                                                                                                             |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `agent-platform`  | `gs/fixtures` (`MimirFixtureApi`, in its fixture APIs), `muster`, `cluster-manager` (GPU node pools, model hosting) |
+| `cluster-manager` | `gs` (the Clusters page's target, `useClusterPageTarget`), `muster` (the gateway client and sign-in)                |
+| `bot-prs`         | `muster`                                                                                                            |
+| `review-queue`    | `muster`                                                                                                            |
 
 Until the libraries those moves create exist, a plugin that needs what a row
 already imports (the gateway client and sign-in from `muster`) imports it as

@@ -14,8 +14,8 @@ import {
   ErrorsProvider,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
 import { clustersRouteRef } from '../../../../../routes';
-import { mimirApiRef } from '@giantswarm/backstage-plugin-gs-react';
 import {
+  mimirApiRef,
   __resetInstallationsConfigForTests,
   setInstallationsConfig,
 } from '@giantswarm/backstage-plugin-gs-react';

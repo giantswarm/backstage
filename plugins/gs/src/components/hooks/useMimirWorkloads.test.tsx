@@ -9,8 +9,6 @@ import { renderHook, waitFor } from '@testing-library/react';
 import {
   mimirApiRef,
   MimirMetricSample,
-} from '@giantswarm/backstage-plugin-gs-react';
-import {
   __resetInstallationsConfigForTests,
   setInstallationsConfig,
 } from '@giantswarm/backstage-plugin-gs-react';

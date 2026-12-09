@@ -16,8 +16,10 @@ import {
   type RouteTabCount,
   useTableColumns,
 } from '@giantswarm/backstage-plugin-ui-react';
-import { useMainSessionEnd } from '@giantswarm/backstage-plugin-gs-react';
-import { useMutedInstallations } from '@giantswarm/backstage-plugin-gs-react';
+import {
+  useMainSessionEnd,
+  useMutedInstallations,
+} from '@giantswarm/backstage-plugin-gs-react';
 import { useDisabledInstallations } from '../../hooks/useDisabledInstallations';
 import {
   ClustersDataProvider,

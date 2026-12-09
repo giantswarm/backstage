@@ -1,7 +1,9 @@
 import { useMemo } from 'react';
-import { useMimirQuery } from '@giantswarm/backstage-plugin-gs-react';
+import {
+  useMimirQuery,
+  type MimirMetricSample,
+} from '@giantswarm/backstage-plugin-gs-react';
 import { pickMimirError } from '@giantswarm/backstage-plugin-ui-react';
-import type { MimirMetricSample } from '@giantswarm/backstage-plugin-gs-react';
 import { deriveTokenRates, type TokenRates } from '../lib/costEstimate';
 import { RATE_WINDOW_DAYS, tokenRateQueries } from '../lib/llmUsageQueries';
 

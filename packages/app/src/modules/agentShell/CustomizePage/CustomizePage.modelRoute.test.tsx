@@ -8,6 +8,8 @@ import { ConfigReader } from '@backstage/config';
 import {
   __resetSignedInConfigForTests,
   setSignedInConfig,
+  clusterAccessStatusApiRef,
+  mutedInstallationsApiRef,
 } from '@giantswarm/backstage-plugin-gs-react';
 import { agentPlatformPlugin } from '@giantswarm/backstage-plugin-agent-platform';
 import userEvent from '@testing-library/user-event';
@@ -21,10 +23,6 @@ import {
   kubernetesApiRef,
   kubernetesAuthProvidersApiRef,
 } from '@backstage/plugin-kubernetes-react';
-import {
-  clusterAccessStatusApiRef,
-  mutedInstallationsApiRef,
-} from '@giantswarm/backstage-plugin-gs-react';
 import { musterApiRef } from '@giantswarm/backstage-plugin-muster';
 import { CustomizePage } from './CustomizePage';
 

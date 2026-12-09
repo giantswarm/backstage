@@ -4,8 +4,8 @@ import {
   mockApis,
 } from '@backstage/frontend-test-utils';
 
-import type { ClusterAccessStatusApi } from '@giantswarm/backstage-plugin-gs-react';
 import {
+  type ClusterAccessStatusApi,
   __resetInstallationsConfigForTests,
   setInstallationsConfig,
 } from '@giantswarm/backstage-plugin-gs-react';

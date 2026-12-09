@@ -1,6 +1,9 @@
-import type {
-  MimirMatrixSample,
-  MimirMetricSample,
+import {
+  type MimirMatrixSample,
+  type MimirMetricSample,
+  usageDataStart,
+  type UsageDataStart,
+  type UsageWindow,
 } from '@giantswarm/backstage-plugin-gs-react';
 import type { AgentRow } from '../components/AgentsDataProvider';
 import {
@@ -25,11 +28,6 @@ import {
   type PublicNamespaces,
   type UsageLineNamespaces,
 } from './usageOrganization';
-import {
-  usageDataStart,
-  type UsageDataStart,
-  type UsageWindow,
-} from '@giantswarm/backstage-plugin-gs-react';
 
 /**
  * Reducers turning Mimir's answers into the rows the LLM usage views render.

@@ -1,14 +1,13 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useRouteRef } from '@backstage/frontend-plugin-api';
 import { pickMimirError } from '@giantswarm/backstage-plugin-ui-react';
-import type { UsageWindow } from '@giantswarm/backstage-plugin-gs-react';
 import {
+  type UsageWindow,
   useMimirQuery,
   useMimirRangeQuery,
 } from '@giantswarm/backstage-plugin-gs-react';
 import { agentDetailRouteRef } from '../routes';
-import { useAgents } from '../components/AgentsDataProvider';
-import type { AgentRow } from '../components/AgentsDataProvider';
+import { useAgents, type AgentRow } from '../components/AgentsDataProvider';
 import { buildLlmUsage, type LlmUsage } from '../lib/llmUsage';
 import {
   byPersonQueriesFor,
