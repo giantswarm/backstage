@@ -10,6 +10,10 @@ import {
   modelHostingFixtureState,
   type ModelHostingFixtureState,
 } from '../modelHostingFixtureState';
+import {
+  clusterCreationFixtureState,
+  type ClusterCreationFixtureState,
+} from '../clusterCreationFixtureState';
 import { asJson, text } from './jsonTools';
 
 /**
@@ -45,21 +49,22 @@ const CREATE_NODE_POOL_SCHEMA = {
  * cluster-manager's tools in fixture mode, on `state` (the shared one by
  * default): the GPU clusters of the data set with their pools and model
  * cache, and the pools a person adds and removes, kept in memory until the
- * page reloads. The Clusters page's `create_cluster` and `delete_cluster` are
- * not served, and `get_info` leaves them out too: a call fails as any tool
- * without a handler does.
+ * page reloads; and the releases and `create_cluster` of creating a cluster
+ * (`creation`, see `ClusterCreationFixtureState`). `delete_cluster` is not
+ * served, and `get_info` leaves it out too: a call fails as any tool without
+ * a handler does.
  */
 export function clusterManagerFixtureServer(
   state: () => ModelHostingFixtureState = modelHostingFixtureState,
+  creation: () => ClusterCreationFixtureState = clusterCreationFixtureState,
 ): FixtureMcpServer {
   const tools: FixtureMcpServer['tools'] = {
     [CLUSTER_MANAGER_TOOLS.getInfo]: () => state().clusterManagerInfo(),
     [CLUSTER_MANAGER_TOOLS.listClusters]: (_, { installation }) =>
       state().listClusters(installation),
-    [CLUSTER_MANAGER_TOOLS.listReleases]: () => ({
-      providers: [],
-      releases: [],
-    }),
+    [CLUSTER_MANAGER_TOOLS.listReleases]: () => creation().listReleases(),
+    [CLUSTER_MANAGER_TOOLS.createCluster]: (args, { installation }) =>
+      creation().createCluster(installation, args),
     [CLUSTER_MANAGER_TOOLS.listNodePools]: (args, { installation }) =>
       state().listNodePools(installation, {
         cluster: text(args, 'cluster'),

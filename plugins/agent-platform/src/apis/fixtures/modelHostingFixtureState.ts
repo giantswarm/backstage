@@ -1779,13 +1779,15 @@ export class ModelHostingFixtureState {
   clusterManagerInfo(): ClusterManagerInfo {
     return {
       version: '0.25.0',
-      modes: { apply: true, commit: false },
-      // The Clusters page's writes are not served (`create_cluster`,
-      // `delete_cluster`), so the portal does not offer them.
+      // Commit for creating a cluster only: the GPU pools' writes apply.
+      modes: {
+        apply: true,
+        commit: true,
+        commitTools: [CLUSTER_MANAGER_TOOLS.createCluster],
+      },
+      // Deleting a cluster is not served, so the portal does not offer it.
       tools: Object.values(CLUSTER_MANAGER_TOOLS).filter(
-        tool =>
-          tool !== CLUSTER_MANAGER_TOOLS.createCluster &&
-          tool !== CLUSTER_MANAGER_TOOLS.deleteCluster,
+        tool => tool !== CLUSTER_MANAGER_TOOLS.deleteCluster,
       ),
       clusterApi: CLUSTER_API,
     };

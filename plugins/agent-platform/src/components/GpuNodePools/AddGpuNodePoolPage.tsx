@@ -20,6 +20,8 @@ import {
 } from '@giantswarm/backstage-plugin-ui-react';
 
 import {
+  CLUSTER_MANAGER_TOOLS,
+  offersCommit,
   useClusterManagerInfo,
   useCreateNodePoolSchema,
   useManagedClusters,
@@ -353,7 +355,7 @@ export function AddGpuNodePoolPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sizingInput, sizes, installation]);
 
-  const canCommit = info?.modes.commit === true;
+  const canCommit = offersCommit(info, CLUSTER_MANAGER_TOOLS.createNodePool);
   const notConnected = write.failure?.kind === 'not-connected';
   const isBusy = write.isBusy && !judging;
   const done = Boolean(applied || committed?.commit?.pullRequest);

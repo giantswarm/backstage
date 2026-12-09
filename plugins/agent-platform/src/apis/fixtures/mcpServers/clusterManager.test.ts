@@ -4,6 +4,7 @@ import {
   CLUSTER_MANAGER_TOOLS,
   ClusterManagerError,
   mountedClaimOf,
+  offersCommit,
   offersTool,
 } from '@giantswarm/backstage-plugin-cluster-manager';
 import { musterApiOf } from '../../../lib/__testUtils__/musterApiOf';
@@ -53,22 +54,22 @@ async function failureOf(call: Promise<unknown>): Promise<ClusterManagerError> {
 describe('the fixture cluster-manager', () => {
   it('has a handler for every tool the pool and cache pages call', () => {
     const { server } = setup();
-    // The Clusters page's writes are not served: left out as get_info leaves them out.
+    // Deleting a cluster is not served: left out as get_info leaves it out.
     expect(Object.keys(server.tools).sort()).toEqual(
       Object.values(CLUSTER_MANAGER_TOOLS)
-        .filter(
-          tool =>
-            tool !== CLUSTER_MANAGER_TOOLS.createCluster &&
-            tool !== CLUSTER_MANAGER_TOOLS.deleteCluster,
-        )
+        .filter(tool => tool !== CLUSTER_MANAGER_TOOLS.deleteCluster)
         .sort(),
     );
   });
 
-  it('offers the pool and cache writes live, not the Clusters page', async () => {
+  it('offers the pool and cache writes live, Create cluster in both modes, not Delete', async () => {
     const { client } = setup();
     const info = await client.getInfo();
-    expect(info.modes).toEqual({ apply: true, commit: false });
+    expect(info.modes).toEqual({
+      apply: true,
+      commit: true,
+      commitTools: [CLUSTER_MANAGER_TOOLS.createCluster],
+    });
     for (const tool of [
       CLUSTER_MANAGER_TOOLS.listNodePools,
       CLUSTER_MANAGER_TOOLS.createNodePool,
@@ -77,7 +78,12 @@ describe('the fixture cluster-manager', () => {
     ]) {
       expect(offersTool(info, tool)).toBe(true);
     }
-    expect(offersTool(info, CLUSTER_MANAGER_TOOLS.createCluster)).toBe(false);
+    expect(offersTool(info, CLUSTER_MANAGER_TOOLS.createCluster)).toBe(true);
+    expect(offersCommit(info, CLUSTER_MANAGER_TOOLS.createCluster)).toBe(true);
+    expect(offersCommit(info, CLUSTER_MANAGER_TOOLS.createNodePool)).toBe(
+      false,
+    );
+    expect(offersTool(info, CLUSTER_MANAGER_TOOLS.deleteCluster)).toBe(false);
   });
 
   it('describes create_node_pool with its accelerators, zones and cache', async () => {

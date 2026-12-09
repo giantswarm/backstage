@@ -1,0 +1,161 @@
+import { fixtureDataSet } from '@giantswarm/backstage-plugin-gs-common/fixtures';
+
+import { ClusterCreationFixtureState } from './clusterCreationFixtureState';
+
+const data = fixtureDataSet();
+
+/** An organization with a GitOps-managed workload cluster, and one without. */
+function organizations() {
+  const withRepository = data.clusters.find(
+    c => c.kind === 'workload' && c.gitOpsRepository,
+  )!;
+  const withoutRepository = data.organizations.find(
+    o =>
+      !data.clusters.some(
+        c =>
+          c.installation === o.installation &&
+          c.organization === o.name &&
+          c.kind === 'workload' &&
+          c.gitOpsRepository,
+      ),
+  )!;
+  return {
+    gitOps: {
+      installation: withRepository.installation,
+      organization: withRepository.organization,
+    },
+    byHand: {
+      installation: withoutRepository.installation,
+      organization: withoutRepository.name,
+    },
+  };
+}
+
+describe('ClusterCreationFixtureState', () => {
+  it('lists the provider lines and their releases, offering the active ones only', () => {
+    const { providers, releases } = new ClusterCreationFixtureState(
+      data,
+    ).listReleases();
+    expect(providers).toEqual(['aws', 'azure']);
+    expect(
+      releases.filter(r => r.offered).every(r => r.state === 'active'),
+    ).toBe(true);
+    expect(releases.find(r => r.state === 'preview')?.note).toMatch(
+      /creates only active releases/,
+    );
+  });
+
+  it('dry-runs an apply without taking the name, then applies it', () => {
+    const state = new ClusterCreationFixtureState(data);
+    const { gitOps } = organizations();
+    const args = {
+      organization: gitOps.organization,
+      name: 'fixture1',
+      provider: 'aws',
+      release: '33.1.0',
+      mode: 'apply',
+    };
+
+    const dryRun = state.createCluster(gitOps.installation, {
+      ...args,
+      dryRun: true,
+    });
+    expect(dryRun.namespace).toBe(`org-${gitOps.organization}`);
+    expect(dryRun.objects.map(o => `${o.kind}:${o.action}`)).toEqual([
+      'ConfigMap:would-create',
+      'HelmRelease:would-create',
+    ]);
+
+    const applied = state.createCluster(gitOps.installation, args);
+    expect(applied.dryRun).toBe(false);
+    expect(applied.objects.every(o => o.action === 'created')).toBe(true);
+    expect(() => state.createCluster(gitOps.installation, args)).toThrow(
+      /already exists/,
+    );
+  });
+
+  it('serves an applied cluster’s objects to the Kubernetes fixture, not a dry run’s or a commit’s', () => {
+    const state = new ClusterCreationFixtureState(data);
+    const { gitOps } = organizations();
+    const before = state.kubernetesObjectsOf(gitOps.installation);
+    const args = {
+      organization: gitOps.organization,
+      provider: 'aws',
+    };
+    state.createCluster(gitOps.installation, {
+      ...args,
+      name: 'fixture5',
+      mode: 'apply',
+      dryRun: true,
+    });
+    state.createCluster(gitOps.installation, {
+      ...args,
+      name: 'fixture6',
+      mode: 'commit',
+    });
+    expect(state.kubernetesObjectsOf(gitOps.installation)).toBe(before);
+
+    state.createCluster(gitOps.installation, {
+      ...args,
+      name: 'fixture7',
+      mode: 'apply',
+    });
+    const objects = state.kubernetesObjectsOf(gitOps.installation);
+    expect(objects).not.toBe(before);
+    expect(objects.map(o => `${o.kind}:${o.metadata.name}`)).toEqual([
+      'ConfigMap:fixture7-userconfig',
+      'HelmRelease:fixture7',
+    ]);
+    expect(state.kubernetesObjectsOf(gitOps.installation)).toBe(objects);
+  });
+
+  it('commits to the organization’s GitOps repository, with a pull request', () => {
+    const state = new ClusterCreationFixtureState(data);
+    const { gitOps } = organizations();
+    const args = {
+      organization: gitOps.organization,
+      name: 'fixture2',
+      provider: 'aws',
+      mode: 'commit',
+    };
+    expect(
+      state.createCluster(gitOps.installation, { ...args, dryRun: true }).commit
+        ?.pullRequest,
+    ).toBeUndefined();
+    const committed = state.createCluster(gitOps.installation, args);
+    expect(committed.commit?.repository).toBe(
+      `example/${gitOps.organization}-gitops`,
+    );
+    expect(committed.commit?.pullRequest).toMatch(/\/pull\/\d+$/);
+  });
+
+  it('refuses a commit where no GitOps repository owns the organization', () => {
+    const { byHand } = organizations();
+    expect(() =>
+      new ClusterCreationFixtureState(data).createCluster(byHand.installation, {
+        organization: byHand.organization,
+        name: 'fixture3',
+        provider: 'aws',
+        mode: 'commit',
+        dryRun: true,
+      }),
+    ).toThrow(/no Flux Kustomization reconciles it/);
+  });
+
+  it('refuses values the release chart’s schema does not take, in both modes', () => {
+    const state = new ClusterCreationFixtureState(data);
+    const { gitOps } = organizations();
+    for (const mode of ['apply', 'commit']) {
+      expect(() =>
+        state.createCluster(gitOps.installation, {
+          organization: gitOps.organization,
+          name: 'fixture4',
+          provider: 'aws',
+          values: { controlPlane: { replicas: 3 } },
+          mode,
+          dryRun: true,
+        }),
+      ).toThrow(/additional property controlPlane is not allowed/);
+    }
+  });
+});

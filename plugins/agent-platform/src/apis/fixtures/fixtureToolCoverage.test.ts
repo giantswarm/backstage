@@ -25,10 +25,9 @@ import { agentPlatformFixtureMcpServers } from './mcpServers';
  * with `FixtureToolMissingError` and the page shows the error.
  */
 const NOT_SERVED = new Set([
-  // Creating and deleting a workload cluster from the Clusters page. The
-  // fixture cluster-manager's `get_info` leaves both out of its tools, so the
-  // page offers neither action.
-  clusterManagerToolName(CLUSTER_MANAGER_TOOLS.createCluster),
+  // Deleting a workload cluster from the Clusters page. The fixture
+  // cluster-manager's `get_info` leaves it out of its tools, so the page does
+  // not offer it.
   clusterManagerToolName(CLUSTER_MANAGER_TOOLS.deleteCluster),
 ]);
 

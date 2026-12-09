@@ -11,6 +11,7 @@ import { splitConnectorSignIns } from '@giantswarm/backstage-plugin-muster';
 import { DisabledAction } from '@giantswarm/backstage-plugin-ui-react';
 
 import {
+  offersCommit,
   useClusterManagerAvailability,
   useClusterManagerInfo,
   useInstallationsOffering,
@@ -334,7 +335,7 @@ export function useGpuNodePoolControls(
           }}
           write={write}
           servedModels={servedModels}
-          canCommit={info?.modes.commit === true}
+          canCommit={offersCommit(info, CLUSTER_MANAGER_TOOLS.deleteNodePool)}
           onRemoved={result => {
             if (removing) {
               onRemoved(removing, result);
