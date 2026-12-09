@@ -7,7 +7,6 @@ import {
   CANCELED_STATE,
   classifyFailureText,
   isCredentialsRefusedText,
-  type MusterMetaRef,
 } from '@giantswarm/backstage-plugin-agent-platform-common';
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Connector identity is owned by the Muster plugin.
 import { ConnectorLogo } from '@giantswarm/backstage-plugin-muster';
@@ -23,6 +22,8 @@ import { UserMessage } from './UserMessage';
 import { WorkspaceNoticeEntry } from './WorkspaceNoticeEntry';
 import {
   agentCallLabel,
+  builtinCallLine,
+  CallLine,
   expandablePayloads,
   formatTokens,
   hasExpandableDetail,
@@ -194,8 +195,11 @@ export type TimelineEntryProps = {
    * and approval with a readable line — what it did, via which connector, and
    * its status — and folds the exact call (tool identifier, arguments,
    * result) out in place. Technical heads it with the exact tool name and the
-   * argument summary, as inside an opened work summary. Either way the detail
-   * is a disclosure on the row, never a view-wide switch.
+   * argument summary, as inside an opened work summary, except for the rows
+   * `CallLineLabel` reads in words: muster's meta tools, whose tool drops the
+   * prefix of the connector named beside it, and the built-ins
+   * `builtinCallLine` knows. Either way the detail is a disclosure on the
+   * row, never a view-wide switch.
    */
   technical?: boolean;
   /**
@@ -337,35 +341,31 @@ function ToolLabel({
 }
 
 /**
- * A row of one of muster's meta tools: what the agent did ("Find tools"),
- * the connector and tool a `call_tool` or `describe_tool` names, or the
- * argument the others looked for. Never the toolserver's prefix or the raw
- * arguments: those are in the detail. The technical register (every row in
- * a work summary) gives the tool's exact name, the plain one (an approval)
- * the tool's name in words. The values are the agent's, so they are only
- * ever rendered as text.
+ * A row in words: what the agent did ("Find tools", "Write file"), the
+ * connector and tool a `call_tool` or `describe_tool` names, or the argument
+ * the call looked for or acted on. Never the toolserver's prefix or the raw
+ * arguments: those are in the detail. The tool is named without its
+ * connector's `x_<server>_` prefix, which the connector beside it already
+ * says: exactly in the technical register (every row in a work summary), in
+ * words in the plain one (an approval). Its hover title keeps the whole name,
+ * so two servers of one connector family can be told apart. The values are
+ * the agent's, so they are only ever rendered as text.
  */
-function MusterCallLabel({
-  muster,
-  toolName,
-  args,
+function CallLineLabel({
+  line,
   technical,
   connectorOf,
 }: {
-  muster: MusterMetaRef;
-  toolName: string;
-  args: unknown;
+  line: CallLine;
   technical: boolean;
   connectorOf?: ConnectorOf;
 }) {
   const classes = useStyles();
-  const line = musterCallLine(muster, toolName, args);
   const owner = line.tool ? connectorOf?.(line.tool) : undefined;
-  // Plain names the tool in words, without the connector's prefix the
-  // connector beside it already says; technical keeps the exact name.
-  let toolText = line.tool;
-  if (line.tool && !technical) {
-    toolText = humanizeToolName(owner?.tool ?? line.tool);
+  // `||`: a tool named exactly the prefix leaves no own part.
+  let toolText = owner?.tool || line.tool;
+  if (toolText && !technical) {
+    toolText = humanizeToolName(toolText);
   }
   const detail = toolText ?? line.summary;
   return (
@@ -391,7 +391,7 @@ function MusterCallLabel({
       )}
       {detail && ' '}
       {detail && (
-        <span className={classes.argument} title={detail}>
+        <span className={classes.argument} title={line.tool ?? detail}>
           {detail}
         </span>
       )}
@@ -405,7 +405,8 @@ function MusterCallLabel({
  * `technical` decides the register. Plain names what happened in words — the
  * tool's name split into a phrase, the connector it went via, its status — and
  * omits the argument summary, which is exactly the raw payload the plain view
- * exists to spare the reader. Technical keeps the exact identifiers.
+ * exists to spare the reader. Technical keeps the exact identifiers, except
+ * where `CallLineLabel` reads a row in words.
  */
 function CollapsedSummary({
   item,
@@ -430,14 +431,16 @@ function CollapsedSummary({
           </span>
         </span>
       );
-    case 'tool-call':
-      if (item.muster) {
+    case 'tool-call': {
+      // A built-in is the harness's own, never a proxied call's.
+      const line = item.muster
+        ? musterCallLine(item.muster, item.toolName, item.args)
+        : (!item.via && builtinCallLine(item.toolName, item.args)) || undefined;
+      if (line) {
         return (
           <span className={classes.triggerContent}>
-            <MusterCallLabel
-              muster={item.muster}
-              toolName={item.toolName}
-              args={item.args}
+            <CallLineLabel
+              line={line}
               technical={technical}
               connectorOf={connectorOf}
             />
@@ -465,6 +468,7 @@ function CollapsedSummary({
           )}
         </span>
       );
+    }
     case 'agent-call':
       return (
         <span className={classes.triggerContent}>
@@ -484,9 +488,23 @@ function CollapsedSummary({
       // The proposed tool names what needs approving, which is the point of
       // the row. For a question it is always `ask_user` — noise.
       const proposedTool = item.asks === 'approval' ? item.toolName : undefined;
+      // A proposed built-in names what it would act on, as its call row
+      // does: which file a write would change is what is being approved.
+      const proposedBuiltin =
+        proposedTool && !item.muster && !item.via
+          ? builtinCallLine(proposedTool, item.args)
+          : undefined;
       return (
         <span className={classes.triggerContent}>
-          <span className={classes.rowTitle}>
+          {/* Beside a call read in words, the title keeps its width and the
+              argument, which has a hover title, gives way. */}
+          <span
+            className={
+              proposedTool && (item.muster || proposedBuiltin)
+                ? classes.musterLabel
+                : classes.rowTitle
+            }
+          >
             {item.asks === 'input'
               ? 'User input requested'
               : 'Approval requested'}
@@ -495,15 +513,24 @@ function CollapsedSummary({
               the meta tool's own arguments are on `muster` where `args` keep
               the call as Allow sends it. */}
           {proposedTool && item.muster && (
-            <MusterCallLabel
-              muster={item.muster}
-              toolName={proposedTool}
-              args={item.muster.args ?? item.args}
+            <CallLineLabel
+              line={musterCallLine(
+                item.muster,
+                proposedTool,
+                item.muster.args ?? item.args,
+              )}
               technical={technical}
               connectorOf={connectorOf}
             />
           )}
-          {proposedTool && !item.muster && (
+          {proposedBuiltin && (
+            <CallLineLabel
+              line={proposedBuiltin}
+              technical={technical}
+              connectorOf={connectorOf}
+            />
+          )}
+          {proposedTool && !item.muster && !proposedBuiltin && (
             <ToolLabel
               toolName={proposedTool}
               via={item.via}
