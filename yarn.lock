@@ -18503,18 +18503,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@sentry/browser@npm:6.19.7":
-  version: 6.19.7
-  resolution: "@sentry/browser@npm:6.19.7"
-  dependencies:
-    "@sentry/core": "npm:6.19.7"
-    "@sentry/types": "npm:6.19.7"
-    "@sentry/utils": "npm:6.19.7"
-    tslib: "npm:^1.9.3"
-  checksum: 10c0/251d4bdd3a8ec024ae3631d0799753805785185b688d8e56404b9d18522689254303416d3bd0ca0580907ebb0e0c5f7b35a003650999d5c575732eb4f75a1178
-  languageName: node
-  linkType: hard
-
 "@sentry/conventions@npm:^0.16.0":
   version: 0.16.0
   resolution: "@sentry/conventions@npm:0.16.0"
@@ -18601,22 +18589,6 @@ __metadata:
   peerDependencies:
     react: ^16.14.0 || 17.x || 18.x || 19.x
   checksum: 10c0/7e75fef95a016506fc08f8a3d8268fa36c4692845840f1e7dc181bcc2886fbd11fa40356ea6c9d15b783e45bf81b10fec2bd05e7b09ba7e62a8aee87ccf3d59a
-  languageName: node
-  linkType: hard
-
-"@sentry/react@npm:^6.13.2":
-  version: 6.19.7
-  resolution: "@sentry/react@npm:6.19.7"
-  dependencies:
-    "@sentry/browser": "npm:6.19.7"
-    "@sentry/minimal": "npm:6.19.7"
-    "@sentry/types": "npm:6.19.7"
-    "@sentry/utils": "npm:6.19.7"
-    hoist-non-react-statics: "npm:^3.3.2"
-    tslib: "npm:^1.9.3"
-  peerDependencies:
-    react: 15.x || 16.x || 17.x || 18.x
-  checksum: 10c0/f8b8728bb2b945c5440df9295189dd4c30ab92acabe6bf859f3e3794b00b830359db57080779576c4d7984dbb1996b2f60f4f45c7757c126e52b1de631ad7c44
   languageName: node
   linkType: hard
 
@@ -20067,12 +20039,12 @@ __metadata:
   linkType: hard
 
 "@stoplight/markdown-viewer@npm:^5.7.1":
-  version: 5.7.1
-  resolution: "@stoplight/markdown-viewer@npm:5.7.1"
+  version: 5.7.2
+  resolution: "@stoplight/markdown-viewer@npm:5.7.2"
   dependencies:
     "@rehooks/component-size": "npm:^1.0.3"
     "@stoplight/markdown": "npm:^3.1.3"
-    "@stoplight/react-error-boundary": "npm:^2.0.0"
+    "@stoplight/react-error-boundary": "npm:^3.0.0"
     deepmerge: "npm:^4.2.2"
     hast-to-hyperscript: "npm:^10.0.1"
     hast-util-raw: "npm:7.0.0"
@@ -20089,7 +20061,7 @@ __metadata:
     "@stoplight/mosaic-code-viewer": ^1.24.4
     react: ">=16.14"
     react-dom: ">=16.14"
-  checksum: 10c0/0fc3826e205104bc4afb91ac4bdb2af0ab65dcf84f40bf13a84d0216560e35ffc513aa05dfc2d332e2d7e3f5c9ff9e000e59ba6611d0f0105fa8ac211ecf558e
+  checksum: 10c0/4e7c18851bc2fbaac0e3fb533e108c4185b349199329db874ba2b5dd054037ca746b0d633583ba751b3bb3bce52314558c0250a6ae2b90a59eefb54b3d8872df
   languageName: node
   linkType: hard
 
@@ -20193,18 +20165,6 @@ __metadata:
   version: 1.3.2
   resolution: "@stoplight/path@npm:1.3.2"
   checksum: 10c0/c26ebbd123f1ad0a44485a63763802133080b0455578fa52d01a8ae85230497a561d0073344d00cc73494328489575fe9fadad3ad4d67b015866b6ef01aaad84
-  languageName: node
-  linkType: hard
-
-"@stoplight/react-error-boundary@npm:^2.0.0":
-  version: 2.0.0
-  resolution: "@stoplight/react-error-boundary@npm:2.0.0"
-  dependencies:
-    "@sentry/react": "npm:^6.13.2"
-  peerDependencies:
-    react: ">=16.8"
-    react-dom: ">=16.8"
-  checksum: 10c0/784a1b026edfda39710689a67786d24ee63048ffbf2fc3f6bee124de82e020023de9ab0472013d5f1a5db384444418af70be179cb69b5a525de8b8d9427e7a53
   languageName: node
   linkType: hard
 
