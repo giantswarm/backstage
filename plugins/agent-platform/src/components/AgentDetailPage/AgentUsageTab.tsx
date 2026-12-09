@@ -8,9 +8,11 @@ import {
   Stat,
   StatGrid,
   formatCount,
+} from '@giantswarm/backstage-plugin-ui-react';
+import {
   lastDaysLabel,
   lastDaysNoun,
-} from '@giantswarm/backstage-plugin-ui-react';
+} from '@giantswarm/backstage-plugin-gs-react';
 
 import { useLlmUsage } from '../../hooks/useLlmUsage';
 import { useSessionUsage } from '../../hooks/useSessionUsage';

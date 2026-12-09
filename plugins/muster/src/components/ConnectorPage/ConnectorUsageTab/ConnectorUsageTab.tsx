@@ -4,14 +4,16 @@ import { useRouteRef } from '@backstage/frontend-plugin-api';
 import { Link } from '@backstage/ui';
 import {
   formatCount,
-  formatUsageWindowParam,
-  lastDaysLabel,
-  USAGE_WINDOW_PARAM,
-  type UsageWindowDays,
   INITIAL_ROWS,
   ShowMore,
   Stat,
 } from '@giantswarm/backstage-plugin-ui-react';
+import {
+  formatUsageWindowParam,
+  lastDaysLabel,
+  USAGE_WINDOW_PARAM,
+  type UsageWindowDays,
+} from '@giantswarm/backstage-plugin-gs-react';
 
 import type { McpUsage } from '../../../apis';
 import { withInstallationQuery } from '../../../lib/installationLink';

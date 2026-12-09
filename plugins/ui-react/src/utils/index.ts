@@ -68,31 +68,3 @@ export {
   formatMilliseconds,
   formatBytes,
 } from './formatNumbers';
-export {
-  USAGE_WINDOW_OPTIONS,
-  USAGE_WINDOW_PARAM,
-  DEFAULT_USAGE_WINDOW_DAYS,
-  USAGE_MONTHS_OFFERED,
-  parseUsageWindowParam,
-  formatUsageWindowParam,
-  usageDataStart,
-  usageMonthOf,
-  previousUsageMonth,
-  usageMonthOptions,
-  usageMonthBounds,
-  parseUsageWindow,
-  formatUsageWindow,
-  usageWindowDaysOnly,
-  usageMonthLabel,
-  lastDaysLabel,
-  lastDaysNoun,
-  usageWindowNoun,
-  usageWindowPhrase,
-} from './usageWindow';
-export type {
-  UsageWindowDays,
-  UsageDataStart,
-  UsageMonth,
-  UsageWindow,
-  UsageMonthBounds,
-} from './usageWindow';

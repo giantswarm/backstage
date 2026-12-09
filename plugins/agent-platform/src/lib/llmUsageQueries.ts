@@ -17,7 +17,7 @@ import {
   previousUsageMonth,
   usageMonthBounds,
   type UsageMonth,
-} from '@giantswarm/backstage-plugin-ui-react';
+} from '@giantswarm/backstage-plugin-gs-react';
 
 /**
  * Every PromQL query the LLM usage views run, in one place. Built by

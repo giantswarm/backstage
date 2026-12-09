@@ -15,9 +15,6 @@ import {
   useSearchParams,
 } from 'react-router-dom';
 import {
-  lastDaysLabel,
-  parseUsageWindowParam,
-  USAGE_WINDOW_PARAM,
   BreadcrumbItem,
   type Fact,
   CopyButton,
@@ -35,6 +32,11 @@ import {
   TagList,
   useSplatBasePath,
 } from '@giantswarm/backstage-plugin-ui-react';
+import {
+  lastDaysLabel,
+  parseUsageWindowParam,
+  USAGE_WINDOW_PARAM,
+} from '@giantswarm/backstage-plugin-gs-react';
 
 import {
   toastApiRef,

@@ -3,10 +3,12 @@ import {
   Stat,
   StatGrid,
   formatCount,
+} from '@giantswarm/backstage-plugin-ui-react';
+import {
   lastDaysNoun,
   type UsageWindow,
   usageWindowNoun,
-} from '@giantswarm/backstage-plugin-ui-react';
+} from '@giantswarm/backstage-plugin-gs-react';
 import type { LlmUsage } from '../../../lib/llmUsage';
 import {
   formatMoney,

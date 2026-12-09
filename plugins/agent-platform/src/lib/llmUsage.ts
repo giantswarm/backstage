@@ -30,7 +30,7 @@ import {
   usageDataStart,
   type UsageDataStart,
   type UsageWindow,
-} from '@giantswarm/backstage-plugin-ui-react';
+} from '@giantswarm/backstage-plugin-gs-react';
 
 /**
  * Reducers turning Mimir's answers into the rows the LLM usage views render.

@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useRouteRef } from '@backstage/frontend-plugin-api';
-import {
-  pickMimirError,
-  type UsageWindow,
-} from '@giantswarm/backstage-plugin-ui-react';
+import { pickMimirError } from '@giantswarm/backstage-plugin-ui-react';
+import type { UsageWindow } from '@giantswarm/backstage-plugin-gs-react';
 import {
   useMimirQuery,
   useMimirRangeQuery,

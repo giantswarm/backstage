@@ -1,8 +1,8 @@
 import {
   describeMimirFailure,
   OLDER_METRICS_UNAVAILABLE,
-  lastDaysNoun,
 } from '@giantswarm/backstage-plugin-ui-react';
+import { lastDaysNoun } from '@giantswarm/backstage-plugin-gs-react';
 import type {
   ModelCostFallbackReason,
   ModelCostView,

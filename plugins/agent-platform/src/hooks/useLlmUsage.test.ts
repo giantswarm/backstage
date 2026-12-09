@@ -10,7 +10,7 @@ import type { OrganizationListing } from '../lib/organizations';
 import {
   previousUsageMonth,
   usageMonthOf,
-} from '@giantswarm/backstage-plugin-ui-react';
+} from '@giantswarm/backstage-plugin-gs-react';
 import { useLlmUsage } from './useLlmUsage';
 
 /** The installation-wide queries the hook runs by default. */

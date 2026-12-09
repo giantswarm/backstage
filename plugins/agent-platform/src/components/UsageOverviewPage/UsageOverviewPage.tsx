@@ -10,11 +10,11 @@ import { useUsageOrganization } from '../../hooks/useUsageOrganization';
 import { useUsageWindow } from '../../hooks/useUsageWindow';
 import { useCurrency } from '../../lib/formatNumbers';
 import { tenantInSentence } from '../../lib/tenants';
+import { ContentColumn } from '@giantswarm/backstage-plugin-ui-react';
 import {
   usageWindowNoun,
   usageWindowPhrase,
-  ContentColumn,
-} from '@giantswarm/backstage-plugin-ui-react';
+} from '@giantswarm/backstage-plugin-gs-react';
 import {
   CALLS_SERIES,
   type LlmDailySeries,

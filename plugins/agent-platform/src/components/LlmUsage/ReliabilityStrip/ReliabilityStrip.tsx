@@ -4,8 +4,8 @@ import {
   type Tone,
   formatCount,
   formatSeconds,
-  lastDaysNoun,
 } from '@giantswarm/backstage-plugin-ui-react';
+import { lastDaysNoun } from '@giantswarm/backstage-plugin-gs-react';
 import type { LlmReliability } from '../../../lib/llmUsage';
 import {
   formatPercent,

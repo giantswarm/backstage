@@ -3,8 +3,8 @@ import {
   Stat,
   StatGrid,
   formatCount,
-  lastDaysNoun,
 } from '@giantswarm/backstage-plugin-ui-react';
+import { lastDaysNoun } from '@giantswarm/backstage-plugin-gs-react';
 import { formatTokens } from '../../../lib/formatNumbers';
 
 export type SessionKpiTilesProps = {

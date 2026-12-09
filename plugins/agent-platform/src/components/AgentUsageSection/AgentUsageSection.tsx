@@ -6,8 +6,8 @@ import { makeStyles, Theme } from '@material-ui/core';
 import {
   SectionHeader,
   UnreachableInstallationsAlert,
-  lastDaysNoun,
 } from '@giantswarm/backstage-plugin-ui-react';
+import { lastDaysNoun } from '@giantswarm/backstage-plugin-gs-react';
 import { agentDetailRouteRef } from '../../routes';
 import { useSessionUsage } from '../../hooks/useSessionUsage';
 import { useMusterServers } from '../../hooks/useMusterServers';

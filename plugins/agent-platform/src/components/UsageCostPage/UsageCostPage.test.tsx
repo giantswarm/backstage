@@ -4,11 +4,13 @@ import { usageRouteRef } from '../../routes';
 import type { LlmUsage } from '../../lib/llmUsage';
 import {
   formatDayWithYear,
+  SHELL_CONTENT_MAX_WIDTH,
+} from '@giantswarm/backstage-plugin-ui-react';
+import {
   previousUsageMonth,
   usageMonthLabel,
   usageMonthOf,
-  SHELL_CONTENT_MAX_WIDTH,
-} from '@giantswarm/backstage-plugin-ui-react';
+} from '@giantswarm/backstage-plugin-gs-react';
 import type { LlmUsageViewModel } from '../../hooks/useLlmUsageView';
 import { UsageCostPage } from './UsageCostPage';
 
@@ -127,6 +129,7 @@ jest.mock('../../hooks/useSessionUsage', () => ({
 
 let currencyFor: Record<string, unknown> = {};
 jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useSignedInConfig: () => ({
     config: {
       getOptional: (key: string) =>

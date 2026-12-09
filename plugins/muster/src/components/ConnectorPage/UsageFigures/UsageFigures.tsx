@@ -3,9 +3,6 @@ import { Alert, Flex, Text } from '@backstage/ui';
 import {
   formatCount,
   formatSeconds,
-  lastDaysLabel,
-  lastDaysNoun,
-  type UsageWindowDays,
   EmptyStateCard,
   INITIAL_ROWS,
   LoadingIndicator,
@@ -13,6 +10,11 @@ import {
   Stat,
   StatGrid,
 } from '@giantswarm/backstage-plugin-ui-react';
+import {
+  lastDaysLabel,
+  lastDaysNoun,
+  type UsageWindowDays,
+} from '@giantswarm/backstage-plugin-gs-react';
 
 import type { McpUsage } from '../../../apis';
 import {

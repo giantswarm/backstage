@@ -1,7 +1,5 @@
-import {
-  describeMimirFailure,
-  lastDaysNoun,
-} from '@giantswarm/backstage-plugin-ui-react';
+import { describeMimirFailure } from '@giantswarm/backstage-plugin-ui-react';
+import { lastDaysNoun } from '@giantswarm/backstage-plugin-gs-react';
 import type { TokenRateTier } from '../hooks/useTokenRates';
 import { pricedTokenCount } from './costEstimate';
 import { formatTokens } from './formatNumbers';

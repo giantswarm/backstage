@@ -11,8 +11,8 @@ import {
   StackedRowList,
   type StackedRowItem,
   formatCount,
-  lastDaysNoun,
 } from '@giantswarm/backstage-plugin-ui-react';
+import { lastDaysNoun } from '@giantswarm/backstage-plugin-gs-react';
 import { estimateCost, type TokenRates } from '../../lib/costEstimate';
 import { AVERAGE_RATE_CAVEAT } from '../../lib/costBasis';
 import {
