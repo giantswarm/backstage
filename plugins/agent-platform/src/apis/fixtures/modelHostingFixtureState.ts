@@ -214,7 +214,10 @@ const unsupported = (what: string) => refusal('unsupported', what);
  * reads beside it (`{"refused": …}`, `{"notFound": …}`), as muster carries a
  * tool error's further text contents in `details`.
  */
-function clusterRefusal(text: string, block?: Record<string, unknown>): Error {
+export function clusterRefusal(
+  text: string,
+  block?: Record<string, unknown>,
+): Error {
   return Object.assign(new Error(text), {
     details: block ? [text, JSON.stringify(block)] : [text],
   });
@@ -276,6 +279,19 @@ type Pool = Omit<FixtureGpuPool, 'createdAt' | 'shows'> & {
 };
 
 type Cluster = Omit<FixtureGpuCluster, 'shows'> & { backend?: string };
+
+/** {@link ModelHostingFixtureState.gpuClusterContents}. */
+export type GpuClusterContents = {
+  /** The HelmReleases cluster-manager created for the cluster, by name. */
+  releases: string[];
+  /** The model backend registration it wrote, where the cluster has one. */
+  backend?: { namespace: string; name: string };
+  /** The models served on the cluster. */
+  models: string[];
+  servingNamespace: string;
+  /** The serving presets, each an LLMInferenceServiceConfig on the cluster. */
+  presets: string[];
+};
 
 type InstallationState = {
   backends: Backend[];
@@ -1780,16 +1796,17 @@ export class ModelHostingFixtureState {
   clusterManagerInfo(): ClusterManagerInfo {
     return {
       version: '0.25.0',
-      // Commit for creating a cluster only: the GPU pools' writes apply.
+      // Commit for creating and deleting a cluster only: the GPU pools'
+      // writes apply.
       modes: {
         apply: true,
         commit: true,
-        commitTools: [CLUSTER_MANAGER_TOOLS.createCluster],
+        commitTools: [
+          CLUSTER_MANAGER_TOOLS.createCluster,
+          CLUSTER_MANAGER_TOOLS.deleteCluster,
+        ],
       },
-      // Deleting a cluster is not served, so the portal does not offer it.
-      tools: Object.values(CLUSTER_MANAGER_TOOLS).filter(
-        tool => tool !== CLUSTER_MANAGER_TOOLS.deleteCluster,
-      ),
+      tools: Object.values(CLUSTER_MANAGER_TOOLS),
       clusterApi: CLUSTER_API,
     };
   }
@@ -1932,6 +1949,48 @@ export class ModelHostingFixtureState {
       })),
       zones: cluster.zones,
       commitTarget: null,
+    };
+  }
+
+  /**
+   * What cluster-manager added to a GPU cluster and what is served on it,
+   * as `delete_cluster` names what goes with the cluster: its pool, operator
+   * and serving releases, its backend registration and its served models;
+   * undefined for a cluster that is no GPU cluster.
+   */
+  gpuClusterContents(
+    installation: string,
+    name: string,
+  ): GpuClusterContents | undefined {
+    const state = this.of(installation);
+    const cluster = state.clusters.find(c => c.name === name);
+    if (!cluster) {
+      return undefined;
+    }
+    return {
+      releases: [
+        ...state.pools.filter(p => p.cluster === name).map(p => p.name),
+        `${name}-gpu-operator`,
+        `${name}-agent-platform`,
+        `${name}-kserve`,
+      ],
+      backend: cluster.backend
+        ? {
+            namespace: MODEL_MANAGER_NAMESPACE,
+            name: `model-backend-${cluster.backend}`,
+          }
+        : undefined,
+      models: cluster.backend
+        ? state.models
+            .filter(
+              m =>
+                m.backend === cluster.backend &&
+                (m.state === 'serving' || m.state === 'starting'),
+            )
+            .map(m => m.name)
+        : [],
+      servingNamespace: SERVING_NAMESPACE,
+      presets: FIXTURE_SERVING_PRESETS.map(p => p.name),
     };
   }
 

@@ -535,8 +535,8 @@ function DeletingNotice({ refreshError }: { refreshError: Error | null }) {
   );
 }
 
-/** The page of a cluster that has been read. */
-function ClusterPage() {
+/** The page of a cluster that has been read, with the app's `actions` in its header. */
+function ClusterPage({ actions }: { actions?: ReactNode }) {
   const { cluster, installationName, isDeleting } = useCurrentCluster();
   const { refreshError } = useAsyncCluster();
   const name = cluster.getName();
@@ -588,6 +588,7 @@ function ClusterPage() {
         <PlatformClusterStatusDot status={calculateClusterStatus(cluster)} />
       }
       description={summaryOf(cluster, installationName)}
+      actions={actions}
       menu={
         <MoreActionsMenu
           items={[
@@ -787,7 +788,7 @@ function InstallerOnly({
  * in its environment, a failed read (with its cause, whatever the installer
  * says), only its installer left (see `InstallerOnly`), or read.
  */
-function ClusterRead({ name }: { name: string }) {
+function ClusterRead({ name, actions }: { name: string; actions?: ReactNode }) {
   const {
     cluster,
     clusterApp,
@@ -803,7 +804,7 @@ function ClusterRead({ name }: { name: string }) {
   // be read (an imported cluster has neither App nor HelmRelease): the page
   // needs that only for its GitOps section and technical details.
   if (cluster) {
-    return <ClusterPage />;
+    return <ClusterPage actions={actions} />;
   }
   if (loading) {
     return <LoadingPage name={name} />;
@@ -936,15 +937,26 @@ function hideClassicErrors(): boolean {
  * Reads the cluster as the classic cluster page does (`ClusterProvider`),
  * through the query client of the `PlatformClustersProvider` above it, which
  * the clusters list reads through too.
+ *
+ * `actions`, from the app, go to the header of a cluster that was read; they
+ * render inside the cluster's provider and read it with
+ * `useClusterPageTarget`, as the classic page's attached actions do (Delete,
+ * of the cluster-manager plugin). Memoize it: it is an element.
  */
-export function PlatformClusterPage({ address }: { address: ClusterAddress }) {
+export function PlatformClusterPage({
+  address,
+  actions,
+}: {
+  address: ClusterAddress;
+  actions?: ReactNode;
+}) {
   return (
     <ErrorsProvider ignoreError={hideClassicErrors}>
       {/* Another cluster's address starts the page's state afresh, under the
           same query client and its cache. */}
       <EnvironmentGate key={addressKey(address)} address={address}>
         <ClusterProvider address={address}>
-          <ClusterRead name={address.name} />
+          <ClusterRead name={address.name} actions={actions} />
         </ClusterProvider>
       </EnvironmentGate>
     </ErrorsProvider>
@@ -953,9 +965,10 @@ export function PlatformClusterPage({ address }: { address: ClusterAddress }) {
 
 /**
  * The page at its address: `<installationName>/<namespace>/<name>`, mounted
- * by the app's Platform page under a splat route.
+ * by the app's Platform page under a splat route, with the app's header
+ * `actions` (see `PlatformClusterPage`).
  */
-export function PlatformClusterRoute() {
+export function PlatformClusterRoute({ actions }: { actions?: ReactNode }) {
   const { installationName, namespace, name } = useParams();
   const address = useMemo(
     () =>
@@ -967,7 +980,7 @@ export function PlatformClusterRoute() {
   if (!address) {
     return null;
   }
-  return <PlatformClusterPage address={address} />;
+  return <PlatformClusterPage address={address} actions={actions} />;
 }
 
 function addressKey(address: ClusterAddress): string {

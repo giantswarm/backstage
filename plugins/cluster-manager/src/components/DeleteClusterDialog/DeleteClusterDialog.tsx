@@ -43,13 +43,12 @@ import { NotConnectedAlert } from '../NotConnectedAlert';
 import { PartialWriteOutcome } from '../PartialWriteOutcome/PartialWriteOutcome';
 import { NextPassOutcome } from './NextPassOutcome';
 import { PassOutcome } from './PassOutcome';
+import { RemovalPreview } from './RemovalPreview';
 import { mergeRemovalStates, readRemovalStates } from './beingRemoved';
 import {
   REMOVAL_CHECK_INTERVAL_MS,
   REMOVAL_CHECK_LIMIT,
-  describeObjects,
   judgeNextPass,
-  objectKey,
   type NextPass,
   type RemovalPass,
   type RemovalStates,
@@ -74,6 +73,13 @@ export type DeleteClusterDialogProps = {
   name: string;
   /** Whether this installation's cluster-manager takes mode `commit` for `delete_cluster`. */
   commitOffered: boolean;
+  /**
+   * Called once a pass in mode apply was answered in full: the deletion is
+   * under way. Given, the page leaves for somewhere else (the Platform
+   * section's clusters list); without it the dialog stays and follows the
+   * removal to its end.
+   */
+  onDeleted?: () => void;
 };
 
 /**
@@ -111,6 +117,7 @@ export function DeleteClusterDialog({
   organization,
   name,
   commitOffered,
+  onDeleted,
 }: DeleteClusterDialogProps) {
   const write = useClusterWrite(installation);
   const kubernetesApi = useApi(kubernetesApiRef);
@@ -239,6 +246,9 @@ export function DeleteClusterDialog({
         ...previous,
         { label, result, at: new Date(), states: before },
       ]);
+      if (!result.partial) {
+        onDeleted?.();
+      }
     } catch {
       // Shown from `write.failure`.
       setPassFailed(true);
@@ -383,7 +393,13 @@ export function DeleteClusterDialog({
               )}
 
               {preview && !started && (
-                <WhatGoes result={preview} states={states} />
+                <RemovalPreview
+                  installation={installation}
+                  organization={organization}
+                  name={name}
+                  result={preview}
+                  states={states}
+                />
               )}
 
               {refusedEverywhere && verdicts && (
@@ -594,67 +610,6 @@ export function DeleteClusterDialog({
       )}
     </BusyDialog>
   );
-}
-
-/**
- * The dry run's answer: the releases and models that go with the cluster, and
- * what is being removed already — the dialog reopened mid-removal.
- */
-function WhatGoes({
-  result,
-  states,
-}: {
-  result: ClusterWriteResult;
-  states: RemovalStates;
-}) {
-  const withCluster = result.withCluster ?? [];
-  const models = result.models ?? [];
-  // Read as terminating, whether or not a pass would still help it go.
-  const terminating = (object: ObjectAction) =>
-    (states.get(objectKey(object)) ?? 'live') !== 'live';
-  const going = result.objects.filter(terminating);
-  const rest = result.objects.filter(object => !terminating(object));
-  return (
-    <Flex direction="column" gap="2" data-testid="what-goes">
-      <Text variant="body-small">
-        {withCluster.length === 0
-          ? 'Nothing cluster-manager created goes with it besides the cluster.'
-          : `Goes with the cluster: ${withCluster.join(', ')}.`}
-      </Text>
-      <Text variant="body-small">
-        {servedModelsLine(result.modelsNote, models)}
-      </Text>
-      {going.length > 0 && (
-        <Text variant="body-small">
-          Still being removed: {describeObjects(going)}.
-        </Text>
-      )}
-      {rest.length > 0 && (
-        <Text variant="body-small" color="secondary">
-          {rest
-            .map(
-              object =>
-                `${object.kind} ${object.namespace}/${object.name}: ${object.action}`,
-            )
-            .join(' · ')}
-        </Text>
-      )}
-      {(result.warnings ?? []).map(warning => (
-        <Text key={warning} variant="body-small" color="secondary">
-          {warning}
-        </Text>
-      ))}
-    </Flex>
-  );
-}
-
-function servedModelsLine(note: string | undefined, models: string[]): string {
-  if (note) {
-    return `Served models: ${note}`;
-  }
-  return models.length === 0
-    ? 'No model is served on it.'
-    : `Served on it, and gone with it: ${models.join(', ')}.`;
 }
 
 function deleteLabel(mode: WriteMode | undefined, busy: boolean): string {

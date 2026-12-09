@@ -102,9 +102,13 @@ function isDeletable(
  * **Finish removal** and live steps outlast the deletion the page follows.
  * Where the installation's muster has no per-user sign-in, cluster-manager
  * cannot be asked, so a cluster it would remove shows Delete disabled, with
- * the reason.
+ * the reason. `onDeleted`: see `DeleteClusterDialog`.
  */
-export function DeleteClusterAction() {
+export function DeleteClusterAction({
+  onDeleted,
+}: {
+  onDeleted?: () => void;
+} = {}) {
   const target = useClusterPageTarget();
   const offered =
     isDeletable(target) && !target.isDeleting ? target : undefined;
@@ -166,6 +170,7 @@ export function DeleteClusterAction() {
         organization={subject.organization}
         name={subject.name}
         commitOffered={offersCommit(info, CLUSTER_MANAGER_TOOLS.deleteCluster)}
+        onDeleted={onDeleted}
       />
     </>
   );

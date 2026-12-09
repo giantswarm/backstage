@@ -117,6 +117,12 @@ export type FixtureCluster = FixtureShows & {
    * where the cluster is managed through GitOps.
    */
   gitOpsRepository?: string;
+  /**
+   * Created with cluster-manager's `create_cluster`: the cluster release's
+   * HelmRelease of its own name in its organization's namespace renders it,
+   * with no App, so the cluster pages offer Delete (`delete_cluster`).
+   */
+  createdByClusterManager?: boolean;
 };
 
 export type FixtureClusterSettings = {
@@ -601,6 +607,8 @@ export function buildClusters(
       'ready',
       1,
     ),
+    // cluster-manager adds GPU pools to the clusters it created.
+    createdByClusterManager: true,
   }));
 
   // One Azure (CAPZ) workload cluster per installation, drawn from its own
@@ -713,7 +721,7 @@ const CLUSTER_SHOWS = {
   creating: 'Creating: no node pools and no nodes yet',
   deleting:
     'Deleting: the notice that the cluster is being deleted, its node pools still listed',
-  gpu: 'A workload cluster of GPU nodes, which model hosting serves from',
+  gpu: 'A workload cluster of GPU nodes, which model hosting serves from, created with create_cluster, so Delete is offered',
   azure: 'A workload cluster on Azure, its node pools Azure machine pools',
   gitOps: 'A workload cluster managed through GitOps (GitOps delivery)',
   byHand: 'A workload cluster applied by hand, with no GitOps delivery',

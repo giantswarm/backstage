@@ -6,9 +6,12 @@ import {
   type FixtureDataSet,
   type FixtureOrganization,
   KARPENTER_MAX_PODS,
+  fixtureClusterDeletionOf,
+  fixtureClusterDeletionsKey,
   fixtureClusterNamespaceOf,
   fixtureDataSet,
   inInstallation,
+  type FixtureClusterDeletion,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
 import { rbacObjectsOf } from './rbacObjects';
 
@@ -18,6 +21,10 @@ const CONTROL_PLANE = 'controlplane.cluster.x-k8s.io';
 const APPLICATION = 'application.giantswarm.io';
 const KUSTOMIZE = 'kustomize.toolkit.fluxcd.io';
 const SOURCE = 'source.toolkit.fluxcd.io';
+const HELM = 'helm.toolkit.fluxcd.io';
+
+/** The value of `giantswarm.io/managed-by` on what cluster-manager writes. */
+const CLUSTER_MANAGER = 'cluster-manager';
 
 /** Where the fixture GitOps repositories live, a made-up owner. */
 const GIT_OWNER = 'https://github.com/example';
@@ -83,10 +90,30 @@ function organizationsOf(
 /** The namespace of the Flux objects that apply the clusters. */
 const FLUX_NAMESPACE = 'flux-giantswarm';
 
-/** The objects of one cluster: what the Clusters pages read of it. */
-function objectsOf(cluster: FixtureCluster): KubeObjectInterface[] {
+/**
+ * The objects of one cluster: what the Clusters pages read of it. A cluster
+ * deleted in this session carries its deletion's time, and once its
+ * uninstall has run, it has no objects left.
+ */
+function objectsOf(
+  cluster: FixtureCluster,
+  deletion: FixtureClusterDeletion | undefined,
+): KubeObjectInterface[] {
+  if (deletion?.state === 'gone') {
+    return [];
+  }
   const namespace = fixtureClusterNamespaceOf(cluster);
   const clusterLabels = { [Labels.labelClusterName]: cluster.name };
+  const deletionTimestamp =
+    deletion?.requestedAt ??
+    (cluster.state === 'deleting' ? cluster.createdAt : undefined);
+  // The cluster release's HelmRelease renders a cluster create_cluster made.
+  const helmLabels = cluster.createdByClusterManager
+    ? {
+        [`${HELM}/name`]: cluster.name,
+        [`${HELM}/namespace`]: namespace,
+      }
+    : {};
   const creating = cluster.state === 'creating';
   const isAzure = cluster.provider === 'azure';
   // The kind in the uid: a cluster's objects share its name, and a pool's
@@ -104,11 +131,10 @@ function objectsOf(cluster: FixtureCluster): KubeObjectInterface[] {
       apiVersion: `${CAPI}/v1beta2`,
       kind: 'Cluster',
       metadata: metadata('Cluster', cluster.name, {
-        ...(cluster.state === 'deleting' && {
-          deletionTimestamp: cluster.createdAt,
-        }),
+        ...(deletionTimestamp && { deletionTimestamp }),
         labels: {
           ...clusterLabels,
+          ...helmLabels,
           [Labels.labelApp]: appOf(cluster),
           [Labels.labelAppVersion]: cluster.appVersion,
           [Labels.labelReleaseVersion]: cluster.releaseVersion,
@@ -162,35 +188,44 @@ function objectsOf(cluster: FixtureCluster): KubeObjectInterface[] {
     },
   ];
 
-  // The App that installs the cluster, as the cluster chart's App is named;
-  // where the cluster is managed through GitOps, a Flux Kustomization named
-  // after its repository applies it, with the GitRepository it reads. The
-  // clusters of one repository share both (see `withoutDuplicates`).
+  // A cluster create_cluster made is installed by its HelmRelease; any
+  // other by the App the cluster chart's App is named after. Where the
+  // cluster is managed through GitOps, a Flux Kustomization named after its
+  // repository applies it, with the GitRepository it reads. The clusters of
+  // one repository share both (see `withoutDuplicates`).
   const kustomization = cluster.gitOpsRepository;
-  objects.push({
-    apiVersion: `${APPLICATION}/v1alpha1`,
-    kind: 'App',
-    metadata: metadata('App', cluster.name, {
-      labels: {
-        ...clusterLabels,
-        ...(kustomization && {
-          [`${KUSTOMIZE}/name`]: kustomization,
-          [`${KUSTOMIZE}/namespace`]: FLUX_NAMESPACE,
-        }),
+  if (cluster.createdByClusterManager) {
+    objects.push(
+      ...clusterManagerReleaseOf(cluster, metadata, clusterLabels, {
+        deletionTimestamp: deletion?.requestedAt,
+      }),
+    );
+  } else {
+    objects.push({
+      apiVersion: `${APPLICATION}/v1alpha1`,
+      kind: 'App',
+      metadata: metadata('App', cluster.name, {
+        labels: {
+          ...clusterLabels,
+          ...(kustomization && {
+            [`${KUSTOMIZE}/name`]: kustomization,
+            [`${KUSTOMIZE}/namespace`]: FLUX_NAMESPACE,
+          }),
+        },
+      }),
+      spec: {
+        name: appOf(cluster),
+        namespace,
+        version: cluster.appVersion,
+        catalog: 'cluster',
+        kubeConfig: { inCluster: true },
       },
-    }),
-    spec: {
-      name: appOf(cluster),
-      namespace,
-      version: cluster.appVersion,
-      catalog: 'cluster',
-      kubeConfig: { inCluster: true },
-    },
-    status: {
-      version: cluster.appVersion,
-      release: { status: creating ? 'pending-install' : 'deployed' },
-    },
-  });
+      status: {
+        version: cluster.appVersion,
+        release: { status: creating ? 'pending-install' : 'deployed' },
+      },
+    });
+  }
   if (kustomization) {
     const fluxMetadata = (kind: string, name: string) => ({
       name,
@@ -424,6 +459,77 @@ function karpenterMachinePoolOf(
   };
 }
 
+/**
+ * What `create_cluster` writes for a cluster, as the Clusters pages and
+ * `delete_cluster` find it: the cluster release's HelmRelease of the
+ * cluster's own name, reconciled (helm-controller's finalizer on it), its
+ * OCIRepository and its values ConfigMap, all managed by cluster-manager.
+ */
+function clusterManagerReleaseOf(
+  cluster: FixtureCluster,
+  metadata: (kind: string, name: string, extra?: object) => object,
+  clusterLabels: Record<string, string>,
+  { deletionTimestamp }: { deletionTimestamp?: string },
+): KubeObjectInterface[] {
+  const labels = {
+    ...clusterLabels,
+    [Labels.labelCluster]: cluster.name,
+    'giantswarm.io/managed-by': CLUSTER_MANAGER,
+  };
+  const values = `${cluster.name}-values`;
+  const release = {
+    apiVersion: `${HELM}/v2`,
+    kind: 'HelmRelease',
+    metadata: metadata('HelmRelease', cluster.name, {
+      labels,
+      finalizers: ['finalizers.fluxcd.io'],
+      ...(deletionTimestamp && { deletionTimestamp }),
+    }),
+    spec: {
+      interval: '10m',
+      chartRef: { kind: 'OCIRepository', name: cluster.name },
+      valuesFrom: [{ kind: 'ConfigMap', name: values }],
+    },
+    status: {
+      conditions: [
+        {
+          type: 'Ready',
+          status: 'True',
+          reason: 'InstallSucceeded',
+          message: `Helm install succeeded for release ${cluster.name}`,
+          lastTransitionTime: cluster.createdAt,
+        },
+      ],
+    },
+  } as KubeObjectInterface;
+  // delete_cluster's first pass deletes all three: the release stays, held
+  // by helm-controller's finalizer, until the uninstall has run.
+  if (deletionTimestamp) {
+    return [release];
+  }
+  return [
+    release,
+    {
+      apiVersion: `${SOURCE}/v1`,
+      kind: 'OCIRepository',
+      metadata: metadata('OCIRepository', cluster.name, { labels }),
+      spec: {
+        interval: '10m',
+        url: `oci://registry.example/charts/${appOf(cluster)}`,
+        ref: { tag: cluster.appVersion },
+      },
+    } as KubeObjectInterface,
+    {
+      apiVersion: 'v1',
+      kind: 'ConfigMap',
+      metadata: metadata('ConfigMap', values, { labels }),
+      data: {
+        values: `global:\n  metadata:\n    name: ${cluster.name}\n    organization: ${cluster.organization}\n  release:\n    version: ${cluster.releaseVersion}\n`,
+      },
+    } as KubeObjectInterface,
+  ];
+}
+
 /** The cluster chart that installs the cluster. */
 function appOf(cluster: FixtureCluster): string {
   return cluster.provider === 'azure' ? 'cluster-azure' : 'cluster-aws';
@@ -492,7 +598,10 @@ function withoutDuplicates(
   });
 }
 
-const cache = new WeakMap<FixtureDataSet, Map<string, KubeObjectInterface[]>>();
+const cache = new WeakMap<
+  FixtureDataSet,
+  Map<string, { deletions: string; objects: KubeObjectInterface[] }>
+>();
 
 /**
  * The Cluster API objects of an installation in fixture mode: per cluster of
@@ -502,8 +611,11 @@ const cache = new WeakMap<FixtureDataSet, Map<string, KubeObjectInterface[]>>();
  * MachinePool per node pool with the AWSMachinePool or KarpenterMachinePool
  * it points at, plus the Release of each release the clusters run and the
  * management cluster's RoleBindings and ClusterRoleBindings, as the Clusters
- * pages and the Platform section's list and cluster pages read them. The
- * same array while the data set stays the same.
+ * pages and the Platform section's list and cluster pages read them. A
+ * cluster `create_cluster` made has its HelmRelease, OCIRepository and values
+ * ConfigMap in place of the App, and one deleted in this session is served
+ * as being deleted, then not at all. The same array while the data set and
+ * the deletions stay the same.
  */
 export function gsKubernetesObjectsOf(
   installation: string,
@@ -514,16 +626,28 @@ export function gsKubernetesObjectsOf(
     byInstallation = new Map();
     cache.set(data, byInstallation);
   }
+  const now = Date.now();
+  const deletions = fixtureClusterDeletionsKey(installation, now);
   let objects = byInstallation.get(installation);
-  if (!objects) {
+  if (!objects || objects.deletions !== deletions) {
     const clusters = inInstallation(data.clusters, installation);
-    objects = [
-      ...withoutDuplicates(clusters.flatMap(objectsOf)),
-      ...releasesOf(installation, clusters),
-      ...organizationsOf(installation, data.organizations),
-      ...rbacObjectsOf(data.rbacBindings, installation),
-    ];
+    objects = {
+      deletions,
+      objects: [
+        ...withoutDuplicates(
+          clusters.flatMap(cluster =>
+            objectsOf(
+              cluster,
+              fixtureClusterDeletionOf(installation, cluster.name, now),
+            ),
+          ),
+        ),
+        ...releasesOf(installation, clusters),
+        ...organizationsOf(installation, data.organizations),
+        ...rbacObjectsOf(data.rbacBindings, installation),
+      ],
+    };
     byInstallation.set(installation, objects);
   }
-  return objects;
+  return objects.objects;
 }

@@ -1,4 +1,10 @@
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import {
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+} from 'react-router-dom';
 import { useRouteRef } from '@backstage/frontend-plugin-api';
 import { useMemo } from 'react';
 import {
@@ -14,6 +20,7 @@ import {
   CreateClusterButton,
   CreateClusterPage,
   type CreateClusterLinks,
+  DeleteClusterButton,
 } from '@giantswarm/backstage-plugin-cluster-manager';
 import {
   PageHeaderActionsProvider,
@@ -96,6 +103,20 @@ function PlatformCreateClusterPage() {
   return <CreateClusterPage links={useCreateClusterLinks()} />;
 }
 
+/**
+ * A cluster's page, with Delete in its header: once a deletion is under way,
+ * the clusters list, where the cluster shows as being deleted.
+ */
+function PlatformClusterPageWithActions() {
+  const { clusters } = usePlatformLinks();
+  const navigate = useNavigate();
+  const actions = useMemo(
+    () => <DeleteClusterButton onDeleted={() => navigate(clusters)} />,
+    [clusters, navigate],
+  );
+  return <PlatformClusterRoute actions={actions} />;
+}
+
 /** Opens the first tab, keeping the query string. */
 function DefaultTabRedirect() {
   const { search } = useLocation();
@@ -157,7 +178,7 @@ export function PlatformPage() {
             />
             <Route
               path="clusters/:installationName/:namespace/:name/*"
-              element={<PlatformClusterRoute />}
+              element={<PlatformClusterPageWithActions />}
             />
             <Route path="*" element={<DefaultTabRedirect />} />
           </Routes>
