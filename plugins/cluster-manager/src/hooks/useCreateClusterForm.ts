@@ -88,11 +88,17 @@ export function parseValues(text: string): {
   }
 }
 
-/** Why no provider is in effect: still reading, unreadable, or none offered. */
-function providerProblem(releases: {
-  isLoading: boolean;
-  error?: unknown;
-}): string {
+/** Why no provider is in effect: no installation yet, still reading, unreadable, or none offered. */
+function providerProblem(
+  target: string | undefined,
+  releases: {
+    isLoading: boolean;
+    error?: unknown;
+  },
+): string {
+  if (!target) {
+    return 'Choose an environment first.';
+  }
   if (releases.isLoading) {
     return 'Wait until the providers are read, then choose one.';
   }
@@ -111,10 +117,16 @@ function providerProblem(releases: {
 export function useCreateClusterForm({
   installations,
   isActive,
+  chooseInstallation = false,
 }: {
   /** The installations whose cluster-manager offers `create_cluster`. */
   installations: string[];
   isActive: boolean;
+  /**
+   * The person picks the installation, even of one: none is preselected
+   * (the Platform section's Environment). Otherwise the first is.
+   */
+  chooseInstallation?: boolean;
 }) {
   const [installation, setInstallationState] = useState<string>();
   const [provider, setProviderState] = useState<string>();
@@ -133,7 +145,8 @@ export function useCreateClusterForm({
   const [applied, setApplied] = useState<ClusterWriteResult>();
   const [committed, setCommitted] = useState<ClusterWriteResult>();
 
-  const target = installation ?? installations[0];
+  const target =
+    installation ?? (chooseInstallation ? undefined : installations[0]);
   const { info } = useClusterManagerInfo(target);
   const releases = useClusterReleases(target);
   const clusters = useManagedClusters(target);
@@ -154,8 +167,9 @@ export function useCreateClusterForm({
   );
 
   const chosenRelease = release ?? defaultRelease(releases.releases, line);
+  // Only what `create_cluster` creates: the others are not a choice.
   const lineReleases = releases.releases.filter(
-    candidate => candidate.provider === line,
+    candidate => candidate.provider === line && candidate.offered,
   );
   const organizationNames = useMemo(
     () => organizations.resources.map(org => org.getName()).sort(),
@@ -172,13 +186,17 @@ export function useCreateClusterForm({
   const parsedValues = parseValues(valuesText);
   // Each field's problem, shown once the person leaves it or presses Review.
   const errors = {
-    provider: line ? undefined : providerProblem(releases),
+    installation: target ? undefined : 'Choose an environment.',
+    provider: line ? undefined : providerProblem(target, releases),
     organization: organization ? undefined : 'Choose an organization.',
     name: name ? nameProblem : 'Enter a name for the cluster.',
     values: parsedValues.problem,
   };
   const scope = useRef<HTMLDivElement>(null);
   const validation = useFieldValidation(scope, { isOpen: isActive });
+  const installationError = useSelectFieldError(
+    validation.errorFor('installation', errors.installation),
+  );
   const providerError = useSelectFieldError(
     validation.errorFor('provider', errors.provider),
   );
@@ -358,6 +376,8 @@ export function useCreateClusterForm({
     errors,
     scope,
     validation,
+    installationError,
+    chooseInstallation,
     providerError,
     organizationError,
     input,

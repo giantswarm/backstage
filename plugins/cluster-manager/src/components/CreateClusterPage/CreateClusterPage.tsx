@@ -64,6 +64,7 @@ export function CreateClusterPage({ links }: { links: CreateClusterLinks }) {
   const form = useCreateClusterForm({
     installations: offer.installations,
     isActive: true,
+    chooseInstallation: true,
   });
 
   if (offer.installations.length === 0) {
@@ -285,7 +286,7 @@ function ReviewStep({
     >
       <WizardStepHeading title="Review and create">
         {form.verdicts?.commit.state === 'unavailable'
-          ? 'cluster-manager checked the cluster as it would be applied on the environment.'
+          ? undefined
           : 'cluster-manager checked the cluster both ways it can be written: as a pull request in the repository that owns the organization, or applied on the environment. Choose one.'}
       </WizardStepHeading>
       <Flex direction="column" gap="4">

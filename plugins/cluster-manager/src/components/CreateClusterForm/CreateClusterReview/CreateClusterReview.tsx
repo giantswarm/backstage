@@ -3,14 +3,17 @@ import { SimpleAccordion } from '@giantswarm/backstage-plugin-ui-react';
 
 import type { WriteMode } from '../../../lib/clusterManager';
 import { modeBlocker, type ModeVerdicts } from '../../../lib/clusterWrites';
+import { ManifestDocument } from '../../ManifestDocument';
 import { ManifestList } from '../../ManifestList';
 import type { CreateClusterForm } from '../../../hooks/useCreateClusterForm';
+import { ObjectActionList } from '../ObjectActionList';
 
 /**
- * The create-cluster review: the cluster the dry run composed, the two modes
- * (each disabled with cluster-manager's reason where its dry run refused) and
- * their notes, the pull request's files, and the rendered manifests — in the
- * open, or folded under "Technical details" (`collapseManifests`).
+ * The create-cluster review: the cluster the dry run composed and the
+ * objects it would create, one per row, the two modes (each disabled with
+ * cluster-manager's reason where its dry run refused) and their notes, the
+ * pull request's files, and the rendered manifests: each in the open, or as
+ * one YAML folded under "Technical details" (`collapseManifests`).
  */
 export function CreateClusterReview({
   form,
@@ -28,36 +31,30 @@ export function CreateClusterReview({
     <Flex direction="column" gap="3" data-testid="cluster-review">
       {preview && (
         <>
-          <Text variant="body-medium">
-            {preview.cluster} in {preview.namespace}: release{' '}
-            {preview.release ?? form.chosenRelease ?? '?'}
+          <Text variant="body-medium" data-testid="cluster-summary">
+            Create cluster <strong>{preview.cluster}</strong> in organization{' '}
+            <strong>{form.reviewed?.organization ?? preview.namespace}</strong>{' '}
+            with release{' '}
+            <strong>{preview.release ?? form.chosenRelease ?? '?'}</strong>
             {preview.kubernetesVersion
-              ? `, Kubernetes ${preview.kubernetesVersion}`
+              ? ` (Kubernetes ${preview.kubernetesVersion})`
               : ''}
             .
           </Text>
-          <Text variant="body-small" color="secondary">
-            {preview.objects
-              .map(
-                object =>
-                  `${object.kind} ${object.namespace}/${object.name}: ${object.action}`,
-              )
-              .join(' · ')}
-          </Text>
+          <ObjectActionList objects={preview.objects} />
         </>
       )}
       <RadioGroup
-        label="How"
+        label="How to create the cluster?"
         value={form.mode ?? null}
         onChange={value => form.setMode(value as WriteMode)}
         isDisabled={form.isBusy || form.isDone}
       >
         <Radio value="commit" isDisabled={verdicts.commit.state !== 'ready'}>
-          Commit — a pull request as you in the repository that owns the
-          organization
+          Commit — a pull request in the repository that owns the organization
         </Radio>
         <Radio value="apply" isDisabled={verdicts.apply.state !== 'ready'}>
-          Deploy — apply the objects on the installation as you
+          Deploy — apply the objects on the installation
         </Radio>
       </RadioGroup>
       <ModeNotes verdicts={verdicts} />
@@ -70,8 +67,21 @@ export function CreateClusterReview({
       )}
       {manifests.length > 0 &&
         (collapseManifests ? (
-          <SimpleAccordion title="Technical details" headingLevel={4} lazy>
-            <ManifestList manifests={manifests} />
+          <SimpleAccordion
+            title="Technical details"
+            headingLevel={4}
+            outlined
+            lazy
+          >
+            <Flex direction="column" gap="2">
+              <Text variant="body-medium">
+                The manifest that will be applied.
+              </Text>
+              <ManifestDocument
+                manifests={manifests}
+                filename={`${preview?.cluster ?? 'cluster'}.yaml`}
+              />
+            </Flex>
           </SimpleAccordion>
         ) : (
           <ManifestList manifests={manifests} />

@@ -823,17 +823,23 @@ only on environments whose muster has no per-user sign-in. It opens
 `/platform/clusters/new` (`CreateClusterPage` from the cluster-manager plugin,
 at the app's `platformNewClusterRouteRef`), a wizard built like New agent:
 Details, the classic dialog's form with its installation picker labelled
-Environment (shown with more than one), and Review
-(`/platform/clusters/new/review`), both modes' dry runs with their notes and
-the pull request's files, the rendered manifests folded under Technical
-details. A Deploy lands on the new cluster's page, which shows it being
-created; a Commit stays on the review with the pull request and Back to
+Environment, shown even for one and with nothing preselected, and Review
+(`/platform/clusters/new/review`): a sentence on the cluster, the objects it
+creates one per row (a green check for a create, a marker of its own for any
+other action), both modes' dry runs with their notes and the pull request's
+files, and the manifests as one YAML document folded under Technical
+details. The form names the providers (AWS, EKS, Azure, …, from
+`providerLabels.ts`) and offers only the releases `create_cluster` creates.
+A Deploy lands on the new cluster's page, which says it is being created,
+without Try again; a Commit stays on the review with the pull request and Back to
 clusters. Where neither dry run passed, the review says it could not create
 the cluster and the notes say why. Deploy and Commit write what the review
 checked, whatever the form says since; while one runs, the review cannot be
 left for Details, and going back to Details afterwards starts another
 cluster. cluster-manager's reads are never kept in a persisted query cache.
-The classic dialog and this page share the form (`useCreateClusterForm`).
+The classic dialog and this page share the form (`useCreateClusterForm`); the
+dialog keeps its Installation label, preselected, and its manifests in the
+open, one file each.
 
 A cluster's page, `/platform/clusters/<installation>/<namespace>/<name>`
 (`PlatformClusterPage` from the gs plugin, at the app's
@@ -973,7 +979,8 @@ the portal cannot reach and a failed read (with its cause and Try again) each
 get their own state, with a link back to the list. Where the Cluster resource
 does not exist but its App or HelmRelease does, the page shows the installer's
 status, as the classic page does: being created, failed to install, or being
-deleted with the installer still finalizing.
+deleted with the installer still finalizing. Only a failed install offers
+Try again; the other two follow by themselves.
 
 ## Profile and settings
 

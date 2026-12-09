@@ -2,7 +2,7 @@ import { renderInTestApp } from '@backstage/frontend-test-utils';
 import { analyticsApiRef } from '@backstage/core-plugin-api';
 import { mockApis, TestApiProvider } from '@backstage/test-utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Link, Route, Routes, useParams } from 'react-router-dom';
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- cluster-manager is reached and signed in to through muster.
@@ -126,7 +126,20 @@ function writes(callTool: jest.Mock) {
   );
 }
 
+async function chooseEnvironment(
+  user: ReturnType<typeof userEvent.setup>,
+  name = 'inst-1',
+) {
+  await user.click(
+    await screen.findByRole('button', {
+      name: /Choose an environment\s*Environment/,
+    }),
+  );
+  await user.click(await screen.findByRole('option', { name }));
+}
+
 async function fillAndReview(user: ReturnType<typeof userEvent.setup>) {
+  await chooseEnvironment(user);
   await user.click(
     await screen.findByRole('button', { name: /Pick an organization/ }),
   );
@@ -141,7 +154,8 @@ beforeEach(() => {
 });
 
 describe('CreateClusterPage', () => {
-  it('is a wizard of Details and Review, without an environment picker for one environment', async () => {
+  it('is a wizard of Details and Review that asks for the environment, even of one', async () => {
+    const user = userEvent.setup();
     await renderPage();
     expect(
       await screen.findByRole('heading', { name: 'Describe the cluster' }),
@@ -149,16 +163,31 @@ describe('CreateClusterPage', () => {
     expect(screen.getByText('Details')).toBeInTheDocument();
     expect(screen.getAllByText('Review')).not.toHaveLength(0);
     expect(
-      screen.queryByRole('button', { name: /Environment/ }),
-    ).not.toBeInTheDocument();
+      screen.getByRole('button', {
+        name: /Choose an environment\s*Environment/,
+      }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Review' }));
+    expect(
+      await screen.findByText('Choose an environment.'),
+    ).toBeInTheDocument();
   });
 
-  it('labels the installation picker Environment where there is more than one', async () => {
-    mockOffer = { installations: ['inst-1', 'inst-2'], isLoading: false };
+  it('offers the providers by name and only the releases it creates, in rows of their own', async () => {
+    const user = userEvent.setup();
     await renderPage();
+    await chooseEnvironment(user);
+
     expect(
-      await screen.findByRole('button', { name: /inst-1\s*Environment/ }),
+      await screen.findByRole('button', { name: /AWS\s*Provider/ }),
     ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Release/ }));
+    const options = (await screen.findAllByRole('option')).map(
+      option => option.textContent,
+    );
+    expect(options).not.toHaveLength(0);
+    expect(options.join()).not.toMatch(/preview|deprecated|not offered/);
   });
 
   it('reviews both modes, with the manifests folded under Technical details', async () => {
@@ -174,10 +203,28 @@ describe('CreateClusterPage', () => {
     expect(screen.getByTestId('mode-notes')).toHaveTextContent(
       'Git owns this organization',
     );
+    expect(screen.getByTestId('cluster-summary')).toHaveTextContent(
+      'Create cluster demo1 in organization acme with release 33.1.0.',
+    );
+    expect(
+      within(screen.getByRole('list', { name: 'Objects' })).getByRole('img', {
+        name: 'Would be created',
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('radiogroup', { name: 'How to create the cluster?' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/as you/)).toBeNull();
     expect(screen.queryByTestId(/^code-/)).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Technical details' }));
-    expect(await screen.findAllByTestId(/^code-/)).not.toHaveLength(0);
+    expect(
+      await screen.findByText('The manifest that will be applied.'),
+    ).toBeInTheDocument();
+    expect(screen.getAllByTestId(/^code-/)).toHaveLength(1);
+    expect(screen.getByTestId('code-demo1.yaml')).toHaveTextContent(
+      'kind: HelmRelease',
+    );
   });
 
   it('lands on the new cluster’s page after a Deploy', async () => {
@@ -253,6 +300,7 @@ describe('CreateClusterPage', () => {
     const user = userEvent.setup();
     const dryRun = gate();
     const { callTool } = await renderPage({ dryRunGate: dryRun.promise });
+    await chooseEnvironment(user);
     await user.click(
       await screen.findByRole('button', { name: /Pick an organization/ }),
     );

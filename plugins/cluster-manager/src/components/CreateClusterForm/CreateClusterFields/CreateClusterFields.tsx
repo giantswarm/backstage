@@ -1,6 +1,7 @@
 import { Alert, Flex, Select, TextAreaField, TextField } from '@backstage/ui';
 
 import type { ClusterRelease } from '../../../lib/clusterManager';
+import { providerLabel } from '../../../lib/providerLabels';
 import {
   CHART_DEFAULT,
   type CreateClusterForm,
@@ -12,7 +13,10 @@ const CHART_DEFAULT_KEY = 'chart-default';
  * The create-cluster form's fields: what the installation's cluster-manager
  * offers (`list_releases`), the organization, the name, the cloud identity,
  * a description and further values as YAML. The installation picker shows
- * only where there is more than one, under `installationLabel`.
+ * only where there is more than one, under `installationLabel`, unless the
+ * form asks the person to choose one (`chooseInstallation`): then always,
+ * with nothing preselected. The release picker lists only the releases
+ * `create_cluster` creates.
  */
 export function CreateClusterFields({
   form,
@@ -35,23 +39,30 @@ export function CreateClusterFields({
     awsIdentity,
     errors,
     validation,
+    installationError,
     providerError,
     organizationError,
+    chooseInstallation,
   } = form;
   return (
-    <Flex direction="column" gap="3" ref={form.scope}>
-      {installations.length > 1 && (
-        <Select
-          label={installationLabel}
-          isRequired
-          options={installations.map(id => ({ id, label: id }))}
-          selectedKey={target ?? null}
-          onSelectionChange={key => {
-            if (key) {
-              form.setInstallation(String(key));
-            }
-          }}
-        />
+    <Flex direction="column" gap="5" ref={form.scope}>
+      {(chooseInstallation || installations.length > 1) && (
+        <div>
+          <Select
+            label={installationLabel}
+            isRequired
+            placeholder={`Choose an ${installationLabel.toLowerCase()}`}
+            options={installations.map(id => ({ id, label: id }))}
+            selectedKey={target ?? null}
+            onSelectionChange={key => {
+              if (key) {
+                form.setInstallation(String(key));
+              }
+            }}
+            {...installationError.selectProps}
+          />
+          {installationError.message}
+        </div>
       )}
       {releases.error && (
         <Alert
@@ -60,58 +71,59 @@ export function CreateClusterFields({
           description={releases.error.message}
         />
       )}
-      <Flex gap="3" align="start" style={{ flexWrap: 'wrap' }}>
-        <div style={{ flex: '1 1 200px', minWidth: 0 }}>
-          <Select
-            label="Provider"
-            isRequired
-            placeholder={
-              releases.isLoading ? 'Reading releases…' : 'No provider'
+      <div>
+        <Select
+          label="Provider"
+          isRequired
+          placeholder={pickerPlaceholder(
+            target,
+            releases.isLoading,
+            'provider',
+          )}
+          options={releases.providers.map(id => ({
+            id,
+            label: providerLabel(id),
+          }))}
+          selectedKey={line ?? null}
+          onSelectionChange={key => {
+            if (key) {
+              form.setProvider(String(key));
             }
-            options={releases.providers.map(id => ({ id, label: id }))}
-            selectedKey={line ?? null}
-            onSelectionChange={key => {
-              if (key) {
-                form.setProvider(String(key));
-              }
-            }}
-            {...providerError.selectProps}
-          />
-          {providerError.message}
-        </div>
-        <div style={{ flex: '1 1 200px', minWidth: 0 }}>
-          <Select
-            label="Release"
-            isRequired
-            placeholder={
-              releases.isLoading ? 'Reading releases…' : 'No release'
-            }
-            options={lineReleases.map(candidate => ({
-              id: candidate.version,
-              label: releaseLabel(candidate),
-              disabled: !candidate.offered,
-            }))}
-            selectedKey={chosenRelease ?? null}
-            onSelectionChange={key => key && form.setRelease(String(key))}
-          />
-        </div>
-      </Flex>
+          }}
+          {...providerError.selectProps}
+        />
+        {providerError.message}
+      </div>
       <Select
-        label="Organization"
+        label="Release"
         isRequired
-        description="The cluster lives in the organization's namespace, org-<organization>."
-        placeholder={organizationPlaceholder(
-          organizations.isLoading,
-          organizationNames.length,
-        )}
-        options={organizationNames.map(id => ({ id, label: id }))}
-        selectedKey={form.organization ?? null}
-        onSelectionChange={key =>
-          form.setOrganization(key ? String(key) : undefined)
-        }
-        {...organizationError.selectProps}
+        placeholder={pickerPlaceholder(target, releases.isLoading, 'release')}
+        options={lineReleases.map(candidate => ({
+          id: candidate.version,
+          label: releaseLabel(candidate),
+        }))}
+        selectedKey={chosenRelease ?? null}
+        onSelectionChange={key => key && form.setRelease(String(key))}
       />
-      {organizationError.message}
+      <div>
+        <Select
+          label="Organization"
+          isRequired
+          description="The cluster lives in the organization's namespace, org-<organization>."
+          placeholder={organizationPlaceholder(
+            target,
+            organizations.isLoading,
+            organizationNames.length,
+          )}
+          options={organizationNames.map(id => ({ id, label: id }))}
+          selectedKey={form.organization ?? null}
+          onSelectionChange={key =>
+            form.setOrganization(key ? String(key) : undefined)
+          }
+          {...organizationError.selectProps}
+        />
+        {organizationError.message}
+      </div>
       <TextField
         label="Name"
         isRequired
@@ -123,7 +135,7 @@ export function CreateClusterFields({
       {awsIdentity ? (
         <Select
           label="Cloud identity"
-          description="The AWSClusterRoleIdentity the cluster runs under; no credential passes through the portal."
+          description="The AWSClusterRoleIdentity the cluster runs under."
           options={[
             { id: CHART_DEFAULT_KEY, label: "The chart's default" },
             ...identityNames.map(id => ({ id, label: id })),
@@ -160,8 +172,27 @@ export function CreateClusterFields({
   );
 }
 
-/** The organization picker's placeholder: reading, nothing to pick, or pick one. */
-function organizationPlaceholder(loading: boolean, count: number): string {
+/** A release-driven picker's placeholder: no installation yet, reading, or nothing. */
+function pickerPlaceholder(
+  target: string | undefined,
+  loading: boolean,
+  what: 'provider' | 'release',
+): string {
+  if (!target) {
+    return 'Choose an environment first';
+  }
+  return loading ? 'Reading releases…' : `No ${what}`;
+}
+
+/** The organization picker's placeholder: no installation yet, reading, nothing to pick, or pick one. */
+function organizationPlaceholder(
+  target: string | undefined,
+  loading: boolean,
+  count: number,
+): string {
+  if (!target) {
+    return 'Choose an environment first';
+  }
   if (loading) {
     return 'Reading organizations…';
   }
@@ -169,15 +200,7 @@ function organizationPlaceholder(loading: boolean, count: number): string {
 }
 
 function releaseLabel(release: ClusterRelease): string {
-  const parts = [release.version];
-  if (release.kubernetesVersion) {
-    parts.push(`Kubernetes ${release.kubernetesVersion}`);
-  }
-  if (release.state !== 'active') {
-    parts.push(release.state);
-  }
-  if (!release.offered && release.note) {
-    parts.push(release.note);
-  }
-  return parts.join(' · ');
+  return release.kubernetesVersion
+    ? `${release.version} · Kubernetes ${release.kubernetesVersion}`
+    : release.version;
 }
