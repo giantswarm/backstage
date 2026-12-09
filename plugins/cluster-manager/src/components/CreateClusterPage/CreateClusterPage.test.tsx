@@ -198,6 +198,51 @@ describe('CreateClusterPage', () => {
     );
   });
 
+  it('shows progress in place of Provider and Release while the releases are read', async () => {
+    const user = userEvent.setup();
+    await renderPage({ releasesPending: true });
+    await chooseEnvironment(user);
+
+    expect(
+      await screen.findByRole('progressbar', {
+        name: 'Loading the providers and releases…',
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Provider/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Release/ })).toBeNull();
+  });
+
+  it('says the releases could not be read, with Try again that reads them', async () => {
+    const user = userEvent.setup();
+    await renderPage({ releasesFailures: 1 });
+    await chooseEnvironment(user);
+
+    expect(
+      await screen.findByText('Could not read the providers and releases'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Provider/ })).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(
+      await screen.findByRole('button', { name: /AWS\s*Provider/ }),
+    ).toBeInTheDocument();
+  });
+
+  it('keeps Provider and Release closed before an environment is chosen', async () => {
+    await renderPage();
+    await screen.findByRole('heading', { name: 'Describe the cluster' });
+    expect(
+      screen.getByRole('button', {
+        name: /Choose an environment first\s*Provider/,
+      }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole('button', {
+        name: /Choose an environment first\s*Release/,
+      }),
+    ).toBeDisabled();
+  });
+
   it('links no release notes before a release is chosen', async () => {
     await renderPage();
     await screen.findByRole('heading', { name: 'Describe the cluster' });

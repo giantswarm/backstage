@@ -46,16 +46,16 @@ const CREATE_NODE_POOL_SCHEMA = {
   required: ['cluster', 'name'],
 };
 
-/** How long `create_cluster` takes: its dry run, and a write. */
-const CREATE_CLUSTER_MS = { dryRun: 1000, write: 2000 };
+/** How long creating a cluster's calls take: `list_releases`, a dry run and a write. */
+const CREATE_CLUSTER_MS = { releases: 1000, dryRun: 1000, write: 2000 };
 
 /**
  * cluster-manager's tools in fixture mode, on `state` (the shared one by
  * default): the GPU clusters of the data set with their pools and model
  * cache, and the pools a person adds and removes, kept in memory until the
  * page reloads; and the releases and `create_cluster` of creating a cluster
- * (`creation`, see `ClusterCreationFixtureState`), which answers after
- * `createMs`, as a real one takes a while. `delete_cluster` is not served, and
+ * (`creation`, see `ClusterCreationFixtureState`), which answer after
+ * `createMs`, as real ones take a while. `delete_cluster` is not served, and
  * `get_info` leaves it out too: a call fails as any tool without a handler
  * does.
  */
@@ -87,14 +87,21 @@ export function clusterManagerFixtureServer(
   };
   const answers = asJson(tools);
   const createCluster = answers[CLUSTER_MANAGER_TOOLS.createCluster];
+  const listReleases = answers[CLUSTER_MANAGER_TOOLS.listReleases];
+  const after = (ms: number) =>
+    new Promise(resolve => {
+      setTimeout(resolve, ms);
+    });
   return {
     server: CLUSTER_MANAGER_SERVER,
     tools: {
       ...answers,
+      [CLUSTER_MANAGER_TOOLS.listReleases]: async (args, context) => {
+        await after(createMs.releases);
+        return listReleases(args, context);
+      },
       [CLUSTER_MANAGER_TOOLS.createCluster]: async (args, context) => {
-        await new Promise(resolve =>
-          setTimeout(resolve, args.dryRun ? createMs.dryRun : createMs.write),
-        );
+        await after(args.dryRun ? createMs.dryRun : createMs.write);
         return createCluster(args, context);
       },
     },

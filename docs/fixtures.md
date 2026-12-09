@@ -691,8 +691,7 @@ and a cluster's first pool registers its KServe backend.
   is refused where none is. Values with a top-level key other than `global`
   are refused in both modes (the review's failing state: type
   `controlPlane: {}` under Values), and so is a name taken anywhere in the
-  installation, naming the namespace that has it. A dry run answers after a
-  second and a write after two, so Checking…, Committing… and Deploying… show.
+  installation, naming the namespace that has it. `list_releases` and a dry run answer after a second and a write after two, so the form's loading line, Checking…, Committing… and Deploying… show.
   A cluster created is kept in memory until the page reloads;
   one deployed (mode `apply`) is served to the Kubernetes fixture as its
   ConfigMap and its HelmRelease, still reconciling, so the page Deploy lands

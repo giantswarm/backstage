@@ -1,5 +1,15 @@
-import { Alert, Flex, Select, TextAreaField, TextField } from '@backstage/ui';
-import { ExternalLink } from '@giantswarm/backstage-plugin-ui-react';
+import {
+  Alert,
+  Button,
+  Flex,
+  Select,
+  TextAreaField,
+  TextField,
+} from '@backstage/ui';
+import {
+  ExternalLink,
+  LoadingIndicator,
+} from '@giantswarm/backstage-plugin-ui-react';
 
 import type { ClusterRelease } from '../../../lib/clusterManager';
 import { providerLabel, releaseNotesUrl } from '../../../lib/providerLabels';
@@ -30,10 +40,6 @@ export function CreateClusterFields({
   const {
     installations,
     target,
-    releases,
-    lineReleases,
-    line,
-    chosenRelease,
     organizations,
     organizationNames,
     identityNames,
@@ -41,7 +47,6 @@ export function CreateClusterFields({
     errors,
     validation,
     installationError,
-    providerError,
     organizationError,
     chooseInstallation,
   } = form;
@@ -65,60 +70,7 @@ export function CreateClusterFields({
           {installationError.message}
         </div>
       )}
-      {releases.error && (
-        <Alert
-          status="warning"
-          title="Could not read the releases"
-          description={releases.error.message}
-        />
-      )}
-      <div>
-        <Select
-          label="Provider"
-          isRequired
-          placeholder={pickerPlaceholder(
-            target,
-            releases.isLoading,
-            'provider',
-          )}
-          options={releases.providers.map(id => ({
-            id,
-            label: providerLabel(id),
-          }))}
-          selectedKey={line ?? null}
-          onSelectionChange={key => {
-            if (key) {
-              form.setProvider(String(key));
-            }
-          }}
-          {...providerError.selectProps}
-        />
-        {providerError.message}
-      </div>
-      <Flex direction="column" gap="2" align="start">
-        <div style={{ alignSelf: 'stretch' }}>
-          <Select
-            label="Release"
-            isRequired
-            placeholder={pickerPlaceholder(
-              target,
-              releases.isLoading,
-              'release',
-            )}
-            options={lineReleases.map(candidate => ({
-              id: candidate.version,
-              label: releaseLabel(candidate),
-            }))}
-            selectedKey={chosenRelease ?? null}
-            onSelectionChange={key => key && form.setRelease(String(key))}
-          />
-        </div>
-        {line && chosenRelease && (
-          <ExternalLink href={releaseNotesUrl(line, chosenRelease)}>
-            Release notes for {chosenRelease}
-          </ExternalLink>
-        )}
-      </Flex>
+      <ReleaseFields form={form} />
       <div>
         <Select
           label="Organization"
@@ -186,16 +138,86 @@ export function CreateClusterFields({
   );
 }
 
-/** A release-driven picker's placeholder: no installation yet, reading, or nothing. */
-function pickerPlaceholder(
-  target: string | undefined,
-  loading: boolean,
-  what: 'provider' | 'release',
-): string {
-  if (!target) {
-    return 'Choose an environment first';
+/**
+ * Provider and Release, from `list_releases`: while it is read, a progress
+ * line in their place; where it failed, the error with Try again; then the
+ * two pickers, each disabled with nothing to offer, so a placeholder is
+ * never an option. Before an environment is chosen, both are disabled.
+ */
+function ReleaseFields({ form }: { form: CreateClusterForm }) {
+  const { target, releases, lineReleases, line, chosenRelease, providerError } =
+    form;
+  if (target && releases.isLoading) {
+    return (
+      <div>
+        <LoadingIndicator label="Loading the providers and releases…" />
+        {/* Review pressed meanwhile: why it waits. */}
+        {providerError.message}
+      </div>
+    );
   }
-  return loading ? 'Reading releases…' : `No ${what}`;
+  if (target && releases.error) {
+    return (
+      <Alert
+        role="alert"
+        status="danger"
+        icon
+        title="Could not read the providers and releases"
+        description={releases.error.message}
+        customActions={
+          <Button size="small" variant="secondary" onPress={releases.retry}>
+            Try again
+          </Button>
+        }
+      />
+    );
+  }
+  const noEnvironment = 'Choose an environment first';
+  return (
+    <>
+      <div>
+        <Select
+          label="Provider"
+          isRequired
+          isDisabled={releases.providers.length === 0}
+          placeholder={target ? 'No provider offered' : noEnvironment}
+          options={releases.providers.map(id => ({
+            id,
+            label: providerLabel(id),
+          }))}
+          selectedKey={line ?? null}
+          onSelectionChange={key => {
+            if (key) {
+              form.setProvider(String(key));
+            }
+          }}
+          {...providerError.selectProps}
+        />
+        {providerError.message}
+      </div>
+      <Flex direction="column" gap="2" align="start">
+        <div style={{ alignSelf: 'stretch' }}>
+          <Select
+            label="Release"
+            isRequired
+            isDisabled={lineReleases.length === 0}
+            placeholder={target ? 'No release offered' : noEnvironment}
+            options={lineReleases.map(candidate => ({
+              id: candidate.version,
+              label: releaseLabel(candidate),
+            }))}
+            selectedKey={chosenRelease ?? null}
+            onSelectionChange={key => key && form.setRelease(String(key))}
+          />
+        </div>
+        {line && chosenRelease && (
+          <ExternalLink href={releaseNotesUrl(line, chosenRelease)}>
+            Release notes for {chosenRelease}
+          </ExternalLink>
+        )}
+      </Flex>
+    </>
+  );
 }
 
 /** The organization picker's placeholder: no installation yet, reading, nothing to pick, or pick one. */

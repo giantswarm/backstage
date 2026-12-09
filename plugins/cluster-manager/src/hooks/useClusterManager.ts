@@ -363,7 +363,7 @@ export function useNodePoolWrite(
 /** `list_releases` on one installation: what the Create cluster dialog offers. */
 export function useClusterReleases(installation: string | undefined) {
   const client = useClusterManagerClient(installation);
-  const { data, error, isPending, fetchStatus } = useQuery({
+  const { data, error, isPending, fetchStatus, refetch } = useQuery({
     queryKey: musterClusterReleasesQueryKey(installation ?? ''),
     meta: NOT_PERSISTED,
     enabled: Boolean(client),
@@ -377,6 +377,8 @@ export function useClusterReleases(installation: string | undefined) {
     releases: data?.releases ?? [],
     isLoading: Boolean(client) && isLoading,
     error: (error as Error) ?? null,
+    /** Read them again, after a failed read. */
+    retry: () => void refetch(),
   };
 }
 
