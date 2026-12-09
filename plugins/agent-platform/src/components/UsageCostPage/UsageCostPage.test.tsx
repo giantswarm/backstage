@@ -127,6 +127,7 @@ jest.mock('../../hooks/useSessionUsage', () => ({
 
 let currencyFor: Record<string, unknown> = {};
 jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useSignedInConfig: () => ({
     config: {
       getOptional: (key: string) =>

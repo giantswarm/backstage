@@ -8,6 +8,7 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { useCurrentUser } from './useCurrentUser';
 
 jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useSignedInConfig: () => ({
     isLoading: false,
     config: {
