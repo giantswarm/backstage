@@ -15246,8 +15246,8 @@ __metadata:
   linkType: hard
 
 "@pagerduty/backstage-plugin@npm:^0.21.0":
-  version: 0.21.0
-  resolution: "@pagerduty/backstage-plugin@npm:0.21.0"
+  version: 0.21.1
+  resolution: "@pagerduty/backstage-plugin@npm:0.21.1"
   dependencies:
     "@backstage/catalog-model": "npm:^1.9.0"
     "@backstage/core-compat-api": "npm:^0.5.11"
@@ -15274,11 +15274,12 @@ __metadata:
     material-react-table: "npm:^2.13.0"
     react-use: "npm:^17.2.4"
     validate-color: "npm:^2.2.4"
+    zod: "npm:^4.2.0"
   peerDependencies:
     react: ^18.0.0 || ^20.0.0
     react-dom: ^18.0.0 || ^20.0.0
     react-router-dom: ^6.3.0
-  checksum: 10c0/9f3ce13e05f47461f57af78e031a6336e127d174be6341f064c27fe6c491a84dea6bec77ae31db1468a1ec79c3e73a202662873639efd716e250fd0627558474
+  checksum: 10c0/0c2753ad41d754e75c2dcc279e164b1e25de8e46275e6f75ca28790d8aa45c6814c681e3a307b34f295ca737848b4abef1aa16c62022b47fb54155fbc90e48f8
   languageName: node
   linkType: hard
 
