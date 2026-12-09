@@ -29,7 +29,7 @@ import {
   AGENT_MANAGER_SERVER,
   AgentManagerNotConnectedError,
 } from '../../lib/agentManager';
-import { useMusterPluginApi } from '../../hooks/useMusterPluginApi';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
 import { useTurnedOffInstallations } from '../../hooks/useTurnedOffInstallations';
 import {
   musterAgentManagerInfoQueryKey,

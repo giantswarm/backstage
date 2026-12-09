@@ -15,7 +15,7 @@
  * `internal/api` of giantswarm/toolchain-manager.
  */
 
-import { looksNotConnected } from './agentManager';
+import { looksNotConnected } from '@giantswarm/backstage-plugin-muster';
 import type { WorkspaceProvider } from './workspaceManager';
 
 /** The MCPServer name muster registers the toolchain-manager under. */

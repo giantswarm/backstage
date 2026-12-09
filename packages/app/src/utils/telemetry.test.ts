@@ -568,6 +568,21 @@ describe('getTelemetryPageViewPayload', () => {
       '/customize/workspaces/:installation/:organization/:name/*',
     ],
     [
+      '/platform/clusters/new',
+      { page: 'Platform', view: 'clusters/new' },
+      '/platform/clusters/new',
+    ],
+    [
+      '/platform/clusters/new/review',
+      { page: 'Platform', view: 'clusters/new/review' },
+      '/platform/clusters/new/review',
+    ],
+    [
+      '/platform/clusters/new/x/y',
+      { page: 'Platform', view: 'redirect' },
+      '/platform/clusters/new/*',
+    ],
+    [
       '/platform/clusters/meadow/org-fern/alder-birch',
       { page: 'Platform cluster' },
       '/platform/clusters/:installation/:namespace/:name',
@@ -927,6 +942,8 @@ describe('getTelemetryPageViewPayload', () => {
       '/customize',
       '/platform',
       '/platform/clusters',
+      '/platform/clusters/new',
+      '/platform/clusters/new/review',
       '/platform/clusters/meadow/org-fern/alder-birch',
       '/platform/clusters/meadow/org-fern/alder-birch/node-pools',
       '/platform/clusters/meadow/org-fern/alder-birch/gateways',

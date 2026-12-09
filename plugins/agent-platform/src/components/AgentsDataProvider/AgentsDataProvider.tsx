@@ -40,7 +40,7 @@ import {
 } from '../../lib/queryKeys';
 import { useNamespacedFallback } from '../../hooks/useNamespacedResources';
 import { publicAgentsQuery } from '../../hooks/publicAgentsQuery';
-import { useMusterPluginApi } from '../../hooks/useMusterPluginApi';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
 import { useModelConfigs } from '../ModelConfigsProvider';
 import { useOptionalServing } from '../ServingProvider';
 import {

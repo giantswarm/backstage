@@ -17,7 +17,7 @@ import {
 
 import { useAddToolchainSource } from '../../hooks/useToolchainWrites';
 import type { AddSourceResult } from '../../lib/toolchainManager';
-import { DIALOG_FORM_STYLE } from '../dialogForm';
+import { DIALOG_FORM_STYLE } from '@giantswarm/backstage-plugin-ui-react';
 import { ToolchainGrantPrompt } from '../ToolchainGrantPrompt';
 
 /** `owner/name`, or a github.com URL of it. */

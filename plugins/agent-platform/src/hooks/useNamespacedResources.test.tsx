@@ -21,7 +21,8 @@ jest.mock('@giantswarm/backstage-plugin-kubernetes-react', () => ({
 }));
 
 let mockMusterApi: object | undefined = {};
-jest.mock('./useMusterPluginApi', () => ({
+jest.mock('@giantswarm/backstage-plugin-muster', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-muster'),
   useMusterPluginApi: () => mockMusterApi,
 }));
 

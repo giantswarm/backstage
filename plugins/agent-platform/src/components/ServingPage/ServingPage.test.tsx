@@ -106,7 +106,8 @@ const mockUsePullJobs = jest.fn<PullJobs, [string[]]>();
 const mockCancelDownload = jest.fn();
 const mockUseMusterPluginApi = jest.fn();
 
-jest.mock('../../hooks/useMusterPluginApi', () => ({
+jest.mock('@giantswarm/backstage-plugin-muster', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-muster'),
   useMusterPluginApi: () => mockUseMusterPluginApi(),
 }));
 

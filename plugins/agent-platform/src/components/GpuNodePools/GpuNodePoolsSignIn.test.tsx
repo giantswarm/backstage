@@ -7,7 +7,7 @@ import {
   MusterUnauthorizedError,
   splitConnectorSignIns,
 } from '@giantswarm/backstage-plugin-muster';
-import { useGpuNodePools } from '../../hooks/useClusterManager';
+import { useGpuNodePools } from '../../hooks/useGpuNodePools';
 import { shouldRetryQuery } from '../QueryClientProvider';
 import { GpuNodePoolsPanel } from './GpuNodePoolsPanel';
 import {

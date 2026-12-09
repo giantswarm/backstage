@@ -10,15 +10,19 @@ import type { InstallationScope } from '@giantswarm/backstage-plugin-gs';
 import { splitConnectorSignIns } from '@giantswarm/backstage-plugin-muster';
 import { DisabledAction } from '@giantswarm/backstage-plugin-ui-react';
 
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
 import {
+  offersCommit,
   useClusterManagerAvailability,
   useClusterManagerInfo,
-  useGpuNodePools,
   useInstallationsOffering,
   useNodePoolWrite,
+} from '@giantswarm/backstage-plugin-cluster-manager';
+import {
+  useGpuNodePools,
   type GpuNodePoolRow,
   type ModelCacheRow,
-} from '../../hooks/useClusterManager';
+} from '../../hooks/useGpuNodePools';
 import {
   useHostingFlowOutcome,
   useOpenHostingFlow,
@@ -26,10 +30,11 @@ import {
 import { useNodeSizePrices } from '../../hooks/useNodeSizePrices';
 import { useServeIntentRunner } from '../../hooks/useServeIntentRunner';
 import { useServeIntents } from '../../hooks/useServeIntents';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
 import {
   CLUSTER_MANAGER_TOOLS,
   type NodePoolWriteResult,
-} from '../../lib/clusterManager';
+} from '@giantswarm/backstage-plugin-cluster-manager';
 import { addGpuNodePoolRouteRef } from '../../routes';
 import { poolIdOf, servedModelOf } from '../../lib/serveIntent';
 import type { ServedModel } from '../../lib/serving';
@@ -332,7 +337,7 @@ export function useGpuNodePoolControls(
           }}
           write={write}
           servedModels={servedModels}
-          canCommit={info?.modes.commit === true}
+          canCommit={offersCommit(info, CLUSTER_MANAGER_TOOLS.deleteNodePool)}
           onRemoved={result => {
             if (removing) {
               onRemoved(removing, result);

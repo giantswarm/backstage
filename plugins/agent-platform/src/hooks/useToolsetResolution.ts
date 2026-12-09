@@ -12,11 +12,11 @@ import {
   isUnknownPresetError,
   toolsetWasEvaluated,
 } from '../lib/toolset';
-import { useMusterPluginApi } from './useMusterPluginApi';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
 import {
   portalSessionError,
   PortalSessionEndedError,
-} from '../lib/portalSession';
+} from '@giantswarm/backstage-plugin-muster';
 
 /**
  * Large enough to hold any real resolution in one page: the biggest gateway

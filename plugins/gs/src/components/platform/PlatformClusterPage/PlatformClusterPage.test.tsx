@@ -662,6 +662,9 @@ describe('PlatformClusterPage', () => {
       screen.getByText('alder-birch is being created'),
     ).toBeInTheDocument();
     expect(screen.getByText('Pending install')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Try again' }),
+    ).not.toBeInTheDocument();
   });
 
   it('shows a failed App as failed, with its reason', async () => {
@@ -678,6 +681,9 @@ describe('PlatformClusterPage', () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText('values do not match the schema'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Try again' }),
     ).toBeInTheDocument();
   });
 

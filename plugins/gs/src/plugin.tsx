@@ -82,9 +82,9 @@ import {
 // Pages
 // The Clusters pages take actions other plugins contribute, by node id
 // (`page:gs/clusters`): `listActions` beside the list's header, `clusterActions`
-// beside a cluster's (the agent-platform plugin's Create cluster and Delete
-// through cluster-manager). An attachment rather than an import, so this plugin
-// depends on none of them and a deployment without one shows nothing in its
+// beside a cluster's (the cluster-manager plugin's Create cluster and
+// Delete). An attachment rather than an import, so this plugin depends on
+// none of them and a deployment without one shows nothing in its
 // place; a cluster action reads its cluster with `useClusterPageTarget`.
 const clustersPage = PageBlueprint.makeWithOverrides({
   name: 'clusters',

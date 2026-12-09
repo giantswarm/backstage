@@ -1,7 +1,7 @@
 import { renderInTestApp } from '@backstage/frontend-test-utils';
 import { screen, within } from '@testing-library/react';
 
-import type { GpuNodePoolRow } from '../../hooks/useClusterManager';
+import type { GpuNodePoolRow } from '../../hooks/useGpuNodePools';
 import type { NodeSizePrices } from '../../hooks/useNodeSizePrices';
 import { poolPriceOf } from '../../lib/poolPricing';
 import { ModelHostingKpis } from './ModelHostingKpis';
@@ -20,12 +20,15 @@ let mockPools: { rows: GpuNodePoolRow[]; caches: unknown[] } = {
   rows: [],
   caches: [],
 };
-jest.mock('../../hooks/useClusterManager', () => ({
+jest.mock('../../hooks/useGpuNodePools', () => ({
+  useGpuNodePools: () => ({ ...mockPools, isLoading: false }),
+}));
+jest.mock('@giantswarm/backstage-plugin-cluster-manager', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-cluster-manager'),
   useClusterManagerAvailability: () => ({
     available: mockAvailable,
     isLoading: false,
   }),
-  useGpuNodePools: () => ({ ...mockPools, isLoading: false }),
 }));
 
 let mockPrices: NodeSizePrices;

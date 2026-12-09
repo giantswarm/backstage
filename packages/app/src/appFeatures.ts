@@ -28,6 +28,7 @@ import roadmapPlugin from '@giantswarm/backstage-plugin-roadmap';
 import repositoriesPlugin from '@giantswarm/backstage-plugin-repositories';
 import platformCapabilitiesPlugin from '@giantswarm/backstage-plugin-platform-capabilities';
 import botPrsPlugin from '@giantswarm/backstage-plugin-bot-prs';
+import clusterManagerPlugin from '@giantswarm/backstage-plugin-cluster-manager';
 import reviewQueuePlugin from '@giantswarm/backstage-plugin-review-queue';
 
 // Upstream NFS plugins:
@@ -87,6 +88,9 @@ export const appFeatures: FrontendFeature[] = [
   // (`agentPlatformLegacyPages`).
   agentPlatformPlugin,
   agentPlatformLegacyPages,
+  // Create cluster and Delete on the gs plugin's Clusters pages
+  // (`attachTo: page:gs/clusters`), through cluster-manager over muster.
+  clusterManagerPlugin,
   musterPlugin,
   musterPluginOverrides,
   plansPluginOverrides,

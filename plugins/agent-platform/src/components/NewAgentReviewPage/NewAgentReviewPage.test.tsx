@@ -27,7 +27,7 @@ import { agentsRouteRef } from '../../routes';
 import { NewAgentFormProvider, useNewAgentForm } from '../NewAgentFormProvider';
 import { NewAgentReviewPage } from './NewAgentReviewPage';
 import { committedTo } from '../../lib/__fixtures__/gitOpsCommit';
-import { signInLands } from '../../lib/__testUtils__/serverSignInLands';
+import { signInLands } from '@giantswarm/backstage-plugin-muster/testUtils';
 import {
   ExternalUrlConsentManager,
   externalUrlConsentApiRef,
@@ -36,7 +36,7 @@ import {
 const mockNavigate = jest.fn();
 jest.mock('@giantswarm/backstage-plugin-muster', () =>
   jest
-    .requireActual('../../lib/__testUtils__/serverSignInLands')
+    .requireActual('@giantswarm/backstage-plugin-muster/testUtils')
     .musterWithSignInLands(),
 );
 jest.mock('react-router-dom', () => ({

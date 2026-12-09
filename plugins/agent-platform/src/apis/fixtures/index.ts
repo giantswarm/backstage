@@ -8,6 +8,7 @@
 import type { KubeObjectInterface } from '@giantswarm/backstage-plugin-kubernetes-react';
 
 import { agentManagerFixtureState } from './agentManagerFixtureState';
+import { clusterCreationFixtureState } from './clusterCreationFixtureState';
 
 export {
   FOREIGN_PUBLIC_AGENT,
@@ -26,6 +27,17 @@ export function agentPlatformKubernetesObjectsOf(
   installation: string,
 ): KubeObjectInterface[] {
   return agentManagerFixtureState().kubernetesObjectsOf(installation);
+}
+
+/**
+ * The clusters created in fixture mode with cluster-manager's
+ * `create_cluster` in mode `apply`, as an installation's Kubernetes API lists
+ * them: their ConfigMap and HelmRelease.
+ */
+export function clusterCreationKubernetesObjectsOf(
+  installation: string,
+): readonly KubeObjectInterface[] {
+  return clusterCreationFixtureState().kubernetesObjectsOf(installation);
 }
 
 /**

@@ -19,7 +19,7 @@ import {
   toAgentIdentifier,
   toSessionRow,
 } from '../components/SessionsDataProvider/helpers';
-import { PortalSessionEndedError } from '../lib/portalSession';
+import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster';
 import { useKagentCapabilities } from './useKagentCapabilities';
 
 export type AgentSessionsView = {

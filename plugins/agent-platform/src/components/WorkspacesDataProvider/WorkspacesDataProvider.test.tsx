@@ -118,7 +118,8 @@ const mockMusterApi = {
   ),
 };
 
-jest.mock('../../hooks/useMusterPluginApi', () => ({
+jest.mock('@giantswarm/backstage-plugin-muster', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-muster'),
   useMusterPluginApi: () => mockMusterApi,
 }));
 jest.mock('../WorkspaceManagerSignIn', () => ({

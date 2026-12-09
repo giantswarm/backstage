@@ -3,7 +3,10 @@ import {
   type MusterApi,
   type MusterProviderAppGrant,
 } from '@giantswarm/backstage-plugin-muster';
-import { portalSessionError, PortalSessionEndedError } from './portalSession';
+import {
+  portalSessionError,
+  PortalSessionEndedError,
+} from '@giantswarm/backstage-plugin-muster';
 
 /** How a platform manager's client turns muster's failures into its errors. */
 export type ManagerErrors = {

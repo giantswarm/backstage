@@ -43,12 +43,13 @@ import type {
   CommitAgentResult,
   CreateAgentResult,
   DeleteAgentResult,
-  GitOpsCommit,
   StartSessionRequest,
   StartSessionResult,
   UpdateAgentResult,
   ValidateAgentResult,
 } from '../../lib/agentManager';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- the managers' commit answer is muster's plumbing.
+import type { GitOpsCommit } from '@giantswarm/backstage-plugin-muster';
 import type {
   CredentialOperation,
   CredentialOperationRead,

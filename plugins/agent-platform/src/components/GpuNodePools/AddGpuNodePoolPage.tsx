@@ -19,12 +19,16 @@ import {
   WizardStepHeading,
 } from '@giantswarm/backstage-plugin-ui-react';
 
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
 import {
+  CLUSTER_MANAGER_TOOLS,
+  offersCommit,
   useClusterManagerInfo,
   useCreateNodePoolSchema,
   useManagedClusters,
   useNodePoolWrite,
-} from '../../hooks/useClusterManager';
+} from '@giantswarm/backstage-plugin-cluster-manager';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
 import {
   CACHE_ARGUMENT,
   CLUSTER_MANAGER_SERVER,
@@ -42,18 +46,21 @@ import {
   type CreateNodePoolInput,
   type ManagedCluster,
   type NodePoolWriteResult,
-} from '../../lib/clusterManager';
+} from '@giantswarm/backstage-plugin-cluster-manager';
 import type { ServeChoice } from '../../lib/serveIntent';
 import {
   ConnectorSignInAlert,
   musterSignInRequiredOf,
 } from '@giantswarm/backstage-plugin-muster';
-import { ClusterManagerCommitOutcome } from '../ClusterManagerCommitOutcome';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
+import { ClusterManagerCommitOutcome } from '@giantswarm/backstage-plugin-cluster-manager';
 import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
 import { HOSTING_FLOW_CONTEXT } from '../ModelHostingActions';
-import { ManifestList } from '../ManifestList';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
+import { ManifestList } from '@giantswarm/backstage-plugin-cluster-manager';
 import { NodeSizePicker } from './NodeSizePicker';
-import { PartialWriteOutcome } from './PartialWriteOutcome';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
+import { PartialWriteOutcome } from '@giantswarm/backstage-plugin-cluster-manager';
 import { PoolFitReview } from './PoolFitReview';
 import {
   CacheRefusalDetails,
@@ -353,7 +360,7 @@ export function AddGpuNodePoolPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sizingInput, sizes, installation]);
 
-  const canCommit = info?.modes.commit === true;
+  const canCommit = offersCommit(info, CLUSTER_MANAGER_TOOLS.createNodePool);
   const notConnected = write.failure?.kind === 'not-connected';
   const isBusy = write.isBusy && !judging;
   const done = Boolean(applied || committed?.commit?.pullRequest);

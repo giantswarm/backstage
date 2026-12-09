@@ -677,8 +677,27 @@ and a cluster's first pool registers its KServe backend.
   prices its sizes and the presets each hosts in the dry run, and the pool
   comes up after a while; deleting one is refused while a model is served on
   its nodes, naming them, unless forced; removing the cache is refused while
-  a served model reads from it. It offers mode `apply` only, and not the
-  Clusters page's `create_cluster` and `delete_cluster`.
+  a served model reads from it. Its pool and cache writes are mode `apply`
+  only, and it does not offer the Clusters page's `delete_cluster`.
+- Creating a cluster (the Platform section's `/platform/clusters/new` and the
+  classic Clusters page's dialog) answers from
+  `clusterCreationFixtureState.ts`: `list_releases` names an `aws` and an
+  `azure` line with active releases and a preview and a deprecated one it
+  does not create, and `create_cluster` renders the cluster's ConfigMap and
+  HelmRelease in `org-<organization>`, dry run and real, in both modes. Mode
+  `commit` lands in the organization's GitOps repository
+  (`example/<organization>-gitops`) where one of its workload clusters is
+  managed through GitOps, with a made-up pull request numbered from 301, and
+  is refused where none is. Values with a top-level key other than `global`
+  are refused in both modes (the review's failing state: type
+  `controlPlane: {}` under Values), and so is a name taken anywhere in the
+  installation, naming the namespace that has it. On fennel, the azure line has no release offered (it creates aws clusters only), so its Provider offers AWS alone. `list_releases` and a dry run answer after a second and a write after two, so the form's loading line, Checking…, Committing… and Deploying… show.
+  A cluster created is kept in memory until the page reloads;
+  one deployed (mode `apply`) is served to the Kubernetes fixture as its
+  ConfigMap and its HelmRelease, still reconciling, so the page Deploy lands
+  on says it is being created. One whose name starts with `fail` has its
+  HelmRelease's install failed, so the page shows the failed state with Try
+  again.
 - `create_node_pool` is described with its input schema (the accelerators,
   zones and cache the Add GPU node pool form offers): a fixture MCP server
   declares the schemas a page reads in `inputSchemas`.
@@ -959,8 +978,8 @@ modules and tests import (`giantswarm/no-fixture-imports` fails on any other imp
   KubeadmControlPlane, App, MachinePool with AWSMachinePool or
   KarpenterMachinePool (MachineDeployment with AzureMachineTemplate on Azure)
   objects, plus a Flux Kustomization (applied, with its
-  revision) and GitRepository per GitOps repository and a Release per release
-  the clusters run (`gsKubernetesObjectsOf` in
+  revision) and GitRepository per GitOps repository, a Release per release
+  the clusters run and an Organization per organization with a namespace (`gsKubernetesObjectsOf` in
   `@giantswarm/backstage-plugin-gs/fixtures`), which the Clusters pages and the
   Platform section's list and cluster pages read. Each management cluster has
   RBAC bindings (`rbacBuilders.ts`, from a seed of each installation's own),

@@ -23,7 +23,7 @@ import {
   organizationsQuery,
 } from './organizationsQuery';
 import { publicAgentsQuery } from './publicAgentsQuery';
-import { useMusterPluginApi } from './useMusterPluginApi';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
 import {
   useMusterServerAvailability,
   type MusterServerAvailability,
