@@ -155,6 +155,7 @@ describe('getTelemetryPageViewPayload', () => {
       'skills',
       'connectors',
       'models',
+      'netpolicies',
       'workflows',
       'workspaces',
     ])('reports the %s Customize tab as its view', tab => {
@@ -312,6 +313,12 @@ describe('getTelemetryPageViewPayload', () => {
     // The former Connectors tab redirects to the Connectors list.
     [
       '/organizations/acme-prod/payments/connectors',
+      { page: 'Organization detail', view: 'redirect' },
+      '/organizations/:installation/:name/*',
+    ],
+    // The former Egress tab lands on Members, as an unknown tab does.
+    [
+      '/organizations/acme-prod/payments/egress',
       { page: 'Organization detail', view: 'redirect' },
       '/organizations/:installation/:name/*',
     ],
@@ -932,6 +939,7 @@ describe('getTelemetryPageViewPayload', () => {
       '/customize/connectors/families',
       '/customize/connectors/internal',
       '/customize/models',
+      '/customize/netpolicies',
       '/customize/models/credentials/gazelle/kagent/operation',
       '/customize/models/gazelle/agent-platform/gpt-4o',
       '/customize/models/gazelle/agent-platform/gpt-4o/usage',

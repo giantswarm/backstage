@@ -1404,7 +1404,9 @@ export class AgentManagerFixtureState {
       helmReleases: agents,
       models: models.map(model => model.name),
       connectors: connectorsOf().map(connector => connector.name),
-      egressPolicies: egressPoliciesOf(namespace).map(policy => policy.name),
+      egressPolicies: this.egressPoliciesIn(installation, namespace).map(
+        policy => policy.name,
+      ),
       credentials: [
         // A Secret that does not exist is not erased.
         ...models.flatMap(model =>
@@ -1715,8 +1717,35 @@ export class AgentManagerFixtureState {
     installation: string,
     namespace: string,
   ): AgentManagerEgressPolicy[] {
-    this.mustKnowNamespace(installation, namespace);
-    return egressPoliciesOf(namespace);
+    if (namespace !== FIXTURE_PLATFORM_NAMESPACE) {
+      this.mustKnowNamespace(installation, namespace);
+    }
+    const failure = this.data.egressReadFailures.find(
+      candidate =>
+        candidate.installation === installation &&
+        candidate.namespace === namespace,
+    );
+    if (failure) {
+      throw refusal(
+        'backend_error',
+        `listing the EgressPolicies of ${namespace}: the server is currently unable to handle the request`,
+      );
+    }
+    return this.egressPoliciesIn(installation, namespace);
+  }
+
+  /** The EgressPolicies of a namespace, as the data set seeds them. */
+  private egressPoliciesIn(
+    installation: string,
+    namespace: string,
+  ): AgentManagerEgressPolicy[] {
+    return this.data.egressPolicies
+      .filter(
+        policy =>
+          policy.installation === installation &&
+          policy.namespace === namespace,
+      )
+      .map(({ name, destinations }) => ({ name, namespace, destinations }));
   }
 
   // Models and credential operations
@@ -2205,7 +2234,7 @@ export class AgentManagerFixtureState {
           key,
           url: connector.url,
         })),
-      ...egressPoliciesOf(namespace).flatMap(
+      ...this.egressPoliciesIn(installation, namespace).flatMap(
         (policy): CredentialReference[] => {
           const origins = policy.destinations
             .filter(
@@ -2801,7 +2830,9 @@ export class AgentManagerFixtureState {
     }
     for (const ref of agent.egressPolicyRefs ?? []) {
       if (
-        !egressPoliciesOf(agent.namespace).some(policy => policy.name === ref)
+        !this.egressPoliciesIn(installation, agent.namespace).some(
+          policy => policy.name === ref,
+        )
       ) {
         errors.push(
           `egressPolicyRefs: EgressPolicy "${ref}" not found in namespace ${agent.namespace}`,
@@ -3756,24 +3787,6 @@ function connectorsOf(): OrganizationConnector[] {
       accepted: true,
       managedBy: 'Helm',
       musterBindingOf: MUSTER_BINDING,
-    },
-  ];
-}
-
-/** The EgressPolicies every organization namespace has. */
-function egressPoliciesOf(namespace: string): AgentManagerEgressPolicy[] {
-  return [
-    {
-      name: 'package-registry',
-      namespace,
-      destinations: [
-        {
-          origin: 'https://registry.example.com:443',
-          credentialHeader: 'Authorization',
-          credentialSecret: 'tenant-credential-package-registry',
-          credentialKey: 'token',
-        },
-      ],
     },
   ];
 }

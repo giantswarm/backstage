@@ -27,7 +27,6 @@ import {
 } from '../../lib/organizations';
 import { organizationsRouteRef } from '../../routes';
 import { MembersTab } from './MembersTab';
-import { EgressTab } from './ResourceTabs';
 import { ORGANIZATION_PAGE_TABS } from './organizationTabs';
 import { OrganizationDeleteDialog } from './OrganizationDeleteDialog';
 import {
@@ -91,9 +90,9 @@ function OrganizationConnectorsRedirect({
 }
 
 /**
- * One Agent Platform organization: its Members and Egress, each a tab read
- * from agent-manager's organization tools as the signed-in person. Its
- * agents, models and connectors are on Customize, each filtered by owner;
+ * One Agent Platform organization: its Members, read from agent-manager's
+ * organization tools as the signed-in person. Its agents, models, connectors
+ * and network policies are on Customize, each filtered by owner;
  * `connectors` leads there. The organization and its namespace come from
  * `list_organizations`, never from a name: a member who does not manage it
  * gets its status only, one who manages it its summary too.
@@ -321,7 +320,7 @@ export function OrganizationPage({
             <EmptyStateCard
               title={`${title} is not ready yet`}
               description={[
-                `The operator has not created the namespace of ${name} on the installation ${installation} yet. This page shows its members and egress policies once it has.`,
+                `The operator has not created the namespace of ${name} on the installation ${installation} yet. This page shows its members once it has.`,
                 object?.ready?.status === 'False' && object.ready.message,
                 createdNext &&
                   (createdNext.endsWith('.') ? createdNext : `${createdNext}.`),
@@ -417,19 +416,10 @@ export function OrganizationPage({
               />
             }
           />
-          <Route
-            path="egress"
-            element={
-              <EgressTab
-                installation={installation}
-                organization={organization}
-                changesDisabledBy={changesDisabledBy}
-              />
-            }
-          />
           {/* An address the page does not have lands on Members, among them
-              the former `agents` and `models` tabs': an organization's agents
-              and models are on Customize. */}
+              the former `agents`, `models` and `egress` tabs': an
+              organization's agents, models and network policies are on
+              Customize. */}
           <Route
             path="*"
             element={<Navigate to={`${basePath}${search}`} replace />}

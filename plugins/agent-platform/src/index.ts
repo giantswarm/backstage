@@ -62,6 +62,7 @@ export {
 } from './components/CustomizeSkillsPanel';
 export type { CustomizeSkillsPanelProps } from './components/CustomizeSkillsPanel';
 export { CustomizeModelsPanel } from './components/CustomizeModelsPanel';
+export { CustomizeNetworkPoliciesPanel } from './components/CustomizeNetworkPoliciesPanel';
 export { ModelHostingEntry } from './components/ModelHostingEntry';
 export { CreateWorkspaceButton } from './components/CreateWorkspaceButton';
 export {
@@ -73,6 +74,7 @@ export { WorkspaceOrganizationSelect } from './components/WorkspaceOrganizationS
 export { CustomizeToolchainsPanel } from './components/CustomizeToolchainsPanel';
 export type { CustomizeToolchainsPanelProps } from './components/CustomizeToolchainsPanel';
 export type { CustomizeModelsPanelProps } from './components/CustomizeModelsPanel';
+export type { CustomizeNetworkPoliciesPanelProps } from './components/CustomizeNetworkPoliciesPanel';
 export { CustomizeModelPage } from './components/CustomizeModelPage';
 export { MODEL_PAGE_TABS } from './components/ModelDetailPage';
 export { WORKSPACE_PAGE_TABS } from './components/WorkspaceDetailPage';

@@ -81,6 +81,15 @@ export {
   type FixtureServingPreset,
 } from './hostingBuilders';
 export {
+  buildEgressPolicies,
+  buildEgressReadFailures,
+  CREDENTIAL_EGRESS_POLICY,
+  WITHOUT_EGRESS_POLICIES,
+  type FixtureEgressDestination,
+  type FixtureEgressPolicy,
+  type FixtureEgressReadFailure,
+} from './networkPolicyBuilders';
+export {
   buildModels,
   FIXTURE_MODEL_CONFIG,
   FIXTURE_PLATFORM_NAMESPACE,

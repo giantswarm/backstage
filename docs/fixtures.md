@@ -397,6 +397,17 @@ Configured (`INCOMPLETE_ORGANIZATION_MODEL`). `fennel`'s agent-manager predates
 model credential operations: its `set_organization_model` schema lacks the
 model fields, so the portal refuses every model write there.
 
+The network policies (`list_egress_policies`) come from the data set
+(`networkPolicyBuilders.ts`): `model-providers` in the platform's namespace,
+`package-registry` in each organization namespace (its origin adds
+`Authorization` from a credential Secret, so Replace credential is offered
+where the person is an admin), `docs-sites` of two origins in each ready
+one's, and `shared-docs` in the public namespace of the first organization
+the person is an admin of. The namespace of the first organization missing
+from git fails its read. `fennel`'s agent-manager (`WITHOUT_EGRESS_POLICIES`)
+does not announce the `egressPolicies` capability, so nothing is read there
+and its New agent form offers no network policies.
+
 Each organization lists five connectors (`list_organization_connectors`), one
 in each state the agent form tells apart: `issue-tracker` and `docs-search`
 ready, `deepwiki` with its credential missing and not accepted by kagent,

@@ -42,6 +42,7 @@ import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
 import { PortalSessionEndedAlert } from '../PortalSessionEndedAlert';
 import { PortalSessionEndedError } from '../../lib/portalSession';
 import { ServiceAccountKeyField } from '../ServiceAccountKeyField';
+import { useCustomizePaths } from '../../hooks/useCustomizePaths';
 import { serviceAccountKeyError } from '../../lib/modelConfigs';
 
 export type CredentialFormPageProps = {
@@ -419,31 +420,61 @@ function sameOrganization(
 }
 
 /**
- * Where a person starts a request again. An organization link names its
- * organization; a namespace link names only a namespace, so the place comes
- * from the request once read: Models for an installation's model, the
- * organization's page for anything of an organization.
+ * Where the portal starts a request like `operation` again: Customize ›
+ * Network policies for a replacement only network policies read (their
+ * Replace credential), Models for a model or a replacement only models read
+ * (Replace key on a model's page), none for the rest, which an agent starts.
+ */
+function restartTab(
+  operation: CredentialOperation | undefined,
+): 'networkPolicies' | 'models' | undefined {
+  if (!operation) {
+    return undefined;
+  }
+  const readers = operation.references ?? [];
+  const onlyRead = (kind: string) =>
+    readers.length > 0 && readers.every(reference => reference.kind === kind);
+  if (isReplacement(operation) && onlyRead('EgressPolicy')) {
+    return 'networkPolicies';
+  }
+  if (
+    operation.result?.kind === 'model' ||
+    (isReplacement(operation) && onlyRead('ModelConfig'))
+  ) {
+    return 'models';
+  }
+  return undefined;
+}
+
+/**
+ * Where a person starts a request again: Network policies or Models where
+ * the portal starts it (`restartTab`); an installation's connector or
+ * egress policy where they started it, any other installation request on
+ * Models; anything else of an organization where they started it. Unread, a
+ * namespace link's request (the address a model's opens on) starts on
+ * Models.
  */
 function startAgainPlace(
   operation: CredentialOperation | undefined,
   namespaceLink: boolean,
 ): string {
-  if (!namespaceLink) {
-    return 'the organization’s tab';
+  if (!operation) {
+    return namespaceLink ? 'Models' : 'where you started it';
   }
-  const target = operation?.organization;
-  if (!target) {
-    return 'Models or the organization’s page';
+  switch (restartTab(operation)) {
+    case 'networkPolicies':
+      return 'Network policies under Customize';
+    case 'models':
+      return 'Models';
+    default:
   }
-  if (target.scope === 'platform') {
-    const kind = operation?.result?.kind;
+  if (operation.organization.scope === 'platform') {
+    const kind = operation.result?.kind;
     return kind === 'connector' || kind === 'egressPolicy'
       ? 'where you started it'
       : 'Models';
   }
-  return target.organization
-    ? `the ${target.organization} organization’s page`
-    : 'the organization’s page';
+  return 'where you started it';
 }
 
 function operationPhase(
@@ -472,8 +503,8 @@ function operationPhase(
 
 /**
  * The Dev Portal's credential form of one organization's request: opened
- * from a model's page, the Egress tab, or the link an agent or a tool
- * sends (agent-manager's URL elicitation, `credentials.uiURL` with the
+ * from a model's page, the Network policies list, or the link an agent or a
+ * tool sends (agent-manager's URL elicitation, `credentials.uiURL` with the
  * operation's id as its last segment). It reads the operation's
  * confirmation before any value can be typed, posts the values with the
  * confirmation's version, and never shows a value back. A save interrupted
@@ -562,8 +593,26 @@ export function CredentialFormPage({
       : ['Enter a credential'],
   };
   const startAgainFrom = startAgainPlace(loaded?.operation, Boolean(namespace));
-  const backLink = organizationHref ? (
-    <Link href={organizationHref}>Back to {linkName ?? 'models'}</Link>
+  // Back to where the request starts again: Network policies on the
+  // policies' installation and owner, Models, or the organization.
+  const customizePaths = useCustomizePaths();
+  const restart = restartTab(loaded?.operation);
+  let backTarget: { href: string; label: string } | undefined;
+  if (restart === 'networkPolicies' && customizePaths.networkPolicies) {
+    backTarget = {
+      href: customizePaths.networkPolicies({
+        installation,
+        owner: loaded?.operation.organization.namespace,
+      }),
+      label: 'Network policies',
+    };
+  } else if (restart === 'models' && customizePaths.models) {
+    backTarget = { href: customizePaths.models, label: 'models' };
+  } else if (organizationHref) {
+    backTarget = { href: organizationHref, label: linkName ?? 'models' };
+  }
+  const backLink = backTarget ? (
+    <Link href={backTarget.href}>Back to {backTarget.label}</Link>
   ) : undefined;
 
   const pairs = loaded ? requestedPairs(loaded.operation) : [];
@@ -729,8 +778,8 @@ export function CredentialFormPage({
           title="This link names no request"
           description={
             namespace
-              ? 'A credential is entered for one request: from Models, from an organization’s page, or from the link an agent sends you.'
-              : `A credential is entered for one request: from a model’s page, from the Egress tab of ${name}, or from the link an agent sends you.`
+              ? 'A credential is entered for one request: from Models, from Network policies under Customize, or from the link an agent sends you.'
+              : `A credential is entered for one request: from a model’s page, from Network policies under Customize, or from the link an agent sends you.`
           }
           actions={backLink}
         />
@@ -818,7 +867,7 @@ export function CredentialFormPage({
           description={
             namespace
               ? `The request writes in another namespace. Open it from ${startAgainPlace(operation, true)} or ask the agent again.`
-              : `The link names ${name}, but the request is for ${operation.organization.organization ?? 'another organization'}. Nothing is shown or saved: open the request from that organization's tab, or ask the agent again.`
+              : `The link names ${name}, but the request is for ${operation.organization.organization ?? 'another organization'}. Nothing is shown or saved: open the request from where you started it, or ask the agent again.`
           }
           actions={backLink}
         />
