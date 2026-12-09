@@ -248,8 +248,8 @@ describe('CustomizePage', () => {
       ['Skills (71)', '/customize/skills'],
       ['Connectors (7)', '/customize/connectors'],
       ['Models (3)', '/customize/models'],
-      ['Network policies', '/customize/netpolicies'],
       ['Workflows (2)', '/customize/workflows'],
+      ['Network policies', '/customize/netpolicies'],
     ]);
     expect(screen.getByRole('tab', { selected: true })).toHaveTextContent(
       'Agents',
@@ -304,8 +304,8 @@ describe('CustomizePage', () => {
       'Skills (71)',
       'Connectors',
       'Models',
-      'Network policies',
       'Workflows',
+      'Network policies',
     ]);
     expect(document.querySelector('[data-count="loading"]')).toBeNull();
   });
@@ -704,9 +704,9 @@ describe('CustomizePage', () => {
         'Skills (71)',
         'Connectors (7)',
         'Models (3)',
-        'Network policies',
         'Workflows (2)',
         'Workspaces (2)',
+        'Network policies',
       ]);
       expect(screen.getByText(/^Workspaces panel/)).toBeInTheDocument();
       // The Organization scope beside the Environment control.
@@ -764,10 +764,10 @@ describe('CustomizePage', () => {
         'Skills',
         'Connectors',
         'Models',
-        'Network policies',
         'Workflows',
         'Workspaces',
         'Toolchains',
+        'Network policies',
       ]);
       expect(screen.getByText(/^Toolchains panel/)).toBeInTheDocument();
       expect(

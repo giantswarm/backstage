@@ -115,14 +115,6 @@ export const CUSTOMIZE_TABS: CustomizeTab[] = [
     },
   },
   {
-    // The network policies (kagent EgressPolicies) of the platform and of
-    // the person's organizations, read through agent-manager.
-    id: 'netpolicies',
-    title: 'Network policies',
-    searchLabel: 'Search network policies',
-    component: 'kagent',
-  },
-  {
     id: 'workflows',
     title: 'Workflows',
     searchLabel: 'Search workflows',
@@ -139,8 +131,8 @@ export const CUSTOMIZE_TABS: CustomizeTab[] = [
     component: 'muster',
   },
   {
-    // Last: the tab the fewest people use. Offered only where an
-    // installation in scope has the toolchain-manager (`hasToolchains`).
+    // Offered only where an installation in scope has the
+    // toolchain-manager (`hasToolchains`).
     id: 'toolchains',
     title: 'Toolchains',
     searchLabel: 'Search toolchains',
@@ -149,6 +141,14 @@ export const CUSTOMIZE_TABS: CustomizeTab[] = [
       label: 'New toolchain',
       routeRef: agentPlatformPlugin.routes.newToolchain,
     },
+  },
+  {
+    // Last. The network policies (kagent EgressPolicies) of the platform and of
+    // the person's organizations, read through agent-manager.
+    id: 'netpolicies',
+    title: 'Network policies',
+    searchLabel: 'Search network policies',
+    component: 'kagent',
   },
 ];
 

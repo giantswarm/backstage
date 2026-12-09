@@ -58,7 +58,7 @@ always the person's own: kagent answers only for the caller.
 ## Customize
 
 `/customize` (`CustomizePage`) has the tabs Agents, Skills, Connectors, Models,
-Network policies, Workflows, Workspaces and Toolchains; Workspaces and Toolchains only where an
+Workflows, Workspaces, Toolchains and Network policies; Workspaces and Toolchains only where an
 installation in scope runs their manager. An environment selector appears when there is more than one
 environment.
 
