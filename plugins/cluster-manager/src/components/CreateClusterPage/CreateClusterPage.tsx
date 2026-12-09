@@ -17,13 +17,15 @@ import {
 
 import { useCreateClusterOffer } from '../../hooks/useCreateClusterOffer';
 import {
+  useCreateClusterForm,
+  type CreateClusterForm,
+} from '../../hooks/useCreateClusterForm';
+import {
   CreateClusterFields,
   CreateClusterOutcome,
   CreateClusterReview,
-  useCreateClusterForm,
-  type CreateClusterForm,
+  writeLabel,
 } from '../CreateClusterForm';
-import { writeLabel } from '../CreateClusterDialog/CreateClusterDialog';
 
 /** A cluster's page, by the parameters of the app's route ref for it. */
 export type ClusterPageParams = {
@@ -88,7 +90,7 @@ export function CreateClusterPage({ links }: { links: CreateClusterLinks }) {
       <Route
         path="review"
         element={
-          form.isReviewing ? (
+          form.isReviewing || isWriting(form) ? (
             <ReviewStep form={form} links={links} />
           ) : (
             <Navigate to={links.details} replace />
@@ -98,6 +100,14 @@ export function CreateClusterPage({ links }: { links: CreateClusterLinks }) {
       <Route path="*" element={<Navigate to={links.details} replace />} />
     </Routes>
   );
+}
+
+/**
+ * A Deploy or Commit is running: the review stays on screen until it
+ * settles, so its outcome (the pull request, the partial apply) is shown.
+ */
+function isWriting(form: CreateClusterForm): boolean {
+  return form.write.isBusy && !form.judging;
 }
 
 function Frame({
@@ -129,7 +139,12 @@ function Frame({
       documentTitle={['New cluster', 'Clusters', 'Platform']}
       context="Platform / Clusters"
       steps={[
-        { id: 'details', label: 'Details', href: links.details },
+        {
+          id: 'details',
+          label: 'Details',
+          // No way back to the form while the write runs.
+          href: isWriting(form) ? undefined : links.details,
+        },
         { id: 'review', label: 'Review' },
       ]}
       currentStep={step}
@@ -151,12 +166,14 @@ function DetailsStep({
   links: CreateClusterLinks;
 }) {
   const navigate = useNavigate();
-  const { isReviewing, isDone, backToForm, review, judging } = form;
-  // Back on the form (Back, the step strip, the browser): its review is
-  // asked again on Review, for the form as it then stands. On arrival only:
-  // Review sets the answers here before it moves on.
+  const { isReviewing, backToForm, review, judging } = form;
+  const writing = isWriting(form);
+  // Back on the form (Back, the step strip, the browser): its review, and an
+  // earlier write's outcome, go; Review asks again for the form as it then
+  // stands. On arrival only: Review sets the answers here before it moves
+  // on. Not while a write runs: the browser's Back returns to the review.
   useEffect(() => {
-    if (isReviewing && !isDone) {
+    if (isReviewing && !writing) {
       backToForm();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -188,6 +205,9 @@ function DetailsStep({
   );
   useProvidePageHeaderActions(actions);
 
+  if (writing) {
+    return <Navigate to={links.review} replace />;
+  }
   return (
     <Frame form={form} links={links} step="details">
       <WizardStepHeading title="Describe the cluster">
@@ -218,14 +238,11 @@ function ReviewStep({
   const { mode, isBusy, isDone, applied, committed, write, submit } = form;
 
   const onWrite = useCallback(async () => {
+    // The mode sent, not the one the answer may repeat.
+    const sent = mode;
     const result = await submit();
     // Applied whole: the cluster's page follows it as it comes up.
-    if (
-      result &&
-      !result.dryRun &&
-      result.mode === 'apply' &&
-      !result.partial
-    ) {
+    if (result && sent === 'apply' && !result.partial) {
       navigate(
         links.cluster({
           installationName: form.target!,
@@ -234,7 +251,7 @@ function ReviewStep({
         }),
       );
     }
-  }, [submit, navigate, links, form.target]);
+  }, [mode, submit, navigate, links, form.target]);
 
   const onBack = useCallback(() => navigate(links.details), [navigate, links]);
 
@@ -258,7 +275,7 @@ function ReviewStep({
   }, [committed, links.clusters, onWrite, mode, isBusy, applied, write.isBusy]);
   useProvidePageHeaderActions(actions);
 
-  const noMode = !form.preview && !form.notConnected;
+  const refusal = refusalOf(form);
   return (
     <Frame
       form={form}
@@ -267,16 +284,16 @@ function ReviewStep({
       onBack={isDone || isBusy ? undefined : onBack}
     >
       <WizardStepHeading title="Review and create">
-        cluster-manager checked the cluster both ways it can be written: as a
-        pull request in the repository that owns the organization, or applied on
-        the environment. Choose one.
+        {form.verdicts?.commit.state === 'unavailable'
+          ? 'cluster-manager checked the cluster as it would be applied on the environment.'
+          : 'cluster-manager checked the cluster both ways it can be written: as a pull request in the repository that owns the organization, or applied on the environment. Choose one.'}
       </WizardStepHeading>
       <Flex direction="column" gap="4">
-        {noMode && (
+        {refusal && (
           <Alert
             status="danger"
             title="Could not create the cluster as described"
-            description="cluster-manager refused both ways of writing it; the notes below say why. Go back to change the details."
+            description={`${refusal} Go back to change the details.`}
           />
         )}
         <CreateClusterReview form={form} collapseManifests />
@@ -284,4 +301,27 @@ function ReviewStep({
       </Flex>
     </Frame>
   );
+}
+
+/**
+ * Why neither mode can write the cluster, worded for the modes cluster-manager
+ * was asked: `undefined` where one can, or where signing in comes first.
+ */
+function refusalOf(form: CreateClusterForm): string | undefined {
+  const { verdicts } = form;
+  if (!verdicts || form.preview || form.notConnected) {
+    return undefined;
+  }
+  const refused = (['commit', 'apply'] as const).filter(
+    mode => verdicts[mode].state === 'refused',
+  );
+  if (refused.length === 2) {
+    return 'cluster-manager refused both ways of writing it; the notes below say why.';
+  }
+  if (refused.length === 1) {
+    return refused[0] === 'apply'
+      ? 'cluster-manager refused to deploy it; the note below says why.'
+      : 'cluster-manager refused to commit it; the note below says why.';
+  }
+  return 'Neither way of writing it is available here; the notes below say why.';
 }

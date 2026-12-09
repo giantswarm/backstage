@@ -90,6 +90,10 @@ export type CreateClusterScenario = {
   notConnected?: boolean;
   /** list_releases never answers. */
   releasesPending?: boolean;
+  /** create_cluster's dry runs answer once this settles. */
+  dryRunGate?: Promise<void>;
+  /** create_cluster's writes (not its dry runs) answer once this settles. */
+  writeGate?: Promise<void>;
 };
 
 export const VALUES_REFUSED =
@@ -122,6 +126,7 @@ export function makeCreateClusterMusterApi(
           if (scenario.notConnected) {
             throw new Error('tool not found: x_cluster-manager_create_cluster');
           }
+          await (args.dryRun ? scenario.dryRunGate : scenario.writeGate);
           if (args.mode === 'commit') {
             if (scenario.commitRefused) {
               throw new Error(NOT_FROM_GIT);

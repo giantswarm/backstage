@@ -4,7 +4,7 @@ import { mockApis, TestApiProvider } from '@backstage/test-utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Route, Routes, useParams } from 'react-router-dom';
+import { Link, Route, Routes, useParams } from 'react-router-dom';
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- cluster-manager is reached and signed in to through muster.
 import { musterApiRef } from '@giantswarm/backstage-plugin-muster';
 import {
@@ -88,6 +88,8 @@ async function renderPage(
     >
       <QueryClientProvider client={queryClient}>
         <PageHeaderActionsProvider>
+          {/* Leaves the review as the browser's Back would. */}
+          <Link to={LINKS.details}>Leave for Details</Link>
           <Routes>
             <Route
               path="/platform/clusters/new/*"
@@ -104,7 +106,24 @@ async function renderPage(
     </TestApiProvider>,
     { initialRouteEntries: [path], mountPath: '/*' },
   );
-  return { callTool };
+  return { callTool, queryClient };
+}
+
+/** A promise and the function that settles it. */
+function gate() {
+  let open = () => {};
+  const promise = new Promise<void>(resolve => {
+    open = resolve;
+  });
+  return { promise, open };
+}
+
+/** The `create_cluster` calls that wrote, not dry-ran. */
+function writes(callTool: jest.Mock) {
+  return callTool.mock.calls.filter(
+    ([name, args]) =>
+      name === 'x_cluster-manager_create_cluster' && !args.dryRun,
+  );
 }
 
 async function fillAndReview(user: ReturnType<typeof userEvent.setup>) {
@@ -201,6 +220,94 @@ describe('CreateClusterPage', () => {
     expect(screen.getByRole('radio', { name: /^Commit/ })).toBeDisabled();
     expect(screen.getByRole('radio', { name: /^Deploy/ })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Deploy' })).toBeDisabled();
+  });
+
+  it('keeps the review while Commit runs, then shows its pull request', async () => {
+    const user = userEvent.setup();
+    const write = gate();
+    const { callTool } = await renderPage({
+      commit: true,
+      writeGate: write.promise,
+    });
+    await fillAndReview(user);
+
+    await user.click(screen.getByRole('button', { name: 'Commit' }));
+    expect(
+      await screen.findByRole('button', { name: 'Committing…' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Details' })).toBeNull();
+
+    await user.click(screen.getByRole('link', { name: 'Leave for Details' }));
+    expect(
+      screen.getByRole('heading', { name: 'Review and create' }),
+    ).toBeInTheDocument();
+
+    write.open();
+    expect(
+      await screen.findByText('Pull request #7 opened as jane'),
+    ).toBeInTheDocument();
+    expect(writes(callTool)).toHaveLength(1);
+  });
+
+  it('writes the cluster the review checked, not the form edited since', async () => {
+    const user = userEvent.setup();
+    const dryRun = gate();
+    const { callTool } = await renderPage({ dryRunGate: dryRun.promise });
+    await user.click(
+      await screen.findByRole('button', { name: /Pick an organization/ }),
+    );
+    await user.click(await screen.findByRole('option', { name: 'acme' }));
+    await user.type(screen.getByLabelText(/^Name/), 'demo1');
+    await user.click(screen.getByRole('button', { name: 'Review' }));
+    await screen.findByRole('button', { name: 'Checking…' });
+    await user.clear(screen.getByLabelText(/^Name/));
+    await user.type(screen.getByLabelText(/^Name/), 'demo2');
+
+    dryRun.open();
+    await screen.findByTestId('cluster-review');
+    await user.click(screen.getByRole('button', { name: 'Deploy' }));
+
+    await waitFor(() => expect(writes(callTool)).toHaveLength(1));
+    expect(writes(callTool)[0][1]).toMatchObject({ name: 'demo1' });
+  });
+
+  it('starts a new cluster on Details after a Commit', async () => {
+    const user = userEvent.setup();
+    await renderPage({ commit: true });
+    await fillAndReview(user);
+    await user.click(screen.getByRole('button', { name: 'Commit' }));
+    await screen.findByText('Pull request #7 opened as jane');
+
+    await user.click(screen.getByRole('link', { name: 'Details' }));
+    await user.click(await screen.findByRole('button', { name: 'Review' }));
+    await screen.findByTestId('cluster-review');
+
+    expect(screen.queryByText('Pull request #7 opened as jane')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Commit' })).toBeEnabled();
+  });
+
+  it('words the refusal for Deploy alone where Commit is not offered', async () => {
+    const user = userEvent.setup();
+    await renderPage({ applyRefused: true });
+    await fillAndReview(user);
+
+    expect(
+      screen.getByText(/cluster-manager refused to deploy it/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/both ways/)).toBeNull();
+  });
+
+  it('keeps cluster-manager’s reads out of a persisted cache', async () => {
+    const user = userEvent.setup();
+    const { queryClient } = await renderPage({ commit: true });
+    await fillAndReview(user);
+
+    const reads = queryClient
+      .getQueryCache()
+      .getAll()
+      .filter(query => query.queryKey[0] === 'muster');
+    expect(reads).not.toHaveLength(0);
+    expect(reads.every(query => query.meta?.persist === false)).toBe(true);
   });
 
   it('keeps the form on Back from the review', async () => {

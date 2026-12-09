@@ -1,10 +1,10 @@
 import { Flex, Radio, RadioGroup, Text } from '@backstage/ui';
 import { SimpleAccordion } from '@giantswarm/backstage-plugin-ui-react';
 
-import type { WriteMode } from '../../lib/clusterManager';
-import { modeBlocker, type ModeVerdicts } from '../../lib/clusterWrites';
-import { ManifestList } from '../ManifestList';
-import type { CreateClusterForm } from './useCreateClusterForm';
+import type { WriteMode } from '../../../lib/clusterManager';
+import { modeBlocker, type ModeVerdicts } from '../../../lib/clusterWrites';
+import { ManifestList } from '../../ManifestList';
+import type { CreateClusterForm } from '../../../hooks/useCreateClusterForm';
 
 /**
  * The create-cluster review: the cluster the dry run composed, the two modes

@@ -829,8 +829,11 @@ the pull request's files, the rendered manifests folded under Technical
 details. A Deploy lands on the new cluster's page, which shows it being
 created; a Commit stays on the review with the pull request and Back to
 clusters. Where neither dry run passed, the review says it could not create
-the cluster and the notes say why. The classic dialog and this page share
-the form (`useCreateClusterForm`).
+the cluster and the notes say why. Deploy and Commit write what the review
+checked, whatever the form says since; while one runs, the review cannot be
+left for Details, and going back to Details afterwards starts another
+cluster. cluster-manager's reads are never kept in a persisted query cache.
+The classic dialog and this page share the form (`useCreateClusterForm`).
 
 A cluster's page, `/platform/clusters/<installation>/<namespace>/<name>`
 (`PlatformClusterPage` from the gs plugin, at the app's

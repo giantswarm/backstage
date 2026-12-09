@@ -38,6 +38,12 @@ import {
 import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
 
 /**
+ * One person's view through muster: kept out of every persisted query cache,
+ * gs's Clusters pages' included.
+ */
+const NOT_PERSISTED = { persist: false } as const;
+
+/**
  * cluster-manager's tools on one installation, as the signed-in person —
  * `undefined` without the muster plugin or without an installation.
  */
@@ -74,6 +80,7 @@ export function useClusterManagerInfo(
   const client = useClusterManagerClient(installation);
   const { data, error, isPending, fetchStatus } = useQuery({
     queryKey: musterClusterManagerInfoQueryKey(installation ?? ''),
+    meta: NOT_PERSISTED,
     enabled: Boolean(client),
     queryFn: () => client!.getInfo(),
     staleTime: 60_000,
@@ -101,6 +108,7 @@ export function useManagedClusters(
   const client = useClusterManagerClient(installation);
   const { data, error, refetch, isPending, fetchStatus } = useQuery({
     queryKey: musterClustersQueryKey(installation ?? ''),
+    meta: NOT_PERSISTED,
     enabled: Boolean(client),
     queryFn: () => client!.listClusters(),
     staleTime: 30_000,
@@ -133,6 +141,7 @@ export function useCreateNodePoolSchema(
   const client = useClusterManagerClient(installation);
   const { data, isPending, fetchStatus } = useQuery({
     queryKey: musterCreateNodePoolSchemaQueryKey(installation ?? ''),
+    meta: NOT_PERSISTED,
     enabled: Boolean(client),
     queryFn: () => client!.createNodePoolSchema(),
     staleTime: 5 * 60_000,
@@ -166,6 +175,7 @@ export function useInstallationsOfferingState(
   const queries = useQueries({
     queries: installations.map(installation => ({
       queryKey: musterClusterManagerInfoQueryKey(installation),
+      meta: NOT_PERSISTED,
       enabled: Boolean(musterApi),
       queryFn: () =>
         new ClusterManagerClient(musterApi!, installation).getInfo(),
@@ -355,6 +365,7 @@ export function useClusterReleases(installation: string | undefined) {
   const client = useClusterManagerClient(installation);
   const { data, error, isPending, fetchStatus } = useQuery({
     queryKey: musterClusterReleasesQueryKey(installation ?? ''),
+    meta: NOT_PERSISTED,
     enabled: Boolean(client),
     queryFn: () => client!.listReleases(),
     staleTime: 5 * 60_000,

@@ -12,19 +12,19 @@ import {
   DIALOG_FORM_STYLE,
 } from '@giantswarm/backstage-plugin-ui-react';
 
-import type { WriteMode } from '../../lib/clusterManager';
+import { useCreateClusterForm } from '../../hooks/useCreateClusterForm';
 import {
   CreateClusterFields,
   CreateClusterOutcome,
   CreateClusterReview,
-  useCreateClusterForm,
+  writeLabel,
 } from '../CreateClusterForm';
 
 export {
   clusterNameProblem,
   defaultRelease,
   parseValues,
-} from '../CreateClusterForm';
+} from '../../hooks/useCreateClusterForm';
 
 export type CreateClusterDialogProps = {
   isOpen: boolean;
@@ -126,11 +126,4 @@ export function CreateClusterDialog({
       )}
     </BusyDialog>
   );
-}
-
-export function writeLabel(mode: WriteMode | undefined, busy: boolean): string {
-  if (mode === 'commit') {
-    return busy ? 'Committing…' : 'Commit';
-  }
-  return busy ? 'Deploying…' : 'Deploy';
 }

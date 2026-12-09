@@ -1,10 +1,10 @@
 import { Alert } from '@backstage/ui';
 
-import { CLUSTER_MANAGER_SERVER } from '../../lib/clusterManager';
-import { ClusterManagerCommitOutcome } from '../ClusterManagerCommitOutcome';
-import { NotConnectedAlert } from '../NotConnectedAlert';
-import { PartialWriteOutcome } from '../PartialWriteOutcome';
-import type { CreateClusterForm } from './useCreateClusterForm';
+import { CLUSTER_MANAGER_SERVER } from '../../../lib/clusterManager';
+import { ClusterManagerCommitOutcome } from '../../ClusterManagerCommitOutcome';
+import { NotConnectedAlert } from '../../NotConnectedAlert';
+import { PartialWriteOutcome } from '../../PartialWriteOutcome';
+import type { CreateClusterForm } from '../../../hooks/useCreateClusterForm';
 
 /**
  * What became of the create: cluster-manager's refusal, the sign-in it needs,

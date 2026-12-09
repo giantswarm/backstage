@@ -16,7 +16,7 @@ import {
   useClusterReleases,
   useClusterWrite,
   useManagedClusters,
-} from '../../hooks/useClusterManager';
+} from './useClusterManager';
 import {
   CLUSTER_MANAGER_TOOLS,
   isValidClusterName,
@@ -25,14 +25,14 @@ import {
   type ClusterWriteResult,
   type CreateClusterInput,
   type WriteMode,
-} from '../../lib/clusterManager';
+} from '../lib/clusterManager';
 import {
   judgeModes,
   notConnectedOf,
   preferredMode,
   previewOf,
   type ModeVerdicts,
-} from '../../lib/clusterWrites';
+} from '../lib/clusterWrites';
 
 /** The providers whose cloud identity is an `AWSClusterRoleIdentity`. */
 const AWS_IDENTITY_PROVIDERS = ['aws', 'eks'];
@@ -125,6 +125,9 @@ export function useCreateClusterForm({
   const [description, setDescription] = useState('');
   const [valuesText, setValuesText] = useState('');
   const [verdicts, setVerdicts] = useState<ModeVerdicts>();
+  // The input the verdicts are about: what Deploy and Commit send, whatever
+  // the fields say since.
+  const [reviewed, setReviewed] = useState<CreateClusterInput>();
   const [mode, setMode] = useState<WriteMode>();
   const [judging, setJudging] = useState(false);
   const [applied, setApplied] = useState<ClusterWriteResult>();
@@ -194,6 +197,7 @@ export function useCreateClusterForm({
       setDescription('');
       setValuesText('');
       setVerdicts(undefined);
+      setReviewed(undefined);
       setJudging(false);
       setMode(undefined);
       setApplied(undefined);
@@ -240,6 +244,9 @@ export function useCreateClusterForm({
   /** The dry runs of the form as it stands, one per mode offered. */
   const judge = async (judged: CreateClusterInput): Promise<boolean> => {
     setJudging(true);
+    // A new review is about another cluster: an earlier write's outcome goes.
+    setApplied(undefined);
+    setCommitted(undefined);
     const isCurrent = startAnswer();
     try {
       const answers = await judgeModes(
@@ -251,6 +258,7 @@ export function useCreateClusterForm({
       }
       write.reset();
       setVerdicts(answers);
+      setReviewed(judged);
       setMode(preferredMode(answers));
       return true;
     } finally {
@@ -276,15 +284,16 @@ export function useCreateClusterForm({
   };
 
   /**
-   * Deploy or Commit, and Continue after a partial Deploy: the same call. The
-   * result, or `undefined` where cluster-manager refused (`write.failure`).
+   * Deploy or Commit, and Continue after a partial Deploy: the same call, of
+   * the input the review's dry runs checked. The result, or `undefined` where
+   * cluster-manager refused (`write.failure`).
    */
   const submit = async (): Promise<ClusterWriteResult | undefined> => {
-    if (!input || !mode) {
+    if (!reviewed || !mode) {
       return undefined;
     }
     try {
-      const result = await write.create(input, { mode });
+      const result = await write.create(reviewed, { mode });
       if (mode === 'commit') {
         setCommitted(result);
       } else {
@@ -297,17 +306,23 @@ export function useCreateClusterForm({
     }
   };
 
-  /** Back from the review to the form, which keeps what was typed. */
+  /**
+   * Back from the review to the form, which keeps what was typed: the review
+   * and an earlier write's outcome go, so the form can create another.
+   */
   const backToForm = () => {
     setVerdicts(undefined);
+    setReviewed(undefined);
+    setApplied(undefined);
+    setCommitted(undefined);
     write.reset();
   };
 
   /** Signed in to cluster-manager: refused dry runs ask again. */
   const onSignedIn = () => {
     write.reset();
-    if (input && notConnectedOf(verdicts)) {
-      void judge(input);
+    if (reviewed && notConnectedOf(verdicts)) {
+      void judge(reviewed);
     }
   };
 
@@ -346,6 +361,7 @@ export function useCreateClusterForm({
     providerError,
     organizationError,
     input,
+    reviewed,
     verdicts,
     mode,
     setMode,

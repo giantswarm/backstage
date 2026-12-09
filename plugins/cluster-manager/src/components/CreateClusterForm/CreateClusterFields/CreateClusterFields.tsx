@@ -1,7 +1,10 @@
 import { Alert, Flex, Select, TextAreaField, TextField } from '@backstage/ui';
 
-import type { ClusterRelease } from '../../lib/clusterManager';
-import { CHART_DEFAULT, type CreateClusterForm } from './useCreateClusterForm';
+import type { ClusterRelease } from '../../../lib/clusterManager';
+import {
+  CHART_DEFAULT,
+  type CreateClusterForm,
+} from '../../../hooks/useCreateClusterForm';
 
 const CHART_DEFAULT_KEY = 'chart-default';
 
