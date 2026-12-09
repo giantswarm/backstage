@@ -19973,12 +19973,12 @@ __metadata:
   linkType: hard
 
 "@stoplight/json-schema-viewer@npm:^4.16.4":
-  version: 4.16.4
-  resolution: "@stoplight/json-schema-viewer@npm:4.16.4"
+  version: 4.16.5
+  resolution: "@stoplight/json-schema-viewer@npm:4.16.5"
   dependencies:
     "@stoplight/json": "npm:^3.20.1"
     "@stoplight/json-schema-tree": "npm:^4.0.0"
-    "@stoplight/react-error-boundary": "npm:^2.0.0"
+    "@stoplight/react-error-boundary": "npm:^3.0.0"
     "@types/json-schema": "npm:^7.0.7"
     classnames: "npm:^2.2.6"
     fnv-plus: "npm:^1.3.1"
@@ -19990,7 +19990,7 @@ __metadata:
     "@stoplight/mosaic-code-viewer": ^1.32
     react: ">=16.8"
     react-dom: ">=16.8"
-  checksum: 10c0/f637d4b4ffe4007dbfe9686b63da1cb5f8c3631243afaf4a4aa0b038b80ccc4a8fe12e840f387eeb2cc495d22599bcb64640a2135baaf0f48318822ba8e944e1
+  checksum: 10c0/a3208d6926cd7d1399210933bb7a3fb0b266905b9e0c6a801358f2b14d3df2c7dbdbd039c5517729db1294cb8d08c7e5b82e83a519a43aa0e1584eaf9b4baf04
   languageName: node
   linkType: hard
 
@@ -20171,6 +20171,15 @@ __metadata:
     react: ">=16.8"
     react-dom: ">=16.8"
   checksum: 10c0/784a1b026edfda39710689a67786d24ee63048ffbf2fc3f6bee124de82e020023de9ab0472013d5f1a5db384444418af70be179cb69b5a525de8b8d9427e7a53
+  languageName: node
+  linkType: hard
+
+"@stoplight/react-error-boundary@npm:^3.0.0":
+  version: 3.0.0
+  resolution: "@stoplight/react-error-boundary@npm:3.0.0"
+  peerDependencies:
+    react: ">=16.8"
+  checksum: 10c0/d08cb247972a4ce962eed169bec817005417904c767bdfb8e02947b8808e2487a3adfafc699e7c2eacb1df43031fa30c0c722532fb9243bfd34c85eb5c58c836
   languageName: node
   linkType: hard
 
