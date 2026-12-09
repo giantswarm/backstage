@@ -116,6 +116,28 @@ describe('ClusterCreationFixtureState', () => {
     expect(state.kubernetesObjectsOf(gitOps.installation)).toBe(objects);
   });
 
+  it('serves the HelmRelease of a cluster named fail… as failed to install, of any other as reconciling', () => {
+    const state = new ClusterCreationFixtureState(data);
+    const { gitOps } = organizations();
+    const args = {
+      organization: gitOps.organization,
+      provider: 'aws',
+      mode: 'apply',
+    };
+    state.createCluster(gitOps.installation, { ...args, name: 'fail1' });
+    state.createCluster(gitOps.installation, { ...args, name: 'fixture8' });
+    const ready = (name: string) =>
+      (
+        state
+          .kubernetesObjectsOf(gitOps.installation)
+          .find(o => o.kind === 'HelmRelease' && o.metadata.name === name) as {
+          status: { conditions: { type: string; status: string }[] };
+        }
+      ).status.conditions.find(c => c.type === 'Ready')?.status;
+    expect(ready('fail1')).toBe('False');
+    expect(ready('fixture8')).toBe('Unknown');
+  });
+
   it('commits to the organization’s GitOps repository, with a pull request', () => {
     const state = new ClusterCreationFixtureState(data);
     const { gitOps } = organizations();

@@ -15,3 +15,21 @@ const PROVIDER_LABELS: Record<string, string> = {
 export function providerLabel(id: string): string {
   return PROVIDER_LABELS[id] ?? id;
 }
+
+/** Where Giant Swarm keeps each cluster release's notes, one directory per provider. */
+const RELEASES_TREE = 'https://github.com/giantswarm/releases/tree/master';
+
+/**
+ * The providers whose directory in giantswarm/releases is not named by their
+ * id; every other provider's directory is its id.
+ */
+const RELEASES_DIRECTORIES: Record<string, string> = {
+  capa: 'aws',
+  capz: 'azure',
+};
+
+/** The release notes of a provider's release: its directory in giantswarm/releases. */
+export function releaseNotesUrl(provider: string, version: string): string {
+  const directory = RELEASES_DIRECTORIES[provider] ?? provider;
+  return `${RELEASES_TREE}/${directory}/v${version.replace(/^v/, '')}`;
+}

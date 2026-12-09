@@ -829,7 +829,7 @@ creates one per row (a green check for a create, a marker of its own for any
 other action), both modes' dry runs with their notes and the pull request's
 files, and the manifests as one YAML document folded under Technical
 details. The form names the providers (AWS, EKS, Azure, …, from
-`providerLabels.ts`) and offers only the releases `create_cluster` creates.
+`providerLabels.ts`) and offers only the releases `create_cluster` creates, with a link to the chosen release's notes in giantswarm/releases (`releaseNotesUrl`).
 A Deploy lands on the new cluster's page, which says it is being created,
 without Try again; a Commit stays on the review with the pull request and Back to
 clusters. Where neither dry run passed, the review says it could not create

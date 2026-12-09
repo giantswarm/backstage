@@ -1,7 +1,8 @@
 import { Alert, Flex, Select, TextAreaField, TextField } from '@backstage/ui';
+import { ExternalLink } from '@giantswarm/backstage-plugin-ui-react';
 
 import type { ClusterRelease } from '../../../lib/clusterManager';
-import { providerLabel } from '../../../lib/providerLabels';
+import { providerLabel, releaseNotesUrl } from '../../../lib/providerLabels';
 import {
   CHART_DEFAULT,
   type CreateClusterForm,
@@ -94,17 +95,30 @@ export function CreateClusterFields({
         />
         {providerError.message}
       </div>
-      <Select
-        label="Release"
-        isRequired
-        placeholder={pickerPlaceholder(target, releases.isLoading, 'release')}
-        options={lineReleases.map(candidate => ({
-          id: candidate.version,
-          label: releaseLabel(candidate),
-        }))}
-        selectedKey={chosenRelease ?? null}
-        onSelectionChange={key => key && form.setRelease(String(key))}
-      />
+      <Flex direction="column" gap="2" align="start">
+        <div style={{ alignSelf: 'stretch' }}>
+          <Select
+            label="Release"
+            isRequired
+            placeholder={pickerPlaceholder(
+              target,
+              releases.isLoading,
+              'release',
+            )}
+            options={lineReleases.map(candidate => ({
+              id: candidate.version,
+              label: releaseLabel(candidate),
+            }))}
+            selectedKey={chosenRelease ?? null}
+            onSelectionChange={key => key && form.setRelease(String(key))}
+          />
+        </div>
+        {line && chosenRelease && (
+          <ExternalLink href={releaseNotesUrl(line, chosenRelease)}>
+            Release notes for {chosenRelease}
+          </ExternalLink>
+        )}
+      </Flex>
       <div>
         <Select
           label="Organization"

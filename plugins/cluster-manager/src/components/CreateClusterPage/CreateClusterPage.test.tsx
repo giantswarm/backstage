@@ -188,6 +188,20 @@ describe('CreateClusterPage', () => {
     );
     expect(options).not.toHaveLength(0);
     expect(options.join()).not.toMatch(/preview|deprecated|not offered/);
+    await user.keyboard('{Escape}');
+
+    expect(
+      screen.getByRole('link', { name: /Release notes for 33\.1\.0/ }),
+    ).toHaveAttribute(
+      'href',
+      'https://github.com/giantswarm/releases/tree/master/aws/v33.1.0',
+    );
+  });
+
+  it('links no release notes before a release is chosen', async () => {
+    await renderPage();
+    await screen.findByRole('heading', { name: 'Describe the cluster' });
+    expect(screen.queryByRole('link', { name: /Release notes/ })).toBeNull();
   });
 
   it('reviews both modes, with the manifests folded under Technical details', async () => {

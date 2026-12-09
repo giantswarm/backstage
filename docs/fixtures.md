@@ -696,7 +696,9 @@ and a cluster's first pool registers its KServe backend.
   A cluster created is kept in memory until the page reloads;
   one deployed (mode `apply`) is served to the Kubernetes fixture as its
   ConfigMap and its HelmRelease, still reconciling, so the page Deploy lands
-  on says it is being created.
+  on says it is being created. One whose name starts with `fail` has its
+  HelmRelease's install failed, so the page shows the failed state with Try
+  again.
 - `create_node_pool` is described with its input schema (the accelerators,
   zones and cache the Add GPU node pool form offers): a fixture MCP server
   declares the schemas a page reads in `inputSchemas`.

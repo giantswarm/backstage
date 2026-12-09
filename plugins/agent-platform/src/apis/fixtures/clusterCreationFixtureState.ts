@@ -98,8 +98,35 @@ function refusal(message: string): Error {
  * state. The clusters created are kept in memory until the page reloads, so
  * a name used once is taken; one applied is served to the Kubernetes fixture
  * as its ConfigMap and its HelmRelease, still reconciling, so its page says
- * it is being created (`kubernetesObjectsOf`).
+ * it is being created (`kubernetesObjectsOf`); one whose name starts with
+ * `fail` has its HelmRelease's install failed, the page's failed state.
  */
+/** A deployed cluster whose name starts with this fails to install. */
+const FAILING_PREFIX = 'fail';
+
+/** A HelmRelease status whose install failed, as Flux reports it. */
+function installFailed(now: string) {
+  return {
+    conditions: [
+      {
+        type: 'Ready',
+        status: 'False',
+        reason: 'InstallFailed',
+        message:
+          'Helm install failed for release cluster: context deadline exceeded',
+        lastTransitionTime: now,
+      },
+      {
+        type: 'Stalled',
+        status: 'True',
+        reason: 'RetriesExceeded',
+        message: 'Failed to install after 3 attempt(s)',
+        lastTransitionTime: now,
+      },
+    ],
+  };
+}
+
 export class ClusterCreationFixtureState {
   /** The clusters created, per installation: their names and namespaces. */
   private readonly created = new Map<string, Map<string, string>>();
@@ -226,24 +253,26 @@ export class ClusterCreationFixtureState {
         creationTimestamp: now,
       },
       ...(manifest.kind === 'HelmRelease' && {
-        status: {
-          conditions: [
-            {
-              type: 'Reconciling',
-              status: 'True',
-              reason: 'Progressing',
-              message: 'Fulfilling prerequisites',
-              lastTransitionTime: now,
+        status: manifest.metadata?.name?.startsWith(FAILING_PREFIX)
+          ? installFailed(now)
+          : {
+              conditions: [
+                {
+                  type: 'Reconciling',
+                  status: 'True',
+                  reason: 'Progressing',
+                  message: 'Fulfilling prerequisites',
+                  lastTransitionTime: now,
+                },
+                {
+                  type: 'Ready',
+                  status: 'Unknown',
+                  reason: 'Progressing',
+                  message: 'Reconciliation in progress',
+                  lastTransitionTime: now,
+                },
+              ],
             },
-            {
-              type: 'Ready',
-              status: 'Unknown',
-              reason: 'Progressing',
-              message: 'Reconciliation in progress',
-              lastTransitionTime: now,
-            },
-          ],
-        },
       }),
     }));
     this.applied.set(installation, [

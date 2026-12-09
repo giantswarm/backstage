@@ -845,6 +845,9 @@ export default [
       {
         name: 'details filled in',
         run: async ({ page }) => {
+          // Nothing is preselected: the first environment offered.
+          await page.getByRole('button', { name: /Environment/ }).click();
+          await page.getByRole('option').first().click();
           await page.getByRole('button', { name: /Organization/ }).click();
           await page.getByRole('option', { name: 'bramble-heather' }).click();
           await page.getByRole('textbox', { name: 'Name' }).fill('fern1');
