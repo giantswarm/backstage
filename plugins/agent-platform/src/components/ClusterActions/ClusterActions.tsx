@@ -17,7 +17,7 @@ import {
   offersCommit,
   offersTool,
 } from '../../lib/clusterManager';
-import { sharedIdentityReason } from '../../lib/sharedIdentity';
+import { sharedIdentityReason } from '@giantswarm/backstage-plugin-muster';
 import { CreateClusterDialog } from '../CreateClusterDialog';
 import { DeleteClusterDialog } from '../DeleteClusterDialog';
 

@@ -13,7 +13,7 @@ import type {
   ClusterReleasesResult,
   ClusterWriteResult,
 } from '../../lib/clusterManager';
-import { signInLands } from '../../lib/__testUtils__/serverSignInLands';
+import { signInLands } from '@giantswarm/backstage-plugin-muster/testUtils';
 import {
   CreateClusterDialog,
   clusterNameProblem,
@@ -27,7 +27,7 @@ import {
 
 jest.mock('@giantswarm/backstage-plugin-muster', () =>
   jest
-    .requireActual('../../lib/__testUtils__/serverSignInLands')
+    .requireActual('@giantswarm/backstage-plugin-muster/testUtils')
     .musterWithSignInLands(),
 );
 jest.mock('@giantswarm/backstage-plugin-ui-react', () => ({

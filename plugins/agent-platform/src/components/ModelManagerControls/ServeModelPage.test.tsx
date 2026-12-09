@@ -17,7 +17,7 @@ import {
   type ServedModel,
   type ServingCapabilities,
 } from '../../lib/serving';
-import { PortalSessionEndedError } from '../../lib/portalSession';
+import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster';
 import { PageHeaderActionsProvider } from '@giantswarm/backstage-plugin-ui-react';
 import { ServeModelPage, type LoadTarget } from './ServeModelPage';
 

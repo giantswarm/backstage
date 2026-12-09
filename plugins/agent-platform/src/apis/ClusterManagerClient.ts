@@ -2,7 +2,7 @@ import type { MusterApi } from '@giantswarm/backstage-plugin-muster';
 import {
   portalSessionError,
   PortalSessionEndedError,
-} from '../lib/portalSession';
+} from '@giantswarm/backstage-plugin-muster';
 
 import {
   CLUSTER_MANAGER_TOOLS,

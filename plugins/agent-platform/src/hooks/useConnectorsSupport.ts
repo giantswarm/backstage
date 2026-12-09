@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { AGENT_MANAGER_TOOLS, agentManagerToolName } from '../lib/agentManager';
 import { takesConnectors } from '../lib/organizationConnectors';
 import { musterToolSchemaQueryKey } from '../lib/queryKeys';
-import { useMusterPluginApi } from './useMusterPluginApi';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
 
 /** Whether an installation's agent-manager takes an agent's `connectors`. */
 export type ConnectorsSupport =

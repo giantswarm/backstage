@@ -15,7 +15,7 @@ import {
 } from '../lib/serveIntent';
 import type { ServedModel } from '../lib/serving';
 import type { GpuNodePoolRow } from './useClusterManager';
-import { useMusterPluginApi } from './useMusterPluginApi';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
 import { useInvalidateModelManagerReadsFor } from './useServedModelAction';
 import type { ServeIntentsStore } from './useServeIntents';
 

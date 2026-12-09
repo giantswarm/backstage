@@ -7,7 +7,7 @@ import { SIZING_POOL_NAME } from '../components/GpuNodePools/AddGpuNodePoolPage'
 import { cacheKeptByCluster, type InstanceShape } from '../lib/clusterManager';
 import { poolPriceOf, type PoolPrice } from '../lib/poolPricing';
 import type { GpuNodePoolRow } from './useClusterManager';
-import { useMusterPluginApi } from './useMusterPluginApi';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
 
 /** The prices change with AWS's list, not by the minute. */
 const PRICE_STALE_MS = 60 * 60_000;

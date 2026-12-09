@@ -51,7 +51,7 @@ import {
   type PoolServeState,
 } from './PoolLifecyclePanel';
 import { PortalSessionEndedAlert } from '../PortalSessionEndedAlert';
-import { PortalSessionEndedError } from '../../lib/portalSession';
+import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster';
 
 /** The default order, and the one while the Installation column is hidden. */
 const BY_INSTALLATION = {

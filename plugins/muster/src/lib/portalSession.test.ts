@@ -1,12 +1,7 @@
 import { ResponseError } from '@backstage/errors';
-import { MusterUnauthorizedError } from '@giantswarm/backstage-plugin-muster';
 
-import { classifyAgentManagerError } from './agentManager';
-import {
-  isPortalSessionRefusal,
-  PORTAL_SESSION_ENDED_MESSAGE,
-  PortalSessionEndedError,
-} from './portalSession';
+import { MusterUnauthorizedError } from '../apis';
+import { isPortalSessionRefusal } from './portalSession';
 
 /** A plugin backend route's error answer, as `ResponseError` reads it. */
 async function routeError(status: number, name: string, message: string) {
@@ -76,24 +71,5 @@ describe('isPortalSessionRefusal', () => {
         ),
       ),
     ).toBe(false);
-  });
-});
-
-describe('classifyAgentManagerError on a refused session token', () => {
-  it('says the session ended, in plain words, keeping the refusal as its cause', () => {
-    const refusal = new MusterUnauthorizedError(
-      'Failed user token verification',
-      undefined,
-      undefined,
-      'gazelle',
-      'AuthenticationError',
-    );
-
-    const error = classifyAgentManagerError(refusal);
-
-    expect(error).toBeInstanceOf(PortalSessionEndedError);
-    expect(error.message).toBe(PORTAL_SESSION_ENDED_MESSAGE);
-    expect(error.message).not.toMatch(/token verification/);
-    expect(error.cause).toBe(refusal);
   });
 });

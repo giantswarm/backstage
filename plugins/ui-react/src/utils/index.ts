@@ -56,3 +56,4 @@ export type {
   PollingRuleOptions,
   PollInterval,
 } from './polling';
+export { DIALOG_FORM_STYLE, DIALOG_FOOTER_WRAP_STYLE } from './dialogForm';

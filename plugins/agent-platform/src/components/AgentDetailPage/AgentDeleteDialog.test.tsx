@@ -11,7 +11,7 @@ import {
 import type { AgentDeletionState } from '../../hooks/useAgentDeletion';
 import type { CommitAgentResult } from '../../lib/agentManager';
 import { committedTo } from '../../lib/__fixtures__/gitOpsCommit';
-import { signInLands } from '../../lib/__testUtils__/serverSignInLands';
+import { signInLands } from '@giantswarm/backstage-plugin-muster/testUtils';
 import { musterCommitAgentUpdateDryRunQueryKey } from '../../lib/queryKeys';
 import { AgentDeleteDialog } from './AgentDeleteDialog';
 import {
@@ -29,7 +29,7 @@ const AUTH_REQUIRED =
 
 jest.mock('@giantswarm/backstage-plugin-muster', () =>
   jest
-    .requireActual('../../lib/__testUtils__/serverSignInLands')
+    .requireActual('@giantswarm/backstage-plugin-muster/testUtils')
     .musterWithSignInLands(),
 );
 

@@ -21,7 +21,7 @@ import type {
   PresetSizeFit,
 } from '../../lib/clusterManager';
 import type { ServeChoice } from '../../lib/serveIntent';
-import { signInLands } from '../../lib/__testUtils__/serverSignInLands';
+import { signInLands } from '@giantswarm/backstage-plugin-muster/testUtils';
 import {
   AddGpuNodePoolPage,
   CLUSTER_PENDING,
@@ -43,7 +43,7 @@ import {
 
 jest.mock('@giantswarm/backstage-plugin-muster', () =>
   jest
-    .requireActual('../../lib/__testUtils__/serverSignInLands')
+    .requireActual('@giantswarm/backstage-plugin-muster/testUtils')
     .musterWithSignInLands(),
 );
 jest.mock('@giantswarm/backstage-plugin-ui-react', () => ({

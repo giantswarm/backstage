@@ -29,7 +29,8 @@ jest.mock('./useAgentManager', () => ({
 // agent-manager's get_info and list_organizations, which decide the mode of
 // an organization's delete; the installation's namespace reads neither.
 const mockCallTool = jest.fn();
-jest.mock('./useMusterPluginApi', () => ({
+jest.mock('@giantswarm/backstage-plugin-muster', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-muster'),
   useMusterPluginApi: () => ({ callTool: mockCallTool }),
 }));
 let mockPlatform: string | undefined = 'kagent';

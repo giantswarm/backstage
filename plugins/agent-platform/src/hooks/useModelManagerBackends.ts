@@ -22,7 +22,7 @@ import {
   modelManagerBackendsQueryKey,
 } from '../lib/queryKeys';
 import { BACKEND_REFETCH_MS } from '../components/ServingProvider/useModelManagerServingSource';
-import { useMusterPluginApi } from './useMusterPluginApi';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
 
 /**
  * model-manager's backend-registration tools on one installation, as the

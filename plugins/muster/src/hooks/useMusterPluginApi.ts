@@ -1,8 +1,5 @@
 import { useApiHolder } from '@backstage/core-plugin-api';
-import {
-  musterApiRef,
-  type MusterApi,
-} from '@giantswarm/backstage-plugin-muster';
+import { musterApiRef, type MusterApi } from '../apis';
 
 /**
  * The muster plugin's API, or `undefined` when that plugin is not installed in

@@ -7,7 +7,7 @@ import { ClusterManagerNotConnectedError } from '../lib/clusterManager';
 import {
   PORTAL_SESSION_ENDED_MESSAGE,
   PortalSessionEndedError,
-} from '../lib/portalSession';
+} from '@giantswarm/backstage-plugin-muster';
 import { ClusterManagerClient } from './ClusterManagerClient';
 
 /**

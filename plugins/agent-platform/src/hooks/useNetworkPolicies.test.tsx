@@ -18,7 +18,8 @@ let mockPolicies: Record<string, AgentManagerEgressPolicy[] | Error>;
 const mockRecheck = jest.fn();
 const mockListEgressPolicies = jest.fn();
 
-jest.mock('./useMusterPluginApi', () => ({
+jest.mock('@giantswarm/backstage-plugin-muster', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-muster'),
   useMusterPluginApi: () => ({}),
 }));
 

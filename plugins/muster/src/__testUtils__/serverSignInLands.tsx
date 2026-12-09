@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ServerSignInProps } from '@giantswarm/backstage-plugin-muster';
+import type { ServerSignInProps } from '../components/shared';
 
 const SIGN_IN_LANDS = 'Sign-in lands';
 const SIGN_IN_LANDS_ELSEWHERE = 'Sign-in lands in another tab';
@@ -13,7 +13,7 @@ const SIGN_IN_LANDS_ELSEWHERE = 'Sign-in lands in another tab';
  * what a page does once the sign-in lands:
  *
  *   jest.mock('@giantswarm/backstage-plugin-muster', () =>
- *     jest.requireActual('../../lib/__testUtils__/serverSignInLands')
+ *     jest.requireActual('./serverSignInLands')
  *       .musterWithSignInLands(),
  *   );
  */

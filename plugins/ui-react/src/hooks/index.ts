@@ -17,3 +17,4 @@ export * from './useSplatBasePath';
 export * from './useTableColumns';
 export * from './useVisibleSort';
 export * from './useNow';
+export * from './useOpenGeneration';

@@ -12,7 +12,7 @@ import type { GpuNodePoolRow } from '../../hooks/useClusterManager';
 import type { NodeSizePrices } from '../../hooks/useNodeSizePrices';
 import { poolPriceOf } from '../../lib/poolPricing';
 import { poolPhaseLabel } from '../../lib/poolLifecycle';
-import { PortalSessionEndedError } from '../../lib/portalSession';
+import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster';
 import { GpuNodePoolsPanel } from './GpuNodePoolsPanel';
 
 const renderPanel = (isLoading: boolean) =>

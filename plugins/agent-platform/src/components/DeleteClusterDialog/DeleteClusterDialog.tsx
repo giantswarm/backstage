@@ -20,7 +20,7 @@ import {
 } from '@giantswarm/backstage-plugin-ui-react';
 
 import { useClusterWrite } from '../../hooks/useClusterManager';
-import { useOpenGeneration } from '../../hooks/useOpenGeneration';
+import { useOpenGeneration } from '@giantswarm/backstage-plugin-ui-react';
 import {
   CLUSTER_MANAGER_SERVER,
   isNothingLeft,

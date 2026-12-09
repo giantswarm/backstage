@@ -49,10 +49,10 @@ import {
   previewOf,
   type ModeVerdicts,
 } from '../../lib/clusterWrites';
-import { useOpenGeneration } from '../../hooks/useOpenGeneration';
+import { useOpenGeneration } from '@giantswarm/backstage-plugin-ui-react';
 import { ClusterManagerCommitOutcome } from '../ClusterManagerCommitOutcome';
 import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
-import { DIALOG_FORM_STYLE } from '../dialogForm';
+import { DIALOG_FORM_STYLE } from '@giantswarm/backstage-plugin-ui-react';
 import { ManifestList } from '../ManifestList';
 import { PartialWriteOutcome } from '../GpuNodePools/PartialWriteOutcome';
 

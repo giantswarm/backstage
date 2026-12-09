@@ -46,7 +46,7 @@ import {
   musterClusterReleasesQueryKey,
   musterClustersQueryKey,
 } from '../lib/queryKeys';
-import { useMusterPluginApi } from './useMusterPluginApi';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
 
 /**
  * cluster-manager's tools on one installation, as the signed-in person —

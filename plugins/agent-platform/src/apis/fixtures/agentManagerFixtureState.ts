@@ -43,12 +43,12 @@ import type {
   CommitAgentResult,
   CreateAgentResult,
   DeleteAgentResult,
-  GitOpsCommit,
   StartSessionRequest,
   StartSessionResult,
   UpdateAgentResult,
   ValidateAgentResult,
 } from '../../lib/agentManager';
+import type { GitOpsCommit } from '@giantswarm/backstage-plugin-agent-platform-common';
 import type {
   CredentialOperation,
   CredentialOperationRead,

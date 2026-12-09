@@ -12,9 +12,9 @@
 import {
   isOwnershipUncertain,
   type AgentManagerErrorCode,
-  type GitOpsCommit,
   type WriteMode,
 } from './agentManager';
+import type { GitOpsCommit } from '@giantswarm/backstage-plugin-agent-platform-common';
 import { publicWriteRefusal } from './publicNamespaces';
 
 /** Where the agent goes: the public namespace, or the organization namespace. */

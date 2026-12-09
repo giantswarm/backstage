@@ -4,6 +4,7 @@ export {
   fixtureMcpServersDataRef,
   isMusterAuthFailure,
   isSessionExpiredError,
+  looksNotConnected,
   musterApiRef,
   musterAuthProvidersApiRef,
   MusterAnswerCutError,
@@ -269,3 +270,15 @@ export type {
   McpServerAwaitingSignIn,
   McpSignInStatus,
 } from './components/McpSignInProvider';
+export {
+  isPortalSessionRefusal,
+  PORTAL_SESSION_ENDED_MESSAGE,
+  PortalSessionEndedError,
+  portalSessionError,
+  reloadPage,
+} from './lib/portalSession';
+export {
+  sharedIdentityReason,
+  sharedIdentityTitle,
+} from './lib/sharedIdentity';
+export { useMusterPluginApi } from './hooks/useMusterPluginApi';

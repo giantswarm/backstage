@@ -37,8 +37,6 @@ jest.mock('@giantswarm/backstage-plugin-muster', () => ({
     errorOf: () => undefined,
     recheck: () => Promise.resolve(),
   }),
-}));
-jest.mock('./useMusterPluginApi', () => ({
   useMusterPluginApi: () => mockMusterApi,
 }));
 jest.mock('../apis/ToolchainManagerClient', () => ({

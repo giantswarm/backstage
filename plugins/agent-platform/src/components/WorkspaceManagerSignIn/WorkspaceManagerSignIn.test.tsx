@@ -3,6 +3,7 @@ import { WorkspaceManagerSignIn } from './WorkspaceManagerSignIn';
 
 let mockConnected = false;
 jest.mock('@giantswarm/backstage-plugin-muster', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-muster'),
   useServerSignIn: () => ({
     needsLogin: !mockConnected,
     isConnected: mockConnected,
@@ -12,11 +13,9 @@ jest.mock('@giantswarm/backstage-plugin-muster', () => ({
       Sign in to {props.serverName} on {props.installation}
     </button>
   ),
-}));
-let mockHasMuster = true;
-jest.mock('../../hooks/useMusterPluginApi', () => ({
   useMusterPluginApi: () => (mockHasMuster ? {} : undefined),
 }));
+let mockHasMuster = true;
 
 describe('WorkspaceManagerSignIn', () => {
   beforeEach(() => {

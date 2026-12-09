@@ -32,7 +32,7 @@ import {
   readNewestTaskState,
 } from '@giantswarm/backstage-plugin-agent-platform-common';
 import { buildContinuationPrompt } from '../../lib/continuationPrompt';
-import { PortalSessionEndedError } from '../../lib/portalSession';
+import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster';
 import { SessionDetailPage } from './SessionDetailPage';
 import {
   mockCollapsibleLayout,

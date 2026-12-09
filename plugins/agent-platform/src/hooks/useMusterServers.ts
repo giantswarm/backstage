@@ -20,7 +20,7 @@ import { isAwaitingData } from '@giantswarm/backstage-plugin-ui-react';
 
 import { connectorLabels, type ServerInfo } from '../lib/toolset';
 import { publicAgentsQuery } from './publicAgentsQuery';
-import { useMusterPluginApi } from './useMusterPluginApi';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
 
 /**
  * The grouping's view of one MCPServer CR, named as muster names it: by the

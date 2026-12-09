@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- These pages share muster's session catalogue and connector UI.
 import { MusterUnauthorizedError } from '@giantswarm/backstage-plugin-muster';
 
-import { PORTAL_SESSION_ENDED_MESSAGE } from '../lib/portalSession';
+import { PORTAL_SESSION_ENDED_MESSAGE } from '@giantswarm/backstage-plugin-muster';
 import { useMusterToolCatalogue } from './useMusterToolCatalogue';
 import { useToolsetPresets } from './useToolsetPresets';
 import { useToolsetResolution } from './useToolsetResolution';
@@ -27,7 +27,8 @@ const mockMusterApi = {
   listTools: jest.fn(),
   filterTools: jest.fn(),
 };
-jest.mock('./useMusterPluginApi', () => ({
+jest.mock('@giantswarm/backstage-plugin-muster', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-muster'),
   useMusterPluginApi: () => mockMusterApi,
 }));
 

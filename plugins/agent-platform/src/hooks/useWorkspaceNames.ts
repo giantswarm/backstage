@@ -7,7 +7,7 @@ import {
   WORKSPACE_MANAGER_SERVER,
   type Workspace,
 } from '../lib/workspaceManager';
-import { useMusterPluginApi } from './useMusterPluginApi';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
 import { useMusterServerAvailability } from '@giantswarm/backstage-plugin-muster';
 
 /**

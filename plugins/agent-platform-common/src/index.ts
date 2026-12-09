@@ -42,3 +42,4 @@ export * from './kagent/kagentUsage';
 export * from './kagent/record';
 export * from './sessionNotificationRow';
 export * from './kagent/kagentSessionRollups';
+export * from './gitOpsCommit';

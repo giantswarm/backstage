@@ -9,7 +9,7 @@ import {
 } from '../lib/organizations';
 import { takesModelSettings } from '../lib/modelSettings';
 import { musterToolSchemaQueryKey } from '../lib/queryKeys';
-import { useMusterPluginApi } from './useMusterPluginApi';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
 
 const SCHEMA_STALE_MS = 5 * 60_000;
 

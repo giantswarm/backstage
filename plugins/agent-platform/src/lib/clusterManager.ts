@@ -19,7 +19,8 @@ import {
 } from '@giantswarm/backstage-plugin-muster';
 import { countNoun } from '@giantswarm/backstage-plugin-ui-react';
 
-import { looksNotConnected, type GitOpsCommit } from './agentManager';
+import { looksNotConnected } from '@giantswarm/backstage-plugin-muster';
+import type { GitOpsCommit } from '@giantswarm/backstage-plugin-agent-platform-common';
 
 /** The MCPServer name muster registers cluster-manager under. */
 export const CLUSTER_MANAGER_SERVER = 'cluster-manager';

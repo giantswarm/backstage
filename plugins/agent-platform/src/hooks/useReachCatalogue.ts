@@ -8,8 +8,8 @@ import {
 
 import { musterToolCatalogueQueryKey } from '../lib/queryKeys';
 import { buildCatalogue, type CatalogueGroup } from '../lib/toolset';
-import { useMusterPluginApi } from './useMusterPluginApi';
-import { portalSessionError } from '../lib/portalSession';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
+import { portalSessionError } from '@giantswarm/backstage-plugin-muster';
 import {
   type MusterServers,
   useMusterServers,
