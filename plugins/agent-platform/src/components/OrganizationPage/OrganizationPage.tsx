@@ -282,6 +282,7 @@ export function OrganizationPage({
           name={name}
           title={title}
           mode={deleteMode}
+          gitOpsUnconfirmed={object?.gitOpsUnconfirmed}
           isOpen
           onOpenChange={setConfirmingDelete}
           onDeleted={() => setDeletedHere(true)}

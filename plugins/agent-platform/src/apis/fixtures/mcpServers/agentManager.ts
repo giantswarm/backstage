@@ -323,6 +323,7 @@ export function agentManagerFixtureServer(
       state().deleteOrganization(installation, {
         name: text(args, 'name'),
         ...(typeof args.confirm === 'string' && { confirm: args.confirm }),
+        ...(typeof args.mode === 'string' && { mode: args.mode }),
       }),
     [AGENT_MANAGER_TOOLS.createOrganization]: (args, { installation }) =>
       state().createOrganization(

@@ -175,6 +175,7 @@ Where fixture mode's base data set shows each state, by page: the item's name, w
 | Sorrel Foxglove | Missing from git: its file was removed without a delete pull request, its workers are stopped, and the last commit that held it is named; below it, No default model, as none of its models is marked the default. | `/organizations/meadow/sorrel-foxglove` |
 | Thistle Willow  | Pending erase: its delete pull request merged, its members, models and credentials can no longer be changed, and Erase now is offered.                                                                             | `/organizations/meadow/thistle-willow`  |
 | Bluebell Rowan  | Erasing: it is being erased, its members, models and credentials can no longer be changed, and Technical details name the erasure step.                                                                            | `/organizations/meadow/bluebell-rowan`  |
+| Nettle Ivy      | Ready, you its admin, its Flux labels unconfirmed: Delete organization and a change of its admins open pull requests, each with agent-manager's reason.                                                            | `/organizations/fennel/nettle-ivy`      |
 | Poppy Chicory   | Unreachable installation: Could not read agent-manager on the installation, it did not answer, with Check again.                                                                                                   | `/organizations/tarragon/poppy-chicory` |
 
 ## Installations

@@ -164,7 +164,16 @@ export type FixtureOrganization = FixtureShows & {
   namespace?: string;
   state: OrganizationState;
   role: OrganizationRole;
+  /** What agent-manager's fixture seeds on it, if anything. */
+  seeded?: OrganizationSeed[];
 };
+
+/**
+ * What agent-manager's fixture seeds on one organization besides its
+ * state: Flux labels it cannot confirm (`gitOpsUnconfirmed`), so the portal
+ * changes the organization as one applied from git.
+ */
+export type OrganizationSeed = 'gitOpsUnconfirmed';
 
 /**
  * What agent-manager's fixture seeds on one agent besides its state: Flux
@@ -449,7 +458,7 @@ export function buildOrganizations(
     ready.set(installation, index + 1);
     return READY_ROLES[index % READY_ROLES.length];
   };
-  return each(
+  const organizations = each(
     installations,
     settings,
     {
@@ -490,6 +499,8 @@ export function buildOrganizations(
       };
     },
   );
+  seedOrganizations(organizations);
+  return organizations;
 }
 
 /**
@@ -614,6 +625,32 @@ export const UNCONFIRMED_AGENT_INSTALLATION =
  * its agents has an approval exception.
  */
 export const WITHOUT_TOOL_APPROVAL = OLDER_AGENT_MANAGER_INSTALLATION;
+
+/** The notes of the organizations agent-manager's fixture seeds something on. */
+const ORGANIZATION_SEED_SHOWS: Record<OrganizationSeed, string> = {
+  gitOpsUnconfirmed:
+    "Ready, you its admin, its Flux labels unconfirmed: Delete organization and a change of its admins open pull requests, each with agent-manager's reason.",
+};
+
+/**
+ * Marks the organization agent-manager's fixture seeds something on, and
+ * gives it its note: on {@link ORGANIZATION_PULL_REQUEST_INSTALLATION}, which
+ * writes through pull requests, the first ready organization the person is
+ * an admin of, whose labels name a Kustomization nobody may read. Marked
+ * after the build, so no other item's name or state moves.
+ */
+function seedOrganizations(organizations: FixtureOrganization[]): void {
+  const organization = organizations.find(
+    candidate =>
+      candidate.installation === ORGANIZATION_PULL_REQUEST_INSTALLATION &&
+      candidate.state === 'ready' &&
+      candidate.role === 'admin',
+  );
+  if (organization) {
+    organization.seeded = ['gitOpsUnconfirmed'];
+    organization.shows = ORGANIZATION_SEED_SHOWS.gitOpsUnconfirmed;
+  }
+}
 
 /**
  * Marks the agents agent-manager's fixture seeds something on, and gives
