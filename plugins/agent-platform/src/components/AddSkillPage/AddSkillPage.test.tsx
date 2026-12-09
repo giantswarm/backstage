@@ -20,6 +20,7 @@ let mockRepositories: Array<
 > = [];
 let mockMetaAgents: Record<string, string | undefined> = {};
 jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useSignedInConfig: () => ({
     config: {
       getOptional: () => mockRepositories,

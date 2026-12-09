@@ -58,6 +58,7 @@ import {
   MutedInstallationsStore,
 } from './apis/mutedInstallations';
 import { isFixtureInstallation } from '@giantswarm/backstage-plugin-gs-common';
+import { installationColumnsDataRef } from '@giantswarm/backstage-plugin-gs-react';
 import { DiscoveryApiClient } from './apis/discovery/DiscoveryApiClient';
 import {
   getInstallationsConfigSnapshot,
@@ -134,19 +135,31 @@ const deploymentsPage = PageBlueprint.make({
   },
 });
 
-const installationsPage = PageBlueprint.make({
+// The Installations page takes columns other plugins contribute, by node id
+// (`page:gs/installations`, input `columns`, through `InstallationColumnsBlueprint`
+// of gs-react): the platform-capabilities plugin's capability columns. A
+// deployment without the contributing plugin shows the table without them.
+const installationsPage = PageBlueprint.makeWithOverrides({
   name: 'installations',
   disabled: true,
-  params: {
-    title: 'Installations',
-    icon: <ApartmentIcon />,
-    path: '/installations',
-    routeRef: installationsRouteRef,
-    loader: async () => {
-      const { InstallationsPage } =
-        await import('./components/catalog/InstallationsPage');
-      return <InstallationsPage />;
-    },
+  inputs: {
+    columns: createExtensionInput([installationColumnsDataRef]),
+  },
+  factory(originalFactory, { inputs }) {
+    const columnHooks = inputs.columns.map(column =>
+      column.get(installationColumnsDataRef),
+    );
+    return originalFactory({
+      title: 'Installations',
+      icon: <ApartmentIcon />,
+      path: '/installations',
+      routeRef: installationsRouteRef,
+      loader: async () => {
+        const { InstallationsPage } =
+          await import('./components/catalog/InstallationsPage');
+        return <InstallationsPage columnHooks={columnHooks} />;
+      },
+    });
   },
 });
 

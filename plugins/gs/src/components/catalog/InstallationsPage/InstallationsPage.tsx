@@ -15,8 +15,11 @@ import {
   CatalogTableColumnsFunc,
   CatalogTableRow,
 } from '@backstage/plugin-catalog';
-import { ReactNode, useCallback } from 'react';
-import { useInstallationCapabilityColumns } from '@giantswarm/backstage-plugin-platform-capabilities';
+import { Fragment, ReactNode, useCallback } from 'react';
+import {
+  InstallationColumns,
+  UseInstallationColumns,
+} from '@giantswarm/backstage-plugin-gs-react';
 import { CustomCatalogTable } from '../CustomCatalogTable';
 import { EntityProviderPicker } from '../EntityProviderPicker';
 import { EntityPipelinePicker } from '../EntityPipelinePicker';
@@ -47,6 +50,23 @@ const baseColumns: CatalogTableColumnsFunc = () => {
 export interface InstallationsPageProps {
   tableOptions?: TableProps<CatalogTableRow>['options'];
   emptyContent?: ReactNode;
+  /**
+   * The hooks of the columns other plugins attach to the page's `columns`
+   * input. The list must not change between renders.
+   */
+  columnHooks?: UseInstallationColumns[];
+}
+
+const NO_COLUMN_HOOKS: UseInstallationColumns[] = [];
+
+/**
+ * Calls each hook once per render. The list is fixed when the app starts,
+ * so the hooks run in the same order on every render.
+ */
+function useContributedColumns(
+  hooks: UseInstallationColumns[],
+): InstallationColumns[] {
+  return hooks.map(hook => hook());
 }
 
 export function InstallationsPage(props: InstallationsPageProps) {
@@ -67,13 +87,12 @@ function InstallationsPageContent(props: InstallationsPageProps) {
       emptyRowsWhenPaging: false,
     },
     emptyContent,
+    columnHooks = NO_COLUMN_HOOKS,
   } = props;
 
-  // One column per platform capability with its state on the installation,
-  // from giantswarm-platform-manager through muster as the signed-in person;
-  // none where the platform-capabilities api is not enabled (a customer
-  // portal). The Capabilities tab of an installation holds the actions.
-  const capabilities = useInstallationCapabilityColumns();
+  // The columns of other plugins: the platform-capabilities plugin's, one
+  // per capability with its state on the installation.
+  const contributed = useContributedColumns(columnHooks);
   // Each management cluster's Kubernetes version and release, read live
   // from the installation: the catalog entities carry no version.
   const versionColumns = useManagementClusterVersionColumns();
@@ -81,14 +100,18 @@ function InstallationsPageContent(props: InstallationsPageProps) {
     context => [
       ...baseColumns(context),
       ...versionColumns,
-      ...capabilities.columns,
+      ...contributed.flatMap(c => c.columns),
     ],
-    [versionColumns, capabilities.columns],
+    // Each contributing hook memoizes its own columns.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [versionColumns, ...contributed.map(c => c.columns)],
   );
 
   return (
     <Content>
-      {capabilities.notice}
+      {contributed.map((c, i) => (
+        <Fragment key={i}>{c.notice}</Fragment>
+      ))}
       <EntityListProvider>
         <CatalogFilterLayout>
           <CatalogFilterLayout.Filters>

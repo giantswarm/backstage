@@ -1,8 +1,11 @@
-import { ReactNode, useMemo } from 'react';
+import { useMemo } from 'react';
 import { TableColumn } from '@backstage/core-components';
 import { useApiHolder } from '@backstage/frontend-plugin-api';
-import { CatalogTableRow } from '@backstage/plugin-catalog';
 import { QueryClientProvider, useQuery } from '@tanstack/react-query';
+import {
+  InstallationColumns,
+  InstallationRow,
+} from '@giantswarm/backstage-plugin-gs-react';
 import { SyncMarkSkeleton } from '@giantswarm/backstage-plugin-ui-react';
 import {
   CapabilityState,
@@ -16,15 +19,12 @@ import { platformCapabilitiesQueryClient } from './Providers';
 import { infoKey, installationsKey } from './queries';
 import { MARK_LEGEND, StateIcon } from './StateIcon';
 
-export interface InstallationCapabilityColumns {
-  /**
-   * One column per capability: the platform's known ones from the first
-   * render, the manager's set once it has answered; none without the api.
-   */
-  columns: TableColumn<CatalogTableRow>[];
-  /** What to show above the table: the connect on a missing grant, or the manager's error. */
-  notice?: ReactNode;
-}
+/**
+ * One column per capability: the platform's known ones from the first
+ * render, the manager's set once it has answered; none without the api. The
+ * notice is the connect on a missing grant, or the manager's error.
+ */
+export type InstallationCapabilityColumns = InstallationColumns;
 
 const NONE: InstallationCapabilityColumns = { columns: [] };
 
@@ -114,7 +114,7 @@ export function useInstallationCapabilityColumns(): InstallationCapabilityColumn
         KNOWN_CAPABILITIES,
     );
     const columns = capabilities.map(
-      (capability): TableColumn<CatalogTableRow> => ({
+      (capability): TableColumn<InstallationRow> => ({
         title: capability,
         tooltip: MARK_LEGEND,
         field: `capabilities.${capability}`,
