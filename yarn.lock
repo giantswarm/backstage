@@ -10062,7 +10062,7 @@ __metadata:
     "@giantswarm/backstage-plugin-gs-common": "npm:^0.23.0"
     "@giantswarm/semver-ts": "github:giantswarm/semver-ts#v0.2.10"
     "@modelcontextprotocol/client": "npm:2.4.0"
-    "@modelcontextprotocol/sdk": "npm:1.32.1"
+    "@modelcontextprotocol/sdk": "npm:1.32.2"
     "@modelcontextprotocol/server": "npm:2.4.0"
     node-fetch: "npm:^3.3.2"
     undici: "npm:^8.10.2"
@@ -12128,10 +12128,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@lezer/common@npm:1.5.3":
-  version: 1.5.3
-  resolution: "@lezer/common@npm:1.5.3"
-  checksum: 10c0/f06d64cd72ad95295f6bc65187188081e61fb655c48923c9c283b514e3183450003795a1c0b58dc0844da5075c748068d879f90d7eaedeea48c99d73f9b6e214
+"@lezer/common@npm:1.5.6":
+  version: 1.5.6
+  resolution: "@lezer/common@npm:1.5.6"
+  checksum: 10c0/a1a17c7b370f4b354e973acd76edf80ef5a33457fd3be94a5884da1189ddb851cb5581a689fa9aa7de38235c9aa8d503cf7ffb92d8266b07802face7cbbd6965
   languageName: node
   linkType: hard
 
@@ -12485,7 +12485,40 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@modelcontextprotocol/sdk@npm:1.32.1, @modelcontextprotocol/sdk@npm:^1.25.2":
+"@modelcontextprotocol/sdk@npm:1.32.2":
+  version: 1.32.2
+  resolution: "@modelcontextprotocol/sdk@npm:1.32.2"
+  dependencies:
+    "@hono/node-server": "npm:^1.19.9 || ^2.0.5"
+    ajv: "npm:^8.17.1"
+    ajv-formats: "npm:^3.0.1"
+    content-type: "npm:^1.0.5"
+    cors: "npm:^2.8.5"
+    cross-spawn: "npm:^7.0.5"
+    eventsource: "npm:^3.0.2"
+    eventsource-parser: "npm:^3.0.0"
+    express: "npm:^5.2.1"
+    express-rate-limit: "npm:^8.2.1"
+    hono: "npm:^4.11.4"
+    jose: "npm:^6.1.3"
+    json-schema-typed: "npm:^8.0.2"
+    pkce-challenge: "npm:^5.0.0"
+    raw-body: "npm:^3.0.0"
+    zod: "npm:^3.25 || ^4.0"
+    zod-to-json-schema: "npm:^3.25.1"
+  peerDependencies:
+    "@cfworker/json-schema": ^4.1.1
+    zod: ^3.25 || ^4.0
+  peerDependenciesMeta:
+    "@cfworker/json-schema":
+      optional: true
+    zod:
+      optional: false
+  checksum: 10c0/31d045fe1121242ee7871f5fc9d5dc1f2ad622d9a9750fab5c14d1a1da227dd7225b16df0e8f22783356981255b22f5da84d1f74985df264ad79f2f00cc6ac7b
+  languageName: node
+  linkType: hard
+
+"@modelcontextprotocol/sdk@npm:^1.25.2":
   version: 1.32.1
   resolution: "@modelcontextprotocol/sdk@npm:1.32.1"
   dependencies:
@@ -15213,8 +15246,8 @@ __metadata:
   linkType: hard
 
 "@pagerduty/backstage-plugin@npm:^0.21.0":
-  version: 0.21.0
-  resolution: "@pagerduty/backstage-plugin@npm:0.21.0"
+  version: 0.21.1
+  resolution: "@pagerduty/backstage-plugin@npm:0.21.1"
   dependencies:
     "@backstage/catalog-model": "npm:^1.9.0"
     "@backstage/core-compat-api": "npm:^0.5.11"
@@ -15241,11 +15274,12 @@ __metadata:
     material-react-table: "npm:^2.13.0"
     react-use: "npm:^17.2.4"
     validate-color: "npm:^2.2.4"
+    zod: "npm:^4.2.0"
   peerDependencies:
     react: ^18.0.0 || ^20.0.0
     react-dom: ^18.0.0 || ^20.0.0
     react-router-dom: ^6.3.0
-  checksum: 10c0/9f3ce13e05f47461f57af78e031a6336e127d174be6341f064c27fe6c491a84dea6bec77ae31db1468a1ec79c3e73a202662873639efd716e250fd0627558474
+  checksum: 10c0/0c2753ad41d754e75c2dcc279e164b1e25de8e46275e6f75ca28790d8aa45c6814c681e3a307b34f295ca737848b4abef1aa16c62022b47fb54155fbc90e48f8
   languageName: node
   linkType: hard
 
@@ -19973,12 +20007,12 @@ __metadata:
   linkType: hard
 
 "@stoplight/json-schema-viewer@npm:^4.16.4":
-  version: 4.16.4
-  resolution: "@stoplight/json-schema-viewer@npm:4.16.4"
+  version: 4.16.5
+  resolution: "@stoplight/json-schema-viewer@npm:4.16.5"
   dependencies:
     "@stoplight/json": "npm:^3.20.1"
     "@stoplight/json-schema-tree": "npm:^4.0.0"
-    "@stoplight/react-error-boundary": "npm:^2.0.0"
+    "@stoplight/react-error-boundary": "npm:^3.0.0"
     "@types/json-schema": "npm:^7.0.7"
     classnames: "npm:^2.2.6"
     fnv-plus: "npm:^1.3.1"
@@ -19990,7 +20024,7 @@ __metadata:
     "@stoplight/mosaic-code-viewer": ^1.32
     react: ">=16.8"
     react-dom: ">=16.8"
-  checksum: 10c0/f637d4b4ffe4007dbfe9686b63da1cb5f8c3631243afaf4a4aa0b038b80ccc4a8fe12e840f387eeb2cc495d22599bcb64640a2135baaf0f48318822ba8e944e1
+  checksum: 10c0/a3208d6926cd7d1399210933bb7a3fb0b266905b9e0c6a801358f2b14d3df2c7dbdbd039c5517729db1294cb8d08c7e5b82e83a519a43aa0e1584eaf9b4baf04
   languageName: node
   linkType: hard
 
@@ -20171,6 +20205,15 @@ __metadata:
     react: ">=16.8"
     react-dom: ">=16.8"
   checksum: 10c0/784a1b026edfda39710689a67786d24ee63048ffbf2fc3f6bee124de82e020023de9ab0472013d5f1a5db384444418af70be179cb69b5a525de8b8d9427e7a53
+  languageName: node
+  linkType: hard
+
+"@stoplight/react-error-boundary@npm:^3.0.0":
+  version: 3.0.0
+  resolution: "@stoplight/react-error-boundary@npm:3.0.0"
+  peerDependencies:
+    react: ">=16.8"
+  checksum: 10c0/d08cb247972a4ce962eed169bec817005417904c767bdfb8e02947b8808e2487a3adfafc699e7c2eacb1df43031fa30c0c722532fb9243bfd34c85eb5c58c836
   languageName: node
   linkType: hard
 

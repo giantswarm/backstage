@@ -7,7 +7,10 @@ import {
   CANCELED_STATE,
   classifyFailureText,
   isCredentialsRefusedText,
+  type MusterMetaRef,
 } from '@giantswarm/backstage-plugin-agent-platform-common';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Connector identity is owned by the Muster plugin.
+import { ConnectorLogo } from '@giantswarm/backstage-plugin-muster';
 import { PHONE_MEDIA } from '@giantswarm/backstage-plugin-ui-react';
 import { TimelineItem } from '../../lib/kagentTimeline';
 import { ActivityRow, InertActivityRow } from './ActivityRow';
@@ -24,6 +27,7 @@ import {
   formatTokens,
   hasExpandableDetail,
   humanizeToolName,
+  musterCallLine,
   summarizeArgs,
 } from './helpers';
 
@@ -35,9 +39,11 @@ const useStyles = makeStyles(theme => ({
     minWidth: 0,
     flex: 1,
   },
-  // One line that ellipsizes rather than widening the row: at phone width a
-  // long tool name would otherwise push the row past the viewport, since
-  // `nowrap` text cannot shrink below its content without `minWidth: 0`.
+  // The exact tool name in an opened row's detail, in monospace as the
+  // arguments and result under it. One line that ellipsizes rather than
+  // widening the row: at phone width a long tool name would otherwise push the
+  // row past the viewport, since `nowrap` text cannot shrink below its content
+  // without `minWidth: 0`.
   rowName: {
     fontFamily: 'monospace',
     fontSize: '0.8125rem',
@@ -47,6 +53,9 @@ const useStyles = makeStyles(theme => ({
     textOverflow: 'ellipsis',
     minWidth: 0,
   },
+  // A collapsed row's title, a tool's exact name included: in the text's own
+  // font, as the meta tools' labels; the exact call is in monospace once the
+  // row is opened.
   rowTitle: {
     fontSize: '0.8125rem',
     fontWeight: 500,
@@ -54,6 +63,56 @@ const useStyles = makeStyles(theme => ({
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     minWidth: 0,
+  },
+  // A meta tool's label never gives way: it says what the row is.
+  musterLabel: {
+    fontSize: '0.8125rem',
+    fontWeight: 500,
+    whiteSpace: 'nowrap',
+    flexShrink: 0,
+  },
+  // The connector gives way only past a share of the row, so a long name
+  // cannot squeeze the tool out.
+  connector: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: theme.spacing(0.5),
+    fontSize: '0.8125rem',
+    whiteSpace: 'nowrap',
+    minWidth: 0,
+    maxWidth: '40%',
+    flexShrink: 0,
+    '& > span:last-child': {
+      overflow: 'hidden',
+      textOverflow: 'ellipsis',
+    },
+  },
+  // The tool or argument after a label: ellipsized, and no wider than its
+  // text, so the pending marker follows it.
+  argument: {
+    fontFamily: 'monospace',
+    fontSize: '0.75rem',
+    color: theme.palette.text.secondary,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    minWidth: 0,
+  },
+  // Under the exact name in an opened meta tool row: the wrapper it ran in.
+  identifier: {
+    fontFamily: 'monospace',
+    fontSize: '0.75rem',
+    color: theme.palette.text.secondary,
+    overflowWrap: 'anywhere',
+  },
+  exactName: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: theme.spacing(0.25),
+    minWidth: 0,
+    '& > span:first-child': {
+      overflowWrap: 'anywhere',
+    },
   },
   summary: {
     fontFamily: 'monospace',
@@ -118,7 +177,7 @@ const useStyles = makeStyles(theme => ({
  */
 export type ConnectorOf = (
   toolName: string,
-) => { connector: string; tool: string } | undefined;
+) => { connector: string; tool: string; icon?: string } | undefined;
 
 export type TimelineEntryProps = {
   item: TimelineItem;
@@ -176,30 +235,37 @@ function argsLabel(item: TimelineItem): string {
 }
 
 /** Label and payloads for a tool call or a delegation. */
-function CallDetail({
-  item,
-  technical,
-}: {
-  item: TimelineItem;
-  technical: boolean;
-}) {
+function CallDetail({ item }: { item: TimelineItem }) {
   const classes = useStyles();
   const payloads = expandablePayloads(item);
   if (!payloads) {
     return null;
   }
   const { args, result } = payloads;
-  // A plain row's header names the tool in words; opening it is asking for
-  // the exact call, so the identifier leads the detail.
+  // A row's header names the tool in the text's font, in words in the plain
+  // register; opening it is asking for the exact call, so the identifier
+  // leads the detail, in monospace as the payloads.
   const exactName =
     item.kind === 'tool-call' || item.kind === 'approval'
       ? item.toolName
       : undefined;
+  // A meta tool's detail also names the wrapper it ran in.
+  const muster =
+    item.kind === 'tool-call' || item.kind === 'approval'
+      ? item.muster
+      : undefined;
+  const wrapper =
+    muster && muster.identifier !== exactName ? muster.identifier : undefined;
 
   return (
     <div className={classes.payloads}>
-      {!technical && exactName && (
-        <span className={classes.rowName}>{exactName}</span>
+      {exactName && (
+        <span className={classes.exactName} data-testid="timeline-exact-name">
+          <span className={classes.rowName}>{exactName}</span>
+          {wrapper && (
+            <span className={classes.identifier}>through {wrapper}</span>
+          )}
+        </span>
       )}
       {args && <PayloadBlock label={argsLabel(item)} content={args} />}
       {result && <PayloadBlock label="Result" content={result} />}
@@ -241,19 +307,19 @@ function ToolLabel({
   via,
   technical,
   connectorOf,
-  exactNameClassName,
 }: {
   toolName: string;
   via?: string;
   technical: boolean;
   connectorOf?: ConnectorOf;
-  exactNameClassName: string;
 }) {
   const classes = useStyles();
   if (technical) {
     return (
       <>
-        <span className={exactNameClassName}>{toolName}</span>
+        <span className={classes.rowTitle} title={toolName}>
+          {toolName}
+        </span>
         {via && <Badge size="small">via {via}</Badge>}
       </>
     );
@@ -266,6 +332,69 @@ function ToolLabel({
       </span>
       {owner && <Badge size="small">{owner.connector}</Badge>}
       {!owner && via && <Badge size="small">via {via}</Badge>}
+    </>
+  );
+}
+
+/**
+ * A row of one of muster's meta tools: what the agent did ("Find tools"),
+ * the connector and tool a `call_tool` or `describe_tool` names, or the
+ * argument the others looked for. Never the toolserver's prefix or the raw
+ * arguments: those are in the detail. The technical register (every row in
+ * a work summary) gives the tool's exact name, the plain one (an approval)
+ * the tool's name in words. The values are the agent's, so they are only
+ * ever rendered as text.
+ */
+function MusterCallLabel({
+  muster,
+  toolName,
+  args,
+  technical,
+  connectorOf,
+}: {
+  muster: MusterMetaRef;
+  toolName: string;
+  args: unknown;
+  technical: boolean;
+  connectorOf?: ConnectorOf;
+}) {
+  const classes = useStyles();
+  const line = musterCallLine(muster, toolName, args);
+  const owner = line.tool ? connectorOf?.(line.tool) : undefined;
+  // Plain names the tool in words, without the connector's prefix the
+  // connector beside it already says; technical keeps the exact name.
+  let toolText = line.tool;
+  if (line.tool && !technical) {
+    toolText = humanizeToolName(owner?.tool ?? line.tool);
+  }
+  const detail = toolText ?? line.summary;
+  return (
+    <>
+      <span className={classes.musterLabel}>
+        {line.label}
+        {detail ? ':' : ''}
+      </span>
+      {/* The spaces are for the row's accessible name; the flex gap spaces
+          it on screen. */}
+      {owner && ' '}
+      {owner && (
+        <span className={classes.connector} data-testid="timeline-connector">
+          <ConnectorLogo
+            name={owner.connector}
+            icon={owner.icon}
+            size={18}
+            round
+            decorative
+          />
+          <span title={owner.connector}>{owner.connector}</span>
+        </span>
+      )}
+      {detail && ' '}
+      {detail && (
+        <span className={classes.argument} title={detail}>
+          {detail}
+        </span>
+      )}
     </>
   );
 }
@@ -302,6 +431,23 @@ function CollapsedSummary({
         </span>
       );
     case 'tool-call':
+      if (item.muster) {
+        return (
+          <span className={classes.triggerContent}>
+            <MusterCallLabel
+              muster={item.muster}
+              toolName={item.toolName}
+              args={item.args}
+              technical={technical}
+              connectorOf={connectorOf}
+            />
+            <PendingMarker
+              isPending={item.isPending}
+              isAgentWorking={isAgentWorking}
+            />
+          </span>
+        );
+      }
       return (
         <span className={classes.triggerContent}>
           <ToolLabel
@@ -309,7 +455,6 @@ function CollapsedSummary({
             via={item.via}
             technical={technical}
             connectorOf={connectorOf}
-            exactNameClassName={classes.rowName}
           />
           <PendingMarker
             isPending={item.isPending}
@@ -346,13 +491,24 @@ function CollapsedSummary({
               ? 'User input requested'
               : 'Approval requested'}
           </span>
-          {proposedTool && (
+          {/* A proposed call of muster's meta tools is named as its call is;
+              the meta tool's own arguments are on `muster` where `args` keep
+              the call as Allow sends it. */}
+          {proposedTool && item.muster && (
+            <MusterCallLabel
+              muster={item.muster}
+              toolName={proposedTool}
+              args={item.muster.args ?? item.args}
+              technical={technical}
+              connectorOf={connectorOf}
+            />
+          )}
+          {proposedTool && !item.muster && (
             <ToolLabel
               toolName={proposedTool}
               via={item.via}
               technical={technical}
               connectorOf={connectorOf}
-              exactNameClassName={classes.summary}
             />
           )}
           <ApprovalVerdict item={item} />
@@ -595,7 +751,7 @@ export function TimelineEntry({
             <MessageBody text={item.text} />
           </div>
         ) : (
-          <CallDetail item={item} technical={technical} />
+          <CallDetail item={item} />
         )}
       </ActivityRow>
     </div>

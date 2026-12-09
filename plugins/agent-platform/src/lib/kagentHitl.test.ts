@@ -233,6 +233,49 @@ describe('readPendingConfirmation', () => {
     });
   });
 
+  it("names a proposed meta call as muster's, keeping what Allow sends", () => {
+    const pending = readPendingConfirmation(
+      [
+        task('task-1', 'input-required', [
+          confirmationPart({
+            name: 'meadow-agent.filter_tools',
+            args: { arguments: { pattern: 'x_github_*' } },
+          }),
+        ]),
+      ],
+      ['muster', 'meadow-agent'],
+    );
+
+    expect(pending).toMatchObject({
+      toolName: 'meadow-agent.filter_tools',
+      args: { arguments: { pattern: 'x_github_*' } },
+      muster: {
+        tool: 'filter_tools',
+        identifier: 'meadow-agent.filter_tools',
+        args: { pattern: 'x_github_*' },
+      },
+    });
+    expect(pending?.via).toBeUndefined();
+  });
+
+  it("leaves another server's meta-named tool as it came", () => {
+    const pending = readPendingConfirmation(
+      [
+        task('task-1', 'input-required', [
+          confirmationPart({
+            name: 'wiki.call_tool',
+            args: { arguments: { name: 'x_wiki_edit', arguments: {} } },
+          }),
+        ]),
+      ],
+      ['muster', 'meadow-agent'],
+    );
+
+    expect(pending?.toolName).toBe('wiki.call_tool');
+    expect(pending?.muster).toBeUndefined();
+    expect(pending?.via).toBeUndefined();
+  });
+
   it('names the status message that asks, so a follow-up in the same task reads as new', () => {
     const asking = questionTask('task-1');
     (asking.status!.message as { messageId?: string }).messageId = 'status-1';

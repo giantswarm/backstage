@@ -1,5 +1,7 @@
 import {
   isAgentWorking,
+  MUSTER_META_TOOLS,
+  musterToolserversOf,
   normalizeTaskList,
   readAttachment,
   readRuntimeLoss,
@@ -13,11 +15,12 @@ import {
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
 
 import { readPendingConfirmation } from '../../lib/kagentHitl';
-import { buildTimeline } from '../../lib/kagentTimeline';
 import { applyStreamEvent, createStreamTurn } from '../../lib/kagentStreamTurn';
+import { buildTimeline } from '../../lib/kagentTimeline';
 import { AgentManagerFixtureState } from './agentManagerFixtureState';
 import {
   conversationOf,
+  FIXTURE_OTHER_TOOLSERVER,
   FIXTURE_QUESTIONS,
   FIXTURE_REPLY,
   FRAME_MS,
@@ -25,6 +28,8 @@ import {
   CODE_BLOCK_USER_MESSAGE,
   LONG_USER_MESSAGE,
   LONG_USER_MESSAGE_REPLY,
+  MUSTER_TOOLS_REPLY,
+  MUSTER_TOOLS_USER_MESSAGE,
   WORKING_STEP_MS,
 } from './kagentConversations';
 import { USER_MESSAGE_LINES } from '../../components/SessionTimeline/UserMessage/UserMessage';
@@ -204,6 +209,77 @@ describe('KagentFixtureState: the seeded sessions', () => {
     );
     expect(texts).toEqual([CODE_BLOCK_USER_MESSAGE, CODE_BLOCK_REPLY]);
     expect(CODE_BLOCK_REPLY).toMatch(/```text\n.{200,}\n/);
+  });
+
+  it('calls each of muster’s meta tools on the muster tools session', () => {
+    const { data, state } = setup();
+    const session = data.sessions.find(
+      candidate =>
+        candidate.installation === INSTALLATION &&
+        candidate.message === 'musterTools',
+    )!;
+    const agentName = session.agent.name;
+    const tasks = state.listSessionTasks(INSTALLATION, session.id);
+    const { items } = buildTimeline(
+      normalizeTaskList({ tasks }).tasks,
+      musterToolserversOf(agentName),
+    );
+    const calls = items.filter(item => item.kind === 'tool-call');
+    const texts = items
+      .filter(
+        item => item.kind === 'user-message' || item.kind === 'agent-message',
+      )
+      .map(item => (item as { text: string }).text);
+    expect(texts).toEqual([MUSTER_TOOLS_USER_MESSAGE, MUSTER_TOOLS_REPLY]);
+    // The calls come between the question and the answer.
+    expect(items.map(item => item.kind)).toEqual([
+      'user-message',
+      ...calls.map(() => 'tool-call'),
+      'agent-message',
+    ]);
+
+    // Every call answered, every meta tool among them, behind the agent's
+    // carrier prefix.
+    expect(calls.every(call => !call.isPending)).toBe(true);
+    expect(new Set(calls.map(call => call.muster?.tool))).toEqual(
+      new Set([...MUSTER_META_TOOLS, undefined]),
+    );
+    expect(
+      calls.every(
+        call => call.muster?.identifier.startsWith(`${agentName}.`) ?? true,
+      ),
+    ).toBe(true);
+
+    // The tool called and the one described are a serving connector's here.
+    const serving = data.connectors
+      .filter(
+        connector =>
+          connector.installation === INSTALLATION &&
+          !connector.namespace &&
+          ['Connected', 'Running'].includes(connector.state),
+      )
+      .map(connector => connector.name);
+    const called = calls.find(call => call.muster?.tool === 'call_tool')!;
+    const described = calls.find(
+      call => call.muster?.tool === 'describe_tool',
+    )!;
+    expect(called.toolName).toBe(`x_${serving[0]}_list_records`);
+    expect(described.args).toEqual({ name: `x_${serving[1]}_get_records` });
+
+    // Another server's meta-named tool and the call that does not fit keep
+    // their names and their wrappers.
+    const misfits = calls.filter(call => !call.muster);
+    expect(misfits).toEqual([
+      expect.objectContaining({
+        toolName: `${FIXTURE_OTHER_TOOLSERVER}.list_resources`,
+        args: { arguments: {} },
+      }),
+      expect.objectContaining({
+        toolName: `${agentName}.call_tool`,
+        args: { arguments: { arguments: { limit: 5 } } },
+      }),
+    ]);
+    expect(misfits.every(call => !call.via)).toBe(true);
   });
 
   it('gives the turn total session no context reading, and the others one', () => {

@@ -17,6 +17,7 @@ import {
   SessionState,
   TurnProgress,
   findNewestStatefulTaskIndex,
+  musterToolserversOf,
   readNewestTaskState,
   readRuntimeLoss,
   readTurnProgress,
@@ -307,12 +308,32 @@ export function useSessionDetail(
 
   const tasks = tasksQuery.data;
 
+  // The last session we read successfully. `getSessionDetail` resolves `undefined`
+  // for any 200 whose body does not parse — a proxy or gateway in front answering
+  // with an HTML page is the realistic case — and react-query stores that
+  // `undefined` as the query's data, discarding what we had. Holding the previous
+  // value means one malformed poll degrades to a staleness notice instead of
+  // erasing a live conversation.
+  const lastGoodDetail = useRef<KagentSessionDetail | undefined>(undefined);
+  if (sessionQuery.data) {
+    lastGoodDetail.current = sessionQuery.data;
+  }
+  const detail = sessionQuery.data ?? lastGoodDetail.current;
+
+  // The toolservers that are muster for this session's agent: only a call
+  // through one of them reads as muster's (`readMusterMetaCall`).
+  const agentName = detail?.session.agent?.name;
+  const musterToolservers = useMemo(
+    () => musterToolserversOf(agentName),
+    [agentName],
+  );
+
   // Parsing the whole conversation is not free, so it runs when the tasks change
   // rather than on every render (a parent re-render would otherwise rebuild every
   // item and defeat the memoization in the timeline components).
   const timeline = useMemo(
-    () => (tasks ? buildTimeline(tasks) : EMPTY_TIMELINE),
-    [tasks],
+    () => (tasks ? buildTimeline(tasks, musterToolservers) : EMPTY_TIMELINE),
+    [tasks, musterToolservers],
   );
   // One walk for both: the state and when it last moved come from the *same*
   // task, which is the property `readNewestTaskState` exists to preserve.
@@ -346,25 +367,14 @@ export function useSessionDetail(
   );
 
   const pendingConfirmation = useMemo(
-    () => (tasks ? readPendingConfirmation(tasks) : undefined),
-    [tasks],
+    () =>
+      tasks ? readPendingConfirmation(tasks, musterToolservers) : undefined,
+    [tasks, musterToolservers],
   );
 
   // Computed below `detail`, which it reads; declared here so the hook order
   // stays fixed. The instance's mark and the conversation's newest turn are
   // read together, the mark winning — see `readRuntimeLoss`.
-
-  // The last session we read successfully. `getSessionDetail` resolves `undefined`
-  // for any 200 whose body does not parse — a proxy or gateway in front answering
-  // with an HTML page is the realistic case — and react-query stores that
-  // `undefined` as the query's data, discarding what we had. Holding the previous
-  // value means one malformed poll degrades to a staleness notice instead of
-  // erasing a live conversation.
-  const lastGoodDetail = useRef<KagentSessionDetail | undefined>(undefined);
-  if (sessionQuery.data) {
-    lastGoodDetail.current = sessionQuery.data;
-  }
-  const detail = sessionQuery.data ?? lastGoodDetail.current;
 
   const sessionError = (sessionQuery.error as Error | null) ?? undefined;
 
