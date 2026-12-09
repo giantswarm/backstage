@@ -42,6 +42,10 @@ const HELD_TAIL = 4;
  * on a line of its own. A long last word (a URL) breaks where its container
  * lets it (`overflow-wrap`), with the icon held to its last characters. Text
  * that is not a plain string is followed by the hint as it is.
+ *
+ * Text in several pieces is held in one inline box: in a flex link each piece
+ * would be a flex item, which drops the spaces at its ends. A single element
+ * stays the link's flex item, so it can truncate.
  */
 export const WithNewTabHint = ({ children }: { children: ReactNode }) => {
   if (typeof children === 'string') {
@@ -51,20 +55,20 @@ export const WithNewTabHint = ({ children }: { children: ReactNode }) => {
       const long = word.length > LONG_WORD;
       const held = long ? word.slice(-HELD_TAIL) : word;
       return (
-        <>
+        <span>
           {match[1]}
           {long && word.slice(0, -HELD_TAIL)}
           <span style={NO_WRAP}>
             {held}
             <NewTabHint />
           </span>
-        </>
+        </span>
       );
     }
   }
   return (
     <>
-      {children}
+      {Array.isArray(children) ? <span>{children}</span> : children}
       <NewTabHint />
     </>
   );

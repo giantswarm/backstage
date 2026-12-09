@@ -66,4 +66,27 @@ describe('ExternalLink', () => {
       }),
     ).toHaveAttribute('title', 'example-org/api');
   });
+
+  // A flex link (the default) makes each of its child nodes a flex item, and
+  // a flex item drops the spaces at its ends: the words must sit in one box.
+  it.each([
+    ['a string', 'open it in full', 'open it in full'],
+    [
+      'text and elements',
+      ['Read ', <code key="c">SKILL.md</code>, ' first'],
+      'Read SKILL.md first',
+    ],
+  ])('keeps the spaces of %s in one box', (_, children, text) => {
+    render(<ExternalLink href="https://example.com">{children}</ExternalLink>);
+
+    const link = screen.getByRole('link', {
+      name: `${text} (opens in a new tab)`,
+    });
+    const nodes = [...link.childNodes];
+    expect(nodes.filter(node => node.nodeType === Node.TEXT_NODE)).toEqual([]);
+    expect(
+      nodes.filter(node => node.textContent?.includes(text.split(' ')[0])),
+    ).toHaveLength(1);
+    expect(link.firstElementChild?.textContent).toMatch(new RegExp(`^${text}`));
+  });
 });
