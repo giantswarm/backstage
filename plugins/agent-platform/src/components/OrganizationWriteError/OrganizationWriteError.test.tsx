@@ -5,7 +5,7 @@ import {
   AgentManagerError,
   AgentManagerNotConnectedError,
 } from '../../lib/agentManager';
-import { PortalSessionEndedError } from '../../lib/portalSession';
+import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster';
 import { OrganizationWriteError } from './OrganizationWriteError';
 
 // The sign-in itself is the muster plugin's: what matters here is that it

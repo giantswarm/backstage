@@ -28,13 +28,13 @@ import type {
 } from '../../lib/credentialOperations';
 import { customizeExternalRouteRef, organizationsRouteRef } from '../../routes';
 import { CredentialFormPage } from './CredentialFormPage';
-import { PortalSessionEndedError } from '../../lib/portalSession';
+import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster';
 import { agentManagerCredentialOperationQueryKey } from '../../lib/queryKeys';
 
 // Sign in again reloads the page, which jsdom cannot.
 const mockReloadPage = jest.fn();
-jest.mock('../../lib/portalSession', () => ({
-  ...jest.requireActual('../../lib/portalSession'),
+jest.mock('@giantswarm/backstage-plugin-muster', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-muster'),
   reloadPage: () => mockReloadPage(),
 }));
 

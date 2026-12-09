@@ -29,7 +29,7 @@ import {
 import { useServerSignIn } from '@giantswarm/backstage-plugin-muster';
 
 import { useCustomizePaths } from '../../hooks/useCustomizePaths';
-import { useMusterPluginApi } from '../../hooks/useMusterPluginApi';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
 import { usePortalSessionEnded } from '../../hooks/usePortalSessionEnded';
 import {
   useWorkspaceManagerAvailability,
@@ -62,7 +62,7 @@ import {
   type WorkspacePreview,
   type WorkspaceStorage,
 } from '../../lib/workspaceManager';
-import { isPortalSessionRefusal } from '../../lib/portalSession';
+import { isPortalSessionRefusal } from '@giantswarm/backstage-plugin-muster';
 import { slugify } from '../../lib/slugify';
 import { PortalSessionEndedAlert } from '../PortalSessionEndedAlert';
 import {

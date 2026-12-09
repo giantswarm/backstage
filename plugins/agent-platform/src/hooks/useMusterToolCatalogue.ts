@@ -11,8 +11,8 @@ import { musterToolCatalogueQueryKey } from '../lib/queryKeys';
 import {
   portalSessionError,
   PortalSessionEndedError,
-} from '../lib/portalSession';
-import { useMusterPluginApi } from './useMusterPluginApi';
+} from '@giantswarm/backstage-plugin-muster';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
 
 export type MusterToolCatalogue = {
   /** Every tool the caller's session can see, unscoped. */

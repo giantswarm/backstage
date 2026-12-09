@@ -12,6 +12,7 @@ import { SlackPromoBanner, slackDocsUrl } from './SlackPromoBanner';
 
 let configured: Record<string, boolean | string | undefined> = {};
 jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useSignedInConfig: () => ({
     config: {
       getOptionalBoolean: (key: string) => configured[key],

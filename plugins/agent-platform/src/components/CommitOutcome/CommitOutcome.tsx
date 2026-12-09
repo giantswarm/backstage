@@ -1,7 +1,8 @@
 import { Alert } from '@backstage/ui';
 
 import type { CommitAgentResult } from '../../lib/agentManager';
-import { ClusterManagerCommitOutcome } from '../ClusterManagerCommitOutcome';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
+import { ClusterManagerCommitOutcome } from '@giantswarm/backstage-plugin-cluster-manager';
 
 /**
  * What agent-manager's `mode: commit` answered (giantswarm/agent-manager#24):

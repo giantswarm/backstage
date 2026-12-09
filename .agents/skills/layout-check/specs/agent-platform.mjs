@@ -226,6 +226,10 @@ const everyClusterColumn = {
   },
 };
 
+/** A wizard footer's button, by its exact name. */
+const footerButton = (page, name) =>
+  page.locator('footer').getByRole('button', { name, exact: true }).first();
+
 /**
  * Opens a cluster's page from the Platform section's list, at any width: the
  * first ready workload cluster, the first management cluster (in `org-giantswarm`) or
@@ -824,6 +828,62 @@ export default [
     name: 'Platform · Clusters',
     path: '/platform/clusters',
     states: [everyClusterColumn],
+  },
+  {
+    // Details filled in, the review with its technical details closed and
+    // open, then a review that both modes refuse (values the chart's schema
+    // does not take). The footer's buttons are pressed with Enter: the dev
+    // server's feedback toolbar covers the footer's right end.
+    name: 'New cluster',
+    path: '/platform/clusters/new',
+    setup: async ({ page, scenario, skip }) => {
+      if (scenario !== 'base') {
+        skip("the organizations are the base data set's");
+      }
+    },
+    states: [
+      {
+        name: 'details filled in',
+        run: async ({ page }) => {
+          // Nothing is preselected: the first environment offered.
+          await page.getByRole('button', { name: /Environment/ }).click();
+          await page.getByRole('option').first().click();
+          await page.getByRole('button', { name: /Organization/ }).click();
+          await page.getByRole('option', { name: 'bramble-heather' }).click();
+          await page.getByRole('textbox', { name: 'Name' }).fill('fern1');
+        },
+      },
+      {
+        name: 'review',
+        shift: false,
+        run: async ({ page }) => {
+          await footerButton(page, 'Review').press('Enter');
+          await page.getByTestId('cluster-review').waitFor();
+        },
+      },
+      {
+        name: 'review: technical details open',
+        // SimpleAccordion pads its trigger's bottom while open, on purpose.
+        shift: false,
+        run: async ({ page }) => {
+          await page.getByRole('button', { name: 'Technical details' }).click();
+        },
+      },
+      {
+        name: 'review: refused',
+        shift: false,
+        run: async ({ page }) => {
+          await footerButton(page, 'Back').press('Enter');
+          await page
+            .getByRole('textbox', { name: 'Values' })
+            .fill('controlPlane: {}');
+          await footerButton(page, 'Review').press('Enter');
+          await page
+            .getByText('Could not create the cluster as described')
+            .waitFor();
+        },
+      },
+    ],
   },
   {
     name: 'Platform cluster',

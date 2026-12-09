@@ -58,6 +58,7 @@ import {
   MutedInstallationsStore,
 } from './apis/mutedInstallations';
 import { isFixtureInstallation } from '@giantswarm/backstage-plugin-gs-common';
+import { installationColumnsDataRef } from '@giantswarm/backstage-plugin-gs-react';
 import { DiscoveryApiClient } from './apis/discovery/DiscoveryApiClient';
 import {
   getInstallationsConfigSnapshot,
@@ -81,9 +82,9 @@ import {
 // Pages
 // The Clusters pages take actions other plugins contribute, by node id
 // (`page:gs/clusters`): `listActions` beside the list's header, `clusterActions`
-// beside a cluster's (the agent-platform plugin's Create cluster and Delete
-// through cluster-manager). An attachment rather than an import, so this plugin
-// depends on none of them and a deployment without one shows nothing in its
+// beside a cluster's (the cluster-manager plugin's Create cluster and
+// Delete). An attachment rather than an import, so this plugin depends on
+// none of them and a deployment without one shows nothing in its
 // place; a cluster action reads its cluster with `useClusterPageTarget`.
 const clustersPage = PageBlueprint.makeWithOverrides({
   name: 'clusters',
@@ -134,19 +135,31 @@ const deploymentsPage = PageBlueprint.make({
   },
 });
 
-const installationsPage = PageBlueprint.make({
+// The Installations page takes columns other plugins contribute, by node id
+// (`page:gs/installations`, input `columns`, through `InstallationColumnsBlueprint`
+// of gs-react): the platform-capabilities plugin's capability columns. A
+// deployment without the contributing plugin shows the table without them.
+const installationsPage = PageBlueprint.makeWithOverrides({
   name: 'installations',
   disabled: true,
-  params: {
-    title: 'Installations',
-    icon: <ApartmentIcon />,
-    path: '/installations',
-    routeRef: installationsRouteRef,
-    loader: async () => {
-      const { InstallationsPage } =
-        await import('./components/catalog/InstallationsPage');
-      return <InstallationsPage />;
-    },
+  inputs: {
+    columns: createExtensionInput([installationColumnsDataRef]),
+  },
+  factory(originalFactory, { inputs }) {
+    const columnHooks = inputs.columns.map(column =>
+      column.get(installationColumnsDataRef),
+    );
+    return originalFactory({
+      title: 'Installations',
+      icon: <ApartmentIcon />,
+      path: '/installations',
+      routeRef: installationsRouteRef,
+      loader: async () => {
+        const { InstallationsPage } =
+          await import('./components/catalog/InstallationsPage');
+        return <InstallationsPage columnHooks={columnHooks} />;
+      },
+    });
   },
 });
 

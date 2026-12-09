@@ -54,6 +54,7 @@
     "@backstage/ui": "backstage:^",
     "@giantswarm/backstage-plugin-agent-platform-common": "workspace:^",
     "@giantswarm/backstage-plugin-analytics-react": "workspace:^",
+    "@giantswarm/backstage-plugin-cluster-manager": "workspace:^",
     "@giantswarm/backstage-plugin-flux-react": "workspace:^",
     "@giantswarm/backstage-plugin-gs": "workspace:^",
     "@giantswarm/backstage-plugin-gs-common": "workspace:^",

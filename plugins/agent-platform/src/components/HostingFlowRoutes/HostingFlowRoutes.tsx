@@ -12,11 +12,13 @@ import {
 } from '@giantswarm/backstage-plugin-ui-react';
 
 import { useCloseHref } from '../../hooks/useCloseHref';
-import { useClusterManagerAvailability } from '../../hooks/useClusterManager';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
+import { useClusterManagerAvailability } from '@giantswarm/backstage-plugin-cluster-manager';
 import { useHostingFlowReturn } from '../../hooks/useHostingFlow';
 import { usePortalSessionEnded } from '../../hooks/usePortalSessionEnded';
 import { useServeIntents } from '../../hooks/useServeIntents';
-import type { NodePoolWriteResult } from '../../lib/clusterManager';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
+import type { NodePoolWriteResult } from '@giantswarm/backstage-plugin-cluster-manager';
 import type { ModelManagerLoadAnswer } from '../../lib/modelManager';
 import type { AddBackendResult } from '../../lib/modelManagerBackends';
 import {
@@ -46,7 +48,7 @@ import {
   MODEL_SERVING_VIA,
   useModelHostingSharedIdentity,
 } from '../ModelHostingSharedIdentity';
-import { sharedIdentityReason } from '../../lib/sharedIdentity';
+import { sharedIdentityReason } from '@giantswarm/backstage-plugin-muster';
 import { OPENED_SERVED_MODEL_KEY, useServingTargets } from '../ServingPage';
 import { PortalSessionEndedAlert } from '../PortalSessionEndedAlert';
 

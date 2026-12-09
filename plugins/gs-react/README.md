@@ -1,6 +1,6 @@
 # gs-react
 
-Web library shared by the Giant Swarm frontend plugins.
+Web library shared by the Giant Swarm frontend plugins: the signed-in config, the ID token's lifetime, the Usage screen's time window, and the blueprints with which other plugins attach to the gs plugin's pages.
 
 ## The signed-in config
 
@@ -43,3 +43,37 @@ To read a new key in the browser: leave its `config.d.ts` entry at the
 default (backend) visibility, add the path to `SIGNED_IN_CONFIG_PATHS` and read
 it through this package. `@visibility frontend` is reserved for what the
 sign-in page itself needs.
+
+## The Usage screen's time window
+
+`usageWindow` holds the time window the Usage pages show (the last N days or
+a calendar month), its URL parameter (`USAGE_WINDOW_PARAM`, parsed and
+written by `parseUsageWindowParam` and `formatUsageWindowParam`), the options
+offered and the labels for them, for every plugin that shows or links to
+usage.
+
+## Columns on the Installations page
+
+The gs plugin's Installations page (`page:gs/installations`) takes columns
+from other plugins through its `columns` input. A plugin attaches them with
+`InstallationColumnsBlueprint`, whose `useColumns` hook returns
+`InstallationColumns`: the columns (`TableColumn<InstallationRow>[]`),
+appended after the page's own, and an optional `notice` shown above the
+table. `InstallationRow` has the shape of `CatalogTableRow` of
+`@backstage/plugin-catalog`; `UseInstallationColumns` is the hook's type and
+`installationColumnsDataRef` the extension data the page reads.
+
+```tsx
+import { InstallationColumnsBlueprint } from '@giantswarm/backstage-plugin-gs-react';
+
+const capabilityColumns = InstallationColumnsBlueprint.make({
+  name: 'capabilities',
+  params: { useColumns: useInstallationCapabilityColumns },
+});
+```
+
+The page calls every attached hook on each render; the set of extensions is
+fixed when the app starts, so the hooks always run in the same order. A
+deployment without the contributing plugin shows the table without its
+columns. The platform-capabilities plugin attaches its capability columns
+this way.

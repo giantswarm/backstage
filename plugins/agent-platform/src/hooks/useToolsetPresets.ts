@@ -14,8 +14,8 @@ import {
   orderPresets,
   withBuiltInPresets,
 } from '../lib/toolset';
-import { useMusterPluginApi } from './useMusterPluginApi';
-import { portalSessionError } from '../lib/portalSession';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
+import { portalSessionError } from '@giantswarm/backstage-plugin-muster';
 
 export type ToolsetPresets = {
   /**

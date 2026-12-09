@@ -31,7 +31,7 @@ import {
   type ReadFailure,
 } from '../../lib/readFailure';
 import { readSessionsOnce } from '../../lib/readSessionsOnce';
-import { PortalSessionEndedError } from '../../lib/portalSession';
+import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster';
 import {
   SessionRow,
   sortSessionRows,

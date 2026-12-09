@@ -35,7 +35,7 @@ import { toolchainDetailRouteRef } from '../../routes';
 import {
   sharedIdentityReason,
   sharedIdentityTitle,
-} from '../../lib/sharedIdentity';
+} from '@giantswarm/backstage-plugin-muster';
 import {
   imageTag,
   sharedToolchainNames,

@@ -35,7 +35,7 @@ import {
   externalUrlConsentApiRef,
 } from '@giantswarm/backstage-plugin-ui-react';
 import { buildContinuationPrompt } from '../../lib/continuationPrompt';
-import { PortalSessionEndedError } from '../../lib/portalSession';
+import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster';
 import { SessionDetailPage } from './SessionDetailPage';
 import {
   mockCollapsibleLayout,

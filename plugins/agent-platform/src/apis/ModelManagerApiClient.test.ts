@@ -11,7 +11,7 @@ import backendOllama from '../lib/__fixtures__/model-manager.backend.ollama.json
 import modelsOllama from '../lib/__fixtures__/model-manager.models.ollama.json';
 import jobs from '../lib/__fixtures__/model-manager.jobs.json';
 import { ModelManagerNotConnectedError } from '../lib/modelManagerBackends';
-import { PortalSessionEndedError } from '../lib/portalSession';
+import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster';
 import { SERVED_MODEL_AUTH_HEADER } from './ModelManagerApi';
 import {
   ModelManagerApiClient,

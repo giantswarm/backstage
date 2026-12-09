@@ -8,13 +8,16 @@ import {
   type MusterApi,
 } from '@giantswarm/backstage-plugin-muster';
 
-import {
-  useNodePoolWrite,
-  type ModelCacheRow,
-} from '../../hooks/useClusterManager';
-import type { CacheClaim, ManagedCluster } from '../../lib/clusterManager';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
+import { useNodePoolWrite } from '@giantswarm/backstage-plugin-cluster-manager';
+import { type ModelCacheRow } from '../../hooks/useGpuNodePools';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
+import type {
+  CacheClaim,
+  ManagedCluster,
+} from '@giantswarm/backstage-plugin-cluster-manager';
 import type { ServedModel } from '../../lib/serving';
-import { signInLands } from '../../lib/__testUtils__/serverSignInLands';
+import { signInLands } from '@giantswarm/backstage-plugin-muster/testUtils';
 import {
   ACKNOWLEDGE_LOSS,
   RemoveModelCacheDialog,
@@ -104,7 +107,7 @@ const REMOVED = {
 
 jest.mock('@giantswarm/backstage-plugin-muster', () =>
   jest
-    .requireActual('../../lib/__testUtils__/serverSignInLands')
+    .requireActual('@giantswarm/backstage-plugin-muster/testUtils')
     .musterWithSignInLands(),
 );
 

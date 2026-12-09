@@ -10,7 +10,8 @@ let mockServing: {
 };
 
 let mockClusterManager: { available: string[]; isLoading: boolean };
-jest.mock('../../hooks/useClusterManager', () => ({
+jest.mock('@giantswarm/backstage-plugin-cluster-manager', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-cluster-manager'),
   useClusterManagerAvailability: () => mockClusterManager,
 }));
 

@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 
-import { useMusterPluginApi } from './useMusterPluginApi';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
 
 /**
  * Asks the installation's muster, as the person, for a one-time sign-in

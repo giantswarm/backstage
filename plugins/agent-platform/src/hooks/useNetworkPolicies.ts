@@ -23,7 +23,7 @@ import {
   useAgentManagerClients,
 } from './useAgentManager';
 import { classifyReadFailure } from './useAgentManagerAgent';
-import { useMusterPluginApi } from './useMusterPluginApi';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
 
 /**
  * A namespace whose network policies the list reads: the platform's, an

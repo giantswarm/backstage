@@ -11,7 +11,7 @@ import {
 import { ResponseError } from '@backstage/errors';
 import { AGENT_MANAGER_AUTH_HEADER } from '@giantswarm/backstage-plugin-agent-platform-common';
 
-import { portalSessionError } from '../lib/portalSession';
+import { portalSessionError } from '@giantswarm/backstage-plugin-muster';
 
 import { getInstallationOidcToken } from '../lib/installationOidcToken';
 import type {

@@ -1,5 +1,6 @@
 import { formatSeconds } from '@giantswarm/backstage-plugin-ui-react';
-import type { LifecycleStepState } from './clusterManager';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
+import type { LifecycleStepState } from '@giantswarm/backstage-plugin-cluster-manager';
 
 export type { LifecycleStepState };
 

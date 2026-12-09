@@ -4,6 +4,7 @@ import {
   type FixtureCluster,
   type FixtureClusterPool,
   type FixtureDataSet,
+  type FixtureOrganization,
   KARPENTER_MAX_PODS,
   fixtureClusterNamespaceOf,
   fixtureDataSet,
@@ -55,6 +56,28 @@ function releasesOf(
       state: 'active',
     },
   }));
+}
+
+/**
+ * The installation's Organization objects, of its organizations with a
+ * namespace: the ones Create cluster offers.
+ */
+function organizationsOf(
+  installation: string,
+  organizations: readonly FixtureOrganization[],
+): KubeObjectInterface[] {
+  return organizations
+    .filter(o => o.installation === installation && o.namespace)
+    .map(o => ({
+      apiVersion: 'security.giantswarm.io/v1alpha1',
+      kind: 'Organization',
+      metadata: {
+        name: o.name,
+        uid: `${installation}-Organization-${o.name}`,
+      },
+      spec: {},
+      status: { namespace: o.namespace },
+    }));
 }
 
 /** The namespace of the Flux objects that apply the clusters. */
@@ -497,6 +520,7 @@ export function gsKubernetesObjectsOf(
     objects = [
       ...withoutDuplicates(clusters.flatMap(objectsOf)),
       ...releasesOf(installation, clusters),
+      ...organizationsOf(installation, data.organizations),
       ...rbacObjectsOf(data.rbacBindings, installation),
     ];
     byInstallation.set(installation, objects);

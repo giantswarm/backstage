@@ -36,7 +36,7 @@ import {
   type OrganizationWriteMode,
 } from '../../lib/organizations';
 import { organizationDetailRouteRef } from '../../routes';
-import { DIALOG_FORM_STYLE } from '../dialogForm';
+import { DIALOG_FORM_STYLE } from '@giantswarm/backstage-plugin-ui-react';
 import {
   OrganizationAdminsFields,
   type OrganizationAdminsText,

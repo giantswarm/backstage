@@ -12,9 +12,10 @@
 import {
   isOwnershipUncertain,
   type AgentManagerErrorCode,
-  type GitOpsCommit,
   type WriteMode,
 } from './agentManager';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- the managers' commit answer is muster's plumbing.
+import type { GitOpsCommit } from '@giantswarm/backstage-plugin-muster';
 import { publicWriteRefusal } from './publicNamespaces';
 
 /** Where the agent goes: the public namespace, or the organization namespace. */

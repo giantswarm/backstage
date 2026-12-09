@@ -716,6 +716,12 @@ const INSTALLER_TITLES = {
   creating: (name: string) => `${name} is being created`,
 } as const;
 
+const INSTALLER_STATUSES = {
+  deleting: 'info',
+  failed: 'danger',
+  creating: 'success',
+} as const;
+
 const INSTALLER_DESCRIPTIONS = {
   deleting: (kind: string) =>
     `Its Cluster resource is gone, and its ${kind} is still being removed.`,
@@ -754,14 +760,18 @@ function InstallerOnly({
     <ShellPage title={name} {...frame}>
       <Flex direction="column" gap="4" align="start">
         <Alert
-          status={outcome === 'failed' ? 'danger' : 'info'}
+          status={INSTALLER_STATUSES[outcome]}
           icon
           title={INSTALLER_TITLES[outcome](name)}
           description={INSTALLER_DESCRIPTIONS[outcome](installer.getKind())}
+          // Only a failure has something to try again: the others move on
+          // by themselves, and the page follows them.
           customActions={
-            <Button size="small" variant="secondary" onPress={onRetry}>
-              Try again
-            </Button>
+            outcome === 'failed' ? (
+              <Button size="small" variant="secondary" onPress={onRetry}>
+                Try again
+              </Button>
+            ) : undefined
           }
           style={{ alignSelf: 'stretch' }}
         />

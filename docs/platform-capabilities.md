@@ -5,7 +5,7 @@ The Installations page is where a platform capability (today `agent-platform`) i
 ## Plugins
 
 - `plugins/platform-capabilities-backend`: a thin gateway over the manager's tools (`list_installations`, `enable_capability`, `reconcile_capability`, `verify_capability`, `list_actions`, `get_action`, `get_info`). The frontend forwards the caller's Dex ID token in `backstage-muster-authorization`; muster forwards it to the manager, which reads the registry and the installations' repositories with the person's GitHub grant. A missing grant is a 401 carrying muster's sign-in URL; the manager's refusals are 403s, shown verbatim.
-- `plugins/platform-capabilities`: the API client, the Installations page's capability columns (`useInstallationCapabilityColumns`, consumed by the gs plugin's `InstallationsPage`) and the **Capabilities** entity tab of a `Resource` of `spec.type: installation`.
+- `plugins/platform-capabilities`: the API client, the Installations page's capability columns (`useInstallationCapabilityColumns`, attached to the gs plugin's `page:gs/installations` as `installation-columns:platform-capabilities/capabilities`, which follows the api and needs no entry of its own) and the **Capabilities** entity tab of a `Resource` of `spec.type: installation`.
 
 Both are disabled by default so customer portals never see them. A deployment opts in:
 

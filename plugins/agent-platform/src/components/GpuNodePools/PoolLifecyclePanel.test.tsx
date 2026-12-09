@@ -2,8 +2,12 @@ import { renderInTestApp } from '@backstage/frontend-test-utils';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-import type { GpuNodePoolRow } from '../../hooks/useClusterManager';
-import type { ManagedCluster, NodePool } from '../../lib/clusterManager';
+import type { GpuNodePoolRow } from '../../hooks/useGpuNodePools';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
+import type {
+  ManagedCluster,
+  NodePool,
+} from '@giantswarm/backstage-plugin-cluster-manager';
 import { newServeIntent, type ServeIntent } from '../../lib/serveIntent';
 import type { ServedModel } from '../../lib/serving';
 import { modelsRouteRef } from '../../routes';
