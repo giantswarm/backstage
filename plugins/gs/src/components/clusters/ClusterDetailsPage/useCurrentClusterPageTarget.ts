@@ -3,33 +3,16 @@ import {
   getHelmReleaseNamespace,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
 import { organizationNameOfNamespace } from '@giantswarm/backstage-plugin-gs-common';
+import type { ClusterPageTarget } from '@giantswarm/backstage-plugin-gs-react';
 import { useAsyncCluster } from './useCurrentCluster';
 import { getClusterOrganization, isManagementCluster } from '../utils';
 
-/** The cluster a cluster page shows, as an action other plugins attach needs it. */
-export type ClusterPageTarget = {
-  installationName: string;
-  name: string;
-  namespace: string;
-  /** The organization the cluster belongs to: its label, else its `org-` namespace. */
-  organization: string;
-  /** The installation's own cluster. */
-  isManagementCluster: boolean;
-  /** Deletion was requested and the cluster is not gone yet. */
-  isDeleting: boolean;
-  /** The Flux HelmRelease whose chart rendered the cluster; absent for an App-based one. */
-  helmRelease?: { name: string; namespace: string };
-};
-
 /**
- * The cluster of the page a `clusterActions` attachment of `page:gs/clusters`
- * renders on; `undefined` while it loads or where it is not found. Plain
- * fields rather than the resource, so the contributing plugin depends on no
- * more of this one than this hook.
- *
- * @public
+ * The cluster of the page, for the `clusterActions` attachments of
+ * `page:gs/clusters`, which read it with gs-react's `useClusterPageTarget`;
+ * `undefined` while it loads or where it is not found.
  */
-export function useClusterPageTarget(): ClusterPageTarget | undefined {
+export function useCurrentClusterPageTarget(): ClusterPageTarget | undefined {
   const { installationName, cluster, isDeleting } = useAsyncCluster();
   if (!cluster) {
     return undefined;

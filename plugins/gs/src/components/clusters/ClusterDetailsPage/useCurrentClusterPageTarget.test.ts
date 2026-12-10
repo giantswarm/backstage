@@ -1,6 +1,6 @@
 import { renderHook } from '@testing-library/react';
 import { Cluster } from '@giantswarm/backstage-plugin-kubernetes-react';
-import { useClusterPageTarget } from './useClusterPageTarget';
+import { useCurrentClusterPageTarget } from './useCurrentClusterPageTarget';
 
 const mockUseAsyncCluster = jest.fn();
 
@@ -26,7 +26,7 @@ function createCluster(labels?: Record<string, string>) {
   );
 }
 
-describe('useClusterPageTarget', () => {
+describe('useCurrentClusterPageTarget', () => {
   it('names the HelmRelease that rendered the cluster', () => {
     mockUseAsyncCluster.mockReturnValue({
       installationName: 'inst-1',
@@ -36,7 +36,7 @@ describe('useClusterPageTarget', () => {
       }),
     });
 
-    const { result } = renderHook(() => useClusterPageTarget());
+    const { result } = renderHook(() => useCurrentClusterPageTarget());
 
     expect(result.current).toMatchObject({
       installationName: 'inst-1',
@@ -56,7 +56,7 @@ describe('useClusterPageTarget', () => {
       }),
     });
 
-    const { result } = renderHook(() => useClusterPageTarget());
+    const { result } = renderHook(() => useCurrentClusterPageTarget());
 
     expect(result.current?.helmRelease).toBeUndefined();
   });
@@ -64,7 +64,7 @@ describe('useClusterPageTarget', () => {
   it('is undefined while the cluster loads', () => {
     mockUseAsyncCluster.mockReturnValue({ installationName: 'inst-1' });
 
-    const { result } = renderHook(() => useClusterPageTarget());
+    const { result } = renderHook(() => useCurrentClusterPageTarget());
 
     expect(result.current).toBeUndefined();
   });

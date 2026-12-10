@@ -12,7 +12,11 @@ import Alert from '@material-ui/lab/Alert';
 import { useAsyncCluster } from '../ClusterDetailsPage/useCurrentCluster';
 import { clusterDetailsRouteRef } from '../../../routes';
 import { useCurrentUser, useLayoutTabs } from '../../hooks';
-import { useMimirAvailable } from '@giantswarm/backstage-plugin-gs-react';
+import {
+  ClusterPageTargetContext,
+  useMimirAvailable,
+} from '@giantswarm/backstage-plugin-gs-react';
+import { useCurrentClusterPageTarget } from '../ClusterDetailsPage/useCurrentClusterPageTarget';
 import { ClusterAppStatus } from './ClusterAppStatus';
 import { ClusterDeletingNotice } from './ClusterDeletingNotice';
 import {
@@ -133,7 +137,7 @@ export interface ClusterLayoutProps {
   children?: React.ReactNode;
   /**
    * Header actions other plugins attach. They render while the cluster loads
-   * and after it is gone too, reading it with `useClusterPageTarget`.
+   * and after it is gone too, reading it with gs-react's `useClusterPageTarget`.
    */
   actions?: ReactElement[];
 }
@@ -155,6 +159,8 @@ export const ClusterLayout = ({
     error: error,
     refreshError,
   } = useAsyncCluster();
+
+  const target = useCurrentClusterPageTarget();
 
   const { isGSUser, isLoading: currentUserIsLoading } =
     useCurrentUser(installationName);
@@ -213,7 +219,9 @@ export const ClusterLayout = ({
           // The actions stay mounted once the cluster is gone, so a dialog
           // an action opened can see its flow through.
           <Flex gap="2" align="center">
-            {actions}
+            <ClusterPageTargetContext.Provider value={target}>
+              {actions}
+            </ClusterPageTargetContext.Provider>
             {cluster ? (
               <AIChatButtonBui
                 troubleshoot={

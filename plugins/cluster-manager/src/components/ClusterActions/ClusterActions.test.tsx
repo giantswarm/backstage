@@ -1,6 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- the installations and the Clusters page's target are gs's.
-import type { ClusterPageTarget } from '@giantswarm/backstage-plugin-gs';
+import type { ClusterPageTarget } from '@giantswarm/backstage-plugin-gs-react';
 
 import { CreateClusterAction, DeleteClusterAction } from './ClusterActions';
 
@@ -8,11 +7,9 @@ const mockTarget = jest.fn<ClusterPageTarget | undefined, []>();
 const mockAvailability = jest.fn();
 const mockInfoLost = { current: false };
 
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
-  useClusterPageTarget: () => mockTarget(),
-}));
 jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
   ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
+  useClusterPageTarget: () => mockTarget(),
   useInstallations: () => ({
     installations: [{ name: 'inst-1' }, { name: 'inst-2' }],
   }),

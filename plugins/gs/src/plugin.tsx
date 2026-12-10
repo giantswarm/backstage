@@ -80,7 +80,8 @@ import {
 // beside a cluster's (the cluster-manager plugin's Create cluster and
 // Delete). An attachment rather than an import, so this plugin depends on
 // none of them and a deployment without one shows nothing in its
-// place; a cluster action reads its cluster with `useClusterPageTarget`.
+// place; a cluster action reads its cluster with gs-react's
+// `useClusterPageTarget`.
 const clustersPage = PageBlueprint.makeWithOverrides({
   name: 'clusters',
   disabled: true,

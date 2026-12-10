@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import { Button } from '@backstage/ui';
 import { DisabledAction } from '@giantswarm/backstage-plugin-ui-react';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- the Clusters page's target is gs's.
 import {
   useClusterPageTarget,
   type ClusterPageTarget,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-react';
 
 import {
   useClusterManagerAvailability,
