@@ -210,8 +210,19 @@ export function withEgressRefusals(
         last = position;
       }
     });
-    const closesTurn =
-      last >= 0 && result[last].kind === 'agent-message' ? last : last + 1;
+    // In front of what closes the turn: its ending (an alert), and the
+    // answer it ends on, before or instead of that.
+    let closesTurn = last + 1;
+    if (last >= 0 && result[last].kind === 'turn-failed') {
+      closesTurn = last;
+    }
+    if (
+      closesTurn > 0 &&
+      result[closesTurn - 1].taskIndex === entry.taskIndex &&
+      result[closesTurn - 1].kind === 'agent-message'
+    ) {
+      closesTurn -= 1;
+    }
     result.splice(closesTurn, 0, entry);
   }
   return result;

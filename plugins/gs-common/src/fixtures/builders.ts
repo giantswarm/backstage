@@ -103,8 +103,18 @@ export const SESSION_TURNS = [
   'canceled',
   'runtimeLost',
 ] as const;
+/**
+ * Newest turns added after {@link SESSION_TURNS}, drawn after every other list
+ * so adding them changed none: `unanswered`, a turn kagent marked completed
+ * with nothing from the agent in it.
+ */
+export const SESSION_LATER_TURNS = ['unanswered'] as const;
+
 /** A session's newest turn; `none` for a session that has run none. */
-export type SessionTurn = (typeof SESSION_TURNS)[number] | 'none';
+export type SessionTurn =
+  | (typeof SESSION_TURNS)[number]
+  | (typeof SESSION_LATER_TURNS)[number]
+  | 'none';
 
 /**
  * What a seeded session's conversation shows besides its newest turn's
@@ -1024,6 +1034,11 @@ const SESSION_TURN_SHOWS: Record<SessionTurn, SessionShows> = {
     shows:
       "kagent lost the session's runtime: the newest turn failed with a timeout, the session cannot continue, and Continue in a new session offers a way on.",
   },
+  unanswered: {
+    title: 'Turn without an answer',
+    shows:
+      'After a finished turn, a turn kagent marked completed with no output from the model: This turn ended without an answer.',
+  },
 };
 
 /**
@@ -1167,11 +1182,13 @@ const RUNTIME_OF_TURN: Record<SessionTurn, SessionState> = {
   // kagent keeps a session whose runtime it lost ready: the session is
   // intact, only its runtime is gone.
   runtimeLost: 'ready',
+  unanswered: 'ready',
 };
 
 /**
- * Sessions whose newest turn is in each of `SESSION_TURNS`, `count` per
- * installation, with its ready agents of ready organizations in turn. They
+ * Sessions whose newest turn is in each of `turns` (`SESSION_TURNS` by
+ * default), `count` per installation, with its ready agents of ready
+ * organizations in turn. They
  * moved in the last two days, inside the window the session states summary
  * reads (seven days), and a running turn's session moved just now.
  */
@@ -1181,6 +1198,7 @@ export function buildTurnSessions(
   agents: readonly FixtureAgent[],
   organizations: readonly FixtureOrganization[],
   settings: BuilderSettings<SessionTurn> = {},
+  turns: readonly SessionTurn[] = SESSION_TURNS,
 ): FixtureSession[] {
   const title = createNamer(context.random);
   const runnable = runnableAgents(agents, organizations);
@@ -1196,7 +1214,7 @@ export function buildTurnSessions(
       installation => (agentsOf.get(installation.name) ?? []).length > 0,
     ),
     settings,
-    { count: SESSION_TURNS.length, states: SESSION_TURNS },
+    { count: turns.length, states: turns },
     (installation, turn, nameLength) => {
       const candidates = agentsOf.get(installation.name)!;
       const position = served.get(installation.name) ?? 0;

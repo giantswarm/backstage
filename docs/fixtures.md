@@ -506,8 +506,10 @@ from kagent.
   the person approved, an answer, and the recorded PNG attached to the
   prompt), working (a reply being written, kept current), waiting on an
   approval or on answers to questions, failed (the model provider's refusal),
-  canceled, and failed because kagent lost the session's runtime (reported on
-  the session too). A session whose `message` is `long` has a user message
+  canceled, failed because kagent lost the session's runtime (reported on
+  the session too), and unanswered (completed after a finished turn with
+  nothing from the model: no reply, artifact, status message or usage, as the
+  Go runtime ends a turn whose model response had no content). A session whose `message` is `long` has a user message
   of more than ten lines on its newest turn (`LONG_USER_MESSAGE`), which the
   timeline collapses behind Show more, and the agent's answer to it
   (`LONG_USER_MESSAGE_REPLY`), without an attachment or tool calls. A
@@ -1046,7 +1048,9 @@ modules and tests import (`giantswarm/no-fixture-imports` fails on any other imp
   name; "On a ChatGPT subscription", whose agent's runtime reports a cost
   and runs on the person's own ChatGPT login
   (`SUBSCRIPTION_MODEL_CONFIG`, a model of the agent's namespace), so the chip
-  shows no cost all the same), drawn last. The subscription is the agent's,
+  shows no cost all the same), drawn after them, and one per turn state added
+  since (`SESSION_LATER_TURNS`, the `laterTurnSessions` setting: "Turn without
+  an answer"), drawn last. The subscription is the agent's,
   so every session of that agent in the installation runs on it and shows no
   cost, and the gateway counts none of their calls. The other sessions are
   priced: by a reported cost where the agent's runtime reports one, else by

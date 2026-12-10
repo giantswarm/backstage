@@ -8,6 +8,7 @@ import {
   SESSION_STATES,
   SESSION_TITLES,
   SESSION_TURNS,
+  SESSION_LATER_TURNS,
   DAY,
   WORKFLOW_STATES,
 } from './builders';
@@ -98,7 +99,7 @@ describe('createFixtureDataSet', () => {
     expect(statesOf(data.workflows)).toEqual(new Set(WORKFLOW_STATES));
     expect(statesOf(data.executions)).toEqual(new Set(EXECUTION_STATES));
     expect(new Set(data.sessions.map(s => s.turn))).toEqual(
-      new Set([...SESSION_TURNS, 'none']),
+      new Set([...SESSION_TURNS, ...SESSION_LATER_TURNS, 'none']),
     );
     expect(statesOf(data.workspaces)).toEqual(new Set(WORKSPACE_STATES));
     expect(statesOf(data.toolchainSources)).toEqual(
@@ -167,7 +168,11 @@ describe('createFixtureDataSet', () => {
         session => session.turn !== 'completed' && session.turn !== 'none',
       );
       expect(new Set(turns.map(session => session.turn))).toEqual(
-        new Set(SESSION_TURNS.filter(turn => turn !== 'completed')),
+        new Set(
+          [...SESSION_TURNS, ...SESSION_LATER_TURNS].filter(
+            turn => turn !== 'completed',
+          ),
+        ),
       );
       for (const session of turns) {
         expect(now - Date.parse(session.updatedAt)).toBeLessThanOrEqual(
@@ -447,6 +452,7 @@ describe('builder settings', () => {
       turnSessions: { count: 2 },
       messageSessions: { count: 3 },
       usageSessions: { count: 2 },
+      laterTurnSessions: { count: 1 },
       workflows: { count: 1 },
       executions: { count: 6 },
     });
@@ -454,7 +460,9 @@ describe('builder settings', () => {
     expect(data.organizations).toHaveLength(2 * 3);
     expect(data.agents).toHaveLength(2 * 3 * 5);
     expect(data.connectors).toHaveLength(2 * 7);
-    expect(data.sessions).toHaveLength(2 * 3 * 5 * 4 + 2 * 2 + 2 * 3 + 2 * 2);
+    expect(data.sessions).toHaveLength(
+      2 * 3 * 5 * 4 + 2 * 2 + 2 * 3 + 2 * 2 + 2 * 1,
+    );
     expect(data.workflows).toHaveLength(2);
     expect(data.executions).toHaveLength(2 * 6);
   });
@@ -479,6 +487,7 @@ describe('builder settings', () => {
       turnSessions: { nameLength: 80 },
       messageSessions: { nameLength: 80 },
       usageSessions: { nameLength: 80 },
+      laterTurnSessions: { nameLength: 80 },
       workflows: { nameLength: 30 },
     });
     expect(data.installations.slice(0, 3).map(i => i.name)).toEqual([

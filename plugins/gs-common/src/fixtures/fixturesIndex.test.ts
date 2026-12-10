@@ -11,6 +11,7 @@ import {
   ORGANIZATION_STATES,
   SESSION_MESSAGES,
   SESSION_TURNS,
+  SESSION_LATER_TURNS,
   UNCONFIRMED_AGENT_INSTALLATION,
   WITHOUT_TOOL_APPROVAL,
   type FixtureOrganization,
@@ -476,7 +477,7 @@ describe('the index of seeded states', () => {
     const own = baseDataSet().sessions.filter(
       session => session.installation === FIXTURE_INSTALLATION,
     );
-    for (const turn of SESSION_TURNS) {
+    for (const turn of [...SESSION_TURNS, ...SESSION_LATER_TURNS]) {
       expect(own.some(session => session.turn === turn)).toBe(true);
     }
     for (const message of SESSION_MESSAGES) {
