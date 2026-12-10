@@ -137,7 +137,12 @@ import { SessionContextPopover } from '../SessionContextPopover';
 import { useTokenRates } from '../../hooks/useTokenRates';
 import { sessionCostOf, type SubscriptionState } from '../../lib/sessionCost';
 import { useAgents } from '../AgentsDataProvider';
-import { TimelineItem } from '../../lib/kagentTimeline';
+import {
+  isAgentOutput,
+  isUnansweredTurn,
+  TimelineItem,
+  withoutUnansweredEnding,
+} from '../../lib/kagentTimeline';
 import { useSessionEgressRefusals } from '../../hooks/useSessionEgressRefusals';
 import { useEgressRemedy } from '../../hooks/useEgressRemedy';
 import { remedyNeedsAgent } from '../../lib/egressRemedy';
@@ -834,8 +839,13 @@ function SessionDetail() {
       // other for as long as the send's remaining invalidation took. A turn has
       // one ending, so the poll having closed *this* turn is what retires it.
       const polledEndedTurn = timeline.items.some(
-        item => item.kind === 'turn-failed' && item.taskIndex === taskIndex,
+        item =>
+          item.kind === 'turn-failed' &&
+          item.taskIndex === taskIndex &&
+          !isUnansweredTurn(item),
       );
+      // Whether the stream shows output of this turn the poll lacks.
+      let streamAddsOutput = false;
       for (const item of stream.items) {
         if (advance(item)) {
           continue;
@@ -843,6 +853,7 @@ function SessionDetail() {
         if (item.kind === 'turn-failed' && polledEndedTurn) {
           continue;
         }
+        streamAddsOutput ||= isAgentOutput(item);
         items.push({ ...item, taskIndex });
       }
       // Appended, never sorted: the reducer keeps the open run newer than every
@@ -858,8 +869,18 @@ function SessionDetail() {
           text: live.text.trim(),
         };
         if (!advance(liveItem)) {
+          streamAddsOutput = true;
           items.push(liveItem);
         }
+      }
+      // A turn the poll read as completed with nothing in it has an answer
+      // after all when the stream shows output of it the poll has not caught
+      // up with.
+      if (streamAddsOutput) {
+        return {
+          ...timeline,
+          items: withoutUnansweredEnding(items, taskIndex),
+        };
       }
     }
 
