@@ -8,8 +8,11 @@ import {
   type InstallationInventoryEntry,
   type InstallationScope,
 } from '@giantswarm/backstage-plugin-gs-react';
-import { MusterApi, musterApiRef } from '../../apis';
-import type { MusterInstallationInfo } from '../../apis/types';
+import {
+  type MusterApi,
+  musterApiRef,
+  type MusterInstallationInfo,
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
   MusterInstanceProvider,
   useMusterInstance,

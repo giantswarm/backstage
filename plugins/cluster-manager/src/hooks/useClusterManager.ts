@@ -1,11 +1,10 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { isAwaitingData } from '@giantswarm/backstage-plugin-ui-react';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- cluster-manager is reached and signed in to through muster.
 import {
   type MusterServerAvailability,
   useMusterServerAvailability,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 import { useTrackedMutation } from '@giantswarm/backstage-plugin-analytics-react';
 
 import { ClusterManagerClient } from '../apis/ClusterManagerClient';
@@ -36,8 +35,7 @@ import {
   musterClusterReleasesQueryKey,
   musterClustersQueryKey,
 } from '../lib/queryKeys';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- cluster-manager is reached and signed in to through muster.
-import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster-react';
 
 /**
  * One person's view through muster: kept out of every persisted query cache,

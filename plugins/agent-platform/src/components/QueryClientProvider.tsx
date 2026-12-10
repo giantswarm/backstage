@@ -11,9 +11,8 @@ import {
   shouldPersistQuery,
   usePluginQueryPersister,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Muster owns the shared query retry policy.
-import { shouldRetryMusterQuery } from '@giantswarm/backstage-plugin-muster';
-import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster';
+import { shouldRetryMusterQuery } from '@giantswarm/backstage-plugin-muster-react';
+import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster-react';
 
 // Keep entries in cache for an hour and persist them to localStorage, mirroring
 // the gs fleet-list client (Clusters/Deployments). Together with a non-zero

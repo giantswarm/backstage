@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { useApi } from '@backstage/frontend-plugin-api';
 import { useTrackedMutation } from '@giantswarm/backstage-plugin-analytics-react';
-import { musterApiRef } from '../../apis';
+import { musterApiRef } from '@giantswarm/backstage-plugin-muster-react';
 import { connectorToolEvent } from '../../lib/connectorToolEvents';
 import { WORKFLOW_TOOL_PREFIX } from '../../lib/workflowReferences';
 

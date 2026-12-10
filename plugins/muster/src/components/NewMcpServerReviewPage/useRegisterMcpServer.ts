@@ -1,9 +1,12 @@
 import { useApi } from '@backstage/core-plugin-api';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTrackedMutation } from '@giantswarm/backstage-plugin-analytics-react';
-
-import { musterApiRef } from '../../apis';
-import { isMusterAuthError } from '../../lib/authError';
+import {
+  musterApiRef,
+  isMusterAuthError,
+  defaultPresetFor,
+  musterServerListQueryKey,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { MCP_SERVER_UPDATED } from '../../lib/connectorToolEvents';
 import {
   takesArgument,
@@ -12,12 +15,10 @@ import {
   type McpServerAuthMode,
   type McpServerDefinition,
 } from '../../lib/mcpServerDefinition';
-import { defaultPresetFor } from '../../lib/toolApproval';
 import {
   governanceModeOf,
   musterServerInfoQueryKey,
 } from '../../lib/governanceMode';
-import { musterServerListQueryKey } from '../../hooks/useMusterServerAvailability';
 import {
   CONNECTOR_UPDATE_TOOL,
   editTakesArgument,

@@ -1,8 +1,7 @@
 import { Text } from '@backstage/ui';
 import { formatDayWithYear } from '@giantswarm/backstage-plugin-ui-react';
 import { usageDataStart } from '@giantswarm/backstage-plugin-gs-react';
-
-import type { McpUsage } from '../../../apis';
+import { type McpUsage } from '@giantswarm/backstage-plugin-muster-react';
 import { bucketDay } from '../utils/bucketDay';
 
 export type McpDataStartNoteProps = {

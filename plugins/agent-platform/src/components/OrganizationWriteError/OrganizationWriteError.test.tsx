@@ -5,13 +5,13 @@ import {
   AgentManagerError,
   AgentManagerNotConnectedError,
 } from '../../lib/agentManager';
-import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster';
+import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster-react';
 import { OrganizationWriteError } from './OrganizationWriteError';
 
 // The sign-in itself is the muster plugin's: what matters here is that it
 // is offered, and that its landing clears the error.
-jest.mock('@giantswarm/backstage-plugin-muster', () => ({
-  ...jest.requireActual('@giantswarm/backstage-plugin-muster'),
+jest.mock('@giantswarm/backstage-plugin-muster-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-muster-react'),
   ServerSignIn: ({ onSignedIn }: { onSignedIn?: () => void }) => (
     <button type="button" onClick={() => onSignedIn?.()}>
       Sign-in lands

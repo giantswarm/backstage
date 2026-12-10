@@ -1,5 +1,5 @@
 import { matchesQuery } from '@giantswarm/backstage-plugin-ui-react';
-import type { ToolSummary } from '@giantswarm/backstage-plugin-muster';
+import type { ToolSummary } from '@giantswarm/backstage-plugin-muster-react';
 
 import {
   bucketLabel,

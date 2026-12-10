@@ -2,7 +2,7 @@ import { Alert, Flex, Text } from '@backstage/ui';
 import {
   ServerSignIn,
   useConnectorLabel,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 import { useMargeServerName } from '../../hooks/useMarge';
 import type { MargeNotConnectedError } from '../../lib/marge';

@@ -1,7 +1,7 @@
-import type {
-  WorkflowExecutionListResponse,
-  WorkflowExecutionStatus,
-} from '../../apis/types';
+import {
+  type WorkflowExecutionListResponse,
+  type WorkflowExecutionStatus,
+} from '@giantswarm/backstage-plugin-muster-react';
 
 /**
  * How many of the installation's newest runs the Last run filter reads, in one

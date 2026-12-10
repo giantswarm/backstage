@@ -6,10 +6,10 @@ import {
 } from '@giantswarm/backstage-plugin-agent-platform';
 import {
   CONNECTOR_PAGE_TAB_PATHS,
-  ORGANIZATION_CONNECTOR_SEGMENT,
   toolPageTabs,
   WORKFLOW_PAGE_TABS,
 } from '@giantswarm/backstage-plugin-muster';
+import { ORGANIZATION_CONNECTOR_SEGMENT } from '@giantswarm/backstage-plugin-muster-react';
 import { CUSTOMIZE_TAB_IDS } from '../modules/agentShell/customizeTabIds';
 import { PLATFORM_TAB_IDS } from '../modules/agentShell/platformTabIds';
 import { PLATFORM_CLUSTER_PAGE_TABS } from '@giantswarm/backstage-plugin-gs';

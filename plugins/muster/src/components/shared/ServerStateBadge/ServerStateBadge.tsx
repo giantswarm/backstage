@@ -2,9 +2,9 @@ import {
   DEACTIVATED_LABEL,
   MCPServer,
   mcpServerStateSeverity,
-} from '../../../lib/k8s';
+  severityTone,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { StateBadge } from '../StateBadge';
-import { severityTone } from '../tones';
 
 /**
  * One server's state as a badge. A deactivated server reads `Deactivated`

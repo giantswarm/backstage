@@ -1,18 +1,19 @@
 import { useCallback, useMemo } from 'react';
 import { useRouteRef } from '@backstage/frontend-plugin-api';
 import { isAwaitingData } from '@giantswarm/backstage-plugin-ui-react';
-import { ToolSummary } from '../../apis';
-import { useToolCatalogue } from '../shared';
-import { MCPServer } from '../../lib/k8s';
-import { connectingServersForRow } from '../../lib/connectingServers';
-import { withInstallationQuery } from '../../lib/installationLink';
-import { mcpServersRouteRef } from '../../routes';
-import { ServerPageRow, selectRepresentative } from '../../lib/serverGrouping';
 import {
+  type ToolSummary,
+  MCPServer,
+  connectingServersForRow,
+  withInstallationQuery,
+  type ServerPageRow,
+  selectRepresentative,
   serverPrefixInfos,
   shortToolName,
   toolsForRow,
-} from '../../lib/toolGrouping';
+} from '@giantswarm/backstage-plugin-muster-react';
+import { useToolCatalogue } from '../shared';
+import { mcpServersRouteRef } from '../../routes';
 
 export interface ServerTools {
   connecting?: string[];

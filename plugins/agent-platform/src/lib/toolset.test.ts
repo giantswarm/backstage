@@ -1,5 +1,4 @@
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Toolset fixtures consume Muster's catalogue contract.
-import type { ToolSummary } from '@giantswarm/backstage-plugin-muster';
+import type { ToolSummary } from '@giantswarm/backstage-plugin-muster-react';
 import {
   connectionOf,
   shownConnection,

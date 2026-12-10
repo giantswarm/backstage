@@ -131,11 +131,6 @@ jest.mock('@giantswarm/backstage-plugin-muster', () => {
     CustomizeMusterProvider: ({ children }: { children: ReactNode }) =>
       children,
     useMusterCustomizeCounts: () => mockMusterCounts,
-    RETIRED_CONNECTOR_GROUP_TAGS: {
-      infrastructure: 'infrastructure',
-      families: 'infrastructure',
-      internal: 'agent-platform',
-    },
     CustomizeConnectorsPanel: function MockConnectorsPanel(props: {
       search: string;
     }) {

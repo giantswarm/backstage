@@ -4,22 +4,22 @@ import {
   mcpServerStateSeverity,
   worstSeverity,
   type MCPServerSeverity,
-} from '../../lib/k8s';
-import { selectRepresentative } from '../../lib/serverGrouping';
-import type { ServerListEntry } from '../../lib/serverList';
-import { serverAuthMode, type ServerAuthMode } from '../../lib/serverAuthMode';
-import type { ServerAuthStatus } from '../../apis/types';
-import {
+  selectRepresentative,
+  type ServerListEntry,
+  serverAuthMode,
+  type ServerAuthMode,
+  type ServerAuthStatus,
+  CONNECTOR_REACH_LABELS,
+  type ConnectorReach,
   type ExplainedStatusText,
   isConnecting,
   isSsoRefused,
   needsSignIn,
-  PORTAL_ONLY_LABEL,
   portalOnlyStatus,
   SEVERITY_DOT_TONE,
   SSO_REFUSED_STATUS,
   type StatusText,
-} from '../shared';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 /** How a person gets into a server, in the shell's words. */
 export const SHELL_AUTH_LABELS: Record<ServerAuthMode, string> = {
@@ -138,27 +138,6 @@ export function connectorStatus(
   }
   return { label: state ?? 'Unknown', tone: SEVERITY_DOT_TONE[severity] };
 }
-
-/** Whether a person can reach a connector's tools now, in a few buckets. */
-export type ConnectorReach =
-  | 'connected'
-  | 'connecting'
-  | 'portal-only'
-  | 'partial'
-  | 'sign-in'
-  | 'not-connected'
-  | 'deactivated';
-
-export const CONNECTOR_REACH_LABELS: Record<ConnectorReach, string> = {
-  connected: 'Connected',
-  connecting: 'Connecting',
-  // Named as the row's state, so the filter and the row agree.
-  'portal-only': PORTAL_ONLY_LABEL,
-  partial: 'Partly connected',
-  'sign-in': 'Sign-in needed',
-  'not-connected': 'Not connected',
-  deactivated: 'Deactivated',
-};
 
 /** The order the Connection filter offers its buckets in. */
 export const CONNECTOR_REACH_ORDER: readonly ConnectorReach[] = [

@@ -2,11 +2,10 @@ import { PropsWithChildren } from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { TestApiProvider } from '@backstage/test-utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- agent-manager is reached through muster.
 import {
   musterApiRef,
   type MusterApi,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 import { useAgentApprovalSupport } from './useAgentApprovalSupport';
 import { useAgentApprovalReport } from './useAgentApprovalReport';

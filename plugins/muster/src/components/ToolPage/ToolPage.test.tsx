@@ -5,9 +5,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderInTestApp } from '@backstage/frontend-test-utils';
 import { PageHeaderActionsProvider } from '@giantswarm/backstage-plugin-ui-react';
 import { mockPhoneLayout } from '@giantswarm/backstage-plugin-ui-react/testUtils';
-import { type McpUsage, musterApiRef, type ToolDetail } from '../../apis';
+import {
+  type McpUsage,
+  musterApiRef,
+  type ToolDetail,
+  MCPServer,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { customizeExternalRouteRef, mcpServersRouteRef } from '../../routes';
-import { MCPServer } from '../../lib/k8s';
 import { McpServersRouter } from '../McpServersRouter';
 
 jest.mock('@giantswarm/backstage-plugin-ui-react', () => ({
@@ -18,8 +22,8 @@ jest.mock('@giantswarm/backstage-plugin-ui-react', () => ({
 // The muster providers, whose instance the mock below stands for.
 // The router's own query client is the module-level one; the test's fresh
 // client above it stands in for it, so each test reads afresh.
-jest.mock('../QueryClientProvider', () => ({
-  ...jest.requireActual('../QueryClientProvider'),
+jest.mock('@giantswarm/backstage-plugin-muster-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-muster-react'),
   QueryClientProvider: ({ children }: { children: React.ReactNode }) => (
     <>{children}</>
   ),

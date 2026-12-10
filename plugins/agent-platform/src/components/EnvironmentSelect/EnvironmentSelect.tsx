@@ -5,7 +5,7 @@ import {
   type InstallationInventoryEntry,
   type PlatformComponent,
 } from '@giantswarm/backstage-plugin-gs-react';
-import { useMusterInstallations } from '@giantswarm/backstage-plugin-muster';
+import { useMusterInstallations } from '@giantswarm/backstage-plugin-muster-react';
 import { useKagentInstallations } from '../../hooks/useKagentInstallations';
 
 export type EnvironmentSelectProps = {

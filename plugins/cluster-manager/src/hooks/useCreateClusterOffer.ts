@@ -1,7 +1,6 @@
 import { useMemo } from 'react';
 import { useInstallations } from '@giantswarm/backstage-plugin-gs-react';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- cluster-manager is reached and signed in to through muster.
-import { sharedIdentityReason } from '@giantswarm/backstage-plugin-muster';
+import { sharedIdentityReason } from '@giantswarm/backstage-plugin-muster-react';
 
 import {
   useClusterManagerAvailability,

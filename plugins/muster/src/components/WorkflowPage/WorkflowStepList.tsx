@@ -2,8 +2,11 @@ import { ReactNode, useCallback, useId, useRef, useState } from 'react';
 import { Text } from '@backstage/ui';
 import { makeStyles } from '@material-ui/core';
 import { ShowMore } from '@giantswarm/backstage-plugin-ui-react';
-import { TOOL_EFFECT_LABELS, type ToolEffect } from '../../lib/toolAnnotations';
-import { ServerPrefixInfo } from '../../lib/toolGrouping';
+import { type ServerPrefixInfo } from '@giantswarm/backstage-plugin-muster-react';
+import {
+  TOOL_EFFECT_LABELS,
+  type ToolEffect,
+} from '@giantswarm/backstage-plugin-ui-react';
 import { conditionSummary, type StepNumbers } from '../../lib/workflowDisplay';
 import {
   featureLabels,

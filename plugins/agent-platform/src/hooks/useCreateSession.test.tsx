@@ -14,7 +14,7 @@ import {
 import {
   musterApiRef,
   type MusterApi,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 import type { AgentRow } from '../components/AgentsDataProvider';
 import { AgentManagerNotConnectedError } from '../lib/agentManager';
 import {

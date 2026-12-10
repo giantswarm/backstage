@@ -3,8 +3,7 @@ import {
   formatCount,
   StackedBarChart,
 } from '@giantswarm/backstage-plugin-ui-react';
-
-import type { McpUsageBucket } from '../../../apis';
+import { type McpUsageBucket } from '@giantswarm/backstage-plugin-muster-react';
 import { McpUsageCard } from '../McpUsageCard';
 import { formatBucketTick, formatBucketTooltip } from './helpers';
 

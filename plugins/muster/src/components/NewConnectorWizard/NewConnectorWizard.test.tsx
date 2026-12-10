@@ -7,10 +7,11 @@ import {
   TestApiProvider,
 } from '@backstage/frontend-test-utils';
 import { PageHeaderActionsProvider } from '@giantswarm/backstage-plugin-ui-react';
-
-import { musterApiRef } from '../../apis';
+import {
+  musterApiRef,
+  MCPServer,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { mcpServersRouteRef } from '../../routes';
-import { MCPServer } from '../../lib/k8s';
 import type { TransportDetectionState } from '../NewMcpServerPage/useTransportDetection';
 import { McpServersRouter } from '../McpServersRouter';
 
@@ -24,8 +25,8 @@ let mockMcpServers: MCPServer[] = [];
 // The muster providers, whose instance the mock below stands for.
 // The router's own query client is the module-level one; the test's fresh
 // client above it stands in for it, so each test reads afresh.
-jest.mock('../QueryClientProvider', () => ({
-  ...jest.requireActual('../QueryClientProvider'),
+jest.mock('@giantswarm/backstage-plugin-muster-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-muster-react'),
   QueryClientProvider: ({ children }: { children: React.ReactNode }) => (
     <>{children}</>
   ),
@@ -84,7 +85,9 @@ const musterApi = {
   getAuthStatus,
   filterTools,
   describeTool,
-} as unknown as jest.Mocked<import('../../apis').MusterApi>;
+} as unknown as jest.Mocked<
+  import('@giantswarm/backstage-plugin-muster-react').MusterApi
+>;
 
 function renderWizard(path: string) {
   const queryClient = new QueryClient({

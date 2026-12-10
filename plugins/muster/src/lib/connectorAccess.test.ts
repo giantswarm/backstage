@@ -1,6 +1,8 @@
-import { MCPServer } from './k8s';
+import {
+  MCPServer,
+  connectorAuthName,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { familyAccess, instanceAccess } from './connectorAccess';
-import { connectorAuthName } from './connectorKey';
 
 const server = (
   name: string,

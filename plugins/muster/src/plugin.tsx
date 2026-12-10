@@ -17,7 +17,6 @@ import {
   externalUrlConsentApiRef,
   lazyApi,
 } from '@giantswarm/backstage-plugin-ui-react';
-
 import {
   fixtureMcpServersDataRef,
   fixtureMcpServersInput,
@@ -25,7 +24,7 @@ import {
   MusterApiClient,
   MusterAuthProviders,
   musterAuthProvidersApiRef,
-} from './apis';
+} from '@giantswarm/backstage-plugin-muster-react';
 import { mcpUsageSection } from './mcpUsageSection';
 import {
   customizeExternalRouteRef,

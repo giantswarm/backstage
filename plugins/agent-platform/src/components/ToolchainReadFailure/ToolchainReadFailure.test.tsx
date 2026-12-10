@@ -1,10 +1,10 @@
 import { render, screen } from '@testing-library/react';
-import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster';
+import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster-react';
 import { ToolchainReadFailure } from './ToolchainReadFailure';
 
 let mockSignInRequired = false;
-jest.mock('@giantswarm/backstage-plugin-muster', () => ({
-  ...jest.requireActual('@giantswarm/backstage-plugin-muster'),
+jest.mock('@giantswarm/backstage-plugin-muster-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-muster-react'),
   musterSignInRequiredOf: () =>
     mockSignInRequired ? { server: 'toolchain-manager' } : undefined,
   useServerSignIn: () => ({ needsLogin: true }),

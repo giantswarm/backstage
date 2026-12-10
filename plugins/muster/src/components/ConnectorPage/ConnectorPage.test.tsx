@@ -15,24 +15,24 @@ import {
   mockPhoneLayout,
   type MockedLayout,
 } from '@giantswarm/backstage-plugin-ui-react/testUtils';
-import { musterApiRef } from '../../apis';
-import { stubImageLoad } from '../ConnectorLogo/stubImageLoad';
-import {
-  MANAGEMENT_CLUSTER_LABEL,
-  MCPServer,
-  TOOL_GROUP_LABEL,
-} from '../../lib/k8s';
+import { stubImageLoad } from '../../__testUtils__/stubImageLoad';
 import {
   customizeExternalRouteRef,
   mcpServersRouteRef,
   usageConnectorsExternalRouteRef,
 } from '../../routes';
 import { ConnectorPage } from './ConnectorPage';
-import { useConnectorPageTarget } from './connectorPageTarget';
 import {
   ExternalUrlConsentManager,
   externalUrlConsentApiRef,
 } from '@giantswarm/backstage-plugin-ui-react';
+import {
+  musterApiRef,
+  MANAGEMENT_CLUSTER_LABEL,
+  MCPServer,
+  TOOL_GROUP_LABEL,
+  useConnectorPageTarget,
+} from '@giantswarm/backstage-plugin-muster-react';
 
 jest.mock('@giantswarm/backstage-plugin-flux-react', () => ({
   useGitOpsSource: () => ({ isLoading: false }),

@@ -3,7 +3,7 @@ import { Alert, Text } from '@backstage/ui';
 import {
   ConnectorPageTarget,
   useConnectorPageTarget,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 import { connectorAccess } from '../../lib/connectorAccess';
 import { AgentPlatformCookieAuth } from '../AgentPlatformCookieAuth';
 import { AgentRow, AgentsDataProvider, useAgents } from '../AgentsDataProvider';

@@ -21,7 +21,7 @@ import {
   useHomeInstallation,
   useInstallations,
 } from '@giantswarm/backstage-plugin-gs-react';
-import { withQuery } from '@giantswarm/backstage-plugin-muster';
+import { withQuery } from '@giantswarm/backstage-plugin-muster-react';
 import { useRouteRef } from '@backstage/frontend-plugin-api';
 
 import { useAgentManagerAvailability } from '../../../hooks/useAgentManager';

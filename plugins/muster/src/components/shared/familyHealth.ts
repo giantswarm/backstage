@@ -1,4 +1,7 @@
-import { MCPServer, mcpServerStateSeverity } from '../../lib/k8s';
+import {
+  MCPServer,
+  mcpServerStateSeverity,
+} from '@giantswarm/backstage-plugin-muster-react';
 
 /**
  * A server family's health in words: "24 of 26 instances healthy". Generic on

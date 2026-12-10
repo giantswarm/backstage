@@ -2,14 +2,16 @@ import { useMemo } from 'react';
 import { useApi } from '@backstage/frontend-plugin-api';
 import { useQuery } from '@tanstack/react-query';
 import { isAwaitingData } from '@giantswarm/backstage-plugin-ui-react';
-
-import { McpUsage, musterApiRef } from '../../../apis';
+import {
+  type McpUsage,
+  musterApiRef,
+  type ServerPageRow,
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
   MCP_USAGE_STALE_MS,
   useToolLatency,
   withToolLatency,
 } from '../../McpUsage';
-import { ServerPageRow } from '../../../lib/serverGrouping';
 import {
   CONNECTOR_USAGE_DAYS,
   usageServerNames,

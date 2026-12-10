@@ -13,17 +13,20 @@ import {
   mockPhoneLayout,
   type MockedLayout,
 } from '@giantswarm/backstage-plugin-ui-react/testUtils';
-import { musterApiRef } from '../../apis';
 import { customizeExternalRouteRef, workflowsRouteRef } from '../../routes';
-import { MCPServer, MusterWorkflow } from '../../lib/k8s';
 import { fleetImageScanWorkflow } from '../../lib/__fixtures__/fleetImageScan';
 import { DEFAULT_DETAILS_HEIGHT } from './WorkflowFlowCanvas';
 import { WorkflowPage } from './WorkflowPage';
-import { useWorkflowPageTarget } from './workflowPageTarget';
 import {
   ExternalUrlConsentManager,
   externalUrlConsentApiRef,
 } from '@giantswarm/backstage-plugin-ui-react';
+import {
+  musterApiRef,
+  MCPServer,
+  MusterWorkflow,
+  useWorkflowPageTarget,
+} from '@giantswarm/backstage-plugin-muster-react';
 
 // A textarea stands in for the CodeMirror editor, so the raw-YAML assertion
 // can read the definition as the textbox's value.

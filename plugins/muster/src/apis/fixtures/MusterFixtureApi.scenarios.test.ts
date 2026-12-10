@@ -1,10 +1,9 @@
 import { setFixtureScenarioForTests } from '@giantswarm/backstage-plugin-gs-common/fixtures';
-
-import { isMusterTokenMintError } from '../installationToken';
 import {
+  isMusterTokenMintError,
   musterSignInRequiredOf,
   musterUnauthorizedInfoOf,
-} from '../musterUnauthorized';
+} from '@giantswarm/backstage-plugin-muster-react';
 import { musterFixtureApi } from './MusterFixtureApi';
 
 describe('musterFixtureApi in the fixture scenarios', () => {

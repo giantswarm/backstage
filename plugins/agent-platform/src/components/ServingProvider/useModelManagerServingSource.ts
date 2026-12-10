@@ -8,7 +8,7 @@ import {
 import {
   musterPollingOptions,
   musterSignInRequiredOf,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 import { modelManagerApiRef } from '../../apis';
 import { useModelManagerInstallations } from '../../hooks/useModelManagerInstallations';
 import type {

@@ -6,7 +6,7 @@ import { ModelConfig } from '@giantswarm/backstage-plugin-kubernetes-react';
 import {
   musterApiRef,
   type MusterApi,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 import { useChatGptConnection } from './useChatGptConnection';
 import {

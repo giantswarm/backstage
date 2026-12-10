@@ -1,11 +1,13 @@
-import type {
-  ToolAnnotations,
-  WorkflowExecutionStatus,
-  WorkflowExecutionStep,
-} from '../apis/types';
-import { toolEffect, ToolEffect } from './toolAnnotations';
-import { WorkflowCondition } from './k8s';
-import { matchServers, ServerPrefixInfo } from './toolGrouping';
+import {
+  type ToolAnnotations,
+  type WorkflowExecutionStatus,
+  type WorkflowExecutionStep,
+  toolEffect,
+  type WorkflowCondition,
+  matchServers,
+  type ServerPrefixInfo,
+} from '@giantswarm/backstage-plugin-muster-react';
+import { ToolEffect } from '@giantswarm/backstage-plugin-ui-react';
 import { WORKFLOW_TOOL_PREFIX } from './workflowReferences';
 
 /**

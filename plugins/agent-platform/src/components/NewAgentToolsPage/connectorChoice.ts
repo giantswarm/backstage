@@ -1,4 +1,3 @@
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Connector status and tool effects are owned by the Muster plugin.
 import {
   CONNECTOR_REACH_LABELS,
   type ConnectorReach,
@@ -7,7 +6,7 @@ import {
   SEVERITY_DOT_TONE,
   toolEffect,
   type ToolSummary,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 import type { StatusDotTone } from '@giantswarm/backstage-plugin-ui-react';
 
 import {

@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import type { ToolSummary } from '@giantswarm/backstage-plugin-muster';
+import type { ToolSummary } from '@giantswarm/backstage-plugin-muster-react';
 
 import {
   buildCatalogue,

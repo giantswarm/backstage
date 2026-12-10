@@ -14,7 +14,7 @@ import {
   inInstallation,
   setFixtureScenarioForTests,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
-import { MCPServer } from '@giantswarm/backstage-plugin-muster';
+import { MCPServer } from '@giantswarm/backstage-plugin-muster-react';
 
 import { FIXTURE_STAFF_GROUP } from './KubernetesAuthProvidersFixtureApi';
 import {

@@ -13,15 +13,13 @@
  * nothing of its own.
  */
 
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- cluster-manager is reached and signed in to through muster.
 import {
   musterSignInRequiredOf,
   toolErrorDetails,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 import { countNoun } from '@giantswarm/backstage-plugin-ui-react';
 
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- the managers' commit answer is muster's plumbing.
-import type { GitOpsCommit } from '@giantswarm/backstage-plugin-muster';
+import type { GitOpsCommit } from '@giantswarm/backstage-plugin-muster-react';
 import { looksNotConnected } from '@giantswarm/backstage-plugin-gs-common';
 
 /** The MCPServer name muster registers cluster-manager under. */

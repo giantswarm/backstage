@@ -8,8 +8,8 @@ import { ToolchainGrantPrompt } from './ToolchainGrantPrompt';
 
 /** muster's sign-in of each App, by name, as the test moves it along. */
 const mockSignIns: Record<string, { isConnected: boolean }> = {};
-jest.mock('@giantswarm/backstage-plugin-muster', () => ({
-  ...jest.requireActual('@giantswarm/backstage-plugin-muster'),
+jest.mock('@giantswarm/backstage-plugin-muster-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-muster-react'),
   useServerSignIn: (name: string) => ({
     isWaiting: false,
     isConnected: mockSignIns[name]?.isConnected ?? false,

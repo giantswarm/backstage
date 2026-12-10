@@ -1,5 +1,8 @@
-import type { WorkflowExecutionStep } from '../apis/types';
-import type { WorkflowStep, WorkflowSubStep } from './k8s';
+import {
+  type WorkflowExecutionStep,
+  type WorkflowStep,
+  type WorkflowSubStep,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { fleetImageScanWorkflow } from './__fixtures__/fleetImageScan';
 import {
   buildWorkflowGraph,

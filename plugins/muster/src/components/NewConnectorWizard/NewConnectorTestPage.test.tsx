@@ -8,23 +8,26 @@ import {
 } from '@backstage/frontend-test-utils';
 import { PageHeaderActionsProvider } from '@giantswarm/backstage-plugin-ui-react';
 import { mockPhoneLayout } from '@giantswarm/backstage-plugin-ui-react/testUtils';
-
-import { musterApiRef, type JsonSchema, type ToolSummary } from '../../apis';
 import { mcpServersRouteRef } from '../../routes';
-import { MCPServer } from '../../lib/k8s';
 import { McpServersRouter } from '../McpServersRouter';
 import { toolCountsLine } from './NewConnectorTestPage';
 import {
   ExternalUrlConsentManager,
   externalUrlConsentApiRef,
 } from '@giantswarm/backstage-plugin-ui-react';
+import {
+  musterApiRef,
+  type JsonSchema,
+  type ToolSummary,
+  MCPServer,
+} from '@giantswarm/backstage-plugin-muster-react';
 
 // Each test walks the real multi-step flow with plenty of typing, which gets
 // slow when the whole plugin suite runs in parallel (same as BotPrsPage).
 jest.setTimeout(30_000);
 
-jest.mock('../QueryClientProvider', () => ({
-  ...jest.requireActual('../QueryClientProvider'),
+jest.mock('@giantswarm/backstage-plugin-muster-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-muster-react'),
   QueryClientProvider: ({ children }: { children: React.ReactNode }) => (
     <>{children}</>
   ),
@@ -94,7 +97,9 @@ const musterApi = {
   filterTools,
   describeTool,
   getServerInfo,
-} as unknown as jest.Mocked<import('../../apis').MusterApi>;
+} as unknown as jest.Mocked<
+  import('@giantswarm/backstage-plugin-muster-react').MusterApi
+>;
 
 function renderWizard(path: string) {
   const queryClient = new QueryClient({

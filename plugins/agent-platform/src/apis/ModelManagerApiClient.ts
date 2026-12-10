@@ -7,9 +7,9 @@ import {
   KubernetesApi,
   KubernetesAuthProvidersApi,
 } from '@backstage/plugin-kubernetes-react';
-import type { MusterApi } from '@giantswarm/backstage-plugin-muster';
+import type { MusterApi } from '@giantswarm/backstage-plugin-muster-react';
 import { getInstallationOidcToken } from '../lib/installationOidcToken';
-import { portalSessionError } from '@giantswarm/backstage-plugin-muster';
+import { portalSessionError } from '@giantswarm/backstage-plugin-muster-react';
 import {
   loadedModelOf,
   modelConfigRefSchema,

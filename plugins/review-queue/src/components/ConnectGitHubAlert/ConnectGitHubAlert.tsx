@@ -3,7 +3,7 @@ import {
   musterSignInRequiredOf,
   ServerSignIn,
   useConnectorLabel,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 /**
  * The person's muster session cannot reach GitHub yet: names the connector

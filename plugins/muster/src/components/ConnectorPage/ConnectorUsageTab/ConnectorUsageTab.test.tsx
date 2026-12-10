@@ -6,10 +6,12 @@ import {
   mockPhoneLayout,
   type MockedLayout,
 } from '@giantswarm/backstage-plugin-ui-react/testUtils';
-
-import type { McpUsage, ToolSummary } from '../../../apis';
-import { MCPServer } from '../../../lib/k8s';
-import type { ServerPageRow } from '../../../lib/serverGrouping';
+import {
+  type McpUsage,
+  type ToolSummary,
+  MCPServer,
+  type ServerPageRow,
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
   mcpServersRouteRef,
   usageConnectorsExternalRouteRef,

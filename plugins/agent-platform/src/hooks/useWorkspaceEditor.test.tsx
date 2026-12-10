@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react';
 import { analyticsApiRef } from '@backstage/core-plugin-api';
 import { mockApis, TestApiProvider } from '@backstage/test-utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { MusterApi } from '@giantswarm/backstage-plugin-muster';
+import type { MusterApi } from '@giantswarm/backstage-plugin-muster-react';
 
 import { WorkspaceManagerClient } from '../apis/WorkspaceManagerClient';
 import { awaitedSyncs } from '../lib/awaitedSyncs';

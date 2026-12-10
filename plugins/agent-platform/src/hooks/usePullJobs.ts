@@ -9,7 +9,7 @@ import {
   isAwaitingData,
   type PollingQuery,
 } from '@giantswarm/backstage-plugin-ui-react';
-import { musterPollingOptions } from '@giantswarm/backstage-plugin-muster';
+import { musterPollingOptions } from '@giantswarm/backstage-plugin-muster-react';
 import { useTrackedMutation } from '@giantswarm/backstage-plugin-analytics-react';
 import { modelManagerApiRef } from '../apis';
 import type { ModelManagerApi } from '../apis/ModelManagerApi';

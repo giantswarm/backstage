@@ -1,7 +1,7 @@
 import {
   MusterTokenMintError,
   MusterUnauthorizedError,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 import { toolchainCheckFailureOf } from './useToolchainManager';
 

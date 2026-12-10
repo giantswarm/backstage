@@ -1,4 +1,7 @@
-import { MCPServer, MusterWorkflow } from './k8s';
+import {
+  MCPServer,
+  MusterWorkflow,
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
   gitOpsManagerDescription,
   isChartRendered,

@@ -5,7 +5,7 @@ import {
   ServerSignIn,
   useConnectorLabel,
   useMusterServerAvailability,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
   ConfirmDialog,
   ExternalLink,

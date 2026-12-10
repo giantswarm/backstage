@@ -16,7 +16,7 @@ import {
   MusterUnauthorizedError,
   PORTAL_SESSION_ENDED_MESSAGE,
   PortalSessionEndedError,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 import { looksNotConnected } from '@giantswarm/backstage-plugin-gs-common';
 
 describe('agentManagerToolName', () => {

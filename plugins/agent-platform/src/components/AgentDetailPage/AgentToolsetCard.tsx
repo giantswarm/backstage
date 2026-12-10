@@ -3,7 +3,6 @@ import { useRouteRef } from '@backstage/frontend-plugin-api';
 import { Alert, Flex, Text } from '@backstage/ui';
 import { makeStyles } from '@material-ui/core';
 import { Agent } from '@giantswarm/backstage-plugin-kubernetes-react';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- These pages share muster's session catalogue and connector UI.
 import {
   ApprovalBadge,
   approvalSourceLabel,
@@ -12,7 +11,7 @@ import {
   ServerSignIn,
   useConnectorLabels,
   withInstallationQuery,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
   InfoCard,
   INITIAL_ROWS,
@@ -22,7 +21,7 @@ import {
 
 import { useAgentManagerInfo } from '../../hooks/useAgentManager';
 import { useAgentToolset } from '../../hooks/useAgentToolset';
-import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster-react';
 import { useMusterServers } from '../../hooks/useMusterServers';
 import { useMusterToolCatalogue } from '../../hooks/useMusterToolCatalogue';
 import { useToolsetResolution } from '../../hooks/useToolsetResolution';

@@ -1,7 +1,7 @@
 import {
   MusterUnauthorizedError,
   type MusterApi,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 import { SlackClient, SlackNotConnectedError } from './SlackClient';
 

@@ -1,4 +1,4 @@
-import type { ConnectorPageTarget } from '@giantswarm/backstage-plugin-muster';
+import type { ConnectorPageTarget } from '@giantswarm/backstage-plugin-muster-react';
 import {
   DeclaredToolset,
   parseSelector,

@@ -1,5 +1,10 @@
-import { MusterWorkflow, WorkflowCondition, WorkflowStep } from './k8s';
-import { ServerPrefixInfo, matchServers } from './toolGrouping';
+import {
+  MusterWorkflow,
+  type WorkflowCondition,
+  type WorkflowStep,
+  type ServerPrefixInfo,
+  matchServers,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { WORKFLOW_TOOL_PREFIX } from './workflowReferences';
 import { allSteps } from './workflowShape';
 

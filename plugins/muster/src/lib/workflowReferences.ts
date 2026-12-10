@@ -1,4 +1,4 @@
-import { MusterWorkflow } from './k8s';
+import { MusterWorkflow } from '@giantswarm/backstage-plugin-muster-react';
 import { allSteps } from './workflowShape';
 
 /** Prefix muster gives the aggregated tool that runs a workflow by name. */

@@ -6,12 +6,12 @@ import {
 import {
   MusterUnauthorizedError,
   type MusterApi,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 import backendOllama from '../lib/__fixtures__/model-manager.backend.ollama.json';
 import modelsOllama from '../lib/__fixtures__/model-manager.models.ollama.json';
 import jobs from '../lib/__fixtures__/model-manager.jobs.json';
 import { ModelManagerNotConnectedError } from '../lib/modelManagerBackends';
-import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster';
+import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster-react';
 import { SERVED_MODEL_AUTH_HEADER } from './ModelManagerApi';
 import {
   ModelManagerApiClient,
