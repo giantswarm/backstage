@@ -1,4 +1,4 @@
-import type { ToolSummary } from '../types';
+import { type ToolSummary } from '@giantswarm/backstage-plugin-muster-react';
 import { reportForAgent } from './agentApprovalFixtures';
 
 const tool = (

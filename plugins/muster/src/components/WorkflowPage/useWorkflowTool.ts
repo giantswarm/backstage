@@ -1,5 +1,5 @@
 import { isAwaitingData } from '@giantswarm/backstage-plugin-ui-react';
-import type { ToolAnnotations } from '../../apis/types';
+import { type ToolAnnotations } from '@giantswarm/backstage-plugin-muster-react';
 import { workflowToolOf } from '../../lib/workflowDisplay';
 import { WORKFLOW_TOOL_PREFIX } from '../../lib/workflowReferences';
 import { useToolCatalogue, useToolDescription } from '../shared';

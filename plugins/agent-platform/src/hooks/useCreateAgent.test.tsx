@@ -10,7 +10,7 @@ import {
 import {
   musterApiRef,
   type MusterApi,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 import type { AgentSpec } from '../lib/agentManager';
 import { awaitsDeployedAgent } from '../lib/pendingAgentCreations';

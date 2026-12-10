@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTrackedMutation } from '@giantswarm/backstage-plugin-analytics-react';
-import { musterPollingOptions } from '@giantswarm/backstage-plugin-muster';
+import { musterPollingOptions } from '@giantswarm/backstage-plugin-muster-react';
 import type { PollingQuery } from '@giantswarm/backstage-plugin-ui-react';
 
 import { useWorkspaceManagerClient } from './useWorkspaceManager';

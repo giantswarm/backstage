@@ -65,7 +65,7 @@ runs once and exits (`--watchAll=false`); watch mode is `yarn test:watch`.
 
 ```bash
 yarn test plugins/my-plugin                                      # one plugin
-yarn test plugins/muster/src/components/shared/ToolTable plugins/agent-platform/src/components/ToolsetResolutionList
+yarn test plugins/muster-react/src/components/ToolTable plugins/agent-platform/src/components/ToolsetResolutionList
 yarn test plugins/my-plugin/src/components/MyComponent -t "does the thing"
 yarn workspace @giantswarm/backstage-plugin-muster test
 yarn test:all                                                    # everything, with coverage
@@ -204,7 +204,8 @@ package role:
   `scaffolder-backend-module-gs`, `techdocs-backend-module-gs`.
 - Libraries: `kubernetes-react` (resource classes under `lib/k8s/`, hooks,
   components), `flux-react`, `ui-react` (shared components and the table
-  utilities), `gs-react`, `analytics-react` (`portalEvents` and
+  utilities), `gs-react`, `muster-react` (the muster gateway client, sign-in
+  and the plumbing of manager calls), `analytics-react` (`portalEvents` and
   `useTrackedMutation`), `error-reporter-react`, `agent-platform-common`,
   `gs-common` (frontend and backend), `gs-node` (backend only). `ai-chat-react`
   is deprecated with `ai-chat`.

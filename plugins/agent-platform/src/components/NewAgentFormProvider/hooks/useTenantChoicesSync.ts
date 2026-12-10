@@ -2,7 +2,7 @@ import { useContext, useEffect, useState } from 'react';
 import { QueryClientContext } from '@tanstack/react-query';
 
 import { useAgentManagerInfo } from '../../../hooks/useAgentManager';
-import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster-react';
 import { organizationsQuery } from '../../../hooks/organizationsQuery';
 import {
   ORGANIZATIONS_CAPABILITY,

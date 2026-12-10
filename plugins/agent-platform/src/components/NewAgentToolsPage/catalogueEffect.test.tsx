@@ -1,6 +1,6 @@
 import { Fragment } from 'react';
 import { render, screen } from '@testing-library/react';
-import type { ToolSummary } from '@giantswarm/backstage-plugin-muster';
+import type { ToolSummary } from '@giantswarm/backstage-plugin-muster-react';
 
 import type { CatalogueGroup } from '../../lib/toolset';
 import {

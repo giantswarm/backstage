@@ -4,9 +4,10 @@ import {
   setFixtureScenarioForTests,
   type ConnectorState,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
-
-import { MCPServer } from '../../lib/k8s/MCPServer';
-import { MusterWorkflow } from '../../lib/k8s/MusterWorkflow';
+import {
+  MCPServer,
+  MusterWorkflow,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { parseTransportDetection } from '../../lib/transportDetection';
 import { musterKubernetesObjectsOf } from '.';
 import {

@@ -3,7 +3,7 @@ import {
   CodeBlock,
   TechnicalDetailsFoldOut,
 } from '@giantswarm/backstage-plugin-ui-react';
-import { ssoRefusedText } from '../../shared';
+import { ssoRefusedText } from '@giantswarm/backstage-plugin-muster-react';
 
 export interface ConnectorCannotConnectProps {
   /** What people call the connector: its display name. */

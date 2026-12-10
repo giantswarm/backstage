@@ -12,7 +12,7 @@ import {
   AgentManagerNotConnectedError,
   classifyAgentManagerError,
 } from '../../lib/agentManager';
-import { MusterUnauthorizedError } from '@giantswarm/backstage-plugin-muster';
+import { MusterUnauthorizedError } from '@giantswarm/backstage-plugin-muster-react';
 import { MESSAGE_TEXT_MAX_LENGTH } from '../SessionComposer';
 import { mockImageEncoding, pngFile } from '../../lib/__fixtures__/images';
 import {
@@ -94,8 +94,8 @@ beforeEach(() => {
   onStart.mockReset();
 });
 
-jest.mock('@giantswarm/backstage-plugin-muster', () => ({
-  ...jest.requireActual('@giantswarm/backstage-plugin-muster'),
+jest.mock('@giantswarm/backstage-plugin-muster-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-muster-react'),
   // Its `onSignedIn` stands for muster reporting the sign-in landed: made
   // in this tab, or in another one.
   ServerSignIn: ({

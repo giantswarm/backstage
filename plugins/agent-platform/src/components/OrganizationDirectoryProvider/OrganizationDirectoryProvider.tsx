@@ -5,7 +5,6 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Muster owns the shared installation query key and which installations run it.
 import {
   installationErrorLine,
   isMusterAuthFailure,
@@ -13,7 +12,7 @@ import {
   musterServerListQueryKey,
   selectMusterInstallations,
   useMusterServerAvailability,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
   classifyInventoryFailure,
   installationInventoryQueryKey,
@@ -28,7 +27,7 @@ import {
   AGENT_MANAGER_SERVER,
   AgentManagerNotConnectedError,
 } from '../../lib/agentManager';
-import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster-react';
 import { useTurnedOffInstallations } from '../../hooks/useTurnedOffInstallations';
 import {
   musterAgentManagerInfoQueryKey,

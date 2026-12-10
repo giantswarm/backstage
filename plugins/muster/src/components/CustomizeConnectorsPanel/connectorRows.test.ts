@@ -1,8 +1,11 @@
-import { MCPServer, MCPServerState } from '../../lib/k8s';
-import type { ServerListEntry } from '../../lib/serverList';
+import {
+  MCPServer,
+  type MCPServerState,
+  type ServerListEntry,
+  type ConnectorReach,
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
   catalogueState,
-  type ConnectorReach,
   connectorReach,
   connectorStatus,
   toolsLabel,

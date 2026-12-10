@@ -1,4 +1,4 @@
-import type { FixtureMcpServer } from '../fixtureToolHandlers';
+import { type FixtureMcpServer } from '@giantswarm/backstage-plugin-muster-react';
 import { musterCoreToolHandlers } from './musterCoreTools';
 
 /** `x_<server>_<tool>`: how muster exposes an aggregated server's tool. */

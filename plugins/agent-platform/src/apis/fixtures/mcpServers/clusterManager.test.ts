@@ -56,21 +56,21 @@ async function failureOf(call: Promise<unknown>): Promise<ClusterManagerError> {
 describe('the fixture cluster-manager', () => {
   it('has a handler for every tool the pool and cache pages call', () => {
     const { server } = setup();
-    // Deleting a cluster is not served: left out as get_info leaves it out.
     expect(Object.keys(server.tools).sort()).toEqual(
-      Object.values(CLUSTER_MANAGER_TOOLS)
-        .filter(tool => tool !== CLUSTER_MANAGER_TOOLS.deleteCluster)
-        .sort(),
+      Object.values(CLUSTER_MANAGER_TOOLS).sort(),
     );
   });
 
-  it('offers the pool and cache writes live, Create cluster in both modes, not Delete', async () => {
+  it('offers the pool and cache writes live, Create cluster and Delete in both modes', async () => {
     const { client } = setup();
     const info = await client.getInfo();
     expect(info.modes).toEqual({
       apply: true,
       commit: true,
-      commitTools: [CLUSTER_MANAGER_TOOLS.createCluster],
+      commitTools: [
+        CLUSTER_MANAGER_TOOLS.createCluster,
+        CLUSTER_MANAGER_TOOLS.deleteCluster,
+      ],
     });
     for (const tool of [
       CLUSTER_MANAGER_TOOLS.listNodePools,
@@ -85,7 +85,8 @@ describe('the fixture cluster-manager', () => {
     expect(offersCommit(info, CLUSTER_MANAGER_TOOLS.createNodePool)).toBe(
       false,
     );
-    expect(offersTool(info, CLUSTER_MANAGER_TOOLS.deleteCluster)).toBe(false);
+    expect(offersTool(info, CLUSTER_MANAGER_TOOLS.deleteCluster)).toBe(true);
+    expect(offersCommit(info, CLUSTER_MANAGER_TOOLS.deleteCluster)).toBe(true);
   });
 
   it('describes create_node_pool with its accelerators, zones and cache', async () => {

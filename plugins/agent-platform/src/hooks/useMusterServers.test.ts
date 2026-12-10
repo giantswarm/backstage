@@ -1,8 +1,7 @@
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- These pages share muster's connector catalogue.
 import {
   MCPServer,
   type ToolSummary,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 import { buildCatalogue, connectorOfTool } from '../lib/toolset';
 import { connectorsForTenant, serverInfoOf } from './useMusterServers';

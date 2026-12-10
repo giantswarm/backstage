@@ -3,8 +3,8 @@ import { useHomeInstallation } from '@giantswarm/backstage-plugin-gs-react';
 
 import { SkillManagerClient } from '../apis/SkillManagerClient';
 import { SKILL_MANAGER_SERVER } from '../lib/skillManager';
-import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
-import { useMusterServerAvailability } from '@giantswarm/backstage-plugin-muster';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster-react';
+import { useMusterServerAvailability } from '@giantswarm/backstage-plugin-muster-react';
 
 /**
  * Where the portal reads an installation's skills from:

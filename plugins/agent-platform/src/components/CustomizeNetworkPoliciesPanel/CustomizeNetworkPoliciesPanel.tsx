@@ -16,17 +16,16 @@ import {
   applyInstallationScope,
   useInstallationScope,
 } from '@giantswarm/backstage-plugin-gs-react';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- The Owner filter, its address and its words are muster's, shared with the Connectors list.
 import {
   connectorOwnerLabels,
   musterInstallationsQueryKey,
   OWNER_FACET_ID,
   OWNER_LABEL,
-  PLATFORM_OWNER_KEY,
   useLinkedOwners,
   useOwnerFilterAddress,
   useOwnersOfInstallation,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
+import { PLATFORM_OWNER_KEY } from '@giantswarm/backstage-plugin-gs-common';
 import {
   type CatalogFacet,
   CatalogFilterBar,

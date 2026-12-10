@@ -1,9 +1,11 @@
 import {
   TOOL_EFFECT_LABELS,
-  toolEffect,
   type ToolEffect,
+} from '@giantswarm/backstage-plugin-ui-react';
+import {
+  toolEffect,
   type ToolSummary,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
   EffectBadge,
   type CatalogFilterDimension,

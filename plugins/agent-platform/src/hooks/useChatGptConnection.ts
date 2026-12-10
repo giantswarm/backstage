@@ -2,7 +2,7 @@ import {
   ModelConfig,
   useResource,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
-import { useServerSignIn } from '@giantswarm/backstage-plugin-muster';
+import { useServerSignIn } from '@giantswarm/backstage-plugin-muster-react';
 
 /** muster's provider App that holds a person's ChatGPT login. */
 export const CHATGPT_PROVIDER_APP = 'chatgpt';

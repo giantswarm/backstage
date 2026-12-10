@@ -23,7 +23,10 @@ import {
   useProvidePageHeaderActions,
   WizardStepHeading,
 } from '@giantswarm/backstage-plugin-ui-react';
-
+import {
+  connectorSaveErrorMessage,
+  mutationErrorMessage,
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
   SIGV4_SHARED_IDENTITY_WARNING,
   operatingRegion,
@@ -36,10 +39,6 @@ import {
   type ClientCredentials,
   type McpServerAuthMode,
 } from '../../lib/mcpServerDefinition';
-import {
-  connectorSaveErrorMessage,
-  mutationErrorMessage,
-} from '../../lib/authError';
 import { musterOAuthCallbackUrl } from '../../lib/oauthCallback';
 import { useMusterInstance, useMusterSession } from '../MusterInstanceProvider';
 import { useNewMcpServerForm } from '../NewMcpServerFormProvider';

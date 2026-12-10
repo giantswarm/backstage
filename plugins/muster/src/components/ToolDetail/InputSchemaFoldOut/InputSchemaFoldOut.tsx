@@ -2,7 +2,7 @@ import {
   TechnicalDetailsFoldOut,
   YamlEditorFormField,
 } from '@giantswarm/backstage-plugin-ui-react';
-import type { JsonSchema } from '../../../apis';
+import { type JsonSchema } from '@giantswarm/backstage-plugin-muster-react';
 import { RESULT_MAX_HEIGHT } from '../ToolResultViewer';
 
 /**

@@ -1,8 +1,11 @@
-import type { McpUsage } from '../../apis';
-import { MCPServer, mcpServerStateSeverity } from '../../lib/k8s';
+import {
+  type McpUsage,
+  MCPServer,
+  mcpServerStateSeverity,
+  type ServerAuthMode,
+  serverAuthMode,
+} from '@giantswarm/backstage-plugin-muster-react';
 import type { McpServerAuthMode } from '../../lib/mcpServerDefinition';
-import { ServerAuthMode, serverAuthMode } from '../../lib/serverAuthMode';
-
 /** How people reach a connector, in the shell's words. */
 const SIGN_IN_LABELS: Record<ServerAuthMode, string> = {
   'platform-sso': 'Company login',

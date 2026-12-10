@@ -3,7 +3,10 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { analyticsApiRef } from '@backstage/core-plugin-api';
 import { mockApis, TestApiProvider } from '@backstage/test-utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MusterApi, musterApiRef } from '../../apis';
+import {
+  type MusterApi,
+  musterApiRef,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { useToolRun } from './useToolRun';
 
 const analyticsApi = mockApis.analytics.mock();

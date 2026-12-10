@@ -1,7 +1,9 @@
 import { ReactNode } from 'react';
 import { Flex, Text } from '@backstage/ui';
-import { MCPServer } from '../../../lib/k8s';
-import { ServerPageRow } from '../../../lib/serverGrouping';
+import {
+  MCPServer,
+  type ServerPageRow,
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
   ServerPrompts,
   ServerResources,

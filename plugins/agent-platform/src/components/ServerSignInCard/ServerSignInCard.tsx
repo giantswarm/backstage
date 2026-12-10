@@ -3,9 +3,9 @@ import { Alert, Flex, Text } from '@backstage/ui';
 import {
   ServerSignIn,
   useServerSignIn,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 
-import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster-react';
 
 export type ServerSignInCardProps = {
   /** The MCPServer muster has not signed the person in to yet. */

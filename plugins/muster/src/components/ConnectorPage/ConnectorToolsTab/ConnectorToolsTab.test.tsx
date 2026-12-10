@@ -9,7 +9,11 @@ import {
 } from 'react-router-dom';
 import { renderInTestApp as renderInBackstage } from '@backstage/frontend-test-utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { musterApiRef, type MusterApi, type ToolSummary } from '../../../apis';
+import {
+  musterApiRef,
+  type MusterApi,
+  type ToolSummary,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { mcpServersRouteRef } from '../../../routes';
 import type { NoToolsExplanation } from '../../McpServersPage/serverDetail';
 import { ConnectorToolsTab } from './ConnectorToolsTab';

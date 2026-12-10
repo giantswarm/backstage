@@ -1,8 +1,11 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useApi } from '@backstage/core-plugin-api';
 import { useQuery } from '@tanstack/react-query';
-import { isMusterTokenMintError, musterApiRef } from '../../apis';
-import { isMusterAuthError } from '../../lib/authError';
+import {
+  isMusterTokenMintError,
+  musterApiRef,
+  isMusterAuthError,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { useMusterInstance } from './MusterInstanceProvider';
 
 /**

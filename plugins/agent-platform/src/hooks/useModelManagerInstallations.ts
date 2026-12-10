@@ -2,7 +2,7 @@ import { MODEL_MANAGER_SERVER } from '../lib/modelManagerBackends';
 import {
   useMusterServerAvailability,
   type MusterServerPresence,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 export type ModelManagerInstallations = {
   /**

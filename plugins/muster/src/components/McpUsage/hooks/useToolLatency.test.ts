@@ -1,4 +1,4 @@
-import type { McpUsage } from '../../../apis';
+import { type McpUsage } from '@giantswarm/backstage-plugin-muster-react';
 import { withToolLatency } from './useToolLatency';
 
 const usage = {

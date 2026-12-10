@@ -8,8 +8,7 @@ import {
   ShellPage,
   ShellPageFactsSkeleton,
 } from '@giantswarm/backstage-plugin-ui-react';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- muster names the connector.
-import { useConnectorLabel } from '@giantswarm/backstage-plugin-muster';
+import { useConnectorLabel } from '@giantswarm/backstage-plugin-muster-react';
 import { useSelfSubjectAccessReview } from '@giantswarm/backstage-plugin-kubernetes-react';
 
 import { AGENT_MANAGER_SERVER } from '../../lib/agentManager';

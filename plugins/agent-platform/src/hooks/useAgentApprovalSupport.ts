@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { AGENT_MANAGER_TOOLS, agentManagerToolName } from '../lib/agentManager';
 import { musterToolSchemaQueryKey } from '../lib/queryKeys';
-import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster-react';
 
 /** Whether an installation's agent-manager takes approval settings. */
 export type AgentApprovalSupport =

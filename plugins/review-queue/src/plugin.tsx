@@ -3,7 +3,7 @@ import {
   createFrontendPlugin,
   SubPageBlueprint,
 } from '@backstage/frontend-plugin-api';
-import { fixtureMcpServersDataRef } from '@giantswarm/backstage-plugin-muster';
+import { fixtureMcpServersDataRef } from '@giantswarm/backstage-plugin-muster-react';
 import { FIXTURE_MCP_SERVERS } from '@giantswarm/backstage-plugin-gs-common';
 
 import { rootRouteRef } from './routes';

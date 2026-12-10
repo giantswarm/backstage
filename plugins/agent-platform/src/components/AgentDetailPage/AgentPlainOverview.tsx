@@ -9,8 +9,7 @@ import {
   Harness,
   ModelConfig,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Connector identity is owned by the Muster plugin.
-import { ConnectorLogo } from '@giantswarm/backstage-plugin-muster';
+import { ConnectorLogo } from '@giantswarm/backstage-plugin-muster-react';
 import {
   CollapsibleMarkdown,
   DateComponent,

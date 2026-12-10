@@ -5,15 +5,15 @@ import {
   fieldErrorProps,
   useOnDialogOpen,
 } from '@giantswarm/backstage-plugin-ui-react';
-import { MCP_SERVER_UPDATED } from '../../lib/connectorToolEvents';
-import { MCPServer } from '../../lib/k8s';
-import { toMcpServerDefinition } from '../../lib/gitops';
 import {
+  MCPServer,
   connectorAuthName,
   isOrganizationServer,
-} from '../../lib/connectorKey';
+  mutationErrorMessage,
+} from '@giantswarm/backstage-plugin-muster-react';
+import { MCP_SERVER_UPDATED } from '../../lib/connectorToolEvents';
+import { toMcpServerDefinition } from '../../lib/gitops';
 import { parseJsonDefinition } from '../../lib/definitionParsers';
-import { mutationErrorMessage } from '../../lib/authError';
 import { DefinitionEditorDialog } from '../shared';
 import { useConnectorEditWrite } from '../shared/hooks';
 import {

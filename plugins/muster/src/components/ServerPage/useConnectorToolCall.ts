@@ -1,6 +1,6 @@
 import { useApi } from '@backstage/core-plugin-api';
 import { useTrackedMutation } from '@giantswarm/backstage-plugin-analytics-react';
-import { musterApiRef } from '../../apis';
+import { musterApiRef } from '@giantswarm/backstage-plugin-muster-react';
 import { connectorToolEvent } from '../../lib/connectorToolEvents';
 import { useMusterMutationRefresh } from '../MusterInstanceProvider';
 

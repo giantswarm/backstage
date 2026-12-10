@@ -1,6 +1,5 @@
-/* eslint-disable @backstage/no-mixed-plugin-imports -- The Agent Platform composes installation APIs across plugins. */
 import type { KubernetesApi } from '@backstage/plugin-kubernetes-react';
-import type { MusterApi } from '@giantswarm/backstage-plugin-muster';
+import type { MusterApi } from '@giantswarm/backstage-plugin-muster-react';
 
 import type { AgentManagerModelConfig } from '../agentManager';
 import type {

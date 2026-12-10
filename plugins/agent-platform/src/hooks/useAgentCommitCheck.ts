@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { useServerNeedsSignIn } from '@giantswarm/backstage-plugin-muster';
+import { useServerNeedsSignIn } from '@giantswarm/backstage-plugin-muster-react';
 
 import {
   AGENT_MANAGER_SERVER,

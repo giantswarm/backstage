@@ -1,5 +1,8 @@
-import { MCPServer, MusterWorkflow } from '../../../lib/k8s';
-import { serverPrefixInfos } from '../../../lib/toolGrouping';
+import {
+  MCPServer,
+  MusterWorkflow,
+  serverPrefixInfos,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { workflowRunsAsCaller } from './workflowRunsAsCaller';
 
 function server(name: string, auth?: Record<string, unknown>): MCPServer {

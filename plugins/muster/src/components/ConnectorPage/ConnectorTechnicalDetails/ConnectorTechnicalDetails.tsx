@@ -7,13 +7,16 @@ import {
   Mono,
   namespacedNameFacts,
 } from '@giantswarm/backstage-plugin-ui-react';
-import { MCPServer, mcpServerStateSeverity } from '../../../lib/k8s';
+import {
+  MCPServer,
+  mcpServerStateSeverity,
+  type ServerPageRow,
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
   gitOpsManagerDescription,
   isGitOpsManaged,
   readProvenance,
 } from '../../../lib/gitops';
-import { ServerPageRow } from '../../../lib/serverGrouping';
 import {
   AuthChain,
   hasAuthChain,

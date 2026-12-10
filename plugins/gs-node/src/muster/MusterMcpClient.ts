@@ -1,4 +1,5 @@
 import { LoggerService } from '@backstage/backend-plugin-api';
+import { SpanStatusCode, trace } from '@opentelemetry/api';
 import { Config } from '@backstage/config';
 import { NotFoundError, ServiceUnavailableError } from '@backstage/errors';
 import {
@@ -754,6 +755,8 @@ export interface ToolCallClient extends ClosableMcpClient {
 /** One connection pool for every muster, with the connect timeout. */
 const musterFetch = createMusterFetch();
 
+const tracer = trace.getTracer('gs-node-muster');
+
 /**
  * How long opening an MCP session to a muster may take in all: the transport's
  * protocol discovery, its fallback to `initialize` and any connection either
@@ -1250,9 +1253,39 @@ export class MusterMcpClient {
     const authToken = options?.authToken;
     const cacheKey = McpClientCache.buildKey(this.installation.name, authToken);
     const client = await cache.getOrCreate(cacheKey, () =>
-      factory(this.headersFor(authToken)),
+      this.openSession(() => factory(this.headersFor(authToken))),
     );
     return { client, cacheKey };
+  }
+
+  /**
+   * Open a new MCP session (protocol discovery, `initialize`) in a span of
+   * its own, and log how long it took: a person's first request after a
+   * sign-in, a lost session or the idle TTL waits for it, and the request's
+   * own spans do not tell it apart from the call.
+   */
+  private async openSession<C>(open: () => Promise<C>): Promise<C> {
+    return tracer.startActiveSpan(
+      'muster.session.open',
+      { attributes: { 'muster.installation': this.installation.name } },
+      async span => {
+        const startedAt = this.now();
+        try {
+          const client = await open();
+          this.logger.info('Muster MCP session opened', {
+            installation: this.installation.name,
+            durationMs: this.now() - startedAt,
+          });
+          return client;
+        } catch (error) {
+          span.recordException(error as Error);
+          span.setStatus({ code: SpanStatusCode.ERROR });
+          throw error;
+        } finally {
+          span.end();
+        }
+      },
+    );
   }
 
   private headersFor(

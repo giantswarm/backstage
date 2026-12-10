@@ -1,8 +1,12 @@
 import { useApi } from '@backstage/frontend-plugin-api';
 import { Alert, Flex, Text } from '@backstage/ui';
 import { useQuery } from '@tanstack/react-query';
-import { musterApiRef } from '../../../apis';
-import { authStatusQueryKey, needsSignIn, ServerSignIn } from '../../shared';
+import {
+  musterApiRef,
+  authStatusQueryKey,
+  needsSignIn,
+  ServerSignIn,
+} from '@giantswarm/backstage-plugin-muster-react';
 
 /**
  * Names the connectors a workflow's steps call that wait for the person's

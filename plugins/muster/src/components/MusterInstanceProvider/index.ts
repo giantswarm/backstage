@@ -4,15 +4,6 @@ export {
   useMusterInstance,
 } from './MusterInstanceProvider';
 export type { MusterInstance } from './MusterInstanceProvider';
-export { selectMusterInstallations } from './selectInstallations';
-export {
-  useMusterInstallations,
-  musterInstallationsQueryKey,
-  hasUnknownReachability,
-  isNotReachable,
-} from './useMusterInstallations';
-export type { MusterInstallations } from './useMusterInstallations';
-export type { InventoryView } from './selectInstallations';
 export {
   useMusterSession,
   classifySessionFailure,

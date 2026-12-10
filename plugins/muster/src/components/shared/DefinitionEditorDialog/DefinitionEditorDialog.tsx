@@ -21,8 +21,10 @@ import {
   useTrackedMutation,
   type PortalEvent,
 } from '@giantswarm/backstage-plugin-analytics-react';
-import { musterApiRef } from '../../../apis';
-import { mutationErrorMessage } from '../../../lib/authError';
+import {
+  musterApiRef,
+  mutationErrorMessage,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { useMusterMutationRefresh } from '../../MusterInstanceProvider';
 
 export type DefinitionEditorProps = {

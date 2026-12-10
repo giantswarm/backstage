@@ -2,8 +2,7 @@ import { useMemo, useState } from 'react';
 import { useApi } from '@backstage/core-plugin-api';
 import { useQuery } from '@tanstack/react-query';
 import useDebounce from 'react-use/esm/useDebounce';
-
-import { musterApiRef } from '../../apis';
+import { musterApiRef } from '@giantswarm/backstage-plugin-muster-react';
 import { isCompleteMcpUrl } from '../../lib/mcpServerDefinition';
 import type { McpServerTransport } from '../../lib/mcpServerDefinition';
 import {

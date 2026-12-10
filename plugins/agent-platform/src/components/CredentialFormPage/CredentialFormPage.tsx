@@ -40,7 +40,7 @@ import {
 } from '../../routes';
 import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
 import { PortalSessionEndedAlert } from '../PortalSessionEndedAlert';
-import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster';
+import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster-react';
 import { ServiceAccountKeyField } from '../ServiceAccountKeyField';
 import { useCustomizePaths } from '../../hooks/useCustomizePaths';
 import { serviceAccountKeyError } from '../../lib/modelConfigs';

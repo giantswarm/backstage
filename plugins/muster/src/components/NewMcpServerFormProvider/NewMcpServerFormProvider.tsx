@@ -11,8 +11,10 @@ import {
   tagsFieldUpdaters,
   type TagsFieldUpdaters,
 } from '@giantswarm/backstage-plugin-ui-react';
-
-import type { MCPServer, MCPServerAuth } from '../../lib/k8s';
+import {
+  type MCPServer,
+  type MCPServerAuth,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { toMcpServerDefinition } from '../../lib/gitops';
 import {
   authAnswerOf,

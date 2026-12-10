@@ -5,12 +5,11 @@ import { TestApiProvider } from '@backstage/test-utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-/* eslint-disable @backstage/no-mixed-plugin-imports -- The provider reads organizations through the Muster API, and the person's Environments setting from gs. */
 import {
   musterApiRef,
   MusterUnauthorizedError,
   type MusterApi,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
   mutedInstallationsApiRef,
   type MutedInstallationsApi,

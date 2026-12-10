@@ -1,14 +1,13 @@
 import { useId, useMemo } from 'react';
-import { reportedSetting } from '@giantswarm/backstage-plugin-muster';
+import { reportedSetting } from '@giantswarm/backstage-plugin-muster-react';
 import { Alert, Button, Flex, Text } from '@backstage/ui';
 import { makeStyles } from '@material-ui/core';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- The approval options and settings are muster's.
 import {
   APPROVAL_SETTING_LABELS,
   ApprovalRadioGroup,
   type ApprovalSetting,
   type ToolSummary,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 import { LoadingIndicator } from '@giantswarm/backstage-plugin-ui-react';
 
 import type { AgentApprovalReport } from '../../hooks/useAgentApprovalReport';

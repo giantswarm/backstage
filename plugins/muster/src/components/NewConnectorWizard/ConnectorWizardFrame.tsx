@@ -3,8 +3,7 @@ import {
   WizardFrame,
   type WizardStep,
 } from '@giantswarm/backstage-plugin-ui-react';
-
-import { connectorDisplayNameOn } from '../../lib/serverGrouping';
+import { connectorDisplayNameOn } from '@giantswarm/backstage-plugin-muster-react';
 import { useMusterInstance } from '../MusterInstanceProvider';
 import { useNewMcpServerForm } from '../NewMcpServerFormProvider';
 import {

@@ -131,6 +131,15 @@ export {
   fixtureClusterNamespaceOf,
 } from './clusterBuilders';
 export {
+  FIXTURE_CLUSTER_UNINSTALL_MS,
+  fixtureClusterDeletionOf,
+  fixtureClusterDeletionsKey,
+  fixtureClusterRemovalCommitted,
+  recordFixtureClusterRemovalCommitted,
+  requestFixtureClusterDeletion,
+  type FixtureClusterDeletion,
+} from './clusterDeletions';
+export {
   type FixtureRbacBinding,
   type FixtureRbacSubject,
 } from './rbacBuilders';

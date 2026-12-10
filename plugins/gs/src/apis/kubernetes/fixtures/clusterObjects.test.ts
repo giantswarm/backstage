@@ -7,8 +7,10 @@ import {
   RoleBinding,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
 import {
+  FIXTURE_CLUSTER_UNINSTALL_MS,
   FIXTURE_INDEX_PAGES,
   fixtureDataSet,
+  requestFixtureClusterDeletion,
   inInstallation,
   setFixtureScenarioForTests,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
@@ -127,7 +129,9 @@ describe('gsKubernetesObjectsOf', () => {
   });
 
   it('serves the App that installs each cluster, applied by Flux where the cluster is managed through GitOps', () => {
-    const fixtures = inInstallation(fixtureDataSet().clusters, 'meadow');
+    const fixtures = inInstallation(fixtureDataSet().clusters, 'meadow').filter(
+      f => !f.createdByClusterManager,
+    );
     const apps = objectsOfKind('App');
     expect(apps).toHaveLength(fixtures.length);
     const kustomizations = objectsOfKind('Kustomization');
@@ -153,6 +157,55 @@ describe('gsKubernetesObjectsOf', () => {
       expect(kustomization.spec.sourceRef.name).toBe(
         kustomization.metadata.name,
       );
+    }
+  });
+
+  it('serves a cluster create_cluster made with its HelmRelease, OCIRepository and values, no App', () => {
+    const made = inInstallation(fixtureDataSet().clusters, 'meadow').find(
+      f => f.createdByClusterManager,
+    )!;
+    const namespace = `org-${made.organization}`;
+    const named = (kind: string, name: string) =>
+      objectsOfKind(kind).find(
+        o => o.metadata.name === name && o.metadata.namespace === namespace,
+      );
+    expect(named('Cluster', made.name)?.metadata.labels).toMatchObject({
+      'helm.toolkit.fluxcd.io/name': made.name,
+      'helm.toolkit.fluxcd.io/namespace': namespace,
+    });
+    expect(named('HelmRelease', made.name)).toBeDefined();
+    expect(named('OCIRepository', made.name)).toBeDefined();
+    expect(named('ConfigMap', `${made.name}-values`)).toBeDefined();
+    expect(named('App', made.name)).toBeUndefined();
+  });
+
+  it('serves a cluster deleted in the session as being deleted, then not at all', () => {
+    const made = inInstallation(fixtureDataSet().clusters, 'meadow').find(
+      f => f.createdByClusterManager,
+    )!;
+    const now = Date.now();
+    requestFixtureClusterDeletion('meadow', made.name, now);
+    const cluster = objectsOfKind('Cluster').find(
+      o => o.metadata.name === made.name,
+    );
+    expect(cluster?.metadata.deletionTimestamp).toBe(
+      new Date(now).toISOString(),
+    );
+    // Only the release is left, held by its finalizer.
+    expect(
+      objectsOfKind('OCIRepository').some(o => o.metadata.name === made.name),
+    ).toBe(false);
+
+    jest.spyOn(Date, 'now').mockReturnValue(now + FIXTURE_CLUSTER_UNINSTALL_MS);
+    try {
+      expect(
+        gsKubernetesObjectsOf('meadow').some(
+          o =>
+            o.metadata.labels?.['cluster.x-k8s.io/cluster-name'] === made.name,
+        ),
+      ).toBe(false);
+    } finally {
+      jest.restoreAllMocks();
     }
   });
 
