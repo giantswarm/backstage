@@ -4,16 +4,20 @@ import {
 } from '@giantswarm/backstage-plugin-kubernetes-react';
 import { organizationNameOfNamespace } from '@giantswarm/backstage-plugin-gs-common';
 import type { ClusterPageTarget } from '@giantswarm/backstage-plugin-gs-react';
-import { useAsyncCluster } from './useCurrentCluster';
+import type { ClusterLoadingStatus } from './useCurrentCluster';
 import { getClusterOrganization, isManagementCluster } from '../utils';
 
 /**
- * The cluster of the page, for the `clusterActions` attachments of
- * `page:gs/clusters`, which read it with gs-react's `useClusterPageTarget`;
- * `undefined` while it loads or where it is not found.
+ * The cluster a cluster page reads, as the actions of other plugins on the
+ * page read it with gs-react's `useClusterPageTarget`; `undefined` while it
+ * loads or where it is not found.
  */
-export function useCurrentClusterPageTarget(): ClusterPageTarget | undefined {
-  const { installationName, cluster, isDeleting } = useAsyncCluster();
+export function clusterPageTargetOf({
+  installationName,
+  cluster,
+  isDeleting,
+}: Pick<ClusterLoadingStatus, 'installationName' | 'cluster' | 'isDeleting'>):
+  ClusterPageTarget | undefined {
   if (!cluster) {
     return undefined;
   }

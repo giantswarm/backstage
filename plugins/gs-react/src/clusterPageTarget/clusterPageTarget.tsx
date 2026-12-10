@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 
 /** The cluster a cluster page shows, as an action other plugins attach needs it. */
 export type ClusterPageTarget = {
@@ -15,24 +15,49 @@ export type ClusterPageTarget = {
   helmRelease?: { name: string; namespace: string };
 };
 
+const NO_PROVIDER = Symbol('no ClusterPageTargetProvider');
+
+const ClusterPageTargetContext = createContext<
+  ClusterPageTarget | undefined | typeof NO_PROVIDER
+>(NO_PROVIDER);
+
 /**
- * The cluster of the cluster page, which gs provides around the
- * `clusterActions` attachments of `page:gs/clusters`.
+ * Provides the cluster of a cluster page to `useClusterPageTarget`. gs renders
+ * it with the cluster it reads, on the classic cluster page and the Platform
+ * section's.
  *
  * @public
  */
-export const ClusterPageTargetContext = createContext<
-  ClusterPageTarget | undefined
->(undefined);
+export function ClusterPageTargetProvider({
+  value,
+  children,
+}: {
+  /** `undefined` while the cluster loads or where it is not found. */
+  value: ClusterPageTarget | undefined;
+  children: ReactNode;
+}) {
+  return (
+    <ClusterPageTargetContext.Provider value={value}>
+      {children}
+    </ClusterPageTargetContext.Provider>
+  );
+}
 
 /**
- * The cluster of the page a `clusterActions` attachment of `page:gs/clusters`
- * renders on; `undefined` while it loads, where it is not found, and outside
- * a cluster page. Plain fields rather than the resource, so the contributing
- * plugin depends on no more of gs than this.
+ * The cluster of the cluster page a component renders on: a
+ * `clusterActions` attachment of `page:gs/clusters`, or the ⋮ menu of the
+ * Platform section's cluster page; `undefined` while it loads or where it is
+ * not found. Plain fields rather than the resource, so the contributing
+ * plugin depends on no more of gs than this. Throws outside a cluster page.
  *
  * @public
  */
 export function useClusterPageTarget(): ClusterPageTarget | undefined {
-  return useContext(ClusterPageTargetContext);
+  const value = useContext(ClusterPageTargetContext);
+  if (value === NO_PROVIDER) {
+    throw new Error(
+      'useClusterPageTarget is used outside a cluster page (no ClusterPageTargetProvider)',
+    );
+  }
+  return value;
 }

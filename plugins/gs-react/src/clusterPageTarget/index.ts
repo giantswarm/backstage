@@ -1,5 +1,5 @@
 export {
-  ClusterPageTargetContext,
+  ClusterPageTargetProvider,
   useClusterPageTarget,
   type ClusterPageTarget,
 } from './clusterPageTarget';

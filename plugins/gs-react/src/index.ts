@@ -24,7 +24,7 @@ export {
 // The cluster of a cluster page, which gs provides to the actions other
 // plugins attach to `page:gs/clusters` (input `clusterActions`).
 export {
-  ClusterPageTargetContext,
+  ClusterPageTargetProvider,
   useClusterPageTarget,
   type ClusterPageTarget,
 } from './clusterPageTarget';

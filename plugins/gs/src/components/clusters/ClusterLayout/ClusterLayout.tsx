@@ -133,7 +133,7 @@ export interface ClusterLayoutProps {
   children?: React.ReactNode;
   /**
    * Header actions other plugins attach. They render while the cluster loads
-   * and after it is gone too, reading it with `useClusterPageTarget`.
+   * and after it is gone too, reading it with gs-react's `useClusterPageTarget`.
    */
   actions?: ReactElement[];
 }
