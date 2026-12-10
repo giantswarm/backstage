@@ -84,11 +84,6 @@ test('the Profile menu carries Usage and the Platform Portal on a phone', async 
   ).toBeVisible();
 });
 
-/** The phone tab strip around `tablist`: RouteTabs' scroll container. */
-function stripOf(tablist: Locator): Locator {
-  return tablist.locator('xpath=ancestor::div[contains(@class,"bui-Tabs")]/..');
-}
-
 /**
  * The selected tab's underline sits under the selected tab: bui's active
  * indicator box spans the tab's own box, horizontally, wherever the strip is

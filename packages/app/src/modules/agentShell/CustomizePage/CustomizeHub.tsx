@@ -1,15 +1,6 @@
-import type { ReactNode } from 'react';
 import { Link as RouterLink, useLocation } from 'react-router-dom';
 import { makeStyles } from '@material-ui/core';
 import { Text } from '@backstage/ui';
-import AndroidIcon from '@material-ui/icons/Android';
-import MenuBookOutlinedIcon from '@material-ui/icons/MenuBookOutlined';
-import PowerOutlinedIcon from '@material-ui/icons/PowerOutlined';
-import MemoryOutlinedIcon from '@material-ui/icons/MemoryOutlined';
-import AccountTreeOutlinedIcon from '@material-ui/icons/AccountTreeOutlined';
-import FolderOutlinedIcon from '@material-ui/icons/FolderOutlined';
-import BuildOutlinedIcon from '@material-ui/icons/BuildOutlined';
-import SecurityOutlinedIcon from '@material-ui/icons/SecurityOutlined';
 import ChevronRightIcon from '@material-ui/icons/ChevronRight';
 import {
   type RouteTabCount,
@@ -27,17 +18,6 @@ export const CUSTOMIZE_SECTION_DESCRIPTIONS: Record<CustomizeTabId, string> = {
   workspaces: 'The code agents work in.',
   toolchains: 'The CLIs agents have at hand.',
   netpolicies: 'Where agents may connect.',
-};
-
-const ICONS: Record<CustomizeTabId, ReactNode> = {
-  agents: <AndroidIcon />,
-  skills: <MenuBookOutlinedIcon />,
-  connectors: <PowerOutlinedIcon />,
-  models: <MemoryOutlinedIcon />,
-  workflows: <AccountTreeOutlinedIcon />,
-  workspaces: <FolderOutlinedIcon />,
-  toolchains: <BuildOutlinedIcon />,
-  netpolicies: <SecurityOutlinedIcon />,
 };
 
 const useStyles = makeStyles({
@@ -66,17 +46,6 @@ const useStyles = makeStyles({
       outlineOffset: 2,
       borderRadius: 'var(--bui-radius-2)',
     },
-  },
-  icon: {
-    flex: 'none',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    width: 40,
-    height: 40,
-    borderRadius: 'var(--bui-radius-3)',
-    background: 'var(--bui-bg-neutral-2)',
-    color: 'var(--bui-fg-secondary)',
   },
   body: {
     flex: '1 1 auto',
@@ -132,9 +101,6 @@ export function CustomizeHub({
               to={{ pathname: `${basePath}/${id}`, search }}
               className={classes.row}
             >
-              <span className={classes.icon} aria-hidden="true">
-                {ICONS[id]}
-              </span>
               <span className={classes.body}>
                 <Text variant="body-medium" weight="bold">
                   {title}
