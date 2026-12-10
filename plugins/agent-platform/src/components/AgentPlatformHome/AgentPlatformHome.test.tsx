@@ -34,6 +34,10 @@ import {
 } from '@giantswarm/backstage-plugin-ui-react/testUtils';
 
 const mockNavigate = jest.fn();
+// The Usage read-ahead is `UsagePrefetch`'s own test's; here it would read
+// Mimir and leave its mark in session storage.
+jest.mock('../UsagePrefetch', () => ({ UsagePrefetch: () => null }));
+
 jest.mock('react-router-dom', () => ({
   ...jest.requireActual('react-router-dom'),
   useNavigate: () => mockNavigate,

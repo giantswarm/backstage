@@ -8,6 +8,7 @@ import {
   type UsageWindow,
   type UsageWindowDays,
 } from '@giantswarm/backstage-plugin-gs-react';
+import { rememberUsageWindowDays } from '../lib/usagePrefetch';
 
 export type UsageWindowView = {
   /** The window the gateway views read: days back from today, or a month. */
@@ -38,6 +39,10 @@ export function useUsageWindow(): UsageWindowView {
 
   const setWindow = useCallback(
     (next: UsageWindow) => {
+      // The read-ahead reads the days window last chosen (`UsagePrefetch`).
+      if (next.kind === 'days') {
+        rememberUsageWindowDays(globalThis.localStorage, next.days);
+      }
       setSearchParams(
         current => {
           const params = new URLSearchParams(current);

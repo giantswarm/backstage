@@ -1,4 +1,11 @@
-import { counterIncrease, promqlString } from './promql';
+import {
+  counterIncrease,
+  promqlString,
+  usageIncrease,
+  usageReachSeconds,
+  usageRecordingCoverageQuery,
+  usageRecordingCoverageSeconds,
+} from './promql';
 
 describe('counterIncrease', () => {
   it('adds the first value of a series born inside the window to its increase()', () => {
@@ -44,5 +51,89 @@ describe('counterIncrease', () => {
 describe('promqlString', () => {
   it('escapes what could end a label value or the query', () => {
     expect(promqlString('a"b\\c\nd')).toBe('a\\"b\\\\c\\nd');
+  });
+});
+
+describe('usageIncrease', () => {
+  const now = Date.UTC(2026, 11, 10, 12) ;
+  const DAY = 86400;
+  const cost = 'agentgateway_gen_ai_client_cost_usd_total{agent_namespace="org-a"}';
+
+  it('reads the recorded series when they reach back over the window', () => {
+    expect(usageIncrease(cost, '30d', { recordedSeconds: 30 * DAY, now })).toBe(
+      '(sum_over_time(agentgateway:gen_ai_client_cost_usd:increase5m{agent_namespace="org-a"}[30d]))',
+    );
+  });
+
+  it('reads the raw counters while the recorded series reach less far', () => {
+    expect(
+      usageIncrease(cost, '30d', { recordedSeconds: 30 * DAY - 3600, now }),
+    ).toBe(counterIncrease(cost, '30d'));
+    expect(usageIncrease(cost, '30d', { now })).toBe(
+      counterIncrease(cost, '30d'),
+    );
+  });
+
+  it('counts an offset into the reach, and keeps it on the recorded series', () => {
+    // The previous 30 days reach 60 days back.
+    expect(
+      usageIncrease(cost, '30d', { offset: '30d', recordedSeconds: 45 * DAY, now }),
+    ).toBe(counterIncrease(cost, '30d', '30d'));
+    expect(
+      usageIncrease(cost, '30d', { offset: '30d', recordedSeconds: 60 * DAY, now }),
+    ).toContain('[30d] offset 30d))');
+  });
+
+  it('counts a pinned window from its end back, and keeps the pin', () => {
+    // A month that ended ten days ago, 31 days long, reaches 41 days back.
+    const at = Math.floor(now / 1000) - 10 * DAY;
+    expect(
+      usageIncrease(cost, '31d', { at, recordedSeconds: 41 * DAY, now }),
+    ).toBe(
+      `(sum_over_time(agentgateway:gen_ai_client_cost_usd:increase5m{agent_namespace="org-a"}[31d] @ ${at}))`,
+    );
+    expect(
+      usageIncrease(cost, '31d', { at, recordedSeconds: 40 * DAY, now }),
+    ).toBe(counterIncrease(cost, '31d', undefined, at));
+  });
+
+  it('reads the raw requests of any listener but the inference one', () => {
+    const covered = { recordedSeconds: 400 * DAY, now };
+    expect(
+      usageIncrease('agentgateway_requests_total{listener="llm"}', '7d', covered),
+    ).toBe(
+      '(sum_over_time(agentgateway:llm_requests:increase5m{listener="llm"}[7d]))',
+    );
+    expect(
+      usageIncrease('agentgateway_requests_total{listener="mcp"}', '7d', covered),
+    ).toBe(counterIncrease('agentgateway_requests_total{listener="mcp"}', '7d'));
+  });
+
+  it('leaves a counter without a recorded form on the raw series', () => {
+    expect(
+      usageIncrease('some_other_total', '7d', { recordedSeconds: 400 * DAY, now }),
+    ).toBe(counterIncrease('some_other_total', '7d'));
+  });
+});
+
+describe('usageReachSeconds', () => {
+  it('is the range plus the offset for a window ending now', () => {
+    expect(usageReachSeconds('7d', { offset: '1d', now: 0 })).toBe(8 * 86400);
+  });
+});
+
+describe('usageRecordingCoverageSeconds', () => {
+  it('counts the heartbeat samples, rounded down to whole hours', () => {
+    expect(usageRecordingCoverageQuery()).toBe(
+      'count_over_time(agentgateway:usage_recording:heartbeat[400d])',
+    );
+    // 25 samples of 5 minutes: 2h05m, so 2h.
+    expect(usageRecordingCoverageSeconds([{ value: [0, '25'] }])).toBe(7200);
+  });
+
+  it('is 0 without rules or without a number', () => {
+    expect(usageRecordingCoverageSeconds([])).toBe(0);
+    expect(usageRecordingCoverageSeconds(undefined)).toBe(0);
+    expect(usageRecordingCoverageSeconds([{ value: [0, 'NaN'] }])).toBe(0);
   });
 });

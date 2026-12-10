@@ -4,6 +4,7 @@ import {
   type UsageWindow,
 } from '@giantswarm/backstage-plugin-gs-react';
 import { useAgents } from '../components/AgentsDataProvider';
+import { useUsageRecordingCoverage } from './useUsageRecordingCoverage';
 import { UNKNOWN_AGENT_LABEL } from '../lib/llmUsage';
 import {
   namespacesPresentQuery,
@@ -93,13 +94,19 @@ export function useUsageOrganizations(
   window: UsageWindow,
   /** The namespace the page is narrowed to, if any (`?organization=`). */
   selected?: string,
+  /** How long the answers stay cached once unread; see `useMimirQuery`. */
+  gcTime?: number,
 ): UsageOrganizationsView {
+  const coverage = useUsageRecordingCoverage(installation, gcTime);
   const seen = useMimirQuery({
     installationName: installation ?? '',
+    gcTime,
     query: organizationsSeenQueryFor(
-      window.kind === 'month' ? { month: window.month } : { days: window.days },
+      window.kind === 'month'
+        ? { month: window.month, recordedSeconds: coverage.recordedSeconds }
+        : { days: window.days, recordedSeconds: coverage.recordedSeconds },
     ),
-    enabled: Boolean(installation),
+    enabled: Boolean(installation) && !coverage.isLoading,
     // In a month still being written the query re-keys with the clock every
     // five minutes (`usageWindowSpec`): hold the options across that, so the
     // control neither empties nor vanishes for a round trip.
@@ -107,6 +114,7 @@ export function useUsageOrganizations(
   });
   const present = useMimirQuery({
     installationName: installation ?? '',
+    gcTime,
     query: namespacesPresentQuery(),
     enabled: Boolean(installation),
   });
@@ -224,7 +232,8 @@ export function useUsageOrganizations(
     removed,
     isLoading:
       Boolean(installation) &&
-      (seen.isLoading ||
+      (coverage.isLoading ||
+        seen.isLoading ||
         heldFromAnotherScope ||
         organizationsUndecided ||
         presenceUndecided ||
