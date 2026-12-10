@@ -60,8 +60,9 @@ import { ToolchainPicker } from '../ToolchainPicker';
 import {
   carryToolchains,
   imageTag,
+  mergeToolchainChoice,
   toolchainEntry,
-  type ToolchainChoice,
+  type CarriedToolchains,
   type ToolchainOffer,
   type ToolchainPick,
 } from '../../lib/toolchainManager';
@@ -148,6 +149,13 @@ const useStyles = makeStyles(theme => ({
   // artboard: its own row above the text, set off by a hairline. The label
   // shares the text's left edge (the frame's padding plus `--bui-space-1`);
   // the row wraps at phone width rather than squeezing the picker.
+  // The toolchain line, set apart from the caption under it once it says
+  // something.
+  toolchainNotice: {
+    '&:not(:empty)': {
+      marginBottom: 'var(--bui-space-2)',
+    },
+  },
   pickerRow: {
     display: 'flex',
     alignItems: 'center',
@@ -386,10 +394,12 @@ export type NewSessionComposerProps = {
   /**
    * Receives the chosen agent, the trimmed prompt, the attached images (none
    * without {@link acceptsImages}), the chosen workspace's name (none
-   * without {@link offersWorkspaces}) and, where the person changed the
-   * agent's default toolchains, the session's toolchains as `start_session`
-   * names them (`name[@version]`; an empty list mounts none). The toolchains
-   * are offered beside the workspace.
+   * without {@link offersWorkspaces}) and, where the person made a choice of
+   * toolchains (kept across agents), the session's toolchains as
+   * `start_session` names them (`name[@version]`; an empty list mounts none):
+   * the picks the agent's installation lists. Without a choice, or where the
+   * installation's toolchains cannot be read or are none, `undefined`: the
+   * agent's defaults. The toolchains are offered beside the workspace.
    */
   onStart: (
     agent: AgentRow,
@@ -444,6 +454,25 @@ export function droppedToolchainsLine(
   return dropped.length === 1
     ? `Your toolchain ${names} isn’t offered on ${installation}, so the session starts without it.`
     : `Your toolchains ${names} aren’t offered on ${installation}, so the session starts without them.`;
+}
+
+/**
+ * The line under the box saying what became of the person's toolchain choice
+ * on the selected agent's installation, if anything is to be said.
+ */
+export function toolchainNotice(
+  carried: CarriedToolchains,
+  installation: string,
+): string | undefined {
+  if (carried.notApplied === 'unreadable') {
+    return `Your toolchain choice can’t be checked on ${installation}, so the agent’s defaults apply.`;
+  }
+  if (carried.notApplied === 'none') {
+    return `No toolchains are offered on ${installation}, so the agent’s defaults apply.`;
+  }
+  return carried.dropped.length > 0
+    ? droppedToolchainsLine(carried.dropped, installation)
+    : undefined;
 }
 
 function collapseWhitespace(text: string): string {
@@ -699,9 +728,10 @@ export function NewSessionComposer({
     [],
   );
   // The toolchains the person chose, kept for whichever agent is selected
-  // next, unlike the workspace: on another installation, the picks it lists
-  // (`carryToolchains`). None chosen keeps each agent's defaults.
-  const [toolchainChoice, setToolchainChoice] = useState<ToolchainChoice>();
+  // next, unlike the workspace: on each installation, the picks it lists
+  // (`carryToolchains`), the others kept for the next one. None chosen
+  // keeps each agent's defaults.
+  const [toolchainChoice, setToolchainChoice] = useState<ToolchainPick[]>();
   // What the selected agent's installation offers, as its picker reads it.
   const [toolchainOffer, setToolchainOffer] = useState<ToolchainOffer>();
   const carried = useMemo(
@@ -712,10 +742,16 @@ export function NewSessionComposer({
             selectedAgent.installation,
             toolchainOffer,
           )
-        : { picks: undefined, dropped: [] },
+        : { picks: undefined, dropped: [], pending: false },
     [offersWorkspaces, selectedAgent, toolchainChoice, toolchainOffer],
   );
   const toolchains = carried.picks;
+  // A Start pressed while the selected installation's toolchains are read,
+  // which goes ahead once they are.
+  const [queuedStart, setQueuedStart] = useState<{
+    agentId: string;
+    override?: { workspace: Workspace | undefined };
+  }>();
   // The workspace the last Start asked for: what the notice above the box
   // speaks of, whatever is picked since.
   const [startedIn, setStartedIn] = useState<Workspace>();
@@ -993,6 +1029,12 @@ export function NewSessionComposer({
       agentSelectRef.current?.querySelector('button')?.focus();
       return;
     }
+    // The choice reaches `start_session` only as the agent's installation
+    // lists it: the start waits until it has answered.
+    if (carried.pending) {
+      setQueuedStart({ agentId: selectedAgent.id, override });
+      return;
+    }
     setStartedIn(inWorkspace);
     lastStart.current = { agentId: selectedAgent.id, text };
     onStart(
@@ -1006,6 +1048,20 @@ export function NewSessionComposer({
     // place the prompt still exists — the caller clears it by unmounting this
     // component (navigating away) once the session exists.
   };
+
+  const submitRef = useRef(submit);
+  submitRef.current = submit;
+  useEffect(() => {
+    if (!queuedStart) {
+      return;
+    }
+    if (queuedStart.agentId !== selectedAgent?.id) {
+      setQueuedStart(undefined);
+    } else if (!carried.pending) {
+      setQueuedStart(undefined);
+      submitRef.current(queuedStart.override);
+    }
+  }, [queuedStart, carried.pending, selectedAgent?.id]);
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -1043,6 +1099,10 @@ export function NewSessionComposer({
   const modelWarning = modelWarningFor(selectedAgent);
 
   const pickerOnTop = pickerPlacement === 'top';
+
+  const notice = selectedAgent
+    ? toolchainNotice(carried, selectedAgent.installation)
+    : undefined;
 
   // Said in place of the caption, as the problem it is.
   const imageProblem = isTooLong
@@ -1183,10 +1243,14 @@ export function NewSessionComposer({
           value={toolchains}
           onChange={picks =>
             setToolchainChoice(
-              picks && {
-                installation: selectedAgent.installation,
-                picks,
-              },
+              picks &&
+                mergeToolchainChoice(
+                  toolchainChoice,
+                  toolchainOffer?.installation === selectedAgent.installation
+                    ? toolchainOffer.toolchains
+                    : [],
+                  picks,
+                ),
             )
           }
           onOffer={setToolchainOffer}
@@ -1323,27 +1387,36 @@ export function NewSessionComposer({
                   // so the wait is announced and a failure leaves focus in place.
                   // Agent-first, it waits with the field until an agent is chosen.
                   isDisabled={awaitingAgent || (!canSubmit && !isStarting)}
-                  isPending={isStarting}
+                  isPending={isStarting || Boolean(queuedStart)}
                 />
               </>
             }
           />
         </div>
 
-        {carried.dropped.length > 0 && selectedAgent && (
-          <Text variant="body-small" color="secondary" role="status">
-            {droppedToolchainsLine(carried.dropped, selectedAgent.installation)}
-          </Text>
-        )}
-        {problemLine ? (
-          <Text variant="body-small" color="danger" role="alert">
-            {problemLine}
-          </Text>
-        ) : (
-          <Text variant="body-small" color="secondary">
-            {caption}
-          </Text>
-        )}
+        <div>
+          {/* Always there, so a screen reader announces the text it takes. */}
+          <div
+            role="status"
+            aria-label="Toolchain choice"
+            className={classes.toolchainNotice}
+          >
+            {notice && (
+              <Text variant="body-small" color="secondary">
+                {notice}
+              </Text>
+            )}
+          </div>
+          {problemLine ? (
+            <Text variant="body-small" color="danger" role="alert">
+              {problemLine}
+            </Text>
+          ) : (
+            <Text variant="body-small" color="secondary">
+              {caption}
+            </Text>
+          )}
+        </div>
         {renderFooter?.({ selectedAgent, selectAgent })}
       </Flex>
     </form>

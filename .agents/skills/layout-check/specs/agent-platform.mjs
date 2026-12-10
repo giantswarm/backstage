@@ -516,7 +516,10 @@ export default [
         name: 'agent on another installation, picks dropped',
         run: async ({ page }) => {
           await pickAgent(page, /Bramble Clover · fennel/);
-          await page.getByRole('status').filter({ hasText: 'toolchains' }).waitFor();
+          await page
+            .getByRole('status', { name: 'Toolchain choice' })
+            .filter({ hasText: /offered on fennel/ })
+            .waitFor();
         },
         shift: false,
       },

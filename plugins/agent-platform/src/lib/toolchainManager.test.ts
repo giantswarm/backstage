@@ -6,7 +6,9 @@ import {
   isFinalBuildState,
   parseToolchainEntry,
   carryToolchains,
+  mergeToolchainChoice,
   type Toolchain,
+  type ToolchainOffer,
   toolchainEntry,
   toolchainManagerToolName,
   toolchainLabel,
@@ -48,7 +50,7 @@ describe('toolchainManager', () => {
     expect(toolchainLabel({ name: 'node' })).toBe('node latest');
   });
 
-  describe('carryToolchains', () => {
+  describe('carrying a choice across installations', () => {
     const toolchain = (name: string, versions: string[]): Toolchain => ({
       name,
       source: 'agent-toolchains',
@@ -57,17 +59,14 @@ describe('toolchainManager', () => {
       image: `registry.example.com/${name}:${imageTag(versions[0])}`,
       versions,
     });
-    const choice = {
-      installation: 'meadow',
-      picks: [
-        { name: 'go', version: '0.1.0' },
-        { name: 'node' },
-        { name: 'rust' },
-      ],
-    };
-    const fennel = {
+    const choice = [
+      { name: 'go', version: '0.1.0' },
+      { name: 'node' },
+      { name: 'rust' },
+    ];
+    const fennel: ToolchainOffer = {
       installation: 'fennel',
-      supported: true,
+      status: 'listed',
       toolchains: [
         toolchain('go', ['v0.2.0']),
         toolchain('node', ['v1.1.0', 'v1.0.0']),
@@ -75,61 +74,83 @@ describe('toolchainManager', () => {
     };
 
     it("is the agent's defaults without a choice", () => {
-      expect(carryToolchains(undefined, 'meadow', fennel)).toEqual({
+      expect(carryToolchains(undefined, 'fennel', undefined)).toEqual({
         picks: undefined,
         dropped: [],
+        pending: false,
       });
     });
 
-    it('keeps an explicit none, on any installation', () => {
-      const none = { installation: 'meadow', picks: [] };
-      expect(carryToolchains(none, 'meadow', undefined).picks).toEqual([]);
-      expect(carryToolchains(none, 'fennel', fennel).picks).toEqual([]);
-    });
-
-    it('keeps every pick on the installation they were chosen on', () => {
-      expect(carryToolchains(choice, 'meadow', fennel)).toEqual({
-        picks: choice.picks,
-        dropped: [],
-      });
-    });
-
-    it('drops the names and the versions another installation does not list', () => {
+    it('keeps the picks the installation lists, by name and pinned version', () => {
       expect(carryToolchains(choice, 'fennel', fennel)).toEqual({
         picks: [{ name: 'node' }],
         dropped: [{ name: 'go', version: '0.1.0' }, { name: 'rust' }],
+        pending: false,
       });
+      expect(
+        carryToolchains([{ name: 'node', version: '1.0.0' }], 'fennel', fennel)
+          .picks,
+      ).toEqual([{ name: 'node', version: '1.0.0' }]);
     });
 
-    it('keeps a pinned version the other installation lists', () => {
-      const pinned = {
-        installation: 'meadow',
-        picks: [{ name: 'node', version: '1.0.0' }],
-      };
-      expect(carryToolchains(pinned, 'fennel', fennel)).toEqual({
-        picks: [{ name: 'node', version: '1.0.0' }],
-        dropped: [],
-      });
+    it('keeps an explicit none where the installation lists toolchains', () => {
+      expect(carryToolchains([], 'fennel', fennel).picks).toEqual([]);
     });
 
-    it('goes as it is until the other installation has answered', () => {
+    it('waits, naming nothing, until the installation has answered', () => {
       for (const offer of [
         undefined,
-        { ...fennel, installation: 'tarragon' },
-        { ...fennel, supported: undefined },
-        { ...fennel, toolchains: undefined },
+        { ...fennel, installation: 'meadow' },
+        { ...fennel, status: 'loading' as const },
       ]) {
         expect(carryToolchains(choice, 'fennel', offer)).toEqual({
-          picks: choice.picks,
+          picks: undefined,
           dropped: [],
+          pending: true,
+        });
+      }
+    });
+
+    it("leaves the agent's defaults where the list cannot be read, and says so", () => {
+      expect(
+        carryToolchains(choice, 'fennel', { ...fennel, status: 'unreadable' }),
+      ).toEqual({
+        picks: undefined,
+        dropped: [],
+        pending: false,
+        notApplied: 'unreadable',
+      });
+    });
+
+    it("leaves the agent's defaults where the installation lists none, never none", () => {
+      for (const picks of [choice, []]) {
+        expect(
+          carryToolchains(picks, 'fennel', { ...fennel, toolchains: [] }),
+        ).toEqual({
+          picks: undefined,
+          dropped: [],
+          pending: false,
+          notApplied: 'none',
         });
       }
     });
 
     it('names no toolchains where agent-manager mounts none', () => {
       expect(
-        carryToolchains(choice, 'fennel', { ...fennel, supported: false }),
-      ).toEqual({ picks: undefined, dropped: [] });
+        carryToolchains(choice, 'fennel', { ...fennel, status: 'unsupported' }),
+      ).toEqual({ picks: undefined, dropped: [], pending: false });
+    });
+
+    it('keeps the picks an installation does not list through a change there', () => {
+      // On fennel the person unticks node and keeps go at its latest.
+      const merged = mergeToolchainChoice(choice, fennel.toolchains, [
+        { name: 'go' },
+      ]);
+      // go 0.1.0 is replaced by the new pick of go; rust stays for later.
+      expect(merged).toEqual([{ name: 'go' }, { name: 'rust' }]);
+      expect(mergeToolchainChoice(undefined, fennel.toolchains, [])).toEqual(
+        [],
+      );
     });
   });
 

@@ -10,6 +10,7 @@ import {
 import {
   droppedToolchainsLine,
   NewSessionComposer,
+  toolchainNotice,
 } from './NewSessionComposer';
 
 jest.mock('../../hooks/useAgentAvatarUrl', () => ({
@@ -47,19 +48,26 @@ jest.mock('../../hooks/useSessionWorkspaces', () => ({
 
 /** The toolchains the installation offers; none unless a test says so. */
 let mockToolchains: unknown[] = [];
-/** An installation's own toolchains, where a test gives it some. */
-let mockToolchainsOf: Record<string, unknown[]> = {};
+/**
+ * An installation's own toolchains, where a test gives it some, or the
+ * state of its list: still read, or failed.
+ */
+let mockToolchainsOf: Record<string, unknown[] | 'loading' | 'error'> = {};
 jest.mock('../../hooks/useToolchainManager', () => ({
-  useToolchains: (installation?: string) => ({
-    isAvailable: true,
-    isLoading: false,
-    list: {
-      data: {
-        toolchains:
-          (installation && mockToolchainsOf[installation]) ?? mockToolchains,
-      },
-    },
-  }),
+  useToolchains: (installation?: string) => {
+    const own = installation ? mockToolchainsOf[installation] : undefined;
+    if (own === 'loading') {
+      return { isAvailable: true, isLoading: true, list: {} };
+    }
+    if (own === 'error') {
+      return { isAvailable: true, isLoading: false, list: { isError: true } };
+    }
+    return {
+      isAvailable: true,
+      isLoading: false,
+      list: { data: { toolchains: own ?? mockToolchains } },
+    };
+  },
 }));
 jest.mock('../../hooks/useAgentManager', () => ({
   useAgentManagerInfo: () => ({
@@ -373,10 +381,10 @@ describe('NewSessionComposer workspaces', () => {
     await userEvent.click(startButton());
     rerenderWith({ isStarting: true });
 
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Checking access to platform-mix…',
-    );
-    expect(screen.getByRole('status')).toHaveTextContent(
+    // The first status, above the box; the toolchain choice's is under it.
+    const [notice] = screen.getAllByRole('status');
+    expect(notice).toHaveTextContent('Checking access to platform-mix…');
+    expect(notice).toHaveTextContent(
       'Then your directory is prepared: 9 repositories. Seconds.',
     );
   });
@@ -675,6 +683,8 @@ describe('NewSessionComposer toolchains', () => {
     };
   });
 
+  const toolchainStatus = () =>
+    screen.getByRole('status', { name: 'Toolchain choice' });
   const toolchainsButton = () =>
     screen.getByRole('button', { name: /^Toolchains:/ });
   const toolchainsDialog = async () => {
@@ -730,7 +740,7 @@ describe('NewSessionComposer toolchains', () => {
     await pickAgent(/Reviewer/);
 
     expect(toolchainsButton()).toHaveAccessibleName('Toolchains: 2 selected');
-    expect(screen.queryByRole('status')).toBeNull();
+    expect(toolchainStatus()).toBeEmptyDOMElement();
     expect(await start()).toEqual(['go', 'node']);
   });
 
@@ -765,7 +775,7 @@ describe('NewSessionComposer toolchains', () => {
 
     await pickAgent(/Builder/);
 
-    expect(screen.getByRole('status')).toHaveTextContent(
+    expect(toolchainStatus()).toHaveTextContent(
       'Your toolchains go 0.1.0 and node aren’t offered on fennel, so the session starts without them.',
     );
     expect(toolchainsButton()).toHaveAccessibleName('Toolchains: 1 selected');
@@ -773,8 +783,88 @@ describe('NewSessionComposer toolchains', () => {
 
     // Back on the installation they were picked on, every pick is there again.
     await pickAgent(/Reviewer/);
-    expect(screen.queryByRole('status')).toBeNull();
+    expect(toolchainStatus()).toBeEmptyDOMElement();
     expect(toolchainsButton()).toHaveAccessibleName('Toolchains: 3 selected');
+  });
+
+  it('keeps the picks another installation dropped through a change there', async () => {
+    renderComposer({ agents: [coder, reviewer, builder] });
+    await pickAgent(/Coder/);
+    await toggle('node');
+    await pickAgent(/Builder/);
+    expect(toolchainStatus()).toHaveTextContent(
+      'Your toolchain node isn’t offered on fennel',
+    );
+
+    await toggle('rust');
+    expect(await start()).toEqual(['go', 'rust']);
+
+    // node, which fennel does not list, is there again on gazelle.
+    await pickAgent(/Reviewer/);
+    expect(toolchainsButton()).toHaveAccessibleName('Toolchains: 3 selected');
+    expect(toolchainStatus()).toBeEmptyDOMElement();
+  });
+
+  it("waits with a Start until the other installation's toolchains are read", async () => {
+    const { rerenderWith } = renderComposer({
+      agents: [coder, reviewer, builder],
+    });
+    await pickAgent(/Coder/);
+    await toggle('rust');
+    mockToolchainsOf.fennel = 'loading';
+    await pickAgent(/Builder/);
+
+    await userEvent.type(field(), 'build it');
+    await userEvent.click(startButton());
+    expect(onStart).not.toHaveBeenCalled();
+    // Pending, react-aria names the button "Start Loading".
+    expect(screen.getByRole('button', { name: /^Start\b/ })).toHaveAttribute(
+      'data-pending',
+      'true',
+    );
+
+    mockToolchainsOf.fennel = [
+      toolchain('go', ['v0.2.0']),
+      toolchain('rust', ['v1.0.0']),
+    ];
+    rerenderWith({});
+
+    expect(onStart).toHaveBeenCalledTimes(1);
+    expect(onStart.mock.lastCall?.[4]).toEqual(['go', 'rust']);
+  });
+
+  it("leaves the agent's defaults where the other installation's list cannot be read", async () => {
+    mockToolchainsOf.fennel = 'error';
+    renderComposer({ agents: [coder, reviewer, builder] });
+    await pickAgent(/Coder/);
+    await toggle('node');
+
+    await pickAgent(/Builder/);
+
+    expect(toolchainStatus()).toHaveTextContent(
+      'Your toolchain choice can’t be checked on fennel, so the agent’s defaults apply.',
+    );
+    expect(await start()).toBeUndefined();
+  });
+
+  it("leaves the agent's defaults where the other installation lists none, and keeps the choice", async () => {
+    mockToolchainsOf.fennel = [];
+    renderComposer({ agents: [coder, reviewer, builder] });
+    await pickAgent(/Coder/);
+    await toggle('go');
+
+    await pickAgent(/Builder/);
+
+    expect(toolchainStatus()).toHaveTextContent(
+      'No toolchains are offered on fennel, so the agent’s defaults apply.',
+    );
+    expect(await start()).toBeUndefined();
+
+    // The explicit none applies again on gazelle.
+    await pickAgent(/Reviewer/);
+    expect(toolchainsButton()).toHaveAccessibleName(
+      'Toolchains: none selected',
+    );
   });
 
   it("goes back to each agent's defaults with Use the agent's defaults", async () => {
@@ -792,6 +882,14 @@ describe('NewSessionComposer toolchains', () => {
 
     await expectDefaultsOf('Reviewer', ['node']);
     expect(await start()).toBeUndefined();
+  });
+});
+
+describe('toolchainNotice', () => {
+  it('says nothing without a reason', () => {
+    expect(
+      toolchainNotice({ picks: [], dropped: [], pending: false }, 'fennel'),
+    ).toBeUndefined();
   });
 });
 

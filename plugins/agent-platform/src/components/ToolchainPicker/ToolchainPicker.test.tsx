@@ -153,7 +153,7 @@ describe('ToolchainPicker', () => {
 
     expect(onOffer).toHaveBeenLastCalledWith({
       installation: 'gazelle',
-      supported: true,
+      status: 'listed',
       toolchains: mockToolchains,
     });
   });
@@ -172,9 +172,29 @@ describe('ToolchainPicker', () => {
 
     expect(onOffer).toHaveBeenLastCalledWith({
       installation: 'gazelle',
-      supported: false,
-      toolchains: undefined,
+      status: 'unsupported',
+      toolchains: [],
     });
+  });
+
+  it('labels the way back for an agent without defaults by what it does', async () => {
+    render(
+      <ToolchainPicker
+        agent={{ ...agent, defaultToolchains: undefined }}
+        value={[{ name: 'node' }]}
+        onChange={jest.fn()}
+      />,
+    );
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Toolchains: 1 selected' }),
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'Toolchains' });
+    expect(
+      within(dialog).getByRole('button', {
+        name: 'Use Coder’s default: no toolchains',
+      }),
+    ).toBeInTheDocument();
   });
 
   it('removes every toolchain, which mounts none', async () => {

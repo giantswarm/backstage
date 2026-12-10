@@ -26,6 +26,9 @@ import {
 import type { AgentRow } from '../AgentsDataProvider';
 import { ToolboxIcon } from './ToolboxIcon';
 
+/** No toolchains, one array for every render. */
+const NO_TOOLCHAINS: readonly Toolchain[] = [];
+
 /** The version option that follows the toolchain's newest release. */
 const LATEST = 'latest';
 
@@ -192,25 +195,38 @@ export function ToolchainPicker({
     agent.installation,
   );
   const supported = Boolean(info?.capabilities?.[TOOLCHAINS_CAPABILITY]);
-  const { list } = useToolchains(supported ? agent.installation : undefined);
+  const {
+    list,
+    isAvailable,
+    isLoading: isLoadingList,
+  } = useToolchains(supported ? agent.installation : undefined);
   const defaults = useMemo(
     () => agent.defaultToolchains ?? [],
     [agent.defaultToolchains],
   );
   const picks = value ?? defaults;
-  const listed = list.data?.toolchains;
-  const toolchains = listed ?? [];
+  const toolchains = list.data?.toolchains ?? NO_TOOLCHAINS;
 
-  // Until agent-manager has answered, whether it mounts toolchains is not
-  // known; a failed read is no capability, as the button is not shown.
-  const offeredSupport = isLoadingInfo ? undefined : supported;
+  // A failed read of agent-manager is no capability, as the button is not
+  // shown; an answer asking for a grant is a list that cannot be read.
+  let status: ToolchainOffer['status'];
+  if (isLoadingInfo || (supported && isLoadingList)) {
+    status = 'loading';
+  } else if (!supported) {
+    status = 'unsupported';
+  } else if (
+    !isAvailable ||
+    list.isError ||
+    !list.data ||
+    Boolean(list.data.status)
+  ) {
+    status = 'unreadable';
+  } else {
+    status = 'listed';
+  }
   useEffect(() => {
-    onOffer?.({
-      installation: agent.installation,
-      supported: offeredSupport,
-      toolchains: listed,
-    });
-  }, [onOffer, agent.installation, offeredSupport, listed]);
+    onOffer?.({ installation: agent.installation, status, toolchains });
+  }, [onOffer, agent.installation, status, toolchains]);
 
   if (!supported || toolchains.length === 0) {
     return null;
@@ -325,7 +341,9 @@ export function ToolchainPicker({
                   onChange(undefined);
                 }}
               >
-                Use {agent.name}’s defaults
+                {defaults.length > 0
+                  ? `Use ${agent.name}’s defaults`
+                  : `Use ${agent.name}’s default: no toolchains`}
               </Button>
             </div>
           )}
