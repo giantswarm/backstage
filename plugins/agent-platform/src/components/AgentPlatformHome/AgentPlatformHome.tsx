@@ -1,5 +1,7 @@
 import {
+  lazy,
   type ReactNode,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -68,6 +70,12 @@ import { SlackPromoBanner } from '../SlackPromoBanner';
 import { NEW_SESSION_DRAFT_NAME, StartNewSession } from '../StartNewSession';
 import { greeting } from './helpers';
 import { OrganizationDirectoryProvider } from '../OrganizationDirectoryProvider';
+
+const UsagePrefetch = lazy(() =>
+  import('../UsagePrefetch').then(module => ({
+    default: module.UsagePrefetch,
+  })),
+);
 
 const useStyles = makeStyles({
   /**
@@ -533,6 +541,12 @@ export function AgentPlatformHome({
                     manageAgentsHref={manageAgentsHref}
                   />
                 </SessionsDataProvider>
+                {/* Reads the Usage screen's Cost tab ahead, after the
+                    home page's own reads, so its first view opens from
+                    the cache. Renders nothing. */}
+                <Suspense fallback={null}>
+                  <UsagePrefetch />
+                </Suspense>
               </AgentsDataProvider>
             </ServingProvider>
           </ModelConfigsProvider>

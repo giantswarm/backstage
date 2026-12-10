@@ -126,3 +126,143 @@ export function counterIncrease(
   const newborn = `min_over_time(${series}[${range}]${shift}${pin}) unless last_over_time(${series}[${SERIES_BIRTH_LOOKBACK}] offset ${windowStart}${pin})`;
   return `(increase(${series}[${range}]${shift}${pin}) or label_replace(${newborn}, "${FIRST_SAMPLE_LABEL}", "true", "__name__", ".*"))`;
 }
+
+/**
+ * The recorded form of each gateway counter the usage views read: the rule
+ * group `agent-platform-usage.recording` (giantswarm/prometheus-rules) records
+ * every 5 minutes the counter's exact growth since its previous evaluation,
+ * summed without `pod` and `instance`. Every gateway pod starts its own raw
+ * series, so a long window of the raw counters holds many times the live
+ * series; the recorded ones stay at the live count.
+ *
+ * A recorded sample already counts a series' first value (see the rule), so
+ * the first-sample correction of {@link counterIncrease} is not needed on
+ * them: the growth over a window is the sum of its samples.
+ */
+export const RECORDED_USAGE_SERIES: Readonly<Record<string, string>> = {
+  agentgateway_gen_ai_client_cost_usd_total:
+    'agentgateway:gen_ai_client_cost_usd:increase5m',
+  agentgateway_gen_ai_client_token_usage_sum:
+    'agentgateway:gen_ai_client_token_usage_sum:increase5m',
+  agentgateway_gen_ai_server_request_duration_count:
+    'agentgateway:gen_ai_server_request_duration_count:increase5m',
+  agentgateway_gen_ai_server_request_duration_bucket:
+    'agentgateway:gen_ai_server_request_duration_bucket:increase5m',
+  agentgateway_gen_ai_server_time_per_output_token_bucket:
+    'agentgateway:gen_ai_server_time_per_output_token_bucket:increase5m',
+  agentgateway_cost_catalog_lookups_total:
+    'agentgateway:cost_catalog_lookups:increase5m',
+  // The inference listener's (`listener="llm"`) only.
+  agentgateway_requests_total: 'agentgateway:llm_requests:increase5m',
+};
+
+/**
+ * One sample per evaluation of the recording rules, every 5 minutes: where
+ * they are missing, the recorded series have a gap.
+ */
+export const USAGE_RECORDING_HEARTBEAT =
+  'agentgateway:usage_recording:heartbeat';
+
+/**
+ * How far back {@link usageRecordingCoverageQuery} looks: past the longest
+ * reach a usage view has, a 90-day window compared with the 90 days before.
+ */
+export const USAGE_RECORDING_LOOKBACK_SECONDS = 400 * 86400;
+
+/**
+ * Seconds since the last gap in the recorded series, up to the lookback.
+ *
+ * An hour counts as recorded when it holds all twelve heartbeats of the rules'
+ * 5-minute evaluations; the answer is the time since the latest hour that does
+ * not, checked hourly. An evaluation the ruler missed lost its interval's
+ * growth for good, so a window reaching past it reads the raw counters. No
+ * gap in the lookback: the subquery is empty and the lookback answers.
+ */
+export function usageRecordingCoverageQuery(): string {
+  const lookback = formatDuration(USAGE_RECORDING_LOOKBACK_SECONDS);
+  return `(time() - max_over_time((vector(time()) unless on() (count_over_time(${USAGE_RECORDING_HEARTBEAT}[1h]) >= 12))[${lookback}:1h])) or vector(${USAGE_RECORDING_LOOKBACK_SECONDS})`;
+}
+
+/**
+ * How many seconds back from now the recorded series reach without a gap,
+ * from the answer of {@link usageRecordingCoverageQuery}, rounded down to
+ * whole hours so a query key built from it moves at most once an hour, and
+ * less the hour the check may be late by. `0` when the rules do not run or
+ * the answer is not a number.
+ */
+export function usageRecordingCoverageSeconds(
+  result: ReadonlyArray<{ value?: readonly [unknown, unknown] }> | undefined,
+): number {
+  const seconds = Number(result?.[0]?.value?.[1]);
+  if (!Number.isFinite(seconds) || seconds <= 0) {
+    return 0;
+  }
+  return Math.max(0, Math.floor(seconds / 3600) * 3600 - 3600);
+}
+
+/**
+ * Where a window ends and how far back it reaches, in seconds before now.
+ * `at` is an absolute Unix time, `offset` a PromQL duration before it (or
+ * before now).
+ */
+export function usageReachSeconds(
+  range: string,
+  { offset, at, now }: { offset?: string; at?: number; now: number },
+): number {
+  const end = at === undefined ? Math.floor(now / 1000) : at;
+  const shift = offset ? durationSeconds(offset) : 0;
+  return Math.floor(now / 1000) - end + shift + durationSeconds(range);
+}
+
+/** A selector's metric name and its matchers, `{…}` included or empty. */
+function splitSelector(series: string): { name: string; matchers: string } {
+  const match = /^([a-zA-Z_:][a-zA-Z0-9_:]*)(\{.*\})?$/.exec(series);
+  if (!match) {
+    throw new Error(`Not a plain series selector: ${series}`);
+  }
+  return { name: match[1], matchers: match[2] ?? '' };
+}
+
+/**
+ * A gateway counter's growth over a window, the per-series vector a caller
+ * aggregates with `sum by (…)`: from the recorded series when they reach back
+ * over the whole window (`recordedSeconds`, see
+ * {@link usageRecordingCoverageSeconds}), from the raw ones otherwise, as
+ * {@link counterIncrease} reads them.
+ *
+ * All or nothing per query rather than the recorded part of a window and the
+ * raw rest: the raw part would read the raw series of most of the window for
+ * weeks after the rules start, at nearly the cost of reading all of it.
+ */
+export function usageIncrease(
+  series: string,
+  range: string,
+  {
+    offset,
+    at,
+    recordedSeconds = 0,
+    now = Date.now(),
+  }: {
+    offset?: string;
+    at?: number;
+    recordedSeconds?: number;
+    now?: number;
+  } = {},
+): string {
+  const { name, matchers } = splitSelector(series);
+  // The requests are recorded for the inference listener alone.
+  const recorded =
+    name === 'agentgateway_requests_total' &&
+    !matchers.includes(`listener="llm"`)
+      ? undefined
+      : RECORDED_USAGE_SERIES[name];
+  if (
+    recorded === undefined ||
+    recordedSeconds < usageReachSeconds(range, { offset, at, now })
+  ) {
+    return counterIncrease(series, range, offset, at);
+  }
+  const shift = offset ? ` offset ${offset}` : '';
+  const pin = at === undefined ? '' : ` @ ${at}`;
+  return `(sum_over_time(${recorded}${matchers}[${range}]${shift}${pin}))`;
+}

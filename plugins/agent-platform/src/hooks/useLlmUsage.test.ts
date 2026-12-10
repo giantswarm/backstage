@@ -11,6 +11,7 @@ import {
   previousUsageMonth,
   usageMonthOf,
 } from '@giantswarm/backstage-plugin-gs-react';
+import { usageRecordingCoverageQuery } from '@giantswarm/backstage-plugin-agent-platform-common';
 import { useLlmUsage } from './useLlmUsage';
 
 /** The installation-wide queries the hook runs by default. */
@@ -658,7 +659,8 @@ describe("useLlmUsage narrowed to an organization's two lines", () => {
 
     renderHook(() => useLlmUsage('gazelle', { days: 7, org: 'agents-acme' }));
 
-    expect(issued.size).toBe(0);
+    // Only how far the recorded series reach, which is no organization's.
+    expect([...issued]).toEqual([usageRecordingCoverageQuery()]);
   });
 
   it("reads every organization's figures while the organizations are still being read", () => {
@@ -701,5 +703,38 @@ describe("useLlmUsage narrowed to an organization's two lines", () => {
         row.costUsd,
       ]),
     ).toEqual([['agents-acme', 5]]);
+  });
+});
+
+describe('useLlmUsage and the recorded usage series', () => {
+  it('reads no figure before it knows how far the recorded series reach', () => {
+    pending.add(usageRecordingCoverageQuery());
+
+    const { result } = renderHook(() => useLlmUsage('gazelle', { days: 7 }));
+
+    expect([...issued]).toEqual([usageRecordingCoverageQuery()]);
+    expect(result.current.isLoading).toBe(true);
+  });
+
+  it('reads the recorded series for a window they cover, the raw counters beyond', () => {
+    // 10 days since the last gap in the recorded series.
+    answers.set(usageRecordingCoverageQuery(), [
+      { metric: {}, value: [0, String(10 * 86400)] },
+    ]);
+
+    renderHook(() =>
+      useLlmUsage('gazelle', { days: 7, comparePrevious: true }),
+    );
+
+    const cost = [...issued].find(query =>
+      query.startsWith(
+        'sum by (agent_namespace, agent, gen_ai_response_model, gen_ai_token_type) (sum_over_time(agentgateway:gen_ai_client_cost_usd:increase5m',
+      ),
+    );
+    expect(cost).toBeDefined();
+    // The 7 days before reach 14 days back, past the recorded series.
+    const raw = llmUsageQueriesFor({ days: 7 });
+    expect(issued).toContain(raw.previousCost);
+    expect(issued).not.toContain(raw.cost);
   });
 });

@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   formatUsageWindow,
@@ -8,6 +8,7 @@ import {
   type UsageWindow,
   type UsageWindowDays,
 } from '@giantswarm/backstage-plugin-gs-react';
+import { browserStorage, rememberUsageWindowDays } from '../lib/usagePrefetch';
 
 export type UsageWindowView = {
   /** The window the gateway views read: days back from today, or a month. */
@@ -54,6 +55,15 @@ export function useUsageWindow(): UsageWindowView {
     },
     [setSearchParams],
   );
+
+  // The read-ahead reads the days window last shown (`UsagePrefetch`), chosen
+  // with the control or opened from a link.
+  const shownDays = window.kind === 'days' ? window.days : undefined;
+  useEffect(() => {
+    if (shownDays !== undefined) {
+      rememberUsageWindowDays(browserStorage('localStorage'), shownDays);
+    }
+  }, [shownDays]);
 
   return { window, days: usageWindowDaysOnly(window), setWindow };
 }

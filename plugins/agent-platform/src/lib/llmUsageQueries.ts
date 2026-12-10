@@ -12,6 +12,9 @@ import {
   durationSeconds,
   formatDuration,
   promqlString,
+  RECORDED_USAGE_SERIES,
+  usageIncrease,
+  usageReachSeconds,
 } from '@giantswarm/backstage-plugin-agent-platform-common';
 import {
   previousUsageMonth,
@@ -85,6 +88,12 @@ export type LlmUsageQueryOptions = {
   month?: UsageMonth;
   /** The clock, for the current month's elapsed range. Defaults to now. */
   now?: number;
+  /**
+   * How far back from now the recorded usage series reach, in seconds
+   * (`usageRecordingCoverageSeconds`): a query whose window they cover reads
+   * them instead of the raw counters. None (`0`) reads the raw counters.
+   */
+  recordedSeconds?: number;
 };
 
 /**
@@ -257,11 +266,23 @@ function dataBefore(only: string, before: DataBeforeAt): string {
  * an option.
  */
 export function organizationsSeenQueryFor(
-  options: Pick<LlmUsageQueryOptions, 'days' | 'month' | 'now'> = {},
+  options: Pick<
+    LlmUsageQueryOptions,
+    'days' | 'month' | 'now' | 'recordedSeconds'
+  > = {},
 ): string {
   const { range, at } = usageWindowSpec(options);
   const pin = at === undefined ? '' : ` @ ${at}`;
-  return `count by (agent_namespace) (last_over_time(${TokenUsage.name}_sum[${range}]${pin}))`;
+  // The recorded series carry a sample per evaluation for every live label
+  // set, idle or not, so a namespace is in them exactly when it is in the raw
+  // ones.
+  const covered =
+    (options.recordedSeconds ?? 0) >=
+    usageReachSeconds(range, { at, now: options.now ?? Date.now() });
+  const series = covered
+    ? RECORDED_USAGE_SERIES[`${TokenUsage.name}_sum`]
+    : `${TokenUsage.name}_sum`;
+  return `count by (agent_namespace) (last_over_time(${series}[${range}]${pin}))`;
 }
 
 /**
@@ -295,13 +316,14 @@ export function llmUsageQueriesFor({
   days,
   org,
   month,
-  now,
+  now = Date.now(),
+  recordedSeconds,
 }: LlmUsageQueryOptions = {}) {
   const spec = usageWindowSpec({ days, month, now });
   const { range: window, at } = spec;
   const only = orgSelector(org);
   const grow = (series: string) =>
-    counterIncrease(series, window, undefined, at);
+    usageIncrease(series, window, { at, recordedSeconds, now });
   return {
     /** Priced spend, split every way the page needs it. */
     cost: `sum by (${BY_AGENT_MODEL_TYPE}) ${grow(`${Cost.name}${only}`)}`,
@@ -351,7 +373,7 @@ export function llmUsageQueriesFor({
      * current month, which is still being written.
      */
     previousCost: spec.previous
-      ? `sum by (${BY_AGENT_MODEL_TYPE}) ${counterIncrease(`${Cost.name}${only}`, spec.previous.range, spec.previous.offset, spec.previous.at)}`
+      ? `sum by (${BY_AGENT_MODEL_TYPE}) ${usageIncrease(`${Cost.name}${only}`, spec.previous.range, { offset: spec.previous.offset, at: spec.previous.at, recordedSeconds, now })}`
       : undefined,
     /**
      * Whether the gateway recorded anything in the
@@ -386,14 +408,17 @@ export function byPersonQueriesFor({
   days,
   org,
   month,
-  now,
+  now = Date.now(),
+  recordedSeconds,
 }: LlmUsageQueryOptions = {}) {
   const { range, at } = usageWindowSpec({ days, month, now });
   const only = orgSelector(org);
   const byLine = namespacesOf(org).length > 1 ? 'agent_namespace, ' : '';
+  const grow = (series: string) =>
+    usageIncrease(series, range, { at, recordedSeconds, now });
   return {
-    cost: `sum by (${byLine}user) ${counterIncrease(`${Cost.name}${only}`, range, undefined, at)}`,
-    tokens: `sum by (${byLine}user, gen_ai_token_type) ${counterIncrease(`${TokenUsage.name}_sum${only}`, range, undefined, at)}`,
+    cost: `sum by (${byLine}user) ${grow(`${Cost.name}${only}`)}`,
+    tokens: `sum by (${byLine}user, gen_ai_token_type) ${grow(`${TokenUsage.name}_sum${only}`)}`,
   };
 }
 
@@ -404,18 +429,34 @@ export function byPersonQueriesFor({
  */
 export function llmUsageRangeQueriesFor({
   org,
-}: Pick<LlmUsageQueryOptions, 'org'> = {}) {
+  recordedSeconds = 0,
+  start,
+  now = Date.now(),
+}: Pick<LlmUsageQueryOptions, 'org' | 'recordedSeconds' | 'now'> & {
+  /** The range's first point (Unix seconds); its day begins a day before. */
+  start?: number;
+} = {}) {
   const only = orgSelector(org);
+  // From the recorded series when they reach back to the first day's start:
+  // every point's day then lies within them.
+  const covered =
+    start !== undefined &&
+    recordedSeconds >= Math.floor(now / 1000) - start + DAY_SECONDS;
+  const grow = (series: string) =>
+    usageIncrease(series, '1d', {
+      recordedSeconds: covered ? Number.POSITIVE_INFINITY : 0,
+      now,
+    });
   return {
-    costPerDayByModel: `sum by (gen_ai_response_model) ${counterIncrease(`${Cost.name}${only}`, '1d')}`,
-    tokensPerDayByType: `sum by (gen_ai_token_type) ${counterIncrease(`${TokenUsage.name}_sum${only}`, '1d')}`,
+    costPerDayByModel: `sum by (gen_ai_response_model) ${grow(`${Cost.name}${only}`)}`,
+    tokensPerDayByType: `sum by (gen_ai_token_type) ${grow(`${TokenUsage.name}_sum${only}`)}`,
     /**
      * Model calls per day, for the Overview's activity heatmap: the same
      * duration-histogram count `calls` totals over the window, one day at a
      * time and ungrouped — the heatmap is one figure per day. Only run when a
      * view asks for it (`dailyCalls`), so the Cost tab does not pay for it.
      */
-    callsPerDay: `sum ${counterIncrease(`${RequestDuration.name}_count${only}`, '1d')}`,
+    callsPerDay: `sum ${grow(`${RequestDuration.name}_count${only}`)}`,
   };
 }
 
@@ -580,14 +621,19 @@ function dayKey(epochSeconds: number): string {
  */
 export function todayPartialQueries(
   range: string,
-  { org }: Pick<LlmUsageQueryOptions, 'org'> = {},
+  {
+    org,
+    recordedSeconds,
+  }: Pick<LlmUsageQueryOptions, 'org' | 'recordedSeconds'> = {},
 ) {
   const only = orgSelector(org);
+  const grow = (series: string) =>
+    usageIncrease(series, range, { recordedSeconds });
   return {
-    costByModel: `sum by (gen_ai_response_model) ${counterIncrease(`${Cost.name}${only}`, range)}`,
-    tokensByType: `sum by (gen_ai_token_type) ${counterIncrease(`${TokenUsage.name}_sum${only}`, range)}`,
+    costByModel: `sum by (gen_ai_response_model) ${grow(`${Cost.name}${only}`)}`,
+    tokensByType: `sum by (gen_ai_token_type) ${grow(`${TokenUsage.name}_sum${only}`)}`,
     /** Today's cell of the activity heatmap — see `callsPerDay`. */
-    calls: `sum ${counterIncrease(`${RequestDuration.name}_count${only}`, range)}`,
+    calls: `sum ${grow(`${RequestDuration.name}_count${only}`)}`,
   };
 }
 

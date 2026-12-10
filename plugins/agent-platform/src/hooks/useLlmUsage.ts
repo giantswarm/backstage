@@ -8,6 +8,7 @@ import {
 } from '@giantswarm/backstage-plugin-gs-react';
 import { agentDetailRouteRef } from '../routes';
 import { useAgents, type AgentRow } from '../components/AgentsDataProvider';
+import { useUsageRecordingCoverage } from './useUsageRecordingCoverage';
 import { buildLlmUsage, type LlmUsage } from '../lib/llmUsage';
 import {
   byPersonQueriesFor,
@@ -187,8 +188,12 @@ export function useLlmUsage(
         : { kind: 'month', month },
     [month, windowDays],
   );
-  const enabled = Boolean(installation) && !queriesUndecided;
   const installationName = installation ?? '';
+  // How far back the recorded usage series reach; every query waits for it.
+  const coverage = useUsageRecordingCoverage(installation);
+  const { recordedSeconds } = coverage;
+  const enabled =
+    Boolean(installation) && !queriesUndecided && !coverage.isLoading;
   const llmUsageQueries = useMemo(
     () =>
       llmUsageQueriesFor({
@@ -196,8 +201,9 @@ export function useLlmUsage(
         org: scopeNamespaces,
         month,
         now: nowSnapped,
+        recordedSeconds,
       }),
-    [windowDays, scopeNamespaces, month, nowSnapped],
+    [windowDays, scopeNamespaces, month, nowSnapped, recordedSeconds],
   );
   const personQueries = useMemo(
     () =>
@@ -206,15 +212,12 @@ export function useLlmUsage(
         org: scopeNamespaces,
         month,
         now: nowSnapped,
+        recordedSeconds,
       }),
-    [windowDays, scopeNamespaces, month, nowSnapped],
+    [windowDays, scopeNamespaces, month, nowSnapped, recordedSeconds],
   );
   // A month still being written has no previous window to compare with.
   const hasPrevious = llmUsageQueries.previousCost !== undefined;
-  const llmUsageRangeQueries = useMemo(
-    () => llmUsageRangeQueriesFor({ org: scopeNamespaces }),
-    [scopeNamespaces],
-  );
 
   // Snapped to UTC midnight, so it is stable for the whole day and cannot
   // re-key the range queries on every render. A month has its own days.
@@ -225,6 +228,16 @@ export function useLlmUsage(
   );
   const range = monthRange?.range ?? dailyRangeWindow(Date.now(), windowDays);
   const { start, end, step } = range;
+  const llmUsageRangeQueries = useMemo(
+    () =>
+      llmUsageRangeQueriesFor({
+        org: scopeNamespaces,
+        recordedSeconds,
+        start: Number(start),
+        now: nowSnapped,
+      }),
+    [scopeNamespaces, recordedSeconds, start, nowSnapped],
+  );
   // A one-day window has no complete day to query; today's partial row is
   // the whole chart.
   const rangeEnabled = enabled && hasCompleteDays(range);
@@ -256,6 +269,7 @@ export function useLlmUsage(
   const todayRange = todayPartialRange();
   const todayQueries = todayPartialQueries(todayRange, {
     org: scopeNamespaces,
+    recordedSeconds,
   });
 
   // The ten window queries, from here to `unpricedLookups`, re-key with the
@@ -450,6 +464,7 @@ export function useLlmUsage(
   // refetch.
   const isLoading =
     scopeUndecided ||
+    coverage.isLoading ||
     heldFromAnotherScope ||
     cost.isLoading ||
     tokens.isLoading ||
