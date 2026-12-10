@@ -13,6 +13,7 @@ import {
   formatMoney,
   formatPercent,
   formatTokens,
+  isConvertedCurrency,
   useCurrency,
 } from '../../lib/formatNumbers';
 import { describeSessionCost, type SessionCost } from '../../lib/sessionCost';
@@ -204,6 +205,8 @@ export function SessionContextPopover({
   let contextValue: string;
   // What the chip shows, said for a screen reader.
   let chipLabel: string;
+  // The same, after the cost on a priced chip's name.
+  let pricedLabel: string;
   // Why no share shows beside a raw count.
   let windowHint: string | undefined;
   if (context.kind === 'share') {
@@ -217,12 +220,14 @@ export function SessionContextPopover({
       context.windowTokens,
     )} · ${formatPercent(context.percent)}`;
     chipLabel = `${formatPercent(context.percent)} used`;
+    pricedLabel = `context window ${chipLabel}`;
   } else if (context.kind === 'tokens' || context.kind === 'over-window') {
     // Above the configured window the count stands, without a share of a
     // window it contradicts.
     chip = `${formatTokens(context.usedTokens)} ctx`;
     contextValue = `${formatTokens(context.usedTokens)} tokens`;
     chipLabel = `${formatTokens(context.usedTokens)} tokens of context`;
+    pricedLabel = chipLabel;
     // No catch-all window: a model the table does not name (a release newer
     // than the table, say) shows its count and says why there is no share,
     // rather than a share of a window it may not have.
@@ -242,6 +247,7 @@ export function SessionContextPopover({
     );
     contextValue = 'Not reported';
     chipLabel = model ? `not reported, model ${model}` : 'not reported';
+    pricedLabel = `context ${chipLabel}`;
     // A turn total says why; before any turn there is nothing to explain.
     if (context.kind === 'unmeasured') {
       windowHint =
@@ -257,7 +263,7 @@ export function SessionContextPopover({
         className={classes.trigger}
         aria-label={
           chipCost
-            ? `Session cost and context: ${chipCost}, context window ${chipLabel}`
+            ? `Session cost and context: ${chipCost}, ${pricedLabel}`
             : `Context window: ${chipLabel}`
         }
       >
@@ -293,7 +299,11 @@ export function SessionContextPopover({
                 color="secondary"
                 className={classes.hint}
               >
-                {describeSessionCost(cost, installation)}
+                {describeSessionCost(
+                  cost,
+                  installation,
+                  isConvertedCurrency(currency),
+                )}
               </Text>
             </>
           )}

@@ -135,7 +135,8 @@ import { COLUMN_GAP, JumpToBottom } from './JumpToBottom';
 import { END_CHROME_ATTRIBUTE, useJumpToBottom } from './hooks/useJumpToBottom';
 import { SessionContextPopover } from '../SessionContextPopover';
 import { useTokenRates } from '../../hooks/useTokenRates';
-import { sessionCostOf } from '../../lib/sessionCost';
+import { sessionCostOf, type SubscriptionState } from '../../lib/sessionCost';
+import { useAgents } from '../AgentsDataProvider';
 import { TimelineItem } from '../../lib/kagentTimeline';
 import { useSessionEgressRefusals } from '../../hooks/useSessionEgressRefusals';
 import { useEgressRemedy } from '../../hooks/useEgressRemedy';
@@ -442,6 +443,7 @@ function SessionDetail() {
   // The same join the list uses, so a session's agent is named identically in both
   // places — and falls back to the same lossy decode when no Agent CR matched.
   const agentIndex = useAgentIndex();
+  const agentList = useAgents();
 
   const row = useMemo(
     () => (detail ? toSessionRow(detail.session, agentIndex) : undefined),
@@ -641,14 +643,31 @@ function SessionDetail() {
   // after the prompt has gone.
   const [isChatGptDialogOpen, setChatGptDialogOpen] = useState(false);
 
-  // The price of the session's own model, for the cost on the chip. Not
-  // asked for a model on a subscription, nor without a model: an agent's or
-  // the installation's blend is no price of this session's (`sessionCostOf`).
-  // An installation without an observability stack loses the estimate only.
+  // Whether the session's model is a subscription, for the cost on the chip
+  // (`sessionCostOf`): not known while the agent or its ModelConfig is still
+  // being read, so no cost shows and then goes; unreadable when either could
+  // not be read, which leaves a reported cost only.
+  let subscription: SubscriptionState;
+  if (!agentRow) {
+    subscription =
+      agentList.isLoading || agentList.isLoadingMore ? 'unknown' : 'unreadable';
+  } else if (!modelConfigNameOf(agentRow)) {
+    subscription = false;
+  } else {
+    subscription = {
+      none: 'unknown' as const,
+      pending: 'unknown' as const,
+      read: chatGpt.isSubscriptionModel,
+      unreadable: 'unreadable' as const,
+    }[chatGpt.modelConfigRead];
+  }
+
+  // The price of the session's own model, for the cost on the chip. Asked
+  // for only once the model is known not to be a subscription: an agent's or
+  // the installation's blend is no price of this session's. An installation
+  // without an observability stack loses the estimate only.
   const priceModel =
-    row?.agentModel && !chatGpt.isLoading && !chatGpt.isSubscriptionModel
-      ? row.agentModel
-      : undefined;
+    row?.agentModel && subscription === false ? row.agentModel : undefined;
   const tokenRates = useTokenRates(priceModel ? installation : undefined, {
     model: priceModel,
   });
@@ -1377,9 +1396,7 @@ function SessionDetail() {
       context={timeline.context}
       taskCount={taskCount}
       cost={sessionCostOf({
-        subscription: chatGpt.isLoading
-          ? 'unknown'
-          : chatGpt.isSubscriptionModel,
+        subscription,
         model: priceModel,
         tokens: timeline.tokens,
         rates: tokenRates.rates,

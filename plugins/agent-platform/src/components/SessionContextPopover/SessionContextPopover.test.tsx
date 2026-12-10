@@ -36,6 +36,7 @@ const ESTIMATED: SessionCost = {
   usd: 0.18,
   model: 'claude-sonnet-4-5',
   windowDays: 7,
+  unpricedTokens: 0,
 };
 const REPORTED: SessionCost = { kind: 'reported', usd: 0.13 };
 
@@ -161,13 +162,54 @@ describe('SessionContextPopover', () => {
     });
 
     expect(pricedChip()).toHaveAccessibleName(
-      'Session cost and context: $0.13, context window not reported, model claude-sonnet-4-5',
+      'Session cost and context: $0.13, context not reported, model claude-sonnet-4-5',
     );
     expect(pricedChip()).toHaveTextContent(/^\$0\.13claude-sonnet-4-5$/);
 
     const dialog = await openPriced();
     expect(within(dialog).getByText('Reported cost')).toBeInTheDocument();
     expect(within(dialog).getByText('Not reported')).toBeInTheDocument();
+  });
+
+  it('names a raw count once on a priced chip', async () => {
+    publishConfig({ 'gpt-5': 400000 });
+    await render({ cost: ESTIMATED });
+
+    expect(pricedChip()).toHaveAccessibleName(
+      'Session cost and context: $0.18, 24.0k tokens of context',
+    );
+  });
+
+  it('names the tokens the estimate does not price', async () => {
+    publishConfig({ 'claude-*': 200000 });
+    await render({ cost: { ...ESTIMATED, unpricedTokens: 4200 } });
+
+    const dialog = await openPriced();
+    expect(dialog).toHaveTextContent(
+      'The 4.2k other tokens, such as thinking, are not priced.',
+    );
+  });
+
+  it('says a cost in another currency was converted from USD', async () => {
+    setSignedInConfig(
+      new ConfigReader({
+        agentPlatform: {
+          models: { contextWindows: { 'claude-*': 200000 } },
+        },
+        gs: {
+          installations: {
+            gazelle: { currency: { code: 'EUR', usdRate: 0.9 } },
+          },
+        },
+      }),
+    );
+    await render({ cost: REPORTED });
+
+    expect(pricedChip()).toHaveTextContent(/^€0\.1212%$/);
+    const dialog = await openPriced();
+    expect(dialog).toHaveTextContent(
+      "As the agent's runtime reported it for the session's turns. Converted from USD at the configured rate.",
+    );
   });
 
   it('shows the cost beside "Context n/a" with neither a reading nor a model', async () => {

@@ -1020,9 +1020,12 @@ modules and tests import (`giantswarm/no-fixture-imports` fails on any other imp
   `usageSessions` setting: "Turn total over several calls", whose newest
   turn reports one total over several calls with its cost, as the claude
   Harness does, so the composer's chip shows the reported cost and the model's
-  name; "On a ChatGPT subscription", whose agent runs on the person's own
-  ChatGPT login (`SUBSCRIPTION_MODEL_CONFIG`, a model of the agent's
-  namespace), so the chip shows no cost), drawn last. The other sessions are
+  name; "On a ChatGPT subscription", whose agent's runtime reports a cost
+  and runs on the person's own ChatGPT login
+  (`SUBSCRIPTION_MODEL_CONFIG`, a model of the agent's namespace), so the chip
+  shows no cost all the same), drawn last. The subscription is the agent's,
+  so every session of that agent in the installation runs on it and shows no
+  cost, and the gateway counts none of their calls. The other sessions are
   priced: by a reported cost where the agent's runtime reports one, else by
   the gateway's price of their model. The seeded agents' models have a
   context window in `app-config.fixtures.yaml`, so the other sessions' chip

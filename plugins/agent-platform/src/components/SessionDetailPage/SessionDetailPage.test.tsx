@@ -208,18 +208,21 @@ jest.mock('../../hooks/useChatGptConnection', () => {
 const NO_CHATGPT = {
   isPersonalModel: false,
   isSubscriptionModel: false,
+  modelConfigRead: 'read',
   blocksTurn: false,
   isLoading: false,
 };
 const CHATGPT_NOT_CONNECTED = {
   isPersonalModel: true,
   isSubscriptionModel: true,
+  modelConfigRead: 'read',
   blocksTurn: true,
   isLoading: false,
 };
 const CHATGPT_CONNECTED = {
   isPersonalModel: true,
   isSubscriptionModel: true,
+  modelConfigRead: 'read',
   blocksTurn: false,
   isLoading: false,
 };
@@ -636,6 +639,7 @@ describe('SessionDetailPage', () => {
             namespace: 'kagent',
             name: 'Issue tracker',
             technicalName: 'issue-tracker',
+            modelConfigId: 'gazelle/kagent/default',
             ...(model && { modelName: model }),
           },
         ],
@@ -720,6 +724,7 @@ describe('SessionDetailPage', () => {
       mockUseChatGptConnection.mockReturnValue({
         ...NO_CHATGPT,
         isLoading: true,
+        modelConfigRead: 'pending',
       });
       mockUseTokenRates.mockReturnValue(tokenRatesView('model', 0.00001));
       await render();
@@ -727,6 +732,42 @@ describe('SessionDetailPage', () => {
       expect(
         screen.getByRole('button', { name: /^Context window: / }),
       ).toBeInTheDocument();
+    });
+
+    it('shows no cost while the agent is still being read', async () => {
+      const claudeTasks = normalizeTaskList(tasksClaudeHarness).tasks;
+      mockUseSessionDetail.mockReturnValue({
+        ...loadedView,
+        timeline: buildTimeline(claudeTasks),
+        taskCount: claudeTasks.length,
+      });
+      mockUseAgents.mockReturnValue({
+        rows: [],
+        isLoading: true,
+        isLoadingMore: false,
+        hasInstallations: true,
+        unreachableInstallations: [],
+      } as unknown as AgentsContextValue);
+      await render();
+
+      expect(
+        screen.getByRole('button', { name: /^Context window: / }),
+      ).toBeInTheDocument();
+    });
+
+    it('shows no estimate when the model could not be read', async () => {
+      agentOn('claude-sonnet-4-5');
+      mockUseChatGptConnection.mockReturnValue({
+        ...NO_CHATGPT,
+        modelConfigRead: 'unreadable',
+      });
+      mockUseTokenRates.mockReturnValue(tokenRatesView('model', 0.00001));
+      await render();
+
+      expect(mockUseTokenRates).toHaveBeenLastCalledWith(undefined, {
+        model: undefined,
+      });
+      await expectNoCost();
     });
 
     it('shows the cost a claude Harness turn reported', async () => {
@@ -740,7 +781,7 @@ describe('SessionDetailPage', () => {
 
       await userEvent.click(
         screen.getByRole('button', {
-          name: 'Session cost and context: $0.13, context window not reported',
+          name: 'Session cost and context: $0.13, context not reported',
         }),
       );
       const dialog = screen.getByRole('dialog', {
@@ -758,6 +799,7 @@ describe('SessionDetailPage', () => {
         timeline: buildTimeline(claudeTasks),
         taskCount: claudeTasks.length,
       });
+      agentOn(undefined);
       mockUseChatGptConnection.mockReturnValue(CHATGPT_CONNECTED);
       await render();
 
@@ -796,7 +838,7 @@ describe('SessionDetailPage', () => {
 
     expect(
       screen.getByRole('button', {
-        name: /context window:? not reported/i,
+        name: /context( window:)? not reported/i,
       }),
     ).toBeInTheDocument();
   });
@@ -2756,6 +2798,7 @@ describe('SessionDetailPage', () => {
       mockUseChatGptConnection.mockReturnValue({
         ...NO_CHATGPT,
         isLoading: true,
+        modelConfigRead: 'pending',
       });
       await render();
 

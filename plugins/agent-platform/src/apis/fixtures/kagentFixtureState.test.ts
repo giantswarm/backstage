@@ -17,6 +17,7 @@ import {
 import { readPendingConfirmation } from '../../lib/kagentHitl';
 import { applyStreamEvent, createStreamTurn } from '../../lib/kagentStreamTurn';
 import { buildTimeline } from '../../lib/kagentTimeline';
+import { sessionCostOf } from '../../lib/sessionCost';
 import { AgentManagerFixtureState } from './agentManagerFixtureState';
 import {
   conversationOf,
@@ -335,6 +336,31 @@ describe('KagentFixtureState: the seeded sessions', () => {
         !session.usage,
     )!;
     expect(contextOf(completed)).toMatchObject({ perCall: true });
+  });
+
+  it('gives the subscription session a cost that only the subscription hides', () => {
+    const { data, state } = setup();
+    const session = data.sessions.find(
+      candidate =>
+        candidate.installation === INSTALLATION &&
+        candidate.usage === 'subscription',
+    )!;
+    const { tokens } = buildTimeline(
+      normalizeTaskList(state.listSessionTasks(INSTALLATION, session.id)).tasks,
+    );
+    expect(tokens.prompt + tokens.completion).toBeGreaterThan(0);
+    expect(tokens.costUsd).toBeGreaterThan(0);
+    const input = {
+      model: 'gpt-5.1-codex',
+      tokens,
+      rates: {},
+      tier: 'none' as const,
+      windowDays: 7,
+    };
+    expect(sessionCostOf({ ...input, subscription: false })).toMatchObject({
+      kind: 'reported',
+    });
+    expect(sessionCostOf({ ...input, subscription: true })).toBeUndefined();
   });
 
   it('reads the confirmations a turn waits on', () => {

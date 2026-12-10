@@ -11,7 +11,7 @@ const mimir = new MimirFixtureApi(
   () => NOW,
 );
 const COST = 'agentgateway_gen_ai_client_cost_usd_total';
-const SPEND_30D = 3.2827207;
+const SPEND_30D = 3.8100542;
 
 function query(promql: string, installationName = 'fennel') {
   return mimir.query({ installationName, query: promql });

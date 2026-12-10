@@ -95,12 +95,16 @@ export async function expectContextChipForTurn(
   const bags = await settledUsage(page, timeout);
   // One bag that is no call's makes the whole turn's reading a total.
   const oneCall = bags.every(isOneCall);
-  const reportedCost = bags.some(bag => typeof bag.costUsd === 'number');
+  // A cost counts as the session's only when every report carried one above
+  // zero: a delegated agent on another runtime may report none.
+  const reportedCost =
+    bags.length > 0 &&
+    bags.every(bag => typeof bag.costUsd === 'number' && bag.costUsd > 0);
   const dock = page.getByTestId('session-dock');
   const chip = dock.getByRole('button', {
     name: /^(Context window|Session cost and context): /,
   });
-  const notReported = /(Context window: |context window )not reported/;
+  const notReported = /(Context window: |context )not reported/;
   if (oneCall) {
     await expect(
       chip,
@@ -111,7 +115,7 @@ export async function expectContextChipForTurn(
       chip,
       'the turn reported no call’s context, so the chip names the model',
     ).toHaveAccessibleName(
-      /(Context window: |context window )not reported, model \S/,
+      /(Context window: |context )not reported, model \S/,
       { timeout: 10_000 },
     );
   }
@@ -125,13 +129,19 @@ export async function expectContextChipForTurn(
     );
   }
   await expect(dock, 'no dash stands in for a cost').not.toContainText(/[—–]/);
+  // An estimate arrives with the rate queries: let them land before the
+  // chip's name says whether the session is priced.
+  await page
+    .waitForLoadState('networkidle', { timeout: 10_000 })
+    .catch(() => undefined);
   await chip.click();
+  const popover = page.getByRole('dialog', {
+    name: /^(Session cost and context|Context window)$/,
+  });
+  await expect(popover).toBeVisible();
   const priced = /^Session cost and context: /.test(
     (await chip.getAttribute('aria-label')) ?? '',
   );
-  const popover = page.getByRole('dialog', {
-    name: priced ? 'Session cost and context' : 'Context window',
-  });
   if (reportedCost) {
     await expect(popover).toContainText(/Reported cost\s*(<\$0\.01|\$\d)/);
   } else {

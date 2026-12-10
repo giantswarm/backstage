@@ -2860,16 +2860,27 @@ in and out and its turns.
 of it, never a figure the person does not pay. Without one, the chip and the
 popover show no cost at all: no "–", no "n/a", no empty slot.
 
+- **Nothing counted, nothing to price.** Before the first usage report (a new
+  session, or a first turn on a runtime that reports usage only at its end)
+  no cost shows, never `$0.00`.
+
 - **A session on a subscription shows no cost.** A model whose ModelConfig is a
   ChatGPT login (`spec.openAI.credentialType: chatgptOAuth`, the person's own
   or the installation's) is paid for by the subscription, not per token. A
   gateway price for its model, or a runtime's API-equivalent figure, is not
-  what it costs. While the ModelConfig is still being read, no cost shows
-  either.
+  what it costs. While the agent or its ModelConfig is still being read, no
+  cost shows either, so the chip does not show one and then drop it.
+- **A ModelConfig that could not be read** (or an agent the list could not
+  find) leaves a reported cost only: whether it is a subscription is not
+  known, and the estimate is not shown.
 - **A cost the runtime reports for its turns** (`costUsd`: the claude Harness,
   omp) is shown as the **Reported cost**, and wins over an estimate. Those
   runtimes run on an API key here, and the figure is theirs for this session's
-  calls.
+  calls. It counts only when every usage report that counted tokens carried
+  one: a session can delegate to an agent on another runtime (ADK) that
+  reports none, and a part is no cost of the whole. A reported 0 is a model the
+  runtime's own price table does not know, not a free session. Both fall
+  through to the estimate.
 - **Otherwise an estimate needs the price of the session's own model**: its
   observed $/token on the installation's gateway over the last 7 days
   (`useTokenRates`' `model` tier), applied to the session's tokens in and out,
@@ -2879,8 +2890,11 @@ popover show no cost at all: no "–", no "n/a", no empty slot.
   Mimir only for a session whose model is known and not on a subscription.
 
 The popover's cost row carries a one-line basis under it: the model, the
-installation and the window of an estimate, with the caveat that an average
-can be low for a short session; or that the runtime reported the figure.
+installation and the window of an estimate, the tokens it does not price
+(thinking and the like, beyond tokens in and out) and the caveat that an
+average can be low for a short session; or that the runtime reported the
+figure. In a converted currency it adds that the figure was converted from
+USD at the configured rate.
 The chip rounds the cost to cents, a price tag's format, for either kind
 (`$0.04`, `$1.20`, `$12.35`, `<$0.01` for anything above zero under a cent);
 the popover keeps the finer figure (`$0.038`). Costs show in the

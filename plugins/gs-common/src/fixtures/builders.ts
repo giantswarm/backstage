@@ -6,7 +6,7 @@ import {
   MAX_NAME_LENGTH,
   type FixtureName,
 } from './names';
-import type { FixtureRandom } from './random';
+import { hashOf, type FixtureRandom } from './random';
 
 /**
  * What a builder makes: how many items (per parent, for a list under another
@@ -1066,7 +1066,7 @@ const SESSION_USAGE_SHOWS: Record<SessionUsage, SessionShows> = {
   subscription: {
     title: 'On a ChatGPT subscription',
     shows:
-      "The agent runs on your own ChatGPT subscription: the composer's chip and its popover show the context and no cost, as the session's turns are not priced per token.",
+      "The agent runs on your own ChatGPT subscription, and its runtime reports a cost: the composer's chip and its popover show the context and no cost all the same, as the session's turns are not priced per token.",
   },
 };
 
@@ -1276,6 +1276,18 @@ export function buildMessageSessions(
  * organization: a completed turn, moved in the last two days. Drawn after
  * every other list, so adding them changed none.
  */
+/**
+ * Whether an agent's runtime reports a cost, as the claude harness does and
+ * ADK does not: about one agent in three, by its name, so the Usage tables
+ * show the Reported cost column and the agents that don't report one.
+ */
+export function fixtureRuntimeReportsCost(agent: {
+  namespace: string;
+  name: string;
+}): boolean {
+  return hashOf(`${agent.namespace}/${agent.name}`) % 3 === 0;
+}
+
 export function buildUsageSessions(
   context: BuilderContext,
   installations: readonly FixtureInstallation[],
@@ -1295,8 +1307,17 @@ export function buildUsageSessions(
       const candidates = runnable.filter(
         agent => agent.installation === installation.name,
       );
-      const agent = candidates[index % candidates.length];
+      let agent = candidates[index % candidates.length];
       if (usage === 'subscription') {
+        // An agent whose runtime reports a cost, so the session would show
+        // one but for the subscription; not the turn total's, which would
+        // lose its own. Every session of the agent runs on the subscription.
+        agent =
+          candidates.find(
+            candidate =>
+              candidate !== candidates[0] &&
+              fixtureRuntimeReportsCost(candidate),
+          ) ?? agent;
         // Marked after the agents were drawn, as `seedAgents` marks them.
         agent.modelConfig = SUBSCRIPTION_MODEL_CONFIG;
       }
