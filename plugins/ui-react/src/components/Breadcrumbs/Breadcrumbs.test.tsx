@@ -1,6 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Breadcrumbs } from './Breadcrumbs';
+import { mockPhoneLayout, type MockedLayout } from '../../testUtils';
 
 describe('Breadcrumbs', () => {
   it('links every ancestor and marks the last item as the current page', () => {
@@ -124,6 +125,40 @@ describe('Breadcrumbs', () => {
     it('is absent on a one-item trail', () => {
       render(<Breadcrumbs items={[{ label: 'Agents', href: '/agents' }]} />);
 
+      expect(screen.queryByRole('link')).toBeNull();
+    });
+  });
+
+  describe('at phone width', () => {
+    let layout: MockedLayout;
+    afterEach(() => layout.restore());
+
+    it('folds the trail to one way back to the nearest linked ancestor', () => {
+      layout = mockPhoneLayout();
+      render(
+        <Breadcrumbs
+          items={[
+            { label: 'Customize', href: '/customize' },
+            { label: 'Skills', href: '/customize/skills' },
+            { label: 'triage' },
+          ]}
+        />,
+      );
+
+      const nav = screen.getByRole('navigation', { name: 'Breadcrumb' });
+      const links = within(nav).getAllByRole('link');
+      expect(links).toHaveLength(1);
+      expect(links[0]).toHaveAccessibleName('Back to Skills');
+      expect(links[0]).toHaveAttribute('href', '/customize/skills');
+      expect(links[0]).toHaveTextContent(/^Skills$/);
+      expect(within(nav).queryByText('triage')).toBeNull();
+    });
+
+    it('keeps the trail where nothing links back', () => {
+      layout = mockPhoneLayout();
+      render(<Breadcrumbs items={[{ label: 'Sessions' }, { label: 'One' }]} />);
+
+      expect(screen.getByText('Sessions')).toBeInTheDocument();
       expect(screen.queryByRole('link')).toBeNull();
     });
   });

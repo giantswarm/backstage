@@ -146,7 +146,7 @@ test('Customize lists its sections on a phone, each opening a page of its own wi
   await expect(main.getByRole('tablist')).toHaveCount(0);
   await expectNoHorizontalScroll(admin, 'Customize · Workflows');
 
-  await main.getByRole('link', { name: 'Customize', exact: true }).click();
+  await main.getByRole('link', { name: 'Back to Customize' }).click();
   await expect(admin).toHaveURL(/\/customize(\?.*)?$/);
   await expect(list).toBeVisible();
 

@@ -542,10 +542,9 @@ describe('CustomizePage', () => {
       expect(
         screen.getByRole('heading', { level: 1, name: 'Skills' }),
       ).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: 'Customize' })).toHaveAttribute(
-        'href',
-        '/customize',
-      );
+      expect(
+        screen.getByRole('link', { name: 'Back to Customize' }),
+      ).toHaveAttribute('href', '/customize');
       expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
     });
 

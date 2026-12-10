@@ -2,6 +2,7 @@ import { CSSProperties } from 'react';
 import { Link, Text } from '@backstage/ui';
 import { makeStyles } from '@material-ui/core';
 import ArrowBackIcon from '@material-ui/icons/ArrowBack';
+import ChevronLeftIcon from '@material-ui/icons/ChevronLeft';
 import { PHONE_MEDIA, usePhoneLayout } from '../../utils/breakpoints';
 
 export interface BreadcrumbItem {
@@ -18,6 +19,7 @@ export interface BreadcrumbsProps {
 // long trail wraps at phone width.
 const navStyle: CSSProperties = {
   display: 'flex',
+  alignItems: 'flex-start',
   gap: 'var(--bui-space-2)',
   minWidth: 0,
 };
@@ -50,6 +52,20 @@ const labelStyle: CSSProperties = {
 };
 
 const useStyles = makeStyles({
+  // A phone's way back: one row, styled like a list row's title (bold body
+  // type), the whole row a 44px target, the chevron pulled into the margin
+  // so the label lines up with the page title.
+  phoneBack: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 'var(--bui-space-1)',
+    minHeight: 44,
+    marginLeft: -6,
+    paddingRight: 'var(--bui-space-2)',
+    color: 'var(--bui-fg-primary)',
+    textDecoration: 'none',
+    '& svg': { width: 24, height: 24, flex: 'none' },
+  },
   // The icon-only link idiom of `WizardFrame`'s Close, sized to the
   // breadcrumb row: the negative block margin keeps the 24px target from
   // making the row taller than its text, so a page's title does not move
@@ -69,23 +85,12 @@ const useStyles = makeStyles({
       color: 'var(--bui-fg-primary)',
     },
     '& svg': { width: 16, height: 16 },
-    // On a phone this row is the main way back to a section's overview: a
-    // thumb's 44px target (C25) that takes its room in the row, a full-size
-    // arrow in the primary colour, pulled left only so it lines up with the
-    // title's edge.
+    // A thumb's target (C25), pulled back by the extra on every side so the
+    // arrow and the trail keep their places.
     [PHONE_MEDIA]: {
       width: 44,
       height: 44,
-      margin: '0 0 0 -10px',
-      color: 'var(--bui-fg-primary)',
-      '& svg': { width: 24, height: 24 },
-    },
-  },
-  // The trail centres on the arrow at phone width, where both are larger.
-  nav: {
-    alignItems: 'flex-start',
-    [PHONE_MEDIA]: {
-      alignItems: 'center',
+      margin: '-14px -10px',
     },
   },
 });
@@ -113,10 +118,29 @@ function parentOf(items: BreadcrumbItem[]): Required<BreadcrumbItem> | null {
 export function Breadcrumbs({ items }: BreadcrumbsProps) {
   const classes = useStyles();
   const parent = parentOf(items);
-  // The trail in body type on a phone, small elsewhere.
-  const variant = usePhoneLayout() ? 'body-medium' : 'body-small';
+  const isPhone = usePhoneLayout();
+  // On a phone the trail folds to its way back, "‹ Parent", in the type of
+  // the rows it leads back to: the trail's middle crumbs are not worth a
+  // line of a short screen, and the page's title names where you are.
+  if (isPhone && parent) {
+    return (
+      <nav aria-label="Breadcrumb">
+        <Link
+          standalone
+          href={parent.href}
+          aria-label={`Back to ${parent.label}`}
+          className={classes.phoneBack}
+        >
+          <ChevronLeftIcon aria-hidden />
+          <Text variant="body-medium" weight="bold">
+            {parent.label}
+          </Text>
+        </Link>
+      </nav>
+    );
+  }
   return (
-    <nav aria-label="Breadcrumb" style={navStyle} className={classes.nav}>
+    <nav aria-label="Breadcrumb" style={navStyle}>
       {parent && (
         <Link
           standalone
@@ -136,14 +160,14 @@ export function Breadcrumbs({ items }: BreadcrumbsProps) {
                 <Link
                   standalone
                   href={item.href}
-                  variant={variant}
+                  variant="body-small"
                   style={labelStyle}
                 >
                   {item.label}
                 </Link>
               ) : (
                 <Text
-                  variant={variant}
+                  variant="body-small"
                   color="secondary"
                   aria-current={last ? 'page' : undefined}
                   style={labelStyle}
@@ -152,7 +176,7 @@ export function Breadcrumbs({ items }: BreadcrumbsProps) {
                 </Text>
               )}
               {!last && (
-                <Text variant={variant} color="secondary" aria-hidden>
+                <Text variant="body-small" color="secondary" aria-hidden>
                   /
                 </Text>
               )}
