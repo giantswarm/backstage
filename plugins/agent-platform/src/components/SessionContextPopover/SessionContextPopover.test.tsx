@@ -311,15 +311,29 @@ describe('SessionContextPopover', () => {
     let layout: MockedLayout;
     afterEach(() => layout.restore());
 
-    it('shows only the cost when there is one', async () => {
+    it('shows the cost and the context ring, without its figure', async () => {
       layout = mockPhoneLayout();
       publishConfig({ 'claude-*': 200000 });
       await render({ cost: ESTIMATED });
 
       expect(pricedChip()).toHaveTextContent(/^\$0\.18$/);
+      expect(
+        within(pricedChip()).getByTestId('context-ring-only'),
+      ).toBeInTheDocument();
       // The popover still has the context.
       const dialog = await openPriced();
       expect(within(dialog).getByText('Context used')).toBeInTheDocument();
+    });
+
+    it('shows the cost alone where no window is configured', async () => {
+      layout = mockPhoneLayout();
+      publishConfig({});
+      await render({ cost: ESTIMATED });
+
+      expect(pricedChip()).toHaveTextContent(/^\$0\.18$/);
+      expect(
+        within(pricedChip()).queryByTestId('context-ring-only'),
+      ).not.toBeInTheDocument();
     });
 
     it('shows the context when there is no cost', async () => {

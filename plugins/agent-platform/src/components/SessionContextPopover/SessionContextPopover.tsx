@@ -186,7 +186,9 @@ export function SessionContextPopover({
   // popover keeps the finer figure.
   const chipCost = cost && formatMoney(cost.usd, currency, { cents: true });
   // A phone's composer has room for one figure: the cost where there is
-  // one, the context otherwise. The popover still has both.
+  // one, the context otherwise. Beside a cost, a configured window still
+  // shows as its ring alone, so how full it is stays in view. The popover
+  // still has both figures.
   const isPhone = usePhoneLayout();
   const costText = cost && formatMoney(cost.usd, currency);
 
@@ -200,6 +202,8 @@ export function SessionContextPopover({
   );
 
   let chip: ReactNode;
+  // The ring alone, for a phone's priced chip; only where there is a share.
+  let ring: ReactNode = null;
   let contextValue: string;
   // What the chip shows, said for a screen reader.
   let chipLabel: string;
@@ -208,6 +212,7 @@ export function SessionContextPopover({
   // Why no share shows beside a raw count.
   let windowHint: string | undefined;
   if (context.kind === 'share') {
+    ring = <ContextRing percent={context.percent} />;
     chip = (
       <>
         <ContextRing percent={context.percent} />
@@ -271,6 +276,11 @@ export function SessionContextPopover({
         )}
         {chip && !(isPhone && chipCost) && (
           <span className={classes.context}>{chip}</span>
+        )}
+        {isPhone && chipCost && ring && (
+          <span className={classes.context} data-testid="context-ring-only">
+            {ring}
+          </span>
         )}
       </Button>
       {/* bui's Popover does not pass a name on, so the content is the named
