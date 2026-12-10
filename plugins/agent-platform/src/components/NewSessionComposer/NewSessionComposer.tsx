@@ -57,7 +57,14 @@ import { ComposerImageList } from '../ComposerImageList';
 import type { Workspace } from '../../lib/workspaceManager';
 import { WorkspacePicker } from '../WorkspacePicker';
 import { ToolchainPicker } from '../ToolchainPicker';
-import { toolchainEntry, type ToolchainPick } from '../../lib/toolchainManager';
+import {
+  carryToolchains,
+  imageTag,
+  toolchainEntry,
+  type ToolchainChoice,
+  type ToolchainOffer,
+  type ToolchainPick,
+} from '../../lib/toolchainManager';
 import {
   WorkspaceStartNotice,
   workspaceStartNoticeSays,
@@ -420,6 +427,25 @@ export function agentOptionLabel(
     : agent.name;
 }
 
+/**
+ * The line under the box naming the person's toolchains the selected agent's
+ * installation does not offer: "Your toolchains go 0.1.0 and rust aren't
+ * offered on fennel, so the session starts without them."
+ */
+export function droppedToolchainsLine(
+  dropped: readonly ToolchainPick[],
+  installation: string,
+): string {
+  const names = new Intl.ListFormat('en', { type: 'conjunction' }).format(
+    dropped.map(({ name, version }) =>
+      version ? `${name} ${imageTag(version)}` : name,
+    ),
+  );
+  return dropped.length === 1
+    ? `Your toolchain ${names} isn’t offered on ${installation}, so the session starts without it.`
+    : `Your toolchains ${names} aren’t offered on ${installation}, so the session starts without them.`;
+}
+
 function collapseWhitespace(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
@@ -672,16 +698,24 @@ export function NewSessionComposer({
       setWorkspaceChoice({ agentId, workspace: next }),
     [],
   );
-  // The toolchains chosen for the agent they were chosen with, as the
-  // workspace is; `undefined` keeps the agent's defaults.
-  const [toolchainChoice, setToolchainChoice] = useState<{
-    agentId: string;
-    picks: ToolchainPick[] | undefined;
-  }>();
-  const toolchains =
-    offersWorkspaces && toolchainChoice?.agentId === selectedAgent?.id
-      ? toolchainChoice?.picks
-      : undefined;
+  // The toolchains the person chose, kept for whichever agent is selected
+  // next, unlike the workspace: on another installation, the picks it lists
+  // (`carryToolchains`). None chosen keeps each agent's defaults.
+  const [toolchainChoice, setToolchainChoice] = useState<ToolchainChoice>();
+  // What the selected agent's installation offers, as its picker reads it.
+  const [toolchainOffer, setToolchainOffer] = useState<ToolchainOffer>();
+  const carried = useMemo(
+    () =>
+      offersWorkspaces && selectedAgent
+        ? carryToolchains(
+            toolchainChoice,
+            selectedAgent.installation,
+            toolchainOffer,
+          )
+        : { picks: undefined, dropped: [] },
+    [offersWorkspaces, selectedAgent, toolchainChoice, toolchainOffer],
+  );
+  const toolchains = carried.picks;
   // The workspace the last Start asked for: what the notice above the box
   // speaks of, whatever is picked since.
   const [startedIn, setStartedIn] = useState<Workspace>();
@@ -1148,8 +1182,14 @@ export function NewSessionComposer({
           agent={selectedAgent}
           value={toolchains}
           onChange={picks =>
-            setToolchainChoice({ agentId: selectedAgent.id, picks })
+            setToolchainChoice(
+              picks && {
+                installation: selectedAgent.installation,
+                picks,
+              },
+            )
           }
+          onOffer={setToolchainOffer}
           isDisabled={isStarting}
           isCompact={isCompact}
         />
@@ -1290,6 +1330,11 @@ export function NewSessionComposer({
           />
         </div>
 
+        {carried.dropped.length > 0 && selectedAgent && (
+          <Text variant="body-small" color="secondary" role="status">
+            {droppedToolchainsLine(carried.dropped, selectedAgent.installation)}
+          </Text>
+        )}
         {problemLine ? (
           <Text variant="body-small" color="danger" role="alert">
             {problemLine}

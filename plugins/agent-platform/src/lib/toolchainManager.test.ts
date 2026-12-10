@@ -5,7 +5,8 @@ import {
   imageTag,
   isFinalBuildState,
   parseToolchainEntry,
-  samePicks,
+  carryToolchains,
+  type Toolchain,
   toolchainEntry,
   toolchainManagerToolName,
   toolchainLabel,
@@ -47,16 +48,89 @@ describe('toolchainManager', () => {
     expect(toolchainLabel({ name: 'node' })).toBe('node latest');
   });
 
-  it('compares sets by what they mount, in any order', () => {
-    expect(
-      samePicks(
-        [{ name: 'node' }, { name: 'go', version: 'v0.1.0' }],
-        [{ name: 'go', version: '0.1.0' }, { name: 'node' }],
-      ),
-    ).toBe(true);
-    expect(
-      samePicks([{ name: 'go', version: '0.1.0' }], [{ name: 'go' }]),
-    ).toBe(false);
+  describe('carryToolchains', () => {
+    const toolchain = (name: string, versions: string[]): Toolchain => ({
+      name,
+      source: 'agent-toolchains',
+      repository: 'example/agent-toolchains',
+      version: versions[0],
+      image: `registry.example.com/${name}:${imageTag(versions[0])}`,
+      versions,
+    });
+    const choice = {
+      installation: 'meadow',
+      picks: [
+        { name: 'go', version: '0.1.0' },
+        { name: 'node' },
+        { name: 'rust' },
+      ],
+    };
+    const fennel = {
+      installation: 'fennel',
+      supported: true,
+      toolchains: [
+        toolchain('go', ['v0.2.0']),
+        toolchain('node', ['v1.1.0', 'v1.0.0']),
+      ],
+    };
+
+    it("is the agent's defaults without a choice", () => {
+      expect(carryToolchains(undefined, 'meadow', fennel)).toEqual({
+        picks: undefined,
+        dropped: [],
+      });
+    });
+
+    it('keeps an explicit none, on any installation', () => {
+      const none = { installation: 'meadow', picks: [] };
+      expect(carryToolchains(none, 'meadow', undefined).picks).toEqual([]);
+      expect(carryToolchains(none, 'fennel', fennel).picks).toEqual([]);
+    });
+
+    it('keeps every pick on the installation they were chosen on', () => {
+      expect(carryToolchains(choice, 'meadow', fennel)).toEqual({
+        picks: choice.picks,
+        dropped: [],
+      });
+    });
+
+    it('drops the names and the versions another installation does not list', () => {
+      expect(carryToolchains(choice, 'fennel', fennel)).toEqual({
+        picks: [{ name: 'node' }],
+        dropped: [{ name: 'go', version: '0.1.0' }, { name: 'rust' }],
+      });
+    });
+
+    it('keeps a pinned version the other installation lists', () => {
+      const pinned = {
+        installation: 'meadow',
+        picks: [{ name: 'node', version: '1.0.0' }],
+      };
+      expect(carryToolchains(pinned, 'fennel', fennel)).toEqual({
+        picks: [{ name: 'node', version: '1.0.0' }],
+        dropped: [],
+      });
+    });
+
+    it('goes as it is until the other installation has answered', () => {
+      for (const offer of [
+        undefined,
+        { ...fennel, installation: 'tarragon' },
+        { ...fennel, supported: undefined },
+        { ...fennel, toolchains: undefined },
+      ]) {
+        expect(carryToolchains(choice, 'fennel', offer)).toEqual({
+          picks: choice.picks,
+          dropped: [],
+        });
+      }
+    });
+
+    it('names no toolchains where agent-manager mounts none', () => {
+      expect(
+        carryToolchains(choice, 'fennel', { ...fennel, supported: false }),
+      ).toEqual({ picks: undefined, dropped: [] });
+    });
   });
 
   it("turns a grant_required answer into each App's sign-in in muster", () => {

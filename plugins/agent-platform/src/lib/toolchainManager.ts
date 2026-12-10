@@ -300,17 +300,65 @@ export function toolchainLabel(pick: ToolchainPick): string {
   return `${pick.name} ${pick.version ? imageTag(pick.version) : 'latest'}`;
 }
 
-/** Whether two sets of toolchains mount the same images. */
-export function samePicks(
-  a: readonly ToolchainPick[],
-  b: readonly ToolchainPick[],
-): boolean {
-  const key = (picks: readonly ToolchainPick[]) =>
-    picks
-      .map(toolchainEntry)
-      .sort((x, y) => x.localeCompare(y))
-      .join(',');
-  return key(a) === key(b);
+/**
+ * What the new-session composer knows of an installation's toolchains:
+ * whether its agent-manager mounts them (`undefined` until it has said) and
+ * the toolchains it lists (`undefined` until they are read, or if they could
+ * not be).
+ */
+export type ToolchainOffer = {
+  installation: string;
+  supported: boolean | undefined;
+  toolchains: readonly Toolchain[] | undefined;
+};
+
+/** The toolchains a person chose in the composer, on the installation of the agent they chose them for. */
+export type ToolchainChoice = {
+  installation: string;
+  picks: ToolchainPick[];
+};
+
+/**
+ * A person's choice of toolchains for the agent now selected, which may be
+ * on another installation than the one they chose them on: there it keeps
+ * the picks the installation lists (by name, and the version if one is
+ * pinned) and drops the rest, never mounting something else in their place.
+ * `picks` is `undefined` for the agent's defaults: no choice, or an
+ * installation whose agent-manager mounts no toolchains. Until the
+ * installation's list is read, the choice goes as it is.
+ */
+export function carryToolchains(
+  choice: ToolchainChoice | undefined,
+  installation: string,
+  offer: ToolchainOffer | undefined,
+): { picks: ToolchainPick[] | undefined; dropped: ToolchainPick[] } {
+  if (!choice) {
+    return { picks: undefined, dropped: [] };
+  }
+  const known = offer?.installation === installation ? offer : undefined;
+  if (choice.installation === installation || known?.supported === undefined) {
+    return { picks: choice.picks, dropped: [] };
+  }
+  if (!known.supported) {
+    return { picks: undefined, dropped: [] };
+  }
+  if (!known.toolchains) {
+    return { picks: choice.picks, dropped: [] };
+  }
+  const listed = known.toolchains;
+  const offered = (pick: ToolchainPick) =>
+    listed.some(
+      toolchain =>
+        toolchain.name === pick.name &&
+        (!pick.version ||
+          toolchain.versions.some(
+            version => imageTag(version) === imageTag(pick.version!),
+          )),
+    );
+  return {
+    picks: choice.picks.filter(offered),
+    dropped: choice.picks.filter(pick => !offered(pick)),
+  };
 }
 
 export type ToolchainManagerErrorKind = 'unavailable' | 'failed';

@@ -40,6 +40,7 @@ import {
   buildToolchainSources,
   buildToolchains,
   buildWorkspaces,
+  seedDefaultToolchains,
   type FixtureRepository,
   type FixtureRepositoryOwner,
   type FixtureSkillRepository,
@@ -249,6 +250,7 @@ export function createFixtureDataSet(
     toolchainSources,
     settings.toolchains,
   );
+  seedDefaultToolchains(agents, toolchains);
   const skillRepositories = buildSkillRepositories(
     context,
     installations,

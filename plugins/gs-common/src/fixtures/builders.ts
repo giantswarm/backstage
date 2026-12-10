@@ -203,6 +203,11 @@ export type FixtureAgent = FixtureShows & {
   release: ReleaseState;
   /** What agent-manager's fixture seeds on it, if anything. */
   seeded?: AgentSeed[];
+  /**
+   * The toolchains its sessions mount unless the person changes them,
+   * `name[@version]` each (`seedDefaultToolchains`).
+   */
+  defaultToolchains?: string[];
 };
 
 export type FixtureConnector = FixtureShows & {
@@ -514,7 +519,7 @@ export type AgentBuilderSettings = BuilderSettings<AgentState> & {
 };
 
 /** An agent's note, by its state, as its page shows it. */
-const AGENT_SHOWS: Record<AgentState, string> = {
+export const AGENT_SHOWS: Record<AgentState, string> = {
   ready: 'Ready, with Use this agent to start a session.',
   notReady:
     'Not ready: sessions can start once the agent is ready, while its Harness boots it.',

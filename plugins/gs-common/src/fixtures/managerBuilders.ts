@@ -6,6 +6,8 @@ import {
   isoAgo,
   type BuilderContext,
   type BuilderSettings,
+  AGENT_SHOWS,
+  type FixtureAgent,
   type FixtureInstallation,
   type FixtureOrganization,
   type FixtureShows,
@@ -579,6 +581,51 @@ export function buildToolchains(
       count.get(`${toolchain.installation}/${toolchain.name}`)! > 1,
     ),
   }));
+}
+
+/**
+ * Gives agents default toolchains, after the toolchains are built, so no
+ * other item's name or state moves: on each installation that publishes two
+ * or more, of the ready agents with the plain ready note, the second mounts
+ * the installation's first toolchain at its newest version, the third the
+ * toolchain with the most versions at its oldest and the first other name
+ * at its newest. Each agent's toolchains differ, so switching between them in the
+ * new-session composer shows whether a person's choice is kept.
+ */
+export function seedDefaultToolchains(
+  agents: readonly FixtureAgent[],
+  toolchains: readonly FixtureToolchain[],
+): void {
+  for (const installation of new Set(agents.map(a => a.installation))) {
+    const offered = toolchains.filter(t => t.installation === installation);
+    if (offered.length < 2) {
+      continue;
+    }
+    const plain = agents.filter(
+      agent =>
+        agent.installation === installation &&
+        agent.state === 'ready' &&
+        agent.shows === AGENT_SHOWS.ready,
+    );
+    const [first] = offered;
+    const most = offered.reduce((a, b) =>
+      b.versions.length > a.versions.length ? b : a,
+    );
+    const oldest = most.versions[most.versions.length - 1].replace(/^v/, '');
+    const other = offered.find(t => t.name !== most.name) ?? first;
+    const seeds: [FixtureAgent | undefined, string[]][] = [
+      [plain[1], [first.name]],
+      [plain[2], [`${most.name}@${oldest}`, other.name]],
+    ];
+    for (const [agent, entries] of seeds) {
+      if (agent) {
+        agent.defaultToolchains = entries;
+        agent.shows = `Ready, with the default toolchains ${entries.join(
+          ' and ',
+        )}: a new session's Toolchains button starts with them.`;
+      }
+    }
+  }
 }
 
 /**

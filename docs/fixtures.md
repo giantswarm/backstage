@@ -562,7 +562,9 @@ The three managers' tools answer from the data set too, so the Workspaces,
 Toolchains and Skills tabs, their detail and edit pages, and the New session
 dialog's workspace and toolchain pickers show data. agent-manager's `get_info`
 reports the `toolchains` and `defaultWorkspace` capabilities, which the
-dialog and the agent form ask for. Arguments and answers cross as JSON, as for
+dialog and the agent form ask for. On each installation two ready agents
+have default toolchains (`seedDefaultToolchains`), different for each, so the
+picker can be checked across agents and installations. Arguments and answers cross as JSON, as for
 agent-manager.
 
 - workspace-manager

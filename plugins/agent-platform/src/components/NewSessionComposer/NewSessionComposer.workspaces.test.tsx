@@ -7,7 +7,10 @@ import {
   type Workspace,
   type WorkspaceProvider,
 } from '../../lib/workspaceManager';
-import { NewSessionComposer } from './NewSessionComposer';
+import {
+  droppedToolchainsLine,
+  NewSessionComposer,
+} from './NewSessionComposer';
 
 jest.mock('../../hooks/useAgentAvatarUrl', () => ({
   useAgentAvatarUrl: () => () => 'https://avatars.example/agent.png',
@@ -44,11 +47,18 @@ jest.mock('../../hooks/useSessionWorkspaces', () => ({
 
 /** The toolchains the installation offers; none unless a test says so. */
 let mockToolchains: unknown[] = [];
+/** An installation's own toolchains, where a test gives it some. */
+let mockToolchainsOf: Record<string, unknown[]> = {};
 jest.mock('../../hooks/useToolchainManager', () => ({
-  useToolchains: () => ({
+  useToolchains: (installation?: string) => ({
     isAvailable: true,
     isLoading: false,
-    list: { data: { toolchains: mockToolchains } },
+    list: {
+      data: {
+        toolchains:
+          (installation && mockToolchainsOf[installation]) ?? mockToolchains,
+      },
+    },
   }),
 }));
 jest.mock('../../hooks/useAgentManager', () => ({
@@ -133,6 +143,7 @@ beforeEach(() => {
   mockWorkspacesOf.mockReset();
   mockWorkspacesOf.mockReturnValue([]);
   mockToolchains = [];
+  mockToolchainsOf = {};
   Object.assign(mockSignIn, { isWaiting: false, isConnected: false });
   mockProviders.data = [{ name: 'github', kind: 'github', connected: false }];
 });
@@ -622,4 +633,182 @@ describe('NewSessionComposer workspaces', () => {
       expect(field()).toHaveValue('List the repositories');
     },
   );
+});
+
+describe('NewSessionComposer toolchains', () => {
+  const toolchain = (name: string, versions: string[]) => ({
+    name,
+    source: 'agent-toolchains',
+    repository: 'example/agent-toolchains',
+    version: versions[0],
+    image: `registry.example.com/${name}:${versions[0].slice(1)}`,
+    versions,
+  });
+  const coder = agentRow({
+    id: 'gazelle/kagent/coder',
+    name: 'Coder',
+    technicalName: 'coder',
+    defaultToolchains: [{ name: 'go' }],
+  });
+  const reviewer = agentRow({
+    id: 'gazelle/kagent/reviewer',
+    name: 'Reviewer',
+    technicalName: 'reviewer',
+    defaultToolchains: [{ name: 'node' }],
+  });
+  const builder = agentRow({
+    id: 'fennel/kagent/builder',
+    installation: 'fennel',
+    name: 'Builder',
+    technicalName: 'builder',
+    defaultToolchains: [{ name: 'rust' }],
+  });
+
+  beforeEach(() => {
+    mockToolchainsOf = {
+      gazelle: [
+        toolchain('go', ['v0.2.0', 'v0.1.0']),
+        toolchain('node', ['v0.2.0']),
+        toolchain('rust', ['v1.1.0']),
+      ],
+      fennel: [toolchain('go', ['v0.2.0']), toolchain('rust', ['v1.0.0'])],
+    };
+  });
+
+  const toolchainsButton = () =>
+    screen.getByRole('button', { name: /^Toolchains:/ });
+  const toolchainsDialog = async () => {
+    await userEvent.click(toolchainsButton());
+    return screen.findByRole('dialog', { name: 'Toolchains' });
+  };
+  const toggle = async (name: string) => {
+    const dialog = await toolchainsDialog();
+    await userEvent.click(within(dialog).getByRole('checkbox', { name }));
+    await userEvent.keyboard('{Escape}');
+  };
+  const pickAgent = async (name: RegExp) => {
+    await userEvent.click(screen.getByRole('button', { name: /Agent/ }));
+    await userEvent.click(screen.getByRole('option', { name }));
+  };
+  const start = async () => {
+    await userEvent.type(field(), 'build it');
+    await userEvent.click(startButton());
+    return onStart.mock.lastCall?.[4];
+  };
+
+  const expectDefaultsOf = async (agent: string, picked: string[]) => {
+    const dialog = await toolchainsDialog();
+    expect(
+      within(dialog).getByText(new RegExp(`^${agent}’s defaults`)),
+    ).toBeInTheDocument();
+    const checked = within(dialog)
+      .getAllByRole('checkbox')
+      .filter(box => (box as HTMLInputElement).checked)
+      .map(box => box.closest('label')?.textContent);
+    expect(checked).toEqual(picked);
+    // Escape closes the popover from inside it.
+    within(dialog).getAllByRole('checkbox')[0].focus();
+    await userEvent.keyboard('{Escape}');
+  };
+
+  it("follows each agent's defaults until the person changes them", async () => {
+    renderComposer({ agents: [coder, reviewer, builder] });
+    await pickAgent(/Coder/);
+    await expectDefaultsOf('Coder', ['go']);
+
+    await pickAgent(/Reviewer/);
+
+    await expectDefaultsOf('Reviewer', ['node']);
+    expect(await start()).toBeUndefined();
+  });
+
+  it('keeps the toolchains the person picked for the next agent', async () => {
+    renderComposer({ agents: [coder, reviewer, builder] });
+    await pickAgent(/Coder/);
+    await toggle('node');
+
+    await pickAgent(/Reviewer/);
+
+    expect(toolchainsButton()).toHaveAccessibleName('Toolchains: 2 selected');
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(await start()).toEqual(['go', 'node']);
+  });
+
+  it('keeps an explicit none for the next agent', async () => {
+    renderComposer({ agents: [coder, reviewer, builder] });
+    await pickAgent(/Coder/);
+    await toggle('go');
+
+    await pickAgent(/Builder/);
+
+    expect(toolchainsButton()).toHaveAccessibleName(
+      'Toolchains: none selected',
+    );
+    expect(await start()).toEqual([]);
+  });
+
+  it('drops the picks another installation does not offer, and says which', async () => {
+    renderComposer({ agents: [coder, reviewer, builder] });
+    await pickAgent(/Coder/);
+    const dialog = await toolchainsDialog();
+    await userEvent.click(
+      within(dialog).getByRole('checkbox', { name: 'node' }),
+    );
+    await userEvent.click(
+      within(dialog).getByRole('checkbox', { name: 'rust' }),
+    );
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: /go version/ }),
+    );
+    await userEvent.click(screen.getByRole('option', { name: '0.1.0' }));
+    await userEvent.keyboard('{Escape}');
+
+    await pickAgent(/Builder/);
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Your toolchains go 0.1.0 and node aren’t offered on fennel, so the session starts without them.',
+    );
+    expect(toolchainsButton()).toHaveAccessibleName('Toolchains: 1 selected');
+    expect(await start()).toEqual(['rust']);
+
+    // Back on the installation they were picked on, every pick is there again.
+    await pickAgent(/Reviewer/);
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(toolchainsButton()).toHaveAccessibleName('Toolchains: 3 selected');
+  });
+
+  it("goes back to each agent's defaults with Use the agent's defaults", async () => {
+    renderComposer({ agents: [coder, reviewer, builder] });
+    await pickAgent(/Coder/);
+    await toggle('node');
+    await pickAgent(/Builder/);
+
+    const dialog = await toolchainsDialog();
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Use Builder’s defaults' }),
+    );
+    await userEvent.keyboard('{Escape}');
+    await pickAgent(/Reviewer/);
+
+    await expectDefaultsOf('Reviewer', ['node']);
+    expect(await start()).toBeUndefined();
+  });
+});
+
+describe('droppedToolchainsLine', () => {
+  it('names one pick, and several', () => {
+    expect(
+      droppedToolchainsLine([{ name: 'go', version: 'v0.1.0' }], 'fennel'),
+    ).toBe(
+      'Your toolchain go 0.1.0 isn’t offered on fennel, so the session starts without it.',
+    );
+    expect(
+      droppedToolchainsLine(
+        [{ name: 'go' }, { name: 'node' }, { name: 'rust', version: '1.0.0' }],
+        'fennel',
+      ),
+    ).toBe(
+      'Your toolchains go, node, and rust 1.0.0 aren’t offered on fennel, so the session starts without them.',
+    );
+  });
 });

@@ -584,8 +584,13 @@ The New session dialog offers the session's toolchains beside the workspace,
 preset to the agent's defaults (its
 `agent-platform.giantswarm.io/default-toolchains` annotation); a toolchain
 added, removed or set to another version reaches `start_session`.
-agent-manager mounts toolchains from one toolchain repository, so a toolchain
-from an added source is refused at start until it does more.
+Once the person changes them, their choice (an explicit none too) stays
+while they switch agents, until "Use the agent's defaults" in the picker; an
+agent on another installation keeps the picks that installation lists, and
+a line under the box names the ones it drops. Before any change, the picker
+follows each agent's defaults. agent-manager mounts toolchains from one
+toolchain repository, so a toolchain from an added source is refused at
+start until it does more.
 
 ### Workflows
 
