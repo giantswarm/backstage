@@ -217,8 +217,9 @@ package role:
   for backend-only code, `-common` for code both sides need. Disabling
   `@backstage/no-mixed-plugin-imports` is not a fix: move the symbol into a
   library, or stop and ask. One plugin's UI on another's page goes through an
-  extension input or the shell page in `packages/app`, never an import. Where
-  code goes and the imports that still break the rule:
+  extension input or the shell page in `packages/app`, never an import.
+  `yarn lint:plugin-imports` fails CI on a new import between plugins,
+  suppressed or not. Where code goes, and the gate's baseline:
   `docs/plugin-architecture.md`.
 - UI: new and edited UI code imports from bui (`@backstage/ui`); MUI v4 and
   `@backstage/core-components` only for the pieces bui lacks. The inventory,

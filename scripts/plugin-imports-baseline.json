@@ -1,0 +1,6 @@
+{
+  "agent-platform -> cluster-manager": 52,
+  "agent-platform -> gs/fixtures": 3,
+  "agent-platform -> muster/fixtures": 2,
+  "agent-platform -> muster/testUtils": 1
+}
