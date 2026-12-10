@@ -160,13 +160,18 @@ export function useLlmUsage(
     () => (lines ? [lines.private, lines.public] : org),
     [lines, org],
   );
-  // The queries wait until the installation's organizations are read: before,
+  // The figures wait until the installation's organizations are read: before,
   // no public line is known, so an organization's figures, narrowed to it or
   // its row across every organization, would first show without its public
   // line and then change. A failed read names no public namespace, and every
   // namespace is its own, as before public namespaces.
   const scopeUndecided =
     installation !== undefined && isLoadingOf(installation);
+  // Only narrowed to an organization do the queries name its public line.
+  // Across every organization they read every namespace and the rows are
+  // charged once the listing is in, so they run beside the listing rather
+  // than after it.
+  const queriesUndecided = org !== undefined && scopeUndecided;
   // The clock, snapped: a month still being written grows its range with it,
   // and the query keys must hold still across a render (see
   // `todayPartialRange`). A days window and a past month never read it.
@@ -182,7 +187,7 @@ export function useLlmUsage(
         : { kind: 'month', month },
     [month, windowDays],
   );
-  const enabled = Boolean(installation) && !scopeUndecided;
+  const enabled = Boolean(installation) && !queriesUndecided;
   const installationName = installation ?? '';
   const llmUsageQueries = useMemo(
     () =>

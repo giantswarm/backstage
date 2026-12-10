@@ -7776,15 +7776,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@codemirror/commands@npm:6.11.1":
-  version: 6.11.1
-  resolution: "@codemirror/commands@npm:6.11.1"
+"@codemirror/commands@npm:6.11.2":
+  version: 6.11.2
+  resolution: "@codemirror/commands@npm:6.11.2"
   dependencies:
     "@codemirror/language": "npm:^6.0.0"
     "@codemirror/state": "npm:^6.7.0"
     "@codemirror/view": "npm:^6.27.0"
     "@lezer/common": "npm:^1.1.0"
-  checksum: 10c0/bec1b31c4fc5778d7605bafd363ac00776f1c57cd3d039093e72746e6ca54f802f7ec688d9e3182e65ec9c014f91aec723a452096acbcbe55cd6eff337d15ab5
+  checksum: 10c0/9866363cf66994b04de8620b20eba71e4a87ac6bab3f146b550bd1f8ff8f56ae5bdde019cb64afcfc097b2480842dc0da916be3e87f66a142ce309b1777772d6
   languageName: node
   linkType: hard
 
@@ -7887,15 +7887,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@codemirror/view@npm:6.43.15":
-  version: 6.43.15
-  resolution: "@codemirror/view@npm:6.43.15"
+"@codemirror/view@npm:6.44.0":
+  version: 6.44.0
+  resolution: "@codemirror/view@npm:6.44.0"
   dependencies:
     "@codemirror/state": "npm:^6.7.0"
     crelt: "npm:^1.0.6"
     style-mod: "npm:^4.1.0"
     w3c-keyname: "npm:^2.2.4"
-  checksum: 10c0/314cb8a46634b522c706757fbb0b673d468eecf5ab5fe9d5c7e586a2a20c6deb2a2f61c0813cf9153dc3cc4ff7607a399c22fef6162d9656e674f5f18a127065
+  checksum: 10c0/52fa46de1548c690db441308431368c079282a055c443f6084ba77a05ee5aa7139527404429e353ed0ab579e9514f76e8505fe7b4a42c5274fe3ae3f4f9c6ff0
   languageName: node
   linkType: hard
 
@@ -9141,6 +9141,7 @@ __metadata:
     "@backstage/test-utils": "backstage:^"
     "@backstage/ui": "backstage:^"
     "@giantswarm/backstage-plugin-analytics-react": "workspace:^"
+    "@giantswarm/backstage-plugin-gs-common": "workspace:^"
     "@giantswarm/backstage-plugin-gs-react": "workspace:^"
     "@giantswarm/backstage-plugin-muster": "workspace:^"
     "@giantswarm/backstage-plugin-ui-react": "workspace:^"
@@ -9193,6 +9194,7 @@ __metadata:
     "@backstage/ui": "backstage:^"
     "@giantswarm/backstage-plugin-analytics-react": "workspace:^"
     "@giantswarm/backstage-plugin-gs": "workspace:^"
+    "@giantswarm/backstage-plugin-gs-common": "workspace:^"
     "@giantswarm/backstage-plugin-gs-react": "workspace:^"
     "@giantswarm/backstage-plugin-kubernetes-react": "workspace:^"
     "@giantswarm/backstage-plugin-muster": "workspace:^"
@@ -9583,6 +9585,7 @@ __metadata:
     "@backstage/config": "backstage:^"
     "@backstage/errors": "backstage:^"
     "@backstage/types": "backstage:^"
+    "@giantswarm/backstage-plugin-gs-common": "workspace:^"
     "@giantswarm/backstage-plugin-gs-node": "workspace:^"
     "@types/express": "npm:^5.0.0"
     "@types/supertest": "npm:^7.0.0"
@@ -9635,6 +9638,7 @@ __metadata:
     "@backstage/cli": "backstage:^"
     "@backstage/config": "backstage:^"
     "@backstage/errors": "backstage:^"
+    "@giantswarm/backstage-plugin-gs-common": "workspace:^"
     "@giantswarm/backstage-plugin-gs-node": "workspace:^"
     "@types/express": "npm:^5.0.0"
     "@types/supertest": "npm:^7.0.0"
@@ -9662,6 +9666,7 @@ __metadata:
     "@backstage/test-utils": "backstage:^"
     "@backstage/ui": "backstage:^"
     "@giantswarm/backstage-plugin-analytics-react": "workspace:^"
+    "@giantswarm/backstage-plugin-gs-common": "workspace:^"
     "@giantswarm/backstage-plugin-gs-react": "workspace:^"
     "@giantswarm/backstage-plugin-ui-react": "workspace:^"
     "@material-ui/core": "npm:^4.12.4"
@@ -9689,6 +9694,7 @@ __metadata:
     "@backstage/cli": "backstage:^"
     "@backstage/config": "backstage:^"
     "@backstage/errors": "backstage:^"
+    "@giantswarm/backstage-plugin-gs-common": "workspace:^"
     "@giantswarm/backstage-plugin-gs-node": "workspace:^"
     "@types/express": "npm:^5.0.0"
     "@types/supertest": "npm:^7.0.0"
@@ -9713,6 +9719,7 @@ __metadata:
     "@backstage/test-utils": "backstage:^"
     "@backstage/ui": "backstage:^"
     "@giantswarm/backstage-plugin-analytics-react": "workspace:^"
+    "@giantswarm/backstage-plugin-gs-common": "workspace:^"
     "@giantswarm/backstage-plugin-ui-react": "workspace:^"
     "@material-ui/core": "npm:^4.12.4"
     "@material-ui/icons": "npm:^4.11.3"
@@ -9771,6 +9778,7 @@ __metadata:
     "@backstage/config": "backstage:^"
     "@backstage/errors": "backstage:^"
     "@backstage/types": "backstage:^"
+    "@giantswarm/backstage-plugin-gs-common": "workspace:^"
     "@giantswarm/backstage-plugin-gs-node": "workspace:^"
     "@types/express": "npm:^5.0.0"
     "@types/supertest": "npm:^7.0.0"
@@ -11429,10 +11437,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@lezer/common@npm:1.5.6":
-  version: 1.5.6
-  resolution: "@lezer/common@npm:1.5.6"
-  checksum: 10c0/a1a17c7b370f4b354e973acd76edf80ef5a33457fd3be94a5884da1189ddb851cb5581a689fa9aa7de38235c9aa8d503cf7ffb92d8266b07802face7cbbd6965
+"@lezer/common@npm:1.5.7":
+  version: 1.5.7
+  resolution: "@lezer/common@npm:1.5.7"
+  checksum: 10c0/67a25392e4c5e3f7d61fe90e77ba3ebb8f1d1edaa25a3e74ef84a79e04e00a26436a2a116a7e4bacb2251734eb722718c4d1d1e99a4ddcac1d2cdd4f0121d1f1
   languageName: node
   linkType: hard
 
@@ -11456,21 +11464,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@lezer/lr@npm:^1.0.0, @lezer/lr@npm:^1.4.0":
-  version: 1.4.5
-  resolution: "@lezer/lr@npm:1.4.5"
+"@lezer/lr@npm:^1.0.0, @lezer/lr@npm:^1.4.0, @lezer/lr@npm:^1.4.5":
+  version: 1.4.13
+  resolution: "@lezer/lr@npm:1.4.13"
   dependencies:
     "@lezer/common": "npm:^1.0.0"
-  checksum: 10c0/06a6fcba5093eb654303f0bcca5009c404fe865d19c5e302e095c3d317ca50ceafd5753bb05aa26403996fc039dffa12288154fb9e201f49a94dea798d0cb6bc
-  languageName: node
-  linkType: hard
-
-"@lezer/lr@npm:^1.4.5":
-  version: 1.4.12
-  resolution: "@lezer/lr@npm:1.4.12"
-  dependencies:
-    "@lezer/common": "npm:^1.0.0"
-  checksum: 10c0/3912ecd5f9ed916a13e929ab5f7d2cfc26d6d389b0b0d0673cbfb4d957042069f7c7182c991ebcb2019c4bba289102f81662200277b6c365911e62969fa67d74
+  checksum: 10c0/2af71762c5b207e143b2bfe8694368e0b2be01e371c8dd9b0c454176d78639572b2f6428934b28c63eff9623b947e137e95f6c7439f18ff6b924b4951e11045d
   languageName: node
   linkType: hard
 
@@ -19389,8 +19388,8 @@ __metadata:
   linkType: hard
 
 "@stoplight/mosaic-code-viewer@npm:^1.53.5":
-  version: 1.53.5
-  resolution: "@stoplight/mosaic-code-viewer@npm:1.53.5"
+  version: 1.53.6
+  resolution: "@stoplight/mosaic-code-viewer@npm:1.53.6"
   dependencies:
     "@fortawesome/fontawesome-svg-core": "npm:^6.1.1"
     "@fortawesome/react-fontawesome": "npm:^0.2.0"
@@ -19399,7 +19398,7 @@ __metadata:
     "@react-types/radio": "npm:3.1.2"
     "@react-types/shared": "npm:3.9.0"
     "@react-types/switch": "npm:3.1.2"
-    "@stoplight/mosaic": "npm:1.53.5"
+    "@stoplight/mosaic": "npm:1.53.6"
     "@stoplight/types": "npm:^13.7.0"
     clsx: "npm:^1.1.1"
     copy-to-clipboard: "npm:^3.3.1"
@@ -19413,49 +19412,14 @@ __metadata:
     react-overflow-list: "npm:^0.5.0"
     ts-keycode-enum: "npm:^1.0.6"
     tslib: "npm:^2.1.0"
-    use-resize-observer: "npm:^9.0.2"
     zustand: "npm:^3.5.2"
   peerDependencies:
     react: ">= 16.14"
-  checksum: 10c0/dacae392260165bced4cf2a47276e6ea7c2f24a6cc7fd4d5bde8cd4c3d981fdae666732fda54259bc64f0994d849daa9dee7e208d51eba57e6c647f57b85a38a
+  checksum: 10c0/3da6f2b915a1f2537a8ced6284e9d8b9b874602bc4a4c0f3dd7e31f2cc38c3ef38f7716e6cfefffe4607c3ecfebdc0fe3c87acf773666dfe9e6d0536edee5365
   languageName: node
   linkType: hard
 
-"@stoplight/mosaic@npm:1.53.5":
-  version: 1.53.5
-  resolution: "@stoplight/mosaic@npm:1.53.5"
-  dependencies:
-    "@fortawesome/fontawesome-svg-core": "npm:^6.1.1"
-    "@fortawesome/react-fontawesome": "npm:^0.2.0"
-    "@react-hook/size": "npm:^2.1.1"
-    "@react-hook/window-size": "npm:^3.0.7"
-    "@react-types/button": "npm:3.4.1"
-    "@react-types/radio": "npm:3.1.2"
-    "@react-types/shared": "npm:3.9.0"
-    "@react-types/switch": "npm:3.1.2"
-    "@react-types/textfield": "npm:3.3.0"
-    "@stoplight/types": "npm:^13.7.0"
-    "@types/react": "npm:^17.0.3"
-    "@types/react-dom": "npm:^17.0.3"
-    clsx: "npm:^1.1.1"
-    copy-to-clipboard: "npm:^3.3.1"
-    dom-helpers: "npm:^3.3.1"
-    lodash.get: "npm:^4.4.2"
-    nano-memoize: "npm:^1.2.1"
-    polished: "npm:^4.1.3"
-    react-fast-compare: "npm:^3.2.0"
-    react-overflow-list: "npm:^0.5.0"
-    ts-keycode-enum: "npm:^1.0.6"
-    tslib: "npm:^2.1.0"
-    use-resize-observer: "npm:^9.0.2"
-    zustand: "npm:^3.5.2"
-  peerDependencies:
-    react: ">= 16.14"
-  checksum: 10c0/da322e2ce7cb40ef331fa737c37b47a67f3ce6b3304fe7a612f7a87ecedb70520fc74096141160933504931015d826067535b0b60238d58a00787618d5a5f095
-  languageName: node
-  linkType: hard
-
-"@stoplight/mosaic@npm:^1.53.5":
+"@stoplight/mosaic@npm:1.53.6, @stoplight/mosaic@npm:^1.53.5":
   version: 1.53.6
   resolution: "@stoplight/mosaic@npm:1.53.6"
   dependencies:
@@ -20769,11 +20733,11 @@ __metadata:
   linkType: hard
 
 "@testing-library/user-event@npm:^14.0.0, @testing-library/user-event@npm:^14.5.2, @testing-library/user-event@npm:^14.6.3":
-  version: 14.6.8
-  resolution: "@testing-library/user-event@npm:14.6.8"
+  version: 14.6.14
+  resolution: "@testing-library/user-event@npm:14.6.14"
   peerDependencies:
     "@testing-library/dom": ">=7.21.4"
-  checksum: 10c0/374bbf9f477fdc278f4bf56d6a27f88b1801c90cce9dffc414777dbf33fb1e421efc7341ee169cb286435bb742076a7899bb463c9927d2acca95aafaa5324820
+  checksum: 10c0/98eb0926471aa6c5db751d7338aa5f64cd92281499be54fa7208a49a86c150f8c0fdf38112af9b3c05cc40d2e0f9eaa2f3351e6fef285b36d2cfd8ca24b01b57
   languageName: node
   linkType: hard
 
@@ -45193,7 +45157,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"use-resize-observer@npm:^9.0.2, use-resize-observer@npm:^9.1.0":
+"use-resize-observer@npm:^9.1.0":
   version: 9.1.0
   resolution: "use-resize-observer@npm:9.1.0"
   dependencies:

@@ -20,10 +20,9 @@ import {
 } from '@giantswarm/backstage-plugin-muster';
 import { countNoun } from '@giantswarm/backstage-plugin-ui-react';
 
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- cluster-manager is reached and signed in to through muster.
-import { looksNotConnected } from '@giantswarm/backstage-plugin-muster';
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- the managers' commit answer is muster's plumbing.
 import type { GitOpsCommit } from '@giantswarm/backstage-plugin-muster';
+import { looksNotConnected } from '@giantswarm/backstage-plugin-gs-common';
 
 /** The MCPServer name muster registers cluster-manager under. */
 export const CLUSTER_MANAGER_SERVER = 'cluster-manager';

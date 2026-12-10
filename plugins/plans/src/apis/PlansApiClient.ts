@@ -20,16 +20,11 @@ import {
   PlansReviewCommentsResponse,
   PlansTreeResponse,
 } from './types';
+import { MUSTER_AUTH_HEADER } from '@giantswarm/backstage-plugin-gs-common';
 
 export const plansApiRef = createApiRef<PlansApi>({
   id: 'plugin.plans.api',
 });
-
-/**
- * Header carrying the caller's muster token to the plans backend. Must match
- * MUSTER_AUTH_HEADER in @giantswarm/backstage-plugin-gs-node.
- */
-const MUSTER_AUTH_HEADER = 'backstage-muster-authorization';
 
 /**
  * The caller has no GitHub grant in muster yet. `authUrl` is muster's

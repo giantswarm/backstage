@@ -15,10 +15,10 @@
  */
 
 import {
+  looksNotConnected,
   WORKSPACE_MANAGER_REFUSALS,
   WORKSPACE_MANAGER_SERVER,
 } from '@giantswarm/backstage-plugin-gs-common';
-import { looksNotConnected } from '@giantswarm/backstage-plugin-muster';
 import { providerAppGrantsOf, providerAppSignIn } from './managerToolCall';
 
 /** The MCPServer name muster registers workspace-manager under. */

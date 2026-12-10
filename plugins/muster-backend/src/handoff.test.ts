@@ -11,7 +11,8 @@ import {
   musterHandoffUrl,
   requestHandoffTicket,
 } from './handoff';
-import { createRouter, MUSTER_AUTH_HEADER } from './router';
+import { createRouter } from './router';
+import { MUSTER_AUTH_HEADER } from '@giantswarm/backstage-plugin-gs-common';
 import { PERSON_REF, PERSON_TOKEN } from './testPerson';
 
 const PAGE =

@@ -9,7 +9,6 @@ import {
 } from '@backstage/errors';
 import {
   asConnected,
-  MUSTER_AUTH_HEADER,
   MusterServerGateway,
   MusterServerNotConnectedError,
   reportedErrorHandler,
@@ -22,6 +21,7 @@ import {
   MemoryContentReadStore,
   StoredContent,
 } from './ContentReadStore';
+import { MUSTER_AUTH_HEADER } from '@giantswarm/backstage-plugin-gs-common';
 
 /** `owner/repo` slug, e.g. `<owner>/<plans-repo>`. */
 const REPO_SLUG_PATTERN = /^[\w.-]+\/[\w.-]+$/;

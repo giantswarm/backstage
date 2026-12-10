@@ -1,3 +1,5 @@
+import { looksNotConnected } from '@giantswarm/backstage-plugin-gs-common';
+
 /**
  * What the Reviews tab knows about GitHub: the tools it calls on muster's
  * `github` server (GitHub's hosted MCP server), the searches each section
@@ -452,19 +454,28 @@ export class GithubRateLimitError extends Error {
   }
 }
 
-const NOT_CONNECTED_PATTERNS = [
-  /tool not found/i,
-  /unknown tool/i,
-  /not connected/i,
-  /not authenticated/i,
-  /auth(entication|orization)? required/i,
-  /requires authentication/i,
+/**
+ * The person has not signed in to GitHub through muster, or GitHub refused
+ * their token with a 401.
+ */
+const GITHUB_NOT_CONNECTED_PATTERNS = [
   /not signed in/i,
   /sign_in_required/i,
   /\b401 Unauthorized\b/i,
   /\bstatus(?: code)?:? 401\b/i,
   /: 401\b/,
 ];
+
+/**
+ * muster's answers when the session is not connected to a server, or a
+ * missing GitHub sign-in or refused token.
+ */
+function looksGithubNotConnected(message: string): boolean {
+  return (
+    looksNotConnected(message) ||
+    GITHUB_NOT_CONNECTED_PATTERNS.some(pattern => pattern.test(message))
+  );
+}
 
 function messageOf(error: unknown): string {
   const message = (error as { message?: unknown } | null)?.message;
@@ -519,7 +530,7 @@ export function classifyGithubError(error: unknown): Error {
   if (rateLimit) {
     return rateLimit;
   }
-  if (NOT_CONNECTED_PATTERNS.some(pattern => pattern.test(message))) {
+  if (looksGithubNotConnected(message)) {
     return new GithubNotConnectedError(message, { cause: error });
   }
   return error instanceof Error ? error : new Error(message);

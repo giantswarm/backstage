@@ -1,5 +1,6 @@
 import { LoggerService } from '@backstage/backend-plugin-api';
 import { Config } from '@backstage/config';
+import { looksNotConnected } from '@giantswarm/backstage-plugin-gs-common';
 import {
   AUTH_LOGIN_TOOL,
   AUTH_LOGOUT_TOOL,
@@ -178,28 +179,6 @@ export class MusterServerNotConnectedError extends Error {
   ) {
     super(message);
   }
-}
-
-/**
- * Muster's answers when the caller's session is not connected to the server:
- * the tool is not in the session's tool set, the connection needs auth, or
- * the aggregator refuses to open a connection because the session holds no
- * grant for the server (`failed to connect to server <name>: user not
- * authenticated to server <name>`, the answer for a first call before any
- * consent).
- */
-const NOT_CONNECTED_PATTERNS = [
-  /tool not found/i,
-  /unknown tool/i,
-  /not connected/i,
-  /not authenticated/i,
-  /auth(entication|orization)? required/i,
-  /requires authentication/i,
-];
-
-export function looksNotConnected(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error);
-  return NOT_CONNECTED_PATTERNS.some(pattern => pattern.test(message));
 }
 
 /**
