@@ -1,6 +1,12 @@
 import type { PendingMessage } from '../../hooks/useSendMessage';
 import type { StreamTurn } from '../../lib/kagentStreamTurn';
-import type { SessionTimeline, TimelineItem } from '../../lib/kagentTimeline';
+import {
+  isAgentOutput,
+  isUnansweredTurn,
+  withoutUnansweredEnding,
+  type SessionTimeline,
+  type TimelineItem,
+} from '../../lib/kagentTimeline';
 import {
   createPolledPairing,
   fresherStreamedCopy,
@@ -71,8 +77,13 @@ export function mergeLiveTimeline(
     // The poll having closed this turn is what retires a streamed ending that
     // carries no messageId of its own — see the session detail page.
     const polledEndedTurn = timeline.items.some(
-      item => item.kind === 'turn-failed' && item.taskIndex === taskIndex,
+      item =>
+        item.kind === 'turn-failed' &&
+        item.taskIndex === taskIndex &&
+        !isUnansweredTurn(item),
     );
+    // Whether the stream shows output of this turn the poll lacks.
+    let streamAddsOutput = false;
     for (const item of stream.items) {
       if (advance(item)) {
         continue;
@@ -80,6 +91,7 @@ export function mergeLiveTimeline(
       if (item.kind === 'turn-failed' && polledEndedTurn) {
         continue;
       }
+      streamAddsOutput ||= isAgentOutput(item);
       items.push({ ...item, taskIndex });
     }
     const live = stream.live;
@@ -93,8 +105,18 @@ export function mergeLiveTimeline(
         text: live.text.trim(),
       };
       if (!advance(liveItem)) {
+        streamAddsOutput = true;
         items.push(liveItem);
       }
+    }
+    // A turn the poll read as completed with nothing in it has an answer
+    // after all when the stream shows output of it the poll has not caught
+    // up with.
+    if (streamAddsOutput) {
+      return {
+        ...timeline,
+        items: withoutUnansweredEnding(items, taskIndex),
+      };
     }
   }
 

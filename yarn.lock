@@ -9352,6 +9352,7 @@ __metadata:
     "@modelcontextprotocol/client": "npm:2.4.0"
     "@modelcontextprotocol/sdk": "npm:1.32.2"
     "@modelcontextprotocol/server": "npm:2.4.0"
+    "@opentelemetry/api": "npm:^1.9.0"
     node-fetch: "npm:^3.3.2"
     undici: "npm:^8.10.2"
     zod: "npm:^4.4.3"

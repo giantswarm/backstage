@@ -16,9 +16,10 @@ import { lab } from './lab';
  * omp-harness image), so the card is titled by the Harness's
  * `ui.giantswarm.io/display-name`, "oh-my-pi", which the kagent chart renders
  * from the `harnesses[]` entry. omp takes claude's Anthropic-protocol
- * ModelConfig and reports a price per turn, which the session does not show;
- * its bag is a turn total, so the context chip shows the context only when
- * the bag counts one call (the model's name otherwise), and lists the tokens.
+ * ModelConfig and reports a price per turn, which the session's chip shows as
+ * the reported cost; its bag is a turn total, so the chip shows the context
+ * only when the bag counts one call (the model's name otherwise), and the
+ * popover lists the tokens.
  *
  * Needs a lab offering omp: the `omp` Harness (`agentlab configure --coding
  * --coding-harnesses claude,omp --coding-images omp=<digest>`) and an Anthropic
@@ -102,10 +103,12 @@ test('an omp agent from the "oh-my-pi" card answers a turn, and its session show
       'the composer offers Send again once the turn is over',
     ).toBeVisible({ timeout: 60_000 });
 
-    // omp reports a turn total with its price: the chip shows the context
-    // when the turn was one call (`numTurns` 1), the model's name otherwise, and
-    // no cost either way. The popover lists the turn's tokens in both.
-    const { popover } = await expectContextChipForTurn(admin);
+    // omp reports a turn total with its price: the chip leads with the
+    // reported cost, then the context when the turn was one call (`numTurns`
+    // 1), the model's name otherwise. The popover lists the turn's tokens in
+    // both.
+    const { popover, reportedCost } = await expectContextChipForTurn(admin);
+    expect(reportedCost, 'omp reports the turn’s price').toBe(true);
     await expect(
       popover,
       "the omp turn's tokens, read off its final task status",

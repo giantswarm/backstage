@@ -15,6 +15,7 @@ import {
   tasksRuntimeLost,
 } from '@giantswarm/backstage-plugin-agent-platform-common/testFixtures';
 import {
+  fixtureRuntimeReportsCost,
   hashOf,
   MINUTE,
   type FixtureConnector,
@@ -93,13 +94,9 @@ function appNameOf(agent: Agent): string {
   return `${agent.namespace}__NS__${agent.name.replace(/-/g, '_')}`;
 }
 
-/**
- * Whether an agent's runtime reports a cost, as the claude harness does and
- * ADK does not: about one agent in three, by its name, so the Usage tables
- * show the Reported cost column and the agents that don't report one.
- */
+/** Whether an agent's runtime reports a cost: `fixtureRuntimeReportsCost`. */
 export function reportsCost(agent: Agent): boolean {
-  return hashOf(`${agent.namespace}/${agent.name}`) % 3 === 0;
+  return fixtureRuntimeReportsCost(agent);
 }
 
 /**
@@ -622,6 +619,23 @@ function failedTask(target: Target): V1Object {
   };
 }
 
+/**
+ * A turn kagent marked completed although the model returned nothing: the
+ * person's message and nothing else, no reply, artifact, status message or
+ * usage, as the Go runtime ends a turn whose model response had no content.
+ */
+function unansweredTask(target: Target): V1Object {
+  const task = promptTask(target);
+  return {
+    ...task,
+    status: {
+      state: 'TASK_STATE_COMPLETED',
+      timestamp: new Date(target.endsAt).toISOString(),
+    },
+    artifacts: [],
+  };
+}
+
 /** The recorded canceled turn: stopped by the person while it wrote. */
 function canceledTask(target: Target): V1Object {
   return {
@@ -693,6 +707,7 @@ const TURNS: Record<
   failed: [failedTask],
   canceled: [completedTask, canceledTask],
   runtimeLost: [completedTask, runtimeLostTask],
+  unanswered: [completedTask, unansweredTask],
 };
 
 /**

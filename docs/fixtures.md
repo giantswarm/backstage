@@ -506,8 +506,10 @@ from kagent.
   the person approved, an answer, and the recorded PNG attached to the
   prompt), working (a reply being written, kept current), waiting on an
   approval or on answers to questions, failed (the model provider's refusal),
-  canceled, and failed because kagent lost the session's runtime (reported on
-  the session too). A session whose `message` is `long` has a user message
+  canceled, failed because kagent lost the session's runtime (reported on
+  the session too), and unanswered (completed after a finished turn with
+  nothing from the model: no reply, artifact, status message or usage, as the
+  Go runtime ends a turn whose model response had no content). A session whose `message` is `long` has a user message
   of more than ten lines on its newest turn (`LONG_USER_MESSAGE`), which the
   timeline collapses behind Show more, and the agent's answer to it
   (`LONG_USER_MESSAGE_REPLY`), without an attachment or tool calls. A
@@ -562,8 +564,11 @@ The three managers' tools answer from the data set too, so the Workspaces,
 Toolchains and Skills tabs, their detail and edit pages, and the New session
 dialog's workspace and toolchain pickers show data. agent-manager's `get_info`
 reports the `toolchains` and `defaultWorkspace` capabilities, which the
-dialog and the agent form ask for. Arguments and answers cross as JSON, as for
-agent-manager.
+dialog and the agent form ask for. On each installation that publishes two
+or more toolchains, up to two ready agents have default toolchains
+(`seedDefaultToolchains`), different for each, so the picker can be checked
+across agents and installations; the index of seeded states names them.
+Arguments and answers cross as JSON, as for agent-manager.
 
 - workspace-manager
   (`plugins/agent-platform/src/apis/fixtures/workspaceManagerFixtureState.ts`)
@@ -1041,10 +1046,20 @@ modules and tests import (`giantswarm/no-fixture-imports` fails on any other imp
   whose turn calls muster's meta tools, "Muster tool calls"), drawn after
   the clusters, and one per kind of usage (`SESSION_USAGES`, the
   `usageSessions` setting: "Turn total over several calls", whose newest
-  turn reports one total over several calls, as the claude Harness does, so
-  the composer's chip shows the model's name), drawn last. The seeded agents' model
-  has a context window in `app-config.fixtures.yaml`, so the other sessions'
-  context chip shows its ring and share. Each session is named after what it shows ("Approval
+  turn reports one total over several calls with its cost, as the claude
+  Harness does, so the composer's chip shows the reported cost and the model's
+  name; "On a ChatGPT subscription", whose agent's runtime reports a cost
+  and runs on the person's own ChatGPT login
+  (`SUBSCRIPTION_MODEL_CONFIG`, a model of the agent's namespace), so the chip
+  shows no cost all the same), drawn after them, and one per turn state added
+  since (`SESSION_LATER_TURNS`, the `laterTurnSessions` setting: "Turn without
+  an answer"), drawn last. The subscription is the agent's,
+  so every session of that agent in the installation runs on it and shows no
+  cost, and the gateway counts none of their calls. The other sessions are
+  priced: by a reported cost where the agent's runtime reports one, else by
+  the gateway's price of their model. The seeded agents' models have a
+  context window in `app-config.fixtures.yaml`, so the other sessions' chip
+  shows its ring and share. Each session is named after what it shows ("Approval
   pending", "Runtime lost"), numbered where an installation has several
   ("Turn completed 2"); in `long-names` drawn words follow until the name is 63
   characters long. Each installation's

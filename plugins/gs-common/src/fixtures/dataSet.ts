@@ -13,6 +13,7 @@ import {
   buildTurnSessions,
   buildWorkflows,
   numberRepeatedTitles,
+  SESSION_LATER_TURNS,
   type AgentBuilderSettings,
   type BuilderSettings,
   type ConnectorState,
@@ -40,6 +41,7 @@ import {
   buildToolchainSources,
   buildToolchains,
   buildWorkspaces,
+  seedDefaultToolchains,
   type FixtureRepository,
   type FixtureRepositoryOwner,
   type FixtureSkillRepository,
@@ -168,6 +170,11 @@ export type FixtureDataSetSettings = {
    * whose newest turn's usage shows something of its own, beside the others.
    */
   usageSessions?: BuilderSettings<SessionUsage>;
+  /**
+   * Per installation with a ready agent of a ready organization: sessions
+   * whose newest turn is in each of `SESSION_LATER_TURNS`.
+   */
+  laterTurnSessions?: BuilderSettings<SessionTurn>;
   /** Per installation. */
   workflows?: BuilderSettings<WorkflowState>;
   /** Per workflow. */
@@ -249,6 +256,7 @@ export function createFixtureDataSet(
     toolchainSources,
     settings.toolchains,
   );
+  seedDefaultToolchains(agents, toolchains);
   const skillRepositories = buildSkillRepositories(
     context,
     installations,
@@ -283,13 +291,23 @@ export function createFixtureDataSet(
     organizations,
     settings.messageSessions,
   );
-  // Drawn last, so adding them left every list above as it was.
+  // Drawn after the message sessions, so adding them left every list above
+  // as it was.
   const usageSessions = buildUsageSessions(
     context,
     installations,
     agents,
     organizations,
     settings.usageSessions,
+  );
+  // Drawn last, so adding them left every list above as it was.
+  const laterTurnSessions = buildTurnSessions(
+    context,
+    installations,
+    agents,
+    organizations,
+    settings.laterTurnSessions,
+    SESSION_LATER_TURNS,
   );
   return {
     now: context.now,
@@ -306,6 +324,7 @@ export function createFixtureDataSet(
       ...turnSessions,
       ...messageSessions,
       ...usageSessions,
+      ...laterTurnSessions,
     ]),
     workflows,
     executions,
@@ -319,7 +338,7 @@ export function createFixtureDataSet(
     clusters,
     // Each installation's from a seed of its own: they draw nothing here.
     rbacBindings: buildRbacBindings(context, installations, clusters, settings),
-    models: buildModels(installations, organizations),
+    models: buildModels(installations, organizations, agents),
     removedNamespaces: buildRemovedNamespaces(installations, organizations),
     egressPolicies: buildEgressPolicies(installations, organizations),
     egressReadFailures: buildEgressReadFailures(installations, organizations),

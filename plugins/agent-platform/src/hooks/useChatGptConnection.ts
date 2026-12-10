@@ -15,6 +15,18 @@ export type ChatGptConnection = {
    */
   isPersonalModel: boolean;
   /**
+   * The agent's model runs on a ChatGPT subscription, the person's own or
+   * the installation's login: no per-token price applies to its turns.
+   * False while the ModelConfig is not read, and when the person may not
+   * read it.
+   */
+  isSubscriptionModel: boolean;
+  /**
+   * How far the ModelConfig was read: `none` without a name to read, then
+   * `pending`, `read`, or `unreadable` when the read failed or found nothing.
+   */
+  modelConfigRead: 'none' | 'pending' | 'read' | 'unreadable';
+  /**
    * A turn may not be sent yet: the model is the person's ChatGPT login and
    * muster does not report the person connected (or has not answered yet).
    */
@@ -53,6 +65,14 @@ export function useChatGptConnection(
     },
   );
   const isPersonalModel = Boolean(resource?.isPersonalChatGptLogin());
+  let modelConfigRead: ChatGptConnection['modelConfigRead'] = 'unreadable';
+  if (!(installation && modelConfig?.name && modelConfig.namespace)) {
+    modelConfigRead = 'none';
+  } else if (isModelLoading) {
+    modelConfigRead = 'pending';
+  } else if (resource) {
+    modelConfigRead = 'read';
+  }
   const signIn = useServerSignIn(
     CHATGPT_PROVIDER_APP,
     isPersonalModel ? installation : undefined,
@@ -61,6 +81,8 @@ export function useChatGptConnection(
   const isStatusLoading = isPersonalModel && !signIn.status;
   return {
     isPersonalModel,
+    isSubscriptionModel: Boolean(resource?.isSubscription()),
+    modelConfigRead,
     blocksTurn: isPersonalModel && !signIn.isConnected,
     isLoading: isModelLoading || isStatusLoading,
   };

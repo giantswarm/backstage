@@ -806,6 +806,9 @@ export class MusterFixtureApi implements MusterApi {
           status: 'connected' as const,
         })),
       ],
+      // The person's ChatGPT login, which the agent of the data set's
+      // `subscription` sessions runs on: connected, so its turns go.
+      providerApps: [{ name: 'chatgpt', status: 'connected' }],
     };
   }
 
