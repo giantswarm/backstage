@@ -204,7 +204,7 @@ export function useMusterServerAvailability(
 ): MusterServerAvailability {
   const musterApi = useApiHolder().get(musterApiRef);
   const queryClient = useQueryClient();
-  // The muster plugin's own read of `/installations`, under its key, so the
+  // `useMusterInstallations`' read of `/installations`, under its key, so the
   // page header's installation selector and this share one cache entry.
   const installationInfo = useQuery({
     queryKey: musterInstallationsQueryKey(),

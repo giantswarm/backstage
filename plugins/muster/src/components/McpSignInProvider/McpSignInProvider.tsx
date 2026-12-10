@@ -1,6 +1,7 @@
 import {
   createContext,
   type ReactNode,
+  Suspense,
   useCallback,
   useContext,
   useEffect,
@@ -8,7 +9,7 @@ import {
   useState,
 } from 'react';
 import {
-  McpAuthDialog,
+  LazyMcpAuthDialog,
   QueryClientProvider,
   useMcpServersAwaitingSignIn,
   useConnectorLabels,
@@ -160,11 +161,13 @@ function StatusReader({
     return null;
   }
   return (
-    <McpAuthDialog
-      isOpen
-      onOpenChange={onDialogOpenChange}
-      installation={installation}
-    />
+    <Suspense fallback={null}>
+      <LazyMcpAuthDialog
+        isOpen
+        onOpenChange={onDialogOpenChange}
+        installation={installation}
+      />
+    </Suspense>
   );
 }
 

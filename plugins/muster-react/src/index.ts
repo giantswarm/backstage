@@ -95,6 +95,7 @@ export type {
   ConnectorSignInAlertProps,
 } from './components/ConnectorSignInAlert';
 export {
+  LazyMcpAuthDialog,
   McpAuthDialog,
   useMcpServersAwaitingSignIn,
 } from './components/McpAuthDialog';

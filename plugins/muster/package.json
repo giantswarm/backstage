@@ -33,7 +33,8 @@
     "pluginId": "muster",
     "pluginPackages": [
       "@giantswarm/backstage-plugin-muster",
-      "@giantswarm/backstage-plugin-muster-backend"
+      "@giantswarm/backstage-plugin-muster-backend",
+      "@giantswarm/backstage-plugin-muster-react"
     ]
   },
   "sideEffects": false,

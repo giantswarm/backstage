@@ -14,9 +14,9 @@ export const INSTALLATIONS_REFETCH_WHILE_UNKNOWN_MS = 5_000;
 
 /**
  * The key of the backend's installation list. Prefixed `muster` like every
- * read of this plugin, which is what keeps it out of the agent-platform
- * plugin's persisted cache when the hook runs under that client (the page
- * header) -- see `isUserScopedQueryKey` there.
+ * read of muster through this library, which is what keeps it out of the
+ * agent-platform plugin's persisted cache when the hook runs under that client
+ * (the page header) -- see `isUserScopedQueryKey` there.
  */
 export function musterInstallationsQueryKey() {
   return ['muster', 'installations'] as const;

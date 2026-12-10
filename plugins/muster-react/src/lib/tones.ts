@@ -5,14 +5,7 @@ import type {
 import { MCPServerSeverity } from './k8s';
 
 /**
- * The tone palette moved to `ui-react` once a second plugin needed it; this
- * re-export keeps muster's own ~13 importers on a local path.
- */
-export { toneColors, VIOLET } from '@giantswarm/backstage-plugin-ui-react';
-export type { Tone, ToneColors } from '@giantswarm/backstage-plugin-ui-react';
-
-/**
- * Maps the MCPServer severity used across the plugin onto a badge tone.
+ * Maps an MCPServer's severity onto a badge tone.
  *
  * Stays here rather than moving with the palette: it takes a muster type, so a
  * generic component library has no business knowing about it.
