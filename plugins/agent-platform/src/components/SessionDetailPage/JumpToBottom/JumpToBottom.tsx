@@ -24,6 +24,9 @@ const HEIGHT = 44;
 const FONT_SIZE = 'var(--bui-font-size-4)';
 const PADDING_INLINE = 'var(--bui-space-5)';
 
+/** The quiet round button's diameter (px). */
+const QUIET_SIZE = 44;
+
 /** How far above the composer's top edge the button floats. */
 const GAP_ABOVE_COMPOSER = 'var(--bui-space-3)';
 
@@ -97,8 +100,13 @@ const useStyles = makeStyles({
     position: 'absolute',
     bottom: GAP_ABOVE_COMPOSER,
     right: 0,
+    // Small, but in the primary colour of Send and the full button: seen on
+    // the white page at a glance, still out of the text's way.
+    width: QUIET_SIZE,
+    height: QUIET_SIZE,
     borderRadius: '50%',
-    boxShadow: 'var(--bui-shadow-2, 0 1px 4px rgba(0, 0, 0, 0.16))',
+    '& svg': { width: 24, height: 24 },
+    boxShadow: '0 2px 8px rgba(0, 0, 0, 0.24)',
     animation: `$fadeIn ${FADE_IN_MS}ms ease-out`,
     '@media (prefers-reduced-motion: reduce)': {
       animation: 'none',
@@ -129,8 +137,8 @@ export function JumpToBottom({
   isShown: boolean;
   /**
    * The reader is scrolling steadily back down a long conversation
-   * (`useHeadingDown`): without anything new below, a small round arrow
-   * offers the rest of the way. Never announced: the reader is already
+   * (`useHeadingDown`): without anything new below, a small round arrow in
+   * the primary colour offers the rest of the way. Never announced: the reader is already
    * on the way.
    */
   quiet?: boolean;
@@ -168,9 +176,10 @@ export function JumpToBottom({
       {!isShown && quiet && (
         <ButtonIcon
           aria-label={JUMP_TO_BOTTOM_LABEL}
-          variant="secondary"
+          variant="primary"
           className={classes.quiet}
-          icon={<ArrowDownwardIcon fontSize="small" />}
+          size="medium"
+          icon={<ArrowDownwardIcon />}
           onPress={onJump}
         />
       )}
