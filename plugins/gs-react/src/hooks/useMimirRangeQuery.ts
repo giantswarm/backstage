@@ -44,13 +44,6 @@ export function useMimirRangeQuery(options: {
    * boundary passes, losing scroll position and table sort for a round trip.
    */
   keepPreviousAnswer?: boolean;
-  /**
-   * How long the answer stays cached after no view reads it, in milliseconds
-   * (react-query's `gcTime`, default five minutes). A prefetch passes a
-   * longer one so its answers are still there when the view opens; the
-   * longest asked for a query wins.
-   */
-  gcTime?: number;
 }) {
   const {
     installationName,
@@ -61,7 +54,6 @@ export function useMimirRangeQuery(options: {
     enabled = true,
     refetchInterval,
     keepPreviousAnswer = false,
-    gcTime,
   } = options;
 
   const mimirApi = useApi(mimirApiRef);
@@ -111,7 +103,6 @@ export function useMimirRangeQuery(options: {
     retry: mimirQueryRetry,
     ...mimirPollingOptions(refetchInterval),
     placeholderData: keepPreviousAnswer ? keepPreviousData : undefined,
-    ...(gcTime === undefined ? {} : { gcTime }),
   });
   const isLoading = isAwaitingData({ isPending, fetchStatus });
 

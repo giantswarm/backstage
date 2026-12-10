@@ -94,13 +94,10 @@ export function useUsageOrganizations(
   window: UsageWindow,
   /** The namespace the page is narrowed to, if any (`?organization=`). */
   selected?: string,
-  /** How long the answers stay cached once unread; see `useMimirQuery`. */
-  gcTime?: number,
 ): UsageOrganizationsView {
-  const coverage = useUsageRecordingCoverage(installation, gcTime);
+  const coverage = useUsageRecordingCoverage(installation);
   const seen = useMimirQuery({
     installationName: installation ?? '',
-    gcTime,
     query: organizationsSeenQueryFor(
       window.kind === 'month'
         ? { month: window.month, recordedSeconds: coverage.recordedSeconds }
@@ -114,7 +111,6 @@ export function useUsageOrganizations(
   });
   const present = useMimirQuery({
     installationName: installation ?? '',
-    gcTime,
     query: namespacesPresentQuery(),
     enabled: Boolean(installation),
   });

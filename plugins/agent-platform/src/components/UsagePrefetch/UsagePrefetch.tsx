@@ -6,9 +6,9 @@ import {
 import { useLlmUsageView } from '../../hooks/useLlmUsageView';
 import { useUsageOrganizations } from '../../hooks/useUsageOrganizations';
 import {
+  browserStorage,
   claimUsagePrefetch,
   USAGE_PREFETCH_DELAY_MS,
-  USAGE_PREFETCH_GC_MS,
   usagePrefetchWindows,
 } from '../../lib/usagePrefetch';
 
@@ -22,21 +22,19 @@ import {
  * home page's own reads go first, then runs the Cost tab's queries exactly as
  * the tab does (the same hooks, so the same query keys) for the default
  * window and the one last chosen, across every organization, in the Usage
- * screen's installation scope. Once they answered it unmounts, so nothing
- * refetches them on window focus; the answers stay cached for
- * `USAGE_PREFETCH_GC_MS`. A tab reads ahead at most every
- * `USAGE_PREFETCH_EVERY_MS`.
+ * screen's installation scope. Once they answered it unmounts; the plugin's
+ * query client keeps the answers an hour after nothing reads them. A tab
+ * reads ahead at most every `USAGE_PREFETCH_EVERY_MS`, counted from when a
+ * read-ahead starts, so a home page left within the delay claims nothing.
  */
 export function UsagePrefetch() {
   const [windows, setWindows] = useState<UsageWindowDays[]>([]);
   useEffect(() => {
-    if (!claimUsagePrefetch(globalThis.sessionStorage)) {
-      return undefined;
-    }
-    const timer = setTimeout(
-      () => setWindows(usagePrefetchWindows(globalThis.localStorage)),
-      USAGE_PREFETCH_DELAY_MS,
-    );
+    const timer = setTimeout(() => {
+      if (claimUsagePrefetch(browserStorage('sessionStorage'))) {
+        setWindows(usagePrefetchWindows(browserStorage('localStorage')));
+      }
+    }, USAGE_PREFETCH_DELAY_MS);
     return () => clearTimeout(timer);
   }, []);
   const done = useCallback(
@@ -62,17 +60,11 @@ function UsageWindowPrefetch({
   days: UsageWindowDays;
   onDone: (days: UsageWindowDays) => void;
 }) {
-  const view = useLlmUsageView({
+  const view = useLlmUsageView({ days, comparePrevious: true });
+  const organizations = useUsageOrganizations(view.installation, {
+    kind: 'days',
     days,
-    comparePrevious: true,
-    gcTime: USAGE_PREFETCH_GC_MS,
   });
-  const organizations = useUsageOrganizations(
-    view.installation,
-    { kind: 'days', days },
-    undefined,
-    USAGE_PREFETCH_GC_MS,
-  );
   const settled = view.state !== 'loading' && !organizations.isLoading;
   useEffect(() => {
     if (settled) {

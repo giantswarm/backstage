@@ -157,43 +157,47 @@ export const RECORDED_USAGE_SERIES: Readonly<Record<string, string>> = {
 };
 
 /**
- * One sample per evaluation of the recording rules: counted over a lookback,
- * how far back the recorded series reach.
+ * One sample per evaluation of the recording rules, every 5 minutes: where
+ * they are missing, the recorded series have a gap.
  */
 export const USAGE_RECORDING_HEARTBEAT =
   'agentgateway:usage_recording:heartbeat';
 
-/** The rules' evaluation interval, the time one heartbeat sample stands for. */
-export const USAGE_RECORDING_INTERVAL_SECONDS = 300;
-
 /**
- * How far back {@link usageRecordingCoverageQuery} counts: past the longest
+ * How far back {@link usageRecordingCoverageQuery} looks: past the longest
  * reach a usage view has, a 90-day window compared with the 90 days before.
  */
-export const USAGE_RECORDING_LOOKBACK = '400d';
+export const USAGE_RECORDING_LOOKBACK_SECONDS = 400 * 86400;
 
-/** The heartbeat samples over the lookback; see {@link usageRecordingCoverageSeconds}. */
+/**
+ * Seconds since the last gap in the recorded series, up to the lookback.
+ *
+ * An hour counts as recorded when it holds all twelve heartbeats of the rules'
+ * 5-minute evaluations; the answer is the time since the latest hour that does
+ * not, checked hourly. An evaluation the ruler missed lost its interval's
+ * growth for good, so a window reaching past it reads the raw counters. No
+ * gap in the lookback: the subquery is empty and the lookback answers.
+ */
 export function usageRecordingCoverageQuery(): string {
-  return `count_over_time(${USAGE_RECORDING_HEARTBEAT}[${USAGE_RECORDING_LOOKBACK}])`;
+  const lookback = formatDuration(USAGE_RECORDING_LOOKBACK_SECONDS);
+  return `(time() - max_over_time((vector(time()) unless on() (count_over_time(${USAGE_RECORDING_HEARTBEAT}[1h]) >= 12))[${lookback}:1h])) or vector(${USAGE_RECORDING_LOOKBACK_SECONDS})`;
 }
 
 /**
- * How many seconds back from now the recorded series reach, from the answer
- * of {@link usageRecordingCoverageQuery}: the heartbeat samples times the
- * interval, rounded down to whole hours so a query key built from it moves
- * once an hour rather than every evaluation. A missed evaluation counts as
- * not covered, so the reach errs short and the raw series answer for it.
- * `0` when the rules do not run (no series) or the answer is not a number.
+ * How many seconds back from now the recorded series reach without a gap,
+ * from the answer of {@link usageRecordingCoverageQuery}, rounded down to
+ * whole hours so a query key built from it moves at most once an hour, and
+ * less the hour the check may be late by. `0` when the rules do not run or
+ * the answer is not a number.
  */
 export function usageRecordingCoverageSeconds(
   result: ReadonlyArray<{ value?: readonly [unknown, unknown] }> | undefined,
 ): number {
-  const samples = Number(result?.[0]?.value?.[1]);
-  if (!Number.isFinite(samples) || samples <= 0) {
+  const seconds = Number(result?.[0]?.value?.[1]);
+  if (!Number.isFinite(seconds) || seconds <= 0) {
     return 0;
   }
-  const seconds = samples * USAGE_RECORDING_INTERVAL_SECONDS;
-  return Math.floor(seconds / 3600) * 3600;
+  return Math.max(0, Math.floor(seconds / 3600) * 3600 - 3600);
 }
 
 /**

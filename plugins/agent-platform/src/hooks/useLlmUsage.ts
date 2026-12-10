@@ -76,12 +76,6 @@ export type LlmUsageOptions = Omit<LlmUsageQueryOptions, 'org'> & {
    * two more queries only that view reads.
    */
   byPerson?: boolean;
-  /**
-   * How long the answers stay cached once no view reads them, in
-   * milliseconds; see `useMimirQuery`. For the prefetch, whose answers must
-   * outlive it until the view opens.
-   */
-  gcTime?: number;
 };
 
 /**
@@ -143,7 +137,6 @@ export function useLlmUsage(
     comparePrevious = false,
     dailyCalls = false,
     byPerson = false,
-    gcTime,
   } = options;
   const { directory, platformNamespaceOf, organizationsOf, isLoadingOf } =
     useOrganizationDirectory();
@@ -197,7 +190,7 @@ export function useLlmUsage(
   );
   const installationName = installation ?? '';
   // How far back the recorded usage series reach; every query waits for it.
-  const coverage = useUsageRecordingCoverage(installation, gcTime);
+  const coverage = useUsageRecordingCoverage(installation);
   const { recordedSeconds } = coverage;
   const enabled =
     Boolean(installation) && !queriesUndecided && !coverage.isLoading;
@@ -289,14 +282,12 @@ export function useLlmUsage(
   // view asks for them.
   const costByPerson = useMimirQuery({
     installationName,
-    gcTime,
     query: personQueries.cost,
     enabled: enabled && byPerson,
     keepPreviousAnswer: true,
   });
   const tokensByPerson = useMimirQuery({
     installationName,
-    gcTime,
     query: personQueries.tokens,
     enabled: enabled && byPerson,
     keepPreviousAnswer: true,
@@ -304,63 +295,54 @@ export function useLlmUsage(
 
   const cost = useMimirQuery({
     installationName,
-    gcTime,
     query: llmUsageQueries.cost,
     enabled,
     keepPreviousAnswer: true,
   });
   const tokens = useMimirQuery({
     installationName,
-    gcTime,
     query: llmUsageQueries.tokens,
     enabled,
     keepPreviousAnswer: true,
   });
   const calls = useMimirQuery({
     installationName,
-    gcTime,
     query: llmUsageQueries.calls,
     enabled,
     keepPreviousAnswer: true,
   });
   const p50 = useMimirQuery({
     installationName,
-    gcTime,
     query: llmUsageQueries.durationP50,
     enabled,
     keepPreviousAnswer: true,
   });
   const p95 = useMimirQuery({
     installationName,
-    gcTime,
     query: llmUsageQueries.durationP95,
     enabled,
     keepPreviousAnswer: true,
   });
   const outputTokensPerSecond = useMimirQuery({
     installationName,
-    gcTime,
     query: llmUsageQueries.outputTokensPerSecond,
     enabled,
     keepPreviousAnswer: true,
   });
   const requestsByStatus = useMimirQuery({
     installationName,
-    gcTime,
     query: llmUsageQueries.requestsByStatus,
     enabled,
     keepPreviousAnswer: true,
   });
   const unpricedLookups = useMimirQuery({
     installationName,
-    gcTime,
     query: llmUsageQueries.unpricedLookups,
     enabled,
     keepPreviousAnswer: true,
   });
   const costPerDay = useMimirRangeQuery({
     installationName,
-    gcTime,
     query: llmUsageRangeQueries.costPerDayByModel,
     start,
     end,
@@ -372,7 +354,6 @@ export function useLlmUsage(
   });
   const tokensPerDay = useMimirRangeQuery({
     installationName,
-    gcTime,
     query: llmUsageRangeQueries.tokensPerDayByType,
     start,
     end,
@@ -385,7 +366,6 @@ export function useLlmUsage(
 
   const costToday = useMimirQuery({
     installationName,
-    gcTime,
     query: todayQueries.costByModel,
     enabled: enabled && hasToday,
     // This key moves every five minutes by design, so it must not read as a
@@ -394,7 +374,6 @@ export function useLlmUsage(
   });
   const tokensToday = useMimirQuery({
     installationName,
-    gcTime,
     query: todayQueries.tokensByType,
     enabled: enabled && hasToday,
     // This key moves every five minutes by design, so it must not read as a
@@ -406,7 +385,6 @@ export function useLlmUsage(
   // today's-partial split as the two charts above, only when asked for.
   const callsPerDay = useMimirRangeQuery({
     installationName,
-    gcTime,
     query: llmUsageRangeQueries.callsPerDay,
     start,
     end,
@@ -416,7 +394,6 @@ export function useLlmUsage(
   });
   const callsToday = useMimirQuery({
     installationName,
-    gcTime,
     query: todayQueries.calls,
     enabled: enabled && dailyCalls && hasToday,
     keepPreviousAnswer: true,
@@ -424,20 +401,17 @@ export function useLlmUsage(
 
   const previousCost = useMimirQuery({
     installationName,
-    gcTime,
     query: llmUsageQueries.previousCost ?? '',
     enabled: enabled && comparePrevious && hasPrevious,
   });
   const dataBeforePreviousWindow = useMimirQuery({
     installationName,
-    gcTime,
     query: llmUsageQueries.dataBeforePreviousWindow ?? '',
     enabled: enabled && comparePrevious && hasPrevious,
   });
   // Whether the "data starts on …" note may show at all; see `dataStart`.
   const dataBeforeWindow = useMimirQuery({
     installationName,
-    gcTime,
     query: llmUsageQueries.dataBeforeWindow,
     enabled,
   });

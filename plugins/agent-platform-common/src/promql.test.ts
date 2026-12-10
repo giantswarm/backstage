@@ -55,9 +55,10 @@ describe('promqlString', () => {
 });
 
 describe('usageIncrease', () => {
-  const now = Date.UTC(2026, 11, 10, 12) ;
+  const now = Date.UTC(2026, 11, 10, 12);
   const DAY = 86400;
-  const cost = 'agentgateway_gen_ai_client_cost_usd_total{agent_namespace="org-a"}';
+  const cost =
+    'agentgateway_gen_ai_client_cost_usd_total{agent_namespace="org-a"}';
 
   it('reads the recorded series when they reach back over the window', () => {
     expect(usageIncrease(cost, '30d', { recordedSeconds: 30 * DAY, now })).toBe(
@@ -77,10 +78,18 @@ describe('usageIncrease', () => {
   it('counts an offset into the reach, and keeps it on the recorded series', () => {
     // The previous 30 days reach 60 days back.
     expect(
-      usageIncrease(cost, '30d', { offset: '30d', recordedSeconds: 45 * DAY, now }),
+      usageIncrease(cost, '30d', {
+        offset: '30d',
+        recordedSeconds: 45 * DAY,
+        now,
+      }),
     ).toBe(counterIncrease(cost, '30d', '30d'));
     expect(
-      usageIncrease(cost, '30d', { offset: '30d', recordedSeconds: 60 * DAY, now }),
+      usageIncrease(cost, '30d', {
+        offset: '30d',
+        recordedSeconds: 60 * DAY,
+        now,
+      }),
     ).toContain('[30d] offset 30d))');
   });
 
@@ -100,18 +109,31 @@ describe('usageIncrease', () => {
   it('reads the raw requests of any listener but the inference one', () => {
     const covered = { recordedSeconds: 400 * DAY, now };
     expect(
-      usageIncrease('agentgateway_requests_total{listener="llm"}', '7d', covered),
+      usageIncrease(
+        'agentgateway_requests_total{listener="llm"}',
+        '7d',
+        covered,
+      ),
     ).toBe(
       '(sum_over_time(agentgateway:llm_requests:increase5m{listener="llm"}[7d]))',
     );
     expect(
-      usageIncrease('agentgateway_requests_total{listener="mcp"}', '7d', covered),
-    ).toBe(counterIncrease('agentgateway_requests_total{listener="mcp"}', '7d'));
+      usageIncrease(
+        'agentgateway_requests_total{listener="mcp"}',
+        '7d',
+        covered,
+      ),
+    ).toBe(
+      counterIncrease('agentgateway_requests_total{listener="mcp"}', '7d'),
+    );
   });
 
   it('leaves a counter without a recorded form on the raw series', () => {
     expect(
-      usageIncrease('some_other_total', '7d', { recordedSeconds: 400 * DAY, now }),
+      usageIncrease('some_other_total', '7d', {
+        recordedSeconds: 400 * DAY,
+        now,
+      }),
     ).toBe(counterIncrease('some_other_total', '7d'));
   });
 });
@@ -123,15 +145,18 @@ describe('usageReachSeconds', () => {
 });
 
 describe('usageRecordingCoverageSeconds', () => {
-  it('counts the heartbeat samples, rounded down to whole hours', () => {
+  it('reads the seconds since the last gap, whole hours less one', () => {
     expect(usageRecordingCoverageQuery()).toBe(
-      'count_over_time(agentgateway:usage_recording:heartbeat[400d])',
+      '(time() - max_over_time((vector(time()) unless on() (count_over_time(agentgateway:usage_recording:heartbeat[1h]) >= 12))[400d:1h])) or vector(34560000)',
     );
-    // 25 samples of 5 minutes: 2h05m, so 2h.
-    expect(usageRecordingCoverageSeconds([{ value: [0, '25'] }])).toBe(7200);
+    // 10h 20m since the last gap: 10h, less the hour the check may lag.
+    expect(usageRecordingCoverageSeconds([{ value: [0, '37200'] }])).toBe(
+      9 * 3600,
+    );
   });
 
   it('is 0 without rules or without a number', () => {
+    expect(usageRecordingCoverageSeconds([{ value: [0, '1800'] }])).toBe(0);
     expect(usageRecordingCoverageSeconds([])).toBe(0);
     expect(usageRecordingCoverageSeconds(undefined)).toBe(0);
     expect(usageRecordingCoverageSeconds([{ value: [0, 'NaN'] }])).toBe(0);

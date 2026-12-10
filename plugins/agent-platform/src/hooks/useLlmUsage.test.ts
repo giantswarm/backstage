@@ -717,15 +717,19 @@ describe('useLlmUsage and the recorded usage series', () => {
   });
 
   it('reads the recorded series for a window they cover, the raw counters beyond', () => {
-    // 10 days of heartbeat samples, one every 5 minutes.
+    // 10 days since the last gap in the recorded series.
     answers.set(usageRecordingCoverageQuery(), [
-      { metric: {}, value: [0, String(10 * 288)] },
+      { metric: {}, value: [0, String(10 * 86400)] },
     ]);
 
-    renderHook(() => useLlmUsage('gazelle', { days: 7, comparePrevious: true }));
+    renderHook(() =>
+      useLlmUsage('gazelle', { days: 7, comparePrevious: true }),
+    );
 
     const cost = [...issued].find(query =>
-      query.startsWith('sum by (agent_namespace, agent, gen_ai_response_model, gen_ai_token_type) (sum_over_time(agentgateway:gen_ai_client_cost_usd:increase5m'),
+      query.startsWith(
+        'sum by (agent_namespace, agent, gen_ai_response_model, gen_ai_token_type) (sum_over_time(agentgateway:gen_ai_client_cost_usd:increase5m',
+      ),
     );
     expect(cost).toBeDefined();
     // The 7 days before reach 14 days back, past the recorded series.

@@ -2,17 +2,19 @@ import { act, render } from '@testing-library/react';
 import { UsagePrefetch } from './UsagePrefetch';
 import {
   USAGE_PREFETCH_DELAY_MS,
-  USAGE_PREFETCH_GC_MS,
   rememberUsageWindowDays,
 } from '../../lib/usagePrefetch';
 
 /** The Cost tab reads each prefetch made, and whether they answered. */
-const reads: Array<{ days?: number; gcTime?: number }> = [];
+const reads: Array<{ days?: number; comparePrevious?: boolean }> = [];
 let loading = true;
 
 jest.mock('../../hooks/useLlmUsageView', () => ({
-  useLlmUsageView: (options: { days?: number; gcTime?: number }) => {
-    reads.push({ days: options.days, gcTime: options.gcTime });
+  useLlmUsageView: (options: { days?: number; comparePrevious?: boolean }) => {
+    reads.push({
+      days: options.days,
+      comparePrevious: options.comparePrevious,
+    });
     return { state: loading ? 'loading' : 'ready', installation: 'gazelle' };
   },
 }));
@@ -39,7 +41,7 @@ afterEach(() => {
 });
 
 describe('UsagePrefetch', () => {
-  it("reads the Cost tab's figures after a delay, kept cached for longer", () => {
+  it("reads the Cost tab's figures after a delay", () => {
     render(<UsagePrefetch />);
     expect(reads).toHaveLength(0);
 
@@ -47,7 +49,7 @@ describe('UsagePrefetch', () => {
       jest.advanceTimersByTime(USAGE_PREFETCH_DELAY_MS);
     });
 
-    expect(reads.at(-1)).toEqual({ days: 30, gcTime: USAGE_PREFETCH_GC_MS });
+    expect(reads.at(-1)).toEqual({ days: 30, comparePrevious: true });
   });
 
   it('reads the window last chosen after the default one, then stops', () => {
@@ -66,6 +68,15 @@ describe('UsagePrefetch', () => {
     reads.length = 0;
     rerender(<UsagePrefetch />);
     expect(reads).toHaveLength(0);
+  });
+
+  it('claims nothing when the page is left before the delay', () => {
+    render(<UsagePrefetch />).unmount();
+    render(<UsagePrefetch />);
+    act(() => {
+      jest.advanceTimersByTime(USAGE_PREFETCH_DELAY_MS);
+    });
+    expect(reads.at(-1)?.days).toBe(30);
   });
 
   it('reads once per interval in a tab', () => {

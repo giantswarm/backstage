@@ -77,7 +77,6 @@ const UsagePrefetch = lazy(() =>
   })),
 );
 
-
 const useStyles = makeStyles({
   /**
    * Centers the whole new-session block in the content area, vertically and

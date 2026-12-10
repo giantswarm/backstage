@@ -1,4 +1,5 @@
 import {
+  browserStorage,
   claimUsagePrefetch,
   rememberUsageWindowDays,
   USAGE_PREFETCH_EVERY_MS,
@@ -60,5 +61,28 @@ describe('usagePrefetchWindows', () => {
     const storage = memoryStorage();
     rememberUsageWindowDays(storage, 45);
     expect(usagePrefetchWindows(storage)).toEqual([30]);
+  });
+});
+
+describe('browserStorage', () => {
+  it('is undefined where reading the storage throws', () => {
+    const descriptor = Object.getOwnPropertyDescriptor(
+      globalThis,
+      'localStorage',
+    );
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      get: () => {
+        throw new DOMException('blocked', 'SecurityError');
+      },
+    });
+    try {
+      expect(browserStorage('localStorage')).toBeUndefined();
+      expect(usagePrefetchWindows(browserStorage('localStorage'))).toEqual([
+        30,
+      ]);
+    } finally {
+      Object.defineProperty(globalThis, 'localStorage', descriptor!);
+    }
   });
 });

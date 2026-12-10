@@ -10,17 +10,30 @@ import {
  * background, so the Cost tab opens from the cache: see `UsagePrefetch`.
  */
 
-/** How long the read-ahead answers stay cached once nothing reads them. */
-export const USAGE_PREFETCH_GC_MS = 30 * 60_000;
-
 /**
- * How often a tab reads ahead again: shorter than the cache time, so a portal
- * in use keeps the answers cached without reading more often than this.
+ * How often a tab reads ahead again. The plugin's query client keeps an
+ * answer an hour after nothing reads it (`QueryClientProvider`), so a portal
+ * in use keeps the answers cached.
  */
 export const USAGE_PREFETCH_EVERY_MS = 25 * 60_000;
 
 /** How long after the home page mounts the read-ahead starts. */
 export const USAGE_PREFETCH_DELAY_MS = 5_000;
+
+/**
+ * The browser's local or session storage, or `undefined` where reading it
+ * throws: a browser that blocks site data throws on the property itself, not
+ * only on a read.
+ */
+export function browserStorage(
+  kind: 'localStorage' | 'sessionStorage',
+): Storage | undefined {
+  try {
+    return globalThis[kind];
+  } catch {
+    return undefined;
+  }
+}
 
 const LAST_READ_KEY = 'agent-platform:usage-prefetch-at';
 const LAST_WINDOW_KEY = 'agent-platform:usage-window-days';

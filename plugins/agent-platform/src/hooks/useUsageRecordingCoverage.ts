@@ -15,20 +15,17 @@ import {
  * installation whose rules do not run, is `0`: every query reads the raw
  * counters, as before the rules.
  */
-export function useUsageRecordingCoverage(
-  installation: string | undefined,
-  gcTime?: number,
-): { recordedSeconds: number; isLoading: boolean } {
+export function useUsageRecordingCoverage(installation: string | undefined): {
+  recordedSeconds: number;
+  isLoading: boolean;
+} {
   const coverage = useMimirQuery({
     installationName: installation ?? '',
-    gcTime,
     query: usageRecordingCoverageQuery(),
     enabled: Boolean(installation),
   });
   return {
-    recordedSeconds: usageRecordingCoverageSeconds(
-      coverage.data?.data?.result,
-    ),
+    recordedSeconds: usageRecordingCoverageSeconds(coverage.data?.data?.result),
     isLoading: coverage.isLoading,
   };
 }
