@@ -696,8 +696,11 @@ and a cluster's first pool registers its KServe backend.
   the uninstall. A deleted cluster shows as deleting for 30 seconds
   (`FIXTURE_CLUSTER_UNINSTALL_MS`), then is gone from the Kubernetes fixture
   and from `list_clusters`, leaving one default app (`<cluster>-security-bundle`)
-  that the dialog's Finish removal removes; after that nothing of it is left.
-  This holds until the scenario is switched or the page reloads. In `many`,
+  that the dialog's Finish removal removes. A cluster in git then has
+  nothing left. One deployed directly also has `<cluster>-log-shipper`, a
+  release another owner made: every later pass leaves it and names it in its
+  warnings, cluster-manager's one warning of `delete_cluster`, so its removal
+  never reaches nothing left. The first pass has no warnings. This holds until the scenario is switched or the page reloads. In `many`,
   the Kustomization of each GPU cluster in git is gone: `list_clusters` gives
   its `commitTarget` with a `note`, mode `commit` is refused and mode `apply`
   deletes it (nettle-rowan on meadow).

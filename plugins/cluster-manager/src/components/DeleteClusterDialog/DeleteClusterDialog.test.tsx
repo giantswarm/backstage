@@ -190,7 +190,7 @@ function nothingLeftError() {
 }
 
 const OTHER_OWNER_WARNING =
-  'HelmRelease org-acme/demo1-extra is managed by someone else and is left: remove it by the means that created it';
+  'HelmRelease org-acme/demo1-extra was not created by cluster-manager and is left: remove it by the means that created it';
 
 /** Only another owner's object is left: cluster-manager names it and removes nothing. */
 const OTHER_OWNERS = dryRun([], { warnings: [OTHER_OWNER_WARNING] });
@@ -1283,6 +1283,26 @@ describe('DeleteClusterDialog', () => {
       );
       expect(group).not.toHaveTextContent('with the uninstall');
     });
+  });
+
+  it("shows a pass's warnings as cluster-manager notes", async () => {
+    const user = userEvent.setup();
+    await renderDialog(
+      {
+        passes: [
+          pass([object('HelmRelease', 'demo1', 'delete')], {
+            warnings: [OTHER_OWNER_WARNING],
+          }),
+        ],
+        checks: [OTHER_OWNERS],
+      },
+      false,
+    );
+    await deleteCluster(user);
+
+    const notes = await screen.findByTestId('pass-warnings');
+    expect(notes).toHaveTextContent('cluster-manager notes');
+    expect(notes).toHaveTextContent(OTHER_OWNER_WARNING);
   });
 
   describe('when the removal ends for the page', () => {

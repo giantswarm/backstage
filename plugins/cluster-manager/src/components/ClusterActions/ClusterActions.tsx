@@ -1,4 +1,11 @@
-import { useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
 import { toastApiRef, useApi } from '@backstage/frontend-plugin-api';
 import { Button } from '@backstage/ui';
 import {
@@ -219,48 +226,56 @@ export function DeleteClusterAction() {
 /** The id of Delete cluster… in the page's ⋮ menu. */
 const DELETE_ITEM_ID = 'delete-cluster';
 
+/** Opens the Delete dialog of `ClusterDeletionProvider` for a cluster. */
+const ClusterDeletionContext = createContext<
+  ((target: ClusterPageTarget) => void) | undefined
+>(undefined);
+
 /**
- * The ⋮ menu of the Platform section's cluster page: the page's own `items`,
- * then **Delete cluster…** by the classic page's rule
- * (`useDeleteClusterOffer`), set apart from them, disabled with the reason
- * where the installation's muster has no per-user sign-in, and left out
- * where nothing is offered. Once the dialog lets go of the removal it says
- * how the removal stands and calls `onRemoved`, where the app leaves for the
- * clusters list. Renders inside the page's cluster provider, which
- * `useClusterPageTarget` reads (`PlatformClusterPage`'s `renderMenu`).
+ * Holds the Delete dialog of the Platform section's cluster page above the
+ * page, so that it outlasts the page: once the cluster is gone, the page
+ * reads it no more and shows that, taking its header and ⋮ menu away, while
+ * the dialog still watches the removal and offers **Finish removal**. Once
+ * the dialog lets go of the removal it says how the removal stands and calls
+ * `onRemoved`, where the app leaves for the clusters list.
+ * `ClusterMoreActionsMenu` below it opens the dialog.
  */
-export function ClusterMoreActionsMenu({
-  items,
+export function ClusterDeletionProvider({
   onRemoved,
+  children,
 }: {
-  items: MoreActionsMenuItem[];
   onRemoved: () => void;
+  children: ReactNode;
 }) {
   const toastApi = useApi(toastApiRef);
-  const offer = useDeleteClusterOffer();
-  const name = offer.subject?.name;
-  const disabled = Boolean(offer.disabledReason);
-  const withDelete: MoreActionsMenuItem[] =
-    (offer.offered && offer.available) || disabled
-      ? [
-          ...items,
-          {
-            id: DELETE_ITEM_ID,
-            label: 'Delete cluster…',
-            danger: true,
-            separatorBefore: items.length > 0,
-            isDisabled: disabled,
-            disabledReason: offer.disabledReason,
-            onAction: () => offer.setOpened(offer.offered),
-          },
-        ]
-      : items;
+  const [opened, setOpened] = useState<ClusterPageTarget>();
+  // The dialog keeps the cluster it was opened for: once closed, it is
+  // unmounted, and a reopening starts afresh.
+  const [subject, setSubject] = useState<ClusterPageTarget>();
+  const { info } = useClusterManagerInfo(subject?.installationName);
+  const open = useCallback((target: ClusterPageTarget) => {
+    setSubject(target);
+    setOpened(target);
+  }, []);
+  const name = subject?.name;
   return (
-    <>
-      <MoreActionsMenu items={withDelete} />
-      {offer.available && (
-        <OfferedDeleteDialog
-          offer={offer}
+    <ClusterDeletionContext.Provider value={open}>
+      {children}
+      {subject && opened && (
+        <DeleteClusterDialog
+          isOpen
+          onOpenChange={isOpen => {
+            if (!isOpen) {
+              setOpened(undefined);
+            }
+          }}
+          installation={subject.installationName}
+          organization={subject.organization}
+          name={subject.name}
+          commitOffered={offersCommit(
+            info,
+            CLUSTER_MANAGER_TOOLS.deleteCluster,
+          )}
           onDeleted={outcome => {
             toastApi.post(
               outcome === 'complete'
@@ -282,6 +297,50 @@ export function ClusterMoreActionsMenu({
           }}
         />
       )}
-    </>
+    </ClusterDeletionContext.Provider>
   );
+}
+
+/**
+ * The ⋮ menu of the Platform section's cluster page: the page's own `items`,
+ * then **Delete cluster…** by the classic page's rule
+ * (`useDeleteClusterOffer`), set apart from them, disabled with the reason
+ * where the installation's muster has no per-user sign-in, and left out
+ * where nothing is offered. It opens the dialog of the
+ * `ClusterDeletionProvider` above the page. Renders inside the page's
+ * cluster provider, which `useClusterPageTarget` reads
+ * (`PlatformClusterPage`'s `renderMenu`).
+ */
+export function ClusterMoreActionsMenu({
+  items,
+}: {
+  items: MoreActionsMenuItem[];
+}) {
+  const open = useContext(ClusterDeletionContext);
+  const offer = useDeleteClusterOffer();
+  const disabled = Boolean(offer.disabledReason);
+  const offered = open && offer.offered && offer.available;
+  const withDelete: MoreActionsMenuItem[] = useMemo(
+    () =>
+      offered || disabled
+        ? [
+            ...items,
+            {
+              id: DELETE_ITEM_ID,
+              label: 'Delete cluster…',
+              danger: true,
+              separatorBefore: items.length > 0,
+              isDisabled: disabled,
+              disabledReason: offer.disabledReason,
+              onAction: () => {
+                if (offer.offered) {
+                  open?.(offer.offered);
+                }
+              },
+            },
+          ]
+        : items,
+    [items, offered, disabled, offer.disabledReason, offer.offered, open],
+  );
+  return <MoreActionsMenu items={withDelete} />;
 }

@@ -110,7 +110,7 @@ describe('ClusterDeletionFixtureState', () => {
     ).toContain('HelmRelease');
   });
 
-  it('leaves a default app after the uninstall, which the second pass removes, then nothing', () => {
+  it("leaves a default app after the uninstall, which the second pass removes; another owner's release stays, named in the warnings", () => {
     const { direct } = clusters();
     let now = Date.parse('2026-12-01T10:00:00Z');
     jest.spyOn(Date, 'now').mockImplementation(() => now);
@@ -121,20 +121,47 @@ describe('ClusterDeletionFixtureState', () => {
         mode: 'apply',
         dryRun,
       });
+    // The first pass names no warning: cluster-manager's only one is for
+    // another owner's leftover.
+    expect(apply(true).warnings).toBeUndefined();
     apply(false);
 
     now += FIXTURE_CLUSTER_UNINSTALL_MS;
     // Gone from what cluster-manager lists.
     expect(listed(direct.installation, direct.name)).toBeUndefined();
-    expect(apply(true).objects).toEqual([
+    const warning = `HelmRelease org-${direct.args.organization}/${direct.name}-log-shipper was not created by cluster-manager and is left: remove it by the means that created it`;
+    expect(apply(true)).toEqual(
       expect.objectContaining({
-        kind: 'HelmRelease',
-        name: `${direct.name}-security-bundle`,
-        action: 'would-delete',
+        objects: [
+          expect.objectContaining({
+            kind: 'HelmRelease',
+            name: `${direct.name}-security-bundle`,
+            action: 'would-delete',
+          }),
+        ],
+        warnings: [warning],
       }),
-    ]);
+    );
     expect(apply(false).objects[0].action).toBe('delete');
-    expect(() => apply(true)).toThrow(/nothing of it is left/);
+    expect(apply(true)).toEqual(
+      expect.objectContaining({ objects: [], warnings: [warning] }),
+    );
+  });
+
+  it('leaves nothing of a cluster in git once its removal pull request is merged and the leftover removed', () => {
+    const { inGit } = clusters();
+    let now = Date.parse('2026-12-01T10:00:00Z');
+    jest.spyOn(Date, 'now').mockImplementation(() => now);
+    const state = new ClusterDeletionFixtureState(data, undefined, () => now);
+    const call = (mode: 'apply' | 'commit', dryRun: boolean) =>
+      state.deleteCluster(inGit.installation, { ...inGit.args, mode, dryRun });
+    call('commit', false);
+    call('apply', false);
+
+    now += FIXTURE_CLUSTER_UNINSTALL_MS;
+    expect(call('apply', true).warnings).toBeUndefined();
+    call('apply', false);
+    expect(() => call('apply', true)).toThrow(/nothing of it is left/);
   });
 
   it('deletes a cluster in git whose Kustomization is gone directly, naming the note in list_clusters', () => {

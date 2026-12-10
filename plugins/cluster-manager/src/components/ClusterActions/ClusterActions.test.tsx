@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import type { ClusterPageTarget } from '@giantswarm/backstage-plugin-gs';
 
 import {
+  ClusterDeletionProvider,
   ClusterMoreActionsMenu,
   CreateClusterAction,
   DeleteClusterAction,
@@ -241,8 +242,22 @@ describe('CreateClusterAction', () => {
 
 const OWN = [{ id: 'manifest', label: 'View manifest', onAction: jest.fn() }];
 
+function Page({
+  onRemoved = jest.fn(),
+  withMenu = true,
+}: {
+  onRemoved?: () => void;
+  withMenu?: boolean;
+}) {
+  return (
+    <ClusterDeletionProvider onRemoved={onRemoved}>
+      {withMenu ? <ClusterMoreActionsMenu items={OWN} /> : <p>No cluster</p>}
+    </ClusterDeletionProvider>
+  );
+}
+
 function renderMenu(onRemoved = jest.fn()) {
-  return render(<ClusterMoreActionsMenu items={OWN} onRemoved={onRemoved} />);
+  return render(<Page onRemoved={onRemoved} />);
 }
 
 describe('ClusterMoreActionsMenu', () => {
@@ -328,4 +343,22 @@ describe('ClusterMoreActionsMenu', () => {
       expect(onRemoved).toHaveBeenCalledTimes(1);
     },
   );
+
+  it('keeps the open dialog once the page takes its menu away, as when it no longer reads the gone cluster', async () => {
+    const user = userEvent.setup();
+    mockTarget.mockReturnValue(CREATED);
+    const { rerender } = renderMenu();
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
+    await user.click(
+      await screen.findByRole('menuitem', { name: 'Delete cluster…' }),
+    );
+
+    mockTarget.mockReturnValue(undefined);
+    act(() => rerender(<Page withMenu={false} />));
+
+    expect(screen.getByText('No cluster')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toHaveTextContent(
+      'Delete cluster demo1?',
+    );
+  });
 });

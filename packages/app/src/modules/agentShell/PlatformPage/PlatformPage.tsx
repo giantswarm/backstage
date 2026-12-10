@@ -20,6 +20,7 @@ import {
   CreateClusterButton,
   CreateClusterPage,
   type CreateClusterLinks,
+  ClusterDeletionProvider,
   ClusterMoreActionsMenu,
 } from '@giantswarm/backstage-plugin-cluster-manager';
 import {
@@ -112,15 +113,16 @@ function PlatformClusterPageWithActions() {
   const { clusters } = usePlatformLinks();
   const navigate = useNavigate();
   const renderMenu = useCallback(
-    (items: MoreActionsMenuItem[]) => (
-      <ClusterMoreActionsMenu
-        items={items}
-        onRemoved={() => navigate(clusters)}
-      />
-    ),
-    [clusters, navigate],
+    (items: MoreActionsMenuItem[]) => <ClusterMoreActionsMenu items={items} />,
+    [],
   );
-  return <PlatformClusterRoute renderMenu={renderMenu} />;
+  // Above the page, so that the Delete dialog outlasts the cluster's page
+  // once the cluster is gone.
+  return (
+    <ClusterDeletionProvider onRemoved={() => navigate(clusters)}>
+      <PlatformClusterRoute renderMenu={renderMenu} />
+    </ClusterDeletionProvider>
+  );
 }
 
 /** Opens the first tab, keeping the query string. */

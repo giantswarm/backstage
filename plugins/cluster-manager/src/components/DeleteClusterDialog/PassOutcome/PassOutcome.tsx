@@ -72,11 +72,22 @@ export function PassOutcome({ passes, index, current }: PassOutcomeProps) {
               Still being removed: {describeObjects(stillGoing)}.
             </Text>
           )}
-          {(result.warnings ?? []).map(warning => (
-            <Text key={warning} variant="body-small">
-              {warning}
-            </Text>
-          ))}
+          {result.warnings && result.warnings.length > 0 && (
+            <Alert
+              status="warning"
+              data-testid="pass-warnings"
+              title="cluster-manager notes"
+              description={
+                <Flex direction="column" gap="1">
+                  {result.warnings.map(warning => (
+                    <Text key={warning} variant="body-small">
+                      {warning}
+                    </Text>
+                  ))}
+                </Flex>
+              }
+            />
+          )}
           {current && result.nextStep && (
             <Text variant="body-small">{result.nextStep}</Text>
           )}

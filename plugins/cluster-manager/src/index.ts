@@ -12,7 +12,10 @@ export { ManifestList } from './components/ManifestList';
 export { NotConnectedAlert } from './components/NotConnectedAlert';
 export { PartialWriteOutcome } from './components/PartialWriteOutcome';
 export { CreateClusterButton } from './components/CreateClusterButton';
-export { ClusterMoreActionsMenu } from './components/ClusterActions';
+export {
+  ClusterDeletionProvider,
+  ClusterMoreActionsMenu,
+} from './components/ClusterActions';
 export {
   CreateClusterPage,
   type ClusterPageParams,

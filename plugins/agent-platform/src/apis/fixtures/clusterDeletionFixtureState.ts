@@ -68,6 +68,14 @@ const SERVING = 'serving.kserve.io/v1alpha1';
 const LEFTOVER_APP = 'security-bundle';
 
 /**
+ * A HelmRelease installing into a cluster deployed directly through its
+ * kubeconfig Secret that someone else made (no cluster-manager or Helm
+ * `managed-by` label): the second pass leaves it, with cluster-manager's one
+ * warning of `delete_cluster`.
+ */
+const OTHER_OWNERS_APP = 'log-shipper';
+
+/**
  * One object of `delete_cluster`'s answer. The answer's shapes are written
  * out here, as JSON, rather than imported from the cluster-manager and muster
  * plugins, which this plugin does not import.
@@ -130,6 +138,9 @@ type DeleteClusterArgs = {
  * new and says what it waits for; once it has run, one default app whose
  * install was still running is left (`LEFTOVER_APP`), which the second pass
  * removes, and then nothing of the cluster is left (`notFound.nothingLeft`).
+ * A cluster deployed directly also has another owner's release
+ * (`OTHER_OWNERS_APP`), which every later pass leaves and names in its
+ * warnings, as cluster-manager does: its removal never reaches nothing left.
  * A cluster in git (`gitOpsRepository`) is refused in mode `apply`; mode
  * `commit` opens its removal pull request, taken as merged, after which the
  * live step deletes it. A cluster deployed directly is refused in mode
@@ -169,18 +180,36 @@ export class ClusterDeletionFixtureState {
     );
     const deletion = fixtureClusterDeletionOf(installation, name, this.now());
     const key = `${installation}/${name}`;
+    const othersLeft =
+      cluster?.createdByClusterManager && !cluster.gitOpsRepository
+        ? [
+            `HelmRelease ${namespace}/${name}-${OTHER_OWNERS_APP} was not created by cluster-manager and is left: remove it by the means that created it`,
+          ]
+        : undefined;
     if (
       cluster?.createdByClusterManager &&
       deletion?.state === 'gone' &&
-      !this.leftoversRemoved.has(key)
+      (!this.leftoversRemoved.has(key) || othersLeft)
     ) {
       // The uninstall has run and left a default app whose install was
-      // still running: the second pass removes it.
+      // still running: the second pass removes it. Another owner's release
+      // is left, and named, on every call.
       if (mode === 'commit') {
         throw clusterRefusal(
           `cluster ${name} is not in any repository: what is left of it is removed in mode apply`,
         );
       }
+      const objects = this.leftoversRemoved.has(key)
+        ? []
+        : [
+            {
+              apiVersion: HELM,
+              kind: 'HelmRelease',
+              name: `${name}-${LEFTOVER_APP}`,
+              namespace,
+              action: dryRun ? 'would-delete' : 'delete',
+            },
+          ];
       if (!dryRun) {
         this.leftoversRemoved.add(key);
       }
@@ -190,17 +219,10 @@ export class ClusterDeletionFixtureState {
         pool: '',
         mode,
         dryRun,
-        objects: [
-          {
-            apiVersion: HELM,
-            kind: 'HelmRelease',
-            name: `${name}-${LEFTOVER_APP}`,
-            namespace,
-            action: dryRun ? 'would-delete' : 'delete',
-          },
-        ],
+        objects,
         withCluster: [],
         models: [],
+        ...(othersLeft && { warnings: othersLeft }),
       };
     }
     if (!cluster || deletion?.state === 'gone') {
@@ -303,11 +325,6 @@ export class ClusterDeletionFixtureState {
     result.objects = firstPassObjects(name, namespace, contents).map(
       object => ({ ...object, action: action('delete') }),
     );
-    if (contents && contents.models.length > 0 && dryRun) {
-      result.warnings = [
-        `${contents.models.length} served model(s) in ${contents.servingNamespace} on ${name} would be removed by cluster-manager with serving.kserve.io/llminferenceservice-finalizer taken off once the llmisvc controller is gone (the teardown takes the controller away from under them; nothing clears the finalizer once it is gone): ${contents.models.join(', ')}`,
-      ];
-    }
     result.nextStep = `helm-controller uninstalls the cluster — a small one is gone in about five minutes, list_clusters lists it until then —; re-run delete_cluster with the same arguments afterwards: it removes what the uninstall left in ${namespace} (a default app whose install was still running)`;
     if (!dryRun) {
       requestFixtureClusterDeletion(installation, name, this.now());
