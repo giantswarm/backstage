@@ -63,6 +63,12 @@ Workflows, Workspaces, Toolchains and Network policies; Workspaces and Toolchain
 installation in scope runs their manager. An environment selector appears when there is more than one
 environment.
 
+On a phone `/customize` is a list of the sections instead (`CustomizeHub`):
+an icon, the name, a one-line description and the count per row. Each opens
+its tab as a page of its own, titled with the section and with a
+"Customize" back link in place of the tab strip, which showed four of eight
+tabs. Desktop keeps the tabs.
+
 ### Agents
 
 Favorites follow the person across browsers. A `generalInformation` meta-agent
