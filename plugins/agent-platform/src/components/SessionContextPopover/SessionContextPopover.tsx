@@ -8,7 +8,10 @@ import type {
 } from '@giantswarm/backstage-plugin-agent-platform-common';
 
 import { contextWindowFor, contextUsage } from '../../lib/contextWindows';
-import { formatCount } from '@giantswarm/backstage-plugin-ui-react';
+import {
+  formatCount,
+  usePhoneLayout,
+} from '@giantswarm/backstage-plugin-ui-react';
 import {
   formatMoney,
   formatPercent,
@@ -165,7 +168,8 @@ export type SessionContextPopoverProps = {
  * price. The chip then leads with it, before a divider, and the popover has
  * a row for it with a one-line basis. A session on a subscription, or one
  * whose model has no price of its own, shows no cost and no placeholder: the
- * chip is the context alone. Costs show in the installation's configured
+ * chip is the context alone. At phone width the chip has room for one
+ * figure: the cost where there is one, the context otherwise. Costs show in the installation's configured
  * currency (`gs.installations.<name>.currency`), USD otherwise.
  */
 export function SessionContextPopover({
@@ -181,6 +185,9 @@ export function SessionContextPopover({
   // The chip rounds to cents, a price tag's format, for either kind; the
   // popover keeps the finer figure.
   const chipCost = cost && formatMoney(cost.usd, currency, { cents: true });
+  // A phone's composer has room for one figure: the cost where there is
+  // one, the context otherwise. The popover still has both.
+  const isPhone = usePhoneLayout();
   const costText = cost && formatMoney(cost.usd, currency);
 
   const { config } = useSignedInConfig();
@@ -259,10 +266,12 @@ export function SessionContextPopover({
         }
       >
         {chipCost && <span>{chipCost}</span>}
-        {chipCost && chip && (
+        {chipCost && chip && !isPhone && (
           <span className={classes.divider} aria-hidden="true" />
         )}
-        {chip && <span className={classes.context}>{chip}</span>}
+        {chip && !(isPhone && chipCost) && (
+          <span className={classes.context}>{chip}</span>
+        )}
       </Button>
       {/* bui's Popover does not pass a name on, so the content is the named
           dialog; react-aria then leaves the popover itself unroled. */}

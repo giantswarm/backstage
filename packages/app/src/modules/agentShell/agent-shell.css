@@ -621,67 +621,9 @@ html[data-agent-shell] [class*='Toast_container'] {
 }
 
 /*
- * While the soft keyboard is up the 56px bar sits on top of it and eats the
- * conversation's height (T22 C2). On a touch phone, while a text field has
- * focus, the bar steps aside and everything docked above it — the session
- * composer, the wizard footer, the toasts — drops by the same variable. Text
- * fields only: a checkbox, a button or a read-only field raises no keyboard.
- * `data-agent-shell-keyboard-hold` keeps that layout while a tap that blurs
- * the field is in progress (ShellMain's `useKeyboardTapHold`): without it the
- * docked buttons jump 56px up under the finger and the tap is lost.
+ * The bottom bar stays while a text field has focus and the soft keyboard is
+ * up: hiding it made the navigation vanish on every keystroke's field.
  */
-@media (max-width: 599.95px) and (hover: none) and (pointer: coarse) {
-  html[data-agent-shell][data-agent-shell-keyboard-hold] body,
-  html[data-agent-shell]
-    body:has(
-      :is(
-          textarea,
-          [contenteditable='true'],
-          [contenteditable=''],
-          input:not(
-            [type='button'],
-            [type='checkbox'],
-            [type='color'],
-            [type='file'],
-            [type='hidden'],
-            [type='image'],
-            [type='radio'],
-            [type='range'],
-            [type='reset'],
-            [type='submit']
-          )
-        ):not([readonly]):focus
-    ) {
-    --agent-shell-mobile-bar-height: 0px;
-  }
-
-  html[data-agent-shell][data-agent-shell-keyboard-hold]
-    body
-    .agent-shell-mobile-bar,
-  html[data-agent-shell]
-    body:has(
-      :is(
-          textarea,
-          [contenteditable='true'],
-          [contenteditable=''],
-          input:not(
-            [type='button'],
-            [type='checkbox'],
-            [type='color'],
-            [type='file'],
-            [type='hidden'],
-            [type='image'],
-            [type='radio'],
-            [type='range'],
-            [type='reset'],
-            [type='submit']
-          )
-        ):not([readonly]):focus
-    )
-    .agent-shell-mobile-bar {
-    display: none;
-  }
-}
 
 /*
  * Controls bui reveals on hover only: on a touch screen there is no hover, so

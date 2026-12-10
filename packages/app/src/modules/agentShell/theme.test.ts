@@ -4,10 +4,7 @@ import { readFileSync } from 'fs';
 // eslint-disable-next-line no-restricted-imports
 import { join } from 'path';
 import { sidebarConfig } from '@backstage/core-components';
-import {
-  PHONE_MAX_WIDTH,
-  TOUCH_QUERY,
-} from '@giantswarm/backstage-plugin-ui-react';
+import { PHONE_MAX_WIDTH } from '@giantswarm/backstage-plugin-ui-react';
 import { agentShellDarkColors, agentShellLightColors } from './theme';
 
 function shellCss(): string {
@@ -286,19 +283,8 @@ describe('agentShellLightColors', () => {
     ).toBe(true);
   });
 
-  // T22 C2: the bar steps aside for the soft keyboard on a touch phone.
-  it('hides the bottom bar while a text field has focus on a touch phone', () => {
-    const [block] = mediaBlocks(shellCss(), `${PHONE} and ${TOUCH_QUERY}`);
-    expect(block).toBeDefined();
-    expect(block).toMatch(
-      /:not\(\[readonly\]\):focus\s*\) \{\s*--agent-shell-mobile-bar-height: 0px;/,
-    );
-    expect(block).toMatch(
-      /:not\(\[readonly\]\):focus\s*\)\s*\.agent-shell-mobile-bar \{\s*display: none;/,
-    );
-    // A checkbox or a button raises no keyboard.
-    expect(block).toContain("[type='checkbox']");
-    expect(block).toContain("[type='button']");
+  it('keeps the bottom bar while a text field has focus', () => {
+    expect(shellCss()).not.toMatch(/:focus\s*\)\s*\.agent-shell-mobile-bar/);
   });
 
   // Each mode's blocks against its own table, so a dark value in a light

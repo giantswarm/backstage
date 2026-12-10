@@ -1,6 +1,10 @@
 import { renderInTestApp } from '@backstage/frontend-test-utils';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import {
+  mockPhoneLayout,
+  type MockedLayout,
+} from '@giantswarm/backstage-plugin-ui-react/testUtils';
 import { ConfigReader } from '@backstage/config';
 import {
   __resetSignedInConfigForTests,
@@ -301,5 +305,29 @@ describe('SessionContextPopover', () => {
 
     const dialog = await open();
     expect(within(dialog).queryByText('Model')).not.toBeInTheDocument();
+  });
+
+  describe('at phone width', () => {
+    let layout: MockedLayout;
+    afterEach(() => layout.restore());
+
+    it('shows only the cost when there is one', async () => {
+      layout = mockPhoneLayout();
+      publishConfig({ 'claude-*': 200000 });
+      await render({ cost: ESTIMATED });
+
+      expect(pricedChip()).toHaveTextContent(/^\$0\.18$/);
+      // The popover still has the context.
+      const dialog = await openPriced();
+      expect(within(dialog).getByText('Context used')).toBeInTheDocument();
+    });
+
+    it('shows the context when there is no cost', async () => {
+      layout = mockPhoneLayout();
+      publishConfig({ 'claude-*': 200000 });
+      await render();
+
+      expect(chip()).toHaveTextContent(/^12%$/);
+    });
   });
 });
