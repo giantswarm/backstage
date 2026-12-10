@@ -1,4 +1,4 @@
-import { Button, VisuallyHidden } from '@backstage/ui';
+import { Button, ButtonIcon, VisuallyHidden } from '@backstage/ui';
 import { makeStyles } from '@material-ui/core';
 import ArrowDownwardIcon from '@material-ui/icons/ArrowDownward';
 import { DOCK_HEIGHT_VAR } from '../useDockedComposerLayout';
@@ -91,6 +91,19 @@ const useStyles = makeStyles({
       animation: 'none',
     },
   },
+  // The quiet way down: a small round button at the column's end edge, out
+  // of the text's way, for a reader heading back down a long conversation.
+  quiet: {
+    position: 'absolute',
+    bottom: GAP_ABOVE_COMPOSER,
+    right: 0,
+    borderRadius: '50%',
+    boxShadow: 'var(--bui-shadow-2, 0 1px 4px rgba(0, 0, 0, 0.16))',
+    animation: `$fadeIn ${FADE_IN_MS}ms ease-out`,
+    '@media (prefers-reduced-motion: reduce)': {
+      animation: 'none',
+    },
+  },
   '@keyframes fadeIn': {
     from: { opacity: 0, transform: 'translateY(4px)' },
   },
@@ -109,10 +122,18 @@ const useStyles = makeStyles({
  */
 export function JumpToBottom({
   isShown,
+  quiet = false,
   onJump,
   dock,
 }: {
   isShown: boolean;
+  /**
+   * The reader is scrolling steadily back down a long conversation
+   * (`useHeadingDown`): without anything new below, a small round arrow
+   * offers the rest of the way. Never announced: the reader is already
+   * on the way.
+   */
+  quiet?: boolean;
   onJump: () => void;
   /** The docked composer, which takes the focus after a key press. */
   dock: HTMLElement | null;
@@ -143,6 +164,15 @@ export function JumpToBottom({
         >
           {JUMP_TO_BOTTOM_LABEL}
         </Button>
+      )}
+      {!isShown && quiet && (
+        <ButtonIcon
+          aria-label={JUMP_TO_BOTTOM_LABEL}
+          variant="secondary"
+          className={classes.quiet}
+          icon={<ArrowDownwardIcon fontSize="small" />}
+          onPress={onJump}
+        />
       )}
     </div>
   );

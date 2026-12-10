@@ -45,6 +45,26 @@ describe('JumpToBottom', () => {
     expect(region).toHaveTextContent(NEW_CONTENT_ANNOUNCEMENT);
   });
 
+  it('offers a quiet way down to a reader heading back down', async () => {
+    const onJump = jest.fn();
+    render(<JumpToBottom isShown={false} quiet onJump={onJump} dock={null} />);
+
+    const button = screen.getByRole('button', { name: JUMP_TO_BOTTOM_LABEL });
+    // An arrow only, never announced: the reader is already on the way.
+    expect(button).not.toHaveTextContent(JUMP_TO_BOTTOM_LABEL);
+    expect(screen.queryByText(NEW_CONTENT_ANNOUNCEMENT)).toBeNull();
+
+    await userEvent.click(button);
+    expect(onJump).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the full button, not the quiet one, when something new is below', () => {
+    render(<JumpToBottom isShown quiet onJump={jest.fn()} dock={null} />);
+
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    expect(screen.getByRole('button')).toHaveTextContent(JUMP_TO_BOTTOM_LABEL);
+  });
+
   it('jumps when pressed', async () => {
     const onJump = jest.fn();
     render(<JumpToBottom isShown onJump={onJump} dock={null} />);

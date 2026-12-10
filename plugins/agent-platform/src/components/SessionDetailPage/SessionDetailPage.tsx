@@ -135,6 +135,7 @@ import {
 import { COLUMN_GAP, JumpToBottom } from './JumpToBottom';
 import { END_CHROME_ATTRIBUTE, useJumpToBottom } from './hooks/useJumpToBottom';
 import { useReadingBack } from './hooks/useReadingBack';
+import { useHeadingDown } from './hooks/useHeadingDown';
 import { SessionContextPopover } from '../SessionContextPopover';
 import { useTokenRates } from '../../hooks/useTokenRates';
 import { sessionCostOf, type SubscriptionState } from '../../lib/sessionCost';
@@ -1005,6 +1006,7 @@ function SessionDetail() {
   // the end again.
   const isPhone = usePhoneLayout();
   const isReadingBack = useReadingBack(isPhone && Boolean(dockElement));
+  const isHeadingDown = useHeadingDown(isPhone && Boolean(dockElement));
 
   // The message sent from this page's composer, by its `messageId`: its turn
   // holds the room its reply streams into (SessionTimeline's
@@ -1921,6 +1923,7 @@ function SessionDetail() {
 
           <JumpToBottom
             isShown={hasNewBelow}
+            quiet={isHeadingDown}
             onJump={jumpToBottom}
             dock={dockElement}
           />

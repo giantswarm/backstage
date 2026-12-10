@@ -2977,6 +2977,13 @@ within 96px of the end again. Only a scroll changes it, never a reply
 arriving. The context chip shows only once a turn has reported its context:
 it never names the model, which belongs to the agent.
 
+Heading back down a long conversation on a phone (`useHeadingDown`: 600px down
+without turning back by more than 24px, more than 96px from the end), the
+page offers a quiet way to the end: a small round arrow at the column's right
+edge above the dock (`JumpToBottom`'s `quiet`), never announced. Turning back
+up or reaching the end takes it away; new content below shows the full
+"Jump to bottom" button instead.
+
 ### Pin
 
 The pin toggle uses `usePinnedSessions`, the store the rail and list read.
