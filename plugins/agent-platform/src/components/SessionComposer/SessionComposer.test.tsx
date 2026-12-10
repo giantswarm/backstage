@@ -676,19 +676,28 @@ describe('SessionComposer send-key hint', () => {
     expect(hint()?.querySelector('kbd')).toBeNull();
   });
 
-  it('spends no line on the keys or the disclaimer at rest on a phone', () => {
+  it('says the disclaimer small, without the keys, at rest on a phone', () => {
     layout = mockPhoneLayout();
     renderComposer();
 
     expect(hint()).not.toBeInTheDocument();
     expect(
-      screen.queryByText('Agents can make mistakes. Check important results.'),
-    ).not.toBeInTheDocument();
+      screen.getByText('Agents can make mistakes. Check important results.'),
+    ).toBeInTheDocument();
     // One line, with Send beside it.
     expect(screen.getByTestId('composer-card')).toHaveAttribute(
       'data-inline',
       'true',
     );
+  });
+
+  it('drops the disclaimer while compact', () => {
+    layout = mockPhoneLayout();
+    renderComposer({ compact: true });
+
+    expect(
+      screen.queryByText('Agents can make mistakes. Check important results.'),
+    ).not.toBeInTheDocument();
   });
 
   it('keeps only the field and Send while compact', () => {

@@ -46,14 +46,6 @@ const useStyles = makeStyles(theme => ({
     gap: theme.spacing(0.75),
     fontWeight: 'normal',
   },
-  // A model name can be long; the chip keeps to a width that leaves the
-  // composer's controls room, and the popover names it in full.
-  modelName: {
-    display: 'block',
-    maxWidth: '16em',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-  },
   content: {
     // Narrow enough for a 375px viewport with the pane's own padding.
     width: 'min(300px, calc(100vw - 48px))',
@@ -164,10 +156,9 @@ export type SessionContextPopoverProps = {
  * count above the configured window; a line under the row says which.
  *
  * Without a reading — no turn yet, or a runtime that reports only turn totals
- * (the claude Harness) — the chip shows the model's name ("Context n/a" when
- * that is not known either) and the row "Not reported". It stays, so the
- * popover's model and counts stay in reach and the chip does not come and go
- * between turns.
+ * (the claude Harness) — the chip never shows the model in its place: it is
+ * the cost alone where one is known (the popover's row then reads "Not
+ * reported"), and there is no chip otherwise.
  *
  * **Cost** shows only where it is real (`sessionCostOf`): the runtime's
  * reported figure, or the session's tokens at its own model's observed
@@ -238,15 +229,15 @@ export function SessionContextPopover({
           )} context window configured for this model: the setting may be too small, or the turn ran on another model.`
         : 'No context window is configured for this model, so no share is shown.';
   } else {
-    chip = model ? (
-      <span className={classes.modelName} title={model}>
-        {model}
-      </span>
-    ) : (
-      'Context n/a'
-    );
+    // No reading: the chip never names the model in its place (the model is
+    // the agent's business, not the box's). A known cost still stands alone;
+    // without one there is no chip.
+    if (!chipCost) {
+      return null;
+    }
+    chip = null;
     contextValue = 'Not reported';
-    chipLabel = model ? `not reported, model ${model}` : 'not reported';
+    chipLabel = 'not reported';
     pricedLabel = `context ${chipLabel}`;
     // A turn total says why; before any turn there is nothing to explain.
     if (context.kind === 'unmeasured') {
@@ -267,13 +258,11 @@ export function SessionContextPopover({
             : `Context window: ${chipLabel}`
         }
       >
-        {chipCost && (
-          <>
-            <span>{chipCost}</span>
-            <span className={classes.divider} aria-hidden="true" />
-          </>
+        {chipCost && <span>{chipCost}</span>}
+        {chipCost && chip && (
+          <span className={classes.divider} aria-hidden="true" />
         )}
-        <span className={classes.context}>{chip}</span>
+        {chip && <span className={classes.context}>{chip}</span>}
       </Button>
       {/* bui's Popover does not pass a name on, so the content is the named
           dialog; react-aria then leaves the popover itself unroled. */}

@@ -174,8 +174,9 @@ export type SessionComposerProps = {
   /**
    * The reader is back in the conversation, away from its end (phone width,
    * `useReadingBack`): the box keeps only what it needs to take a message —
-   * the field and Send — and drops the {@link details} chip and the caption,
-   * unless the caption says what is wrong with the message.
+   * the field and Send — and drops the {@link details} chip and the caption
+   * (the disclaimer included), unless the caption says what is wrong with the
+   * message.
    */
   compact?: boolean;
 };
@@ -368,11 +369,12 @@ export function SessionComposer({
     problem = attached.notice ?? attached.problem;
   }
   // On a phone the keys need no saying (Send is the only way to send on a
-  // touch keyboard, and it is right there), and the disclaimer is not worth
-  // a line of a short view on every turn: at rest the caption row goes.
-  // What the caption says out of rest still shows.
+  // touch keyboard, and it is right there). The disclaimer stays, in small
+  // type under the field, at the conversation's end; reading back
+  // (`compact`) folds the row away unless it says what is wrong.
   const showSendKeyHint = atRest && !problem;
-  const showCaption = Boolean(problem) || (!(isPhone && atRest) && !compact);
+  const showCaption = Boolean(problem) || !compact;
+  const isPhoneDisclaimer = isPhone && atRest && !problem;
 
   // The card is the control while it stands; at phone width the box it
   // disables would only cost the conversation its room (see `attachment`).
@@ -476,13 +478,13 @@ export function SessionComposer({
             when the line is too narrow for both. */}
             {showCaption && (
               <Flex
-                justify="between"
+                justify={isPhoneDisclaimer ? 'center' : 'between'}
                 align="baseline"
                 gap="2"
                 style={{ flexWrap: 'wrap' }}
               >
                 <Text
-                  variant="body-small"
+                  variant={isPhoneDisclaimer ? 'body-x-small' : 'body-small'}
                   color={problem ? 'danger' : 'secondary'}
                   // Said as it appears: a refused paste or drop leaves the focus
                   // where it was, and nothing else tells a screen reader.

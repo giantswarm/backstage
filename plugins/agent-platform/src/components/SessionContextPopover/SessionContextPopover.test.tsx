@@ -154,7 +154,7 @@ describe('SessionContextPopover', () => {
     expect(within(dialog).queryByText('Est. cost')).not.toBeInTheDocument();
   });
 
-  it('shows the cost beside the model without a context reading', async () => {
+  it('shows the cost alone, without the model, without a context reading', async () => {
     publishConfig({ 'claude-*': 200000 });
     await render({
       context: { tokens: 71338, perCall: false },
@@ -162,9 +162,9 @@ describe('SessionContextPopover', () => {
     });
 
     expect(pricedChip()).toHaveAccessibleName(
-      'Session cost and context: $0.13, context not reported, model claude-sonnet-4-5',
+      'Session cost and context: $0.13, context not reported',
     );
-    expect(pricedChip()).toHaveTextContent(/^\$0\.13claude-sonnet-4-5$/);
+    expect(pricedChip()).toHaveTextContent(/^\$0\.13$/);
 
     const dialog = await openPriced();
     expect(within(dialog).getByText('Reported cost')).toBeInTheDocument();
@@ -212,11 +212,11 @@ describe('SessionContextPopover', () => {
     );
   });
 
-  it('shows the cost beside "Context n/a" with neither a reading nor a model', async () => {
+  it('shows the cost alone with neither a reading nor a model', async () => {
     publishConfig({ 'claude-*': 200000 });
     await render({ model: undefined, context: undefined, cost: REPORTED });
 
-    expect(pricedChip()).toHaveTextContent(/^\$0\.13Context n\/a$/);
+    expect(pricedChip()).toHaveTextContent(/^\$0\.13$/);
   });
 
   it('falls back to the raw token count when the window is unknown', async () => {
@@ -265,40 +265,17 @@ describe('SessionContextPopover', () => {
     expect(within(dialog).queryByText(/%/)).not.toBeInTheDocument();
   });
 
-  it('shows the model on the chip when a runtime reports only turn totals', async () => {
+  it('shows no chip when a runtime reports only turn totals and no cost', async () => {
     // The claude Harness reports one bag per turn, summed over its calls: no
-    // call's context. The chip stays, so the popover's model and counts stay
-    // in reach and the chip does not come and go between turns.
+    // call's context, and the model is not the box's to name.
     publishConfig({ 'claude-*': 200000 });
     await render({ context: { tokens: 71338, perCall: false } });
 
-    expect(chip()).toHaveAccessibleName(
-      'Context window: not reported, model claude-sonnet-4-5',
-    );
-    expect(chip()).toHaveTextContent(/^claude-sonnet-4-5$/);
-    // A long name is cut with an ellipsis on the chip; the full name is
-    // on hover and in the popover.
-    expect(within(chip()).getByTitle('claude-sonnet-4-5')).toBeInTheDocument();
-
-    const dialog = await open();
-
-    const row = within(dialog).getByText('Context used')
-      .parentElement as HTMLElement;
-    expect(within(row).getByText('Not reported')).toBeInTheDocument();
-    expect(
-      within(dialog).getByText(
-        'This runtime reports usage per turn, not per model call, so the context in use is not known.',
-      ),
-    ).toBeInTheDocument();
-    expect(within(dialog).getByText('claude-sonnet-4-5')).toBeInTheDocument();
-    expect(within(dialog).getByText('15.6k / 2.6k')).toBeInTheDocument();
-    expect(
-      within(dialog).queryByRole('img', { name: /Context/ }),
-    ).not.toBeInTheDocument();
-    expectNoCost(dialog);
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.queryByText('claude-sonnet-4-5')).not.toBeInTheDocument();
   });
 
-  it('shows the model before the first reading, without a reason', async () => {
+  it('shows no chip before the first reading', async () => {
     publishConfig({ 'claude-*': 200000 });
     await render({
       context: undefined,
@@ -306,14 +283,7 @@ describe('SessionContextPopover', () => {
       taskCount: 0,
     });
 
-    expect(chip()).toHaveTextContent(/^claude-sonnet-4-5$/);
-
-    const dialog = await open();
-
-    expect(within(dialog).getByText('Not reported')).toBeInTheDocument();
-    expect(
-      within(dialog).queryByText(/reports usage per turn/),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
   it('names the model in the popover', async () => {
@@ -323,15 +293,6 @@ describe('SessionContextPopover', () => {
     const dialog = await open();
     const row = within(dialog).getByText('Model').parentElement as HTMLElement;
     expect(within(row).getByText('claude-sonnet-4-5')).toBeInTheDocument();
-  });
-
-  it('reads “Context n/a” with neither a reading nor a model', async () => {
-    publishConfig({ 'claude-*': 200000 });
-    await render({ model: undefined, context: undefined });
-
-    expect(chip()).toHaveAccessibleName('Context window: not reported');
-    expect(chip()).toHaveTextContent(/^Context n\/a$/);
-    expect(within(await open()).queryByText('Model')).not.toBeInTheDocument();
   });
 
   it('shows no model row when the model is not known', async () => {
