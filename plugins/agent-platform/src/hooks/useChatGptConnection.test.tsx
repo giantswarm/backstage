@@ -78,6 +78,7 @@ describe('useChatGptConnection', () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current).toEqual({
       isPersonalModel: true,
+      isSubscriptionModel: true,
       blocksTurn: true,
       isLoading: false,
     });
@@ -109,6 +110,7 @@ describe('useChatGptConnection', () => {
 
     expect(result.current).toEqual({
       isPersonalModel: false,
+      isSubscriptionModel: false,
       blocksTurn: false,
       isLoading: false,
     });

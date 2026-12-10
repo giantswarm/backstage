@@ -119,10 +119,18 @@ export type SessionMessage = (typeof SESSION_MESSAGES)[number];
 /**
  * What a seeded session's usage shows: `turnTotal`, a newest turn that
  * reports one total over several model calls, as the claude Harness does, so
- * no call's context is known.
+ * no call's context is known; `subscription`, a session of an agent whose
+ * model is the person's own ChatGPT login ({@link SUBSCRIPTION_MODEL_CONFIG}),
+ * so no cost is known.
  */
-export const SESSION_USAGES = ['turnTotal'] as const;
+export const SESSION_USAGES = ['turnTotal', 'subscription'] as const;
 export type SessionUsage = (typeof SESSION_USAGES)[number];
+
+/**
+ * The ModelConfig of the person's own ChatGPT login, in the namespace of each
+ * agent of a `subscription` session, which runs on it.
+ */
+export const SUBSCRIPTION_MODEL_CONFIG = 'chatgpt';
 
 /**
  * What a seeded item demonstrates, for the index of seeded states
@@ -203,6 +211,12 @@ export type FixtureAgent = FixtureShows & {
   release: ReleaseState;
   /** What agent-manager's fixture seeds on it, if anything. */
   seeded?: AgentSeed[];
+  /**
+   * The ModelConfig it runs on, where it is not its namespace's default:
+   * {@link SUBSCRIPTION_MODEL_CONFIG} for the agent of a `subscription`
+   * session.
+   */
+  modelConfig?: string;
 };
 
 export type FixtureConnector = FixtureShows & {
@@ -1047,7 +1061,12 @@ const SESSION_USAGE_SHOWS: Record<SessionUsage, SessionShows> = {
   turnTotal: {
     title: 'Turn total over several calls',
     shows:
-      "The newest turn reports one usage total over several model calls, as the claude Harness does: no context reading, so the composer's chip shows the model's name.",
+      "The newest turn reports one usage total over several model calls, with its cost, as the claude Harness does: no context reading, so the composer's chip shows the reported cost and the model's name.",
+  },
+  subscription: {
+    title: 'On a ChatGPT subscription',
+    shows:
+      "The agent runs on your own ChatGPT subscription: the composer's chip and its popover show the context and no cost, as the session's turns are not priced per token.",
   },
 };
 
@@ -1277,6 +1296,10 @@ export function buildUsageSessions(
         agent => agent.installation === installation.name,
       );
       const agent = candidates[index % candidates.length];
+      if (usage === 'subscription') {
+        // Marked after the agents were drawn, as `seedAgents` marks them.
+        agent.modelConfig = SUBSCRIPTION_MODEL_CONFIG;
+      }
       const moved = context.random.int(MINUTE, 2 * DAY);
       const created = moved + context.random.int(HOUR, 3 * DAY);
       const shows = SESSION_USAGE_SHOWS[usage];

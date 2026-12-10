@@ -55,10 +55,24 @@ jest.mock('../../hooks/useMusterServers', () => ({
   }),
 }));
 
+// It reads Mimir, which this test does not mount: no price.
+jest.mock('../../hooks/useTokenRates', () => ({
+  useTokenRates: () => ({
+    rates: {},
+    tier: 'none',
+    model: undefined,
+    isLoading: false,
+    isAvailable: true,
+    error: null,
+    windowDays: 7,
+  }),
+}));
+
 // The agent's model is no ChatGPT login here; that gate has its own tests.
 jest.mock('../../hooks/useChatGptConnection', () => ({
   useChatGptConnection: () => ({
     isPersonalModel: false,
+    isSubscriptionModel: false,
     blocksTurn: false,
     isLoading: false,
   }),

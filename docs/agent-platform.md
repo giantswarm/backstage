@@ -46,8 +46,9 @@ Slack banner appears only where `agentPlatform.integrations.slack` is on.
 The session view (`/sessions/<installation>/<id>`) collapses a
 turn's tool calls into one expandable line, takes answers to the agent's
 permission requests and questions in a card on the chat bar, and stops a
-running turn. Its context chip shows how full the context window is, with the
-session's model, tokens and turns behind it; it shows no cost. Pins follow the
+running turn. Its chip shows how full the context window is, and the session's
+cost where it is known (not on a subscription), with the session's model,
+tokens and turns behind it. Pins follow the
 person across browsers. A lost runtime is explained in place, with a way to a
 fresh session on the same agent.
 
@@ -2841,9 +2842,10 @@ item**, **results** or **evaluation**; do not re-add them speculatively.
 Delegation entries are inert, because the child session id is unreliable and
 subagent sessions are filtered out.
 
-### The context popover (`SessionContextPopover`)
+### The cost and context popover (`SessionContextPopover`)
 
-The chip shows only the context window: a ring and a share when the model's
+The chip shows the session's cost where it is known (below), then a divider
+and the context window; without a cost, only the context window: a ring and a share when the model's
 window is configured, else the raw count ("24.0k ctx"). Without a reading (no
 turn yet, or "Not reported" below) it shows the model's name instead, cut with
 an ellipsis past 16em ("Context n/a" when the model is not known either), and
@@ -2853,9 +2855,34 @@ the popover stays in reach and the chip does not come and go between turns. The
 popover adds the session's model (`spec.model`, when it resolves), its tokens
 in and out and its turns.
 
-**It shows no cost.** A session on a subscription (a ChatGPT account, say) has
-no price, and an average $/token rate applied to it, or a runtime's
-API-equivalent figure, would read as one. Costs live on the usage pages.
+**It shows a cost only where the cost is real** (`sessionCostOf` in
+`lib/sessionCost.ts`): what the session actually costs, or a credible estimate
+of it, never a figure the person does not pay. Without one, the chip and the
+popover show no cost at all: no "–", no "n/a", no empty slot.
+
+- **A session on a subscription shows no cost.** A model whose ModelConfig is a
+  ChatGPT login (`spec.openAI.credentialType: chatgptOAuth`, the person's own
+  or the installation's) is paid for by the subscription, not per token. A
+  gateway price for its model, or a runtime's API-equivalent figure, is not
+  what it costs. While the ModelConfig is still being read, no cost shows
+  either.
+- **A cost the runtime reports for its turns** (`costUsd`: the claude Harness,
+  omp) is shown as the **Reported cost**, and wins over an estimate. Those
+  runtimes run on an API key here, and the figure is theirs for this session's
+  calls.
+- **Otherwise an estimate needs the price of the session's own model**: its
+  observed $/token on the installation's gateway over the last 7 days
+  (`useTokenRates`' `model` tier), applied to the session's tokens in and out,
+  shown as **Est. cost**. An agent's or the installation's blended rate (the
+  `agent` and `installation` tiers) is another mix of models and is never
+  shown, and neither is a model the gateway has not priced. The page asks
+  Mimir only for a session whose model is known and not on a subscription.
+
+The popover's cost row carries a one-line basis under it: the model, the
+installation and the window of an estimate, with the caveat that an average
+can be low for a short session; or that the runtime reported the figure.
+Costs show in the installation's configured currency. The usage pages carry
+the costs over time.
 
 **Token counts are cumulative billed usage.** Every model call re-sends the
 context, so a 4-turn session reached 1.4M prompt tokens across 14 calls. There

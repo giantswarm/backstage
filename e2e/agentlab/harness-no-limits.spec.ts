@@ -13,7 +13,7 @@ import { expectContextChipForTurn } from './sessionContext';
  * picker, the review and the agent's status card show no limits for an agent
  * on the lab's Claude Code Harness (`claude`). What a turn used still shows:
  * the claude runtime reports a one-call turn's tokens on its final task
- * status, and the session's context chip lists them, with no cost.
+ * status with its cost, and the session's chip shows the reported cost.
  *
  * Needs the lab's `claude` Harness (agent-platform's coding agents) and a
  * working Anthropic key behind the lab's default model (`lab.defaultModel`); one short turn.
@@ -76,10 +76,12 @@ test('a Claude Code agent shows no limits, and its turn what it used', async ({
       'the composer offers Send again once the turn is over',
     ).toBeVisible({ timeout: 60_000 });
 
-    // The claude runtime reports a turn total: the chip shows the context
-    // when the turn was one call (`numTurns` 1), the model's name otherwise, and
-    // no cost either way. The popover lists the turn's tokens in both.
-    const { popover } = await expectContextChipForTurn(admin);
+    // The claude runtime reports a turn total with its cost: the chip leads
+    // with the reported cost, then the context when the turn was one call
+    // (`numTurns` 1), the model's name otherwise. The popover lists the
+    // turn's tokens in both.
+    const { popover, reportedCost } = await expectContextChipForTurn(admin);
+    expect(reportedCost, 'the claude runtime reports its cost').toBe(true);
     await expect(
       popover,
       "the claude turn's tokens, read off its final task status",

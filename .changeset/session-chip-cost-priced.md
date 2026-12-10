@@ -1,0 +1,6 @@
+---
+'@giantswarm/backstage-plugin-agent-platform': patch
+'@giantswarm/backstage-plugin-kubernetes-react': patch
+---
+
+The chip in a session's message composer shows the session's cost again beside the context window, where the cost is real: the cost the agent's runtime reported for its turns, or an estimate at the observed price of the session's own model. Its popover has a row for it, Reported cost or Est. cost, with a one-line basis. A session on a ChatGPT subscription, or one whose model the gateway has not priced, shows no cost and no placeholder, as before; an agent's or the installation's blended rate is never shown. `ModelConfig` has `isSubscription()`.

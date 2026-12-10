@@ -11,6 +11,7 @@ import {
   SessionContextPopover,
   SessionContextPopoverProps,
 } from './SessionContextPopover';
+import type { SessionCost } from '../../lib/sessionCost';
 
 function publishConfig(contextWindows?: Record<string, number>) {
   setSignedInConfig(
@@ -27,7 +28,16 @@ const baseProps: SessionContextPopoverProps = {
   tokens: { total: 18200, prompt: 15600, completion: 2600, costUsd: 0.13 },
   context: { tokens: 24000, perCall: true },
   taskCount: 3,
+  installation: 'gazelle',
 };
+
+const ESTIMATED: SessionCost = {
+  kind: 'estimated',
+  usd: 0.18,
+  model: 'claude-sonnet-4-5',
+  windowDays: 7,
+};
+const REPORTED: SessionCost = { kind: 'reported', usd: 0.13 };
 
 async function render(overrides: Partial<SessionContextPopoverProps> = {}) {
   await renderInTestApp(
@@ -37,6 +47,16 @@ async function render(overrides: Partial<SessionContextPopoverProps> = {}) {
 
 function chip() {
   return screen.getByRole('button', { name: /^Context window: / });
+}
+
+function pricedChip() {
+  return screen.getByRole('button', { name: /^Session cost and context: / });
+}
+
+/** The opened popover's dialog, of a priced session. */
+async function openPriced() {
+  await userEvent.click(pricedChip());
+  return screen.getByRole('dialog', { name: 'Session cost and context' });
 }
 
 /** The opened popover's dialog. */
@@ -91,6 +111,70 @@ describe('SessionContextPopover', () => {
     expect(chip()).toHaveTextContent(/^10%$/);
     expectNoCost(chip());
     expectNoCost(await open());
+  });
+
+  it('leads the chip with the estimated cost of a priced session', async () => {
+    publishConfig({ 'claude-*': 200000 });
+    await render({ cost: ESTIMATED });
+
+    expect(pricedChip()).toHaveAccessibleName(
+      'Session cost and context: $0.180, context window 12% used',
+    );
+    expect(pricedChip()).toHaveTextContent(/^\$0\.18012%$/);
+
+    const dialog = await openPriced();
+    const row = within(dialog).getByText('Est. cost')
+      .parentElement as HTMLElement;
+    expect(within(row).getByText('$0.180')).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        "claude-sonnet-4-5's average cost per token on gazelle over the last 7 days, applied to this session's tokens in and out. An average can be low for short sessions that read little from cache.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByText('Reported cost')).not.toBeInTheDocument();
+    expect(within(dialog).getByText('Context used')).toBeInTheDocument();
+  });
+
+  it("shows the runtime's reported cost as such", async () => {
+    publishConfig({ 'claude-*': 200000 });
+    await render({ cost: REPORTED });
+
+    expect(pricedChip()).toHaveTextContent(/^\$0\.13012%$/);
+
+    const dialog = await openPriced();
+    const row = within(dialog).getByText('Reported cost')
+      .parentElement as HTMLElement;
+    expect(within(row).getByText('$0.130')).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        "As the agent's runtime reported it for the session's turns.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByText('Est. cost')).not.toBeInTheDocument();
+  });
+
+  it('shows the cost beside the model without a context reading', async () => {
+    publishConfig({ 'claude-*': 200000 });
+    await render({
+      context: { tokens: 71338, perCall: false },
+      cost: REPORTED,
+    });
+
+    expect(pricedChip()).toHaveAccessibleName(
+      'Session cost and context: $0.130, context window not reported, model claude-sonnet-4-5',
+    );
+    expect(pricedChip()).toHaveTextContent(/^\$0\.130claude-sonnet-4-5$/);
+
+    const dialog = await openPriced();
+    expect(within(dialog).getByText('Reported cost')).toBeInTheDocument();
+    expect(within(dialog).getByText('Not reported')).toBeInTheDocument();
+  });
+
+  it('shows the cost beside "Context n/a" with neither a reading nor a model', async () => {
+    publishConfig({ 'claude-*': 200000 });
+    await render({ model: undefined, context: undefined, cost: REPORTED });
+
+    expect(pricedChip()).toHaveTextContent(/^\$0\.130Context n\/a$/);
   });
 
   it('falls back to the raw token count when the window is unknown', async () => {

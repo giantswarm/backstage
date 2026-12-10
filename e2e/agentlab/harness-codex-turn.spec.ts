@@ -12,8 +12,9 @@ import { KUBECONFIG, kubectl, NEEDS_KUBECONFIG } from './kubectl';
  * A coding agent on the codex Harness, created in the wizard, answers a turn,
  * and its session shows what the turn used the way a claude one does: the
  * session views read the usage on the turn's final task status and do not
- * branch on the runtime. Codex reports tokens, so the context chip lists
- * them, with no cost.
+ * branch on the runtime. Codex reports tokens and no price, so the chip
+ * lists them with no reported cost: at most an estimate, where the lab's
+ * gateway prices the model.
  *
  * Needs a lab offering codex: the `codex` Harness (kagent 1.14 or later, whose
  * codex runtime writes the turn's usage) and a ModelConfig in the Responses
@@ -92,17 +93,21 @@ test('a codex agent from the wizard answers a turn, and its session shows the us
       'the composer offers Send again once the turn is over',
     ).toBeVisible({ timeout: 60_000 });
 
-    const { oneCall, popover: costs } = await expectContextChipForTurn(admin);
+    const {
+      oneCall,
+      reportedCost,
+      popover: costs,
+    } = await expectContextChipForTurn(admin);
     expect(
       oneCall,
       'codex reports its usage per call, so the chip shows the context',
     ).toBe(true);
+    expect(reportedCost, 'codex reports no price').toBe(false);
     await expect(
       costs,
       "the codex turn's tokens, read off its final task status",
     ).toContainText(/Tokens in \/ out\s*[1-9][\d.,]*k?\s*\/\s*[1-9]/);
     await expect(costs).toContainText(/Turns\s*1(?!\d)/);
-    await expect(costs).not.toContainText(/cost/i);
     await test.info().attach('the codex session context chip', {
       body: await costs.screenshot(),
       contentType: 'image/png',

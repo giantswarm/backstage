@@ -2,6 +2,8 @@ import { FIXTURE_INSTALLATION } from '../fixtureMode';
 import {
   FOREIGN_ORGANIZATION,
   fixturePublicAgentsOf,
+  SUBSCRIPTION_MODEL_CONFIG,
+  type FixtureAgent,
   type FixtureInstallation,
   type FixtureOrganization,
   type FixtureShows,
@@ -69,6 +71,7 @@ export const MODEL_STATES = [
   'platform',
   'ownPublicDefault',
   'foreignPublicDefault',
+  'subscription',
 ] as const;
 export type ModelState = (typeof MODEL_STATES)[number];
 
@@ -102,6 +105,8 @@ const MODEL_SHOWS: Record<ModelState, string> = {
     "The default model of your organization's public namespace: Public, and Edit, saved through agent-manager.",
   foreignPublicDefault:
     "The default model of another organization's public namespace: no Edit, and a note that agent-manager would revert edits.",
+  subscription:
+    "A person's own ChatGPT login, named ChatGPT (your subscription), which an agent of the namespace runs on: its sessions show no cost.",
 };
 
 /**
@@ -119,11 +124,17 @@ const UNREACHABLE_SHOWS =
  * shares an agent; the platform namespace's default, which Helm renders;
  * on {@link INCOMPLETE_MODEL_INSTALLATION}, the model whose key is missing;
  * and on {@link FIXTURE_INSTALLATION}, {@link INCOMPLETE_ORGANIZATION_MODEL}
- * in both namespaces of the organization that shares its own public agent.
+ * in both namespaces of the organization that shares its own public agent;
+ * and {@link SUBSCRIPTION_MODEL_CONFIG} in the namespace of each agent that
+ * runs on it.
  */
 export function buildModels(
   installations: readonly Pick<FixtureInstallation, 'name' | 'state'>[],
   organizations: readonly FixtureOrganization[],
+  agents: readonly Pick<
+    FixtureAgent,
+    'installation' | 'namespace' | 'modelConfig'
+  >[] = [],
 ): FixtureModelConfig[] {
   const models: FixtureModelConfig[] = [];
   for (const { name: installation, state: reach } of installations) {
@@ -186,6 +197,18 @@ export function buildModels(
       if (organization === keyless) {
         keylessModel(namespace, 'ownPublicIncomplete');
       }
+    }
+    const subscribed = new Set(
+      agents
+        .filter(
+          agent =>
+            agent.installation === installation &&
+            agent.modelConfig === SUBSCRIPTION_MODEL_CONFIG,
+        )
+        .map(agent => agent.namespace),
+    );
+    for (const namespace of subscribed) {
+      model(namespace, SUBSCRIPTION_MODEL_CONFIG, 'subscription');
     }
     const first = ofInstallation.find(o => o.namespace)?.namespace;
     if (installation === INCOMPLETE_MODEL_INSTALLATION && first) {

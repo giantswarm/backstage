@@ -134,6 +134,8 @@ import {
 import { COLUMN_GAP, JumpToBottom } from './JumpToBottom';
 import { END_CHROME_ATTRIBUTE, useJumpToBottom } from './hooks/useJumpToBottom';
 import { SessionContextPopover } from '../SessionContextPopover';
+import { useTokenRates } from '../../hooks/useTokenRates';
+import { sessionCostOf } from '../../lib/sessionCost';
 import { TimelineItem } from '../../lib/kagentTimeline';
 import { useSessionEgressRefusals } from '../../hooks/useSessionEgressRefusals';
 import { useEgressRemedy } from '../../hooks/useEgressRemedy';
@@ -360,8 +362,9 @@ function shownMessage(error: Error | null | undefined): string | undefined {
  * What the prototype shows and this cannot, because kagent stores none of it:
  * tokens-per-second, the owning team, the trigger that started the session, a
  * linked work item, produced results, and evaluation. Please don't re-add them
- * speculatively — there is no data behind them. Context-window usage lives in
- * the composer's `SessionContextPopover` chip, from the data that does exist.
+ * speculatively — there is no data behind them. Context-window usage, and the
+ * cost where it is known, live in the composer's `SessionContextPopover` chip,
+ * from the data that does exist.
  */
 function SessionDetail() {
   const classes = useStyles();
@@ -637,6 +640,18 @@ function SessionDetail() {
   // Kept here, not in the prompt: the dialog stays open, reading Connected,
   // after the prompt has gone.
   const [isChatGptDialogOpen, setChatGptDialogOpen] = useState(false);
+
+  // The price of the session's own model, for the cost on the chip. Not
+  // asked for a model on a subscription, nor without a model: an agent's or
+  // the installation's blend is no price of this session's (`sessionCostOf`).
+  // An installation without an observability stack loses the estimate only.
+  const priceModel =
+    row?.agentModel && !chatGpt.isLoading && !chatGpt.isSubscriptionModel
+      ? row.agentModel
+      : undefined;
+  const tokenRates = useTokenRates(priceModel ? installation : undefined, {
+    model: priceModel,
+  });
 
   // What the composer needs to know about images: whether this agent can take
   // them, and how much the conversation already carries — every turn sends
@@ -1350,15 +1365,27 @@ function SessionDetail() {
     );
   }
 
-  /* Context-window use: one chip in the composer's own controls, so it
-     stays on screen with the docked box however long the conversation gets.
-     The details popover opens above the chip. */
+  /* Cost, where it is known, and context-window use: one chip in the
+     composer's own controls, so it stays on screen with the docked box
+     however long the conversation gets. The details popover opens above the
+     chip. */
   const contextChip = (
     <SessionContextPopover
+      installation={row.installation}
       model={row.agentModel}
       tokens={timeline.tokens}
       context={timeline.context}
       taskCount={taskCount}
+      cost={sessionCostOf({
+        subscription: chatGpt.isLoading
+          ? 'unknown'
+          : chatGpt.isSubscriptionModel,
+        model: priceModel,
+        tokens: timeline.tokens,
+        rates: tokenRates.rates,
+        tier: tokenRates.tier,
+        windowDays: tokenRates.windowDays,
+      })}
     />
   );
 

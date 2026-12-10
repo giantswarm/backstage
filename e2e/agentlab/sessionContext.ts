@@ -76,41 +76,76 @@ async function settledUsage(page: Page, timeout: number): Promise<UsageBag[]> {
 }
 
 /**
- * After a finished turn: the composer's context chip shows the context when
- * the turn reported one call's, and the model's name otherwise: a runtime that
- * reports a turn total (`numTurns`, as the claude Harness and omp do) has one
- * only when the total is one call's (`numTurns` 1). Neither case shows a
- * cost. Opens the popover and returns it, with whether the turn was one call.
+ * After a finished turn: the composer's chip shows the context when the turn
+ * reported one call's, and the model's name otherwise: a runtime that reports
+ * a turn total (`numTurns`, as the claude Harness and omp do) has one only
+ * when the total is one call's (`numTurns` 1).
+ *
+ * A cost shows only where it is real: a turn that reported its cost
+ * (`costUsd`) puts it on the chip and in the popover as the Reported cost.
+ * Otherwise the only cost that may show is an estimate at the price of the
+ * session's own model, which the lab's gateway may or may not have; never a
+ * placeholder. None of these agents runs on a subscription. Opens the popover
+ * and returns it, with whether the turn was one call and reported a cost.
  */
 export async function expectContextChipForTurn(
   page: Page,
   timeout = 60_000,
-): Promise<{ oneCall: boolean; popover: Locator }> {
+): Promise<{ oneCall: boolean; reportedCost: boolean; popover: Locator }> {
   const bags = await settledUsage(page, timeout);
   // One bag that is no call's makes the whole turn's reading a total.
   const oneCall = bags.every(isOneCall);
+  const reportedCost = bags.some(bag => typeof bag.costUsd === 'number');
   const dock = page.getByTestId('session-dock');
-  const chip = dock.getByRole('button', { name: /^Context window: / });
+  const chip = dock.getByRole('button', {
+    name: /^(Context window|Session cost and context): /,
+  });
+  const notReported = /(Context window: |context window )not reported/;
   if (oneCall) {
     await expect(
       chip,
       'the turn reported one call’s context, so the chip shows it',
-    ).not.toHaveAccessibleName(/^Context window: not reported/, {
-      timeout: 10_000,
-    });
+    ).not.toHaveAccessibleName(notReported, { timeout: 10_000 });
   } else {
     await expect(
       chip,
       'the turn reported no call’s context, so the chip names the model',
-    ).toHaveAccessibleName(/^Context window: not reported, model \S/, {
-      timeout: 10_000,
-    });
+    ).toHaveAccessibleName(
+      /(Context window: |context window )not reported, model \S/,
+      { timeout: 10_000 },
+    );
   }
-  await expect(dock, 'the session shows no cost').not.toContainText(
-    /cost|\$\d/i,
-  );
+  if (reportedCost) {
+    await expect(
+      chip,
+      'the turn reported its cost, so the chip leads with it',
+    ).toHaveAccessibleName(/^Session cost and context: (<\$0\.01|\$\d)/);
+  }
+  await expect(dock, 'no dash stands in for a cost').not.toContainText(/[—–]/);
   await chip.click();
-  const popover = page.getByRole('dialog', { name: 'Context window' });
-  await expect(popover).not.toContainText(/cost/i);
-  return { oneCall, popover };
+  const priced = /^Session cost and context: /.test(
+    (await chip.getAttribute('aria-label')) ?? '',
+  );
+  const popover = page.getByRole('dialog', {
+    name: priced ? 'Session cost and context' : 'Context window',
+  });
+  if (reportedCost) {
+    await expect(popover).toContainText(/Reported cost\s*(<\$0\.01|\$\d)/);
+  } else {
+    await expect(
+      popover,
+      'a turn that reported no cost shows none as reported',
+    ).not.toContainText('Reported cost');
+    if (priced) {
+      await expect(
+        popover,
+        "a cost without a reported one is an estimate at the model's own price",
+      ).toContainText(
+        /Est\. cost\s*(<\$0\.01|\$\d)[\s\S]*average cost per token/,
+      );
+    } else {
+      await expect(popover).not.toContainText(/cost|\$\d/i);
+    }
+  }
+  return { oneCall, reportedCost, popover };
 }

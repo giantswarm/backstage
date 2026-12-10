@@ -15,6 +15,13 @@ export type ChatGptConnection = {
    */
   isPersonalModel: boolean;
   /**
+   * The agent's model runs on a ChatGPT subscription, the person's own or
+   * the installation's login: no per-token price applies to its turns.
+   * False while the ModelConfig is not read, and when the person may not
+   * read it.
+   */
+  isSubscriptionModel: boolean;
+  /**
    * A turn may not be sent yet: the model is the person's ChatGPT login and
    * muster does not report the person connected (or has not answered yet).
    */
@@ -61,6 +68,7 @@ export function useChatGptConnection(
   const isStatusLoading = isPersonalModel && !signIn.status;
   return {
     isPersonalModel,
+    isSubscriptionModel: Boolean(resource?.isSubscription()),
     blocksTurn: isPersonalModel && !signIn.isConnected,
     isLoading: isModelLoading || isStatusLoading,
   };

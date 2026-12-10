@@ -10,6 +10,7 @@ import { FIXTURE_INSTALLATION } from '../fixtureMode';
 import {
   DAY,
   fixturePublicAgentsOf,
+  SUBSCRIPTION_MODEL_CONFIG,
   type FixtureAgent,
   type FixtureInstallation,
   type FixtureOrganization,
@@ -244,7 +245,15 @@ function startOfDay(ms: number): number {
   return Math.floor(ms / DAY) * DAY;
 }
 
-/** The agents with model calls: the ones with sessions. */
+/**
+ * Whether an agent's calls reach the gateway's price list: not one on the
+ * person's ChatGPT subscription, which no per-token price applies to.
+ */
+function isMetered(agent: { modelConfig?: string }): boolean {
+  return agent.modelConfig !== SUBSCRIPTION_MODEL_CONFIG;
+}
+
+/** The agents with model calls: the ones with sessions, metered. */
 function activeAgents(data: FixtureDataSet, installation: string) {
   const ready = new Set(
     data.organizations
@@ -255,7 +264,8 @@ function activeAgents(data: FixtureDataSet, installation: string) {
     (agent: FixtureAgent) =>
       agent.installation === installation &&
       agent.state === 'ready' &&
-      ready.has(agent.organization),
+      ready.has(agent.organization) &&
+      isMetered(agent),
   );
 }
 
@@ -381,8 +391,18 @@ export function gatewayDaysOf(
 
   // The person: their sessions' calls, spread over the days each ran.
   const sessionInput = new Map<string, number>();
+  const unmetered = new Set(
+    data.agents
+      .filter(agent => !isMetered(agent))
+      .map(agent => `${agent.installation}/${agent.namespace}/${agent.name}`),
+  );
   for (const session of data.sessions) {
-    if (session.installation !== installation) {
+    if (
+      session.installation !== installation ||
+      unmetered.has(
+        `${installation}/${session.agent.namespace}/${session.agent.name}`,
+      )
+    ) {
       continue;
     }
     const start = Math.max(startOfDay(Date.parse(session.createdAt)), firstDay);

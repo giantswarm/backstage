@@ -1018,10 +1018,15 @@ modules and tests import (`giantswarm/no-fixture-imports` fails on any other imp
   whose turn calls muster's meta tools, "Muster tool calls"), drawn after
   the clusters, and one per kind of usage (`SESSION_USAGES`, the
   `usageSessions` setting: "Turn total over several calls", whose newest
-  turn reports one total over several calls, as the claude Harness does, so
-  the composer's chip shows the model's name), drawn last. The seeded agents' model
-  has a context window in `app-config.fixtures.yaml`, so the other sessions'
-  context chip shows its ring and share. Each session is named after what it shows ("Approval
+  turn reports one total over several calls with its cost, as the claude
+  Harness does, so the composer's chip shows the reported cost and the model's
+  name; "On a ChatGPT subscription", whose agent runs on the person's own
+  ChatGPT login (`SUBSCRIPTION_MODEL_CONFIG`, a model of the agent's
+  namespace), so the chip shows no cost), drawn last. The other sessions are
+  priced: by a reported cost where the agent's runtime reports one, else by
+  the gateway's price of their model. The seeded agents' models have a
+  context window in `app-config.fixtures.yaml`, so the other sessions' chip
+  shows its ring and share. Each session is named after what it shows ("Approval
   pending", "Runtime lost"), numbered where an installation has several
   ("Turn completed 2"); in `long-names` drawn words follow until the name is 63
   characters long. Each installation's
