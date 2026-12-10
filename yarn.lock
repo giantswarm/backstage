@@ -19375,8 +19375,8 @@ __metadata:
   linkType: hard
 
 "@stoplight/mosaic-code-viewer@npm:^1.53.5":
-  version: 1.53.5
-  resolution: "@stoplight/mosaic-code-viewer@npm:1.53.5"
+  version: 1.53.6
+  resolution: "@stoplight/mosaic-code-viewer@npm:1.53.6"
   dependencies:
     "@fortawesome/fontawesome-svg-core": "npm:^6.1.1"
     "@fortawesome/react-fontawesome": "npm:^0.2.0"
@@ -19385,7 +19385,7 @@ __metadata:
     "@react-types/radio": "npm:3.1.2"
     "@react-types/shared": "npm:3.9.0"
     "@react-types/switch": "npm:3.1.2"
-    "@stoplight/mosaic": "npm:1.53.5"
+    "@stoplight/mosaic": "npm:1.53.6"
     "@stoplight/types": "npm:^13.7.0"
     clsx: "npm:^1.1.1"
     copy-to-clipboard: "npm:^3.3.1"
@@ -19399,49 +19399,14 @@ __metadata:
     react-overflow-list: "npm:^0.5.0"
     ts-keycode-enum: "npm:^1.0.6"
     tslib: "npm:^2.1.0"
-    use-resize-observer: "npm:^9.0.2"
     zustand: "npm:^3.5.2"
   peerDependencies:
     react: ">= 16.14"
-  checksum: 10c0/dacae392260165bced4cf2a47276e6ea7c2f24a6cc7fd4d5bde8cd4c3d981fdae666732fda54259bc64f0994d849daa9dee7e208d51eba57e6c647f57b85a38a
+  checksum: 10c0/3da6f2b915a1f2537a8ced6284e9d8b9b874602bc4a4c0f3dd7e31f2cc38c3ef38f7716e6cfefffe4607c3ecfebdc0fe3c87acf773666dfe9e6d0536edee5365
   languageName: node
   linkType: hard
 
-"@stoplight/mosaic@npm:1.53.5":
-  version: 1.53.5
-  resolution: "@stoplight/mosaic@npm:1.53.5"
-  dependencies:
-    "@fortawesome/fontawesome-svg-core": "npm:^6.1.1"
-    "@fortawesome/react-fontawesome": "npm:^0.2.0"
-    "@react-hook/size": "npm:^2.1.1"
-    "@react-hook/window-size": "npm:^3.0.7"
-    "@react-types/button": "npm:3.4.1"
-    "@react-types/radio": "npm:3.1.2"
-    "@react-types/shared": "npm:3.9.0"
-    "@react-types/switch": "npm:3.1.2"
-    "@react-types/textfield": "npm:3.3.0"
-    "@stoplight/types": "npm:^13.7.0"
-    "@types/react": "npm:^17.0.3"
-    "@types/react-dom": "npm:^17.0.3"
-    clsx: "npm:^1.1.1"
-    copy-to-clipboard: "npm:^3.3.1"
-    dom-helpers: "npm:^3.3.1"
-    lodash.get: "npm:^4.4.2"
-    nano-memoize: "npm:^1.2.1"
-    polished: "npm:^4.1.3"
-    react-fast-compare: "npm:^3.2.0"
-    react-overflow-list: "npm:^0.5.0"
-    ts-keycode-enum: "npm:^1.0.6"
-    tslib: "npm:^2.1.0"
-    use-resize-observer: "npm:^9.0.2"
-    zustand: "npm:^3.5.2"
-  peerDependencies:
-    react: ">= 16.14"
-  checksum: 10c0/da322e2ce7cb40ef331fa737c37b47a67f3ce6b3304fe7a612f7a87ecedb70520fc74096141160933504931015d826067535b0b60238d58a00787618d5a5f095
-  languageName: node
-  linkType: hard
-
-"@stoplight/mosaic@npm:^1.53.5":
+"@stoplight/mosaic@npm:1.53.6, @stoplight/mosaic@npm:^1.53.5":
   version: 1.53.6
   resolution: "@stoplight/mosaic@npm:1.53.6"
   dependencies:
@@ -45179,7 +45144,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"use-resize-observer@npm:^9.0.2, use-resize-observer@npm:^9.1.0":
+"use-resize-observer@npm:^9.1.0":
   version: 9.1.0
   resolution: "use-resize-observer@npm:9.1.0"
   dependencies:
