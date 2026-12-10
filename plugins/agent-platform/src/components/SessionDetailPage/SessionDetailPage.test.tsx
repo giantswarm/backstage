@@ -740,13 +740,15 @@ describe('SessionDetailPage', () => {
 
       await userEvent.click(
         screen.getByRole('button', {
-          name: 'Session cost and context: $0.131, context window not reported',
+          name: 'Session cost and context: $0.13, context window not reported',
         }),
       );
       const dialog = screen.getByRole('dialog', {
         name: 'Session cost and context',
       });
       expect(within(dialog).getByText('Reported cost')).toBeInTheDocument();
+      // The chip rounds to cents; the popover keeps the finer figure.
+      expect(within(dialog).getByText('$0.131')).toBeInTheDocument();
     });
 
     it('shows no reported cost on a subscription', async () => {

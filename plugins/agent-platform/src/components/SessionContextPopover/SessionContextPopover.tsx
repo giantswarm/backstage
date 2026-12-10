@@ -186,6 +186,9 @@ export function SessionContextPopover({
 }: SessionContextPopoverProps) {
   const classes = useStyles();
   const currency = useCurrency(installation);
+  // The chip rounds to cents, a price tag's format, for either kind; the
+  // popover keeps the finer figure.
+  const chipCost = cost && formatMoney(cost.usd, currency, { cents: true });
   const costText = cost && formatMoney(cost.usd, currency);
 
   const { config } = useSignedInConfig();
@@ -253,14 +256,14 @@ export function SessionContextPopover({
         size="small"
         className={classes.trigger}
         aria-label={
-          costText
-            ? `Session cost and context: ${costText}, context window ${chipLabel}`
+          chipCost
+            ? `Session cost and context: ${chipCost}, context window ${chipLabel}`
             : `Context window: ${chipLabel}`
         }
       >
-        {costText && (
+        {chipCost && (
           <>
-            <span>{costText}</span>
+            <span>{chipCost}</span>
             <span className={classes.divider} aria-hidden="true" />
           </>
         )}

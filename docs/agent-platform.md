@@ -2881,8 +2881,11 @@ popover show no cost at all: no "–", no "n/a", no empty slot.
 The popover's cost row carries a one-line basis under it: the model, the
 installation and the window of an estimate, with the caveat that an average
 can be low for a short session; or that the runtime reported the figure.
-Costs show in the installation's configured currency. The usage pages carry
-the costs over time.
+The chip rounds the cost to cents, a price tag's format, for either kind
+(`$0.04`, `$1.20`, `$12.35`, `<$0.01` for anything above zero under a cent);
+the popover keeps the finer figure (`$0.038`). Costs show in the
+installation's configured currency. The usage pages carry the costs over
+time.
 
 **Token counts are cumulative billed usage.** Every model call re-sends the
 context, so a 4-turn session reached 1.4M prompt tokens across 14 calls. There

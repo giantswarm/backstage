@@ -118,9 +118,9 @@ describe('SessionContextPopover', () => {
     await render({ cost: ESTIMATED });
 
     expect(pricedChip()).toHaveAccessibleName(
-      'Session cost and context: $0.180, context window 12% used',
+      'Session cost and context: $0.18, context window 12% used',
     );
-    expect(pricedChip()).toHaveTextContent(/^\$0\.18012%$/);
+    expect(pricedChip()).toHaveTextContent(/^\$0\.1812%$/);
 
     const dialog = await openPriced();
     const row = within(dialog).getByText('Est. cost')
@@ -139,7 +139,7 @@ describe('SessionContextPopover', () => {
     publishConfig({ 'claude-*': 200000 });
     await render({ cost: REPORTED });
 
-    expect(pricedChip()).toHaveTextContent(/^\$0\.13012%$/);
+    expect(pricedChip()).toHaveTextContent(/^\$0\.1312%$/);
 
     const dialog = await openPriced();
     const row = within(dialog).getByText('Reported cost')
@@ -161,9 +161,9 @@ describe('SessionContextPopover', () => {
     });
 
     expect(pricedChip()).toHaveAccessibleName(
-      'Session cost and context: $0.130, context window not reported, model claude-sonnet-4-5',
+      'Session cost and context: $0.13, context window not reported, model claude-sonnet-4-5',
     );
-    expect(pricedChip()).toHaveTextContent(/^\$0\.130claude-sonnet-4-5$/);
+    expect(pricedChip()).toHaveTextContent(/^\$0\.13claude-sonnet-4-5$/);
 
     const dialog = await openPriced();
     expect(within(dialog).getByText('Reported cost')).toBeInTheDocument();
@@ -174,7 +174,7 @@ describe('SessionContextPopover', () => {
     publishConfig({ 'claude-*': 200000 });
     await render({ model: undefined, context: undefined, cost: REPORTED });
 
-    expect(pricedChip()).toHaveTextContent(/^\$0\.130Context n\/a$/);
+    expect(pricedChip()).toHaveTextContent(/^\$0\.13Context n\/a$/);
   });
 
   it('falls back to the raw token count when the window is unknown', async () => {

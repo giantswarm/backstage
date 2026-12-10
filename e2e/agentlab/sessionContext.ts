@@ -119,7 +119,10 @@ export async function expectContextChipForTurn(
     await expect(
       chip,
       'the turn reported its cost, so the chip leads with it',
-    ).toHaveAccessibleName(/^Session cost and context: (<\$0\.01|\$\d)/);
+    ).toHaveAccessibleName(
+      // A price tag's format: cents, or `<$0.01` under a cent.
+      /^Session cost and context: (<\$0\.01|\$\d[\d,]*(\.\d\d)?), /,
+    );
   }
   await expect(dock, 'no dash stands in for a cost').not.toContainText(/[—–]/);
   await chip.click();
