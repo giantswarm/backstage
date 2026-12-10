@@ -2360,6 +2360,93 @@ describe('SessionDetailPage', () => {
         expect(screen.getByText('This turn was canceled')).toBeInTheDocument();
       });
     });
+    describe('a turn the poll read as completed without an answer', () => {
+      const unansweredTimeline = {
+        ...timeline,
+        items: [
+          {
+            kind: 'user-message' as const,
+            id: 'm-sent',
+            taskIndex: 0,
+            messageId: 'm-sent',
+            text: 'how are the nodes?',
+          },
+          {
+            kind: 'turn-failed' as const,
+            id: '0:ended:1',
+            taskIndex: 0,
+            state: 'completed',
+          },
+        ],
+      };
+      const stream = (items: TimelineItem[]) => ({
+        ...createStreamTurn('m-sent'),
+        dispatched: true,
+        items,
+      });
+
+      it('hides the alert while the stream shows the reply the poll lacks', async () => {
+        mockUseSessionDetail.mockReturnValue({
+          ...loadedView,
+          timeline: unansweredTimeline,
+        });
+        mockUseSendMessage.mockReturnValue(
+          idleSend({
+            isSending: true,
+            stream: stream([
+              {
+                kind: 'agent-message',
+                id: 'stream:0',
+                taskIndex: 0,
+                messageId: 'art-reply',
+                text: 'All nodes are ready.',
+              },
+            ]),
+          }),
+        );
+        await render();
+
+        expect(screen.getByText('All nodes are ready.')).toBeInTheDocument();
+        expect(
+          screen.queryByText('This turn ended without an answer'),
+        ).not.toBeInTheDocument();
+      });
+
+      it('keeps the alert when the stream holds no output of the model', async () => {
+        mockUseSessionDetail.mockReturnValue({
+          ...loadedView,
+          timeline: unansweredTimeline,
+        });
+        mockUseSendMessage.mockReturnValue(
+          idleSend({
+            isSending: true,
+            stream: stream([
+              {
+                kind: 'workspace-notice',
+                id: 'stream:0',
+                taskIndex: 0,
+                messageId: 'notice-1',
+                notice: {
+                  text: 'Repositories could not be updated.',
+                  entries: [
+                    {
+                      kind: 'other',
+                      text: 'Repositories could not be updated.',
+                    },
+                  ],
+                  severity: 'warning',
+                },
+              },
+            ]),
+          }),
+        );
+        await render();
+
+        expect(
+          screen.getByText('This turn ended without an answer'),
+        ).toBeInTheDocument();
+      });
+    });
   });
 
   describe('a connector sign-in the agent asks for', () => {

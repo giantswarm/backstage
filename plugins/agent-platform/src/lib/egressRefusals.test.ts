@@ -154,6 +154,28 @@ describe('withEgressRefusals', () => {
     ]);
   });
 
+  it('puts a refusal on a turn without an answer before the alert that ends it', () => {
+    const unanswered: TimelineItem[] = [
+      ...items.slice(0, 4),
+      {
+        kind: 'turn-failed',
+        id: 'e1',
+        taskIndex: 1,
+        at: iso(300),
+        state: 'completed',
+      },
+    ];
+    const result = withEgressRefusals(unanswered, [refusal(250, 200)]);
+    expect(result.map(item => item.id)).toEqual([
+      'u0',
+      't0',
+      'a0',
+      'u1',
+      'egress-refused:1|https|proxy.golang.org|443',
+      'e1',
+    ]);
+  });
+
   it('counts one entry per turn and destination', () => {
     const result = withEgressRefusals(items, [
       refusal(150, 120),
@@ -259,12 +281,13 @@ describe('withEgressRefusals', () => {
           ],
         },
         {
-          status: { state: 'working', timestamp: iso(300) },
+          status: { state: 'completed', timestamp: iso(300) },
           history: [{ role: 'user', parts: [{ text: 'Next turn' }] }],
         },
       ];
       const timeline = buildTimeline(tasks);
-      expect(timeline.items).toHaveLength(2);
+      // The next turn is completed with no answer, so it closes with an ending.
+      expect(timeline.items).toHaveLength(3);
       expect(timeline.items[0]).toMatchObject({
         kind: 'tool-call',
         at: iso(10),
@@ -279,6 +302,7 @@ describe('withEgressRefusals', () => {
         ['tool-call', 0],
         ['egress-refused', 0],
         ['user-message', 1],
+        ['turn-failed', 1],
       ]);
     },
   );

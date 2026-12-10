@@ -368,7 +368,9 @@ function readEntries(
         if (item.state === 'canceled') {
           text = '[That turn was stopped.]';
         } else if (item.state === 'completed') {
-          text = '[That turn ended without an answer.]';
+          text = `[That turn ended without an answer${
+            item.reason ? `: ${clip(item.reason, 300)}` : '.'
+          }]`;
         }
         entries.push({ text, isMessage: false });
         return;

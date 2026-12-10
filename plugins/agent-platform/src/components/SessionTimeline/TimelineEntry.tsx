@@ -640,18 +640,6 @@ export function TimelineEntry({
   // sent appeared to do nothing. The badge reads the *newest* task, so on a
   // session that went on afterwards there was no sign at all.
   if (item.kind === 'turn-failed') {
-    // A turn the person stopped is not an error, so it does not wear one: an
-    // `info` alert, in the words of the thing they did. Where a failure says
-    // "kagent recorded no reason" when it gave none, a cancel says nothing at
-    // all: kagent records no reason for one as a rule, the reason is that
-    // somebody pressed Stop, and announcing its absence would read as a fault.
-    //
-    // The title carries it alone for a second reason. A canceled turn often has
-    // the agent's half-finished reply directly above it — kagent keeps what it
-    // streamed, as an artifact, and `toWireTask` merges that into the history —
-    // so a line here about how far it got would contradict what the reader can
-    // see. The entry says when the turn ended; the turn itself says what it
-    // managed.
     // kagent marked the turn completed, but the agent produced nothing in it.
     // A failure for the person, who got no answer, so it wears the failure's
     // alert, and says what to do about it.
@@ -672,6 +660,18 @@ export function TimelineEntry({
       );
     }
 
+    // A turn the person stopped is not an error, so it does not wear one: an
+    // `info` alert, in the words of the thing they did. Where a failure says
+    // "kagent recorded no reason" when it gave none, a cancel says nothing at
+    // all: kagent records no reason for one as a rule, the reason is that
+    // somebody pressed Stop, and announcing its absence would read as a fault.
+    //
+    // The title carries it alone for a second reason. A canceled turn often has
+    // the agent's half-finished reply directly above it — kagent keeps what it
+    // streamed, as an artifact, and `toWireTask` merges that into the history —
+    // so a line here about how far it got would contradict what the reader can
+    // see. The entry says when the turn ended; the turn itself says what it
+    // managed.
     if (item.state === CANCELED_STATE) {
       return (
         <div data-testid="timeline-turn-canceled">

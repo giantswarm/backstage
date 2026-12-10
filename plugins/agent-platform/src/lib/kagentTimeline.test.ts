@@ -898,6 +898,89 @@ describe('buildTimeline', () => {
       },
     );
 
+    it('counts no repeat of an earlier turn’s reply as this turn’s answer', () => {
+      // A task's history can repeat the turns before it. The repeated reply is
+      // the earlier turn's output, so this turn still has none.
+      const earlier = {
+        messageId: 'm-earlier-reply',
+        role: 'agent',
+        parts: [{ text: 'Two pods.' }],
+      };
+      const fixture = {
+        data: [
+          {
+            id: 'task-earlier',
+            status: { state: 'completed' },
+            history: [
+              {
+                messageId: 'm-earlier-1',
+                role: 'user',
+                parts: [{ text: 'And before?' }],
+              },
+              earlier,
+            ],
+          },
+          {
+            ...unanswered().data[0],
+            history: [earlier, ...(unanswered().data[0].history as unknown[])],
+          },
+        ],
+      };
+
+      const { items } = timelineFor(fixture);
+
+      expect(kinds(items)).toEqual([
+        'user-message',
+        'agent-message',
+        'user-message',
+        'turn-failed',
+      ]);
+      expect(items[3]).toMatchObject({ state: 'completed', taskIndex: 1 });
+    });
+
+    it('adds nothing to a completed task with no history', () => {
+      const fixture = unanswered();
+      fixture.data[0].history = [];
+
+      expect(timelineFor(fixture).items).toEqual([]);
+    });
+
+    it('adds nothing to a completed task holding only an approval’s verdict', () => {
+      const fixture = unanswered();
+      fixture.data[0].history = [
+        {
+          messageId: 'm-verdict',
+          role: 'user',
+          parts: [
+            { kind: 'data', data: { decision_type: 'approve' } } as never,
+          ],
+        },
+      ];
+
+      expect(timelineFor(fixture).items.some(isUnansweredTurn)).toBe(false);
+    });
+
+    it('adds nothing to a completed task holding only a question’s answers', () => {
+      const fixture = unanswered();
+      fixture.data[0].history = [
+        {
+          messageId: 'm-answers',
+          role: 'user',
+          parts: [
+            {
+              kind: 'data',
+              data: { decision_type: 'approve', ask_user_answers: ['Yes'] },
+            } as never,
+            { text: 'Yes' },
+          ],
+        },
+      ];
+
+      const { items } = timelineFor(fixture);
+
+      expect(kinds(items)).toEqual(['user-message']);
+    });
+
     it('goes once a later poll delivers the reply', () => {
       expect(timelineFor(unanswered()).items.some(isUnansweredTurn)).toBe(true);
       const later = withHistory({

@@ -221,6 +221,39 @@ export function isUnansweredTurn(item: TimelineItem): boolean {
   return item.kind === 'turn-failed' && item.state === 'completed';
 }
 
+/**
+ * Whether an item is something the agent produced: what a turn without an
+ * answer lacks. A workspace notice is the harness's, not the agent's.
+ */
+export function isAgentOutput(item: TimelineItem): boolean {
+  switch (item.kind) {
+    case 'agent-message':
+    case 'reasoning':
+    case 'tool-call':
+    case 'agent-call':
+    case 'approval':
+      return true;
+    case 'attachment':
+      return !item.isUser;
+    default:
+      return false;
+  }
+}
+
+/**
+ * `items` without the unanswered ending of turn `taskIndex`. For a live merge
+ * whose stream holds output of that turn the poll has not caught up with: the
+ * turn has an answer after all.
+ */
+export function withoutUnansweredEnding(
+  items: TimelineItem[],
+  taskIndex: number,
+): TimelineItem[] {
+  return items.filter(
+    item => !(isUnansweredTurn(item) && item.taskIndex === taskIndex),
+  );
+}
+
 export type SessionTimeline = {
   items: TimelineItem[];
   /** Total usage across the session, message-level plus delegated agents. */
@@ -308,6 +341,14 @@ function previewFor(
  * itself in exactly these states — see `kagentSessionState`.
  */
 
+/** How a turn ended, for its closing entry. */
+type TurnEnding = {
+  state: string;
+  reason?: string;
+  messageId?: string;
+  author?: string;
+};
+
 /**
  * Whether a task ended without answering, and what kagent said about it.
  *
@@ -339,13 +380,6 @@ function previewFor(
  * already rendered it as prose above, and the entry then says only how the turn
  * ended, which the prose alone does not.
  */
-type TurnEnding = {
-  state: string;
-  reason?: string;
-  messageId?: string;
-  author?: string;
-};
-
 function readTurnEnding(
   status: TurnStatus | undefined,
   alreadyRendered: Set<string>,
@@ -374,7 +408,9 @@ function readTurnEnding(
  * message, no artifact, no tool call and no status message. The Go runtime
  * ends a turn this way when the model's response has no content, and the page
  * then showed the person's message with nothing under it, a session that
- * looked hung. The caller decides "nothing" from what the turn rendered.
+ * looked hung. The caller asks only for a task that holds a message the
+ * person sent, not only an approval's verdict or a question's answers, and no
+ * output of the agent's after it; when in doubt, it does not ask.
  *
  * Only a completed task qualifies, so a turn still working, or one whose
  * output a later poll delivers, never does: the timeline is rebuilt from each
@@ -502,8 +538,13 @@ export function buildTimeline(
       ? task.history.length
       : 0;
     let agentSpoke = false;
-    // Whether the agent produced anything in this turn, for `readUnanswered`.
+    // For `readUnanswered`: whether this task holds a message the person
+    // sent to start a turn, and whether the agent produced anything after it.
+    // Both are read off this task's own entries: a message first seen in an
+    // earlier task is that turn's, not this one's.
+    let prompted = false;
     let answered = false;
+    const turnIds = new Set<string>();
 
     // This turn's reading, for `context`. Message-level bags and the
     // ended-turn claim only — a delegated agent's nested usage is another
@@ -525,7 +566,11 @@ export function buildTimeline(
 
       if (message.messageId) {
         if (seenMessageIds.has(message.messageId)) {
-          if (message.role !== 'user') {
+          if (
+            prompted &&
+            message.role !== 'user' &&
+            turnIds.has(message.messageId)
+          ) {
             answered = true;
           }
           // Re-arm this message's calls in the current task so a response here can
@@ -537,6 +582,7 @@ export function buildTimeline(
           return;
         }
         seenMessageIds.add(message.messageId);
+        turnIds.add(message.messageId);
       }
 
       const position = readKagentTimelinePosition(message.metadata);
@@ -584,6 +630,7 @@ export function buildTimeline(
       const parts = Array.isArray(message.parts) ? message.parts : [];
       const hints = isUser ? [] : readConfirmationHints(parts);
       const itemsBefore = items.length;
+      let isDecision = false;
 
       // A verdict arrives as a data part on a *user* message. The verdict itself is
       // shown on the approval card rather than as a message of its own — but the
@@ -591,6 +638,7 @@ export function buildTimeline(
       if (isUser) {
         const decision = readDecision(parts);
         if (decision) {
+          isDecision = true;
           if (openApprovalIndex !== undefined) {
             const item = items[openApprovalIndex];
             // `verdict` may be undefined when the decision payload used a wording
@@ -669,6 +717,7 @@ export function buildTimeline(
         // A call or a result counts even when it renders nothing new: ADK's
         // plumbing, or a result folded into an earlier turn's call.
         if (
+          prompted &&
           !isUser &&
           (isFunctionCallPart(part) || isFunctionResponsePart(part))
         ) {
@@ -870,8 +919,15 @@ export function buildTimeline(
       });
 
       flushText();
-      if (!isUser && items.length > itemsBefore) {
-        answered = true;
+      if (items.length > itemsBefore) {
+        if (!isUser && prompted) {
+          answered = true;
+        }
+        // An approval's verdict or the answers to a question resume a turn
+        // rather than start one.
+        if (isUser && !isDecision) {
+          prompted = true;
+        }
       }
     });
 
@@ -879,7 +935,7 @@ export function buildTimeline(
     // keeps its place, and the ending closes the turn the way the badge says.
     const ending =
       readTurnEnding(status, seenMessageIds) ??
-      (answered ? undefined : readUnanswered(task));
+      (prompted && !answered ? readUnanswered(task) : undefined);
     if (ending) {
       items.push({
         kind: 'turn-failed',

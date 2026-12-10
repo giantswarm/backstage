@@ -134,7 +134,12 @@ import {
 import { COLUMN_GAP, JumpToBottom } from './JumpToBottom';
 import { END_CHROME_ATTRIBUTE, useJumpToBottom } from './hooks/useJumpToBottom';
 import { SessionContextPopover } from '../SessionContextPopover';
-import { isUnansweredTurn, TimelineItem } from '../../lib/kagentTimeline';
+import {
+  isAgentOutput,
+  isUnansweredTurn,
+  TimelineItem,
+  withoutUnansweredEnding,
+} from '../../lib/kagentTimeline';
 import { useSessionEgressRefusals } from '../../hooks/useSessionEgressRefusals';
 import { useEgressRemedy } from '../../hooks/useEgressRemedy';
 import { remedyNeedsAgent } from '../../lib/egressRemedy';
@@ -805,6 +810,8 @@ function SessionDetail() {
           item.taskIndex === taskIndex &&
           !isUnansweredTurn(item),
       );
+      // Whether the stream shows output of this turn the poll lacks.
+      let streamAddsOutput = false;
       for (const item of stream.items) {
         if (advance(item)) {
           continue;
@@ -812,6 +819,7 @@ function SessionDetail() {
         if (item.kind === 'turn-failed' && polledEndedTurn) {
           continue;
         }
+        streamAddsOutput ||= isAgentOutput(item);
         items.push({ ...item, taskIndex });
       }
       // Appended, never sorted: the reducer keeps the open run newer than every
@@ -827,16 +835,18 @@ function SessionDetail() {
           text: live.text.trim(),
         };
         if (!advance(liveItem)) {
+          streamAddsOutput = true;
           items.push(liveItem);
         }
       }
-      // A turn the poll read as completed with nothing in it has output after
-      // all while the stream shows some the poll has not caught up with.
-      const unanswered = items.findIndex(
-        item => isUnansweredTurn(item) && item.taskIndex === taskIndex,
-      );
-      if (unanswered >= 0) {
-        items.splice(unanswered, 1);
+      // A turn the poll read as completed with nothing in it has an answer
+      // after all when the stream shows output of it the poll has not caught
+      // up with.
+      if (streamAddsOutput) {
+        return {
+          ...timeline,
+          items: withoutUnansweredEnding(items, taskIndex),
+        };
       }
     }
 

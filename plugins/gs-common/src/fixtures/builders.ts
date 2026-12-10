@@ -1167,8 +1167,9 @@ const RUNTIME_OF_TURN: Record<SessionTurn, SessionState> = {
 };
 
 /**
- * Sessions whose newest turn is in each of `SESSION_TURNS`, `count` per
- * installation, with its ready agents of ready organizations in turn. They
+ * Sessions whose newest turn is in each of `turns` (`SESSION_TURNS` by
+ * default), `count` per installation, with its ready agents of ready
+ * organizations in turn. They
  * moved in the last two days, inside the window the session states summary
  * reads (seven days), and a running turn's session moved just now.
  */

@@ -59,4 +59,59 @@ describe('mergeLiveTimeline', () => {
       'agent-message',
     ]);
   });
+
+  it('keeps it while the stream holds only a workspace notice', () => {
+    const merged = mergeLiveTimeline(
+      polled([sent, unanswered]),
+      null,
+      stream([
+        {
+          kind: 'workspace-notice',
+          id: 'stream:0',
+          taskIndex: 0,
+          messageId: 'notice-1',
+          notice: {
+            text: 'Repositories could not be updated.',
+            entries: [
+              { kind: 'other', text: 'Repositories could not be updated.' },
+            ],
+            severity: 'warning',
+          },
+        },
+      ]),
+    );
+
+    expect(merged.items.map(item => item.kind)).toEqual([
+      'user-message',
+      'turn-failed',
+      'workspace-notice',
+    ]);
+  });
+
+  it('keeps it while the stream holds only what the poll has', () => {
+    const reply: TimelineItem = {
+      kind: 'workspace-notice',
+      id: '0:1:1',
+      taskIndex: 0,
+      messageId: 'notice-1',
+      notice: {
+        text: 'Repositories could not be updated.',
+        entries: [
+          { kind: 'other', text: 'Repositories could not be updated.' },
+        ],
+        severity: 'warning',
+      },
+    };
+    const merged = mergeLiveTimeline(
+      polled([sent, reply, unanswered]),
+      null,
+      stream([{ ...reply, id: 'stream:0' }]),
+    );
+
+    expect(merged.items.map(item => item.kind)).toEqual([
+      'user-message',
+      'workspace-notice',
+      'turn-failed',
+    ]);
+  });
 });
