@@ -560,6 +560,11 @@ export type FixtureModel = {
   /** The Secret and key the model reads its key from; no Secret reads none. */
   secret: string;
   key: string;
+  /**
+   * OpenAI: `chatgptOAuth` for a ChatGPT login, which with no Secret is the
+   * person's own subscription.
+   */
+  credentialType?: string;
   displayName?: string;
   /** Vertex AI: the Google Cloud project and location the model runs in. */
   projectID?: string;
@@ -666,6 +671,12 @@ export function modelConfigObjectOf(
         apiKeySecretKey: model.key,
       }),
       ...providerBlockOf(model),
+      ...(model.credentialType && {
+        openAI: {
+          ...providerBlockOf(model).openAI,
+          credentialType: model.credentialType,
+        },
+      }),
     },
     status: {
       observedGeneration: 1,

@@ -386,6 +386,12 @@ export type TokenUsage = {
    * reports none, so an absent figure is "not reported", never zero.
    */
   costUsd?: number;
+  /**
+   * Set when `costUsd` covers only some of the summed reports: another
+   * counted tokens and carried no cost, as a delegated agent on another
+   * runtime can. The figure is then no cost of the whole.
+   */
+  costPartial?: true;
 };
 
 /** Parse one part, or `undefined` when it is not an object at all. */
@@ -620,11 +626,18 @@ export function addTokenUsage(
     left.costUsd === undefined && right.costUsd === undefined
       ? undefined
       : (left.costUsd ?? 0) + (right.costUsd ?? 0);
+  const uncosted = (usage: TokenUsage) =>
+    usage.costPartial === true ||
+    (usage.costUsd === undefined &&
+      usage.total + usage.prompt + usage.completion > 0);
+  const costPartial =
+    costUsd !== undefined && (uncosted(left) || uncosted(right));
   return {
     total: left.total + right.total,
     prompt: left.prompt + right.prompt,
     completion: left.completion + right.completion,
     ...(costUsd !== undefined && { costUsd }),
+    ...(costPartial && { costPartial: true as const }),
   };
 }
 

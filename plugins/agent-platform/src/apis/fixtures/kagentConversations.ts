@@ -15,6 +15,7 @@ import {
   tasksRuntimeLost,
 } from '@giantswarm/backstage-plugin-agent-platform-common/testFixtures';
 import {
+  fixtureRuntimeReportsCost,
   hashOf,
   MINUTE,
   type FixtureConnector,
@@ -93,13 +94,9 @@ function appNameOf(agent: Agent): string {
   return `${agent.namespace}__NS__${agent.name.replace(/-/g, '_')}`;
 }
 
-/**
- * Whether an agent's runtime reports a cost, as the claude harness does and
- * ADK does not: about one agent in three, by its name, so the Usage tables
- * show the Reported cost column and the agents that don't report one.
- */
+/** Whether an agent's runtime reports a cost: `fixtureRuntimeReportsCost`. */
 export function reportsCost(agent: Agent): boolean {
-  return hashOf(`${agent.namespace}/${agent.name}`) % 3 === 0;
+  return fixtureRuntimeReportsCost(agent);
 }
 
 /**

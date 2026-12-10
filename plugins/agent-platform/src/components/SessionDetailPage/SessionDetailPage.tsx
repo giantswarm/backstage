@@ -134,6 +134,9 @@ import {
 import { COLUMN_GAP, JumpToBottom } from './JumpToBottom';
 import { END_CHROME_ATTRIBUTE, useJumpToBottom } from './hooks/useJumpToBottom';
 import { SessionContextPopover } from '../SessionContextPopover';
+import { useTokenRates } from '../../hooks/useTokenRates';
+import { sessionCostOf, type SubscriptionState } from '../../lib/sessionCost';
+import { useAgents } from '../AgentsDataProvider';
 import { TimelineItem } from '../../lib/kagentTimeline';
 import { useSessionEgressRefusals } from '../../hooks/useSessionEgressRefusals';
 import { useEgressRemedy } from '../../hooks/useEgressRemedy';
@@ -360,8 +363,9 @@ function shownMessage(error: Error | null | undefined): string | undefined {
  * What the prototype shows and this cannot, because kagent stores none of it:
  * tokens-per-second, the owning team, the trigger that started the session, a
  * linked work item, produced results, and evaluation. Please don't re-add them
- * speculatively — there is no data behind them. Context-window usage lives in
- * the composer's `SessionContextPopover` chip, from the data that does exist.
+ * speculatively — there is no data behind them. Context-window usage, and the
+ * cost where it is known, live in the composer's `SessionContextPopover` chip,
+ * from the data that does exist.
  */
 function SessionDetail() {
   const classes = useStyles();
@@ -439,6 +443,7 @@ function SessionDetail() {
   // The same join the list uses, so a session's agent is named identically in both
   // places — and falls back to the same lossy decode when no Agent CR matched.
   const agentIndex = useAgentIndex();
+  const agentList = useAgents();
 
   const row = useMemo(
     () => (detail ? toSessionRow(detail.session, agentIndex) : undefined),
@@ -637,6 +642,35 @@ function SessionDetail() {
   // Kept here, not in the prompt: the dialog stays open, reading Connected,
   // after the prompt has gone.
   const [isChatGptDialogOpen, setChatGptDialogOpen] = useState(false);
+
+  // Whether the session's model is a subscription, for the cost on the chip
+  // (`sessionCostOf`): not known while the agent or its ModelConfig is still
+  // being read, so no cost shows and then goes; unreadable when either could
+  // not be read, which leaves a reported cost only.
+  let subscription: SubscriptionState;
+  if (!agentRow) {
+    subscription =
+      agentList.isLoading || agentList.isLoadingMore ? 'unknown' : 'unreadable';
+  } else if (!modelConfigNameOf(agentRow)) {
+    subscription = false;
+  } else {
+    subscription = {
+      none: 'unknown' as const,
+      pending: 'unknown' as const,
+      read: chatGpt.isSubscriptionModel,
+      unreadable: 'unreadable' as const,
+    }[chatGpt.modelConfigRead];
+  }
+
+  // The price of the session's own model, for the cost on the chip. Asked
+  // for only once the model is known not to be a subscription: an agent's or
+  // the installation's blend is no price of this session's. An installation
+  // without an observability stack loses the estimate only.
+  const priceModel =
+    row?.agentModel && subscription === false ? row.agentModel : undefined;
+  const tokenRates = useTokenRates(priceModel ? installation : undefined, {
+    model: priceModel,
+  });
 
   // What the composer needs to know about images: whether this agent can take
   // them, and how much the conversation already carries — every turn sends
@@ -1350,15 +1384,25 @@ function SessionDetail() {
     );
   }
 
-  /* Context-window use: one chip in the composer's own controls, so it
-     stays on screen with the docked box however long the conversation gets.
-     The details popover opens above the chip. */
+  /* Cost, where it is known, and context-window use: one chip in the
+     composer's own controls, so it stays on screen with the docked box
+     however long the conversation gets. The details popover opens above the
+     chip. */
   const contextChip = (
     <SessionContextPopover
+      installation={row.installation}
       model={row.agentModel}
       tokens={timeline.tokens}
       context={timeline.context}
       taskCount={taskCount}
+      cost={sessionCostOf({
+        subscription,
+        model: priceModel,
+        tokens: timeline.tokens,
+        rates: tokenRates.rates,
+        tier: tokenRates.tier,
+        windowDays: tokenRates.windowDays,
+      })}
     />
   );
 

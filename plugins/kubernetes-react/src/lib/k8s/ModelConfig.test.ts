@@ -51,6 +51,7 @@ describe('ModelConfig', () => {
     it('is a chatgptOAuth model without a Secret, named for the person', () => {
       const config = chatgpt({ openAI: { credentialType: 'chatgptOAuth' } });
       expect(config.isPersonalChatGptLogin()).toBe(true);
+      expect(config.isSubscription()).toBe(true);
       expect(config.getDisplayName()).toBe(PERSONAL_CHATGPT_MODEL_LABEL);
       expect(PERSONAL_CHATGPT_MODEL_LABEL).toBe('ChatGPT (your subscription)');
     });
@@ -69,12 +70,14 @@ describe('ModelConfig', () => {
         apiKeySecret: 'kagent-chatgpt-login',
       });
       expect(config.isPersonalChatGptLogin()).toBe(false);
+      expect(config.isSubscription()).toBe(true);
       expect(config.getDisplayName()).toBe('codex');
     });
 
     it('is not an API-key model', () => {
       const config = chatgpt({ apiKeySecret: 'openai-key' });
       expect(config.isPersonalChatGptLogin()).toBe(false);
+      expect(config.isSubscription()).toBe(false);
       expect(config.getOpenAICredentialType()).toBeUndefined();
     });
   });
