@@ -321,7 +321,7 @@ export function createFixtureDataSet(
     clusters,
     // Each installation's from a seed of its own: they draw nothing here.
     rbacBindings: buildRbacBindings(context, installations, clusters, settings),
-    models: buildModels(installations, organizations),
+    models: buildModels(installations, organizations, agents),
     removedNamespaces: buildRemovedNamespaces(installations, organizations),
     egressPolicies: buildEgressPolicies(installations, organizations),
     egressReadFailures: buildEgressReadFailures(installations, organizations),

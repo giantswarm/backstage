@@ -115,10 +115,15 @@ function resolveCurrency(currency: Currency | undefined): ResolvedCurrency {
  *
  * A currency other than USD needs its `usdRate`; without one the amount shows
  * in USD.
+ *
+ * `cents: true` is a price tag's format, two decimals below a dollar as
+ * above (`$0.04`, `$1.20`), for a figure read at a glance; the `<$0.01`
+ * floor stays.
  */
 export function formatMoney(
   usd: number | undefined,
   currency: Currency = USD,
+  { cents = false }: { cents?: boolean } = {},
 ): string {
   if (usd === undefined || !Number.isFinite(usd)) {
     return '—';
@@ -134,7 +139,7 @@ export function formatMoney(
   if (abs < 0.01) {
     return `${sign}<${symbol}0.01`;
   }
-  if (abs < 1) {
+  if (abs < 1 && !cents) {
     return `${sign}${symbol}${abs.toFixed(3)}`;
   }
   if (abs < 100) {

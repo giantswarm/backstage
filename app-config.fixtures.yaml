@@ -94,6 +94,9 @@ agentPlatform:
   models:
     contextWindows:
       'gpt-4.1-mini': 1047576
+      # The model of the ChatGPT login the `subscription` sessions' agent
+      # runs on, so its chip shows a share as well.
+      'gpt-5.1-codex': 400000
   # The skill repositories of the data set, served by the fixture
   # SkillDiscoveryApi rather than read from GitHub (`portalSkillRepositories`
   # in the agent-platform plugin's fixtures; a test checks the list).
