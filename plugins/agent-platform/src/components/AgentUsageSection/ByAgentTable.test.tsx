@@ -7,12 +7,8 @@ import {
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { estimateCost } from '../../lib/costEstimate';
-import {
-  formatCount,
-  formatMoney,
-  formatTokens,
-  formatUsd,
-} from '../../lib/formatNumbers';
+import { formatCount } from '@giantswarm/backstage-plugin-ui-react';
+import { formatMoney, formatTokens, formatUsd } from '../../lib/formatNumbers';
 import { describeActualCostByAgent } from '../../lib/modelCostCopy';
 import { ByAgentTable } from './ByAgentTable';
 import type { ByAgentRow } from './helpers';

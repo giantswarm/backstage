@@ -1,4 +1,4 @@
-import { formatMilliseconds } from '@giantswarm/backstage-plugin-agent-platform-common';
+import { formatMilliseconds } from '@giantswarm/backstage-plugin-ui-react';
 import { ServerPrefixInfo } from '../../lib/toolGrouping';
 import { toolDisplay } from '../../lib/workflowDisplay';
 import {

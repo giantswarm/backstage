@@ -578,6 +578,8 @@ describe('builder settings', () => {
       clusters: [],
       rbacBindings: [],
       removedNamespaces: [],
+      egressPolicies: [],
+      egressReadFailures: [],
     });
   });
 

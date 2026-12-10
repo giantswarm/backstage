@@ -11,7 +11,8 @@ let mockServing: {
   unreachableInstallations: string[];
 };
 let mockClusterManager: { available: string[]; isLoading: boolean };
-jest.mock('../../hooks/useClusterManager', () => ({
+jest.mock('@giantswarm/backstage-plugin-cluster-manager', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-cluster-manager'),
   useClusterManagerAvailability: () => mockClusterManager,
 }));
 // The entry shows the hint's text, never the hint with its own reads: mounted

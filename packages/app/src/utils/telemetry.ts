@@ -29,6 +29,9 @@ const PLATFORM_CLUSTER_TABS: ReadonlySet<string> = new Set(
   PLATFORM_CLUSTER_PAGE_TABS.map(tab => tab.path).filter(Boolean),
 );
 
+/** The steps of creating a cluster after its first, `/platform/clusters/new/<step>`. */
+const NEW_CLUSTER_STEPS: ReadonlySet<string> = new Set(['review']);
+
 /**
  * A workflow page's tabs below its own address (Overview, the index, left
  * out), a fixed set too.
@@ -832,6 +835,24 @@ export function getTelemetryPageViewPayload(rawPathname: string): {
       }
       payload = { page: 'Usage', view: usageView };
       route = tabRoute('/usage', view, USAGE_PATHS);
+      break;
+    }
+
+    // Creating a cluster in the Platform section, a wizard:
+    // `/platform/clusters/new[/review]`. Its step goes in `view`; an unknown
+    // step redirects to the first. Before a cluster's page, whose
+    // installation segment `new` is reserved for it.
+    case pathname === '/platform/clusters/new' ||
+      pathname.startsWith('/platform/clusters/new/'): {
+      const step = segments.slice(3).join('/');
+      let view = 'redirect';
+      if (step === '') {
+        view = 'clusters/new';
+      } else if (NEW_CLUSTER_STEPS.has(step)) {
+        view = `clusters/new/${step}`;
+      }
+      payload = { page: 'Platform', view };
+      route = tabRoute('/platform/clusters/new', step, NEW_CLUSTER_STEPS);
       break;
     }
 

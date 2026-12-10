@@ -15,7 +15,7 @@ import {
   EDITOR_PAGE_SIZE,
   useRepositoriesPage,
 } from '../../hooks/useWorkspaceEditor';
-import { isPortalSessionRefusal } from '../../lib/portalSession';
+import { isPortalSessionRefusal } from '@giantswarm/backstage-plugin-muster';
 import type { SourceDraft } from '../../lib/workspaceDraft';
 import { shortAge } from '../../lib/shortAge';
 import {

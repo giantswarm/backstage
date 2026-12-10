@@ -4,7 +4,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useSignInTool } from './useSignInTool';
 
 const mockFilterTools = jest.fn();
-jest.mock('./useMusterPluginApi', () => ({
+jest.mock('@giantswarm/backstage-plugin-muster', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-muster'),
   useMusterPluginApi: () => ({ filterTools: mockFilterTools }),
 }));
 jest.mock('./useMusterServers', () => ({

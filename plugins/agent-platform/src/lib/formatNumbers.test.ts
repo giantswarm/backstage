@@ -5,9 +5,7 @@ import {
 } from '@giantswarm/backstage-plugin-gs-react';
 import { act, renderHook } from '@testing-library/react';
 import {
-  formatBytes,
   formatMoney,
-  formatCount,
   formatPercent,
   formatTokens,
   formatTokensPerSecond,
@@ -53,27 +51,6 @@ describe('formatTokens', () => {
   it('rounds a fractional count, an average say, to whole tokens', () => {
     expect(formatTokens(12.4)).toBe('12');
     expect(formatTokens(999.6)).toBe('1.0k');
-  });
-});
-
-describe('formatCount', () => {
-  it('separates thousands rather than compacting', () => {
-    // A turn or tool-call count is small enough to read exactly, and a reader
-    // may reconcile it against a list.
-    expect(formatCount(0)).toBe('0');
-    expect(formatCount(231)).toBe('231');
-    expect(formatCount(1_040)).toBe('1,040');
-  });
-
-  it('groups the en-US way on every machine', () => {
-    // The literal, not `(1040).toLocaleString()`: the grouping is pinned to
-    // en-US so the figure matches the point `toFixed` writes elsewhere, and a
-    // de-DE runtime must not turn this into "1.040".
-    expect(formatCount(1_234_567)).toBe('1,234,567');
-  });
-
-  it('rounds a fractional value', () => {
-    expect(formatCount(2.6)).toBe('3');
   });
 });
 
@@ -145,25 +122,6 @@ describe('formatTokensPerSecond', () => {
     // Mimir can also answer the division as NaN — neither is "0 tokens/s".
     expect(formatTokensPerSecond(undefined)).toBe('—');
     expect(formatTokensPerSecond(Number.NaN)).toBe('—');
-  });
-});
-
-describe('formatBytes', () => {
-  it('humanises byte sizes with binary prefixes', () => {
-    expect(formatBytes(undefined)).toBe('—');
-    expect(formatBytes(0)).toBe('0 B');
-    expect(formatBytes(512)).toBe('512 B');
-    expect(formatBytes(522653767)).toBe('498 MiB');
-    expect(formatBytes(6594474711)).toBe('6.1 GiB');
-    expect(formatBytes(34254796848)).toBe('31.9 GiB');
-    expect(formatBytes(120 * 1024 ** 3)).toBe('120 GiB');
-  });
-
-  it('moves to the next unit when the figure rounds up into it', () => {
-    // 1023.999 KiB rounds to 1024 KiB, which is a MiB.
-    expect(formatBytes(1_048_575)).toBe('1.0 MiB');
-    expect(formatBytes(1023 * 1024)).toBe('1023 KiB');
-    expect(formatBytes(1500 * 1024 ** 4)).toBe('1500 TiB');
   });
 });
 

@@ -8,7 +8,8 @@ let mockModelManager = { sharedIdentity: [] as string[], isLoading: false };
 jest.mock('../ServingProvider', () => ({
   useServing: () => ({ reachableInstallations: ['alpha', 'beta'] }),
 }));
-jest.mock('../../hooks/useClusterManager', () => ({
+jest.mock('@giantswarm/backstage-plugin-cluster-manager', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-cluster-manager'),
   useClusterManagerAvailability: () => mockClusterManager,
 }));
 jest.mock('../../hooks/useModelManagerInstallations', () => ({

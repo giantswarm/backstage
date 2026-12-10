@@ -2,10 +2,12 @@ import { makeStyles, Paper, Theme, useTheme } from '@material-ui/core';
 import {
   StackedBarChart,
   type StackedBarChartSeries,
+  formatCount,
+  formatDayTick,
+  formatDayTooltip,
 } from '@giantswarm/backstage-plugin-ui-react';
 import { UsageDayEntry } from '@giantswarm/backstage-plugin-agent-platform-common';
-import { formatCount, formatTokens } from '../../lib/formatNumbers';
-import { formatDayTick, formatDayTooltip } from '../../lib/formatDay';
+import { formatTokens } from '../../lib/formatNumbers';
 
 const useStyles = makeStyles((theme: Theme) => ({
   card: {

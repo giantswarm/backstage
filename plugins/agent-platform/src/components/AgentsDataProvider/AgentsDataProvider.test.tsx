@@ -101,7 +101,8 @@ const listPublicAgents = async (installation: string) => ({
   agents: mockPublic.agents[installation] ?? [],
   publicNamespaces: [],
 });
-jest.mock('../../hooks/useMusterPluginApi', () => ({
+jest.mock('@giantswarm/backstage-plugin-muster', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-muster'),
   useMusterPluginApi: () => ({}),
 }));
 jest.mock('../../hooks/publicAgentsQuery', () => {

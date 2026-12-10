@@ -6,10 +6,10 @@ import {
   DataBar,
   INITIAL_ROWS,
   ShowMore,
+  formatCount,
 } from '@giantswarm/backstage-plugin-ui-react';
 import type { LlmOrganizationRow } from '../../../lib/llmUsage';
 import {
-  formatCount,
   formatMoney,
   formatPercent,
   formatTokens,

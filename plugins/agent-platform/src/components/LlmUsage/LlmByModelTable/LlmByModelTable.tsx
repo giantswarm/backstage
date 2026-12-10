@@ -6,10 +6,10 @@ import {
   DataBar,
   ShowMore,
   tableRowId,
+  formatCount,
 } from '@giantswarm/backstage-plugin-ui-react';
 import type { LlmModelRow } from '../../../lib/llmUsage';
 import {
-  formatCount,
   formatMoney,
   formatTokens,
   isConvertedCurrency,

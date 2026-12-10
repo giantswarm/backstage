@@ -4,9 +4,12 @@ import {
   MetricsUnavailableAlert,
   UnreachableInstallationsAlert,
 } from '@giantswarm/backstage-plugin-ui-react';
+import {
+  lastDaysNoun,
+  usageWindowPhrase,
+} from '@giantswarm/backstage-plugin-gs-react';
 import type { LlmUsageViewModel } from '../../../hooks/useLlmUsageView';
 import { WINDOW_DAYS } from '../../../lib/llmUsageQueries';
-import { lastDaysNoun, usageWindowPhrase } from '../../../lib/usageWindow';
 import { InstallationScopeNote } from '../../InstallationScopeNote';
 import { NotReachableInstallationsNote } from '../../NotReachableInstallationsNote';
 

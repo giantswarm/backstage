@@ -17,6 +17,7 @@ import {
   useSelectFieldError,
   WizardFrame,
   WizardStepHeading,
+  formatBytes,
 } from '@giantswarm/backstage-plugin-ui-react';
 import LockIcon from '@material-ui/icons/Lock';
 
@@ -24,7 +25,6 @@ import { modelManagerApiRef } from '../../apis';
 import { usePullModel } from '../../hooks/usePullJobs';
 import type { ModelManagerSearchResult } from '../../lib/modelManager';
 import { describeFit } from '../../lib/modelManagerServe';
-import { formatBytes } from '../../lib/formatNumbers';
 import type { GpuNode, ServingBackend } from '../../lib/serving';
 import { HOSTING_FLOW_CONTEXT } from '../ModelHostingActions';
 import { SelectableCard, SelectableCardGrid } from '../SelectableCard';

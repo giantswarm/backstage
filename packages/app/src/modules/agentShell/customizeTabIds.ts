@@ -7,6 +7,7 @@ export const CUSTOMIZE_TAB_IDS = [
   'workflows',
   'workspaces',
   'toolchains',
+  'netpolicies',
 ] as const;
 
 export type CustomizeTabId = (typeof CUSTOMIZE_TAB_IDS)[number];

@@ -57,6 +57,12 @@ import {
 } from './hostingBuilders';
 import { buildModels, type FixtureModelConfig } from './modelBuilders';
 import {
+  buildEgressPolicies,
+  buildEgressReadFailures,
+  type FixtureEgressPolicy,
+  type FixtureEgressReadFailure,
+} from './networkPolicyBuilders';
+import {
   buildRemovedNamespaces,
   type FixtureRemovedNamespace,
 } from './gatewayUsage';
@@ -122,6 +128,14 @@ export type FixtureDataSet = {
    * (`buildRemovedNamespaces`).
    */
   removedNamespaces: FixtureRemovedNamespace[];
+  /**
+   * The network policies (EgressPolicies) of the platform's and the
+   * organizations' namespaces. Made from the installations and
+   * organizations alone (`buildEgressPolicies`).
+   */
+  egressPolicies: FixtureEgressPolicy[];
+  /** The namespaces whose network policies cannot be read. */
+  egressReadFailures: FixtureEgressReadFailure[];
 } & FixtureHostingData;
 
 /** The settings of a data set: the seed, "now", and each builder's. */
@@ -307,6 +321,8 @@ export function createFixtureDataSet(
     rbacBindings: buildRbacBindings(context, installations, clusters, settings),
     models: buildModels(installations, organizations),
     removedNamespaces: buildRemovedNamespaces(installations, organizations),
+    egressPolicies: buildEgressPolicies(installations, organizations),
+    egressReadFailures: buildEgressReadFailures(installations, organizations),
     ...hosting,
   };
 }

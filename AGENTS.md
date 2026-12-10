@@ -119,8 +119,10 @@ state that matters. A pull request that changes a page fixture mode can't
 show, reads a new field, adds a state or calls a new tool adds the fixtures in
 the same pull request (`docs/fixtures.md`, "The data set" and "Tool calls
 through muster"). For a tool the agent-platform or muster pages call, the
-drift guard (`fixtureToolCoverage.test.ts` in each) fails until the tool has a
-handler or the test lists it as not served, with a comment saying why. Nothing
+drift guard (`fixtureToolCoverage.test.ts` in each; agent-platform's also
+scans the cluster-manager plugin, whose fixture server it holds) fails until
+the tool has a handler or the test lists it as not served, with a comment
+saying why. Nothing
 checks bot-prs's calls through muster.
 
 Before you ask for review of a change to a page, look at it in a browser, and
@@ -186,12 +188,14 @@ package role:
 
 - Frontend plugins: `gs` (the core pages Clusters, Deployments and
   Installations; the scaffolder field extensions, registered with
-  `createScaffolderFieldExtension` in `plugins/gs/src/plugin.ts`; the gsAuth,
+  `createScaffolderFieldExtension` in `plugins/gs/src/plugin.tsx`; the gsAuth,
   containerRegistry, kubernetes and scaffolder APIs; the catalog page and
-  entity cards), `agent-platform` (agents, sessions, usage), `muster` (the
+  entity cards), `agent-platform` (agents, sessions, usage), `cluster-manager`
+  (Create cluster and Delete through cluster-manager's tools, and the client
+  and hooks agent-platform's GPU node pools build on), `muster` (the
   Customize screen's Connectors and Workflows tabs), `flux` (a shell; the logic
   is in `flux-react`), `plans`, `roadmap`, `platform-capabilities`,
-  `repositories`, `bot-prs`. `ai-chat` is deprecated: fixes only.
+  `repositories`, `bot-prs`, `review-queue`. `ai-chat` is deprecated: fixes only.
 - Backend plugins: `gs-backend`, `agent-platform-backend`, `muster-backend`,
   `plans-backend`, `roadmap-backend`, `platform-capabilities-backend`,
   `repositories-backend`. `ai-chat-backend` is deprecated with `ai-chat`.
@@ -207,6 +211,14 @@ package role:
 
 ## Rules by area
 
+- Plugin boundaries: a plugin never imports another plugin. Code that several
+  plugins need goes into a library: `-react` for frontend-only code, `-node`
+  for backend-only code, `-common` for code both sides need. Disabling
+  `@backstage/no-mixed-plugin-imports` is not a fix: move the symbol into a
+  library, or stop and ask. One plugin's UI on another's page goes through an
+  extension input or the shell page in `packages/app`, never an import. Where
+  code goes and the imports that still break the rule:
+  `docs/plugin-architecture.md`.
 - UI: new and edited UI code imports from bui (`@backstage/ui`); MUI v4 and
   `@backstage/core-components` only for the pieces bui lacks. The inventory,
   the swap table and the allowed legacy pieces: `docs/ui.md` and the `ui`

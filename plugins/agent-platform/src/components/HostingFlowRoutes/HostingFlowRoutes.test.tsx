@@ -4,7 +4,8 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { PageHeaderActionsProvider } from '@giantswarm/backstage-plugin-ui-react';
 
-import type { NodePoolWriteResult } from '../../lib/clusterManager';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
+import type { NodePoolWriteResult } from '@giantswarm/backstage-plugin-cluster-manager';
 import type { ModelManagerLoadAnswer } from '../../lib/modelManager';
 import { modelsRouteRef } from '../../routes';
 import {
@@ -61,7 +62,8 @@ jest.mock('../ModelHostingSharedIdentity', () => ({
 }));
 
 let mockPoolInstallations: string[] = ['inst-1'];
-jest.mock('../../hooks/useClusterManager', () => ({
+jest.mock('@giantswarm/backstage-plugin-cluster-manager', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-cluster-manager'),
   useClusterManagerAvailability: () => ({
     available: mockPoolInstallations,
     isLoading: false,

@@ -22,6 +22,7 @@ import {
   type OrganizationCommit,
 } from '../../lib/organizations';
 import { PullRequestOutcome } from '../PullRequestOutcome';
+import { GitOpsUnconfirmedNote } from './GitOpsUnconfirmedNote';
 
 type AdminKind = 'group' | 'person';
 
@@ -330,7 +331,8 @@ function AdminNames({
  * place: each add and each remove sends both kinds whole to
  * `update_organization`. A refusal is agent-manager's, shown in its words.
  * The operator then binds them to `agent-platform:admin` in the
- * organization namespace. For an organization applied from git a change
+ * organization namespace. For an organization applied from git, or one Flux
+ * may apply (`gitOpsUnconfirmed`, whose reason the note shows), a change
  * opens a pull request; until the admins agent-manager reports change, the
  * section shows it and takes no other change, so a second pull request,
  * built from the same `spec.admins`, cannot undo the first.
@@ -358,6 +360,8 @@ export function OrganizationAdminsSection({
       organization,
       info.info?.capabilities?.commit === true,
     ) === 'commit';
+  // Flux may apply it, unconfirmed: the note says why.
+  const unconfirmed = organization?.organization?.gitOpsUnconfirmed;
   const [removing, setRemoving] = useState<AdminRef>();
   // The admin the person is asked to confirm the removal of.
   const [confirming, setConfirming] = useState<AdminRef>();
@@ -427,12 +431,21 @@ export function OrganizationAdminsSection({
       title="Admins"
       description="Admins manage everything related to an organization, including membership."
     >
-      {mayChange && fromGit && !waiting && (
-        <Text variant="body-medium" color="secondary">
-          This organization is applied from git: a change of its admins opens a
-          pull request, and nothing changes until it is merged.
-        </Text>
-      )}
+      {mayChange &&
+        fromGit &&
+        !waiting &&
+        (unconfirmed ? (
+          <GitOpsUnconfirmedNote
+            report={unconfirmed}
+            consequence="So a change of its admins goes through a pull request, and nothing changes until it is merged."
+            secondary
+          />
+        ) : (
+          <Text variant="body-medium" color="secondary">
+            This organization is applied from git: a change of its admins opens
+            a pull request, and nothing changes until it is merged.
+          </Text>
+        ))}
       <FactList facts={[fact('group'), fact('person')]} labelWidth={120} />
       {update.error && !confirming && (
         <Alert

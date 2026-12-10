@@ -14,7 +14,9 @@ session lists and turn markers included. The exact local timestamp, with
 seconds and zone, is the label's hover title. Don't add an info icon or other
 control next to a date to reveal it.
 
-Reporting-day labels use `agent-platform-common` UTC helpers and say UTC.
+Reporting-day labels use the UTC day helpers of `ui-react` (`formatDayTick`,
+`formatDayTooltip`, `formatDayWithYear`) and say UTC; `utcDayKey` in
+`gs-common` makes the `YYYY-MM-DD` keys they label.
 Do not shift UTC-midnight bucket keys into local calendar days. Session
 lists group events by local day. Rolling windows and UTC calendar-month
 counts describe different periods and retain explicit labels.

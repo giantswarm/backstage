@@ -6,10 +6,10 @@ import {
   ExternalButtonLink,
   ExternalLink,
   LoadingIndicator,
+  formatBytes,
 } from '@giantswarm/backstage-plugin-ui-react';
 
 import { useSkillFile } from '../../hooks/useSkillFile';
-import { formatBytes } from '../../lib/formatNumbers';
 import {
   CSV_PREVIEW_COLUMNS,
   CSV_PREVIEW_ROWS,

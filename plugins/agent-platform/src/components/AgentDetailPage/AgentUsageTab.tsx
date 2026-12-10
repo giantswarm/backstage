@@ -7,12 +7,16 @@ import {
   MetricsUnavailableAlert,
   Stat,
   StatGrid,
+  formatCount,
 } from '@giantswarm/backstage-plugin-ui-react';
+import {
+  lastDaysLabel,
+  lastDaysNoun,
+} from '@giantswarm/backstage-plugin-gs-react';
 
 import { useLlmUsage } from '../../hooks/useLlmUsage';
 import { useSessionUsage } from '../../hooks/useSessionUsage';
 import {
-  formatCount,
   formatMoney,
   formatTokens,
   formatUsd,
@@ -22,7 +26,6 @@ import { usageCostRouteRef } from '../../routes';
 import { AgentsDataProvider } from '../AgentsDataProvider';
 import { ModelConfigsProvider } from '../ModelConfigsProvider';
 import { toAgentIdentifier } from '../SessionsDataProvider/helpers';
-import { lastDaysLabel, lastDaysNoun } from '../../lib/usageWindow';
 
 /** The window this tab reads: the prototype's "this month". */
 const WINDOW_DAYS = 30;

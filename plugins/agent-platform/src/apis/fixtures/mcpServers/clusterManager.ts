@@ -1,15 +1,20 @@
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- fixture MCP servers are muster's.
 import type { FixtureMcpServer } from '@giantswarm/backstage-plugin-muster';
 
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- the fixture cluster-manager answers its tools.
 import {
   CLUSTER_MANAGER_SERVER,
   CLUSTER_MANAGER_TOOLS,
-} from '../../../lib/clusterManager';
+} from '@giantswarm/backstage-plugin-cluster-manager';
 import {
   FIXTURE_POOL_ACCELERATORS,
   modelHostingFixtureState,
   type ModelHostingFixtureState,
 } from '../modelHostingFixtureState';
+import {
+  clusterCreationFixtureState,
+  type ClusterCreationFixtureState,
+} from '../clusterCreationFixtureState';
 import { asJson, text } from './jsonTools';
 
 /**
@@ -41,25 +46,32 @@ const CREATE_NODE_POOL_SCHEMA = {
   required: ['cluster', 'name'],
 };
 
+/** How long creating a cluster's calls take: `list_releases`, a dry run and a write. */
+const CREATE_CLUSTER_MS = { releases: 1000, dryRun: 1000, write: 2000 };
+
 /**
  * cluster-manager's tools in fixture mode, on `state` (the shared one by
  * default): the GPU clusters of the data set with their pools and model
  * cache, and the pools a person adds and removes, kept in memory until the
- * page reloads. The Clusters page's `create_cluster` and `delete_cluster` are
- * not served, and `get_info` leaves them out too: a call fails as any tool
- * without a handler does.
+ * page reloads; and the releases and `create_cluster` of creating a cluster
+ * (`creation`, see `ClusterCreationFixtureState`), which answer after
+ * `createMs`, as real ones take a while. `delete_cluster` is not served, and
+ * `get_info` leaves it out too: a call fails as any tool without a handler
+ * does.
  */
 export function clusterManagerFixtureServer(
   state: () => ModelHostingFixtureState = modelHostingFixtureState,
+  creation: () => ClusterCreationFixtureState = clusterCreationFixtureState,
+  createMs = CREATE_CLUSTER_MS,
 ): FixtureMcpServer {
   const tools: FixtureMcpServer['tools'] = {
     [CLUSTER_MANAGER_TOOLS.getInfo]: () => state().clusterManagerInfo(),
     [CLUSTER_MANAGER_TOOLS.listClusters]: (_, { installation }) =>
       state().listClusters(installation),
-    [CLUSTER_MANAGER_TOOLS.listReleases]: () => ({
-      providers: [],
-      releases: [],
-    }),
+    [CLUSTER_MANAGER_TOOLS.listReleases]: (_, { installation }) =>
+      creation().listReleases(installation),
+    [CLUSTER_MANAGER_TOOLS.createCluster]: (args, { installation }) =>
+      creation().createCluster(installation, args),
     [CLUSTER_MANAGER_TOOLS.listNodePools]: (args, { installation }) =>
       state().listNodePools(installation, {
         cluster: text(args, 'cluster'),
@@ -74,9 +86,26 @@ export function clusterManagerFixtureServer(
     [CLUSTER_MANAGER_TOOLS.removeModelCache]: (args, { installation }) =>
       state().removeModelCache(installation, args),
   };
+  const answers = asJson(tools);
+  const createCluster = answers[CLUSTER_MANAGER_TOOLS.createCluster];
+  const listReleases = answers[CLUSTER_MANAGER_TOOLS.listReleases];
+  const after = (ms: number) =>
+    new Promise(resolve => {
+      setTimeout(resolve, ms);
+    });
   return {
     server: CLUSTER_MANAGER_SERVER,
-    tools: asJson(tools),
+    tools: {
+      ...answers,
+      [CLUSTER_MANAGER_TOOLS.listReleases]: async (args, context) => {
+        await after(createMs.releases);
+        return listReleases(args, context);
+      },
+      [CLUSTER_MANAGER_TOOLS.createCluster]: async (args, context) => {
+        await after(args.dryRun ? createMs.dryRun : createMs.write);
+        return createCluster(args, context);
+      },
+    },
     inputSchemas: {
       [CLUSTER_MANAGER_TOOLS.createNodePool]: CREATE_NODE_POOL_SCHEMA,
     },

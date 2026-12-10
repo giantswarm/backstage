@@ -40,7 +40,7 @@ import {
   type ConnectorSignIn,
 } from '@giantswarm/backstage-plugin-muster';
 
-import type { GpuNodePoolRow } from '../../hooks/useClusterManager';
+import type { GpuNodePoolRow } from '../../hooks/useGpuNodePools';
 import type { NodeSizePrices } from '../../hooks/useNodeSizePrices';
 import { describeWhereItRuns } from '../../lib/whereItRuns';
 import { poolPhaseLabel } from '../../lib/poolLifecycle';
@@ -51,7 +51,7 @@ import {
   type PoolServeState,
 } from './PoolLifecyclePanel';
 import { PortalSessionEndedAlert } from '../PortalSessionEndedAlert';
-import { PortalSessionEndedError } from '../../lib/portalSession';
+import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster';
 
 /** The default order, and the one while the Installation column is hidden. */
 const BY_INSTALLATION = {

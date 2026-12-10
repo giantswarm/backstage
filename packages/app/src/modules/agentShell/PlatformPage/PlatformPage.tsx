@@ -11,6 +11,11 @@ import {
   usePlatformClustersCount,
 } from '@giantswarm/backstage-plugin-gs';
 import {
+  CreateClusterButton,
+  CreateClusterPage,
+  type CreateClusterLinks,
+} from '@giantswarm/backstage-plugin-cluster-manager';
+import {
   PageHeaderActionsProvider,
   ShellDocumentTitle,
   ShellPage,
@@ -18,6 +23,8 @@ import {
 import {
   platformClusterRouteRef,
   platformClustersRouteRef,
+  platformNewClusterReviewRouteRef,
+  platformNewClusterRouteRef,
   platformRouteRef,
 } from '../routes';
 import { PLATFORM_TAB_IDS, type PlatformTabId } from '../platformTabIds';
@@ -61,6 +68,34 @@ function usePlatformLinks(): PlatformLinks {
   }, [platform, clustersLink, clusterLink]);
 }
 
+/** The create-cluster page's addresses, through this page's route refs. */
+function useCreateClusterLinks(): CreateClusterLinks {
+  const links = usePlatformLinks();
+  const newCluster = useRouteRef(platformNewClusterRouteRef);
+  const newClusterReview = useRouteRef(platformNewClusterReviewRouteRef);
+  return useMemo(() => {
+    if (!newCluster || !newClusterReview) {
+      throw new Error('The Platform page is not mounted at platformRouteRef');
+    }
+    return {
+      details: newCluster(),
+      review: newClusterReview(),
+      clusters: links.clusters,
+      cluster: links.cluster,
+    };
+  }, [links, newCluster, newClusterReview]);
+}
+
+/** Create cluster on the clusters list, opening the create page. */
+function PlatformCreateClusterButton() {
+  const { details } = useCreateClusterLinks();
+  return <CreateClusterButton href={details} />;
+}
+
+function PlatformCreateClusterPage() {
+  return <CreateClusterPage links={useCreateClusterLinks()} />;
+}
+
 /** Opens the first tab, keeping the query string. */
 function DefaultTabRedirect() {
   const { search } = useLocation();
@@ -76,6 +111,7 @@ function PlatformTab({ tab }: { tab: PlatformTabId }) {
   // claim there is nothing: the count is left out.
   const sessionEnd = useMainSessionEnd();
   const title = PLATFORM_TAB_TITLES[tab];
+  const createAction = useMemo(() => <PlatformCreateClusterButton />, []);
   return (
     <ShellPage
       title="Platform"
@@ -88,7 +124,7 @@ function PlatformTab({ tab }: { tab: PlatformTabId }) {
         count: sessionEnd || id !== 'clusters' ? undefined : clustersCount,
       }))}
     >
-      <PlatformClustersPanel />
+      <PlatformClustersPanel createAction={createAction} />
     </ShellPage>
   );
 }
@@ -96,8 +132,9 @@ function PlatformTab({ tab }: { tab: PlatformTabId }) {
 /**
  * The shell's Platform section, where the deployment turned it on: a tab per
  * area at `/platform/<tab>`, `/platform` opening the first, and a cluster's
- * page at `/platform/clusters/<installation>/<namespace>/<name>[/<tab>]`.
- * Only Clusters exists so far. Any other address goes to the first tab.
+ * page at `/platform/clusters/<installation>/<namespace>/<name>[/<tab>]`,
+ * and creating one at `/platform/clusters/new[/review]`. Only Clusters exists
+ * so far. Any other address goes to the first tab.
  */
 export function PlatformPage() {
   return (
@@ -114,6 +151,10 @@ export function PlatformPage() {
             {PLATFORM_TAB_IDS.map(tab => (
               <Route key={tab} path={tab} element={<PlatformTab tab={tab} />} />
             ))}
+            <Route
+              path="clusters/new/*"
+              element={<PlatformCreateClusterPage />}
+            />
             <Route
               path="clusters/:installationName/:namespace/:name/*"
               element={<PlatformClusterRoute />}

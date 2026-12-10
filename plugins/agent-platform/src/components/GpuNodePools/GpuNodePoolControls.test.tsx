@@ -19,10 +19,13 @@ jest.mock('@backstage/frontend-plugin-api', () => ({
   useRouteRef: () => () => '/customize/models/hosting/capacity/add-pool',
   useApi: () => ({ post: jest.fn() }),
 }));
-jest.mock('../../hooks/useClusterManager', () => ({
+jest.mock('../../hooks/useGpuNodePools', () => ({
+  useGpuNodePools: () => mockPools,
+}));
+jest.mock('@giantswarm/backstage-plugin-cluster-manager', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-cluster-manager'),
   useClusterManagerAvailability: () => mockAvailability,
   useClusterManagerInfo: () => ({ info: undefined }),
-  useGpuNodePools: () => mockPools,
   useInstallationsOffering: () => [],
   useNodePoolWrite: () => ({}),
 }));

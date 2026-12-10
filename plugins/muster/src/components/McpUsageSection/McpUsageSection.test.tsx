@@ -7,7 +7,7 @@ import {
   mockPhoneLayout,
   type MockedLayout,
 } from '@giantswarm/backstage-plugin-ui-react/testUtils';
-import { formatDayWithYear } from '@giantswarm/backstage-plugin-agent-platform-common';
+import { formatDayWithYear } from '@giantswarm/backstage-plugin-ui-react';
 import { McpUsage, MusterApi, musterApiRef } from '../../apis';
 import { MCPServer } from '../../lib/k8s';
 import { mcpServersRouteRef } from '../../routes';

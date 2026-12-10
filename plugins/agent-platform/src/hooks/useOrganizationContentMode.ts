@@ -13,7 +13,7 @@ import {
 import { musterOrganizationsQueryKey } from '../lib/queryKeys';
 import { useOrganizationDirectory } from '../components/OrganizationDirectoryProvider';
 import { agentManagerInfoQuery } from './useAgentManager';
-import { useMusterPluginApi } from './useMusterPluginApi';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
 
 /**
  * How a write of the content of the organization in `namespace` goes

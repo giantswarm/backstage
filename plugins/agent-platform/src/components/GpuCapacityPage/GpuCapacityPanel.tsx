@@ -28,8 +28,8 @@ import {
   usePhoneColumns,
   useNow,
   useVisibleSort,
+  formatBytes,
 } from '@giantswarm/backstage-plugin-ui-react';
-import { formatBytes } from '../../lib/formatNumbers';
 import {
   gpuFree,
   gpuTotal,

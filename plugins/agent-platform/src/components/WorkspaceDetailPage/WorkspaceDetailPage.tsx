@@ -49,12 +49,13 @@ import {
   usePhoneColumns,
   useSplatBasePath,
   CommitSha,
+  formatBytes,
 } from '@giantswarm/backstage-plugin-ui-react';
 import { useServerSignIn } from '@giantswarm/backstage-plugin-muster';
 
 import { useCustomizePaths } from '../../hooks/useCustomizePaths';
 import { useKagentCapabilitiesMap } from '../../hooks/useKagentCapabilities';
-import { useMusterPluginApi } from '../../hooks/useMusterPluginApi';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
 import {
   useAwaitedSync,
   useWorkspaceActions,
@@ -66,11 +67,10 @@ import {
   useWorkspaceManagerClient,
 } from '../../hooks/useWorkspaceManager';
 import { useWorkspaceProviders } from '../../hooks/useWorkspaceEditor';
-import { formatBytes } from '../../lib/formatNumbers';
 import {
   sharedIdentityReason,
   sharedIdentityTitle,
-} from '../../lib/sharedIdentity';
+} from '@giantswarm/backstage-plugin-muster';
 import {
   lastSyncResult,
   pushedSinceSync,
@@ -106,7 +106,7 @@ import { WorkspaceDeleteDialog } from '../WorkspaceDeleteDialog';
 import { WorkspaceManagerSignIn } from '../WorkspaceManagerSignIn';
 import { useWorkspacesTabHref } from '../WorkspaceEditorPage';
 import { PortalSessionEndedAlert } from '../PortalSessionEndedAlert';
-import { PortalSessionEndedError } from '../../lib/portalSession';
+import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster';
 import { workspacePageTabs } from './workspaceTabs';
 
 /** Long enough to read two lines, short enough not to follow you to the next page. */

@@ -1,7 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 
-import { isPortalSessionRefusal } from '../lib/portalSession';
+import { isPortalSessionRefusal } from '@giantswarm/backstage-plugin-muster';
 
 function anyReadRefused(queryClient: QueryClient): boolean {
   return queryClient

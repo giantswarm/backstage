@@ -4,9 +4,9 @@ import {
   DateComponent,
   useDateTimeZone,
   StatusDot,
+  formatMilliseconds,
 } from '@giantswarm/backstage-plugin-ui-react';
 import type { WorkflowExecutionSummary } from '../../apis/types';
-import { formatMilliseconds } from '@giantswarm/backstage-plugin-agent-platform-common';
 import { executionOutcome } from '../../lib/workflowDisplay';
 import { WorkflowStatsPanel } from '../WorkflowDetailPage/WorkflowStatsPanel';
 import { useLatestRun, useRunCounts } from './useLatestRun';

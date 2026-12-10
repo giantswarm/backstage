@@ -65,7 +65,7 @@ import {
   CONTENT_PULL_REQUEST_UNCHANGED,
 } from '../../lib/organizations';
 import { PortalSessionEndedAlert } from '../PortalSessionEndedAlert';
-import { PortalSessionEndedError } from '../../lib/portalSession';
+import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster';
 import { useCustomizePaths } from '../../hooks/useCustomizePaths';
 import {
   AgentManagerUnavailableError,

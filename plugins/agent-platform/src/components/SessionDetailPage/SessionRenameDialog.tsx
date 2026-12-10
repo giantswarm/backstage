@@ -14,7 +14,7 @@ import {
   useFieldValidation,
   useOnDialogOpen,
 } from '@giantswarm/backstage-plugin-ui-react';
-import { DIALOG_FORM_STYLE } from '../dialogForm';
+import { DIALOG_FORM_STYLE } from '@giantswarm/backstage-plugin-ui-react';
 
 /**
  * Longest name this dialog will submit.

@@ -110,7 +110,8 @@ export type SessionTurn = (typeof SESSION_TURNS)[number] | 'none';
  * What a seeded session's conversation shows besides its newest turn's
  * state: `long`, a user message long enough for the timeline to collapse it;
  * `codeBlock`, an answer with a code block of lines too long for its width;
- * `musterTools`, an answer after a call of each of muster's meta tools.
+ * `musterTools`, an answer after a call of each of muster's meta tools and
+ * of the harness's skill and file built-ins.
  */
 export const SESSION_MESSAGES = ['long', 'codeBlock', 'musterTools'] as const;
 export type SessionMessage = (typeof SESSION_MESSAGES)[number];
@@ -164,7 +165,16 @@ export type FixtureOrganization = FixtureShows & {
   namespace?: string;
   state: OrganizationState;
   role: OrganizationRole;
+  /** What agent-manager's fixture seeds on it, if anything. */
+  seeded?: OrganizationSeed[];
 };
+
+/**
+ * What agent-manager's fixture seeds on one organization besides its
+ * state: Flux labels it cannot confirm (`gitOpsUnconfirmed`), so the portal
+ * changes the organization as one applied from git.
+ */
+export type OrganizationSeed = 'gitOpsUnconfirmed';
 
 /**
  * What agent-manager's fixture seeds on one agent besides its state: Flux
@@ -449,7 +459,7 @@ export function buildOrganizations(
     ready.set(installation, index + 1);
     return READY_ROLES[index % READY_ROLES.length];
   };
-  return each(
+  const organizations = each(
     installations,
     settings,
     {
@@ -490,6 +500,8 @@ export function buildOrganizations(
       };
     },
   );
+  seedOrganizations(organizations);
+  return organizations;
 }
 
 /**
@@ -614,6 +626,32 @@ export const UNCONFIRMED_AGENT_INSTALLATION =
  * its agents has an approval exception.
  */
 export const WITHOUT_TOOL_APPROVAL = OLDER_AGENT_MANAGER_INSTALLATION;
+
+/** The notes of the organizations agent-manager's fixture seeds something on. */
+const ORGANIZATION_SEED_SHOWS: Record<OrganizationSeed, string> = {
+  gitOpsUnconfirmed:
+    "Ready, you its admin, its Flux labels unconfirmed: Delete organization and a change of its admins open pull requests, each with agent-manager's reason.",
+};
+
+/**
+ * Marks the organization agent-manager's fixture seeds something on, and
+ * gives it its note: on {@link ORGANIZATION_PULL_REQUEST_INSTALLATION}, which
+ * writes through pull requests, the first ready organization the person is
+ * an admin of, whose labels name a Kustomization nobody may read. Marked
+ * after the build, so no other item's name or state moves.
+ */
+function seedOrganizations(organizations: FixtureOrganization[]): void {
+  const organization = organizations.find(
+    candidate =>
+      candidate.installation === ORGANIZATION_PULL_REQUEST_INSTALLATION &&
+      candidate.state === 'ready' &&
+      candidate.role === 'admin',
+  );
+  if (organization) {
+    organization.seeded = ['gitOpsUnconfirmed'];
+    organization.shows = ORGANIZATION_SEED_SHOWS.gitOpsUnconfirmed;
+  }
+}
 
 /**
  * Marks the agents agent-manager's fixture seeds something on, and gives
@@ -1000,7 +1038,7 @@ const SESSION_MESSAGE_SHOWS: Record<SessionMessage, SessionShows> = {
   musterTools: {
     title: 'Muster tool calls',
     shows:
-      "The agent's calls through muster's tools, under a toolserver prefix: each row says what it did with the connector and tool or what it looked for, opens onto the exact call, then another server's list_resources and a call_tool that does not fit show as they came.",
+      "The agent's calls through muster's tools, under a toolserver prefix: each row says what it did with the connector and tool (without the tool's x_<server>_ prefix) or what it looked for, opens onto the exact call; the harness's built-ins read as Use skill, Read file and Write file with the skill or the file's path, the write after an approved approval row that names the file the same way; then another server's list_resources and a call_tool that does not fit show as they came.",
   },
 };
 

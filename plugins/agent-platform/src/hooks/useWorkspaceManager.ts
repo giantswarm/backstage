@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 
 import { WorkspaceManagerClient } from '../apis/WorkspaceManagerClient';
 import { WORKSPACE_MANAGER_SERVER } from '../lib/workspaceManager';
-import { useMusterPluginApi } from './useMusterPluginApi';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
 import {
   useMusterServerAvailability,
   type MusterServerPresence,

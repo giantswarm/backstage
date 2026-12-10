@@ -10,6 +10,7 @@ import {
   type ColumnConfig,
 } from '@backstage/ui';
 
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
 import {
   cheapestPriced,
   deployBlocker,
@@ -21,7 +22,7 @@ import {
   type NodePoolWriteResult,
   type PresetFit,
   type PresetSizeFit,
-} from '../../lib/clusterManager';
+} from '@giantswarm/backstage-plugin-cluster-manager';
 import { describeShape } from './NodeSizePicker';
 
 export type PoolFitReviewProps = {

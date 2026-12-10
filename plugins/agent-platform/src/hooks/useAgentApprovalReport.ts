@@ -8,8 +8,8 @@ import {
 } from '@giantswarm/backstage-plugin-muster';
 
 import { musterAgentApprovalReportQueryKey } from '../lib/queryKeys';
-import { portalSessionError } from '../lib/portalSession';
-import { useMusterPluginApi } from './useMusterPluginApi';
+import { portalSessionError } from '@giantswarm/backstage-plugin-muster';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
 
 /** As agent-manager pages muster's report (contract §5). */
 export const REPORT_PAGE_SIZE = 500;

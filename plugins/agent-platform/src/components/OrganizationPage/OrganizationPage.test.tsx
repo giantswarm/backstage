@@ -15,9 +15,9 @@ import { PageHeaderActionsProvider } from '@giantswarm/backstage-plugin-ui-react
 
 import {
   CONTENT_PULL_REQUEST,
-  CREDENTIAL_OPERATION,
   fakeOrganizationAccess,
   fakeOrganizationsMuster,
+  ORGANIZATION_GITOPS_UNCONFIRMED,
   toolCalls,
   type OrganizationsScenario,
 } from '../../lib/__fixtures__/agentManagerOrganizations';
@@ -460,14 +460,6 @@ describe('OrganizationPage', () => {
         deleting: true,
       },
     };
-    const MISSING_FROM_GIT: OrganizationsScenario = {
-      ...SCENARIO,
-      organization: {
-        ...ORGANIZATION,
-        gitops: 'flux-giantswarm/agent-platform-organizations',
-        orphaned: { status: 'True', reason: 'MissingFromGit' },
-      },
-    };
 
     /**
      * Each control names the reason for screen readers: a radio through its
@@ -493,33 +485,25 @@ describe('OrganizationPage', () => {
         screen.getByRole('button', { name: /^Remove jane@example.com/ }),
         screen.getByRole('button', { name: 'Add member' }),
       ],
-      '/egress': async () => [
-        await screen.findByRole('button', {
-          name: 'Replace the credential of payments-api',
-        }),
-      ],
     };
 
-    it.each([
-      ['Members', ''],
-      ['Egress', '/egress'],
-    ])('turns every change on %s off and says why', async (_tab, path) => {
-      await renderPage(path, PENDING_ERASE);
+    it.each([['Members', '']])(
+      'turns every change on %s off and says why',
+      async (_tab, path) => {
+        await renderPage(path, PENDING_ERASE);
 
-      expect(await screen.findByText(WHY)).toBeInTheDocument();
-      const controls = await writeControls[path]();
-      for (const control of controls) {
-        expect(control).toBeDisabled();
-      }
-      expectEachNamesWhy(controls, WHY);
-      // Erase now stays.
-      expect(screen.getByRole('button', { name: 'Erase now' })).toBeEnabled();
-    });
+        expect(await screen.findByText(WHY)).toBeInTheDocument();
+        const controls = await writeControls[path]();
+        for (const control of controls) {
+          expect(control).toBeDisabled();
+        }
+        expectEachNamesWhy(controls, WHY);
+        // Erase now stays.
+        expect(screen.getByRole('button', { name: 'Erase now' })).toBeEnabled();
+      },
+    );
 
-    it.each([
-      ['Members', ''],
-      ['Egress', '/egress'],
-    ])(
+    it.each([['Members', '']])(
       'turns every change on %s off while it is Erasing and says why',
       async (_tab, path) => {
         await renderPage(path, ERASING);
@@ -535,11 +519,7 @@ describe('OrganizationPage', () => {
       },
     );
 
-    it.each([
-      ['Members', '', 'in git', IN_GIT],
-      ['Egress', '/egress', 'in git', IN_GIT],
-      ['Egress', '/egress', 'Missing from git', MISSING_FROM_GIT],
-    ])(
+    it.each([['Members', '', 'in git', IN_GIT]])(
       'offers every change on %s while it is %s',
       async (_tab, path, _state, scenario) => {
         await renderPage(path, scenario);
@@ -556,18 +536,6 @@ describe('OrganizationPage', () => {
     it.each([
       ['Remove', '', /^Remove payments-team/, 'Pending erase'],
       ['Remove', '', /^Remove payments-team/, 'Erasing'],
-      [
-        'Replace credential',
-        '/egress',
-        /^Replace the credential of payments-api$/,
-        'Pending erase',
-      ],
-      [
-        'Replace credential',
-        '/egress',
-        /^Replace the credential of payments-api$/,
-        'Erasing',
-      ],
     ])(
       'closes an open %s dialog once the organization turns %s',
       async (_dialog, path, opener, state) => {
@@ -615,17 +583,31 @@ describe('OrganizationPage', () => {
     ).toBeInTheDocument();
     expect(within(table).getByText('jane@example.com')).toBeInTheDocument();
     expect(within(table).getByText('Person')).toBeInTheDocument();
-    for (const tab of ['Members', 'Egress']) {
-      expect(screen.getByRole('tab', { name: tab })).toBeInTheDocument();
-    }
-    // An organization's agents, models and connectors are on Customize.
-    for (const tab of ['Agents', 'Models', 'Connectors']) {
+    expect(screen.getByRole('tab', { name: 'Members' })).toBeInTheDocument();
+    // An organization's agents, models, connectors and network policies are
+    // on Customize.
+    for (const tab of ['Agents', 'Models', 'Connectors', 'Egress']) {
       expect(screen.queryByRole('tab', { name: tab })).toBeNull();
     }
     // The tools take the organization by its name, never its namespace.
     expect(toolCalls(callTool, 'list_organization_members')).toEqual([
       { organization: PAYMENTS.organization },
     ]);
+  });
+
+  // The address of the former Egress tab, from a bookmark or a link: the
+  // network policies are on Customize › Network policies, with no redirect
+  // there; the address lands on Members as any unknown tab does.
+  it('sends the former Egress tab to the Members tab', async () => {
+    await renderPage('/egress', SCENARIO);
+
+    expect(await screen.findByText('jane@example.com')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Members' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(screen.queryByRole('tab', { name: 'Egress' })).toBeNull();
+    expect(screen.queryByText('payments-api')).not.toBeInTheDocument();
   });
 
   // The address of the former Models tab, from a bookmark or a link: the
@@ -1208,65 +1190,94 @@ describe('OrganizationPage', () => {
       },
     );
 
-    it('opens a pull request for an organization applied from git, and takes no other change until it is applied', async () => {
-      const user = userEvent.setup();
-      const { callTool } = await renderPage('', {
-        ...SCENARIO,
-        organization: {
-          ...MANAGED,
+    it.each([
+      [
+        'applied from git',
+        {
           gitops: 'flux-giantswarm/agent-platform-organizations',
           orphaned: { status: 'False', reason: 'InInventory' },
         },
-        commitMode: true,
-      });
+        'This organization is applied from git: a change of its admins opens a pull request, and nothing changes until it is merged.',
+        [],
+      ],
+      [
+        // agent-manager cannot confirm its labels: neither `gitops` nor the
+        // operator's condition, only why.
+        'that Flux may apply from git',
+        { gitOpsUnconfirmed: ORGANIZATION_GITOPS_UNCONFIRMED },
+        'Flux may apply this organization from git, but the Flux Kustomization that its labels name cannot confirm that. So a change of its admins goes through a pull request, and nothing changes until it is merged.',
+        [ORGANIZATION_GITOPS_UNCONFIRMED],
+      ],
+    ])(
+      'opens a pull request for an organization %s, and takes no other change until it is applied',
+      async (_, fromGit, note, reports) => {
+        const user = userEvent.setup();
+        const { callTool } = await renderPage('', {
+          ...SCENARIO,
+          organization: { ...MANAGED, ...fromGit },
+          commitMode: true,
+        });
 
-      const section = await screen.findByRole('region', { name: 'Admins' });
-      expect(
-        await within(section).findByText(
-          /a change of its admins opens a pull request/,
-        ),
-      ).toBeInTheDocument();
-      await user.click(
-        within(section).getByRole('button', {
-          name: 'Remove lead@example.com as admin',
-        }),
-      );
-      const dialog = await screen.findByRole('dialog');
-      await user.click(within(dialog).getByRole('button', { name: 'Remove' }));
+        const section = await screen.findByRole('region', { name: 'Admins' });
+        expect(await within(section).findByText(note)).toBeInTheDocument();
+        // agent-manager's own reason, open below the note, where it gave one.
+        expect(
+          within(section)
+            .queryAllByText(/^agent-manager cannot confirm/)
+            .map(shown => shown.textContent),
+        ).toEqual(reports);
+        expect(
+          within(section).queryAllByRole('button', {
+            name: 'What agent-manager reports',
+            expanded: true,
+          }),
+        ).toHaveLength(reports.length);
+        await user.click(
+          within(section).getByRole('button', {
+            name: 'Remove lead@example.com as admin',
+          }),
+        );
+        const dialog = await screen.findByRole('dialog');
+        await user.click(
+          within(dialog).getByRole('button', { name: 'Remove' }),
+        );
 
-      await waitFor(() =>
-        expect(toolCalls(callTool, 'update_organization')).toEqual([
-          expect.objectContaining({ adminUsers: [], mode: 'commit' }),
-        ]),
-      );
-      // The dialog stays with the pull request, as a member removal does.
-      expect(
-        await within(dialog).findByTestId(
-          'organization-admin-removal-pull-request',
-        ),
-      ).toHaveTextContent('Pull request #7 opened');
-      await user.click(
-        within(dialog).getAllByRole('button', { name: 'Close' })[0],
-      );
-      await waitFor(() =>
-        expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
-      );
+        await waitFor(() =>
+          expect(toolCalls(callTool, 'update_organization')).toEqual([
+            expect.objectContaining({ adminUsers: [], mode: 'commit' }),
+          ]),
+        );
+        // The dialog stays with the pull request, as a member removal does.
+        expect(
+          await within(dialog).findByTestId(
+            'organization-admin-removal-pull-request',
+          ),
+        ).toHaveTextContent('Pull request #7 opened');
+        await user.click(
+          within(dialog).getAllByRole('button', { name: 'Close' })[0],
+        );
+        await waitFor(() =>
+          expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+        );
 
-      expect(
-        await within(section).findByTestId('organization-admins-pull-request'),
-      ).toHaveTextContent('Pull request #7 opened');
-      expect(
-        within(section).getByText(
-          'The admins can be changed again once this pull request is merged and applied.',
-        ),
-      ).toBeInTheDocument();
-      // The admins agent-manager reports are unchanged until it is merged.
-      for (const button of within(section).getAllByRole('button', {
-        name: /^Remove |^Add /,
-      })) {
-        expect(button).toBeDisabled();
-      }
-    });
+        expect(
+          await within(section).findByTestId(
+            'organization-admins-pull-request',
+          ),
+        ).toHaveTextContent('Pull request #7 opened');
+        expect(
+          within(section).getByText(
+            'The admins can be changed again once this pull request is merged and applied.',
+          ),
+        ).toBeInTheDocument();
+        // The admins agent-manager reports are unchanged until it is merged.
+        for (const button of within(section).getAllByRole('button', {
+          name: /^Remove |^Add /,
+        })) {
+          expect(button).toBeDisabled();
+        }
+      },
+    );
 
     it('offers no change of the admins to a person who does not manage the organization', async () => {
       await renderPage('', {
@@ -1337,160 +1348,6 @@ describe('OrganizationPage', () => {
         within(dialog).getByText(/This is the last admin/),
       ).toBeInTheDocument();
     });
-  });
-
-  it('shows the egress policies and their origins', async () => {
-    await renderPage('/egress', SCENARIO);
-
-    expect(await screen.findByText('payments-api')).toBeInTheDocument();
-    expect(
-      screen.getByText('https://api.stripe.com:443 (adds Authorization)'),
-    ).toBeInTheDocument();
-  });
-
-  it('asks for a new egress credential on the credential form', async () => {
-    const user = userEvent.setup();
-    const { callTool } = await renderPage('/egress', SCENARIO);
-
-    await user.click(
-      await screen.findByRole('button', {
-        name: 'Replace the credential of payments-api',
-      }),
-    );
-    const dialog = await screen.findByRole('dialog');
-    expect(
-      within(dialog).getByText('Replace the credential of payments-api?'),
-    ).toBeInTheDocument();
-    await user.click(within(dialog).getByRole('button', { name: 'Continue' }));
-
-    // Only the Secret and key: the policy and its destinations are not
-    // sent, so they cannot change.
-    await waitFor(() =>
-      expect(toolCalls(callTool, 'replace_organization_credential')).toEqual([
-        {
-          organization: PAYMENTS.organization,
-          secret: 'tenant-credential-stripe',
-          key: 'token',
-          requestId: expect.any(String),
-        },
-      ]),
-    );
-    expect(await screen.findByTestId('location')).toHaveTextContent(
-      `/organizations/gazelle/payments/credentials/${CREDENTIAL_OPERATION}`,
-    );
-  });
-
-  it('offers one Replace per Secret and key of an egress policy', async () => {
-    await renderPage('/egress', {
-      ...SCENARIO,
-      egressPolicies: [
-        {
-          name: 'payments-api',
-          namespace: PAYMENTS.namespace,
-          destinations: [
-            {
-              origin: 'https://api.stripe.com:443',
-              credentialHeader: 'Authorization',
-              credentialSecret: 'tenant-credential-stripe',
-              credentialKey: 'token',
-            },
-            {
-              origin: 'https://files.stripe.com:443',
-              credentialHeader: 'Authorization',
-              credentialSecret: 'tenant-credential-stripe',
-              credentialKey: 'token',
-            },
-          ],
-        },
-        {
-          name: 'search',
-          namespace: PAYMENTS.namespace,
-          destinations: [
-            {
-              origin: 'https://search.example.com:443',
-              credentialHeader: 'Authorization',
-              credentialSecret: 'tenant-credential-search',
-              credentialKey: 'token',
-            },
-            {
-              origin: 'https://index.example.com:443',
-              credentialHeader: 'Authorization',
-              credentialSecret: 'tenant-credential-index',
-              credentialKey: 'token',
-            },
-          ],
-        },
-      ],
-    });
-
-    // Two destinations that read the same Secret and key: one Replace.
-    expect(
-      await screen.findAllByRole('button', {
-        name: /^Replace the credential of payments-api/,
-      }),
-    ).toHaveLength(1);
-    expect(
-      screen.getByRole('button', {
-        name: 'Replace the credential of payments-api',
-      }),
-    ).toHaveTextContent('Replace credential');
-    // Two Secrets behind the same header: told apart by their origins.
-    expect(
-      screen.getByRole('button', {
-        name: 'Replace the credential of search (https://search.example.com:443)',
-      }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', {
-        name: 'Replace the credential of search (https://index.example.com:443)',
-      }),
-    ).toBeInTheDocument();
-  });
-
-  it('offers Replace on an egress policy whatever tool manages it', async () => {
-    await renderPage('/egress', {
-      ...SCENARIO,
-      egressPolicies: [{ ...SCENARIO.egressPolicies![0], managedBy: 'Helm' }],
-    });
-
-    // app.kubernetes.io/managed-by does not say the platform owns it.
-    expect(
-      await screen.findByRole('button', {
-        name: 'Replace the credential of payments-api',
-      }),
-    ).toBeEnabled();
-  });
-
-  it('offers no Replace for an egress destination that names no Secret and key', async () => {
-    await renderPage('/egress', {
-      ...SCENARIO,
-      egressPolicies: [
-        {
-          name: 'payments-api',
-          namespace: PAYMENTS.namespace,
-          destinations: [
-            // An agent-manager older than giantswarm/agent-manager#371 names
-            // the header only.
-            {
-              origin: 'https://api.stripe.com:443',
-              credentialHeader: 'Authorization',
-            },
-            { origin: 'https://status.stripe.com:443' },
-          ],
-        },
-      ],
-    });
-
-    expect(
-      await screen.findByText(
-        'https://api.stripe.com:443 (adds Authorization), https://status.stripe.com:443',
-      ),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: /^Replace/ }),
-    ).not.toBeInTheDocument();
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getAllByRole('columnheader')).toHaveLength(2);
   });
 
   describe('deleting the organization', () => {
@@ -1671,42 +1528,62 @@ describe('OrganizationPage', () => {
       ).toBeInTheDocument();
     });
 
-    it('opens the pull request for an organization applied from git, without a typed name', async () => {
-      const { dialog, callTool } = await openDelete({
-        ...SCENARIO,
-        organization: {
-          ...MANAGED,
-          gitops: 'flux-giantswarm/agent-platform-organizations',
-        },
-        erases: ERASES,
-      });
+    it.each([
+      [
+        'applied from git',
+        { gitops: 'flux-giantswarm/agent-platform-organizations' },
+        /^This organization is applied from git, so agent-manager opens a pull request as you that removes it\./,
+        [],
+      ],
+      [
+        'that Flux may apply from git',
+        { gitOpsUnconfirmed: ORGANIZATION_GITOPS_UNCONFIRMED },
+        /^Flux may apply this organization from git, but the Flux Kustomization that its labels name cannot confirm that\. So agent-manager opens a pull request as you that removes it\./,
+        [ORGANIZATION_GITOPS_UNCONFIRMED],
+      ],
+    ])(
+      'opens the pull request for an organization %s, without a typed name',
+      async (_, fromGit, says, reports) => {
+        const { dialog, callTool } = await openDelete({
+          ...SCENARIO,
+          organization: { ...MANAGED, ...fromGit },
+          erases: ERASES,
+        });
 
-      expect(
-        within(dialog).queryByLabelText('Type payments to confirm'),
-      ).not.toBeInTheDocument();
-      const open = within(dialog).getByRole('button', {
-        name: 'Open pull request',
-      });
-      await waitFor(() => expect(open).toBeEnabled());
-      await userEvent.click(open);
+        expect(within(dialog).getByText(says)).toBeInTheDocument();
+        // agent-manager's own reason, open below, where it gave one.
+        expect(
+          within(dialog)
+            .queryAllByText(/^agent-manager cannot confirm/)
+            .map(shown => shown.textContent),
+        ).toEqual(reports);
+        expect(
+          within(dialog).queryByLabelText('Type payments to confirm'),
+        ).not.toBeInTheDocument();
+        const open = within(dialog).getByRole('button', {
+          name: 'Open pull request',
+        });
+        await waitFor(() => expect(open).toBeEnabled());
+        await userEvent.click(open);
 
-      expect(
-        await within(dialog).findByRole('link', {
-          name: /Review pull request/,
-        }),
-      ).toHaveAttribute(
-        'href',
-        'https://github.com/giantswarm/gazelle-configs/pull/42',
-      );
-      expect(toolCalls(callTool, 'delete_organization')).toEqual([
-        { name: 'payments', mode: 'commit' },
-      ]);
-      expect(analyticsApi.captureEvent).toHaveBeenCalledWith(
-        expect.objectContaining({
-          action: 'AgentPlatform.organizationDeleteRequested',
-        }),
-      );
-    });
+        expect(
+          await within(dialog).findByRole('link', {
+            name: /Review pull request/,
+          }),
+        ).toHaveAttribute(
+          'href',
+          'https://github.com/giantswarm/gazelle-configs/pull/42',
+        );
+        expect(toolCalls(callTool, 'delete_organization')).toEqual([
+          { name: 'payments', mode: 'commit' },
+        ]);
+        expect(analyticsApi.captureEvent).toHaveBeenCalledWith(
+          expect.objectContaining({
+            action: 'AgentPlatform.organizationDeleteRequested',
+          }),
+        );
+      },
+    );
 
     it('shows Pending erase from a newer listing after the delete dialog was opened and closed', async () => {
       const scenario: OrganizationsScenario = {
@@ -1992,27 +1869,6 @@ describe('OrganizationPage', () => {
       expect(
         screen.queryByText(/admins add and remove members/),
       ).not.toBeInTheDocument();
-    });
-
-    it('shows a member the egress policies as before, with no credential change', async () => {
-      await renderPage('/egress', MEMBER_ONLY);
-
-      expect(await screen.findByText('payments-api')).toBeInTheDocument();
-      expect(
-        screen.queryByRole('button', { name: /^Replace/ }),
-      ).not.toBeInTheDocument();
-      expect(screen.getAllByRole('columnheader')).toHaveLength(2);
-    });
-
-    it('offers an organization admin who does not manage the organization its changes', async () => {
-      const { callTool } = await renderPage('/egress', SCENARIO);
-
-      expect(
-        await screen.findByRole('button', {
-          name: 'Replace the credential of payments-api',
-        }),
-      ).toBeInTheDocument();
-      expect(toolCalls(callTool, 'get_organization')).toHaveLength(0);
     });
 
     it('names an organization the person manages without being a member from the listing alone', async () => {
@@ -2335,14 +2191,6 @@ describe('OrganizationPage', () => {
           'Remove',
           'remove_organization_member',
         ),
-      "replaces an egress policy's credential": scenario =>
-        confirmIn(
-          '/egress',
-          scenario,
-          'Replace the credential of payments-api',
-          'Continue',
-          'replace_organization_credential',
-        ),
     };
 
     /** The three cases of the issue, each with the mode its writes take. */
@@ -2391,20 +2239,30 @@ describe('OrganizationPage', () => {
       expect(screen.queryByRole('rowheader', { name: /sre/ })).toBeNull();
     });
 
-    it('reads gitops for an organization the person manages', async () => {
-      const args = await addGroup({
-        ...SCENARIO,
-        commitMode: true,
-        organization: {
-          name: 'payments',
-          namespace: PAYMENTS.namespace,
-          harnesses: ['kagent'],
-          workerReplicas: 3,
-          gitops: 'flux-giantswarm/agent-platform-organizations',
-        },
-      });
-      expect(args).toEqual(expect.objectContaining({ mode: 'commit' }));
-    });
+    it.each([
+      ['gitops', { gitops: 'flux-giantswarm/agent-platform-organizations' }],
+      // Flux may apply it: agent-manager refuses a live write.
+      [
+        'gitOpsUnconfirmed',
+        { gitOpsUnconfirmed: ORGANIZATION_GITOPS_UNCONFIRMED },
+      ],
+    ])(
+      'reads %s for an organization the person manages',
+      async (_, fromGit) => {
+        const args = await addGroup({
+          ...SCENARIO,
+          commitMode: true,
+          organization: {
+            name: 'payments',
+            namespace: PAYMENTS.namespace,
+            harnesses: ['kagent'],
+            workerReplicas: 3,
+            ...fromGit,
+          },
+        });
+        expect(args).toEqual(expect.objectContaining({ mode: 'commit' }));
+      },
+    );
 
     it('keeps the removal dialog open with the pull request', async () => {
       const user = userEvent.setup();
@@ -2423,32 +2281,6 @@ describe('OrganizationPage', () => {
       expect(toolCalls(callTool, 'remove_organization_member')).toEqual([
         expect.objectContaining({ mode: 'commit' }),
       ]);
-    });
-
-    it("shows agent-manager's refusal of a pull request for a live object, and keeps the action", async () => {
-      const sentence =
-        "Secret agents-payments/tenant-credential-stripe was written live, not applied from git, so no file in the organization's content path defines it: change it with mode apply";
-      const user = userEvent.setup();
-      await renderPage('/egress', {
-        ...FROM_GIT,
-        replaceError: `conflict: ${sentence}`,
-      });
-      await user.click(
-        await screen.findByRole('button', {
-          name: 'Replace the credential of payments-api',
-        }),
-      );
-      const dialog = await screen.findByRole('dialog');
-      await user.click(
-        within(dialog).getByRole('button', { name: 'Continue' }),
-      );
-
-      expect(
-        await within(dialog).findByText(new RegExp(`answered: ${sentence}`)),
-      ).toBeInTheDocument();
-      expect(
-        within(dialog).getByRole('button', { name: 'Continue' }),
-      ).toBeEnabled();
     });
 
     it("shows agent-manager's refusal of a live write of an object from git, and keeps the action", async () => {

@@ -17,6 +17,7 @@ import type {
 } from '../../lib/organizations';
 import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
 import { PullRequestOutcome } from '../PullRequestOutcome';
+import { GitOpsUnconfirmedNote } from './GitOpsUnconfirmedNote';
 
 export type OrganizationDeleteDialogProps = {
   installation: string;
@@ -24,6 +25,11 @@ export type OrganizationDeleteDialogProps = {
   /** The display name, else the name. */
   title: string;
   mode: OrganizationDeleteMode;
+  /**
+   * agent-manager's `gitOpsUnconfirmed`: why it cannot confirm that Flux
+   * applies the organization, which a delete by pull request then says.
+   */
+  gitOpsUnconfirmed?: string;
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
   /** agent-manager answered that the organization is deleted. */
@@ -121,7 +127,8 @@ function RunningSessions({ erasure }: { erasure: OrganizationErasure }) {
  * delete erases now and the running sessions it stops. An erase, live or
  * once the delete pull request merged, cannot be undone, so it waits for the
  * person to type the organization's name; agent-manager checks it again. A
- * delete of an organization applied from git only opens the pull request
+ * delete of an organization applied from git, or that Flux may apply
+ * (`gitOpsUnconfirmed`, whose reason it shows), only opens the pull request
  * that removes it, which can be closed unmerged, so it asks no name.
  */
 export function OrganizationDeleteDialog({
@@ -129,6 +136,7 @@ export function OrganizationDeleteDialog({
   name,
   title,
   mode,
+  gitOpsUnconfirmed,
   isOpen,
   onOpenChange,
   onDeleted,
@@ -161,6 +169,10 @@ export function OrganizationDeleteDialog({
     deletion.data && !deletion.data.commit && !deletion.data.deleted
       ? deletion.data
       : undefined;
+  // What a delete by pull request does once merged.
+  const afterMerge = noNamespace
+    ? 'It is erased only when you then choose Erase now.'
+    : 'Its workers stop once the pull request is merged; it is erased only when you then choose Erase now.';
 
   let confirmLabel = 'Erase organization';
   if (viaPullRequest) {
@@ -216,15 +228,19 @@ export function OrganizationDeleteDialog({
       }
     >
       <Flex direction="column" gap="3">
-        {viaPullRequest && !pullRequest && (
-          <Text variant="body-medium">
-            This organization is applied from git, so agent-manager opens a pull
-            request as you that removes it.{' '}
-            {noNamespace
-              ? 'It is erased only when you then choose Erase now.'
-              : 'Its workers stop once the pull request is merged; it is erased only when you then choose Erase now.'}
-          </Text>
-        )}
+        {viaPullRequest &&
+          !pullRequest &&
+          (gitOpsUnconfirmed ? (
+            <GitOpsUnconfirmedNote
+              report={gitOpsUnconfirmed}
+              consequence={`So agent-manager opens a pull request as you that removes it. ${afterMerge}`}
+            />
+          ) : (
+            <Text variant="body-medium">
+              This organization is applied from git, so agent-manager opens a
+              pull request as you that removes it. {afterMerge}
+            </Text>
+          ))}
         {erasure.isLoading && (
           <LoadingIndicator label="Asking agent-manager what the delete erases…" />
         )}

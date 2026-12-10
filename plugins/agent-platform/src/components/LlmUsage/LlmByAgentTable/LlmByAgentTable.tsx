@@ -7,10 +7,10 @@ import {
   InfoHint,
   INITIAL_ROWS,
   ShowMore,
+  formatCount,
 } from '@giantswarm/backstage-plugin-ui-react';
 import type { LlmAgentRow } from '../../../lib/llmUsage';
 import {
-  formatCount,
   formatMoney,
   formatPercent,
   formatTokens,
