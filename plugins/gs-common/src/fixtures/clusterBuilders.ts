@@ -757,12 +757,13 @@ function withClusterNotes(clusters: ClusterRecord[]): FixtureCluster[] {
       kind = 'management';
     } else if (cluster.state !== 'ready') {
       kind = cluster.state;
+    } else if (
+      cluster.description === GPU_CLUSTER_DESCRIPTION &&
+      cluster.kustomizationGone
+    ) {
+      kind = 'gpuGone';
     } else if (cluster.description === GPU_CLUSTER_DESCRIPTION) {
-      kind = cluster.kustomizationGone
-        ? 'gpuGone'
-        : cluster.gitOpsRepository
-          ? 'gpuGitOps'
-          : 'gpu';
+      kind = cluster.gitOpsRepository ? 'gpuGitOps' : 'gpu';
     } else if (cluster.provider === 'azure') {
       kind = 'azure';
     } else {
