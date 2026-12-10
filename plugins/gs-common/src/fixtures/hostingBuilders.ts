@@ -237,6 +237,18 @@ export type FixtureGpuCluster = FixtureShows & {
   /** Whether the slice serves from a model cache claim. */
   cache: boolean;
   createdAt: string;
+  /**
+   * The Git repository a Flux Kustomization applies the cluster's release
+   * from, where create_cluster committed it; absent where it deployed it
+   * directly.
+   */
+  gitOpsRepository?: string;
+  /**
+   * The Kustomization its Flux labels name is gone: cluster-manager cannot
+   * read where the cluster comes from (`list_clusters`' `commitTarget.note`)
+   * and deletes it directly.
+   */
+  kustomizationGone?: boolean;
 };
 
 /**
@@ -332,7 +344,11 @@ export type FixtureHostingSettings = {
   /** Per KServe backend: its cluster's pools. */
   gpuPools?: BuilderSettings<GpuPoolState>;
   /** The GPU clusters, one per KServe backend: only their names' least length. */
-  gpuClusters?: { nameLength?: number };
+  gpuClusters?: {
+    nameLength?: number;
+    /** The Kustomization of each GPU cluster in git is gone (`FixtureGpuCluster`). */
+    kustomizationGone?: boolean;
+  };
   /** Per cluster with a cache. */
   cacheClaims?: BuilderSettings<CacheClaimState>;
   /** Per backend. */
@@ -482,6 +498,18 @@ export function buildHosting(
       // Every second cluster serves without a model cache.
       cache: index % 2 === 0,
       createdAt: isoAgo(context, context.random.int(30 * DAY, 200 * DAY)),
+      // Every second cluster was committed to git, the rest deployed
+      // directly: Delete opens a pull request for one, deletes the other.
+      ...(index % 2 === 0 &&
+        organization && {
+          gitOpsRepository: `${organization.name}-gitops`,
+        }),
+      // Where the scenario says so, the Kustomization of one in git is
+      // gone, its labels left behind.
+      ...(index % 2 === 0 &&
+        settings.gpuClusters?.kustomizationGone && {
+          kustomizationGone: true,
+        }),
       shows:
         index % 2 === 0
           ? 'A GPU cluster with a model cache: its mounted, kept and pending claims.'

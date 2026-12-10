@@ -14,6 +14,10 @@ import {
   clusterCreationFixtureState,
   type ClusterCreationFixtureState,
 } from '../clusterCreationFixtureState';
+import {
+  clusterDeletionFixtureState,
+  type ClusterDeletionFixtureState,
+} from '../clusterDeletionFixtureState';
 import { asJson, text } from './jsonTools';
 
 /**
@@ -45,7 +49,10 @@ const CREATE_NODE_POOL_SCHEMA = {
   required: ['cluster', 'name'],
 };
 
-/** How long creating a cluster's calls take: `list_releases`, a dry run and a write. */
+/**
+ * How long creating and deleting a cluster's calls take: `list_releases`, a
+ * dry run and a write.
+ */
 const CREATE_CLUSTER_MS = { releases: 1000, dryRun: 1000, write: 2000 };
 
 /**
@@ -53,15 +60,15 @@ const CREATE_CLUSTER_MS = { releases: 1000, dryRun: 1000, write: 2000 };
  * default): the GPU clusters of the data set with their pools and model
  * cache, and the pools a person adds and removes, kept in memory until the
  * page reloads; and the releases and `create_cluster` of creating a cluster
- * (`creation`, see `ClusterCreationFixtureState`), which answer after
- * `createMs`, as real ones take a while. `delete_cluster` is not served, and
- * `get_info` leaves it out too: a call fails as any tool without a handler
- * does.
+ * (`creation`, see `ClusterCreationFixtureState`) and `delete_cluster`
+ * (`deletion`, see `ClusterDeletionFixtureState`), which answer after
+ * `createMs`, as real ones take a while.
  */
 export function clusterManagerFixtureServer(
   state: () => ModelHostingFixtureState = modelHostingFixtureState,
   creation: () => ClusterCreationFixtureState = clusterCreationFixtureState,
   createMs = CREATE_CLUSTER_MS,
+  deletion: () => ClusterDeletionFixtureState = clusterDeletionFixtureState,
 ): FixtureMcpServer {
   const tools: FixtureMcpServer['tools'] = {
     [CLUSTER_MANAGER_TOOLS.getInfo]: () => state().clusterManagerInfo(),
@@ -71,6 +78,8 @@ export function clusterManagerFixtureServer(
       creation().listReleases(installation),
     [CLUSTER_MANAGER_TOOLS.createCluster]: (args, { installation }) =>
       creation().createCluster(installation, args),
+    [CLUSTER_MANAGER_TOOLS.deleteCluster]: (args, { installation }) =>
+      deletion().deleteCluster(installation, args),
     [CLUSTER_MANAGER_TOOLS.listNodePools]: (args, { installation }) =>
       state().listNodePools(installation, {
         cluster: text(args, 'cluster'),
@@ -88,6 +97,7 @@ export function clusterManagerFixtureServer(
   const answers = asJson(tools);
   const createCluster = answers[CLUSTER_MANAGER_TOOLS.createCluster];
   const listReleases = answers[CLUSTER_MANAGER_TOOLS.listReleases];
+  const deleteCluster = answers[CLUSTER_MANAGER_TOOLS.deleteCluster];
   const after = (ms: number) =>
     new Promise(resolve => {
       setTimeout(resolve, ms);
@@ -103,6 +113,10 @@ export function clusterManagerFixtureServer(
       [CLUSTER_MANAGER_TOOLS.createCluster]: async (args, context) => {
         await after(args.dryRun ? createMs.dryRun : createMs.write);
         return createCluster(args, context);
+      },
+      [CLUSTER_MANAGER_TOOLS.deleteCluster]: async (args, context) => {
+        await after(args.dryRun ? createMs.dryRun : createMs.write);
+        return deleteCluster(args, context);
       },
     },
     inputSchemas: {

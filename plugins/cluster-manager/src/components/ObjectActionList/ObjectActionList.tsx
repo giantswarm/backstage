@@ -6,7 +6,7 @@ import RadioButtonUncheckedIcon from '@material-ui/icons/RadioButtonUnchecked';
 import RemoveCircleIcon from '@material-ui/icons/RemoveCircle';
 import ScheduleIcon from '@material-ui/icons/Schedule';
 
-import { PENDING_ACTION, type ObjectAction } from '../../../lib/clusterManager';
+import { PENDING_ACTION, type ObjectAction } from '../../lib/clusterManager';
 
 type Marker = {
   Icon: typeof CheckCircleIcon;
@@ -87,9 +87,17 @@ function markerOf(action: string): Marker {
 /**
  * The objects a write would touch, or touched, one per row: what happens to
  * it as an icon with its label for assistive technology (a green check for a
- * create), then its kind and namespace/name.
+ * create, and for the actions in `checked`: the deletes of a removal, say),
+ * then its kind and namespace/name.
  */
-export function ObjectActionList({ objects }: { objects: ObjectAction[] }) {
+export function ObjectActionList({
+  objects,
+  checked = [],
+}: {
+  objects: ObjectAction[];
+  /** Actions shown with the green check too, keeping their own label. */
+  checked?: readonly string[];
+}) {
   return (
     <ul
       aria-label="Objects"
@@ -104,7 +112,10 @@ export function ObjectActionList({ objects }: { objects: ObjectAction[] }) {
       }}
     >
       {objects.map(object => {
-        const { Icon, color, label } = markerOf(object.action);
+        const marker = markerOf(object.action);
+        const { Icon, color, label } = checked.includes(object.action)
+          ? { ...MARKERS.create, label: marker.label }
+          : marker;
         return (
           <li
             key={`${object.kind}/${object.namespace}/${object.name}`}
@@ -122,7 +133,8 @@ export function ObjectActionList({ objects }: { objects: ObjectAction[] }) {
             <Text variant="body-medium">
               {object.kind}{' '}
               <Text as="span" variant="body-medium" color="secondary">
-                {object.namespace}/{object.name}
+                {object.namespace ? `${object.namespace}/` : ''}
+                {object.name}
               </Text>
             </Text>
           </li>

@@ -1,6 +1,12 @@
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import {
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+} from 'react-router-dom';
 import { useRouteRef } from '@backstage/frontend-plugin-api';
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import {
   PlatformClusterRoute,
   PlatformClustersPanel,
@@ -14,8 +20,11 @@ import {
   CreateClusterButton,
   CreateClusterPage,
   type CreateClusterLinks,
+  ClusterDeletionProvider,
+  ClusterMoreActionsMenu,
 } from '@giantswarm/backstage-plugin-cluster-manager';
 import {
+  type MoreActionsMenuItem,
   PageHeaderActionsProvider,
   ShellDocumentTitle,
   ShellPage,
@@ -96,6 +105,26 @@ function PlatformCreateClusterPage() {
   return <CreateClusterPage links={useCreateClusterLinks()} />;
 }
 
+/**
+ * A cluster's page, with Delete in its header: once a deletion is under way,
+ * the clusters list, where the cluster shows as being deleted.
+ */
+function PlatformClusterPageWithActions() {
+  const { clusters } = usePlatformLinks();
+  const navigate = useNavigate();
+  const renderMenu = useCallback(
+    (items: MoreActionsMenuItem[]) => <ClusterMoreActionsMenu items={items} />,
+    [],
+  );
+  // Above the page, so that the Delete dialog outlasts the cluster's page
+  // once the cluster is gone.
+  return (
+    <ClusterDeletionProvider onRemoved={() => navigate(clusters)}>
+      <PlatformClusterRoute renderMenu={renderMenu} />
+    </ClusterDeletionProvider>
+  );
+}
+
 /** Opens the first tab, keeping the query string. */
 function DefaultTabRedirect() {
   const { search } = useLocation();
@@ -157,7 +186,7 @@ export function PlatformPage() {
             />
             <Route
               path="clusters/:installationName/:namespace/:name/*"
-              element={<PlatformClusterRoute />}
+              element={<PlatformClusterPageWithActions />}
             />
             <Route path="*" element={<DefaultTabRedirect />} />
           </Routes>

@@ -56,6 +56,13 @@ jest.mock('@giantswarm/backstage-plugin-gs', () => ({
     );
   },
 }));
+jest.mock('@giantswarm/backstage-plugin-cluster-manager', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-cluster-manager'),
+  ClusterDeletionProvider: ({ children }: { children: ReactNode }) => (
+    <>{children}</>
+  ),
+}));
+
 jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
   ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useMainSessionEnd: () => undefined,
