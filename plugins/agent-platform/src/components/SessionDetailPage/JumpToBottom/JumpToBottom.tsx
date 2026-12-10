@@ -95,7 +95,7 @@ const useStyles = makeStyles({
     },
   },
   // The quiet way down: a small round button at the column's end edge, out
-  // of the text's way, for a reader heading back down a long conversation.
+  // of the text's way, for a reader heading back down a long conversation, on any width.
   quiet: {
     position: 'absolute',
     bottom: GAP_ABOVE_COMPOSER,

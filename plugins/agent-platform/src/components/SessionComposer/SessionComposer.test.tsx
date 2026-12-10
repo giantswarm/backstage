@@ -700,7 +700,7 @@ describe('SessionComposer send-key hint', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('keeps only the field and Send while compact', () => {
+  it('keeps the field, the chip and Send while compact', () => {
     layout = mockPhoneLayout();
     renderComposer({
       compact: true,
@@ -710,8 +710,8 @@ describe('SessionComposer send-key hint', () => {
 
     expect(field()).toBeInTheDocument();
     expect(
-      screen.queryByRole('button', { name: 'Context window' }),
-    ).not.toBeInTheDocument();
+      screen.getByRole('button', { name: 'Context window' }),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/The agent is working/)).not.toBeInTheDocument();
   });
 

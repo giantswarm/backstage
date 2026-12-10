@@ -2972,12 +2972,12 @@ and Send beside it (`ComposerFrame`'s `inline`), and grows to six lines. At
 rest the disclaimer sits under it in small type, without the send-key hint. Scrolling back into the conversation, more
 than 240px above its end, is reading back (`useReadingBack`): the shell's
 bottom bar steps aside (`SHELL_READING_BACK_ATTRIBUTE` on `<html>`,
-agent-shell.css) and the box drops its chip and caption, until the reader is
+agent-shell.css) and the box drops its caption but keeps the chip, until the reader is
 within 96px of the end again. Only a scroll changes it, never a reply
 arriving. The context chip shows only once a turn has reported its context:
 it never names the model, which belongs to the agent.
 
-Heading back down a long conversation on a phone (`useHeadingDown`: 600px down
+Heading back down a long conversation, on a phone or a desktop (`useHeadingDown`: 600px down
 without turning back by more than 24px, more than 96px from the end), the
 page offers a quiet way to the end: a small round arrow in the primary colour at the column's right
 edge above the dock (`JumpToBottom`'s `quiet`), never announced. Turning back

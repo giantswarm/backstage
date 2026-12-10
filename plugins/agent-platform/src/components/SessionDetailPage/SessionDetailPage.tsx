@@ -1006,7 +1006,7 @@ function SessionDetail() {
   // the end again.
   const isPhone = usePhoneLayout();
   const isReadingBack = useReadingBack(isPhone && Boolean(dockElement));
-  const isHeadingDown = useHeadingDown(isPhone && Boolean(dockElement));
+  const isHeadingDown = useHeadingDown(Boolean(dockElement));
 
   // The message sent from this page's composer, by its `messageId`: its turn
   // holds the room its reply streams into (SessionTimeline's

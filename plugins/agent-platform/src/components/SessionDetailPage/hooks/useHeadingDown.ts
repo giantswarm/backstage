@@ -19,7 +19,7 @@ function distanceToEnd(): number {
 }
 
 /**
- * Whether a phone's reader, back in a long conversation, is scrolling down
+ * Whether the reader, back in a long conversation, is scrolling down
  * steadily towards its end: {@link HEADING_DOWN_PX} down without turning
  * back by more than {@link TURN_BACK_PX}, still more than
  * {@link NEAR_END_PX} from the end. The page then offers the quiet jump to

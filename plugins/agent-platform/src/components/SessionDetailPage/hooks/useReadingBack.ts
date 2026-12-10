@@ -32,7 +32,7 @@ function distanceToEnd(): number {
  * from its end: the conversation is what they came to read, so the page's
  * chrome gets out of the way — the shell's bottom bar steps aside
  * ({@link SHELL_READING_BACK_ATTRIBUTE} on `<html>`, agent-shell.css) and the
- * docked composer folds to its field and Send (`SessionComposer`'s
+ * docked composer folds to its field, chip and Send (`SessionComposer`'s
  * `compact`). Both come back at the end.
  *
  * Judged when it switches on, on every scroll and on a viewport resize, never when a reply grows

@@ -174,9 +174,8 @@ export type SessionComposerProps = {
   /**
    * The reader is back in the conversation, away from its end (phone width,
    * `useReadingBack`): the box keeps only what it needs to take a message —
-   * the field and Send — and drops the {@link details} chip and the caption
-   * (the disclaimer included), unless the caption says what is wrong with the
-   * message.
+   * the field, the {@link details} chip and Send — and drops the caption
+   * (the disclaimer included), unless it says what is wrong with the message.
    */
   compact?: boolean;
 };
@@ -449,7 +448,7 @@ export function SessionComposer({
                   <>
                     {/* Before the action, like the prototype: the chip reads as
                   context for the box, not as something that submits. */}
-                    {!compact && details}
+                    {details}
                     {showStop ? (
                       // Secondary rather than primary: stopping is not the action
                       // this box invites.
