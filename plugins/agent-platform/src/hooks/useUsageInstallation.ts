@@ -89,6 +89,16 @@ export function useUsageInstallation(): UsageInstallationView {
     (name): name is string => name !== undefined && candidates.includes(name),
   );
 
+  // The pinned installation, or home under "all", is the first choice: once
+  // it is a candidate, no other installation's probe can change what the page
+  // reads, so its figures need not wait for the slowest installation of the
+  // fleet. Only the fallback to the first candidate waits, since a probe still
+  // in flight may put an earlier one in front. What may still change --
+  // `candidates`, `isResolvedFromAll`, `notReachable` -- is copy around the
+  // figures, not the figures.
+  const settled =
+    installation !== undefined && installation === (pinned ?? home);
+
   return {
     installation,
     candidates,
@@ -100,7 +110,10 @@ export function useUsageInstallation(): UsageInstallationView {
       !isSingleInstallation &&
       candidates.length > 1,
     notReachable: unreachableInScope,
-    isLoading: inventory.isLoading || inventory.isProbing || isLoadingAllowlist,
+    isLoading:
+      inventory.isLoading ||
+      isLoadingAllowlist ||
+      (inventory.isProbing && !settled),
     hasInstallations: inventory.entries.length > 0,
   };
 }
