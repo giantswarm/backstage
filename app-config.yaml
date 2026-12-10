@@ -424,8 +424,9 @@ aiChat:
 # derived list (url, headers, prometheusServer, authProvider per name) and
 # additions the fleet configuration does not know. The proxy has no mutation
 # gate of its own: `call_tool` and workflow runs go to muster as the signed-in
-# person, and the trust boundary is each MCP server's deployment (e.g.
-# mcp-kubernetes deployed read-only). A leftover `allowMutations` key is
+# person, and the trust boundary is each MCP server's deployment and
+# muster's tool approval (e.g. mcp-kubernetes read-only, or with its writes
+# asked first). A leftover `allowMutations` key is
 # ignored. See app-config.example.yaml.
 # muster:
 #   installations:
