@@ -564,8 +564,11 @@ The three managers' tools answer from the data set too, so the Workspaces,
 Toolchains and Skills tabs, their detail and edit pages, and the New session
 dialog's workspace and toolchain pickers show data. agent-manager's `get_info`
 reports the `toolchains` and `defaultWorkspace` capabilities, which the
-dialog and the agent form ask for. Arguments and answers cross as JSON, as for
-agent-manager.
+dialog and the agent form ask for. On each installation that publishes two
+or more toolchains, up to two ready agents have default toolchains
+(`seedDefaultToolchains`), different for each, so the picker can be checked
+across agents and installations; the index of seeded states names them.
+Arguments and answers cross as JSON, as for agent-manager.
 
 - workspace-manager
   (`plugins/agent-platform/src/apis/fixtures/workspaceManagerFixtureState.ts`)

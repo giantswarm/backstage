@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import {
   Button,
   Checkbox,
@@ -18,13 +18,16 @@ import { useToolchains } from '../../hooks/useToolchainManager';
 import {
   TOOLCHAINS_CAPABILITY,
   imageTag,
-  samePicks,
   toolchainLabel,
   type Toolchain,
+  type ToolchainOffer,
   type ToolchainPick,
 } from '../../lib/toolchainManager';
 import type { AgentRow } from '../AgentsDataProvider';
 import { ToolboxIcon } from './ToolboxIcon';
+
+/** No toolchains, one array for every render. */
+const NO_TOOLCHAINS: readonly Toolchain[] = [];
 
 /** The version option that follows the toolchain's newest release. */
 const LATEST = 'latest';
@@ -60,7 +63,9 @@ const useStyles = makeStyles({
     display: 'flex',
     flexDirection: 'column',
     gap: 'var(--bui-space-3)',
-    width: 'min(90vw, 360px)',
+    // The viewport less the popover's padding and its distance from the
+    // edges, so it fits a phone without scrolling the page sideways.
+    width: 'min(calc(100vw - 64px), 360px)',
   },
   row: {
     display: 'grid',
@@ -75,7 +80,17 @@ export type ToolchainPickerProps = {
   agent: AgentRow;
   /** The person's toolchains; `undefined` keeps the agent's defaults. */
   value: ToolchainPick[] | undefined;
+  /**
+   * The person's toolchains, once they changed one, even back to the
+   * defaults: a choice the composer keeps for the next agent. `undefined`
+   * goes back to the agent's defaults.
+   */
   onChange: (picks: ToolchainPick[] | undefined) => void;
+  /**
+   * What the agent's installation offers, as it is read: the composer keeps
+   * the picks made for an agent on another installation that this one lists.
+   */
+  onOffer?: (offer: ToolchainOffer) => void;
   isDisabled?: boolean;
   /**
    * The composer is too narrow for its controls (its own measure,
@@ -158,8 +173,8 @@ export function versionOptions(
  * The composer's toolchains, beside the workspace: what the session mounts
  * under `/opt/kagent/tools`, preset to the agent's default toolchains. The
  * person adds or removes one and picks its version from the
- * toolchain-manager's list; a choice that matches the defaults again is the
- * defaults. Renders nothing where agent-manager mounts no toolchains or the
+ * toolchain-manager's list, and goes back to the defaults with "Use the
+ * agent's defaults". Renders nothing where agent-manager mounts no toolchains or the
  * installation lists none.
  *
  * Keyed by the agent by its caller: another agent is another preset.
@@ -168,26 +183,54 @@ export function ToolchainPicker({
   agent,
   value,
   onChange,
+  onOffer,
   isDisabled = false,
   isCompact = false,
 }: ToolchainPickerProps) {
   const classes = useStyles();
-  const { info } = useAgentManagerInfo(agent.installation);
+  // The dialog takes focus from the button that goes back to the defaults,
+  // which goes with it: Escape still closes the popover.
+  const contentRef = useRef<HTMLDivElement>(null);
+  const { info, isLoading: isLoadingInfo } = useAgentManagerInfo(
+    agent.installation,
+  );
   const supported = Boolean(info?.capabilities?.[TOOLCHAINS_CAPABILITY]);
-  const { list } = useToolchains(supported ? agent.installation : undefined);
+  const {
+    list,
+    isAvailable,
+    isLoading: isLoadingList,
+  } = useToolchains(supported ? agent.installation : undefined);
   const defaults = useMemo(
     () => agent.defaultToolchains ?? [],
     [agent.defaultToolchains],
   );
   const picks = value ?? defaults;
-  const toolchains = list.data?.toolchains ?? [];
+  const toolchains = list.data?.toolchains ?? NO_TOOLCHAINS;
+
+  // A failed read of agent-manager is no capability, as the button is not
+  // shown; an answer asking for a grant is a list that cannot be read.
+  let status: ToolchainOffer['status'];
+  if (isLoadingInfo || (supported && isLoadingList)) {
+    status = 'loading';
+  } else if (!supported) {
+    status = 'unsupported';
+  } else if (
+    !isAvailable ||
+    list.isError ||
+    !list.data ||
+    Boolean(list.data.status)
+  ) {
+    status = 'unreadable';
+  } else {
+    status = 'listed';
+  }
+  useEffect(() => {
+    onOffer?.({ installation: agent.installation, status, toolchains });
+  }, [onOffer, agent.installation, status, toolchains]);
 
   if (!supported || toolchains.length === 0) {
     return null;
   }
-
-  const change = (next: ToolchainPick[]) =>
-    onChange(samePicks(next, defaults) ? undefined : next);
 
   return (
     <DialogTrigger>
@@ -238,7 +281,13 @@ export function ToolchainPicker({
       {/* bui's Popover does not pass a name on, so the content is the named
           dialog. */}
       <Popover placement="bottom start">
-        <div className={classes.content} role="dialog" aria-label="Toolchains">
+        <div
+          ref={contentRef}
+          className={classes.content}
+          role="dialog"
+          aria-label="Toolchains"
+          tabIndex={-1}
+        >
           <Flex direction="column" gap="1">
             <Text variant="body-medium" weight="bold">
               Toolchains
@@ -246,7 +295,7 @@ export function ToolchainPicker({
             <Text variant="body-small" color="secondary">
               {value === undefined
                 ? `${agent.name}’s defaults. The session mounts these tools beside its harness.`
-                : `Changed for this session. The session mounts these tools beside its harness.`}
+                : `Your choice, kept when you switch agents. The session mounts these tools beside its harness.`}
             </Text>
           </Flex>
           {pickerRows(toolchains, picks).map(row => {
@@ -256,7 +305,7 @@ export function ToolchainPicker({
                 <Checkbox
                   isSelected={Boolean(pick)}
                   onChange={selected =>
-                    change(
+                    onChange(
                       withPick(picks, row.name, selected ? undefined : null),
                     )
                   }
@@ -270,7 +319,7 @@ export function ToolchainPicker({
                   selectedKey={pick?.version ? imageTag(pick.version) : LATEST}
                   isDisabled={!pick || !row.toolchain}
                   onSelectionChange={key =>
-                    change(
+                    onChange(
                       withPick(
                         picks,
                         row.name,
@@ -287,11 +336,14 @@ export function ToolchainPicker({
               <Button
                 variant="secondary"
                 size="small"
-                onPress={() => onChange(undefined)}
+                onPress={() => {
+                  contentRef.current?.focus();
+                  onChange(undefined);
+                }}
               >
                 {defaults.length > 0
                   ? `Use ${agent.name}’s defaults`
-                  : 'Mount no toolchains'}
+                  : `Use ${agent.name}’s default: no toolchains`}
               </Button>
             </div>
           )}
