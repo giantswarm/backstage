@@ -1,7 +1,7 @@
 {
-  "short_name": "Dev Portal",
-  "name": "Developer Portal",
-  "description": "Giant Swarm's developer portal: your agents, sessions and platform.",
+  "short_name": "Agent Platform",
+  "name": "Agent Platform",
+  "description": "Giant Swarm's Agent Platform: your agents, sessions and connectors.",
   "icons": [
     {
       "src": "favicon.ico",
