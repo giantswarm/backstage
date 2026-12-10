@@ -6,11 +6,12 @@ import {
 } from '@backstage/plugin-kubernetes-react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderHook, waitFor } from '@testing-library/react';
-import { mimirApiRef, MimirMetricSample } from '../../apis/mimir';
 import {
+  mimirApiRef,
+  MimirMetricSample,
   __resetInstallationsConfigForTests,
   setInstallationsConfig,
-} from '../../apis/installations/installationsConfig';
+} from '@giantswarm/backstage-plugin-gs-react';
 import {
   KubeDeploymentSpecReplicas,
   KubeDeploymentStatusReplicasReady,

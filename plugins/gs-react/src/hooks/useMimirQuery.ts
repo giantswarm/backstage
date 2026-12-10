@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { isAwaitingData } from '@giantswarm/backstage-plugin-ui-react';
-import { MimirQueryResponse } from '../../apis/mimir/types';
+import { MimirQueryResponse } from '../apis/mimir/types';
 import { mimirPollingOptions, mimirQueryRetry } from './mimirRetry';
 import { useMimirAvailable } from './useMimirAvailable';
 import { useMimirQueryFn } from './useMimirQueryFn';

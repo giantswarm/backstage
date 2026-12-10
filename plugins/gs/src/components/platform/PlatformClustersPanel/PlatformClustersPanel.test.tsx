@@ -123,7 +123,8 @@ function panel({ links = true }: { links?: boolean } = {}) {
     </ViewState>
   );
 }
-jest.mock('../../../apis/clusterAccessStatus', () => ({
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useClusterAccessStatus: () => mockAccess,
   useSignInAgain: () => mockSignInAgain,
 }));

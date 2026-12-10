@@ -8,7 +8,7 @@ import {
   gsAuthProvidersApiRef,
   gsFallbackSignInAuthApiRef,
   type MainSessionEndReason,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-react';
 import { fireEvent, screen } from '@testing-library/react';
 import { AppSignInPage } from './AppSignInPage';
 

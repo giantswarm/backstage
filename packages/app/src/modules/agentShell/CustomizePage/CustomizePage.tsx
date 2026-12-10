@@ -15,7 +15,7 @@ import {
   SharedInstallationScope,
   type PlatformComponent,
   useMainSessionEnd,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-react';
 import { ButtonLink, Flex, SearchField } from '@backstage/ui';
 import AddIcon from '@material-ui/icons/Add';
 import {

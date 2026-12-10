@@ -6,7 +6,7 @@ import {
   AgentgatewayGenAiServerTimePerOutputToken as TimePerOutputToken,
   AgentgatewayRequestsTotal as Requests,
   KubeNamespaceCreated,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-common';
 import {
   counterIncrease,
   durationSeconds,

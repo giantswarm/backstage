@@ -4,7 +4,7 @@ import {
   ClusterAccessState,
   ClusterAccessStatusApi,
   ClusterAccessStatusEntry,
-} from './types';
+} from '@giantswarm/backstage-plugin-gs-react';
 
 /**
  * In-memory, multicast implementation of {@link ClusterAccessStatusApi}.

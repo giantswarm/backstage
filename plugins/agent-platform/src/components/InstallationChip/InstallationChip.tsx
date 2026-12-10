@@ -1,5 +1,5 @@
 import { Badge } from '@backstage/ui';
-import { useInstallations } from '@giantswarm/backstage-plugin-gs';
+import { useInstallations } from '@giantswarm/backstage-plugin-gs-react';
 
 export type InstallationChipProps = {
   installation: string;

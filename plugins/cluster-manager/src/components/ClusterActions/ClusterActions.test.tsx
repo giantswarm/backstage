@@ -10,6 +10,9 @@ const mockInfoLost = { current: false };
 
 jest.mock('@giantswarm/backstage-plugin-gs', () => ({
   useClusterPageTarget: () => mockTarget(),
+}));
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useInstallations: () => ({
     installations: [{ name: 'inst-1' }, { name: 'inst-2' }],
   }),

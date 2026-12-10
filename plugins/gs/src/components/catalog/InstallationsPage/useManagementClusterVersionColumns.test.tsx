@@ -8,15 +8,15 @@ import { kubernetesApiRef } from '@backstage/plugin-kubernetes-react';
 import { CatalogTableRow } from '@backstage/plugin-catalog';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, screen, waitFor } from '@testing-library/react';
-import { gsAuthProvidersApiRef } from '../../../apis/auth';
+import {
+  gsAuthProvidersApiRef,
+  __resetInstallationsConfigForTests,
+  setInstallationsConfig,
+} from '@giantswarm/backstage-plugin-gs-react';
 import {
   ManagementClustersClient,
   managementClustersApiRef,
 } from '../../../apis/managementClusters';
-import {
-  __resetInstallationsConfigForTests,
-  setInstallationsConfig,
-} from '../../../apis/installations';
 import {
   ManagementClusterVersions,
   useManagementClusterVersionColumns,

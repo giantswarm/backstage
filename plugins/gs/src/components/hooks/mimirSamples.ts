@@ -1,4 +1,7 @@
-import { MimirMetricSample, MimirQueryResponse } from '../../apis/mimir/types';
+import {
+  MimirMetricSample,
+  MimirQueryResponse,
+} from '@giantswarm/backstage-plugin-gs-react';
 
 export function samplesOf(
   response: MimirQueryResponse | undefined,

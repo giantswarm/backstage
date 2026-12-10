@@ -20,7 +20,8 @@ import { OrganizationDirectoryProvider } from '../OrganizationDirectoryProvider'
 import { useOwnerField } from './hooks/useOwnerField';
 
 // One installation that runs kagent, as the gs inventory reports it.
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   ALL_INSTALLATIONS: 'all',
   applyInstallationScope: (installations: string[]) => installations,
   useInstallations: () => ({

@@ -7,9 +7,9 @@ import {
   PlatformClustersProvider,
   type PlatformLinks,
   PlatformLinksProvider,
-  useMainSessionEnd,
   usePlatformClustersCount,
 } from '@giantswarm/backstage-plugin-gs';
+import { useMainSessionEnd } from '@giantswarm/backstage-plugin-gs-react';
 import {
   CreateClusterButton,
   CreateClusterPage,

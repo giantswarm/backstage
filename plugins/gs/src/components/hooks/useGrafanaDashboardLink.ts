@@ -1,4 +1,4 @@
-import { useInstallations } from '../../apis/installations';
+import { useInstallations } from '@giantswarm/backstage-plugin-gs-react';
 
 const typedUrl = (
   baseDomain: string,

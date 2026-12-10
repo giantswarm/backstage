@@ -3,7 +3,7 @@ import usePrevious from 'react-use/esm/usePrevious';
 import { Alert, ButtonLink, Flex } from '@backstage/ui';
 import { LinearProgress } from '@material-ui/core';
 import AddIcon from '@material-ui/icons/Add';
-import { InstallationInventoryGate } from '@giantswarm/backstage-plugin-gs';
+import { InstallationInventoryGate } from '@giantswarm/backstage-plugin-gs-react';
 import {
   EmptyStateCard,
   LoadingIndicator,

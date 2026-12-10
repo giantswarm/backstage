@@ -17,8 +17,7 @@ import {
   StatusDot,
   TOUCH_MEDIA,
 } from '@giantswarm/backstage-plugin-ui-react';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- The portal session is the gs plugin's main sign-in.
-import { useMainSessionEnd } from '@giantswarm/backstage-plugin-gs';
+import { useMainSessionEnd } from '@giantswarm/backstage-plugin-gs-react';
 import { SESSION_STATE_LABELS } from '@giantswarm/backstage-plugin-agent-platform-common';
 
 import { useFleetSessionStates } from '../../hooks/useFleetSessionStates';

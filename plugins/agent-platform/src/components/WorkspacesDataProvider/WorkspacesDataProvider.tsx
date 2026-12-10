@@ -15,7 +15,7 @@ import {
   applyInstallationScope,
   useInstallationInventory,
   useInstallationScope,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-react';
 import {
   musterPollingOptions,
   musterServerListQueryKey,

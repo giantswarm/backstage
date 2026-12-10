@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { useMimirRangeQuery } from '@giantswarm/backstage-plugin-gs';
+import { useMimirRangeQuery } from '@giantswarm/backstage-plugin-gs-react';
 import {
   EgressRefusal,
   egressRefusalsQuery,

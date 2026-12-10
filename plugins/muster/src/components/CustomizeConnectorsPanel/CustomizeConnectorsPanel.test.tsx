@@ -11,8 +11,7 @@ import {
   mockDesktopLayout,
   mockPhoneLayout,
 } from '@giantswarm/backstage-plugin-ui-react/testUtils';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- The portal session is the gs plugin's main sign-in.
-import { gsAuthProvidersApiRef } from '@giantswarm/backstage-plugin-gs';
+import { gsAuthProvidersApiRef } from '@giantswarm/backstage-plugin-gs-react';
 import { musterApiRef } from '../../apis';
 import { stubImageLoad } from '../ConnectorLogo/stubImageLoad';
 import type { AuthStatusResponse } from '../../apis/types';

@@ -57,8 +57,7 @@ import {
   useOwnerFilterAddress,
   useOwnersOfInstallation,
 } from '../../hooks/useOwnerFilterAddress';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- The portal session is the gs plugin's main sign-in.
-import { useMainSessionEnd } from '@giantswarm/backstage-plugin-gs';
+import { useMainSessionEnd } from '@giantswarm/backstage-plugin-gs-react';
 import { SESSION_ENDED_DESCRIPTION } from '../../lib/sessionEnded';
 import { useMusterInstance, useMusterSession } from '../MusterInstanceProvider';
 import { QueryClientProvider } from '../QueryClientProvider';

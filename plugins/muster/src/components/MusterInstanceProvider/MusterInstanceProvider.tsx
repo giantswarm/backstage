@@ -12,7 +12,7 @@ import {
   useInstallationScope,
   type InstallationScope,
   type InventoryFailure,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-react';
 import { useShowErrors } from '@giantswarm/backstage-plugin-kubernetes-react';
 import { MCPServer, MusterWorkflow } from '../../lib/k8s';
 import { MusterInstallationInfo } from '../../apis/types';

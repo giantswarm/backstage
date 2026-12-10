@@ -40,10 +40,9 @@ jest.mock('../../QueryClientProvider', () => ({
 jest.mock('../../hooks/useDisabledInstallations', () => ({
   useDisabledInstallations: () => mockDisabled,
 }));
-jest.mock('../../../apis/mutedInstallations', () => ({
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useMutedInstallations: () => mockMuted,
-}));
-jest.mock('../../../apis/auth/mainSessionEnd', () => ({
   useMainSessionEnd: () => mockSessionEnd,
 }));
 jest.mock('../../clusters/ClustersDataProvider', () => ({

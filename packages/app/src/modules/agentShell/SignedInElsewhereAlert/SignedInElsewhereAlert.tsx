@@ -12,7 +12,7 @@ import { makeStyles } from '@material-ui/core/styles';
 import {
   gsAuthProvidersApiRef,
   useMainSessionEnd,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-react';
 import {
   ContentColumn,
   PHONE_MEDIA,

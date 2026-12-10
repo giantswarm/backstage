@@ -1,6 +1,8 @@
 import { useMemo } from 'react';
-import { useMimirQuery } from './useMimirQuery';
-import { MimirQueryResponse } from '../../apis/mimir/types';
+import {
+  useMimirQuery,
+  MimirQueryResponse,
+} from '@giantswarm/backstage-plugin-gs-react';
 import {
   ContainerCpuUsageSecondsTotal,
   ContainerMemoryWorkingSetBytes,

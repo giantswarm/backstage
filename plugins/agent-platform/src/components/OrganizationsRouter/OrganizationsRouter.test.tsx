@@ -31,8 +31,8 @@ import {
 import type { CredentialOperationRead } from '../../lib/credentialOperations';
 
 // No inventory: the organization directory asks muster's whole list.
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
-  ...jest.requireActual('@giantswarm/backstage-plugin-gs'),
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useInstallationInventory: jest.requireActual(
     '../../lib/__fixtures__/installationInventory',
   ).useFakeInstallationInventory,

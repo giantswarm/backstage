@@ -1,6 +1,6 @@
 import { UrlPatternDiscovery } from '@backstage/core-app-api';
 import { ConfigApi, DiscoveryApi } from '@backstage/core-plugin-api';
-import { getInstallationsConfigSnapshot } from '../installations';
+import { getInstallationsConfigSnapshot } from '@giantswarm/backstage-plugin-gs-react';
 
 const PLUGINS = ['auth', 'scaffolder', 'kubernetes'];
 

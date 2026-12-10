@@ -48,13 +48,13 @@ Never use raw metric name strings in queries — always go through the registry.
 
 ### Frontend
 
-- **`useMimirQuery` hook** (`plugins/gs/src/components/hooks/useMimirQuery.ts`) — generic hook for executing a single PromQL **instant** query against Mimir via `@tanstack/react-query` (30s stale time). Requires an `installationName` and obtains an OIDC token from the Kubernetes auth provider.
-- **`useMimirRangeQuery` hook** (`plugins/gs/src/components/hooks/useMimirRangeQuery.ts`) — the same, for a **range** query: a series over time. Takes `start`/`end` (Unix seconds) and `step` in addition to the query. **They are part of the query key, so they must be stable across renders** — a caller passing `Date.now()` re-keys every render and refetches forever. Snap the window to a boundary and memoise it; `dailyRangeWindow` in `plugins/agent-platform/src/lib/llmUsageQueries.ts` is the worked example (UTC midnights, stable for a day). Alignment is the caller's job because it decides what a bucket *means*: a boundary at midnight measures calendar days, one at an arbitrary clock time measures rolling ones.
+- **`useMimirQuery` hook** (`plugins/gs-react/src/hooks/useMimirQuery.ts`) — generic hook for executing a single PromQL **instant** query against Mimir via `@tanstack/react-query` (30s stale time). Requires an `installationName` and obtains an OIDC token from the Kubernetes auth provider.
+- **`useMimirRangeQuery` hook** (`plugins/gs-react/src/hooks/useMimirRangeQuery.ts`) — the same, for a **range** query: a series over time. Takes `start`/`end` (Unix seconds) and `step` in addition to the query. **They are part of the query key, so they must be stable across renders** — a caller passing `Date.now()` re-keys every render and refetches forever. Snap the window to a boundary and memoise it; `dailyRangeWindow` in `plugins/agent-platform/src/lib/llmUsageQueries.ts` is the worked example (UTC midnights, stable for a day). Alignment is the caller's job because it decides what a bucket *means*: a boundary at midnight measures calendar days, one at an arbitrary clock time measures rolling ones.
 - **`useMimirAvailable` hook** — the `gs.installations.<name>.mimirEnabled` gate. Both query hooks apply it themselves; it returns `undefined` while the installations config is still loading, which both hooks report as `isLoading` so a caller does not flash an empty state.
-- **`sanitizePromQLValue`** (`plugins/gs/src/components/hooks/promql.ts`) — strip `"`, `}`, `\` and newlines from any label-matcher value derived from user input, a route parameter or an API response.
+- **`sanitizePromQLValue`** (`plugins/gs-react/src/hooks/promql.ts`) — strip `"`, `}`, `\` and newlines from any label-matcher value derived from user input, a route parameter or an API response.
 - **`useMimirResourceUsage` hook** (`plugins/gs/src/components/hooks/useMimirResourceUsage.ts`) — higher-level hook that composes four `useMimirQuery` calls to fetch CPU usage, memory usage, resource requests, and resource limits for a deployment.
 - **`MimirClient`** (`plugins/gs/src/apis/mimir/MimirClient.ts`) — API client implementing `MimirApi`. Sends `GET` requests to the backend at `/mimir/query` and `/mimir/query_range` with the OIDC token in the `X-Mimir-Token` header (not `Authorization`, which on that hop carries the Backstage identity).
-- **`MimirApi` / `mimirApiRef`** (`plugins/gs/src/apis/mimir/types.ts`) — API interface and ref (ID: `plugin.gs.mimir`).
+- **`MimirApi` / `mimirApiRef`** (`plugins/gs-react/src/apis/mimir/types.ts`) — API interface and ref (ID: `plugin.gs.mimir`).
 
 ### Backend
 
@@ -66,7 +66,7 @@ Range queries pass `start`/`end`/`step` through to Mimir verbatim — it owns wh
 ### Adding a New Query Hook
 
 1. Register any new metrics in `metrics.ts` (see above).
-2. Create a new hook file in `plugins/gs/src/components/hooks/` (e.g. `useMimirMyData.ts`).
+2. Create a new hook file in `plugins/gs/src/components/hooks/` (e.g. `useMimirMyData.ts`), or in `plugins/gs-react/src/hooks/` when several plugins use it.
 3. Use `useMimirQuery` / `useMimirRangeQuery` for each PromQL query, referencing metric names from the registry.
 4. Use `extractScalar` / `extractScalarByResource` patterns from `useMimirResourceUsage.ts` for parsing responses.
 

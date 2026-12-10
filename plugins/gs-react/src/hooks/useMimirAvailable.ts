@@ -1,4 +1,4 @@
-import { useInstallations } from '../../apis/installations';
+import { useInstallations } from '../apis/installations';
 
 /**
  * Whether the Mimir observability endpoint is expected to exist for an

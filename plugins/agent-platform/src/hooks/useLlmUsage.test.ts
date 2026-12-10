@@ -40,8 +40,8 @@ const issued = new Set<string>();
 /** Answers by query string; an empty vector otherwise. */
 const answers = new Map<string, unknown[]>();
 
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
-  ...jest.requireActual('@giantswarm/backstage-plugin-gs'),
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useMimirQuery: (options: { query: string; enabled?: boolean }) =>
     stub(options),
   useMimirRangeQuery: (options: { query: string; enabled?: boolean }) =>

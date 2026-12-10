@@ -12,8 +12,10 @@ import {
   WorkloadsByEntityRequest,
 } from '@backstage/plugin-kubernetes-common';
 import { DiscoveryApiClient } from '../discovery/DiscoveryApiClient';
-import { getSignedInConfig } from '@giantswarm/backstage-plugin-gs-react';
-import { getInstallationsConfig } from '../installations';
+import {
+  getSignedInConfig,
+  getInstallationsConfig,
+} from '@giantswarm/backstage-plugin-gs-react';
 
 /**
  * Default per-request timeout for the k8s proxy. An unreachable management

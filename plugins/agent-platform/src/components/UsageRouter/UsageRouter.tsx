@@ -5,7 +5,7 @@ import {
   useSplatBasePath,
 } from '@giantswarm/backstage-plugin-ui-react';
 
-import { SharedInstallationScope } from '@giantswarm/backstage-plugin-gs';
+import { SharedInstallationScope } from '@giantswarm/backstage-plugin-gs-react';
 import { QueryClientProvider } from '../QueryClientProvider';
 import { ModelConfigsProvider } from '../ModelConfigsProvider';
 import { AgentsDataProvider } from '../AgentsDataProvider';

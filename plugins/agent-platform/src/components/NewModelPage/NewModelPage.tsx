@@ -1,4 +1,3 @@
-/* eslint-disable @backstage/no-mixed-plugin-imports -- The Agent Platform composes installation APIs across plugins. */
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -32,7 +31,7 @@ import {
   useInstallationInventory,
   useInstallations,
   useInstallationScope,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-react';
 
 import { modelsRouteRef, servingRouteRef } from '../../routes';
 import { useCustomizePaths } from '../../hooks/useCustomizePaths';

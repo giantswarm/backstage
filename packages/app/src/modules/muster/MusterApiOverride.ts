@@ -3,7 +3,7 @@ import {
   musterAuthProvidersApiRef,
   MusterAuthProviders,
 } from '@giantswarm/backstage-plugin-muster';
-import { gsAuthProvidersApiRef } from '@giantswarm/backstage-plugin-gs';
+import { gsAuthProvidersApiRef } from '@giantswarm/backstage-plugin-gs-react';
 import { getOptionalMainAuthApi } from '../auth/getOptionalMainAuthApi';
 
 export const MusterApiOverride = ApiBlueprint.make({

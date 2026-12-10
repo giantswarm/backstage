@@ -6,7 +6,7 @@ import {
 } from '@backstage/frontend-plugin-api';
 import { Button } from '@backstage/ui';
 import AddIcon from '@material-ui/icons/Add';
-import type { InstallationScope } from '@giantswarm/backstage-plugin-gs';
+import type { InstallationScope } from '@giantswarm/backstage-plugin-gs-react';
 import { splitConnectorSignIns } from '@giantswarm/backstage-plugin-muster';
 import { DisabledAction } from '@giantswarm/backstage-plugin-ui-react';
 

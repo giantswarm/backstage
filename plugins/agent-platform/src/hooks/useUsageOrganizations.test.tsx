@@ -31,8 +31,8 @@ const mimirState: {
 
 // Only the query hook is stubbed: the query builder reads the metric
 // constants from the same package.
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
-  ...jest.requireActual('@giantswarm/backstage-plugin-gs'),
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useMimirQuery: (options: Record<string, unknown>) => {
     if (String(options.query).includes('kube_namespace_created')) {
       if (mimirState.presentLoading || mimirState.presentFailed) {

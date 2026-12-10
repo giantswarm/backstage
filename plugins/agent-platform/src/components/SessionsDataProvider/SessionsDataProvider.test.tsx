@@ -33,7 +33,8 @@ let mockScope = 'all';
 let mockAgentRows: unknown[] = [];
 let mockCapabilities: Record<string, { isUserScoped?: boolean }> = {};
 
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   ALL_INSTALLATIONS: 'all',
   applyInstallationScope: (installations: string[], scope: string) =>
     scope === 'all'

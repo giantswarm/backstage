@@ -14,7 +14,7 @@ import {
   useClusterAccessStatus,
   useMutedInstallations,
   useSignInAgain,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-react';
 import {
   StatusDot,
   type StatusDotTone,

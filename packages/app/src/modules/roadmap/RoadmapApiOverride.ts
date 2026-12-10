@@ -3,7 +3,7 @@ import {
   roadmapAuthApiRef,
   RoadmapMainAuth,
 } from '@giantswarm/backstage-plugin-roadmap';
-import { gsAuthProvidersApiRef } from '@giantswarm/backstage-plugin-gs';
+import { gsAuthProvidersApiRef } from '@giantswarm/backstage-plugin-gs-react';
 import { getOptionalMainAuthApi } from '../auth/getOptionalMainAuthApi';
 
 /**

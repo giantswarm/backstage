@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useApiHolder } from '@backstage/core-plugin-api';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- The Environments setting is gs's, shared by the whole portal.
-import { mutedInstallationsApiRef } from '@giantswarm/backstage-plugin-gs';
+import { mutedInstallationsApiRef } from '@giantswarm/backstage-plugin-gs-react';
 
 function sameContents(a: string[], b: string[]): boolean {
   return a.length === b.length && a.every((value, index) => value === b[index]);

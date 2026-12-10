@@ -1,16 +1,8 @@
-import type { PropsWithChildren } from 'react';
-import { act, renderHook } from '@testing-library/react';
-import { TestApiProvider } from '@backstage/frontend-test-utils';
 import { openLoginPopup } from '@backstage/core-app-api';
 import { ConfigApi, OAuthRequestApi } from '@backstage/core-plugin-api';
 import { ExternalUrlConsentManager } from '@giantswarm/backstage-plugin-ui-react';
 import { GSAuthProviders } from './GSAuthProviders';
-import {
-  MainSessionEndStore,
-  sessionEndReasonOf,
-  useMainSessionEnd,
-} from './mainSessionEnd';
-import { gsAuthProvidersApiRef } from './types';
+import { sessionEndReasonOf } from './mainSessionEnd';
 import { DiscoveryApiClient } from '../discovery/DiscoveryApiClient';
 
 jest.mock('@backstage/core-app-api', () => ({
@@ -196,35 +188,5 @@ describe('the main sign-in session end', () => {
     await mainAuthApi.getIdToken({ optional: true });
 
     expect(providers.getMainSessionEnd().reason()).toBeUndefined();
-  });
-});
-
-describe('useMainSessionEnd', () => {
-  it('follows the store', () => {
-    const store = new MainSessionEndStore();
-    const wrapper = ({ children }: PropsWithChildren<{}>) => (
-      <TestApiProvider
-        apis={[[gsAuthProvidersApiRef, { getMainSessionEnd: () => store }]]}
-      >
-        {children}
-      </TestApiProvider>
-    );
-    const { result } = renderHook(() => useMainSessionEnd(), { wrapper });
-    expect(result.current).toBeUndefined();
-
-    act(() => store.record('signed-in-elsewhere'));
-    expect(result.current).toBe('signed-in-elsewhere');
-
-    act(() => store.clear());
-    expect(result.current).toBeUndefined();
-  });
-
-  it('is undefined where the app has no auth providers API', () => {
-    const { result } = renderHook(() => useMainSessionEnd(), {
-      wrapper: ({ children }: PropsWithChildren<{}>) => (
-        <TestApiProvider apis={[]}>{children}</TestApiProvider>
-      ),
-    });
-    expect(result.current).toBeUndefined();
   });
 });

@@ -94,8 +94,12 @@ The libraries and their domains:
 - `flux-react`: the views, cards and hooks that show Flux resources, and the
   blueprints for extending them.
 - `gs-react`: the signed-in person's configuration, the lifetime of their ID
-  token, the Usage screen's time window and its URL parameter, and the
-  blueprints other plugins attach to gs's pages with.
+  token and the end of their main session; the installations, the
+  installation scope, the inventory of each installation's platform
+  components, the muted installations and the cluster access status, with the
+  gates and the scope picker built on them; the Mimir query hooks; the Usage
+  screen's time window and its URL parameter; and the blueprints other plugins
+  attach to gs's pages with. gs registers the implementations of its API refs.
 - `analytics-react`: the portal's events and the hooks that track them
   (`docs/telemetry.md`).
 - `error-reporter-react`: the error reporter's API ref.
@@ -157,15 +161,14 @@ reachable) goes into a library instead.
 These imports between frontend plugins exist and are being removed
 (giantswarm/giantswarm#39874). Don't take them as a pattern.
 
-| Plugin            | Imports                                                              |
-| ----------------- | -------------------------------------------------------------------- |
-| `agent-platform`  | `gs`, `muster`, `cluster-manager` (GPU node pools, model hosting)    |
-| `cluster-manager` | `gs` (installation scope), `muster` (the gateway client and sign-in) |
-| `muster`          | `gs`                                                                 |
-| `bot-prs`         | `gs`, `muster`                                                       |
-| `review-queue`    | `gs`, `muster`                                                       |
+| Plugin            | Imports                                                                                                             |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `agent-platform`  | `gs/fixtures` (`MimirFixtureApi`, in its fixture APIs), `muster`, `cluster-manager` (GPU node pools, model hosting) |
+| `cluster-manager` | `gs` (the Clusters page's target, `useClusterPageTarget`), `muster` (the gateway client and sign-in)                |
+| `bot-prs`         | `muster`                                                                                                            |
+| `review-queue`    | `muster`                                                                                                            |
 
 Until the libraries those moves create exist, a plugin that needs what a row
-already imports (installation scope from `gs`, the gateway client and sign-in
-from `muster`) imports it as the row does, with the disable comment and its
-reason, and adds its row here in the same pull request.
+already imports (the gateway client and sign-in from `muster`) imports it as
+the row does, with the disable comment and its reason, and adds its row here in
+the same pull request.

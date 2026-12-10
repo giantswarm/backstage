@@ -1,7 +1,7 @@
 import { ReactNode } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { TestApiProvider } from '@backstage/frontend-test-utils';
-import { ClusterAccessStatusStore } from './ClusterAccessStatusStore';
+import { fakeClusterAccessStatusApi } from '../../__testUtils__/fakeStores';
 import { clusterAccessStatusApiRef } from './types';
 import { useClusterAccessStatus } from './useClusterAccessStatus';
 
@@ -9,7 +9,7 @@ const tick = () => new Promise<void>(resolve => setTimeout(resolve, 0));
 
 describe('useClusterAccessStatus', () => {
   it('keeps the same array while the states are unchanged, and follows changes', async () => {
-    const store = ClusterAccessStatusStore.create();
+    const store = fakeClusterAccessStatusApi();
     store.recordHealthy('alba');
     const wrapper = ({ children }: { children: ReactNode }) => (
       <TestApiProvider apis={[[clusterAccessStatusApiRef, store]]}>

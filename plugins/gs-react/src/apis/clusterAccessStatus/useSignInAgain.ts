@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import { errorApiRef, useApi } from '@backstage/core-plugin-api';
-import { gsAuthProvidersApiRef } from '../auth/types';
+import { gsAuthProvidersApiRef } from '../auth';
 
 /**
  * The "Sign in again" action for an expired main session: the single main

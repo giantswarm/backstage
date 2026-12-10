@@ -17,7 +17,7 @@ import {
   getSignedInConfigSnapshot,
   setSignedInConfig,
   subscribeSignedInConfig,
-} from '@giantswarm/backstage-plugin-gs-react';
+} from '../../signedInConfig';
 
 /**
  * The currency an installation shows costs in: an ISO 4217 code and, for any

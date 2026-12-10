@@ -2054,9 +2054,9 @@ Each view with an Environment selector has an **installation scope**:
 `'all'` (the default) or one pinned installation. There are two, siblings that
 never read each other's choice: **Customize** (`customize`: every tab and page
 under `/customize`, Models included) and **Usage** (`usage`). Each is a module
-store in the `gs` plugin (`useInstallationScope`,
-`plugins/gs/src/apis/installationScope/`) rather than a React context of one
-plugin, because the muster views are a different plugin with their own
+store in the `gs-react` library (`useInstallationScope`,
+`plugins/gs-react/src/apis/installationScope/`) rather than a React context of
+one plugin, because the muster views are a different plugin with their own
 providers.
 
 - **Opt-in.** A view reads a pin only below a `SharedInstallationScope`,

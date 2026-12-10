@@ -9,7 +9,7 @@ import {
   RemoteMCPServer,
   RemoteMCPServerInterface,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
-import type { InstallationInventoryEntry } from '@giantswarm/backstage-plugin-gs';
+import type { InstallationInventoryEntry } from '@giantswarm/backstage-plugin-gs-react';
 import type { ServedModel } from '../../lib/serving';
 import {
   agentManagerSessionGate,

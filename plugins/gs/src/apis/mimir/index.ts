@@ -1,15 +1,5 @@
 export { MimirClient } from './MimirClient';
 export { MimirQueryError } from './MimirQueryError';
-export { mimirApiRef } from './types';
-export type {
-  MimirApi,
-  MimirQueryData,
-  MimirQueryResponse,
-  MimirMetricSample,
-  MimirMatrixSample,
-  MimirRangeQueryData,
-  MimirRangeQueryResponse,
-} from './types';
 export {
   ContainerCpuUsageSecondsTotal,
   ContainerMemoryWorkingSetBytes,

@@ -2,7 +2,7 @@ import { ConfigReader } from '@backstage/config';
 import {
   gsAuthApiRef,
   gsFallbackSignInAuthApiRef,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-react';
 import { shellSignInProviders, signInProviders } from './signInProviders';
 
 describe('signInProviders', () => {

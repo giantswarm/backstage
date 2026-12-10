@@ -14,13 +14,12 @@ import {
   selectMusterInstallations,
   useMusterServerAvailability,
 } from '@giantswarm/backstage-plugin-muster';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- The installation inventory is gs's, shared by the whole portal.
 import {
   classifyInventoryFailure,
   installationInventoryQueryKey,
   inventoryFailureCopy,
   useInstallationInventory,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-react';
 import { isAwaitingData } from '@giantswarm/backstage-plugin-ui-react';
 
 import { AgentManagerClient } from '../../apis/AgentManagerClient';

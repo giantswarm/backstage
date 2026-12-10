@@ -1,4 +1,4 @@
-import type { InstallationInventoryEntry } from '@giantswarm/backstage-plugin-gs';
+import type { InstallationInventoryEntry } from '@giantswarm/backstage-plugin-gs-react';
 import type { MusterInstallationInfo } from '../../apis/types';
 import {
   InventoryView,

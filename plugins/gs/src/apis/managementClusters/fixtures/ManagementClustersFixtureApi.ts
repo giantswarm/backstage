@@ -1,5 +1,5 @@
 import { isFixtureInstallation } from '@giantswarm/backstage-plugin-gs-common';
-import { getInstallationsConfigSnapshot } from '../../installations';
+import { getInstallationsConfigSnapshot } from '@giantswarm/backstage-plugin-gs-react';
 import { ManagementClustersApi } from '../types';
 
 /**
