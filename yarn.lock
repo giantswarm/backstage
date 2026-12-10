@@ -11442,21 +11442,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@lezer/lr@npm:^1.0.0, @lezer/lr@npm:^1.4.0":
-  version: 1.4.5
-  resolution: "@lezer/lr@npm:1.4.5"
+"@lezer/lr@npm:^1.0.0, @lezer/lr@npm:^1.4.0, @lezer/lr@npm:^1.4.5":
+  version: 1.4.13
+  resolution: "@lezer/lr@npm:1.4.13"
   dependencies:
     "@lezer/common": "npm:^1.0.0"
-  checksum: 10c0/06a6fcba5093eb654303f0bcca5009c404fe865d19c5e302e095c3d317ca50ceafd5753bb05aa26403996fc039dffa12288154fb9e201f49a94dea798d0cb6bc
-  languageName: node
-  linkType: hard
-
-"@lezer/lr@npm:^1.4.5":
-  version: 1.4.12
-  resolution: "@lezer/lr@npm:1.4.12"
-  dependencies:
-    "@lezer/common": "npm:^1.0.0"
-  checksum: 10c0/3912ecd5f9ed916a13e929ab5f7d2cfc26d6d389b0b0d0673cbfb4d957042069f7c7182c991ebcb2019c4bba289102f81662200277b6c365911e62969fa67d74
+  checksum: 10c0/2af71762c5b207e143b2bfe8694368e0b2be01e371c8dd9b0c454176d78639572b2f6428934b28c63eff9623b947e137e95f6c7439f18ff6b924b4951e11045d
   languageName: node
   linkType: hard
 
