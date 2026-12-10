@@ -16,7 +16,7 @@ import {
 } from '@giantswarm/backstage-plugin-kubernetes-react';
 
 export type ClusterDetailsPageProps = {
-  /** Header actions other plugins attach (Delete); they read the cluster with `useClusterPageTarget`. */
+  /** Header actions other plugins attach (Delete); they read the cluster with gs-react's `useClusterPageTarget`. */
   actions?: ReactElement[];
 };
 

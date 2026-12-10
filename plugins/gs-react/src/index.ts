@@ -21,6 +21,13 @@ export {
   type InstallationRow,
   type UseInstallationColumns,
 } from './installationColumns';
+// The cluster of a cluster page, which gs provides to the actions other
+// plugins attach to `page:gs/clusters` (input `clusterActions`).
+export {
+  ClusterPageTargetProvider,
+  useClusterPageTarget,
+  type ClusterPageTarget,
+} from './clusterPageTarget';
 export {
   USAGE_WINDOW_OPTIONS,
   USAGE_WINDOW_PARAM,

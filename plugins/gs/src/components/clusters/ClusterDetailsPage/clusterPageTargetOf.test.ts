@@ -1,13 +1,5 @@
-import { renderHook } from '@testing-library/react';
 import { Cluster } from '@giantswarm/backstage-plugin-kubernetes-react';
-import { useClusterPageTarget } from './useClusterPageTarget';
-
-const mockUseAsyncCluster = jest.fn();
-
-jest.mock('./useCurrentCluster', () => ({
-  ...jest.requireActual('./useCurrentCluster'),
-  useAsyncCluster: () => mockUseAsyncCluster(),
-}));
+import { clusterPageTargetOf } from './clusterPageTargetOf';
 
 function createCluster(labels?: Record<string, string>) {
   return new Cluster(
@@ -26,19 +18,18 @@ function createCluster(labels?: Record<string, string>) {
   );
 }
 
-describe('useClusterPageTarget', () => {
+describe('clusterPageTargetOf', () => {
   it('names the HelmRelease that rendered the cluster', () => {
-    mockUseAsyncCluster.mockReturnValue({
+    const target = clusterPageTargetOf({
       installationName: 'inst-1',
       cluster: createCluster({
         'helm.toolkit.fluxcd.io/name': 'demo1',
         'helm.toolkit.fluxcd.io/namespace': 'org-acme',
       }),
+      isDeleting: false,
     });
 
-    const { result } = renderHook(() => useClusterPageTarget());
-
-    expect(result.current).toMatchObject({
+    expect(target).toMatchObject({
       installationName: 'inst-1',
       name: 'demo1',
       namespace: 'org-acme',
@@ -48,24 +39,24 @@ describe('useClusterPageTarget', () => {
   });
 
   it('names no HelmRelease for a cluster without helm-controller labels', () => {
-    mockUseAsyncCluster.mockReturnValue({
+    const target = clusterPageTargetOf({
       installationName: 'inst-1',
       cluster: createCluster({
         'kustomize.toolkit.fluxcd.io/name': 'flux',
         'kustomize.toolkit.fluxcd.io/namespace': 'default',
       }),
+      isDeleting: false,
     });
 
-    const { result } = renderHook(() => useClusterPageTarget());
-
-    expect(result.current?.helmRelease).toBeUndefined();
+    expect(target?.helmRelease).toBeUndefined();
   });
 
   it('is undefined while the cluster loads', () => {
-    mockUseAsyncCluster.mockReturnValue({ installationName: 'inst-1' });
+    const target = clusterPageTargetOf({
+      installationName: 'inst-1',
+      isDeleting: false,
+    });
 
-    const { result } = renderHook(() => useClusterPageTarget());
-
-    expect(result.current).toBeUndefined();
+    expect(target).toBeUndefined();
   });
 });

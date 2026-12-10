@@ -10,7 +10,7 @@ import {
 //
 // **The contract, a cross-plugin coupling by string:** the target node is
 // `page:gs/clusters`, its inputs `listActions` (beside the list's header) and
-// `clusterActions` (beside a cluster's header, reading the cluster with gs's
+// `clusterActions` (beside a cluster's header, reading the cluster with gs-react's
 // `useClusterPageTarget`), declared there with `PageBlueprint.makeWithOverrides`
 // + `createExtensionInput([coreExtensionData.reactElement])`. Both ends carry
 // this comment; changing either without the other makes the actions silently

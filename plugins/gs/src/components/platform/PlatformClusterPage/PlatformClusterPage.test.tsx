@@ -5,9 +5,13 @@ import userEvent from '@testing-library/user-event';
 import { renderInTestApp } from '@backstage/frontend-test-utils';
 import { App, Cluster } from '@giantswarm/backstage-plugin-kubernetes-react';
 import { PageHeaderActionsProvider } from '@giantswarm/backstage-plugin-ui-react';
+import { useClusterPageTarget } from '@giantswarm/backstage-plugin-gs-react';
 import type { ClusterReadState } from '../../clusters/ClusterDetailsPage/useClusterFromUrl';
 import { type PlatformLinks, PlatformLinksProvider } from '../PlatformLinks';
-import { PlatformClusterRoute } from './PlatformClusterPage';
+import {
+  PlatformClusterRoute,
+  type RenderClusterMenu,
+} from './PlatformClusterPage';
 
 let mockInstallations: {
   clusters: string[];
@@ -302,7 +306,10 @@ function Path() {
 
 let queryClient: QueryClient;
 
-function renderPage(path = '/platform/clusters/meadow/org-fern/alder-birch') {
+function renderPage(
+  path = '/platform/clusters/meadow/org-fern/alder-birch',
+  renderMenu?: RenderClusterMenu,
+) {
   return renderInTestApp(
     // The Platform page's query client, which the page reads through.
     <QueryClientProvider client={queryClient}>
@@ -311,7 +318,7 @@ function renderPage(path = '/platform/clusters/meadow/org-fern/alder-birch') {
           <Routes>
             <Route
               path="/platform/clusters/:installationName/:namespace/:name/*"
-              element={<PlatformClusterRoute />}
+              element={<PlatformClusterRoute renderMenu={renderMenu} />}
             />
           </Routes>
           <Path />
@@ -569,6 +576,18 @@ describe('PlatformClusterPage', () => {
     expect(
       screen.getByText('alder-birch is being deleted'),
     ).toBeInTheDocument();
+  });
+
+  it("gives the app's header menu the cluster, as cluster-manager's Delete reads it", async () => {
+    function MenuReadingTarget() {
+      const target = useClusterPageTarget();
+      return <output aria-label="target">{target?.name}</output>;
+    }
+    await renderPage(undefined, () => <MenuReadingTarget />);
+
+    expect(screen.getByRole('status', { name: 'target' })).toHaveTextContent(
+      'alder-birch',
+    );
   });
 
   it('reads in the final geometry while the cluster loads', async () => {
