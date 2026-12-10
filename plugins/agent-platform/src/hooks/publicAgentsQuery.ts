@@ -3,7 +3,7 @@ import { queryOptions } from '@tanstack/react-query';
 import { AgentManagerClient } from '../apis/AgentManagerClient';
 import { musterPublicAgentsQueryKey } from '../lib/queryKeys';
 import { ORGANIZATIONS_STALE_TIME } from './organizationsQuery';
-import type { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
+import type { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster-react';
 
 /**
  * `list_agents` with `public: true` of one installation as a query: the

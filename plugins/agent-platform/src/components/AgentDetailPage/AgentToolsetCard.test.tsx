@@ -8,7 +8,7 @@ import {
   TOOL_GROUP_LABEL,
   type FilterToolsOptions,
   type MusterApi,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
   Agent,
   RemoteMCPServer,

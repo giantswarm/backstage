@@ -8,11 +8,10 @@ import {
   createFixtureDataSet,
   FIXTURE_MODEL_CONFIG,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- agent-manager is reached through the Muster API.
 import {
   musterApiRef,
   type MusterApi,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 import { AgentManagerClient } from '../../apis/AgentManagerClient';
 import {

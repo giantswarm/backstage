@@ -1,5 +1,4 @@
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- fixture MCP servers are muster's.
-import type { FixtureMcpServer } from '@giantswarm/backstage-plugin-muster';
+import type { FixtureMcpServer } from '@giantswarm/backstage-plugin-muster-react';
 
 /** A value as JSON carries it: a tool call never shares objects. */
 export function copied<T>(value: T): T {

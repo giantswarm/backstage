@@ -1,12 +1,14 @@
 import { useApi } from '@backstage/core-plugin-api';
 import { useQuery } from '@tanstack/react-query';
-
-import { musterApiRef, type GovernanceMode } from '../apis';
+import {
+  musterApiRef,
+  type GovernanceMode,
+  musterServerListQueryKey,
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
   governanceModeOf,
   musterServerInfoQueryKey,
 } from '../lib/governanceMode';
-import { musterServerListQueryKey } from './useMusterServerAvailability';
 
 /**
  * The installation's governance mode (`governanceModeOf`): `governance` on

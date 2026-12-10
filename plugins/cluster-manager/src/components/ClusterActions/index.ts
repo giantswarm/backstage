@@ -1,4 +1,6 @@
 export {
+  ClusterDeletionProvider,
+  ClusterMoreActionsMenu,
   CreateClusterAction,
   DeleteClusterAction,
   DisabledCreateCluster,

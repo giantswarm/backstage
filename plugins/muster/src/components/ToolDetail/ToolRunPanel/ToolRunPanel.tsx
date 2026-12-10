@@ -1,4 +1,4 @@
-import type { ToolEffect } from '../../../lib/toolAnnotations';
+import type { ToolEffect } from '@giantswarm/backstage-plugin-ui-react';
 import { ToolDetailPanel, type ToolDetailPanelProps } from '../ToolDetailPanel';
 
 /** What the run form says beside its Run button. */

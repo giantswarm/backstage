@@ -11,8 +11,10 @@ import {
 import { Progress } from '@backstage/core-components';
 import { useApi } from '@backstage/frontend-plugin-api';
 import { useQuery } from '@tanstack/react-query';
-import { musterApiRef } from '../../apis';
-import type { WorkflowStatsPerDay } from '../../apis';
+import {
+  musterApiRef,
+  type WorkflowStatsPerDay,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { workflowRunKeys } from '../../lib/workflowRunKeys';
 import { Stat } from '../shared';
 

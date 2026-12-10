@@ -48,7 +48,7 @@ import {
   MODEL_SERVING_VIA,
   useModelHostingSharedIdentity,
 } from '../ModelHostingSharedIdentity';
-import { sharedIdentityReason } from '@giantswarm/backstage-plugin-muster';
+import { sharedIdentityReason } from '@giantswarm/backstage-plugin-muster-react';
 import { OPENED_SERVED_MODEL_KEY, useServingTargets } from '../ServingPage';
 import { PortalSessionEndedAlert } from '../PortalSessionEndedAlert';
 

@@ -1,4 +1,4 @@
-import type { MusterApi } from '@giantswarm/backstage-plugin-muster';
+import type { MusterApi } from '@giantswarm/backstage-plugin-muster-react';
 
 import { callManagerTool, type ManagerErrors } from '../lib/managerToolCall';
 import {

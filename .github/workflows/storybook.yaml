@@ -11,9 +11,10 @@ name: Storybook
 # unrelated (e.g. backend-only) PRs pay for a full install + build.
 # merge_group is left unscoped so the merge queue always gets a green signal.
 #
-# muster is an actively developed plugin, so it is scoped to the one directory
-# whose components are storied (`components/shared`) rather than the whole
-# plugin — otherwise every muster PR would pay for this build. Widen this path
+# muster and muster-react are actively developed, so they are scoped to the
+# directories whose components are storied (muster's `components/shared`,
+# muster-react's `components`) rather than the whole package — otherwise every
+# muster PR would pay for this build. Widen this path
 # in lock-step if stories are added elsewhere in the plugin, or the new stories
 # will not be built in CI.
 on:
@@ -21,6 +22,7 @@ on:
     paths:
       - 'plugins/ui-react/**'
       - 'plugins/muster/src/components/shared/**'
+      - 'plugins/muster-react/src/components/**'
       - '.storybook/**'
       - 'scripts/check-story-coverage.mts'
       - 'scripts/no-core-dumps.sh'
@@ -35,6 +37,7 @@ on:
     paths:
       - 'plugins/ui-react/**'
       - 'plugins/muster/src/components/shared/**'
+      - 'plugins/muster-react/src/components/**'
       - '.storybook/**'
       - 'scripts/check-story-coverage.mts'
       - 'scripts/no-core-dumps.sh'

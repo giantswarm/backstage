@@ -12,22 +12,21 @@ import {
   WizardStepHeading,
   type PollingQuery,
 } from '@giantswarm/backstage-plugin-ui-react';
-
-import { musterServerListQueryKey } from '../../hooks/useMusterServerAvailability';
-import { musterApiRef } from '../../apis';
-import { musterPollingOptions } from '../../lib/musterPolling';
-import { connectingServersRefetchInterval } from '../../lib/connectingServers';
-import { ConnectingServersNotice } from '../ConnectingServersNotice';
-import { isForbiddenError, NO_EDIT_RIGHTS_MESSAGE } from '../../lib/authError';
-import type { McpServerListResponse, ToolSummary } from '../../apis/types';
-import { mcpServerStateSeverity, type MCPServerState } from '../../lib/k8s';
 import {
+  musterServerListQueryKey,
+  musterApiRef,
+  musterPollingOptions,
+  connectingServersRefetchInterval,
+  ConnectingServersNotice,
+  isForbiddenError,
+  NO_EDIT_RIGHTS_MESSAGE,
+  type McpServerListResponse,
+  type ToolSummary,
+  mcpServerStateSeverity,
+  type MCPServerState,
   connectorDisplayNameOn,
   musterOwnServer,
-} from '../../lib/serverGrouping';
-import { toolEffect } from '../../lib/toolAnnotations';
-import { takesArgument } from '../../lib/mcpServerDefinition';
-import {
+  toolEffect,
   approvalOf,
   connectorAdminOf,
   approvalRefusalNote,
@@ -36,16 +35,15 @@ import {
   isSettingsUnreadable,
   ruleOptionsOf,
   storedRule,
-} from '../../lib/toolApproval';
+  ServerSignIn,
+  severityTone,
+  useServerSignedIn,
+} from '@giantswarm/backstage-plugin-muster-react';
+import { takesArgument } from '../../lib/mcpServerDefinition';
 import { useGovernanceMode } from '../../hooks/useGovernanceMode';
 import { useMusterInstance, useMusterSession } from '../MusterInstanceProvider';
 import { useNewMcpServerForm } from '../NewMcpServerFormProvider';
-import {
-  ServerSignIn,
-  StateBadge,
-  severityTone,
-  useServerSignedIn,
-} from '../shared';
+import { StateBadge } from '../shared';
 import { toolArgumentsQuery } from '../shared/hooks';
 import { useConnectorWizardLinks } from '../NewMcpServerEditGate';
 import {

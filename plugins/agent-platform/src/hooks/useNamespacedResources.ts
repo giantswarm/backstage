@@ -27,7 +27,7 @@ import {
 import { organizationsQuery } from './organizationsQuery';
 import { publicAgentsQuery } from './publicAgentsQuery';
 import { useAgentManagerAvailability } from './useAgentManager';
-import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster-react';
 
 /** A kagent resource class, as `useResources` takes it. */
 export type ResourceClass<R extends KubeObject<any>> = (new (

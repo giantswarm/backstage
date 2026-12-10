@@ -8,8 +8,6 @@ import {
   DialogFooter,
   DialogHeader,
   Flex,
-  Radio,
-  RadioGroup,
   Skeleton,
   Text,
   TextField,
@@ -19,23 +17,25 @@ import {
   useFieldValidation,
 } from '@giantswarm/backstage-plugin-ui-react';
 
-import { useClusterWrite } from '../../hooks/useClusterManager';
+import {
+  useClusterWrite,
+  useManagedClusters,
+} from '../../hooks/useClusterManager';
 import { useOpenGeneration } from '@giantswarm/backstage-plugin-ui-react';
 import {
   CLUSTER_MANAGER_SERVER,
+  classifyNodePoolWriteFailure,
   isNothingLeft,
   type ClusterWriteResult,
   type DeleteClusterInput,
   type ObjectAction,
-  type WriteMode,
 } from '../../lib/clusterManager';
 import {
-  judgeModes,
   modeBlocker,
   notConnectedOf,
   nothingLeftOf,
-  preferredMode,
   previewOf,
+  verdictOf,
   type ModeVerdicts,
 } from '../../lib/clusterWrites';
 import { ClusterManagerCommitOutcome } from '../ClusterManagerCommitOutcome';
@@ -43,13 +43,13 @@ import { NotConnectedAlert } from '../NotConnectedAlert';
 import { PartialWriteOutcome } from '../PartialWriteOutcome/PartialWriteOutcome';
 import { NextPassOutcome } from './NextPassOutcome';
 import { PassOutcome } from './PassOutcome';
+import { RemovalPreview } from './RemovalPreview';
 import { mergeRemovalStates, readRemovalStates } from './beingRemoved';
+import { deleteModeOf, otherMode, type DeleteMode } from './deleteMode';
 import {
   REMOVAL_CHECK_INTERVAL_MS,
   REMOVAL_CHECK_LIMIT,
-  describeObjects,
   judgeNextPass,
-  objectKey,
   type NextPass,
   type RemovalPass,
   type RemovalStates,
@@ -66,6 +66,10 @@ type NextCheck = {
 
 const NO_STATES: RemovalStates = new Map();
 
+/** What follows a removal pull request's merge, in place of cluster-manager's live steps. */
+const AFTER_MERGE =
+  'Once the pull request is merged, Flux removes the cluster. Then come back here to finish the removal.';
+
 export type DeleteClusterDialogProps = {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
@@ -74,16 +78,31 @@ export type DeleteClusterDialogProps = {
   name: string;
   /** Whether this installation's cluster-manager takes mode `commit` for `delete_cluster`. */
   commitOffered: boolean;
+  /**
+   * Called once the removal ends for this dialog: `complete` when nothing of
+   * the cluster is left after a pass of this opening, `under-way` when the
+   * person closes the dialog after a pass while the removal goes on. The
+   * dialog follows the removal, its checks and **Finish removal**, until
+   * then. Given, the page leaves for somewhere else (the Platform section's
+   * clusters list).
+   */
+  onDeleted?: (outcome: RemovalOutcome) => void;
 };
+
+/** How the removal stood when the dialog let go of it. */
+export type RemovalOutcome = 'complete' | 'under-way';
 
 /**
  * Delete cluster — cluster-manager's `delete_cluster` through muster as the
- * signed-in person, behind typing the cluster's name. On opening it shows both
- * modes' dry runs: what goes with the cluster (its GPU pools, operator and
+ * signed-in person, behind typing the cluster's name. The person does not
+ * choose how: a cluster Flux applies from git is removed by a pull request
+ * (mode `commit`), any other deleted directly (mode `apply`), as
+ * `list_clusters`' `commitTarget` says (`deleteModeOf`). On opening it shows
+ * that mode's dry run: what goes with the cluster (its GPU pools, operator and
  * serving slice, the models served on it), or the refusal with its reason and
- * the way out. **Delete** removes the cluster's release as the person;
- * **Commit** opens the removal pull request and, once it is merged, offers
- * the live step its answer names. cluster-manager's `notFound.nothingLeft`
+ * the way out. **Delete cluster** removes the cluster's release as the
+ * person; **Open pull request** opens the removal pull request and, once it
+ * is merged, offers the live step its answer names. cluster-manager's `notFound.nothingLeft`
  * answer, to a dry run or a call, reads as the removal complete.
  *
  * Every call in mode apply is a pass of the removal, shown with what it
@@ -111,11 +130,14 @@ export function DeleteClusterDialog({
   organization,
   name,
   commitOffered,
+  onDeleted,
 }: DeleteClusterDialogProps) {
   const write = useClusterWrite(installation);
   const kubernetesApi = useApi(kubernetesApiRef);
+  const managedClusters = useManagedClusters(installation);
   const [verdicts, setVerdicts] = useState<ModeVerdicts>();
-  const [mode, setMode] = useState<WriteMode>();
+  const [decision, setDecision] = useState<DeleteMode>();
+  const mode = decision?.mode;
   const [typed, setTyped] = useState('');
   const [passes, setPasses] = useState<RemovalPass[]>([]);
   /** A pass in flight: no check runs beside it. */
@@ -176,20 +198,58 @@ export function DeleteClusterDialog({
     // A pasted name often carries a trailing space or newline.
     typed.trim() === name ? undefined : `Type ${name} to confirm the deletion.`;
 
-  /** The dry runs, again after a refusal the person has dealt with. */
+  /**
+   * How the cluster is deleted and that mode's dry run, again after a refusal
+   * the person has dealt with.
+   */
   const check = async () => {
     setVerdicts(undefined);
+    setDecision(undefined);
     const isCurrent = startAnswer();
-    const judged = await judgeModes(
-      dryRunMode => write.remove(input, { mode: dryRunMode, dryRun: true }),
-      commitOffered,
-    );
+    // Read afresh: a removal merged since changes the mode.
+    const listed = await managedClusters.refetch();
+    let decided: DeleteMode | undefined;
+    let judged: ModeVerdicts;
+    if (listed.error) {
+      // Signed out reads as not connected, the rest as cluster-manager's
+      // refusal: either way no mode is offered.
+      const failure = classifyNodePoolWriteFailure(listed.error);
+      judged = {
+        apply: { state: 'refused', failure },
+        commit: { state: 'refused', failure },
+      };
+    } else {
+      decided = deleteModeOf(
+        listed.data?.clusters.find(
+          c => c.name === name && c.namespace === `org-${organization}`,
+        ),
+        commitOffered,
+      );
+      if (decided.mode) {
+        const [settled] = await Promise.allSettled([
+          write.remove(input, { mode: decided.mode, dryRun: true }),
+        ]);
+        judged = {
+          [decided.mode]: verdictOf(settled),
+          [otherMode(decided.mode)]: {
+            state: 'unavailable',
+            reason: 'Not how this cluster is deleted.',
+          },
+        } as ModeVerdicts;
+      } else {
+        const unavailable = {
+          state: 'unavailable',
+          reason: decided.reason,
+        } as const;
+        judged = { apply: unavailable, commit: unavailable };
+      }
+    }
     if (!isCurrent()) {
       return;
     }
     write.reset();
     setVerdicts(judged);
-    setMode(preferredMode(judged));
+    setDecision(decided);
     if (judged.apply.state === 'ready') {
       // The preview shows already; a pass pressed before the read answers
       // waits for it (onPass).
@@ -209,7 +269,7 @@ export function DeleteClusterDialog({
       check();
     } else {
       setVerdicts(undefined);
-      setMode(undefined);
+      setDecision(undefined);
       setTyped('');
       setPasses([]);
       setPassFailed(false);
@@ -255,7 +315,7 @@ export function DeleteClusterDialog({
     }
   };
 
-  /** Delete or Commit, once the name is typed. */
+  /** Delete cluster or Open pull request, once the name is typed. */
   const onConfirm = () => {
     if (typedError) {
       validation.reveal();
@@ -282,6 +342,30 @@ export function DeleteClusterDialog({
   const preview = nothingLeft ? undefined : previewOf(verdicts);
   const refusedEverywhere =
     Boolean(verdicts) && !preview && !notConnected && !nothingLeft;
+  /** Why the cluster cannot be deleted: its mode's refusal, or why there is none. */
+  const refusals = decision?.mode
+    ? [
+        decision.mode === 'apply' && decision.note && noteLine(decision.note),
+        modeBlocker(verdicts?.[decision.mode]),
+      ]
+    : [modeBlocker(verdicts?.apply), modeBlocker(verdicts?.commit)];
+
+  // The removal ends for this dialog once nothing is left after a pass of
+  // this opening: the page may leave then.
+  const completed = Boolean(removed) && nothingLeft;
+  useEffect(() => {
+    if (isOpen && completed) {
+      onDeleted?.('complete');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, completed]);
+  /** Closing after a pass while the removal goes on: the page may leave too. */
+  const onClose = (open: boolean) => {
+    onOpenChange(open);
+    if (!open && removed && !nothingLeft) {
+      onDeleted?.('under-way');
+    }
+  };
   /** After a pass that was not cut short: what the next one would do. */
   const afterPass = Boolean(removed && !removed.partial && !nothingLeft);
   const watching =
@@ -356,7 +440,7 @@ export function DeleteClusterDialog({
   return (
     <BusyDialog
       isOpen={isOpen}
-      onOpenChange={onOpenChange}
+      onOpenChange={onClose}
       // A pass waiting for the opening read is on its way too.
       isBusy={write.isWriting || passing}
       width="min(90vw, 720px)"
@@ -366,13 +450,6 @@ export function DeleteClusterDialog({
           <DialogHeader>Delete cluster {name}?</DialogHeader>
           <DialogBody>
             <Flex direction="column" gap="3" ref={scope}>
-              <Text variant="body-medium">
-                Removes {name} from {installation} as you, through
-                cluster-manager: helm-controller uninstalls the cluster and its
-                default apps, and what cluster-manager created on it goes with
-                it.
-              </Text>
-
               {checking && (
                 <Flex direction="column" gap="1" data-testid="delete-checking">
                   <Text variant="body-small" color="secondary">
@@ -383,7 +460,14 @@ export function DeleteClusterDialog({
               )}
 
               {preview && !started && (
-                <WhatGoes result={preview} states={states} />
+                <RemovalPreview
+                  installation={installation}
+                  organization={organization}
+                  name={name}
+                  mode={decision?.mode ?? 'apply'}
+                  result={preview}
+                  states={states}
+                />
               )}
 
               {refusedEverywhere && verdicts && (
@@ -393,10 +477,7 @@ export function DeleteClusterDialog({
                   title="cluster-manager refuses to delete this cluster"
                   description={
                     <Flex direction="column" gap="2">
-                      {[
-                        modeBlocker(verdicts.apply),
-                        modeBlocker(verdicts.commit),
-                      ]
+                      {refusals
                         .filter((reason): reason is string => Boolean(reason))
                         .filter(
                           (reason, index, all) => all.indexOf(reason) === index,
@@ -423,41 +504,11 @@ export function DeleteClusterDialog({
 
               {preview && verdicts && !started && (
                 <>
-                  <RadioGroup
-                    label="How"
-                    value={mode ?? null}
-                    onChange={value => setMode(value as WriteMode)}
-                    isDisabled={write.isBusy}
-                  >
-                    <Radio
-                      value="commit"
-                      isDisabled={verdicts.commit.state !== 'ready'}
-                    >
-                      Commit — the removal as a pull request as you in the
-                      repository that owns the cluster
-                    </Radio>
-                    <Radio
-                      value="apply"
-                      isDisabled={verdicts.apply.state !== 'ready'}
-                    >
-                      Delete — remove it from the installation as you, now
-                    </Radio>
-                  </RadioGroup>
-                  {[
-                    ['Commit', modeBlocker(verdicts.commit)],
-                    ['Delete', modeBlocker(verdicts.apply)],
-                  ]
-                    .filter(([, reason]) => reason)
-                    .map(([label, reason]) => (
-                      <Text
-                        key={label}
-                        variant="body-small"
-                        color="secondary"
-                        data-testid="mode-blocker"
-                      >
-                        {label} is not possible: {reason}
-                      </Text>
-                    ))}
+                  {decision?.mode && (
+                    <Text variant="body-medium" data-testid="delete-mode">
+                      {modeLine(decision, installation)}
+                    </Text>
+                  )}
                   <TextField
                     label={`Type ${name} to confirm`}
                     value={typed}
@@ -550,6 +601,7 @@ export function DeleteClusterDialog({
               {committed?.commit && (
                 <ClusterManagerCommitOutcome
                   commit={committed.commit}
+                  afterMerge={AFTER_MERGE}
                   liveStep={
                     !removed &&
                     !nothingLeft && (
@@ -576,7 +628,8 @@ export function DeleteClusterDialog({
               >
                 {started || nothingLeft ? 'Close' : 'Cancel'}
               </Button>
-              {!started && !nothingLeft && (
+              {/* Where no mode is possible, the refusal says why: nothing to confirm. */}
+              {!started && !nothingLeft && !refusedEverywhere && (
                 <Button
                   variant="primary"
                   destructive
@@ -596,70 +649,25 @@ export function DeleteClusterDialog({
   );
 }
 
-/**
- * The dry run's answer: the releases and models that go with the cluster, and
- * what is being removed already — the dialog reopened mid-removal.
- */
-function WhatGoes({
-  result,
-  states,
-}: {
-  result: ClusterWriteResult;
-  states: RemovalStates;
-}) {
-  const withCluster = result.withCluster ?? [];
-  const models = result.models ?? [];
-  // Read as terminating, whether or not a pass would still help it go.
-  const terminating = (object: ObjectAction) =>
-    (states.get(objectKey(object)) ?? 'live') !== 'live';
-  const going = result.objects.filter(terminating);
-  const rest = result.objects.filter(object => !terminating(object));
-  return (
-    <Flex direction="column" gap="2" data-testid="what-goes">
-      <Text variant="body-small">
-        {withCluster.length === 0
-          ? 'Nothing cluster-manager created goes with it besides the cluster.'
-          : `Goes with the cluster: ${withCluster.join(', ')}.`}
-      </Text>
-      <Text variant="body-small">
-        {servedModelsLine(result.modelsNote, models)}
-      </Text>
-      {going.length > 0 && (
-        <Text variant="body-small">
-          Still being removed: {describeObjects(going)}.
-        </Text>
-      )}
-      {rest.length > 0 && (
-        <Text variant="body-small" color="secondary">
-          {rest
-            .map(
-              object =>
-                `${object.kind} ${object.namespace}/${object.name}: ${object.action}`,
-            )
-            .join(' · ')}
-        </Text>
-      )}
-      {(result.warnings ?? []).map(warning => (
-        <Text key={warning} variant="body-small" color="secondary">
-          {warning}
-        </Text>
-      ))}
-    </Flex>
-  );
+/** Why cluster-manager cannot tell how the cluster is managed. */
+function noteLine(note: string): string {
+  return `cluster-manager cannot tell whether the cluster is managed through GitOps: ${note}`;
 }
 
-function servedModelsLine(note: string | undefined, models: string[]): string {
-  if (note) {
-    return `Served models: ${note}`;
+/** The one line saying how the cluster is deleted. */
+function modeLine(decision: DeleteMode, installation: string): string {
+  if (decision.mode === 'commit') {
+    return `The cluster is managed through GitOps, so this opens a pull request in ${decision.repository} that removes it.`;
   }
-  return models.length === 0
-    ? 'No model is served on it.'
-    : `Served on it, and gone with it: ${models.join(', ')}.`;
+  if (decision.mode === 'apply' && decision.note) {
+    return `${noteLine(decision.note)}. This deletes the cluster directly on ${installation}; cluster-manager refuses that where Flux still applies it.`;
+  }
+  return `This deletes the cluster directly on ${installation}.`;
 }
 
-function deleteLabel(mode: WriteMode | undefined, busy: boolean): string {
+function deleteLabel(mode: DeleteMode['mode'], busy: boolean): string {
   if (mode === 'commit') {
-    return busy ? 'Committing…' : 'Commit removal';
+    return busy ? 'Opening pull request…' : 'Open pull request';
   }
   return busy ? 'Deleting…' : 'Delete cluster';
 }

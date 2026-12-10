@@ -1,7 +1,7 @@
 import {
   MusterAnswerCutError,
   MusterUnauthorizedError,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
   classifyMargeError,
   dependencyOf,

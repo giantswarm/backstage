@@ -4,7 +4,10 @@ import {
   InventoryProbeError,
   type InstallationInventory,
 } from '@giantswarm/backstage-plugin-gs-react';
-import { MusterApi, musterApiRef } from '../../apis';
+import {
+  type MusterApi,
+  musterApiRef,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { MusterSubPage } from './MusterSubPage';
 
 // MusterInstanceProvider is not stubbed: the gate reads what it derives from

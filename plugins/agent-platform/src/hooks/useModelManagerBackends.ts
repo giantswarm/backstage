@@ -3,7 +3,7 @@ import { useApi } from '@backstage/core-plugin-api';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { isAwaitingData } from '@giantswarm/backstage-plugin-ui-react';
 import { useTrackedMutation } from '@giantswarm/backstage-plugin-analytics-react';
-import { musterPollingOptions } from '@giantswarm/backstage-plugin-muster';
+import { musterPollingOptions } from '@giantswarm/backstage-plugin-muster-react';
 
 import { modelManagerApiRef } from '../apis';
 import { ModelManagerToolsClient } from '../apis/ModelManagerToolsClient';
@@ -22,7 +22,7 @@ import {
   modelManagerBackendsQueryKey,
 } from '../lib/queryKeys';
 import { BACKEND_REFETCH_MS } from '../components/ServingProvider/useModelManagerServingSource';
-import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster-react';
 
 /**
  * model-manager's backend-registration tools on one installation, as the

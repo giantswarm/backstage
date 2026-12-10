@@ -10,7 +10,7 @@ import {
   useProvidePageHeaderActions,
   WizardStepHeading,
 } from '@giantswarm/backstage-plugin-ui-react';
-
+import { musterOwnServer } from '@giantswarm/backstage-plugin-muster-react';
 import { useMusterInstance } from '../MusterInstanceProvider';
 import { ActiveInstallationNote } from '../ActiveInstallationNote';
 import { useNewMcpServerForm } from '../NewMcpServerFormProvider';
@@ -18,7 +18,6 @@ import { useConnectorWizardLinks } from '../NewMcpServerEditGate';
 import { useToolTakesArgument } from '../shared/hooks';
 import { TextAreaField } from '../NewMcpServerPage/TextAreaField';
 import { useTransportDetection } from '../NewMcpServerPage/useTransportDetection';
-import { musterOwnServer } from '../../lib/serverGrouping';
 import { ConnectorWizardFrame } from './ConnectorWizardFrame';
 
 const useStyles = makeStyles({

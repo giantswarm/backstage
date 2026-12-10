@@ -13,11 +13,11 @@ import {
   APPROVAL_SETTING_LABELS,
   APPROVAL_SETTINGS,
   type ApprovalSetting,
-} from '../../../lib/toolApproval';
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
   TOOL_EFFECT_LABELS,
   type ToolEffect,
-} from '../../../lib/toolAnnotations';
+} from '@giantswarm/backstage-plugin-ui-react';
 
 const useStyles = makeStyles({
   toolbar: {

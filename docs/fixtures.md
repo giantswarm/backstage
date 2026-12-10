@@ -682,7 +682,30 @@ and a cluster's first pool registers its KServe backend.
   comes up after a while; deleting one is refused while a model is served on
   its nodes, naming them, unless forced; removing the cache is refused while
   a served model reads from it. Its pool and cache writes are mode `apply`
-  only, and it does not offer the Clusters page's `delete_cluster`.
+  only.
+- Deleting a cluster (Delete on a cluster's page, in the Platform section and
+  on the classic Clusters page) answers from `clusterDeletionFixtureState.ts`
+  for the GPU clusters, which `create_cluster` made: the others are refused
+  as not made by it, so their pages offer no Delete. Every second GPU cluster
+  is managed through GitOps (moss-thistle on meadow): `list_clusters` names
+  its `commitTarget`, mode `apply` is refused as in git, and mode `commit`
+  opens a removal pull request numbered from 401, taken as merged:
+  `list_clusters` then names no `commitTarget` for it, and the live step
+  deletes it. The rest are deployed directly (bramble-moss on fennel): no
+  `commitTarget`, mode `commit` refused, mode `apply` deletes. The dry run
+  names the cluster's release, source and values, the backend registration,
+  the served models and their presets, and the 29 default apps that go with
+  the uninstall. A deleted cluster shows as deleting for 30 seconds
+  (`FIXTURE_CLUSTER_UNINSTALL_MS`), then is gone from the Kubernetes fixture
+  and from `list_clusters`, leaving one default app (`<cluster>-security-bundle`)
+  that the dialog's Finish removal removes. A cluster in git then has
+  nothing left. One deployed directly also has `<cluster>-log-shipper`, a
+  release another owner made: every later pass leaves it and names it in its
+  warnings, cluster-manager's one warning of `delete_cluster`, so its removal
+  never reaches nothing left. The first pass has no warnings. This holds until the scenario is switched or the page reloads. In `many`,
+  the Kustomization of each GPU cluster in git is gone: `list_clusters` gives
+  its `commitTarget` with a `note`, mode `commit` is refused and mode `apply`
+  deletes it (nettle-rowan on meadow).
 - Creating a cluster (the Platform section's `/platform/clusters/new` and the
   classic Clusters page's dialog) answers from
   `clusterCreationFixtureState.ts`: `list_releases` names an `aws` and an
@@ -1020,12 +1043,20 @@ modules and tests import (`giantswarm/no-fixture-imports` fails on any other imp
   whose turn calls muster's meta tools, "Muster tool calls"), drawn after
   the clusters, and one per kind of usage (`SESSION_USAGES`, the
   `usageSessions` setting: "Turn total over several calls", whose newest
-  turn reports one total over several calls, as the claude Harness does, so
-  the composer's chip shows the model's name), drawn after them, and one per
-  turn state added since (`SESSION_LATER_TURNS`, the `laterTurnSessions`
-  setting: "Turn without an answer"), drawn last. The seeded agents' model
-  has a context window in `app-config.fixtures.yaml`, so the other sessions'
-  context chip shows its ring and share. Each session is named after what it shows ("Approval
+  turn reports one total over several calls with its cost, as the claude
+  Harness does, so the composer's chip shows the reported cost and the model's
+  name; "On a ChatGPT subscription", whose agent's runtime reports a cost
+  and runs on the person's own ChatGPT login
+  (`SUBSCRIPTION_MODEL_CONFIG`, a model of the agent's namespace), so the chip
+  shows no cost all the same), drawn after them, and one per turn state added
+  since (`SESSION_LATER_TURNS`, the `laterTurnSessions` setting: "Turn without
+  an answer"), drawn last. The subscription is the agent's,
+  so every session of that agent in the installation runs on it and shows no
+  cost, and the gateway counts none of their calls. The other sessions are
+  priced: by a reported cost where the agent's runtime reports one, else by
+  the gateway's price of their model. The seeded agents' models have a
+  context window in `app-config.fixtures.yaml`, so the other sessions' chip
+  shows its ring and share. Each session is named after what it shows ("Approval
   pending", "Runtime lost"), numbered where an installation has several
   ("Turn completed 2"); in `long-names` drawn words follow until the name is 63
   characters long. Each installation's

@@ -1,1 +1,4 @@
-export { DeleteClusterDialog } from './DeleteClusterDialog';
+export {
+  DeleteClusterDialog,
+  type RemovalOutcome,
+} from './DeleteClusterDialog';

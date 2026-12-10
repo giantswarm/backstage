@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Alert, Button, Flex, Text } from '@backstage/ui';
-import { useServerSignIn } from '@giantswarm/backstage-plugin-muster';
+import { useServerSignIn } from '@giantswarm/backstage-plugin-muster-react';
 import { NewTabLabel } from '@giantswarm/backstage-plugin-ui-react';
 
 import {

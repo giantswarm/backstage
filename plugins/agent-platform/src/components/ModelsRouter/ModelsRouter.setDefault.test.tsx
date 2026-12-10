@@ -1,4 +1,3 @@
-/* eslint-disable @backstage/no-mixed-plugin-imports -- The Agent Platform composes installation APIs across plugins. */
 import type { ReactNode } from 'react';
 import { Route, Routes, useLocation } from 'react-router-dom';
 import { analyticsApiRef } from '@backstage/frontend-plugin-api';
@@ -11,7 +10,7 @@ import {
   ModelConfig,
   type ModelConfigInterface,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
-import { musterApiRef } from '@giantswarm/backstage-plugin-muster';
+import { musterApiRef } from '@giantswarm/backstage-plugin-muster-react';
 import {
   DateTimeZoneProvider,
   ExternalUrlConsentManager,

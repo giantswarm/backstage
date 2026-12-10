@@ -62,9 +62,9 @@ import another plugin's `./fixtures` or `./testUtils` entry point (`gs`,
 reports these imports too, so each carries the disable comment with the reason.
 This is the one place that comment is right.
 
-A type a fixture needs from another plugin's main entry point (muster's
-`FixtureMcpServer`, for one) belongs in a library, like any other shared
-symbol.
+A type a fixture needs from another plugin's main entry point belongs in a
+library, like any other shared symbol: `FixtureMcpServer`, which agent-platform's
+fixture MCP servers implement, is muster-react's.
 
 ## Where shared code goes
 
@@ -100,6 +100,15 @@ The libraries and their domains:
   gates and the scope picker built on them; the Mimir query hooks; the Usage
   screen's time window and its URL parameter; and the blueprints other plugins
   attach to gs's pages with. gs registers the implementations of its API refs.
+- `muster-react`: the muster gateway client: `musterApiRef` and the client, the
+  errors a call through muster ends in, the availability of an MCP server, the
+  installations muster serves, polling, the sign-in to an MCP server with its
+  dialog and alerts, the shared components of tools and connectors
+  (`ToolTable`, `ConnectorLogo`, the approval controls), the names, keys,
+  owners and addresses of connectors, the fixture MCP servers' types, and the
+  plumbing of calls to manager MCP servers through muster
+  (`useMusterPluginApi`, the end of the portal session, `GitOpsCommit`). muster
+  registers the implementations of its API refs.
 - `analytics-react`: the portal's events and the hooks that track them
   (`docs/telemetry.md`).
 - `error-reporter-react`: the error reporter's API ref.
@@ -161,14 +170,11 @@ reachable) goes into a library instead.
 These imports between frontend plugins exist and are being removed
 (giantswarm/giantswarm#39874). Don't take them as a pattern.
 
-| Plugin            | Imports                                                                                                             |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `agent-platform`  | `gs/fixtures` (`MimirFixtureApi`, in its fixture APIs), `muster`, `cluster-manager` (GPU node pools, model hosting) |
-| `cluster-manager` | `gs` (the Clusters page's target, `useClusterPageTarget`), `muster` (the gateway client and sign-in)                |
-| `bot-prs`         | `muster`                                                                                                            |
-| `review-queue`    | `muster`                                                                                                            |
+| Plugin            | Imports                                                                                                   |
+| ----------------- | --------------------------------------------------------------------------------------------------------- |
+| `agent-platform`  | `gs/fixtures` (`MimirFixtureApi`, in its fixture APIs), `cluster-manager` (GPU node pools, model hosting) |
+| `cluster-manager` | `gs` (the Clusters page's target, `useClusterPageTarget`)                                                 |
 
 Until the libraries those moves create exist, a plugin that needs what a row
-already imports (the gateway client and sign-in from `muster`) imports it as
-the row does, with the disable comment and its reason, and adds its row here in
-the same pull request.
+already imports imports it as the row does, with the disable comment and its
+reason, and adds its row here in the same pull request.

@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useResources } from '@giantswarm/backstage-plugin-kubernetes-react';
-import { MusterWorkflow } from '@giantswarm/backstage-plugin-muster';
+import { MusterWorkflow } from '@giantswarm/backstage-plugin-muster-react';
 
 /** One workflow as the palette lists it. */
 export type PaletteWorkflow = {

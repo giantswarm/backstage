@@ -527,3 +527,33 @@ describe('tool name predicates', () => {
     ).toBe(false);
   });
 });
+
+describe('addTokenUsage and a cost only some reports carried', () => {
+  const none = { total: 0, prompt: 0, completion: 0 };
+  const costed = { total: 100, prompt: 80, completion: 20, costUsd: 0.5 };
+  const uncosted = { total: 300, prompt: 250, completion: 50 };
+
+  it('keeps a cost every report carried whole', () => {
+    const sum = addTokenUsage(addTokenUsage(none, costed), costed);
+    expect(sum.costUsd).toBe(1);
+    expect(sum.costPartial).toBeUndefined();
+  });
+
+  it('marks a cost that a report without one shares the total with', () => {
+    expect(
+      addTokenUsage(addTokenUsage(none, uncosted), costed).costPartial,
+    ).toBe(true);
+    expect(
+      addTokenUsage(addTokenUsage(none, costed), uncosted).costPartial,
+    ).toBe(true);
+  });
+
+  it('keeps the mark through later sums', () => {
+    const partial = addTokenUsage(addTokenUsage(none, costed), uncosted);
+    expect(addTokenUsage(partial, costed).costPartial).toBe(true);
+  });
+
+  it('marks nothing without any cost', () => {
+    expect(addTokenUsage(uncosted, uncosted).costPartial).toBeUndefined();
+  });
+});

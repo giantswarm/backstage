@@ -8,8 +8,7 @@ import {
   classifyFailureText,
   isCredentialsRefusedText,
 } from '@giantswarm/backstage-plugin-agent-platform-common';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Connector identity is owned by the Muster plugin.
-import { ConnectorLogo } from '@giantswarm/backstage-plugin-muster';
+import { ConnectorLogo } from '@giantswarm/backstage-plugin-muster-react';
 import { PHONE_MEDIA } from '@giantswarm/backstage-plugin-ui-react';
 import { isUnansweredTurn, TimelineItem } from '../../lib/kagentTimeline';
 import { ActivityRow, InertActivityRow } from './ActivityRow';

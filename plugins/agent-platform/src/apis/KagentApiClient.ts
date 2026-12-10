@@ -12,7 +12,7 @@ import {
   idTokenLifetimeLeft,
 } from '@giantswarm/backstage-plugin-gs-react';
 import { getInstallationOidcToken } from '../lib/installationOidcToken';
-import { portalSessionError } from '@giantswarm/backstage-plugin-muster';
+import { portalSessionError } from '@giantswarm/backstage-plugin-muster-react';
 import {
   isKagentUnavailable,
   KAGENT_UNAVAILABLE_MESSAGE,

@@ -59,8 +59,8 @@ const mockSignIn = {
   error: undefined as string | undefined,
   signIn: jest.fn(),
 };
-jest.mock('@giantswarm/backstage-plugin-muster', () => ({
-  ...jest.requireActual('@giantswarm/backstage-plugin-muster'),
+jest.mock('@giantswarm/backstage-plugin-muster-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-muster-react'),
   useServerSignIn: () => mockSignIn,
 }));
 jest.mock('@giantswarm/backstage-plugin-ui-react', () => ({

@@ -12,16 +12,11 @@ import {
   ShowMore,
   StackedRowList,
 } from '@giantswarm/backstage-plugin-ui-react';
-import { ToolSummary } from '../../../apis';
-import { ConnectingServersNotice } from '../../ConnectingServersNotice';
-import { toolEffect } from '../../../lib/toolAnnotations';
-import { toolMatchesQuery } from '../../../lib/toolSearch';
 import {
-  grantLabel,
-  useApprovalGrants,
-  type ApprovalGrant,
-} from '../../../hooks/useApprovalGrants';
-import {
+  type ToolSummary,
+  ConnectingServersNotice,
+  toolEffect,
+  toolMatchesQuery,
   approvalSourceLabel,
   connectorAdminOf,
   approvalRefusalNote,
@@ -31,9 +26,14 @@ import {
   reportedSetting,
   unreviewedSetting,
   type ApprovalSetting,
-} from '../../../lib/toolApproval';
-import {
   ApprovalBadge,
+} from '@giantswarm/backstage-plugin-muster-react';
+import {
+  grantLabel,
+  useApprovalGrants,
+  type ApprovalGrant,
+} from '../../../hooks/useApprovalGrants';
+import {
   EffectBadge,
   MarkerBadge,
   TruncatedListNote,

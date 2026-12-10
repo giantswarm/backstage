@@ -43,7 +43,7 @@ import {
   UnreachableInstallationsAlert,
 } from '@giantswarm/backstage-plugin-ui-react';
 
-import { ConnectorLogoStack } from '@giantswarm/backstage-plugin-muster';
+import { ConnectorLogoStack } from '@giantswarm/backstage-plugin-muster-react';
 
 import { useAgentAvatarUrl } from '../../hooks/useAgentAvatarUrl';
 import { useAgentListConnectors } from '../../hooks/useAgentListConnectors';

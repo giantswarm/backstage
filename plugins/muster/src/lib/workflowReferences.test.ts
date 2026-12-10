@@ -1,4 +1,4 @@
-import { MusterWorkflow } from './k8s';
+import { MusterWorkflow } from '@giantswarm/backstage-plugin-muster-react';
 import { findReferencedBy } from './workflowReferences';
 
 function makeWorkflow(

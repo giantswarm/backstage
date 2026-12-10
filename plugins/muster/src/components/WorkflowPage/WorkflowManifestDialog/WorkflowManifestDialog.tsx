@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { toKubectlYaml } from '@giantswarm/backstage-plugin-kubernetes-react';
 import { ManifestDialog } from '@giantswarm/backstage-plugin-ui-react';
-import { MusterWorkflow } from '../../../lib/k8s';
+import { MusterWorkflow } from '@giantswarm/backstage-plugin-muster-react';
 
 export type WorkflowManifestDialogProps = {
   workflow: MusterWorkflow;

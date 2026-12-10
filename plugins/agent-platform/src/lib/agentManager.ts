@@ -18,17 +18,15 @@ import {
   parseToolErrorCode,
   AGENT_MANAGER_SERVER,
 } from '@giantswarm/backstage-plugin-gs-common';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Agent-manager calls share Muster's connection and sign-in contract.
 import {
   type MusterServerPresence,
   musterSignInRequiredOf,
-} from '@giantswarm/backstage-plugin-muster';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- the managers' commit answer is muster's plumbing.
-import type { GitOpsCommit } from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
+import type { GitOpsCommit } from '@giantswarm/backstage-plugin-muster-react';
 import {
   isPortalSessionRefusal,
   PortalSessionEndedError,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 /** The MCPServer name muster registers agent-manager under. */
 export { AGENT_MANAGER_SERVER };

@@ -1,4 +1,4 @@
-import { musterSignInRequiredOf } from '@giantswarm/backstage-plugin-muster';
+import { musterSignInRequiredOf } from '@giantswarm/backstage-plugin-muster-react';
 import { looksNotConnected } from '@giantswarm/backstage-plugin-gs-common';
 
 /**

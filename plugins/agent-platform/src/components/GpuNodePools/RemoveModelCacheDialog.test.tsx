@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event';
 import {
   musterApiRef,
   type MusterApi,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
 import { useNodePoolWrite } from '@giantswarm/backstage-plugin-cluster-manager';
@@ -17,7 +17,7 @@ import type {
   ManagedCluster,
 } from '@giantswarm/backstage-plugin-cluster-manager';
 import type { ServedModel } from '../../lib/serving';
-import { signInLands } from '@giantswarm/backstage-plugin-muster/testUtils';
+import { signInLands } from '@giantswarm/backstage-plugin-muster-react/testUtils';
 import {
   ACKNOWLEDGE_LOSS,
   RemoveModelCacheDialog,
@@ -105,9 +105,9 @@ const REMOVED = {
   cache: { enabled: false, note: 'the model cache of wc1 is removed' },
 };
 
-jest.mock('@giantswarm/backstage-plugin-muster', () =>
+jest.mock('@giantswarm/backstage-plugin-muster-react', () =>
   jest
-    .requireActual('@giantswarm/backstage-plugin-muster/testUtils')
+    .requireActual('@giantswarm/backstage-plugin-muster-react/testUtils')
     .musterWithSignInLands(),
 );
 

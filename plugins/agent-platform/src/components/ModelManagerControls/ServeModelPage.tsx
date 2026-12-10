@@ -43,7 +43,7 @@ import {
   servesPresetOn,
   type ServeSeed,
 } from '../../lib/modelManagerServe';
-import { isPortalSessionRefusal } from '@giantswarm/backstage-plugin-muster';
+import { isPortalSessionRefusal } from '@giantswarm/backstage-plugin-muster-react';
 import {
   modelManagerFitQueryKey,
   modelManagerNodesQueryKey,

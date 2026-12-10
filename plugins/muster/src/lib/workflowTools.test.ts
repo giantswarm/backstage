@@ -1,5 +1,8 @@
-import { MCPServer, MusterWorkflow } from './k8s';
-import { serverPrefixInfos } from './toolGrouping';
+import {
+  MCPServer,
+  MusterWorkflow,
+  serverPrefixInfos,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { serversOfTools, toolsOfWorkflow } from './workflowTools';
 
 function workflow(

@@ -1,5 +1,5 @@
 import { formatMilliseconds } from '@giantswarm/backstage-plugin-ui-react';
-import { ServerPrefixInfo } from '../../lib/toolGrouping';
+import { type ServerPrefixInfo } from '@giantswarm/backstage-plugin-muster-react';
 import { toolDisplay } from '../../lib/workflowDisplay';
 import {
   featureLabels,

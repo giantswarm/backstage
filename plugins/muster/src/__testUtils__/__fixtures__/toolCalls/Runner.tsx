@@ -1,4 +1,4 @@
-import type { MusterApi } from '../../../apis';
+import { type MusterApi } from '@giantswarm/backstage-plugin-muster-react';
 
 function Runner({ api, tool }: { api: MusterApi; tool: string }) {
   api.callTool(tool, {});

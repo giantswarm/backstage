@@ -16,7 +16,7 @@ import {
 import {
   musterApiRef,
   type MusterApi,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 import { useWorkspaceProviders } from '../../hooks/useWorkspaceEditor';
 import { useWorkspaceManagerClient } from '../../hooks/useWorkspaceManager';

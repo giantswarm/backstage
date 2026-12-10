@@ -5,12 +5,12 @@ import {
   USAGE_WINDOW_PARAM,
   type UsageWindowDays,
 } from '@giantswarm/backstage-plugin-gs-react';
-import { withQuery } from '../../lib/installationLink';
-import type { ConnectorPageTabPath } from '../ConnectorPage/connectorTabs';
 import {
+  withQuery,
   connectorPageHref,
   connectorToolPageHref,
-} from '../../lib/connectorAddress';
+} from '@giantswarm/backstage-plugin-muster-react';
+import type { ConnectorPageTabPath } from '../ConnectorPage/connectorTabs';
 import {
   mcpOrganizationServerRouteRef,
   mcpOrganizationServerToolRouteRef,

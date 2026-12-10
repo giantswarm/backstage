@@ -6,7 +6,7 @@ import { ModelConfig } from '@giantswarm/backstage-plugin-kubernetes-react';
 import {
   musterApiRef,
   type MusterApi,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 import { useChatGptConnection } from './useChatGptConnection';
 import {
@@ -78,6 +78,8 @@ describe('useChatGptConnection', () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current).toEqual({
       isPersonalModel: true,
+      isSubscriptionModel: true,
+      modelConfigRead: 'read',
       blocksTurn: true,
       isLoading: false,
     });
@@ -109,6 +111,8 @@ describe('useChatGptConnection', () => {
 
     expect(result.current).toEqual({
       isPersonalModel: false,
+      isSubscriptionModel: false,
+      modelConfigRead: 'read',
       blocksTurn: false,
       isLoading: false,
     });

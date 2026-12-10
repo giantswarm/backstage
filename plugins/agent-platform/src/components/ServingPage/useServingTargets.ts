@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react';
 
-import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster-react';
 import {
   NO_SERVING_CAPABILITIES,
   type ServingBackend,

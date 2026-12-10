@@ -1,12 +1,14 @@
 import {
+  type ServerPrefixInfo,
+  type WorkflowExecutionStep,
+} from '@giantswarm/backstage-plugin-muster-react';
+import {
   conditionSummary,
   executionOutcome,
   failedStep,
   toolDisplay,
   workflowEffect,
 } from './workflowDisplay';
-import type { ServerPrefixInfo } from './toolGrouping';
-import type { WorkflowExecutionStep } from '../apis/types';
 
 const PREFIXES: ServerPrefixInfo[] = [
   {

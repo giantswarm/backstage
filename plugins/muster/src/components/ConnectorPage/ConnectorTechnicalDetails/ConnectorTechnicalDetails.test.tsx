@@ -1,5 +1,5 @@
 import { render, screen, within } from '@testing-library/react';
-import { MCPServer } from '../../../lib/k8s';
+import { MCPServer } from '@giantswarm/backstage-plugin-muster-react';
 import {
   ConnectorTechnicalDetails,
   technicalDetailsOpenByDefault,

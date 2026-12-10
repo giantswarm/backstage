@@ -53,9 +53,9 @@ import musterPlugin, {
   CustomizeConnectorsPanel,
   CustomizeMusterProvider,
   CustomizeWorkflowsPanel,
-  RETIRED_CONNECTOR_GROUP_TAGS,
   useMusterCustomizeCounts,
 } from '@giantswarm/backstage-plugin-muster';
+import { RETIRED_CONNECTOR_GROUP_TAGS } from '@giantswarm/backstage-plugin-muster-react';
 import { customizeRouteRef } from '../routes';
 import type { CustomizeTabId } from '../customizeTabIds';
 

@@ -1,6 +1,6 @@
 import { type ReactNode, useMemo } from 'react';
 import type { RouteTabCount } from '@giantswarm/backstage-plugin-ui-react';
-import { serverPageRows } from '../../lib/serverList';
+import { serverPageRows } from '@giantswarm/backstage-plugin-muster-react';
 import { MusterProviders } from '../MusterProviders';
 import { useMusterInstance } from '../MusterInstanceProvider';
 
