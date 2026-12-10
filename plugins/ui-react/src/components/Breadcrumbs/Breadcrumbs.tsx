@@ -61,6 +61,9 @@ const useStyles = makeStyles({
     gap: 'var(--bui-space-1)',
     minHeight: 44,
     marginLeft: -6,
+    // Never wider than the row: a long unbroken parent name (a connector's
+    // server, a workflow) wraps inside it instead of pushing the page out.
+    maxWidth: 'calc(100% + 6px)',
     paddingRight: 'var(--bui-space-2)',
     color: 'var(--bui-fg-primary)',
     textDecoration: 'none',
@@ -132,7 +135,7 @@ export function Breadcrumbs({ items }: BreadcrumbsProps) {
           className={classes.phoneBack}
         >
           <ChevronLeftIcon aria-hidden />
-          <Text variant="body-medium" weight="bold">
+          <Text variant="body-medium" weight="bold" style={labelStyle}>
             {parent.label}
           </Text>
         </Link>

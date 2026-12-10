@@ -269,14 +269,22 @@ describe('SessionContextPopover', () => {
     expect(within(dialog).queryByText(/%/)).not.toBeInTheDocument();
   });
 
-  it('shows no chip when a runtime reports only turn totals and no cost', async () => {
+  it('keeps a Details chip on a desktop when a runtime reports only turn totals and no cost', async () => {
     // The claude Harness reports one bag per turn, summed over its calls: no
-    // call's context, and the model is not the box's to name.
+    // call's context, and the model is not the box's to name. The popover's
+    // model, tokens and turns stay in reach behind a neutral chip.
     publishConfig({ 'claude-*': 200000 });
     await render({ context: { tokens: 71338, perCall: false } });
 
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    const details = screen.getByRole('button', { name: 'Session details' });
+    expect(details).toHaveTextContent(/^Details$/);
     expect(screen.queryByText('claude-sonnet-4-5')).not.toBeInTheDocument();
+
+    await userEvent.click(details);
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('claude-sonnet-4-5')).toBeInTheDocument();
+    expect(within(dialog).getByText('Turns')).toBeInTheDocument();
+    expect(within(dialog).getByText('Not reported')).toBeInTheDocument();
   });
 
   it('shows no chip before the first reading', async () => {
@@ -334,6 +342,14 @@ describe('SessionContextPopover', () => {
       expect(
         within(pricedChip()).queryByTestId('context-ring-only'),
       ).not.toBeInTheDocument();
+    });
+
+    it('shows no chip for turn totals without a cost', async () => {
+      layout = mockPhoneLayout();
+      publishConfig({ 'claude-*': 200000 });
+      await render({ context: { tokens: 71338, perCall: false } });
+
+      expect(screen.queryByRole('button')).not.toBeInTheDocument();
     });
 
     it('shows the context when there is no cost', async () => {

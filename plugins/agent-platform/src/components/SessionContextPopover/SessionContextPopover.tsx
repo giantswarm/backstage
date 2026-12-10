@@ -243,11 +243,13 @@ export function SessionContextPopover({
   } else {
     // No reading: the chip never names the model in its place (the model is
     // the agent's business, not the box's). A known cost still stands alone;
-    // without one there is no chip.
-    if (!chipCost) {
+    // without one there is no chip on a phone. A desktop keeps a neutral
+    // "Details" chip once the session has usage, so its model, tokens and
+    // turns stay in reach without the model's name on the composer.
+    if (!chipCost && (isPhone || tokens.total === 0)) {
       return null;
     }
-    chip = null;
+    chip = chipCost ? null : 'Details';
     contextValue = 'Not reported';
     chipLabel = 'not reported';
     pricedLabel = `context ${chipLabel}`;
@@ -258,17 +260,20 @@ export function SessionContextPopover({
     }
   }
 
+  let triggerLabel = 'Session details';
+  if (chipCost) {
+    triggerLabel = `Session cost and context: ${chipCost}, ${pricedLabel}`;
+  } else if (context.kind !== 'none' && context.kind !== 'unmeasured') {
+    triggerLabel = `Context window: ${chipLabel}`;
+  }
+
   return (
     <DialogTrigger>
       <Button
         variant="tertiary"
         size="small"
         className={classes.trigger}
-        aria-label={
-          chipCost
-            ? `Session cost and context: ${chipCost}, ${pricedLabel}`
-            : `Context window: ${chipLabel}`
-        }
+        aria-label={triggerLabel}
       >
         {chipCost && <span>{chipCost}</span>}
         {chipCost && chip && !isPhone && (

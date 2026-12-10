@@ -16,6 +16,7 @@ import {
   useProvidePageHeaderActions,
 } from '../PageHeaderActions';
 import {
+  SHELL_PAGE_COMPACT_HEADER_HEIGHT_VAR,
   ShellPage,
   ShellPageBadgeSkeleton,
   ShellPageExpandedOnly,
@@ -351,6 +352,118 @@ describe('ShellPage', () => {
         </ShellPage>,
       );
     }
+
+    // A rotation resizes the compact header. Measured and written inside the
+    // ResizeObserver's callback, the spacer moved the content in the frame
+    // being observed and the browser reported a ResizeObserver loop (the
+    // "crash" on turning a phone). The write waits for the next frame, and
+    // a burst of resizes is one write.
+    describe('when the header is resized', () => {
+      let resize: () => void;
+      let frames: Map<number, FrameRequestCallback>;
+      const originals = {
+        ResizeObserver: window.ResizeObserver,
+        requestAnimationFrame: window.requestAnimationFrame,
+        cancelAnimationFrame: window.cancelAnimationFrame,
+      };
+      let height: number;
+
+      beforeEach(() => {
+        frames = new Map();
+        let next = 1;
+        window.requestAnimationFrame = callback => {
+          frames.set(next, callback);
+          return next++;
+        };
+        window.cancelAnimationFrame = id => {
+          frames.delete(id);
+        };
+        window.ResizeObserver = class {
+          constructor(callback: ResizeObserverCallback) {
+            resize = () => callback([], this as unknown as ResizeObserver);
+          }
+          observe() {}
+          unobserve() {}
+          disconnect() {}
+        } as unknown as typeof ResizeObserver;
+        height = 120;
+        jest
+          .spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
+          .mockImplementation(function offsetHeight(this: HTMLElement) {
+            return this.dataset.testid === 'shell-page-header' ? height : 0;
+          });
+      });
+
+      afterEach(() => {
+        Object.assign(window, originals);
+        jest.restoreAllMocks();
+        document.documentElement.style.removeProperty(
+          SHELL_PAGE_COMPACT_HEADER_HEIGHT_VAR,
+        );
+      });
+
+      const spacer = () => header().nextElementSibling as HTMLElement;
+      const runFrames = () =>
+        act(() => {
+          const pending = [...frames.values()];
+          frames.clear();
+          pending.forEach(callback => callback(0));
+        });
+
+      it('applies a resize in the next frame, not inside the observer', () => {
+        renderLongPage();
+        height = 48;
+        act(() => observer.report('above'));
+        expect(spacer()).toHaveStyle({ height: '72px' });
+
+        height = 60;
+        act(() => resize());
+        // Nothing written while the observer reports.
+        expect(spacer()).toHaveStyle({ height: '72px' });
+        expect(
+          document.documentElement.style.getPropertyValue(
+            SHELL_PAGE_COMPACT_HEADER_HEIGHT_VAR,
+          ),
+        ).toBe('48px');
+
+        runFrames();
+        expect(spacer()).toHaveStyle({ height: '60px' });
+        expect(
+          document.documentElement.style.getPropertyValue(
+            SHELL_PAGE_COMPACT_HEADER_HEIGHT_VAR,
+          ),
+        ).toBe('60px');
+      });
+
+      it('makes a burst of resizes one measurement', () => {
+        renderLongPage();
+        height = 48;
+        act(() => observer.report('above'));
+
+        act(() => {
+          resize();
+          resize();
+          resize();
+        });
+        expect(frames.size).toBe(1);
+      });
+
+      it('drops a pending measurement when the page goes', () => {
+        const { unmount } = renderLongPage();
+        height = 48;
+        act(() => observer.report('above'));
+        act(() => resize());
+        expect(frames.size).toBe(1);
+
+        unmount();
+        expect(frames.size).toBe(0);
+        expect(
+          document.documentElement.style.getPropertyValue(
+            SHELL_PAGE_COMPACT_HEADER_HEIGHT_VAR,
+          ),
+        ).toBe('');
+      });
+    });
 
     it('is expanded while the content start is in view or below it', () => {
       renderLongPage();

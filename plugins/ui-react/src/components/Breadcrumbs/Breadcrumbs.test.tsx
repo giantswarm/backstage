@@ -154,6 +154,26 @@ describe('Breadcrumbs', () => {
       expect(within(nav).queryByText('triage')).toBeNull();
     });
 
+    it('lets a long parent name wrap inside the back row', () => {
+      layout = mockPhoneLayout();
+      const name = 'mcp_kubernetes_management_cluster_production_eu_central_1';
+      render(
+        <Breadcrumbs
+          items={[
+            { label: 'Connectors', href: '/customize/connectors' },
+            { label: name, href: '/customize/connectors/gazelle/server' },
+            { label: 'list_resources' },
+          ]}
+        />,
+      );
+
+      const back = screen.getByRole('link', { name: `Back to ${name}` });
+      expect(within(back).getByText(name)).toHaveStyle({
+        minWidth: '0',
+        overflowWrap: 'anywhere',
+      });
+    });
+
     it('keeps the trail where nothing links back', () => {
       layout = mockPhoneLayout();
       render(<Breadcrumbs items={[{ label: 'Sessions' }, { label: 'One' }]} />);

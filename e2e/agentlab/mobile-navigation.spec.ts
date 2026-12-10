@@ -12,8 +12,8 @@ import {
  * project): the bottom bar's five items and the Profile menu that holds the
  * rest (T22 D1), Customize's list of sections in place of its tab strip,
  * Usage's scrolling tab strip with an underline that stays under the selected
- * tab (T72), and no sideways page scroll on the pages a person reads on a
- * phone.
+ * tab (T72), no sideways page scroll on the pages a person reads on a
+ * phone, and a session page that survives being turned sideways and back.
  */
 
 const bar = (page: Page) =>
@@ -53,11 +53,15 @@ test('the bottom bar holds New session · Sessions · Search · Customize · Pro
     admin.getByRole('heading', { level: 1, name: 'Sessions' }),
   ).toBeVisible();
 
-  await nav.getByRole('button', { name: 'Search' }).click();
-  const palette = admin.getByRole('dialog');
-  await expect(palette).toBeVisible();
-  await admin.keyboard.press('Escape');
-  await expect(palette).toBeHidden();
+  // A phone's Search is a page in the content space, the bar still in view,
+  // not the palette's full-screen overlay.
+  await nav.getByRole('link', { name: 'Search' }).click();
+  await expect(admin).toHaveURL(/\/find$/);
+  await expect(
+    admin.getByRole('combobox', { name: /^Search sessions, agents/ }),
+  ).toBeVisible();
+  await expect(admin.getByRole('dialog')).toHaveCount(0);
+  await expect(nav).toBeVisible();
 
   await nav.getByRole('link', { name: 'New session' }).click();
   await expect(admin).toHaveURL(/\/$/);
@@ -215,4 +219,50 @@ test('the hosting pages and Sessions fit a phone', async ({ admin }) => {
     await expect(admin.getByRole('heading', { level: 1 })).toBeVisible();
     await expectNoHorizontalScroll(admin, path);
   }
+});
+
+/**
+ * Turning the phone: the session page's compact header measured itself
+ * synchronously in its ResizeObserver, and a rotation looped it ("ResizeObserver
+ * loop completed with undelivered notifications"), which the dev server shows
+ * as a crash. Sideways the bar gives way to the slim rail on the left.
+ */
+test('a session page survives turning the phone sideways and back', async ({
+  admin,
+}) => {
+  await open(admin, '/sessions');
+  const first = admin.locator('a[href^="/sessions/"]').first();
+  test.skip((await first.count()) === 0, 'the lab has no session to open yet');
+  await first.click();
+  await expect(admin).toHaveURL(/\/sessions\/[^/]+\/[^/]+$/);
+  await admin.evaluate(() => {
+    const seen: string[] = [];
+    (window as unknown as { __rotationErrors: string[] }).__rotationErrors =
+      seen;
+    window.addEventListener('error', event => seen.push(event.message));
+  });
+
+  const portrait = admin.viewportSize()!;
+  try {
+    for (let turn = 0; turn < 3; turn++) {
+      await admin.setViewportSize({
+        width: portrait.height,
+        height: portrait.width,
+      });
+      await expect(bar(admin)).not.toHaveClass(/agent-shell-mobile-bar/);
+      await admin.setViewportSize(portrait);
+      await expect(bar(admin)).toHaveClass(/agent-shell-mobile-bar/);
+    }
+    // Give a looping observer its frames to report.
+    await admin.waitForTimeout(500);
+  } finally {
+    await admin.setViewportSize(portrait);
+  }
+
+  expect(
+    await admin.evaluate(
+      () =>
+        (window as unknown as { __rotationErrors: string[] }).__rotationErrors,
+    ),
+  ).toEqual([]);
 });
