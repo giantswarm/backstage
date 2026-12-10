@@ -667,13 +667,65 @@ describe('SessionComposer send-key hint', () => {
     expect(hint()?.querySelectorAll('kbd')).toHaveLength(3);
   });
 
-  it('says to tap Send on touch input', () => {
-    layout = mockPhoneLayout();
+  it('says to tap Send on touch input wider than a phone', () => {
+    layout = mockDesktopLayout({ touch: true });
     renderComposer();
 
     expect(hint()).toBeVisible();
     expect(hint()?.textContent).toBe('Tap Send to send.');
     expect(hint()?.querySelector('kbd')).toBeNull();
+  });
+
+  it('spends no line on the keys or the disclaimer at rest on a phone', () => {
+    layout = mockPhoneLayout();
+    renderComposer();
+
+    expect(hint()).not.toBeInTheDocument();
+    expect(
+      screen.queryByText('Agents can make mistakes. Check important results.'),
+    ).not.toBeInTheDocument();
+    // One line, with Send beside it.
+    expect(screen.getByTestId('composer-card')).toHaveAttribute(
+      'data-inline',
+      'true',
+    );
+  });
+
+  it('keeps only the field and Send while compact', () => {
+    layout = mockPhoneLayout();
+    renderComposer({
+      compact: true,
+      isAgentWorking: true,
+      details: <button type="button">Context window</button>,
+    });
+
+    expect(field()).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Context window' }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/The agent is working/)).not.toBeInTheDocument();
+  });
+
+  it('still says what is wrong with the message while compact', () => {
+    layout = mockPhoneLayout();
+    renderComposer({ compact: true });
+
+    fireEvent.change(field(), {
+      target: { value: 'x'.repeat(MESSAGE_TEXT_MAX_LENGTH + 1) },
+    });
+
+    expect(screen.getByText(/the limit is/)).toBeInTheDocument();
+  });
+
+  it('still says what the agent is doing on a phone', () => {
+    layout = mockPhoneLayout();
+    renderComposer({ isAgentWorking: true });
+
+    expect(
+      screen.getByText(
+        'The agent is working. You can reply once this turn finishes.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it.each([

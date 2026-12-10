@@ -2961,6 +2961,17 @@ it: the folded summary line is quiet enough on its own. A stored
 conversation column, offset by `--agent-shell-mobile-bar-height` on phones, and
 the column is at least the view's height (`useDockedComposerLayout`).
 
+**On a phone the dock is small.** The box is one line with the context chip
+and Send beside it (`ComposerFrame`'s `inline`), and grows to six lines. At
+rest it has no caption line: the disclaimer and the send-key hint are left
+out, and a caption out of rest (the agent working, a refused image, a
+message too long) still shows. Scrolling back into the conversation, more
+than 240px above its end, is reading back (`useReadingBack`): the shell's
+bottom bar steps aside (`SHELL_READING_BACK_ATTRIBUTE` on `<html>`,
+agent-shell.css) and the box drops its chip and caption, until the reader is
+within 64px of the end again. Only a scroll changes it, never a reply
+arriving.
+
 ### Pin
 
 The pin toggle uses `usePinnedSessions`, the store the rail and list read.

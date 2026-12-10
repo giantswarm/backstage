@@ -278,6 +278,18 @@ const useStyles = makeStyles({
     '&:has(.bui-FieldLabelWrapper)': {
       alignItems: 'flex-end',
     },
+    // At phone width the labelled fields (Usage's Environment, Organization
+    // and Time range) go two to a row and share it, instead of one narrow
+    // field per row: three fields took a third of the first screen. Buttons
+    // beside them keep their own width.
+    [PHONE_MEDIA]: {
+      '& > :has(.bui-FieldLabelWrapper)': {
+        flex: '1 1 calc(50% - 4px)',
+        width: 'auto',
+        minWidth: 0,
+        maxWidth: '100%',
+      },
+    },
   },
   tabs: {
     marginTop: 24,

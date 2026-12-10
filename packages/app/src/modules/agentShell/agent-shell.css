@@ -512,6 +512,21 @@ html[data-agent-shell] body {
     padding-bottom: env(safe-area-inset-bottom);
   }
 
+  /* Reading back through a long conversation (SHELL_READING_BACK_ATTRIBUTE in
+     ui-react, set by the session page while the reader is away from its
+     end): the bottom bar steps aside, and what is docked above it (the
+     composer) drops to the home indicator, so the conversation gets the
+     bar's room. It comes back once the reader is at the end again. */
+  html[data-agent-shell][data-agent-shell-reading-back] body {
+    --agent-shell-mobile-bar-height: env(safe-area-inset-bottom);
+  }
+
+  html[data-agent-shell][data-agent-shell-reading-back]
+    body
+    .agent-shell-mobile-bar {
+    display: none;
+  }
+
   /* bui tables do not scroll on their own: bui 0.18's Table is
      `table-layout: fixed; width: 100%` with `overflow: hidden` cells, so
      without column widths N columns are crammed into ~310px and their values

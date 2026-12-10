@@ -40,6 +40,14 @@ export const COMPOSER_DISCLAIMER =
 const MIN_ROWS = 2;
 const MAX_ROWS = 12;
 
+/**
+ * The same at phone width, where the dock competes with the conversation for
+ * a short view (and, while typing, with the keyboard): one line with the
+ * controls beside it, growing to about a third of the view at most.
+ */
+const PHONE_MIN_ROWS = 1;
+const PHONE_MAX_ROWS = 6;
+
 export type SessionComposerProps = {
   /**
    * Whether the agent is working on a reply, from the session's A2A state and
@@ -163,6 +171,13 @@ export type SessionComposerProps = {
    * the conversation's length. Presentation only; the caller owns it.
    */
   details?: ReactNode;
+  /**
+   * The reader is back in the conversation, away from its end (phone width,
+   * `useReadingBack`): the box keeps only what it needs to take a message —
+   * the field and Send — and drops the {@link details} chip and the caption,
+   * unless the caption says what is wrong with the message.
+   */
+  compact?: boolean;
 };
 
 /**
@@ -208,6 +223,7 @@ export function SessionComposer({
   onStop,
   isStopping = false,
   details,
+  compact = false,
   images: imageOptions,
 }: SessionComposerProps) {
   const [value, setValue] = useState('');
@@ -351,7 +367,12 @@ export function SessionComposer({
   } else {
     problem = attached.notice ?? attached.problem;
   }
+  // On a phone the keys need no saying (Send is the only way to send on a
+  // touch keyboard, and it is right there), and the disclaimer is not worth
+  // a line of a short view on every turn: at rest the caption row goes.
+  // What the caption says out of rest still shows.
   const showSendKeyHint = atRest && !problem;
+  const showCaption = Boolean(problem) || (!(isPhone && atRest) && !compact);
 
   // The card is the control while it stands; at phone width the box it
   // disables would only cost the conversation its room (see `attachment`).
@@ -395,8 +416,9 @@ export function SessionComposer({
             <div {...attached.dropTargetProps}>
               <ComposerFrame
                 className={STABLE_CLASS_NAMES.composer}
-                minRows={MIN_ROWS}
-                maxRows={MAX_ROWS}
+                inline={isPhone}
+                minRows={isPhone ? PHONE_MIN_ROWS : MIN_ROWS}
+                maxRows={isPhone ? PHONE_MAX_ROWS : MAX_ROWS}
                 isDisabled={isDisabled}
                 data-testid="composer-card"
                 isDropTarget={attached.isDropTarget}
@@ -425,7 +447,7 @@ export function SessionComposer({
                   <>
                     {/* Before the action, like the prototype: the chip reads as
                   context for the box, not as something that submits. */}
-                    {details}
+                    {!compact && details}
                     {showStop ? (
                       // Secondary rather than primary: stopping is not the action
                       // this box invites.
@@ -451,31 +473,37 @@ export function SessionComposer({
             </div>
 
             {/* The send keys share the disclaimer's line, and wrap under it
-            when the line is too narrow for both (a phone). */}
-            <Flex
-              justify="between"
-              align="baseline"
-              gap="2"
-              style={{ flexWrap: 'wrap' }}
-            >
-              <Text
-                variant="body-small"
-                color={problem ? 'danger' : 'secondary'}
-                // Said as it appears: a refused paste or drop leaves the focus
-                // where it was, and nothing else tells a screen reader.
-                role={problem && !isTooLong ? 'alert' : undefined}
+            when the line is too narrow for both. */}
+            {showCaption && (
+              <Flex
+                justify="between"
+                align="baseline"
+                gap="2"
+                style={{ flexWrap: 'wrap' }}
               >
-                {problem ?? caption}
-              </Text>
-              <Text
-                variant="body-small"
-                color="secondary"
-                data-testid="send-key-hint"
-                style={showSendKeyHint ? undefined : { visibility: 'hidden' }}
-              >
-                <SendKeyHint touch={touch} />
-              </Text>
-            </Flex>
+                <Text
+                  variant="body-small"
+                  color={problem ? 'danger' : 'secondary'}
+                  // Said as it appears: a refused paste or drop leaves the focus
+                  // where it was, and nothing else tells a screen reader.
+                  role={problem && !isTooLong ? 'alert' : undefined}
+                >
+                  {problem ?? caption}
+                </Text>
+                {!isPhone && (
+                  <Text
+                    variant="body-small"
+                    color="secondary"
+                    data-testid="send-key-hint"
+                    style={
+                      showSendKeyHint ? undefined : { visibility: 'hidden' }
+                    }
+                  >
+                    <SendKeyHint touch={touch} />
+                  </Text>
+                )}
+              </Flex>
+            )}
           </Flex>
         </form>
       )}

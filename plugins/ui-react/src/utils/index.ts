@@ -69,3 +69,9 @@ export {
   formatMilliseconds,
   formatBytes,
 } from './formatNumbers';
+export {
+  captureInstallPrompt,
+  isAppleMobile,
+  useInstallApp,
+} from './installApp';
+export type { InstallMethod } from './installApp';

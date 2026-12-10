@@ -23,6 +23,7 @@ import {
   ShellPageExpandedOnly,
   ShellPageTitleSkeleton,
   StatusDot,
+  usePhoneLayout,
   useProvidePageHeaderActions,
 } from '@giantswarm/backstage-plugin-ui-react';
 
@@ -133,6 +134,7 @@ import {
 } from '../SessionTimeline';
 import { COLUMN_GAP, JumpToBottom } from './JumpToBottom';
 import { END_CHROME_ATTRIBUTE, useJumpToBottom } from './hooks/useJumpToBottom';
+import { useReadingBack } from './hooks/useReadingBack';
 import { SessionContextPopover } from '../SessionContextPopover';
 import { useTokenRates } from '../../hooks/useTokenRates';
 import { sessionCostOf, type SubscriptionState } from '../../lib/sessionCost';
@@ -998,6 +1000,12 @@ function SessionDetail() {
     shownTimeline,
   );
 
+  // On a phone, scrolling back into the conversation folds the chrome away
+  // (the bottom bar, the composer's chip and caption) until the reader is at
+  // the end again.
+  const isPhone = usePhoneLayout();
+  const isReadingBack = useReadingBack(isPhone && Boolean(dockElement));
+
   // The message sent from this page's composer, by its `messageId`: its turn
   // holds the room its reply streams into (SessionTimeline's
   // `reservedMessageId`) and goes to the top of the view. `revealNextSend`
@@ -1663,6 +1671,7 @@ function SessionDetail() {
             onStop={isConfirming ? undefined : stopTurn}
             isStopping={cancellation.isCancelling}
             details={contextChip}
+            compact={isReadingBack}
             // The user arrived here by starting the session — typing in a composer
             // one screen ago — and the navigation dropped the focus. Restoring it to
             // the box is continuity, the one case the a11y rule does not have in mind;

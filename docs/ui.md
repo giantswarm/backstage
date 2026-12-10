@@ -384,6 +384,19 @@ wrapper does not help when its size follows.
 `useAutosizeTextarea` in `@giantswarm/backstage-plugin-ui-react` does the first
 two.
 
+## Installable app (PWA)
+
+`packages/app/public/manifest.json` makes the portal installable, opening at
+the app's root (`start_url: "./"`). `public/sw.js` is a small service worker,
+registered in production builds by `packages/app/src/pwa/registerServiceWorker.ts`:
+it answers only a page load that fails, with `public/offline.html`, and caches
+nothing else, so no API response or sign-in hop is ever served from a cache.
+Bump its `CACHE` name when `offline.html` changes. The browser's install
+prompt is caught before the app renders (`captureInstallPrompt` in
+`ui-react`) and offered by `InstallAppBanner` on the Agent Platform home, on
+phones only; iOS, which has no prompt, gets the Share-sheet steps
+(`useInstallApp`).
+
 ## Storybook
 
 The [Backstage Storybook](https://backstage.io/storybook/) allows to explore the
