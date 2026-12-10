@@ -397,6 +397,39 @@ prompt is caught before the app renders (`captureInstallPrompt` in
 phones only; iOS, which has no prompt, gets the Share-sheet steps
 (`useInstallApp`).
 
+Tests: `packages/app/src/pwa/registerServiceWorker.test.ts` (when and where
+it registers), `packages/app/src/pwa/sw.test.ts` (the worker in a fake
+service-worker global: what it precaches and clears, which requests it
+answers) and `installApp.test.ts` in `ui-react` (the prompt held, used once,
+forgotten on install).
+
+### Retiring the worker
+
+A registered worker stays in every browser that loaded the portal, after its
+code is reverted. Removing `sw.js` does not remove it: a browser keeps the
+worker it has when the update check finds no script. To retire it, keep
+serving `sw.js` at the same address with this content for at least a few
+weeks, and drop the registration from `index.tsx`:
+
+```js
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', event => {
+  event.waitUntil(
+    (async () => {
+      const names = await caches.keys();
+      await Promise.all(names.map(name => caches.delete(name)));
+      await self.registration.unregister();
+      const pages = await self.clients.matchAll({ type: 'window' });
+      pages.forEach(page => page.navigate(page.url));
+    })(),
+  );
+});
+```
+
+A browser checks the worker script past its HTTP cache on page loads (at
+least once a day), installs the new one, and it deletes the caches,
+unregisters itself and reloads the open pages without a worker.
+
 ## Storybook
 
 The [Backstage Storybook](https://backstage.io/storybook/) allows to explore the
