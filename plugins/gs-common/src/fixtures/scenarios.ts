@@ -74,6 +74,9 @@ const MANY: FixtureDataSetSettings = {
   toolchains: { count: 30 },
   skillRepositories: { count: 30 },
   skills: { count: 20 },
+  // Its GPU clusters in git have lost their Kustomization: Delete says
+  // cluster-manager cannot tell how they are managed.
+  gpuClusters: { kustomizationGone: true },
   gpuPools: { count: 30 },
   cacheClaims: { count: 30 },
   hostedModels: { count: 100 },

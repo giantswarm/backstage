@@ -277,10 +277,23 @@ export type ServingComponent = ClusterComponent & {
   readiness?: ServingReadiness;
 };
 
-/** The git repository and path owning a cluster (Flux provenance). */
+/**
+ * `list_clusters`' `commitTarget`: where commit mode writes the cluster's
+ * releases, from the Flux Kustomization whose inventory lists the cluster's
+ * HelmRelease or App — the same reading `delete_cluster` decides by. `null`
+ * on the cluster where no Kustomization applies it.
+ */
 export type CommitTarget = {
+  /** owner/name; empty with `note`. */
   repository: string;
+  branch?: string;
+  /** The directory the releases go to; empty with `note`. */
   path: string;
+  /** namespace/name of the Kustomization that applies them. */
+  kustomization?: string;
+  prune?: boolean;
+  /** Why the provenance could not be read: the rest is then empty. */
+  note?: string;
 };
 
 /** `list_clusters`: one cluster of the installation. */

@@ -6,7 +6,7 @@ import { modeBlocker, type ModeVerdicts } from '../../../lib/clusterWrites';
 import { ManifestDocument } from '../../ManifestDocument';
 import { ManifestList } from '../../ManifestList';
 import type { CreateClusterForm } from '../../../hooks/useCreateClusterForm';
-import { ObjectActionList } from '../ObjectActionList';
+import { ObjectActionList } from '../../ObjectActionList';
 
 /**
  * The create-cluster review: the cluster the dry run composed and the

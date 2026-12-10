@@ -1,13 +1,19 @@
 import { Alert, Flex, Text } from '@backstage/ui';
 import { countNoun } from '@giantswarm/backstage-plugin-ui-react';
 
+import { ObjectActionList } from '../../ObjectActionList';
 import {
-  describeObject,
   describeObjects,
   formatClock,
   summarizePass,
   type RemovalPass,
 } from '../removalPasses';
+
+/** A delete that happened, shown with the green check and "Deleted". */
+const DELETED = ['deleted'];
+
+/** A pass's actions as done: cluster-manager names them as it does them. */
+const DONE: Record<string, string> = { create: 'created', update: 'updated' };
 
 export type PassOutcomeProps = {
   passes: RemovalPass[];
@@ -25,9 +31,9 @@ export type PassOutcomeProps = {
 export function PassOutcome({ passes, index, current }: PassOutcomeProps) {
   const { label, result, at } = passes[index];
   const { removed, stillGoing, others, changed } = summarizePass(passes, index);
-  let title = `Removed as you: ${countNoun(removed.length, 'object')}`;
+  let title = `Removed ${countNoun(removed.length, 'object')}`;
   if (removed.length === 0 && changed.length > 0) {
-    title = `Changed as you: ${countNoun(changed.length, 'object')}`;
+    title = `Changed ${countNoun(changed.length, 'object')}`;
   } else if (removed.length === 0) {
     title =
       index === 0
@@ -45,27 +51,43 @@ export function PassOutcome({ passes, index, current }: PassOutcomeProps) {
             {label}, {formatClock(at)}
           </Text>
           {removed.length > 0 && (
-            <Text variant="body-small" color="secondary">
-              {removed.map(describeObject).join(' · ')}
-            </Text>
+            <ObjectActionList
+              objects={removed.map(object => ({
+                ...object,
+                action: 'deleted',
+              }))}
+              checked={DELETED}
+            />
           )}
           {others.length > 0 && (
-            <Text variant="body-small" color="secondary">
-              {others
-                .map(object => `${describeObject(object)}: ${object.action}`)
-                .join(' · ')}
-            </Text>
+            <ObjectActionList
+              objects={others.map(object => ({
+                ...object,
+                action: DONE[object.action] ?? object.action,
+              }))}
+            />
           )}
           {stillGoing.length > 0 && (
             <Text variant="body-small">
               Still being removed: {describeObjects(stillGoing)}.
             </Text>
           )}
-          {(result.warnings ?? []).map(warning => (
-            <Text key={warning} variant="body-small">
-              {warning}
-            </Text>
-          ))}
+          {result.warnings && result.warnings.length > 0 && (
+            <Alert
+              status="warning"
+              data-testid="pass-warnings"
+              title="cluster-manager notes"
+              description={
+                <Flex direction="column" gap="1">
+                  {result.warnings.map(warning => (
+                    <Text key={warning} variant="body-small">
+                      {warning}
+                    </Text>
+                  ))}
+                </Flex>
+              }
+            />
+          )}
           {current && result.nextStep && (
             <Text variant="body-small">{result.nextStep}</Text>
           )}

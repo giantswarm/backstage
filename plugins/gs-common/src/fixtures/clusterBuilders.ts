@@ -117,6 +117,14 @@ export type FixtureCluster = FixtureShows & {
    * where the cluster is managed through GitOps.
    */
   gitOpsRepository?: string;
+  /**
+   * Created with cluster-manager's `create_cluster`: the cluster release's
+   * HelmRelease of its own name in its organization's namespace renders it,
+   * with no App, so the cluster pages offer Delete (`delete_cluster`).
+   */
+  createdByClusterManager?: boolean;
+  /** The Kustomization its Flux labels name is gone (`FixtureGpuCluster`). */
+  kustomizationGone?: boolean;
 };
 
 export type FixtureClusterSettings = {
@@ -601,6 +609,12 @@ export function buildClusters(
       'ready',
       1,
     ),
+    // cluster-manager adds GPU pools to the clusters it created.
+    createdByClusterManager: true,
+    ...(cluster.gitOpsRepository && {
+      gitOpsRepository: cluster.gitOpsRepository,
+    }),
+    ...(cluster.kustomizationGone && { kustomizationGone: true }),
   }));
 
   // One Azure (CAPZ) workload cluster per installation, drawn from its own
@@ -713,7 +727,11 @@ const CLUSTER_SHOWS = {
   creating: 'Creating: no node pools and no nodes yet',
   deleting:
     'Deleting: the notice that the cluster is being deleted, its node pools still listed',
-  gpu: 'A workload cluster of GPU nodes, which model hosting serves from',
+  gpu: 'A workload cluster of GPU nodes, which model hosting serves from, created with create_cluster and deployed directly, so Delete deletes it directly',
+  gpuGone:
+    'A workload cluster of GPU nodes, which model hosting serves from, created with create_cluster, whose Flux Kustomization is gone, so Delete says cluster-manager cannot tell whether it is managed through GitOps and deletes it directly',
+  gpuGitOps:
+    'A workload cluster of GPU nodes, which model hosting serves from, created with create_cluster and managed through GitOps, so Delete opens a pull request that removes it',
   azure: 'A workload cluster on Azure, its node pools Azure machine pools',
   gitOps: 'A workload cluster managed through GitOps (GitOps delivery)',
   byHand: 'A workload cluster applied by hand, with no GitOps delivery',
@@ -739,8 +757,13 @@ function withClusterNotes(clusters: ClusterRecord[]): FixtureCluster[] {
       kind = 'management';
     } else if (cluster.state !== 'ready') {
       kind = cluster.state;
+    } else if (
+      cluster.description === GPU_CLUSTER_DESCRIPTION &&
+      cluster.kustomizationGone
+    ) {
+      kind = 'gpuGone';
     } else if (cluster.description === GPU_CLUSTER_DESCRIPTION) {
-      kind = 'gpu';
+      kind = cluster.gitOpsRepository ? 'gpuGitOps' : 'gpu';
     } else if (cluster.provider === 'azure') {
       kind = 'azure';
     } else {
