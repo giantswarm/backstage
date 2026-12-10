@@ -4,7 +4,7 @@ import {
   AgentManagerError,
   AgentManagerNotConnectedError,
 } from '../../lib/agentManager';
-import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster';
+import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster-react';
 import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
 import { PortalSessionEndedAlert } from '../PortalSessionEndedAlert';
 

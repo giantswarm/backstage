@@ -3,7 +3,7 @@ import {
   createRouteRef,
   createSubRouteRef,
 } from '@backstage/frontend-plugin-api';
-import { ORGANIZATION_CONNECTOR_SEGMENT } from './lib/connectorAddress';
+import { ORGANIZATION_CONNECTOR_SEGMENT } from '@giantswarm/backstage-plugin-muster-react';
 
 /**
  * The Customize screen's Connectors tab (`/customize/connectors`): the

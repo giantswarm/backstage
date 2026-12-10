@@ -9,7 +9,10 @@ import {
   ManifestDialog,
   TAGS_ANNOTATION,
 } from '@giantswarm/backstage-plugin-ui-react';
-import { MCPServer, MusterWorkflow } from '../../../lib/k8s';
+import {
+  MCPServer,
+  MusterWorkflow,
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
   gitOpsManagerDescription,
   isChartRendered,

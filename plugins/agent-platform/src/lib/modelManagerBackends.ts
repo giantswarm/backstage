@@ -23,7 +23,7 @@ import {
   parseToolErrorCode,
   MODEL_MANAGER_SERVER,
 } from '@giantswarm/backstage-plugin-gs-common';
-import { musterSignInRequiredOf } from '@giantswarm/backstage-plugin-muster';
+import { musterSignInRequiredOf } from '@giantswarm/backstage-plugin-muster-react';
 import { safeWebURL } from '@giantswarm/backstage-plugin-ui-react';
 
 import type { CommitAgentResult } from './agentManager';

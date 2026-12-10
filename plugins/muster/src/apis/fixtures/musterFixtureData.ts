@@ -9,41 +9,34 @@ import type {
   FixtureInstallation,
   FixtureWorkflow,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
-
-import { MUSTER_NAMESPACE } from '../../lib/musterNamespace';
-import type {
-  MCPServer,
-  MCPServerCondition,
-  MCPServerState,
-} from '../../lib/k8s/MCPServer';
 import {
+  MUSTER_NAMESPACE,
+  type MCPServer,
+  type MCPServerCondition,
+  type MCPServerState,
   type MusterWorkflow,
   type WorkflowArgDefinition,
   WORKFLOW_CATEGORY_LABEL,
-} from '../../lib/k8s/MusterWorkflow';
-import {
   approvalKeyOf,
   expandPreset,
   type ApprovalPreset,
-} from '../../lib/toolApproval';
-import type {
-  JsonSchema,
-  MCPServerApproval,
-  McpServerRuntime,
-  MusterInstallationInfo,
-  PromptSummary,
-  ResourceSummary,
-  ServerAuthStatus,
-  McpToolLatency,
-  McpUsage,
-  McpUsageBucket,
-  ToolSummary,
-  WorkflowExecution,
-  WorkflowExecutionStep,
-  WorkflowExecutionSummary,
-  WorkflowListItem,
-  WorkflowStats,
-} from '../types';
+  type JsonSchema,
+  type MCPServerApproval,
+  type McpServerRuntime,
+  type MusterInstallationInfo,
+  type PromptSummary,
+  type ResourceSummary,
+  type ServerAuthStatus,
+  type McpToolLatency,
+  type McpUsage,
+  type McpUsageBucket,
+  type ToolSummary,
+  type WorkflowExecution,
+  type WorkflowExecutionStep,
+  type WorkflowExecutionSummary,
+  type WorkflowListItem,
+  type WorkflowStats,
+} from '@giantswarm/backstage-plugin-muster-react';
 
 /**
  * The fixture data set's records as the muster plugin's clients read them

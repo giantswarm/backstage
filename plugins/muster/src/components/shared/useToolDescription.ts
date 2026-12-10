@@ -1,6 +1,9 @@
 import { useApi } from '@backstage/frontend-plugin-api';
 import { useQuery } from '@tanstack/react-query';
-import { musterApiRef, type MusterApi } from '../../apis';
+import {
+  musterApiRef,
+  type MusterApi,
+} from '@giantswarm/backstage-plugin-muster-react';
 
 /**
  * The query behind {@link useToolDescription}, for a caller outside a

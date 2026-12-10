@@ -1,4 +1,7 @@
-import { ServerPageRow, selectRepresentative } from '../../lib/serverGrouping';
+import {
+  type ServerPageRow,
+  selectRepresentative,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { useMusterIcon } from './useMusterIcon';
 
 /**

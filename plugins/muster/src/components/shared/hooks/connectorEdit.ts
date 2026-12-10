@@ -5,9 +5,11 @@ import {
   useQueryClient,
   type QueryClient,
 } from '@tanstack/react-query';
-
-import { musterApiRef, type MusterApi } from '../../../apis';
-import { isMusterAuthError } from '../../../lib/authError';
+import {
+  musterApiRef,
+  type MusterApi,
+  isMusterAuthError,
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
   CONNECTOR_CONNECT_TOOL,
   CONNECTOR_UPDATE_TOOL,

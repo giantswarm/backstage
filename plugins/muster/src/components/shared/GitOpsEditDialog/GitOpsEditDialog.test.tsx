@@ -2,7 +2,10 @@ import { useState } from 'react';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderInTestApp } from '@backstage/test-utils';
-import { MCPServer, MusterWorkflow } from '../../../lib/k8s';
+import {
+  MCPServer,
+  MusterWorkflow,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { GitOpsEditDialog } from './GitOpsEditDialog';
 
 const mockUseGitOpsSource = jest.fn();

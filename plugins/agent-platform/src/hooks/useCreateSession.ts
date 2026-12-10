@@ -19,7 +19,7 @@ import type { AgentRow } from '../components/AgentsDataProvider';
 import { sessionsQueryKey, sessionStatesQueryKey } from '../lib/queryKeys';
 import { deriveSessionTitle } from '../lib/sessionTitle';
 import { useAgentManagerClients } from './useAgentManager';
-import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster-react';
 import { usePortalStartedRecorder } from './useSessionNotificationRecord';
 import type { AgentPlace, OrganizationDirectory } from '../lib/organizations';
 import { publicOwnerName, type PublicOwner } from '../lib/publicNamespaces';

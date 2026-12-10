@@ -106,7 +106,7 @@ import {
 } from './helpers';
 import { RuntimeLostNotice } from './RuntimeLostNotice';
 import { PortalSessionEndedAlert } from '../PortalSessionEndedAlert';
-import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster';
+import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster-react';
 import { AnswerNotTakenNotice } from './AnswerNotTakenNotice';
 import {
   buildContinuationPrompt,

@@ -1,8 +1,11 @@
 import { useApi } from '@backstage/frontend-plugin-api';
 import { useQuery } from '@tanstack/react-query';
 import { isAwaitingData } from '@giantswarm/backstage-plugin-ui-react';
-
-import { McpToolLatency, McpUsage, musterApiRef } from '../../../apis';
+import {
+  type McpToolLatency,
+  type McpUsage,
+  musterApiRef,
+} from '@giantswarm/backstage-plugin-muster-react';
 
 /**
  * How long a usage read stays fresh: its buckets are whole days and the read

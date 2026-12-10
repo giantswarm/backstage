@@ -3,14 +3,13 @@ import {
   CONNECTOR_STATES,
   inInstallation,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
-
-import { parseTransportDetection } from '../../lib/transportDetection';
-import { fixtureToolNames } from './fixtureToolNames';
-import { FixtureToolMissingError, MusterFixtureApi } from './MusterFixtureApi';
 import {
   MusterUnauthorizedError,
   musterUnauthorizedInfoOf,
-} from '../musterUnauthorized';
+} from '@giantswarm/backstage-plugin-muster-react';
+import { parseTransportDetection } from '../../lib/transportDetection';
+import { fixtureToolNames } from './fixtureToolNames';
+import { FixtureToolMissingError, MusterFixtureApi } from './MusterFixtureApi';
 import { connectorKeyOf } from './musterFixtureData';
 
 describe('MusterFixtureApi', () => {

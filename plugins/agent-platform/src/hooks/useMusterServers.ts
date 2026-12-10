@@ -7,7 +7,6 @@ import {
   getK8sListPath,
   useResources,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- These pages share muster's session catalogue and connector UI.
 import {
   connectorAuthName,
   connectorToolNamePrefix,
@@ -15,12 +14,12 @@ import {
   MCPServer,
   type ToolSummary,
   useMusterKeyedServers,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 import { isAwaitingData } from '@giantswarm/backstage-plugin-ui-react';
 
 import { connectorLabels, type ServerInfo } from '../lib/toolset';
 import { publicAgentsQuery } from './publicAgentsQuery';
-import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster-react';
 
 /**
  * The grouping's view of one MCPServer CR, named as muster names it: by the

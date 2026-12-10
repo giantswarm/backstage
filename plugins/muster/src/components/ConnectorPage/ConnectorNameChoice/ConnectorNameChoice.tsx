@@ -5,13 +5,13 @@ import {
   StackedRowList,
   type StackedRowItem,
 } from '@giantswarm/backstage-plugin-ui-react';
-import type { MCPServer } from '../../../lib/k8s';
 import {
+  type MCPServer,
   mcpServerDisplayNames,
   serverRowDisplayName,
   singularServerPageKey,
-} from '../../../lib/serverGrouping';
-import { ConnectorLogo } from '../../ConnectorLogo';
+  ConnectorLogo,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { useConnectorListPaths } from '../../shared';
 import { useServerPageLinks } from '../../shared/useServerPageLinks';
 

@@ -2,8 +2,11 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { TestApiProvider } from '@backstage/test-utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { musterApiRef, type MusterApi } from '../../apis';
-import { MCPServer } from '../../lib/k8s';
+import {
+  musterApiRef,
+  type MusterApi,
+  MCPServer,
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
   NewMcpServerFormProvider,
   useNewMcpServerForm,

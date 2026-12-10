@@ -3,8 +3,8 @@ import { WorkspaceManagerSignIn } from './WorkspaceManagerSignIn';
 
 let mockConnected = false;
 let mockHasMuster = true;
-jest.mock('@giantswarm/backstage-plugin-muster', () => ({
-  ...jest.requireActual('@giantswarm/backstage-plugin-muster'),
+jest.mock('@giantswarm/backstage-plugin-muster-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-muster-react'),
   useServerSignIn: () => ({
     needsLogin: !mockConnected,
     isConnected: mockConnected,

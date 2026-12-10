@@ -1,12 +1,12 @@
 import {
   musterUnauthorizedInfoOf,
   type MusterApi,
-  type MusterProviderAppGrant,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
+import { type MusterProviderAppGrant } from '@giantswarm/backstage-plugin-gs-common';
 import {
   portalSessionError,
   PortalSessionEndedError,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 /** How a platform manager's client turns muster's failures into its errors. */
 export type ManagerErrors = {

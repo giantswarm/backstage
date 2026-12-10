@@ -9,15 +9,15 @@ import {
   musterApiRef,
   MusterUnauthorizedError,
   type MusterApi,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 import { useUpdateAgent } from '../../hooks/useUpdateAgent';
 import { committedTo } from '../../lib/__fixtures__/gitOpsCommit';
-import { signInLands } from '@giantswarm/backstage-plugin-muster/testUtils';
+import { signInLands } from '@giantswarm/backstage-plugin-muster-react/testUtils';
 
-jest.mock('@giantswarm/backstage-plugin-muster', () =>
+jest.mock('@giantswarm/backstage-plugin-muster-react', () =>
   jest
-    .requireActual('@giantswarm/backstage-plugin-muster/testUtils')
+    .requireActual('@giantswarm/backstage-plugin-muster-react/testUtils')
     .musterWithSignInLands(),
 );
 import type { AgentManagerAgent } from '../../lib/agentManager';

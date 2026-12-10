@@ -6,7 +6,7 @@ import {
   useMusterInstallations,
   useMusterServerAvailability,
   type MusterApi,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 import { ReviewsClient } from '../apis/ReviewsClient';
 import { GITHUB_SERVER } from '../lib/github';

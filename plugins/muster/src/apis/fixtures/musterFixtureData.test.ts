@@ -2,14 +2,13 @@ import {
   CONNECTOR_STATES,
   createFixtureDataSet,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
-
 import {
   MCPServer,
   mcpServerStateSeverity,
   type MCPServerState,
-} from '../../lib/k8s/MCPServer';
+  MusterWorkflow,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { isGitOpsManaged } from '../../lib/gitops';
-import { MusterWorkflow } from '../../lib/k8s/MusterWorkflow';
 import {
   connectorNameOf,
   connectorToolsOf,

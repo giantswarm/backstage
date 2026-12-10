@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import type { McpUsage } from '../../../apis';
+import { type McpUsage } from '@giantswarm/backstage-plugin-muster-react';
 import type { ConnectorUsage } from '../hooks/useConnectorUsage';
 import { CallsFactValue, type CallsFactValueProps } from './CallsFactValue';
 

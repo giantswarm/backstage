@@ -13,13 +13,13 @@ import { readFileSync } from 'node:fs';
 
 /**
  * The segment that starts an organization connector's address, read from
- * its one definition in the muster plugin (`lib/connectorAddress.ts`), which
+ * its one definition in muster-react (`lib/connectorAddress.ts`), which
  * this module, run by Node, cannot import.
  */
 const ORGANIZATION_CONNECTOR_SEGMENT = (() => {
   const source = readFileSync(
     new URL(
-      '../../../../plugins/muster/src/lib/connectorAddress.ts',
+      '../../../../plugins/muster-react/src/lib/connectorAddress.ts',
       import.meta.url,
     ),
     'utf8',

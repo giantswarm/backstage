@@ -4,7 +4,7 @@ import type {
   KubernetesAuthProvidersApi,
 } from '@backstage/plugin-kubernetes-react';
 
-import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster';
+import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster-react';
 import { AgentManagerCredentialsClient } from './AgentManagerCredentialsApi';
 
 // The installation token is not what this is about.

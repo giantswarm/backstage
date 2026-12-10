@@ -7,8 +7,7 @@ import { ResponseError } from '@backstage/errors';
 import { kubernetesApiRef } from '@backstage/plugin-kubernetes-react';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Organization requests use the Muster API.
-import { musterApiRef } from '@giantswarm/backstage-plugin-muster';
+import { musterApiRef } from '@giantswarm/backstage-plugin-muster-react';
 import {
   ExternalUrlConsentManager,
   externalUrlConsentApiRef,

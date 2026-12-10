@@ -1,20 +1,21 @@
-import type { AuthStatusResponse, ServerAuthStatus } from '../apis';
-import { MCPServer, mcpServerStateSeverity } from './k8s';
-import { connectorAuthName } from './connectorKey';
 import {
-  connectorReach,
-  connectorStatus,
+  type AuthStatusResponse,
+  type ServerAuthStatus,
+  MCPServer,
+  mcpServerStateSeverity,
+  connectorAuthName,
   type ConnectorReach,
-} from '../components/CustomizeConnectorsPanel/connectorRows';
-import type { ExplainedStatusText } from '../components/shared/hooks';
-import {
+  type ExplainedStatusText,
   isConnecting,
   isSsoRefused,
   needsSignIn,
   signInRefusalOf,
-} from '../components/shared/useServerSignIn';
-import type { ServerListEntry } from './serverList';
-
+  type ServerListEntry,
+} from '@giantswarm/backstage-plugin-muster-react';
+import {
+  connectorReach,
+  connectorStatus,
+} from '../components/CustomizeConnectorsPanel/connectorRows';
 /** One connector instance as the person reaches it. */
 export type InstanceAccess = {
   /** muster's name for the server in `auth://status`. */

@@ -1,7 +1,6 @@
 import { useMemo } from 'react';
 import { useRouteRef } from '@backstage/frontend-plugin-api';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- The Owner filter's address is muster's, shared with the Connectors list.
-import { withConnectorOwnersSearch } from '@giantswarm/backstage-plugin-muster';
+import { withConnectorOwnersSearch } from '@giantswarm/backstage-plugin-muster-react';
 
 import {
   agentsRouteRef,

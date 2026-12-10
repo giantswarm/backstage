@@ -7,8 +7,8 @@ import {
   WORKSPACE_MANAGER_SERVER,
   type Workspace,
 } from '../lib/workspaceManager';
-import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
-import { useMusterServerAvailability } from '@giantswarm/backstage-plugin-muster';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster-react';
+import { useMusterServerAvailability } from '@giantswarm/backstage-plugin-muster-react';
 
 /**
  * A session's workspace as the person can see it: `named` with the workspace

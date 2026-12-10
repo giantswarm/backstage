@@ -6,7 +6,7 @@ import { TestApiProvider } from '@backstage/test-utils';
 import { screen } from '@testing-library/react';
 import type { KubernetesApi } from '@backstage/plugin-kubernetes-react';
 import { kubernetesApiRef } from '@backstage/plugin-kubernetes-react';
-import { musterApiRef } from '@giantswarm/backstage-plugin-muster';
+import { musterApiRef } from '@giantswarm/backstage-plugin-muster-react';
 import { PageHeaderActionsProvider } from '@giantswarm/backstage-plugin-ui-react';
 
 import { fakeOrganizationsMuster } from '../../lib/__fixtures__/agentManagerOrganizations';

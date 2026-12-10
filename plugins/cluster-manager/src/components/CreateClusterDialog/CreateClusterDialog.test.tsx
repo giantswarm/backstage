@@ -4,8 +4,7 @@ import { mockApis, TestApiProvider } from '@backstage/test-utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- cluster-manager is reached and signed in to through muster.
-import { musterApiRef } from '@giantswarm/backstage-plugin-muster';
+import { musterApiRef } from '@giantswarm/backstage-plugin-muster-react';
 
 import {
   makeCreateClusterMusterApi as makeMusterApi,
@@ -13,8 +12,7 @@ import {
   RELEASES,
   type CreateClusterScenario as Scenario,
 } from '../../__testUtils__/createClusterMusterApi';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- muster's test helpers.
-import { signInLands } from '@giantswarm/backstage-plugin-muster/testUtils';
+import { signInLands } from '@giantswarm/backstage-plugin-muster-react/testUtils';
 import {
   CreateClusterDialog,
   clusterNameProblem,
@@ -26,9 +24,9 @@ import {
   externalUrlConsentApiRef,
 } from '@giantswarm/backstage-plugin-ui-react';
 
-jest.mock('@giantswarm/backstage-plugin-muster', () =>
+jest.mock('@giantswarm/backstage-plugin-muster-react', () =>
   jest
-    .requireActual('@giantswarm/backstage-plugin-muster/testUtils')
+    .requireActual('@giantswarm/backstage-plugin-muster-react/testUtils')
     .musterWithSignInLands(),
 );
 jest.mock('@giantswarm/backstage-plugin-ui-react', () => ({

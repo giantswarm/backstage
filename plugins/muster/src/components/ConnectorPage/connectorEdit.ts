@@ -1,8 +1,9 @@
-import { isOrganizationServer } from '../../lib/connectorKey';
+import {
+  isOrganizationServer,
+  type ServerPageRow,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { isGitOpsManaged } from '../../lib/gitops';
 import { wizardEditBlocker } from '../../lib/mcpServerDefinition';
-import { ServerPageRow } from '../../lib/serverGrouping';
-
 /** Why Edit is unavailable, by cause; the page's menu offers what fits each. */
 export type ConnectorEditBlock = {
   cause: 'gitops' | 'instances' | 'organization' | 'session' | 'wizard';

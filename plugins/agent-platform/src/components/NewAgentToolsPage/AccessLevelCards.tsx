@@ -1,5 +1,5 @@
 import { Text } from '@backstage/ui';
-import type { ToolsetPreset } from '@giantswarm/backstage-plugin-muster';
+import type { ToolsetPreset } from '@giantswarm/backstage-plugin-muster-react';
 
 import {
   presetLabel,

@@ -18,7 +18,7 @@ jest.mock('react-router-dom', () => ({
 }));
 
 let mockTarget: WorkflowEditTarget | undefined;
-jest.mock('@giantswarm/backstage-plugin-muster', () => ({
+jest.mock('@giantswarm/backstage-plugin-muster-react', () => ({
   useWorkflowPageTarget: () => mockTarget,
 }));
 

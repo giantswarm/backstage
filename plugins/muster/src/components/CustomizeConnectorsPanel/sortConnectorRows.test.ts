@@ -1,4 +1,4 @@
-import type { ConnectorReach } from './connectorRows';
+import { type ConnectorReach } from '@giantswarm/backstage-plugin-muster-react';
 import {
   CONNECTORS_DEFAULT_SORT,
   type SortableConnectorRow,

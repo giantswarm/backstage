@@ -1,5 +1,7 @@
-import type { McpUsage } from '../../apis';
-import { MCPServer } from '../../lib/k8s';
+import {
+  type McpUsage,
+  MCPServer,
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
   addedAt,
   callsLine,

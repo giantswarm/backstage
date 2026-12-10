@@ -8,11 +8,13 @@ import {
   baseDataSet,
   inInstallation,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
-
-import { musterApiRef, type MusterApi } from '../../apis';
+import {
+  musterApiRef,
+  type MusterApi,
+  MCPServer,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { musterKubernetesObjectsOf } from '../../apis/fixtures';
 import { musterFixtureApi } from '../../apis/fixtures/MusterFixtureApi';
-import { MCPServer } from '../../lib/k8s/MCPServer';
 import type { McpServerDefinition } from '../../lib/mcpServerDefinition';
 import {
   OneTimeClientCredentials,

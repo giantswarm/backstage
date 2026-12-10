@@ -1,18 +1,17 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { isAwaitingData } from '@giantswarm/backstage-plugin-ui-react';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- These pages share muster's session catalogue and connector UI.
 import {
   connectingServersRefetchInterval,
   type ToolSummary,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 import { musterToolCatalogueQueryKey } from '../lib/queryKeys';
 import {
   portalSessionError,
   PortalSessionEndedError,
-} from '@giantswarm/backstage-plugin-muster';
-import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster-react';
 
 export type MusterToolCatalogue = {
   /** Every tool the caller's session can see, unscoped. */

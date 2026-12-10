@@ -6,7 +6,7 @@ import {
   StatusDot,
   formatMilliseconds,
 } from '@giantswarm/backstage-plugin-ui-react';
-import type { WorkflowExecutionSummary } from '../../apis/types';
+import { type WorkflowExecutionSummary } from '@giantswarm/backstage-plugin-muster-react';
 import { executionOutcome } from '../../lib/workflowDisplay';
 import { WorkflowStatsPanel } from '../WorkflowDetailPage/WorkflowStatsPanel';
 import { useLatestRun, useRunCounts } from './useLatestRun';

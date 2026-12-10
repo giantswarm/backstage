@@ -4,7 +4,7 @@ import {
   MCPServer,
   serverListRows,
   useMusterKeyedServers,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 /** One connector as the palette lists it. */
 export type PaletteConnector = {

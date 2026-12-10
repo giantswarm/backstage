@@ -5,7 +5,7 @@ import type {
   FilterToolsResponse,
   MusterApi,
   ToolsetPreset,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 import { musterToolsetPresetsQueryKey } from '../lib/queryKeys';
 import {
@@ -14,8 +14,8 @@ import {
   orderPresets,
   withBuiltInPresets,
 } from '../lib/toolset';
-import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
-import { portalSessionError } from '@giantswarm/backstage-plugin-muster';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster-react';
+import { portalSessionError } from '@giantswarm/backstage-plugin-muster-react';
 
 export type ToolsetPresets = {
   /**

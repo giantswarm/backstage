@@ -1,6 +1,5 @@
 import { useMemo } from 'react';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Approvals are what muster reports for an agent's tool list.
-import type { AgentToolsArgument } from '@giantswarm/backstage-plugin-muster';
+import type { AgentToolsArgument } from '@giantswarm/backstage-plugin-muster-react';
 
 import {
   agentToolsArgumentOf,

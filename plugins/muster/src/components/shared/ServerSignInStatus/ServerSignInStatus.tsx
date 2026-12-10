@@ -1,7 +1,11 @@
 import { makeStyles, Theme } from '@material-ui/core';
 import { StatusDot, StatusHint } from '@giantswarm/backstage-plugin-ui-react';
-import { type ServerSignInStatusState, type StatusText } from '../hooks';
-import { GatedSignIn, SignInFlow } from '../ServerSignIn';
+import {
+  GatedSignIn,
+  SignInFlow,
+  type ServerSignInStatusState,
+  type StatusText,
+} from '@giantswarm/backstage-plugin-muster-react';
 
 const useStyles = makeStyles((theme: Theme) => ({
   status: {

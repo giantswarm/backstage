@@ -1,8 +1,7 @@
 import { ApiBlueprint } from '@backstage/frontend-plugin-api';
 import { createExtensionTester } from '@backstage/frontend-test-utils';
 import { mockApis } from '@backstage/test-utils';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- fixture MCP servers are muster's.
-import { fixtureMcpServersDataRef } from '@giantswarm/backstage-plugin-muster';
+import { fixtureMcpServersDataRef } from '@giantswarm/backstage-plugin-muster-react';
 
 import {
   AgentManagerCredentialsClient,

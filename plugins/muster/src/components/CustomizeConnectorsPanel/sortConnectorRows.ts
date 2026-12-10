@@ -1,6 +1,9 @@
 import type { SortDescriptor } from '@backstage/ui';
-import { compareListText, compareServerListNames } from '../../lib/serverList';
-import type { ConnectorReach } from './connectorRows';
+import {
+  compareListText,
+  compareServerListNames,
+  type ConnectorReach,
+} from '@giantswarm/backstage-plugin-muster-react';
 
 /** What the Connectors table's sort reads of a row. */
 export type SortableConnectorRow = {

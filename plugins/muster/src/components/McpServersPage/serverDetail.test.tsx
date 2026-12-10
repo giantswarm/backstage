@@ -4,7 +4,10 @@ import {
   DateTimeZoneProvider,
   formatLocalDateFull,
 } from '@giantswarm/backstage-plugin-ui-react';
-import { MCPServer, MCPServerState } from '../../lib/k8s';
+import {
+  MCPServer,
+  type MCPServerState,
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
   AuthChain,
   hasHealthDetails,

@@ -12,15 +12,20 @@ import {
   mockPhoneLayout,
 } from '@giantswarm/backstage-plugin-ui-react/testUtils';
 import { gsAuthProvidersApiRef } from '@giantswarm/backstage-plugin-gs-react';
-import { musterApiRef } from '../../apis';
-import { stubImageLoad } from '../ConnectorLogo/stubImageLoad';
-import type { AuthStatusResponse } from '../../apis/types';
+import { stubImageLoad } from '../../__testUtils__/stubImageLoad';
 import { customizeExternalRouteRef, mcpServersRouteRef } from '../../routes';
-import { MCPServer, MCPServerState, TOOL_GROUP_LABEL } from '../../lib/k8s';
 import { CustomizeConnectorsPanel } from './CustomizeConnectorsPanel';
 import { externalUrlConsentApiRef } from '@giantswarm/backstage-plugin-ui-react';
+import {
+  musterApiRef,
+  type AuthStatusResponse,
+  MCPServer,
+  type MCPServerState,
+  TOOL_GROUP_LABEL,
+} from '@giantswarm/backstage-plugin-muster-react';
 
-jest.mock('../QueryClientProvider', () => ({
+jest.mock('@giantswarm/backstage-plugin-muster-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-muster-react'),
   QueryClientProvider: ({ children }: { children: ReactNode }) => children,
 }));
 

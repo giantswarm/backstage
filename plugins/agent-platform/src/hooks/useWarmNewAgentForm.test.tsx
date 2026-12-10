@@ -6,7 +6,7 @@ import {
   musterApiRef,
   musterServerListQueryKey,
   type MusterApi,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 import { musterAgentManagerInfoQueryKey } from '../lib/queryKeys';
 import {

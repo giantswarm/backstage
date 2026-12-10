@@ -1,7 +1,5 @@
 import { useConnectorAccess } from '../../hooks/useConnectorAccess';
-import { connectorAdminOf } from '../../lib/toolApproval';
 import { familyAccess, instanceAccess } from '../../lib/connectorAccess';
-import { connectorAuthName } from '../../lib/connectorKey';
 import { useServerPageLinks } from '../shared/useServerPageLinks';
 import { FamilySignIn } from '../FamilySignIn';
 import { ReactElement, ReactNode, useMemo, useState } from 'react';
@@ -54,34 +52,41 @@ import {
 } from '@backstage/ui';
 import MoreVertIcon from '@material-ui/icons/MoreVert';
 import {
+  connectorAdminOf,
+  connectorAuthName,
   MCPServer,
-  MCPServerSeverity,
+  type MCPServerSeverity,
   mcpServerStateSeverity,
   worstSeverity,
-} from '../../lib/k8s';
-import { isGitOpsManaged } from '../../lib/gitops';
-import { withInstallationQuery } from '../../lib/installationLink';
-import { isReadOnly } from '../../lib/toolAnnotations';
-import { serverPageResolver } from '../../lib/toolGrouping';
-import { mcpServersRouteRef } from '../../routes';
-import {
+  withInstallationQuery,
+  isReadOnly,
+  serverPageResolver,
   INFRASTRUCTURE_FAMILY_NOTE,
   MUSTER_PAGE_DESCRIPTION,
   rowTags,
-} from '../../lib/connectorTags';
-import {
   familyGroups,
   familyToolGroup,
   fleetManagementClusters,
   partitionServers,
   mcpServerDisplayNames,
-  ServerPageRow,
+  type ServerPageRow,
   type ConnectorAddressResolution,
   serverPageKey,
   serverRowDisplayName,
   serverRowKey,
-} from '../../lib/serverGrouping';
-import { connectorPageKeyLabel } from '../../lib/connectorAddress';
+  connectorPageKeyLabel,
+  deactivatedSignInGate,
+  type ExplainedStatusText,
+  portalOnlyStatus,
+  ServerAuthActions,
+  SEVERITY_DOT_TONE,
+  useServerSignIn,
+  type ConnectorPageTarget,
+  ConnectorPageTargetProvider,
+  ConnectorLogo,
+} from '@giantswarm/backstage-plugin-muster-react';
+import { isGitOpsManaged } from '../../lib/gitops';
+import { mcpServersRouteRef } from '../../routes';
 import { useConnectorAddress } from '../../hooks/useConnectorAddress';
 import { ConnectorNameChoice } from './ConnectorNameChoice';
 import { useMusterInstance, useMusterSession } from '../MusterInstanceProvider';
@@ -106,31 +111,20 @@ import {
 } from '../ServerPage/useServerPageData';
 import { useServerCapabilityCounts } from '../McpServersPage/serverDetail';
 import {
-  deactivatedSignInGate,
-  type ExplainedStatusText,
   familyHealthLabel,
-  portalOnlyStatus,
-  ServerAuthActions,
   serverStateLabel,
-  SEVERITY_DOT_TONE,
   StatusWithHint,
   SessionGate,
   useConnectorIcon,
   useConnectorListPaths,
-  useServerSignIn,
 } from '../shared';
 // Imported directly: the shared barrel stays free of flux-react.
 import { GitOpsEditDialog } from '../shared/GitOpsEditDialog';
 import { addedAt, healthLine, signInLabel } from './connectorFacts';
 import { CallsFactValue } from './CallsFactValue';
-import {
-  ConnectorPageTarget,
-  ConnectorPageTargetProvider,
-} from './connectorPageTarget';
 import { ConnectorToolsTab, useToolSearchState } from './ConnectorToolsTab';
 import { ConnectorCannotConnect } from './ConnectorCannotConnect';
 import { ConnectorDetailsTab } from './ConnectorDetailsTab';
-import { ConnectorLogo } from '../ConnectorLogo';
 import { ConnectorUsageTab } from './ConnectorUsageTab';
 import { useConnectorUsage } from './hooks/useConnectorUsage';
 import { CONNECTOR_USAGE_DAYS, rowServers } from './utils/connectorUsage';

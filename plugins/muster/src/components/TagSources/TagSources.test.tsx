@@ -1,15 +1,16 @@
 import { render, waitFor } from '@testing-library/react';
-
-import { MCPServer, MusterWorkflow } from '../../lib/k8s';
+import {
+  MCPServer,
+  MusterWorkflow,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { ConnectorTagSource, WorkflowTagSource } from './TagSources';
 
 let mockResources: unknown[] = [];
 const mockUseMusterResources = jest.fn();
 
-jest.mock('../QueryClientProvider', () => ({
+jest.mock('@giantswarm/backstage-plugin-muster-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-muster-react'),
   QueryClientProvider: ({ children }: { children: unknown }) => children,
-}));
-jest.mock('../MusterInstanceProvider/useMusterInstallations', () => ({
   useMusterInstallations: () => ({
     installations: [{ name: 'gazelle' }, { name: 'golem' }],
   }),

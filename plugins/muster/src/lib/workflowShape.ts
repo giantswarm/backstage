@@ -1,5 +1,5 @@
 import { countNoun } from '@giantswarm/backstage-plugin-ui-react';
-import type { WorkflowStep } from './k8s';
+import { type WorkflowStep } from '@giantswarm/backstage-plugin-muster-react';
 
 /**
  * A workflow's steps at every depth: what a forEach body or a parallel group
