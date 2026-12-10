@@ -14,12 +14,8 @@ import {
   MusterToolError,
   MusterUnreachableError,
 } from '@giantswarm/backstage-plugin-gs-node';
-import {
-  createRouter,
-  MUSTER_AUTH_HEADER,
-  musterProbeUrl,
-  RouterOptions,
-} from './router';
+import { createRouter, musterProbeUrl, RouterOptions } from './router';
+import { MUSTER_AUTH_HEADER } from '@giantswarm/backstage-plugin-gs-common';
 
 const mockGetMcpUsage = jest.fn();
 const mockGetMcpToolLatency = jest.fn();

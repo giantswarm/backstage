@@ -21,6 +21,7 @@ import {
   sessionExpiredError,
 } from './installationToken';
 import {
+  MUSTER_AUTH_HEADER,
   inputRequiredBodyOf,
   MUSTER_INPUT_REQUIRED_STATUS,
   MUSTER_TOKEN_EXPIRED_TEXT,
@@ -96,13 +97,6 @@ function capabilityQuery(options: FilterCapabilitiesOptions): string {
 export const musterApiRef = createApiRef<MusterApi>({
   id: 'plugin.muster.api',
 });
-
-/**
- * Header carrying the user's OAuth token for the muster server's
- * `authProvider`, read by the muster-backend proxy. Must match
- * MUSTER_AUTH_HEADER in plugins/muster-backend.
- */
-const MUSTER_AUTH_HEADER = 'backstage-muster-authorization';
 
 /**
  * The provider name the home path resolves the main-login token under when

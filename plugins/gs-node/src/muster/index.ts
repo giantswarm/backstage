@@ -17,10 +17,3 @@ export {
   type MusterInputAnswer,
   type MusterUrlElicitation,
 } from '@giantswarm/backstage-plugin-gs-common';
-
-/**
- * Header the Giant Swarm frontends use to forward the user's own token for a
- * muster installation's `authProvider` to the backend plugins that call
- * muster on the user's behalf (muster, plans, roadmap).
- */
-export const MUSTER_AUTH_HEADER = 'backstage-muster-authorization';
