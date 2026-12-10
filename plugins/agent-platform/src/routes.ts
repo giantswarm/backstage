@@ -158,6 +158,9 @@ export const profileRouteRef = createRouteRef();
 // The fleet-wide session list (`/sessions`), the rail's Sessions.
 export const sessionsRouteRef = createRouteRef();
 
+// A phone's Search section (`/find`): the ⌘K palette's search as a page.
+export const searchRouteRef = createRouteRef();
+
 // One session (`/sessions/<installation>/<id>`).
 //
 // The installation is part of the path rather than a query parameter because it

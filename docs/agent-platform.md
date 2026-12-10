@@ -31,9 +31,12 @@ order by it with one comparator (`byLastActive`). The waiting count beside
 "All sessions" opens the list filtered to those sessions. On a phone it becomes a
 bottom bar. A phone held sideways (`PHONE_QUERY`'s second half: a touch screen
 under 500px tall) keeps the phone layout for its content but gets a slim rail
-on the left instead (`PhonePinState`), collapsed for good and holding the
+on the left instead (`PhonePinState`), collapsed for good, under the logo, holding the
 bar's items, so the short side keeps its height. The page runs under the notch
-(`viewport-fit=cover`) and is padded off it by the safe-area insets. The **Platform Portal** item appears only where the deployment also
+(`viewport-fit=cover`) and is padded off it by the safe-area insets. On a
+phone Search is a page (`/find`, `SearchPage`; `/search` is the classic
+portal's) with the ⌘K palette's results, in the content space with the nav in
+view; a desktop keeps the palette. The **Platform Portal** item appears only where the deployment also
 serves the classic portal. The **Notification inbox** (a bell on the rail's
 Profile row, and on a phone the Profile item's menu) lists the sessions that
 need the person, the MCP servers that wait for their sign-in and what other

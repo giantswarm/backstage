@@ -19,6 +19,7 @@ import AddCircleOutlineIcon from '@material-ui/icons/AddCircleOutline';
 import {
   formatLocalDay,
   PHONE_MEDIA,
+  ShellPage,
   stopRowPress,
   usePhoneLayout,
   useTouchInput,
@@ -341,6 +342,37 @@ export function CommandPalette({ renderTrigger }: CommandPaletteProps) {
   );
 }
 
+const noop = () => {};
+
+/**
+ * The search as a page: a phone's Search section (`/find`), in the content
+ * space like the other sections, under the shell's header, with the nav in
+ * view. The same results, chips and rows as the ⌘K palette; a desktop keeps
+ * the palette.
+ */
+export function SearchPage() {
+  const [composerAgent, setComposerAgent] = useState<AgentRow | undefined>(
+    undefined,
+  );
+  return (
+    <AgentPlatformProviders>
+      <ShellPage title="Search">
+        <PaletteDialog
+          variant="page"
+          onClose={noop}
+          onStartWithAgent={setComposerAgent}
+        />
+      </ShellPage>
+      {composerAgent && (
+        <PaletteSessionComposer
+          agent={composerAgent}
+          onClose={() => setComposerAgent(undefined)}
+        />
+      )}
+    </AgentPlatformProviders>
+  );
+}
+
 /**
  * The composer for "start a session with this agent" (⌘↵ on an agent
  * result): the same dialog + handoff the agent detail page and the skill
@@ -428,9 +460,15 @@ function PaletteSessionComposer({
 function PaletteDialog({
   onClose,
   onStartWithAgent,
+  variant = 'dialog',
 }: {
   onClose: () => void;
   onStartWithAgent: (agent: AgentRow) => void;
+  /**
+   * `dialog`: the floating, draggable ⌘K palette. `page`: the same search as
+   * a page's content (`SearchPage`), a phone's Search section.
+   */
+  variant?: 'dialog' | 'page';
 }) {
   const classes = useStyles();
   const navigate = useNavigate();
@@ -790,6 +828,143 @@ function PaletteDialog({
     }
   }
 
+  const body = (
+    <div className={classes.body}>
+      <div className={classes.searchRow}>
+        <SearchIcon fontSize="small" />
+        <input
+          className={classes.input}
+          role="combobox"
+          aria-label={inputLabel}
+          aria-expanded
+          aria-controls={listboxId}
+          aria-autocomplete="list"
+          aria-activedescendant={
+            activeEntry ? optionId(activeEntry) : undefined
+          }
+          placeholder="Search the agent platform…"
+          value={query}
+          onChange={event => onQueryChange(event.target.value)}
+          onKeyDown={onInputKeyDown}
+          // The dialog exists to type into; react-aria focuses the dialog
+          // container, so without this the field has to be clicked first.
+          // Same exception, same reason, as NewSessionDialog.
+          // eslint-disable-next-line jsx-a11y/no-autofocus
+          autoFocus
+        />
+      </div>
+      {/* Every kind holds its place while kinds are read (T11); then only
+            the kinds there is something of, and none for a single kind
+            (T39): a chip that filters down to nothing is noise. */}
+      {chips.length > 0 && (
+        <div className={classes.chips} role="group" aria-label="Filter results">
+          {chips.map(chip => (
+            <button
+              key={chip.id}
+              type="button"
+              className={classes.chip}
+              aria-pressed={filter === chip.id}
+              disabled={chip.isDisabled}
+              onClick={() => onFilterChange(chip.id)}
+            >
+              {chip.label}
+            </button>
+          ))}
+        </div>
+      )}
+      {emptyText && (
+        <div className={classes.empty}>
+          <Text as="p" variant="body-medium" color="secondary">
+            {emptyText}
+          </Text>
+        </div>
+      )}
+      {flatEntries.length > 0 && (
+        <ul
+          ref={listboxRef}
+          id={listboxId}
+          role="listbox"
+          aria-label="Results"
+          className={classes.results}
+        >
+          {groups.map(group => (
+            <li key={group.id} role="presentation">
+              <div className={classes.groupLabel}>
+                <Text variant="body-small" weight="bold" color="secondary">
+                  {group.label}
+                </Text>
+                {group.moreCount > 0 && (
+                  <MoreLink
+                    href={moreHref(group)}
+                    count={group.moreCount}
+                    label={group.label.toLocaleLowerCase()}
+                    onOpen={onClose}
+                  />
+                )}
+              </div>
+              <ul role="presentation" className={classes.groupList}>
+                {group.entries.map(entry => {
+                  const agent = entry.agent;
+                  return (
+                    <PaletteOption
+                      key={entry.id}
+                      entry={entry}
+                      id={optionId(entry)}
+                      isActive={activeEntry?.id === entry.id}
+                      onPointerOver={event =>
+                        onPointerOver(
+                          flatEntries.findIndex(each => each.id === entry.id),
+                          event,
+                        )
+                      }
+                      onOpen={() => openEntry(entry)}
+                      onStartSession={
+                        offersStartButton && agent
+                          ? () => onStartWithAgent(agent)
+                          : undefined
+                      }
+                    />
+                  );
+                })}
+              </ul>
+            </li>
+          ))}
+        </ul>
+      )}
+      {/* Key hints only where there are keys (T22 P7): on touch input the
+            rows are tapped and an agent's row carries its own button. What
+            is still loading is said either way. */}
+      {(!touch || isLoadingAny) && (
+        <div className={classes.footer}>
+          {!touch && (
+            <>
+              <Text variant="body-small" color="secondary">
+                <Kbd>↑</Kbd> <Kbd>↓</Kbd> move
+              </Text>
+              <Text variant="body-small" color="secondary">
+                <EnterKey /> open
+              </Text>
+              {activeEntry?.agent && (
+                <Text variant="body-small" color="secondary">
+                  <Kbd>{mod}</Kbd> <EnterKey /> start a session with this agent
+                </Text>
+              )}
+            </>
+          )}
+          {isLoadingAny && (
+            <Text variant="body-small" color="secondary">
+              Some results are still loading…
+            </Text>
+          )}
+        </div>
+      )}
+    </div>
+  );
+
+  if (variant === 'page') {
+    return body;
+  }
+
   return (
     <Dialog
       isOpen
@@ -828,141 +1003,7 @@ function PaletteDialog({
           Search
         </span>
       </DialogHeader>
-      <div className={classes.body}>
-        <div className={classes.searchRow}>
-          <SearchIcon fontSize="small" />
-          <input
-            className={classes.input}
-            role="combobox"
-            aria-label={inputLabel}
-            aria-expanded
-            aria-controls={listboxId}
-            aria-autocomplete="list"
-            aria-activedescendant={
-              activeEntry ? optionId(activeEntry) : undefined
-            }
-            placeholder="Search the agent platform…"
-            value={query}
-            onChange={event => onQueryChange(event.target.value)}
-            onKeyDown={onInputKeyDown}
-            // The dialog exists to type into; react-aria focuses the dialog
-            // container, so without this the field has to be clicked first.
-            // Same exception, same reason, as NewSessionDialog.
-            // eslint-disable-next-line jsx-a11y/no-autofocus
-            autoFocus
-          />
-        </div>
-        {/* Every kind holds its place while kinds are read (T11); then only
-            the kinds there is something of, and none for a single kind
-            (T39): a chip that filters down to nothing is noise. */}
-        {chips.length > 0 && (
-          <div
-            className={classes.chips}
-            role="group"
-            aria-label="Filter results"
-          >
-            {chips.map(chip => (
-              <button
-                key={chip.id}
-                type="button"
-                className={classes.chip}
-                aria-pressed={filter === chip.id}
-                disabled={chip.isDisabled}
-                onClick={() => onFilterChange(chip.id)}
-              >
-                {chip.label}
-              </button>
-            ))}
-          </div>
-        )}
-        {emptyText && (
-          <div className={classes.empty}>
-            <Text as="p" variant="body-medium" color="secondary">
-              {emptyText}
-            </Text>
-          </div>
-        )}
-        {flatEntries.length > 0 && (
-          <ul
-            ref={listboxRef}
-            id={listboxId}
-            role="listbox"
-            aria-label="Results"
-            className={classes.results}
-          >
-            {groups.map(group => (
-              <li key={group.id} role="presentation">
-                <div className={classes.groupLabel}>
-                  <Text variant="body-small" weight="bold" color="secondary">
-                    {group.label}
-                  </Text>
-                  {group.moreCount > 0 && (
-                    <MoreLink
-                      href={moreHref(group)}
-                      count={group.moreCount}
-                      label={group.label.toLocaleLowerCase()}
-                      onOpen={onClose}
-                    />
-                  )}
-                </div>
-                <ul role="presentation" className={classes.groupList}>
-                  {group.entries.map(entry => {
-                    const agent = entry.agent;
-                    return (
-                      <PaletteOption
-                        key={entry.id}
-                        entry={entry}
-                        id={optionId(entry)}
-                        isActive={activeEntry?.id === entry.id}
-                        onPointerOver={event =>
-                          onPointerOver(
-                            flatEntries.findIndex(each => each.id === entry.id),
-                            event,
-                          )
-                        }
-                        onOpen={() => openEntry(entry)}
-                        onStartSession={
-                          offersStartButton && agent
-                            ? () => onStartWithAgent(agent)
-                            : undefined
-                        }
-                      />
-                    );
-                  })}
-                </ul>
-              </li>
-            ))}
-          </ul>
-        )}
-        {/* Key hints only where there are keys (T22 P7): on touch input the
-            rows are tapped and an agent's row carries its own button. What
-            is still loading is said either way. */}
-        {(!touch || isLoadingAny) && (
-          <div className={classes.footer}>
-            {!touch && (
-              <>
-                <Text variant="body-small" color="secondary">
-                  <Kbd>↑</Kbd> <Kbd>↓</Kbd> move
-                </Text>
-                <Text variant="body-small" color="secondary">
-                  <EnterKey /> open
-                </Text>
-                {activeEntry?.agent && (
-                  <Text variant="body-small" color="secondary">
-                    <Kbd>{mod}</Kbd> <EnterKey /> start a session with this
-                    agent
-                  </Text>
-                )}
-              </>
-            )}
-            {isLoadingAny && (
-              <Text variant="body-small" color="secondary">
-                Some results are still loading…
-              </Text>
-            )}
-          </div>
-        )}
-      </div>
+      {body}
     </Dialog>
   );
 }

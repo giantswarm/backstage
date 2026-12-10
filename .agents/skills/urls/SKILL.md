@@ -104,7 +104,8 @@ there; attach in code, never through config.
 
 ### 1. The URL tree follows the rail
 
-The only roots are `/`, `/sessions`, `/usage`, `/profile`, `/customize`,
+The only roots are `/`, `/sessions`, `/find` (a phone's Search; `/search`
+is the classic portal's), `/usage`, `/profile`, `/customize`,
 `/organizations` and, where the deployment turns it on, `/platform`
 (giantswarm/giantswarm#39295; no classic route uses it). A new root needs a
 decision, a check that no classic route uses it, and an entry in

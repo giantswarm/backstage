@@ -24,7 +24,7 @@ import { homeRouteRef } from '../routes';
 import { useSidewaysPhone } from '../PhonePinState';
 import { RailFrame } from './RailFrame';
 import { RailItem } from './RailItem';
-import { type RailLayout, useBarItemStyles } from './railLayout';
+import { type RailLayout } from './railLayout';
 import { SkipLink } from './SkipLink';
 
 const useStyles = makeStyles({
@@ -156,24 +156,10 @@ function PaletteSearchItem({
   className: string;
   hintClassName: string;
 }) {
-  const barClasses = useBarItemStyles();
+  // A phone's Search is a page, the `search` nav item; this is the desktop
+  // rail's ⌘K palette.
   if (!CommandPalette) {
     return null;
-  }
-  if (layout === 'bar') {
-    // A phone has no ⌘K to hint at: the icon and its label, nothing else.
-    return (
-      <CommandPalette
-        renderTrigger={open => (
-          <li className={barClasses.slot}>
-            <button type="button" className={barClasses.item} onClick={open}>
-              <SearchIcon fontSize="small" />
-              <span className={barClasses.label}>Search</span>
-            </button>
-          </li>
-        )}
-      />
-    );
   }
   const compact = layout === 'collapsed';
   const shortcut = /mac|iphone|ipad|ipod/i.test(navigator.platform)
@@ -278,13 +264,6 @@ function AgentShellRail() {
                   layout="bar"
                   menuItems={'menu' in item ? inProfileMenu : undefined}
                 />
-                {item.id === SEARCH_FOLLOWS.bar && (
-                  <PaletteSearchItem
-                    layout="bar"
-                    className={classes.railButton}
-                    hintClassName={classes.shortcutHint}
-                  />
-                )}
               </Fragment>
             ))}
           </ul>
@@ -309,13 +288,6 @@ function AgentShellRail() {
           layout="collapsed"
           menuItems={'menu' in item ? inProfileMenu : undefined}
         />
-        {item.id === SEARCH_FOLLOWS.bar && (
-          <PaletteSearchItem
-            layout="collapsed"
-            className={classes.railButton}
-            hintClassName={classes.shortcutHint}
-          />
-        )}
       </Fragment>
     );
     const sidewaysList = `${classes.list} ${classes.compactList}`;
@@ -323,7 +295,22 @@ function AgentShellRail() {
       <>
         <SkipLink />
         <RailFrame resizable={false}>
-          <Flex direction="column" py="2" px="2" className={classes.column}>
+          <Flex
+            direction="column"
+            gap="3"
+            py="3"
+            px="2"
+            className={classes.column}
+          >
+            {/* The logo leads home, as on the collapsed desktop rail. */}
+            <Link
+              standalone
+              href={homeRoute?.()}
+              aria-label="Agent Platform"
+              className={`${classes.logo} ${classes.compactLogo}`}
+            >
+              <LogoIcon />
+            </Link>
             <ul className={sidewaysList}>
               {inRail.filter(item => !('menu' in item)).map(railItem)}
             </ul>
