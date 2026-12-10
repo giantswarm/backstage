@@ -17,6 +17,7 @@
  */
 
 import {
+  looksNotConnected,
   type ModelManagerFailureCode,
   type ModelManagerRefusalCode,
   parseToolErrorCode,
@@ -25,7 +26,6 @@ import {
 import { musterSignInRequiredOf } from '@giantswarm/backstage-plugin-muster';
 import { safeWebURL } from '@giantswarm/backstage-plugin-ui-react';
 
-import { looksNotConnected } from '@giantswarm/backstage-plugin-muster';
 import type { CommitAgentResult } from './agentManager';
 
 /** The MCPServer name muster registers model-manager under. */

@@ -1,6 +1,6 @@
 import { connectorAuthName } from '../../lib/connectorKey';
 import { useMemo } from 'react';
-import { useInstallationInventory } from '@giantswarm/backstage-plugin-gs';
+import { useInstallationInventory } from '@giantswarm/backstage-plugin-gs-react';
 import {
   type TagSourceProps,
   useReportTags,

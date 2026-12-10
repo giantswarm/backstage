@@ -1,5 +1,5 @@
 import { ConfigReader } from '@backstage/config';
-import { setSignedInConfig } from '@giantswarm/backstage-plugin-gs-react';
+import { setSignedInConfig } from '../../signedInConfig';
 import {
   __resetInstallationsConfigForTests,
   getInstallationsConfig,

@@ -12,6 +12,7 @@
  */
 
 import {
+  looksNotConnected,
   AGENT_MANAGER_REFUSAL_CODES,
   type AgentManagerRefusalCode,
   parseToolErrorCode,
@@ -20,7 +21,6 @@ import {
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Agent-manager calls share Muster's connection and sign-in contract.
 import {
   type MusterServerPresence,
-  looksNotConnected,
   musterSignInRequiredOf,
 } from '@giantswarm/backstage-plugin-muster';
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- the managers' commit answer is muster's plumbing.

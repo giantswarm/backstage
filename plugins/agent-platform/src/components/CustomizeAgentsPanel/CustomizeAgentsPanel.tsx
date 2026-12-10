@@ -25,7 +25,7 @@ import StarBorderIcon from '@material-ui/icons/StarBorder';
 import {
   InventoryFailureGate,
   useInstallationInventory,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-react';
 import {
   type CatalogFacet,
   CatalogFilterBar,

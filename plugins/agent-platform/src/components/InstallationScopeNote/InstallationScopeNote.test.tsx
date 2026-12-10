@@ -1,5 +1,5 @@
 import { render, renderHook, screen } from '@testing-library/react';
-import type { InstallationInventoryEntry } from '@giantswarm/backstage-plugin-gs';
+import type { InstallationInventoryEntry } from '@giantswarm/backstage-plugin-gs-react';
 import {
   InstallationScopeNote,
   useUnknownScopePin,
@@ -7,7 +7,8 @@ import {
 
 let mockScope = 'all';
 let mockEntries: InstallationInventoryEntry[] = [];
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   ALL_INSTALLATIONS: 'all',
   PLATFORM_COMPONENT_LABELS: {
     kagent: 'kagent',
@@ -16,7 +17,7 @@ jest.mock('@giantswarm/backstage-plugin-gs', () => ({
     capi: 'Cluster API',
   },
   installationsWithoutComponent: jest.requireActual(
-    '@giantswarm/backstage-plugin-gs',
+    '@giantswarm/backstage-plugin-gs-react',
   ).installationsWithoutComponent,
   useInstallationScope: () => ({ scope: mockScope, isLoading: false }),
   useInstallationInventory: () => ({ entries: mockEntries }),

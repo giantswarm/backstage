@@ -12,7 +12,8 @@ type ScopeSelectProps = {
 
 let mockScopeSelectProps: ScopeSelectProps | undefined;
 const mockScope = { isSingleInstallation: false, isLoading: false };
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   InstallationScopeSelect: (props: ScopeSelectProps) => {
     mockScopeSelectProps = props;
     return <div data-testid="scope-select">{props.label}</div>;

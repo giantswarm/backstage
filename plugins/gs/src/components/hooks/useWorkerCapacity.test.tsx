@@ -7,7 +7,7 @@ import {
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderHook, waitFor } from '@testing-library/react';
 import { Cluster } from '@giantswarm/backstage-plugin-kubernetes-react';
-import { mimirApiRef } from '../../apis/mimir';
+import { mimirApiRef } from '@giantswarm/backstage-plugin-gs-react';
 import { getClusterKey, useWorkerCapacity } from './useWorkerCapacity';
 
 const HEALTHY = 'installation-a';

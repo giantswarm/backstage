@@ -12,7 +12,6 @@ import {
   ModelConfig,
   RemoteMCPServer,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GS owns the shared installation inventory.
 import {
   ALL_INSTALLATIONS,
   classifyInventoryFailure,
@@ -23,7 +22,7 @@ import {
   type InstallationInventoryEntry,
   type InstallationScope,
   type InventoryFailure,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-react';
 import { joinNames } from '@giantswarm/backstage-plugin-ui-react';
 import { modelLabel } from '../../lib/modelLabel';
 import {

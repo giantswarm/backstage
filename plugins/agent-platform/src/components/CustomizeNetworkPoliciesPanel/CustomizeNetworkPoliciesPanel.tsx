@@ -11,12 +11,11 @@ import {
   Text,
   useTable,
 } from '@backstage/ui';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- The installation scope is gs's, shared by the Customize screen.
 import {
   ALL_INSTALLATIONS,
   applyInstallationScope,
   useInstallationScope,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-react';
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- The Owner filter, its address and its words are muster's, shared with the Connectors list.
 import {
   connectorOwnerLabels,

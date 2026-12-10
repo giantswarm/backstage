@@ -3,12 +3,11 @@ import {
   Agent,
   useResources,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Installation scope is shared by the shell and plugin pages.
 import {
   applyInstallationScope,
   useInstallationInventory,
   useInstallationScope,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-react';
 import { getAgentsRefetchInterval } from '../components/AgentsDataProvider/helpers';
 import { useOrganizationDirectory } from '../components/OrganizationDirectoryProvider';
 import {

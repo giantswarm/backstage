@@ -3,7 +3,7 @@ import {
   plansAuthApiRef,
   PlansMainAuth,
 } from '@giantswarm/backstage-plugin-plans';
-import { gsAuthProvidersApiRef } from '@giantswarm/backstage-plugin-gs';
+import { gsAuthProvidersApiRef } from '@giantswarm/backstage-plugin-gs-react';
 import { getOptionalMainAuthApi } from '../auth/getOptionalMainAuthApi';
 
 /**

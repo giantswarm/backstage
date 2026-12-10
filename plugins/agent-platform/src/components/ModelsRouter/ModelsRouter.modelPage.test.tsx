@@ -31,13 +31,6 @@ import { ModelsRouter } from './ModelsRouter';
 // it offers Edit for a model agent-manager wrote depends on the directory the
 // route provides. Everything else the page reads is a fixed answer.
 let mockModel: ModelConfig;
-// No inventory: the organization directory asks muster's whole list.
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
-  ...jest.requireActual('@giantswarm/backstage-plugin-gs'),
-  useInstallationInventory: jest.requireActual(
-    '../../lib/__fixtures__/installationInventory',
-  ).useFakeInstallationInventory,
-}));
 jest.mock('@giantswarm/backstage-plugin-kubernetes-react', () => ({
   ...jest.requireActual('@giantswarm/backstage-plugin-kubernetes-react'),
   useResource: () => ({ resource: mockModel, isLoading: false, errors: [] }),
@@ -49,6 +42,10 @@ jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
     config: { getOptional: () => undefined },
     isLoading: false,
   }),
+  // No inventory: the organization directory asks muster's whole list.
+  useInstallationInventory: jest.requireActual(
+    '../../lib/__fixtures__/installationInventory',
+  ).useFakeInstallationInventory,
 }));
 jest.mock('../ServingProvider', () => ({
   ServingProvider: ({ children }: { children: ReactNode }) => <>{children}</>,

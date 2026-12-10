@@ -6,23 +6,24 @@ import {
   useNavigate,
 } from 'react-router-dom';
 import { useRouteRef } from '@backstage/frontend-plugin-api';
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import {
   PlatformClusterRoute,
   PlatformClustersPanel,
   PlatformClustersProvider,
   type PlatformLinks,
   PlatformLinksProvider,
-  useMainSessionEnd,
   usePlatformClustersCount,
 } from '@giantswarm/backstage-plugin-gs';
+import { useMainSessionEnd } from '@giantswarm/backstage-plugin-gs-react';
 import {
   CreateClusterButton,
   CreateClusterPage,
   type CreateClusterLinks,
-  ClusterActionsMenu,
+  ClusterMoreActionsMenu,
 } from '@giantswarm/backstage-plugin-cluster-manager';
 import {
+  type MoreActionsMenuItem,
   PageHeaderActionsProvider,
   ShellDocumentTitle,
   ShellPage,
@@ -110,11 +111,16 @@ function PlatformCreateClusterPage() {
 function PlatformClusterPageWithActions() {
   const { clusters } = usePlatformLinks();
   const navigate = useNavigate();
-  const actions = useMemo(
-    () => <ClusterActionsMenu onRemoved={() => navigate(clusters)} />,
+  const renderMenu = useCallback(
+    (items: MoreActionsMenuItem[]) => (
+      <ClusterMoreActionsMenu
+        items={items}
+        onRemoved={() => navigate(clusters)}
+      />
+    ),
     [clusters, navigate],
   );
-  return <PlatformClusterRoute actions={actions} />;
+  return <PlatformClusterRoute renderMenu={renderMenu} />;
 }
 
 /** Opens the first tab, keeping the query string. */

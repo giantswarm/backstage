@@ -14,16 +14,11 @@ import {
   RoadmapSchemaResponse,
   RoadmapSubIssuesResponse,
 } from './types';
+import { MUSTER_AUTH_HEADER } from '@giantswarm/backstage-plugin-gs-common';
 
 export const roadmapApiRef = createApiRef<RoadmapApi>({
   id: 'plugin.roadmap.api',
 });
-
-/**
- * Header carrying the caller's muster token to the roadmap backend. Must
- * match MUSTER_AUTH_HEADER in @giantswarm/backstage-plugin-gs-node.
- */
-const MUSTER_AUTH_HEADER = 'backstage-muster-authorization';
 
 /**
  * The caller has no grant for the board's pro server in muster yet. `authUrl`

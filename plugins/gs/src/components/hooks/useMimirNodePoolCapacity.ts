@@ -5,17 +5,19 @@ import {
   useQueries,
 } from '@tanstack/react-query';
 import { isAwaitingData } from '@giantswarm/backstage-plugin-ui-react';
-import { MimirMetricSample } from '../../apis/mimir';
+import {
+  MimirMetricSample,
+  mimirQueryRetry,
+  sanitizePromQLValue,
+  useMimirQueryFn,
+} from '@giantswarm/backstage-plugin-gs-react';
 import {
   KubeNodeLabels,
   KubeNodeStatusCapacity,
   KubeNodeStatusCondition,
 } from '@giantswarm/backstage-plugin-gs-common';
 import { NodePoolMetrics } from '../clusters/nodePools';
-import { mimirQueryRetry } from './mimirRetry';
-import { sanitizePromQLValue } from './promql';
 import { useMimirInstallations } from './useMimirInstallations';
-import { useMimirQueryFn } from './useMimirQueryFn';
 
 /**
  * Per-pool Ready node count and CPU and memory capacity of the given

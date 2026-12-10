@@ -1,21 +1,12 @@
 import { useState } from 'react';
 import { toastApiRef, useApi } from '@backstage/frontend-plugin-api';
-import {
-  Button,
-  ButtonIcon,
-  Flex,
-  Menu,
-  MenuItem,
-  MenuTrigger,
-  Text,
-} from '@backstage/ui';
-import DeleteOutlineIcon from '@material-ui/icons/DeleteOutline';
-import MoreVertIcon from '@material-ui/icons/MoreVert';
+import { Button } from '@backstage/ui';
 import {
   DisabledAction,
-  MENU_WIDTH,
+  MoreActionsMenu,
+  type MoreActionsMenuItem,
 } from '@giantswarm/backstage-plugin-ui-react';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- the installations and the Clusters page's target are gs's.
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- the Clusters page's target is gs's.
 import {
   useClusterPageTarget,
   type ClusterPageTarget,
@@ -225,84 +216,72 @@ export function DeleteClusterAction() {
   );
 }
 
-/** bui sets a menu item one line high: a disabled one holds its reason too. */
-const TWO_LINES = {
-  height: 'auto',
-  minHeight: '2rem',
-  paddingBlock: 'var(--bui-space-1)',
-};
+/** The id of Delete cluster… in the page's ⋮ menu. */
+const DELETE_ITEM_ID = 'delete-cluster';
 
 /**
- * The kebab menu of the Platform section's cluster page, with **Delete
- * cluster…** by the classic page's rule (`useDeleteClusterOffer`): disabled,
- * with the reason under it, where the installation's muster has no per-user
- * sign-in; no menu where nothing is offered. Once the dialog lets go of the
- * removal it says how the removal stands and calls `onRemoved`, where the
- * app leaves for the clusters list. Renders inside the page's cluster
- * provider, which `useClusterPageTarget` reads.
+ * The ⋮ menu of the Platform section's cluster page: the page's own `items`,
+ * then **Delete cluster…** by the classic page's rule
+ * (`useDeleteClusterOffer`), set apart from them, disabled with the reason
+ * where the installation's muster has no per-user sign-in, and left out
+ * where nothing is offered. Once the dialog lets go of the removal it says
+ * how the removal stands and calls `onRemoved`, where the app leaves for the
+ * clusters list. Renders inside the page's cluster provider, which
+ * `useClusterPageTarget` reads (`PlatformClusterPage`'s `renderMenu`).
  */
-export function ClusterActionsMenu({ onRemoved }: { onRemoved: () => void }) {
+export function ClusterMoreActionsMenu({
+  items,
+  onRemoved,
+}: {
+  items: MoreActionsMenuItem[];
+  onRemoved: () => void;
+}) {
   const toastApi = useApi(toastApiRef);
   const offer = useDeleteClusterOffer();
   const name = offer.subject?.name;
-  if (!offer.disabledReason && !offer.available) {
-    return null;
-  }
   const disabled = Boolean(offer.disabledReason);
+  const withDelete: MoreActionsMenuItem[] =
+    (offer.offered && offer.available) || disabled
+      ? [
+          ...items,
+          {
+            id: DELETE_ITEM_ID,
+            label: 'Delete cluster…',
+            danger: true,
+            separatorBefore: items.length > 0,
+            isDisabled: disabled,
+            disabledReason: offer.disabledReason,
+            onAction: () => offer.setOpened(offer.offered),
+          },
+        ]
+      : items;
   return (
     <>
-      {(offer.offered || disabled) && (
-        <MenuTrigger>
-          <ButtonIcon
-            icon={<MoreVertIcon />}
-            aria-label="Cluster actions"
-            variant="tertiary"
-          />
-          <Menu maxWidth={MENU_WIDTH}>
-            <MenuItem
-              color="danger"
-              iconStart={<DeleteOutlineIcon />}
-              isDisabled={disabled}
-              style={disabled ? TWO_LINES : undefined}
-              textValue="Delete cluster…"
-              onAction={() => offer.setOpened(offer.offered)}
-            >
-              {disabled ? (
-                <Flex direction="column" gap="0.5">
-                  <span>Delete cluster…</span>
-                  <Text variant="body-small" color="secondary">
-                    {offer.disabledReason}
-                  </Text>
-                </Flex>
-              ) : (
-                'Delete cluster…'
-              )}
-            </MenuItem>
-          </Menu>
-        </MenuTrigger>
+      <MoreActionsMenu items={withDelete} />
+      {offer.available && (
+        <OfferedDeleteDialog
+          offer={offer}
+          onDeleted={outcome => {
+            toastApi.post(
+              outcome === 'complete'
+                ? {
+                    title: `${name ?? 'The cluster'} is deleted`,
+                    description: 'Nothing of it is left.',
+                    status: 'success',
+                    timeout: 8000,
+                  }
+                : {
+                    title: `${name ?? 'The cluster'} is being deleted`,
+                    description:
+                      'helm-controller uninstalls it; the list shows it until it is gone.',
+                    status: 'success',
+                    timeout: 8000,
+                  },
+            );
+            onRemoved();
+          }}
+        />
       )}
-      <OfferedDeleteDialog
-        offer={offer}
-        onDeleted={outcome => {
-          toastApi.post(
-            outcome === 'complete'
-              ? {
-                  title: `${name ?? 'The cluster'} is deleted`,
-                  description: 'Nothing of it is left.',
-                  status: 'success',
-                  timeout: 8000,
-                }
-              : {
-                  title: `${name ?? 'The cluster'} is being deleted`,
-                  description:
-                    'helm-controller uninstalls it; the list shows it until it is gone.',
-                  status: 'success',
-                  timeout: 8000,
-                },
-          );
-          onRemoved();
-        }}
-      />
     </>
   );
 }

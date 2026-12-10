@@ -21,8 +21,8 @@ import {
 
 // Which installations run muster, as the test answers it: none known (no
 // inventory) unless a test says.
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
-  ...jest.requireActual('@giantswarm/backstage-plugin-gs'),
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useInstallationInventory: jest.requireActual(
     '../../lib/__fixtures__/installationInventory',
   ).useFakeInstallationInventory,

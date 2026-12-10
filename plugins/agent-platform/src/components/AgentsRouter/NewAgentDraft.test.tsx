@@ -41,7 +41,8 @@ jest.mock('../ModelConfigsProvider', () => ({
     modelConfigsFor: () => [],
   }),
 }));
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useInstallations: () => ({
     installations: [{ name: 'alpha' }, { name: 'beta' }],
     isLoading: false,

@@ -14,7 +14,8 @@ jest.mock('../MusterInstanceProvider/useMusterInstallations', () => ({
     installations: [{ name: 'gazelle' }, { name: 'golem' }],
   }),
 }));
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useInstallationInventory: () => ({
     entries: [],
     installationsWith: () => [],

@@ -1,5 +1,5 @@
 export {
-  ClusterActionsMenu,
+  ClusterMoreActionsMenu,
   CreateClusterAction,
   DeleteClusterAction,
   DisabledCreateCluster,

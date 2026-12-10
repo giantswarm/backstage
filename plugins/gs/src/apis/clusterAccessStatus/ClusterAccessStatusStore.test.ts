@@ -1,5 +1,5 @@
 import { ClusterAccessStatusStore } from './ClusterAccessStatusStore';
-import { ClusterAccessStatusEntry } from './types';
+import { ClusterAccessStatusEntry } from '@giantswarm/backstage-plugin-gs-react';
 import { SESSION_EXPIRED_MESSAGE } from '@giantswarm/backstage-plugin-kubernetes-react';
 
 /** Let zen-observable flush its (next-tick) deliveries. */

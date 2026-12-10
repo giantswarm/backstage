@@ -40,8 +40,8 @@ const issued = new Set<string>();
 /** Answers by query string; an empty vector otherwise. */
 const answers = new Map<string, unknown[]>();
 
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
-  ...jest.requireActual('@giantswarm/backstage-plugin-gs'),
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useMimirQuery: (options: { query: string; enabled?: boolean }) =>
     stub(options),
   useMimirRangeQuery: (options: { query: string; enabled?: boolean }) =>
@@ -650,7 +650,25 @@ describe("useLlmUsage narrowed to an organization's two lines", () => {
     // show without its public line, then change.
     const all = renderHook(() => useLlmUsage('gazelle', { days: 7 }));
     expect(all.result.current.isLoading).toBe(true);
+    expect(all.result.current.usage).toBeUndefined();
+  });
+
+  it('reads the figures narrowed to an organization only once its public line is known', () => {
+    organizationsState.isLoading = true;
+
+    renderHook(() => useLlmUsage('gazelle', { days: 7, org: 'agents-acme' }));
+
     expect(issued.size).toBe(0);
+  });
+
+  it("reads every organization's figures while the organizations are still being read", () => {
+    organizationsState.isLoading = true;
+
+    renderHook(() => useLlmUsage('gazelle', { days: 7 }));
+
+    // The listing only charges rows; the queries name no namespace, so
+    // waiting for it would add its time to the page's.
+    expect(issued).toContain(llmUsageQueriesFor({ days: 7 }).cost);
   });
 
   it("charges the public namespace to its organization's row across every organization", () => {

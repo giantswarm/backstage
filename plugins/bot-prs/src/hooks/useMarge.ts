@@ -7,7 +7,7 @@ import {
   applyInstallationScope,
   useInstallationScope,
   useInstallations,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-react';
 
 import {
   useMusterServerAvailability,

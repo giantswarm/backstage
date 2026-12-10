@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import type { ClusterPageTarget } from '@giantswarm/backstage-plugin-gs';
 
 import {
-  ClusterActionsMenu,
+  ClusterMoreActionsMenu,
   CreateClusterAction,
   DeleteClusterAction,
 } from './ClusterActions';
@@ -21,6 +21,9 @@ jest.mock('@backstage/frontend-plugin-api', () => ({
 
 jest.mock('@giantswarm/backstage-plugin-gs', () => ({
   useClusterPageTarget: () => mockTarget(),
+}));
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useInstallations: () => ({
     installations: [{ name: 'inst-1' }, { name: 'inst-2' }],
   }),
@@ -236,7 +239,13 @@ describe('CreateClusterAction', () => {
   });
 });
 
-describe('ClusterActionsMenu', () => {
+const OWN = [{ id: 'manifest', label: 'View manifest', onAction: jest.fn() }];
+
+function renderMenu(onRemoved = jest.fn()) {
+  return render(<ClusterMoreActionsMenu items={OWN} onRemoved={onRemoved} />);
+}
+
+describe('ClusterMoreActionsMenu', () => {
   beforeEach(() => {
     mockInfoLost.current = false;
     mockToast.post.mockReset();
@@ -245,31 +254,37 @@ describe('ClusterActionsMenu', () => {
     }));
   });
 
-  it('offers Delete cluster… in the kebab menu of a cluster create_cluster made', async () => {
+  it("adds Delete cluster… to the page's own ⋮ menu, last and set apart, on a cluster create_cluster made", async () => {
     const user = userEvent.setup();
     mockTarget.mockReturnValue(CREATED);
-    render(<ClusterActionsMenu onRemoved={jest.fn()} />);
+    renderMenu();
 
     expect(
-      screen.queryByRole('button', { name: 'Delete' }),
-    ).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Cluster actions' }));
-    await user.click(
-      await screen.findByRole('menuitem', { name: 'Delete cluster…' }),
-    );
+      screen.getAllByRole('button', { name: 'More actions' }),
+    ).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
+    const items = await screen.findAllByRole('menuitem');
+    expect(items.map(item => item.textContent)).toEqual([
+      'View manifest',
+      'Delete cluster…',
+    ]);
+    expect(screen.getByRole('separator')).toBeInTheDocument();
+    await user.click(items[1]);
 
     expect(screen.getByRole('dialog')).toHaveTextContent(
       'Delete cluster demo1?',
     );
   });
 
-  it('offers no menu on a cluster create_cluster did not make', () => {
+  it("keeps only the page's own items on a cluster create_cluster did not make", async () => {
+    const user = userEvent.setup();
     mockTarget.mockReturnValue({ ...CREATED, helmRelease: undefined });
-    render(<ClusterActionsMenu onRemoved={jest.fn()} />);
+    renderMenu();
 
-    expect(
-      screen.queryByRole('button', { name: 'Cluster actions' }),
-    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
+    const items = await screen.findAllByRole('menuitem');
+    expect(items.map(item => item.textContent)).toEqual(['View manifest']);
+    expect(screen.queryByRole('separator')).toBeNull();
   });
 
   it('shows Delete cluster… disabled, with the reason, where muster has no per-user sign-in', async () => {
@@ -278,9 +293,9 @@ describe('ClusterActionsMenu', () => {
     mockAvailability.mockImplementation(() => ({
       presenceOf: () => 'sharedIdentity',
     }));
-    render(<ClusterActionsMenu onRemoved={jest.fn()} />);
+    renderMenu();
 
-    await user.click(screen.getByRole('button', { name: 'Cluster actions' }));
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
     const item = await screen.findByRole('menuitem', {
       name: /Delete cluster…/,
     });
@@ -299,8 +314,8 @@ describe('ClusterActionsMenu', () => {
       const user = userEvent.setup();
       const onRemoved = jest.fn();
       mockTarget.mockReturnValue(CREATED);
-      render(<ClusterActionsMenu onRemoved={onRemoved} />);
-      await user.click(screen.getByRole('button', { name: 'Cluster actions' }));
+      renderMenu(onRemoved);
+      await user.click(screen.getByRole('button', { name: 'More actions' }));
       await user.click(
         await screen.findByRole('menuitem', { name: 'Delete cluster…' }),
       );

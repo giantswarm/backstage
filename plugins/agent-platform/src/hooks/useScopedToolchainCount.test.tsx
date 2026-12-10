@@ -12,8 +12,8 @@ let mockAvailabilityLoading: boolean;
 let mockMusterApi: object | undefined;
 const mockListToolchains = jest.fn();
 
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
-  ...jest.requireActual('@giantswarm/backstage-plugin-gs'),
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useInstallationInventory: () => ({
     installationsWith: () => mockMusterInstallations,
     isLoading: false,

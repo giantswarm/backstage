@@ -1,4 +1,4 @@
-import { MimirMetricSample } from '../../apis/mimir/types';
+import { MimirMetricSample } from '@giantswarm/backstage-plugin-gs-react';
 import {
   EnvoyGatewayBackendTrafficPolicyInfo,
   EnvoyGatewaySecurityPolicyCreated,

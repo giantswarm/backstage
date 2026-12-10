@@ -138,7 +138,8 @@ jest.mock('../../hooks', () => ({
   }),
 }));
 let mockMimir: boolean | undefined = true;
-jest.mock('../../hooks/useMimirAvailable', () => ({
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useMimirAvailable: () => mockMimir,
 }));
 jest.mock('../PlatformClusterGateways', () => ({

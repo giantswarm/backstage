@@ -34,6 +34,7 @@ import {
   ManifestDialog,
   Mono,
   MoreActionsMenu,
+  type MoreActionsMenuItem,
   ShellPage,
   ShellPageBadgeSkeleton,
   ShellPageFactsSkeleton,
@@ -85,7 +86,7 @@ import {
   isManagementCluster,
   LIVE_CLUSTER_REFRESH_MS,
 } from '../../clusters/utils';
-import { useMimirAvailable } from '../../hooks/useMimirAvailable';
+import { useMimirAvailable } from '@giantswarm/backstage-plugin-gs-react';
 import { PlatformClusterGateways } from '../PlatformClusterGateways';
 import { PlatformClusterNodePools } from '../PlatformClusterNodePools';
 import { PlatformClusterRBAC } from '../PlatformClusterRBAC';
@@ -535,8 +536,22 @@ function DeletingNotice({ refreshError }: { refreshError: Error | null }) {
   );
 }
 
-/** The page of a cluster that has been read, with the app's `actions` in its header. */
-function ClusterPage({ actions }: { actions?: ReactNode }) {
+/**
+ * The header's ⋮ menu, from the page's own items. `PlatformClusterPage`'s
+ * `renderMenu` replaces it, to add the app's items to the same menu.
+ */
+export type RenderClusterMenu = (items: MoreActionsMenuItem[]) => ReactNode;
+
+const renderOwnMenu: RenderClusterMenu = items => (
+  <MoreActionsMenu items={items} />
+);
+
+/** The page of a cluster that has been read, with the app's items in its ⋮ menu. */
+function ClusterPage({
+  renderMenu = renderOwnMenu,
+}: {
+  renderMenu?: RenderClusterMenu;
+}) {
   const { cluster, installationName, isDeleting } = useCurrentCluster();
   const { refreshError } = useAsyncCluster();
   const name = cluster.getName();
@@ -588,29 +603,24 @@ function ClusterPage({ actions }: { actions?: ReactNode }) {
         <PlatformClusterStatusDot status={calculateClusterStatus(cluster)} />
       }
       description={summaryOf(cluster, installationName)}
-      actions={actions}
-      menu={
-        <MoreActionsMenu
-          items={[
-            // Left out where no command can be built: a menu item cannot
-            // say why it is missing.
-            ...(loginCommand
-              ? [
-                  {
-                    id: 'copy-login',
-                    label: 'Copy login command',
-                    onAction: () => void copyLoginCommand(loginCommand),
-                  },
-                ]
-              : []),
-            {
-              id: 'manifest',
-              label: 'View manifest',
-              onAction: () => setManifestOpen(true),
-            },
-          ]}
-        />
-      }
+      menu={renderMenu([
+        // Left out where no command can be built: a menu item cannot
+        // say why it is missing.
+        ...(loginCommand
+          ? [
+              {
+                id: 'copy-login',
+                label: 'Copy login command',
+                onAction: () => void copyLoginCommand(loginCommand),
+              },
+            ]
+          : []),
+        {
+          id: 'manifest',
+          label: 'View manifest',
+          onAction: () => setManifestOpen(true),
+        },
+      ])}
       tabs={tabs}
       tabsBasePath={basePath}
       aside={isOverview ? <ClusterFacts /> : undefined}
@@ -788,7 +798,13 @@ function InstallerOnly({
  * in its environment, a failed read (with its cause, whatever the installer
  * says), only its installer left (see `InstallerOnly`), or read.
  */
-function ClusterRead({ name, actions }: { name: string; actions?: ReactNode }) {
+function ClusterRead({
+  name,
+  renderMenu,
+}: {
+  name: string;
+  renderMenu?: RenderClusterMenu;
+}) {
   const {
     cluster,
     clusterApp,
@@ -804,7 +820,7 @@ function ClusterRead({ name, actions }: { name: string; actions?: ReactNode }) {
   // be read (an imported cluster has neither App nor HelmRelease): the page
   // needs that only for its GitOps section and technical details.
   if (cluster) {
-    return <ClusterPage actions={actions} />;
+    return <ClusterPage renderMenu={renderMenu} />;
   }
   if (loading) {
     return <LoadingPage name={name} />;
@@ -938,17 +954,18 @@ function hideClassicErrors(): boolean {
  * through the query client of the `PlatformClustersProvider` above it, which
  * the clusters list reads through too.
  *
- * `actions`, from the app, go to the header of a cluster that was read; they
- * render inside the cluster's provider and read it with
- * `useClusterPageTarget`, as the classic page's attached actions do (Delete,
- * of the cluster-manager plugin). Memoize it: it is an element.
+ * `renderMenu`, from the app, renders the header's ⋮ menu of a cluster that
+ * was read, from the page's own items, so that the app adds its own to the
+ * same menu (Delete cluster…, of the cluster-manager plugin). What it renders
+ * sits inside the cluster's provider and reads it with
+ * `useClusterPageTarget`, as the classic page's attached actions do.
  */
 export function PlatformClusterPage({
   address,
-  actions,
+  renderMenu,
 }: {
   address: ClusterAddress;
-  actions?: ReactNode;
+  renderMenu?: RenderClusterMenu;
 }) {
   return (
     <ErrorsProvider ignoreError={hideClassicErrors}>
@@ -956,7 +973,7 @@ export function PlatformClusterPage({
           same query client and its cache. */}
       <EnvironmentGate key={addressKey(address)} address={address}>
         <ClusterProvider address={address}>
-          <ClusterRead name={address.name} actions={actions} />
+          <ClusterRead name={address.name} renderMenu={renderMenu} />
         </ClusterProvider>
       </EnvironmentGate>
     </ErrorsProvider>
@@ -966,9 +983,13 @@ export function PlatformClusterPage({
 /**
  * The page at its address: `<installationName>/<namespace>/<name>`, mounted
  * by the app's Platform page under a splat route, with the app's header
- * `actions` (see `PlatformClusterPage`).
+ * `renderMenu` (see `PlatformClusterPage`).
  */
-export function PlatformClusterRoute({ actions }: { actions?: ReactNode }) {
+export function PlatformClusterRoute({
+  renderMenu,
+}: {
+  renderMenu?: RenderClusterMenu;
+}) {
   const { installationName, namespace, name } = useParams();
   const address = useMemo(
     () =>
@@ -980,7 +1001,7 @@ export function PlatformClusterRoute({ actions }: { actions?: ReactNode }) {
   if (!address) {
     return null;
   }
-  return <PlatformClusterPage address={address} actions={actions} />;
+  return <PlatformClusterPage address={address} renderMenu={renderMenu} />;
 }
 
 function addressKey(address: ClusterAddress): string {

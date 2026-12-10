@@ -1,6 +1,8 @@
 import { useMemo } from 'react';
-import { useMimirQuery } from './useMimirQuery';
-import { MimirMetricSample } from '../../apis/mimir/types';
+import {
+  useMimirQuery,
+  MimirMetricSample,
+} from '@giantswarm/backstage-plugin-gs-react';
 import {
   CertmanagerCertificateExpirationTimestampSeconds,
   CertmanagerCertificateReadyStatus,

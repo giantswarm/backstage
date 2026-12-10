@@ -1,5 +1,5 @@
 import { Navigate, useLocation } from 'react-router-dom';
-import { SharedInstallationScope } from '@giantswarm/backstage-plugin-gs';
+import { SharedInstallationScope } from '@giantswarm/backstage-plugin-gs-react';
 import {
   CustomizeMusterProvider,
   useMusterInstance,

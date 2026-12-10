@@ -26,7 +26,8 @@ import type { SessionRow } from '../SessionsDataProvider';
 
 let mockSessionEnd: 'signed-in-elsewhere' | undefined;
 
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useMainSessionEnd: () => mockSessionEnd,
   applyInstallationScope: (installations: string[]) => installations,
   useInstallations: () => ({

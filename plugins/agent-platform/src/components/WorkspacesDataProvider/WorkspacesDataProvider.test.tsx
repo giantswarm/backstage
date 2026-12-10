@@ -127,7 +127,8 @@ jest.mock('../WorkspaceManagerSignIn', () => ({
     <p>{`sign in on ${props.installation}`}</p>
   ),
 }));
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useInstallationInventory: () => ({
     installationsWith: () => mockMusterInstallations,
     isLoading: false,

@@ -67,4 +67,29 @@ describe('MoreActionsMenu', () => {
     expect(screen.getByText("You don't have rights to edit it.")).toBeVisible();
     expect(item).not.toHaveAttribute('aria-description');
   });
+
+  it('sets an item apart from the ones before it with a separator', async () => {
+    const user = userEvent.setup();
+    await renderInTestApp(
+      <MoreActionsMenu
+        items={[
+          { id: 'manifest', label: 'View manifest' },
+          {
+            id: 'delete',
+            label: 'Delete…',
+            danger: true,
+            separatorBefore: true,
+          },
+        ]}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
+
+    const menu = await screen.findByRole('menu');
+    expect(
+      [...menu.querySelectorAll('[role=menuitem], [role=separator]')].map(
+        node => node.getAttribute('role'),
+      ),
+    ).toEqual(['menuitem', 'separator', 'menuitem']);
+  });
 });

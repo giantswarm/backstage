@@ -4,7 +4,7 @@ import {
   useInstallationScope,
   type InstallationInventoryEntry,
   type PlatformComponent,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-react';
 import { useMusterInstallations } from '@giantswarm/backstage-plugin-muster';
 import { useKagentInstallations } from '../../hooks/useKagentInstallations';
 

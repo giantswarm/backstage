@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { useMimirQuery } from '@giantswarm/backstage-plugin-gs';
+import {
+  useMimirQuery,
+  type UsageWindow,
+} from '@giantswarm/backstage-plugin-gs-react';
 import { useAgents } from '../components/AgentsDataProvider';
 import { UNKNOWN_AGENT_LABEL } from '../lib/llmUsage';
 import {
@@ -17,7 +20,6 @@ import {
   removedNamespacesOf,
 } from '../lib/usageOrganization';
 import { useOrganizationDirectory } from '../components/OrganizationDirectoryProvider';
-import type { UsageWindow } from '@giantswarm/backstage-plugin-gs-react';
 
 export type UsageOrganizationsView = {
   /**

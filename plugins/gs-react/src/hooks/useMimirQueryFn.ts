@@ -4,8 +4,8 @@ import {
   kubernetesApiRef,
   kubernetesAuthProvidersApiRef,
 } from '@backstage/plugin-kubernetes-react';
-import { mimirApiRef } from '../../apis/mimir';
-import { MimirQueryResponse } from '../../apis/mimir/types';
+import { mimirApiRef } from '../apis/mimir/types';
+import { MimirQueryResponse } from '../apis/mimir/types';
 
 /**
  * A react-query `queryFn` body for an instant Mimir query on one

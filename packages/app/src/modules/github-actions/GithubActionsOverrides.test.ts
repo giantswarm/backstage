@@ -11,7 +11,7 @@ import {
 import {
   GSAuthProvidersApi,
   gsAuthProvidersApiRef,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-react';
 import {
   GithubActionsEntityContent,
   GithubActionsRecentRunsEntityCard,

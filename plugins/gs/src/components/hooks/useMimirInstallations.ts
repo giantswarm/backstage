@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { useInstallations } from '../../apis/installations';
+import { useInstallations } from '@giantswarm/backstage-plugin-gs-react';
 
 /**
  * The given installations minus those without Mimir
