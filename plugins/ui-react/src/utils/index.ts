@@ -34,6 +34,8 @@ export { lazyApi } from './lazyApi';
 export type { AsyncApi } from './lazyApi';
 export {
   PHONE_MAX_WIDTH,
+  PHONE_MAX_HEIGHT,
+  NARROW_QUERY,
   PHONE_QUERY,
   PHONE_MEDIA,
   TWO_COLUMN_MIN_WIDTH,

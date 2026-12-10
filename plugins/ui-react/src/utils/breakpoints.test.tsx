@@ -39,7 +39,9 @@ describe('breakpoints', () => {
 
   it('is one set: phone up to MUI xs, two columns from bui sm', () => {
     expect(PHONE_MAX_WIDTH).toBe(599.95);
-    expect(PHONE_MEDIA).toBe('@media (max-width: 599.95px)');
+    expect(PHONE_MEDIA).toBe(
+      '@media (max-width: 599.95px), (max-height: 499.95px) and (pointer: coarse)',
+    );
     expect(TWO_COLUMN_MIN_WIDTH).toBe(768);
     expect(TWO_COLUMN_MEDIA).toBe('@media (min-width: 768px)');
     expect(TOUCH_MEDIA).toBe('@media (hover: none) and (pointer: coarse)');

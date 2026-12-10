@@ -991,7 +991,7 @@ describe('PendingConfirmationPanel on a phone (T22 B2, B21)', () => {
   const phoneRule = (element: Element, name: string) => {
     const className = [...element.classList].find(each => each.includes(name))!;
     return new RegExp(
-      `@media \\(max-width: 599\\.95px\\) \\{\\s*\\.${escape(
+      `@media \\(max-width: 599\\.95px\\)[^{]*\\{\\s*\\.${escape(
         className,
       )} \\{([^}]*)\\}`,
     ).exec(injectedCss())?.[1];

@@ -4,7 +4,11 @@ import { readFileSync } from 'fs';
 // eslint-disable-next-line no-restricted-imports
 import { join } from 'path';
 import { sidebarConfig } from '@backstage/core-components';
-import { PHONE_MAX_WIDTH } from '@giantswarm/backstage-plugin-ui-react';
+import {
+  NARROW_QUERY,
+  PHONE_MAX_WIDTH,
+  PHONE_QUERY,
+} from '@giantswarm/backstage-plugin-ui-react';
 import { agentShellDarkColors, agentShellLightColors } from './theme';
 
 function shellCss(): string {
@@ -31,7 +35,7 @@ function mediaBlocks(css: string, query: string): string[] {
   return blocks;
 }
 
-const PHONE = `(max-width: ${PHONE_MAX_WIDTH}px)`;
+const PHONE = PHONE_QUERY;
 
 /** The blocks of the stylesheet that style the dark theme mode. */
 const DARK_BLOCK = /[^{}]*\[data-theme-mode='dark'\][^{}]*\{[^{}]*\}/g;
@@ -203,9 +207,11 @@ describe('agentShellLightColors', () => {
     expect(css).toMatch(
       /html\[data-agent-shell\] body \{\s*--agent-shell-mobile-bar-height: 0px;/,
     );
-    // At phone width (MUI v4's xs bound, the bound `isMobile` answers) it is
-    // the bar: sidebarConfig.mobileSidebarHeight plus the home-indicator inset.
-    expect(css).toContain('@media (max-width: 599.95px)');
+    // On a phone (ui-react's PHONE_QUERY, the answer `isMobile` carries in
+    // the shell) it is the bar: sidebarConfig.mobileSidebarHeight plus the
+    // home-indicator inset.
+    // Only narrow: a phone held sideways has the side rail instead.
+    expect(css).toContain(`@media ${NARROW_QUERY} {`);
     expect(css).toContain(
       `--agent-shell-mobile-bar-height: calc(${sidebarConfig.mobileSidebarHeight}px + env(safe-area-inset-bottom));`,
     );
@@ -217,12 +223,22 @@ describe('agentShellLightColors', () => {
   });
 
   // CSS cannot import the TS constant; this keeps the two equal (T22 §2.1).
-  it('switches to the phone layout at ui-react’s PHONE_MAX_WIDTH, and only there', () => {
-    const widths = [
-      ...shellCss().matchAll(/@media \(max-width: ([\d.]+)px\)/g),
-    ].map(match => Number(match[1]));
+  it('switches to the phone layout at ui-react’s PHONE_QUERY, and only there', () => {
+    const css = shellCss();
+    const widths = [...css.matchAll(/@media \(max-width: ([\d.]+)px\)/g)].map(
+      match => Number(match[1]),
+    );
     expect(widths.length).toBeGreaterThan(0);
     expect(new Set(widths)).toEqual(new Set([PHONE_MAX_WIDTH]));
+    // Every phone rule is the whole query, or narrow only (the bottom bar's).
+    const phoneRules = [
+      ...css.matchAll(/@media \(max-width: [\d.]+px\)[^{]*\{/g),
+    ];
+    for (const [rule] of phoneRules) {
+      expect([`@media ${PHONE_QUERY} {`, `@media ${NARROW_QUERY} {`]).toContain(
+        rule,
+      );
+    }
   });
 
   // T22 B3 / D3: below 16px iOS Safari zooms into a field on focus.

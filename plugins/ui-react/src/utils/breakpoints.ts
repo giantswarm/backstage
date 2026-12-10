@@ -4,11 +4,14 @@ import { useCallback, useMemo, useSyncExternalStore } from 'react';
  * The portal's layout breakpoints: one set, so a page does not change layout
  * at five slightly different widths.
  *
- * - **Phone** (≤ {@link PHONE_MAX_WIDTH}) is the agent-platform shell's phone
- *   layout: the width at which it swaps the rail for the bottom bar. It is MUI
- *   v4's `down('xs')`, the same query core-components'
- *   `useSidebarPinState().isMobile` answers, so a component's phone branch and
- *   the shell's chrome always change together.
+ * - **Phone** (≤ {@link PHONE_MAX_WIDTH} wide, or a touch screen
+ *   ≤ {@link PHONE_MAX_HEIGHT} tall: a phone held sideways) is the
+ *   agent-platform shell's phone layout, where it swaps the rail for the
+ *   bottom bar. The width is MUI v4's `down('xs')`, the bound core-components'
+ *   `SidebarPage` uses; the shell passes this fuller answer down as
+ *   `useSidebarPinState().isMobile`, so a component's phone branch and the
+ *   shell's chrome always change together. The height needs touch, so a short
+ *   desktop window (developer tools docked below) keeps the desktop layout.
  * - **Two columns** (≥ {@link TWO_COLUMN_MIN_WIDTH}) is where forms and
  *   wizards go from one column to two: bui's `sm`.
  * - **Touch** is the input, not the width: no hover, a coarse pointer. A
@@ -19,14 +22,18 @@ import { useCallback, useMemo, useSyncExternalStore } from 'react';
  * varying width (a table in a side panel, a list in a card) keeps measuring
  * its container instead — `useContainerDimensions` or a CSS container query.
  *
- * The agent-platform shell's stylesheet repeats {@link PHONE_MAX_WIDTH} as a
+ * The agent-platform shell's stylesheet repeats {@link PHONE_QUERY} as a
  * literal (CSS cannot import it); the app's theme test keeps the two equal.
  */
 
 /** The widest viewport, in px, that gets the phone layout. */
 export const PHONE_MAX_WIDTH = 599.95;
-/** The phone layout as a `matchMedia` query. */
-export const PHONE_QUERY = `(max-width: ${PHONE_MAX_WIDTH}px)`;
+/** The tallest touch viewport, in px, that gets the phone layout: a phone in landscape. */
+export const PHONE_MAX_HEIGHT = 499.95;
+/** Narrow viewports only: the bound core-components' `SidebarPage` pads by. */
+export const NARROW_QUERY = `(max-width: ${PHONE_MAX_WIDTH}px)`;
+/** The phone layout as a `matchMedia` query: narrow, or short and touch. */
+export const PHONE_QUERY = `${NARROW_QUERY}, (max-height: ${PHONE_MAX_HEIGHT}px) and (pointer: coarse)`;
 /** The phone layout as a JSS/CSS media rule key: `{ [PHONE_MEDIA]: {...} }`. */
 export const PHONE_MEDIA = `@media ${PHONE_QUERY}`;
 
@@ -85,7 +92,7 @@ export function useMediaQueryMatch(query: string): boolean {
 }
 
 /**
- * Whether the viewport has the phone layout (≤ {@link PHONE_MAX_WIDTH}): the
+ * Whether the viewport has the phone layout ({@link PHONE_QUERY}): the
  * one switch for a component's phone branch — stacked rows instead of a table,
  * a menu instead of a row of buttons. Live, and `false` without `matchMedia`.
  */

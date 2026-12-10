@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { SelectableCard, SelectableCardGrid } from './SelectableCard';
+import { PHONE_QUERY } from '../../utils/breakpoints';
 
 /** Every CSS rule JSS injected, as one string. */
 const injectedCss = () =>
@@ -59,7 +60,7 @@ describe('SelectableCard', () => {
 
     // jsdom applies no media queries; the rule is what can be pinned here.
     const rule = new RegExp(
-      `@media \\(hover: none\\), \\(max-width: 599\\.95px\\) \\{\\s*\\.${escape(
+      `@media \\(hover: none\\), ${escape(PHONE_QUERY)} \\{\\s*\\.${escape(
         actionClass,
       )} \\{([^}]*)\\}`,
     ).exec(injectedCss());

@@ -492,14 +492,28 @@ html[data-agent-shell]
  * composer), so the two cannot disagree. theme.test.ts keeps the 56 in step
  * with sidebarConfig.
  *
- * The 599.95px bound is MUI v4's `theme.breakpoints.down('xs')` — the same
- * query `useSidebarPinState().isMobile` answers, which is what swaps the rail
- * for the bottom bar.
+ * The phone query is ui-react's PHONE_QUERY: narrower than 599.95px (MUI
+ * v4's `theme.breakpoints.down('xs')`, SidebarPage's bound), or a touch
+ * screen under 500px tall — a phone held sideways. The shell passes the same
+ * answer down as `useSidebarPinState().isMobile` (PhonePinState), which is
+ * what swaps the rail for the bottom bar.
  */
 html[data-agent-shell] body {
   --agent-shell-mobile-bar-height: 0px;
 }
 
+/* The page runs under the notch (index.html's `viewport-fit=cover`, which
+   also makes the home-indicator inset above real): held sideways, the
+   notch's side is padded off. On every page, classic ones included, as the
+   viewport meta is the whole app's. */
+body {
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+/* The bottom bar is a narrow phone's (portrait): held sideways the shell
+   keeps a slim rail on the left instead (PhonePinState), so the short side
+   keeps its height. */
 @media (max-width: 599.95px) {
   html[data-agent-shell] body {
     --agent-shell-mobile-bar-height: calc(56px + env(safe-area-inset-bottom));
@@ -526,7 +540,9 @@ html[data-agent-shell] body {
     .agent-shell-mobile-bar {
     display: none;
   }
+}
 
+@media (max-width: 599.95px), (max-height: 499.95px) and (pointer: coarse) {
   /* bui tables do not scroll on their own: bui 0.18's Table is
      `table-layout: fixed; width: 100%` with `overflow: hidden` cells, so
      without column widths N columns are crammed into ~310px and their values
@@ -611,7 +627,7 @@ html[data-agent-shell] [class*='Toast_container'] {
   );
 }
 
-@media (max-width: 599.95px) {
+@media (max-width: 599.95px), (max-height: 499.95px) and (pointer: coarse) {
   html[data-agent-shell] [class*='Toast_container'] {
     bottom: calc(
       var(--agent-shell-mobile-bar-height) + var(--session-dock-height, 0px) +
@@ -657,7 +673,7 @@ html[data-agent-shell] [class*='Toast_container'] {
     white-space: nowrap;
   }
 
-  @media (max-width: 599.95px) {
+  @media (max-width: 599.95px), (max-height: 499.95px) and (pointer: coarse) {
     html[data-agent-shell] .bui-Tab {
       padding-inline: var(--bui-space-1);
     }

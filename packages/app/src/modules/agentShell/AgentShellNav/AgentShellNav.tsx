@@ -21,6 +21,7 @@ import {
   NotificationSheet,
 } from '../NotificationInbox';
 import { homeRouteRef } from '../routes';
+import { useSidewaysPhone } from '../PhonePinState';
 import { RailFrame } from './RailFrame';
 import { RailItem } from './RailItem';
 import { type RailLayout, useBarItemStyles } from './railLayout';
@@ -43,6 +44,9 @@ const useStyles = makeStyles({
     // above it. The session composer docks above the same variable.
     height: `var(--agent-shell-mobile-bar-height, ${sidebarConfig.mobileSidebarHeight}px)`,
     paddingBottom: 'env(safe-area-inset-bottom)',
+    // Fixed to the viewport, so the body's notch padding misses it.
+    paddingLeft: 'env(safe-area-inset-left)',
+    paddingRight: 'env(safe-area-inset-right)',
     boxSizing: 'border-box',
     background: 'var(--agent-shell-rail-bg, var(--bui-bg-neutral-1))',
     borderTop: '1px solid var(--bui-border-1)',
@@ -225,6 +229,7 @@ export function AgentShellNav() {
 function AgentShellRail() {
   const classes = useStyles();
   const { isPinned, toggleSidebarPinState, isMobile } = useSidebarPinState();
+  const sideways = useSidewaysPhone();
   const portals = usePortals();
   const organizationsAvailable = useOrganizationsAvailable();
   const organizationsRoute = useRouteRef(
@@ -243,7 +248,7 @@ function AgentShellRail() {
   const inProfileMenu = items.filter(
     item =>
       item.position === 'profileMenu' ||
-      (isMobile && item.phone === 'profileMenu'),
+      ((isMobile || sideways) && item.phone === 'profileMenu'),
   );
 
   // The skip link sits outside the rail, fixed to the top left of the
@@ -284,6 +289,51 @@ function AgentShellRail() {
             ))}
           </ul>
         </nav>
+        <NotificationSheet />
+      </>
+    );
+  }
+
+  // A phone held sideways (PhonePinState): the bar's items in a slim rail on
+  // the left, collapsed for good, so the short side keeps its height for the
+  // content. The profile, with its menu, sits at the rail's foot as on a
+  // desktop.
+  if (sideways) {
+    const inRail = [...top, ...bottom].filter(
+      item => item.phone !== 'profileMenu',
+    );
+    const railItem = (item: (typeof inRail)[number]) => (
+      <Fragment key={item.id}>
+        <RailItem
+          item={item}
+          layout="collapsed"
+          menuItems={'menu' in item ? inProfileMenu : undefined}
+        />
+        {item.id === SEARCH_FOLLOWS.bar && (
+          <PaletteSearchItem
+            layout="collapsed"
+            className={classes.railButton}
+            hintClassName={classes.shortcutHint}
+          />
+        )}
+      </Fragment>
+    );
+    const sidewaysList = `${classes.list} ${classes.compactList}`;
+    return (
+      <>
+        <SkipLink />
+        <RailFrame resizable={false}>
+          <Flex direction="column" py="2" px="2" className={classes.column}>
+            <ul className={sidewaysList}>
+              {inRail.filter(item => !('menu' in item)).map(railItem)}
+            </ul>
+            <Box pt="2" className={classes.bottom}>
+              <ul className={sidewaysList}>
+                {inRail.filter(item => 'menu' in item).map(railItem)}
+              </ul>
+            </Box>
+          </Flex>
+        </RailFrame>
         <NotificationSheet />
       </>
     );

@@ -115,7 +115,7 @@ describe('ToolsetSummaryBar', () => {
         .map(style => style.textContent)
         .join('\n');
       expect(css).toMatch(
-        /@media \(max-width: 599\.95px\), \(hover: none\) and \(pointer: coarse\)\s*\{[^}]*min-width: 44px/,
+        /@media \(max-width: 599\.95px\), [^{]*\(hover: none\) and \(pointer: coarse\)\s*\{[^}]*min-width: 44px/,
       );
     });
   });

@@ -10,6 +10,12 @@ import {
   RailWidthProvider,
   useRailWidth,
 } from '../RailWidthProvider';
+import {
+  mockPhoneLayout,
+  mockViewport,
+  type MockedLayout,
+} from '@giantswarm/backstage-plugin-ui-react/testUtils';
+import { PhonePinState } from '../PhonePinState';
 import { ShellMain } from './ShellMain';
 
 function BesideRail({
@@ -120,9 +126,42 @@ describe('ShellMain', () => {
       expect(offset(content)).toBe('0px');
     });
 
-    it('starts at the screen edge above the phone bar', () => {
-      const { content } = renderBesideRail({ isMobile: true });
-      expect(offset(content)).toBe('0px');
+    describe('on a phone', () => {
+      let layout: MockedLayout;
+      afterEach(() => layout.restore());
+
+      it('starts at the screen edge above the phone bar', () => {
+        layout = mockPhoneLayout();
+        const { content } = renderBesideRail({ isMobile: true });
+        expect(offset(content)).toBe('0px');
+      });
+
+      it('starts right after the slim rail on a phone held sideways', () => {
+        // SidebarPage pads for its own pinned sidebar (wider than its narrow
+        // bound); the shell holds the rail collapsed (PhonePinState).
+        layout = mockViewport({ width: 812, height: 375, touch: true });
+        render(
+          <RailWidthProvider>
+            <SidebarPinStateProvider
+              value={{
+                isPinned: true,
+                toggleSidebarPinState: () => {},
+                isMobile: false,
+              }}
+            >
+              <PhonePinState active>
+                <ShellMain>
+                  <h1>Customize</h1>
+                </ShellMain>
+              </PhonePinState>
+            </SidebarPinStateProvider>
+          </RailWidthProvider>,
+        );
+        const content = document.getElementById('content') as HTMLElement;
+        expect(offset(content)).toBe(
+          `${RAIL_COLLAPSED_WIDTH - sidebarConfig.drawerWidthOpen}px`,
+        );
+      });
     });
 
     it('eases when the rail collapses or expands, as SidebarPage’s padding does', () => {
