@@ -132,6 +132,8 @@ export {
   FIXTURE_CLUSTER_UNINSTALL_MS,
   fixtureClusterDeletionOf,
   fixtureClusterDeletionsKey,
+  fixtureClusterRemovalCommitted,
+  recordFixtureClusterRemovalCommitted,
   requestFixtureClusterDeletion,
   type FixtureClusterDeletion,
 } from './clusterDeletions';

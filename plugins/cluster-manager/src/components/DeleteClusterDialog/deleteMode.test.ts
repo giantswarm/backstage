@@ -35,15 +35,12 @@ describe('deleteModeOf', () => {
     );
   });
 
-  it("gives cluster-manager's note where it cannot read the cluster's provenance", () => {
+  it("asks the direct delete, with cluster-manager's note, where it cannot read the cluster's provenance", () => {
     expect(
       deleteModeOf(
         { commitTarget: { repository: '', path: '', note: 'source gone' } },
         true,
       ),
-    ).toEqual({
-      reason:
-        'cluster-manager cannot tell whether the cluster is managed through GitOps: source gone',
-    });
+    ).toEqual({ mode: 'apply', note: 'source gone' });
   });
 });

@@ -20,7 +20,7 @@ import {
   CreateClusterButton,
   CreateClusterPage,
   type CreateClusterLinks,
-  DeleteClusterButton,
+  ClusterActionsMenu,
 } from '@giantswarm/backstage-plugin-cluster-manager';
 import {
   PageHeaderActionsProvider,
@@ -111,7 +111,7 @@ function PlatformClusterPageWithActions() {
   const { clusters } = usePlatformLinks();
   const navigate = useNavigate();
   const actions = useMemo(
-    () => <DeleteClusterButton onDeleted={() => navigate(clusters)} />,
+    () => <ClusterActionsMenu onRemoved={() => navigate(clusters)} />,
     [clusters, navigate],
   );
   return <PlatformClusterRoute actions={actions} />;

@@ -1,4 +1,6 @@
 import {
+  fixtureClusterDeletionOf,
+  fixtureClusterRemovalCommitted,
   fixtureDataSet,
   onFixtureScenarioReset,
   hashOf,
@@ -281,6 +283,13 @@ type Pool = Omit<FixtureGpuPool, 'createdAt' | 'shows'> & {
 
 type Cluster = Omit<FixtureGpuCluster, 'shows'> & { backend?: string };
 
+/** The clusters not deleted in this session: a deleted one is gone once its uninstall has run. */
+function present(clusters: Cluster[]): Cluster[] {
+  return clusters.filter(
+    c => fixtureClusterDeletionOf(c.installation, c.name)?.state !== 'gone',
+  );
+}
+
 /**
  * Where commit mode writes a GPU cluster's releases, as `list_clusters`
  * answers it: the repository create_cluster committed it to, `null` for one
@@ -289,11 +298,18 @@ type Cluster = Omit<FixtureGpuCluster, 'shows'> & { backend?: string };
 export function fixtureCommitTargetOf(
   cluster: Pick<
     FixtureGpuCluster,
-    'installation' | 'organization' | 'gitOpsRepository'
-  >,
+    'installation' | 'organization' | 'name' | 'gitOpsRepository'
+  > & { kustomizationGone?: boolean },
 ): CommitTarget | null {
   if (!cluster.gitOpsRepository) {
     return null;
+  }
+  if (cluster.kustomizationGone) {
+    return {
+      repository: '',
+      path: '',
+      note: `get Kustomization flux-giantswarm/${cluster.gitOpsRepository} owning cluster ${cluster.name}: kustomizations.kustomize.toolkit.fluxcd.io "${cluster.gitOpsRepository}" not found`,
+    };
   }
   return {
     repository: `example/${cluster.gitOpsRepository}`,
@@ -1840,7 +1856,7 @@ export class ModelHostingFixtureState {
     name: string,
     namespace?: string,
   ): Cluster {
-    const cluster = state.clusters.find(
+    const cluster = present(state.clusters).find(
       c => c.name === name && (!namespace || namespaceOf(c) === namespace),
     );
     if (!cluster) {
@@ -1972,7 +1988,14 @@ export class ModelHostingFixtureState {
         ready: releaseReady(p.state),
       })),
       zones: cluster.zones,
-      commitTarget: fixtureCommitTargetOf(cluster),
+      // Once its removal pull request counts as merged, Flux applies the
+      // cluster no more: the live step deletes it.
+      commitTarget: fixtureClusterRemovalCommitted(
+        cluster.installation,
+        cluster.name,
+      )
+        ? null
+        : fixtureCommitTargetOf(cluster),
     };
   }
 
@@ -2021,7 +2044,7 @@ export class ModelHostingFixtureState {
   listClusters(installation: string): Record<string, unknown> {
     const state = this.of(installation);
     return {
-      clusters: state.clusters.map(c => this.clusterAnswer(state, c)),
+      clusters: present(state.clusters).map(c => this.clusterAnswer(state, c)),
       clusterApi: CLUSTER_API,
     };
   }

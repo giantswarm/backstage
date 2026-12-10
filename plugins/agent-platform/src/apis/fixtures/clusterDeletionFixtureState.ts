@@ -1,19 +1,14 @@
 import {
   fixtureClusterDeletionOf,
   fixtureClusterNamespaceOf,
+  fixtureClusterRemovalCommitted,
   fixtureDataSet,
   onFixtureScenarioReset,
+  recordFixtureClusterRemovalCommitted,
   requestFixtureClusterDeletion,
   type FixtureCluster,
   type FixtureDataSet,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- the fixture cluster-manager answers its tools.
-import type {
-  ClusterWriteResult,
-  ObjectAction,
-} from '@giantswarm/backstage-plugin-cluster-manager';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- the managers' commit answer is muster's plumbing.
-import type { GitOpsCommit } from '@giantswarm/backstage-plugin-muster';
 
 import { FIXTURE_USER } from './fixtureIdentity';
 import {
@@ -65,6 +60,56 @@ const HELM = 'helm.toolkit.fluxcd.io/v2';
 const OCI = 'source.toolkit.fluxcd.io/v1';
 const SERVING = 'serving.kserve.io/v1alpha1';
 
+/**
+ * The default app whose install was still running when the cluster went:
+ * what the uninstall leaves in the organization's namespace, which the second
+ * pass (**Finish removal**) removes.
+ */
+const LEFTOVER_APP = 'security-bundle';
+
+/**
+ * One object of `delete_cluster`'s answer. The answer's shapes are written
+ * out here, as JSON, rather than imported from the cluster-manager and muster
+ * plugins, which this plugin does not import.
+ */
+type FixtureObjectAction = {
+  apiVersion: string;
+  kind: string;
+  name: string;
+  namespace: string;
+  action: string;
+};
+
+/** The removal pull request of `delete_cluster`'s answer in mode `commit`. */
+type FixtureCommit = {
+  repository: string;
+  base: string;
+  directory: string;
+  kustomization: string;
+  prune: boolean;
+  branch: string;
+  files: { path: string; action: string }[];
+  liveSteps: string[];
+  pullRequest?: string;
+  number?: number;
+  author?: string;
+};
+
+/** `delete_cluster`'s answer, as cluster-manager gives it. */
+export type FixtureClusterWriteResult = {
+  cluster: string;
+  namespace: string;
+  pool: string;
+  mode: 'apply' | 'commit';
+  dryRun: boolean;
+  objects: FixtureObjectAction[];
+  withCluster?: string[];
+  models?: string[];
+  warnings?: string[];
+  nextStep?: string;
+  commit?: FixtureCommit;
+};
+
 /** `delete_cluster`'s arguments, as the portal sends them. */
 type DeleteClusterArgs = {
   organization?: unknown;
@@ -82,15 +127,18 @@ type DeleteClusterArgs = {
  * it (its default apps, GPU pools, operator and serving slice) and its models;
  * the fixture Kubernetes API then serves the cluster as being deleted. While
  * the uninstall runs (`FIXTURE_CLUSTER_UNINSTALL_MS`), a call changes nothing
- * new and says what it waits for; once it has run, nothing of the cluster is
- * left (`notFound.nothingLeft`). Mode `commit` opens a removal pull request in
- * the organization's GitOps repository where it has one, and is refused where
- * none is. Any other cluster is refused with cluster-manager's reason.
+ * new and says what it waits for; once it has run, one default app whose
+ * install was still running is left (`LEFTOVER_APP`), which the second pass
+ * removes, and then nothing of the cluster is left (`notFound.nothingLeft`).
+ * A cluster in git (`gitOpsRepository`) is refused in mode `apply`; mode
+ * `commit` opens its removal pull request, taken as merged, after which the
+ * live step deletes it. A cluster deployed directly is refused in mode
+ * `commit`. Any other cluster is refused with cluster-manager's reason.
  */
 export class ClusterDeletionFixtureState {
   private pullRequests = 400;
-  /** The clusters whose removal pull request was opened: `installation/name`. */
-  private readonly committed = new Set<string>();
+  /** The clusters whose leftover the second pass removed: `installation/name`. */
+  private readonly leftoversRemoved = new Set<string>();
 
   constructor(
     private readonly data: FixtureDataSet,
@@ -101,7 +149,7 @@ export class ClusterDeletionFixtureState {
   deleteCluster(
     installation: string,
     args: DeleteClusterArgs,
-  ): ClusterWriteResult {
+  ): FixtureClusterWriteResult {
     const organization = String(args.organization ?? '');
     const name = String(args.name ?? '');
     const mode = args.mode === 'commit' ? 'commit' : 'apply';
@@ -120,6 +168,41 @@ export class ClusterDeletionFixtureState {
         fixtureClusterNamespaceOf(c) === namespace,
     );
     const deletion = fixtureClusterDeletionOf(installation, name, this.now());
+    const key = `${installation}/${name}`;
+    if (
+      cluster?.createdByClusterManager &&
+      deletion?.state === 'gone' &&
+      !this.leftoversRemoved.has(key)
+    ) {
+      // The uninstall has run and left a default app whose install was
+      // still running: the second pass removes it.
+      if (mode === 'commit') {
+        throw clusterRefusal(
+          `cluster ${name} is not in any repository: what is left of it is removed in mode apply`,
+        );
+      }
+      if (!dryRun) {
+        this.leftoversRemoved.add(key);
+      }
+      return {
+        cluster: name,
+        namespace,
+        pool: '',
+        mode,
+        dryRun,
+        objects: [
+          {
+            apiVersion: HELM,
+            kind: 'HelmRelease',
+            name: `${name}-${LEFTOVER_APP}`,
+            namespace,
+            action: dryRun ? 'would-delete' : 'delete',
+          },
+        ],
+        withCluster: [],
+        models: [],
+      };
+    }
     if (!cluster || deletion?.state === 'gone') {
       throw clusterRefusal(
         `cluster ${namespace}/${name} not found (nothing of it is left)`,
@@ -135,7 +218,7 @@ export class ClusterDeletionFixtureState {
     }
 
     const contents = this.hosting().gpuClusterContents(installation, name);
-    const result: ClusterWriteResult = {
+    const result: FixtureClusterWriteResult = {
       cluster: name,
       namespace,
       pool: '',
@@ -149,7 +232,15 @@ export class ClusterDeletionFixtureState {
 
     // As cluster-manager decides it: a release a Flux Kustomization applies
     // from git is removed in git, one deployed directly is deleted live.
-    const target = fixtureCommitTargetOf({ ...cluster, installation });
+    const found = fixtureCommitTargetOf({ ...cluster, installation });
+    if (mode === 'commit' && found?.note) {
+      throw clusterRefusal(
+        `cluster ${namespace}/${name}: ${found.note}: commit mode writes into the repository that owns the cluster — call again once Flux has applied that Kustomization and you may read it`,
+      );
+    }
+    // A Kustomization that is gone applies the cluster no more: it is
+    // deleted live, as one deployed directly.
+    const target = found?.note ? null : found;
     if (mode === 'commit' && !target) {
       throw clusterRefusal(
         `cluster ${name} is not in ${this.repositoryOf(installation, organization) ?? 'any repository'} (no kustomization.yaml for it): it was landed in mode apply — remove it with mode apply`,
@@ -157,7 +248,7 @@ export class ClusterDeletionFixtureState {
     }
     // Once its removal pull request was opened, it is taken as merged into a
     // repository whose Kustomization does not prune: the live step deletes.
-    const merged = this.committed.has(`${installation}/${name}`);
+    const merged = fixtureClusterRemovalCommitted(installation, name);
     if (
       mode === 'apply' &&
       target &&
@@ -187,7 +278,7 @@ export class ClusterDeletionFixtureState {
         dryRun,
       });
       if (!dryRun) {
-        this.committed.add(`${installation}/${name}`);
+        recordFixtureClusterRemovalCommitted(installation, name);
       }
       return result;
     }
@@ -248,9 +339,9 @@ export class ClusterDeletionFixtureState {
       kustomization,
       dryRun,
     }: { repository: string; kustomization: string; dryRun: boolean },
-  ): GitOpsCommit {
+  ): FixtureCommit {
     const directory = `management-clusters/${installation}/organizations/${organization}/workload-clusters/${name}`;
-    const commit: GitOpsCommit = {
+    const commit: FixtureCommit = {
       repository,
       base: 'main',
       directory,
@@ -307,7 +398,7 @@ function firstPassObjects(
   name: string,
   namespace: string,
   contents: GpuClusterContents | undefined,
-): Omit<ObjectAction, 'action'>[] {
+): Omit<FixtureObjectAction, 'action'>[] {
   return [
     ...(contents?.backend
       ? [{ apiVersion: 'v1', kind: 'ConfigMap', ...contents.backend }]

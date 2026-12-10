@@ -3,12 +3,14 @@ import { COMMIT_NOT_OFFERED } from '../../lib/clusterWrites';
 
 /**
  * How a cluster is deleted, decided by what it is: by a pull request where
- * Flux applies it from git, directly where nothing does. Where neither is
- * possible, `reason` says why.
+ * Flux applies it from git, directly where nothing does. `note`: why
+ * cluster-manager cannot tell, where it cannot; the direct delete is then
+ * asked, and cluster-manager refuses it if Flux applies the cluster. Where
+ * neither is possible, `reason` says why.
  */
 export type DeleteMode =
   | { mode: 'commit'; repository: string }
-  | { mode: 'apply' }
+  | { mode: 'apply'; note?: string }
   | { mode?: undefined; reason: string };
 
 /**
@@ -17,7 +19,10 @@ export type DeleteMode =
  * the cluster's HelmRelease, as `delete_cluster` decides it — a release in
  * git is removed in git (mode `commit`), any other deleted live (mode
  * `apply`). A cluster `list_clusters` no longer lists has only leftovers,
- * which go in mode `apply`.
+ * which go in mode `apply`. Where cluster-manager cannot read the cluster's
+ * provenance (`commitTarget.note`), mode `apply` is asked: `delete_cluster`
+ * accepts it where the Kustomization is gone and refuses it, saying why,
+ * where Flux still applies the cluster.
  */
 export function deleteModeOf(
   cluster: Pick<ManagedCluster, 'commitTarget'> | undefined,
@@ -28,9 +33,7 @@ export function deleteModeOf(
     return { mode: 'apply' };
   }
   if (target.note) {
-    return {
-      reason: `cluster-manager cannot tell whether the cluster is managed through GitOps: ${target.note}`,
-    };
+    return { mode: 'apply', note: target.note };
   }
   if (!commitOffered) {
     return {

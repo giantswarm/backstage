@@ -123,6 +123,8 @@ export type FixtureCluster = FixtureShows & {
    * with no App, so the cluster pages offer Delete (`delete_cluster`).
    */
   createdByClusterManager?: boolean;
+  /** The Kustomization its Flux labels name is gone (`FixtureGpuCluster`). */
+  kustomizationGone?: boolean;
 };
 
 export type FixtureClusterSettings = {
@@ -612,6 +614,7 @@ export function buildClusters(
     ...(cluster.gitOpsRepository && {
       gitOpsRepository: cluster.gitOpsRepository,
     }),
+    ...(cluster.kustomizationGone && { kustomizationGone: true }),
   }));
 
   // One Azure (CAPZ) workload cluster per installation, drawn from its own
@@ -725,6 +728,8 @@ const CLUSTER_SHOWS = {
   deleting:
     'Deleting: the notice that the cluster is being deleted, its node pools still listed',
   gpu: 'A workload cluster of GPU nodes, which model hosting serves from, created with create_cluster and deployed directly, so Delete deletes it directly',
+  gpuGone:
+    'A workload cluster of GPU nodes, which model hosting serves from, created with create_cluster, whose Flux Kustomization is gone, so Delete says cluster-manager cannot tell whether it is managed through GitOps and deletes it directly',
   gpuGitOps:
     'A workload cluster of GPU nodes, which model hosting serves from, created with create_cluster and managed through GitOps, so Delete opens a pull request that removes it',
   azure: 'A workload cluster on Azure, its node pools Azure machine pools',
@@ -753,7 +758,11 @@ function withClusterNotes(clusters: ClusterRecord[]): FixtureCluster[] {
     } else if (cluster.state !== 'ready') {
       kind = cluster.state;
     } else if (cluster.description === GPU_CLUSTER_DESCRIPTION) {
-      kind = cluster.gitOpsRepository ? 'gpuGitOps' : 'gpu';
+      kind = cluster.kustomizationGone
+        ? 'gpuGone'
+        : cluster.gitOpsRepository
+          ? 'gpuGitOps'
+          : 'gpu';
     } else if (cluster.provider === 'azure') {
       kind = 'azure';
     } else {

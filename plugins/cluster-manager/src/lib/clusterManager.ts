@@ -280,7 +280,6 @@ export type ServingComponent = ClusterComponent & {
   readiness?: ServingReadiness;
 };
 
-/** The git repository and path owning a cluster (Flux provenance). */
 /**
  * `list_clusters`' `commitTarget`: where commit mode writes the cluster's
  * releases, from the Flux Kustomization whose inventory lists the cluster's

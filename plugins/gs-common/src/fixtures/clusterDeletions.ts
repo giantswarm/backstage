@@ -13,7 +13,12 @@ export type FixtureClusterDeletion =
 
 /** When each cluster's deletion was requested, by `<installation>/<name>`. */
 const requested = new Map<string, number>();
-onFixtureScenarioReset(() => requested.clear());
+/** The clusters whose removal pull request was opened, by `<installation>/<name>`. */
+const committed = new Set<string>();
+onFixtureScenarioReset(() => {
+  requested.clear();
+  committed.clear();
+});
 
 const keyOf = (installation: string, name: string) => `${installation}/${name}`;
 
@@ -32,6 +37,28 @@ export function requestFixtureClusterDeletion(
   if (!requested.has(key)) {
     requested.set(key, now);
   }
+}
+
+/**
+ * Records that a cluster's removal pull request was opened, as
+ * `delete_cluster` in mode `commit` does. Fixture mode takes it as merged
+ * into a repository whose Kustomization does not prune: Flux applies the
+ * cluster no more, so `list_clusters` names no commit target for it, and the
+ * live step deletes it.
+ */
+export function recordFixtureClusterRemovalCommitted(
+  installation: string,
+  name: string,
+): void {
+  committed.add(keyOf(installation, name));
+}
+
+/** Whether a cluster's removal pull request was opened in this session. */
+export function fixtureClusterRemovalCommitted(
+  installation: string,
+  name: string,
+): boolean {
+  return committed.has(keyOf(installation, name));
 }
 
 /** The deletion of a cluster requested in this session; undefined for one not deleted. */

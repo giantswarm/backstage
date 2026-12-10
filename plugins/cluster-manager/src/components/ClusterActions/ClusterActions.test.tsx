@@ -1,12 +1,23 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- the installations and the Clusters page's target are gs's.
 import type { ClusterPageTarget } from '@giantswarm/backstage-plugin-gs';
 
-import { CreateClusterAction, DeleteClusterAction } from './ClusterActions';
+import {
+  ClusterActionsMenu,
+  CreateClusterAction,
+  DeleteClusterAction,
+} from './ClusterActions';
 
 const mockTarget = jest.fn<ClusterPageTarget | undefined, []>();
 const mockAvailability = jest.fn();
 const mockInfoLost = { current: false };
+const mockToast = { post: jest.fn() };
+
+jest.mock('@backstage/frontend-plugin-api', () => ({
+  ...jest.requireActual('@backstage/frontend-plugin-api'),
+  useApi: () => mockToast,
+}));
 
 jest.mock('@giantswarm/backstage-plugin-gs', () => ({
   useClusterPageTarget: () => mockTarget(),
@@ -36,8 +47,22 @@ jest.mock('../../hooks/useClusterManager', () => ({
 }));
 
 jest.mock('../DeleteClusterDialog', () => ({
-  DeleteClusterDialog: ({ isOpen, name }: { isOpen: boolean; name: string }) =>
-    isOpen ? <div role="dialog">Delete cluster {name}?</div> : null,
+  DeleteClusterDialog: ({
+    isOpen,
+    name,
+    onDeleted,
+  }: {
+    isOpen: boolean;
+    name: string;
+    onDeleted?: (outcome: string) => void;
+  }) =>
+    isOpen ? (
+      <div role="dialog">
+        Delete cluster {name}?
+        <button onClick={() => onDeleted?.('complete')}>Removed</button>
+        <button onClick={() => onDeleted?.('under-way')}>Closed</button>
+      </div>
+    ) : null,
 }));
 jest.mock('../CreateClusterDialog', () => ({
   CreateClusterDialog: () => null,
@@ -209,4 +234,83 @@ describe('CreateClusterAction', () => {
       screen.queryByRole('button', { name: 'Create cluster' }),
     ).not.toBeInTheDocument();
   });
+});
+
+describe('ClusterActionsMenu', () => {
+  beforeEach(() => {
+    mockInfoLost.current = false;
+    mockToast.post.mockReset();
+    mockAvailability.mockImplementation(() => ({
+      presenceOf: () => 'available',
+    }));
+  });
+
+  it('offers Delete cluster… in the kebab menu of a cluster create_cluster made', async () => {
+    const user = userEvent.setup();
+    mockTarget.mockReturnValue(CREATED);
+    render(<ClusterActionsMenu onRemoved={jest.fn()} />);
+
+    expect(
+      screen.queryByRole('button', { name: 'Delete' }),
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Cluster actions' }));
+    await user.click(
+      await screen.findByRole('menuitem', { name: 'Delete cluster…' }),
+    );
+
+    expect(screen.getByRole('dialog')).toHaveTextContent(
+      'Delete cluster demo1?',
+    );
+  });
+
+  it('offers no menu on a cluster create_cluster did not make', () => {
+    mockTarget.mockReturnValue({ ...CREATED, helmRelease: undefined });
+    render(<ClusterActionsMenu onRemoved={jest.fn()} />);
+
+    expect(
+      screen.queryByRole('button', { name: 'Cluster actions' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('shows Delete cluster… disabled, with the reason, where muster has no per-user sign-in', async () => {
+    const user = userEvent.setup();
+    mockTarget.mockReturnValue(CREATED);
+    mockAvailability.mockImplementation(() => ({
+      presenceOf: () => 'sharedIdentity',
+    }));
+    render(<ClusterActionsMenu onRemoved={jest.fn()} />);
+
+    await user.click(screen.getByRole('button', { name: 'Cluster actions' }));
+    const item = await screen.findByRole('menuitem', {
+      name: /Delete cluster…/,
+    });
+    expect(item).toHaveAttribute('aria-disabled', 'true');
+    expect(item).toHaveTextContent(
+      /Clusters are deleted through cluster-manager as you, and muster on inst-1 has no per-user sign-in/,
+    );
+  });
+
+  it.each([
+    ['Removed', 'demo1 is deleted'],
+    ['Closed', 'demo1 is being deleted'],
+  ])(
+    'says how the removal stands and leaves once the dialog lets go of it (%s)',
+    async (button, title) => {
+      const user = userEvent.setup();
+      const onRemoved = jest.fn();
+      mockTarget.mockReturnValue(CREATED);
+      render(<ClusterActionsMenu onRemoved={onRemoved} />);
+      await user.click(screen.getByRole('button', { name: 'Cluster actions' }));
+      await user.click(
+        await screen.findByRole('menuitem', { name: 'Delete cluster…' }),
+      );
+
+      await user.click(screen.getByRole('button', { name: button }));
+
+      expect(mockToast.post).toHaveBeenCalledWith(
+        expect.objectContaining({ title }),
+      );
+      expect(onRemoved).toHaveBeenCalledTimes(1);
+    },
+  );
 });

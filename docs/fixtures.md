@@ -687,14 +687,20 @@ and a cluster's first pool registers its KServe backend.
   as not made by it, so their pages offer no Delete. Every second GPU cluster
   is managed through GitOps (moss-thistle on meadow): `list_clusters` names
   its `commitTarget`, mode `apply` is refused as in git, and mode `commit`
-  opens a removal pull request numbered from 401, taken as merged, so the
-  live step then deletes it. The rest are deployed directly (bramble-moss on
-  fennel): no `commitTarget`, mode `commit` refused, mode `apply` deletes.
-  The dry run names the cluster's release, source and values, the
-  backend registration, the served models and their presets, and the 29
-  default apps that go with the uninstall. A deleted cluster shows as
-  deleting for 30 seconds (`FIXTURE_CLUSTER_UNINSTALL_MS`), then is gone,
-  until the scenario is switched or the page reloads.
+  opens a removal pull request numbered from 401, taken as merged:
+  `list_clusters` then names no `commitTarget` for it, and the live step
+  deletes it. The rest are deployed directly (bramble-moss on fennel): no
+  `commitTarget`, mode `commit` refused, mode `apply` deletes. The dry run
+  names the cluster's release, source and values, the backend registration,
+  the served models and their presets, and the 29 default apps that go with
+  the uninstall. A deleted cluster shows as deleting for 30 seconds
+  (`FIXTURE_CLUSTER_UNINSTALL_MS`), then is gone from the Kubernetes fixture
+  and from `list_clusters`, leaving one default app (`<cluster>-security-bundle`)
+  that the dialog's Finish removal removes; after that nothing of it is left.
+  This holds until the scenario is switched or the page reloads. In `many`,
+  the Kustomization of each GPU cluster in git is gone: `list_clusters` gives
+  its `commitTarget` with a `note`, mode `commit` is refused and mode `apply`
+  deletes it (nettle-rowan on meadow).
 - Creating a cluster (the Platform section's `/platform/clusters/new` and the
   classic Clusters page's dialog) answers from
   `clusterCreationFixtureState.ts`: `list_releases` names an `aws` and an

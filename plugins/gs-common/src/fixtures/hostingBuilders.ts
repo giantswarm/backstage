@@ -243,6 +243,12 @@ export type FixtureGpuCluster = FixtureShows & {
    * directly.
    */
   gitOpsRepository?: string;
+  /**
+   * The Kustomization its Flux labels name is gone: cluster-manager cannot
+   * read where the cluster comes from (`list_clusters`' `commitTarget.note`)
+   * and deletes it directly.
+   */
+  kustomizationGone?: boolean;
 };
 
 /**
@@ -338,7 +344,11 @@ export type FixtureHostingSettings = {
   /** Per KServe backend: its cluster's pools. */
   gpuPools?: BuilderSettings<GpuPoolState>;
   /** The GPU clusters, one per KServe backend: only their names' least length. */
-  gpuClusters?: { nameLength?: number };
+  gpuClusters?: {
+    nameLength?: number;
+    /** The Kustomization of each GPU cluster in git is gone (`FixtureGpuCluster`). */
+    kustomizationGone?: boolean;
+  };
   /** Per cluster with a cache. */
   cacheClaims?: BuilderSettings<CacheClaimState>;
   /** Per backend. */
@@ -493,6 +503,12 @@ export function buildHosting(
       ...(index % 2 === 0 &&
         organization && {
           gitOpsRepository: `${organization.name}-gitops`,
+        }),
+      // Where the scenario says so, the Kustomization of one in git is
+      // gone, its labels left behind.
+      ...(index % 2 === 0 &&
+        settings.gpuClusters?.kustomizationGone && {
+          kustomizationGone: true,
         }),
       shows:
         index % 2 === 0

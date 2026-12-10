@@ -22,7 +22,10 @@ jest.mock('@giantswarm/backstage-plugin-muster', () =>
     .requireActual('@giantswarm/backstage-plugin-muster/testUtils')
     .musterWithSignInLands(),
 );
-import { DeleteClusterDialog } from './DeleteClusterDialog';
+import {
+  DeleteClusterDialog,
+  type RemovalOutcome,
+} from './DeleteClusterDialog';
 import { REMOVAL_CHECK_INTERVAL_MS } from './removalPasses';
 import {
   ExternalUrlConsentManager,
@@ -204,6 +207,12 @@ const IN_GIT_TARGET: CommitTarget = {
   prune: true,
 };
 
+const NOTE =
+  'you may not read Kustomization flux-giantswarm/inst-1-clusters-demo1, which its labels name';
+
+/** A cluster whose provenance cluster-manager cannot read. */
+const NOTE_TARGET: CommitTarget = { repository: '', path: '', note: NOTE };
+
 type Scenario = {
   /**
    * A Flux Kustomization applies the cluster from git: `list_clusters` names
@@ -332,6 +341,7 @@ async function renderDialog(
   commitOffered = true,
   onOpenChange: (isOpen: boolean) => void = () => {},
   musterApi = makeMusterApi(scenario),
+  onDeleted?: (outcome: RemovalOutcome) => void,
 ) {
   const { api, callTool } = musterApi;
   const kubernetesApi = makeKubernetesApi(scenario);
@@ -354,6 +364,7 @@ async function renderDialog(
           organization="acme"
           name="demo1"
           commitOffered={commitOffered}
+          onDeleted={onDeleted}
         />
       </QueryClientProvider>
     </TestApiProvider>,
@@ -429,10 +440,16 @@ describe('DeleteClusterDialog', () => {
     await deleteCluster(user);
 
     const first = await screen.findByTestId('delete-pass');
-    expect(first).toHaveTextContent('Removed as you: 3 objects');
-    expect(first).toHaveTextContent(
-      'HelmRelease org-acme/demo1 · OCIRepository org-acme/demo1 · ConfigMap org-acme/demo1-cluster-values',
-    );
+    expect(first).toHaveTextContent('Removed 3 objects');
+    expect(
+      within(within(first).getByRole('list', { name: 'Objects' }))
+        .getAllByRole('listitem')
+        .map(row => row.textContent),
+    ).toEqual([
+      'DeletedHelmRelease org-acme/demo1',
+      'DeletedOCIRepository org-acme/demo1',
+      'DeletedConfigMap org-acme/demo1-cluster-values',
+    ]);
     expect(first).toHaveTextContent(UNINSTALL_STEP);
     // The check's dry run would only delete the release again: no button,
     // and the next step it repeats is not said twice.
@@ -491,11 +508,16 @@ describe('DeleteClusterDialog', () => {
       'demo1 is removed: nothing of it is left',
     );
     const [, second] = screen.getAllByTestId('delete-pass');
-    expect(second).toHaveTextContent('Removed as you: 2 objects');
+    expect(second).toHaveTextContent('Removed 2 objects');
     expect(second).toHaveTextContent('Finish removal, ');
-    expect(second).toHaveTextContent(
-      'HelmRelease org-acme/demo1-observability · HelmRelease org-acme/demo1-llm-d',
-    );
+    // One object per row, each with its check.
+    const rows = within(within(second).getByRole('list', { name: 'Objects' }))
+      .getAllByRole('listitem')
+      .map(row => row.textContent);
+    expect(rows).toEqual([
+      'DeletedHelmRelease org-acme/demo1-observability',
+      'DeletedHelmRelease org-acme/demo1-llm-d',
+    ]);
     // The first pass's next step no longer holds.
     expect(screen.queryByText(UNINSTALL_STEP)).toBeNull();
     expect(screen.queryByText('cluster-manager refused')).toBeNull();
@@ -525,7 +547,7 @@ describe('DeleteClusterDialog', () => {
       expect(screen.getAllByTestId('delete-pass')).toHaveLength(2),
     );
     const [, second] = screen.getAllByTestId('delete-pass');
-    expect(second).toHaveTextContent('Removed as you: 2 objects');
+    expect(second).toHaveTextContent('Removed 2 objects');
     expect(second).toHaveTextContent(ORPHAN_WARNING);
     expect(second).toHaveTextContent(ORPHANS_STEP);
     // The check would only delete the terminating release again.
@@ -595,10 +617,28 @@ describe('DeleteClusterDialog', () => {
           'Still being removed: HelmRelease org-acme/demo1-llm-d.',
         ),
       );
+      // Named once: not again as a delete of this pass.
+      expect(screen.getByTestId('removal-summary')).toHaveTextContent(
+        'Removes what is left of cluster demo1 in organization acme from inst-1: 1 object.',
+      );
+      await user.click(
+        within(screen.getByTestId('removal-groups')).getByRole('button', {
+          name: 'HelmRelease',
+        }),
+      );
+      const group = await screen.findByTestId('removal-group');
+      expect(group).toHaveTextContent('org-acme/demo1-observability');
+      expect(group).not.toHaveTextContent('demo1-llm-d');
+      await user.click(
+        screen.getByRole('button', { name: 'Technical details' }),
+      );
+      const details = await screen.findByTestId('removal-technical-details');
+      expect(details).toHaveTextContent('demo1-observability');
+      expect(details).not.toHaveTextContent('demo1-llm-d');
       await deleteCluster(user);
 
       const first = await screen.findByTestId('delete-pass');
-      expect(first).toHaveTextContent('Removed as you: 1 object');
+      expect(first).toHaveTextContent('Removed 1 object');
       expect(first).toHaveTextContent(
         'Still being removed: HelmRelease org-acme/demo1-llm-d.',
       );
@@ -672,7 +712,7 @@ describe('DeleteClusterDialog', () => {
       release();
 
       const first = await screen.findByTestId('delete-pass');
-      expect(first).toHaveTextContent('Removed as you: 1 object');
+      expect(first).toHaveTextContent('Removed 1 object');
       expect(first).toHaveTextContent(
         'Still being removed: HelmRelease org-acme/demo1-llm-d.',
       );
@@ -856,7 +896,17 @@ describe('DeleteClusterDialog', () => {
     expect(
       await screen.findByText('Pull request #9 opened'),
     ).toBeInTheDocument();
-    expect(screen.getByTestId('live-steps')).toHaveTextContent(
+    // Our sentence; cluster-manager's own words under Technical details.
+    expect(screen.getByTestId('after-merge')).toHaveTextContent(
+      'Once the pull request is merged, Flux removes the cluster. Then come back here to finish the removal.',
+    );
+    expect(screen.queryByTestId('live-steps')).toBeNull();
+    await user.click(
+      within(screen.getByTestId('commit-outcome')).getByRole('button', {
+        name: 'Technical details',
+      }),
+    );
+    expect(await screen.findByTestId('live-steps')).toHaveTextContent(
       'delete_cluster in mode apply deletes the Kustomization',
     );
 
@@ -1056,8 +1106,10 @@ describe('DeleteClusterDialog', () => {
     await deleteCluster(user);
 
     const first = await screen.findByTestId('delete-pass');
-    expect(first).toHaveTextContent('Changed as you: 1 object');
-    expect(first).toHaveTextContent('HelmRelease org-acme/demo1: update');
+    expect(first).toHaveTextContent('Changed 1 object');
+    expect(within(first).getByRole('listitem')).toHaveTextContent(
+      'UpdatedHelmRelease org-acme/demo1',
+    );
   });
 
   it('reads nothing left after Finish removal as the removal complete', async () => {
@@ -1139,20 +1191,26 @@ describe('DeleteClusterDialog', () => {
     expect(dryRunsOf(callTool)).toHaveLength(0);
   });
 
-  it("shows cluster-manager's reason where it cannot tell whether git owns the cluster", async () => {
-    const { callTool } = await renderDialog({
-      commitTarget: {
-        repository: '',
-        path: '',
-        note: 'you may not read Kustomization flux-giantswarm/inst-1-clusters-demo1, which its labels name',
-      },
-    });
+  it("asks the direct delete, with cluster-manager's note, where it cannot tell whether git owns the cluster", async () => {
+    const { callTool } = await renderDialog({ commitTarget: NOTE_TARGET });
+    await screen.findByTestId('what-goes');
 
-    expect(await screen.findByTestId('delete-refused')).toHaveTextContent(
-      'cluster-manager cannot tell whether the cluster is managed through GitOps: you may not read Kustomization flux-giantswarm/inst-1-clusters-demo1, which its labels name',
+    expect(screen.getByTestId('delete-mode')).toHaveTextContent(
+      `cluster-manager cannot tell whether the cluster is managed through GitOps: ${NOTE}. This deletes the cluster directly on inst-1; cluster-manager refuses that where Flux still applies it.`,
     );
+    expect(
+      screen.getByRole('button', { name: 'Delete cluster' }),
+    ).toBeInTheDocument();
+    expect(dryRunsOf(callTool).map(call => call[1].mode)).toEqual(['apply']);
+  });
+
+  it("shows the note beside cluster-manager's refusal where Flux still applies the cluster", async () => {
+    await renderDialog({ inGit: true, commitTarget: NOTE_TARGET });
+
+    const refused = await screen.findByTestId('delete-refused');
+    expect(refused).toHaveTextContent(NOTE);
+    expect(refused).toHaveTextContent(IN_GIT);
     expect(screen.queryByRole('button', { name: 'Delete cluster' })).toBeNull();
-    expect(dryRunsOf(callTool)).toHaveLength(0);
   });
 
   it('offers no confirmation where list_clusters refuses', async () => {
@@ -1182,5 +1240,89 @@ describe('DeleteClusterDialog', () => {
       screen.queryByRole('button', { name: 'Cancel' }),
     ).not.toBeInTheDocument();
     expect(writesOf(callTool)).toHaveLength(0);
+  });
+
+  describe('what the preview says', () => {
+    it("shows cluster-manager's warnings, and says why a preview with nothing in it is empty", async () => {
+      await renderDialog({ opening: OTHER_OWNERS }, false);
+
+      expect(await screen.findByTestId('removal-summary')).toHaveTextContent(
+        'Nothing of cluster demo1 in organization acme from inst-1 to delete now.',
+      );
+      expect(screen.getByTestId('removal-warnings')).toHaveTextContent(
+        OTHER_OWNER_WARNING,
+      );
+      expect(screen.queryByTestId('removal-groups')).toBeNull();
+    });
+
+    it('says the pull request removes a cluster in git', async () => {
+      await renderDialog({ inGit: true });
+
+      expect(await screen.findByTestId('removal-summary')).toHaveTextContent(
+        /^Opens a pull request that removes cluster demo1 in organization acme from inst-1/,
+      );
+      expect(screen.getByTestId('removal-groups')).toHaveTextContent(
+        'What the pull request removes, by kind',
+      );
+    });
+
+    it("splits a kind's objects by what is deleted directly and what goes with the uninstall", async () => {
+      const user = userEvent.setup();
+      await renderDialog({}, false);
+      await user.click(
+        within(await screen.findByTestId('removal-groups')).getByRole(
+          'button',
+          { name: 'HelmRelease' },
+        ),
+      );
+
+      const group = await screen.findByTestId('removal-group');
+      expect(group).toHaveTextContent('Deleted directly');
+      expect(group).toHaveTextContent(
+        'Removed when the cluster is uninstalled',
+      );
+      expect(group).not.toHaveTextContent('with the uninstall');
+    });
+  });
+
+  describe('when the removal ends for the page', () => {
+    it('tells the page once nothing is left after a pass', async () => {
+      const user = userEvent.setup();
+      const onDeleted = jest.fn();
+      await renderDialog(
+        { passes: [FIRST_PASS], checks: [nothingLeftError] },
+        false,
+        () => {},
+        undefined,
+        onDeleted,
+      );
+      await deleteCluster(user);
+
+      await screen.findByTestId('delete-complete');
+      await waitFor(() => expect(onDeleted).toHaveBeenCalledWith('complete'));
+      expect(onDeleted).toHaveBeenCalledTimes(1);
+    });
+
+    it('stays through the uninstall, and tells the page when the person closes it', async () => {
+      const user = userEvent.setup();
+      const onDeleted = jest.fn();
+      await renderDialog({}, false, () => {}, undefined, onDeleted);
+      await deleteCluster(user);
+
+      await screen.findByTestId('delete-pass');
+      expect(await screen.findByText(/^Checked at /)).toBeInTheDocument();
+      expect(onDeleted).not.toHaveBeenCalled();
+      await user.click(screen.getAllByRole('button', { name: 'Close' })[0]);
+      expect(onDeleted).toHaveBeenCalledWith('under-way');
+    });
+
+    it('does not tell the page when the person cancels before deleting', async () => {
+      const user = userEvent.setup();
+      const onDeleted = jest.fn();
+      await renderDialog({}, false, () => {}, undefined, onDeleted);
+      await screen.findByTestId('what-goes');
+      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(onDeleted).not.toHaveBeenCalled();
+    });
   });
 });
