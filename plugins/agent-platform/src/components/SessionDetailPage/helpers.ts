@@ -275,3 +275,18 @@ export function withFailedSend(
     })),
   ];
 }
+
+/**
+ * Why a Stop failed when the session's runtime crashed, or undefined for any
+ * other failure. Substrate refuses to resume a crashed actor, so the cancel
+ * cannot reach the turn (giantswarm/giantswarm#39917). kagent ends the turn
+ * once it has recorded no progress for its stalled-turn timeout (the platform
+ * sets 15m), and the next message restores the runtime from its last
+ * snapshot: files written since then are lost unless they are on a workspace.
+ */
+export function crashedRuntimeStopText(message: string): string | undefined {
+  if (!message.includes('ACTOR_STATE_CRASHED')) {
+    return undefined;
+  }
+  return "This session's runtime crashed, so the turn can't be stopped. It ends on its own once it has made no progress for the installation's stalled-turn timeout. Then send a message: the session restarts from its last snapshot, so changes made since then may be lost unless they are in an attached workspace.";
+}
