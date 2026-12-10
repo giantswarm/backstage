@@ -992,7 +992,7 @@ function SessionDetail() {
   useDockedComposerLayout(columnElement, dockElement);
 
   // The reading position is the reader's: content from the agent never moves
-  // it. What lands below the visible part shows "Jump to bottom" instead; a
+  // it. What lands below the visible part shows the jump arrow, with its dot, instead; a
   // session opens at its end, and a message sent is put at the top of the
   // view with room under it for the reply.
   const { hasNewBelow, jumpToBottom, openAtEnd, revealTurn } = useJumpToBottom(

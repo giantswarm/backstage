@@ -39,9 +39,10 @@ describe('JumpToBottom', () => {
     expect(region).toBeInTheDocument();
 
     rerender(<JumpToBottom isShown onJump={jest.fn()} dock={null} />);
-    expect(
-      screen.getByRole('button', { name: JUMP_TO_BOTTOM_LABEL }),
-    ).toBeInTheDocument();
+    const button = screen.getByRole('button', { name: JUMP_TO_BOTTOM_LABEL });
+    // The round arrow, with the dot that marks something new.
+    expect(button).not.toHaveTextContent(JUMP_TO_BOTTOM_LABEL);
+    expect(screen.getByTestId('jump-to-bottom-new')).toBeInTheDocument();
     expect(region).toHaveTextContent(NEW_CONTENT_ANNOUNCEMENT);
   });
 
@@ -50,19 +51,19 @@ describe('JumpToBottom', () => {
     render(<JumpToBottom isShown={false} quiet onJump={onJump} dock={null} />);
 
     const button = screen.getByRole('button', { name: JUMP_TO_BOTTOM_LABEL });
-    // An arrow only, never announced: the reader is already on the way.
-    expect(button).not.toHaveTextContent(JUMP_TO_BOTTOM_LABEL);
+    // The plain arrow, never announced: the reader is already on the way.
+    expect(screen.queryByTestId('jump-to-bottom-new')).toBeNull();
     expect(screen.queryByText(NEW_CONTENT_ANNOUNCEMENT)).toBeNull();
 
     await userEvent.click(button);
     expect(onJump).toHaveBeenCalledTimes(1);
   });
 
-  it('shows the full button, not the quiet one, when something new is below', () => {
+  it('is one arrow, with its dot, when something new is below on the way down', () => {
     render(<JumpToBottom isShown quiet onJump={jest.fn()} dock={null} />);
 
     expect(screen.getAllByRole('button')).toHaveLength(1);
-    expect(screen.getByRole('button')).toHaveTextContent(JUMP_TO_BOTTOM_LABEL);
+    expect(screen.getByTestId('jump-to-bottom-new')).toBeInTheDocument();
   });
 
   it('jumps when pressed', async () => {

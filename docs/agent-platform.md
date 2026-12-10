@@ -2565,9 +2565,11 @@ scroll:
   not new content either.
 
 Once content lands below the visible part, **Jump to bottom** appears just
-above the composer (`JumpToBottom`): a large button in the shell's primary
-colour, floating over the conversation's bottom edge without taking room, so
-showing it moves nothing. It is the tab stop before the composer, and a
+above the composer (`JumpToBottom`): a small round arrow in the shell's
+primary colour at the column's right edge, with a dot in the accent blue
+that marks something new, the way chat apps offer "back to the latest". It
+floats over the conversation's bottom edge without taking room, so showing
+it moves nothing. It is the tab stop before the composer, and a
 polite live region says "New content below" when it appears. Pressing it
 scrolls to the very bottom, smoothly unless `prefers-reduced-motion` is set,
 and finishes there if more streamed in meanwhile (only scrolling input — a
@@ -2585,7 +2587,7 @@ measured above the Working row, a lost stream's row and a stall
 (`SessionTimeline`'s `STATUS_ROW_ATTRIBUTE`), so the button waits for reply
 text, a tool call or another item, not for a spinner appearing, changing or
 moving. Label,
-size, colour and position are constants at the top of
+size, colours and position are constants at the top of
 `JumpToBottom/JumpToBottom.tsx`.
 
 The Create agent assist panel's scroll box still sticks to the end
@@ -2979,10 +2981,9 @@ it never names the model, which belongs to the agent.
 
 Heading back down a long conversation, on a phone or a desktop (`useHeadingDown`: 600px down
 without turning back by more than 24px, more than 96px from the end), the
-page offers a quiet way to the end: a small round arrow in the primary colour at the column's right
-edge above the dock (`JumpToBottom`'s `quiet`), never announced. Turning back
-up or reaching the end takes it away; new content below shows the full
-"Jump to bottom" button instead.
+page offers the same arrow without its dot (`JumpToBottom`'s `quiet`), never
+announced. Turning back up or reaching the end takes it away; new content
+below adds the dot.
 
 ### Pin
 
