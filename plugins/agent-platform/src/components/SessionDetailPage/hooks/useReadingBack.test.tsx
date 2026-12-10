@@ -100,6 +100,28 @@ describe('useReadingBack', () => {
     expect(result.current).toBe(false);
   });
 
+  it.each(['resize', 'scrollend', 'touchend'])(
+    'ends at the end on a %s with no scroll event after it',
+    type => {
+      const { result } = renderHook(() => useReadingBack(true));
+      scrollTo(READING_BACK_ENTER_PX + 100);
+      flush();
+      expect(result.current).toBe(true);
+
+      // The page reaches its end without a scroll event (a toolbar folding
+      // in at the end of a swipe), then the browser says something else.
+      const root = (document.scrollingElement ??
+        document.documentElement) as HTMLElement;
+      root.scrollTop = PAGE - VIEW;
+      act(() => {
+        window.dispatchEvent(new Event(type));
+      });
+      flush();
+
+      expect(result.current).toBe(false);
+    },
+  );
+
   it('measures once on switching on, without waiting for a scroll', () => {
     scrollTo(READING_BACK_ENTER_PX + 100);
     const { result, rerender } = renderHook(

@@ -2967,7 +2967,7 @@ rest the disclaimer sits under it in small type, without the send-key hint. Scro
 than 240px above its end, is reading back (`useReadingBack`): the shell's
 bottom bar steps aside (`SHELL_READING_BACK_ATTRIBUTE` on `<html>`,
 agent-shell.css) and the box drops its chip and caption, until the reader is
-within 64px of the end again. Only a scroll changes it, never a reply
+within 96px of the end again. Only a scroll changes it, never a reply
 arriving. The context chip shows only once a turn has reported its context:
 it never names the model, which belongs to the agent.
 
