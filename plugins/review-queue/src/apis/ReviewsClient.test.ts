@@ -1,4 +1,4 @@
-import type { MusterApi } from '@giantswarm/backstage-plugin-muster';
+import type { MusterApi } from '@giantswarm/backstage-plugin-muster-react';
 
 import { GithubNotConnectedError, GithubRateLimitError } from '../lib/github';
 import { createLimiter } from '../lib/limiter';
@@ -212,7 +212,7 @@ describe('createLimiter', () => {
 describe("ReviewsClient and muster's 401", () => {
   it('asks for the sign-in when muster refuses the call', async () => {
     const { MusterUnauthorizedError } = jest.requireActual(
-      '@giantswarm/backstage-plugin-muster',
+      '@giantswarm/backstage-plugin-muster-react',
     );
     const { musterApi } = musterWith(() => {
       throw new MusterUnauthorizedError(

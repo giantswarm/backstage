@@ -3,7 +3,7 @@ import { useRouteRef } from '@backstage/frontend-plugin-api';
 import {
   connectorPageHref,
   connectorToolPageHref,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
   musterOrganizationServerExternalRouteRef,
   musterOrganizationServerToolExternalRouteRef,

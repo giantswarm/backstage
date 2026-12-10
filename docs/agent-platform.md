@@ -292,7 +292,7 @@ page's breadcrumb, the connector wizard's edit frame, the command palette, the
 agent wizard's Tools step and review, the agent page's tools, the reach line,
 the session timeline, Usage → Connectors, the workflow pages, the inbox's MCP
 sign-in row and the sign-in dialogs. One rule names it everywhere
-(`connectorDisplayNames` in the muster plugin): a family takes the display name
+(`connectorDisplayNames` in muster-react): a family takes the display name
 its annotated members agree on, and members that disagree leave it its own name;
 without a display name a connector goes by its family's name
 (`spec.family.name`) or its MCPServer's; and connectors that would read the same
@@ -2664,7 +2664,7 @@ JSON (`musterCallLine`):
 
 The connector is named as Customize names it (from the installation's
 `MCPServer` CRs, the family for a family member), with its `.status.icon`
-through muster's `ConnectorLogo`, or its letter. Opening the row shows the
+through muster-react's `ConnectorLogo`, or its letter. Opening the row shows the
 exact tool, the wrapper it ran in (`through muster.call_tool`), the unwrapped
 arguments and the result. A `call_tool` payload must be only the wrapper: a
 non-empty `name` and no key besides `name` and `arguments`; `describe_tool`,

@@ -1,27 +1,20 @@
 import {
   createContext,
-  lazy,
   type ReactNode,
-  Suspense,
   useCallback,
   useContext,
   useEffect,
   useMemo,
   useState,
 } from 'react';
-import { QueryClientProvider } from '../QueryClientProvider';
-import { useMcpServersAwaitingSignIn } from '../McpAuthDialog/useMcpServersAwaitingSignIn';
-import { useConnectorLabels } from '../shared/hooks/useConnectorLabels';
-import { useSignInInstallation } from './useSignInInstallation';
+import {
+  McpAuthDialog,
+  QueryClientProvider,
+  useMcpServersAwaitingSignIn,
+  useConnectorLabels,
+  useSignInInstallation,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { useSettledWaiting } from './hooks';
-
-// Loaded on the first sign-in only: the provider is mounted on every shell
-// page, the dialog (and its per-server sign-in) is rarely opened.
-const LazyMcpAuthDialog = lazy(() =>
-  import('../McpAuthDialog/McpAuthDialog').then(m => ({
-    default: m.McpAuthDialog,
-  })),
-);
 
 /** One MCP server that waits for the person's sign-in or grant. */
 export type McpServerAwaitingSignIn = {
@@ -167,13 +160,11 @@ function StatusReader({
     return null;
   }
   return (
-    <Suspense fallback={null}>
-      <LazyMcpAuthDialog
-        isOpen
-        onOpenChange={onDialogOpenChange}
-        installation={installation}
-      />
-    </Suspense>
+    <McpAuthDialog
+      isOpen
+      onOpenChange={onDialogOpenChange}
+      installation={installation}
+    />
   );
 }
 

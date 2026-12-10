@@ -5,13 +5,12 @@ import { TestApiProvider } from '@backstage/test-utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Agent editing uses the shared Muster API and authentication types.
 import {
   MCPServer,
   musterApiRef,
   MusterUnauthorizedError,
   type MusterApi,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 import { PageHeaderActionsProvider } from '@giantswarm/backstage-plugin-ui-react';
 import { mockPhoneLayout } from '@giantswarm/backstage-plugin-ui-react/testUtils';
 
@@ -23,7 +22,7 @@ import type {
   AgentUpdate,
 } from '../../lib/agentManager';
 import { committedTo } from '../../lib/__fixtures__/gitOpsCommit';
-import { signInLands } from '@giantswarm/backstage-plugin-muster/testUtils';
+import { signInLands } from '@giantswarm/backstage-plugin-muster-react/testUtils';
 import {
   musterAgentManagerAgentQueryKey,
   musterCommitAgentUpdateDryRunQueryKey,
@@ -40,9 +39,9 @@ const HEAD = 'cb1fb768ba1d1b1e62c6e0b32c39a6b4bd3b58a1';
 const OTHER = '9f2c1a7e0b4d6c8a2e1f3b5d7c9a1b3d5e7f9a1b';
 const REPO = 'https://github.com/giantswarm/agent-skills';
 
-jest.mock('@giantswarm/backstage-plugin-muster', () =>
+jest.mock('@giantswarm/backstage-plugin-muster-react', () =>
   jest
-    .requireActual('@giantswarm/backstage-plugin-muster/testUtils')
+    .requireActual('@giantswarm/backstage-plugin-muster-react/testUtils')
     .musterWithSignInLands(),
 );
 jest.mock('../../hooks/useSkillCatalog', () => ({

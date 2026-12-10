@@ -15,8 +15,7 @@ import {
   lastDaysNoun,
   type UsageWindowDays,
 } from '@giantswarm/backstage-plugin-gs-react';
-
-import type { McpUsage } from '../../../apis';
+import { type McpUsage } from '@giantswarm/backstage-plugin-muster-react';
 import {
   errorRatioFigure,
   McpCallsByOutcomeChart,

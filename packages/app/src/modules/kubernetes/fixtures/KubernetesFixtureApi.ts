@@ -11,7 +11,10 @@ import {
   withFixtureScenario,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
 import type { KubeObjectInterface } from '@giantswarm/backstage-plugin-kubernetes-react';
-import { MCPServer, MusterWorkflow } from '@giantswarm/backstage-plugin-muster';
+import {
+  MCPServer,
+  MusterWorkflow,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { musterKubernetesObjectsOf } from '@giantswarm/backstage-plugin-muster/fixtures';
 import {
   agentPlatformAccessReviewOf,

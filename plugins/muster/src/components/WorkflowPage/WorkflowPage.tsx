@@ -24,7 +24,15 @@ import {
   useFactTextVariant,
   useSplatBasePath,
 } from '@giantswarm/backstage-plugin-ui-react';
-import { MusterWorkflow } from '../../lib/k8s';
+import {
+  MusterWorkflow,
+  toolEffect,
+  connectorAuthName,
+  serverPrefixInfos,
+  mcpServerDisplayNames,
+  type WorkflowPageTarget,
+  WorkflowPageTargetProvider,
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
   isFluxReconciled,
   isGitOpsManaged,
@@ -32,16 +40,12 @@ import {
   toWorkflowDefinition,
   toYaml,
 } from '../../lib/gitops';
-import { toolEffect } from '../../lib/toolAnnotations';
-import { connectorAuthName } from '../../lib/connectorKey';
-import { serverPrefixInfos } from '../../lib/toolGrouping';
 import {
   findReferencedBy,
   WORKFLOW_TOOL_PREFIX,
 } from '../../lib/workflowReferences';
 import { serversOfTools, toolsOfWorkflow } from '../../lib/workflowTools';
 import { workflowShapeLabel } from '../../lib/workflowShape';
-import { mcpServerDisplayNames } from '../../lib/serverGrouping';
 import { customizeExternalRouteRef } from '../../routes';
 import { useMusterInstance, useMusterSession } from '../MusterInstanceProvider';
 import {
@@ -59,10 +63,6 @@ import { WorkflowRunTab } from './WorkflowRunTab';
 import { useRunLeaveGuard } from '../ToolDetail';
 import { workflowRunsAsCaller } from './WorkflowRunTab/workflowRunsAsCaller';
 import { WorkflowUsageTab } from './WorkflowUsageTab';
-import {
-  WorkflowPageTarget,
-  WorkflowPageTargetProvider,
-} from './workflowPageTarget';
 import { WORKFLOW_PAGE_TABS } from './workflowTabs';
 import { useWorkflowTool } from './useWorkflowTool';
 

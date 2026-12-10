@@ -1,8 +1,9 @@
 import { DEFAULT_USAGE_WINDOW_DAYS } from '@giantswarm/backstage-plugin-gs-react';
-
-import { connectorAuthName } from '../../../lib/connectorKey';
-import { MCPServer } from '../../../lib/k8s';
-import { ServerPageRow } from '../../../lib/serverGrouping';
+import {
+  connectorAuthName,
+  MCPServer,
+  type ServerPageRow,
+} from '@giantswarm/backstage-plugin-muster-react';
 
 /**
  * The window a connector's usage covers on its page, its Details and its

@@ -1,7 +1,9 @@
 import { useApi } from '@backstage/frontend-plugin-api';
 import { useQuery } from '@tanstack/react-query';
-import { musterApiRef } from '../../apis';
-import type { WorkflowExecutionSummary } from '../../apis/types';
+import {
+  musterApiRef,
+  type WorkflowExecutionSummary,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { workflowRunKeys } from '../../lib/workflowRunKeys';
 
 /** The newest run of a page of summaries (muster lists newest first). */

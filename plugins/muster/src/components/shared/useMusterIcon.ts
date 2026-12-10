@@ -1,6 +1,6 @@
 import { useApi } from '@backstage/frontend-plugin-api';
 import { useQuery } from '@tanstack/react-query';
-import { musterApiRef } from '../../apis';
+import { musterApiRef } from '@giantswarm/backstage-plugin-muster-react';
 import { musterServerInfoQueryKey } from '../../lib/governanceMode';
 
 /** How long an answer muster gave (an icon or none) is kept. */

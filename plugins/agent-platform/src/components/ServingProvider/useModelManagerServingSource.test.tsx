@@ -10,7 +10,7 @@ import {
   musterApiRef,
   MusterUnauthorizedError,
   type MusterApi,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 import { modelManagerApiRef } from '../../apis';
 import type { ModelManagerApi } from '../../apis/ModelManagerApi';
 import backendOllama from '../../lib/__fixtures__/model-manager.backend.ollama.json';

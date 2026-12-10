@@ -10,7 +10,7 @@ import {
   signInToolOf,
 } from '../lib/signInTool';
 import { toolsetWasEvaluated } from '../lib/toolset';
-import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster-react';
 import { useMusterServers } from './useMusterServers';
 import { useToolsetSelectorLimit } from './useToolsetSelectorLimit';
 

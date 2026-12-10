@@ -9,13 +9,17 @@ import {
   mockDesktopLayout,
   mockPhoneLayout,
 } from '@giantswarm/backstage-plugin-ui-react/testUtils';
-import { musterApiRef } from '../../apis';
+import {
+  musterApiRef,
+  MusterWorkflow,
+  WORKFLOW_CATEGORY_LABEL,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { workflowsRouteRef } from '../../routes';
 import { fleetImageScanWorkflow } from '../../lib/__fixtures__/fleetImageScan';
-import { MusterWorkflow, WORKFLOW_CATEGORY_LABEL } from '../../lib/k8s';
 import { CustomizeWorkflowsPanel, runsLabel } from './CustomizeWorkflowsPanel';
 
-jest.mock('../QueryClientProvider', () => ({
+jest.mock('@giantswarm/backstage-plugin-muster-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-muster-react'),
   QueryClientProvider: ({ children }: { children: ReactNode }) => children,
 }));
 

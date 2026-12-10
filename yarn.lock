@@ -8958,6 +8958,7 @@ __metadata:
     "@giantswarm/backstage-plugin-gs-react": "workspace:^"
     "@giantswarm/backstage-plugin-kubernetes-react": "workspace:^"
     "@giantswarm/backstage-plugin-muster": "workspace:^"
+    "@giantswarm/backstage-plugin-muster-react": "workspace:^"
     "@giantswarm/backstage-plugin-ui-react": "workspace:^"
     "@giantswarm/k8s-types": "github:giantswarm/k8s-typescript-types#v0.12.0"
     "@material-ui/core": "npm:^4.12.4"
@@ -9143,7 +9144,8 @@ __metadata:
     "@giantswarm/backstage-plugin-analytics-react": "workspace:^"
     "@giantswarm/backstage-plugin-gs-common": "workspace:^"
     "@giantswarm/backstage-plugin-gs-react": "workspace:^"
-    "@giantswarm/backstage-plugin-muster": "workspace:^"
+    "@giantswarm/backstage-plugin-kubernetes-react": "workspace:^"
+    "@giantswarm/backstage-plugin-muster-react": "workspace:^"
     "@giantswarm/backstage-plugin-ui-react": "workspace:^"
     "@material-ui/core": "npm:^4.12.4"
     "@material-ui/icons": "npm:^4.11.3"
@@ -9197,7 +9199,7 @@ __metadata:
     "@giantswarm/backstage-plugin-gs-common": "workspace:^"
     "@giantswarm/backstage-plugin-gs-react": "workspace:^"
     "@giantswarm/backstage-plugin-kubernetes-react": "workspace:^"
-    "@giantswarm/backstage-plugin-muster": "workspace:^"
+    "@giantswarm/backstage-plugin-muster-react": "workspace:^"
     "@giantswarm/backstage-plugin-ui-react": "workspace:^"
     "@material-ui/icons": "npm:^4.11.3"
     "@tanstack/react-query": "npm:^5.82.0"
@@ -9529,6 +9531,37 @@ __metadata:
   languageName: unknown
   linkType: soft
 
+"@giantswarm/backstage-plugin-muster-react@workspace:^, @giantswarm/backstage-plugin-muster-react@workspace:plugins/muster-react":
+  version: 0.0.0-use.local
+  resolution: "@giantswarm/backstage-plugin-muster-react@workspace:plugins/muster-react"
+  dependencies:
+    "@backstage/cli": "backstage:^"
+    "@backstage/core-components": "backstage:^"
+    "@backstage/core-plugin-api": "backstage:^"
+    "@backstage/errors": "backstage:^"
+    "@backstage/frontend-plugin-api": "backstage:^"
+    "@backstage/plugin-kubernetes-react": "backstage:^"
+    "@backstage/test-utils": "backstage:^"
+    "@backstage/ui": "backstage:^"
+    "@giantswarm/backstage-plugin-analytics-react": "workspace:^"
+    "@giantswarm/backstage-plugin-gs-common": "workspace:^"
+    "@giantswarm/backstage-plugin-gs-react": "workspace:^"
+    "@giantswarm/backstage-plugin-kubernetes-react": "workspace:^"
+    "@giantswarm/backstage-plugin-ui-react": "workspace:^"
+    "@material-ui/core": "npm:^4.12.4"
+    "@material-ui/icons": "npm:^4.11.3"
+    "@storybook/react": "npm:^10.5.3"
+    "@tanstack/react-query": "npm:^5.82.0"
+    "@testing-library/jest-dom": "npm:^7.0.0"
+    "@testing-library/react": "npm:^16.0.0"
+    "@testing-library/user-event": "npm:^14.0.0"
+    react: "npm:^16.13.1 || ^17.0.0 || ^18.0.0"
+  peerDependencies:
+    react: ^16.13.1 || ^17.0.0 || ^18.0.0
+    react-router-dom: "*"
+  languageName: unknown
+  linkType: soft
+
 "@giantswarm/backstage-plugin-muster@workspace:^, @giantswarm/backstage-plugin-muster@workspace:plugins/muster":
   version: 0.0.0-use.local
   resolution: "@giantswarm/backstage-plugin-muster@workspace:plugins/muster"
@@ -9549,6 +9582,7 @@ __metadata:
     "@giantswarm/backstage-plugin-gs-common": "workspace:^"
     "@giantswarm/backstage-plugin-gs-react": "workspace:^"
     "@giantswarm/backstage-plugin-kubernetes-react": "workspace:^"
+    "@giantswarm/backstage-plugin-muster-react": "workspace:^"
     "@giantswarm/backstage-plugin-ui-react": "workspace:^"
     "@material-table/core": "npm:^3.1.0"
     "@material-ui/core": "npm:^4.12.4"
@@ -9752,7 +9786,7 @@ __metadata:
     "@giantswarm/backstage-plugin-analytics-react": "workspace:^"
     "@giantswarm/backstage-plugin-gs-common": "workspace:^"
     "@giantswarm/backstage-plugin-gs-react": "workspace:^"
-    "@giantswarm/backstage-plugin-muster": "workspace:^"
+    "@giantswarm/backstage-plugin-muster-react": "workspace:^"
     "@giantswarm/backstage-plugin-ui-react": "workspace:^"
     "@material-ui/core": "npm:^4.12.4"
     "@material-ui/icons": "npm:^4.11.3"
@@ -23280,6 +23314,7 @@ __metadata:
     "@giantswarm/backstage-plugin-gs-react": "workspace:^"
     "@giantswarm/backstage-plugin-kubernetes-react": "workspace:^"
     "@giantswarm/backstage-plugin-muster": "workspace:^"
+    "@giantswarm/backstage-plugin-muster-react": "workspace:^"
     "@giantswarm/backstage-plugin-plans": "workspace:^"
     "@giantswarm/backstage-plugin-platform-capabilities": "workspace:^"
     "@giantswarm/backstage-plugin-repositories": "workspace:^"

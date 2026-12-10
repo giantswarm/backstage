@@ -6,9 +6,15 @@ import {
   PHONE_MEDIA,
   formatMilliseconds,
 } from '@giantswarm/backstage-plugin-ui-react';
-import type { WorkflowCondition, WorkflowSubStep } from '../../lib/k8s';
-import { TOOL_EFFECT_LABELS, type ToolEffect } from '../../lib/toolAnnotations';
-import { ServerPrefixInfo } from '../../lib/toolGrouping';
+import {
+  type WorkflowCondition,
+  type WorkflowSubStep,
+  type ServerPrefixInfo,
+} from '@giantswarm/backstage-plugin-muster-react';
+import {
+  TOOL_EFFECT_LABELS,
+  type ToolEffect,
+} from '@giantswarm/backstage-plugin-ui-react';
 import {
   conditionSummary,
   formatArgValue,

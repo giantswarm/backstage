@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { AccordionGroup } from '@backstage/ui';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { TestApiProvider } from '@backstage/frontend-test-utils';
-import { musterApiRef } from '@giantswarm/backstage-plugin-muster';
+import { musterApiRef } from '@giantswarm/backstage-plugin-muster-react';
 
 import type { ReviewsClient } from '../../apis/ReviewsClient';
 import type { ReviewSection as Section } from '../../hooks/useReviewSections';

@@ -1,15 +1,17 @@
-import { connectorAuthName } from '../../lib/connectorKey';
 import { useMemo } from 'react';
 import { useInstallationInventory } from '@giantswarm/backstage-plugin-gs-react';
 import {
   type TagSourceProps,
   useReportTags,
 } from '@giantswarm/backstage-plugin-ui-react';
-
-import { MCPServer, MusterWorkflow } from '../../lib/k8s';
-import { QueryClientProvider } from '../QueryClientProvider';
-import { selectMusterInstallations } from '../MusterInstanceProvider/selectInstallations';
-import { useMusterInstallations } from '../MusterInstanceProvider/useMusterInstallations';
+import {
+  connectorAuthName,
+  MCPServer,
+  MusterWorkflow,
+  QueryClientProvider,
+  selectMusterInstallations,
+  useMusterInstallations,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { useMusterResources } from '../MusterInstanceProvider/useMusterResources';
 
 /**

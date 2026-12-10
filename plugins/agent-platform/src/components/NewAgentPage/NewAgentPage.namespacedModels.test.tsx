@@ -4,8 +4,7 @@ import { kubernetesApiRef } from '@backstage/plugin-kubernetes-react';
 import { TestApiProvider } from '@backstage/test-utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { screen } from '@testing-library/react';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- agent-manager is read through the Muster API.
-import { musterApiRef } from '@giantswarm/backstage-plugin-muster';
+import { musterApiRef } from '@giantswarm/backstage-plugin-muster-react';
 
 import { fakeOrganizationsMuster } from '../../lib/__fixtures__/agentManagerOrganizations';
 import type { AgentManagerModelConfig } from '../../lib/agentManager';

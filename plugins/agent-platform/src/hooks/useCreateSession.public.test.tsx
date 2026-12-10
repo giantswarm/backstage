@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   musterApiRef,
   type MusterApi,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 import type { KagentSession } from '@giantswarm/backstage-plugin-agent-platform-common';
 
 import { kagentApiRef } from '../apis';

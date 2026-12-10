@@ -1,5 +1,4 @@
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Connector choices consume Muster's tool catalogue contract.
-import type { ToolSummary } from '@giantswarm/backstage-plugin-muster';
+import type { ToolSummary } from '@giantswarm/backstage-plugin-muster-react';
 
 import type { CatalogueGroup, ServerBucket } from '../../lib/toolset';
 import {

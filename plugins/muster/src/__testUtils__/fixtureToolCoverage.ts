@@ -35,8 +35,13 @@ export type PluginToolCalls = {
 /** The methods of `MusterApi` that call a tool, by their name. */
 const TOOL_METHODS = new Set(['callTool', 'callToolWithProgress']);
 
-/** The muster plugin's API declarations, which the methods must belong to. */
-const MUSTER_APIS = path.resolve(__dirname, '../apis');
+/** muster-react's API declarations, which the methods must belong to. */
+const MUSTER_APIS = path.join(
+  path.dirname(
+    require.resolve('@giantswarm/backstage-plugin-muster-react/package.json'),
+  ),
+  'src/apis',
+);
 
 const REPO_ROOT = path.resolve(__dirname, '../../../..');
 

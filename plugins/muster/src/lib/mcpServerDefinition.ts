@@ -26,19 +26,17 @@
 // argument where its schema declares one.
 
 import { isValidDNSSubdomainName } from '@giantswarm/backstage-plugin-kubernetes-react';
-import type {
-  MCPServer,
-  MCPServerAuth,
-  MCPServerAuthorizationServer,
-  MCPServerClientCredentialsSecretRef,
-  MCPServerSigV4,
-} from './k8s';
 import { draftProblem, sameTags } from '@giantswarm/backstage-plugin-ui-react';
 import {
+  type MCPServer,
+  type MCPServerAuth,
+  type MCPServerAuthorizationServer,
+  type MCPServerClientCredentialsSecretRef,
+  type MCPServerSigV4,
   AUTH_MODE_LABELS,
   serverAuthMode,
   type ServerAuthMode,
-} from './serverAuthMode';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 /**
  * Transports the wizard offers. `stdio` is a CRD option but not a wizard one:

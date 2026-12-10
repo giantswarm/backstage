@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   musterApiRef,
   type MusterApi,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 import { type MargeEntry, type MargeResult } from '../../lib/marge';
 import { BotPrsPage } from './BotPrsPage';
@@ -14,8 +14,8 @@ import { BotPrsPage } from './BotPrsPage';
 // case here costs several seconds under a parallel run.
 jest.setTimeout(30_000);
 
-jest.mock('@giantswarm/backstage-plugin-muster', () => ({
-  ...jest.requireActual('@giantswarm/backstage-plugin-muster'),
+jest.mock('@giantswarm/backstage-plugin-muster-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-muster-react'),
   useServerSignIn: () => ({ isConnected: true }),
 }));
 

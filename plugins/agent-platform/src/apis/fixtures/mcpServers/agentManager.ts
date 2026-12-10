@@ -1,5 +1,4 @@
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- fixture MCP servers are muster's.
-import type { FixtureMcpServer } from '@giantswarm/backstage-plugin-muster';
+import type { FixtureMcpServer } from '@giantswarm/backstage-plugin-muster-react';
 import {
   OLDER_AGENT_MANAGER_INSTALLATION,
   WITHOUT_EGRESS_POLICIES,

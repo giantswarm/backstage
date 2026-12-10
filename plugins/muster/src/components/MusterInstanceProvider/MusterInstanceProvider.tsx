@@ -14,13 +14,15 @@ import {
   type InventoryFailure,
 } from '@giantswarm/backstage-plugin-gs-react';
 import { useShowErrors } from '@giantswarm/backstage-plugin-kubernetes-react';
-import { MCPServer, MusterWorkflow } from '../../lib/k8s';
-import { MusterInstallationInfo } from '../../apis/types';
-import { selectMusterInstallations } from './selectInstallations';
-import { useMusterInstallations } from './useMusterInstallations';
+import {
+  MCPServer,
+  MusterWorkflow,
+  type MusterInstallationInfo,
+  selectMusterInstallations,
+  useMusterInstallations,
+  useMusterKeyedServersState,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { useMusterResources } from './useMusterResources';
-import { useMusterKeyedServersState } from '../../hooks/useMusterKeyedServers';
-
 // A light background refetch so the live health reads (per-MC pills, the
 // healthy count) don't drift silently from the CRD between page loads.
 // Configured once here so every view inherits it (ADR D4). The reads are trivially cheap once

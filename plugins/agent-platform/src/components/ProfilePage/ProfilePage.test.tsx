@@ -33,7 +33,7 @@ jest.mock('../EnvironmentToggles', () => ({
 // muster's own component, tested in the muster plugin: here it lists the
 // person's connections when muster keeps any App.
 let mockHasApps = false;
-jest.mock('@giantswarm/backstage-plugin-muster', () => ({
+jest.mock('@giantswarm/backstage-plugin-muster-react', () => ({
   ProviderAppConnections: ({
     children,
   }: {

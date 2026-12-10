@@ -24,11 +24,17 @@ import {
   usePhoneLayout,
   useTouchInput,
 } from '@giantswarm/backstage-plugin-ui-react';
-import { musterApiRef } from '../../apis';
+import {
+  musterApiRef,
+  type WorkflowStep,
+  type WorkflowSubStep,
+  type ServerPrefixInfo,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
-import { WorkflowStep, WorkflowSubStep } from '../../lib/k8s';
-import { TOOL_EFFECT_LABELS, type ToolEffect } from '../../lib/toolAnnotations';
-import { ServerPrefixInfo } from '../../lib/toolGrouping';
+import {
+  TOOL_EFFECT_LABELS,
+  type ToolEffect,
+} from '@giantswarm/backstage-plugin-ui-react';
 import { executionOutcome } from '../../lib/workflowDisplay';
 import { workflowShapeLabel } from '../../lib/workflowShape';
 import {

@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 
 import type { InlineApprovals } from '../components/InlineApproval';
-import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster-react';
 
 /**
  * Reads and decides the person's pending approvals on the installation's

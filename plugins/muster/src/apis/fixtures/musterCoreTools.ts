@@ -1,4 +1,4 @@
-import type { FixtureToolHandler } from '../fixtureToolHandlers';
+import { type FixtureToolHandler } from '@giantswarm/backstage-plugin-muster-react';
 import { isUnreachableUrl, musterFixtureState } from './musterFixtureState';
 
 /**

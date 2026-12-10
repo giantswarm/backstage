@@ -3,10 +3,10 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { TestApiProvider } from '@backstage/test-utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
-  MusterApi,
+  type MusterApi,
   musterApiRef,
   type MusterServerInfoResponse,
-} from '../../apis';
+} from '@giantswarm/backstage-plugin-muster-react';
 import { useMusterIcon } from './useMusterIcon';
 
 const SVG = 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=';

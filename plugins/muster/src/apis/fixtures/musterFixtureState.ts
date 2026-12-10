@@ -11,10 +11,12 @@ import {
   type GovernanceMode,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
 import type { KubeObjectInterface } from '@giantswarm/backstage-plugin-kubernetes-react';
-
-import { DISPLAY_NAME_ANNOTATION } from '../../lib/k8s/MCPServer';
-import type { ApprovalPreset } from '../../lib/toolApproval';
-import type { MCPServerApproval, ToolSummary } from '../types';
+import {
+  DISPLAY_NAME_ANNOTATION,
+  type ApprovalPreset,
+  type MCPServerApproval,
+  type ToolSummary,
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
   connectorToolsOf,
   connectorKeyOf,

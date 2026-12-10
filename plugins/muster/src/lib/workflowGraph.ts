@@ -1,16 +1,15 @@
-import type {
-  ToolAnnotations,
-  WorkflowExecutionStatus,
-  WorkflowExecutionStep,
-} from '../apis/types';
-import type {
-  WorkflowCondition,
-  WorkflowForEach,
-  WorkflowPaginate,
-  WorkflowStep,
-  WorkflowSubStep,
-} from './k8s';
-import { toolEffect, ToolEffect } from './toolAnnotations';
+import {
+  type ToolAnnotations,
+  type WorkflowExecutionStatus,
+  type WorkflowExecutionStep,
+  type WorkflowCondition,
+  type WorkflowForEach,
+  type WorkflowPaginate,
+  type WorkflowStep,
+  type WorkflowSubStep,
+  toolEffect,
+} from '@giantswarm/backstage-plugin-muster-react';
+import { ToolEffect } from '@giantswarm/backstage-plugin-ui-react';
 import { conditionSummary, type StepNumbers } from './workflowDisplay';
 import { isGroupStep, subStepsOf } from './workflowShape';
 

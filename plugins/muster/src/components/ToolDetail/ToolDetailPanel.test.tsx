@@ -2,7 +2,11 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderInTestApp, TestApiProvider } from '@backstage/test-utils';
-import { MusterApi, musterApiRef, ToolDetail } from '../../apis';
+import {
+  type MusterApi,
+  musterApiRef,
+  type ToolDetail,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { ToolDetailPanel, ToolDetailPanelProps } from './ToolDetailPanel';
 
 const detail: ToolDetail = {

@@ -1,5 +1,8 @@
-import type { ToolAnnotations } from '../../../apis';
-import { isDestructive, isReadOnly } from '../../../lib/toolAnnotations';
+import {
+  type ToolAnnotations,
+  isDestructive,
+  isReadOnly,
+} from '@giantswarm/backstage-plugin-muster-react';
 
 /**
  * What a tool's connector declares about it in its MCP annotations, a line

@@ -2,8 +2,7 @@ import type { ReactNode } from 'react';
 import { renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { TestApiProvider } from '@backstage/test-utils';
-
-import { musterApiRef } from '../../apis';
+import { musterApiRef } from '@giantswarm/backstage-plugin-muster-react';
 import { useTransportDetection } from './useTransportDetection';
 
 let mockAuthenticated = true;

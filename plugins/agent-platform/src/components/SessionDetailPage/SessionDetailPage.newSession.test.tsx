@@ -15,7 +15,7 @@ import {
 import {
   musterApiRef,
   type MusterApi,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 import { kagentApiRef } from '../../apis';
 import type { KagentApi } from '../../apis/types';

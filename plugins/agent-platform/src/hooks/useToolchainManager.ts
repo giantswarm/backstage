@@ -16,13 +16,13 @@ import {
   TOOLCHAIN_MANAGER_SERVER,
   type ToolchainList,
 } from '../lib/toolchainManager';
-import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
-import { isPortalSessionRefusal } from '@giantswarm/backstage-plugin-muster';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster-react';
+import { isPortalSessionRefusal } from '@giantswarm/backstage-plugin-muster-react';
+import { isSessionExpiredError } from '@giantswarm/backstage-plugin-kubernetes-react';
 import {
-  isSessionExpiredError,
   musterUnauthorizedInfoOf,
   useMusterServerAvailability,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 /**
  * The toolchain-manager's tools on one installation, as the signed-in person —

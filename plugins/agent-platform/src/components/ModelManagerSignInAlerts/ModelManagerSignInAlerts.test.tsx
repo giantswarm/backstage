@@ -1,7 +1,7 @@
 import { PropsWithChildren } from 'react';
 import { act, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { SignedIn } from '@giantswarm/backstage-plugin-muster';
+import type { SignedIn } from '@giantswarm/backstage-plugin-muster-react';
 
 import {
   modelManagerBackendsQueryKey,

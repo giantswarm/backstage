@@ -6,8 +6,10 @@
  * and tests import it.
  */
 import type { KubeObjectInterface } from '@giantswarm/backstage-plugin-kubernetes-react';
-
-import type { AgentToolsArgument, ToolSummary } from '../types';
+import {
+  type AgentToolsArgument,
+  type ToolSummary,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { reportForAgent } from './agentApprovalFixtures';
 import { connectorKeyOf, connectorRefOf } from './musterFixtureData';
 import { musterFixtureState } from './musterFixtureState';

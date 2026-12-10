@@ -1,6 +1,6 @@
 import { ReactNode } from 'react';
 import { ErrorsProvider } from '@giantswarm/backstage-plugin-kubernetes-react';
-import { QueryClientProvider } from '../QueryClientProvider';
+import { QueryClientProvider } from '@giantswarm/backstage-plugin-muster-react';
 import { MusterInstanceProvider } from '../MusterInstanceProvider';
 
 /**

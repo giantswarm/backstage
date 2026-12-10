@@ -1,6 +1,8 @@
 import type { FixtureToolsetPreset } from '@giantswarm/backstage-plugin-gs-common/fixtures';
-
-import type { ToolSummary, ToolsetPreset } from '../types';
+import {
+  type ToolSummary,
+  type ToolsetPreset,
+} from '@giantswarm/backstage-plugin-muster-react';
 
 /** The presets every muster knows, besides its configured ones. */
 export const BUILT_IN_FIXTURE_PRESETS: readonly ToolsetPreset[] = [

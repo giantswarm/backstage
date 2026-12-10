@@ -33,7 +33,7 @@ import {
   AgentManagerNotConnectedError,
 } from '../lib/agentManager';
 import { credentialRequestErrorMessage } from '../lib/credentialRequestErrors';
-import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster';
+import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster-react';
 import { useOrganizationDirectory } from '../components/OrganizationDirectoryProvider';
 import { invalidateModelReads } from './defaultModelWrites';
 import { modelScopeRefusal, platformModelsUnknown } from './modelScope';

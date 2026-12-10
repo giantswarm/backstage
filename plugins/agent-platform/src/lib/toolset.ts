@@ -19,7 +19,6 @@ import type {
   AgentMcpBinding,
   RemoteMCPServer,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Toolset composition shares Muster's catalogue and connector semantics.
 import {
   CONNECTOR_REACH_LABELS,
   connectorDisplayNames,
@@ -31,7 +30,7 @@ import {
   type ToolGroupKey,
   type ToolSummary,
   type ToolsetPreset,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 import { countNoun, INITIAL_ROWS } from '@giantswarm/backstage-plugin-ui-react';
 import { namespaceOfServerKey, type PublicOwner } from './publicNamespaces';
 import { isPlatformNamespace } from './tenants';
@@ -765,8 +764,10 @@ export function selectorForTool(
     : `tool:${tool.name}`;
 }
 
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Tool safety hints share Muster's interpretation of tool annotations.
-export { isReadOnly, isDestructive } from '@giantswarm/backstage-plugin-muster';
+export {
+  isReadOnly,
+  isDestructive,
+} from '@giantswarm/backstage-plugin-muster-react';
 
 /**
  * A group on the Tools step and the detail card: the muster plugin's three

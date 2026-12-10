@@ -9,7 +9,6 @@ import {
   useCompactLayout,
   type CatalogFacet,
 } from '@giantswarm/backstage-plugin-ui-react';
-
 import {
   APPROVAL_PRESET_HINTS,
   APPROVAL_PRESET_LABELS,
@@ -24,10 +23,10 @@ import {
   APPROVAL_SETTINGS,
   reportedSetting,
   type ApprovalPreset,
-} from '../../lib/toolApproval';
-import {
   ApprovalBadge,
   ApprovalRadioGroup,
+} from '@giantswarm/backstage-plugin-muster-react';
+import {
   EffectBadge,
   MarkerBadge,
   toolApprovalFacet,

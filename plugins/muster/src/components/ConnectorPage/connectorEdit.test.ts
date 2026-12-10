@@ -1,5 +1,7 @@
-import { MCPServer } from '../../lib/k8s';
-import { ServerPageRow } from '../../lib/serverGrouping';
+import {
+  MCPServer,
+  type ServerPageRow,
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
   connectorEditBlock,
   GITOPS_EDIT_REASON,

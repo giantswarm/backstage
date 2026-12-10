@@ -11,11 +11,10 @@ import {
   fixturePublicNamespaceOf,
   type OrganizationRole,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Organization choices are read through the Muster API.
 import {
   musterApiRef,
   type MusterApi,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 import { AgentManagerFixtureState } from '../../apis/fixtures/agentManagerFixtureState';
 import { agentManagerFixtureServer } from '../../apis/fixtures/mcpServers/agentManager';

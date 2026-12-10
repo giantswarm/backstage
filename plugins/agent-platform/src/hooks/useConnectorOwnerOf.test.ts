@@ -1,5 +1,5 @@
 import { renderHook } from '@testing-library/react';
-import { PLATFORM_OWNER_KEY } from '@giantswarm/backstage-plugin-muster';
+import { PLATFORM_OWNER_KEY } from '@giantswarm/backstage-plugin-gs-common';
 import { useConnectorOwnerOf } from './useConnectorOwnerOf';
 
 let mockLoading = false;

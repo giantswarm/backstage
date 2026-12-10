@@ -15,7 +15,7 @@ import {
 
 import { useOpenHostingFlow } from '../../hooks/useHostingFlow';
 import { useModelManagerInstallations } from '../../hooks/useModelManagerInstallations';
-import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster-react';
 import { useReachableInstallations } from '../../hooks/useReachableInstallations';
 import { useRegisteredBackends } from '../../hooks/useModelManagerBackends';
 import {

@@ -32,23 +32,23 @@ import {
   useNow,
   formatLocalDateFull,
 } from '@giantswarm/backstage-plugin-ui-react';
-import { musterApiRef } from '../../apis';
-import type {
-  ToolSummary,
-  WorkflowExecutionListResponse,
-} from '../../apis/types';
-import type { MusterWorkflow } from '../../lib/k8s';
 import { isGitOpsManaged } from '../../lib/gitops';
-import type { ToolEffect } from '../../lib/toolAnnotations';
+import type { ToolEffect } from '@giantswarm/backstage-plugin-ui-react';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { workflowEffect } from '../../lib/workflowDisplay';
 import { workflowRunKeys } from '../../lib/workflowRunKeys';
 import { workflowShapeLabel } from '../../lib/workflowShape';
 import { ActiveInstallationNote } from '../ActiveInstallationNote';
 import { useMainSessionEnd } from '@giantswarm/backstage-plugin-gs-react';
+import {
+  musterApiRef,
+  type ToolSummary,
+  type WorkflowExecutionListResponse,
+  type MusterWorkflow,
+  QueryClientProvider,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { SESSION_ENDED_DESCRIPTION } from '../../lib/sessionEnded';
 import { useMusterInstance, useMusterSession } from '../MusterInstanceProvider';
-import { QueryClientProvider } from '../QueryClientProvider';
 import { SessionGate, useToolCatalogue, useWorkflowPageLinks } from '../shared';
 import { WorkflowEffectBadge } from '../shared';
 import {

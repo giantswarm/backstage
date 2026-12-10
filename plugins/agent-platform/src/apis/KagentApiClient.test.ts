@@ -19,7 +19,7 @@ import { KAGENT_AUTH_HEADER } from './types';
 import {
   PORTAL_SESSION_ENDED_MESSAGE,
   PortalSessionEndedError,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 describe('KagentApiClient', () => {
   const fetchMock = jest.fn();

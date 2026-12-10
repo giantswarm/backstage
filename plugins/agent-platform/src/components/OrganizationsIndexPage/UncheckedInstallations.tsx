@@ -6,13 +6,12 @@ import {
 } from '@backstage/frontend-plugin-api';
 import { Button, Flex, Link, Text } from '@backstage/ui';
 import { makeStyles } from '@material-ui/core';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- The sign-in to a connector is muster's.
 import {
   ServerSignIn,
   useConnectorLabel,
   useServerSignIn,
   withInstallationQuery,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
   countNoun,
   SimpleAccordion,

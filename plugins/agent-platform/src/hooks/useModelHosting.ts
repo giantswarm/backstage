@@ -4,7 +4,7 @@ import {
 } from '../components/ServingProvider';
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
 import { useClusterManagerAvailability } from '@giantswarm/backstage-plugin-cluster-manager';
-import type { MusterServerAvailability } from '@giantswarm/backstage-plugin-muster';
+import type { MusterServerAvailability } from '@giantswarm/backstage-plugin-muster-react';
 
 export type ModelHosting = {
   /**

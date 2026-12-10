@@ -8,7 +8,7 @@ import {
   musterApiRef,
   MusterUnauthorizedError,
   type MusterApi,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 import type { AgentManagerAgent } from '../../lib/agentManager';
 import type { AgentRow } from '../AgentsDataProvider';

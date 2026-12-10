@@ -1,9 +1,8 @@
 import { useRouteRef } from '@backstage/frontend-plugin-api';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- The Connectors list and its Owner filter are muster's.
 import {
   CONNECTOR_OWNER_PARAM,
   withInstallationQuery,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 import { musterServersExternalRouteRef } from '../routes';
 
 /**

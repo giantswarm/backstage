@@ -26,7 +26,7 @@ import {
   useProvidePageHeaderActions,
   UnreachableInstallationsAlert,
 } from '@giantswarm/backstage-plugin-ui-react';
-import { installationErrorLine } from '@giantswarm/backstage-plugin-muster';
+import { installationErrorLine } from '@giantswarm/backstage-plugin-muster-react';
 
 import { useDownloadRows, withDownloadRows } from '../../hooks/useDownloadRows';
 import { usePortalSessionEnded } from '../../hooks/usePortalSessionEnded';

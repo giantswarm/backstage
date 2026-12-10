@@ -1,8 +1,10 @@
 import { useApi } from '@backstage/frontend-plugin-api';
 import { useQuery } from '@tanstack/react-query';
-import { musterApiRef } from '../../apis';
-import { connectingServersRefetchInterval } from '../../lib/connectingServers';
-import { musterPollingOptions } from '../../lib/musterPolling';
+import {
+  musterApiRef,
+  connectingServersRefetchInterval,
+  musterPollingOptions,
+} from '@giantswarm/backstage-plugin-muster-react';
 
 /**
  * The limit of one catalogue read.

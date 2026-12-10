@@ -1,5 +1,8 @@
 import { renderHook } from '@testing-library/react';
-import { MCPServer, MusterWorkflow } from '../../lib/k8s';
+import {
+  MCPServer,
+  MusterWorkflow,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { makeTestMusterInstance } from '../MusterInstanceProvider/testInstance';
 import { useMusterCustomizeCounts } from './CustomizeMusterProvider';
 

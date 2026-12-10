@@ -31,7 +31,7 @@ jest.mock('../../hooks/useKagentInstallations', () => ({
 const mockUseMusterInstallations = jest.fn(() => ({
   isNotReachable: (installation: string) => installation === 'grizzly',
 }));
-jest.mock('@giantswarm/backstage-plugin-muster', () => ({
+jest.mock('@giantswarm/backstage-plugin-muster-react', () => ({
   useMusterInstallations: () => mockUseMusterInstallations(),
 }));
 

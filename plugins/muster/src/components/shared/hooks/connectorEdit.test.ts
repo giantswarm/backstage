@@ -3,12 +3,13 @@ import {
   baseDataSet,
   inInstallation,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
-
-import type { MusterApi } from '../../../apis';
+import {
+  type MusterApi,
+  MCPServer,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { musterKubernetesObjectsOf } from '../../../apis/fixtures';
 import { musterFixtureApi } from '../../../apis/fixtures/MusterFixtureApi';
 import { toMcpServerDefinition } from '../../../lib/gitops';
-import { MCPServer } from '../../../lib/k8s/MCPServer';
 import { writeConnectorEdit } from './connectorEdit';
 
 const INSTALLATION = 'meadow';

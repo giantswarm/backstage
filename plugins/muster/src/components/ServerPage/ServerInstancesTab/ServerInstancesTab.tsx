@@ -1,6 +1,4 @@
-import type { AuthStatusResponse } from '../../../apis';
 import { instanceAccess } from '../../../lib/connectorAccess';
-import { connectorAuthName } from '../../../lib/connectorKey';
 import { useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Link } from '@backstage/core-components';
@@ -20,7 +18,15 @@ import {
   ShowMore,
   useDetailsPane,
 } from '@giantswarm/backstage-plugin-ui-react';
-import { MCPServer, mcpServerStateSeverity } from '../../../lib/k8s';
+import {
+  type AuthStatusResponse,
+  connectorAuthName,
+  MCPServer,
+  mcpServerStateSeverity,
+  deactivatedSignInGate,
+  ServerAuthActions,
+  needsSignIn,
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
   AuthChain,
   DetailBlock,
@@ -28,12 +34,9 @@ import {
   ServerConfig,
 } from '../../McpServersPage/serverDetail';
 import {
-  deactivatedSignInGate,
-  ServerAuthActions,
   ServerStateBadge,
   serverStateLabel,
   StatusWithHint,
-  needsSignIn,
 } from '../../shared';
 
 export const INSTANCE_PANE_ID = 'mcp-server-instance';

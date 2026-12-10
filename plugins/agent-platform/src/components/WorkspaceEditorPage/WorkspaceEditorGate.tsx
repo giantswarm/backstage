@@ -1,5 +1,5 @@
 import { Alert, Flex, Text } from '@backstage/ui';
-import { ServerSignIn } from '@giantswarm/backstage-plugin-muster';
+import { ServerSignIn } from '@giantswarm/backstage-plugin-muster-react';
 
 import type { WorkspaceDraft } from '../../lib/workspaceDraft';
 import {

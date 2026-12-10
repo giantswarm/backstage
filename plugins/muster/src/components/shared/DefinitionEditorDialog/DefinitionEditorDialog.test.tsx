@@ -9,7 +9,7 @@ import {
   TestApiProvider,
 } from '@backstage/test-utils';
 import { FieldErrorText } from '@giantswarm/backstage-plugin-ui-react';
-import { musterApiRef } from '../../../apis';
+import { musterApiRef } from '@giantswarm/backstage-plugin-muster-react';
 import { MusterInstanceContext } from '../../MusterInstanceProvider';
 import { makeTestMusterInstance } from '../../MusterInstanceProvider/testInstance';
 import {
