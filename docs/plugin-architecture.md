@@ -61,7 +61,8 @@ Fixture and test code follows the same rule, with one way through: it may
 import another plugin's `./fixtures` or `./testUtils` entry point (`gs`,
 `muster` and `agent-platform` have them), never its main one. The lint rule
 reports these imports too, so each carries the disable comment with the reason.
-This is the one place that comment is right.
+This is the one place that comment is right, and the CI gate below lets these
+imports through from fixture and test files only.
 
 A type a fixture needs from another plugin's main entry point belongs in a
 library, like any other shared symbol: `FixtureMcpServer`, which agent-platform's
@@ -171,23 +172,30 @@ reachable) goes into a library instead.
 
 ## The CI gate
 
-`scripts/check-plugin-imports.mjs` (`yarn lint:plugin-imports`, run by
-`yarn lint` and by CI's `ci:lint`) runs `@backstage/no-mixed-plugin-imports`
-over every plugin's `src/` with the disable comments ignored, so it counts each
-import between plugins, suppressed or not. It allows two kinds, each only up to
-its count in `scripts/plugin-imports-baseline.json`:
+`scripts/check-plugin-imports.mjs` (`yarn lint:plugin-imports`; CI runs it and
+its tests in `ci:lint`, `yarn lint` does not) runs
+`@backstage/no-mixed-plugin-imports` over every plugin's `src/` with the
+disable comments ignored, so it sees each import between plugins, suppressed
+or not. It checks the module a `jest.mock()` or `jest.requireActual()` names
+the same way.
 
-- `agent-platform` → `cluster-manager` (GPU node pools, model hosting): the one
-  named exception. Splitting model hosting out of `agent-platform` is worth it
-  only once it has a second consumer.
-- Fixture and test code importing another plugin's `./fixtures` or
-  `./testUtils` entry point ("Fixtures and tests" above).
+- Fixture and test files (`*.test.*`, `setupTests`, and files under
+  `fixtures/`, `__fixtures__/`, `testUtils/`, `__testUtils__/`, `__tests__/`
+  or `testing/`, or named `*FixtureApi` or `*Fixtures`) may import another
+  plugin's `./fixtures` or `./testUtils` entry point ("Fixtures and tests"
+  above). These imports are not counted. The same import from any other file
+  fails.
+- `agent-platform` → `cluster-manager` (GPU node pools, model hosting) is the
+  one named exception. It may stay at its count in
+  `scripts/plugin-imports-baseline.json`, the only entry there. Splitting model
+  hosting out of `agent-platform` is worth it only once it has a second
+  consumer.
+- Any other import between plugins fails, with or without the disable comment.
+  Fix it as "The import rule" says.
 
-Any other import between plugins fails the check, with or without the disable
-comment, and so does a count above the baseline. Fix it as "The import rule"
-says; don't raise the baseline.
-
-The baseline only goes down. When a pull request removes such imports, the
-check passes and says so: lower the baseline with
-`yarn lint:plugin-imports --update` and commit it. `--update` never raises a
-count.
+The baseline only goes down, and it has to match: a count above it fails, and
+so does one below it. A pull request that removes imports of `cluster-manager`
+lowers the baseline with `yarn lint:plugin-imports --update` and commits it,
+so the imports cannot come back later. `--update` never raises a count. Run
+`yarn lint:plugin-imports` before you push a change to imports between
+plugins.
