@@ -108,9 +108,12 @@ const MUSTER_SUMMARY_ARGS: Partial<Record<MusterMetaTool, string[][]>> = {
   describe_prompt: [['name']],
 };
 
-/** A row of one of muster's meta tools, in words. */
-export type MusterCallLine = {
-  /** What the agent did, e.g. "Find tools". */
+/**
+ * A tool row in words: one of muster's meta tools, or one of the harness's
+ * built-ins that {@link builtinCallLine} knows.
+ */
+export type CallLine = {
+  /** What the agent did, e.g. "Find tools" or "Write file". */
   label: string;
   /** The tool it called or described, whose connector the row names. */
   tool?: string;
@@ -141,7 +144,7 @@ export function musterCallLine(
   muster: MusterMetaRef,
   toolName: string,
   args: unknown,
-): MusterCallLine {
+): CallLine {
   const label = MUSTER_LABELS[muster.tool];
   if (muster.tool === 'call_tool') {
     return { label, tool: toolName };
@@ -155,6 +158,40 @@ export function musterCallLine(
     )
     .filter((text): text is string => text !== undefined);
   return parts.length > 0 ? { label, summary: parts.join(' · ') } : { label };
+}
+
+/**
+ * The harness's built-ins a row names in words, by the argument that says
+ * what they acted on: the first of these keys that is set. kagent's ADK
+ * names a file `file_path`; `path` and the skill's other keys are other
+ * harnesses' spellings.
+ */
+const BUILTIN_CALLS: Record<string, { label: string; keys: string[] }> = {
+  load_skill: { label: 'Use skill', keys: ['name', 'skill_name', 'skill'] },
+  read_file: { label: 'Read file', keys: ['file_path', 'path'] },
+  write_file: { label: 'Write file', keys: ['file_path', 'path'] },
+  edit_file: { label: 'Edit file', keys: ['file_path', 'path'] },
+};
+
+/**
+ * A call of one of the harness's built-ins in words, e.g. "Write file" and
+ * the file's path; `undefined` for another tool, or a call whose arguments
+ * don't name what it acted on, which keeps the raw row.
+ */
+export function builtinCallLine(
+  toolName: string,
+  args: unknown,
+): CallLine | undefined {
+  const builtin = Object.hasOwn(BUILTIN_CALLS, toolName)
+    ? BUILTIN_CALLS[toolName]
+    : undefined;
+  if (!builtin) {
+    return undefined;
+  }
+  const summary = builtin.keys
+    .map(key => argText(args, key))
+    .find(text => text !== undefined);
+  return summary ? { label: builtin.label, summary } : undefined;
 }
 
 export type TimelineTurn = {

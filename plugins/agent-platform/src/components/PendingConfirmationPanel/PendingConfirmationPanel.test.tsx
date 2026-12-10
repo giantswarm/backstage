@@ -427,6 +427,21 @@ describe('PendingConfirmationPanel', () => {
       ).toBeInTheDocument();
     });
 
+    it('names a proposed built-in by the file it would write', () => {
+      renderPanel({
+        ...approval,
+        toolName: 'write_file',
+        args: { file_path: 'notes/records.md', content: 'x' },
+      });
+
+      expect(
+        screen.getByText(
+          'The agent wants to run “Write file” for notes/records.md',
+        ),
+      ).toBeInTheDocument();
+      expect(screen.getByText(/"content"/)).toBeInTheDocument();
+    });
+
     it('shows the exact arguments Allow would run', () => {
       renderPanel({ ...approval, args: { path: '/tmp/x', recursive: true } });
 

@@ -1,4 +1,5 @@
 import {
+  builtinCallLine,
   groupIntoTurns,
   humanizeToolName,
   musterCallLine,
@@ -331,5 +332,53 @@ describe('musterCallLine', () => {
     expect(
       musterCallLine(ref('filter_tools'), 'n', { pattern: { a: 1 } }),
     ).toEqual({ label: 'Find tools' });
+  });
+});
+
+describe('builtinCallLine', () => {
+  it.each([
+    [
+      'load_skill',
+      { name: 'agent-platform-agent-routing' },
+      { label: 'Use skill', summary: 'agent-platform-agent-routing' },
+    ],
+    [
+      'load_skill',
+      { skill_name: 'triage' },
+      { label: 'Use skill', summary: 'triage' },
+    ],
+    [
+      'write_file',
+      { file_path: 'skills/subagents/SKILL.md', content: '---\nname: x' },
+      { label: 'Write file', summary: 'skills/subagents/SKILL.md' },
+    ],
+    [
+      'write_file',
+      { path: '/tmp/notes.md', content: 'notes' },
+      { label: 'Write file', summary: '/tmp/notes.md' },
+    ],
+    [
+      'read_file',
+      { file_path: 'README.md', offset: 10 },
+      { label: 'Read file', summary: 'README.md' },
+    ],
+    [
+      'edit_file',
+      { file_path: 'go.mod', old_string: 'a', new_string: 'b' },
+      { label: 'Edit file', summary: 'go.mod' },
+    ],
+  ])('reads %s %#', (tool, args, line) => {
+    expect(builtinCallLine(tool, args)).toEqual(line);
+  });
+
+  it.each([
+    ['write_file', { content: 'no path' }],
+    ['write_file', { file_path: '  ' }],
+    ['load_skill', undefined],
+    ['bash', { command: 'ls' }],
+    ['wiki.write_file', { file_path: 'a.md' }],
+    ['toString', { name: 'x' }],
+  ])('leaves %s %# to the raw row', (tool, args) => {
+    expect(builtinCallLine(tool, args)).toBeUndefined();
   });
 });
