@@ -361,17 +361,18 @@ function readEntries(
           isMessage: false,
         });
         return;
-      case 'turn-failed':
-        entries.push({
-          text:
-            item.state === 'canceled'
-              ? '[That turn was stopped.]'
-              : `[That turn failed${
-                  item.reason ? `: ${clip(item.reason, 300)}` : '.'
-                }]`,
-          isMessage: false,
-        });
+      case 'turn-failed': {
+        let text = `[That turn failed${
+          item.reason ? `: ${clip(item.reason, 300)}` : '.'
+        }]`;
+        if (item.state === 'canceled') {
+          text = '[That turn was stopped.]';
+        } else if (item.state === 'completed') {
+          text = '[That turn ended without an answer.]';
+        }
+        entries.push({ text, isMessage: false });
         return;
+      }
       default:
         return;
     }

@@ -165,6 +165,7 @@ describe('buildContinuationPrompt', () => {
         },
         { ...base(), kind: 'turn-failed', state: 'failed', reason: 'boom' },
         { ...base(), kind: 'turn-failed', state: 'canceled' },
+        { ...base(), kind: 'turn-failed', state: 'completed' },
       ],
       pendingQuestions: [],
     });
@@ -173,6 +174,7 @@ describe('buildContinuationPrompt', () => {
     expect(text).toContain('[User attached a file: shot.png]');
     expect(text).toContain('[That turn failed: boom]');
     expect(text).toContain('[That turn was stopped.]');
+    expect(text).toContain('[That turn ended without an answer.]');
     expect(text).not.toContain('## Your last question');
     expect(text).toMatch(/Please carry on from there\./);
   });

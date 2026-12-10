@@ -1,4 +1,5 @@
 import {
+  a2aMessageWireSchema,
   A2aTaskWire,
   addTokenUsage,
   AttachmentPreview,
@@ -169,13 +170,16 @@ export type TimelineItem =
       kind: 'turn-failed';
       /**
        * The terminal state that ended the turn — `failed` or `rejected` (see
-       * `FAILED_STATES`), or `canceled` (see `CANCELED_STATE`), as the normalised
-       * key `describeSessionState` resolves. A cancel is not a failure and the
-       * entry says so; it is here because it leaves the same hole in the page.
+       * `FAILED_STATES`), `canceled` (see `CANCELED_STATE`), or `completed` for
+       * a turn that ended with no output at all (`isUnansweredTurn`), as the
+       * normalised key `describeSessionState` resolves. A cancel is not a
+       * failure and the entry says so; it is here because it leaves the same
+       * hole in the page.
        */
       state: string;
       /**
-       * Why, in kagent's words, when it said. The Go runtime writes the provider's
+       * Why, in kagent's words, when it said; for an unanswered turn, the
+       * model's stop reason when the runtime recorded one. The Go runtime writes the provider's
        * error to the failed task's `status.message` ("OpenAI chat completion
        * request failed: … 404 … model_not_found") and nowhere else. Absent when
        * the task carried no readable message: the turn still failed, and the
@@ -208,6 +212,14 @@ export type TimelineItem =
       /** Refusals of this destination in this turn. */
       count: number;
     });
+
+/**
+ * A turn kagent marked completed with nothing from the agent in it, which the
+ * timeline closes with an ending of state `completed` (see `readUnanswered`).
+ */
+export function isUnansweredTurn(item: TimelineItem): boolean {
+  return item.kind === 'turn-failed' && item.state === 'completed';
+}
 
 export type SessionTimeline = {
   items: TimelineItem[];
@@ -327,12 +339,17 @@ function previewFor(
  * already rendered it as prose above, and the entry then says only how the turn
  * ended, which the prose alone does not.
  */
+type TurnEnding = {
+  state: string;
+  reason?: string;
+  messageId?: string;
+  author?: string;
+};
+
 function readTurnEnding(
   status: TurnStatus | undefined,
   alreadyRendered: Set<string>,
-):
-  | { state: string; reason?: string; messageId?: string; author?: string }
-  | undefined {
+): TurnEnding | undefined {
   if (!status?.ended) {
     return undefined;
   }
@@ -350,6 +367,64 @@ function readTurnEnding(
         ? undefined
         : readMessageText(message),
   };
+}
+
+/**
+ * A turn kagent marked completed although the agent produced nothing in it: no
+ * message, no artifact, no tool call and no status message. The Go runtime
+ * ends a turn this way when the model's response has no content, and the page
+ * then showed the person's message with nothing under it, a session that
+ * looked hung. The caller decides "nothing" from what the turn rendered.
+ *
+ * Only a completed task qualifies, so a turn still working, or one whose
+ * output a later poll delivers, never does: the timeline is rebuilt from each
+ * poll, and the entry goes with the first one that carries output.
+ */
+function readUnanswered(task: A2aTaskWire): TurnEnding | undefined {
+  if (describeSessionState(task.status?.state)?.key !== 'completed') {
+    return undefined;
+  }
+  // Read off the task as well as the turn's items: a reader that does not
+  // merge them into history must not take a turn with output for an empty one.
+  const artifacts = Array.isArray(task.artifacts) ? task.artifacts : [];
+  if (
+    artifacts.some(
+      artifact =>
+        isRecord(artifact) &&
+        Array.isArray(artifact.parts) &&
+        artifact.parts.length > 0,
+    )
+  ) {
+    return undefined;
+  }
+  const message = a2aMessageWireSchema.safeParse(task.status?.message);
+  if (message.success && readMessageText(message.data)) {
+    return undefined;
+  }
+  const stopReason = readStopReason(task);
+  return { state: 'completed', ...(stopReason && { reason: stopReason }) };
+}
+
+/**
+ * The model's stop reason, where the runtime recorded one: ADK's
+ * `finish_reason`, or the `error_code` it sets from a finish reason other
+ * than a normal stop, on the task or on its status message.
+ */
+function readStopReason(task: A2aTaskWire): string | undefined {
+  const message = task.status?.message;
+  const bags = [
+    task.metadata,
+    isRecord(message) ? message.metadata : undefined,
+  ];
+  for (const bag of bags) {
+    for (const key of ['finish_reason', 'stop_reason', 'error_code']) {
+      const value = readKagentMetadataString(bag, key);
+      if (value) {
+        return value;
+      }
+    }
+  }
+  return undefined;
 }
 
 /**
@@ -427,6 +502,8 @@ export function buildTimeline(
       ? task.history.length
       : 0;
     let agentSpoke = false;
+    // Whether the agent produced anything in this turn, for `readUnanswered`.
+    let answered = false;
 
     // This turn's reading, for `context`. Message-level bags and the
     // ended-turn claim only — a delegated agent's nested usage is another
@@ -448,6 +525,9 @@ export function buildTimeline(
 
       if (message.messageId) {
         if (seenMessageIds.has(message.messageId)) {
+          if (message.role !== 'user') {
+            answered = true;
+          }
           // Re-arm this message's calls in the current task so a response here can
           // still resolve the item the first copy created.
           const previous = callsByMessageId.get(message.messageId);
@@ -503,6 +583,7 @@ export function buildTimeline(
 
       const parts = Array.isArray(message.parts) ? message.parts : [];
       const hints = isUser ? [] : readConfirmationHints(parts);
+      const itemsBefore = items.length;
 
       // A verdict arrives as a data part on a *user* message. The verdict itself is
       // shown on the approval card rather than as a message of its own — but the
@@ -584,6 +665,14 @@ export function buildTimeline(
         const part = parsePart(rawPart);
         if (!part) {
           return;
+        }
+        // A call or a result counts even when it renders nothing new: ADK's
+        // plumbing, or a result folded into an earlier turn's call.
+        if (
+          !isUser &&
+          (isFunctionCallPart(part) || isFunctionResponsePart(part))
+        ) {
+          answered = true;
         }
 
         const text = readPartText(part);
@@ -781,11 +870,16 @@ export function buildTimeline(
       });
 
       flushText();
+      if (!isUser && items.length > itemsBefore) {
+        answered = true;
+      }
     });
 
     // Last in its turn: whatever the agent managed to say or do before it ended
     // keeps its place, and the ending closes the turn the way the badge says.
-    const ending = readTurnEnding(status, seenMessageIds);
+    const ending =
+      readTurnEnding(status, seenMessageIds) ??
+      (answered ? undefined : readUnanswered(task));
     if (ending) {
       items.push({
         kind: 'turn-failed',

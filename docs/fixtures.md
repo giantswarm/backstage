@@ -506,8 +506,10 @@ from kagent.
   the person approved, an answer, and the recorded PNG attached to the
   prompt), working (a reply being written, kept current), waiting on an
   approval or on answers to questions, failed (the model provider's refusal),
-  canceled, and failed because kagent lost the session's runtime (reported on
-  the session too). A session whose `message` is `long` has a user message
+  canceled, failed because kagent lost the session's runtime (reported on
+  the session too), and unanswered (completed after a finished turn with
+  nothing from the model: no reply, artifact, status message or usage, as the
+  Go runtime ends a turn whose model response had no content). A session whose `message` is `long` has a user message
   of more than ten lines on its newest turn (`LONG_USER_MESSAGE`), which the
   timeline collapses behind Show more, and the agent's answer to it
   (`LONG_USER_MESSAGE_REPLY`), without an attachment or tool calls. A
@@ -1019,7 +1021,9 @@ modules and tests import (`giantswarm/no-fixture-imports` fails on any other imp
   the clusters, and one per kind of usage (`SESSION_USAGES`, the
   `usageSessions` setting: "Turn total over several calls", whose newest
   turn reports one total over several calls, as the claude Harness does, so
-  the composer's chip shows the model's name), drawn last. The seeded agents' model
+  the composer's chip shows the model's name), drawn after them, and one per
+  turn state added since (`SESSION_LATER_TURNS`, the `laterTurnSessions`
+  setting: "Turn without an answer"), drawn last. The seeded agents' model
   has a context window in `app-config.fixtures.yaml`, so the other sessions'
   context chip shows its ring and share. Each session is named after what it shows ("Approval
   pending", "Runtime lost"), numbered where an installation has several

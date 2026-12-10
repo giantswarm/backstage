@@ -134,7 +134,7 @@ import {
 import { COLUMN_GAP, JumpToBottom } from './JumpToBottom';
 import { END_CHROME_ATTRIBUTE, useJumpToBottom } from './hooks/useJumpToBottom';
 import { SessionContextPopover } from '../SessionContextPopover';
-import { TimelineItem } from '../../lib/kagentTimeline';
+import { isUnansweredTurn, TimelineItem } from '../../lib/kagentTimeline';
 import { useSessionEgressRefusals } from '../../hooks/useSessionEgressRefusals';
 import { useEgressRemedy } from '../../hooks/useEgressRemedy';
 import { remedyNeedsAgent } from '../../lib/egressRemedy';
@@ -800,7 +800,10 @@ function SessionDetail() {
       // other for as long as the send's remaining invalidation took. A turn has
       // one ending, so the poll having closed *this* turn is what retires it.
       const polledEndedTurn = timeline.items.some(
-        item => item.kind === 'turn-failed' && item.taskIndex === taskIndex,
+        item =>
+          item.kind === 'turn-failed' &&
+          item.taskIndex === taskIndex &&
+          !isUnansweredTurn(item),
       );
       for (const item of stream.items) {
         if (advance(item)) {
@@ -826,6 +829,14 @@ function SessionDetail() {
         if (!advance(liveItem)) {
           items.push(liveItem);
         }
+      }
+      // A turn the poll read as completed with nothing in it has output after
+      // all while the stream shows some the poll has not caught up with.
+      const unanswered = items.findIndex(
+        item => isUnansweredTurn(item) && item.taskIndex === taskIndex,
+      );
+      if (unanswered >= 0) {
+        items.splice(unanswered, 1);
       }
     }
 

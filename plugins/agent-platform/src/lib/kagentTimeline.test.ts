@@ -1,4 +1,8 @@
-import { buildTimeline, TimelineItem } from './kagentTimeline';
+import {
+  buildTimeline,
+  isUnansweredTurn,
+  TimelineItem,
+} from './kagentTimeline';
 import {
   A2aTaskWire,
   normalizeTaskList,
@@ -764,6 +768,148 @@ describe('buildTimeline', () => {
     });
   });
 
+  describe('a completed turn without an answer', () => {
+    /**
+     * The Go runtime's ending when the model returns no content: completed,
+     * with the person's message and nothing else — no reply, no artifact, no
+     * status message, no usage.
+     */
+    const unanswered = (extra: Record<string, unknown> = {}) => ({
+      data: [
+        {
+          id: 'task-unanswered',
+          status: {
+            state: 'completed',
+            timestamp: '2026-12-01T10:00:05.000Z',
+          },
+          history: [
+            {
+              messageId: 'm-unanswered-1',
+              role: 'user',
+              parts: [{ text: 'What is running on the cluster?' }],
+            },
+          ],
+          ...extra,
+        },
+      ],
+    });
+
+    const withHistory = (entry: unknown) => {
+      const fixture = unanswered();
+      (fixture.data[0].history as unknown[]).push(entry);
+      return fixture;
+    };
+
+    it('closes the turn with an ending of state completed', () => {
+      const { items } = timelineFor(unanswered());
+
+      expect(kinds(items)).toEqual(['user-message', 'turn-failed']);
+      expect(items[1]).toMatchObject({
+        kind: 'turn-failed',
+        state: 'completed',
+        taskIndex: 0,
+        at: '2026-12-01T10:00:05.000Z',
+      });
+      expect(isUnansweredTurn(items[1])).toBe(true);
+      expect((items[1] as { reason?: string }).reason).toBeUndefined();
+    });
+
+    it('reads the A2A v1 spelling of the state', () => {
+      const v1 = unanswered();
+      v1.data[0].status.state = 'TASK_STATE_COMPLETED';
+
+      expect(timelineFor(v1).items[1]).toMatchObject({ state: 'completed' });
+    });
+
+    it('carries the model’s stop reason when the runtime recorded one', () => {
+      const { items } = timelineFor(
+        unanswered({ metadata: { adk_finish_reason: 'MAX_TOKENS' } }),
+      );
+
+      expect(items[1]).toMatchObject({
+        state: 'completed',
+        reason: 'MAX_TOKENS',
+      });
+    });
+
+    it('adds nothing when the agent replied', () => {
+      const { items } = timelineFor(
+        withHistory({
+          messageId: 'm-reply',
+          role: 'agent',
+          parts: [{ text: 'Three pods.' }],
+        }),
+      );
+
+      expect(kinds(items)).toEqual(['user-message', 'agent-message']);
+    });
+
+    it('adds nothing when the turn made a tool call', () => {
+      const { items } = timelineFor(
+        withHistory({
+          messageId: 'm-call',
+          role: 'agent',
+          parts: [
+            {
+              kind: 'data',
+              data: { id: 'c1', name: 'list_pods', args: {} },
+              metadata: { adk_type: 'function_call' },
+            },
+          ],
+        }),
+      );
+
+      expect(kinds(items)).toEqual(['user-message', 'tool-call']);
+    });
+
+    it('adds nothing when the task holds an artifact with content', () => {
+      const { items } = timelineFor(
+        unanswered({
+          artifacts: [
+            {
+              artifactId: 'a1',
+              parts: [{ kind: 'text', text: 'Three pods.' }],
+            },
+          ],
+        }),
+      );
+
+      expect(items.some(isUnansweredTurn)).toBe(false);
+    });
+
+    it('adds nothing when the status carries a message', () => {
+      const fixture = unanswered();
+      (fixture.data[0].status as { message?: unknown }).message = {
+        messageId: 'm-status',
+        role: 'agent',
+        parts: [{ text: 'Three pods.' }],
+      };
+
+      expect(timelineFor(fixture).items.some(isUnansweredTurn)).toBe(false);
+    });
+
+    it.each(['working', 'submitted', 'TASK_STATE_WORKING'])(
+      'adds nothing while the turn is %s',
+      state => {
+        const fixture = unanswered();
+        fixture.data[0].status.state = state;
+
+        expect(kinds(timelineFor(fixture).items)).toEqual(['user-message']);
+      },
+    );
+
+    it('goes once a later poll delivers the reply', () => {
+      expect(timelineFor(unanswered()).items.some(isUnansweredTurn)).toBe(true);
+      const later = withHistory({
+        messageId: 'm-late',
+        role: 'agent',
+        parts: [{ text: 'Three pods.' }],
+      });
+
+      expect(timelineFor(later).items.some(isUnansweredTurn)).toBe(false);
+    });
+  });
+
   describe('approvals', () => {
     it('shows the proposed tool and the verdict, not the decision message', () => {
       const { items } = timelineFor(approval);
@@ -1261,7 +1407,11 @@ describe('buildTimeline', () => {
     });
 
     it('reads a bare top-level array', () => {
-      expect(kinds(timelineFor(bareArray).items)).toEqual(['user-message']);
+      // Completed with nothing from the agent, so the turn is closed as unanswered.
+      expect(kinds(timelineFor(bareArray).items)).toEqual([
+        'user-message',
+        'turn-failed',
+      ]);
     });
 
     it.each([undefined, null, 0, 'nope', {}, [], [null]])(
@@ -1366,7 +1516,10 @@ describe('buildTimeline — attachments', () => {
       }),
     );
 
-    expect(kinds(items)).toEqual(['user-message', 'attachment']);
+    expect(kinds(items.filter(item => !isUnansweredTurn(item)))).toEqual([
+      'user-message',
+      'attachment',
+    ]);
     expect(items[1]).toMatchObject({
       kind: 'attachment',
       name: 'shot.png',
@@ -1562,6 +1715,6 @@ describe('buildTimeline — workspace setup notices', () => {
         },
       ],
     });
-    expect(kinds(items)).toEqual(['user-message']);
+    expect(kinds(items)).toEqual(['user-message', 'turn-failed']);
   });
 });

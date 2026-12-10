@@ -259,7 +259,7 @@ describe('withEgressRefusals', () => {
           ],
         },
         {
-          status: { state: 'completed', timestamp: iso(300) },
+          status: { state: 'working', timestamp: iso(300) },
           history: [{ role: 'user', parts: [{ text: 'Next turn' }] }],
         },
       ];

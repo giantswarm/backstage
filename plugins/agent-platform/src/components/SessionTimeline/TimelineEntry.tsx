@@ -11,7 +11,7 @@ import {
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Connector identity is owned by the Muster plugin.
 import { ConnectorLogo } from '@giantswarm/backstage-plugin-muster';
 import { PHONE_MEDIA } from '@giantswarm/backstage-plugin-ui-react';
-import { TimelineItem } from '../../lib/kagentTimeline';
+import { isUnansweredTurn, TimelineItem } from '../../lib/kagentTimeline';
 import { ActivityRow, InertActivityRow } from './ActivityRow';
 import { AttachmentEntry } from './AttachmentEntry';
 import { EgressRefusedEntry, EgressSettingsLink } from './EgressRefusedEntry';
@@ -652,6 +652,26 @@ export function TimelineEntry({
     // so a line here about how far it got would contradict what the reader can
     // see. The entry says when the turn ended; the turn itself says what it
     // managed.
+    // kagent marked the turn completed, but the agent produced nothing in it.
+    // A failure for the person, who got no answer, so it wears the failure's
+    // alert, and says what to do about it.
+    if (isUnansweredTurn(item)) {
+      return (
+        <div data-testid="timeline-turn-unanswered">
+          <Alert
+            status="danger"
+            icon
+            title="This turn ended without an answer"
+            description={
+              item.reason
+                ? `The model returned no output. Its stop reason: ${item.reason}. Send your message again to retry.`
+                : 'The model returned no output, and kagent recorded no reason. Send your message again to retry.'
+            }
+          />
+        </div>
+      );
+    }
+
     if (item.state === CANCELED_STATE) {
       return (
         <div data-testid="timeline-turn-canceled">

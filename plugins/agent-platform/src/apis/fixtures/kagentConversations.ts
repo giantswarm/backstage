@@ -622,6 +622,23 @@ function failedTask(target: Target): V1Object {
   };
 }
 
+/**
+ * A turn kagent marked completed although the model returned nothing: the
+ * person's message and nothing else, no reply, artifact, status message or
+ * usage, as the Go runtime ends a turn whose model response had no content.
+ */
+function unansweredTask(target: Target): V1Object {
+  const task = promptTask(target);
+  return {
+    ...task,
+    status: {
+      state: 'TASK_STATE_COMPLETED',
+      timestamp: new Date(target.endsAt).toISOString(),
+    },
+    artifacts: [],
+  };
+}
+
 /** The recorded canceled turn: stopped by the person while it wrote. */
 function canceledTask(target: Target): V1Object {
   return {
@@ -693,6 +710,7 @@ const TURNS: Record<
   failed: [failedTask],
   canceled: [completedTask, canceledTask],
   runtimeLost: [completedTask, runtimeLostTask],
+  unanswered: [completedTask, unansweredTask],
 };
 
 /**
