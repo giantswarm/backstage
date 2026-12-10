@@ -3,7 +3,7 @@ import {
   type MusterApi,
 } from '@giantswarm/backstage-plugin-muster';
 
-import { PortalSessionEndedError } from '../lib/portalSession';
+import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster';
 import {
   authorizationError,
   providerSignInTarget,

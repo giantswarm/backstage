@@ -32,6 +32,7 @@ import type { ConnectorOf } from '../SessionTimeline/TimelineEntry';
 import {
   formatPayload,
   humanizeToolName,
+  builtinCallLine,
   musterCallLine,
 } from '../SessionTimeline/helpers';
 import type {
@@ -612,7 +613,14 @@ function ConfirmationPanel({
         )
       : undefined;
   const metaOwner = meta?.tool ? connectorOf?.(meta.tool) : undefined;
-  if (meta) {
+  // A built-in names what it would act on, as its timeline row does.
+  const builtin =
+    pending.toolName && !pending.muster && !pending.via
+      ? builtinCallLine(pending.toolName, pending.args)
+      : undefined;
+  if (builtin) {
+    approvalTitle = `${asker} wants to run “${builtin.label}” for ${builtin.summary}`;
+  } else if (meta) {
     let target = '';
     if (meta.tool) {
       target = ` for “${humanizeToolName(metaOwner?.tool ?? meta.tool)}”${

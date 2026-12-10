@@ -1,4 +1,5 @@
 import {
+  forgetRecordedStarts,
   getMcpToolLatency,
   readMcpUsage,
   usageWindow,
@@ -17,7 +18,20 @@ const INSTALLATION: MusterInstallationConfig = {
 };
 
 /**
- * A muster client answering from `handler`. The week-before-the-window read
+ * Answers the read of where muster's recorded usage series start; none by
+ * default, so every other read is of the raw series.
+ */
+let recordedCounts: (args: Record<string, unknown>) => string = () =>
+  'Result Type: matrix\nResult:';
+
+beforeEach(() => {
+  forgetRecordedStarts();
+  recordedCounts = () => 'Result Type: matrix\nResult:';
+});
+
+/**
+ * A muster client answering from `handler`. The read of where the recorded
+ * series start answers from `recordedCounts`. The week-before-the-window read
  * (a range query ending before now) answers empty unless `beforeWindow`
  * answers it.
  */
@@ -28,6 +42,9 @@ function fakeClient(
 ): MusterMcpClient {
   return {
     callTool: async (tool: string, args: Record<string, unknown>) => {
+      if (String(args.query).startsWith('count(count_over_time(muster:')) {
+        return recordedCounts(args);
+      }
       if (
         String(args.query).includes('sum by (mcpserver_name, tool, outcome)')
       ) {
@@ -939,6 +956,145 @@ describe('grouped usage counts', () => {
     expect(usage.totals.calls).toBe(0);
     expect(usage.data_start).toBeDefined();
     expect(complete).toBe(true);
+  });
+});
+
+describe('recorded usage series', () => {
+  const NOW = new Date('2026-10-14T10:30:00Z');
+  const ts = (iso: string) => Date.parse(iso) / 1000;
+  const outcomes = (value: number, at: number) =>
+    `Result Type: matrix\nResult: {outcome="ok"} =>\n${value} @[${at}]`;
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('reads every aggregate from the recorded series once they cover the window', async () => {
+    jest.useFakeTimers({ now: NOW });
+    // Recorded since before the week ahead of the 30-day window.
+    recordedCounts = () =>
+      `Result Type: matrix\nResult: {} =>\n3 @[${ts('2026-09-10T00:00:00Z')}]`;
+    const queries: string[] = [];
+    const client = fakeClient((tool, args) => {
+      if (tool === 'core_mcpserver_list') return SERVER_LIST;
+      queries.push(String(args.query));
+      const end = Date.parse(String(args.end)) / 1000;
+      return String(args.query).includes('sum by (outcome)')
+        ? outcomes(7, end)
+        : 'Result Type: matrix\nResult:';
+    });
+
+    const { usage } = await readMcpUsage(client, INSTALLATION, {}, 24 * 30);
+
+    expect(queries.length).toBeGreaterThan(0);
+    for (const query of queries) {
+      expect(query).toContain('(sum_over_time(muster:downstream_tool_call');
+      expect(query).not.toContain('increase(');
+    }
+    expect(queries).toContain(
+      'sum by (outcome) (sum_over_time(muster:downstream_tool_calls:increase5m[24h]))',
+    );
+    expect(usage.totals.calls).toBe(7);
+  });
+
+  it('reads the raw series up to the first recorded step and the recorded ones after it', async () => {
+    jest.useFakeTimers({ now: NOW });
+    // The rule started during the day ending 2026-10-01: that day is read
+    // raw, the days after it recorded.
+    const cut = ts('2026-10-01T00:00:00Z');
+    recordedCounts = () =>
+      `Result Type: matrix\nResult: {} =>\n1 @[${cut}]\n3 @[${cut + 86400}]`;
+    const seen: Array<Record<string, unknown>> = [];
+    const client = fakeClient(
+      (tool, args) => {
+        if (tool === 'core_mcpserver_list') return SERVER_LIST;
+        seen.push(args);
+        const end = Date.parse(String(args.end)) / 1000;
+        return String(args.query).includes('sum by (outcome)')
+          ? outcomes(7, end)
+          : 'Result Type: matrix\nResult:';
+      },
+      args => {
+        // Ranges ending before now: the raw part and the week before.
+        seen.push(args);
+        return args.end === '2026-10-01T00:00:00.000Z' &&
+          String(args.query).includes('sum by (outcome)')
+          ? outcomes(5, cut)
+          : 'Result Type: matrix\nResult:';
+      },
+    );
+
+    const { usage } = await readMcpUsage(client, INSTALLATION, {}, 24 * 30);
+
+    const coverage = seen.filter(args =>
+      String(args.query).startsWith('sum by (outcome)'),
+    );
+    expect(
+      coverage.map(args => [String(args.query), args.start, args.end]),
+    ).toEqual(
+      expect.arrayContaining([
+        [
+          'sum by (outcome) (increase(muster_downstream_tool_calls_total[24h]))',
+          '2026-09-16T00:00:00.000Z',
+          '2026-10-01T00:00:00.000Z',
+        ],
+        [
+          'sum by (outcome) (sum_over_time(muster:downstream_tool_calls:increase5m[24h]))',
+          '2026-10-02T00:00:00.000Z',
+          '2026-10-15T00:00:00.000Z',
+        ],
+      ]),
+    );
+    // Both parts in one series: 5 raw calls and 7 recorded ones.
+    expect(usage.totals.calls).toBe(12);
+  });
+
+  it('remembers where the recorded series start', async () => {
+    jest.useFakeTimers({ now: NOW });
+    let reads = 0;
+    recordedCounts = () => {
+      reads += 1;
+      return 'Result Type: matrix\nResult:';
+    };
+    const client = fakeClient(tool =>
+      tool === 'core_mcpserver_list'
+        ? SERVER_LIST
+        : 'Result Type: matrix\nResult:',
+    );
+
+    await readMcpUsage(client, INSTALLATION, {}, 24 * 30);
+    await getMcpToolLatency(client, INSTALLATION, {}, 24 * 30);
+    expect(reads).toBe(1);
+
+    jest.setSystemTime(NOW.getTime() + 60 * 60_000);
+    await getMcpToolLatency(client, INSTALLATION, {}, 24 * 30);
+    expect(reads).toBe(2);
+  });
+
+  it('reads the raw series when it cannot tell where the recorded ones start, and asks again next time', async () => {
+    jest.useFakeTimers({ now: NOW });
+    let reads = 0;
+    recordedCounts = () => {
+      reads += 1;
+      throw new Error('prometheus unavailable');
+    };
+    const queries: string[] = [];
+    const client = fakeClient((tool, args) => {
+      if (tool === 'core_mcpserver_list') return SERVER_LIST;
+      queries.push(String(args.query));
+      return 'Result Type: matrix\nResult:';
+    });
+
+    const latency = await getMcpToolLatency(client, INSTALLATION, {}, 24 * 30);
+    const firstReads = reads;
+    await getMcpToolLatency(client, INSTALLATION, {}, 24 * 30);
+
+    expect(latency.available).toBe(true);
+    expect(queries).toContain(
+      'sum by (tool, le) (increase(muster_downstream_tool_call_duration_seconds_bucket[24h]))',
+    );
+    expect(firstReads).toBeGreaterThan(0);
+    expect(reads).toBe(2 * firstReads);
   });
 });
 

@@ -38,6 +38,7 @@ export {
   type FixtureToolsetPreset,
   type FixtureWorkflow,
   type OrganizationRole,
+  type OrganizationSeed,
   type SessionMessage,
   type SessionUsage,
   type SessionTurn,
@@ -79,6 +80,15 @@ export {
   type FixtureModelBackend,
   type FixtureServingPreset,
 } from './hostingBuilders';
+export {
+  buildEgressPolicies,
+  buildEgressReadFailures,
+  CREDENTIAL_EGRESS_POLICY,
+  WITHOUT_EGRESS_POLICIES,
+  type FixtureEgressDestination,
+  type FixtureEgressPolicy,
+  type FixtureEgressReadFailure,
+} from './networkPolicyBuilders';
 export {
   buildModels,
   FIXTURE_MODEL_CONFIG,

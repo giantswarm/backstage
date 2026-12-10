@@ -16,8 +16,8 @@ import {
   TOOLCHAIN_MANAGER_SERVER,
   type ToolchainList,
 } from '../lib/toolchainManager';
-import { useMusterPluginApi } from './useMusterPluginApi';
-import { isPortalSessionRefusal } from '../lib/portalSession';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
+import { isPortalSessionRefusal } from '@giantswarm/backstage-plugin-muster';
 import {
   isSessionExpiredError,
   musterUnauthorizedInfoOf,

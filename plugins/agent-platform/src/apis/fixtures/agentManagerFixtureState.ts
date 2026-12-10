@@ -43,12 +43,13 @@ import type {
   CommitAgentResult,
   CreateAgentResult,
   DeleteAgentResult,
-  GitOpsCommit,
   StartSessionRequest,
   StartSessionResult,
   UpdateAgentResult,
   ValidateAgentResult,
 } from '../../lib/agentManager';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- the managers' commit answer is muster's plumbing.
+import type { GitOpsCommit } from '@giantswarm/backstage-plugin-muster';
 import type {
   CredentialOperation,
   CredentialOperationRead,
@@ -59,7 +60,6 @@ import type {
 import {
   FIRST_ADMINS_BINDING,
   adminsOf,
-  isAppliedFromGit,
   type MemberRequest,
   type MemberResult,
   type MemberRole,
@@ -89,6 +89,7 @@ import {
   carrierObjectOf,
   fixtureAdminsOf,
   harnessObjectOf,
+  isGitOpsUnconfirmed,
   isVertexProvider,
   listedOrganizationOf,
   modelConfigObjectOf,
@@ -559,6 +560,84 @@ function commitsAgent(mode: unknown, installation: string): boolean {
     );
   }
   return true;
+}
+
+/**
+ * agent-manager's refusals of a delete or a change of `organization` in mode
+ * commit: where it reports no `commit` capability (`unsupported`), and for
+ * an organization whose `Organization` carries no Flux labels, written live
+ * (`conflict`, in its words). Labels are carried by the organizations
+ * applied from git (Missing from git, Pending erase) and by the one whose
+ * labels it cannot confirm.
+ */
+function mustCommitOrganization(
+  installation: string,
+  organization: FixtureOrganizationState,
+): void {
+  if (installation !== ORGANIZATION_PULL_REQUEST_INSTALLATION) {
+    throw refusal(
+      'unsupported',
+      'mode commit is not configured for organizations on this installation (no organizations repository): use mode apply',
+    );
+  }
+  const { state } = organization;
+  if (
+    state !== 'orphaned' &&
+    state !== 'pendingErase' &&
+    !isGitOpsUnconfirmed(organization)
+  ) {
+    throw refusal(
+      'conflict',
+      `Organization ${organization.name} was written live, not applied from git: use mode apply`,
+    );
+  }
+}
+
+/**
+ * The pull request a delete or a change of an organization in mode commit
+ * opens: its file removed or changed. It is never merged, so the
+ * organization stays as it is.
+ */
+function organizationPullRequest(
+  action: 'delete' | 'update',
+  name: string,
+): OrganizationCommit {
+  const number = action === 'delete' ? 43 : 44;
+  return {
+    repository: FIXTURE_CONFIGS_REPOSITORY,
+    base: 'main',
+    branch: `agent-manager/${action}-${name}_f1x7`,
+    pullRequest: `https://github.com/${FIXTURE_CONFIGS_REPOSITORY}/pull/${number}`,
+    number,
+    author: FIXTURE_USER.email,
+    review:
+      "the platform team reviews it: the repository's CODEOWNERS names them for the organization paths, and an organization's admin cannot approve it alone",
+  };
+}
+
+/**
+ * The receipt of a credential operation saved in mode commit: the pull
+ * request that carries the encrypted value, never merged, so nothing live
+ * changes.
+ */
+function committedCredential(
+  operation: CredentialOperation,
+): CredentialResourceResult {
+  const { namespace, kind, name, credentials = [] } = operation.result ?? {};
+  return {
+    namespace,
+    kind,
+    name,
+    credentials: credentials.map(pair => ({ ...pair, state: 'committed' })),
+    commit: {
+      repository: FIXTURE_CONFIGS_REPOSITORY,
+      base: 'main',
+      branch: `agent-manager/credential-${name}_f1x7`,
+      pullRequest: `https://github.com/${FIXTURE_CONFIGS_REPOSITORY}/pull/45`,
+      number: 45,
+      author: FIXTURE_USER.email,
+    },
+  };
 }
 
 /**
@@ -1326,7 +1405,9 @@ export class AgentManagerFixtureState {
       helmReleases: agents,
       models: models.map(model => model.name),
       connectors: connectorsOf().map(connector => connector.name),
-      egressPolicies: egressPoliciesOf(namespace).map(policy => policy.name),
+      egressPolicies: this.egressPoliciesIn(installation, namespace).map(
+        policy => policy.name,
+      ),
       credentials: [
         // A Secret that does not exist is not erased.
         ...models.flatMap(model =>
@@ -1381,10 +1462,25 @@ export class AgentManagerFixtureState {
 
   deleteOrganization(
     installation: string,
-    request: { name: string; confirm?: string },
+    request: { name: string; confirm?: string; mode?: string },
   ): OrganizationDeleteResult {
     const organization = this.organizationNamed(installation, request.name);
     this.mustManage(organization);
+    // Without the typed name, mode commit is the pull request that removes
+    // its file, never merged: the organization stays as it is. With it, an
+    // erase: Erase now sends both.
+    if (request.mode === 'commit' && request.confirm === undefined) {
+      mustCommitOrganization(installation, organization);
+      const erases = this.erasureOf(installation, organization);
+      const commit = organizationPullRequest('delete', organization.name);
+      return {
+        organization: this.listed(installation, organization).organization!,
+        ...(erases && { erases }),
+        deleted: false,
+        next: `merge the pull request ${commit.pullRequest}; ${commit.review}`,
+        commit,
+      };
+    }
     const expected = this.erasureKey(organization);
     if (request.confirm !== expected) {
       throw refusal(
@@ -1494,6 +1590,17 @@ export class AgentManagerFixtureState {
     const organization = this.organizationNamed(installation, request.name);
     this.mustManage(organization);
     const before = this.listed(installation, organization).organization!;
+    if (request.mode === 'commit') {
+      // The pull request that changes its file, never merged: the admins
+      // stay as they are.
+      mustCommitOrganization(installation, organization);
+      return {
+        before,
+        after: before,
+        changed: ['admins'],
+        commit: organizationPullRequest('update', organization.name),
+      };
+    }
     const current = adminsOf(before.admins);
     const groups = request.adminGroups ?? current.adminGroups;
     const users = request.adminUsers ?? current.adminUsers;
@@ -1611,8 +1718,35 @@ export class AgentManagerFixtureState {
     installation: string,
     namespace: string,
   ): AgentManagerEgressPolicy[] {
-    this.mustKnowNamespace(installation, namespace);
-    return egressPoliciesOf(namespace);
+    if (namespace !== FIXTURE_PLATFORM_NAMESPACE) {
+      this.mustKnowNamespace(installation, namespace);
+    }
+    const failure = this.data.egressReadFailures.find(
+      candidate =>
+        candidate.installation === installation &&
+        candidate.namespace === namespace,
+    );
+    if (failure) {
+      throw refusal(
+        'backend_error',
+        `listing the EgressPolicies of ${namespace}: the server is currently unable to handle the request`,
+      );
+    }
+    return this.egressPoliciesIn(installation, namespace);
+  }
+
+  /** The EgressPolicies of a namespace, as the data set seeds them. */
+  private egressPoliciesIn(
+    installation: string,
+    namespace: string,
+  ): AgentManagerEgressPolicy[] {
+    return this.data.egressPolicies
+      .filter(
+        policy =>
+          policy.installation === installation &&
+          policy.namespace === namespace,
+      )
+      .map(({ name, destinations }) => ({ name, namespace, destinations }));
   }
 
   // Models and credential operations
@@ -1709,13 +1843,19 @@ export class AgentManagerFixtureState {
       ?.name;
   }
 
+  /**
+   * A credential operation, to save on the form. In mode commit (`mode`,
+   * with its `gitTarget`) the save opens a pull request and writes nothing
+   * live; in mode apply it runs `apply`.
+   */
   private prepare(
     installation: string,
     organization: FixtureOrganizationState | undefined,
     operation: Omit<
       CredentialOperation,
       'id' | 'version' | 'state' | 'mode' | 'organization' | 'expiresAt'
-    >,
+    > &
+      Partial<Pick<CredentialOperation, 'mode'>>,
     apply: () => CredentialResourceResult,
     projects?: Record<string, string>,
   ): CredentialResourceResult {
@@ -1733,7 +1873,7 @@ export class AgentManagerFixtureState {
         version: '1',
         expiresAt: new Date(this.now() + OPERATION_TTL_MS).toISOString(),
         state: 'pending',
-        mode: 'apply',
+        mode: operation.mode ?? 'apply',
         organization: organization
           ? {
               // The organization's namespace the write is in: its own, or
@@ -2095,7 +2235,7 @@ export class AgentManagerFixtureState {
           key,
           url: connector.url,
         })),
-      ...egressPoliciesOf(namespace).flatMap(
+      ...this.egressPoliciesIn(installation, namespace).flatMap(
         (policy): CredentialReference[] => {
           const origins = policy.destinations
             .filter(
@@ -2155,6 +2295,12 @@ export class AgentManagerFixtureState {
         model.secret === request.secret &&
         model.key === request.key,
     );
+    // In mode commit the save opens a pull request with the encrypted value
+    // in the organization's content path.
+    const commits = request.mode === 'commit' && organization !== undefined;
+    if (commits) {
+      mustCommitOrganization(installation, organization);
+    }
     return this.once(
       installation,
       'replace_organization_credential',
@@ -2164,6 +2310,14 @@ export class AgentManagerFixtureState {
           installation,
           organization,
           {
+            ...(commits && {
+              mode: 'commit' as const,
+              gitTarget: {
+                repository: FIXTURE_CONFIGS_REPOSITORY,
+                base: 'main',
+                directory: `organizations/${organization.name}`,
+              },
+            }),
             changes: [],
             references,
             result: {
@@ -2279,7 +2433,10 @@ export class AgentManagerFixtureState {
         );
       }
     }
-    const applied = stored.apply();
+    const applied =
+      stored.operation.mode === 'commit'
+        ? committedCredential(stored.operation)
+        : stored.apply();
     const note = [applied.note, ...notes].filter(Boolean).join('; ');
     const result = note ? { ...applied, note } : applied;
     stored.operation = {
@@ -2674,7 +2831,9 @@ export class AgentManagerFixtureState {
     }
     for (const ref of agent.egressPolicyRefs ?? []) {
       if (
-        !egressPoliciesOf(agent.namespace).some(policy => policy.name === ref)
+        !this.egressPoliciesIn(installation, agent.namespace).some(
+          policy => policy.name === ref,
+        )
       ) {
         errors.push(
           `egressPolicyRefs: EgressPolicy "${ref}" not found in namespace ${agent.namespace}`,
@@ -3115,14 +3274,16 @@ export class AgentManagerFixtureState {
    * words (`ContentNotKustomized`). An organization created in mode apply
    * has none: here, every organization of the data set but those applied
    * from git (Missing from git, Pending erase), whose content path has one.
+   * The one whose Flux labels are unconfirmed has none either: its labels
+   * say nothing of its content path.
    */
   private mustBeKustomized(installation: string, namespace: string): void {
     const owner = this.stateOf(installation).publicNamespaces.get(namespace);
     if (owner === undefined) {
       return;
     }
-    const organization = this.organizationNamed(installation, owner);
-    if (isAppliedFromGit(listedOrganizationOf(organization))) {
+    const { state } = this.organizationNamed(installation, owner);
+    if (state === 'orphaned' || state === 'pendingErase') {
       return;
     }
     const content = `organizations/${owner}`;
@@ -3627,24 +3788,6 @@ function connectorsOf(): OrganizationConnector[] {
       accepted: true,
       managedBy: 'Helm',
       musterBindingOf: MUSTER_BINDING,
-    },
-  ];
-}
-
-/** The EgressPolicies every organization namespace has. */
-function egressPoliciesOf(namespace: string): AgentManagerEgressPolicy[] {
-  return [
-    {
-      name: 'package-registry',
-      namespace,
-      destinations: [
-        {
-          origin: 'https://registry.example.com:443',
-          credentialHeader: 'Authorization',
-          credentialSecret: 'tenant-credential-package-registry',
-          credentialKey: 'token',
-        },
-      ],
     },
   ];
 }

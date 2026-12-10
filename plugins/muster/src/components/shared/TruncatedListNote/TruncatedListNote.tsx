@@ -1,5 +1,5 @@
 import { Text } from '@backstage/ui';
-import { formatCount } from '@giantswarm/backstage-plugin-agent-platform-common';
+import { formatCount } from '@giantswarm/backstage-plugin-ui-react';
 
 export interface TruncatedListNoteProps {
   /** What the list holds, plural: "tools", "prompts". */

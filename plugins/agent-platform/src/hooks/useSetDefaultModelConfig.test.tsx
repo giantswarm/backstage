@@ -28,7 +28,8 @@ const mockDescribeTool = jest.fn(async () => ({
     ),
   },
 }));
-jest.mock('./useMusterPluginApi', () => ({
+jest.mock('@giantswarm/backstage-plugin-muster', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-muster'),
   useMusterPluginApi: () => ({
     // get_info names gazelle's platform namespace beside what a case answers.
     callTool: async (name: string, ...rest: unknown[]) => {

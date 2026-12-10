@@ -1,5 +1,5 @@
 import type { LifecycleStep } from './lifecycle';
-import { formatBytes } from './formatNumbers';
+import { formatBytes } from '@giantswarm/backstage-plugin-ui-react';
 import {
   explanationWithoutReason,
   type ServedModel,

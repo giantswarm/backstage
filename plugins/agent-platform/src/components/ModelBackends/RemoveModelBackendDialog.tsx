@@ -15,7 +15,7 @@ import {
 } from '@giantswarm/backstage-plugin-ui-react';
 
 import { useBackendWrite } from '../../hooks/useModelManagerBackends';
-import { useOpenGeneration } from '../../hooks/useOpenGeneration';
+import { useOpenGeneration } from '@giantswarm/backstage-plugin-ui-react';
 import {
   BACKEND_KIND_LABEL,
   MODEL_MANAGER_SERVER,
@@ -23,7 +23,7 @@ import {
   type RemoveBackendResult,
 } from '../../lib/modelManagerBackends';
 import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
-import { DIALOG_FORM_STYLE } from '../dialogForm';
+import { DIALOG_FORM_STYLE } from '@giantswarm/backstage-plugin-ui-react';
 
 export type RemoveModelBackendDialogProps = {
   installation: string;

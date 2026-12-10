@@ -75,6 +75,9 @@ workspace-details	workspace	tab	Details	/customize/workspaces/:installation/:org
 new-workspace	customize-workspaces	page	New workspace	/customize/workspaces/new	open /customize/workspaces > click "New workspace"	never click Create workspace
 platform	home	tabs	Platform	/platform		gs.features.platformSection only; the bare path opens Clusters
 platform-clusters	platform	tab	Clusters	/platform/clusters
+new-cluster	platform-clusters	wizard	New cluster	/platform/clusters/new	open /platform/clusters > click "Create cluster"	only where a cluster-manager offers create_cluster; never click Deploy or Commit
+new-cluster-details	new-cluster	step	Details	/platform/clusters/new
+new-cluster-review	new-cluster	step	Review	/platform/clusters/new/review	fill Organization (any), Name=demo > click Review	a deep link without a review goes back to Details; never click Deploy or Commit
 platform-cluster	platform-clusters	tabs	Cluster	/platform/clusters/:installation/:namespace/:name	open /platform/clusters > click the first workload cluster
 platform-cluster-overview	platform-cluster	tab	Overview	/platform/clusters/:installation/:namespace/:name
 platform-cluster-node-pools	platform-cluster	tab	Node pools	/platform/clusters/:installation/:namespace/:name/node-pools

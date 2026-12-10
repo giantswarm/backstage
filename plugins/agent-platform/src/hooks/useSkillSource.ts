@@ -3,7 +3,7 @@ import { useHomeInstallation } from '@giantswarm/backstage-plugin-gs';
 
 import { SkillManagerClient } from '../apis/SkillManagerClient';
 import { SKILL_MANAGER_SERVER } from '../lib/skillManager';
-import { useMusterPluginApi } from './useMusterPluginApi';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
 import { useMusterServerAvailability } from '@giantswarm/backstage-plugin-muster';
 
 /**

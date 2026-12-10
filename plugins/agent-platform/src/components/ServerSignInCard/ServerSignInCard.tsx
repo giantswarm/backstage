@@ -5,7 +5,7 @@ import {
   useServerSignIn,
 } from '@giantswarm/backstage-plugin-muster';
 
-import { useMusterPluginApi } from '../../hooks/useMusterPluginApi';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
 
 export type ServerSignInCardProps = {
   /** The MCPServer muster has not signed the person in to yet. */

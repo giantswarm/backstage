@@ -3,7 +3,7 @@ import { Alert, Button, Flex, Text } from '@backstage/ui';
 import {
   PORTAL_SESSION_ENDED_MESSAGE,
   reloadPage,
-} from '../../lib/portalSession';
+} from '@giantswarm/backstage-plugin-muster';
 
 /**
  * The portal refused the person's session token (`PortalSessionEndedError`):

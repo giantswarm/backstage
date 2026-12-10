@@ -4,17 +4,20 @@ import {
   MetricsUnavailableAlert,
   Stat,
   StatGrid,
+  formatCount,
 } from '@giantswarm/backstage-plugin-ui-react';
+import {
+  lastDaysLabel,
+  lastDaysNoun,
+} from '@giantswarm/backstage-plugin-gs-react';
 
 import {
-  formatCount,
   formatMoney,
   formatTokens,
   useCurrency,
 } from '../../../lib/formatNumbers';
 import { CostPerDayCard } from '../../LlmUsage';
 import { MODEL_USAGE_WINDOW_DAYS, type ModelUsage } from '../useModelUsage';
-import { lastDaysLabel, lastDaysNoun } from '../../../lib/usageWindow';
 
 export type ModelUsageTabProps = {
   installation: string;

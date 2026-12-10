@@ -20,12 +20,15 @@ import {
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Agent-manager calls share Muster's connection and sign-in contract.
 import {
   type MusterServerPresence,
+  looksNotConnected,
   musterSignInRequiredOf,
 } from '@giantswarm/backstage-plugin-muster';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- the managers' commit answer is muster's plumbing.
+import type { GitOpsCommit } from '@giantswarm/backstage-plugin-muster';
 import {
   isPortalSessionRefusal,
   PortalSessionEndedError,
-} from './portalSession';
+} from '@giantswarm/backstage-plugin-muster';
 
 /** The MCPServer name muster registers agent-manager under. */
 export { AGENT_MANAGER_SERVER };
@@ -445,35 +448,6 @@ export type StartSessionResult = {
  */
 export type WriteMode = 'apply' | 'commit';
 
-/** One file of a commit: its content shown on a dry run only. */
-export type CommitFile = {
-  path: string;
-  action: string;
-  content?: string;
-};
-
-/**
- * A write in mode `commit` (giantswarm/agent-manager#24): the repository that
- * owns the release, the directory and files, and — not on a dry run, and not
- * when the repository already says so — the pull request opened as the person;
- * `liveSteps` are what the merge alone does not do. agent-manager,
- * cluster-manager and model-manager answer it in the same shape.
- */
-export type GitOpsCommit = {
-  repository: string;
-  base: string;
-  directory: string;
-  /** The Flux Kustomization that lands the files; empty for a named target. */
-  kustomization?: string;
-  prune: boolean;
-  branch: string;
-  files: CommitFile[];
-  pullRequest?: string;
-  number?: number;
-  author?: string;
-  liveSteps?: string[];
-};
-
 /**
  * What a write in mode `commit` answers: `commit`, the pull request. Without
  * the person's GitHub authorization the write is refused with `auth_required`
@@ -692,23 +666,6 @@ export class AgentManagerNotConnectedError extends Error {
   get signInRequired(): boolean {
     return Boolean(musterSignInRequiredOf(this.cause));
   }
-}
-
-/**
- * muster's answers when the session is not connected to a server — the same
- * patterns gs-node's `looksNotConnected` matches on the backend.
- */
-const NOT_CONNECTED_PATTERNS = [
-  /tool not found/i,
-  /unknown tool/i,
-  /not connected/i,
-  /not authenticated/i,
-  /auth(entication|orization)? required/i,
-  /requires authentication/i,
-];
-
-export function looksNotConnected(message: string): boolean {
-  return NOT_CONNECTED_PATTERNS.some(pattern => pattern.test(message));
 }
 
 /**

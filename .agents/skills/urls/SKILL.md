@@ -47,6 +47,7 @@ change needs something the rules do not settle, it needs a decision first.
 /customize/workspaces/<inst>/<org>/<name>/edit
 /platform                                               → /platform/clusters
 /platform/clusters                                      gs.features.platformSection only
+/platform/clusters/new[/review]                         where a cluster-manager offers create_cluster
 /platform/clusters/<inst>/<ns>/<name>[/node-pools|/gateways|/rbac|/ssh-access]  bare = Overview; gateways where Mimir is; rbac management clusters only; ssh-access staff only
 /agent-platform/**  →  one-hop redirects until the end of 2026
 ```
@@ -71,7 +72,10 @@ How it is mounted:
   (`useIsAgentArea`). A cluster's page is
   `/platform/clusters/<inst>/<ns>/<name>` (`platformClusterRouteRef`, a sub
   route of `platformRouteRef`; the page is gs's `PlatformClusterRoute`, which
-  links through the `PlatformLinks` the app's page provides). Its Node pools
+  links through the `PlatformLinks` the app's page provides). Creating a
+  cluster is `/platform/clusters/new[/review]` (`platformNewClusterRouteRef`,
+  `platformNewClusterReviewRouteRef`; the page is the cluster-manager
+  plugin's `CreateClusterPage`, which takes its links from the app's page). Its Node pools
   tab selects a pool with `?name=<pool>`, as the classic cluster page does:
   a selection within the tab, not a page of its own, so it stays in the query
   (rule 3 is about which resource a page shows). Its SSH access tab is
@@ -154,7 +158,7 @@ catch-all that does this.
 
 ### 6. Reserved words
 
-`new` (under agents, connectors and models), `edit`, `hosting` (under
+`new` (under agents, connectors, models and clusters), `edit`, `hosting` (under
 models), and the Connectors tab's retired sub-tab names (`infrastructure`,
 `internal`, `families`), which redirect to the list with `?tags=` until the
 end of 2026. A new static segment is checked against them and

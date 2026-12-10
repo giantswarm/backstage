@@ -397,6 +397,17 @@ Configured (`INCOMPLETE_ORGANIZATION_MODEL`). `fennel`'s agent-manager predates
 model credential operations: its `set_organization_model` schema lacks the
 model fields, so the portal refuses every model write there.
 
+The network policies (`list_egress_policies`) come from the data set
+(`networkPolicyBuilders.ts`): `model-providers` in the platform's namespace,
+`package-registry` in each organization namespace (its origin adds
+`Authorization` from a credential Secret, so Replace credential is offered
+where the person is an admin), `docs-sites` of two origins in each ready
+one's, and `shared-docs` in the public namespace of the first organization
+the person is an admin of. The namespace of the first organization missing
+from git fails its read. `fennel`'s agent-manager (`WITHOUT_EGRESS_POLICIES`)
+does not announce the `egressPolicies` capability, so nothing is read there
+and its New agent form offers no network policies.
+
 Each organization lists five connectors (`list_organization_connectors`), one
 in each state the agent form tells apart: `issue-tracker` and `docs-search`
 ready, `deepwiki` with its credential missing and not accepted by kagent,
@@ -453,6 +464,28 @@ do not reach that state in fixture mode; the page's unit test
 (`AgentDetailPage.writeWithdrawn.test.tsx`) covers all three. The layout
 check's entry "Agent · writes withdrawn" steps through it.
 
+One organization on `fennel` has Flux labels that agent-manager cannot
+confirm: the first ready one the person is an admin of (`nettle-ivy`, Nettle
+Ivy, in `base`; `seeded: ['gitOpsUnconfirmed']` in the data set). Its labels
+name the Kustomization `flux-giantswarm/agent-platform-organizations`, which
+neither the person nor agent-manager's ServiceAccount may read, so
+`list_organizations` and `get_organization` answer `gitOpsUnconfirmed` with
+that reason in agent-manager's words, and no `gitops`
+(giantswarm/agent-manager#570). The portal changes it as one applied from
+git: Delete organization and a change of its admins open pull requests, each
+saying why, with agent-manager's reason. `delete_organization` without the
+typed name and `update_organization` in mode `commit` answer a pull request
+and change nothing live, for it and for the organizations applied from git;
+for any other organization they refuse as agent-manager does (`conflict`:
+written live), and on every other installation as `unsupported`.
+`delete_organization` with the typed name erases, in mode `commit` too, as
+Erase now sends it on Pending erase. Replace key of its models opens the
+credential form in mode `commit`, and the save answers a pull request
+(`replace_organization_credential` in mode `commit` on `fennel`). Its content
+path still has no kustomization file, so a public write in mode `commit`
+there is refused as for any organization created directly. The layout
+check's entry "Organization · Flux labels unconfirmed" opens it.
+
 `start_session` creates the session in kagent's fixture (see "kagent"), so
 the session page it leads to opens it and sends the first prompt.
 
@@ -485,8 +518,10 @@ from kagent.
   `message` is `musterTools` ("Muster tool calls") has the agent call each of
   muster's meta tools through the toolserver named after the agent
   (`<agent>.call_tool`, with the toolserver's extra `arguments` level), on the
-  installation's first two serving connectors (`musterToolsCalls`), then two
-  calls the timeline shows as they came: another server's `list_resources`
+  installation's first two serving connectors (`musterToolsCalls`), after a
+  `load_skill` and before a `read_file` and a `write_file` of the harness's
+  own (the write approved first: an approval row and the person's decision),
+  then two calls the timeline shows as they came: another server's `list_resources`
   (`FIXTURE_OTHER_TOOLSERVER`) and a `call_tool` without the tool's name. The
   states no v1 recording has are derived from one, with the words of the
   older recordings of that state. About one agent in three
@@ -644,8 +679,27 @@ and a cluster's first pool registers its KServe backend.
   prices its sizes and the presets each hosts in the dry run, and the pool
   comes up after a while; deleting one is refused while a model is served on
   its nodes, naming them, unless forced; removing the cache is refused while
-  a served model reads from it. It offers mode `apply` only, and not the
-  Clusters page's `create_cluster` and `delete_cluster`.
+  a served model reads from it. Its pool and cache writes are mode `apply`
+  only, and it does not offer the Clusters page's `delete_cluster`.
+- Creating a cluster (the Platform section's `/platform/clusters/new` and the
+  classic Clusters page's dialog) answers from
+  `clusterCreationFixtureState.ts`: `list_releases` names an `aws` and an
+  `azure` line with active releases and a preview and a deprecated one it
+  does not create, and `create_cluster` renders the cluster's ConfigMap and
+  HelmRelease in `org-<organization>`, dry run and real, in both modes. Mode
+  `commit` lands in the organization's GitOps repository
+  (`example/<organization>-gitops`) where one of its workload clusters is
+  managed through GitOps, with a made-up pull request numbered from 301, and
+  is refused where none is. Values with a top-level key other than `global`
+  are refused in both modes (the review's failing state: type
+  `controlPlane: {}` under Values), and so is a name taken anywhere in the
+  installation, naming the namespace that has it. On fennel, the azure line has no release offered (it creates aws clusters only), so its Provider offers AWS alone. `list_releases` and a dry run answer after a second and a write after two, so the form's loading line, Checking…, Committing… and Deploying… show.
+  A cluster created is kept in memory until the page reloads;
+  one deployed (mode `apply`) is served to the Kubernetes fixture as its
+  ConfigMap and its HelmRelease, still reconciling, so the page Deploy lands
+  on says it is being created. One whose name starts with `fail` has its
+  HelmRelease's install failed, so the page shows the failed state with Try
+  again.
 - `create_node_pool` is described with its input schema (the accelerators,
   zones and cache the Add GPU node pool form offers): a fixture MCP server
   declares the schemas a page reads in `inputSchemas`.
@@ -926,8 +980,8 @@ modules and tests import (`giantswarm/no-fixture-imports` fails on any other imp
   KubeadmControlPlane, App, MachinePool with AWSMachinePool or
   KarpenterMachinePool (MachineDeployment with AzureMachineTemplate on Azure)
   objects, plus a Flux Kustomization (applied, with its
-  revision) and GitRepository per GitOps repository and a Release per release
-  the clusters run (`gsKubernetesObjectsOf` in
+  revision) and GitRepository per GitOps repository, a Release per release
+  the clusters run and an Organization per organization with a namespace (`gsKubernetesObjectsOf` in
   `@giantswarm/backstage-plugin-gs/fixtures`), which the Clusters pages and the
   Platform section's list and cluster pages read. Each management cluster has
   RBAC bindings (`rbacBuilders.ts`, from a seed of each installation's own),
@@ -1033,7 +1087,9 @@ by hand), then its Kubernetes version past its end of life, a Karpenter pool,
 a node not ready and a Gateways tab of older bundles, where it has them. A
 workflow's runs are no item of the index: every workflow has one of each
 outcome, under its Usage tab. An organization's note follows its state and,
-while ready, the person's role in it; on the unreachable installation every
+while ready, the person's role in it, and the one whose Flux labels
+agent-manager's fixture cannot confirm (`FixtureOrganization.seeded`) says
+so; on the unreachable installation every
 organization's page shows only that it did not answer, and its note says so.
 An installation has no page of its own in fixture mode: its row opens the
 page where its state shows, Customize · Connectors for a reachable one,

@@ -17,3 +17,4 @@ export * from './organizationNamespace';
 export * from './fixtureMode';
 export * from './enforceMatchers';
 export * from './musterApproval';
+export * from './utcDayKey';

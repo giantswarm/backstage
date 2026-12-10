@@ -1,4 +1,8 @@
-import type { InstanceShape, NodePool } from './clusterManager';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
+import type {
+  InstanceShape,
+  NodePool,
+} from '@giantswarm/backstage-plugin-cluster-manager';
 
 /**
  * What a GPU node pool costs per hour, from the on-demand list prices

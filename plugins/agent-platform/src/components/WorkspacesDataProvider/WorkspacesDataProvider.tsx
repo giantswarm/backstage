@@ -28,7 +28,7 @@ import {
 } from '@giantswarm/backstage-plugin-ui-react';
 
 import { WorkspaceManagerClient } from '../../apis/WorkspaceManagerClient';
-import { useMusterPluginApi } from '../../hooks/useMusterPluginApi';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
 import { useAwaitedSyncs } from '../../hooks/useWorkspaceActions';
 import { forgetEndedSyncs } from '../../lib/awaitedSyncs';
 import { musterWorkspacesQueryKey } from '../../lib/queryKeys';
@@ -44,7 +44,7 @@ import {
 import {
   isPortalSessionRefusal,
   PortalSessionEndedError,
-} from '../../lib/portalSession';
+} from '@giantswarm/backstage-plugin-muster';
 
 /** The address's Organization scope: `?organization=<name>`. */
 export const ORGANIZATION_SEARCH_PARAM = 'organization';

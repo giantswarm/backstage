@@ -8,11 +8,11 @@ import {
   type MockedLayout,
 } from '@giantswarm/backstage-plugin-ui-react/testUtils';
 
-import type { GpuNodePoolRow } from '../../hooks/useClusterManager';
+import type { GpuNodePoolRow } from '../../hooks/useGpuNodePools';
 import type { NodeSizePrices } from '../../hooks/useNodeSizePrices';
 import { poolPriceOf } from '../../lib/poolPricing';
 import { poolPhaseLabel } from '../../lib/poolLifecycle';
-import { PortalSessionEndedError } from '../../lib/portalSession';
+import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster';
 import { GpuNodePoolsPanel } from './GpuNodePoolsPanel';
 
 const renderPanel = (isLoading: boolean) =>

@@ -11,7 +11,7 @@ import { kagentApiRef } from '../../apis';
 import { KagentApi, KagentInstallation } from '../../apis/types';
 import { KagentSession } from '@giantswarm/backstage-plugin-agent-platform-common';
 import { SessionsDataProvider, useSessions } from './SessionsDataProvider';
-import { PortalSessionEndedError } from '../../lib/portalSession';
+import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster';
 
 // Mock the fleet plumbing so the test drives the fan-out, classification and
 // loading logic directly. `mock`-prefixed names are the only out-of-scope

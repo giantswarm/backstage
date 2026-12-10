@@ -72,7 +72,7 @@ describe('TimelineEntry, a call of one of muster’s meta tools', () => {
   });
 
   it.each([
-    [true, 'Tool call: Kubernetes x_kubernetes_logs'],
+    [true, 'Tool call: Kubernetes logs'],
     [false, 'Tool call: Kubernetes Logs'],
   ])(
     'names a call_tool’s connector and tool, technical: %s',
@@ -87,10 +87,29 @@ describe('TimelineEntry, a call of one of muster’s meta tools', () => {
         expect(row.querySelector(`img[src="${ICON}"]`)).not.toBeNull(),
       );
       expect(row).not.toHaveTextContent('meadow-agent');
+      expect(row).not.toHaveTextContent('x_kubernetes_');
       expect(row).not.toHaveTextContent('tailLines');
       expect(row).not.toHaveTextContent('via Muster');
     },
   );
+
+  it('keeps the whole tool name on hover', async () => {
+    await renderRow(logsCall);
+
+    expect(screen.getByTitle('x_kubernetes_logs')).toHaveTextContent(/^logs$/);
+  });
+
+  it('keeps the name of a tool that is only its connector’s prefix', async () => {
+    const row = await renderRow(
+      toolCall({
+        toolName: 'x_kubernetes_',
+        via: 'Muster',
+        muster: { tool: 'call_tool', identifier: 'call_tool' },
+      }),
+    );
+
+    expect(row).toHaveAccessibleName('Tool call: Kubernetes x_kubernetes_');
+  });
 
   it('opens onto the exact call, its arguments and its result', async () => {
     const row = await renderRow(logsCall);
@@ -117,7 +136,7 @@ describe('TimelineEntry, a call of one of muster’s meta tools', () => {
       }),
     );
 
-    expect(row).toHaveAccessibleName('Get tool info: Wiki x_wiki_search');
+    expect(row).toHaveAccessibleName('Get tool info: Wiki search');
     expect(row.querySelector('img')).toBeNull();
   });
 
@@ -231,5 +250,86 @@ describe('TimelineEntry, a call of one of muster’s meta tools', () => {
 
     expect(row).toHaveTextContent('meadow-agent.call_tool');
     expect(row).toHaveTextContent('arguments:');
+  });
+});
+
+describe('TimelineEntry, a call of one of the harness’s built-ins', () => {
+  it.each([
+    [
+      'load_skill',
+      { name: 'agent-platform-agent-routing' },
+      'Use skill: agent-platform-agent-routing',
+    ],
+    [
+      'write_file',
+      { file_path: 'skills/subagents/SKILL.md', content: '---\nname: sub' },
+      'Write file: skills/subagents/SKILL.md',
+    ],
+    ['read_file', { file_path: 'README.md' }, 'Read file: README.md'],
+    [
+      'edit_file',
+      { file_path: 'go.mod', old_string: 'a', new_string: 'b' },
+      'Edit file: go.mod',
+    ],
+  ])('names %s by what it acted on', async (toolName, args, name) => {
+    const row = await renderRow(toolCall({ toolName, args }));
+
+    expect(row).toHaveAccessibleName(name);
+    expect(row).not.toHaveTextContent('content:');
+    await userEvent.click(row);
+    expect(screen.getByTestId('timeline-exact-name')).toHaveTextContent(
+      new RegExp(`^${toolName}$`),
+    );
+    // Every argument stays in the detail, not only the one the row names.
+    for (const key of Object.keys(args)) {
+      expect(document.body).toHaveTextContent(`"${key}":`);
+    }
+  });
+
+  it.each([true, false])(
+    'names the file a proposed write would change, technical: %s',
+    async technical => {
+      const row = await renderRow(
+        {
+          kind: 'approval',
+          id: '0:0:0',
+          taskIndex: 0,
+          asks: 'approval',
+          toolName: 'write_file',
+          args: { file_path: 'notes/records.md', content: 'notes' },
+        },
+        technical,
+      );
+
+      expect(row).toHaveAccessibleName(/Write file: notes\/records\.md/);
+      expect(row).not.toHaveTextContent('content');
+      await userEvent.click(row);
+      expect(screen.getByTestId('timeline-exact-name')).toHaveTextContent(
+        /^write_file$/,
+      );
+      expect(document.body).toHaveTextContent('"content": "notes"');
+    },
+  );
+
+  it('keeps the raw row for a write without a path', async () => {
+    const row = await renderRow(
+      toolCall({ toolName: 'write_file', args: { content: 'notes' } }),
+    );
+
+    expect(row).toHaveTextContent('write_file');
+    expect(row).toHaveTextContent('content: notes');
+  });
+
+  it('keeps the raw row for a proxied tool of the same name', async () => {
+    const row = await renderRow(
+      toolCall({
+        toolName: 'write_file',
+        via: 'Muster',
+        args: { file_path: 'a.md' },
+      }),
+    );
+
+    expect(row).toHaveTextContent('write_file');
+    expect(row).toHaveTextContent('file_path: a.md');
   });
 });

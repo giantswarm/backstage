@@ -13,6 +13,7 @@ import {
   SESSION_TURNS,
   UNCONFIRMED_AGENT_INSTALLATION,
   WITHOUT_TOOL_APPROVAL,
+  type FixtureOrganization,
   type FixtureShows,
 } from './builders';
 import {
@@ -98,6 +99,13 @@ function modelItems(data: ReturnType<typeof scenarioDataSet>) {
 
 /** A session's title without the number a repeated one gets. */
 const titleOf = (title: string) => title.replace(/ \d+$/, '');
+
+/**
+ * What makes two organizations the same kind on their page: their state,
+ * the person's role and what agent-manager's fixture seeds on them.
+ */
+const organizationKind = (o: FixtureOrganization) =>
+  [o.state, o.role, ...(o.seeded ?? [])].join('/');
 
 describe('the index of seeded states', () => {
   it('is committed as `yarn fixtures index` writes it', () => {
@@ -408,7 +416,7 @@ describe('the index of seeded states', () => {
       };
       for (const o of organizations) {
         note(
-          `organization/${stateOf.get(o.installation)}/${o.state}/${o.role}`,
+          `organization/${stateOf.get(o.installation)}/${organizationKind(o)}`,
           o.shows,
         );
       }
@@ -429,7 +437,7 @@ describe('the index of seeded states', () => {
       kind(
         o.shows,
         stateOf.get(o.installation) === 'reachable'
-          ? `${o.state}/${o.role}`
+          ? organizationKind(o)
           : 'unreachable',
       );
     }

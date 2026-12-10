@@ -1,5 +1,7 @@
 import { useMemo } from 'react';
 import { useRouteRef } from '@backstage/frontend-plugin-api';
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- The Owner filter's address is muster's, shared with the Connectors list.
+import { withConnectorOwnersSearch } from '@giantswarm/backstage-plugin-muster';
 
 import {
   agentsRouteRef,
@@ -34,13 +36,24 @@ export type CustomizePaths = {
   workspaces?: string;
   /** One model's page, under the Models tab. */
   modelDetail?: (params: ModelDetailParams) => string;
+  /**
+   * Its Network policies tab, on one installation and filtered by one owner
+   * (a namespace) where given.
+   */
+  networkPolicies?: (filter?: NetworkPoliciesFilter) => string;
+};
+
+/** What the Network policies tab opens on. */
+export type NetworkPoliciesFilter = {
+  installation?: string;
+  owner?: string;
 };
 
 /**
  * The shell's Customize screen and its tabs. The Agents, Skills, Models and
  * Workspaces tabs are this plugin's own routes (sub-pages of the Customize page, their
- * lists at the bare path); the screen itself, and muster's Connectors and
- * Workflows tabs on it, resolve through the `customize` external route the
+ * lists at the bare path); the screen itself, muster's Connectors and
+ * Workflows tabs and the Network policies tab on it, resolve through the `customize` external route the
  * app binds to its Customize page (`customizeExternalRouteRef`), as muster's
  * own `customize` route is. Resolving them, rather than hard-coding
  * `/customize`, keeps the links on the real page under any base path. Every
@@ -69,6 +82,20 @@ export function useCustomizePaths(): CustomizePaths {
       workflows: customize && `${customize}/workflows`,
       workspaces,
       modelDetail: modelDetailRoute,
+      networkPolicies:
+        customize === undefined
+          ? undefined
+          : (filter?: NetworkPoliciesFilter) => {
+              const params = new URLSearchParams();
+              if (filter?.installation) {
+                params.set('installation', filter.installation);
+              }
+              const query = params.toString();
+              return `${customize}/netpolicies${withConnectorOwnersSearch(
+                query ? `?${query}` : '',
+                filter?.owner ? [filter.owner] : [],
+              )}`;
+            },
     }),
     [customize, agents, skills, models, workspaces, modelDetailRoute],
   );

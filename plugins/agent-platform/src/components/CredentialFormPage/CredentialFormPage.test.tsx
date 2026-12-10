@@ -26,15 +26,15 @@ import type {
   CredentialOperationRead,
   CredentialResourceResult,
 } from '../../lib/credentialOperations';
-import { organizationsRouteRef } from '../../routes';
+import { customizeExternalRouteRef, organizationsRouteRef } from '../../routes';
 import { CredentialFormPage } from './CredentialFormPage';
-import { PortalSessionEndedError } from '../../lib/portalSession';
+import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster';
 import { agentManagerCredentialOperationQueryKey } from '../../lib/queryKeys';
 
 // Sign in again reloads the page, which jsdom cannot.
 const mockReloadPage = jest.fn();
-jest.mock('../../lib/portalSession', () => ({
-  ...jest.requireActual('../../lib/portalSession'),
+jest.mock('@giantswarm/backstage-plugin-muster', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-muster'),
   reloadPage: () => mockReloadPage(),
 }));
 
@@ -170,7 +170,12 @@ async function renderForm(
         </PageHeaderActionsProvider>
       </QueryClientProvider>
     </TestApiProvider>,
-    { mountedRoutes: { '/organizations': organizationsRouteRef } },
+    {
+      mountedRoutes: {
+        '/organizations': organizationsRouteRef,
+        '/customize': customizeExternalRouteRef,
+      },
+    },
   );
   return queryClient;
 }
@@ -500,7 +505,7 @@ describe('CredentialFormPage', () => {
 
       expect(
         await screen.findByText(
-          'Nothing was saved. Start again from the payments organization’s page, or ask the agent again.',
+          'Nothing was saved. Start again from where you started it, or ask the agent again.',
         ),
       ).toBeInTheDocument();
       expect(screen.queryByText(/from Models/)).toBeNull();
@@ -548,7 +553,7 @@ describe('CredentialFormPage', () => {
       ).toBeInTheDocument();
       expect(
         screen.getByText(
-          'The request writes in another namespace. Open it from the payments organization’s page or ask the agent again.',
+          'The request writes in another namespace. Open it from Models or ask the agent again.',
         ),
       ).toBeInTheDocument();
       expect(screen.queryByLabelText(/^Value/)).not.toBeInTheDocument();
@@ -818,17 +823,54 @@ describe('CredentialFormPage', () => {
       ).toBeInTheDocument();
       expect(
         screen.getByText(
-          /Start the replacement again from the organization’s tab/,
+          /Start the replacement again from where you started it/,
         ),
       ).toBeInTheDocument();
       // The same request would be refused again: no value, no Save, and the
-      // way back to the tab where it starts again.
+      // way back to its organization: models and a policy read it, so either
+      // may have started it.
       expect(screen.queryByLabelText(/^Value/)).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
       expect(
         screen.getAllByRole('link', { name: 'Back to payments' }),
       ).toHaveLength(backLinks + 1);
       expect(api.saveOperation).toHaveBeenCalledTimes(1);
+    });
+
+    it('starts a replacement only network policies read again from Network policies', async () => {
+      const user = userEvent.setup();
+      const api = fakeCredentialsApi(
+        read({
+          ...REPLACEMENT,
+          references: REPLACEMENT.references?.filter(
+            reference => reference.kind === 'EgressPolicy',
+          ),
+        }),
+      );
+      api.saveOperation.mockRejectedValueOnce(
+        await refusal(
+          409,
+          'credential_consumers_changed',
+          'the objects that use this credential changed; prepare it again',
+        ),
+      );
+      await renderForm(api);
+      await user.type(await screen.findByLabelText(/^Value/), VALUE);
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+
+      expect(
+        await screen.findByText(
+          /Start the replacement again from Network policies under Customize/,
+        ),
+      ).toBeInTheDocument();
+      const back = screen.getAllByRole('link', {
+        name: 'Back to Network policies',
+      });
+      expect(back.length).toBeGreaterThan(0);
+      expect(back[0]).toHaveAttribute(
+        'href',
+        '/customize/netpolicies?installation=gazelle&owner=agents-payments-x7k2q',
+      );
     });
 
     it('cancels the refused request with its current version, once', async () => {
@@ -863,7 +905,9 @@ describe('CredentialFormPage', () => {
       );
       expect(api.cancelOperation).toHaveBeenCalledTimes(1);
       expect(
-        screen.getByText(/Start the replacement again from the organization/),
+        screen.getByText(
+          /Start the replacement again from where you started it/,
+        ),
       ).toBeInTheDocument();
       expect(screen.queryByText('Not cancelled')).not.toBeInTheDocument();
       expect(
@@ -1098,7 +1142,7 @@ describe('CredentialFormPage', () => {
       expect(await screen.findByText('The name is taken')).toBeInTheDocument();
       expect(
         screen.getByText(
-          /someone made a model named claude-sonnet, so nothing was saved\. Start again from the organization’s tab and choose another name\./,
+          /someone made a model named claude-sonnet, so nothing was saved\. Start again from Models and choose another name\./,
         ),
       ).toBeInTheDocument();
       expect(screen.queryByText(/already_exists/)).not.toBeInTheDocument();
@@ -1524,14 +1568,14 @@ describe('CredentialFormPage', () => {
     ).toBeInTheDocument();
   });
 
-  it('names both places to start again from when a namespace link’s request is gone', async () => {
+  it('names Models to start again from when a namespace link’s request is gone', async () => {
     const api = fakeCredentialsApi(async () => {
       throw await refusal(404, 'not_found', 'not found');
     });
     await renderForm(api, { namespace: 'kagent' });
     expect(
       await screen.findByText(
-        /Start again from Models or the organization’s page, or ask the agent again/,
+        /Start again from Models, or ask the agent again/,
       ),
     ).toBeInTheDocument();
   });

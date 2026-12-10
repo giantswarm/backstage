@@ -45,7 +45,7 @@ import { workspaceDetailRouteRef, workspaceEditRouteRef } from '../../routes';
 import {
   sharedIdentityReason,
   sharedIdentityTitle,
-} from '../../lib/sharedIdentity';
+} from '@giantswarm/backstage-plugin-muster';
 import {
   searchWorkspaces,
   sizeLabel,

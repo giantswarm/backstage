@@ -55,7 +55,7 @@ import {
 import {
   sharedIdentityReason,
   sharedIdentityTitle,
-} from '../../lib/sharedIdentity';
+} from '@giantswarm/backstage-plugin-muster';
 import { toolchainDetailRouteRef, toolchainsRouteRef } from '../../routes';
 import { ToolchainGrantPrompt } from '../ToolchainGrantPrompt';
 import { ToolchainReadFailure } from '../ToolchainReadFailure';

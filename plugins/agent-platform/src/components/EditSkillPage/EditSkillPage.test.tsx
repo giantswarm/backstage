@@ -39,6 +39,7 @@ jest.mock('../../hooks/useSkillContent', () => ({
 
 let mockMetaAgents: Record<string, string | undefined> = {};
 jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useSignedInConfig: () => ({
     config: {
       getOptional: () => [REPO],

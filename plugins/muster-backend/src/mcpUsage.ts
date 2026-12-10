@@ -109,6 +109,88 @@ const RANGE_TOOL = 'execute_range_query';
 const METRIC_CALLS = 'muster_downstream_tool_calls_total';
 const METRIC_DURATION = 'muster_downstream_tool_call_duration_seconds_bucket';
 
+/**
+ * The same metrics as muster's chart records them (rule group `muster-usage`):
+ * each sample is the increase over the 5 minutes before it, summed without
+ * the scrape labels. Every muster pod adds its own raw series, so 30 days of
+ * the raw histogram is hundreds of times the series that are live; the
+ * recorded ones stay at the live count.
+ */
+const RECORDED_CALLS = 'muster:downstream_tool_calls:increase5m';
+const RECORDED_DURATION =
+  'muster:downstream_tool_call_duration_seconds_bucket:increase5m';
+
+/** How long where an installation's recorded series start is remembered. */
+const RECORDED_START_TTL_MS = 60 * 60_000;
+
+/**
+ * One usage aggregate: the increase of a dispatch metric per step, narrowed by
+ * `selector` and summed by `by`. Read from the recorded series where they
+ * exist and from the raw ones before, see {@link usageQueryText}.
+ */
+export interface UsageSum {
+  by: string;
+  metric: 'calls' | 'duration';
+  selector: string;
+}
+
+export function usageSum(
+  by: string,
+  metric: UsageSum['metric'],
+  selector = '',
+): UsageSum {
+  return { by, metric, selector };
+}
+
+/**
+ * The PromQL of one aggregate per step: `increase()` of the raw counter, or,
+ * `recorded`, the sum of the recorded 5-minute increases in the step.
+ */
+export function usageQueryText(
+  sum: UsageSum,
+  step: string,
+  recorded: boolean,
+): string {
+  if (recorded) {
+    const metric = sum.metric === 'calls' ? RECORDED_CALLS : RECORDED_DURATION;
+    return `sum by (${sum.by}) (sum_over_time(${metric}${sum.selector}[${step}]))`;
+  }
+  const metric = sum.metric === 'calls' ? METRIC_CALLS : METRIC_DURATION;
+  return `sum by (${sum.by}) (increase(${metric}${sum.selector}[${step}]))`;
+}
+
+/**
+ * Per installation, Prometheus server and step: the end of the first step
+ * with recorded series (`undefined`: none), and when that was read.
+ */
+const recordedStarts = new Map<
+  string,
+  { readAt: number; start: number | undefined }
+>();
+
+/** Forget every remembered start of the recorded series (tests). */
+export function forgetRecordedStarts(): void {
+  recordedStarts.clear();
+}
+
+/** The series of `a` and `b` joined: the samples of equal label sets merged. */
+function joinSeries(a: PromSeries[], b: PromSeries[]): PromSeries[] {
+  const key = (series: PromSeries) =>
+    JSON.stringify(Object.entries(series.labels).sort());
+  const joined = new Map<string, PromSeries>();
+  for (const series of [...a, ...b]) {
+    const known = joined.get(key(series));
+    if (known) {
+      known.points = [...known.points, ...series.points].sort(
+        (left, right) => left.ts - right.ts,
+      );
+    } else {
+      joined.set(key(series), { ...series, points: [...series.points] });
+    }
+  }
+  return [...joined.values()];
+}
+
 /** How many tools the top-tools table carries. */
 const TOP_TOOLS_LIMIT = 15;
 
@@ -411,9 +493,9 @@ interface UsageQueries {
   stepHours: number;
   step: string;
   lookbackStart: number;
-  rangeQuery: (query: string) => Promise<PromSeries[]>;
+  rangeQuery: (sum: UsageSum) => Promise<PromSeries[]>;
   rangeQueryBetween: (
-    query: string,
+    sum: UsageSum,
     fromSeconds: number,
     toSeconds: number,
   ) => Promise<PromSeries[]>;
@@ -486,7 +568,7 @@ async function openUsageQueries(
   // fine, [12h]+ returning 500 while the equivalent range query kept working).
   // The first evaluation is one step after the window's start: the one at the
   // start itself covers the step before the window.
-  const rangeQueryBetween = (
+  const rangeTextBetween = (
     query: string,
     fromSeconds: number,
     toSeconds: number,
@@ -500,9 +582,59 @@ async function openUsageQueries(
       step,
       unlimited: 'true',
     }).then(series => withinWindow(series, fromSeconds, toSeconds));
-  const rangeQuery = (query: string): Promise<PromSeries[]> =>
-    rangeQueryBetween(query, startSeconds, endSeconds);
   const lookbackStart = startSeconds - DATA_START_LOOKBACK_SECONDS;
+
+  // Where the recorded series start: steps after the first one that has any
+  // read them, that step and the ones before read the raw series (the step
+  // the rule started in is only partly recorded). Remembered for an hour; a
+  // failed read is not remembered and reads everything raw.
+  const startKey = `${installation.name}/${promServer}/${stepSeconds}`;
+  let known = recordedStarts.get(startKey);
+  if (!known || Date.now() - known.readAt >= RECORDED_START_TTL_MS) {
+    try {
+      const counts = await rangeTextBetween(
+        `count(count_over_time(${RECORDED_CALLS}[${step}]))`,
+        lookbackStart,
+        endSeconds,
+      );
+      const stamps = counts
+        .flatMap(series => series.points)
+        .filter(point => Number.isFinite(point.value) && point.value > 0)
+        .map(point => point.ts);
+      known = {
+        readAt: Date.now(),
+        start: stamps.length > 0 ? Math.min(...stamps) : undefined,
+      };
+      recordedStarts.set(startKey, known);
+    } catch {
+      known = { readAt: 0, start: undefined };
+    }
+  }
+  const recordedFrom = known.start;
+
+  const rangeQueryBetween = async (
+    sum: UsageSum,
+    fromSeconds: number,
+    toSeconds: number,
+  ): Promise<PromSeries[]> => {
+    const raw = (from: number, to: number) =>
+      rangeTextBetween(usageQueryText(sum, step, false), from, to);
+    const recorded = (from: number, to: number) =>
+      rangeTextBetween(usageQueryText(sum, step, true), from, to);
+    if (recordedFrom === undefined || recordedFrom >= toSeconds) {
+      return raw(fromSeconds, toSeconds);
+    }
+    if (recordedFrom <= fromSeconds) {
+      return recorded(fromSeconds, toSeconds);
+    }
+    const [before, after] = await Promise.all([
+      raw(fromSeconds, recordedFrom),
+      recorded(recordedFrom, toSeconds),
+    ]);
+    return joinSeries(before, after);
+  };
+  const rangeQuery = (sum: UsageSum): Promise<PromSeries[]> =>
+    rangeQueryBetween(sum, startSeconds, endSeconds);
 
   return {
     promServer,
@@ -551,11 +683,10 @@ export async function getMcpToolLatency(
       tools: [],
     };
   }
-  const duration = `${METRIC_DURATION}${usageSelector(servers)}`;
   let series: PromSeries[];
   try {
     series = await queries.rangeQuery(
-      `sum by (tool, le) (increase(${duration}[${queries.step}]))`,
+      usageSum('tool, le', 'duration', usageSelector(servers)),
     );
   } catch (error) {
     return {
@@ -617,7 +748,6 @@ export async function readMcpUsage(
     stepSeconds,
     rangeHours,
     stepHours,
-    step,
     lookbackStart,
     rangeQuery,
     rangeQueryBetween,
@@ -643,8 +773,6 @@ export async function readMcpUsage(
       partial = true;
       return [];
     });
-  const calls = `${METRIC_CALLS}${selector}`;
-  const duration = `${METRIC_DURATION}${selector}`;
 
   let coverage: PromSeries[] = [];
   let beforeWindow: PromSeries[] | undefined;
@@ -656,7 +784,7 @@ export async function readMcpUsage(
   const readCounts = async () => {
     try {
       const allCounts = await rangeQueryBetween(
-        `sum by (mcpserver_name, tool, outcome) (increase(${calls}[${step}]))`,
+        usageSum('mcpserver_name, tool, outcome', 'calls', selector),
         filtered ? startSeconds : lookbackStart,
         endSeconds,
       );
@@ -687,7 +815,7 @@ export async function readMcpUsage(
           )
         : [];
       if (filtered) {
-        const expression = `sum by (outcome) (increase(${METRIC_CALLS}[${step}]))`;
+        const expression = usageSum('outcome', 'calls');
         coverage = await rangeQuery(expression);
         beforeWindow = await rangeQueryBetween(
           expression,
@@ -705,10 +833,10 @@ export async function readMcpUsage(
     } catch {
       // Independent outcome reads can survive a failed high-cardinality rollup.
     }
-    const coverageExpr = `sum by (outcome) (increase(${METRIC_CALLS}[${step}]))`;
+    const coverageExpr = usageSum('outcome', 'calls');
     const coverageQuery = rangeQuery(coverageExpr);
     const byOutcomeQuery = filtered
-      ? rangeQuery(`sum by (outcome) (increase(${calls}[${step}]))`)
+      ? rangeQuery(usageSum('outcome', 'calls', selector))
       : coverageQuery;
     [
       coverage,
@@ -725,15 +853,11 @@ export async function readMcpUsage(
       }),
       byOutcomeQuery,
       toolRollups
-        ? optional(
-            rangeQuery(`sum by (tool, outcome) (increase(${calls}[${step}]))`),
-          )
+        ? optional(rangeQuery(usageSum('tool, outcome', 'calls', selector)))
         : none,
       serverOutcomes
         ? optional(
-            rangeQuery(
-              `sum by (mcpserver_name, outcome) (increase(${calls}[${step}]))`,
-            ),
+            rangeQuery(usageSum('mcpserver_name, outcome', 'calls', selector)),
           )
         : none,
     ]);
@@ -741,12 +865,10 @@ export async function readMcpUsage(
   try {
     [, latencyBuckets, latencyBucketsByServer] = await Promise.all([
       readCounts(),
-      optional(rangeQuery(`sum by (le) (increase(${duration}[${step}]))`)),
+      optional(rangeQuery(usageSum('le', 'duration', selector))),
       serverLatency
         ? optional(
-            rangeQuery(
-              `sum by (mcpserver_name, le) (increase(${duration}[${step}]))`,
-            ),
+            rangeQuery(usageSum('mcpserver_name, le', 'duration', selector)),
           )
         : none,
     ]);

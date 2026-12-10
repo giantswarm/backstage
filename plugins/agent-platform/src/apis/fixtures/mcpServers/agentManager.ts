@@ -1,6 +1,9 @@
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- fixture MCP servers are muster's.
 import type { FixtureMcpServer } from '@giantswarm/backstage-plugin-muster';
-import { OLDER_AGENT_MANAGER_INSTALLATION } from '@giantswarm/backstage-plugin-gs-common/fixtures';
+import {
+  OLDER_AGENT_MANAGER_INSTALLATION,
+  WITHOUT_EGRESS_POLICIES,
+} from '@giantswarm/backstage-plugin-gs-common/fixtures';
 
 import {
   AGENT_MANAGER_SERVER,
@@ -123,7 +126,7 @@ const infoOf = (installation: string, managed: string[]): AgentManagerInfo => ({
     validate: true,
     commit: installation === ORGANIZATION_PULL_REQUEST_INSTALLATION,
     [TAGS_CAPABILITY]: true,
-    [EGRESS_POLICIES_CAPABILITY]: true,
+    [EGRESS_POLICIES_CAPABILITY]: installation !== WITHOUT_EGRESS_POLICIES,
     [ORGANIZATIONS_CAPABILITY]: true,
     [TOOLCHAINS_CAPABILITY]: true,
     [DEFAULT_WORKSPACE_CAPABILITY]: true,
@@ -320,6 +323,7 @@ export function agentManagerFixtureServer(
       state().deleteOrganization(installation, {
         name: text(args, 'name'),
         ...(typeof args.confirm === 'string' && { confirm: args.confirm }),
+        ...(typeof args.mode === 'string' && { mode: args.mode }),
       }),
     [AGENT_MANAGER_TOOLS.createOrganization]: (args, { installation }) =>
       state().createOrganization(

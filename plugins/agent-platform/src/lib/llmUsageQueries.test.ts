@@ -1,4 +1,5 @@
 import { counterIncrease } from '@giantswarm/backstage-plugin-agent-platform-common';
+import { DEFAULT_USAGE_WINDOW_DAYS } from '@giantswarm/backstage-plugin-gs-react';
 import {
   byPersonQueriesFor,
   dailyRangeWindow,
@@ -346,4 +347,10 @@ describe('the usage queries', () => {
       expect(query).toContain('"first_sample", "true"');
     }
   });
+});
+
+it('has the same default window as the Usage screen’s control', () => {
+  // Stated in both modules rather than imported — see `DEFAULT_USAGE_WINDOW_DAYS` in
+  // ui-react — so this is what keeps them from drifting apart.
+  expect(DEFAULT_USAGE_WINDOW_DAYS).toBe(WINDOW_DAYS);
 });

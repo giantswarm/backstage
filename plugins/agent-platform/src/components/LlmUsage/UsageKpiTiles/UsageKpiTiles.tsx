@@ -1,19 +1,22 @@
 import { Link, Skeleton } from '@backstage/ui';
-import { Stat, StatGrid } from '@giantswarm/backstage-plugin-ui-react';
+import {
+  Stat,
+  StatGrid,
+  formatCount,
+} from '@giantswarm/backstage-plugin-ui-react';
+import {
+  lastDaysNoun,
+  type UsageWindow,
+  usageWindowNoun,
+} from '@giantswarm/backstage-plugin-gs-react';
 import type { LlmUsage } from '../../../lib/llmUsage';
 import {
-  formatCount,
   formatMoney,
   formatTokens,
   isConvertedCurrency,
   USD,
   type Currency,
 } from '../../../lib/formatNumbers';
-import {
-  lastDaysNoun,
-  type UsageWindow,
-  usageWindowNoun,
-} from '../../../lib/usageWindow';
 
 export type UsageKpiSessions = {
   /**

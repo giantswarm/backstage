@@ -16,17 +16,7 @@
 
 import { useMemo } from 'react';
 import { useSignedInConfig } from '@giantswarm/backstage-plugin-gs-react';
-import {
-  formatBytes,
-  formatCount,
-  formatSeconds,
-  groupedNumberFormat as grouped,
-} from '@giantswarm/backstage-plugin-agent-platform-common';
-
-// Counts, latencies and sizes are formatted in agent-platform-common, which
-// muster shares (one Usage page shows both plugins' figures); re-exported for
-// this plugin's existing imports.
-export { formatBytes, formatCount, formatSeconds };
+import { groupedNumberFormat as grouped } from '@giantswarm/backstage-plugin-ui-react';
 
 /** Thousands, millions, billions: each unit 1000 times the one before. */
 const TOKEN_UNITS = ['k', 'M', 'B'];

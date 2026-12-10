@@ -1,3 +1,4 @@
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
 import type {
   GpuOperatorComponent,
   LifecycleStepState,
@@ -8,7 +9,7 @@ import type {
   PoolLifecycleStep,
   PoolPhase,
   ServingComponent,
-} from './clusterManager';
+} from '@giantswarm/backstage-plugin-cluster-manager';
 import type { LifecycleStep } from './lifecycle';
 
 /** Poll `list_clusters` → `list_node_pools` every 10 s while a pool is unsettled, else every minute. */

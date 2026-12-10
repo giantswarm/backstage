@@ -4,7 +4,7 @@ import {
 } from '@giantswarm/backstage-plugin-muster';
 
 import { ModelManagerNotConnectedError } from '../lib/modelManagerBackends';
-import { PortalSessionEndedError } from '../lib/portalSession';
+import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster';
 import { ModelManagerToolsClient } from './ModelManagerToolsClient';
 
 /**

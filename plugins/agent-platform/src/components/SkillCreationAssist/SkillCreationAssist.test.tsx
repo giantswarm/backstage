@@ -18,6 +18,7 @@ jest.mock('react-router-dom', () => ({
 
 let configuredRoles: Record<string, string | undefined> = {};
 jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useSignedInConfig: () => ({
     config: {
       getOptionalString: (key: string) =>

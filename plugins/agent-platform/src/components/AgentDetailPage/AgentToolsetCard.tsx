@@ -22,7 +22,7 @@ import {
 
 import { useAgentManagerInfo } from '../../hooks/useAgentManager';
 import { useAgentToolset } from '../../hooks/useAgentToolset';
-import { useMusterPluginApi } from '../../hooks/useMusterPluginApi';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
 import { useMusterServers } from '../../hooks/useMusterServers';
 import { useMusterToolCatalogue } from '../../hooks/useMusterToolCatalogue';
 import { useToolsetResolution } from '../../hooks/useToolsetResolution';

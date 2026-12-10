@@ -7,10 +7,11 @@ import {
   fixtureToolNames,
 } from '@giantswarm/backstage-plugin-muster/testUtils';
 
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- the fixture cluster-manager answers its tools.
 import {
   CLUSTER_MANAGER_TOOLS,
   clusterManagerToolName,
-} from '../../lib/clusterManager';
+} from '@giantswarm/backstage-plugin-cluster-manager';
 import { agentPlatformFixtureMcpServers } from './mcpServers';
 
 /**
@@ -25,10 +26,9 @@ import { agentPlatformFixtureMcpServers } from './mcpServers';
  * with `FixtureToolMissingError` and the page shows the error.
  */
 const NOT_SERVED = new Set([
-  // Creating and deleting a workload cluster from the Clusters page. The
-  // fixture cluster-manager's `get_info` leaves both out of its tools, so the
-  // page offers neither action.
-  clusterManagerToolName(CLUSTER_MANAGER_TOOLS.createCluster),
+  // Deleting a workload cluster from the Clusters page. The fixture
+  // cluster-manager's `get_info` leaves it out of its tools, so the page does
+  // not offer it.
   clusterManagerToolName(CLUSTER_MANAGER_TOOLS.deleteCluster),
 ]);
 
@@ -37,7 +37,12 @@ const UNRESOLVED = new Set<string>();
 
 describe('fixture mode’s tool handlers', () => {
   const report = fixtureToolCoverage({
-    srcDir: path.resolve(__dirname, '../..'),
+    // The fixture cluster-manager answers the cluster-manager plugin's calls
+    // too: its GPU node pools build on that plugin.
+    srcDir: [
+      path.resolve(__dirname, '../..'),
+      path.resolve(__dirname, '../../../../cluster-manager/src'),
+    ],
     handled: fixtureToolNames(agentPlatformFixtureMcpServers),
     notServed: NOT_SERVED,
     unresolved: UNRESOLVED,

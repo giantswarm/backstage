@@ -12,11 +12,11 @@ import {
 
 import { useUpdateAgent } from '../../hooks/useUpdateAgent';
 import { committedTo } from '../../lib/__fixtures__/gitOpsCommit';
-import { signInLands } from '../../lib/__testUtils__/serverSignInLands';
+import { signInLands } from '@giantswarm/backstage-plugin-muster/testUtils';
 
 jest.mock('@giantswarm/backstage-plugin-muster', () =>
   jest
-    .requireActual('../../lib/__testUtils__/serverSignInLands')
+    .requireActual('@giantswarm/backstage-plugin-muster/testUtils')
     .musterWithSignInLands(),
 );
 import type {

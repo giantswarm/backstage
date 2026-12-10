@@ -2,7 +2,7 @@ import { queryOptions } from '@tanstack/react-query';
 
 import { AgentManagerClient } from '../apis/AgentManagerClient';
 import { musterOrganizationsQueryKey } from '../lib/queryKeys';
-import type { useMusterPluginApi } from './useMusterPluginApi';
+import type { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
 
 /** How long a `list_organizations` answer stays fresh: a minute. */
 export const ORGANIZATIONS_STALE_TIME = 60_000;

@@ -7,13 +7,17 @@ import {
   helmInstallCommand,
   isOwnershipUncertain,
   isSettledVerdict,
-  looksNotConnected,
   codingEgressRefusal,
   missingGitHubAuthorization,
   missingReleaseFile,
   supportsTags,
 } from './agentManager';
-import { MusterUnauthorizedError } from '@giantswarm/backstage-plugin-muster';
+import {
+  looksNotConnected,
+  MusterUnauthorizedError,
+  PORTAL_SESSION_ENDED_MESSAGE,
+  PortalSessionEndedError,
+} from '@giantswarm/backstage-plugin-muster';
 
 describe('agentManagerToolName', () => {
   it('addresses the tool the way muster exposes an aggregated server', () => {
@@ -146,21 +150,6 @@ describe('missingReleaseFile', () => {
         message: 'HelmRelease kagent/x is suspended',
       }),
     ).toBeUndefined();
-  });
-});
-
-describe('looksNotConnected', () => {
-  it.each([
-    'tool not found: x_agent-manager_create_agent',
-    'unknown tool x_agent-manager_get_info',
-    'server agent-manager not connected',
-    'authentication required',
-  ])('matches %s', message => {
-    expect(looksNotConnected(message)).toBe(true);
-  });
-
-  it('does not match a refusal', () => {
-    expect(looksNotConnected('forbidden: cannot create')).toBe(false);
   });
 });
 
@@ -315,5 +304,24 @@ describe('isOwnershipUncertain', () => {
     [undefined, false],
   ])('%s: %s', (managed, unconfirmed) => {
     expect(isOwnershipUncertain(managed)).toBe(unconfirmed);
+  });
+});
+
+describe('classifyAgentManagerError on a refused session token', () => {
+  it('says the session ended, in plain words, keeping the refusal as its cause', () => {
+    const refusal = new MusterUnauthorizedError(
+      'Failed user token verification',
+      undefined,
+      undefined,
+      'gazelle',
+      'AuthenticationError',
+    );
+
+    const error = classifyAgentManagerError(refusal);
+
+    expect(error).toBeInstanceOf(PortalSessionEndedError);
+    expect(error.message).toBe(PORTAL_SESSION_ENDED_MESSAGE);
+    expect(error.message).not.toMatch(/token verification/);
+    expect(error.cause).toBe(refusal);
   });
 });

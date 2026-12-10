@@ -568,7 +568,12 @@ export function collectToolCalls(srcDir: string): PluginToolCalls {
  * listed unresolved names that now resolve.
  */
 export function fixtureToolCoverage(options: {
-  srcDir: string;
+  /**
+   * The plugin's source, or several: a plugin whose fixture server also
+   * answers a package it builds on (agent-platform's cluster-manager) names
+   * both.
+   */
+  srcDir: string | string[];
   /** The full tool names fixture mode answers (`fixtureToolNames`). */
   handled: ReadonlySet<string>;
   /** The tools called that fixture mode does not answer, on purpose. */
@@ -576,7 +581,11 @@ export function fixtureToolCoverage(options: {
   /** The tool names that cannot be worked out, on purpose. */
   unresolved: ReadonlySet<UnresolvedToolName>;
 }) {
-  const calls = collectToolCalls(options.srcDir);
+  const all = [options.srcDir].flat().map(collectToolCalls);
+  const calls: PluginToolCalls = {
+    tools: [...new Set(all.flatMap(c => c.tools))].sort(),
+    unresolved: [...new Set(all.flatMap(c => c.unresolved))].sort(),
+  };
   return {
     calls,
     missing: calls.tools.filter(

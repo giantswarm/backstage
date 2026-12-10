@@ -7,7 +7,10 @@ import ExpandLessIcon from '@material-ui/icons/ExpandLess';
 import ExpandMoreIcon from '@material-ui/icons/ExpandMore';
 
 import { modelManagerApiRef, type TryServedModelResult } from '../../apis';
-import { formatMilliseconds } from '@giantswarm/backstage-plugin-agent-platform-common';
+import {
+  formatMilliseconds,
+  CopyButton,
+} from '@giantswarm/backstage-plugin-ui-react';
 import { modelLifecycleSteps } from '../../lib/modelLifecycle';
 import { servedReadinessMessage } from '../../lib/serving';
 import {
@@ -17,7 +20,6 @@ import {
 } from '../../lib/servedModelApi';
 import { LifecycleSteps } from '../LifecycleSteps';
 import { ServedReadinessLabel } from '../ModelServingStatus';
-import { CopyButton } from '@giantswarm/backstage-plugin-ui-react';
 import { CopyEndpointButton } from './ServedModelsGroupHeader';
 import type { ServedModelRow } from './ServedModelsTable';
 

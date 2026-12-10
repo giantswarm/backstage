@@ -4,7 +4,7 @@ import { makeStyles } from '@material-ui/core/styles';
 import FolderOutlinedIcon from '@material-ui/icons/FolderOutlined';
 import InsertDriveFileOutlinedIcon from '@material-ui/icons/InsertDriveFileOutlined';
 
-import { formatBytes } from '../../lib/formatNumbers';
+import { formatBytes } from '@giantswarm/backstage-plugin-ui-react';
 import { groupSkillFiles, skillFileName } from '../../lib/skillFiles';
 import type { SkillFile } from '../../lib/skills';
 

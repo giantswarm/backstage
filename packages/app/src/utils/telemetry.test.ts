@@ -155,6 +155,7 @@ describe('getTelemetryPageViewPayload', () => {
       'skills',
       'connectors',
       'models',
+      'netpolicies',
       'workflows',
       'workspaces',
     ])('reports the %s Customize tab as its view', tab => {
@@ -312,6 +313,12 @@ describe('getTelemetryPageViewPayload', () => {
     // The former Connectors tab redirects to the Connectors list.
     [
       '/organizations/acme-prod/payments/connectors',
+      { page: 'Organization detail', view: 'redirect' },
+      '/organizations/:installation/:name/*',
+    ],
+    // The former Egress tab lands on Members, as an unknown tab does.
+    [
+      '/organizations/acme-prod/payments/egress',
       { page: 'Organization detail', view: 'redirect' },
       '/organizations/:installation/:name/*',
     ],
@@ -559,6 +566,21 @@ describe('getTelemetryPageViewPayload', () => {
       '/customize/workspaces/gazelle/acme/platform-mcp/x',
       { page: 'Workspace detail', view: 'redirect' },
       '/customize/workspaces/:installation/:organization/:name/*',
+    ],
+    [
+      '/platform/clusters/new',
+      { page: 'Platform', view: 'clusters/new' },
+      '/platform/clusters/new',
+    ],
+    [
+      '/platform/clusters/new/review',
+      { page: 'Platform', view: 'clusters/new/review' },
+      '/platform/clusters/new/review',
+    ],
+    [
+      '/platform/clusters/new/x/y',
+      { page: 'Platform', view: 'redirect' },
+      '/platform/clusters/new/*',
     ],
     [
       '/platform/clusters/meadow/org-fern/alder-birch',
@@ -920,6 +942,8 @@ describe('getTelemetryPageViewPayload', () => {
       '/customize',
       '/platform',
       '/platform/clusters',
+      '/platform/clusters/new',
+      '/platform/clusters/new/review',
       '/platform/clusters/meadow/org-fern/alder-birch',
       '/platform/clusters/meadow/org-fern/alder-birch/node-pools',
       '/platform/clusters/meadow/org-fern/alder-birch/gateways',
@@ -932,6 +956,7 @@ describe('getTelemetryPageViewPayload', () => {
       '/customize/connectors/families',
       '/customize/connectors/internal',
       '/customize/models',
+      '/customize/netpolicies',
       '/customize/models/credentials/gazelle/kagent/operation',
       '/customize/models/gazelle/agent-platform/gpt-4o',
       '/customize/models/gazelle/agent-platform/gpt-4o/usage',

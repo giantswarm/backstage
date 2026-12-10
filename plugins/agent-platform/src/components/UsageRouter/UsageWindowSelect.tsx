@@ -8,7 +8,7 @@ import {
   usageMonthLabel,
   usageMonthOptions,
   type UsageWindow,
-} from '../../lib/usageWindow';
+} from '@giantswarm/backstage-plugin-gs-react';
 
 /**
  * The class name on the select's root that does not change between builds,

@@ -5,10 +5,12 @@ import {
   otherSeriesColor,
   StackedBarChart,
   type StackedBarChartSeries,
+  formatCount,
+  formatDayTick,
+  formatDayTooltip,
 } from '@giantswarm/backstage-plugin-ui-react';
 import { FRESH_INPUT_SERIES, type LlmDailySeries } from '../../../lib/llmUsage';
-import { formatCount, formatTokens } from '../../../lib/formatNumbers';
-import { formatDayTick, formatDayTooltip } from '../../../lib/formatDay';
+import { formatTokens } from '../../../lib/formatNumbers';
 import { UsageCard } from '../UsageCard';
 
 /**

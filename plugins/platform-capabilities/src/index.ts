@@ -14,7 +14,3 @@ export type {
   PlatformCapabilitiesAuthApi,
   PlatformCapabilitiesAuthCredentials,
 } from './apis/auth';
-export {
-  useInstallationCapabilityColumns,
-  type InstallationCapabilityColumns,
-} from './components/columns';

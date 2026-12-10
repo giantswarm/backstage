@@ -3,7 +3,7 @@ import { Alert } from '@backstage/ui';
 import {
   sharedIdentityReason,
   sharedIdentityTitle,
-} from '../../lib/sharedIdentity';
+} from '@giantswarm/backstage-plugin-muster';
 
 export type SharedIdentityNoteProps = {
   /** The installations whose manager is `sharedIdentity`; none renders nothing. */

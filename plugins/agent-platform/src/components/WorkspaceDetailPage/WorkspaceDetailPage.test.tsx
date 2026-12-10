@@ -23,10 +23,9 @@ jest.mock('../../hooks/useKagentCapabilities', () => ({
 }));
 // The muster plugin, signed in to workspace-manager.
 let mockMusterApi: object | undefined;
-jest.mock('../../hooks/useMusterPluginApi', () => ({
-  useMusterPluginApi: () => mockMusterApi,
-}));
 jest.mock('@giantswarm/backstage-plugin-muster', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-muster'),
+  useMusterPluginApi: () => mockMusterApi,
   useServerSignIn: () => ({ needsLogin: false }),
   ServerSignIn: () => null,
 }));

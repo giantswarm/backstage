@@ -10,6 +10,7 @@ import { Link } from '@backstage/core-components';
 import { useRouteRef } from '@backstage/frontend-plugin-api';
 import { DateComponent } from '@giantswarm/backstage-plugin-ui-react';
 
+// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
 import {
   cacheKeptByCluster,
   describeCacheClaim,
@@ -23,7 +24,7 @@ import {
   type ManagedCluster,
   type NodePoolWriteResult,
   type Refusal,
-} from '../../lib/clusterManager';
+} from '@giantswarm/backstage-plugin-cluster-manager';
 import { modelCacheRouteRef } from '../../routes';
 
 /** What this installation's `create_node_pool` takes of the two choices. */

@@ -1,7 +1,7 @@
 import { Alert } from '@backstage/ui';
 import { musterSignInRequiredOf } from '@giantswarm/backstage-plugin-muster';
 
-import { PortalSessionEndedError } from '../../lib/portalSession';
+import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster';
 import { TOOLCHAIN_MANAGER_SERVER } from '../../lib/toolchainManager';
 import { PortalSessionEndedAlert } from '../PortalSessionEndedAlert';
 import { ServerSignInCard } from '../ServerSignInCard';
