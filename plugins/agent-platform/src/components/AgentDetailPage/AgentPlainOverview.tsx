@@ -342,15 +342,22 @@ function PlatformToolsLine({
   agent,
   declared,
   reachedServers,
+  reachedServersUnread,
   editToolsHref,
 }: {
   agent: Agent;
   declared: DeclaredToolset;
   /** The servers the section already read for the connectors it names. */
   reachedServers: ReturnType<typeof useMusterServers>['servers'];
+  /** Whether those servers are still loading or could not be read. */
+  reachedServersUnread: boolean;
   editToolsHref?: string;
 }) {
-  const { agent: managerAgent } = useAgentManagerAgent(
+  const {
+    agent: managerAgent,
+    isLoading: managerLoading,
+    failure: managerFailure,
+  } = useAgentManagerAgent(
     agent.cluster,
     agent.getNamespace() ?? '',
     agent.getName(),
@@ -359,13 +366,17 @@ function PlatformToolsLine({
   // The platform's own servers, by their tool-group label, to find the
   // entries that still select one: the section's read where the toolset
   // names connectors, one of its own where an opt-out Blocks the preset.
+  // A Block that covers the platform's tools (on a preset that selects them,
+  // or the default) is where an exception matters.
   const presetBlocked =
     declared.state === 'declared' &&
-    entries?.some(
-      entry =>
-        entrySelector(entry) === PLATFORM_TOOLS_PRESET &&
-        entrySetting(entry) === 'Block',
-    );
+    (managerAgent?.defaultApproval === 'Block' ||
+      entries?.some(
+        entry =>
+          [PLATFORM_TOOLS_PRESET, 'preset:full'].includes(
+            entrySelector(entry),
+          ) && entrySetting(entry) === 'Block',
+      ));
   const own = useMusterServers(presetBlocked ? agent.cluster : undefined);
   const platformServers = useMemo(
     () =>
@@ -374,6 +385,12 @@ function PlatformToolsLine({
       ),
     [presetBlocked, own.servers, reachedServers],
   );
+  // Settings or servers not read yet, or not readable: an On or Off from a
+  // partial reading could hide a Block or an exception, so nothing is said.
+  const serversUnread = presetBlocked
+    ? own.isLoading || own.isUnavailable
+    : reachedServersUnread;
+  const unread = managerLoading || Boolean(managerFailure) || serversUnread;
   const { status, exceptions } = platformToolsStatus(
     declared,
     entries,
@@ -389,8 +406,9 @@ function PlatformToolsLine({
         )
       );
     },
+    managerAgent?.defaultApproval,
   );
-  if (status === 'unknown') {
+  if (unread || status === 'unknown') {
     return null;
   }
   return (
@@ -532,6 +550,7 @@ function ConnectorsSection({
         agent={agent}
         declared={declared}
         reachedServers={muster.servers}
+        reachedServersUnread={muster.isLoading || muster.isUnavailable}
         editToolsHref={editToolsHref}
       />
       {approval.active && approval.report.status === 'ready' && (

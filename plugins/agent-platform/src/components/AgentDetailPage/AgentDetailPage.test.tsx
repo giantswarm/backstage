@@ -215,6 +215,7 @@ let managerAgent:
       managed: string;
       releaseWithheld?: string;
       helmRelease?: { gitOpsUnconfirmed?: string };
+      defaultApproval?: string;
     }
   | undefined;
 let isReadingManagerAgent = false;
@@ -2529,6 +2530,54 @@ describe('AgentDetailPage: the frame and the plain Overview', () => {
         'Sessions',
         'Usage',
       ]);
+    });
+
+    describe('the platform tools line', () => {
+      const PLATFORM_TOOLSET = {
+        declared: {
+          state: 'declared',
+          carrier: 'pr-reviewer',
+          selectors: ['server:github', 'preset:agent-platform'],
+        },
+        isReading: false,
+        isUnreadable: false,
+      };
+
+      it('says On for an agent whose chart composes the platform tools', async () => {
+        withAgentManager();
+        mockUseAgentToolset.mockReturnValue(PLATFORM_TOOLSET);
+        stubResources({ resource: makeAgent() });
+
+        await renderShell();
+
+        expect(
+          await screen.findByText(/Platform tools: On/),
+        ).toBeInTheDocument();
+      });
+
+      it('says Off where the default Blocks them', async () => {
+        withAgentManager();
+        managerAgent = { managed: 'helmrelease', defaultApproval: 'Block' };
+        mockUseAgentToolset.mockReturnValue(PLATFORM_TOOLSET);
+        stubResources({ resource: makeAgent() });
+
+        await renderShell();
+
+        expect(
+          await screen.findByText(/Platform tools: Off/),
+        ).toBeInTheDocument();
+      });
+
+      it('says nothing while the settings are read', async () => {
+        withAgentManager();
+        isReadingManagerAgent = true;
+        mockUseAgentToolset.mockReturnValue(PLATFORM_TOOLSET);
+        stubResources({ resource: makeAgent() });
+
+        await renderShell();
+
+        expect(screen.queryByText(/Platform tools:/)).toBeNull();
+      });
     });
 
     it('leaves the Tools tab out for a gateway-bound agent declaring preset:none', async () => {

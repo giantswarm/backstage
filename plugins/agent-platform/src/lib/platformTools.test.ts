@@ -1,4 +1,8 @@
-import { platformToolsStatus } from './platformTools';
+import {
+  chartComposesPlatformTools,
+  platformToolsSelection,
+  platformToolsStatus,
+} from './platformTools';
 import type { DeclaredToolset } from './toolset';
 
 const declared = (selectors: string[]): DeclaredToolset => ({
@@ -101,5 +105,120 @@ describe('platformToolsStatus', () => {
         platform,
       ).status,
     ).toBe('unknown');
+  });
+
+  it('is off where the default Blocks and the preset has no setting of its own', () => {
+    expect(
+      platformToolsStatus(
+        declared(['preset:agent-platform']),
+        ['preset:agent-platform'],
+        platform,
+        'Block',
+      ),
+    ).toEqual({ status: 'off', exceptions: [] });
+  });
+
+  it('is on where the preset Asks over a default Block', () => {
+    expect(
+      platformToolsStatus(
+        declared(['preset:agent-platform']),
+        [{ 'preset:agent-platform': 'Ask' }],
+        platform,
+        'Block',
+      ).status,
+    ).toBe('on');
+  });
+
+  it('is off where preset:full Blocks the platform tools', () => {
+    expect(
+      platformToolsStatus(
+        declared(['preset:full', 'preset:agent-platform']),
+        [{ 'preset:full': 'Block' }],
+        platform,
+      ),
+    ).toEqual({ status: 'off', exceptions: [] });
+  });
+
+  it('is off where a platform selector without a setting sits beside the Block', () => {
+    expect(
+      platformToolsStatus(
+        declared(['preset:agent-platform', 'server:agent-manager']),
+        [{ 'preset:agent-platform': 'Block' }, 'server:agent-manager'],
+        platform,
+      ),
+    ).toEqual({ status: 'off', exceptions: [] });
+  });
+
+  it('is off for implicit full access with a default Block', () => {
+    expect(
+      platformToolsStatus(
+        { state: 'implicit-full' } as DeclaredToolset,
+        undefined,
+        platform,
+        'Block',
+      ).status,
+    ).toBe('off');
+  });
+});
+
+describe('platformToolsSelection', () => {
+  const draft = { settings: { 'preset:agent-platform': 'Block' as const } };
+
+  it('keeps an opt-out where an edit removes the preset on a 4.x agent', () => {
+    expect(
+      platformToolsSelection(['server:github'], draft, {
+        composes: true,
+        seeded: true,
+      }),
+    ).toEqual({
+      saved: ['server:github', 'preset:agent-platform'],
+      reported: ['server:github', 'preset:agent-platform'],
+      draft: { settings: { 'preset:agent-platform': 'Block' } },
+    });
+  });
+
+  it('writes a Block where an edit removes a plain preset', () => {
+    const got = platformToolsSelection(
+      ['server:github'],
+      { settings: {} },
+      { composes: true, seeded: true },
+    );
+    expect(got.saved).toEqual(['server:github', 'preset:agent-platform']);
+    expect(got.draft.settings).toEqual({ 'preset:agent-platform': 'Block' });
+  });
+
+  it('reports a new custom list as the 4.x chart renders it, and saves it as chosen', () => {
+    expect(
+      platformToolsSelection(
+        ['server:github'],
+        { settings: {} },
+        { composes: true, seeded: false },
+      ),
+    ).toEqual({
+      saved: ['server:github'],
+      reported: ['server:github', 'preset:agent-platform'],
+      draft: { settings: {} },
+    });
+  });
+
+  it('leaves 3.x, chat-only and lists naming the preset alone', () => {
+    for (const [selection, wizard] of [
+      [['server:github'], { composes: false, seeded: true }],
+      [['preset:none'], { composes: true, seeded: true }],
+      [['preset:agent-platform'], { composes: true, seeded: true }],
+    ] as const) {
+      const got = platformToolsSelection(selection, { settings: {} }, wizard);
+      expect(got.saved).toEqual(selection);
+      expect(got.reported).toEqual(selection);
+    }
+  });
+});
+
+describe('chartComposesPlatformTools', () => {
+  it('is true from agent chart 4.0', () => {
+    expect(chartComposesPlatformTools('4.0.0')).toBe(true);
+    expect(chartComposesPlatformTools('v4.1.0-rc.1')).toBe(true);
+    expect(chartComposesPlatformTools('3.9.0')).toBe(false);
+    expect(chartComposesPlatformTools(undefined)).toBe(false);
   });
 });

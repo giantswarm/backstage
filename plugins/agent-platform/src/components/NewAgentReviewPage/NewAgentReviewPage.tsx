@@ -15,6 +15,7 @@ import {
 import { useAgentIconUrl } from '../../hooks/useAgentIconUrl';
 import { AGENT_CREATED_STATE_KEY } from '../../hooks/useAgentCreatedHandoff';
 import { useAgentManagerInfo } from '../../hooks/useAgentManager';
+import { useWizardPlatformTools } from '../../hooks/useWizardPlatformTools';
 import {
   noApprovalChartRefusal,
   supportsTags,
@@ -192,11 +193,14 @@ function CreateAgentReview() {
   // The approval settings, where agent-manager takes them: `create_agent`
   // takes all but an Allow over a connector's Ask and an allowing default,
   // which `set_agent_approval` sets right after (`followUp`).
+  const platformTools = useWizardPlatformTools(state.installation, undefined);
   const approval = useWizardApproval(
     state.installation,
     toolset,
     state.approval,
     resolution,
+    undefined,
+    platformTools,
   );
   const approvalSplit = useMemo(
     () =>
