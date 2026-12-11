@@ -11,9 +11,13 @@ import {
   tasksV099 as tasksV0_9_9,
 } from '@giantswarm/backstage-plugin-agent-platform-common/testFixtures';
 import {
+  isConflictError,
   isResubscribeRetryable,
+  isSendNotAcceptedError,
+  isStreamTransportError,
   KagentApiClient,
   TURN_TOKEN_MIN_LIFETIME_LEFT,
+  ANSWER_NOT_ACCEPTED_MESSAGE,
 } from './KagentApiClient';
 import { KAGENT_AUTH_HEADER } from './types';
 import {
@@ -1294,6 +1298,32 @@ describe('KagentApiClient', () => {
       });
     });
 
+    it('says an answer kagent did not take did not reach the agent, never that it is back in a box', async () => {
+      fetchMock.mockResolvedValue(
+        jsonResponse(
+          { error: { name: 'SendNotAcceptedError', retryAfterMs: 100 } },
+          503,
+        ),
+      );
+
+      const error = (await buildClient()
+        .streamAnswer(
+          'gazelle',
+          'abc123',
+          { namespace: 'kagent', name: 'a' },
+          answer,
+          () => {},
+        )
+        .catch((e: unknown) => e)) as Error;
+
+      expect(error).toMatchObject({
+        name: 'SendNotAcceptedError',
+        retryAfterMs: 100,
+      });
+      expect(error.message).toBe(ANSWER_NOT_ACCEPTED_MESSAGE);
+      expect(error.message).not.toContain('box');
+    });
+
     it('reports a 5xx before the stream opens as a transport failure', async () => {
       // A gateway cut firing before the stream opens looks like this; whether
       // the answer was dispatched is unknowable here, so the caller verifies.
@@ -1574,6 +1604,71 @@ describe('KagentApiClient', () => {
         reason: 'timeout',
         requestId: 'req-7',
       });
+    });
+
+    it('names a send kagent did not take yet, with its delay, apart from a busy session', async () => {
+      fetchMock.mockResolvedValue(
+        jsonResponse(
+          {
+            error: {
+              name: 'SendNotAcceptedError',
+              message:
+                "The agent on installation 'gazelle' could not take the message yet",
+              retryAfterMs: 100,
+            },
+          },
+          503,
+          { 'retry-after': '1' },
+        ),
+      );
+
+      const error = await buildClient()
+        .streamMessage('gazelle', 'abc123', agent, message, () => {})
+        .catch((e: unknown) => e);
+
+      expect(error).toMatchObject({
+        name: 'SendNotAcceptedError',
+        retryAfterMs: 100,
+        status: 503,
+      });
+      expect(isSendNotAcceptedError(error)).toBe(true);
+      expect(isConflictError(error)).toBe(false);
+      expect(isStreamTransportError(error)).toBe(false);
+    });
+
+    it('reads the delay from Retry-After when the body has none', async () => {
+      fetchMock.mockResolvedValue(
+        jsonResponse({ error: { name: 'SendNotAcceptedError' } }, 503, {
+          'retry-after': '2',
+        }),
+      );
+
+      await expect(
+        buildClient().streamMessage(
+          'gazelle',
+          'abc123',
+          agent,
+          message,
+          () => {},
+        ),
+      ).rejects.toMatchObject({
+        name: 'SendNotAcceptedError',
+        retryAfterMs: 2_000,
+      });
+    });
+
+    it('keeps a gateway’s 503 a transport failure to verify', async () => {
+      fetchMock.mockResolvedValue(jsonResponse({}, 503));
+
+      await expect(
+        buildClient().streamMessage(
+          'gazelle',
+          'abc123',
+          agent,
+          message,
+          () => {},
+        ),
+      ).rejects.toMatchObject({ name: 'StreamTransportError' });
     });
 
     it('says the Agent Platform is temporarily unavailable when kagent answered gRPC Unavailable', async () => {

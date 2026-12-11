@@ -7,7 +7,7 @@ import {
   QueryClient,
   QueryClientProvider,
 } from '@tanstack/react-query';
-import { kagentApiRef } from '../apis';
+import { kagentApiRef, sendNotAcceptedError } from '../apis';
 import { KagentApi } from '../apis/types';
 import {
   ANSWER_TAKEN_POLL_MS,
@@ -183,6 +183,44 @@ describe('useAnswerConfirmation', () => {
     await waitFor(() => {
       expect(result.current.pending).toBeNull();
     });
+  });
+
+  it('sends an answer kagent did not take yet again, and says so meanwhile', async () => {
+    jest.useFakeTimers();
+    try {
+      streamAnswer
+        .mockRejectedValueOnce(sendNotAcceptedError(100))
+        .mockResolvedValueOnce(undefined);
+      const { result } = renderWith(agent);
+
+      let answering: Promise<void> = Promise.resolve();
+      act(() => {
+        answering = result.current.answer({
+          taskId: 'task-1',
+          decision: 'approve',
+          answers: [['A rideable bike']],
+        });
+      });
+      await waitFor(() => expect(result.current.isRetrying).toBe(true));
+      expect(result.current.error).toBeNull();
+      expect(result.current.failed).toBeNull();
+
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(1_000);
+        await answering;
+      });
+
+      expect(streamAnswer).toHaveBeenCalledTimes(2);
+      // The same answer, with the same id: kagent recorded nothing.
+      expect(streamAnswer.mock.calls[1][3]).toEqual(
+        streamAnswer.mock.calls[0][3],
+      );
+      expect(result.current.isRetrying).toBe(false);
+      expect(result.current.error).toBeNull();
+      expect(result.current.failed).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('hands a failed answer back rather than losing the choices', async () => {

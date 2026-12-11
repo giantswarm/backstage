@@ -1,7 +1,21 @@
 import { mockServices } from '@backstage/backend-test-utils';
 import { serializeError } from '@backstage/errors';
 import { Code, ConnectError } from '@connectrpc/connect';
-import { kagentFailureOf, mapConnectError, rpcName } from './errors';
+import {
+  httpStatusOf,
+  isSendNotAcceptedError,
+  kagentFailureOf,
+  mapConnectError,
+  readSendNotAccepted,
+  rpcName,
+  sendNotAcceptedError,
+} from './errors';
+import {
+  errorInfoDetail,
+  SEND_NOT_ACCEPTED_MESSAGE,
+  sendNotAccepted,
+  withDetails,
+} from './testing/errorInfo';
 import { SessionService } from './gen/kagent/api/v1alpha1/sessions_pb';
 
 const logger = mockServices.logger.mock();
@@ -159,5 +173,76 @@ describe('rpcName', () => {
     expect(rpcName(SessionService.method.listSessions)).toBe(
       'SessionService/ListSessions',
     );
+  });
+});
+
+describe('a send kagent did not take', () => {
+  const send = {
+    ...context,
+    call: 'A2AService/SendStreamingMessage',
+  };
+
+  it('reads the reason and the retry delay from the ErrorInfo detail', () => {
+    expect(readSendNotAccepted(sendNotAccepted('250'))).toEqual({
+      retryAfterMs: 250,
+    });
+  });
+
+  it('decides by the reason, not the message, when an ErrorInfo arrived', () => {
+    const otherReason = withDetails(
+      new ConnectError(SEND_NOT_ACCEPTED_MESSAGE, Code.FailedPrecondition),
+      errorInfoDetail({
+        reason: 'UNSUPPORTED_OPERATION',
+        metadata: { reason: 'SOMETHING_ELSE' },
+      }),
+    );
+    expect(readSendNotAccepted(otherReason)).toBeUndefined();
+  });
+
+  it('falls back to kagent’s message when the details were dropped', () => {
+    expect(
+      readSendNotAccepted(
+        new ConnectError(SEND_NOT_ACCEPTED_MESSAGE, Code.FailedPrecondition),
+      ),
+    ).toEqual({});
+  });
+
+  it('is not an active task', () => {
+    expect(
+      readSendNotAccepted(
+        withDetails(
+          new ConnectError(
+            'session s1 already has an active task',
+            Code.FailedPrecondition,
+          ),
+          errorInfoDetail({ reason: 'UNSUPPORTED_OPERATION' }),
+        ),
+      ),
+    ).toBeUndefined();
+  });
+
+  it('passes the error to the call’s failedPrecondition', () => {
+    const error = mapConnectError(
+      sendNotAccepted(),
+      {
+        ...send,
+        failedPrecondition: (reason, connectError) => {
+          const notAccepted = readSendNotAccepted(connectError);
+          return notAccepted
+            ? sendNotAcceptedError(reason, notAccepted.retryAfterMs)
+            : new Error('conflict');
+        },
+      },
+      'gazelle',
+      logger,
+    );
+    expect(error).toMatchObject({
+      name: 'SendNotAcceptedError',
+      retryAfterMs: 100,
+    });
+    expect(isSendNotAcceptedError(error)).toBe(true);
+    expect(httpStatusOf(error)).toBe(503);
+    // The serializer carries the delay to the browser.
+    expect(serializeError(error)).toMatchObject({ retryAfterMs: 100 });
   });
 });

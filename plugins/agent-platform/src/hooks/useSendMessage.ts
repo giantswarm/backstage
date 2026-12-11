@@ -11,6 +11,7 @@ import { isFirstEventTimeout, kagentApiRef } from '../apis';
 import { findTurnTask, useStreamedTurn } from './useStreamedTurn';
 import { sessionQueryKey, sessionTasksQueryKey } from './useSessionDetail';
 import { ComposerImage, toMessageImages } from '../lib/messageImages';
+import { sendUntilAccepted } from '../lib/sendRetry';
 
 /** A message submitted locally, before kagent's copy of it has been read back. */
 export type PendingMessage = {
@@ -65,6 +66,14 @@ export type PendingMessage = {
  * dropping the stand-in is the caller's job, because only the caller can see the
  * timeline.
  *
+ * **A send kagent did not take is sent again.** kagent refuses a message
+ * the session's runtime cannot take yet (a suspended runtime being resumed,
+ * its workspace attached again) without recording it, and asks for a retry:
+ * the same message goes again with a backoff, for up to
+ * `SEND_RETRY_BUDGET_MS` (`lib/sendRetry.ts`), with `isRetrying` set
+ * meanwhile. Only once that is spent does the send fail, its text handed back
+ * to the composer.
+ *
  * **Sends that keep timing out are counted** ({@link SendTimeouts}): a send the
  * backend gave up on before kagent's first event, whose message the session
  * history confirms did not land, adds one; any other outcome ends the run. A
@@ -85,6 +94,7 @@ export function useSendMessage(
   const [pending, setPending] = useState<PendingMessage | null>(null);
   const [failed, setFailed] = useState<PendingMessage | null>(null);
   const [timeouts, setTimeouts] = useState<SendTimeouts | undefined>(undefined);
+  const [isRetrying, setRetrying] = useState(false);
 
   const { run, clear } = turn;
 
@@ -145,20 +155,29 @@ export function useSendMessage(
       try {
         await run(
           message.messageId,
+          // A send kagent did not take, because the session's runtime
+          // cannot take it yet, goes again: see `sendUntilAccepted`.
           (onEvent, signal) =>
-            kagentApi.streamMessage(
-              installation,
-              sessionId,
-              agent,
-              {
-                messageId: message.messageId,
-                text: message.text,
-                ...(message.images?.length
-                  ? { images: toMessageImages(message.images) }
-                  : {}),
-              },
-              onEvent,
-              signal,
+            sendUntilAccepted(
+              () =>
+                kagentApi.streamMessage(
+                  installation,
+                  sessionId,
+                  agent,
+                  {
+                    messageId: message.messageId,
+                    text: message.text,
+                    ...(message.images?.length
+                      ? { images: toMessageImages(message.images) }
+                      : {}),
+                  },
+                  event => {
+                    setRetrying(false);
+                    onEvent(event);
+                  },
+                  signal,
+                ),
+              { signal, onRetrying: () => setRetrying(true) },
             ),
           tasks => {
             missing = tasks;
@@ -167,6 +186,8 @@ export function useSendMessage(
       } catch (error) {
         noteFailure(error, missing);
         throw error;
+      } finally {
+        setRetrying(false);
       }
     },
     onSuccess: () => {
@@ -230,6 +251,12 @@ export function useSendMessage(
        */
       isStreamLost,
       /**
+       * kagent did not take the message yet — the session's runtime is being
+       * resumed, its workspace restored — and it is being sent again. No
+       * turn runs meanwhile; nothing offers to stop one.
+       */
+      isRetrying,
+      /**
        * The last message that failed to send, so its text can be given back to
        * the composer. Distinct `messageId` per attempt, which is what lets the
        * same text be restored again after a second failure.
@@ -252,6 +279,7 @@ export function useSendMessage(
       stream,
       isReconnecting,
       isStreamLost,
+      isRetrying,
       failed,
       mutation.error,
       timeouts,

@@ -28,7 +28,11 @@ import {
 } from '@giantswarm/backstage-plugin-ui-react';
 
 import { useTrackedView } from '@giantswarm/backstage-plugin-analytics-react';
-import { isConflictError, isUnauthorizedError } from '../../apis';
+import {
+  isConflictError,
+  isSendNotAcceptedError,
+  isUnauthorizedError,
+} from '../../apis';
 import { useCancelTask } from '../../hooks/useCancelTask';
 import { useCreateSession } from '../../hooks/useCreateSession';
 import { useDeleteSession } from '../../hooks/useDeleteSession';
@@ -1130,7 +1134,10 @@ function SessionDetail() {
   const isReconnecting = send.isReconnecting || confirmation.isReconnecting;
   const isStreamLost = send.isStreamLost || confirmation.isStreamLost;
   let streamLost: StreamLossPhase | undefined;
-  if (isReconnecting && !isStalled) {
+  if (send.isRetrying) {
+    // kagent did not take the message yet; no turn runs (`useSendMessage`).
+    streamLost = 'restoring';
+  } else if (isReconnecting && !isStalled) {
     streamLost = 'reconnecting';
   } else if (isStreamLost && !isStalled) {
     if (send.isSending || confirmation.isAnswering) {
@@ -1275,6 +1282,20 @@ function SessionDetail() {
    * fail from just the same.
    */
   const isConflict = isConflictError(send.error);
+
+  /**
+   * An answer kagent never took, its retries spent: the card offers to send
+   * it again as it was given (the request it answers included).
+   */
+  const resendAnswer = useMemo(() => {
+    if (!failedAnswer || !isSendNotAcceptedError(confirmation.error)) {
+      return undefined;
+    }
+    return () => {
+      // Errors surface through the hook's `error`, which the card renders.
+      confirmation.answer(failedAnswer).catch(() => {});
+    };
+  }, [confirmation, failedAnswer]);
   const cancelConflictingTurn = useMemo(() => {
     const taskId = state?.isActive ? currentTaskId : undefined;
     if (!taskId) {
@@ -1645,6 +1666,8 @@ function SessionDetail() {
                   connectorOf={connectorOf}
                   isAnswering={confirmation.isAnswering}
                   error={shownMessage(confirmation.error)}
+                  isRetrying={confirmation.isRetrying}
+                  onResend={resendAnswer}
                   restore={confirmation.failed}
                   isUserScoped={isUserScoped}
                   musterPages={musterPages}
@@ -1684,6 +1707,9 @@ function SessionDetail() {
             error={
               isConflict || runtimeLoss ? undefined : shownMessage(send.error)
             }
+            // kagent never took the message, and no turn runs: the notice
+            // offers to send the box again, never to stop a turn.
+            offersResend={isSendNotAcceptedError(send.error)}
             // A failed Stop is reported as one, not as a message that was not
             // sent — the turn it aimed at is still running.
             stopError={describeStopFailure(cancellation.error)}

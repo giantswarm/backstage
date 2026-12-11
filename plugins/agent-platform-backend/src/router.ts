@@ -1101,6 +1101,9 @@ export async function createRouter(
    * forward to Sentry: a malformed body is a 400, an unknown session a 404, a
    * second message during a turn a 409, and a turn that outruns its timeout a
    * **202** — it is still running, and the conversation poll will show it land.
+   * A send kagent did not take because the session's runtime cannot take it
+   * yet is a 503 with `Retry-After`, answered at `info` by
+   * `kagentErrorHandler`: the page sends it again.
    */
   router.post('/kagent/sessions/:sessionId/messages', async (req, res) => {
     const { client } = resolveInstallation(req);

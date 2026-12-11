@@ -6,6 +6,7 @@ import {
   NotFoundError,
 } from '@backstage/errors';
 import type { DescMethod } from '@bufbuild/protobuf';
+import { BinaryReader, WireType } from '@bufbuild/protobuf/wire';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { errorCode } from '@giantswarm/backstage-plugin-gs-node';
 import {
@@ -74,6 +75,9 @@ export function boundedMessage(message: string): string {
  */
 export type UpstreamReason = 'timeout' | 'unavailable' | 'server-error';
 
+/** Name of the error for a send kagent did not take and asks to retry. */
+export const SEND_NOT_ACCEPTED_ERROR_NAME = 'SendNotAcceptedError';
+
 /** The HTTP status `MiddlewareFactory.error()` answers a mapped error with. */
 export function httpStatusOf(error: Error): number {
   switch (error.name) {
@@ -89,6 +93,7 @@ export function httpStatusOf(error: Error): number {
     case 'ConflictError':
       return 409;
     case 'ServiceUnavailableError':
+    case SEND_NOT_ACCEPTED_ERROR_NAME:
       return 503;
     default:
       return 500;
@@ -240,8 +245,11 @@ export interface ErrorContext {
   endpoint: string;
   /** What a rejected request means for this call; the generic upstream failure otherwise. */
   invalidArgument?: (reason: string) => Error;
-  /** What a `FailedPrecondition` means for this call; a generic conflict otherwise. */
-  failedPrecondition?: (reason: string) => Error;
+  /**
+   * What a `FailedPrecondition` means for this call; a generic conflict
+   * otherwise. The error is there for the details kagent attaches.
+   */
+  failedPrecondition?: (reason: string, error: ConnectError) => Error;
   /**
    * What an `Unimplemented`/`Unknown` failure carrying an A2A *unsupported
    * operation* means for this call. The A2A gateway reports "the session
@@ -345,7 +353,7 @@ export function mapConnectError(
           );
     case Code.FailedPrecondition:
       if (context.failedPrecondition) {
-        return context.failedPrecondition(reason);
+        return context.failedPrecondition(reason, connectError);
       }
       return new ConflictError(
         `The kagent API for installation '${installationName}' reported a conflict: ${reason}`,
@@ -433,4 +441,129 @@ function logDenial(
  */
 export function isUnsupportedOperation(reason: string): boolean {
   return /already has an active task|unsupported operation/i.test(reason);
+}
+
+/** kagent's `ErrorInfo` metadata reason for a send it did not take. */
+const SEND_NOT_ACCEPTED_REASON = 'KAGENT_SEND_NOT_ACCEPTED';
+
+/**
+ * A send kagent refused without taking its input, because the session's
+ * runtime cannot take it yet: a suspended runtime being resumed, its
+ * workspace volume still being attached. Nothing was recorded, and the same
+ * message may be sent again. Answered as a 503 with `Retry-After`
+ * (`kagentErrorHandler.ts`), never as the 409 of a turn in progress.
+ *
+ * `retryAfterMs` is kagent's own hint, an own enumerable property so
+ * Backstage's error serializer carries it to the browser.
+ */
+export function sendNotAcceptedError(
+  message: string,
+  retryAfterMs?: number,
+): Error {
+  const error = new Error(message);
+  error.name = SEND_NOT_ACCEPTED_ERROR_NAME;
+  if (retryAfterMs !== undefined) {
+    (error as Error & { retryAfterMs: number }).retryAfterMs = retryAfterMs;
+  }
+  return error;
+}
+
+export function isSendNotAcceptedError(error: unknown): boolean {
+  return (error as Error | undefined)?.name === SEND_NOT_ACCEPTED_ERROR_NAME;
+}
+
+/** kagent's retry hint on a {@link sendNotAcceptedError}, when it gave one. */
+export function retryAfterMsOf(error: unknown): number | undefined {
+  const value = (error as { retryAfterMs?: unknown } | undefined)?.retryAfterMs;
+  return typeof value === 'number' ? value : undefined;
+}
+
+/** The type of the `google.rpc.ErrorInfo` detail, as Connect reads it. */
+const ERROR_INFO_TYPE = 'google.rpc.ErrorInfo';
+
+/** A decoded `google.rpc.ErrorInfo`: `reason` = 1, `domain` = 2, `metadata` = 3. */
+interface ErrorInfo {
+  reason: string;
+  domain: string;
+  metadata: Record<string, string>;
+}
+
+/**
+ * The `google.rpc.ErrorInfo` details of a Connect failure. Decoded by hand:
+ * three fields, against generating the googleapis protos for one message.
+ * A detail that does not decode is skipped.
+ */
+export function errorInfosOf(error: ConnectError): ErrorInfo[] {
+  const infos: ErrorInfo[] = [];
+  for (const detail of error.details) {
+    if (!('type' in detail) || detail.type !== ERROR_INFO_TYPE) {
+      continue;
+    }
+    try {
+      infos.push(decodeErrorInfo(detail.value));
+    } catch {
+      // Not an ErrorInfo after all; nothing to read from it.
+    }
+  }
+  return infos;
+}
+
+function decodeErrorInfo(bytes: Uint8Array): ErrorInfo {
+  const info: ErrorInfo = { reason: '', domain: '', metadata: {} };
+  const reader = new BinaryReader(bytes);
+  while (reader.pos < reader.len) {
+    const [field, wireType] = reader.tag();
+    if (field === 1 && wireType === WireType.LengthDelimited) {
+      info.reason = reader.string();
+    } else if (field === 2 && wireType === WireType.LengthDelimited) {
+      info.domain = reader.string();
+    } else if (field === 3 && wireType === WireType.LengthDelimited) {
+      const entry = new BinaryReader(reader.bytes());
+      let key = '';
+      let value = '';
+      while (entry.pos < entry.len) {
+        const [entryField, entryWireType] = entry.tag();
+        if (entryField === 1 && entryWireType === WireType.LengthDelimited) {
+          key = entry.string();
+        } else if (
+          entryField === 2 &&
+          entryWireType === WireType.LengthDelimited
+        ) {
+          value = entry.string();
+        } else {
+          entry.skip(entryWireType);
+        }
+      }
+      info.metadata[key] = value;
+    } else {
+      reader.skip(wireType);
+    }
+  }
+  return info;
+}
+
+/**
+ * Whether kagent refused a send without taking its input, and the retry
+ * delay it asks for. kagent (1.34) answers `FailedPrecondition` with an A2A
+ * `ErrorInfo` whose metadata carries `reason: KAGENT_SEND_NOT_ACCEPTED` and
+ * `retryAfterMs`; the reason decides. Only when no `ErrorInfo` arrived at all
+ * (a proxy that drops the details) does kagent's message stand in for it.
+ */
+export function readSendNotAccepted(
+  error: ConnectError,
+): { retryAfterMs?: number } | undefined {
+  const infos = errorInfosOf(error);
+  if (infos.length === 0) {
+    return /input was not accepted/i.test(error.rawMessage) ? {} : undefined;
+  }
+  const info = infos.find(
+    candidate => candidate.metadata.reason === SEND_NOT_ACCEPTED_REASON,
+  );
+  if (!info) {
+    return undefined;
+  }
+  const retryAfterMs = Number(info.metadata.retryAfterMs);
+  return Number.isFinite(retryAfterMs) && retryAfterMs >= 0
+    ? { retryAfterMs }
+    : {};
 }

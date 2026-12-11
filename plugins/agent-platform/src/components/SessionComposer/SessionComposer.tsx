@@ -6,7 +6,14 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Alert, ButtonIcon, Flex, Text, TextAreaField } from '@backstage/ui';
+import {
+  Alert,
+  Button,
+  ButtonIcon,
+  Flex,
+  Text,
+  TextAreaField,
+} from '@backstage/ui';
 import ArrowUpwardIcon from '@material-ui/icons/ArrowUpward';
 import StopIcon from '@material-ui/icons/Stop';
 import {
@@ -113,6 +120,12 @@ export type SessionComposerProps = {
   /** Why the last send failed, shown as "Message not sent". */
   error?: string;
   /**
+   * The failed send may simply go again — kagent did not take it, and its
+   * text is back in the box — so the notice carries Send again, which sends
+   * the box as Send does.
+   */
+  offersResend?: boolean;
+  /**
    * Why the last Stop failed, shown as "Could not stop the turn" — its own notice, because
    * a Stop is not a send and the words "Message not sent" over a turn that is
    * still running say the opposite of what happened. The caller words it: the
@@ -216,6 +229,7 @@ export function SessionComposer({
   disabledReason,
   attachment,
   error,
+  offersResend = false,
   stopError,
   restore,
   autoFocus = false,
@@ -385,7 +399,23 @@ export function SessionComposer({
     // nest.
     <Flex direction="column" gap="2">
       {error && (
-        <Alert status="danger" title="Message not sent" description={error} />
+        <Alert
+          status="danger"
+          title="Message not sent"
+          description={error}
+          customActions={
+            offersResend ? (
+              <Button
+                size="small"
+                variant="secondary"
+                isDisabled={!canSubmit}
+                onPress={submit}
+              >
+                Send again
+              </Button>
+            ) : undefined
+          }
+        />
       )}
       {stopError && (
         <Alert

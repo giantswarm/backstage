@@ -3412,6 +3412,26 @@ is what a cut stream degrades to. The page sends messages over
 session is still working on the previous turn and offers to cancel the poll's
 newest task. The refused text returns to the box.
 
+**A send kagent did not take yet is sent again.** While a suspended session's
+runtime is resumed (its workspace volume attached again), kagent refuses a
+message without recording it: `FailedPrecondition` with a `google.rpc.ErrorInfo`
+whose metadata carries `reason: KAGENT_SEND_NOT_ACCEPTED` and `retryAfterMs`
+(giantswarm/giantswarm#39928). The send context (`KagentClient.sendContext`)
+reads that detail and answers a **503** `SendNotAcceptedError` with
+`Retry-After` and `retryAfterMs` in the body, logged at `info`
+(`kagentErrorHandler`); every other `FailedPrecondition` on a send stays the 409. The client names it `SendNotAcceptedError`, never `ConflictError` nor a
+transport failure to verify. `useSendMessage` sends the same message again
+(`lib/sendRetry.ts`): after 1, 2, 4, then 8 s, or kagent's delay when longer,
+for up to 45 s from the first try. Meanwhile the working row says "The agent's
+workspace is being restored. Sending again…" and nothing offers Stop, because
+no turn runs. Once the 45 s are spent the text returns to the box under
+"Message not sent", with Send again. An answer to a question or an approval
+goes the same way (`useAnswerConfirmation`), as the same answer with its id:
+the question card says the workspace is being restored while it is sent again,
+and once the retries are spent "Answer not sent", with Send again, which sends
+the answer as it was given. Fixture scenarios `send-not-accepted` and
+`send-never-accepted` show both (`docs/fixtures.md`).
+
 ### A session whose runtime is lost
 
 A session whose turn ends by asking the person something is **paused**: the

@@ -1,3 +1,4 @@
+import { AnswerDeliveryNotice } from '../AnswerDeliveryNotice';
 import {
   FormEvent,
   KeyboardEvent,
@@ -7,7 +8,6 @@ import {
   useState,
 } from 'react';
 import {
-  Alert,
   Button,
   ButtonIcon,
   Checkbox,
@@ -209,6 +209,10 @@ export type PendingConfirmationPanelProps = {
   pending: PendingConfirmation;
   isAnswering: boolean;
   error?: string;
+  /** The answer is being sent again: see `AnswerDeliveryNotice`. */
+  isRetrying?: boolean;
+  /** Sends the failed answer again: see `AnswerDeliveryNotice`. */
+  onResend?: () => void;
   /** A failed attempt's choices, put back so they are not lost. */
   /**
    * A failed attempt, so it is not lost. Restored into the free-text boxes rather
@@ -325,6 +329,8 @@ export function PendingConfirmationPanel(props: PendingConfirmationPanelProps) {
         pending={props.pending}
         isAnswering={props.isAnswering}
         error={props.error}
+        isRetrying={props.isRetrying}
+        onResend={props.onResend}
         onAnswer={props.onAnswer}
         musterPages={props.musterPages}
         requestHandoff={props.requestHandoff}
@@ -340,6 +346,8 @@ function ConfirmationPanel({
   pending,
   isAnswering,
   error,
+  isRetrying,
+  onResend,
   restore,
   onAnswer,
   isUserScoped,
@@ -702,9 +710,12 @@ function ConfirmationPanel({
       )}
 
       <div className={classes.body}>
-        {error && (
-          <Alert status="danger" title="Answer not sent" description={error} />
-        )}
+        <AnswerDeliveryNotice
+          error={error}
+          isRetrying={isRetrying}
+          onResend={onResend}
+          isAnswering={isAnswering}
+        />
 
         {isUserScoped === false && (
           <Text variant="body-small" color="secondary">
