@@ -12,6 +12,12 @@ import { musterQueryClient } from '../components/QueryClientProvider/QueryClient
  */
 export const MCP_USAGE_STALE_MS = 5 * 60_000;
 
+/**
+ * How long a read-ahead answer is kept with nothing reading it: the home page
+ * reads ahead every 25 minutes.
+ */
+export const MCP_USAGE_PREFETCH_KEEP_MS = 30 * 60_000;
+
 /** The query key of an installation's `/usage` over `hours`. */
 export function mcpUsageQueryKey(
   installation: string | undefined,
@@ -44,8 +50,11 @@ export function mcpToolLatencyQueryKey(
  * its keys, into muster's own query client, so the section opens from the
  * cache. The first read of a long window is Mimir computing it, tens of
  * seconds; a read ahead also leaves Mimir's shared results cache warm for the
- * next person. Not retried: a read ahead that fails costs nothing, and the
- * section reads for itself.
+ * next person. The reads are silent (never a sign-in prompt) and retried as
+ * every muster read is, since the section joins a read still in flight. The
+ * answers are kept {@link MCP_USAGE_PREFETCH_KEEP_MS}, beyond muster's
+ * client default of five minutes, so a page opened later still starts from
+ * them while it reads them again.
  *
  * Returns whether the reads are still on their way.
  */
@@ -65,18 +74,24 @@ export function useMcpUsagePrefetch({
       queries: [
         {
           queryKey: mcpUsageQueryKey(installation, hours),
-          queryFn: () => musterApi.getMcpUsage({ installation, hours }),
+          queryFn: () =>
+            musterApi.getMcpUsage({ installation, hours, silent: true }),
           enabled: wanted,
           staleTime: MCP_USAGE_STALE_MS,
-          retry: false,
+          gcTime: MCP_USAGE_PREFETCH_KEEP_MS,
         },
         {
           queryKey: mcpToolLatencyQueryKey(installation, hours),
           queryFn: () =>
-            musterApi.getMcpToolLatency({ installation, hours, servers: [] }),
+            musterApi.getMcpToolLatency({
+              installation,
+              hours,
+              servers: [],
+              silent: true,
+            }),
           enabled: wanted,
           staleTime: MCP_USAGE_STALE_MS,
-          retry: false,
+          gcTime: MCP_USAGE_PREFETCH_KEEP_MS,
         },
       ],
     },

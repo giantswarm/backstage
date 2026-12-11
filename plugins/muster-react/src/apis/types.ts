@@ -814,12 +814,16 @@ export interface MusterApi {
     servers?: readonly string[];
     /** Narrows every figure to one tool, by the name muster exposes it as. */
     tool?: string;
+    /** A background read: never asks the person to sign in. */
+    silent?: boolean;
   }): Promise<McpUsage>;
   /** Every tool's p95 latency over the window, narrowed as {@link getMcpUsage}. */
   getMcpToolLatency(options?: {
     installation?: string;
     hours?: number;
     servers?: readonly string[];
+    /** A background read: never asks the person to sign in. */
+    silent?: boolean;
   }): Promise<McpToolLatency>;
   /** Live runtime server list from the muster aggregator (one installation). */
   listServers(installation?: string): Promise<McpServerListResponse>;

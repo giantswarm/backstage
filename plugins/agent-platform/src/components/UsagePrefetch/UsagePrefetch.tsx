@@ -72,7 +72,8 @@ function UsageWindowPrefetch({
   const connectors = useMcpUsagePrefetch({
     installation: view.installation,
     hours: days * 24,
-    enabled: view.state !== 'loading',
+    // Beside the Cost reads, not after them.
+    enabled: true,
   });
   const settled =
     view.state !== 'loading' &&

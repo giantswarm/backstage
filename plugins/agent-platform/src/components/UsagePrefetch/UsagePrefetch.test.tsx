@@ -38,7 +38,7 @@ jest.mock('@giantswarm/backstage-plugin-muster-react', () => ({
     enabled: boolean;
   }) => {
     connectorReads.push(options);
-    return { isLoading: options.enabled && connectorsLoading };
+    return { isLoading: connectorsLoading };
   },
 }));
 
