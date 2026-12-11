@@ -291,10 +291,19 @@ function AgentPlatformHomeContent({
       : undefined;
   // The installation's default agent, as agent-manager names it: preselected
   // when nothing else is, and listed first. The home installation's wins.
+  // An installation whose agents are still being checked counts already, so
+  // its default is not preceded by another one's that the check then replaces
+  // in front of the person.
   const startableInstallations = useMemo(
     () => [
       ...new Set(
-        agents.filter(isStartableAgent).map(agent => agent.installation),
+        agents
+          .filter(
+            agent =>
+              isStartableAgent(agent) ||
+              (agent.readiness === 'ready' && agent.isSessionPending),
+          )
+          .map(agent => agent.installation),
       ),
     ],
     [agents],

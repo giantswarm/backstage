@@ -1006,6 +1006,27 @@ describe('AgentPlatformHome', () => {
         );
       });
 
+      it('keeps the home installation first while its agents are checked', async () => {
+        mockUseAgents.mockReturnValue({
+          ...loadedAgents,
+          rows: [
+            { ...general, isSessionPending: true },
+            {
+              ...general,
+              id: 'enigma/kagent/default-agent',
+              installation: 'enigma',
+            },
+          ],
+        });
+
+        await render();
+
+        expect(mockDefaultAgentIds).toHaveBeenCalledWith(
+          ['gazelle', 'enigma'],
+          undefined,
+        );
+      });
+
       it('preselects it', async () => {
         await render();
 
