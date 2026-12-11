@@ -274,6 +274,7 @@ type Scenario = {
   approvalPreviewRefusal?: string;
   approvalPreviewUnconfirmed?: boolean;
   approvalPreviewSchemaUnread?: boolean;
+  approvalPreviewUnsupported?: boolean;
   /** What `/installations` reports for example; true unless said otherwise. */
   requiresAuth?: boolean;
   /** What the empty commit dry run fails with; it passes otherwise. */
@@ -469,7 +470,12 @@ function makeMusterApi(scenario: Scenario = {}) {
       return {
         name,
         inputSchema: {
-          properties: { tools: {}, default: {}, connectors: {}, approval: {} },
+          properties: {
+            tools: {},
+            default: {},
+            connectors: {},
+            ...(!scenario.approvalPreviewUnsupported && { approval: {} }),
+          },
         },
       };
     }
@@ -1806,23 +1812,43 @@ describe('EditAgentPage: tool approval saves', () => {
     expect(callsOf(callTool, 'x_agent-manager_update_agent')).toHaveLength(0);
   });
 
-  it('says what landed and what did not when the settings are refused after the rest', async () => {
-    const user = userEvent.setup();
-    await renderEdit(BASE, {
-      approval: true,
-      approvalError: 'invalid_request: default: refused',
-    });
-    await changeAllAndReview(user);
-    const save = screen.getByRole('button', { name: 'Save changes' });
-    await waitFor(() => expect(save).toBeEnabled());
-    await user.click(save);
-    expect(
-      await screen.findByText(
-        /Saved: every other change, the tool list included\. Not saved \(set_agent_approval refused it\): default Block\./,
-      ),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/agent detail/)).toBeNull();
-  });
+  it.each([false, true])(
+    'reports partial saves when the approval write is refused (preview unsupported: %s)',
+    async approvalPreviewUnsupported => {
+      const user = userEvent.setup();
+      const { callTool } = await renderEdit(BASE, {
+        approval: true,
+        approvalPreviewUnsupported,
+        approvalError: 'invalid_request: default: refused',
+      });
+      await changeAllAndReview(user);
+      const save = screen.getByRole('button', { name: 'Save changes' });
+      await waitFor(() => expect(save).toBeEnabled());
+      await user.click(save);
+      expect(
+        await screen.findByText(
+          /Saved: every other change, the tool list included\. Not saved \(set_agent_approval refused it\): default Block\./,
+        ),
+      ).toBeInTheDocument();
+      const preview = callsOf(callTool, 'x_agent-manager_validate_agent').at(
+        -1,
+      )?.[1];
+      expect(preview).toBeDefined();
+      expect(preview?.approval).toEqual(
+        approvalPreviewUnsupported ? undefined : { default: 'Block' },
+      );
+      expect(
+        callTool.mock.calls
+          .map(([name]) => name)
+          .filter(name => /update_agent|set_agent_approval/.test(name)),
+      ).toEqual([
+        'x_agent-manager_update_agent',
+        'x_agent-manager_update_agent_access',
+        'x_agent-manager_set_agent_approval',
+      ]);
+      expect(screen.queryByText(/agent detail/)).toBeNull();
+    },
+  );
 
   it('does not say nothing was saved when the chart takes no settings and the tool list already landed', async () => {
     const user = userEvent.setup();
