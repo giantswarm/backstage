@@ -424,19 +424,17 @@ describe('AgentPlatformHome', () => {
     expect(mockUseCreateSession).toHaveBeenCalledWith('home');
   });
 
-  it('centers the whole block in the content area, clear of the mobile bar', async () => {
+  it('anchors the greeting and the composer from the top, so what arrives below does not move them', async () => {
     await render();
 
-    const wrapper = document.querySelector('[class*="centered"]');
-    expect(wrapper).not.toBeNull();
-    expect(wrapper).toContainElement(
+    const block = document.querySelector('[class*="anchored"]');
+    expect(block).not.toBeNull();
+    expect(block).toContainElement(
       screen.getByRole('heading', { level: 1, name: /Good afternoon/ }),
     );
-    expect(wrapper).toHaveStyle({
-      display: 'flex',
-      flexDirection: 'column',
-      justifyContent: 'center',
-    });
+    expect(block).toContainElement(
+      screen.getByRole('textbox', { name: 'Prompt' }),
+    );
   });
 
   it('explains an environment that could not be asked whether it runs kagent', async () => {
@@ -1680,7 +1678,7 @@ describe('AgentPlatformHome on a phone (T22)', () => {
       .getByRole('heading', { level: 1 })
       .closest<HTMLElement>('.bui-Container')!;
 
-  it('drops the Container’s own bottom margin, so the centred page fits the view (P6)', async () => {
+  it('drops the Container’s own bottom margin, so the page fits the view (P6)', async () => {
     layout = mockPhoneLayout();
     await render();
 

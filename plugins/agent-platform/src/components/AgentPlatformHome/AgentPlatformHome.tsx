@@ -10,7 +10,6 @@ import {
 } from 'react';
 import {
   EmptyStateCard,
-  PHONE_MEDIA,
   ShellDocumentTitle,
   UnreachableInstallationsAlert,
 } from '@giantswarm/backstage-plugin-ui-react';
@@ -81,55 +80,18 @@ const UsagePrefetch = lazy(() =>
 
 const useStyles = makeStyles({
   /**
-   * Centers the whole new-session block in the content area, vertically and
-   * horizontally, as the prototype's Main artboard does. The height is the
-   * viewport less the mobile bottom bar (`--agent-shell-mobile-bar-height` is
-   * 0px on desktop and 56px + the home-indicator inset at phone width —
-   * agent-shell.css owns it), so the centered block never hides behind the
-   * bar. `min-height`, not `height`: content taller than the viewport pushes
-   * the page into normal scrolling instead of clipping at the top.
+   * Holds the greeting and the composer at a fixed share of the view from its
+   * top, as the prototype's Main artboard places them, instead of centering
+   * the whole block: what arrives under the composer later (the recent
+   * agents, the reach line, warnings and banners) then flows in below and
+   * never moves what is already there.
    */
-  centered: {
-    display: 'flex',
-    flexDirection: 'column',
-    justifyContent: 'center',
-    minHeight: 'calc(100dvh - var(--agent-shell-mobile-bar-height, 0px))',
+  anchored: {
+    marginTop: '20dvh',
     // JSS puts the fallback first, so browsers without dvh keep vh.
     fallbacks: {
-      minHeight: 'calc(100vh - var(--agent-shell-mobile-bar-height, 0px))',
+      marginTop: '20vh',
     },
-  },
-  /**
-   * Under the composer: the recent agents, or the reach line once an agent is
-   * chosen, or nothing while the agents are checked. The space is the recent
-   * agents' (their label and one row of chips; on a phone the chips take two
-   * lines of name) whichever shows, so the centered block keeps its height
-   * and the composer does not move when one replaces another.
-   */
-  footer: {
-    minHeight: 57,
-    [PHONE_MEDIA]: {
-      minHeight: 97,
-    },
-  },
-  /**
-   * What stands under the composer and can arrive after it (warnings,
-   * banners) hangs below the centered block instead of being centered with
-   * it, so it never moves the greeting and the composer when it shows. It
-   * still scrolls into view: overflow below is part of the page.
-   */
-  below: {
-    height: 0,
-  },
-  /**
-   * The page's own bottom padding only follows in-flow content, so what hangs
-   * below brings its own: the page's gutter, and the mobile bottom bar's
-   * height (0px on desktop), so the last banner is never flush with the end
-   * of the page or under the bar.
-   */
-  belowContent: {
-    paddingBottom:
-      'calc(var(--bui-space-6) + var(--agent-shell-mobile-bar-height, 0px))',
   },
 });
 
@@ -409,13 +371,7 @@ function AgentPlatformHomeContent({
       selectedAgent: agent,
       selectAgent,
     }: NewSessionComposerFooterContext) => (
-      <Flex
-        direction="column"
-        align="center"
-        gap="3"
-        mt="2"
-        className={classes.footer}
-      >
+      <Flex direction="column" align="center" gap="3" mt="2">
         {agent ? (
           <AgentReachLine
             toolset={agent.toolset}
@@ -436,7 +392,7 @@ function AgentPlatformHomeContent({
         )}
       </Flex>
     ),
-    [recent, agentDetailRoute, classes.footer],
+    [recent, agentDetailRoute],
   );
   const manageAgents = useMemo<NewSessionComposerPickerAction | undefined>(
     () =>
@@ -450,8 +406,8 @@ function AgentPlatformHomeContent({
     // `mb="0"`: bui's Container adds a bottom margin of its own, which made
     // the page ~32px taller than the view it centres in — a scroll for
     // nothing, on every phone (T22 P6).
-    <Container py="6" mb="0" className={classes.centered}>
-      <Box maxWidth="720px" mx="auto" width="100%">
+    <Container py="6" mb="0">
+      <Box maxWidth="720px" mx="auto" width="100%" className={classes.anchored}>
         <Flex direction="column" gap="6">
           <Flex direction="column" align="center" gap="2">
             <Text as="h1" variant="title-medium">
@@ -525,33 +481,29 @@ function AgentPlatformHomeContent({
               onSelectedAgentChange,
             }}
           />
-          <div className={classes.below}>
-            <Flex direction="column" gap="6" className={classes.belowContent}>
-              <DefaultAgentsBlockedAlert blocked={blockedDefaults} />
-              {/* The Main artboard's order: composer (recent agents or reach
+          <DefaultAgentsBlockedAlert blocked={blockedDefaults} />
+          {/* The Main artboard's order: composer (recent agents or reach
               line under it), then the Slack banner. The read warnings stand
               between the two only when they have something to say — they
               render nothing otherwise — and they belong under the composer,
               whose empty state points at "the warning below". */}
-              {/* The failure Customize › Agents explains, from the same value:
+          {/* The failure Customize › Agents explains, from the same value:
               the one the composer's silence leaves to it. */}
-              {inventoryFailure && (
-                <InventoryFailureGate
-                  failure={inventoryFailure}
-                  onRetry={refreshInventory}
-                  context="Which environments run kagent is read through their Kubernetes API."
-                />
-              )}
-              <UnreachableInstallationsAlert
-                installations={unreachableInstallations}
-                resourceName="agents"
-                isLoading={isLoading}
-              />
-              {/* Phones only, and only where the portal can be installed. */}
-              <InstallAppBanner />
-              <SlackPromoBanner />
-            </Flex>
-          </div>
+          {inventoryFailure && (
+            <InventoryFailureGate
+              failure={inventoryFailure}
+              onRetry={refreshInventory}
+              context="Which environments run kagent is read through their Kubernetes API."
+            />
+          )}
+          <UnreachableInstallationsAlert
+            installations={unreachableInstallations}
+            resourceName="agents"
+            isLoading={isLoading}
+          />
+          {/* Phones only, and only where the portal can be installed. */}
+          <InstallAppBanner />
+          <SlackPromoBanner />
         </Flex>
       </Box>
     </Container>
