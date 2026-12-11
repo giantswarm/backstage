@@ -1129,7 +1129,7 @@ export function NewAgentToolsPage() {
             onSetting={setApprovalSetting}
             onDefault={setApprovalDefault}
             viaGit={edit?.writeMode === 'commit'}
-            previewApproval={approvalPreview === 'supported'}
+            supportsApprovalPreview={approvalPreview === 'supported'}
             notEnforced={approvalNotEnforced(edit?.agent)}
             pending={approvalEnforcementOf(edit?.agent) === 'pending'}
           />

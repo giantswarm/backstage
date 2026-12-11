@@ -72,7 +72,7 @@ export type AgentApprovalSettingsProps = {
   onDefault: (setting: AgentApprovalSetting | undefined) => void;
   /** The agent is applied from Git: its pull request carries no exceptions. */
   viaGit?: boolean;
-  previewApproval?: boolean;
+  supportsApprovalPreview?: boolean;
   /** agent-manager says the settings are saved but not enforced. */
   notEnforced?: boolean;
   /** The agent's saved settings wait for its rollout. */
@@ -86,7 +86,7 @@ function ToolOptions({
   hintIds,
   labelOf,
   viaGit,
-  previewApproval,
+  supportsApprovalPreview,
   onSetting,
 }: {
   tool: ToolSummary;
@@ -94,7 +94,7 @@ function ToolOptions({
   hintIds: Record<ApprovalSetting, string>;
   labelOf: (server: string) => string;
   viaGit?: boolean;
-  previewApproval?: boolean;
+  supportsApprovalPreview?: boolean;
   onSetting: AgentApprovalSettingsProps['onSetting'];
 }) {
   const classes = useStyles();
@@ -104,7 +104,7 @@ function ToolOptions({
   const blocker = allowBlocker(tool, {
     connectorLabel: labelOf(tool.server ?? ''),
     viaGit,
-    previewApproval,
+    supportsApprovalPreview,
   });
   // A built-in, governance or unreadable Ask holds whatever the agent says:
   // the options show what muster reports and never offer Allow, even where a
@@ -278,7 +278,7 @@ export function AgentApprovalSettings({
   onSetting,
   onDefault,
   viaGit,
-  previewApproval,
+  supportsApprovalPreview,
   notEnforced,
   pending,
 }: AgentApprovalSettingsProps) {
@@ -307,7 +307,7 @@ export function AgentApprovalSettings({
   const defaultBlocker = allowBlockerOfMany(report.tools, {
     labelOf,
     viaGit,
-    previewApproval,
+    supportsApprovalPreview,
   });
 
   let body;
@@ -374,7 +374,7 @@ export function AgentApprovalSettings({
               blocker={allowBlockerOfMany(tools, {
                 labelOf,
                 viaGit,
-                previewApproval,
+                supportsApprovalPreview,
               })}
               hintIds={hintIds}
               onChange={setting => onSetting(selector, setting)}
@@ -392,7 +392,7 @@ export function AgentApprovalSettings({
               hintIds={hintIds}
               labelOf={labelOf}
               viaGit={viaGit}
-              previewApproval={previewApproval}
+              supportsApprovalPreview={supportsApprovalPreview}
               onSetting={onSetting}
             />
           )}

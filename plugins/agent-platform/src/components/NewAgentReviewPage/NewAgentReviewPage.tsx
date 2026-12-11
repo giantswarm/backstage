@@ -277,6 +277,7 @@ function CreateAgentReview() {
   const formRuntime = useFormHarnessRuntime();
   // Not before the sign-in tool is decided, nor before agent-manager says
   // whether it takes tags: the spec would differ from what Create sends.
+  const proposal = followUp ? { ...spec, approval: followUp } : spec;
   const validation = useValidateAgent(
     state.installation,
     isComplete &&
@@ -284,9 +285,7 @@ function CreateAgentReview() {
       !signIn.isLoading &&
       !isInfoLoading &&
       !approvalPending
-      ? followUp
-        ? { ...spec, approval: followUp }
-        : spec
+      ? proposal
       : undefined,
   );
   const creation = useCreateAgent(state.installation);

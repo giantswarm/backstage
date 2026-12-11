@@ -496,7 +496,7 @@ export function allowBlocker(
   options: {
     connectorLabel: string;
     viaGit?: boolean;
-    previewApproval?: boolean;
+    supportsApprovalPreview?: boolean;
   },
 ): string | undefined {
   switch (tool.approval?.source) {
@@ -512,7 +512,7 @@ export function allowBlocker(
   if (!asksByConnector(tool.approval)) {
     return undefined;
   }
-  if (!options.previewApproval && tool.connectorAdmin !== true) {
+  if (!options.supportsApprovalPreview && tool.connectorAdmin !== true) {
     return `Only ${options.connectorLabel} admins can allow this.`;
   }
   return options.viaGit
@@ -531,7 +531,7 @@ export function allowBlockerOfMany(
   options: {
     labelOf: (server: string) => string;
     viaGit?: boolean;
-    previewApproval?: boolean;
+    supportsApprovalPreview?: boolean;
   },
 ): string | undefined {
   for (const tool of tools) {
@@ -545,7 +545,7 @@ export function allowBlockerOfMany(
     const blocker = allowBlocker(tool, {
       connectorLabel: options.labelOf(tool.server ?? ''),
       viaGit: options.viaGit,
-      previewApproval: options.previewApproval,
+      supportsApprovalPreview: options.supportsApprovalPreview,
     });
     if (blocker) {
       return blocker;

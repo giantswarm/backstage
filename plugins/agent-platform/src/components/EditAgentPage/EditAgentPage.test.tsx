@@ -272,6 +272,8 @@ type Scenario = {
   info?: Partial<AgentManagerInfo>;
   violations?: string[];
   approvalPreviewRefusal?: string;
+  approvalPreviewUnconfirmed?: boolean;
+  approvalPreviewSchemaUnread?: boolean;
   /** What `/installations` reports for example; true unless said otherwise. */
   requiresAuth?: boolean;
   /** What the empty commit dry run fails with; it passes otherwise. */
@@ -373,6 +375,9 @@ function makeMusterApi(scenario: Scenario = {}) {
           }
           return {
             valid: !scenario.violations,
+            approvalChecked: Boolean(
+              args.approval && !scenario.approvalPreviewUnconfirmed,
+            ),
             dropped: scenario.approval
               ? [
                   {
@@ -453,7 +458,11 @@ function makeMusterApi(scenario: Scenario = {}) {
     }),
   );
   const describeTool = jest.fn(async (name: string) => {
-    if (scenario.schemaReadable === false) {
+    if (
+      scenario.schemaReadable === false ||
+      (scenario.approvalPreviewSchemaUnread &&
+        name === 'x_agent-manager_validate_agent')
+    ) {
       throw new Error('muster answered 503');
     }
     if (scenario.approval) {
@@ -1761,6 +1770,28 @@ describe('EditAgentPage: tool approval saves', () => {
       callsOf(callTool, 'x_agent-manager_set_agent_approval')[0][1],
     ).toEqual(expect.objectContaining({ default: 'Block' }));
   });
+
+  it.each([
+    { approvalPreviewUnconfirmed: true },
+    { approvalPreviewSchemaUnread: true },
+  ])(
+    'blocks an edit with an unconfirmed approval preview: %j',
+    async scenario => {
+      const user = userEvent.setup();
+      const { callTool } = await renderEdit(BASE, {
+        approval: true,
+        ...scenario,
+      });
+      await changeAllAndReview(user);
+      expect(
+        await screen.findByText('The approval change could not be checked'),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: 'Save changes' }),
+      ).toBeDisabled();
+      expect(callsOf(callTool, 'x_agent-manager_update_agent')).toHaveLength(0);
+    },
+  );
 
   it('shows the approval refusal before the first write', async () => {
     const user = userEvent.setup();

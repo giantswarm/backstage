@@ -28,6 +28,7 @@ import {
   type KubeObjectInterface,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
 
+import { hasChanges } from '../../lib/agentEdit';
 import type {
   AgentApprovalChange,
   AgentApprovalGrant,
@@ -3129,13 +3130,30 @@ export class AgentManagerFixtureState {
     const next = this.merged(agent, update);
     const validation = this.validation(installation, next, 'update');
     if (!validation.valid) return validation;
-    if (update.approval) {
+    const {
+      approval,
+      mode: _mode,
+      expectedGeneration: _generation,
+      ...agentUpdate
+    } = update;
+    const previous = agent.grants ?? [];
+    const firstSave =
+      !approval || hasChanges(agentUpdate)
+        ? settleGrants(
+            installation,
+            previous,
+            next.tools ?? next.toolset ?? [],
+            next.defaultApproval,
+            next.generation ?? 1,
+          )
+        : { kept: previous, dropped: [] };
+    if (approval) {
       try {
         const { tools, fallback, dropped } = this.approvalForAgent(
           installation,
-          next,
+          { ...next, grants: firstSave.kept },
           {
-            ...update.approval,
+            ...approval,
             namespace: update.namespace,
           },
         );
@@ -3145,7 +3163,8 @@ export class AgentManagerFixtureState {
             { ...next, tools, defaultApproval: fallback },
             'update',
           ),
-          dropped,
+          approvalChecked: true,
+          dropped: [...firstSave.dropped, ...dropped],
         };
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
@@ -3157,14 +3176,7 @@ export class AgentManagerFixtureState {
         };
       }
     }
-    const { dropped } = settleGrants(
-      installation,
-      agent.grants ?? [],
-      next.tools ?? next.toolset ?? [],
-      next.defaultApproval,
-      next.generation ?? 1,
-    );
-    return { ...validation, dropped };
+    return { ...validation, dropped: firstSave.dropped };
   }
 
   /**

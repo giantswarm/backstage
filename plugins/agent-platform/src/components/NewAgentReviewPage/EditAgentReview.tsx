@@ -215,7 +215,7 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
     approval.supported ? installation : undefined,
     'approval',
   );
-  const previewsApproval = previewSupport === 'supported';
+  const supportsApprovalPreview = previewSupport === 'supported';
   const approvalActive = approval.supported && agent.approvalSettings === true;
   // An agent with settings while agent-manager's support cannot be told:
   // a save now could write the list without them, so there is none.
@@ -260,7 +260,7 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
   const dirty = updates || Boolean(plan.approval);
   const signature = useMemo(() => JSON.stringify(save), [save]);
   const legacyDrops =
-    approvalActive && !previewsApproval
+    approvalActive && !supportsApprovalPreview
       ? droppedExceptions(
           agent.grants ?? [],
           { tools: approval.tools, default: approval.default },
@@ -269,11 +269,12 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
         )
       : undefined;
   const needsValidation =
-    updates || (previewsApproval && Boolean(plan.approval));
+    updates || (supportsApprovalPreview && Boolean(plan.approval));
   const isReady = isComplete && isToolsetValid;
 
   // agent-manager's dry run of exactly the update Save sends; nothing is
   // requested while nothing changed.
+  const proposal = supportsApprovalPreview ? save : update;
   const dryRun = useValidateAgentUpdate(
     installation,
     // Not before the sign-in tool is decided, nor before agent-manager says
@@ -283,18 +284,24 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
       !signIn.isLoading &&
       !isInfoLoading &&
       !approvalPending
-      ? previewsApproval
-        ? save
-        : update
+      ? proposal
       : undefined,
     writeMode,
   );
   const violations = dryRun.result?.errors ?? [];
   const notes = dryRun.result?.notes ?? [];
+  const approvalUnchecked = Boolean(
+    plan.approval &&
+    (previewSupport === 'unread' ||
+      (supportsApprovalPreview &&
+        dryRun.result?.valid &&
+        !dryRun.result.approvalChecked)),
+  );
   const canWrite =
     !signIn.isLoading &&
     !approvalPending &&
     !approvalUnknown &&
+    !approvalUnchecked &&
     !stale &&
     dirty &&
     (!approvalActive || previewSupport !== 'reading') &&
@@ -650,6 +657,13 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
             run of exactly the change. */}
         {dryRun.isLoading && !dryRun.result && (
           <Text color="secondary">Checking the change…</Text>
+        )}
+        {approvalUnchecked && (
+          <Alert
+            status="warning"
+            title="The approval change could not be checked"
+            description="Agent-manager did not confirm the approval preview. Retry the review before saving."
+          />
         )}
         {dryRun.failure && (
           <WriteFailure
