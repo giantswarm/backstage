@@ -10,6 +10,7 @@ import {
 } from 'react';
 import {
   EmptyStateCard,
+  PHONE_MEDIA,
   ShellDocumentTitle,
   UnreachableInstallationsAlert,
 } from '@giantswarm/backstage-plugin-ui-react';
@@ -97,6 +98,28 @@ const useStyles = makeStyles({
     fallbacks: {
       minHeight: 'calc(100vh - var(--agent-shell-mobile-bar-height, 0px))',
     },
+  },
+  /**
+   * Under the composer: the recent agents, or the reach line once an agent is
+   * chosen, or nothing while the agents are checked. The space is the recent
+   * agents' (their label and one row of chips; on a phone the chips take two
+   * lines of name) whichever shows, so the centered block keeps its height
+   * and the composer does not move when one replaces another.
+   */
+  footer: {
+    minHeight: 57,
+    [PHONE_MEDIA]: {
+      minHeight: 97,
+    },
+  },
+  /**
+   * What stands under the composer and can arrive after it (warnings,
+   * banners) hangs below the centered block instead of being centered with
+   * it, so it never moves the greeting and the composer when it shows. It
+   * still scrolls into view: overflow below is part of the page.
+   */
+  below: {
+    height: 0,
   },
 });
 
@@ -376,7 +399,13 @@ function AgentPlatformHomeContent({
       selectedAgent: agent,
       selectAgent,
     }: NewSessionComposerFooterContext) => (
-      <Flex direction="column" align="center" gap="3" mt="2">
+      <Flex
+        direction="column"
+        align="center"
+        gap="3"
+        mt="2"
+        className={classes.footer}
+      >
         {agent ? (
           <AgentReachLine
             toolset={agent.toolset}
@@ -397,7 +426,7 @@ function AgentPlatformHomeContent({
         )}
       </Flex>
     ),
-    [recent, agentDetailRoute],
+    [recent, agentDetailRoute, classes.footer],
   );
   const manageAgents = useMemo<NewSessionComposerPickerAction | undefined>(
     () =>
@@ -486,29 +515,33 @@ function AgentPlatformHomeContent({
               onSelectedAgentChange,
             }}
           />
-          <DefaultAgentsBlockedAlert blocked={blockedDefaults} />
-          {/* The Main artboard's order: composer (recent agents or reach
+          <div className={classes.below}>
+            <Flex direction="column" gap="6">
+              <DefaultAgentsBlockedAlert blocked={blockedDefaults} />
+              {/* The Main artboard's order: composer (recent agents or reach
               line under it), then the Slack banner. The read warnings stand
               between the two only when they have something to say — they
               render nothing otherwise — and they belong under the composer,
               whose empty state points at "the warning below". */}
-          {/* The failure Customize › Agents explains, from the same value:
+              {/* The failure Customize › Agents explains, from the same value:
               the one the composer's silence leaves to it. */}
-          {inventoryFailure && (
-            <InventoryFailureGate
-              failure={inventoryFailure}
-              onRetry={refreshInventory}
-              context="Which environments run kagent is read through their Kubernetes API."
-            />
-          )}
-          <UnreachableInstallationsAlert
-            installations={unreachableInstallations}
-            resourceName="agents"
-            isLoading={isLoading}
-          />
-          {/* Phones only, and only where the portal can be installed. */}
-          <InstallAppBanner />
-          <SlackPromoBanner />
+              {inventoryFailure && (
+                <InventoryFailureGate
+                  failure={inventoryFailure}
+                  onRetry={refreshInventory}
+                  context="Which environments run kagent is read through their Kubernetes API."
+                />
+              )}
+              <UnreachableInstallationsAlert
+                installations={unreachableInstallations}
+                resourceName="agents"
+                isLoading={isLoading}
+              />
+              {/* Phones only, and only where the portal can be installed. */}
+              <InstallAppBanner />
+              <SlackPromoBanner />
+            </Flex>
+          </div>
         </Flex>
       </Box>
     </Container>
