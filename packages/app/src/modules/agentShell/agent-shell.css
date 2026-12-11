@@ -500,6 +500,13 @@ html[data-agent-shell]
  */
 html[data-agent-shell] body {
   --agent-shell-mobile-bar-height: 0px;
+  /* The bottom inset at its largest: Chrome on Android's, which shrinks as
+     its bottom strip (the chin) slides away, reaches this; iOS's never
+     changes, so it is its own maximum. */
+  --agent-shell-max-inset-bottom: env(
+    safe-area-max-inset-bottom,
+    env(safe-area-inset-bottom, 0px)
+  );
 }
 
 /* The page runs under the notch (index.html's `viewport-fit=cover`, which
@@ -521,9 +528,11 @@ body {
 
   /* SidebarPage already pads the page by the bar's 56px; the home-indicator
      inset on top of it comes from here, so in-flow content (the home
-     composer) clears the whole bar. */
+     composer) clears the whole bar. The largest inset, not the live one: a
+     padding on the live inset makes Chrome keep its chin (see
+     AgentShellNav's mobileRail). */
   html[data-agent-shell] #content {
-    padding-bottom: env(safe-area-inset-bottom);
+    padding-bottom: var(--agent-shell-max-inset-bottom);
   }
 
   /* Reading back through a long conversation (SHELL_READING_BACK_ATTRIBUTE in
