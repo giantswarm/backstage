@@ -271,6 +271,27 @@ describe('StartNewSession', () => {
       expect(screen.queryByText(/not ready/)).not.toBeInTheDocument();
     });
 
+    it('keeps the home composer standing while it is still being asked', async () => {
+      mockUseAgents.mockReturnValue({
+        ...loadedAgents,
+        rows: [{ ...sre, isSessionPending: true }],
+      });
+      await render({
+        entryPoint: 'home',
+        layout: 'standalone',
+        // As the home page lists them.
+        composerProps: { showUnavailable: true },
+      });
+
+      expect(
+        screen.getByRole('textbox', { name: 'Prompt' }),
+      ).toBeInTheDocument();
+      expect(screen.getAllByText('Loading…')[0]).toBeInTheDocument();
+      expect(
+        screen.queryByText(/Sessions cannot start/),
+      ).not.toBeInTheDocument();
+    });
+
     it('offers no composer and says why, instead of a Start that ends in a refusal', async () => {
       await render({ entryPoint: 'sessionsList' });
 
