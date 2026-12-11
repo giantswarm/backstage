@@ -21,8 +21,8 @@ if (process.env.NODE_ENV !== 'production') {
 captureInstallPrompt();
 registerServiceWorker();
 
-// Edge-to-edge (index.html's viewport-fit=cover) on iOS only: on Android it
-// leaves a blank strip above the keyboard in Chrome.
+// Edge-to-edge (index.html's viewport-fit=cover) on iOS only: on Android the
+// page can run under the navigation buttons with no inset to clear them.
 dropEdgeToEdgeOnAndroid();
 
 // In new frontend system, app is a React element, not a component

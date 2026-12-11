@@ -25,6 +25,18 @@ describe('dropEdgeToEdgeOnAndroid', () => {
     expect(meta.content).toBe('width=device-width, initial-scale=1');
   });
 
+  it('keeps the keyboard setting when it drops cover', () => {
+    const meta = viewport(
+      'width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content',
+    );
+
+    dropEdgeToEdgeOnAndroid(document, ANDROID);
+
+    expect(meta.content).toBe(
+      'width=device-width, initial-scale=1, interactive-widget=resizes-content',
+    );
+  });
+
   it('keeps edge-to-edge on an iPhone', () => {
     const meta = viewport(
       'width=device-width, initial-scale=1, viewport-fit=cover',
