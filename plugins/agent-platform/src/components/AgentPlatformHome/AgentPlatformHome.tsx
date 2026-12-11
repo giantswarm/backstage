@@ -121,6 +121,16 @@ const useStyles = makeStyles({
   below: {
     height: 0,
   },
+  /**
+   * The page's own bottom padding only follows in-flow content, so what hangs
+   * below brings its own: the page's gutter, and the mobile bottom bar's
+   * height (0px on desktop), so the last banner is never flush with the end
+   * of the page or under the bar.
+   */
+  belowContent: {
+    paddingBottom:
+      'calc(var(--bui-space-6) + var(--agent-shell-mobile-bar-height, 0px))',
+  },
 });
 
 function useDisplayName(): string | undefined {
@@ -516,7 +526,7 @@ function AgentPlatformHomeContent({
             }}
           />
           <div className={classes.below}>
-            <Flex direction="column" gap="6">
+            <Flex direction="column" gap="6" className={classes.belowContent}>
               <DefaultAgentsBlockedAlert blocked={blockedDefaults} />
               {/* The Main artboard's order: composer (recent agents or reach
               line under it), then the Slack banner. The read warnings stand
