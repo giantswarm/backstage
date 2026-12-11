@@ -91,14 +91,22 @@ describe('InstallAppBanner', () => {
     expect(banner()).not.toBeInTheDocument();
   });
 
-  it('goes for good once the app is installed', async () => {
+  it('stores no dismissal when the app is installed', async () => {
     layout = mockPhoneLayout();
     method = 'prompt';
     install.mockResolvedValue(true);
+    const storage = mockApis.storage();
 
-    await render();
+    const { unmount } = await render(storage);
     await userEvent.click(screen.getByRole('button', { name: 'Install' }));
+    await waitFor(() => expect(install).toHaveBeenCalledTimes(1));
+    unmount();
 
-    await waitFor(() => expect(banner()).not.toBeInTheDocument());
+    // Uninstalled later, the browser offers its prompt again: so does the
+    // banner. Installed, the method is 'none' and it stays away by itself.
+    await render(storage);
+    expect(
+      await screen.findByRole('button', { name: 'Install' }),
+    ).toBeVisible();
   });
 });
