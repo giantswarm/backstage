@@ -211,11 +211,11 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
     approvalResolution,
     agent.grants,
   );
-  const previewSupport = useAgentApprovalSupport(
+  const approvalPreviewSupport = useAgentApprovalSupport(
     approval.supported ? installation : undefined,
     'approval',
   );
-  const supportsApprovalPreview = previewSupport === 'supported';
+  const supportsApprovalPreview = approvalPreviewSupport === 'supported';
   const approvalActive = approval.supported && agent.approvalSettings === true;
   // An agent with settings while agent-manager's support cannot be told:
   // a save now could write the list without them, so there is none.
@@ -290,9 +290,9 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
   );
   const violations = dryRun.result?.errors ?? [];
   const notes = dryRun.result?.notes ?? [];
-  const approvalUnchecked = Boolean(
+  const approvalPreviewUnconfirmed = Boolean(
     plan.approval &&
-    (previewSupport === 'unread' ||
+    (approvalPreviewSupport === 'unread' ||
       (supportsApprovalPreview &&
         dryRun.result?.valid &&
         !dryRun.result.approvalChecked)),
@@ -301,10 +301,10 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
     !signIn.isLoading &&
     !approvalPending &&
     !approvalUnknown &&
-    !approvalUnchecked &&
+    !approvalPreviewUnconfirmed &&
     !stale &&
     dirty &&
-    (!approvalActive || previewSupport !== 'reading') &&
+    (!approvalActive || approvalPreviewSupport !== 'reading') &&
     (!needsValidation || Boolean(dryRun.result?.valid)) &&
     violations.length === 0 &&
     !dryRun.failure;
@@ -658,7 +658,7 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
         {dryRun.isLoading && !dryRun.result && (
           <Text color="secondary">Checking the change…</Text>
         )}
-        {approvalUnchecked && (
+        {approvalPreviewUnconfirmed && (
           <Alert
             status="warning"
             title="The approval change could not be checked"

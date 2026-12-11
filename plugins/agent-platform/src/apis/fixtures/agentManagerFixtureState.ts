@@ -2675,7 +2675,7 @@ export class AgentManagerFixtureState {
     const agent = this.stored(installation, args.namespace, args.name);
     mustBeAt(agent, args.expectedGeneration);
     const { before, tools, fallback, granted, kept, dropped, generation } =
-      this.approvalForAgent(installation, agent, args);
+      this.prepareApprovalChange(installation, agent, args);
     agent.tools = tools;
     agent.toolset = selectorsOf(tools);
     agent.defaultApproval = fallback;
@@ -2698,7 +2698,7 @@ export class AgentManagerFixtureState {
     };
   }
 
-  private approvalForAgent(
+  private prepareApprovalChange(
     installation: string,
     agent: StoredAgent,
     args: AgentApprovalChange & { namespace: string },
@@ -2996,7 +2996,7 @@ export class AgentManagerFixtureState {
     if (!spec.approval || !validation.valid) return validation;
     try {
       this.mustWriteAgentsIn(installation, spec.namespace);
-      this.approvalForAgent(installation, record, {
+      this.prepareApprovalChange(installation, record, {
         ...spec.approval,
         namespace: spec.namespace,
       });
@@ -3149,7 +3149,7 @@ export class AgentManagerFixtureState {
         : { kept: previous, dropped: [] };
     if (approval) {
       try {
-        const { tools, fallback, dropped } = this.approvalForAgent(
+        const { tools, fallback, dropped } = this.prepareApprovalChange(
           installation,
           { ...next, grants: firstSave.kept },
           {

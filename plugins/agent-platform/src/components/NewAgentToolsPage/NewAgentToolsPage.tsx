@@ -263,7 +263,7 @@ export function NewAgentToolsPage() {
   const { hasRepositories } = useSkillCatalog(state.installation);
 
   const installation = state.installation;
-  const approvalPreview = useAgentApprovalSupport(installation, 'approval');
+  const approvalPreviewSupport = useAgentApprovalSupport(installation, 'approval');
   const musterApi = useMusterPluginApi();
   const presets = useToolsetPresets(installation);
   const catalogue = useMusterToolCatalogue(installation);
@@ -1129,7 +1129,7 @@ export function NewAgentToolsPage() {
             onSetting={setApprovalSetting}
             onDefault={setApprovalDefault}
             viaGit={edit?.writeMode === 'commit'}
-            supportsApprovalPreview={approvalPreview === 'supported'}
+            supportsApprovalPreview={approvalPreviewSupport === 'supported'}
             notEnforced={approvalNotEnforced(edit?.agent)}
             pending={approvalEnforcementOf(edit?.agent) === 'pending'}
           />

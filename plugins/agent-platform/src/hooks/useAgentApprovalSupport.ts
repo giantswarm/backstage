@@ -9,20 +9,17 @@ export type AgentApprovalSupport =
   'reading' | 'supported' | 'unsupported' | 'unread';
 
 /**
- * Whether agent-manager takes an agent's tool list with approval settings
- * (tool approval): its `create_agent` declares `tools`.
- * agent-manager announces no capability for it, so the schema tells an
- * agent-manager with tool approval (which also splits its update tools)
- * from an older one, which takes `toolset` and nothing else. `unread` when
- * the schema could not be read: the Tools step then offers no settings.
+ * `create_agent.tools` advertises per-agent settings. `validate_agent.approval`
+ * advertises a preview of a proposed approval change. A caller's permission
+ * to save that change is checked when the tool runs.
  */
 export function useAgentApprovalSupport(
   installation: string | undefined,
-  check: 'tools' | 'approval' = 'tools',
+  schemaProperty: 'tools' | 'approval' = 'tools',
 ): AgentApprovalSupport {
   const musterApi = useMusterPluginApi();
   const tool = agentManagerToolName(
-    check === 'tools'
+    schemaProperty === 'tools'
       ? AGENT_MANAGER_TOOLS.createAgent
       : AGENT_MANAGER_TOOLS.validateAgent,
   );
@@ -32,7 +29,7 @@ export function useAgentApprovalSupport(
     enabled,
     queryFn: () => musterApi!.describeTool(tool, installation),
     select: detail =>
-      Object.hasOwn(detail.inputSchema?.properties ?? {}, check),
+      Object.hasOwn(detail.inputSchema?.properties ?? {}, schemaProperty),
     staleTime: 60_000,
     retry: false,
   });

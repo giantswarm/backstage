@@ -294,7 +294,7 @@ function CreateAgentReview() {
   >();
 
   const dryRun = validation.result;
-  const approvalUnchecked = Boolean(
+  const approvalPreviewUnconfirmed = Boolean(
     followUp && dryRun?.valid && !dryRun.approvalChecked,
   );
   const violations = dryRun?.errors ?? [];
@@ -305,7 +305,7 @@ function CreateAgentReview() {
     !approvalUnknown &&
     !approvalFailure &&
     Boolean(dryRun?.valid) &&
-    !approvalUnchecked &&
+    !approvalPreviewUnconfirmed &&
     violations.length === 0 &&
     !validation.failure;
   const isBusy = creation.isDeploying || creation.isCommitting;
@@ -576,7 +576,7 @@ function CreateAgentReview() {
           />
         )}
         <ApprovalChartRefusal failure={validation.failure} />
-        {approvalUnchecked && (
+        {approvalPreviewUnconfirmed && (
           <Alert
             status="warning"
             title="The connector exception could not be checked"
