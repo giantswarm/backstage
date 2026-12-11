@@ -4,12 +4,16 @@
  * run under the notch and the home indicator, with the safe-area insets
  * keeping content clear of both.
  *
- * On Android, `cover` opts Chrome into edge-to-edge drawing under the
- * system bars. With the keyboard up, Chrome then leaves a blank strip about
- * as tall as the navigation bar between the page and the keyboard, under the
- * phone's bottom bar or the session composer alike. Without `cover` Chrome
- * keeps the page above its own bottom bar, every safe-area inset is 0, and
- * the shell's inset arithmetic falls back to plain heights.
+ * On Android, `cover` opts Chrome into drawing under the system bars, and
+ * where Android does not report the navigation bar as an inset (Android 10
+ * with three-button navigation, measured: every inset 0) the page runs
+ * under the buttons with nothing to keep it clear. Without `cover` Chrome
+ * keeps the page above them, and the shell's inset arithmetic falls back to
+ * plain heights.
+ *
+ * The keyboard is index.html's `interactive-widget=resizes-content`, not
+ * this: without it, Chrome on Android stops the page about one navigation
+ * bar short of the keyboard, `cover` or not.
  */
 export function dropEdgeToEdgeOnAndroid(
   doc: Document = document,
