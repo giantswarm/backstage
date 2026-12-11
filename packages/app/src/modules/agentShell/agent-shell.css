@@ -509,8 +509,9 @@ html[data-agent-shell] body {
   );
 }
 
-/* The page runs under the notch (index.html's `viewport-fit=cover`, which
-   also makes the home-indicator inset above real): held sideways, the
+/* On iOS the page runs under the notch (index.html's `viewport-fit=cover`,
+   which also makes the home-indicator inset above real; pwa/viewportFit.ts
+   drops it on Android, where every inset is then 0): held sideways, the
    notch's side is padded off. On every page, classic ones included, as the
    viewport meta is the whole app's. */
 body {
