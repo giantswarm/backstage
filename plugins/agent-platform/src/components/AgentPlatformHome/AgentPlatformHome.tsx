@@ -10,6 +10,7 @@ import {
 } from 'react';
 import {
   EmptyStateCard,
+  NARROW_QUERY,
   PHONE_MAX_HEIGHT,
   ShellDocumentTitle,
   UnreachableInstallationsAlert,
@@ -92,6 +93,13 @@ const useStyles = makeStyles({
     // JSS puts the fallback first, so browsers without dvh keep vh.
     fallbacks: {
       marginTop: '20vh',
+    },
+    // On a phone held upright, a little room above the greeting, but not
+    // 20dvh: that pushes the composer down, and it shrinks as the keyboard
+    // opens (index.html's interactive-widget=resizes-content), so the
+    // greeting would jump.
+    [`@media ${NARROW_QUERY}`]: {
+      marginTop: 24,
     },
     // A short view (a phone held sideways, a short window) has no room to
     // spare above the greeting: the composer would fall below the fold.
