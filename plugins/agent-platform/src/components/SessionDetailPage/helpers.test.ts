@@ -383,6 +383,12 @@ describe('crashedRuntimeStopText', () => {
     );
     expect(text).toContain('runtime crashed');
     expect(text).toContain('send a message');
+    // What a restart loses, and the way out when it does not come.
+    expect(text).toContain('last snapshot');
+    expect(text).toContain(
+      'may be lost unless they are in an attached workspace',
+    );
+    expect(text).toContain('continue in a new session');
   });
 
   it('leaves any other failure to the backend message', () => {
