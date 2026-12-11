@@ -336,11 +336,13 @@ export class MusterApiClient implements MusterApi {
       hours?: number;
       servers?: readonly string[];
       tool?: string;
+      silent?: boolean;
     } = {},
   ): Promise<McpUsage> {
     return this.get<McpUsage>(
       `/usage${usageQuery(options)}`,
       options.installation,
+      { silent: options.silent },
     );
   }
 
@@ -349,11 +351,13 @@ export class MusterApiClient implements MusterApi {
       installation?: string;
       hours?: number;
       servers?: readonly string[];
+      silent?: boolean;
     } = {},
   ): Promise<McpToolLatency> {
     return this.get<McpToolLatency>(
       `/usage/tool-latency${usageQuery(options)}`,
       options.installation,
+      { silent: options.silent },
     );
   }
 

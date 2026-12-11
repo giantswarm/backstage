@@ -23,6 +23,25 @@ jest.mock('../../hooks/useUsageOrganizations', () => ({
   useUsageOrganizations: () => ({ isLoading: false }),
 }));
 
+/** The Connectors usage reads each prefetch made, and whether they answered. */
+const connectorReads: Array<{
+  installation?: string;
+  hours: number;
+  enabled: boolean;
+}> = [];
+let connectorsLoading = false;
+
+jest.mock('@giantswarm/backstage-plugin-muster-react', () => ({
+  useMcpUsagePrefetch: (options: {
+    installation?: string;
+    hours: number;
+    enabled: boolean;
+  }) => {
+    connectorReads.push(options);
+    return { isLoading: connectorsLoading };
+  },
+}));
+
 jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
   ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   SharedInstallationScope: ({ children }: { children: unknown }) => children,
@@ -32,6 +51,8 @@ beforeEach(() => {
   jest.useFakeTimers();
   reads.length = 0;
   loading = true;
+  connectorReads.length = 0;
+  connectorsLoading = false;
   sessionStorage.clear();
   localStorage.clear();
 });
@@ -68,6 +89,29 @@ describe('UsagePrefetch', () => {
     reads.length = 0;
     rerender(<UsagePrefetch />);
     expect(reads).toHaveLength(0);
+  });
+
+  it("reads the Connectors section's usage on the same installation and window, and waits for it", () => {
+    rememberUsageWindowDays(localStorage, 90);
+    connectorsLoading = true;
+    const { rerender } = render(<UsagePrefetch />);
+    act(() => {
+      jest.advanceTimersByTime(USAGE_PREFETCH_DELAY_MS);
+    });
+    loading = false;
+    rerender(<UsagePrefetch />);
+    expect(connectorReads.at(-1)).toEqual({
+      installation: 'gazelle',
+      hours: 30 * 24,
+      enabled: true,
+    });
+    // The Cost reads answered, the Connectors read has not: the default window
+    // is still being read.
+    expect(reads.some(read => read.days === 90)).toBe(false);
+
+    connectorsLoading = false;
+    rerender(<UsagePrefetch />);
+    expect(connectorReads.some(read => read.hours === 90 * 24)).toBe(true);
   });
 
   it('claims nothing when the page is left before the delay', () => {

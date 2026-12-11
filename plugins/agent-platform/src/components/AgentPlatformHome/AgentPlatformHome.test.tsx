@@ -486,7 +486,7 @@ describe('AgentPlatformHome', () => {
     });
     await render({ rerenderable: true });
     expect(
-      await screen.findByLabelText('Reading your agents…'),
+      (await screen.findAllByText('Reading your agents…'))[0],
     ).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 
@@ -738,7 +738,7 @@ describe('AgentPlatformHome', () => {
       await render();
 
       expect(
-        await screen.findByLabelText('Reading your agents…'),
+        (await screen.findAllByText('Reading your agents…'))[0],
       ).toBeInTheDocument();
       expect(screen.queryByText(/is not installed/)).not.toBeInTheDocument();
     });

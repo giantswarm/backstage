@@ -184,17 +184,24 @@ describe('StartNewSession', () => {
     expect(screen.queryByText('Start a new session')).not.toBeInTheDocument();
   });
 
-  it('standalone, shows the loading indicator while the agents are loading', async () => {
-    mockUseAgents.mockReturnValue({ ...loadedAgents, isLoading: true });
+  it('standalone, shows the composer with its picker waiting while the agents load', async () => {
+    mockUseAgents.mockReturnValue({
+      ...loadedAgents,
+      rows: [],
+      isLoading: true,
+    });
 
     await render({ entryPoint: 'home', layout: 'standalone' });
 
+    // The layout stands from the first render, so it does not pop in when
+    // the agents arrive.
     expect(
-      await screen.findByLabelText('Reading your agents…'),
+      await screen.findByRole('textbox', { name: 'Prompt' }),
     ).toBeInTheDocument();
-    expect(
-      screen.queryByRole('textbox', { name: 'Prompt' }),
-    ).not.toBeInTheDocument();
+    expect(screen.getAllByText('Reading your agents…').length).toBeGreaterThan(
+      0,
+    );
+    expect(screen.queryByText('Start a new session')).not.toBeInTheDocument();
   });
 
   it('says kagent is missing in place of the composer, even while the agents load', async () => {

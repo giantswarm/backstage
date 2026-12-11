@@ -6,7 +6,6 @@ import CloseIcon from '@material-ui/icons/Close';
 import RefreshIcon from '@material-ui/icons/Refresh';
 import {
   EmptyStateCard,
-  LoadingIndicator,
   useSessionDraft,
 } from '@giantswarm/backstage-plugin-ui-react';
 
@@ -326,17 +325,18 @@ export function StartNewSession({
     return <KagentMissingCard {...kagentMissing} />;
   }
 
-  if (isLoadingAgents) {
-    return layout === 'standalone' ? (
-      <LoadingIndicator label="Reading your agents…" />
-    ) : null;
+  // Standalone, the composer is the page: it stands from the first render, its
+  // picker waiting for the agents, so the layout does not pop in a second after
+  // sign-in. The other layouts render nothing until the agents are read.
+  if (isLoadingAgents && layout !== 'standalone') {
+    return null;
   }
 
   // The same predicate the picker filters on, so the composer is never offered with
   // an empty dropdown and never withheld while a usable agent exists.
   const startable = agents.filter(isStartableAgent);
 
-  if (startable.length === 0) {
+  if (!isLoadingAgents && startable.length === 0) {
     // Nothing is deployed, the fleet answered, and there is somewhere to deploy
     // to: this is the first-run state, and it is the Agents tab's invitation
     // rather than a sentence about sessions -- creating an agent is the step
@@ -471,7 +471,7 @@ export function StartNewSession({
         linkedPrompt !== undefined && !linkedAgentPending && !interacted
       }
       agents={agents}
-      isLoadingAgents={isLoadingMoreAgents}
+      isLoadingAgents={isLoadingAgents || isLoadingMoreAgents}
       // The caller's agent (a `?agent=` link, the person's latest explicit
       // choice) first, then the restored draft's, then the suggested one, then
       // the last one used. The composer adopts a default that changes until
