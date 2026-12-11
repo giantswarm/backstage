@@ -4,12 +4,14 @@ import {
   type ApiRef,
   type BackstageIdentityApi,
   type IdentityApi,
+  type ProfileInfo,
   type ProfileInfoApi,
   type SessionApi,
   useAnalytics,
   useApiHolder,
 } from '@backstage/core-plugin-api';
 import { useSearchParams } from 'react-router-dom';
+import { reloadPage } from './reloadPage';
 
 /**
  * Where upstream's `SignInPage` remembers the provider the person last signed
@@ -39,16 +41,99 @@ function readStoredProviderId(): string | null {
   }
 }
 
+/**
+ * The profile of the person signed in with the remembered provider, kept so a
+ * portal drawn before their session is confirmed greets them by name. Goes
+ * whenever the provider is forgotten, on sign-out included.
+ */
+export const PROFILE_STORAGE_KEY = 'agent-shell:profile';
+
+function readStoredProfile(): ProfileInfo | undefined {
+  try {
+    const stored = localStorage.getItem(PROFILE_STORAGE_KEY);
+    return stored ? (JSON.parse(stored) as ProfileInfo) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function writeStoredProfile(profile: ProfileInfo) {
+  try {
+    localStorage.setItem(
+      PROFILE_STORAGE_KEY,
+      JSON.stringify({
+        displayName: profile.displayName,
+        email: profile.email,
+        picture: profile.picture,
+      }),
+    );
+  } catch {
+    // Storage blocked: the next early greeting waits for the session.
+  }
+}
+
 function writeStoredProviderId(id: string | undefined) {
   try {
     if (id) {
       localStorage.setItem(PROVIDER_STORAGE_KEY, id);
     } else {
       localStorage.removeItem(PROVIDER_STORAGE_KEY);
+      localStorage.removeItem(PROFILE_STORAGE_KEY);
     }
   } catch {
     // Storage blocked: sign-in still works, it just is not remembered.
   }
+}
+
+/**
+ * Set before the page reloads because a session restored optimistically
+ * turned out to be gone; the next load waits for the restore instead, once.
+ */
+const RESTORE_FAILED_KEY = 'agent-shell:session-restore-failed';
+
+function setRestoreFailedMark() {
+  try {
+    sessionStorage.setItem(RESTORE_FAILED_KEY, '1');
+  } catch {
+    // Storage blocked: the next load restores optimistically again.
+  }
+}
+
+/** Whether the last optimistic restore failed; reading it clears it. */
+function takeRestoreFailedMark(): boolean {
+  try {
+    const failed = sessionStorage.getItem(RESTORE_FAILED_KEY) !== null;
+    sessionStorage.removeItem(RESTORE_FAILED_KEY);
+    return failed;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * An identity whose every call waits for `ready`, except the profile, which
+ * `profile` answers at once when given. Should `ready` fail, `onFailure` runs
+ * once and the calls never settle: the page is being replaced, and nothing
+ * should act on a missing identity meanwhile.
+ */
+export function deferredIdentity(
+  ready: Promise<IdentityApi>,
+  onFailure: () => void,
+  profile?: ProfileInfo,
+): IdentityApi {
+  const settled = ready.catch(() => {
+    onFailure();
+    return new Promise<IdentityApi>(() => {});
+  });
+  return {
+    getProfileInfo: () =>
+      profile
+        ? Promise.resolve(profile)
+        : settled.then(i => i.getProfileInfo()),
+    getBackstageIdentity: () => settled.then(i => i.getBackstageIdentity()),
+    getCredentials: () => settled.then(i => i.getCredentials()),
+    signOut: () => settled.then(i => i.signOut()),
+  };
 }
 
 async function toIdentity(
@@ -59,6 +144,9 @@ async function toIdentity(
     return undefined;
   }
   const profile = await authApi.getProfile();
+  if (profile) {
+    writeStoredProfile(profile);
+  }
   return UserIdentity.create({
     identity: identity.identity,
     profile,
@@ -131,10 +219,36 @@ export function useProviderSignIn(
       setLoading(false);
       return undefined;
     }
-    let cancelled = false;
-    authApi
+    const restoring = authApi
       .getBackstageIdentity({ optional: true })
-      .then(identity => toIdentity(authApi, identity))
+      .then(identity => toIdentity(authApi, identity));
+
+    // A remembered session is nearly always still there, and asking for it
+    // takes the auth backend a second or more. The portal is drawn at once
+    // and every call it makes waits for the session; a session that turns
+    // out to be gone reloads the page once, into the wait below, so the
+    // sign-in page shows with its reason (giantswarm/giantswarm#39763).
+    if (!errorParam && !takeRestoreFailedMark()) {
+      succeed(
+        deferredIdentity(
+          restoring.then(identityApi => {
+            if (!identityApi) {
+              throw new Error('The remembered session is gone');
+            }
+            return identityApi;
+          }),
+          () => {
+            setRestoreFailedMark();
+            reloadPage();
+          },
+          readStoredProfile(),
+        ),
+      );
+      return undefined;
+    }
+
+    let cancelled = false;
+    restoring
       .then(identityApi => {
         if (cancelled) {
           writeStoredProviderId(undefined);
@@ -156,7 +270,7 @@ export function useProviderSignIn(
     return () => {
       cancelled = true;
     };
-  }, [loading, providers, apis, succeed]);
+  }, [loading, providers, apis, succeed, errorParam]);
 
   const signIn = useCallback(
     async (provider: ShellSignInProvider) => {

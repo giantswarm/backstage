@@ -4,9 +4,13 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ShellSignInPage } from './ShellSignInPage';
 import {
+  PROFILE_STORAGE_KEY,
   PROVIDER_STORAGE_KEY,
   type ShellSignInProvider,
 } from './useProviderSignIn';
+
+const mockReloadPage = jest.fn();
+jest.mock('./reloadPage', () => ({ reloadPage: () => mockReloadPage() }));
 
 const mockBrandingAssets: string[] = [];
 jest.mock('../../branding/useBranding', () => ({
@@ -89,6 +93,8 @@ function renderPage({
 describe('ShellSignInPage', () => {
   afterEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
+    mockReloadPage.mockClear();
     delete document.documentElement.dataset.agentShell;
     mockBrandingAssets.length = 0;
   });
@@ -219,10 +225,76 @@ describe('ShellSignInPage', () => {
     expect(
       screen.queryByRole('button', { name: /Sign in with/ }),
     ).not.toBeInTheDocument();
+    await expect(
+      onSignInSuccess.mock.calls[0][0].getBackstageIdentity(),
+    ).resolves.toEqual(identity);
   });
 
-  it('shows the options when the remembered session is gone', async () => {
+  it('draws the portal before the remembered session is confirmed', async () => {
     localStorage.setItem(PROVIDER_STORAGE_KEY, 'dex-auth-provider');
+    const main = mockAuthApi();
+    let confirm: (value: unknown) => void = () => {};
+    main.getBackstageIdentity.mockReturnValueOnce(
+      new Promise(resolve => {
+        confirm = resolve;
+      }) as any,
+    );
+    const { onSignInSuccess } = renderPage({ main });
+
+    await waitFor(() => expect(onSignInSuccess).toHaveBeenCalledTimes(1));
+    const credentials = jest.fn();
+    onSignInSuccess.mock.calls[0][0].getBackstageIdentity().then(credentials);
+    await Promise.resolve();
+    expect(credentials).not.toHaveBeenCalled();
+
+    confirm({ id: 'jane', token: 'token', identity });
+    await waitFor(() => expect(credentials).toHaveBeenCalledWith(identity));
+  });
+
+  it('greets with the remembered profile before the session is confirmed', async () => {
+    localStorage.setItem(PROVIDER_STORAGE_KEY, 'dex-auth-provider');
+    localStorage.setItem(
+      PROFILE_STORAGE_KEY,
+      JSON.stringify({ displayName: 'Jane Doe' }),
+    );
+    const main = mockAuthApi();
+    main.getBackstageIdentity.mockReturnValueOnce(new Promise(() => {}) as any);
+    const { onSignInSuccess } = renderPage({ main });
+
+    await waitFor(() => expect(onSignInSuccess).toHaveBeenCalledTimes(1));
+    await expect(
+      onSignInSuccess.mock.calls[0][0].getProfileInfo(),
+    ).resolves.toEqual({ displayName: 'Jane Doe' });
+  });
+
+  it('forgets the remembered profile on sign-out', async () => {
+    const { onSignInSuccess } = renderPage();
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Sign in with GitHub' }),
+    );
+    await waitFor(() => expect(onSignInSuccess).toHaveBeenCalled());
+    expect(JSON.parse(localStorage.getItem(PROFILE_STORAGE_KEY)!)).toEqual({
+      email: 'jane@example.com',
+    });
+
+    await onSignInSuccess.mock.calls[0][0].signOut();
+
+    expect(localStorage.getItem(PROFILE_STORAGE_KEY)).toBeNull();
+  });
+
+  it('reloads into the sign-in page when the remembered session is gone', async () => {
+    localStorage.setItem(PROVIDER_STORAGE_KEY, 'dex-auth-provider');
+    const main = mockAuthApi();
+    main.getBackstageIdentity.mockResolvedValueOnce(undefined as any);
+    renderPage({ main });
+
+    await waitFor(() => expect(mockReloadPage).toHaveBeenCalledTimes(1));
+    expect(sessionStorage.length).toBe(1);
+  });
+
+  it('shows the options after the reload for a session that is gone', async () => {
+    localStorage.setItem(PROVIDER_STORAGE_KEY, 'dex-auth-provider');
+    sessionStorage.setItem('agent-shell:session-restore-failed', '1');
     const main = mockAuthApi();
     main.getBackstageIdentity.mockResolvedValueOnce(undefined as any);
     const { onSignInSuccess } = renderPage({ main });
@@ -231,6 +303,7 @@ describe('ShellSignInPage', () => {
       await screen.findByRole('button', { name: 'Sign in with GitHub' }),
     ).toBeInTheDocument();
     expect(onSignInSuccess).not.toHaveBeenCalled();
+    expect(sessionStorage.length).toBe(0);
   });
 
   it('shows a failed sign-in on the page and forgets the provider', async () => {
