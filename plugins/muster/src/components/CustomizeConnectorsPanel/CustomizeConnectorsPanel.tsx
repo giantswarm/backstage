@@ -1,10 +1,4 @@
-import {
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-} from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo } from 'react';
 import {
   Alert,
   Button,
@@ -14,7 +8,6 @@ import {
   ColumnConfig,
   Flex,
   Link,
-  Switch,
   Table,
   Text,
   useTable,
@@ -78,6 +71,7 @@ import {
 } from '@giantswarm/backstage-plugin-muster-react';
 import { SESSION_ENDED_DESCRIPTION } from '../../lib/sessionEnded';
 import { useMusterInstance, useMusterSession } from '../MusterInstanceProvider';
+import { usePlatformConnectorsShown } from '../PlatformConnectorsMenu';
 import {
   SessionGate,
   SignInStatusActions,
@@ -804,19 +798,16 @@ function ConnectorsTable({
   const { onSelect: onSelectFilter, onClear: onClearFilters } =
     useOwnerFilterAddress(filters, linkedOwners);
   // The platform's own connectors (muster and the agent-platform tool group,
-  // by their label) wait behind a switch, so a person's connectors come
-  // first. Picking their tag (`?tags=agent-platform`, a retired sub-tab's
-  // link) shows them too. An overview filter only: their pages, links and
-  // tools are unchanged.
-  const [showPlatformSwitch, setShowPlatformSwitch] = useState(false);
+  // by their label) are left out at first, so a person's connectors come
+  // first: the tab's menu beside "Add connector" shows them
+  // (`PlatformConnectorsMenu`, `?platform=show`), and so does picking their
+  // tag (`?tags=agent-platform`, a retired sub-tab's link). An overview
+  // filter only: their pages, links and tools are unchanged.
+  const [platformShown] = usePlatformConnectorsShown();
   const platformTagPicked = (filters.selection[TAGS_FACET_ID] ?? []).includes(
     PLATFORM_CONNECTOR_TAG,
   );
-  const showPlatform = showPlatformSwitch || platformTagPicked;
-  const platformCount = useMemo(
-    () => filters.filtered.filter(row => isPlatformRow(row.entry.row)).length,
-    [filters.filtered],
-  );
+  const showPlatform = platformShown || platformTagPicked;
   const shownRows = useMemo(
     () =>
       showPlatform
@@ -1022,24 +1013,11 @@ function ConnectorsTable({
       <ConnectingServersNotice
         names={catalogue.error ? [] : (catalogue.data?.connecting ?? [])}
       />
-      <Flex
-        align="center"
-        justify="between"
-        gap="3"
-        style={{ flexWrap: 'wrap' }}
-      >
-        <CatalogFilterBar
-          dimensions={filters.dimensions}
-          onSelect={onSelectFilter}
-          onClear={onClearFilters}
-        />
-        <Switch
-          label={`Show platform connectors (${platformCount})`}
-          isSelected={showPlatform}
-          isDisabled={platformTagPicked}
-          onChange={setShowPlatformSwitch}
-        />
-      </Flex>
+      <CatalogFilterBar
+        dimensions={filters.dimensions}
+        onSelect={onSelectFilter}
+        onClear={onClearFilters}
+      />
       {showAddPrompt && (
         <EmptyStateCard
           title="No connectors added yet"

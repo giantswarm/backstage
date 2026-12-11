@@ -53,6 +53,7 @@ import musterPlugin, {
   CustomizeConnectorsPanel,
   CustomizeMusterProvider,
   CustomizeWorkflowsPanel,
+  PlatformConnectorsMenu,
   useMusterCustomizeCounts,
 } from '@giantswarm/backstage-plugin-muster';
 import { RETIRED_CONNECTOR_GROUP_TAGS } from '@giantswarm/backstage-plugin-muster-react';
@@ -205,6 +206,44 @@ function CreateAction({
     >
       {create.label}
     </ButtonLink>
+  );
+}
+
+/**
+ * A tab's action beside the search: its create action; on Connectors also the
+ * menu that shows or hides the platform's own connectors, which the list
+ * leaves out at first (rarely needed, so out of the way).
+ */
+function TabAction({
+  tab,
+  create,
+  fullWidth,
+}: {
+  tab: CustomizeTabId;
+  create: CustomizeTab['create'];
+  fullWidth: boolean;
+}) {
+  if (tab === 'workspaces') {
+    return <CreateWorkspaceButton fullWidth={fullWidth} />;
+  }
+  if (tab !== 'connectors') {
+    return create ? (
+      <CreateAction create={create} fullWidth={fullWidth} />
+    ) : null;
+  }
+  return (
+    <Flex
+      align="center"
+      gap="2"
+      style={fullWidth ? { width: '100%' } : undefined}
+    >
+      {create && (
+        <div style={fullWidth ? { flex: '1 1 auto' } : undefined}>
+          <CreateAction create={create} fullWidth={fullWidth} />
+        </div>
+      )}
+      <PlatformConnectorsMenu />
+    </Flex>
   );
 }
 
@@ -392,11 +431,7 @@ function CustomizeTabContent({ tab }: { tab: CustomizeTab }) {
                 onChange={setSearch}
               />
             </div>
-            {tab.id === 'workspaces' ? (
-              <CreateWorkspaceButton fullWidth={isPhone} />
-            ) : (
-              create && <CreateAction create={create} fullWidth={isPhone} />
-            )}
+            <TabAction tab={tab.id} create={create} fullWidth={isPhone} />
           </Flex>
         </Flex>
         <TabPanel tab={tab.id} search={search} />

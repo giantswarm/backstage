@@ -131,6 +131,9 @@ jest.mock('@giantswarm/backstage-plugin-muster', () => {
     CustomizeMusterProvider: ({ children }: { children: ReactNode }) =>
       children,
     useMusterCustomizeCounts: () => mockMusterCounts,
+    PlatformConnectorsMenu: () => (
+      <button type="button">More connector options</button>
+    ),
     CustomizeConnectorsPanel: function MockConnectorsPanel(props: {
       search: string;
     }) {
@@ -357,6 +360,14 @@ describe('CustomizePage', () => {
       );
     },
   );
+
+  it('puts the menu that shows the platform connectors beside Add connector', async () => {
+    await renderCustomize('/customize/connectors');
+
+    expect(
+      screen.getByRole('button', { name: 'More connector options' }),
+    ).toBeInTheDocument();
+  });
 
   it('puts Add skill beside the search, as the other tabs’ create actions, where a skill can be proposed', async () => {
     mockCanAddSkill = true;

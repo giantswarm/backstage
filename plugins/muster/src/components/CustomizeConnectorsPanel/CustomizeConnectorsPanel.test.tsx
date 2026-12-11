@@ -15,6 +15,10 @@ import { gsAuthProvidersApiRef } from '@giantswarm/backstage-plugin-gs-react';
 import { stubImageLoad } from '../../__testUtils__/stubImageLoad';
 import { customizeExternalRouteRef, mcpServersRouteRef } from '../../routes';
 import { CustomizeConnectorsPanel } from './CustomizeConnectorsPanel';
+import {
+  PLATFORM_CONNECTORS_PARAM,
+  PlatformConnectorsMenu,
+} from '../PlatformConnectorsMenu';
 import { externalUrlConsentApiRef } from '@giantswarm/backstage-plugin-ui-react';
 import {
   musterApiRef,
@@ -198,9 +202,16 @@ async function renderPanel(
   );
 }
 
-/** The switch that shows the platform's own connectors. */
-function platformSwitch() {
-  return screen.queryByRole('switch', { name: /^Show platform connectors/ });
+/**
+ * An address with `?platform=show` added: most checks here are about every
+ * row, muster's and the platform's own too, which the overview leaves out at
+ * first (the 'platform connectors' tests check the default).
+ */
+function withPlatformShown(path: string) {
+  const [pathname, query = ''] = path.split('?');
+  const params = new URLSearchParams(query);
+  params.set(PLATFORM_CONNECTORS_PARAM, 'show');
+  return `${pathname}?${params.toString()}`;
 }
 
 let appHistory: AppHistoryApi;
@@ -231,17 +242,12 @@ async function renderInPanelApp(
         '/customize/connectors': mcpServersRouteRef,
         '/customize': customizeExternalRouteRef,
       },
-      ...(path ? { initialRouteEntries: [path] } : {}),
+      initialRouteEntries: [
+        platformHidden ? (path ?? '/') : withPlatformShown(path ?? '/'),
+      ],
     },
   );
   appHistory = result.apis.get(coreApis.appHistory)!;
-  // Most checks here are about every row, muster's and the platform's own
-  // too: they turn the switch on that the overview starts with off (the
-  // 'platform connectors' tests check the default).
-  const toggle = platformSwitch();
-  if (toggle && !platformHidden) {
-    await userEvent.click(toggle);
-  }
   return result;
 }
 
@@ -1564,7 +1570,9 @@ describe('CustomizeConnectorsPanel', () => {
             <CustomizeConnectorsPanel search="" ownerOf={ownerOf} />
             <AddressControls />
           </>,
-          { path },
+          // The address checks read the owner alone: the platform's
+          // connectors stay hidden, so no ?platform=show beside it.
+          { path, platformHidden: true },
         );
       const address = () =>
         screen.getByRole('status', { name: 'Address' }).textContent;
@@ -1612,7 +1620,7 @@ describe('CustomizeConnectorsPanel', () => {
 
         await userEvent.click(screen.getByRole('button', { name: 'Back' }));
         expect(address()).toBe('');
-        expect(names()).toHaveLength(5);
+        expect(names()).toHaveLength(4); // muster hidden
       });
 
       it('drops the owner from the address when the pick is undone', async () => {
@@ -1621,7 +1629,7 @@ describe('CustomizeConnectorsPanel', () => {
         await screen.findByRole('button', { name: /Filter by owner/ });
         await pickFilter('owner', 'Golem 1');
         expect(address()).toBe('');
-        expect(names()).toHaveLength(5);
+        expect(names()).toHaveLength(4); // muster hidden
       });
 
       it("drops an organization's owner, not the platform, when the installation changes", async () => {
@@ -2153,27 +2161,49 @@ describe('CustomizeConnectorsPanel', () => {
         .getAllByRole('rowheader')
         .map(cell => within(cell).getByRole('link').textContent);
 
+    const pickFromMenu = async (item: string) => {
+      await userEvent.click(
+        screen.getByRole('button', { name: 'More connector options' }),
+      );
+      await userEvent.click(
+        await screen.findByRole('menuitem', { name: item }),
+      );
+    };
+
     it('starts with muster and the platform tool group hidden, by label', async () => {
       await renderPanel('', { platformHidden: true });
       expect(await screen.findByText('2 tools')).toBeInTheDocument();
       expect(names()).not.toContain('Muster');
       expect(names()).not.toContain('agent-manager');
       expect(names()).toEqual(expect.arrayContaining(['crm', 'lone-capi']));
-      expect(platformSwitch()).not.toBeChecked();
-      expect(platformSwitch()).toHaveAccessibleName(
-        'Show platform connectors (2)',
-      );
     });
 
-    it('shows them when the switch is turned on, and hides them again', async () => {
-      await renderPanel('', { platformHidden: true });
+    it('shows them from the menu beside "Add connector", and hides them again', async () => {
+      await renderInPanelApp(
+        <>
+          <PlatformConnectorsMenu />
+          <CustomizeConnectorsPanel search="" />
+        </>,
+        { platformHidden: true },
+      );
       expect(await screen.findByText('2 tools')).toBeInTheDocument();
-      await userEvent.click(platformSwitch()!);
+      await pickFromMenu('Show platform connectors');
       expect(names()).toEqual(
         expect.arrayContaining(['Muster', 'agent-manager', 'crm']),
       );
-      await userEvent.click(platformSwitch()!);
+      expect(appHistory.getSnapshot().location.search).toContain(
+        'platform=show',
+      );
+      await pickFromMenu('Hide platform connectors');
       expect(names()).not.toContain('agent-manager');
+    });
+
+    it('shows them where the address asks (?platform=show)', async () => {
+      await renderPanel();
+      expect(await screen.findByText('2 tools')).toBeInTheDocument();
+      expect(names()).toEqual(
+        expect.arrayContaining(['Muster', 'agent-manager']),
+      );
     });
   });
 
