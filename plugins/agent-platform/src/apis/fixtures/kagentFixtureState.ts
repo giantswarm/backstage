@@ -18,6 +18,7 @@ import {
 } from '@giantswarm/backstage-plugin-agent-platform-common';
 import {
   fixtureDataSet,
+  fixtureScenario,
   onFixtureScenarioReset,
   DAY,
   inInstallation,
@@ -31,6 +32,7 @@ import type {
   RawSessionBodies,
   StreamEnd,
 } from '../types';
+import { sendNotAcceptedError } from '../KagentApiClient';
 import { sessionRecordOf } from './agentPlatformFixtureData';
 import { FIXTURE_USER } from './fixtureIdentity';
 import {
@@ -60,6 +62,12 @@ const USAGE_MAX_SESSIONS = 60;
  * page subscribes again.
  */
 export const STREAM_CUT_MS = 55_000;
+
+/**
+ * How many tries of a message kagent refuses in `send-not-accepted` before it
+ * takes it: the page's first three backoffs, about seven seconds.
+ */
+export const REFUSED_TRIES = 3;
 
 /** How long ago a turn that keeps running last said something. */
 const WORKING_ACTIVITY_MS = 2_000;
@@ -832,6 +840,31 @@ export class KagentFixtureState {
   }
 
   /**
+   * Refuses a message as kagent does while the session's runtime is being
+   * resumed (`KAGENT_SEND_NOT_ACCEPTED`, the backend's 503): in
+   * `send-not-accepted` its first {@link REFUSED_TRIES} tries, in
+   * `send-never-accepted` every one. Counted by message, as the page sends
+   * the same message again.
+   */
+  private mustTake(messageId: string): void {
+    const scenario = fixtureScenario();
+    if (
+      scenario !== 'send-not-accepted' &&
+      scenario !== 'send-never-accepted'
+    ) {
+      return;
+    }
+    const tries = (this.refusedSends.get(messageId) ?? 0) + 1;
+    this.refusedSends.set(messageId, tries);
+    if (scenario === 'send-never-accepted' || tries <= REFUSED_TRIES) {
+      throw Object.assign(sendNotAcceptedError(100), { status: 503 });
+    }
+  }
+
+  /** The tries of each message `mustTake` refused so far. */
+  private readonly refusedSends = new Map<string, number>();
+
+  /**
    * A new turn: the person's message, replayed through the recorded stream.
    * A session whose runtime kagent lost fails the turn as kagent does.
    */
@@ -844,6 +877,7 @@ export class KagentFixtureState {
     signal?: AbortSignal,
   ): Promise<StreamEnd> {
     const session = this.session(installation, sessionId);
+    this.mustTake(message.messageId);
     this.mustAccept(installation, session, 'task');
     const taskId = globalThis.crypto.randomUUID();
     const frames = streamedTurn({

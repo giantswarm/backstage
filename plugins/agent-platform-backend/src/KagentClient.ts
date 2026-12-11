@@ -52,7 +52,9 @@ import {
   isUpstreamError,
   mapConnectError,
   boundedMessage,
+  readSendNotAccepted,
   rpcName,
+  sendNotAcceptedError,
   turnPendingError,
 } from './kagent/errors';
 import {
@@ -1460,6 +1462,10 @@ export class KagentClient {
    * How a send's failures read: the session is gone, or busy, or refused it.
    */
   private sendContext(rpc: DescMethod): ErrorContext {
+    const busy = (reason: string) =>
+      new ConflictError(
+        `The agent on installation '${this.installation.name}' is still working on the previous message: ${reason}`,
+      );
     return {
       call: rpcName(rpc),
       endpoint: 'agent messaging',
@@ -1471,10 +1477,25 @@ export class KagentClient {
       // One active task per session: a second message during a turn is not a
       // queued reply but a competing one, and the gateway refuses it. A 409 the
       // composer already explains ("the agent is working").
-      unsupportedOperation: reason =>
-        new ConflictError(
-          `The agent on installation '${this.installation.name}' is still working on the previous message: ${reason}`,
-        ),
+      unsupportedOperation: busy,
+      // kagent refusing a send it did not take, because the session's runtime
+      // cannot take it yet (resumed, its workspace still attaching), is no
+      // turn in progress: a 503 the page sends again after kagent's delay.
+      // Every other refusal stays the 409 of a busy session.
+      failedPrecondition: (reason, error) => {
+        const notAccepted = readSendNotAccepted(error);
+        if (notAccepted) {
+          return sendNotAcceptedError(
+            `The agent on installation '${this.installation.name}' could not take the message yet; send it again once the session is available: ${reason}`,
+            notAccepted.retryAfterMs,
+          );
+        }
+        return isUnsupportedOperation(reason)
+          ? busy(reason)
+          : new ConflictError(
+              `The kagent API for installation '${this.installation.name}' reported a conflict: ${reason}`,
+            );
+      },
     };
   }
 

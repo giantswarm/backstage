@@ -118,11 +118,37 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
   {
     title: 'Session',
     route: '/sessions/:installation/:sessionId',
-    rows: data =>
-      firstOfEachNote(data, data.sessions, session => ({
+    rows: data => {
+      const rows = firstOfEachNote(data, data.sessions, session => ({
         name: session.title,
         path: `/sessions/${session.installation}/${session.id}`,
-      })),
+      }));
+      // A send kagent does not take while the runtime comes back, on the
+      // session whose runtime is suspended: send a message to see it.
+      const suspended = data.sessions.find(
+        session =>
+          session.state === 'suspended' &&
+          reachable(data).has(session.installation),
+      );
+      if (suspended) {
+        const path = `/sessions/${suspended.installation}/${suspended.id}`;
+        rows.push(
+          {
+            name: 'send-not-accepted',
+            shows:
+              "Send a message: kagent does not take it until its fourth try; the page says the agent's workspace is being restored and sends it again, then the turn runs.",
+            path: `${path}?fixtures=send-not-accepted`,
+          },
+          {
+            name: 'send-never-accepted',
+            shows:
+              'Send a message: kagent never takes it; after about 40 seconds of sending again the message is back in the box, with Send again.',
+            path: `${path}?fixtures=send-never-accepted`,
+          },
+        );
+      }
+      return rows;
+    },
   },
   {
     title: 'Agent',

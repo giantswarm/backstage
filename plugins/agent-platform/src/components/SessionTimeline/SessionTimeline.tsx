@@ -137,14 +137,19 @@ const useStyles = makeStyles(theme => ({
  *   whether the turn finished.
  * - `following`: that read came back and the turn is still running. Its preview
  *   is gone for good; the poll delivers the reply when the turn ends.
+ * - `restoring`: no stream yet: kagent did not take the message because the
+ *   session's runtime is being resumed, and the message is being sent again
+ *   (`useSendMessage`). No turn is running.
  */
-export type StreamLossPhase = 'reconnecting' | 'checking' | 'following';
+export type StreamLossPhase =
+  'reconnecting' | 'checking' | 'following' | 'restoring';
 
 const STREAM_LOST_LABELS: Record<StreamLossPhase, string> = {
   reconnecting: 'The live view was interrupted. Reconnecting…',
   checking: 'Could not restore the live view. Checking the result…',
   following:
     'Could not restore the live view. The agent is still working, and its reply appears when the turn finishes.',
+  restoring: "The agent's workspace is being restored. Sending again…",
 };
 
 /**

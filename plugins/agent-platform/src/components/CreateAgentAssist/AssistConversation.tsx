@@ -6,6 +6,7 @@ import { makeStyles } from '@material-ui/core';
 import { AWAITING_INPUT_STATES } from '@giantswarm/backstage-plugin-agent-platform-common';
 import { ExternalLink } from '@giantswarm/backstage-plugin-ui-react';
 
+import { isSendNotAcceptedError } from '../../apis';
 import { useAnswerConfirmation } from '../../hooks/useAnswerConfirmation';
 import { useKagentCapabilities } from '../../hooks/useKagentCapabilities';
 import { useSendMessage } from '../../hooks/useSendMessage';
@@ -127,7 +128,9 @@ export function AssistConversation({
   // stream could not be: the working row says which.
   let streamLost: StreamLossPhase | undefined;
   if (showWorking) {
-    if (send.isReconnecting || confirmation.isReconnecting) {
+    if (send.isRetrying) {
+      streamLost = 'restoring';
+    } else if (send.isReconnecting || confirmation.isReconnecting) {
       streamLost = 'reconnecting';
     } else if (send.isStreamLost || confirmation.isStreamLost) {
       streamLost = 'following';
@@ -262,6 +265,7 @@ export function AssistConversation({
               : undefined
           }
           error={send.error?.message}
+          offersResend={isSendNotAcceptedError(send.error)}
           restore={send.failed}
           onSubmit={text => {
             // Errors surface through the hook's `error`, shown by the composer.

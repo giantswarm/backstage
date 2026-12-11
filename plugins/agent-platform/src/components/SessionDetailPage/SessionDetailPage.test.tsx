@@ -26,6 +26,7 @@ import type { EgressRefusal } from '../../lib/egressRefusals';
 import { remedyNeedsAgent } from '../../lib/egressRemedy';
 import { TINY_PNG_BASE64 } from '../../lib/__fixtures__/images';
 import {
+  describeSessionState,
   normalizeSessionDetail,
   normalizeTaskList,
   readNewestTaskState,
@@ -36,6 +37,7 @@ import {
 } from '@giantswarm/backstage-plugin-ui-react';
 import { buildContinuationPrompt } from '../../lib/continuationPrompt';
 import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster-react';
+import { SEND_NOT_ACCEPTED_MESSAGE, sendNotAcceptedError } from '../../apis';
 import { SessionDetailPage } from './SessionDetailPage';
 import {
   mockCollapsibleLayout,
@@ -396,6 +398,7 @@ function idleSend(
     stream: null,
     isReconnecting: false,
     isStreamLost: false,
+    isRetrying: false,
     failed: null,
     error: null,
     timeouts: undefined,
@@ -2217,6 +2220,69 @@ describe('SessionDetailPage', () => {
         expect(
           screen.queryByText(/still working on the previous turn/),
         ).not.toBeInTheDocument();
+      });
+    });
+
+    describe('a send kagent did not take because the runtime is not back yet', () => {
+      // An idle session: its last turn ended long ago.
+      const idleView: SessionDetailView = {
+        ...loadedView,
+        state: describeSessionState('completed'),
+        isAgentWorking: false,
+        currentTaskId: 'task-9',
+      };
+
+      it('says the workspace is being restored while it sends again, with no Stop', async () => {
+        mockUseSessionDetail.mockReturnValue(idleView);
+        mockUseSendMessage.mockReturnValue(
+          idleSend({
+            isSending: true,
+            isRetrying: true,
+            pending: { messageId: 'm-1', text: 'hello again' },
+          }),
+        );
+        await render();
+
+        expect(
+          screen.getByText(
+            "The agent's workspace is being restored. Sending again…",
+          ),
+        ).toBeInTheDocument();
+        expect(
+          screen.queryByText(/still working on the previous turn/),
+        ).not.toBeInTheDocument();
+        expect(
+          screen.queryByRole('button', { name: /Stop the turn/ }),
+        ).not.toBeInTheDocument();
+      });
+
+      it('once the retries are spent, says the send can go again and sends the box', async () => {
+        mockUseSessionDetail.mockReturnValue(idleView);
+        mockUseSendMessage.mockReturnValue(
+          idleSend({
+            error: sendNotAcceptedError(100),
+            failed: { messageId: 'm-refused', text: 'the refused message' },
+          }),
+        );
+        await render();
+
+        expect(screen.getByText('Message not sent')).toBeInTheDocument();
+        expect(screen.getByText(SEND_NOT_ACCEPTED_MESSAGE)).toBeInTheDocument();
+        expect(
+          screen.queryByText(/still working on the previous turn/),
+        ).not.toBeInTheDocument();
+        expect(
+          screen.queryByRole('button', { name: /Stop the turn/ }),
+        ).not.toBeInTheDocument();
+        expect(composer()).toHaveValue('the refused message');
+
+        await userEvent.click(
+          screen.getByRole('button', { name: 'Send again' }),
+        );
+        expect(mockSendMessage).toHaveBeenCalledWith(
+          'the refused message',
+          expect.anything(),
+        );
       });
     });
 

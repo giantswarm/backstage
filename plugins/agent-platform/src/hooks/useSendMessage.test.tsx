@@ -8,7 +8,7 @@ import {
   QueryClientProvider,
   useQuery,
 } from '@tanstack/react-query';
-import { kagentApiRef } from '../apis';
+import { kagentApiRef, sendNotAcceptedError } from '../apis';
 import { KagentApi } from '../apis/types';
 import { useSendMessage } from './useSendMessage';
 import { StreamTurn } from '../lib/kagentStreamTurn';
@@ -478,6 +478,97 @@ describe('useSendMessage', () => {
     );
     expect(result.current.pending).toBeNull();
     expect(analyticsApi.captureEvent).not.toHaveBeenCalled();
+  });
+
+  describe('a send kagent did not take yet', () => {
+    /** The backend's 409 for a session busy with a turn, as the client names it. */
+    function conflict(): Error {
+      const error = new Error(
+        "The agent on installation 'gazelle' is still working on the previous message",
+      );
+      error.name = 'ConflictError';
+      return error;
+    }
+
+    it('sends the same message again, and says so meanwhile, until kagent takes it', async () => {
+      jest.useFakeTimers();
+      try {
+        streamMessage
+          .mockRejectedValueOnce(sendNotAcceptedError(100))
+          .mockResolvedValueOnce(undefined);
+        const { result } = renderWith();
+
+        let sending: Promise<void> = Promise.resolve();
+        act(() => {
+          sending = result.current.sendMessage('hello');
+        });
+        await waitFor(() => expect(result.current.isRetrying).toBe(true));
+        // No turn runs and nothing failed: the message stays as sent.
+        expect(result.current.error).toBeNull();
+        expect(result.current.failed).toBeNull();
+        expect(result.current.pending?.text).toBe('hello');
+
+        await act(async () => {
+          // The backoff's first second, longer than kagent's 100 ms.
+          await jest.advanceTimersByTimeAsync(1_000);
+          await sending;
+        });
+
+        expect(streamMessage).toHaveBeenCalledTimes(2);
+        // The same message, not a second one.
+        expect(streamMessage.mock.calls[1][3].messageId).toBe(sentMessageId());
+        expect(result.current.isRetrying).toBe(false);
+        expect(result.current.error).toBeNull();
+        expect(result.current.failed).toBeNull();
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('gives up after the bound, handing the text back with the reason', async () => {
+      jest.useFakeTimers();
+      try {
+        streamMessage.mockRejectedValue(sendNotAcceptedError(100));
+        const { result } = renderWith();
+
+        let sending: Promise<void> = Promise.resolve();
+        act(() => {
+          sending = result.current.sendMessage('an expensive prompt');
+        });
+        await act(async () => {
+          await jest.advanceTimersByTimeAsync(60_000);
+          await sending.catch(() => {});
+        });
+
+        // 1 + 2 + 4 + 8 + 8 + 8 + 8 s of pauses fit in 45 s; the next does not.
+        expect(streamMessage).toHaveBeenCalledTimes(8);
+        expect(result.current.isRetrying).toBe(false);
+        expect(result.current.error?.name).toBe('SendNotAcceptedError');
+        expect(result.current.failed).toEqual(
+          expect.objectContaining({ text: 'an expensive prompt' }),
+        );
+        expect(result.current.pending).toBeNull();
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('reports a session busy with a turn at once, as before', async () => {
+      streamMessage.mockRejectedValue(conflict());
+      const { result } = renderWith();
+
+      await act(async () => {
+        await expect(result.current.sendMessage('hello')).rejects.toThrow(
+          'still working',
+        );
+      });
+
+      expect(streamMessage).toHaveBeenCalledTimes(1);
+      expect(result.current.isRetrying).toBe(false);
+      await waitFor(() =>
+        expect(result.current.error?.name).toBe('ConflictError'),
+      );
+    });
   });
 
   it('hands the failed message back so its text is not lost', async () => {
