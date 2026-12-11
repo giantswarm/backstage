@@ -164,6 +164,12 @@ export {
   useMusterKeyedServers,
   useMusterKeyedServersState,
 } from './hooks/useMusterKeyedServers';
+export {
+  MCP_USAGE_STALE_MS,
+  mcpToolLatencyQueryKey,
+  mcpUsageQueryKey,
+  useMcpUsagePrefetch,
+} from './hooks/useMcpUsagePrefetch';
 export { useMusterPluginApi } from './hooks/useMusterPluginApi';
 export {
   musterServerListQueryKey,

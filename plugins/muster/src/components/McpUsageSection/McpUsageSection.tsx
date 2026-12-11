@@ -22,6 +22,7 @@ import {
   musterApiRef,
   connectorNames,
   connectorPageKeys,
+  mcpUsageQueryKey,
   type MCPServer,
   type McpUsage,
 } from '@giantswarm/backstage-plugin-muster-react';
@@ -305,7 +306,7 @@ function McpUsageBody() {
   const hours = windowDays * 24;
 
   const { data, error, isPending, fetchStatus } = useQuery({
-    queryKey: ['muster', 'mcp-usage', activeInstallation, hours],
+    queryKey: mcpUsageQueryKey(activeInstallation, hours),
     queryFn: () =>
       musterApi.getMcpUsage({
         installation: activeInstallation,
