@@ -286,9 +286,7 @@ describe('StartNewSession', () => {
       expect(
         screen.getByRole('textbox', { name: 'Prompt' }),
       ).toBeInTheDocument();
-      expect(
-        screen.getByText('Checking whether sessions can start…'),
-      ).toBeInTheDocument();
+      expect(screen.getAllByText('Loading…')[0]).toBeInTheDocument();
       expect(
         screen.queryByText(/Sessions cannot start/),
       ).not.toBeInTheDocument();

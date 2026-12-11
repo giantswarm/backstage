@@ -502,7 +502,7 @@ function describeAgent(
 ): string | undefined {
   if (!isStartableAgent(agent)) {
     if (agent.readiness === 'ready' && agent.isSessionPending) {
-      return 'Checking whether a session can start…';
+      return 'Loading…';
     }
     const reason = agent.sessionBlocker ?? agent.readinessMessage;
     return reason ? `Unavailable: ${shorten(reason)}` : 'Unavailable right now';
@@ -1092,7 +1092,7 @@ export function NewSessionComposer({
   if (awaitingAgent && readingAgents) {
     caption = 'Reading your agents…';
   } else if (checkingSessions) {
-    caption = 'Checking whether sessions can start…';
+    caption = 'Loading…';
   } else if (awaitingAgent) {
     caption = 'Choose an agent first.';
   } else if (isTooLong) {
