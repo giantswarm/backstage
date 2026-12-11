@@ -10,6 +10,7 @@ import {
 } from 'react';
 import {
   EmptyStateCard,
+  PHONE_MAX_HEIGHT,
   ShellDocumentTitle,
   UnreachableInstallationsAlert,
 } from '@giantswarm/backstage-plugin-ui-react';
@@ -91,6 +92,11 @@ const useStyles = makeStyles({
     // JSS puts the fallback first, so browsers without dvh keep vh.
     fallbacks: {
       marginTop: '20vh',
+    },
+    // A short view (a phone held sideways, a short window) has no room to
+    // spare above the greeting: the composer would fall below the fold.
+    [`@media (max-height: ${PHONE_MAX_HEIGHT}px)`]: {
+      marginTop: 0,
     },
   },
 });
