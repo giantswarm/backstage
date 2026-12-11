@@ -36,14 +36,19 @@ const useStyles = makeStyles({
     position: 'fixed',
     left: 0,
     right: 0,
-    bottom: 0,
     zIndex: 1000,
-    // The shell's one source of truth for how much the bar covers
-    // (agent-shell.css): sidebarConfig.mobileSidebarHeight plus the iOS
-    // home-indicator inset, which the padding reserves so the items stay
-    // above it. The session composer docks above the same variable.
-    height: `var(--agent-shell-mobile-bar-height, ${sidebarConfig.mobileSidebarHeight}px)`,
-    paddingBottom: 'env(safe-area-inset-bottom)',
+    // Its top sits at --agent-shell-mobile-bar-height (agent-shell.css):
+    // sidebarConfig.mobileSidebarHeight plus the live bottom inset, the
+    // shell's one source of truth for how much the bar covers, which the
+    // session composer docks above. The bar is as tall as the largest inset
+    // needs and pulled down by what the live one does not use, the layout
+    // Chrome's edge-to-edge guide asks for: a padding on the live inset
+    // makes Chrome on Android keep its chin, a blank strip under the bar
+    // that stays above the keyboard while typing.
+    height: `calc(${sidebarConfig.mobileSidebarHeight}px + var(--agent-shell-max-inset-bottom, 0px))`,
+    paddingBottom: 'var(--agent-shell-max-inset-bottom, 0px)',
+    bottom:
+      'calc(env(safe-area-inset-bottom, 0px) - var(--agent-shell-max-inset-bottom, 0px))',
     // Fixed to the viewport, so the body's notch padding misses it.
     paddingLeft: 'env(safe-area-inset-left)',
     paddingRight: 'env(safe-area-inset-right)',
