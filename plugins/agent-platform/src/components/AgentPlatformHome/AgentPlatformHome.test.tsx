@@ -435,6 +435,7 @@ describe('AgentPlatformHome', () => {
     expect(block).toContainElement(
       screen.getByRole('textbox', { name: 'Prompt' }),
     );
+    expect(getComputedStyle(block!).marginTop).toBe('20dvh');
   });
 
   it('explains an environment that could not be asked whether it runs kagent', async () => {

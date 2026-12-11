@@ -403,9 +403,8 @@ function AgentPlatformHomeContent({
   );
 
   return (
-    // `mb="0"`: bui's Container adds a bottom margin of its own, which made
-    // the page ~32px taller than the view it centres in — a scroll for
-    // nothing, on every phone (T22 P6).
+    // `mb="0"`: bui's Container adds a bottom margin of its own, a scroll for
+    // nothing on every phone (T22 P6).
     <Container py="6" mb="0">
       <Box maxWidth="720px" mx="auto" width="100%" className={classes.anchored}>
         <Flex direction="column" gap="6">
