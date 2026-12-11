@@ -1,6 +1,9 @@
 import { type ReactNode, useMemo } from 'react';
 import type { RouteTabCount } from '@giantswarm/backstage-plugin-ui-react';
-import { serverPageRows } from '@giantswarm/backstage-plugin-muster-react';
+import {
+  isPlatformRow,
+  serverPageRows,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { MusterProviders } from '../MusterProviders';
 import { useMusterInstance } from '../MusterInstanceProvider';
 
@@ -16,27 +19,17 @@ const LOADING: Required<MusterCustomizeCounts> = {
 };
 
 /**
- * The connectors (one per server family, singular server and muster itself,
- * where muster runs) and the workflows of
- * the active muster. Must be called inside a `CustomizeMusterProvider`.
+ * The connectors the Connectors tab lists at first (one per server family and
+ * singular server; muster and the platform's own connectors wait behind its
+ * switch, `isPlatformRow`, so they are not counted) and the workflows of the
+ * active muster. Must be called inside a `CustomizeMusterProvider`.
  */
 export function useMusterCustomizeCounts(): MusterCustomizeCounts {
-  const {
-    mcpServers,
-    workflows,
-    isLoading,
-    isLoadingWorkflows,
-    activeInstallation,
-  } = useMusterInstance();
-  const withMuster = activeInstallation !== undefined;
-  // muster itself counts only where it runs: without a muster installation
-  // the list is not shown.
+  const { mcpServers, workflows, isLoading, isLoadingWorkflows } =
+    useMusterInstance();
   const connectors = useMemo(
-    () =>
-      serverPageRows(mcpServers).filter(
-        row => row.kind !== 'core' || withMuster,
-      ).length,
-    [mcpServers, withMuster],
+    () => serverPageRows(mcpServers).filter(row => !isPlatformRow(row)).length,
+    [mcpServers],
   );
   if (isLoading) {
     return LOADING;

@@ -2,6 +2,7 @@ import { renderHook } from '@testing-library/react';
 import {
   MCPServer,
   MusterWorkflow,
+  TOOL_GROUP_LABEL,
 } from '@giantswarm/backstage-plugin-muster-react';
 import { makeTestMusterInstance } from '../MusterInstanceProvider/testInstance';
 import { useMusterCustomizeCounts } from './CustomizeMusterProvider';
@@ -11,12 +12,15 @@ jest.mock('../MusterInstanceProvider', () => ({
   useMusterInstance: () => mockInstance,
 }));
 
-function server(name: string, family?: string) {
+function server(name: string, family?: string, toolGroup?: string) {
   return new MCPServer(
     {
       apiVersion: 'muster.giantswarm.io/v1alpha1',
       kind: 'MCPServer',
-      metadata: { name },
+      metadata: {
+        name,
+        ...(toolGroup ? { labels: { [TOOL_GROUP_LABEL]: toolGroup } } : {}),
+      },
       spec: {
         type: 'streamable-http',
         url: 'https://x.test/mcp',
@@ -30,7 +34,7 @@ function server(name: string, family?: string) {
 }
 
 describe('useMusterCustomizeCounts', () => {
-  it('counts a family once, muster itself, and the workflows', () => {
+  it('counts a family once and the workflows, muster itself not', () => {
     mockInstance = makeTestMusterInstance({
       mcpServers: [
         server('a-kubernetes', 'kubernetes'),
@@ -51,7 +55,7 @@ describe('useMusterCustomizeCounts', () => {
     });
     const { result } = renderHook(() => useMusterCustomizeCounts());
     expect(result.current).toEqual({
-      connectors: 3,
+      connectors: 2,
       workflows: 1,
     });
   });
@@ -62,14 +66,28 @@ describe('useMusterCustomizeCounts', () => {
       isLoadingWorkflows: true,
     });
     const { result } = renderHook(() => useMusterCustomizeCounts());
-    // github, and muster itself among the internal ones.
     expect(result.current).toEqual({
-      connectors: 2,
+      connectors: 1,
       workflows: 'loading',
     });
   });
 
-  it('leaves muster out where no installation runs it', () => {
+  it('leaves out what the Connectors tab hides at first: muster and the platform tool group', () => {
+    mockInstance = makeTestMusterInstance({
+      mcpServers: [
+        server('agent-manager', undefined, 'agent-platform'),
+        server('kagent', undefined, 'agent-platform'),
+        server('a-kubernetes', 'kubernetes', 'infrastructure'),
+        server('github'),
+      ],
+    });
+    const { result } = renderHook(() => useMusterCustomizeCounts());
+    // The kubernetes family and github; the list shows the others behind its
+    // switch.
+    expect(result.current).toEqual({ connectors: 2, workflows: 0 });
+  });
+
+  it('counts nothing where no installation runs muster', () => {
     mockInstance = makeTestMusterInstance({
       activeInstallation: undefined,
       mcpServers: [],
