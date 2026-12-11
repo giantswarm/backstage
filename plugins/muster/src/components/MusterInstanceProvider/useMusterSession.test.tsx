@@ -4,11 +4,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { TestApiProvider } from '@backstage/test-utils';
 import { SESSION_EXPIRED_MESSAGE } from '@giantswarm/backstage-plugin-kubernetes-react';
 import {
-  MusterApi,
+  type MusterApi,
   musterApiRef,
   MusterTokenMintError,
   sessionExpiredError,
-} from '../../apis';
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
   MusterInstance,
   MusterInstanceContext,

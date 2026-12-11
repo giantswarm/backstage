@@ -2,7 +2,7 @@ import { fetchApiRef, useApi } from '@backstage/core-plugin-api';
 import { useIsRestoring, useQuery } from '@tanstack/react-query';
 import { isAwaitingData } from '@giantswarm/backstage-plugin-ui-react';
 import { useMemo } from 'react';
-import { useInstallations } from '../../apis/installations';
+import { useInstallations } from '@giantswarm/backstage-plugin-gs-react';
 
 const STATUS_CHECK_TIMEOUT = 5000;
 const STATUS_CHECK_INTERVAL = 20000;

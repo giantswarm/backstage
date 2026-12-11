@@ -7,8 +7,7 @@ import {
   fixtureScenarioError,
   withFixtureScenario,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- model-manager's tools are called through muster.
-import type { MusterApi } from '@giantswarm/backstage-plugin-muster';
+import type { MusterApi } from '@giantswarm/backstage-plugin-muster-react';
 
 import type { ModelManagerApi, TryServedModelResult } from '../ModelManagerApi';
 import { ModelManagerApiClient } from '../ModelManagerApiClient';

@@ -1,6 +1,6 @@
 import { configApiRef } from '@backstage/core-plugin-api';
 import type { ApiHolder } from '@backstage/frontend-plugin-api';
-import { gsAuthProvidersApiRef } from '@giantswarm/backstage-plugin-gs';
+import { gsAuthProvidersApiRef } from '@giantswarm/backstage-plugin-gs-react';
 
 /**
  * Whether the portal has a GitHub login behind `githubAuthApiRef` (the app's

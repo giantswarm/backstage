@@ -3,7 +3,8 @@ import { useAgentIconUrl } from './useAgentIconUrl';
 
 let mockInstallations: { name: string; baseDomain?: string }[] = [];
 
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useInstallations: () => ({
     installations: mockInstallations,
     isLoading: false,

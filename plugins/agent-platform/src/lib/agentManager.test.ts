@@ -13,11 +13,11 @@ import {
   supportsTags,
 } from './agentManager';
 import {
-  looksNotConnected,
   MusterUnauthorizedError,
   PORTAL_SESSION_ENDED_MESSAGE,
   PortalSessionEndedError,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
+import { looksNotConnected } from '@giantswarm/backstage-plugin-gs-common';
 
 describe('agentManagerToolName', () => {
   it('addresses the tool the way muster exposes an aggregated server', () => {

@@ -1,7 +1,7 @@
 import { Alert, Button, Flex, Skeleton, Text } from '@backstage/ui';
 
 import { EDITOR_PAGE_SIZE } from '../../hooks/useWorkspaceEditor';
-import { isPortalSessionRefusal } from '@giantswarm/backstage-plugin-muster';
+import { isPortalSessionRefusal } from '@giantswarm/backstage-plugin-muster-react';
 import { shortAge } from '../../lib/shortAge';
 import {
   classifyWorkspaceManagerError,

@@ -1,4 +1,4 @@
-import { MimirMetricSample } from '../../apis/mimir/types';
+import { MimirMetricSample } from '@giantswarm/backstage-plugin-gs-react';
 
 /**
  * The state of one status condition as far as the metrics can tell.

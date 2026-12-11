@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
-import { musterInstallationsQueryKey } from '@giantswarm/backstage-plugin-muster';
+import { musterInstallationsQueryKey } from '@giantswarm/backstage-plugin-muster-react';
 
 import { musterPagesOf, type MusterPages } from '../lib/urlElicitation';
-import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster-react';
 
 /**
  * Where the installation's muster serves its own pages (sign-in, approval),

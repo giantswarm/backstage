@@ -1,6 +1,6 @@
 import { Observable } from '@backstage/types';
 import ObservableImpl from 'zen-observable';
-import { MutedInstallationsApi } from './types';
+import { MutedInstallationsApi } from '@giantswarm/backstage-plugin-gs-react';
 
 const STORAGE_KEY = 'gs-muted-installations';
 

@@ -31,11 +31,10 @@ import {
   type StackedRowItem,
 } from '@giantswarm/backstage-plugin-ui-react';
 
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Connector sign-in uses muster's shared alert.
 import {
   ConnectorSignInAlert,
   type ConnectorSignIn,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 import type { ModelCacheRow } from '../../hooks/useGpuNodePools';
 import { describeWhereItRuns } from '../../lib/whereItRuns';

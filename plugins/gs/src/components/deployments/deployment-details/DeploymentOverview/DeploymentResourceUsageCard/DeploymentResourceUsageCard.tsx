@@ -11,7 +11,7 @@ import {
   getWorkloadPodPrefix,
 } from '../../../utils/getWorkloadIdentifiers';
 import { useMimirResourceUsage } from '../../../../hooks/useMimirResourceUsage';
-import { useMimirAvailable } from '../../../../hooks/useMimirAvailable';
+import { useMimirAvailable } from '@giantswarm/backstage-plugin-gs-react';
 
 const useStyles = makeStyles(theme => ({
   metricRow: {

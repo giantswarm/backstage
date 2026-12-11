@@ -15,8 +15,8 @@
  * `internal/api` of giantswarm/toolchain-manager.
  */
 
-import { looksNotConnected } from '@giantswarm/backstage-plugin-muster';
 import type { WorkspaceProvider } from './workspaceManager';
+import { looksNotConnected } from '@giantswarm/backstage-plugin-gs-common';
 
 /** The MCPServer name muster registers the toolchain-manager under. */
 export const TOOLCHAIN_MANAGER_SERVER = 'toolchain-manager';
@@ -300,17 +300,111 @@ export function toolchainLabel(pick: ToolchainPick): string {
   return `${pick.name} ${pick.version ? imageTag(pick.version) : 'latest'}`;
 }
 
-/** Whether two sets of toolchains mount the same images. */
-export function samePicks(
-  a: readonly ToolchainPick[],
-  b: readonly ToolchainPick[],
+/**
+ * What the new-session composer knows of an installation's toolchains:
+ * `loading` until agent-manager and the toolchain list have answered;
+ * `unsupported` where agent-manager mounts no toolchains; `unreadable` where
+ * the list cannot be read (toolchain-manager missing, a failed read, a grant
+ * still to give); `listed`, with the toolchains it lists.
+ */
+export type ToolchainOffer = {
+  installation: string;
+  status: 'loading' | 'unsupported' | 'unreadable' | 'listed';
+  toolchains: readonly Toolchain[];
+};
+
+/** Whether the toolchains list a pick: its name, and its version where one is pinned. */
+export function offersPick(
+  toolchains: readonly Toolchain[],
+  pick: ToolchainPick,
 ): boolean {
-  const key = (picks: readonly ToolchainPick[]) =>
-    picks
-      .map(toolchainEntry)
-      .sort((x, y) => x.localeCompare(y))
-      .join(',');
-  return key(a) === key(b);
+  return toolchains.some(
+    toolchain =>
+      toolchain.name === pick.name &&
+      (!pick.version ||
+        toolchain.versions.some(
+          version => imageTag(version) === imageTag(pick.version!),
+        )),
+  );
+}
+
+/** A person's choice of toolchains for the agent now selected (`carryToolchains`). */
+export type CarriedToolchains = {
+  /** What the session mounts; `undefined` for the agent's defaults. */
+  picks: ToolchainPick[] | undefined;
+  /** The picks the installation does not list, left out of `picks`. */
+  dropped: ToolchainPick[];
+  /** The installation has not answered yet: a start waits for it. */
+  pending: boolean;
+  /**
+   * Why the choice does not apply and the agent's defaults do: the list
+   * cannot be read, or the installation lists no toolchains.
+   */
+  notApplied?: 'unreadable' | 'none';
+};
+
+/**
+ * A person's choice of toolchains, made on any installation, for the agent
+ * now selected: only the picks its installation lists, never something else
+ * in their place. Without a choice, where agent-manager mounts no
+ * toolchains, where the list cannot be read and where it lists none, the
+ * agent's defaults apply (`picks` is `undefined`). Until the installation has
+ * answered, the choice is `pending`.
+ */
+export function carryToolchains(
+  choice: readonly ToolchainPick[] | undefined,
+  installation: string,
+  offer: ToolchainOffer | undefined,
+): CarriedToolchains {
+  if (!choice) {
+    return { picks: undefined, dropped: [], pending: false };
+  }
+  if (offer?.installation !== installation || offer.status === 'loading') {
+    return { picks: undefined, dropped: [], pending: true };
+  }
+  if (offer.status === 'unsupported') {
+    return { picks: undefined, dropped: [], pending: false };
+  }
+  if (offer.status === 'unreadable') {
+    return {
+      picks: undefined,
+      dropped: [],
+      pending: false,
+      notApplied: 'unreadable',
+    };
+  }
+  if (offer.toolchains.length === 0) {
+    return {
+      picks: undefined,
+      dropped: [],
+      pending: false,
+      notApplied: 'none',
+    };
+  }
+  return {
+    picks: choice.filter(pick => offersPick(offer.toolchains, pick)),
+    dropped: choice.filter(pick => !offersPick(offer.toolchains, pick)),
+    pending: false,
+  };
+}
+
+/**
+ * The choice after the person changed the picks on an installation that
+ * lists `toolchains`: their new picks, and the earlier picks it does not
+ * list, which they could not see there and which apply again elsewhere.
+ * A new pick of a name replaces every earlier pick of it.
+ */
+export function mergeToolchainChoice(
+  choice: readonly ToolchainPick[] | undefined,
+  toolchains: readonly Toolchain[],
+  next: readonly ToolchainPick[],
+): ToolchainPick[] {
+  const unseen = (choice ?? []).filter(
+    pick =>
+      !offersPick(toolchains, pick) &&
+      !next.some(other => other.name === pick.name),
+  );
+  return [...unseen, ...next].sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export type ToolchainManagerErrorKind = 'unavailable' | 'failed';

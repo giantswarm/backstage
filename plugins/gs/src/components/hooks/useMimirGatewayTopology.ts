@@ -1,6 +1,8 @@
 import { useMemo } from 'react';
-import { useMimirQuery } from './useMimirQuery';
-import { clusterMetricsSelector } from './promql';
+import {
+  useMimirQuery,
+  clusterMetricsSelector,
+} from '@giantswarm/backstage-plugin-gs-react';
 import {
   GatewayApiGatewayInfo,
   GatewayApiGatewayListenerInfo,

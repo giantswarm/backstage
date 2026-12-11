@@ -10,14 +10,13 @@ import {
 import { useApi } from '@backstage/core-plugin-api';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { isAwaitingData } from '@giantswarm/backstage-plugin-ui-react';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Sessions use the shared installation inventory and scope.
 import {
   applyInstallationScope,
   useInstallationInventory,
   useInstallations,
   useInstallationScope,
   type InstallationScope,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-react';
 import { isListableSession } from '@giantswarm/backstage-plugin-agent-platform-common';
 import { kagentApiRef } from '../../apis';
 import { sessionsQueryKey } from '../../lib/queryKeys';
@@ -31,7 +30,7 @@ import {
   type ReadFailure,
 } from '../../lib/readFailure';
 import { readSessionsOnce } from '../../lib/readSessionsOnce';
-import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster';
+import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster-react';
 import {
   SessionRow,
   sortSessionRows,

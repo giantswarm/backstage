@@ -5,7 +5,7 @@ import {
   useInstallations,
   useInstallationScope,
   type InstallationScope,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-react';
 import { useReachableInstallations } from '../../hooks/useReachableInstallations';
 import {
   findServedModel,

@@ -11,11 +11,10 @@ import {
   fixturePublicNamespaceOf,
   type OrganizationRole,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Organization choices are read through the Muster API.
 import {
   musterApiRef,
   type MusterApi,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 import { AgentManagerFixtureState } from '../../apis/fixtures/agentManagerFixtureState';
 import { agentManagerFixtureServer } from '../../apis/fixtures/mcpServers/agentManager';
@@ -66,8 +65,8 @@ jest.mock('../ModelConfigsProvider', () => ({
 
 // The portal's installations: the form's warm-up reads them. No inventory
 // unless a test says: the organization directory asks muster's whole list.
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
-  ...jest.requireActual('@giantswarm/backstage-plugin-gs'),
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useInstallations: () => ({
     installations: [{ name: 'meadow' }],
     isLoading: false,

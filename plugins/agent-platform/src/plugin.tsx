@@ -18,10 +18,8 @@ import {
   kubernetesApiRef,
   kubernetesAuthProvidersApiRef,
 } from '@backstage/plugin-kubernetes-react';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Model Manager tools are accessed through the Muster API.
-import { musterApiRef } from '@giantswarm/backstage-plugin-muster';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- the fixture MCP servers' type; erased at build time.
-import type { FixtureMcpServersLoader } from '@giantswarm/backstage-plugin-muster';
+import { musterApiRef } from '@giantswarm/backstage-plugin-muster-react';
+import type { FixtureMcpServersLoader } from '@giantswarm/backstage-plugin-muster-react';
 import { lazyApi } from '@giantswarm/backstage-plugin-ui-react';
 import { FIXTURE_MCP_SERVERS } from '@giantswarm/backstage-plugin-gs-common';
 import {

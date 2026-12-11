@@ -6,7 +6,7 @@ import {
   musterApiRef,
   MusterUnauthorizedError,
   splitConnectorSignIns,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 import { useGpuNodePools } from '../../hooks/useGpuNodePools';
 import { shouldRetryQuery } from '../QueryClientProvider';
 import { GpuNodePoolsPanel } from './GpuNodePoolsPanel';

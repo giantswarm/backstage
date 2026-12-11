@@ -1,5 +1,5 @@
 import type { RouteTabSpec } from '@giantswarm/backstage-plugin-ui-react';
-import { MUSTER_SERVER_KEY } from '../../lib/serverGrouping';
+import { MUSTER_SERVER_KEY } from '@giantswarm/backstage-plugin-muster-react';
 
 /**
  * A connector tool's page tabs, each its own address under the page's, in

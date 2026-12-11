@@ -7,8 +7,7 @@ import {
   useResources,
   type UseResourcesQueryOptions,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
-
-import { MUSTER_NAMESPACE } from '../../lib/musterNamespace';
+import { MUSTER_NAMESPACE } from '@giantswarm/backstage-plugin-muster-react';
 
 type ResourceClass<R extends KubeObject<any>> = (new (
   json: any,

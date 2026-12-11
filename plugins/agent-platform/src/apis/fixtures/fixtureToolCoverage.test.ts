@@ -7,11 +7,6 @@ import {
   fixtureToolNames,
 } from '@giantswarm/backstage-plugin-muster/testUtils';
 
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- the fixture cluster-manager answers its tools.
-import {
-  CLUSTER_MANAGER_TOOLS,
-  clusterManagerToolName,
-} from '@giantswarm/backstage-plugin-cluster-manager';
 import { agentPlatformFixtureMcpServers } from './mcpServers';
 
 /**
@@ -25,12 +20,7 @@ import { agentPlatformFixtureMcpServers } from './mcpServers';
  * The tools the pages call that fixture mode does not answer. A call fails
  * with `FixtureToolMissingError` and the page shows the error.
  */
-const NOT_SERVED = new Set([
-  // Deleting a workload cluster from the Clusters page. The fixture
-  // cluster-manager's `get_info` leaves it out of its tools, so the page does
-  // not offer it.
-  clusterManagerToolName(CLUSTER_MANAGER_TOOLS.deleteCluster),
-]);
+const NOT_SERVED = new Set<string>();
 
 /** The calls whose tool name is only known at runtime: none. */
 const UNRESOLVED = new Set<string>();

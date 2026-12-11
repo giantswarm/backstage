@@ -1,4 +1,3 @@
-/* eslint-disable @backstage/no-mixed-plugin-imports -- The Agent Platform composes installation APIs across plugins. */
 import { analyticsApiRef } from '@backstage/frontend-plugin-api';
 import { mockApis, renderInTestApp } from '@backstage/frontend-test-utils';
 import { TestApiProvider } from '@backstage/test-utils';
@@ -6,10 +5,8 @@ import { ResponseError } from '@backstage/errors';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- The GitHub connection prompt reads the connector through the Muster API.
 import { ModelConfig } from '@giantswarm/backstage-plugin-kubernetes-react';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- The GitHub connection prompt uses the Muster API.
-import { musterApiRef } from '@giantswarm/backstage-plugin-muster';
+import { musterApiRef } from '@giantswarm/backstage-plugin-muster-react';
 import {
   ExternalUrlConsentManager,
   externalUrlConsentApiRef,
@@ -28,13 +25,13 @@ import type {
 } from '../../lib/credentialOperations';
 import { customizeExternalRouteRef, organizationsRouteRef } from '../../routes';
 import { CredentialFormPage } from './CredentialFormPage';
-import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster';
+import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster-react';
 import { agentManagerCredentialOperationQueryKey } from '../../lib/queryKeys';
 
 // Sign in again reloads the page, which jsdom cannot.
 const mockReloadPage = jest.fn();
-jest.mock('@giantswarm/backstage-plugin-muster', () => ({
-  ...jest.requireActual('@giantswarm/backstage-plugin-muster'),
+jest.mock('@giantswarm/backstage-plugin-muster-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-muster-react'),
   reloadPage: () => mockReloadPage(),
 }));
 

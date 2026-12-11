@@ -1,8 +1,8 @@
-import type {
-  GovernanceMode,
-  McpServerListResponse,
-  MusterServerInfoResponse,
-} from '../apis/types';
+import {
+  type GovernanceMode,
+  type McpServerListResponse,
+  type MusterServerInfoResponse,
+} from '@giantswarm/backstage-plugin-muster-react';
 
 /**
  * The installation's governance mode as the portal reads it, or `undefined`

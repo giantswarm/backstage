@@ -9,6 +9,8 @@ import {
   Cluster,
   HelmRelease,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
+import { ClusterPageTargetProvider } from '@giantswarm/backstage-plugin-gs-react';
+import { clusterPageTargetOf } from './clusterPageTargetOf';
 
 export type ClusterLoadingStatus = {
   installationName: string;
@@ -116,8 +118,19 @@ function ClusterStateProvider({
     ],
   );
 
+  // The cluster as the actions of other plugins on the page read it
+  // (`useClusterPageTarget` of gs-react).
+  const target = useMemo(
+    () => clusterPageTargetOf({ installationName, cluster, isDeleting }),
+    [installationName, cluster, isDeleting],
+  );
+
   return (
-    <ClusterContext.Provider value={value}>{children}</ClusterContext.Provider>
+    <ClusterContext.Provider value={value}>
+      <ClusterPageTargetProvider value={target}>
+        {children}
+      </ClusterPageTargetProvider>
+    </ClusterContext.Provider>
   );
 }
 

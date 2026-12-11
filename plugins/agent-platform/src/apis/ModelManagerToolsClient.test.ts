@@ -1,10 +1,10 @@
 import {
   MusterUnauthorizedError,
   type MusterApi,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 import { ModelManagerNotConnectedError } from '../lib/modelManagerBackends';
-import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster';
+import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster-react';
 import { ModelManagerToolsClient } from './ModelManagerToolsClient';
 
 /**

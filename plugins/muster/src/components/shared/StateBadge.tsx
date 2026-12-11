@@ -1,5 +1,5 @@
 import { useTheme, makeStyles, Theme } from '@material-ui/core';
-import { Tone, toneColors } from './tones';
+import { type Tone, toneColors } from '@giantswarm/backstage-plugin-ui-react';
 
 const useStyles = makeStyles((theme: Theme) => ({
   badge: {

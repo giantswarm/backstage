@@ -12,10 +12,8 @@ import {
 } from '@material-ui/core';
 import RefreshIcon from '@material-ui/icons/Refresh';
 import { Alert } from '@backstage/ui';
-import {
-  isSessionExpiredError,
-  useServerSignIn,
-} from '@giantswarm/backstage-plugin-muster';
+import { isSessionExpiredError } from '@giantswarm/backstage-plugin-kubernetes-react';
+import { useServerSignIn } from '@giantswarm/backstage-plugin-muster-react';
 import {
   EmptyStateCard,
   FiltersLayout,

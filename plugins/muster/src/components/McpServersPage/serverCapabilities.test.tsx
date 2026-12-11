@@ -2,8 +2,10 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderInTestApp, TestApiProvider } from '@backstage/test-utils';
-import { musterApiRef } from '../../apis';
-import { MCPServer } from '../../lib/k8s';
+import {
+  musterApiRef,
+  MCPServer,
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
   resourceUriLabel,
   ServerPrompts,

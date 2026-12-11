@@ -3,17 +3,8 @@ import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderInTestApp, TestApiProvider } from '@backstage/test-utils';
-import {
-  AuthStatusResponse,
-  ConnectorName,
-  MusterApi,
-  musterApiRef,
-  ServerAuthStatus,
-  sessionExpiredError,
-} from '../../apis';
+import { ConnectorName } from '@giantswarm/backstage-plugin-gs-common';
 import { McpSignInProvider, useMcpSignIn } from './McpSignInProvider';
-import { CONNECTING_POLL_INTERVAL_MS } from '../shared/useServerSignIn';
-import type { SignInInstallation } from './useSignInInstallation';
 import {
   SETTLE_REREAD_MS,
   SETTLE_REREAD_UNTIL_MS,
@@ -23,23 +14,31 @@ import {
   ExternalUrlConsentManager,
   externalUrlConsentApiRef,
 } from '@giantswarm/backstage-plugin-ui-react';
+import {
+  type AuthStatusResponse,
+  type MusterApi,
+  musterApiRef,
+  type ServerAuthStatus,
+  sessionExpiredError,
+  CONNECTING_POLL_INTERVAL_MS,
+  type SignInInstallation,
+} from '@giantswarm/backstage-plugin-muster-react';
 
 /** The installation's connectors as muster names them, per test; none by default. */
 let mockNames: ConnectorName[] = [];
-
-// The plugin's own client is a module singleton; each test brings a fresh
-// one around the provider instead.
-jest.mock('../QueryClientProvider', () => ({
-  QueryClientProvider: ({ children }: { children: ReactNode }) => (
-    <>{children}</>
-  ),
-}));
 
 let mockInstallation: SignInInstallation = {
   installation: 'graveler',
   isLoading: false,
 };
-jest.mock('./useSignInInstallation', () => ({
+
+// The plugin's own client is a module singleton; each test brings a fresh
+// one around the provider instead.
+jest.mock('@giantswarm/backstage-plugin-muster-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-muster-react'),
+  QueryClientProvider: ({ children }: { children: ReactNode }) => (
+    <>{children}</>
+  ),
   useSignInInstallation: () => mockInstallation,
 }));
 

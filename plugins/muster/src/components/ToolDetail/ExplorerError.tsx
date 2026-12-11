@@ -3,7 +3,7 @@ import { ResponseErrorPanel } from '@backstage/core-components';
 import { useApi } from '@backstage/frontend-plugin-api';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTrackedMutation } from '@giantswarm/backstage-plugin-analytics-react';
-import { musterApiRef } from '../../apis';
+import { musterApiRef } from '@giantswarm/backstage-plugin-muster-react';
 
 /**
  * True when an error reflects a missing/expired muster auth token rather than a

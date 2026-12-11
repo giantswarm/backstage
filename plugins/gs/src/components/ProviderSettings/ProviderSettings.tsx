@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { errorApiRef, useApi } from '@backstage/core-plugin-api';
 import { GiantSwarmIcon } from '../../assets/icons/CustomIcons';
 import { ProviderSettingsItem } from './ProviderSettingsItem';
-import { gsAuthProvidersApiRef } from '../../apis/auth';
+import { gsAuthProvidersApiRef } from '@giantswarm/backstage-plugin-gs-react';
 
 export const ProviderSettings = () => {
   const gsAuthProvidersApi = useApi(gsAuthProvidersApiRef);

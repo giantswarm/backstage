@@ -14,11 +14,11 @@ import {
   ErrorsProvider,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
 import { clustersRouteRef } from '../../../../../routes';
-import { mimirApiRef } from '../../../../../apis/mimir';
 import {
+  mimirApiRef,
   __resetInstallationsConfigForTests,
   setInstallationsConfig,
-} from '../../../../../apis/installations';
+} from '@giantswarm/backstage-plugin-gs-react';
 import { ClusterAboutCard } from './ClusterAboutCard';
 
 const mockUseCurrentCluster = jest.fn();

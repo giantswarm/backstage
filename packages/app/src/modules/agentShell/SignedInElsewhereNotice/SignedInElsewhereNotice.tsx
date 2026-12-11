@@ -1,5 +1,5 @@
 import { Alert, Box } from '@backstage/ui';
-import { useMainSessionEnd } from '@giantswarm/backstage-plugin-gs';
+import { useMainSessionEnd } from '@giantswarm/backstage-plugin-gs-react';
 
 export const SIGNED_IN_ELSEWHERE_TITLE = 'You signed in somewhere else';
 export const SIGNED_IN_ELSEWHERE_DESCRIPTION =

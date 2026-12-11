@@ -18,7 +18,10 @@ export {
   MINUTE,
   SESSION_MESSAGES,
   SESSION_USAGES,
+  SUBSCRIPTION_MODEL_CONFIG,
+  fixtureRuntimeReportsCost,
   SESSION_TURNS,
+  SESSION_LATER_TURNS,
   OLDER_AGENT_MANAGER_INSTALLATION,
   ORGANIZATION_PULL_REQUEST_INSTALLATION,
   UNCONFIRMED_AGENT_INSTALLATION,
@@ -128,6 +131,15 @@ export {
   type FixtureClusterPool,
   fixtureClusterNamespaceOf,
 } from './clusterBuilders';
+export {
+  FIXTURE_CLUSTER_UNINSTALL_MS,
+  fixtureClusterDeletionOf,
+  fixtureClusterDeletionsKey,
+  fixtureClusterRemovalCommitted,
+  recordFixtureClusterRemovalCommitted,
+  requestFixtureClusterDeletion,
+  type FixtureClusterDeletion,
+} from './clusterDeletions';
 export {
   type FixtureRbacBinding,
   type FixtureRbacSubject,

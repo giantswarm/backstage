@@ -5,7 +5,7 @@ import {
   EmptyStateCard,
   LoadingIndicator,
 } from '@giantswarm/backstage-plugin-ui-react';
-import { toolEffect } from '../../../lib/toolAnnotations';
+import { toolEffect } from '@giantswarm/backstage-plugin-muster-react';
 import { invalidateWorkflowRuns } from '../../../lib/workflowRunKeys';
 import { ToolRunPanel, useToolRun } from '../../ToolDetail';
 import { WorkflowAuthNotice } from '../WorkflowAuthNotice';

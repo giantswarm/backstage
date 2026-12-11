@@ -15,7 +15,7 @@ import {
   SharedInstallationScope,
   type PlatformComponent,
   useMainSessionEnd,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-react';
 import { ButtonLink, Flex, SearchField } from '@backstage/ui';
 import AddIcon from '@material-ui/icons/Add';
 import {
@@ -53,9 +53,9 @@ import musterPlugin, {
   CustomizeConnectorsPanel,
   CustomizeMusterProvider,
   CustomizeWorkflowsPanel,
-  RETIRED_CONNECTOR_GROUP_TAGS,
   useMusterCustomizeCounts,
 } from '@giantswarm/backstage-plugin-muster';
+import { RETIRED_CONNECTOR_GROUP_TAGS } from '@giantswarm/backstage-plugin-muster-react';
 import { customizeRouteRef } from '../routes';
 import type { CustomizeTabId } from '../customizeTabIds';
 

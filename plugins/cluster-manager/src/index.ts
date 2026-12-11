@@ -13,6 +13,10 @@ export { NotConnectedAlert } from './components/NotConnectedAlert';
 export { PartialWriteOutcome } from './components/PartialWriteOutcome';
 export { CreateClusterButton } from './components/CreateClusterButton';
 export {
+  ClusterDeletionProvider,
+  ClusterMoreActionsMenu,
+} from './components/ClusterActions';
+export {
   CreateClusterPage,
   type ClusterPageParams,
   type CreateClusterLinks,

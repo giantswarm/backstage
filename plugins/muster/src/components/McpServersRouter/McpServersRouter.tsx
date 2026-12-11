@@ -1,9 +1,11 @@
 import type { ReactElement } from 'react';
 import { Routes, Route, Navigate, useParams } from 'react-router-dom';
 import { useScrollToTopOnNavigation } from '@giantswarm/backstage-plugin-ui-react';
-
+import {
+  QueryClientProvider,
+  ORGANIZATION_CONNECTOR_SEGMENT,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { NewMcpServerFormProvider } from '../NewMcpServerFormProvider';
-import { QueryClientProvider } from '../QueryClientProvider';
 import { NewMcpServerEditGate } from '../NewMcpServerEditGate';
 import {
   NewConnectorConnectPage,
@@ -15,7 +17,6 @@ import { MusterSubPage } from '../MusterSubPage';
 import { RouteRefRedirect } from '../RouteRefRedirect';
 import { mcpServersRouteRef } from '../../routes';
 import { ToolPage } from '../ToolPage';
-import { ORGANIZATION_CONNECTOR_SEGMENT } from '../../lib/connectorAddress';
 
 const CONTEXT =
   'The connectors of an environment are read through its Kubernetes API.';

@@ -23,12 +23,12 @@ import {
   organizationsQuery,
 } from './organizationsQuery';
 import { publicAgentsQuery } from './publicAgentsQuery';
-import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster-react';
 import {
   useMusterServerAvailability,
   type MusterServerAvailability,
   type MusterServerPresence,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 /**
  * agent-manager's tools on one installation, as the signed-in person —

@@ -10,7 +10,7 @@ import { renderInTestApp } from '@backstage/frontend-test-utils';
 import {
   type GSAuthProvidersApi,
   gsAuthProvidersApiRef,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-react';
 import { SignedInElsewhereAlert } from './SignedInElsewhereAlert';
 
 function pendingRequest(providerId: string): PendingOAuthRequest {

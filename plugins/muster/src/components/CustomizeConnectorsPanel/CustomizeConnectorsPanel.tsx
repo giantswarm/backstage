@@ -35,54 +35,53 @@ import {
 } from '@giantswarm/backstage-plugin-ui-react';
 import { useConnectorAccess } from '../../hooks/useConnectorAccess';
 import { familyAccess, instanceAccess } from '../../lib/connectorAccess';
-import { ConnectorLogo } from '../ConnectorLogo';
-import { ConnectingServersNotice } from '../ConnectingServersNotice';
-import { connectingServersForRow } from '../../lib/connectingServers';
 import { FamilySignIn } from '../FamilySignIn';
-import { serverListEntries, serverListRows } from '../../lib/serverList';
-import type { ServerListEntry } from '../../lib/serverList';
-import { isRegisteredRow, MUSTER_DESCRIPTION } from '../../lib/connectorTags';
 import { ActiveInstallationNote } from '../ActiveInstallationNote';
+import { PLATFORM_OWNER_KEY } from '@giantswarm/backstage-plugin-gs-common';
+import { useMainSessionEnd } from '@giantswarm/backstage-plugin-gs-react';
 import {
+  ConnectorLogo,
+  ConnectingServersNotice,
+  connectingServersForRow,
+  serverListEntries,
+  serverListRows,
+  type ServerListEntry,
+  isRegisteredRow,
+  MUSTER_DESCRIPTION,
   connectorOwnerKey,
   connectorOwnerLabels,
   connectorOwnerName,
   OWNER_FACET_ID,
   type ConnectorOwnerOf,
   OWNER_LABEL,
-  PLATFORM_OWNER_KEY,
-} from '../../lib/connectorOwner';
-import {
   useLinkedOwners,
   useOwnerFilterAddress,
   useOwnersOfInstallation,
-} from '../../hooks/useOwnerFilterAddress';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- The portal session is the gs plugin's main sign-in.
-import { useMainSessionEnd } from '@giantswarm/backstage-plugin-gs';
-import { SESSION_ENDED_DESCRIPTION } from '../../lib/sessionEnded';
-import { useMusterInstance, useMusterSession } from '../MusterInstanceProvider';
-import { QueryClientProvider } from '../QueryClientProvider';
-import {
+  QueryClientProvider,
   deactivatedSignInGate,
   isSsoRefused,
   needsSignIn,
-  SessionGate,
   signInRefusalOf,
+  type ExplainedStatusText,
+  useServerSignInStatus,
+  CONNECTOR_REACH_LABELS,
+  type ConnectorReach,
+} from '@giantswarm/backstage-plugin-muster-react';
+import { SESSION_ENDED_DESCRIPTION } from '../../lib/sessionEnded';
+import { useMusterInstance, useMusterSession } from '../MusterInstanceProvider';
+import {
+  SessionGate,
   SignInStatusActions,
   SignInStatusText,
   StatusWithHint,
-  type ExplainedStatusText,
   useServerPageLinks,
   useConnectorIcon,
-  useServerSignInStatus,
   useToolCatalogue,
 } from '../shared';
 import {
   authLabel,
   catalogueState,
-  CONNECTOR_REACH_LABELS,
   CONNECTOR_REACH_ORDER,
-  type ConnectorReach,
   musterAuthLabel,
   musterReach,
   type MusterSessionState,

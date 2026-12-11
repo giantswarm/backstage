@@ -8,10 +8,9 @@ import {
   classifyFailureText,
   isCredentialsRefusedText,
 } from '@giantswarm/backstage-plugin-agent-platform-common';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Connector identity is owned by the Muster plugin.
-import { ConnectorLogo } from '@giantswarm/backstage-plugin-muster';
+import { ConnectorLogo } from '@giantswarm/backstage-plugin-muster-react';
 import { PHONE_MEDIA } from '@giantswarm/backstage-plugin-ui-react';
-import { TimelineItem } from '../../lib/kagentTimeline';
+import { isUnansweredTurn, TimelineItem } from '../../lib/kagentTimeline';
 import { ActivityRow, InertActivityRow } from './ActivityRow';
 import { AttachmentEntry } from './AttachmentEntry';
 import { EgressRefusedEntry, EgressSettingsLink } from './EgressRefusedEntry';
@@ -640,6 +639,26 @@ export function TimelineEntry({
   // sent appeared to do nothing. The badge reads the *newest* task, so on a
   // session that went on afterwards there was no sign at all.
   if (item.kind === 'turn-failed') {
+    // kagent marked the turn completed, but the agent produced nothing in it.
+    // A failure for the person, who got no answer, so it wears the failure's
+    // alert, and says what to do about it.
+    if (isUnansweredTurn(item)) {
+      return (
+        <div data-testid="timeline-turn-unanswered">
+          <Alert
+            status="danger"
+            icon
+            title="This turn ended without an answer"
+            description={
+              item.reason
+                ? `The model returned no output. Its stop reason: ${item.reason}. Send your message again to retry.`
+                : 'The model returned no output, and kagent recorded no reason. Send your message again to retry.'
+            }
+          />
+        </div>
+      );
+    }
+
     // A turn the person stopped is not an error, so it does not wear one: an
     // `info` alert, in the words of the thing they did. Where a failure says
     // "kagent recorded no reason" when it gave none, a cancel says nothing at

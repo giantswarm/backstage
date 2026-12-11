@@ -7,12 +7,12 @@ import {
   applyInstallationScope,
   useInstallationScope,
   useInstallations,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-react';
 
 import {
   useMusterServerAvailability,
   type MusterServerAvailability,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 import { MargeClient, type MargeMarkArgs } from '../apis/MargeClient';
 import {
   CLASSIFY_ACTIONS,

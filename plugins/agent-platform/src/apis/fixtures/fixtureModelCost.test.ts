@@ -6,6 +6,7 @@ import {
   FIXTURE_PERSON_EMAIL,
   fixturePublicAgentsOf,
   REMOVED_ORGANIZATION_NAMESPACE,
+  SUBSCRIPTION_MODEL_CONFIG,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
 import { encodeKagentAgentId } from '@giantswarm/backstage-plugin-agent-platform-common';
 import {
@@ -104,7 +105,7 @@ describe('the gateway metrics in fixture mode', () => {
     ).toEqual([]);
   });
 
-  it('prices the agents with sessions, on their default model', async () => {
+  it('prices the agents with sessions, on their default model, but not on a subscription', async () => {
     const { cost } = llmUsageQueriesFor({ days: 30 });
     const answer = await query('fennel', cost);
     const agents = new Set(
@@ -112,12 +113,24 @@ describe('the gateway metrics in fixture mode', () => {
         s => `${s.metric.agent_namespace}/${s.metric.agent}`,
       ),
     );
+    const onSubscription = new Set(
+      data.agents
+        .filter(
+          a =>
+            a.installation === 'fennel' &&
+            a.modelConfig === SUBSCRIPTION_MODEL_CONFIG,
+        )
+        .map(a => `${a.namespace}/${a.name}`),
+    );
+    expect(onSubscription.size).toBeGreaterThan(0);
     const withSessions = new Set(
       data.sessions
         .filter(s => s.installation === 'fennel')
         .map(s => `${s.agent.namespace}/${s.agent.name}`),
     );
-    expect([...withSessions].every(agent => agents.has(agent))).toBe(true);
+    for (const agent of withSessions) {
+      expect(agents.has(agent)).toBe(!onSubscription.has(agent));
+    }
     expect(
       new Set(answer.data.result.map(s => s.metric.gen_ai_response_model)),
     ).toEqual(new Set([FIXTURE_AGENT_MODEL]));

@@ -336,6 +336,42 @@ describe('github', () => {
       );
     });
 
+    it.each([
+      // muster's answers, from gs-common's looksNotConnected
+      'tool not found: x_github_get_me',
+      'Unknown tool: x_github_search_issues',
+      'session is not connected to server github',
+      'Tool execution failed: failed to connect to server github: user not authenticated to server github',
+      'Authentication required for github.',
+      'authorization required',
+      'server github requires authentication',
+      // the GitHub sign-in and GitHub's 401, review-queue's own
+      'not signed in',
+      'muster: server_sign_in_required',
+      'GET https://api.github.com/user: 401 Unauthorized []',
+      'Request failed with status code 401',
+      'unexpected status: 401',
+      'github: 401',
+    ])('classifies "%s" as not connected', message => {
+      expect(classifyGithubError(new Error(message))).toBeInstanceOf(
+        GithubNotConnectedError,
+      );
+      expect(classifyGithubError({ message })).toBeInstanceOf(
+        GithubNotConnectedError,
+      );
+    });
+
+    it.each([
+      'GET https://api.github.com/repos/giantswarm/x/pulls/401: 502 Bad Gateway',
+      'issue 401 was closed',
+      '403 Forbidden',
+      '500 Internal Server Error',
+    ])('does not classify "%s" as not connected', message => {
+      expect(classifyGithubError(new Error(message))).not.toBeInstanceOf(
+        GithubNotConnectedError,
+      );
+    });
+
     it('does not take a PR numbered 401 for a sign-in', () => {
       const error = new Error(
         'GET https://api.github.com/repos/giantswarm/x/pulls/401: 502 Bad Gateway',

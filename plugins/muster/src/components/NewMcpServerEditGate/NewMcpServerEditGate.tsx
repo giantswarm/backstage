@@ -7,7 +7,11 @@ import {
   LoadingIndicator,
   WizardFrame,
 } from '@giantswarm/backstage-plugin-ui-react';
-
+import {
+  connectorDisplayNameOn,
+  organizationServersNamed,
+  musterOwnServer,
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
   editMcpServerAuthRouteRef,
   editMcpServerRouteRef,
@@ -17,11 +21,6 @@ import {
   newMcpServerVerifyRouteRef,
 } from '../../routes';
 import { isGitOpsManaged } from '../../lib/gitops';
-import {
-  connectorDisplayNameOn,
-  organizationServersNamed,
-  musterOwnServer,
-} from '../../lib/serverGrouping';
 import { connectorEditBlock } from '../ConnectorPage/connectorEdit';
 import { useMusterInstance } from '../MusterInstanceProvider';
 import { useNewMcpServerForm } from '../NewMcpServerFormProvider';

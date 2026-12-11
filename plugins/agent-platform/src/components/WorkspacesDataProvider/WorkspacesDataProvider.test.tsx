@@ -7,7 +7,7 @@ import {
   musterApiRef,
   MusterUnauthorizedError,
   type MusterApi,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 import { WorkspaceManagerClient } from '../../apis/WorkspaceManagerClient';
 import {
   useAwaitedSync,
@@ -118,8 +118,8 @@ const mockMusterApi = {
   ),
 };
 
-jest.mock('@giantswarm/backstage-plugin-muster', () => ({
-  ...jest.requireActual('@giantswarm/backstage-plugin-muster'),
+jest.mock('@giantswarm/backstage-plugin-muster-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-muster-react'),
   useMusterPluginApi: () => mockMusterApi,
 }));
 jest.mock('../WorkspaceManagerSignIn', () => ({
@@ -127,7 +127,8 @@ jest.mock('../WorkspaceManagerSignIn', () => ({
     <p>{`sign in on ${props.installation}`}</p>
   ),
 }));
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useInstallationInventory: () => ({
     installationsWith: () => mockMusterInstallations,
     isLoading: false,

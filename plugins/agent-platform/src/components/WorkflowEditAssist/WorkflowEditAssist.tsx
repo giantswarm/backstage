@@ -4,8 +4,7 @@ import { useSignedInConfig } from '@giantswarm/backstage-plugin-gs-react';
 // The page's side of the `editAction` contract (see plugin.tsx): reading the
 // workflow is the one thing this element needs from muster, as the
 // connector page's Used by tab reads its connector (`ConnectorUsedBy`).
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports
-import { useWorkflowPageTarget } from '@giantswarm/backstage-plugin-muster';
+import { useWorkflowPageTarget } from '@giantswarm/backstage-plugin-muster-react';
 
 import { useMetaAgentHandoff } from '../../hooks/useMetaAgentHandoff';
 import {

@@ -333,3 +333,44 @@ describe('TimelineEntry, a call of one of the harness’s built-ins', () => {
     expect(row).toHaveTextContent('file_path: a.md');
   });
 });
+
+describe('TimelineEntry, a completed turn without an answer', () => {
+  const ending = (state: string, reason?: string): TimelineItem => ({
+    kind: 'turn-failed',
+    id: '0:ended:1',
+    taskIndex: 0,
+    state,
+    ...(reason && { reason }),
+  });
+  const unanswered = (reason?: string) => ending('completed', reason);
+
+  it('says the turn ended without an answer, and what to do', async () => {
+    await renderInTestApp(<TimelineEntry item={unanswered()} />);
+
+    const entry = screen.getByTestId('timeline-turn-unanswered');
+    expect(entry).toHaveTextContent('This turn ended without an answer');
+    expect(entry).toHaveTextContent(
+      'The model returned no output, and kagent recorded no reason. Send your message again to retry.',
+    );
+    expect(screen.queryByTestId('timeline-turn-failed')).toBeNull();
+    expect(screen.queryByText('This turn failed')).toBeNull();
+  });
+
+  it('names the model’s stop reason when the turn carries one', async () => {
+    await renderInTestApp(<TimelineEntry item={unanswered('MAX_TOKENS')} />);
+
+    expect(screen.getByTestId('timeline-turn-unanswered')).toHaveTextContent(
+      'The model returned no output. Its stop reason: MAX_TOKENS. Send your message again to retry.',
+    );
+    expect(screen.queryByText(/recorded no reason/)).toBeNull();
+  });
+
+  it('leaves a failed turn as it was', async () => {
+    await renderInTestApp(
+      <TimelineEntry item={ending('failed', 'Provider error')} />,
+    );
+
+    expect(screen.getByText('This turn failed')).toBeInTheDocument();
+    expect(screen.queryByTestId('timeline-turn-unanswered')).toBeNull();
+  });
+});

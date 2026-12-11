@@ -4,12 +4,11 @@ import { mockApis, TestApiProvider } from '@backstage/test-utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Cluster-manager calls and sign-in errors use the Muster API.
 import {
   musterApiRef,
   MusterUnauthorizedError,
   type MusterApi,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 import { PageHeaderActionsProvider } from '@giantswarm/backstage-plugin-ui-react';
 
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.
@@ -22,7 +21,7 @@ import type {
   PresetSizeFit,
 } from '@giantswarm/backstage-plugin-cluster-manager';
 import type { ServeChoice } from '../../lib/serveIntent';
-import { signInLands } from '@giantswarm/backstage-plugin-muster/testUtils';
+import { signInLands } from '@giantswarm/backstage-plugin-muster-react/testUtils';
 import {
   AddGpuNodePoolPage,
   CLUSTER_PENDING,
@@ -42,9 +41,9 @@ import {
   externalUrlConsentApiRef,
 } from '@giantswarm/backstage-plugin-ui-react';
 
-jest.mock('@giantswarm/backstage-plugin-muster', () =>
+jest.mock('@giantswarm/backstage-plugin-muster-react', () =>
   jest
-    .requireActual('@giantswarm/backstage-plugin-muster/testUtils')
+    .requireActual('@giantswarm/backstage-plugin-muster-react/testUtils')
     .musterWithSignInLands(),
 );
 jest.mock('@giantswarm/backstage-plugin-ui-react', () => ({

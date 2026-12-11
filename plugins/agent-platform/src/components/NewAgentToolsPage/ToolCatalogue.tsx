@@ -1,13 +1,13 @@
 import { Alert, Flex, Text } from '@backstage/ui';
+import { EffectBadge } from '@giantswarm/backstage-plugin-ui-react';
 import {
-  EffectBadge,
   ServerSignIn,
   toolEffect,
   ToolTable,
   toolTableItem,
   type ToolTableItem,
   type ToolSummary,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 import {
   bucketLabel,

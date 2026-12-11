@@ -1,7 +1,7 @@
 import {
   MusterAnswerCutError,
   MusterUnauthorizedError,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
   classifyMargeError,
   dependencyOf,
@@ -230,6 +230,7 @@ describe('classifyMargeError', () => {
     'tool not found: x_marge_list',
     'not signed in',
     'authentication required: server returned 401 Unauthorized',
+    'GitHub returned 401 Bad credentials',
     'server marge requires authentication',
   ])('reads %j as not connected', message => {
     expect(classifyMargeError(new Error(message))).toBeInstanceOf(

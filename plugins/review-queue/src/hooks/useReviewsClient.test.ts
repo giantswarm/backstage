@@ -12,8 +12,8 @@ const availability = {
   registeredNameOf: () => 'github',
 };
 
-jest.mock('@giantswarm/backstage-plugin-muster', () => ({
-  ...jest.requireActual('@giantswarm/backstage-plugin-muster'),
+jest.mock('@giantswarm/backstage-plugin-muster-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-muster-react'),
   useMusterInstallations: () => ({
     installations: [{ name: 'gazelle' }, { name: 'alba' }],
     isLoading: false,
@@ -21,7 +21,8 @@ jest.mock('@giantswarm/backstage-plugin-muster', () => ({
   useMusterServerAvailability: () => availability,
 }));
 
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useInstallationScope: () => ({ home: 'gazelle' }),
 }));
 

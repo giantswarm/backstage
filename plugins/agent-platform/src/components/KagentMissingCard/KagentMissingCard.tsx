@@ -1,6 +1,6 @@
 import { useRouteRef } from '@backstage/frontend-plugin-api';
 import { ButtonLink } from '@backstage/ui';
-import { PLATFORM_COMPONENT_LABELS } from '@giantswarm/backstage-plugin-gs';
+import { PLATFORM_COMPONENT_LABELS } from '@giantswarm/backstage-plugin-gs-react';
 import { EmptyStateCard } from '@giantswarm/backstage-plugin-ui-react';
 
 import { installationsExternalRouteRef } from '../../routes';

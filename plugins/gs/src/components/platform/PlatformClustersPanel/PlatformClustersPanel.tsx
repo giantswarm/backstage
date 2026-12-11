@@ -42,7 +42,7 @@ import {
 import {
   useClusterAccessStatus,
   useSignInAgain,
-} from '../../../apis/clusterAccessStatus';
+} from '@giantswarm/backstage-plugin-gs-react';
 import {
   ClusterTypeManagementIcon,
   KubernetesIcon,

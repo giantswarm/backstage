@@ -13,8 +13,7 @@ import type {
   Manifest,
   ObjectAction,
 } from '@giantswarm/backstage-plugin-cluster-manager';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- the managers' commit answer is muster's plumbing.
-import type { GitOpsCommit } from '@giantswarm/backstage-plugin-muster';
+import type { GitOpsCommit } from '@giantswarm/backstage-plugin-muster-react';
 import type { KubeObjectInterface } from '@giantswarm/backstage-plugin-kubernetes-react';
 
 import { FIXTURE_USER } from './fixtureIdentity';

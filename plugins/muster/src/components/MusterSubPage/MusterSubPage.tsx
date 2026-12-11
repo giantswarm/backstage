@@ -1,6 +1,6 @@
 import { ReactNode } from 'react';
 import { Content } from '@backstage/core-components';
-import { InventoryFailureGate } from '@giantswarm/backstage-plugin-gs';
+import { InventoryFailureGate } from '@giantswarm/backstage-plugin-gs-react';
 import { MusterProviders } from '../MusterProviders';
 import { useMusterInstance } from '../MusterInstanceProvider';
 

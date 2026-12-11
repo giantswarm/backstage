@@ -4,7 +4,6 @@
  * fixture mode (docs/fixtures.md). Only tests import it.
  */
 export { fixtureToolNames } from '../apis/fixtures/fixtureToolNames';
-export { musterWithSignInLands, signInLands } from './serverSignInLands';
 export {
   collectToolCalls,
   fixtureToolCoverage,

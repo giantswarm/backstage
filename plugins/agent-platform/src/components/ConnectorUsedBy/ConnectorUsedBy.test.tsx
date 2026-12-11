@@ -7,7 +7,7 @@ import {
   mockPhoneLayout,
   type MockedLayout,
 } from '@giantswarm/backstage-plugin-ui-react/testUtils';
-import type { ConnectorPageTarget } from '@giantswarm/backstage-plugin-muster';
+import type { ConnectorPageTarget } from '@giantswarm/backstage-plugin-muster-react';
 import type { AgentRow } from '../AgentsDataProvider';
 import { agentsRouteRef } from '../../routes';
 import { ConnectorUsedBy } from './ConnectorUsedBy';
@@ -17,7 +17,7 @@ function mockPassThrough({ children }: { children: ReactNode }) {
 }
 
 let mockTarget: ConnectorPageTarget | undefined;
-jest.mock('@giantswarm/backstage-plugin-muster', () => ({
+jest.mock('@giantswarm/backstage-plugin-muster-react', () => ({
   useConnectorPageTarget: () => mockTarget,
 }));
 

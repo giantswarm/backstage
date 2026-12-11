@@ -41,10 +41,13 @@ jest.mock('@giantswarm/backstage-plugin-muster', () => {
 });
 
 jest.mock('@giantswarm/backstage-plugin-gs', () => ({
-  gsAuthProvidersApiRef: { id: 'plugin.gs.auth-providers' },
-  useMainSessionEnd: () => undefined,
   ClusterAccessConnector: () => null,
   ClusterAccessStatusSidebarItem: () => null,
+}));
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
+  gsAuthProvidersApiRef: { id: 'plugin.gs.auth-providers' },
+  useMainSessionEnd: () => undefined,
 }));
 
 jest.mock('@backstage/plugin-user-settings', () => ({

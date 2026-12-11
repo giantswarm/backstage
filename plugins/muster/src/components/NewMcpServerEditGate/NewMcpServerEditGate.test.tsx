@@ -8,10 +8,11 @@ import {
   TestApiProvider,
 } from '@backstage/frontend-test-utils';
 import { PageHeaderActionsProvider } from '@giantswarm/backstage-plugin-ui-react';
-
-import { musterApiRef } from '../../apis';
+import {
+  musterApiRef,
+  MCPServer,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { customizeExternalRouteRef, mcpServersRouteRef } from '../../routes';
-import { MCPServer } from '../../lib/k8s';
 import type { MusterInstance } from '../MusterInstanceProvider';
 import { McpServersRouter } from '../McpServersRouter';
 

@@ -8,8 +8,8 @@ import {
 import { Avatar, Button, Flex, Text } from '@backstage/ui';
 import { makeStyles } from '@material-ui/core/styles';
 import ExitToAppIcon from '@material-ui/icons/ExitToApp';
-import { useInstallations } from '@giantswarm/backstage-plugin-gs';
-import { ProviderAppConnections } from '@giantswarm/backstage-plugin-muster';
+import { useInstallations } from '@giantswarm/backstage-plugin-gs-react';
+import { ProviderAppConnections } from '@giantswarm/backstage-plugin-muster-react';
 import {
   PageHeaderActionsProvider,
   ExternalLink,

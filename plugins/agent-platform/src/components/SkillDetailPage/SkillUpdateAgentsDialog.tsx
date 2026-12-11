@@ -33,7 +33,7 @@ import {
   useUpdateAgent,
   type UpdateAgentState,
 } from '../../hooks/useUpdateAgent';
-import type { MusterServerPresence } from '@giantswarm/backstage-plugin-muster';
+import type { MusterServerPresence } from '@giantswarm/backstage-plugin-muster-react';
 import {
   agentManagerBlocker,
   isOwnershipUncertain,

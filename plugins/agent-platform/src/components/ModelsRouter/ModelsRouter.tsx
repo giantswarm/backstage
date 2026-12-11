@@ -7,12 +7,11 @@ import {
   useParams,
 } from 'react-router-dom';
 import { ButtonLink, Flex } from '@backstage/ui';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- The installation scope is shared across Giant Swarm plugins.
 import {
   ALL_INSTALLATIONS,
   SharedInstallationScope,
   useInstallationScope,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-react';
 import {
   EmptyStateCard,
   ShellPage,

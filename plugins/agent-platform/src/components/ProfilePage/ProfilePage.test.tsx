@@ -2,12 +2,13 @@ import { identityApiRef } from '@backstage/frontend-plugin-api';
 import { mockApis, renderInTestApp } from '@backstage/frontend-test-utils';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { InstallationConfig } from '@giantswarm/backstage-plugin-gs';
+import type { InstallationConfig } from '@giantswarm/backstage-plugin-gs-react';
 import { ShellScopeProvider } from '@giantswarm/backstage-plugin-ui-react';
 import { ProfilePage } from './ProfilePage';
 
 let mockInstallations: Pick<InstallationConfig, 'name' | 'pipeline'>[] = [];
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useInstallations: () => ({
     installations: mockInstallations,
     isLoading: false,
@@ -32,7 +33,7 @@ jest.mock('../EnvironmentToggles', () => ({
 // muster's own component, tested in the muster plugin: here it lists the
 // person's connections when muster keeps any App.
 let mockHasApps = false;
-jest.mock('@giantswarm/backstage-plugin-muster', () => ({
+jest.mock('@giantswarm/backstage-plugin-muster-react', () => ({
   ProviderAppConnections: ({
     children,
   }: {

@@ -6,8 +6,8 @@ import {
 } from '@backstage/frontend-plugin-api';
 import { Button } from '@backstage/ui';
 import AddIcon from '@material-ui/icons/Add';
-import type { InstallationScope } from '@giantswarm/backstage-plugin-gs';
-import { splitConnectorSignIns } from '@giantswarm/backstage-plugin-muster';
+import type { InstallationScope } from '@giantswarm/backstage-plugin-gs-react';
+import { splitConnectorSignIns } from '@giantswarm/backstage-plugin-muster-react';
 import { DisabledAction } from '@giantswarm/backstage-plugin-ui-react';
 
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- GPU node pools and model hosting go through cluster-manager.

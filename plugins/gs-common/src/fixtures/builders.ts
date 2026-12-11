@@ -6,7 +6,7 @@ import {
   MAX_NAME_LENGTH,
   type FixtureName,
 } from './names';
-import type { FixtureRandom } from './random';
+import { hashOf, type FixtureRandom } from './random';
 
 /**
  * What a builder makes: how many items (per parent, for a list under another
@@ -103,8 +103,18 @@ export const SESSION_TURNS = [
   'canceled',
   'runtimeLost',
 ] as const;
+/**
+ * Newest turns added after {@link SESSION_TURNS}, drawn after every other list
+ * so adding them changed none: `unanswered`, a turn kagent marked completed
+ * with nothing from the agent in it.
+ */
+export const SESSION_LATER_TURNS = ['unanswered'] as const;
+
 /** A session's newest turn; `none` for a session that has run none. */
-export type SessionTurn = (typeof SESSION_TURNS)[number] | 'none';
+export type SessionTurn =
+  | (typeof SESSION_TURNS)[number]
+  | (typeof SESSION_LATER_TURNS)[number]
+  | 'none';
 
 /**
  * What a seeded session's conversation shows besides its newest turn's
@@ -119,10 +129,18 @@ export type SessionMessage = (typeof SESSION_MESSAGES)[number];
 /**
  * What a seeded session's usage shows: `turnTotal`, a newest turn that
  * reports one total over several model calls, as the claude Harness does, so
- * no call's context is known.
+ * no call's context is known; `subscription`, a session of an agent whose
+ * model is the person's own ChatGPT login ({@link SUBSCRIPTION_MODEL_CONFIG}),
+ * so no cost is known.
  */
-export const SESSION_USAGES = ['turnTotal'] as const;
+export const SESSION_USAGES = ['turnTotal', 'subscription'] as const;
 export type SessionUsage = (typeof SESSION_USAGES)[number];
+
+/**
+ * The ModelConfig of the person's own ChatGPT login, in the namespace of each
+ * agent of a `subscription` session, which runs on it.
+ */
+export const SUBSCRIPTION_MODEL_CONFIG = 'chatgpt';
 
 /**
  * What a seeded item demonstrates, for the index of seeded states
@@ -203,6 +221,17 @@ export type FixtureAgent = FixtureShows & {
   release: ReleaseState;
   /** What agent-manager's fixture seeds on it, if anything. */
   seeded?: AgentSeed[];
+  /**
+   * The toolchains its sessions mount unless the person changes them,
+   * `name[@version]` each (`seedDefaultToolchains`).
+   */
+  defaultToolchains?: string[];
+  /**
+   * The ModelConfig it runs on, where it is not its namespace's default:
+   * {@link SUBSCRIPTION_MODEL_CONFIG} for the agent of a `subscription`
+   * session.
+   */
+  modelConfig?: string;
 };
 
 export type FixtureConnector = FixtureShows & {
@@ -514,7 +543,7 @@ export type AgentBuilderSettings = BuilderSettings<AgentState> & {
 };
 
 /** An agent's note, by its state, as its page shows it. */
-const AGENT_SHOWS: Record<AgentState, string> = {
+export const AGENT_SHOWS: Record<AgentState, string> = {
   ready: 'Ready, with Use this agent to start a session.',
   notReady:
     'Not ready: sessions can start once the agent is ready, while its Harness boots it.',
@@ -1010,6 +1039,11 @@ const SESSION_TURN_SHOWS: Record<SessionTurn, SessionShows> = {
     shows:
       "kagent lost the session's runtime: the newest turn failed with a timeout, the session cannot continue, and Continue in a new session offers a way on.",
   },
+  unanswered: {
+    title: 'Turn without an answer',
+    shows:
+      'After a finished turn, a turn kagent marked completed with no output from the model: This turn ended without an answer.',
+  },
 };
 
 /**
@@ -1047,7 +1081,12 @@ const SESSION_USAGE_SHOWS: Record<SessionUsage, SessionShows> = {
   turnTotal: {
     title: 'Turn total over several calls',
     shows:
-      "The newest turn reports one usage total over several model calls, as the claude Harness does: no context reading, so the composer's chip shows the model's name.",
+      "The newest turn reports one usage total over several model calls, with its cost, as the claude Harness does: no context reading, so the composer's chip shows the reported cost and the model's name.",
+  },
+  subscription: {
+    title: 'On a ChatGPT subscription',
+    shows:
+      "The agent runs on your own ChatGPT subscription, and its runtime reports a cost: the composer's chip and its popover show the context and no cost all the same, as the session's turns are not priced per token.",
   },
 };
 
@@ -1148,11 +1187,13 @@ const RUNTIME_OF_TURN: Record<SessionTurn, SessionState> = {
   // kagent keeps a session whose runtime it lost ready: the session is
   // intact, only its runtime is gone.
   runtimeLost: 'ready',
+  unanswered: 'ready',
 };
 
 /**
- * Sessions whose newest turn is in each of `SESSION_TURNS`, `count` per
- * installation, with its ready agents of ready organizations in turn. They
+ * Sessions whose newest turn is in each of `turns` (`SESSION_TURNS` by
+ * default), `count` per installation, with its ready agents of ready
+ * organizations in turn. They
  * moved in the last two days, inside the window the session states summary
  * reads (seven days), and a running turn's session moved just now.
  */
@@ -1162,6 +1203,7 @@ export function buildTurnSessions(
   agents: readonly FixtureAgent[],
   organizations: readonly FixtureOrganization[],
   settings: BuilderSettings<SessionTurn> = {},
+  turns: readonly SessionTurn[] = SESSION_TURNS,
 ): FixtureSession[] {
   const title = createNamer(context.random);
   const runnable = runnableAgents(agents, organizations);
@@ -1177,7 +1219,7 @@ export function buildTurnSessions(
       installation => (agentsOf.get(installation.name) ?? []).length > 0,
     ),
     settings,
-    { count: SESSION_TURNS.length, states: SESSION_TURNS },
+    { count: turns.length, states: turns },
     (installation, turn, nameLength) => {
       const candidates = agentsOf.get(installation.name)!;
       const position = served.get(installation.name) ?? 0;
@@ -1257,6 +1299,18 @@ export function buildMessageSessions(
  * organization: a completed turn, moved in the last two days. Drawn after
  * every other list, so adding them changed none.
  */
+/**
+ * Whether an agent's runtime reports a cost, as the claude harness does and
+ * ADK does not: about one agent in three, by its name, so the Usage tables
+ * show the Reported cost column and the agents that don't report one.
+ */
+export function fixtureRuntimeReportsCost(agent: {
+  namespace: string;
+  name: string;
+}): boolean {
+  return hashOf(`${agent.namespace}/${agent.name}`) % 3 === 0;
+}
+
 export function buildUsageSessions(
   context: BuilderContext,
   installations: readonly FixtureInstallation[],
@@ -1276,7 +1330,20 @@ export function buildUsageSessions(
       const candidates = runnable.filter(
         agent => agent.installation === installation.name,
       );
-      const agent = candidates[index % candidates.length];
+      let agent = candidates[index % candidates.length];
+      if (usage === 'subscription') {
+        // An agent whose runtime reports a cost, so the session would show
+        // one but for the subscription; not the turn total's, which would
+        // lose its own. Every session of the agent runs on the subscription.
+        agent =
+          candidates.find(
+            candidate =>
+              candidate !== candidates[0] &&
+              fixtureRuntimeReportsCost(candidate),
+          ) ?? agent;
+        // Marked after the agents were drawn, as `seedAgents` marks them.
+        agent.modelConfig = SUBSCRIPTION_MODEL_CONFIG;
+      }
       const moved = context.random.int(MINUTE, 2 * DAY);
       const created = moved + context.random.int(HOUR, 3 * DAY);
       const shows = SESSION_USAGE_SHOWS[usage];

@@ -8,7 +8,6 @@
  * agent-manager takes each part with.
  */
 
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Approvals are what muster reports for an agent's tool list.
 import {
   APPROVAL_SETTING_HINTS,
   BUILT_IN_HINT,
@@ -16,7 +15,7 @@ import {
   type AgentToolsArgument,
   type ToolApproval,
   type ToolSummary,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 import type {
   AgentApprovalChange,

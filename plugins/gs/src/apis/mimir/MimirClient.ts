@@ -1,7 +1,11 @@
 import { DiscoveryApi, FetchApi } from '@backstage/core-plugin-api';
 import { MIMIR_OUTSIDE_MATCHERS_REASON } from '@giantswarm/backstage-plugin-gs-common';
 import { MimirQueryError } from './MimirQueryError';
-import { MimirApi, MimirQueryResponse, MimirRangeQueryResponse } from './types';
+import {
+  MimirApi,
+  MimirQueryResponse,
+  MimirRangeQueryResponse,
+} from '@giantswarm/backstage-plugin-gs-react';
 
 export class MimirClient implements MimirApi {
   private readonly discoveryApi: DiscoveryApi;

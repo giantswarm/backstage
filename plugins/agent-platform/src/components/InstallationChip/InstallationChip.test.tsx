@@ -2,7 +2,8 @@ import { render, screen } from '@testing-library/react';
 import { InstallationChip } from './InstallationChip';
 
 let mockInstallations: { name: string; pipeline?: string }[] = [];
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useInstallations: () => ({
     installations: mockInstallations,
     isLoading: false,

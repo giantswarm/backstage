@@ -1,9 +1,9 @@
 import { useMemo } from 'react';
-import { useMusterInstance } from '../components/MusterInstanceProvider';
 import {
   resolveConnectorAddress,
   type ConnectorAddressResolution,
-} from '../lib/serverGrouping';
+} from '@giantswarm/backstage-plugin-muster-react';
+import { useMusterInstance } from '../components/MusterInstanceProvider';
 import { useConnectorPageKey } from './useConnectorPageKey';
 
 /**

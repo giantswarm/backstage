@@ -1,5 +1,5 @@
 import { Typography, makeStyles, Theme } from '@material-ui/core';
-import { ALL_INSTALLATIONS } from '@giantswarm/backstage-plugin-gs';
+import { ALL_INSTALLATIONS } from '@giantswarm/backstage-plugin-gs-react';
 import {
   useMusterInstance,
   type MusterInstance,

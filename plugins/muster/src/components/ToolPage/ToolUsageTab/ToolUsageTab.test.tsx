@@ -5,10 +5,12 @@ import {
   mockPhoneLayout,
   type MockedLayout,
 } from '@giantswarm/backstage-plugin-ui-react/testUtils';
-
-import { musterApiRef, type McpUsage } from '../../../apis';
-import { MCPServer } from '../../../lib/k8s';
-import type { ServerPageRow } from '../../../lib/serverGrouping';
+import {
+  musterApiRef,
+  type McpUsage,
+  MCPServer,
+  type ServerPageRow,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { ToolUsageTab } from './ToolUsageTab';
 
 jest.mock('@giantswarm/backstage-plugin-ui-react', () => ({

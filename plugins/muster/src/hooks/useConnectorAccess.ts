@@ -1,12 +1,13 @@
 import { useApi } from '@backstage/frontend-plugin-api';
 import { useQuery } from '@tanstack/react-query';
-import { musterApiRef, type AuthStatusResponse } from '../apis';
+import type { PollingQuery } from '@giantswarm/backstage-plugin-ui-react';
 import {
+  musterApiRef,
+  type AuthStatusResponse,
   authStatusQueryKey,
   connectingPollInterval,
-} from '../components/shared/useServerSignIn';
-import { musterPollingOptions } from '../lib/musterPolling';
-import type { PollingQuery } from '@giantswarm/backstage-plugin-ui-react';
+  musterPollingOptions,
+} from '@giantswarm/backstage-plugin-muster-react';
 
 export function useConnectorAccess(installation: string, enabled: boolean) {
   const api = useApi(musterApiRef);

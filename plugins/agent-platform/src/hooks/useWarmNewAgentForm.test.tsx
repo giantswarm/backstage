@@ -6,7 +6,7 @@ import {
   musterApiRef,
   musterServerListQueryKey,
   type MusterApi,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 import { musterAgentManagerInfoQueryKey } from '../lib/queryKeys';
 import {
@@ -28,7 +28,8 @@ jest.mock('../components/OrganizationDirectoryProvider', () => ({
 
 let mockInstallations: { name: string }[];
 let mockHome: string | undefined;
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useInstallations: () => ({
     installations: mockInstallations,
     isLoading: false,

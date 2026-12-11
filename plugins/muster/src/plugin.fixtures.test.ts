@@ -3,8 +3,11 @@ import { createExtensionTester } from '@backstage/frontend-test-utils';
 import { mockApis } from '@backstage/test-utils';
 
 import { FIXTURE_MCP_SERVERS } from '@giantswarm/backstage-plugin-gs-common';
-
-import { fixtureMcpServersDataRef, MusterApi, MusterApiClient } from './apis';
+import {
+  fixtureMcpServersDataRef,
+  type MusterApi,
+  MusterApiClient,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { musterPlugin } from './plugin';
 
 const fixtureServers = createExtension({

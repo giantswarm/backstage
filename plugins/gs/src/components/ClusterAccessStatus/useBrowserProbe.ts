@@ -2,10 +2,12 @@ import { useEffect } from 'react';
 import { configApiRef, useApi, SessionState } from '@backstage/core-plugin-api';
 import { kubernetesApiRef } from '@backstage/plugin-kubernetes-react';
 import { isSessionExpiredError } from '@giantswarm/backstage-plugin-kubernetes-react';
-import { gsAuthProvidersApiRef } from '../../apis/auth';
+import {
+  gsAuthProvidersApiRef,
+  clusterAccessStatusApiRef,
+} from '@giantswarm/backstage-plugin-gs-react';
 import { ClusterTokenError } from '../../apis/auth/DefaultAuthConnector';
 import { getOIDCScopes } from '../../apis/auth/scopes';
-import { clusterAccessStatusApiRef } from '../../apis/clusterAccessStatus';
 import { KubernetesClient } from '../../apis/kubernetes';
 
 function assertNever(value: never): never {

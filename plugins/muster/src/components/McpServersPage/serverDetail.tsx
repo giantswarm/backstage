@@ -19,23 +19,24 @@ import {
   StackedRowList,
   type StackedRowItem,
 } from '@giantswarm/backstage-plugin-ui-react';
-import { musterServerListQueryKey } from '../../hooks/useMusterServerAvailability';
-import { musterApiRef } from '../../apis';
 import {
+  musterServerListQueryKey,
+  musterApiRef,
   DEACTIVATED_LABEL,
   MCPServer,
   type MCPServerAuth,
   type MCPServerState,
   mcpServerStateSeverity,
-} from '../../lib/k8s';
+  connectorAuthName,
+  AUTH_MODE_LABELS,
+  serverAuthMode,
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
   isGitOpsManaged,
   readProvenance,
   provenanceReleaseId,
 } from '../../lib/gitops';
-import { connectorAuthName } from '../../lib/connectorKey';
 import { withoutCrdDefaults } from '../../lib/mcpServerDefinition';
-import { AUTH_MODE_LABELS, serverAuthMode } from '../../lib/serverAuthMode';
 import { TruncatedListNote } from '../shared';
 
 const useStyles = makeStyles((theme: Theme) => ({

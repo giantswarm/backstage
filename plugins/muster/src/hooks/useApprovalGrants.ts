@@ -1,8 +1,10 @@
 import { useApiHolder } from '@backstage/core-plugin-api';
 import { useQuery } from '@tanstack/react-query';
 import { AGENT_MANAGER_SERVER } from '@giantswarm/backstage-plugin-gs-common';
-
-import { musterApiRef, type MusterApi } from '../apis';
+import {
+  musterApiRef,
+  type MusterApi,
+} from '@giantswarm/backstage-plugin-muster-react';
 
 /**
  * One agent that may skip an `Ask` of the connector, as agent-manager

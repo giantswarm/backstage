@@ -15,7 +15,8 @@ const state = {
   allowlistFailed: false,
 };
 
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   ALL_INSTALLATIONS: 'all',
   applyInstallationScope: (installations: string[], scope: string) =>
     scope === 'all'
@@ -158,8 +159,44 @@ describe('useUsageInstallation', () => {
     expect(current.installation).toBeUndefined();
   });
 
-  it('is loading while the inventory is still probing', () => {
+  it('does not wait for the other installations once home is a candidate', () => {
     state.isProbing = true;
+    const { current } = render();
+
+    expect(current.installation).toBe('gazelle');
+    expect(current.isLoading).toBe(false);
+  });
+
+  it('does not wait for the other installations once the pinned one is a candidate', () => {
+    state.isProbing = true;
+    state.scope = 'golem';
+    const { current } = render();
+
+    expect(current.installation).toBe('golem');
+    expect(current.isLoading).toBe(false);
+  });
+
+  it('waits for the probes while it would fall back to the first candidate', () => {
+    // A probe still in flight may put an earlier installation in front.
+    state.isProbing = true;
+    state.home = 'wombat';
+    state.withKagent = ['golem'];
+    state.proxied = ['golem'];
+    const { current } = render();
+
+    expect(current.isLoading).toBe(true);
+  });
+
+  it('waits for the probes while home is not a candidate yet', () => {
+    state.isProbing = true;
+    state.withKagent = ['golem'];
+    const { current } = render();
+
+    expect(current.isLoading).toBe(true);
+  });
+
+  it('is loading while the home installation has not answered', () => {
+    state.isLoading = true;
     const { current } = render();
 
     expect(current.isLoading).toBe(true);

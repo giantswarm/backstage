@@ -8,8 +8,12 @@ import {
   type MockedLayout,
 } from '@giantswarm/backstage-plugin-ui-react/testUtils';
 import { formatDayWithYear } from '@giantswarm/backstage-plugin-ui-react';
-import { McpUsage, MusterApi, musterApiRef } from '../../apis';
-import { MCPServer } from '../../lib/k8s';
+import {
+  type McpUsage,
+  type MusterApi,
+  musterApiRef,
+  MCPServer,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { mcpServersRouteRef } from '../../routes';
 import {
   MusterInstance,

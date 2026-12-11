@@ -1,5 +1,5 @@
 import { Alert, Button } from '@backstage/ui';
-import { McpAuthDialog } from '@giantswarm/backstage-plugin-muster';
+import { McpAuthDialog } from '@giantswarm/backstage-plugin-muster-react';
 
 import { CHATGPT_PROVIDER_APP } from '../../hooks/useChatGptConnection';
 

@@ -1,5 +1,4 @@
 import { ReactNode, useMemo } from 'react';
-import { ConnectingServersNotice } from '../ConnectingServersNotice';
 import {
   Navigate,
   Route,
@@ -20,21 +19,20 @@ import {
   USAGE_WINDOW_PARAM,
 } from '@giantswarm/backstage-plugin-gs-react';
 import {
+  ConnectingServersNotice,
   mcpServerDisplayNames,
   serverPageKey,
   singularServerPageKey,
   serverRowDisplayName,
-} from '../../lib/serverGrouping';
-import { connectorPageKeyLabel } from '../../lib/connectorAddress';
-import { useConnectorPageKey } from '../../hooks/useConnectorPageKey';
-import { useConnectorAddress } from '../../hooks/useConnectorAddress';
-import { ConnectorNameChoice } from '../ConnectorPage/ConnectorNameChoice';
-import { toolEffect } from '../../lib/toolAnnotations';
-import {
+  connectorPageKeyLabel,
+  toolEffect,
   serverPageResolver,
   serverPrefixInfos,
   shortToolName,
-} from '../../lib/toolGrouping';
+} from '@giantswarm/backstage-plugin-muster-react';
+import { useConnectorPageKey } from '../../hooks/useConnectorPageKey';
+import { useConnectorAddress } from '../../hooks/useConnectorAddress';
+import { ConnectorNameChoice } from '../ConnectorPage/ConnectorNameChoice';
 import { useMusterInstance, useMusterSession } from '../MusterInstanceProvider';
 import {
   EffectBadge,

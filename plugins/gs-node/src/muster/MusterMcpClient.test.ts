@@ -218,6 +218,30 @@ describe('MusterMcpClient', () => {
     };
   }
 
+  it("logs how long opening a caller's session took, once per session", async () => {
+    const info = jest.spyOn(logger, 'info');
+    const execute = jest
+      .fn()
+      .mockResolvedValue(
+        callToolEnvelope({ content: [{ type: 'text', text: '{}' }] }),
+      );
+    const { client } = buildClient(execute);
+
+    await client.callTool('core_mcpserver_list', {}, { authToken: 'token-a' });
+    await client.callTool('core_mcpserver_list', {}, { authToken: 'token-a' });
+
+    const opened = info.mock.calls.filter(
+      ([message]) => message === 'Muster MCP session opened',
+    );
+    expect(opened).toEqual([
+      [
+        'Muster MCP session opened',
+        { installation: 'muster', durationMs: expect.any(Number) },
+      ],
+    ]);
+    info.mockRestore();
+  });
+
   it('invokes workflow tools through the call_tool meta-tool', async () => {
     const execute = jest.fn().mockResolvedValue(
       callToolEnvelope({

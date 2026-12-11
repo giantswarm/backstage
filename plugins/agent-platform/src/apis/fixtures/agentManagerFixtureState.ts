@@ -48,8 +48,7 @@ import type {
   UpdateAgentResult,
   ValidateAgentResult,
 } from '../../lib/agentManager';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- the managers' commit answer is muster's plumbing.
-import type { GitOpsCommit } from '@giantswarm/backstage-plugin-muster';
+import type { GitOpsCommit } from '@giantswarm/backstage-plugin-muster-react';
 import type {
   CredentialOperation,
   CredentialOperationRead,
@@ -914,7 +913,7 @@ export class AgentManagerFixtureState {
             modelConfig:
               agent.state === 'failed'
                 ? RETIRED_MODEL_CONFIG
-                : FIXTURE_MODEL_CONFIG,
+                : (agent.modelConfig ?? FIXTURE_MODEL_CONFIG),
             toolset: [...FIXTURE_TOOLSET],
           },
         ]),
@@ -964,6 +963,7 @@ export class AgentManagerFixtureState {
             },
           ],
           organizations,
+          inInstallation(this.data.agents, installation),
         ).map(model => [
           keyOf(model.namespace, model.name),
           fixtureModelOf(model),
@@ -3808,6 +3808,16 @@ function fixtureModelOf(model: FixtureModelConfig): FixtureModel {
   const { namespace, name, displayName } = model;
   const named = { namespace, name, ...(displayName && { displayName }) };
   switch (model.state) {
+    case 'subscription':
+      return {
+        ...named,
+        provider: 'OpenAI',
+        model: 'gpt-5.1-codex',
+        default: false,
+        secret: '',
+        key: '',
+        credentialType: 'chatgptOAuth',
+      };
     case 'unused':
       return {
         ...named,

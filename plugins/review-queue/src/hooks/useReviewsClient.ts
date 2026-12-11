@@ -1,12 +1,12 @@
 import { useMemo, useRef } from 'react';
 import { useApiHolder } from '@backstage/core-plugin-api';
-import { useInstallationScope } from '@giantswarm/backstage-plugin-gs';
+import { useInstallationScope } from '@giantswarm/backstage-plugin-gs-react';
 import {
   musterApiRef,
   useMusterInstallations,
   useMusterServerAvailability,
   type MusterApi,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 import { ReviewsClient } from '../apis/ReviewsClient';
 import { GITHUB_SERVER } from '../lib/github';

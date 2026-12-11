@@ -1,5 +1,5 @@
 import { useParams } from 'react-router-dom';
-import { connectorPageKey } from '../lib/connectorAddress';
+import { connectorPageKey } from '@giantswarm/backstage-plugin-muster-react';
 
 /**
  * The page key of the connector page the address names

@@ -25,11 +25,10 @@ import {
   useWizardFrameRail,
   WizardFrame,
 } from '@giantswarm/backstage-plugin-ui-react';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Provider sign-in uses the muster frontend API.
-import { useServerSignIn } from '@giantswarm/backstage-plugin-muster';
+import { useServerSignIn } from '@giantswarm/backstage-plugin-muster-react';
 
 import { useCustomizePaths } from '../../hooks/useCustomizePaths';
-import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster-react';
 import { usePortalSessionEnded } from '../../hooks/usePortalSessionEnded';
 import {
   useWorkspaceManagerAvailability,
@@ -62,7 +61,7 @@ import {
   type WorkspacePreview,
   type WorkspaceStorage,
 } from '../../lib/workspaceManager';
-import { isPortalSessionRefusal } from '@giantswarm/backstage-plugin-muster';
+import { isPortalSessionRefusal } from '@giantswarm/backstage-plugin-muster-react';
 import { slugify } from '../../lib/slugify';
 import { PortalSessionEndedAlert } from '../PortalSessionEndedAlert';
 import {
