@@ -67,6 +67,7 @@ import { QueryClientProvider } from '../QueryClientProvider';
 import { ServingProvider } from '../ServingProvider';
 import { SessionsDataProvider, useSessions } from '../SessionsDataProvider';
 import { SlackPromoBanner } from '../SlackPromoBanner';
+import { InstallAppBanner } from '../InstallAppBanner';
 import { NEW_SESSION_DRAFT_NAME, StartNewSession } from '../StartNewSession';
 import { greeting } from './helpers';
 import { OrganizationDirectoryProvider } from '../OrganizationDirectoryProvider';
@@ -496,6 +497,8 @@ function AgentPlatformHomeContent({
             resourceName="agents"
             isLoading={isLoading}
           />
+          {/* Phones only, and only where the portal can be installed. */}
+          <InstallAppBanner />
           <SlackPromoBanner />
         </Flex>
       </Box>

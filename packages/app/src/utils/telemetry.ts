@@ -813,6 +813,12 @@ export function getTelemetryPageViewPayload(rawPathname: string): {
       route = '/sessions';
       break;
 
+    // A phone's Search, the ⌘K palette's search as a page.
+    case pathname === '/find':
+      payload = { page: 'Search' };
+      route = '/find';
+      break;
+
     case pathname.startsWith('/sessions/'):
       payload = { page: 'Session detail' };
       route =

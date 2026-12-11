@@ -750,9 +750,12 @@ describe('SessionDetailPage', () => {
       } as unknown as AgentsContextValue);
       await render();
 
+      // No context reading and no cost: no chip, never the model in its place.
       expect(
-        screen.getByRole('button', { name: /^Context window: / }),
-      ).toBeInTheDocument();
+        screen.queryByRole('button', {
+          name: /^(Context window|Session cost)/,
+        }),
+      ).not.toBeInTheDocument();
     });
 
     it('shows no estimate when the model could not be read', async () => {
@@ -803,12 +806,13 @@ describe('SessionDetailPage', () => {
       mockUseChatGptConnection.mockReturnValue(CHATGPT_CONNECTED);
       await render();
 
+      // No context reading and no cost: no chip at all.
       expect(
-        screen.getByRole('button', {
-          name: 'Context window: not reported',
+        screen.queryByRole('button', {
+          name: /^(Context window|Session cost)/,
         }),
-      ).toBeInTheDocument();
-      await expectNoCost();
+      ).not.toBeInTheDocument();
+      expect(screen.queryByText(/\$\d|<\$/)).not.toBeInTheDocument();
     });
   });
 

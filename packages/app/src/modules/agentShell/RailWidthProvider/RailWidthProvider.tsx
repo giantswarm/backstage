@@ -8,6 +8,11 @@ import {
   useState,
 } from 'react';
 import { sidebarConfig, useSidebarPinState } from '@backstage/core-components';
+import {
+  NARROW_QUERY,
+  useMediaQueryMatch,
+} from '@giantswarm/backstage-plugin-ui-react';
+import { useSidebarPagePinned } from '../PhonePinState';
 
 /**
  * The expanded rail's default width: core-components' pinned sidebar width.
@@ -213,12 +218,13 @@ export function useRailInset(): number {
 
 /**
  * How far SidebarPage pads the page from the left, as core-components' Page
- * does it: the classic sidebar's width, pinned or collapsed, and nothing at
- * phone width. The shell keeps that padding, the same on classic pages and
+ * does it: the classic sidebar's width, pinned or collapsed, and nothing when
+ * narrow. By width alone, as SidebarPage measures it: a phone held sideways
+ * is padded too, and its offset takes the padding back. The shell keeps that padding, the same on classic pages and
  * in the shell, so moving between the two changes nothing it animates.
  */
-function sidebarPagePadding(isPinned: boolean, isMobile?: boolean): number {
-  if (isMobile) {
+function sidebarPagePadding(isPinned: boolean, isNarrow: boolean): number {
+  if (isNarrow) {
     return 0;
   }
   return isPinned
@@ -233,6 +239,9 @@ function sidebarPagePadding(isPinned: boolean, isMobile?: boolean): number {
  * classic collapsed sidebar; positive for a rail widened past the default.
  */
 export function useContentOffset(): number {
-  const { isPinned, isMobile } = useSidebarPinState();
-  return useRailInset() - sidebarPagePadding(isPinned, isMobile);
+  // SidebarPage's own pin state: on a phone held sideways the shell holds
+  // the rail collapsed while SidebarPage may still pad for a pinned one.
+  const isPinned = useSidebarPagePinned();
+  const isNarrow = useMediaQueryMatch(NARROW_QUERY);
+  return useRailInset() - sidebarPagePadding(isPinned, isNarrow);
 }

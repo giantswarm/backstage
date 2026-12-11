@@ -23,6 +23,7 @@ import { usePlatformSectionConfigured } from './platformSection';
 /* eslint-disable giantswarm/no-restricted-syntax -- the shell's own list of its URL roots */
 const AGENT_AREA_PREFIXES = [
   '/sessions',
+  '/find',
   '/usage',
   '/profile',
   '/organizations',

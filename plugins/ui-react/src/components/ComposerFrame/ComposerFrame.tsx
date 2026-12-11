@@ -110,6 +110,21 @@ const useStyles = makeStyles({
     alignItems: 'center',
     minWidth: 0,
   },
+  // Not a box of its own outside `inline`: the field is laid out as before.
+  contents: {
+    display: 'contents',
+  },
+  // `inline`: the field and the controls share one row, the controls at the
+  // field's last line, so a one-line box is one line tall.
+  inlineRow: {
+    display: 'flex',
+    alignItems: 'flex-end',
+    gap: 'var(--bui-space-1)',
+    '& > :first-child': {
+      flex: '1 1 auto',
+      minWidth: 0,
+    },
+  },
   trailing: {
     display: 'flex',
     alignItems: 'center',
@@ -139,6 +154,12 @@ export interface ComposerFrameProps {
   leading?: ReactNode;
   /** Bottom-right of the box: the submit button, or what replaces it. */
   trailing?: ReactNode;
+  /**
+   * The controls beside the text field instead of under it, in one row with
+   * its last line: the compact box of a phone's docked composer. `leading`
+   * is not drawn in this layout.
+   */
+  inline?: boolean;
   /** Lines the text field shows when empty. */
   minRows?: number;
   /** Lines the text field grows to before it scrolls. */
@@ -161,6 +182,7 @@ export function ComposerFrame({
   dropLabel,
   leading,
   trailing,
+  inline = false,
   minRows = 2,
   maxRows = 12,
   isDisabled = false,
@@ -200,13 +222,24 @@ export function ComposerFrame({
       onMouseDown={focusInput}
       data-testid={testId}
       data-drop-target={isDropTarget || undefined}
+      data-inline={inline || undefined}
     >
       {attachments}
-      {input}
-      <div ref={controlsRef} className={classes.controls}>
-        {leading && <div className={classes.leading}>{leading}</div>}
-        <div className={classes.trailing}>{trailing}</div>
+      {/* One wrapper in both layouts, so the field keeps its element (and
+          its focus) when the layout switches across the phone breakpoint. */}
+      <div
+        ref={inline ? controlsRef : undefined}
+        className={inline ? classes.inlineRow : classes.contents}
+      >
+        {input}
+        {inline && <div className={classes.trailing}>{trailing}</div>}
       </div>
+      {!inline && (
+        <div ref={controlsRef} className={classes.controls}>
+          {leading && <div className={classes.leading}>{leading}</div>}
+          <div className={classes.trailing}>{trailing}</div>
+        </div>
+      )}
       {isDropTarget && dropLabel && (
         // Shown, not announced: a drag is a pointer act, and what was dropped
         // is announced by whatever the caller does with it.

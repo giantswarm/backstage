@@ -23,6 +23,7 @@ import {
   ShellPageExpandedOnly,
   ShellPageTitleSkeleton,
   StatusDot,
+  usePhoneLayout,
   useProvidePageHeaderActions,
 } from '@giantswarm/backstage-plugin-ui-react';
 
@@ -133,6 +134,8 @@ import {
 } from '../SessionTimeline';
 import { COLUMN_GAP, JumpToBottom } from './JumpToBottom';
 import { END_CHROME_ATTRIBUTE, useJumpToBottom } from './hooks/useJumpToBottom';
+import { useReadingBack } from './hooks/useReadingBack';
+import { useHeadingDown } from './hooks/useHeadingDown';
 import { SessionContextPopover } from '../SessionContextPopover';
 import { useTokenRates } from '../../hooks/useTokenRates';
 import { sessionCostOf, type SubscriptionState } from '../../lib/sessionCost';
@@ -1010,7 +1013,7 @@ function SessionDetail() {
   useDockedComposerLayout(columnElement, dockElement);
 
   // The reading position is the reader's: content from the agent never moves
-  // it. What lands below the visible part shows "Jump to bottom" instead; a
+  // it. What lands below the visible part shows the jump arrow, with its dot, instead; a
   // session opens at its end, and a message sent is put at the top of the
   // view with room under it for the reply.
   const { hasNewBelow, jumpToBottom, openAtEnd, revealTurn } = useJumpToBottom(
@@ -1018,6 +1021,13 @@ function SessionDetail() {
     dockElement,
     shownTimeline,
   );
+
+  // On a phone, scrolling back into the conversation folds the chrome away
+  // (the bottom bar, the composer's chip and caption) until the reader is at
+  // the end again.
+  const isPhone = usePhoneLayout();
+  const isReadingBack = useReadingBack(isPhone && Boolean(dockElement));
+  const isHeadingDown = useHeadingDown(Boolean(dockElement));
 
   // The message sent from this page's composer, by its `messageId`: its turn
   // holds the room its reply streams into (SessionTimeline's
@@ -1684,6 +1694,7 @@ function SessionDetail() {
             onStop={isConfirming ? undefined : stopTurn}
             isStopping={cancellation.isCancelling}
             details={contextChip}
+            compact={isReadingBack}
             // The user arrived here by starting the session — typing in a composer
             // one screen ago — and the navigation dropped the focus. Restoring it to
             // the box is continuity, the one case the a11y rule does not have in mind;
@@ -1933,6 +1944,7 @@ function SessionDetail() {
 
           <JumpToBottom
             isShown={hasNewBelow}
+            quiet={isHeadingDown}
             onJump={jumpToBottom}
             dock={dockElement}
           />

@@ -384,6 +384,52 @@ wrapper does not help when its size follows.
 `useAutosizeTextarea` in `@giantswarm/backstage-plugin-ui-react` does the first
 two.
 
+## Installable app (PWA)
+
+`packages/app/public/manifest.json` makes the portal installable, opening at
+the app's root (`start_url: "./"`). `public/sw.js` is a small service worker,
+registered in production builds by `packages/app/src/pwa/registerServiceWorker.ts`:
+it answers only a page load that fails, with `public/offline.html`, and caches
+nothing else, so no API response or sign-in hop is ever served from a cache.
+Bump its `CACHE` name when `offline.html` changes. The browser's install
+prompt is caught before the app renders (`captureInstallPrompt` in
+`ui-react`) and offered by `InstallAppBanner` on the Agent Platform home, on
+phones only; iOS, which has no prompt, gets the Share-sheet steps
+(`useInstallApp`).
+
+Tests: `packages/app/src/pwa/registerServiceWorker.test.ts` (when and where
+it registers), `packages/app/src/pwa/sw.test.ts` (the worker in a fake
+service-worker global: what it precaches and clears, which requests it
+answers) and `installApp.test.ts` in `ui-react` (the prompt held, used once,
+forgotten on install).
+
+### Retiring the worker
+
+A registered worker stays in every browser that loaded the portal, after its
+code is reverted. Removing `sw.js` does not remove it: a browser keeps the
+worker it has when the update check finds no script. To retire it, keep
+serving `sw.js` at the same address with this content for at least a few
+weeks, and drop the registration from `index.tsx`:
+
+```js
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', event => {
+  event.waitUntil(
+    (async () => {
+      const names = await caches.keys();
+      await Promise.all(names.map(name => caches.delete(name)));
+      await self.registration.unregister();
+      const pages = await self.clients.matchAll({ type: 'window' });
+      pages.forEach(page => page.navigate(page.url));
+    })(),
+  );
+});
+```
+
+A browser checks the worker script past its HTTP cache on page loads (at
+least once a day), installs the new one, and it deletes the caches,
+unregisters itself and reloads the open pages without a worker.
+
 ## Storybook
 
 The [Backstage Storybook](https://backstage.io/storybook/) allows to explore the

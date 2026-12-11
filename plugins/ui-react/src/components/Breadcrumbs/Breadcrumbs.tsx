@@ -2,7 +2,8 @@ import { CSSProperties } from 'react';
 import { Link, Text } from '@backstage/ui';
 import { makeStyles } from '@material-ui/core';
 import ArrowBackIcon from '@material-ui/icons/ArrowBack';
-import { PHONE_MEDIA } from '../../utils/breakpoints';
+import ChevronLeftIcon from '@material-ui/icons/ChevronLeft';
+import { PHONE_MEDIA, usePhoneLayout } from '../../utils/breakpoints';
 
 export interface BreadcrumbItem {
   label: string;
@@ -51,6 +52,23 @@ const labelStyle: CSSProperties = {
 };
 
 const useStyles = makeStyles({
+  // A phone's way back: one row, styled like a list row's title (bold body
+  // type), the whole row a 44px target, the chevron pulled into the margin
+  // so the label lines up with the page title.
+  phoneBack: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 'var(--bui-space-1)',
+    minHeight: 44,
+    marginLeft: -6,
+    // Never wider than the row: a long unbroken parent name (a connector's
+    // server, a workflow) wraps inside it instead of pushing the page out.
+    maxWidth: 'calc(100% + 6px)',
+    paddingRight: 'var(--bui-space-2)',
+    color: 'var(--bui-fg-primary)',
+    textDecoration: 'none',
+    '& svg': { width: 24, height: 24, flex: 'none' },
+  },
   // The icon-only link idiom of `WizardFrame`'s Close, sized to the
   // breadcrumb row: the negative block margin keeps the 24px target from
   // making the row taller than its text, so a page's title does not move
@@ -103,6 +121,27 @@ function parentOf(items: BreadcrumbItem[]): Required<BreadcrumbItem> | null {
 export function Breadcrumbs({ items }: BreadcrumbsProps) {
   const classes = useStyles();
   const parent = parentOf(items);
+  const isPhone = usePhoneLayout();
+  // On a phone the trail folds to its way back, "‹ Parent", in the type of
+  // the rows it leads back to: the trail's middle crumbs are not worth a
+  // line of a short screen, and the page's title names where you are.
+  if (isPhone && parent) {
+    return (
+      <nav aria-label="Breadcrumb">
+        <Link
+          standalone
+          href={parent.href}
+          aria-label={`Back to ${parent.label}`}
+          className={classes.phoneBack}
+        >
+          <ChevronLeftIcon aria-hidden />
+          <Text variant="body-medium" weight="bold" style={labelStyle}>
+            {parent.label}
+          </Text>
+        </Link>
+      </nav>
+    );
+  }
   return (
     <nav aria-label="Breadcrumb" style={navStyle}>
       {parent && (

@@ -155,4 +155,42 @@ describe('ComposerFrame', () => {
       expect(screen.getByRole('textbox').style.height).toBe('60px');
     });
   });
+
+  it('puts the controls beside the field when inline, without leading', () => {
+    render(
+      <ComposerFrame
+        inline
+        data-testid="frame"
+        input={<textarea aria-label="Message" readOnly />}
+        leading={<button type="button">Agent</button>}
+        trailing={<button type="submit">Send</button>}
+      />,
+    );
+
+    const frame = screen.getByTestId('frame');
+    expect(frame).toHaveAttribute('data-inline', 'true');
+    // The field and Send share one row.
+    expect(screen.getByRole('textbox').parentElement).toBe(
+      screen.getByRole('button', { name: 'Send' }).parentElement?.parentElement,
+    );
+    expect(screen.queryByRole('button', { name: 'Agent' })).toBeNull();
+  });
+
+  it('keeps the field, and its focus, when the layout switches', () => {
+    const frame = (inline: boolean) => (
+      <ComposerFrame
+        inline={inline}
+        input={<textarea aria-label="Message" readOnly />}
+        trailing={<button type="submit">Send</button>}
+      />
+    );
+    const { rerender } = render(frame(false));
+    const field = screen.getByRole('textbox');
+    field.focus();
+
+    rerender(frame(true));
+
+    expect(screen.getByRole('textbox')).toBe(field);
+    expect(field).toHaveFocus();
+  });
 });

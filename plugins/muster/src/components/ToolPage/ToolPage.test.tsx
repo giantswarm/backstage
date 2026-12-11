@@ -751,38 +751,31 @@ describe('ToolPage at phone width', () => {
   });
   afterEach(() => layout.restore());
 
-  it('leads its Connectors crumb to the Connectors list', async () => {
+  it('leads back to its connector, the one way back a phone shows', async () => {
     await renderAt(`${BASE}/gazelle/muster/tools/core_service_list`);
+    const trail = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    expect(within(trail).getAllByRole('link')).toHaveLength(1);
     expect(
-      within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getByRole(
-        'link',
-        { name: 'Connectors' },
-      ),
-    ).toHaveAttribute('href', '/customize/connectors');
+      within(trail).getByRole('link', { name: 'Back to Muster' }),
+    ).toHaveAttribute('href', `${BASE}/gazelle/muster`);
   });
 
-  it('is a shell page: the tool as its h1, the trail under Customize, the full name in the header', async () => {
+  it('is a shell page: the tool as its h1, a way back to its connector, the full name in the header', async () => {
     await renderAt(`${BASE}/gazelle/aws-root/tools/x_aws-root_list_buckets`);
 
     expect(
       screen.getByRole('heading', { level: 1, name: 'list_buckets' }),
     ).toBeInTheDocument();
+    // A phone folds the trail to its way back: the connector.
     const trail = screen.getByRole('navigation', { name: 'Breadcrumb' });
     expect(
       within(trail)
         .getAllByRole('link')
         .map(link => [
-          // The back arrow has no text, only its label.
-          link.textContent || link.getAttribute('aria-label'),
+          link.getAttribute('aria-label'),
           link.getAttribute('href'),
         ]),
-    ).toEqual([
-      ['Back to aws-root', `${BASE}/gazelle/aws-root`],
-      ['Customize', '/customize'],
-      ['Connectors', '/customize/connectors'],
-      // One link to the connector: no "Tools" crumb repeating it.
-      ['aws-root', `${BASE}/gazelle/aws-root`],
-    ]);
+    ).toEqual([['Back to aws-root', `${BASE}/gazelle/aws-root`]]);
     // The unbroken snake_case name may break anywhere instead of widening
     // the page.
     const name = screen.getByText('x_aws-root_list_buckets');

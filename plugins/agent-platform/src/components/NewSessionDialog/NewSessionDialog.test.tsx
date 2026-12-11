@@ -136,7 +136,7 @@ describe('NewSessionDialog at phone width (T22 C4)', () => {
     )!;
     // jsdom applies no media queries; the injected rule is what can be pinned.
     const rule = new RegExp(
-      `@media \\(max-width: 599\\.95px\\) \\{\\s*\\.${className} \\{([^}]*)\\}`,
+      `@media \\(max-width: 599\\.95px\\)[^{]*\\{\\s*\\.${className} \\{([^}]*)\\}`,
     ).exec(injectedCss());
     expect(rule?.[1]).toMatch(/width: 100vw !important;/);
     expect(rule?.[1]).toMatch(/height: 100dvh;/);

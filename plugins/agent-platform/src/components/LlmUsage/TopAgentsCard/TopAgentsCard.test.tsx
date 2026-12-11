@@ -10,7 +10,7 @@ const injectedCss = () =>
 /** The declarations under the phone query for the first class matching `name`. */
 function phoneRule(name: RegExp): string | undefined {
   return new RegExp(
-    `@media \\(max-width: 599\\.95px\\) \\{\\s*\\.[\\w-]*${name.source}[\\w-]* \\{([^}]*)\\}`,
+    `@media \\(max-width: 599\\.95px\\)[^{]*\\{\\s*\\.[\\w-]*${name.source}[\\w-]* \\{([^}]*)\\}`,
   ).exec(injectedCss())?.[1];
 }
 
