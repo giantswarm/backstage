@@ -188,8 +188,19 @@ const mainSessionEnd = {
   subscribe: () => () => {},
 };
 
-async function renderPanel(search = '') {
-  return renderInPanelApp(<CustomizeConnectorsPanel search={search} />);
+async function renderPanel(
+  search = '',
+  options: { platformHidden?: boolean } = {},
+) {
+  return renderInPanelApp(
+    <CustomizeConnectorsPanel search={search} />,
+    options,
+  );
+}
+
+/** The switch that shows the platform's own connectors. */
+function platformSwitch() {
+  return screen.queryByRole('switch', { name: /^Show platform connectors/ });
 }
 
 let appHistory: AppHistoryApi;
@@ -202,7 +213,7 @@ function currentPath() {
 /** Renders `ui` with the panel's query client, APIs and routes. */
 async function renderInPanelApp(
   ui: ReactNode,
-  { path }: { path?: string } = {},
+  { path, platformHidden }: { path?: string; platformHidden?: boolean } = {},
 ) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -224,6 +235,13 @@ async function renderInPanelApp(
     },
   );
   appHistory = result.apis.get(coreApis.appHistory)!;
+  // Most checks here are about every row, muster's and the platform's own
+  // too: they turn the switch on that the overview starts with off (the
+  // 'platform connectors' tests check the default).
+  const toggle = platformSwitch();
+  if (toggle && !platformHidden) {
+    await userEvent.click(toggle);
+  }
   return result;
 }
 
@@ -2118,6 +2136,45 @@ describe('CustomizeConnectorsPanel', () => {
     await renderPanel();
 
     expect(rowOf('Muster')).toBeInTheDocument();
+  });
+
+  describe('platform connectors', () => {
+    beforeEach(() => {
+      mockServers = [
+        ...servers(),
+        makeServer('agent-manager', { toolGroup: 'agent-platform' }),
+        makeServer('lone-capi', { toolGroup: 'infrastructure' }),
+        // A person's tag never makes a connector the platform's.
+        makeServer('crm', { tags: 'agent-platform' }),
+      ];
+    });
+    const names = () =>
+      screen
+        .getAllByRole('rowheader')
+        .map(cell => within(cell).getByRole('link').textContent);
+
+    it('starts with muster and the platform tool group hidden, by label', async () => {
+      await renderPanel('', { platformHidden: true });
+      expect(await screen.findByText('2 tools')).toBeInTheDocument();
+      expect(names()).not.toContain('Muster');
+      expect(names()).not.toContain('agent-manager');
+      expect(names()).toEqual(expect.arrayContaining(['crm', 'lone-capi']));
+      expect(platformSwitch()).not.toBeChecked();
+      expect(platformSwitch()).toHaveAccessibleName(
+        'Show platform connectors (2)',
+      );
+    });
+
+    it('shows them when the switch is turned on, and hides them again', async () => {
+      await renderPanel('', { platformHidden: true });
+      expect(await screen.findByText('2 tools')).toBeInTheDocument();
+      await userEvent.click(platformSwitch()!);
+      expect(names()).toEqual(
+        expect.arrayContaining(['Muster', 'agent-manager', 'crm']),
+      );
+      await userEvent.click(platformSwitch()!);
+      expect(names()).not.toContain('agent-manager');
+    });
   });
 
   describe('one list, tagged by tool group', () => {

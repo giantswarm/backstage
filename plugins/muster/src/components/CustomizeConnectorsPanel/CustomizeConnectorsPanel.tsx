@@ -1,4 +1,10 @@
-import { type ReactNode, useCallback, useEffect, useMemo } from 'react';
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import {
   Alert,
   Button,
@@ -8,6 +14,7 @@ import {
   ColumnConfig,
   Flex,
   Link,
+  Switch,
   Table,
   Text,
   useTable,
@@ -27,6 +34,7 @@ import {
   ROW_TAGS_MAX,
   TagList,
   TAGS_COLUMN_MIN_WIDTH,
+  TAGS_FACET_ID,
   tagsFacet,
   stopRowPress,
   TABLE_NAME_COLUMN_MIN_WIDTH,
@@ -46,6 +54,7 @@ import {
   serverListEntries,
   serverListRows,
   type ServerListEntry,
+  isPlatformRow,
   isRegisteredRow,
   MUSTER_DESCRIPTION,
   connectorOwnerKey,
@@ -419,6 +428,9 @@ const CONNECTOR_COLUMN_MIN_WIDTHS = {
 /** The columns a card too narrow for every one leaves out first. */
 const CONNECTOR_COLUMNS_DROPPED_FIRST: readonly string[] = ['tags', 'auth'];
 
+/** The tag the platform's own connectors carry (`connectorTags`). */
+const PLATFORM_CONNECTOR_TAG = 'agent-platform';
+
 /**
  * A column whose header is read to a screen reader only, from the column's
  * own label and sizes.
@@ -791,11 +803,32 @@ function ConnectorsTable({
   });
   const { onSelect: onSelectFilter, onClear: onClearFilters } =
     useOwnerFilterAddress(filters, linkedOwners);
+  // The platform's own connectors (muster and the agent-platform tool group,
+  // by their label) wait behind a switch, so a person's connectors come
+  // first. Picking their tag (`?tags=agent-platform`, a retired sub-tab's
+  // link) shows them too. An overview filter only: their pages, links and
+  // tools are unchanged.
+  const [showPlatformSwitch, setShowPlatformSwitch] = useState(false);
+  const platformTagPicked = (filters.selection[TAGS_FACET_ID] ?? []).includes(
+    PLATFORM_CONNECTOR_TAG,
+  );
+  const showPlatform = showPlatformSwitch || platformTagPicked;
+  const platformCount = useMemo(
+    () => filters.filtered.filter(row => isPlatformRow(row.entry.row)).length,
+    [filters.filtered],
+  );
+  const shownRows = useMemo(
+    () =>
+      showPlatform
+        ? filters.filtered
+        : filters.filtered.filter(row => !isPlatformRow(row.entry.row)),
+    [showPlatform, filters.filtered],
+  );
   // One list by name, muster and the platform's own connectors among the
   // rest; a header click sorts by its column, a second one reverses it.
   const { tableProps } = useTable<Row>({
     mode: 'complete',
-    data: filters.filtered,
+    data: shownRows,
     sortFn: sortConnectorRows,
     initialSort: CONNECTORS_DEFAULT_SORT,
     // Every connector at once: no pages, no "Show more".
@@ -805,7 +838,7 @@ function ConnectorsTable({
   // Sign-in, which the connector's page shows, below that; and the stacked
   // rows below that and at phone width. The name never squeezes: beside the
   // side rail at ~1160px it had been cut to its icon.
-  const offersAction = filters.filtered.some(
+  const offersAction = shownRows.some(
     row => row.signInButton || familyAction(row),
   );
   const shownMinWidths = (dropped: readonly string[]) =>
@@ -838,10 +871,8 @@ function ConnectorsTable({
   // they stay by name whatever the table was sorted by.
   const stackedRows = useMemo(
     () =>
-      isPhone
-        ? sortConnectorRows(filters.filtered, CONNECTORS_DEFAULT_SORT)
-        : [],
-    [isPhone, filters.filtered],
+      isPhone ? sortConnectorRows(shownRows, CONNECTORS_DEFAULT_SORT) : [],
+    [isPhone, shownRows],
   );
   const rows = isPhone ? stackedRows : (tableProps.data ?? []);
   const hrefOf = (row: Row) =>
@@ -991,11 +1022,24 @@ function ConnectorsTable({
       <ConnectingServersNotice
         names={catalogue.error ? [] : (catalogue.data?.connecting ?? [])}
       />
-      <CatalogFilterBar
-        dimensions={filters.dimensions}
-        onSelect={onSelectFilter}
-        onClear={onClearFilters}
-      />
+      <Flex
+        align="center"
+        justify="between"
+        gap="3"
+        style={{ flexWrap: 'wrap' }}
+      >
+        <CatalogFilterBar
+          dimensions={filters.dimensions}
+          onSelect={onSelectFilter}
+          onClear={onClearFilters}
+        />
+        <Switch
+          label={`Show platform connectors (${platformCount})`}
+          isSelected={showPlatform}
+          isDisabled={platformTagPicked}
+          onChange={setShowPlatformSwitch}
+        />
+      </Flex>
       {showAddPrompt && (
         <EmptyStateCard
           title="No connectors added yet"

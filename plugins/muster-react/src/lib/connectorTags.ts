@@ -76,6 +76,20 @@ export function rowTags(row: ServerPageRow): string[] {
 }
 
 /**
+ * Whether a row is one of the platform's own connectors: muster itself, or a
+ * connector whose servers' tool-group label (`TOOL_GROUP_LABEL`, which the
+ * shipping chart stamps) is `agent-platform`. The label decides, never the
+ * editable tags, so a tag cannot hide or reveal a connector. The
+ * infrastructure underneath and registered connectors are not. An overview
+ * filter, not access: the connector's page and its tools stay as they are.
+ */
+export function isPlatformRow(row: ServerPageRow): boolean {
+  return (
+    row.kind === 'core' || toolGroupOf(rowServers(row)) === 'agent-platform'
+  );
+}
+
+/**
  * Whether a row is a registered connector: no tool-group label, what the
  * installation or its users registered.
  */

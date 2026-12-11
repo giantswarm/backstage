@@ -251,6 +251,7 @@ export { CONNECTOR_REACH_LABELS } from './lib/connectorReach';
 export type { ConnectorReach } from './lib/connectorReach';
 export {
   INFRASTRUCTURE_FAMILY_NOTE,
+  isPlatformRow,
   isRegisteredRow,
   MUSTER_DESCRIPTION,
   MUSTER_PAGE_DESCRIPTION,
