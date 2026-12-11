@@ -10,10 +10,10 @@ const declared = (selectors: string[]): DeclaredToolset => ({
   selectors,
   carrier: 'agent',
 });
-const platform = (selector: string) =>
-  ['server:agent-manager', 'tool:x_agent-manager_create_agent'].includes(
-    selector,
-  );
+const platform = [
+  { name: 'agent-manager', toolNamePrefix: 'x_agent-manager' },
+  { name: 'workspace-manager', toolNamePrefix: 'x_workspace-manager' },
+];
 
 describe('platformToolsStatus', () => {
   it('is on where the preset is composed in without a Block', () => {
@@ -43,7 +43,7 @@ describe('platformToolsStatus', () => {
         ['server:github', { 'preset:agent-platform': 'Block' }],
         platform,
       ),
-    ).toEqual({ status: 'off', exceptions: [] });
+    ).toEqual({ status: 'off', exceptions: [], blocked: [] });
   });
 
   it('is partial where a more specific platform entry wins over the Block', () => {
@@ -56,7 +56,11 @@ describe('platformToolsStatus', () => {
         ],
         platform,
       ),
-    ).toEqual({ status: 'partial', exceptions: ['server:agent-manager'] });
+    ).toEqual({
+      status: 'partial',
+      exceptions: ['server:agent-manager'],
+      blocked: [],
+    });
   });
 
   it('is partial without the preset where a platform server is selected', () => {
@@ -115,7 +119,7 @@ describe('platformToolsStatus', () => {
         platform,
         'Block',
       ),
-    ).toEqual({ status: 'off', exceptions: [] });
+    ).toEqual({ status: 'off', exceptions: [], blocked: [] });
   });
 
   it('is on where the preset Asks over a default Block', () => {
@@ -136,7 +140,7 @@ describe('platformToolsStatus', () => {
         [{ 'preset:full': 'Block' }],
         platform,
       ),
-    ).toEqual({ status: 'off', exceptions: [] });
+    ).toEqual({ status: 'off', exceptions: [], blocked: [] });
   });
 
   it('is off where a platform selector without a setting sits beside the Block', () => {
@@ -146,7 +150,7 @@ describe('platformToolsStatus', () => {
         [{ 'preset:agent-platform': 'Block' }, 'server:agent-manager'],
         platform,
       ),
-    ).toEqual({ status: 'off', exceptions: [] });
+    ).toEqual({ status: 'off', exceptions: [], blocked: [] });
   });
 
   it('is off for implicit full access with a default Block', () => {
@@ -156,6 +160,66 @@ describe('platformToolsStatus', () => {
         undefined,
         platform,
         'Block',
+      ).status,
+    ).toBe('off');
+  });
+  it("is off where a tool sits under its server's Block", () => {
+    expect(
+      platformToolsStatus(
+        declared(['server:agent-manager', 'tool:x_agent-manager_create_agent']),
+        [
+          { 'server:agent-manager': 'Block' },
+          'tool:x_agent-manager_create_agent',
+        ],
+        platform,
+      ),
+    ).toEqual({ status: 'off', exceptions: [], blocked: [] });
+  });
+
+  it("is partial where a tool's own setting wins over its server's Block", () => {
+    expect(
+      platformToolsStatus(
+        declared(['server:agent-manager', 'tool:x_agent-manager_create_agent']),
+        [
+          { 'server:agent-manager': 'Block' },
+          { 'tool:x_agent-manager_create_agent': 'Ask' },
+        ],
+        platform,
+      ),
+    ).toEqual({
+      status: 'partial',
+      exceptions: ['tool:x_agent-manager_create_agent'],
+      blocked: [],
+    });
+  });
+
+  it('is partial where the preset is on and a server Blocks', () => {
+    expect(
+      platformToolsStatus(
+        declared(['preset:agent-platform', 'server:agent-manager']),
+        [{ 'server:agent-manager': 'Block' }],
+        platform,
+      ),
+    ).toEqual({
+      status: 'partial',
+      exceptions: [],
+      blocked: ['server:agent-manager'],
+    });
+  });
+
+  it('is off where the preset is on and every platform server Blocks', () => {
+    expect(
+      platformToolsStatus(
+        declared([
+          'preset:agent-platform',
+          'server:agent-manager',
+          'server:workspace-manager',
+        ]),
+        [
+          { 'server:agent-manager': 'Block' },
+          { 'server:workspace-manager': 'Block' },
+        ],
+        platform,
       ).status,
     ).toBe('off');
   });

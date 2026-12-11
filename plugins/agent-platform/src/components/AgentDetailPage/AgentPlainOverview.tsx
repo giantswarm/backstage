@@ -50,11 +50,7 @@ import {
   type DiscoveredSkill,
 } from '../../lib/skills';
 import { connectorMarks, namedPresets } from '../../lib/connectorMarks';
-import {
-  bindsGateway,
-  type DeclaredToolset,
-  parseSelector,
-} from '../../lib/toolset';
+import { bindsGateway, type DeclaredToolset } from '../../lib/toolset';
 import {
   PLATFORM_TOOLS_LABELS,
   PLATFORM_TOOLS_PRESET,
@@ -341,16 +337,10 @@ function SkillsSection({
 function PlatformToolsLine({
   agent,
   declared,
-  reachedServers,
-  reachedServersUnread,
   editToolsHref,
 }: {
   agent: Agent;
   declared: DeclaredToolset;
-  /** The servers the section already read for the connectors it names. */
-  reachedServers: ReturnType<typeof useMusterServers>['servers'];
-  /** Whether those servers are still loading or could not be read. */
-  reachedServersUnread: boolean;
   editToolsHref?: string;
 }) {
   const {
@@ -363,49 +353,39 @@ function PlatformToolsLine({
     agent.getName(),
   );
   const entries = agentToolListOf(managerAgent);
-  // The platform's own servers, by their tool-group label, to find the
-  // entries that still select one: the section's read where the toolset
-  // names connectors, one of its own where an opt-out Blocks the preset.
-  // A Block that covers the platform's tools (on a preset that selects them,
-  // or the default) is where an exception matters.
-  const presetBlocked =
+  // The platform's own servers, by their tool-group label, to resolve the
+  // entries that select one: read where a Block covers the platform's tools
+  // (on a preset that selects them, or the default) or the toolset names a
+  // server or tool, whose own setting may win over the preset's.
+  const needsServers =
     declared.state === 'declared' &&
     (managerAgent?.defaultApproval === 'Block' ||
+      declared.selectors.some(
+        selector =>
+          selector.startsWith('server:') || selector.startsWith('tool:'),
+      ) ||
       entries?.some(
         entry =>
           [PLATFORM_TOOLS_PRESET, 'preset:full'].includes(
             entrySelector(entry),
           ) && entrySetting(entry) === 'Block',
       ));
-  const own = useMusterServers(presetBlocked ? agent.cluster : undefined);
+  const own = useMusterServers(needsServers ? agent.cluster : undefined);
   const platformServers = useMemo(
-    () =>
-      (presetBlocked ? own.servers : reachedServers).filter(
-        server => server.group === 'agent-platform',
-      ),
-    [presetBlocked, own.servers, reachedServers],
+    () => own.servers.filter(server => server.group === 'agent-platform'),
+    [own.servers],
   );
-  // Settings or servers not read yet, or not readable: an On or Off from a
-  // partial reading could hide a Block or an exception, so nothing is said.
-  const serversUnread = presetBlocked
-    ? own.isLoading || own.isUnavailable
-    : reachedServersUnread;
+  // Settings or servers not read yet, or not readable, or read only in part
+  // (muster's own servers missing): an On or Off from a partial reading could
+  // hide a Block or an exception, so nothing is said.
+  const serversUnread =
+    needsServers &&
+    (own.isLoading || own.isUnavailable || Boolean(own.isPartial));
   const unread = managerLoading || Boolean(managerFailure) || serversUnread;
-  const { status, exceptions } = platformToolsStatus(
+  const { status, exceptions, blocked } = platformToolsStatus(
     declared,
     entries,
-    selector => {
-      const parsed = parseSelector(selector);
-      if (parsed?.kind === 'server') {
-        return platformServers.some(server => server.name === parsed.name);
-      }
-      return (
-        parsed?.kind === 'tool' &&
-        platformServers.some(server =>
-          parsed.name.startsWith(`${server.toolNamePrefix}_`),
-        )
-      );
-    },
+    platformServers,
     managerAgent?.defaultApproval,
   );
   if (unread || status === 'unknown') {
@@ -415,6 +395,7 @@ function PlatformToolsLine({
     <Text variant="body-small" color="secondary">
       Platform tools: {PLATFORM_TOOLS_LABELS[status]}
       {exceptions.length > 0 && ` (still selected: ${exceptions.join(', ')})`}
+      {blocked.length > 0 && ` (blocked: ${blocked.join(', ')})`}
       {editToolsHref && (
         <>
           {' · '}
@@ -549,8 +530,6 @@ function ConnectorsSection({
       <PlatformToolsLine
         agent={agent}
         declared={declared}
-        reachedServers={muster.servers}
-        reachedServersUnread={muster.isLoading || muster.isUnavailable}
         editToolsHref={editToolsHref}
       />
       {approval.active && approval.report.status === 'ready' && (

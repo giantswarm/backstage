@@ -18,7 +18,8 @@ export const PLATFORM_TOOLS_PRESET = 'preset:agent-platform';
  *   before agent chart 4.0), the platform's among them;
  * - `off`: it selects none of them, or Blocks the preset with no exception;
  * - `partial`: the preset is Blocked (or not selected), but a more specific
- *   entry selects a platform server or tool, which wins over the Block;
+ *   entry selects a platform server or tool, which wins over the Block; or
+ *   the preset is on and a `server:` Block keeps some platform servers out;
  * - `chat-only`: it binds no gateway (`preset:none`);
  * - `unknown`: the toolset could not be read.
  *
@@ -36,36 +37,46 @@ function strictest(...settings: (string | undefined)[]): string | undefined {
     .sort((a, b) => STRICTNESS[b] - STRICTNESS[a])[0];
 }
 
+/** A platform server (tool group `agent-platform`), as the catalogue reads it. */
+export type PlatformServer = { name: string; toolNamePrefix: string };
+
 /**
  * The status of an agent's platform tools from its rendered toolset (the
  * carrier's `X-Muster-Toolset`), its tool list with settings and default
- * (agent-manager's `get_agent`, when it reports one) and which selectors name
- * a platform server or tool (`isPlatformSelector`, by the servers' tool-group
- * label). The exceptions are the entries that make an opt-out partial.
+ * (agent-manager's `get_agent`, when it reports one) and the platform's own
+ * servers (by their tool-group label).
  *
- * Settings resolve as muster resolves them: a selector's own setting, else
- * the setting of the presets that cover the platform's tools
- * (`preset:agent-platform`, `preset:full`; the strictest where both carry
- * one), else the agent's default. A selector without a setting of its own
+ * Settings resolve as muster resolves them (`AgentApproval.Decide`): the most
+ * specific entry with a setting that selects a tool decides — `tool:` over
+ * `server:` over `preset:`, the strictest of equally specific ones — else the
+ * agent's default. A selector without a setting of its own is no entry, so it
  * never wins over a Block.
+ *
+ * Where the presets that cover the platform's tools (`preset:agent-platform`,
+ * `preset:full`) are selected without a Block, `blocked` names the platform
+ * servers a `server:` Block still keeps out. Where they are not, `exceptions`
+ * names the platform servers and tools still selected without a Block.
  */
 export function platformToolsStatus(
   declared: DeclaredToolset,
   entries: readonly AgentToolEntry[] | undefined,
-  isPlatformSelector: (selector: string) => boolean,
+  platformServers: readonly PlatformServer[],
   defaultApproval?: string | null,
-): { status: PlatformToolsStatus; exceptions: string[] } {
+): { status: PlatformToolsStatus; exceptions: string[]; blocked: string[] } {
+  const result = (
+    status: PlatformToolsStatus,
+    exceptions: string[] = [],
+    blocked: string[] = [],
+  ) => ({ status, exceptions, blocked });
   switch (declared.state) {
     case 'no-gateway':
-      return { status: 'chat-only', exceptions: [] };
+      return result('chat-only');
     case 'implicit-full':
-      return defaultApproval === 'Block'
-        ? { status: 'off', exceptions: [] }
-        : { status: 'full', exceptions: [] };
+      return result(defaultApproval === 'Block' ? 'off' : 'full');
     case 'declared':
       break;
     default:
-      return { status: 'unknown', exceptions: [] };
+      return result('unknown');
   }
   const { selectors } = declared;
   const own = (selector: string) => {
@@ -75,24 +86,43 @@ export function platformToolsStatus(
   const presets = [PLATFORM_TOOLS_PRESET, 'preset:full'].filter(preset =>
     selectors.includes(preset),
   );
-  // What the platform's tools get where nothing more specific sets them.
-  const covering =
-    strictest(...presets.map(own)) ?? defaultApproval ?? undefined;
-  if (presets.length > 0 && covering !== 'Block') {
-    return {
-      status: presets.includes('preset:full') ? 'full' : 'on',
-      exceptions: [],
-    };
-  }
-  const exceptions = selectors.filter(selector => {
-    if (selector.startsWith('preset:') || !isPlatformSelector(selector)) {
-      return false;
-    }
-    return (own(selector) ?? covering) !== 'Block';
+  const presetSetting = strictest(...presets.map(own));
+  // What a platform server's tools get where no tool: entry sets them.
+  const serverSetting = (server: PlatformServer) =>
+    own(`server:${server.name}`) ??
+    presetSetting ??
+    defaultApproval ??
+    undefined;
+  const serverSelected = (server: PlatformServer) =>
+    presets.length > 0 || selectors.includes(`server:${server.name}`);
+  const serverOf = (tool: string) =>
+    platformServers.find(server =>
+      tool.startsWith(`tool:${server.toolNamePrefix}_`),
+    );
+  const open = platformServers.filter(
+    server => serverSelected(server) && serverSetting(server) !== 'Block',
+  );
+  const tools = selectors.filter(selector => {
+    const server = serverOf(selector);
+    return (
+      server !== undefined &&
+      !open.includes(server) &&
+      (own(selector) ?? serverSetting(server)) !== 'Block'
+    );
   });
-  return exceptions.length > 0
-    ? { status: 'partial', exceptions }
-    : { status: 'off', exceptions: [] };
+  if (presets.length > 0 && (presetSetting ?? defaultApproval) !== 'Block') {
+    const blocked = platformServers
+      .filter(server => own(`server:${server.name}`) === 'Block')
+      .map(server => `server:${server.name}`);
+    if (blocked.length === 0) {
+      return result(presets.includes('preset:full') ? 'full' : 'on');
+    }
+    return open.length === 0 && tools.length === 0
+      ? result('off')
+      : result('partial', [], blocked);
+  }
+  const exceptions = [...open.map(server => `server:${server.name}`), ...tools];
+  return exceptions.length > 0 ? result('partial', exceptions) : result('off');
 }
 
 /** The status in a few words, for the agent's Overview. */
