@@ -615,6 +615,15 @@ export function agentManagerFixtureServer(
       takesToolApproval(installation) ? [] : APPROVAL_TOOLS,
     inputSchemas: {
       [AGENT_MANAGER_TOOLS.createAgent]: agentWriteSchema,
+      [AGENT_MANAGER_TOOLS.validateAgent]: installation => ({
+        type: 'object',
+        properties: {
+          ...agentWriteSchema(installation).properties,
+          ...(takesToolApproval(installation) && {
+            approval: { type: 'object' },
+          }),
+        },
+      }),
       [AGENT_MANAGER_TOOLS.updateAgent]: updateSchema,
       [AGENT_MANAGER_TOOLS.updateAgentAccess]: accessSchema,
       [AGENT_MANAGER_TOOLS.setOrganizationModel]: installation => ({
