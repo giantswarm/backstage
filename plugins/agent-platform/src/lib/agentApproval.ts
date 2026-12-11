@@ -493,7 +493,11 @@ export function exceptionsNote(
  */
 export function allowBlocker(
   tool: Pick<ToolSummary, 'approval' | 'connectorAdmin'>,
-  options: { connectorLabel: string; viaGit?: boolean },
+  options: {
+    connectorLabel: string;
+    viaGit?: boolean;
+    previewApproval?: boolean;
+  },
 ): string | undefined {
   switch (tool.approval?.source) {
     case 'builtin':
@@ -508,7 +512,7 @@ export function allowBlocker(
   if (!asksByConnector(tool.approval)) {
     return undefined;
   }
-  if (tool.connectorAdmin !== true) {
+  if (!options.previewApproval && tool.connectorAdmin !== true) {
     return `Only ${options.connectorLabel} admins can allow this.`;
   }
   return options.viaGit
@@ -524,7 +528,11 @@ export function allowBlocker(
  */
 export function allowBlockerOfMany(
   tools: readonly Pick<ToolSummary, 'approval' | 'connectorAdmin' | 'server'>[],
-  options: { labelOf: (server: string) => string; viaGit?: boolean },
+  options: {
+    labelOf: (server: string) => string;
+    viaGit?: boolean;
+    previewApproval?: boolean;
+  },
 ): string | undefined {
   for (const tool of tools) {
     if (
@@ -537,6 +545,7 @@ export function allowBlockerOfMany(
     const blocker = allowBlocker(tool, {
       connectorLabel: options.labelOf(tool.server ?? ''),
       viaGit: options.viaGit,
+      previewApproval: options.previewApproval,
     });
     if (blocker) {
       return blocker;

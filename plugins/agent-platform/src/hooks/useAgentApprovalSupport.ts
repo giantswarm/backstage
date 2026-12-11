@@ -18,16 +18,21 @@ export type AgentApprovalSupport =
  */
 export function useAgentApprovalSupport(
   installation: string | undefined,
+  check: 'tools' | 'approval' = 'tools',
 ): AgentApprovalSupport {
   const musterApi = useMusterPluginApi();
-  const tool = agentManagerToolName(AGENT_MANAGER_TOOLS.createAgent);
+  const tool = agentManagerToolName(
+    check === 'tools'
+      ? AGENT_MANAGER_TOOLS.createAgent
+      : AGENT_MANAGER_TOOLS.validateAgent,
+  );
   const enabled = Boolean(musterApi && installation);
   const { data, isError } = useQuery({
     queryKey: musterToolSchemaQueryKey(installation ?? '', tool),
     enabled,
     queryFn: () => musterApi!.describeTool(tool, installation),
     select: detail =>
-      Object.hasOwn(detail.inputSchema?.properties ?? {}, 'tools'),
+      Object.hasOwn(detail.inputSchema?.properties ?? {}, check),
     staleTime: 60_000,
     retry: false,
   });

@@ -271,6 +271,7 @@ type Scenario = {
   notConnected?: boolean;
   info?: Partial<AgentManagerInfo>;
   violations?: string[];
+  approvalPreviewRefusal?: string;
   /** What `/installations` reports for example; true unless said otherwise. */
   requiresAuth?: boolean;
   /** What the empty commit dry run fails with; it passes otherwise. */
@@ -361,8 +362,26 @@ function makeMusterApi(scenario: Scenario = {}) {
         case 'x_agent-manager_get_agent_status':
           return { agent: { generation: 3 } };
         case 'x_agent-manager_validate_agent':
+          if (args.approval && scenario.approvalPreviewRefusal) {
+            return {
+              valid: false,
+              mode: 'update',
+              refused: [scenario.approvalPreviewRefusal],
+              errors: [scenario.approvalPreviewRefusal],
+              manifests: { ociRepository: '', helmRelease: '', values: {} },
+            };
+          }
           return {
             valid: !scenario.violations,
+            dropped: scenario.approval
+              ? [
+                  {
+                    entry: 'tool:x_github_merge',
+                    server: 'github',
+                    reason: 'Caller cannot retain this grant.',
+                  },
+                ]
+              : [],
             mode: 'update',
             errors: scenario.violations,
             schemaVersion: '1.0.0',
@@ -440,7 +459,9 @@ function makeMusterApi(scenario: Scenario = {}) {
     if (scenario.approval) {
       return {
         name,
-        inputSchema: { properties: { tools: {}, default: {}, connectors: {} } },
+        inputSchema: {
+          properties: { tools: {}, default: {}, connectors: {}, approval: {} },
+        },
       };
     }
     throw new Error(`Tool not found: ${name}`);
@@ -1661,9 +1682,7 @@ describe('EditAgentPage: tool approval', () => {
     await changeDescriptionAndReview(user);
 
     expect(
-      await screen.findByText(
-        'Saving removes 1 exception (x_github_merge). A github admin can grant it again.',
-      ),
+      await screen.findByText('Caller cannot retain this grant.'),
     ).toBeInTheDocument();
 
     const save = screen.getByRole('button', { name: 'Save changes' });
@@ -1712,6 +1731,9 @@ describe('EditAgentPage: tool approval saves', () => {
     await changeAllAndReview(user);
     const save = screen.getByRole('button', { name: 'Save changes' });
     await waitFor(() => expect(save).toBeEnabled());
+    expect(
+      callsOf(callTool, 'x_agent-manager_validate_agent').at(-1)?.[1],
+    ).toMatchObject({ approval: { default: 'Block' } });
     await user.click(save);
     await screen.findByText(/agent detail/);
     const writes = callTool.mock.calls
@@ -1738,6 +1760,19 @@ describe('EditAgentPage: tool approval saves', () => {
     expect(
       callsOf(callTool, 'x_agent-manager_set_agent_approval')[0][1],
     ).toEqual(expect.objectContaining({ default: 'Block' }));
+  });
+
+  it('shows the approval refusal before the first write', async () => {
+    const user = userEvent.setup();
+    const reason = 'A connector admin must grant the proposed exception.';
+    const { callTool } = await renderEdit(BASE, {
+      approval: true,
+      approvalPreviewRefusal: reason,
+    });
+    await changeAllAndReview(user);
+    expect(await screen.findByText(reason)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+    expect(callsOf(callTool, 'x_agent-manager_update_agent')).toHaveLength(0);
   });
 
   it('says what landed and what did not when the settings are refused after the rest', async () => {

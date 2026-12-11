@@ -1,3 +1,4 @@
+import { useAgentApprovalSupport } from '../../hooks/useAgentApprovalSupport';
 import { useCallback, useMemo, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { Alert, Button, Flex, Text } from '@backstage/ui';
@@ -73,7 +74,6 @@ import {
   editApprovalPlan,
   isApprovalSetting,
 } from '../../lib/agentApproval';
-import { useAgentManagerAgent } from '../../hooks/useAgentManagerAgent';
 import { PrivateSkillsNote } from '../PrivateSkillsNote';
 import { pickedSourcesOf } from '../../lib/agentSpec';
 import { agentSkillsSecretOf } from '../../lib/privateSkills';
@@ -211,6 +211,11 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
     approvalResolution,
     agent.grants,
   );
+  const previewSupport = useAgentApprovalSupport(
+    approval.supported ? installation : undefined,
+    'approval',
+  );
+  const previewsApproval = previewSupport === 'supported';
   const approvalActive = approval.supported && agent.approvalSettings === true;
   // An agent with settings while agent-manager's support cannot be told:
   // a save now could write the list without them, so there is none.
@@ -220,13 +225,6 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
     approval.support === 'reading' ||
     (approvalActive &&
       (approval.coveragePending || approval.report.status === 'loading'));
-  // agent-manager's reading now, for the exceptions a save drops: not the one
-  // the form opened with (another admin may have granted one since).
-  const live = useAgentManagerAgent(installation, agent.namespace, agent.name);
-  const grants = useMemo(
-    () => live.agent?.grants ?? agent.grants ?? [],
-    [live.agent?.grants, agent.grants],
-  );
   const client = useAgentManagerClient(installation);
   const [stale, setStale] = useState(false);
   const [savedWithWarnings, setSavedWithWarnings] = useState<string[]>();
@@ -261,17 +259,17 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
   const updates = hasChanges(update);
   const dirty = updates || Boolean(plan.approval);
   const signature = useMemo(() => JSON.stringify(save), [save]);
-  // The exceptions the save drops that the person did not change themselves.
-  const dropped = useMemo(
-    () =>
-      droppedExceptions(
-        grants,
-        { tools: approval.tools, default: approval.default },
-        connectorAdminFrom(reported),
-        viaPullRequest,
-      ),
-    [grants, approval.tools, approval.default, reported, viaPullRequest],
-  );
+  const legacyDrops =
+    approvalActive && !previewsApproval
+      ? droppedExceptions(
+          agent.grants ?? [],
+          { tools: approval.tools, default: approval.default },
+          connectorAdminFrom(reported),
+          viaPullRequest,
+        )
+      : undefined;
+  const needsValidation =
+    updates || (previewsApproval && Boolean(plan.approval));
   const isReady = isComplete && isToolsetValid;
 
   // agent-manager's dry run of exactly the update Save sends; nothing is
@@ -281,11 +279,13 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
     // Not before the sign-in tool is decided, nor before agent-manager says
     // whether it takes tags: the update would differ from what Save sends.
     isReady &&
-      updates &&
+      needsValidation &&
       !signIn.isLoading &&
       !isInfoLoading &&
       !approvalPending
-      ? update
+      ? previewsApproval
+        ? save
+        : update
       : undefined,
     writeMode,
   );
@@ -297,8 +297,8 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
     !approvalUnknown &&
     !stale &&
     dirty &&
-    // Settings alone are not dry-run: validate_agent has none of them.
-    (!updates || Boolean(dryRun.result)) &&
+    (!approvalActive || previewSupport !== 'reading') &&
+    (!needsValidation || Boolean(dryRun.result?.valid)) &&
     violations.length === 0 &&
     !dryRun.failure;
 
@@ -617,14 +617,20 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
             description={APPROVAL_NOT_ENFORCED_NOTE}
           />
         )}
-        {dirty && (
+        {dirty && legacyDrops && (
           <ExceptionsNote
-            notAdmin={dropped.notAdmin}
-            viaGit={dropped.viaGit}
-            unchecked={dropped.unchecked}
+            {...legacyDrops}
             labelOf={server => labels.get(server) ?? server}
           />
         )}
+        {dryRun.result?.dropped?.map(grant => (
+          <Alert
+            key={JSON.stringify([grant.entry, grant.server])}
+            status="warning"
+            title={`Saving removes the exception for ${grant.entry} on ${labels.get(grant.server) ?? grant.server}`}
+            description={grant.reason}
+          />
+        ))}
 
         {shape === 'full' && !keepsImplicitAccess && (
           <Alert

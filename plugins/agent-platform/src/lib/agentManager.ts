@@ -344,6 +344,8 @@ export type AgentManifests = {
 /** `validate_agent`: a dry run. Nothing was written. */
 export type ValidateAgentResult = {
   valid: boolean;
+  dropped?: DroppedApprovalGrant[];
+  refused?: string[];
   mode: 'create' | 'update';
   /** Every schema violation and precondition failure, in agent-manager's words. */
   errors?: string[];
