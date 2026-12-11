@@ -91,11 +91,13 @@ function writeStoredProviderId(id: string | undefined) {
  */
 const RESTORE_FAILED_KEY = 'agent-shell:session-restore-failed';
 
-function setRestoreFailedMark() {
+/** Whether the mark could be set. */
+function setRestoreFailedMark(): boolean {
   try {
     sessionStorage.setItem(RESTORE_FAILED_KEY, '1');
+    return true;
   } catch {
-    // Storage blocked: the next load restores optimistically again.
+    return false;
   }
 }
 
@@ -228,7 +230,8 @@ export function useProviderSignIn(
     // and every call it makes waits for the session; a session that turns
     // out to be gone reloads the page once, into the wait below, so the
     // sign-in page shows with its reason (giantswarm/giantswarm#39763).
-    if (!errorParam && !takeRestoreFailedMark()) {
+    const restoreFailedBefore = takeRestoreFailedMark();
+    if (!errorParam && !restoreFailedBefore) {
       succeed(
         deferredIdentity(
           restoring.then(identityApi => {
@@ -238,7 +241,12 @@ export function useProviderSignIn(
             return identityApi;
           }),
           () => {
-            setRestoreFailedMark();
+            // Without the mark the next load would restore optimistically
+            // again, and reload again: forget the provider instead, so it
+            // shows the sign-in page.
+            if (!setRestoreFailedMark()) {
+              writeStoredProviderId(undefined);
+            }
             reloadPage();
           },
           readStoredProfile(),

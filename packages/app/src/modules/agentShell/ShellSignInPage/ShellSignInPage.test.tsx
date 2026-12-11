@@ -292,6 +292,27 @@ describe('ShellSignInPage', () => {
     expect(sessionStorage.length).toBe(1);
   });
 
+  it('forgets the provider before reloading when the mark cannot be kept', async () => {
+    localStorage.setItem(PROVIDER_STORAGE_KEY, 'dex-auth-provider');
+    const main = mockAuthApi();
+    main.getBackstageIdentity.mockResolvedValueOnce(undefined as any);
+    const setItem = jest
+      .spyOn(Storage.prototype, 'setItem')
+      .mockImplementation(function blockSessionStorage(this: Storage) {
+        if (this === sessionStorage) {
+          throw new Error('blocked');
+        }
+        return undefined;
+      });
+    try {
+      renderPage({ main });
+      await waitFor(() => expect(mockReloadPage).toHaveBeenCalledTimes(1));
+    } finally {
+      setItem.mockRestore();
+    }
+    expect(localStorage.getItem(PROVIDER_STORAGE_KEY)).toBeNull();
+  });
+
   it('shows the options after the reload for a session that is gone', async () => {
     localStorage.setItem(PROVIDER_STORAGE_KEY, 'dex-auth-provider');
     sessionStorage.setItem('agent-shell:session-restore-failed', '1');
