@@ -1,6 +1,7 @@
 import { TimelineItem } from '../../lib/kagentTimeline';
 import {
   createPolledPairing,
+  crashedRuntimeStopText,
   describeContinuationStart,
   fresherStreamedCopy,
   readLastUserMessage,
@@ -372,5 +373,25 @@ describe('readUnansweredUserMessage', () => {
         { id: 'f', kind: 'turn-failed', taskIndex: 0, state: 'failed' },
       ])?.text,
     ).toBe('Plan a barbecue.');
+  });
+});
+
+describe('crashedRuntimeStopText', () => {
+  it('explains a Stop that substrate refused for a crashed actor', () => {
+    const text = crashedRuntimeStopText(
+      "The kagent API for installation 'gazelle' failed: AssignWorker prerequisite not met for Actor: public-agents/session-01a2 (got: ACTOR_STATE_CRASHED, want ACTOR_STATE_SUSPENDED or ACTOR_STATE_PAUSED)",
+    );
+    expect(text).toContain('runtime crashed');
+    expect(text).toContain('send a message');
+    // What a restart loses, and the way out when it does not come.
+    expect(text).toContain('last snapshot');
+    expect(text).toContain(
+      'may be lost unless they are in an attached workspace',
+    );
+    expect(text).toContain('continue in a new session');
+  });
+
+  it('leaves any other failure to the backend message', () => {
+    expect(crashedRuntimeStopText('the cancel was refused')).toBeUndefined();
   });
 });

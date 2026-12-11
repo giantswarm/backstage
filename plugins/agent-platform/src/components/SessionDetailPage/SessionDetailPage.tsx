@@ -99,6 +99,7 @@ import {
 import { sessionStateDotVar } from '../../lib/stableClassNames';
 import {
   createPolledPairing,
+  crashedRuntimeStopText,
   fresherStreamedCopy,
   readLastUserMessage,
   readUnansweredUserMessage,
@@ -338,7 +339,7 @@ function Shell({
  *
  * The backend's message, which names the refusal, plus what to do about it
  * where that is known: a 401 is kagent refusing the installation token, which
- * a reload mints again. The portal refusing the session token is not said
+ * a reload mints again; a crashed runtime ends the turn on its own. The portal refusing the session token is not said
  * here: the page shows `PortalSessionEndedAlert` for it.
  */
 function describeStopFailure(error: Error | null): string | undefined {
@@ -348,7 +349,7 @@ function describeStopFailure(error: Error | null): string | undefined {
   if (isUnauthorizedError(error)) {
     return `${error.message}. Your sign-in expired — reload the page and stop the turn again.`;
   }
-  return error.message;
+  return crashedRuntimeStopText(error.message) ?? error.message;
 }
 
 /** The message of an error the page shows, except a refused portal session's. */
