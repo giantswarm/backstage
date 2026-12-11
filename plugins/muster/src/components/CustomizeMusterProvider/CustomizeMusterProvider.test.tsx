@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+import { MemoryRouter } from 'react-router-dom';
 import { renderHook } from '@testing-library/react';
 import {
   MCPServer,
@@ -33,6 +35,15 @@ function server(name: string, family?: string, toolGroup?: string) {
   );
 }
 
+/** Renders the hook at `address` (`?platform=show` shows the platform's). */
+function renderCounts(address = '/customize/connectors') {
+  return renderHook(() => useMusterCustomizeCounts(), {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <MemoryRouter initialEntries={[address]}>{children}</MemoryRouter>
+    ),
+  });
+}
+
 describe('useMusterCustomizeCounts', () => {
   it('counts a family once and the workflows, muster itself not', () => {
     mockInstance = makeTestMusterInstance({
@@ -53,7 +64,7 @@ describe('useMusterCustomizeCounts', () => {
         ),
       ],
     });
-    const { result } = renderHook(() => useMusterCustomizeCounts());
+    const { result } = renderCounts();
     expect(result.current).toEqual({
       connectors: 2,
       workflows: 1,
@@ -65,7 +76,7 @@ describe('useMusterCustomizeCounts', () => {
       mcpServers: [server('github')],
       isLoadingWorkflows: true,
     });
-    const { result } = renderHook(() => useMusterCustomizeCounts());
+    const { result } = renderCounts();
     expect(result.current).toEqual({
       connectors: 1,
       workflows: 'loading',
@@ -81,10 +92,23 @@ describe('useMusterCustomizeCounts', () => {
         server('github'),
       ],
     });
-    const { result } = renderHook(() => useMusterCustomizeCounts());
-    // The kubernetes family and github; the list shows the others behind its
-    // switch.
+    const { result } = renderCounts();
+    // The kubernetes family and github; the list shows the others only from
+    // its menu.
     expect(result.current).toEqual({ connectors: 2, workflows: 0 });
+  });
+
+  it('counts muster and the platform tool group while the list shows them', () => {
+    mockInstance = makeTestMusterInstance({
+      mcpServers: [
+        server('agent-manager', undefined, 'agent-platform'),
+        server('a-kubernetes', 'kubernetes', 'infrastructure'),
+        server('github'),
+      ],
+    });
+    const { result } = renderCounts('/customize/connectors?platform=show');
+    // muster, agent-manager, the kubernetes family and github.
+    expect(result.current).toEqual({ connectors: 4, workflows: 0 });
   });
 
   it('counts nothing where no installation runs muster', () => {
@@ -92,7 +116,7 @@ describe('useMusterCustomizeCounts', () => {
       activeInstallation: undefined,
       mcpServers: [],
     });
-    const { result } = renderHook(() => useMusterCustomizeCounts());
+    const { result } = renderCounts();
     expect(result.current).toEqual({
       connectors: 0,
       workflows: 0,
@@ -101,7 +125,7 @@ describe('useMusterCustomizeCounts', () => {
 
   it('says every count is still loading while muster is read', () => {
     mockInstance = makeTestMusterInstance({ isLoading: true });
-    const { result } = renderHook(() => useMusterCustomizeCounts());
+    const { result } = renderCounts();
     expect(result.current).toEqual({
       connectors: 'loading',
       workflows: 'loading',

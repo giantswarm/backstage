@@ -1446,6 +1446,32 @@ describe('CustomizeConnectorsPanel', () => {
       await userEvent.keyboard('{Escape}');
     };
 
+    describe('with the platform connectors', () => {
+      beforeEach(() => {
+        mockServers = [
+          ...servers(),
+          makeServer('agent-manager', { toolGroup: 'agent-platform' }),
+          makeServer('kagent', { toolGroup: 'agent-platform' }),
+          makeServer('lone-capi', { toolGroup: 'infrastructure' }),
+        ];
+      });
+      const tagOptions = async () =>
+        (await filterOptions('tags')).map(option => option?.split(' ')[0]);
+
+      it('leaves their tag and counts out of the filters while they are hidden', async () => {
+        await renderPanel('', { platformHidden: true });
+        expect(await screen.findByText('2 tools')).toBeInTheDocument();
+        expect(await tagOptions()).not.toContain('agent-platform');
+      });
+
+      it('offers their tag, counted, while they are shown', async () => {
+        await renderPanel();
+        expect(await screen.findByText('2 tools')).toBeInTheDocument();
+        // muster, agent-manager and kagent.
+        expect(await filterOptions('tags')).toContain('agent-platform 3');
+      });
+    });
+
     describe('by owner', () => {
       beforeEach(() => {
         mockServers = [

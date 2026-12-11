@@ -131,6 +131,7 @@ jest.mock('@giantswarm/backstage-plugin-muster', () => {
     CustomizeMusterProvider: ({ children }: { children: ReactNode }) =>
       children,
     useMusterCustomizeCounts: () => mockMusterCounts,
+    PLATFORM_CONNECTORS_PARAM: 'platform',
     PlatformConnectorsMenu: () => (
       <button type="button">More connector options</button>
     ),
@@ -874,7 +875,7 @@ describe('CustomizePage', () => {
       ],
       [
         '/customize/connectors/internal?installation=golem',
-        '/customize/connectors?installation=golem&tags=agent-platform',
+        '/customize/connectors?installation=golem&tags=agent-platform&platform=show',
       ],
       // Infrastructure was "Families" before.
       [
@@ -883,7 +884,7 @@ describe('CustomizePage', () => {
       ],
       [
         '/customize/connectors/internal/',
-        '/customize/connectors?tags=agent-platform',
+        '/customize/connectors?tags=agent-platform&platform=show',
       ],
     ])('sends the retired sub-tab %s to %s', async (from, to) => {
       await renderCustomize(from);
@@ -893,7 +894,7 @@ describe('CustomizePage', () => {
       );
       expect(
         await screen.findByText(
-          `Connectors panel, tags ${to.split('tags=')[1]}`,
+          `Connectors panel, tags ${to.split('tags=')[1].split('&')[0]}`,
         ),
       ).toBeInTheDocument();
     });
