@@ -284,7 +284,9 @@ function CreateAgentReview() {
       !signIn.isLoading &&
       !isInfoLoading &&
       !approvalPending
-      ? spec
+      ? followUp
+        ? { ...spec, approval: followUp }
+        : spec
       : undefined,
   );
   const creation = useCreateAgent(state.installation);
@@ -293,6 +295,9 @@ function CreateAgentReview() {
   >();
 
   const dryRun = validation.result;
+  const approvalUnchecked = Boolean(
+    followUp && dryRun?.valid && !dryRun.approvalChecked,
+  );
   const violations = dryRun?.errors ?? [];
   const notes = dryRun?.notes ?? [];
   const canWrite =
@@ -300,7 +305,8 @@ function CreateAgentReview() {
     !approvalPending &&
     !approvalUnknown &&
     !approvalFailure &&
-    Boolean(dryRun) &&
+    Boolean(dryRun?.valid) &&
+    !approvalUnchecked &&
     violations.length === 0 &&
     !validation.failure;
   const isBusy = creation.isDeploying || creation.isCommitting;
@@ -571,6 +577,13 @@ function CreateAgentReview() {
           />
         )}
         <ApprovalChartRefusal failure={validation.failure} />
+        {approvalUnchecked && (
+          <Alert
+            status="warning"
+            title="The connector exception could not be checked"
+            description="Remove the exception on the Tools step to create this agent. This installation cannot preview the grant."
+          />
+        )}
         {validation.failure?.kind === 'refused' &&
           !noApprovalChartRefusal(validation.failure) && (
             <Alert

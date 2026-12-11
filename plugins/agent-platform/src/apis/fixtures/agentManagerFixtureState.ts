@@ -2984,14 +2984,31 @@ export class AgentManagerFixtureState {
     );
   }
 
-  validateAgent(installation: string, spec: AgentSpec): ValidateAgentResult {
+  validateAgent(
+    installation: string,
+    spec: AgentSpec & { approval?: AgentApprovalChange },
+  ): ValidateAgentResult {
     this.mustKnowNamespace(installation, spec.namespace);
     this.checkCreateList(installation, spec);
-    return this.validation(
-      installation,
-      this.recordOf(installation, spec),
-      'create',
-    );
+    const record = this.recordOf(installation, spec);
+    const validation = this.validation(installation, record, 'create');
+    if (!spec.approval || !validation.valid) return validation;
+    try {
+      this.mustWriteAgentsIn(installation, spec.namespace);
+      this.approvalForAgent(installation, record, {
+        ...spec.approval,
+        namespace: spec.namespace,
+      });
+      return { ...validation, approvalChecked: true };
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      return {
+        ...validation,
+        valid: false,
+        errors: [reason],
+        refused: [reason],
+      };
+    }
   }
 
   createAgent(

@@ -5,6 +5,7 @@ import {
   AgentManagerError,
   AgentManagerNotConnectedError,
   type AgentSpec,
+  type AgentApprovalChange,
   type ValidateAgentResult,
 } from '../lib/agentManager';
 import { musterValidateAgentQueryKey } from '../lib/queryKeys';
@@ -41,7 +42,7 @@ export type ValidateAgentState = {
  */
 export function useValidateAgent(
   installation: string | undefined,
-  spec: AgentSpec | undefined,
+  spec: (AgentSpec & { approval?: AgentApprovalChange }) | undefined,
 ): ValidateAgentState {
   const client = useAgentManagerClient(installation);
   const signature = spec ? JSON.stringify(spec) : '';

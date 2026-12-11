@@ -263,10 +263,7 @@ export function NewAgentToolsPage() {
   const { hasRepositories } = useSkillCatalog(state.installation);
 
   const installation = state.installation;
-  const approvalPreview = useAgentApprovalSupport(
-    edit ? installation : undefined,
-    'approval',
-  );
+  const approvalPreview = useAgentApprovalSupport(installation, 'approval');
   const musterApi = useMusterPluginApi();
   const presets = useToolsetPresets(installation);
   const catalogue = useMusterToolCatalogue(installation);

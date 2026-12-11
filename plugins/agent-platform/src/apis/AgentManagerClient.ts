@@ -371,7 +371,9 @@ export class AgentManagerClient {
   }
 
   /** The dry run: the manifests a create would apply, and every violation. */
-  async validateAgent(spec: AgentSpec): Promise<ValidateAgentResult> {
+  async validateAgent(
+    spec: AgentSpec & { approval?: AgentApprovalChange },
+  ): Promise<ValidateAgentResult> {
     return this.call<ValidateAgentResult>(
       AGENT_MANAGER_TOOLS.validateAgent,
       await this.placed(spec),
