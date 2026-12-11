@@ -84,15 +84,11 @@ function InstallAppBannerContent({
             variant="secondary"
             size="small"
             onPress={() => {
-              install()
-                .then(accepted => {
-                  // Installed: the banner has done its job for good.
-                  if (accepted) {
-                    return dismiss();
-                  }
-                  return undefined;
-                })
-                .catch(() => {});
+              // No dismissal on an accepted install: the prompt is used up,
+              // so the banner goes by itself (useInstallApp's method turns
+              // 'none'), and the installed app never shows it. Stored, it
+              // would stay gone after the app is uninstalled too.
+              install().catch(() => {});
             }}
           >
             Install
@@ -107,8 +103,9 @@ function InstallAppBannerContent({
  * The new-session home's offer to install the portal as an app, on phones
  * only: Chrome's install prompt behind an Install button (Android), or how
  * to add it from the Share sheet (iOS, which has no prompt). Renders nothing
- * in the installed app, in a browser with no install path, at wider widths,
- * and for good, per person, once dismissed.
+ * in the installed app, in a browser with no install path (Chrome offers no
+ * prompt while the app is installed), at wider widths, and for good, per
+ * person, once dismissed with its close button: only that is stored.
  */
 export function InstallAppBanner() {
   const isPhone = usePhoneLayout();
