@@ -10,6 +10,7 @@ import {
 } from 'react';
 import {
   EmptyStateCard,
+  NARROW_QUERY,
   PHONE_MAX_HEIGHT,
   ShellDocumentTitle,
   UnreachableInstallationsAlert,
@@ -93,9 +94,12 @@ const useStyles = makeStyles({
     fallbacks: {
       marginTop: '20vh',
     },
-    // A short view (a phone held sideways, a short window) has no room to
-    // spare above the greeting: the composer would fall below the fold.
-    [`@media (max-height: ${PHONE_MAX_HEIGHT}px)`]: {
+    // On a phone, upright or sideways, and in a short window, the greeting
+    // starts at the top: a short view has no room to spare above it (the
+    // composer would fall below the fold), and on a phone the 20dvh shrinks
+    // with the keyboard (index.html's interactive-widget=resizes-content), so
+    // the greeting would jump as the keyboard opens.
+    [`@media ${NARROW_QUERY}, (max-height: ${PHONE_MAX_HEIGHT}px)`]: {
       marginTop: 0,
     },
   },
