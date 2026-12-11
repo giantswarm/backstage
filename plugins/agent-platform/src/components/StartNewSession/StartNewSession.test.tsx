@@ -276,10 +276,18 @@ describe('StartNewSession', () => {
         ...loadedAgents,
         rows: [{ ...sre, isSessionPending: true }],
       });
-      await render({ entryPoint: 'home', layout: 'standalone' });
+      await render({
+        entryPoint: 'home',
+        layout: 'standalone',
+        // As the home page lists them.
+        composerProps: { showUnavailable: true },
+      });
 
       expect(
         screen.getByRole('textbox', { name: 'Prompt' }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText('Checking whether sessions can start…'),
       ).toBeInTheDocument();
       expect(
         screen.queryByText(/Sessions cannot start/),

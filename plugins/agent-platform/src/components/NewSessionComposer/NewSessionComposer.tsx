@@ -628,6 +628,12 @@ export function NewSessionComposer({
   // No agent is read yet and more are coming: the composer stands in its place
   // with the picker waiting, so the page does not pop in when they arrive.
   const readingAgents = isLoadingAgents && listed.length === 0;
+  // Every agent listed is still being checked for whether it can start a
+  // session as the person: none can be chosen yet.
+  const checkingSessions =
+    isLoadingAgents &&
+    offered.length === 0 &&
+    listed.some(agent => agent.readiness === 'ready' && agent.isSessionPending);
 
   /**
    * The only agent on offer, when there is exactly one.
@@ -1085,6 +1091,8 @@ export function NewSessionComposer({
   let caption: ReactNode;
   if (awaitingAgent && readingAgents) {
     caption = 'Reading your agents…';
+  } else if (checkingSessions) {
+    caption = 'Checking whether sessions can start…';
   } else if (awaitingAgent) {
     caption = 'Choose an agent first.';
   } else if (isTooLong) {
