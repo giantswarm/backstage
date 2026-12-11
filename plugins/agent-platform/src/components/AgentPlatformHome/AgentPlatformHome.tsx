@@ -94,12 +94,16 @@ const useStyles = makeStyles({
     fallbacks: {
       marginTop: '20vh',
     },
-    // On a phone, upright or sideways, and in a short window, the greeting
-    // starts at the top: a short view has no room to spare above it (the
-    // composer would fall below the fold), and on a phone the 20dvh shrinks
-    // with the keyboard (index.html's interactive-widget=resizes-content), so
-    // the greeting would jump as the keyboard opens.
-    [`@media ${NARROW_QUERY}, (max-height: ${PHONE_MAX_HEIGHT}px)`]: {
+    // On a phone held upright, a little room above the greeting, but not
+    // 20dvh: that pushes the composer down, and it shrinks as the keyboard
+    // opens (index.html's interactive-widget=resizes-content), so the
+    // greeting would jump.
+    [`@media ${NARROW_QUERY}`]: {
+      marginTop: 24,
+    },
+    // A short view (a phone held sideways, a short window) has no room to
+    // spare above the greeting: the composer would fall below the fold.
+    [`@media (max-height: ${PHONE_MAX_HEIGHT}px)`]: {
       marginTop: 0,
     },
   },
