@@ -147,6 +147,29 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
           },
         );
       }
+      // The same for an answer, on a session waiting on an approval.
+      const approval = data.sessions.find(
+        session =>
+          session.turn === 'approval' &&
+          reachable(data).has(session.installation),
+      );
+      if (approval) {
+        const path = `/sessions/${approval.installation}/${approval.id}`;
+        rows.push(
+          {
+            name: 'send-not-accepted (answer)',
+            shows:
+              "Allow the tool call: kagent does not take the answer until its fourth try; the card says the agent's workspace is being restored and sends it again.",
+            path: `${path}?fixtures=send-not-accepted`,
+          },
+          {
+            name: 'send-never-accepted (answer)',
+            shows:
+              'Allow the tool call: kagent never takes the answer; after about 40 seconds the card says the answer was not sent, with Send again.',
+            path: `${path}?fixtures=send-never-accepted`,
+          },
+        );
+      }
       return rows;
     },
   },

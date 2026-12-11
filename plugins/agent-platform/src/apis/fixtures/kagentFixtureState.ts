@@ -32,7 +32,11 @@ import type {
   RawSessionBodies,
   StreamEnd,
 } from '../types';
-import { sendNotAcceptedError } from '../KagentApiClient';
+import {
+  ANSWER_NOT_ACCEPTED_MESSAGE,
+  SEND_NOT_ACCEPTED_MESSAGE,
+  sendNotAcceptedError,
+} from '../KagentApiClient';
 import { sessionRecordOf } from './agentPlatformFixtureData';
 import { FIXTURE_USER } from './fixtureIdentity';
 import {
@@ -840,13 +844,16 @@ export class KagentFixtureState {
   }
 
   /**
-   * Refuses a message as kagent does while the session's runtime is being
+   * Refuses a message or an answer as kagent does while the session's runtime is being
    * resumed (`KAGENT_SEND_NOT_ACCEPTED`, the backend's 503): in
    * `send-not-accepted` its first {@link REFUSED_TRIES} tries, in
    * `send-never-accepted` every one. Counted by message, as the page sends
    * the same message again.
    */
-  private mustTake(messageId: string): void {
+  private mustTake(
+    messageId: string,
+    message: string = SEND_NOT_ACCEPTED_MESSAGE,
+  ): void {
     const scenario = fixtureScenario();
     if (
       scenario !== 'send-not-accepted' &&
@@ -857,7 +864,9 @@ export class KagentFixtureState {
     const tries = (this.refusedSends.get(messageId) ?? 0) + 1;
     this.refusedSends.set(messageId, tries);
     if (scenario === 'send-never-accepted' || tries <= REFUSED_TRIES) {
-      throw Object.assign(sendNotAcceptedError(100), { status: 503 });
+      throw Object.assign(sendNotAcceptedError(100, undefined, message), {
+        status: 503,
+      });
     }
   }
 
@@ -952,6 +961,7 @@ export class KagentFixtureState {
       );
     }
     const response = hitlResponseOf(request, answer);
+    this.mustTake(answer.messageId, ANSWER_NOT_ACCEPTED_MESSAGE);
     this.mustAccept(installation, session, 'reply');
     const now = this.now();
     const ran =

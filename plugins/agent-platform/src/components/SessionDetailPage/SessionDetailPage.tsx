@@ -1282,6 +1282,20 @@ function SessionDetail() {
    * fail from just the same.
    */
   const isConflict = isConflictError(send.error);
+
+  /**
+   * An answer kagent never took, its retries spent: the card offers to send
+   * it again as it was given (the request it answers included).
+   */
+  const resendAnswer = useMemo(() => {
+    if (!failedAnswer || !isSendNotAcceptedError(confirmation.error)) {
+      return undefined;
+    }
+    return () => {
+      // Errors surface through the hook's `error`, which the card renders.
+      confirmation.answer(failedAnswer).catch(() => {});
+    };
+  }, [confirmation, failedAnswer]);
   const cancelConflictingTurn = useMemo(() => {
     const taskId = state?.isActive ? currentTaskId : undefined;
     if (!taskId) {
@@ -1652,6 +1666,8 @@ function SessionDetail() {
                   connectorOf={connectorOf}
                   isAnswering={confirmation.isAnswering}
                   error={shownMessage(confirmation.error)}
+                  isRetrying={confirmation.isRetrying}
+                  onResend={resendAnswer}
                   restore={confirmation.failed}
                   isUserScoped={isUserScoped}
                   musterPages={musterPages}

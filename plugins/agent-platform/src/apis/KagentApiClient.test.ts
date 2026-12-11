@@ -17,6 +17,7 @@ import {
   isStreamTransportError,
   KagentApiClient,
   TURN_TOKEN_MIN_LIFETIME_LEFT,
+  ANSWER_NOT_ACCEPTED_MESSAGE,
 } from './KagentApiClient';
 import { KAGENT_AUTH_HEADER } from './types';
 import {
@@ -1295,6 +1296,32 @@ describe('KagentApiClient', () => {
         name: 'ConflictError',
         message: 'still working on the previous message',
       });
+    });
+
+    it('says an answer kagent did not take did not reach the agent, never that it is back in a box', async () => {
+      fetchMock.mockResolvedValue(
+        jsonResponse(
+          { error: { name: 'SendNotAcceptedError', retryAfterMs: 100 } },
+          503,
+        ),
+      );
+
+      const error = (await buildClient()
+        .streamAnswer(
+          'gazelle',
+          'abc123',
+          { namespace: 'kagent', name: 'a' },
+          answer,
+          () => {},
+        )
+        .catch((e: unknown) => e)) as Error;
+
+      expect(error).toMatchObject({
+        name: 'SendNotAcceptedError',
+        retryAfterMs: 100,
+      });
+      expect(error.message).toBe(ANSWER_NOT_ACCEPTED_MESSAGE);
+      expect(error.message).not.toContain('box');
     });
 
     it('reports a 5xx before the stream opens as a transport failure', async () => {

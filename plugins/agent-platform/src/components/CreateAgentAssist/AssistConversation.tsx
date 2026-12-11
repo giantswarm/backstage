@@ -247,6 +247,14 @@ export function AssistConversation({
             agentName={agentName}
             isAnswering={confirmation.isAnswering}
             error={confirmation.error?.message}
+            isRetrying={confirmation.isRetrying}
+            onResend={
+              confirmation.failed && isSendNotAcceptedError(confirmation.error)
+                ? () => {
+                    confirmation.answer(confirmation.failed!).catch(() => {});
+                  }
+                : undefined
+            }
             restore={confirmation.failed}
             isUserScoped={isUserScoped}
             onAnswer={answer => {

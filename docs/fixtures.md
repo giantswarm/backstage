@@ -82,8 +82,8 @@ any page with `?fixtures=<scenario>`.
 | `error`               | Every call fails (below).                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `mixed-fleet`         | The base data set, but the installations do not all run the same: `fennel` runs no muster, and `tarragon`'s API groups cannot be read (below).                                                                                                                                                                                                                                                                              |
 | `no-org-create`       | The base data set, but the person may create no organization, as one without the agent-platform:organizations-admin role: the fixture Kubernetes API answers no to `create` on Organizations, and agent-manager's `create_organization` refuses.                                                                                                                                                                            |
-| `send-not-accepted`   | The base data set, but kagent does not take a message until its fourth try (`KAGENT_SEND_NOT_ACCEPTED`, the backend's 503), as while a session's runtime is resumed: the page sends it again meanwhile.                                                                                                                                                                                                                     |
-| `send-never-accepted` | The same, but kagent never takes a message: the page gives up after its retries and hands the message back.                                                                                                                                                                                                                                                                                                                 |
+| `send-not-accepted`   | The base data set, but kagent does not take a message or an answer until its fourth try (`KAGENT_SEND_NOT_ACCEPTED`, the backend's 503), as while a session's runtime is resumed: the page sends it again meanwhile.                                                                                                                                                                                                        |
+| `send-never-accepted` | The same, but kagent never takes a message or an answer: the page gives up after its retries and offers to send it again.                                                                                                                                                                                                                                                                                                   |
 
 The app reads the scenario as it starts, before any redirect can drop the
 parameter, and keeps it for the page load (`fixtureScenarioOfPage` in
@@ -544,9 +544,9 @@ from kagent.
   on when its stream is cut, as a real one does, and a subscription follows
   it again. A second message while a turn runs is refused as kagent refuses
   it, and so is a turn on a session whose runtime is being created, deleted
-  or failed. In `send-not-accepted` and `send-never-accepted` a message is
-  refused as kagent refuses one while the session's runtime is resumed
-  (`mustTake`). Answering an approval, a question or a sign-in resumes the
+  or failed. In `send-not-accepted` and `send-never-accepted` a message or
+  an answer is refused as kagent refuses one while the session's runtime is
+  resumed (`mustTake`). Answering an approval, a question or a sign-in resumes the
   waiting turn, checked as the backend checks an answer (the request answered
   already, another request since, a question rejected, an answer missing);
   an approved tool call adds its recorded result before the reply. The seeded working

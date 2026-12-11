@@ -3425,7 +3425,11 @@ transport failure to verify. `useSendMessage` sends the same message again
 for up to 45 s from the first try. Meanwhile the working row says "The agent's
 workspace is being restored. Sending again…" and nothing offers Stop, because
 no turn runs. Once the 45 s are spent the text returns to the box under
-"Message not sent", with Send again. Fixture scenarios `send-not-accepted` and
+"Message not sent", with Send again. An answer to a question or an approval
+goes the same way (`useAnswerConfirmation`), as the same answer with its id:
+the question card says the workspace is being restored while it is sent again,
+and once the retries are spent "Answer not sent", with Send again, which sends
+the answer as it was given. Fixture scenarios `send-not-accepted` and
 `send-never-accepted` show both (`docs/fixtures.md`).
 
 ### A session whose runtime is lost

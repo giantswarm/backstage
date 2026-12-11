@@ -171,6 +171,17 @@ function backendCause(message: string | undefined): { cause?: Error } {
   return message ? { cause: new Error(message) } : {};
 }
 
+export const SEND_NOT_ACCEPTED_MESSAGE =
+  "The agent's workspace could not be restored in time, so the message did not start. It is back in the box: send it again in a moment.";
+
+/** The same, for an answer to the agent's question or approval request. */
+export const ANSWER_NOT_ACCEPTED_MESSAGE =
+  "The agent's workspace could not be restored in time, so your answer did not reach the agent. Send it again in a moment.";
+
+/** The same, for a request that is neither, such as a unary call. */
+const NOT_ACCEPTED_MESSAGE =
+  "The agent's workspace could not be restored in time, so the request did not start. Try again in a moment.";
+
 /** How `relayStream`'s errors name the request they are about. */
 type StreamWording = {
   /** What an in-band refusal refused. */
@@ -179,18 +190,28 @@ type StreamWording = {
   request: string;
   /** The stream itself. */
   stream: string;
+  /** What a `SendNotAcceptedError` says once its retries are spent. */
+  notAccepted: string;
 };
 
 const SEND_WORDING: StreamWording = {
   what: 'the message',
   request: 'sending the message',
   stream: 'streaming send',
+  notAccepted: SEND_NOT_ACCEPTED_MESSAGE,
+};
+
+// An answer's other failures read as a send's, as they always have.
+const ANSWER_WORDING: StreamWording = {
+  ...SEND_WORDING,
+  notAccepted: ANSWER_NOT_ACCEPTED_MESSAGE,
 };
 
 const SUBSCRIBE_WORDING: StreamWording = {
   what: 'the subscription to the running turn',
   request: 'subscribing to the running turn',
   stream: 'subscription to the running turn',
+  notAccepted: NOT_ACCEPTED_MESSAGE,
 };
 
 /**
@@ -280,15 +301,13 @@ function readRetryAfterMs(
  */
 export const SEND_NOT_ACCEPTED_ERROR_NAME = 'SendNotAcceptedError';
 
-export const SEND_NOT_ACCEPTED_MESSAGE =
-  "The agent's workspace could not be restored in time, so the message did not start. It is back in the box: send it again in a moment.";
-
 export function sendNotAcceptedError(
   retryAfterMs?: number,
   backendMessage?: string,
+  message: string = SEND_NOT_ACCEPTED_MESSAGE,
 ): Error {
   const error = Object.assign(
-    new Error(SEND_NOT_ACCEPTED_MESSAGE),
+    new Error(message),
     retryAfterMs === undefined ? {} : { retryAfterMs },
     backendCause(backendMessage),
   );
@@ -743,6 +762,7 @@ export class KagentApiClient implements KagentApi {
       answerBody(agent, answer),
       onEvent,
       signal,
+      ANSWER_WORDING,
     );
   }
 
@@ -825,7 +845,7 @@ export class KagentApiClient implements KagentApi {
         // nothing landed, and the send goes again (`useSendMessage`).
         if (name === SEND_NOT_ACCEPTED_ERROR_NAME) {
           throw Object.assign(
-            sendNotAcceptedError(retryAfterMs, message),
+            sendNotAcceptedError(retryAfterMs, message, wording.notAccepted),
             fields,
           );
         }
@@ -1106,7 +1126,7 @@ export class KagentApiClient implements KagentApi {
       } = await readRequestError(response);
       if (name === SEND_NOT_ACCEPTED_ERROR_NAME) {
         throw Object.assign(
-          sendNotAcceptedError(retryAfterMs, bodyMessage),
+          sendNotAcceptedError(retryAfterMs, bodyMessage, NOT_ACCEPTED_MESSAGE),
           fields,
         );
       }

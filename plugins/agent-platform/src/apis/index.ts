@@ -8,6 +8,7 @@ export {
   sendNotAcceptedError,
   SEND_NOT_ACCEPTED_ERROR_NAME,
   SEND_NOT_ACCEPTED_MESSAGE,
+  ANSWER_NOT_ACCEPTED_MESSAGE,
   isResubscribeRetryable,
   isStreamTransportError,
   isUnauthorizedError,

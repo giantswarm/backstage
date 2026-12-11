@@ -37,7 +37,11 @@ import {
 } from '@giantswarm/backstage-plugin-ui-react';
 import { buildContinuationPrompt } from '../../lib/continuationPrompt';
 import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster-react';
-import { SEND_NOT_ACCEPTED_MESSAGE, sendNotAcceptedError } from '../../apis';
+import {
+  ANSWER_NOT_ACCEPTED_MESSAGE,
+  SEND_NOT_ACCEPTED_MESSAGE,
+  sendNotAcceptedError,
+} from '../../apis';
 import { SessionDetailPage } from './SessionDetailPage';
 import {
   mockCollapsibleLayout,
@@ -320,6 +324,7 @@ function idleConfirmation(
     stream: null,
     isReconnecting: false,
     isStreamLost: false,
+    isRetrying: false,
     failed: null,
     error: null,
     reset: jest.fn(),
@@ -2299,6 +2304,40 @@ describe('SessionDetailPage', () => {
           questions: [{ question: 'Which cluster?', multiple: false }],
         },
       };
+
+      it('sends an answer kagent never took again from the card, as it was given', async () => {
+        const failed = {
+          messageId: 'm-answer',
+          taskId: 'task-1',
+          decision: 'approve' as const,
+          answers: [['prod']],
+          text: 'prod',
+        };
+        mockUseSessionDetail.mockReturnValue(awaiting);
+        mockUseAnswerConfirmation.mockReturnValue(
+          idleConfirmation({
+            error: sendNotAcceptedError(
+              100,
+              undefined,
+              ANSWER_NOT_ACCEPTED_MESSAGE,
+            ),
+            failed,
+          }),
+        );
+        await render();
+
+        expect(screen.getByText('Answer not sent')).toBeInTheDocument();
+        expect(
+          screen.getByText(ANSWER_NOT_ACCEPTED_MESSAGE),
+        ).toBeInTheDocument();
+        expect(
+          screen.queryByText(/still working on the previous turn/),
+        ).not.toBeInTheDocument();
+        await userEvent.click(
+          screen.getByRole('button', { name: 'Send again' }),
+        );
+        expect(mockAnswer).toHaveBeenCalledWith(failed);
+      });
 
       it('shows the panel as sending until kagent takes the answer', async () => {
         mockUseSessionDetail.mockReturnValue(awaiting);

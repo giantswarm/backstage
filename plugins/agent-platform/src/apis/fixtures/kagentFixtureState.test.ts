@@ -948,4 +948,32 @@ describe('KagentFixtureState: a send kagent does not take yet', () => {
       );
     }
   });
+
+  it('refuses an answer the same way, in an answer’s words', async () => {
+    setFixtureScenarioForTests('send-never-accepted');
+    const { data, state } = setup();
+    const session = data.sessions.find(
+      candidate =>
+        candidate.installation === INSTALLATION &&
+        candidate.turn === 'approval',
+    )!;
+    // The approval the seeded turn waits on.
+    const taskId = state.listSessionTasks(INSTALLATION, session.id).at(-1)!
+      .id as string;
+
+    expect(() =>
+      state.streamAnswer(
+        INSTALLATION,
+        session.id,
+        session.agent,
+        { messageId: 'a-1', taskId, decision: 'approve' },
+        () => {},
+      ),
+    ).toThrow(
+      expect.objectContaining({
+        name: 'SendNotAcceptedError',
+        message: expect.stringContaining('your answer did not reach the agent'),
+      }),
+    );
+  });
 });

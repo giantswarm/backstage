@@ -1,6 +1,7 @@
+import { AnswerDeliveryNotice } from '../AnswerDeliveryNotice';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useHref, useLocation, useSearchParams } from 'react-router-dom';
-import { Alert, Button, Flex, Text } from '@backstage/ui';
+import { Button, Flex, Text } from '@backstage/ui';
 import { identityApiRef, useApi } from '@backstage/core-plugin-api';
 import {
   externalUrlConsentApiRef,
@@ -207,6 +208,10 @@ export type UrlElicitationPanelProps = {
   pending: PendingConfirmation;
   isAnswering: boolean;
   error?: string;
+  /** The answer is being sent again: see `AnswerDeliveryNotice`. */
+  isRetrying?: boolean;
+  /** Sends the failed answer again: see `AnswerDeliveryNotice`. */
+  onResend?: () => void;
   onAnswer: (answer: ConfirmationAnswer) => void;
   /**
    * Where the session's muster serves its pages. A link to its approval page
@@ -278,6 +283,8 @@ export function UrlElicitationPanel({
   pending,
   isAnswering,
   error,
+  isRetrying,
+  onResend,
   onAnswer,
   musterPages,
   requestHandoff,
@@ -448,11 +455,12 @@ export function UrlElicitationPanel({
               : answer('reject', 'Declined.')
           }
           extra={
-            error && (
-              <Alert
-                status="danger"
-                title="Answer not sent"
-                description={error}
+            (error || isRetrying) && (
+              <AnswerDeliveryNotice
+                error={error}
+                isRetrying={isRetrying}
+                onResend={onResend}
+                isAnswering={isAnswering}
               />
             )
           }
@@ -480,9 +488,12 @@ export function UrlElicitationPanel({
             `${elicitation.server} asks you to open a page so the agent can continue.`}
         </Text>
       </div>
-      {error && (
-        <Alert status="danger" title="Answer not sent" description={error} />
-      )}
+      <AnswerDeliveryNotice
+        error={error}
+        isRetrying={isRetrying}
+        onResend={onResend}
+        isAnswering={isAnswering}
+      />
       <Flex align="center" gap="2" style={{ flexWrap: 'wrap' }}>
         <Button variant="primary" size="small" onPress={() => void open()}>
           <NewTabLabel>Open</NewTabLabel>

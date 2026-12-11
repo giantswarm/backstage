@@ -16,6 +16,7 @@ import {
   TimelineItem,
 } from '../../lib/kagentTimeline';
 import { countNoun, INITIAL_ROWS } from '../../lib/toolset';
+import { SEND_RETRYING_STATUS } from '../../lib/sendRetry';
 import { TimelineEntry, type ConnectorOf } from './TimelineEntry';
 import { WorkSummary } from './WorkSummary';
 import {
@@ -149,7 +150,7 @@ const STREAM_LOST_LABELS: Record<StreamLossPhase, string> = {
   checking: 'Could not restore the live view. Checking the result…',
   following:
     'Could not restore the live view. The agent is still working, and its reply appears when the turn finishes.',
-  restoring: "The agent's workspace is being restored. Sending again…",
+  restoring: SEND_RETRYING_STATUS,
 };
 
 /**

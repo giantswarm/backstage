@@ -1,5 +1,9 @@
 import { isSendNotAcceptedError, retryAfterMsOf } from '../apis';
 
+/** What the page says while a message or an answer is being sent again. */
+export const SEND_RETRYING_STATUS =
+  "The agent's workspace is being restored. Sending again…";
+
 /**
  * How long a send kagent did not take is sent again for, from the first
  * attempt: about as long as a runtime takes to come back when its workspace
