@@ -1,4 +1,4 @@
-import { JsonSchema } from '../apis';
+import { type JsonSchema } from '@giantswarm/backstage-plugin-muster-react';
 
 /**
  * A single editable argument derived from a tool's JSON-schema `inputSchema`.

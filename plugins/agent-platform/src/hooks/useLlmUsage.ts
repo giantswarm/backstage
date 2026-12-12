@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useRouteRef } from '@backstage/frontend-plugin-api';
 import { pickMimirError } from '@giantswarm/backstage-plugin-ui-react';
-import type { UsageWindow } from '@giantswarm/backstage-plugin-gs-react';
 import {
+  type UsageWindow,
   useMimirQuery,
   useMimirRangeQuery,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-react';
 import { agentDetailRouteRef } from '../routes';
-import { useAgents } from '../components/AgentsDataProvider';
-import type { AgentRow } from '../components/AgentsDataProvider';
+import { useAgents, type AgentRow } from '../components/AgentsDataProvider';
+import { useUsageRecordingCoverage } from './useUsageRecordingCoverage';
 import { buildLlmUsage, type LlmUsage } from '../lib/llmUsage';
 import {
   byPersonQueriesFor,
@@ -161,13 +161,18 @@ export function useLlmUsage(
     () => (lines ? [lines.private, lines.public] : org),
     [lines, org],
   );
-  // The queries wait until the installation's organizations are read: before,
+  // The figures wait until the installation's organizations are read: before,
   // no public line is known, so an organization's figures, narrowed to it or
   // its row across every organization, would first show without its public
   // line and then change. A failed read names no public namespace, and every
   // namespace is its own, as before public namespaces.
   const scopeUndecided =
     installation !== undefined && isLoadingOf(installation);
+  // Only narrowed to an organization do the queries name its public line.
+  // Across every organization they read every namespace and the rows are
+  // charged once the listing is in, so they run beside the listing rather
+  // than after it.
+  const queriesUndecided = org !== undefined && scopeUndecided;
   // The clock, snapped: a month still being written grows its range with it,
   // and the query keys must hold still across a render (see
   // `todayPartialRange`). A days window and a past month never read it.
@@ -183,8 +188,12 @@ export function useLlmUsage(
         : { kind: 'month', month },
     [month, windowDays],
   );
-  const enabled = Boolean(installation) && !scopeUndecided;
   const installationName = installation ?? '';
+  // How far back the recorded usage series reach; every query waits for it.
+  const coverage = useUsageRecordingCoverage(installation);
+  const { recordedSeconds } = coverage;
+  const enabled =
+    Boolean(installation) && !queriesUndecided && !coverage.isLoading;
   const llmUsageQueries = useMemo(
     () =>
       llmUsageQueriesFor({
@@ -192,8 +201,9 @@ export function useLlmUsage(
         org: scopeNamespaces,
         month,
         now: nowSnapped,
+        recordedSeconds,
       }),
-    [windowDays, scopeNamespaces, month, nowSnapped],
+    [windowDays, scopeNamespaces, month, nowSnapped, recordedSeconds],
   );
   const personQueries = useMemo(
     () =>
@@ -202,15 +212,12 @@ export function useLlmUsage(
         org: scopeNamespaces,
         month,
         now: nowSnapped,
+        recordedSeconds,
       }),
-    [windowDays, scopeNamespaces, month, nowSnapped],
+    [windowDays, scopeNamespaces, month, nowSnapped, recordedSeconds],
   );
   // A month still being written has no previous window to compare with.
   const hasPrevious = llmUsageQueries.previousCost !== undefined;
-  const llmUsageRangeQueries = useMemo(
-    () => llmUsageRangeQueriesFor({ org: scopeNamespaces }),
-    [scopeNamespaces],
-  );
 
   // Snapped to UTC midnight, so it is stable for the whole day and cannot
   // re-key the range queries on every render. A month has its own days.
@@ -221,6 +228,16 @@ export function useLlmUsage(
   );
   const range = monthRange?.range ?? dailyRangeWindow(Date.now(), windowDays);
   const { start, end, step } = range;
+  const llmUsageRangeQueries = useMemo(
+    () =>
+      llmUsageRangeQueriesFor({
+        org: scopeNamespaces,
+        recordedSeconds,
+        start: Number(start),
+        now: nowSnapped,
+      }),
+    [scopeNamespaces, recordedSeconds, start, nowSnapped],
+  );
   // A one-day window has no complete day to query; today's partial row is
   // the whole chart.
   const rangeEnabled = enabled && hasCompleteDays(range);
@@ -252,6 +269,7 @@ export function useLlmUsage(
   const todayRange = todayPartialRange();
   const todayQueries = todayPartialQueries(todayRange, {
     org: scopeNamespaces,
+    recordedSeconds,
   });
 
   // The ten window queries, from here to `unpricedLookups`, re-key with the
@@ -446,6 +464,7 @@ export function useLlmUsage(
   // refetch.
   const isLoading =
     scopeUndecided ||
+    coverage.isLoading ||
     heldFromAnotherScope ||
     cost.isLoading ||
     tokens.isLoading ||

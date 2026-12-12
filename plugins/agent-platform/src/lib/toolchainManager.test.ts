@@ -5,7 +5,10 @@ import {
   imageTag,
   isFinalBuildState,
   parseToolchainEntry,
-  samePicks,
+  carryToolchains,
+  mergeToolchainChoice,
+  type Toolchain,
+  type ToolchainOffer,
   toolchainEntry,
   toolchainManagerToolName,
   toolchainLabel,
@@ -47,16 +50,108 @@ describe('toolchainManager', () => {
     expect(toolchainLabel({ name: 'node' })).toBe('node latest');
   });
 
-  it('compares sets by what they mount, in any order', () => {
-    expect(
-      samePicks(
-        [{ name: 'node' }, { name: 'go', version: 'v0.1.0' }],
-        [{ name: 'go', version: '0.1.0' }, { name: 'node' }],
-      ),
-    ).toBe(true);
-    expect(
-      samePicks([{ name: 'go', version: '0.1.0' }], [{ name: 'go' }]),
-    ).toBe(false);
+  describe('carrying a choice across installations', () => {
+    const toolchain = (name: string, versions: string[]): Toolchain => ({
+      name,
+      source: 'agent-toolchains',
+      repository: 'example/agent-toolchains',
+      version: versions[0],
+      image: `registry.example.com/${name}:${imageTag(versions[0])}`,
+      versions,
+    });
+    const choice = [
+      { name: 'go', version: '0.1.0' },
+      { name: 'node' },
+      { name: 'rust' },
+    ];
+    const fennel: ToolchainOffer = {
+      installation: 'fennel',
+      status: 'listed',
+      toolchains: [
+        toolchain('go', ['v0.2.0']),
+        toolchain('node', ['v1.1.0', 'v1.0.0']),
+      ],
+    };
+
+    it("is the agent's defaults without a choice", () => {
+      expect(carryToolchains(undefined, 'fennel', undefined)).toEqual({
+        picks: undefined,
+        dropped: [],
+        pending: false,
+      });
+    });
+
+    it('keeps the picks the installation lists, by name and pinned version', () => {
+      expect(carryToolchains(choice, 'fennel', fennel)).toEqual({
+        picks: [{ name: 'node' }],
+        dropped: [{ name: 'go', version: '0.1.0' }, { name: 'rust' }],
+        pending: false,
+      });
+      expect(
+        carryToolchains([{ name: 'node', version: '1.0.0' }], 'fennel', fennel)
+          .picks,
+      ).toEqual([{ name: 'node', version: '1.0.0' }]);
+    });
+
+    it('keeps an explicit none where the installation lists toolchains', () => {
+      expect(carryToolchains([], 'fennel', fennel).picks).toEqual([]);
+    });
+
+    it('waits, naming nothing, until the installation has answered', () => {
+      for (const offer of [
+        undefined,
+        { ...fennel, installation: 'meadow' },
+        { ...fennel, status: 'loading' as const },
+      ]) {
+        expect(carryToolchains(choice, 'fennel', offer)).toEqual({
+          picks: undefined,
+          dropped: [],
+          pending: true,
+        });
+      }
+    });
+
+    it("leaves the agent's defaults where the list cannot be read, and says so", () => {
+      expect(
+        carryToolchains(choice, 'fennel', { ...fennel, status: 'unreadable' }),
+      ).toEqual({
+        picks: undefined,
+        dropped: [],
+        pending: false,
+        notApplied: 'unreadable',
+      });
+    });
+
+    it("leaves the agent's defaults where the installation lists none, never none", () => {
+      for (const picks of [choice, []]) {
+        expect(
+          carryToolchains(picks, 'fennel', { ...fennel, toolchains: [] }),
+        ).toEqual({
+          picks: undefined,
+          dropped: [],
+          pending: false,
+          notApplied: 'none',
+        });
+      }
+    });
+
+    it('names no toolchains where agent-manager mounts none', () => {
+      expect(
+        carryToolchains(choice, 'fennel', { ...fennel, status: 'unsupported' }),
+      ).toEqual({ picks: undefined, dropped: [], pending: false });
+    });
+
+    it('keeps the picks an installation does not list through a change there', () => {
+      // On fennel the person unticks node and keeps go at its latest.
+      const merged = mergeToolchainChoice(choice, fennel.toolchains, [
+        { name: 'go' },
+      ]);
+      // go 0.1.0 is replaced by the new pick of go; rust stays for later.
+      expect(merged).toEqual([{ name: 'go' }, { name: 'rust' }]);
+      expect(mergeToolchainChoice(undefined, fennel.toolchains, [])).toEqual(
+        [],
+      );
+    });
   });
 
   it("turns a grant_required answer into each App's sign-in in muster", () => {

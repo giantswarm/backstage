@@ -1,9 +1,6 @@
 import { useCallback } from 'react';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- The Connectors list and its Owner filter are muster's.
-import {
-  type ConnectorOwnerOf,
-  PLATFORM_OWNER_KEY,
-} from '@giantswarm/backstage-plugin-muster';
+import { type ConnectorOwnerOf } from '@giantswarm/backstage-plugin-muster-react';
+import { PLATFORM_OWNER_KEY } from '@giantswarm/backstage-plugin-gs-common';
 import { useOrganizationDirectory } from '../components/OrganizationDirectoryProvider';
 import { publicOwnerName } from '../lib/publicNamespaces';
 import { isOwnerPending, ownerDisplayOf, tenantKindOf } from '../lib/tenants';

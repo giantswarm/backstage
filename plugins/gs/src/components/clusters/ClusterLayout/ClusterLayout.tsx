@@ -12,7 +12,7 @@ import Alert from '@material-ui/lab/Alert';
 import { useAsyncCluster } from '../ClusterDetailsPage/useCurrentCluster';
 import { clusterDetailsRouteRef } from '../../../routes';
 import { useCurrentUser, useLayoutTabs } from '../../hooks';
-import { useMimirAvailable } from '../../hooks/useMimirAvailable';
+import { useMimirAvailable } from '@giantswarm/backstage-plugin-gs-react';
 import { ClusterAppStatus } from './ClusterAppStatus';
 import { ClusterDeletingNotice } from './ClusterDeletingNotice';
 import {
@@ -133,7 +133,7 @@ export interface ClusterLayoutProps {
   children?: React.ReactNode;
   /**
    * Header actions other plugins attach. They render while the cluster loads
-   * and after it is gone too, reading it with `useClusterPageTarget`.
+   * and after it is gone too, reading it with gs-react's `useClusterPageTarget`.
    */
   actions?: ReactElement[];
 }

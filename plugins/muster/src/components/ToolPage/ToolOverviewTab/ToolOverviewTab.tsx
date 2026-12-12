@@ -7,7 +7,10 @@ import {
   PageSection,
   useFactTextVariant,
 } from '@giantswarm/backstage-plugin-ui-react';
-import type { ToolAnnotations, ToolDetail } from '../../../apis';
+import {
+  type ToolAnnotations,
+  type ToolDetail,
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
   DetailSkeleton,
   ExplorerError,

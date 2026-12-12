@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { Button } from '@backstage/ui';
-import { McpAuthDialog } from '../McpAuthDialog';
 import {
-  SignInStatusActions,
+  McpAuthDialog,
   useServerSignInStatus,
   type StatusText,
-} from '../shared';
+} from '@giantswarm/backstage-plugin-muster-react';
+import { SignInStatusActions } from '../shared';
 
 export type FamilySignInProps = {
   installation: string;

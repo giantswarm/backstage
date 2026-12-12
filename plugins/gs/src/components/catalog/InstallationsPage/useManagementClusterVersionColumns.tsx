@@ -16,7 +16,7 @@ import {
 import { semverCompareSort } from '@giantswarm/backstage-plugin-ui-react';
 import { hasUserGesture } from '../../../apis/auth/userGesture';
 import { managementClustersApiRef } from '../../../apis/managementClusters';
-import { useInstallations } from '../../../apis/installations';
+import { useInstallations } from '@giantswarm/backstage-plugin-gs-react';
 import { getClusterReleaseVersion } from '../../clusters/utils';
 import { formatVersion } from '../../utils/helpers';
 import { KubernetesVersion, Version } from '../../UI';

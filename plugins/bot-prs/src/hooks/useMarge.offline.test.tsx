@@ -9,7 +9,7 @@ import {
 import {
   musterApiRef,
   type MusterApi,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 import { useBotPrs } from './useMarge';
 
 describe('useBotPrs while its read waits', () => {

@@ -1,4 +1,5 @@
-import { musterSignInRequiredOf } from '@giantswarm/backstage-plugin-muster';
+import { musterSignInRequiredOf } from '@giantswarm/backstage-plugin-muster-react';
+import { looksNotConnected } from '@giantswarm/backstage-plugin-gs-common';
 
 /**
  * marge's tool contract, as the portal calls it through muster.
@@ -494,25 +495,21 @@ export function statusIntentOf(group: MargeGroup): StatusIntent {
 }
 
 /**
- * muster's answers when the session is not connected to a server -- the
- * patterns gs-node's `looksNotConnected` matches on the backend -- plus
  * marge's own refusals of a call without a grant: "not signed in" when the
  * bearer is missing, "authentication required: server returned 401
  * Unauthorized" when GitHub rejects it.
  */
-const NOT_CONNECTED_PATTERNS = [
-  /tool not found/i,
-  /unknown tool/i,
-  /not connected/i,
-  /not authenticated/i,
-  /auth(entication|orization)? required/i,
-  /requires authentication/i,
-  /not signed in/i,
-  /\b401\b/,
-];
+const MARGE_NOT_CONNECTED_PATTERNS = [/not signed in/i, /\b401\b/];
 
-export function looksNotConnected(message: string): boolean {
-  return NOT_CONNECTED_PATTERNS.some(pattern => pattern.test(message));
+/**
+ * muster's answers when the session is not connected to a server, or marge's
+ * own refusals of a call without a grant.
+ */
+function looksMargeNotConnected(message: string): boolean {
+  return (
+    looksNotConnected(message) ||
+    MARGE_NOT_CONNECTED_PATTERNS.some(pattern => pattern.test(message))
+  );
 }
 
 /**
@@ -676,7 +673,7 @@ export function classifyMargeError(error: unknown): Error {
   }
   // Before the status: muster-backend answers muster's `tool not found` 502
   // and `client not connected` 503, which a sign-in to marge fixes.
-  if (looksNotConnected(message)) {
+  if (looksMargeNotConnected(message)) {
     return new MargeNotConnectedError(message, { cause: error });
   }
   if (looksAnswerLost(error)) {

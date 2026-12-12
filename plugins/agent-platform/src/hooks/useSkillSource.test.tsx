@@ -1,14 +1,15 @@
 import { renderHook } from '@testing-library/react';
-import { useHomeInstallation } from '@giantswarm/backstage-plugin-gs';
-import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
-import { useMusterServerAvailability } from '@giantswarm/backstage-plugin-muster';
+import { useHomeInstallation } from '@giantswarm/backstage-plugin-gs-react';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster-react';
+import { useMusterServerAvailability } from '@giantswarm/backstage-plugin-muster-react';
 import { useSkillSource } from './useSkillSource';
 
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useHomeInstallation: jest.fn(),
 }));
-jest.mock('@giantswarm/backstage-plugin-muster', () => ({
-  ...jest.requireActual('@giantswarm/backstage-plugin-muster'),
+jest.mock('@giantswarm/backstage-plugin-muster-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-muster-react'),
   useMusterPluginApi: jest.fn(),
   useMusterServerAvailability: jest.fn(),
 }));

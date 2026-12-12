@@ -8,7 +8,6 @@
  * agent-manager takes each part with.
  */
 
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Approvals are what muster reports for an agent's tool list.
 import {
   APPROVAL_SETTING_HINTS,
   BUILT_IN_HINT,
@@ -16,7 +15,7 @@ import {
   type AgentToolsArgument,
   type ToolApproval,
   type ToolSummary,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 import type {
   AgentApprovalChange,
@@ -494,7 +493,11 @@ export function exceptionsNote(
  */
 export function allowBlocker(
   tool: Pick<ToolSummary, 'approval' | 'connectorAdmin'>,
-  options: { connectorLabel: string; viaGit?: boolean },
+  options: {
+    connectorLabel: string;
+    viaGit?: boolean;
+    supportsApprovalPreview?: boolean;
+  },
 ): string | undefined {
   switch (tool.approval?.source) {
     case 'builtin':
@@ -509,7 +512,7 @@ export function allowBlocker(
   if (!asksByConnector(tool.approval)) {
     return undefined;
   }
-  if (tool.connectorAdmin !== true) {
+  if (!options.supportsApprovalPreview && tool.connectorAdmin !== true) {
     return `Only ${options.connectorLabel} admins can allow this.`;
   }
   return options.viaGit
@@ -525,7 +528,11 @@ export function allowBlocker(
  */
 export function allowBlockerOfMany(
   tools: readonly Pick<ToolSummary, 'approval' | 'connectorAdmin' | 'server'>[],
-  options: { labelOf: (server: string) => string; viaGit?: boolean },
+  options: {
+    labelOf: (server: string) => string;
+    viaGit?: boolean;
+    supportsApprovalPreview?: boolean;
+  },
 ): string | undefined {
   for (const tool of tools) {
     if (
@@ -538,6 +545,7 @@ export function allowBlockerOfMany(
     const blocker = allowBlocker(tool, {
       connectorLabel: options.labelOf(tool.server ?? ''),
       viaGit: options.viaGit,
+      supportsApprovalPreview: options.supportsApprovalPreview,
     });
     if (blocker) {
       return blocker;

@@ -8,7 +8,7 @@ import {
 import {
   gsAuthApiRef,
   gsFallbackSignInAuthApiRef,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-react';
 import type { ShellSignInProvider } from '../agentShell/ShellSignInPage';
 
 /** Shape of one `SignInPage` provider entry (`@backstage/core-components`). */

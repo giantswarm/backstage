@@ -1,4 +1,4 @@
-import { MimirQueryResponse } from '../../apis/mimir/types';
+import { MimirQueryResponse } from '@giantswarm/backstage-plugin-gs-react';
 import { blockingError, optionalSamplesOf, samplesOf } from './mimirSamples';
 
 const response = {

@@ -52,6 +52,7 @@ const EMPTY: FixtureDataSetSettings = {
   turnSessions: { count: 0 },
   messageSessions: { count: 0 },
   usageSessions: { count: 0 },
+  laterTurnSessions: { count: 0 },
   repositoryOwners: { count: 0 },
   toolchainSources: { count: 0 },
   skillRepositories: { count: 0 },
@@ -74,6 +75,9 @@ const MANY: FixtureDataSetSettings = {
   toolchains: { count: 30 },
   skillRepositories: { count: 30 },
   skills: { count: 20 },
+  // Its GPU clusters in git have lost their Kustomization: Delete says
+  // cluster-manager cannot tell how they are managed.
+  gpuClusters: { kustomizationGone: true },
   gpuPools: { count: 30 },
   cacheClaims: { count: 30 },
   hostedModels: { count: 100 },
@@ -92,6 +96,7 @@ const LONG_NAMES: FixtureDataSetSettings = {
   turnSessions: { nameLength: LONG },
   messageSessions: { nameLength: LONG },
   usageSessions: { nameLength: LONG },
+  laterTurnSessions: { nameLength: LONG },
   workflows: { nameLength: LONG },
   repositoryOwners: { nameLength: LONG },
   repositories: { nameLength: LONG },

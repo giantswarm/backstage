@@ -11,7 +11,7 @@ import { Agent } from '@giantswarm/backstage-plugin-kubernetes-react';
 import { kagentApiRef } from '../../apis';
 import { KagentApi } from '../../apis/types';
 import { sessionsRouteRef } from '../../routes';
-import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster';
+import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster-react';
 import { RecentSessions } from './RecentSessions';
 import { AgentPlatformShellProviders } from '../AgentPlatformProviders';
 import { useNotifiableSessions } from '../../hooks/useNotifiableSessions';
@@ -26,7 +26,8 @@ import type { SessionRow } from '../SessionsDataProvider';
 
 let mockSessionEnd: 'signed-in-elsewhere' | undefined;
 
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useMainSessionEnd: () => mockSessionEnd,
   applyInstallationScope: (installations: string[]) => installations,
   useInstallations: () => ({

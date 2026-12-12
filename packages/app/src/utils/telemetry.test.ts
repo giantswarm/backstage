@@ -281,6 +281,7 @@ describe('getTelemetryPageViewPayload', () => {
   // across the move (giantswarm/giantswarm#38510); `path` is its route.
   it.each<[string, Record<string, string>, string]>([
     ['/sessions', { page: 'Sessions index' }, '/sessions'],
+    ['/find', { page: 'Search' }, '/find'],
     [
       '/sessions/acme-prod/0c4b2f5e-9a3d-4f1e-8b7a-2d6c1e0f9a3b',
       { page: 'Session detail' },
@@ -1020,6 +1021,7 @@ describe('getTelemetryPageViewPayload', () => {
       '/customize/models/hosting/add-backend',
       '/customize/models/hosting/capacity/add-pool',
       '/sessions',
+      '/find',
       '/sessions/gazelle/abc123',
       '/usage',
       '/usage/cost',

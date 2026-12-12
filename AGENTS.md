@@ -65,7 +65,7 @@ runs once and exits (`--watchAll=false`); watch mode is `yarn test:watch`.
 
 ```bash
 yarn test plugins/my-plugin                                      # one plugin
-yarn test plugins/muster/src/components/shared/ToolTable plugins/agent-platform/src/components/ToolsetResolutionList
+yarn test plugins/muster-react/src/components/ToolTable plugins/agent-platform/src/components/ToolsetResolutionList
 yarn test plugins/my-plugin/src/components/MyComponent -t "does the thing"
 yarn workspace @giantswarm/backstage-plugin-muster test
 yarn test:all                                                    # everything, with coverage
@@ -204,7 +204,8 @@ package role:
   `scaffolder-backend-module-gs`, `techdocs-backend-module-gs`.
 - Libraries: `kubernetes-react` (resource classes under `lib/k8s/`, hooks,
   components), `flux-react`, `ui-react` (shared components and the table
-  utilities), `gs-react`, `analytics-react` (`portalEvents` and
+  utilities), `gs-react`, `muster-react` (the muster gateway client, sign-in
+  and the plumbing of manager calls), `analytics-react` (`portalEvents` and
   `useTrackedMutation`), `error-reporter-react`, `agent-platform-common`,
   `gs-common` (frontend and backend), `gs-node` (backend only). `ai-chat-react`
   is deprecated with `ai-chat`.
@@ -216,8 +217,10 @@ package role:
   for backend-only code, `-common` for code both sides need. Disabling
   `@backstage/no-mixed-plugin-imports` is not a fix: move the symbol into a
   library, or stop and ask. One plugin's UI on another's page goes through an
-  extension input or the shell page in `packages/app`, never an import. Where
-  code goes and the imports that still break the rule:
+  extension input or the shell page in `packages/app`, never an import.
+  CI fails on a new import between plugins, suppressed or not: run
+  `yarn lint:plugin-imports` before you push a change to plugin imports (it
+  is not part of `yarn lint`). Where code goes, and the gate's baseline:
   `docs/plugin-architecture.md`.
 - UI: new and edited UI code imports from bui (`@backstage/ui`); MUI v4 and
   `@backstage/core-components` only for the pieces bui lacks. The inventory,

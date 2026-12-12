@@ -18,12 +18,14 @@ import {
   USAGE_WINDOW_PARAM,
   type UsageWindowDays,
 } from '@giantswarm/backstage-plugin-gs-react';
-
-import { musterApiRef } from '../../apis';
-import { connectorNames } from '../../lib/connectorName';
-import { connectorPageKeys } from '../../lib/serverGrouping';
-import type { MCPServer } from '../../lib/k8s';
-import type { McpUsage } from '../../apis';
+import {
+  musterApiRef,
+  connectorNames,
+  connectorPageKeys,
+  mcpUsageQueryKey,
+  type MCPServer,
+  type McpUsage,
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
   isUnreachableSession,
   useMusterInstance,
@@ -304,7 +306,7 @@ function McpUsageBody() {
   const hours = windowDays * 24;
 
   const { data, error, isPending, fetchStatus } = useQuery({
-    queryKey: ['muster', 'mcp-usage', activeInstallation, hours],
+    queryKey: mcpUsageQueryKey(activeInstallation, hours),
     queryFn: () =>
       musterApi.getMcpUsage({
         installation: activeInstallation,

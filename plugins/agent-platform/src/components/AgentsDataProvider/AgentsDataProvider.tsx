@@ -11,7 +11,7 @@ import { useQueries, useQueryClient, type Query } from '@tanstack/react-query';
 import {
   musterInstallationsQueryKey,
   musterServerListQueryKey,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
   Agent,
   Harness,
@@ -29,7 +29,7 @@ import {
   useInstallations,
   useInstallationScope,
   type InstallationScope,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-react';
 import { awaitsDeployedAgent } from '../../lib/pendingAgentCreations';
 import { clientLookupOf } from '../../lib/serving';
 import { useAgentManagerAvailability } from '../../hooks/useAgentManager';
@@ -40,7 +40,7 @@ import {
 } from '../../lib/queryKeys';
 import { useNamespacedFallback } from '../../hooks/useNamespacedResources';
 import { publicAgentsQuery } from '../../hooks/publicAgentsQuery';
-import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster-react';
 import { useModelConfigs } from '../ModelConfigsProvider';
 import { useOptionalServing } from '../ServingProvider';
 import {

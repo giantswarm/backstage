@@ -2,7 +2,7 @@ import { DiscoveryApiClient, NO_INSTALLATION } from './DiscoveryApiClient';
 import {
   __resetInstallationsConfigForTests,
   setInstallationsConfig,
-} from '../installations';
+} from '@giantswarm/backstage-plugin-gs-react';
 
 describe('DiscoveryApiClient.getBaseUrl', () => {
   afterEach(() => {

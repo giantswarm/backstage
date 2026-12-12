@@ -23,11 +23,16 @@ import {
   ShellPageExpandedOnly,
   ShellPageTitleSkeleton,
   StatusDot,
+  usePhoneLayout,
   useProvidePageHeaderActions,
 } from '@giantswarm/backstage-plugin-ui-react';
 
 import { useTrackedView } from '@giantswarm/backstage-plugin-analytics-react';
-import { isConflictError, isUnauthorizedError } from '../../apis';
+import {
+  isConflictError,
+  isSendNotAcceptedError,
+  isUnauthorizedError,
+} from '../../apis';
 import { useCancelTask } from '../../hooks/useCancelTask';
 import { useCreateSession } from '../../hooks/useCreateSession';
 import { useDeleteSession } from '../../hooks/useDeleteSession';
@@ -106,7 +111,7 @@ import {
 } from './helpers';
 import { RuntimeLostNotice } from './RuntimeLostNotice';
 import { PortalSessionEndedAlert } from '../PortalSessionEndedAlert';
-import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster';
+import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster-react';
 import { AnswerNotTakenNotice } from './AnswerNotTakenNotice';
 import {
   buildContinuationPrompt,
@@ -133,8 +138,18 @@ import {
 } from '../SessionTimeline';
 import { COLUMN_GAP, JumpToBottom } from './JumpToBottom';
 import { END_CHROME_ATTRIBUTE, useJumpToBottom } from './hooks/useJumpToBottom';
+import { useReadingBack } from './hooks/useReadingBack';
+import { useHeadingDown } from './hooks/useHeadingDown';
 import { SessionContextPopover } from '../SessionContextPopover';
-import { TimelineItem } from '../../lib/kagentTimeline';
+import { useTokenRates } from '../../hooks/useTokenRates';
+import { sessionCostOf, type SubscriptionState } from '../../lib/sessionCost';
+import { useAgents } from '../AgentsDataProvider';
+import {
+  isAgentOutput,
+  isUnansweredTurn,
+  TimelineItem,
+  withoutUnansweredEnding,
+} from '../../lib/kagentTimeline';
 import { useSessionEgressRefusals } from '../../hooks/useSessionEgressRefusals';
 import { useEgressRemedy } from '../../hooks/useEgressRemedy';
 import { remedyNeedsAgent } from '../../lib/egressRemedy';
@@ -360,8 +375,9 @@ function shownMessage(error: Error | null | undefined): string | undefined {
  * What the prototype shows and this cannot, because kagent stores none of it:
  * tokens-per-second, the owning team, the trigger that started the session, a
  * linked work item, produced results, and evaluation. Please don't re-add them
- * speculatively — there is no data behind them. Context-window usage lives in
- * the composer's `SessionContextPopover` chip, from the data that does exist.
+ * speculatively — there is no data behind them. Context-window usage, and the
+ * cost where it is known, live in the composer's `SessionContextPopover` chip,
+ * from the data that does exist.
  */
 function SessionDetail() {
   const classes = useStyles();
@@ -439,6 +455,7 @@ function SessionDetail() {
   // The same join the list uses, so a session's agent is named identically in both
   // places — and falls back to the same lossy decode when no Agent CR matched.
   const agentIndex = useAgentIndex();
+  const agentList = useAgents();
 
   const row = useMemo(
     () => (detail ? toSessionRow(detail.session, agentIndex) : undefined),
@@ -638,6 +655,35 @@ function SessionDetail() {
   // after the prompt has gone.
   const [isChatGptDialogOpen, setChatGptDialogOpen] = useState(false);
 
+  // Whether the session's model is a subscription, for the cost on the chip
+  // (`sessionCostOf`): not known while the agent or its ModelConfig is still
+  // being read, so no cost shows and then goes; unreadable when either could
+  // not be read, which leaves a reported cost only.
+  let subscription: SubscriptionState;
+  if (!agentRow) {
+    subscription =
+      agentList.isLoading || agentList.isLoadingMore ? 'unknown' : 'unreadable';
+  } else if (!modelConfigNameOf(agentRow)) {
+    subscription = false;
+  } else {
+    subscription = {
+      none: 'unknown' as const,
+      pending: 'unknown' as const,
+      read: chatGpt.isSubscriptionModel,
+      unreadable: 'unreadable' as const,
+    }[chatGpt.modelConfigRead];
+  }
+
+  // The price of the session's own model, for the cost on the chip. Asked
+  // for only once the model is known not to be a subscription: an agent's or
+  // the installation's blend is no price of this session's. An installation
+  // without an observability stack loses the estimate only.
+  const priceModel =
+    row?.agentModel && subscription === false ? row.agentModel : undefined;
+  const tokenRates = useTokenRates(priceModel ? installation : undefined, {
+    model: priceModel,
+  });
+
   // What the composer needs to know about images: whether this agent can take
   // them, and how much the conversation already carries — every turn sends
   // the model all of it, so a session has a budget of its own.
@@ -800,8 +846,13 @@ function SessionDetail() {
       // other for as long as the send's remaining invalidation took. A turn has
       // one ending, so the poll having closed *this* turn is what retires it.
       const polledEndedTurn = timeline.items.some(
-        item => item.kind === 'turn-failed' && item.taskIndex === taskIndex,
+        item =>
+          item.kind === 'turn-failed' &&
+          item.taskIndex === taskIndex &&
+          !isUnansweredTurn(item),
       );
+      // Whether the stream shows output of this turn the poll lacks.
+      let streamAddsOutput = false;
       for (const item of stream.items) {
         if (advance(item)) {
           continue;
@@ -809,6 +860,7 @@ function SessionDetail() {
         if (item.kind === 'turn-failed' && polledEndedTurn) {
           continue;
         }
+        streamAddsOutput ||= isAgentOutput(item);
         items.push({ ...item, taskIndex });
       }
       // Appended, never sorted: the reducer keeps the open run newer than every
@@ -824,8 +876,18 @@ function SessionDetail() {
           text: live.text.trim(),
         };
         if (!advance(liveItem)) {
+          streamAddsOutput = true;
           items.push(liveItem);
         }
+      }
+      // A turn the poll read as completed with nothing in it has an answer
+      // after all when the stream shows output of it the poll has not caught
+      // up with.
+      if (streamAddsOutput) {
+        return {
+          ...timeline,
+          items: withoutUnansweredEnding(items, taskIndex),
+        };
       }
     }
 
@@ -955,7 +1017,7 @@ function SessionDetail() {
   useDockedComposerLayout(columnElement, dockElement);
 
   // The reading position is the reader's: content from the agent never moves
-  // it. What lands below the visible part shows "Jump to bottom" instead; a
+  // it. What lands below the visible part shows the jump arrow, with its dot, instead; a
   // session opens at its end, and a message sent is put at the top of the
   // view with room under it for the reply.
   const { hasNewBelow, jumpToBottom, openAtEnd, revealTurn } = useJumpToBottom(
@@ -963,6 +1025,13 @@ function SessionDetail() {
     dockElement,
     shownTimeline,
   );
+
+  // On a phone, scrolling back into the conversation folds the chrome away
+  // (the bottom bar, the composer's chip and caption) until the reader is at
+  // the end again.
+  const isPhone = usePhoneLayout();
+  const isReadingBack = useReadingBack(isPhone && Boolean(dockElement));
+  const isHeadingDown = useHeadingDown(Boolean(dockElement));
 
   // The message sent from this page's composer, by its `messageId`: its turn
   // holds the room its reply streams into (SessionTimeline's
@@ -1065,7 +1134,10 @@ function SessionDetail() {
   const isReconnecting = send.isReconnecting || confirmation.isReconnecting;
   const isStreamLost = send.isStreamLost || confirmation.isStreamLost;
   let streamLost: StreamLossPhase | undefined;
-  if (isReconnecting && !isStalled) {
+  if (send.isRetrying) {
+    // kagent did not take the message yet; no turn runs (`useSendMessage`).
+    streamLost = 'restoring';
+  } else if (isReconnecting && !isStalled) {
     streamLost = 'reconnecting';
   } else if (isStreamLost && !isStalled) {
     if (send.isSending || confirmation.isAnswering) {
@@ -1210,6 +1282,20 @@ function SessionDetail() {
    * fail from just the same.
    */
   const isConflict = isConflictError(send.error);
+
+  /**
+   * An answer kagent never took, its retries spent: the card offers to send
+   * it again as it was given (the request it answers included).
+   */
+  const resendAnswer = useMemo(() => {
+    if (!failedAnswer || !isSendNotAcceptedError(confirmation.error)) {
+      return undefined;
+    }
+    return () => {
+      // Errors surface through the hook's `error`, which the card renders.
+      confirmation.answer(failedAnswer).catch(() => {});
+    };
+  }, [confirmation, failedAnswer]);
   const cancelConflictingTurn = useMemo(() => {
     const taskId = state?.isActive ? currentTaskId : undefined;
     if (!taskId) {
@@ -1350,15 +1436,25 @@ function SessionDetail() {
     );
   }
 
-  /* Context-window use: one chip in the composer's own controls, so it
-     stays on screen with the docked box however long the conversation gets.
-     The details popover opens above the chip. */
+  /* Cost, where it is known, and context-window use: one chip in the
+     composer's own controls, so it stays on screen with the docked box
+     however long the conversation gets. The details popover opens above the
+     chip. */
   const contextChip = (
     <SessionContextPopover
+      installation={row.installation}
       model={row.agentModel}
       tokens={timeline.tokens}
       context={timeline.context}
       taskCount={taskCount}
+      cost={sessionCostOf({
+        subscription,
+        model: priceModel,
+        tokens: timeline.tokens,
+        rates: tokenRates.rates,
+        tier: tokenRates.tier,
+        windowDays: tokenRates.windowDays,
+      })}
     />
   );
 
@@ -1570,6 +1666,8 @@ function SessionDetail() {
                   connectorOf={connectorOf}
                   isAnswering={confirmation.isAnswering}
                   error={shownMessage(confirmation.error)}
+                  isRetrying={confirmation.isRetrying}
+                  onResend={resendAnswer}
                   restore={confirmation.failed}
                   isUserScoped={isUserScoped}
                   musterPages={musterPages}
@@ -1609,6 +1707,9 @@ function SessionDetail() {
             error={
               isConflict || runtimeLoss ? undefined : shownMessage(send.error)
             }
+            // kagent never took the message, and no turn runs: the notice
+            // offers to send the box again, never to stop a turn.
+            offersResend={isSendNotAcceptedError(send.error)}
             // A failed Stop is reported as one, not as a message that was not
             // sent — the turn it aimed at is still running.
             stopError={describeStopFailure(cancellation.error)}
@@ -1619,6 +1720,7 @@ function SessionDetail() {
             onStop={isConfirming ? undefined : stopTurn}
             isStopping={cancellation.isCancelling}
             details={contextChip}
+            compact={isReadingBack}
             // The user arrived here by starting the session — typing in a composer
             // one screen ago — and the navigation dropped the focus. Restoring it to
             // the box is continuity, the one case the a11y rule does not have in mind;
@@ -1868,6 +1970,7 @@ function SessionDetail() {
 
           <JumpToBottom
             isShown={hasNewBelow}
+            quiet={isHeadingDown}
             onJump={jumpToBottom}
             dock={dockElement}
           />

@@ -1,7 +1,7 @@
 import { ApiRef, configApiRef } from '@backstage/core-plugin-api';
 import type { ApiHolder } from '@backstage/frontend-plugin-api';
 import { mockApis } from '@backstage/frontend-test-utils';
-import { gsAuthProvidersApiRef } from '@giantswarm/backstage-plugin-gs';
+import { gsAuthProvidersApiRef } from '@giantswarm/backstage-plugin-gs-react';
 import { hasGithubLogin } from './hasGithubLogin';
 
 function apis({

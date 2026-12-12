@@ -1,4 +1,4 @@
-import type { WorkflowStep } from './k8s';
+import { type WorkflowStep } from '@giantswarm/backstage-plugin-muster-react';
 import { fleetImageScanWorkflow } from './__fixtures__/fleetImageScan';
 import { allSteps, workflowShape, workflowShapeLabel } from './workflowShape';
 

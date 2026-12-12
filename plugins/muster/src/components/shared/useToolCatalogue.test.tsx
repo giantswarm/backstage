@@ -2,7 +2,10 @@ import type { ReactNode } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { TestApiProvider } from '@backstage/test-utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { musterApiRef, type FilterToolsResponse } from '../../apis';
+import {
+  musterApiRef,
+  type FilterToolsResponse,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { useToolCatalogue } from './useToolCatalogue';
 
 function setup(answers: FilterToolsResponse[]) {

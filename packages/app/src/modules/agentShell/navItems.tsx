@@ -3,6 +3,7 @@ import { agentPlatformPlugin } from '@giantswarm/backstage-plugin-agent-platform
 import AddCircleOutlineIcon from '@material-ui/icons/AddCircleOutline';
 import BarChartIcon from '@material-ui/icons/BarChart';
 import ChatBubbleOutlineIcon from '@material-ui/icons/ChatBubbleOutline';
+import SearchIcon from '@material-ui/icons/Search';
 import GroupIcon from '@material-ui/icons/Group';
 import LaunchIcon from '@material-ui/icons/Launch';
 import SettingsIcon from '@material-ui/icons/Settings';
@@ -59,6 +60,16 @@ export const agentShellNavItems: AgentShellNavItem[] = [
     title: 'Sessions',
     icon: <ChatBubbleOutlineIcon fontSize="small" />,
     routeRef: agentPlatformPlugin.routes.sessions,
+    position: 'top',
+    mobileOnly: true,
+  },
+  // A phone's Search is a page (`/find`), a section like the others; the
+  // desktop rail opens the ⌘K palette instead (`PaletteSearchItem`).
+  {
+    id: 'search',
+    title: 'Search',
+    icon: <SearchIcon fontSize="small" />,
+    routeRef: agentPlatformPlugin.routes.search,
     position: 'top',
     mobileOnly: true,
   },
@@ -124,8 +135,9 @@ export const agentShellNavItems: AgentShellNavItem[] = [
 ];
 
 /**
- * Which item the Search trigger (the command palette, not a nav item) follows:
- * right after New session in the rail, after Sessions in the phone's bar —
- * New session · Sessions · Search · Customize · Profile.
+ * Which item the desktop rail's Search trigger (the command palette, not a
+ * nav item) follows: right after New session. A phone's Search is the
+ * `search` item, after Sessions — New session · Sessions · Search ·
+ * Customize · Profile.
  */
-export const SEARCH_FOLLOWS = { rail: 'new-session', bar: 'sessions' } as const;
+export const SEARCH_FOLLOWS = { rail: 'new-session' } as const;

@@ -144,6 +144,20 @@ describe('formatMoney', () => {
     }
   });
 
+  it('rounds to cents as a price tag, keeping the floor under a cent', () => {
+    const tag = (usd: number | undefined) =>
+      formatMoney(usd, USD, { cents: true });
+    expect(tag(0.038)).toBe('$0.04');
+    expect(tag(0.0432)).toBe('$0.04');
+    expect(tag(1.2)).toBe('$1.20');
+    expect(tag(12.345)).toBe('$12.35');
+    expect(tag(0.0004)).toBe('<$0.01');
+    expect(tag(0)).toBe('$0.00');
+    expect(tag(1234.4)).toBe('$1,234');
+    expect(tag(undefined)).toBe('—');
+    expect(formatMoney(0.5, eur, { cents: true })).toBe('€0.45');
+  });
+
   it('converts at the rate and writes the currency’s symbol', () => {
     expect(formatMoney(10, eur)).toBe('€9.00');
     expect(formatMoney(0.5, eur)).toBe('€0.450');

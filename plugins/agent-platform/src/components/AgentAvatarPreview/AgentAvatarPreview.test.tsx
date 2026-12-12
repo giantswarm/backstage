@@ -17,7 +17,8 @@ jest.mock('../NewAgentFormProvider', () => ({
   useNewAgentForm: () => ({ state: mockState }),
 }));
 
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useInstallations: () => ({
     installations: mockInstallations,
     isLoading: false,

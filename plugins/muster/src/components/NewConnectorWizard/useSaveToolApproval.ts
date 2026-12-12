@@ -1,12 +1,13 @@
 import { useApi } from '@backstage/core-plugin-api';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTrackedMutation } from '@giantswarm/backstage-plugin-analytics-react';
-
-import { musterApiRef, type MCPServerApproval } from '../../apis';
-import { musterServerListQueryKey } from '../../hooks/useMusterServerAvailability';
+import {
+  musterApiRef,
+  type MCPServerApproval,
+  musterServerListQueryKey,
+  sameStoredApproval,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { TOOL_APPROVAL_SAVED } from '../../lib/connectorToolEvents';
-import { sameStoredApproval } from '../../lib/toolApproval';
-
 /** The tool that writes a connector's approval settings. */
 export const SET_APPROVAL_TOOL = 'core_mcpserver_set_approval';
 

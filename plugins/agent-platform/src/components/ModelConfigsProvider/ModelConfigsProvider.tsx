@@ -17,7 +17,7 @@ import {
   useInstallations,
   useInstallationScope,
   type InstallationScope,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-react';
 import { useNamespacedFallback } from '../../hooks/useNamespacedResources';
 import { homeFirst } from '../../hooks/homeFirst';
 

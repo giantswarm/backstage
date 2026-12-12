@@ -4,8 +4,8 @@ import { ConnectMargeAlert } from './ConnectMargeAlert';
 jest.mock('../../hooks/useMarge', () => ({
   useMargeServerName: () => 'mcp-marge',
 }));
-jest.mock('@giantswarm/backstage-plugin-muster', () => ({
-  ...jest.requireActual('@giantswarm/backstage-plugin-muster'),
+jest.mock('@giantswarm/backstage-plugin-muster-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-muster-react'),
   ServerSignIn: () => <div data-testid="server-sign-in" />,
   useConnectorLabel: (_installation: string, name: string) =>
     name === 'mcp-marge' ? 'Marge' : name,

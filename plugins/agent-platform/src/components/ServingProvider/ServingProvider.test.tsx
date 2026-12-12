@@ -21,7 +21,8 @@ let mockInventory: {
 // The section's installation scope: everything, or one pinned installation.
 let mockScope = 'all';
 
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   ALL_INSTALLATIONS: 'all',
   applyInstallationScope: (installations: string[], scope: string) =>
     scope === 'all'

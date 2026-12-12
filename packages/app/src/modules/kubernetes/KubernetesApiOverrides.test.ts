@@ -7,10 +7,8 @@ import type {
   KubernetesApi,
   KubernetesAuthProvidersApi,
 } from '@backstage/plugin-kubernetes-react';
-import {
-  KubernetesClient,
-  type GSAuthProvidersApi,
-} from '@giantswarm/backstage-plugin-gs';
+import { KubernetesClient } from '@giantswarm/backstage-plugin-gs';
+import { type GSAuthProvidersApi } from '@giantswarm/backstage-plugin-gs-react';
 import { isSessionExpiredError } from '@giantswarm/backstage-plugin-kubernetes-react';
 import {
   GSKubernetesAuthProviders,

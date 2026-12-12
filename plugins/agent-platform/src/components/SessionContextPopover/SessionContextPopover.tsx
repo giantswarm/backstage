@@ -8,13 +8,23 @@ import type {
 } from '@giantswarm/backstage-plugin-agent-platform-common';
 
 import { contextWindowFor, contextUsage } from '../../lib/contextWindows';
-import { formatCount } from '@giantswarm/backstage-plugin-ui-react';
-import { formatPercent, formatTokens } from '../../lib/formatNumbers';
+import {
+  formatCount,
+  usePhoneLayout,
+} from '@giantswarm/backstage-plugin-ui-react';
+import {
+  formatMoney,
+  formatPercent,
+  formatTokens,
+  isConvertedCurrency,
+  useCurrency,
+} from '../../lib/formatNumbers';
+import { describeSessionCost, type SessionCost } from '../../lib/sessionCost';
 
 const useStyles = makeStyles(theme => ({
-  // The context ring and its figure — one quiet bui button that opens the
-  // details, on the neutral ground of a chip rather than a tertiary button's
-  // bare one.
+  // The cost (where there is one), a divider and the context ring with its
+  // figure — one quiet bui button that opens the details, on the neutral
+  // ground of a chip rather than a tertiary button's bare one.
   trigger: {
     background: `var(--bui-bg-neutral-2, ${theme.palette.action.hover})`,
     color: `var(--bui-fg-secondary, ${theme.palette.text.secondary})`,
@@ -28,19 +38,16 @@ const useStyles = makeStyles(theme => ({
       color: `var(--bui-fg-primary, ${theme.palette.text.primary})`,
     },
   },
+  divider: {
+    width: 1,
+    height: 12,
+    background: `var(--bui-border-2, ${theme.palette.divider})`,
+  },
   context: {
     display: 'inline-flex',
     alignItems: 'center',
     gap: theme.spacing(0.75),
     fontWeight: 'normal',
-  },
-  // A model name can be long; the chip keeps to a width that leaves the
-  // composer's controls room, and the popover names it in full.
-  modelName: {
-    display: 'block',
-    maxWidth: '16em',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
   },
   content: {
     // Narrow enough for a 375px viewport with the pane's own padding.
@@ -129,6 +136,13 @@ export type SessionContextPopoverProps = {
   context?: ContextReading;
   /** The session's turn count. */
   taskCount: number;
+  /** The installation the session runs on: the cost's currency and basis. */
+  installation: string;
+  /**
+   * What the session costs, only where that is known (`sessionCostOf`):
+   * without it the chip and the popover show no cost at all.
+   */
+  cost?: SessionCost;
 };
 
 /**
@@ -145,21 +159,38 @@ export type SessionContextPopoverProps = {
  * count above the configured window; a line under the row says which.
  *
  * Without a reading — no turn yet, or a runtime that reports only turn totals
- * (the claude Harness) — the chip shows the model's name ("Context n/a" when
- * that is not known either) and the row "Not reported". It stays, so the
- * popover's model and counts stay in reach and the chip does not come and go
- * between turns.
+ * (the claude Harness) — the chip never shows the model in its place: it is
+ * the cost alone where one is known (the popover's row then reads "Not
+ * reported"), and there is no chip otherwise.
  *
- * It shows no cost: a session on a subscription has no price, and an average
- * $/token rate applied to it would be invented. The usage pages carry costs.
+ * **Cost** shows only where it is real (`sessionCostOf`): the runtime's
+ * reported figure, or the session's tokens at its own model's observed
+ * price. The chip then leads with it, before a divider, and the popover has
+ * a row for it with a one-line basis. A session on a subscription, or one
+ * whose model has no price of its own, shows no cost and no placeholder: the
+ * chip is the context alone. At phone width the chip has room for one
+ * figure: the cost where there is one, the context otherwise. Costs show in the installation's configured
+ * currency (`gs.installations.<name>.currency`), USD otherwise.
  */
 export function SessionContextPopover({
   model,
   tokens,
   context: contextReading,
   taskCount,
+  installation,
+  cost,
 }: SessionContextPopoverProps) {
   const classes = useStyles();
+  const currency = useCurrency(installation);
+  // The chip rounds to cents, a price tag's format, for either kind; the
+  // popover keeps the finer figure.
+  const chipCost = cost && formatMoney(cost.usd, currency, { cents: true });
+  // A phone's composer has room for one figure: the cost where there is
+  // one, the context otherwise. Beside a cost, a configured window still
+  // shows as its ring alone, so how full it is stays in view. The popover
+  // still has both figures.
+  const isPhone = usePhoneLayout();
+  const costText = cost && formatMoney(cost.usd, currency);
 
   const { config } = useSignedInConfig();
   const windows = config?.getOptional<Record<string, unknown>>(
@@ -171,12 +202,17 @@ export function SessionContextPopover({
   );
 
   let chip: ReactNode;
+  // The ring alone, for a phone's priced chip; only where there is a share.
+  let ring: ReactNode = null;
   let contextValue: string;
   // What the chip shows, said for a screen reader.
   let chipLabel: string;
+  // The same, after the cost on a priced chip's name.
+  let pricedLabel: string;
   // Why no share shows beside a raw count.
   let windowHint: string | undefined;
   if (context.kind === 'share') {
+    ring = <ContextRing percent={context.percent} />;
     chip = (
       <>
         <ContextRing percent={context.percent} />
@@ -187,12 +223,14 @@ export function SessionContextPopover({
       context.windowTokens,
     )} · ${formatPercent(context.percent)}`;
     chipLabel = `${formatPercent(context.percent)} used`;
+    pricedLabel = `context window ${chipLabel}`;
   } else if (context.kind === 'tokens' || context.kind === 'over-window') {
     // Above the configured window the count stands, without a share of a
     // window it contradicts.
     chip = `${formatTokens(context.usedTokens)} ctx`;
     contextValue = `${formatTokens(context.usedTokens)} tokens`;
     chipLabel = `${formatTokens(context.usedTokens)} tokens of context`;
+    pricedLabel = chipLabel;
     // No catch-all window: a model the table does not name (a release newer
     // than the table, say) shows its count and says why there is no share,
     // rather than a share of a window it may not have.
@@ -203,20 +241,30 @@ export function SessionContextPopover({
           )} context window configured for this model: the setting may be too small, or the turn ran on another model.`
         : 'No context window is configured for this model, so no share is shown.';
   } else {
-    chip = model ? (
-      <span className={classes.modelName} title={model}>
-        {model}
-      </span>
-    ) : (
-      'Context n/a'
-    );
+    // No reading: the chip never names the model in its place (the model is
+    // the agent's business, not the box's). A known cost still stands alone;
+    // without one there is no chip on a phone. A desktop keeps a neutral
+    // "Details" chip once the session has usage, so its model, tokens and
+    // turns stay in reach without the model's name on the composer.
+    if (!chipCost && (isPhone || tokens.total === 0)) {
+      return null;
+    }
+    chip = chipCost ? null : 'Details';
     contextValue = 'Not reported';
-    chipLabel = model ? `not reported, model ${model}` : 'not reported';
+    chipLabel = 'not reported';
+    pricedLabel = `context ${chipLabel}`;
     // A turn total says why; before any turn there is nothing to explain.
     if (context.kind === 'unmeasured') {
       windowHint =
         'This runtime reports usage per turn, not per model call, so the context in use is not known.';
     }
+  }
+
+  let triggerLabel = 'Session details';
+  if (chipCost) {
+    triggerLabel = `Session cost and context: ${chipCost}, ${pricedLabel}`;
+  } else if (context.kind !== 'none' && context.kind !== 'unmeasured') {
+    triggerLabel = `Context window: ${chipLabel}`;
   }
 
   return (
@@ -225,9 +273,20 @@ export function SessionContextPopover({
         variant="tertiary"
         size="small"
         className={classes.trigger}
-        aria-label={`Context window: ${chipLabel}`}
+        aria-label={triggerLabel}
       >
-        <span className={classes.context}>{chip}</span>
+        {chipCost && <span>{chipCost}</span>}
+        {chipCost && chip && !isPhone && (
+          <span className={classes.divider} aria-hidden="true" />
+        )}
+        {chip && !(isPhone && chipCost) && (
+          <span className={classes.context}>{chip}</span>
+        )}
+        {isPhone && chipCost && ring && (
+          <span className={classes.context} data-testid="context-ring-only">
+            {ring}
+          </span>
+        )}
       </Button>
       {/* bui's Popover does not pass a name on, so the content is the named
           dialog; react-aria then leaves the popover itself unroled. */}
@@ -235,12 +294,32 @@ export function SessionContextPopover({
         <div
           className={classes.content}
           role="dialog"
-          aria-label="Context window"
+          aria-label={cost ? 'Session cost and context' : 'Context window'}
         >
           <Text variant="body-small" weight="bold">
             This session
           </Text>
           {model && <Row label="Model" value={model} />}
+          {cost && (
+            <>
+              <Row
+                label={cost.kind === 'reported' ? 'Reported cost' : 'Est. cost'}
+                value={costText}
+              />
+              <Text
+                as="p"
+                variant="body-x-small"
+                color="secondary"
+                className={classes.hint}
+              >
+                {describeSessionCost(
+                  cost,
+                  installation,
+                  isConvertedCurrency(currency),
+                )}
+              </Text>
+            </>
+          )}
           <Row label="Context used" value={contextValue} />
           {windowHint && (
             <Text

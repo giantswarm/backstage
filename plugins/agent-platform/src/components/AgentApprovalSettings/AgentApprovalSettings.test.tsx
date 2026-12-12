@@ -2,8 +2,7 @@ import { useState } from 'react';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderInTestApp } from '@backstage/test-utils';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Approvals are what muster reports.
-import type { ToolSummary } from '@giantswarm/backstage-plugin-muster';
+import type { ToolSummary } from '@giantswarm/backstage-plugin-muster-react';
 
 import type { AgentApprovalDraft } from '../../lib/agentApproval';
 import type { AgentApprovalSetting } from '../../lib/agentManager';

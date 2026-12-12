@@ -7,10 +7,12 @@ import {
   PageSection,
   TagList,
 } from '@giantswarm/backstage-plugin-ui-react';
-import { MusterWorkflow } from '../../../lib/k8s';
+import {
+  MusterWorkflow,
+  withInstallationQuery,
+  type ServerPrefixInfo,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { workflowsRouteRef } from '../../../routes';
-import { withInstallationQuery } from '../../../lib/installationLink';
-import { ServerPrefixInfo } from '../../../lib/toolGrouping';
 import { WorkflowFlowCanvas } from '../WorkflowFlowCanvas';
 
 const useStyles = makeStyles((theme: Theme) => ({

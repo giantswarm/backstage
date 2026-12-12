@@ -31,7 +31,8 @@ jest.mock('@giantswarm/backstage-plugin-kubernetes-react', () => ({
 }));
 
 // The flow's environment choice, which an edit never shows.
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   ALL_INSTALLATIONS: 'all',
   useInstallations: () => ({
     installations: [{ name: 'inst-1' }, { name: 'inst-2' }],

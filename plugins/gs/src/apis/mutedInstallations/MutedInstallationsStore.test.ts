@@ -1,4 +1,4 @@
-import { MutedInstallationsApi } from './types';
+import { MutedInstallationsApi } from '@giantswarm/backstage-plugin-gs-react';
 import { MutedInstallationsStore } from './MutedInstallationsStore';
 
 const STORAGE_KEY = 'gs-muted-installations';

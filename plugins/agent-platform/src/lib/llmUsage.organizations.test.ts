@@ -1,4 +1,4 @@
-import type { MimirMetricSample } from '@giantswarm/backstage-plugin-gs';
+import type { MimirMetricSample } from '@giantswarm/backstage-plugin-gs-react';
 import type { AgentRow } from '../components/AgentsDataProvider';
 import { buildLlmUsage, reduceByOrganization } from './llmUsage';
 import { organizationDirectory } from './organizations';

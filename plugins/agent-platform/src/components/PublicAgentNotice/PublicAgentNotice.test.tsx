@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { renderInTestApp } from '@backstage/frontend-test-utils';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ToolSummary } from '@giantswarm/backstage-plugin-muster';
+import type { ToolSummary } from '@giantswarm/backstage-plugin-muster-react';
 
 import type { ToolsetResolution } from '../../hooks/useToolsetResolution';
 import { agentsRouteRef } from '../../routes';

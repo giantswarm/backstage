@@ -5,8 +5,10 @@ import {
   FoldOutAlignedSection,
   TechnicalDetailsFoldOut,
 } from '@giantswarm/backstage-plugin-ui-react';
-import { MCPServer } from '../../../lib/k8s';
-import { ServerPageRow } from '../../../lib/serverGrouping';
+import {
+  MCPServer,
+  type ServerPageRow,
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
   ConnectorTechnicalDetails,
   technicalDetailsOpenByDefault,

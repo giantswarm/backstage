@@ -1,4 +1,4 @@
-import { connectorIconOf } from '@giantswarm/backstage-plugin-muster';
+import { connectorIconOf } from '@giantswarm/backstage-plugin-gs-common';
 import {
   connectorMarks,
   GENERIC_PRESET_ICON,

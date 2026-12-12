@@ -1,7 +1,9 @@
 import { useApi } from '@backstage/core-plugin-api';
 import { useQuery } from '@tanstack/react-query';
-
-import { musterApiRef, type MusterApi } from '../../../apis';
+import {
+  musterApiRef,
+  type MusterApi,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { takesArgument } from '../../../lib/mcpServerDefinition';
 import { toolDescriptionQuery } from '../useToolDescription';
 

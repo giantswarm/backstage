@@ -3,7 +3,7 @@ import {
   AgentMcpBinding,
   RemoteMCPServer,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
-import { connectorIconOf } from '@giantswarm/backstage-plugin-muster';
+import { connectorIconOf } from '@giantswarm/backstage-plugin-gs-common';
 import { countNoun } from '@giantswarm/backstage-plugin-ui-react';
 
 import {

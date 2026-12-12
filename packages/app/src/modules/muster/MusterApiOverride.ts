@@ -2,8 +2,8 @@ import { ApiBlueprint } from '@backstage/frontend-plugin-api';
 import {
   musterAuthProvidersApiRef,
   MusterAuthProviders,
-} from '@giantswarm/backstage-plugin-muster';
-import { gsAuthProvidersApiRef } from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-muster-react';
+import { gsAuthProvidersApiRef } from '@giantswarm/backstage-plugin-gs-react';
 import { getOptionalMainAuthApi } from '../auth/getOptionalMainAuthApi';
 
 export const MusterApiOverride = ApiBlueprint.make({

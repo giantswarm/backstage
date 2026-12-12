@@ -4,7 +4,6 @@ import { TestApiProvider } from '@backstage/test-utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { UserEvent } from '@testing-library/user-event';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- The wizard reads its connector catalogue through the Muster API.
 import {
   MCPServer,
   musterApiRef,
@@ -13,7 +12,7 @@ import {
   type FilterToolsResponse,
   type MusterApi,
   type ToolSummary,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
   Agent,
   RemoteMCPServer,

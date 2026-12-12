@@ -1,8 +1,8 @@
 import {
   asLoginRequestCallerApi,
-  gsAuthProvidersApiRef,
   type LoginRequestCaller,
 } from '@giantswarm/backstage-plugin-gs';
+import { gsAuthProvidersApiRef } from '@giantswarm/backstage-plugin-gs-react';
 
 /**
  * Resolves the main auth API as `caller` uses it, so a sign-in it opens names

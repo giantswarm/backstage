@@ -19,11 +19,13 @@ import type {
 } from '@giantswarm/backstage-plugin-kubernetes-react';
 import {
   asLoginRequestCaller,
-  gsAuthProvidersApiRef,
-  GSAuthProvidersApi,
   GSDiscoveryApiClient,
   KubernetesClient,
 } from '@giantswarm/backstage-plugin-gs';
+import {
+  gsAuthProvidersApiRef,
+  GSAuthProvidersApi,
+} from '@giantswarm/backstage-plugin-gs-react';
 import { lazyApi } from '@giantswarm/backstage-plugin-ui-react';
 import {
   hasUserGesture as defaultHasUserGesture,

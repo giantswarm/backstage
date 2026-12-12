@@ -1,4 +1,9 @@
 import Ajv from 'ajv';
+import {
+  MCPServer,
+  AUTH_MODE_LABELS,
+  serverAuthMode,
+} from '@giantswarm/backstage-plugin-muster-react';
 import mcpServersCrd from './__fixtures__/mcpservers.crd.json';
 import {
   authFieldAvailability,
@@ -33,8 +38,6 @@ import {
   type NewMcpServerFormState,
 } from './mcpServerDefinition';
 import { toMcpServerDefinition } from './gitops';
-import { MCPServer } from './k8s';
-import { AUTH_MODE_LABELS, serverAuthMode } from './serverAuthMode';
 
 /**
  * Every validation problem of the form, in form order: the two steps the

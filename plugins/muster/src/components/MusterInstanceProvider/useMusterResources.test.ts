@@ -1,5 +1,5 @@
 import { renderHook } from '@testing-library/react';
-import { MUSTER_NAMESPACE } from '../../lib/musterNamespace';
+import { MUSTER_NAMESPACE } from '@giantswarm/backstage-plugin-muster-react';
 import { useMusterResources } from './useMusterResources';
 
 type Read = {
@@ -19,6 +19,7 @@ const mockNamespacedCalls: Array<{
   enabled?: boolean;
 }> = [];
 jest.mock('@giantswarm/backstage-plugin-kubernetes-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-kubernetes-react'),
   useResources: (
     clusters: string[],
     _resource: unknown,

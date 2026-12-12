@@ -25,7 +25,7 @@ import StarBorderIcon from '@material-ui/icons/StarBorder';
 import {
   InventoryFailureGate,
   useInstallationInventory,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-react';
 import {
   type CatalogFacet,
   CatalogFilterBar,
@@ -43,7 +43,7 @@ import {
   UnreachableInstallationsAlert,
 } from '@giantswarm/backstage-plugin-ui-react';
 
-import { ConnectorLogoStack } from '@giantswarm/backstage-plugin-muster';
+import { ConnectorLogoStack } from '@giantswarm/backstage-plugin-muster-react';
 
 import { useAgentAvatarUrl } from '../../hooks/useAgentAvatarUrl';
 import { useAgentListConnectors } from '../../hooks/useAgentListConnectors';

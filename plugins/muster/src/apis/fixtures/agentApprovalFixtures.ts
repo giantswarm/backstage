@@ -1,11 +1,10 @@
 import type { FixtureToolsetPreset } from '@giantswarm/backstage-plugin-gs-common/fixtures';
-
-import type {
-  AgentToolsArgument,
-  ToolApproval,
-  ToolConnectorRef,
-  ToolSummary,
-} from '../types';
+import {
+  type AgentToolsArgument,
+  type ToolApproval,
+  type ToolConnectorRef,
+  type ToolSummary,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { resolveToolset } from './toolsetFixtures';
 
 /**

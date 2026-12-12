@@ -667,13 +667,74 @@ describe('SessionComposer send-key hint', () => {
     expect(hint()?.querySelectorAll('kbd')).toHaveLength(3);
   });
 
-  it('says to tap Send on touch input', () => {
-    layout = mockPhoneLayout();
+  it('says to tap Send on touch input wider than a phone', () => {
+    layout = mockDesktopLayout({ touch: true });
     renderComposer();
 
     expect(hint()).toBeVisible();
     expect(hint()?.textContent).toBe('Tap Send to send.');
     expect(hint()?.querySelector('kbd')).toBeNull();
+  });
+
+  it('says the disclaimer small, without the keys, at rest on a phone', () => {
+    layout = mockPhoneLayout();
+    renderComposer();
+
+    expect(hint()).not.toBeInTheDocument();
+    expect(
+      screen.getByText('Agents can make mistakes. Check important results.'),
+    ).toBeInTheDocument();
+    // One line, with Send beside it.
+    expect(screen.getByTestId('composer-card')).toHaveAttribute(
+      'data-inline',
+      'true',
+    );
+  });
+
+  it('drops the disclaimer while compact', () => {
+    layout = mockPhoneLayout();
+    renderComposer({ compact: true });
+
+    expect(
+      screen.queryByText('Agents can make mistakes. Check important results.'),
+    ).not.toBeInTheDocument();
+  });
+
+  it('keeps the field, the chip and Send while compact', () => {
+    layout = mockPhoneLayout();
+    renderComposer({
+      compact: true,
+      isAgentWorking: true,
+      details: <button type="button">Context window</button>,
+    });
+
+    expect(field()).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Context window' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/The agent is working/)).not.toBeInTheDocument();
+  });
+
+  it('still says what is wrong with the message while compact', () => {
+    layout = mockPhoneLayout();
+    renderComposer({ compact: true });
+
+    fireEvent.change(field(), {
+      target: { value: 'x'.repeat(MESSAGE_TEXT_MAX_LENGTH + 1) },
+    });
+
+    expect(screen.getByText(/the limit is/)).toBeInTheDocument();
+  });
+
+  it('still says what the agent is doing on a phone', () => {
+    layout = mockPhoneLayout();
+    renderComposer({ isAgentWorking: true });
+
+    expect(
+      screen.getByText(
+        'The agent is working. You can reply once this turn finishes.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it.each([

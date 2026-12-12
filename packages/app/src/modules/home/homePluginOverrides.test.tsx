@@ -44,6 +44,9 @@ jest.mock('@giantswarm/backstage-plugin-agent-platform', () => {
 
 jest.mock('@giantswarm/backstage-plugin-gs', () => ({
   ClusterAccessConnector: () => null,
+}));
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useMainSessionEnd: () => undefined,
 }));
 

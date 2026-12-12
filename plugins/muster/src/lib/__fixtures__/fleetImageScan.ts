@@ -3,7 +3,7 @@ import { readFileSync } from 'fs';
 // eslint-disable-next-line no-restricted-imports
 import { resolve } from 'path';
 import { load } from 'js-yaml';
-import { MusterWorkflow } from '../k8s';
+import { MusterWorkflow } from '@giantswarm/backstage-plugin-muster-react';
 
 /**
  * `agent-platform/fleet-image-scan` as applied on gazelle (giantswarm/giantswarm#38792):

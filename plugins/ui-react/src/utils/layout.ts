@@ -32,3 +32,12 @@ export const CONTENT_PADDING = 24;
  */
 export const PLUGIN_CONTENT_VIEWPORT_OFFSET =
   PLUGIN_HEADER_HEIGHT + CONTENT_PADDING;
+
+/**
+ * Set on `<html>` while a phone's reader is back in a long page, away from
+ * its end — the session conversation (`useReadingBack` in agent-platform).
+ * agent-shell.css steps the shell's bottom bar aside for as long as it is
+ * there, so the page's own docked controls drop to the screen's edge and the
+ * content gets the room.
+ */
+export const SHELL_READING_BACK_ATTRIBUTE = 'data-agent-shell-reading-back';

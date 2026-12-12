@@ -1,13 +1,15 @@
 import { useMemo } from 'react';
-import { useMimirQuery } from './useMimirQuery';
+import {
+  useMimirQuery,
+  MimirQueryResponse,
+  sanitizePromQLValue,
+} from '@giantswarm/backstage-plugin-gs-react';
 import {
   KarpenterNodePoolsAllowedDisruptions,
   KarpenterNodePoolsLimit,
   KarpenterNodePoolsUsage,
   KarpenterNodesAllocatable,
 } from '@giantswarm/backstage-plugin-gs-common';
-import { MimirQueryResponse } from '../../apis/mimir/types';
-import { sanitizePromQLValue } from './promql';
 
 /** One bucket of a node distribution, e.g. `{ value: 'spot', count: 14 }`. */
 export interface MixEntry {

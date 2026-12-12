@@ -60,8 +60,8 @@ jest.mock('../ModelHostingKpis', () => ({
 // Environment control (which hides itself with one installation) and the
 // scope note have their own tests, so markers stand in.
 const scopeState = { scope: 'all' };
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
-  ...jest.requireActual('@giantswarm/backstage-plugin-gs'),
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   // No inventory: the organization directory asks muster's whole list.
   useInstallationInventory: jest.requireActual(
     '../../lib/__fixtures__/installationInventory',

@@ -20,7 +20,6 @@ const MockLinks = createContext<
 >(undefined);
 
 jest.mock('@giantswarm/backstage-plugin-gs', () => ({
-  useMainSessionEnd: () => undefined,
   usePlatformClustersCount: () => 2,
   PlatformClustersProvider: ({ children }: { children: ReactNode }) => (
     <div data-testid="clusters-provider">{children}</div>
@@ -56,6 +55,17 @@ jest.mock('@giantswarm/backstage-plugin-gs', () => ({
       </div>
     );
   },
+}));
+jest.mock('@giantswarm/backstage-plugin-cluster-manager', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-cluster-manager'),
+  ClusterDeletionProvider: ({ children }: { children: ReactNode }) => (
+    <>{children}</>
+  ),
+}));
+
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
+  useMainSessionEnd: () => undefined,
 }));
 
 function renderAt(path: string) {

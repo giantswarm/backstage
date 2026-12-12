@@ -11,9 +11,9 @@ import {
 import {
   __resetSignedInConfigForTests,
   getSignedInConfig,
+  getInstallationsConfig,
 } from '@giantswarm/backstage-plugin-gs-react';
 import { SignedInConfigLoader } from './SignedInConfigLoader';
-import { getInstallationsConfig } from '../../apis/installations';
 
 function fakeApis({
   getCredentials = jest.fn().mockResolvedValue({ token: 'id-token' }),

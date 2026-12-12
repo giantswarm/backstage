@@ -5,16 +5,15 @@ import { TestApiProvider } from '@backstage/test-utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-/* eslint-disable @backstage/no-mixed-plugin-imports -- The provider reads organizations through the Muster API, and the person's Environments setting from gs. */
 import {
   musterApiRef,
   MusterUnauthorizedError,
   type MusterApi,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
   mutedInstallationsApiRef,
   type MutedInstallationsApi,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-react';
 /* eslint-enable @backstage/no-mixed-plugin-imports */
 import {
   ExternalUrlConsentManager,
@@ -34,8 +33,8 @@ import { OrganizationsIndexPage } from './OrganizationsIndexPage';
 
 // Which installations run muster, as the test answers it: none known (no
 // inventory) unless a test says.
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
-  ...jest.requireActual('@giantswarm/backstage-plugin-gs'),
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useInstallationInventory: jest.requireActual(
     '../../lib/__fixtures__/installationInventory',
   ).useFakeInstallationInventory,

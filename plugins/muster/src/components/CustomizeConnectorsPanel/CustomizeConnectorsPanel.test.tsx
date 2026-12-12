@@ -11,17 +11,21 @@ import {
   mockDesktopLayout,
   mockPhoneLayout,
 } from '@giantswarm/backstage-plugin-ui-react/testUtils';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- The portal session is the gs plugin's main sign-in.
-import { gsAuthProvidersApiRef } from '@giantswarm/backstage-plugin-gs';
-import { musterApiRef } from '../../apis';
-import { stubImageLoad } from '../ConnectorLogo/stubImageLoad';
-import type { AuthStatusResponse } from '../../apis/types';
+import { gsAuthProvidersApiRef } from '@giantswarm/backstage-plugin-gs-react';
+import { stubImageLoad } from '../../__testUtils__/stubImageLoad';
 import { customizeExternalRouteRef, mcpServersRouteRef } from '../../routes';
-import { MCPServer, MCPServerState, TOOL_GROUP_LABEL } from '../../lib/k8s';
 import { CustomizeConnectorsPanel } from './CustomizeConnectorsPanel';
 import { externalUrlConsentApiRef } from '@giantswarm/backstage-plugin-ui-react';
+import {
+  musterApiRef,
+  type AuthStatusResponse,
+  MCPServer,
+  type MCPServerState,
+  TOOL_GROUP_LABEL,
+} from '@giantswarm/backstage-plugin-muster-react';
 
-jest.mock('../QueryClientProvider', () => ({
+jest.mock('@giantswarm/backstage-plugin-muster-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-muster-react'),
   QueryClientProvider: ({ children }: { children: ReactNode }) => children,
 }));
 
@@ -2089,6 +2093,10 @@ describe('CustomizeConnectorsPanel', () => {
     it('narrows the stacked rows with the filters', async () => {
       await renderPanel();
 
+      // Folded behind one button at phone width (CatalogFilterBar).
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Filters', expanded: false }),
+      );
       await userEvent.click(
         await screen.findByRole('button', {
           name: /Filter by connection/,

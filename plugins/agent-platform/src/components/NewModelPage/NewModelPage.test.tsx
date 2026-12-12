@@ -54,7 +54,8 @@ jest.mock('../ConnectAgentManagerAlert', () => ({
 }));
 
 let mockInstallationNames = ['golem'];
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   ALL_INSTALLATIONS: 'all',
   useInstallations: () => ({
     installations: mockInstallationNames.map(name => ({ name })),

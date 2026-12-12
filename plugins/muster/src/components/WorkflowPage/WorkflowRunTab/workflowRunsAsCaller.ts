@@ -1,6 +1,10 @@
-import { connectorAuthName } from '../../../lib/connectorKey';
-import { MCPServer, MusterWorkflow } from '../../../lib/k8s';
-import { matchServers, ServerPrefixInfo } from '../../../lib/toolGrouping';
+import {
+  connectorAuthName,
+  MCPServer,
+  MusterWorkflow,
+  matchServers,
+  type ServerPrefixInfo,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { WORKFLOW_TOOL_PREFIX } from '../../../lib/workflowReferences';
 import { runsAsCaller } from '../../ConnectorPage/connectorFacts';
 

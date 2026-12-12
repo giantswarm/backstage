@@ -29,7 +29,14 @@ eight unpinned rows in all (`groupRailSessions`). Activity is the later of a
 session's start and its last state change; the rail and the sessions list
 order by it with one comparator (`byLastActive`). The waiting count beside
 "All sessions" opens the list filtered to those sessions. On a phone it becomes a
-bottom bar. The **Platform Portal** item appears only where the deployment also
+bottom bar. A phone held sideways (`PHONE_QUERY`'s second half: a touch screen
+under 500px tall) keeps the phone layout for its content but gets a slim rail
+on the left instead (`PhonePinState`), collapsed for good, under the logo, holding the
+bar's items, so the short side keeps its height. The page runs under the notch
+(`viewport-fit=cover`) and is padded off it by the safe-area insets. On a
+phone Search is a page (`/find`, `SearchPage`; `/search` is the classic
+portal's) with the ⌘K palette's results, in the content space with the nav in
+view; a desktop keeps the palette. The **Platform Portal** item appears only where the deployment also
 serves the classic portal. The **Notification inbox** (a bell on the rail's
 Profile row, and on a phone the Profile item's menu) lists the sessions that
 need the person, the MCP servers that wait for their sign-in and what other
@@ -46,8 +53,9 @@ Slack banner appears only where `agentPlatform.integrations.slack` is on.
 The session view (`/sessions/<installation>/<id>`) collapses a
 turn's tool calls into one expandable line, takes answers to the agent's
 permission requests and questions in a card on the chat bar, and stops a
-running turn. Its context chip shows how full the context window is, with the
-session's model, tokens and turns behind it; it shows no cost. Pins follow the
+running turn. Its chip shows how full the context window is, and the session's
+cost where it is known (not on a subscription), with the session's model,
+tokens and turns behind it. Pins follow the
 person across browsers. A lost runtime is explained in place, with a way to a
 fresh session on the same agent.
 
@@ -61,6 +69,12 @@ always the person's own: kagent answers only for the caller.
 Workflows, Workspaces, Toolchains and Network policies; Workspaces and Toolchains only where an
 installation in scope runs their manager. An environment selector appears when there is more than one
 environment.
+
+On a phone `/customize` is a list of the sections instead (`CustomizeHub`):
+the name, a one-line description and the count per row. Each opens
+its tab as a page of its own, titled with the section and with a
+"Customize" back link in place of the tab strip, which showed four of eight
+tabs. Desktop keeps the tabs.
 
 ### Agents
 
@@ -292,7 +306,7 @@ page's breadcrumb, the connector wizard's edit frame, the command palette, the
 agent wizard's Tools step and review, the agent page's tools, the reach line,
 the session timeline, Usage → Connectors, the workflow pages, the inbox's MCP
 sign-in row and the sign-in dialogs. One rule names it everywhere
-(`connectorDisplayNames` in the muster plugin): a family takes the display name
+(`connectorDisplayNames` in muster-react): a family takes the display name
 its annotated members agree on, and members that disagree leave it its own name;
 without a display name a connector goes by its family's name
 (`spec.family.name`) or its MCPServer's; and connectors that would read the same
@@ -584,8 +598,16 @@ The New session dialog offers the session's toolchains beside the workspace,
 preset to the agent's defaults (its
 `agent-platform.giantswarm.io/default-toolchains` annotation); a toolchain
 added, removed or set to another version reaches `start_session`.
-agent-manager mounts toolchains from one toolchain repository, so a toolchain
-from an added source is refused at start until it does more.
+Once the person changes them, their choice (an explicit none too) stays
+while they switch agents, until "Use the agent's defaults" in the picker; an
+agent on another installation gets the picks that installation lists, and
+a line under the box names the ones it leaves out; they stay in the choice
+and apply again where they are listed. Where the installation's toolchains
+cannot be read, or it lists none, the agent's defaults apply and the line
+says so. A Start pressed while the installation's toolchains are read waits
+for them. Before any change, the picker follows each agent's defaults. agent-manager mounts toolchains from one
+toolchain repository, so a toolchain from an added source is refused at
+start until it does more.
 
 ### Workflows
 
@@ -2054,9 +2076,9 @@ Each view with an Environment selector has an **installation scope**:
 `'all'` (the default) or one pinned installation. There are two, siblings that
 never read each other's choice: **Customize** (`customize`: every tab and page
 under `/customize`, Models included) and **Usage** (`usage`). Each is a module
-store in the `gs` plugin (`useInstallationScope`,
-`plugins/gs/src/apis/installationScope/`) rather than a React context of one
-plugin, because the muster views are a different plugin with their own
+store in the `gs-react` library (`useInstallationScope`,
+`plugins/gs-react/src/apis/installationScope/`) rather than a React context of
+one plugin, because the muster views are a different plugin with their own
 providers.
 
 - **Opt-in.** A view reads a pin only below a `SharedInstallationScope`,
@@ -2558,9 +2580,11 @@ scroll:
   not new content either.
 
 Once content lands below the visible part, **Jump to bottom** appears just
-above the composer (`JumpToBottom`): a large button in the shell's primary
-colour, floating over the conversation's bottom edge without taking room, so
-showing it moves nothing. It is the tab stop before the composer, and a
+above the composer (`JumpToBottom`): a small round arrow in the shell's
+primary colour at the column's right edge, with a dot in the accent blue
+that marks something new, the way chat apps offer "back to the latest". It
+floats over the conversation's bottom edge without taking room, so showing
+it moves nothing. It is the tab stop before the composer, and a
 polite live region says "New content below" when it appears. Pressing it
 scrolls to the very bottom, smoothly unless `prefers-reduced-motion` is set,
 and finishes there if more streamed in meanwhile (only scrolling input — a
@@ -2578,7 +2602,7 @@ measured above the Working row, a lost stream's row and a stall
 (`SessionTimeline`'s `STATUS_ROW_ATTRIBUTE`), so the button waits for reply
 text, a tool call or another item, not for a spinner appearing, changing or
 moving. Label,
-size, colour and position are constants at the top of
+size, colours and position are constants at the top of
 `JumpToBottom/JumpToBottom.tsx`.
 
 The Create agent assist panel's scroll box still sticks to the end
@@ -2664,7 +2688,7 @@ JSON (`musterCallLine`):
 
 The connector is named as Customize names it (from the installation's
 `MCPServer` CRs, the family for a family member), with its `.status.icon`
-through muster's `ConnectorLogo`, or its letter. Opening the row shows the
+through muster-react's `ConnectorLogo`, or its letter. Opening the row shows the
 exact tool, the wrapper it ran in (`through muster.call_tool`), the unwrapped
 arguments and the result. A `call_tool` payload must be only the wrapper: a
 non-empty `name` and no key besides `name` and `arguments`; `describe_tool`,
@@ -2841,9 +2865,10 @@ item**, **results** or **evaluation**; do not re-add them speculatively.
 Delegation entries are inert, because the child session id is unreliable and
 subagent sessions are filtered out.
 
-### The context popover (`SessionContextPopover`)
+### The cost and context popover (`SessionContextPopover`)
 
-The chip shows only the context window: a ring and a share when the model's
+The chip shows the session's cost where it is known (below), then a divider
+and the context window; without a cost, only the context window: a ring and a share when the model's
 window is configured, else the raw count ("24.0k ctx"). Without a reading (no
 turn yet, or "Not reported" below) it shows the model's name instead, cut with
 an ellipsis past 16em ("Context n/a" when the model is not known either), and
@@ -2853,9 +2878,51 @@ the popover stays in reach and the chip does not come and go between turns. The
 popover adds the session's model (`spec.model`, when it resolves), its tokens
 in and out and its turns.
 
-**It shows no cost.** A session on a subscription (a ChatGPT account, say) has
-no price, and an average $/token rate applied to it, or a runtime's
-API-equivalent figure, would read as one. Costs live on the usage pages.
+**It shows a cost only where the cost is real** (`sessionCostOf` in
+`lib/sessionCost.ts`): what the session actually costs, or a credible estimate
+of it, never a figure the person does not pay. Without one, the chip and the
+popover show no cost at all: no "–", no "n/a", no empty slot.
+
+- **Nothing counted, nothing to price.** Before the first usage report (a new
+  session, or a first turn on a runtime that reports usage only at its end)
+  no cost shows, never `$0.00`.
+
+- **A session on a subscription shows no cost.** A model whose ModelConfig is a
+  ChatGPT login (`spec.openAI.credentialType: chatgptOAuth`, the person's own
+  or the installation's) is paid for by the subscription, not per token. A
+  gateway price for its model, or a runtime's API-equivalent figure, is not
+  what it costs. While the agent or its ModelConfig is still being read, no
+  cost shows either, so the chip does not show one and then drop it.
+- **A ModelConfig that could not be read** (or an agent the list could not
+  find) leaves a reported cost only: whether it is a subscription is not
+  known, and the estimate is not shown.
+- **A cost the runtime reports for its turns** (`costUsd`: the claude Harness,
+  omp) is shown as the **Reported cost**, and wins over an estimate. Those
+  runtimes run on an API key here, and the figure is theirs for this session's
+  calls. It counts only when every usage report that counted tokens carried
+  one: a session can delegate to an agent on another runtime (ADK) that
+  reports none, and a part is no cost of the whole. A reported 0 is a model the
+  runtime's own price table does not know, not a free session. Both fall
+  through to the estimate.
+- **Otherwise an estimate needs the price of the session's own model**: its
+  observed $/token on the installation's gateway over the last 7 days
+  (`useTokenRates`' `model` tier), applied to the session's tokens in and out,
+  shown as **Est. cost**. An agent's or the installation's blended rate (the
+  `agent` and `installation` tiers) is another mix of models and is never
+  shown, and neither is a model the gateway has not priced. The page asks
+  Mimir only for a session whose model is known and not on a subscription.
+
+The popover's cost row carries a one-line basis under it: the model, the
+installation and the window of an estimate, the tokens it does not price
+(thinking and the like, beyond tokens in and out) and the caveat that an
+average can be low for a short session; or that the runtime reported the
+figure. In a converted currency it adds that the figure was converted from
+USD at the configured rate.
+The chip rounds the cost to cents, a price tag's format, for either kind
+(`$0.04`, `$1.20`, `$12.35`, `<$0.01` for anything above zero under a cent);
+the popover keeps the finer figure (`$0.038`). Costs show in the
+installation's configured currency. The usage pages carry the costs over
+time.
 
 **Token counts are cumulative billed usage.** Every model call re-sends the
 context, so a 4-turn session reached 1.4M prompt tokens across 14 calls. There
@@ -2916,6 +2983,22 @@ it: the folded summary line is quiet enough on its own. A stored
 **The composer is docked** (T40): `position: sticky` at the end of the
 conversation column, offset by `--agent-shell-mobile-bar-height` on phones, and
 the column is at least the view's height (`useDockedComposerLayout`).
+
+**On a phone the dock is small.** The box is one line with the context chip
+and Send beside it (`ComposerFrame`'s `inline`), and grows to six lines. At
+rest the disclaimer sits under it in small type, without the send-key hint. Scrolling back into the conversation, more
+than 240px above its end, is reading back (`useReadingBack`): the shell's
+bottom bar steps aside (`SHELL_READING_BACK_ATTRIBUTE` on `<html>`,
+agent-shell.css) and the box drops its caption but keeps the chip, until the reader is
+within 96px of the end again. Only a scroll changes it, never a reply
+arriving. The context chip shows only once a turn has reported its context:
+it never names the model, which belongs to the agent.
+
+Heading back down a long conversation, on a phone or a desktop (`useHeadingDown`: 600px down
+without turning back by more than 24px, more than 96px from the end), the
+page offers the same arrow without its dot (`JumpToBottom`'s `quiet`), never
+announced. Turning back up or reaching the end takes it away; new content
+below adds the dot.
 
 ### Pin
 
@@ -3328,6 +3411,26 @@ is what a cut stream degrades to. The page sends messages over
 **A 409 is explained**: the client raises `ConflictError`, and the page says the
 session is still working on the previous turn and offers to cancel the poll's
 newest task. The refused text returns to the box.
+
+**A send kagent did not take yet is sent again.** While a suspended session's
+runtime is resumed (its workspace volume attached again), kagent refuses a
+message without recording it: `FailedPrecondition` with a `google.rpc.ErrorInfo`
+whose metadata carries `reason: KAGENT_SEND_NOT_ACCEPTED` and `retryAfterMs`
+(giantswarm/giantswarm#39928). The send context (`KagentClient.sendContext`)
+reads that detail and answers a **503** `SendNotAcceptedError` with
+`Retry-After` and `retryAfterMs` in the body, logged at `info`
+(`kagentErrorHandler`); every other `FailedPrecondition` on a send stays the 409. The client names it `SendNotAcceptedError`, never `ConflictError` nor a
+transport failure to verify. `useSendMessage` sends the same message again
+(`lib/sendRetry.ts`): after 1, 2, 4, then 8 s, or kagent's delay when longer,
+for up to 45 s from the first try. Meanwhile the working row says "The agent's
+workspace is being restored. Sending again…" and nothing offers Stop, because
+no turn runs. Once the 45 s are spent the text returns to the box under
+"Message not sent", with Send again. An answer to a question or an approval
+goes the same way (`useAnswerConfirmation`), as the same answer with its id:
+the question card says the workspace is being restored while it is sent again,
+and once the retries are spent "Answer not sent", with Send again, which sends
+the answer as it was given. Fixture scenarios `send-not-accepted` and
+`send-never-accepted` show both (`docs/fixtures.md`).
 
 ### A session whose runtime is lost
 

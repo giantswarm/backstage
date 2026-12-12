@@ -12,7 +12,7 @@ import {
   idTokenLifetimeLeft,
 } from '@giantswarm/backstage-plugin-gs-react';
 import { getInstallationOidcToken } from '../lib/installationOidcToken';
-import { portalSessionError } from '@giantswarm/backstage-plugin-muster';
+import { portalSessionError } from '@giantswarm/backstage-plugin-muster-react';
 import {
   isKagentUnavailable,
   KAGENT_UNAVAILABLE_MESSAGE,
@@ -134,18 +134,26 @@ export function isUpstreamError(error: unknown): boolean {
 async function readRequestError(response: Response): Promise<{
   message?: string;
   name?: string;
+  /** How long the backend asks to wait before a retry, when it said. */
+  retryAfterMs?: number;
   fields: KagentRequestErrorFields;
 }> {
   const errorData = await response.json().catch(() => ({}));
-  const { message, reason, name } =
+  const { message, reason, name, retryAfterMs } =
     (
       errorData as {
-        error?: { message?: string; reason?: string; name?: unknown };
+        error?: {
+          message?: string;
+          reason?: string;
+          name?: unknown;
+          retryAfterMs?: unknown;
+        };
       }
     )?.error ?? {};
   return {
     message,
     name: typeof name === 'string' ? name : undefined,
+    retryAfterMs: readRetryAfterMs(retryAfterMs, response),
     fields: {
       status: response.status,
       reason,
@@ -163,6 +171,17 @@ function backendCause(message: string | undefined): { cause?: Error } {
   return message ? { cause: new Error(message) } : {};
 }
 
+export const SEND_NOT_ACCEPTED_MESSAGE =
+  "The agent's workspace could not be restored in time, so the message did not start. It is back in the box: send it again in a moment.";
+
+/** The same, for an answer to the agent's question or approval request. */
+export const ANSWER_NOT_ACCEPTED_MESSAGE =
+  "The agent's workspace could not be restored in time, so your answer did not reach the agent. Send it again in a moment.";
+
+/** The same, for a request that is neither, such as a unary call. */
+const NOT_ACCEPTED_MESSAGE =
+  "The agent's workspace could not be restored in time, so the request did not start. Try again in a moment.";
+
 /** How `relayStream`'s errors name the request they are about. */
 type StreamWording = {
   /** What an in-band refusal refused. */
@@ -171,18 +190,28 @@ type StreamWording = {
   request: string;
   /** The stream itself. */
   stream: string;
+  /** What a `SendNotAcceptedError` says once its retries are spent. */
+  notAccepted: string;
 };
 
 const SEND_WORDING: StreamWording = {
   what: 'the message',
   request: 'sending the message',
   stream: 'streaming send',
+  notAccepted: SEND_NOT_ACCEPTED_MESSAGE,
+};
+
+// An answer's other failures read as a send's, as they always have.
+const ANSWER_WORDING: StreamWording = {
+  ...SEND_WORDING,
+  notAccepted: ANSWER_NOT_ACCEPTED_MESSAGE,
 };
 
 const SUBSCRIBE_WORDING: StreamWording = {
   what: 'the subscription to the running turn',
   request: 'subscribing to the running turn',
   stream: 'subscription to the running turn',
+  notAccepted: NOT_ACCEPTED_MESSAGE,
 };
 
 /**
@@ -244,6 +273,56 @@ function isErrorEnvelope(body: unknown): body is Record<string, unknown> {
     return false;
   }
   return (body as { error?: unknown }).error === true;
+}
+
+/**
+ * The delay before a retry: kagent's `retryAfterMs` from the body, else the
+ * `Retry-After` header's seconds; nothing when neither says.
+ */
+function readRetryAfterMs(
+  bodyValue: unknown,
+  response: Response,
+): number | undefined {
+  if (typeof bodyValue === 'number' && Number.isFinite(bodyValue)) {
+    return Math.max(0, bodyValue);
+  }
+  const seconds = Number(response.headers.get('retry-after') ?? '');
+  return response.headers.has('retry-after') && Number.isFinite(seconds)
+    ? Math.max(0, seconds * 1000)
+    : undefined;
+}
+
+/**
+ * A send kagent did not take because the session's runtime could not take it
+ * yet — a suspended runtime being resumed, its workspace still being attached:
+ * the backend's 503 `SendNotAcceptedError`. Nothing was recorded, and no turn
+ * is running: `useSendMessage` sends it again after `retryAfterMs`, and
+ * reports it in these words once its retries are spent.
+ */
+export const SEND_NOT_ACCEPTED_ERROR_NAME = 'SendNotAcceptedError';
+
+export function sendNotAcceptedError(
+  retryAfterMs?: number,
+  backendMessage?: string,
+  message: string = SEND_NOT_ACCEPTED_MESSAGE,
+): Error {
+  const error = Object.assign(
+    new Error(message),
+    retryAfterMs === undefined ? {} : { retryAfterMs },
+    backendCause(backendMessage),
+  );
+  error.name = SEND_NOT_ACCEPTED_ERROR_NAME;
+  return error;
+}
+
+export function isSendNotAcceptedError(error: unknown): boolean {
+  return (error as Error | undefined)?.name === SEND_NOT_ACCEPTED_ERROR_NAME;
+}
+
+/** The delay a {@link sendNotAcceptedError} asks for, when it said. */
+export function retryAfterMsOf(error: unknown): number | undefined {
+  const value = (error as { retryAfterMs?: unknown } | undefined)?.retryAfterMs;
+  return typeof value === 'number' ? value : undefined;
 }
 
 /**
@@ -683,6 +762,7 @@ export class KagentApiClient implements KagentApi {
       answerBody(agent, answer),
       onEvent,
       signal,
+      ANSWER_WORDING,
     );
   }
 
@@ -759,7 +839,16 @@ export class KagentApiClient implements KagentApi {
         // `reason: "unavailable"` is kagent or its gateway answering gRPC
         // `Unavailable`: the controller is down for a moment, and the person
         // hears that in place of a bare status.
-        const { message, fields } = await readRequestError(response);
+        const { message, name, retryAfterMs, fields } =
+          await readRequestError(response);
+        // Except kagent saying it did not take the message: a decision,
+        // nothing landed, and the send goes again (`useSendMessage`).
+        if (name === SEND_NOT_ACCEPTED_ERROR_NAME) {
+          throw Object.assign(
+            sendNotAcceptedError(retryAfterMs, message, wording.notAccepted),
+            fields,
+          );
+        }
         throw Object.assign(
           streamTransportError(
             isKagentUnavailable(fields)
@@ -1032,8 +1121,15 @@ export class KagentApiClient implements KagentApi {
       const {
         message: bodyMessage,
         name,
+        retryAfterMs,
         fields,
       } = await readRequestError(response);
+      if (name === SEND_NOT_ACCEPTED_ERROR_NAME) {
+        throw Object.assign(
+          sendNotAcceptedError(retryAfterMs, bodyMessage, NOT_ACCEPTED_MESSAGE),
+          fields,
+        );
+      }
       // kagent down for a moment reads as that, not as the backend's message,
       // which quotes the gateway ("upstream call failed: Connect: Connection
       // refused"). The status, reason and request id still travel on the error.

@@ -1,13 +1,10 @@
 import { useCallback, useMemo, useState } from 'react';
-
-import type {
-  GovernanceMode,
-  MCPServerApproval,
-  ToolApproval,
-  ToolSummary,
-} from '../../apis';
-import { isReadOnly } from '../../lib/toolAnnotations';
 import {
+  type GovernanceMode,
+  type MCPServerApproval,
+  type ToolApproval,
+  type ToolSummary,
+  isReadOnly,
   approvalKeyOf,
   defaultPresetFor,
   draftFromStored,
@@ -22,7 +19,7 @@ import {
   type ApprovalRule,
   type ApprovalSetting,
   type ApprovalTool,
-} from '../../lib/toolApproval';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 /** One tool as the approval step lists it. */
 export type ApprovalRow = ApprovalTool & {

@@ -6,7 +6,7 @@ import {
   Mono,
   TechnicalDetailsFoldOut,
 } from '@giantswarm/backstage-plugin-ui-react';
-import { MusterWorkflow } from '../../../lib/k8s';
+import { MusterWorkflow } from '@giantswarm/backstage-plugin-muster-react';
 
 /** Identifiers one per line, each as someone would retype it. */
 function MonoLines({ values }: { values: string[] }) {

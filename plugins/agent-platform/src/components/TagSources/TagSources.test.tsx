@@ -8,7 +8,8 @@ const mockUseResources = jest.fn();
 jest.mock('../QueryClientProvider', () => ({
   QueryClientProvider: ({ children }: { children: unknown }) => children,
 }));
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   useInstallationInventory: () => ({
     installationsWith: () => ['gazelle', 'golem'],
   }),

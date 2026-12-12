@@ -49,7 +49,7 @@ import {
   providerCookieQueue,
 } from './providerCookieQueue';
 import { sessionEndReasonOf } from './mainSessionEnd';
-import type { MainSessionEndReason } from './types';
+import type { MainSessionEndReason } from '@giantswarm/backstage-plugin-gs-react';
 
 let warned = false;
 

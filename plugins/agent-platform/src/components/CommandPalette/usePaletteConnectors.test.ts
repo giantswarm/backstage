@@ -1,5 +1,5 @@
 import { renderHook } from '@testing-library/react';
-import { MCPServer } from '@giantswarm/backstage-plugin-muster';
+import { MCPServer } from '@giantswarm/backstage-plugin-muster-react';
 import { usePaletteConnectors } from './usePaletteConnectors';
 
 let mockResources: MCPServer[] = [];
@@ -7,8 +7,8 @@ jest.mock('@giantswarm/backstage-plugin-kubernetes-react', () => ({
   ...jest.requireActual('@giantswarm/backstage-plugin-kubernetes-react'),
   useResources: () => ({ resources: mockResources, isLoading: false }),
 }));
-jest.mock('@giantswarm/backstage-plugin-muster', () => ({
-  ...jest.requireActual('@giantswarm/backstage-plugin-muster'),
+jest.mock('@giantswarm/backstage-plugin-muster-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-muster-react'),
   // Until muster names its servers, the CRs are keyed by muster's rule.
   useMusterKeyedServers: (servers: MCPServer[]) => servers,
 }));

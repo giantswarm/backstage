@@ -1,8 +1,9 @@
 import type { PortalEvent } from '@giantswarm/backstage-plugin-analytics-react';
-import type { MCPServerAuth } from './k8s';
+import {
+  type MCPServerAuth,
+  authModeOf,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { WIZARD_AUTH_MODES } from './mcpServerDefinition';
-import { authModeOf } from './serverAuthMode';
-
 /** An edit of a registered connector, however it was made. */
 export const MCP_SERVER_UPDATED: PortalEvent = {
   name: 'Muster.mcpServerUpdated',

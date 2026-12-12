@@ -3,8 +3,11 @@ import { renderInTestApp } from '@backstage/frontend-test-utils';
 import {
   InventoryProbeError,
   type InstallationInventory,
-} from '@giantswarm/backstage-plugin-gs';
-import { MusterApi, musterApiRef } from '../../apis';
+} from '@giantswarm/backstage-plugin-gs-react';
+import {
+  type MusterApi,
+  musterApiRef,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { MusterSubPage } from './MusterSubPage';
 
 // MusterInstanceProvider is not stubbed: the gate reads what it derives from
@@ -18,10 +21,10 @@ const EMPTY_INVENTORY: InstallationInventory = {
   refresh: jest.fn(),
 };
 let mockInventory: InstallationInventory = EMPTY_INVENTORY;
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
   // The real module for `selectInventoryFailure` and the inventory gate; the
   // two hooks are the data sources these tests set.
-  ...jest.requireActual('@giantswarm/backstage-plugin-gs'),
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
   ALL_INSTALLATIONS: 'all',
   useInstallationInventory: () => mockInventory,
   useInstallationScope: () => ({

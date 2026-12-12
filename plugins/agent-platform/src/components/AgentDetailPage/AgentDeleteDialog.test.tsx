@@ -6,12 +6,12 @@ import userEvent from '@testing-library/user-event';
 import {
   musterApiRef,
   type MusterApi,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 import type { AgentDeletionState } from '../../hooks/useAgentDeletion';
 import type { CommitAgentResult } from '../../lib/agentManager';
 import { committedTo } from '../../lib/__fixtures__/gitOpsCommit';
-import { signInLands } from '@giantswarm/backstage-plugin-muster/testUtils';
+import { signInLands } from '@giantswarm/backstage-plugin-muster-react/testUtils';
 import { musterCommitAgentUpdateDryRunQueryKey } from '../../lib/queryKeys';
 import { AgentDeleteDialog } from './AgentDeleteDialog';
 import {
@@ -27,9 +27,9 @@ const MISSING_RELEASE_FILE =
 const AUTH_REQUIRED =
   'auth_required: commit mode opens the pull request with your GitHub authorization, and this call carries none: connect agent-manager in muster (core_auth_login server=agent-manager), then call again';
 
-jest.mock('@giantswarm/backstage-plugin-muster', () =>
+jest.mock('@giantswarm/backstage-plugin-muster-react', () =>
   jest
-    .requireActual('@giantswarm/backstage-plugin-muster/testUtils')
+    .requireActual('@giantswarm/backstage-plugin-muster-react/testUtils')
     .musterWithSignInLands(),
 );
 

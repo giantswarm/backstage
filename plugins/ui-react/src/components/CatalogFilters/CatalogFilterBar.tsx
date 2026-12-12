@@ -1,6 +1,8 @@
-import type { CSSProperties } from 'react';
+import { type CSSProperties, useId, useState } from 'react';
 import { Button, Flex, Select, SelectItem, Text } from '@backstage/ui';
+import FilterListIcon from '@material-ui/icons/FilterList';
 import { searchableIf } from '../../utils/searchableIf';
+import { usePhoneLayout } from '../../utils/breakpoints';
 import type {
   CatalogFilterDimension,
   CatalogFilterOption,
@@ -132,26 +134,47 @@ function FilterDropdown({
 }
 
 /**
+ * From how many dropdowns a phone folds them behind one Filters button: one
+ * or two take a row at most, more took most of the first screen above the
+ * list they filter (Customize › Agents: five, three rows).
+ */
+export const PHONE_FOLD_MIN_DIMENSIONS = 3;
+
+/**
  * A catalog's filters under its search: one multi-select dropdown per facet,
  * named by its field and listing the facet's values with what each keeps
  * ("acme/skills 31"). Picks within a dropdown widen (any of them), dropdowns
  * narrow each other. Only facets that can narrow the list are drawn
  * (`catalogFilterDimensions`); with none, the bar draws nothing. The
- * row wraps at phone width. State lives in {@link useCatalogFilters}.
+ * row wraps at phone width, and from {@link PHONE_FOLD_MIN_DIMENSIONS}
+ * dropdowns on it folds behind a "Filters" button that says how many facets
+ * narrow the list. State lives in {@link useCatalogFilters}.
  */
 export function CatalogFilterBar({
   dimensions,
   onSelect,
   onClear,
 }: CatalogFilterBarProps) {
+  const isPhone = usePhoneLayout();
+  const [isOpen, setOpen] = useState(false);
+  const groupId = useId();
   if (dimensions.length === 0) {
     return null;
   }
-  const isFiltered = dimensions.some(
+  const narrowing = dimensions.filter(
     dimension => dimension.selected.length > 0,
+  ).length;
+  const isFiltered = narrowing > 0;
+  const isFolding = isPhone && dimensions.length >= PHONE_FOLD_MIN_DIMENSIONS;
+  const clear = onClear && isFiltered && (
+    <Button variant="tertiary" size="small" onPress={onClear}>
+      Clear filters
+    </Button>
   );
-  return (
+
+  const dropdowns = (
     <Flex
+      id={groupId}
       role="group"
       aria-label="Filters"
       align="center"
@@ -165,11 +188,31 @@ export function CatalogFilterBar({
           onSelect={onSelect}
         />
       ))}
-      {onClear && isFiltered && (
-        <Button variant="tertiary" size="small" onPress={onClear}>
-          Clear filters
+      {!isFolding && clear}
+    </Flex>
+  );
+  if (!isFolding) {
+    return dropdowns;
+  }
+
+  // One toggle that stays where it is, open or folded, so the focus stays on
+  // it; the dropdowns open under it.
+  return (
+    <Flex direction="column" gap="2" style={{ flex: '1 1 auto', minWidth: 0 }}>
+      <Flex align="center" gap="2">
+        <Button
+          variant="secondary"
+          size="small"
+          iconStart={<FilterListIcon fontSize="small" />}
+          aria-expanded={isOpen}
+          aria-controls={isOpen ? groupId : undefined}
+          onPress={() => setOpen(open => !open)}
+        >
+          {isFiltered ? `Filters (${narrowing})` : 'Filters'}
         </Button>
-      )}
+        {clear}
+      </Flex>
+      {isOpen && dropdowns}
     </Flex>
   );
 }

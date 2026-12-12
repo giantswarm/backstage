@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import { configApiRef, useApi } from '@backstage/core-plugin-api';
-import { useInstallations } from '@giantswarm/backstage-plugin-gs';
+import { useInstallations } from '@giantswarm/backstage-plugin-gs-react';
 import {
   AgentAvatarUrlOptions,
   buildProxiedAgentAvatarUrl,

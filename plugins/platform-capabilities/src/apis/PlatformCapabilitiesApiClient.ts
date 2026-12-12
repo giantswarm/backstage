@@ -18,16 +18,11 @@ import {
   WriteOptions,
   WriteResult,
 } from './types';
+import { MUSTER_AUTH_HEADER } from '@giantswarm/backstage-plugin-gs-common';
 
 export const platformCapabilitiesApiRef = createApiRef<PlatformCapabilitiesApi>(
   { id: 'plugin.platform-capabilities.api' },
 );
-
-/**
- * Header carrying the caller's muster token to the backend. Must match
- * MUSTER_AUTH_HEADER in @giantswarm/backstage-plugin-gs-node.
- */
-const MUSTER_AUTH_HEADER = 'backstage-muster-authorization';
 
 /**
  * The caller has no grant for the manager in muster yet. `authUrl` is

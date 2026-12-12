@@ -13,13 +13,13 @@ import { readFileSync } from 'node:fs';
 
 /**
  * The segment that starts an organization connector's address, read from
- * its one definition in the muster plugin (`lib/connectorAddress.ts`), which
+ * its one definition in muster-react (`lib/connectorAddress.ts`), which
  * this module, run by Node, cannot import.
  */
 const ORGANIZATION_CONNECTOR_SEGMENT = (() => {
   const source = readFileSync(
     new URL(
-      '../../../../plugins/muster/src/lib/connectorAddress.ts',
+      '../../../../plugins/muster-react/src/lib/connectorAddress.ts',
       import.meta.url,
     ),
     'utf8',
@@ -441,6 +441,13 @@ const openNodePool = want => async ({ page, skip }) => {
   skip(`no cluster with a ${label} pool`);
 };
 
+/** Chooses an agent in the home page's composer by its option's name. */
+const pickAgent = async (page, name) => {
+  await page.locator('form').getByRole('button', { name: /Agent$/ }).first().click();
+  await page.getByRole('option', { name }).first().click();
+  await page.getByRole('button', { name: /^Toolchains:/ }).waitFor();
+};
+
 export default [
   { name: 'Home', path: '/' },
   {
@@ -473,6 +480,55 @@ export default [
           await page.getByTestId(/^provider-connect-/).first().waitFor();
         },
         shift: false,
+      },
+    ],
+  },
+  {
+    // Toolchains picked for an agent on meadow, kept for one on fennel,
+    // which offers none of them: the line under the box names them.
+    name: 'Home, toolchains kept across installations',
+    path: '/',
+    states: [
+      {
+        name: 'agent with default toolchains',
+        run: async ({ page, scenario, skip }) => {
+          if (scenario !== 'base') skip("the agents are the base data set's");
+          await pickAgent(page, /Bluebell Nettle · meadow/);
+        },
+        // The agent picker takes the agent's name in place of its prompt.
+        shift: false,
+      },
+      {
+        name: 'a toolchain added',
+        run: async ({ page }) => {
+          await page.getByRole('button', { name: /^Toolchains:/ }).click();
+          const popover = page.getByRole('dialog', { name: 'Toolchains' });
+          await popover.locator('label.bui-Checkbox', { hasText: 'tansy-yarrow' }).click();
+          await page.keyboard.press('Escape');
+          await popover.waitFor({ state: 'hidden' });
+          // Focus back on the button shows its tooltip, which covers the
+          // agent picker on a phone: on to the workspace before.
+          await page.keyboard.press('Shift+Tab');
+          await page.getByRole('tooltip').waitFor({ state: 'hidden' });
+        },
+      },
+      {
+        name: 'agent on another installation, picks dropped',
+        run: async ({ page }) => {
+          await pickAgent(page, /Bramble Clover · fennel/);
+          await page
+            .getByRole('status', { name: 'Toolchain choice' })
+            .filter({ hasText: /offered on fennel/ })
+            .waitFor();
+        },
+        shift: false,
+      },
+      {
+        name: 'toolchains open',
+        run: async ({ page }) => {
+          await page.getByRole('button', { name: /^Toolchains:/ }).click();
+          await page.getByRole('dialog', { name: 'Toolchains' }).waitFor();
+        },
       },
     ],
   },

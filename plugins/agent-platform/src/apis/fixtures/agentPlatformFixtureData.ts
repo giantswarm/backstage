@@ -37,6 +37,7 @@ import type {
 } from '../../lib/agentManager';
 import { DEFAULT_MODEL_ANNOTATION } from '../../lib/defaultModel';
 import { DEFAULT_WORKSPACE_ANNOTATION } from '../../lib/defaultWorkspace';
+import { DEFAULT_TOOLCHAINS_ANNOTATION } from '../../lib/toolchainManager';
 import { MUSTER_MCP_SERVER_NAME, TOOLSET_HEADER } from '../../lib/toolset';
 import {
   ORPHANED_DELETE_MERGED,
@@ -236,6 +237,9 @@ export function agentObjectOf(
         ...(agent.iconUrl && { 'ui.giantswarm.io/icon-url': agent.iconUrl }),
         ...(agent.defaultWorkspace && {
           [DEFAULT_WORKSPACE_ANNOTATION]: agent.defaultWorkspace,
+        }),
+        ...(agent.defaultToolchains?.length && {
+          [DEFAULT_TOOLCHAINS_ANNOTATION]: agent.defaultToolchains.join(','),
         }),
       },
     },
@@ -560,6 +564,11 @@ export type FixtureModel = {
   /** The Secret and key the model reads its key from; no Secret reads none. */
   secret: string;
   key: string;
+  /**
+   * OpenAI: `chatgptOAuth` for a ChatGPT login, which with no Secret is the
+   * person's own subscription.
+   */
+  credentialType?: string;
   displayName?: string;
   /** Vertex AI: the Google Cloud project and location the model runs in. */
   projectID?: string;
@@ -666,6 +675,12 @@ export function modelConfigObjectOf(
         apiKeySecretKey: model.key,
       }),
       ...providerBlockOf(model),
+      ...(model.credentialType && {
+        openAI: {
+          ...providerBlockOf(model).openAI,
+          credentialType: model.credentialType,
+        },
+      }),
     },
     status: {
       observedGeneration: 1,

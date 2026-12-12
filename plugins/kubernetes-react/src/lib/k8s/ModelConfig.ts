@@ -160,6 +160,15 @@ export class ModelConfig extends KubeObject<ModelConfigInterface> {
     );
   }
 
+  /**
+   * Runs on a ChatGPT subscription (`chatgptOAuth`), a person's own login or
+   * the installation's: its calls are paid for by the subscription, not per
+   * token, so no per-token price applies to them.
+   */
+  isSubscription(): boolean {
+    return this.getOpenAICredentialType() === 'chatgptOAuth';
+  }
+
   getModel() {
     return this.jsonData.spec?.model;
   }

@@ -3,9 +3,11 @@ import { errorResponseBody } from '@giantswarm/backstage-plugin-gs-node';
 import express from 'express';
 import {
   httpStatusOf,
+  isSendNotAcceptedError,
   isUpstreamError,
   KagentFailure,
   kagentFailureOf,
+  retryAfterMsOf,
   upstreamReasonOf,
 } from './kagent/errors';
 
@@ -31,8 +33,9 @@ function describeCause(error: Error, failure: KagentFailure): string {
  * answers a kagent call's upstream failure with the 500 and the body
  * Backstage's `MiddlewareFactory.error()` would send (`errorResponseBody()`
  * from gs-node), and logs it once, at `warn`, as `kagent <call> <cause>`:
- * `kagent SessionService/ListSessions timed out`. Anything else passes on to
- * the middleware.
+ * `kagent SessionService/ListSessions timed out`. A send kagent did not take
+ * yet is answered too, as a 503 at `info` (`answerSendNotAccepted`). Anything
+ * else passes on to the middleware.
  *
  * Answered rather than thrown because the middleware logs every 5xx at
  * `error`, and so reports it to Sentry, with the error's message, which names
@@ -47,6 +50,10 @@ export function kagentErrorHandler(
   logger: LoggerService,
 ): express.ErrorRequestHandler {
   return (error, req, res, next) => {
+    if (isSendNotAcceptedError(error) && !res.headersSent) {
+      answerSendNotAccepted(logger, error, req, res);
+      return;
+    }
     const failure = kagentFailureOf(error);
     if (!failure || !isUpstreamError(error) || res.headersSent) {
       next(error);
@@ -60,4 +67,27 @@ export function kagentErrorHandler(
     });
     res.status(statusCode).json(errorResponseBody(error, req, statusCode));
   };
+}
+
+/**
+ * A send kagent did not take because the session's runtime cannot take it
+ * yet: a 503 with `Retry-After` (whole seconds, at least one), and kagent's
+ * own delay in the body as `retryAfterMs`. Logged at `info`: the page sends
+ * again, and `MiddlewareFactory.error()` would report the 503 to Sentry.
+ */
+function answerSendNotAccepted(
+  logger: LoggerService,
+  error: Error,
+  req: express.Request,
+  res: express.Response,
+) {
+  const retryAfterMs = retryAfterMsOf(error);
+  logger.info('kagent did not take a send; the client sends it again', {
+    retryAfterMs,
+  });
+  res.setHeader(
+    'Retry-After',
+    String(Math.max(1, Math.ceil((retryAfterMs ?? 1000) / 1000))),
+  );
+  res.status(503).json(errorResponseBody(error, req, 503));
 }

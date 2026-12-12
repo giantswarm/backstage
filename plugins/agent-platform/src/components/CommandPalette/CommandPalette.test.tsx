@@ -21,7 +21,7 @@ import {
 } from '../../routes';
 import type { AgentRow } from '../AgentsDataProvider';
 import type { SessionRow } from '../SessionsDataProvider';
-import { CommandPalette } from './CommandPalette';
+import { CommandPalette, SearchPage } from './CommandPalette';
 import {
   mockDesktopLayout,
   mockPhoneLayout,
@@ -1161,6 +1161,36 @@ describe('CommandPalette', () => {
       screen.queryByRole('listbox', { name: 'Results' }),
     ).not.toBeInTheDocument();
     expect(screen.queryByText(/whole portal/)).not.toBeInTheDocument();
+  });
+});
+
+describe('SearchPage', () => {
+  it('is the search as a page: a heading, the field, the results, no dialog', async () => {
+    await renderInTestApp(<SearchPage />, {
+      mountedRoutes: {
+        '/sessions': sessionsRouteRef,
+        '/customize/agents': agentsRouteRef,
+        '/customize/skills': skillsRouteRef,
+        '/customize/models': modelsRouteRef,
+        '/customize': customizeExternalRouteRef,
+      },
+    });
+
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Search' }),
+    ).toBeInTheDocument();
+    const input = screen.getByRole('combobox', {
+      name: 'Search sessions, agents, skills, connectors, models and workflows',
+    });
+    expect(input).toBeVisible();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    await userEvent.type(input, 'sso');
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(mockNavigate).toHaveBeenCalledWith(
+      '/customize/agents/gazelle/kagent/support-triage',
+    );
   });
 });
 

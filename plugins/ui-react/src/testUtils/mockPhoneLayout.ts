@@ -26,10 +26,14 @@
 export const PHONE_TEST_WIDTH = 375;
 /** A viewport width that gets the desktop layout. */
 export const DESKTOP_TEST_WIDTH = 1280;
+/** The height a mocked viewport has unless the test gives one. */
+export const DEFAULT_TEST_HEIGHT = 800;
 
 export type MockViewportOptions = {
   /** The viewport width in px. */
   width: number;
+  /** The viewport height in px; 800 unless given. */
+  height?: number;
   /** Touch-first input: `(hover: none)` and `(pointer: coarse)` match. */
   touch: boolean;
 };
@@ -37,6 +41,8 @@ export type MockViewportOptions = {
 export type MockedLayout = {
   /** Resize the simulated viewport; listeners whose answer changed are told. */
   setWidth(width: number): void;
+  /** Resize the simulated viewport's height; listeners are told. */
+  setHeight(height: number): void;
   /** Switch between touch and mouse input; listeners are told. */
   setTouch(touch: boolean): void;
   /** Put back the `matchMedia` (and `innerWidth`) that was there before. */
@@ -70,6 +76,10 @@ function evaluateFeature(
       return viewport.width <= px;
     case 'min-width':
       return viewport.width >= px;
+    case 'max-height':
+      return (viewport.height ?? DEFAULT_TEST_HEIGHT) <= px;
+    case 'min-height':
+      return (viewport.height ?? DEFAULT_TEST_HEIGHT) >= px;
     case 'hover':
     case 'any-hover':
       return value === (viewport.touch ? 'none' : 'hover');
@@ -187,6 +197,10 @@ export function mockViewport(options: MockViewportOptions): MockedLayout {
     setWidth(width) {
       viewport.width = width;
       setInnerWidth(width);
+      notify();
+    },
+    setHeight(height) {
+      viewport.height = height;
       notify();
     },
     setTouch(touch) {

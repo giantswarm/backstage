@@ -1,4 +1,3 @@
-/* eslint-disable @backstage/no-mixed-plugin-imports -- The Agent Platform composes installation APIs across plugins. */
 import type { ReactNode } from 'react';
 import { Route, Routes, useLocation } from 'react-router-dom';
 import { analyticsApiRef } from '@backstage/frontend-plugin-api';
@@ -11,7 +10,7 @@ import {
   ModelConfig,
   type ModelConfigInterface,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
-import { musterApiRef } from '@giantswarm/backstage-plugin-muster';
+import { musterApiRef } from '@giantswarm/backstage-plugin-muster-react';
 import {
   DateTimeZoneProvider,
   ExternalUrlConsentManager,
@@ -39,13 +38,6 @@ import { ModelsRouter } from './ModelsRouter';
 // page reads besides is a fixed answer.
 let mockModel: ModelConfig;
 let mockListed: ModelConfig[] = [];
-// No inventory: the organization directory asks muster's whole list.
-jest.mock('@giantswarm/backstage-plugin-gs', () => ({
-  ...jest.requireActual('@giantswarm/backstage-plugin-gs'),
-  useInstallationInventory: jest.requireActual(
-    '../../lib/__fixtures__/installationInventory',
-  ).useFakeInstallationInventory,
-}));
 jest.mock('@giantswarm/backstage-plugin-kubernetes-react', () => ({
   ...jest.requireActual('@giantswarm/backstage-plugin-kubernetes-react'),
   useResource: () => ({ resource: mockModel, isLoading: false, errors: [] }),
@@ -57,6 +49,10 @@ jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
     config: { getOptional: () => undefined },
     isLoading: false,
   }),
+  // No inventory: the organization directory asks muster's whole list.
+  useInstallationInventory: jest.requireActual(
+    '../../lib/__fixtures__/installationInventory',
+  ).useFakeInstallationInventory,
 }));
 jest.mock('../ServingProvider', () => ({
   ServingProvider: ({ children }: { children: ReactNode }) => <>{children}</>,

@@ -18,7 +18,7 @@ import type {
   MimirMatrixSample,
   MimirQueryResponse,
   MimirRangeQueryResponse,
-} from '../types';
+} from '@giantswarm/backstage-plugin-gs-react';
 import { MimirQueryError } from '../MimirQueryError';
 import {
   evaluatePromql,

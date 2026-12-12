@@ -8,6 +8,7 @@ import {
   describeSessionState,
 } from '@giantswarm/backstage-plugin-agent-platform-common';
 import { kagentApiRef } from '../apis';
+import { sendUntilAccepted } from '../lib/sendRetry';
 import { findTurnTask, useStreamedTurn } from './useStreamedTurn';
 import { sessionTasksQueryKey } from './useSessionDetail';
 
@@ -197,6 +198,7 @@ export function useAnswerConfirmation(
   );
   const [pending, setPending] = useState<PendingAnswer | null>(null);
   const [failed, setFailed] = useState<PendingAnswer | null>(null);
+  const [isRetrying, setRetrying] = useState(false);
 
   const { run, clear } = turn;
   const mutation = useTrackedMutation({
@@ -209,16 +211,31 @@ export function useAnswerConfirmation(
           'Cannot answer: the agent for this session is unknown.',
         );
       }
-      const streamed = await run(answer.messageId, (onEvent, signal) =>
-        kagentApi.streamAnswer(
-          installation,
-          sessionId,
-          agent,
-          answer,
-          onEvent,
-          signal,
-        ),
-      );
+      // An answer kagent did not take, because the session's runtime cannot
+      // take it yet, goes again as a message does (`sendUntilAccepted`):
+      // nothing was recorded, and the same answer, with its id, is sent.
+      let streamed;
+      try {
+        streamed = await run(answer.messageId, (onEvent, signal) =>
+          sendUntilAccepted(
+            () =>
+              kagentApi.streamAnswer(
+                installation,
+                sessionId,
+                agent,
+                answer,
+                event => {
+                  setRetrying(false);
+                  onEvent(event);
+                },
+                signal,
+              ),
+            { signal, onRetrying: () => setRetrying(true) },
+          ),
+        );
+      } finally {
+        setRetrying(false);
+      }
       if (!streamed.dispatched && !(await wasAnswerTaken(answer))) {
         throw answerNotTakenError();
       }
@@ -285,6 +302,11 @@ export function useAnswerConfirmation(
       isReconnecting,
       /** The stream ended before the resumed turn did — see `useSendMessage`. */
       isStreamLost,
+      /**
+       * kagent did not take the answer yet — the session's runtime is being
+       * resumed — and it is being sent again; see `useSendMessage`.
+       */
+      isRetrying,
       failed,
       error: mutation.error as Error | null,
       reset,
@@ -296,6 +318,7 @@ export function useAnswerConfirmation(
       stream,
       isReconnecting,
       isStreamLost,
+      isRetrying,
       failed,
       mutation.error,
       reset,

@@ -72,16 +72,18 @@ the fixture Kubernetes API, of the fixture Mimir and of the Plans and Roadmap
 fixtures (Hive, see "Plans" and "Roadmap") without restarting the server: load
 any page with `?fixtures=<scenario>`.
 
-| Scenario        | What those fixture APIs serve                                                                                                                                                                                                                                                                                                                                                                                               |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `base`          | The base data set (see "The data set"). The default.                                                                                                                                                                                                                                                                                                                                                                        |
-| `empty`         | The three installations, with nothing in them: no organizations, agents, sessions, connectors, workflows, workspaces, toolchains, skill repositories, model backends or clusters (not even a management cluster).                                                                                                                                                                                                           |
-| `many`          | Hundreds of items in each list a page shows: per installation about 250 agents, 200 connectors, 120 workflows and their executions, 300 sessions, 100 hosted models, 100 clusters, and dozens of pools, workspaces and toolchains.                                                                                                                                                                                          |
-| `long-names`    | Every name as long as a Kubernetes name may be (63 characters), display names as long in whole words. Except: GPU clusters 40, so their pools' names, which start with them, stay apart; the mounted cache claim, `hf-cache` as the serving slice names it; executions, named by their id; model backends, which model-manager names by their kind and the pages read as it; and the installations, which the config names. |
-| `loading`       | No call ever answers.                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `error`         | Every call fails (below).                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `mixed-fleet`   | The base data set, but the installations do not all run the same: `fennel` runs no muster, and `tarragon`'s API groups cannot be read (below).                                                                                                                                                                                                                                                                              |
-| `no-org-create` | The base data set, but the person may create no organization, as one without the agent-platform:organizations-admin role: the fixture Kubernetes API answers no to `create` on Organizations, and agent-manager's `create_organization` refuses.                                                                                                                                                                            |
+| Scenario              | What those fixture APIs serve                                                                                                                                                                                                                                                                                                                                                                                               |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `base`                | The base data set (see "The data set"). The default.                                                                                                                                                                                                                                                                                                                                                                        |
+| `empty`               | The three installations, with nothing in them: no organizations, agents, sessions, connectors, workflows, workspaces, toolchains, skill repositories, model backends or clusters (not even a management cluster).                                                                                                                                                                                                           |
+| `many`                | Hundreds of items in each list a page shows: per installation about 250 agents, 200 connectors, 120 workflows and their executions, 300 sessions, 100 hosted models, 100 clusters, and dozens of pools, workspaces and toolchains.                                                                                                                                                                                          |
+| `long-names`          | Every name as long as a Kubernetes name may be (63 characters), display names as long in whole words. Except: GPU clusters 40, so their pools' names, which start with them, stay apart; the mounted cache claim, `hf-cache` as the serving slice names it; executions, named by their id; model backends, which model-manager names by their kind and the pages read as it; and the installations, which the config names. |
+| `loading`             | No call ever answers.                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `error`               | Every call fails (below).                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `mixed-fleet`         | The base data set, but the installations do not all run the same: `fennel` runs no muster, and `tarragon`'s API groups cannot be read (below).                                                                                                                                                                                                                                                                              |
+| `no-org-create`       | The base data set, but the person may create no organization, as one without the agent-platform:organizations-admin role: the fixture Kubernetes API answers no to `create` on Organizations, and agent-manager's `create_organization` refuses.                                                                                                                                                                            |
+| `send-not-accepted`   | The base data set, but kagent does not take a message or an answer until its fourth try (`KAGENT_SEND_NOT_ACCEPTED`, the backend's 503), as while a session's runtime is resumed: the page sends it again meanwhile.                                                                                                                                                                                                        |
+| `send-never-accepted` | The same, but kagent never takes a message or an answer: the page gives up after its retries and offers to send it again.                                                                                                                                                                                                                                                                                                   |
 
 The app reads the scenario as it starts, before any redirect can drop the
 parameter, and keeps it for the page load (`fixtureScenarioOfPage` in
@@ -506,8 +508,10 @@ from kagent.
   the person approved, an answer, and the recorded PNG attached to the
   prompt), working (a reply being written, kept current), waiting on an
   approval or on answers to questions, failed (the model provider's refusal),
-  canceled, and failed because kagent lost the session's runtime (reported on
-  the session too). A session whose `message` is `long` has a user message
+  canceled, failed because kagent lost the session's runtime (reported on
+  the session too), and unanswered (completed after a finished turn with
+  nothing from the model: no reply, artifact, status message or usage, as the
+  Go runtime ends a turn whose model response had no content). A session whose `message` is `long` has a user message
   of more than ten lines on its newest turn (`LONG_USER_MESSAGE`), which the
   timeline collapses behind Show more, and the agent's answer to it
   (`LONG_USER_MESSAGE_REPLY`), without an attachment or tool calls. A
@@ -540,7 +544,9 @@ from kagent.
   on when its stream is cut, as a real one does, and a subscription follows
   it again. A second message while a turn runs is refused as kagent refuses
   it, and so is a turn on a session whose runtime is being created, deleted
-  or failed. Answering an approval, a question or a sign-in resumes the
+  or failed. In `send-not-accepted` and `send-never-accepted` a message or
+  an answer is refused as kagent refuses one while the session's runtime is
+  resumed (`mustTake`). Answering an approval, a question or a sign-in resumes the
   waiting turn, checked as the backend checks an answer (the request answered
   already, another request since, a question rejected, an answer missing);
   an approved tool call adds its recorded result before the reply. The seeded working
@@ -562,8 +568,11 @@ The three managers' tools answer from the data set too, so the Workspaces,
 Toolchains and Skills tabs, their detail and edit pages, and the New session
 dialog's workspace and toolchain pickers show data. agent-manager's `get_info`
 reports the `toolchains` and `defaultWorkspace` capabilities, which the
-dialog and the agent form ask for. Arguments and answers cross as JSON, as for
-agent-manager.
+dialog and the agent form ask for. On each installation that publishes two
+or more toolchains, up to two ready agents have default toolchains
+(`seedDefaultToolchains`), different for each, so the picker can be checked
+across agents and installations; the index of seeded states names them.
+Arguments and answers cross as JSON, as for agent-manager.
 
 - workspace-manager
   (`plugins/agent-platform/src/apis/fixtures/workspaceManagerFixtureState.ts`)
@@ -680,7 +689,30 @@ and a cluster's first pool registers its KServe backend.
   comes up after a while; deleting one is refused while a model is served on
   its nodes, naming them, unless forced; removing the cache is refused while
   a served model reads from it. Its pool and cache writes are mode `apply`
-  only, and it does not offer the Clusters page's `delete_cluster`.
+  only.
+- Deleting a cluster (Delete on a cluster's page, in the Platform section and
+  on the classic Clusters page) answers from `clusterDeletionFixtureState.ts`
+  for the GPU clusters, which `create_cluster` made: the others are refused
+  as not made by it, so their pages offer no Delete. Every second GPU cluster
+  is managed through GitOps (moss-thistle on meadow): `list_clusters` names
+  its `commitTarget`, mode `apply` is refused as in git, and mode `commit`
+  opens a removal pull request numbered from 401, taken as merged:
+  `list_clusters` then names no `commitTarget` for it, and the live step
+  deletes it. The rest are deployed directly (bramble-moss on fennel): no
+  `commitTarget`, mode `commit` refused, mode `apply` deletes. The dry run
+  names the cluster's release, source and values, the backend registration,
+  the served models and their presets, and the 29 default apps that go with
+  the uninstall. A deleted cluster shows as deleting for 30 seconds
+  (`FIXTURE_CLUSTER_UNINSTALL_MS`), then is gone from the Kubernetes fixture
+  and from `list_clusters`, leaving one default app (`<cluster>-security-bundle`)
+  that the dialog's Finish removal removes. A cluster in git then has
+  nothing left. One deployed directly also has `<cluster>-log-shipper`, a
+  release another owner made: every later pass leaves it and names it in its
+  warnings, cluster-manager's one warning of `delete_cluster`, so its removal
+  never reaches nothing left. The first pass has no warnings. This holds until the scenario is switched or the page reloads. In `many`,
+  the Kustomization of each GPU cluster in git is gone: `list_clusters` gives
+  its `commitTarget` with a `note`, mode `commit` is refused and mode `apply`
+  deletes it (nettle-rowan on meadow).
 - Creating a cluster (the Platform section's `/platform/clusters/new` and the
   classic Clusters page's dialog) answers from
   `clusterCreationFixtureState.ts`: `list_releases` names an `aws` and an
@@ -1018,10 +1050,20 @@ modules and tests import (`giantswarm/no-fixture-imports` fails on any other imp
   whose turn calls muster's meta tools, "Muster tool calls"), drawn after
   the clusters, and one per kind of usage (`SESSION_USAGES`, the
   `usageSessions` setting: "Turn total over several calls", whose newest
-  turn reports one total over several calls, as the claude Harness does, so
-  the composer's chip shows the model's name), drawn last. The seeded agents' model
-  has a context window in `app-config.fixtures.yaml`, so the other sessions'
-  context chip shows its ring and share. Each session is named after what it shows ("Approval
+  turn reports one total over several calls with its cost, as the claude
+  Harness does, so the composer's chip shows the reported cost and the model's
+  name; "On a ChatGPT subscription", whose agent's runtime reports a cost
+  and runs on the person's own ChatGPT login
+  (`SUBSCRIPTION_MODEL_CONFIG`, a model of the agent's namespace), so the chip
+  shows no cost all the same), drawn after them, and one per turn state added
+  since (`SESSION_LATER_TURNS`, the `laterTurnSessions` setting: "Turn without
+  an answer"), drawn last. The subscription is the agent's,
+  so every session of that agent in the installation runs on it and shows no
+  cost, and the gateway counts none of their calls. The other sessions are
+  priced: by a reported cost where the agent's runtime reports one, else by
+  the gateway's price of their model. The seeded agents' models have a
+  context window in `app-config.fixtures.yaml`, so the other sessions' chip
+  shows its ring and share. Each session is named after what it shows ("Approval
   pending", "Runtime lost"), numbered where an installation has several
   ("Turn completed 2"); in `long-names` drawn words follow until the name is 63
   characters long. Each installation's

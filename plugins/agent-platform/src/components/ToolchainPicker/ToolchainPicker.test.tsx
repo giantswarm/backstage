@@ -98,7 +98,7 @@ describe('ToolchainPicker', () => {
     ]);
   });
 
-  it('adds a toolchain, and a choice back at the defaults is the defaults', async () => {
+  it('adds a toolchain, keeps a choice back at the defaults, and goes back to them', async () => {
     const onChange = jest.fn();
     render(<Harness onChange={onChange} />);
 
@@ -124,7 +124,77 @@ describe('ToolchainPicker', () => {
     await userEvent.click(
       within(dialog).getByRole('checkbox', { name: 'node' }),
     );
+    // Still the person's choice, which the composer keeps for the next agent.
+    expect(onChange).toHaveBeenLastCalledWith([{ name: 'go' }]);
+    expect(
+      within(dialog).getByText(/Your choice, kept when you switch agents/),
+    ).toBeInTheDocument();
+
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Use Coder’s defaults' }),
+    );
     expect(onChange).toHaveBeenLastCalledWith(undefined);
+    expect(within(dialog).getByText(/Coder’s defaults\./)).toBeInTheDocument();
+    expect(
+      within(dialog).queryByRole('button', { name: 'Use Coder’s defaults' }),
+    ).toBeNull();
+  });
+
+  it('says what the installation offers, as it is read', () => {
+    const onOffer = jest.fn();
+    render(
+      <ToolchainPicker
+        agent={agent}
+        value={undefined}
+        onChange={jest.fn()}
+        onOffer={onOffer}
+      />,
+    );
+
+    expect(onOffer).toHaveBeenLastCalledWith({
+      installation: 'gazelle',
+      status: 'listed',
+      toolchains: mockToolchains,
+    });
+  });
+
+  it('says so where agent-manager mounts no toolchains', () => {
+    mockCapabilities = {};
+    const onOffer = jest.fn();
+    render(
+      <ToolchainPicker
+        agent={agent}
+        value={undefined}
+        onChange={jest.fn()}
+        onOffer={onOffer}
+      />,
+    );
+
+    expect(onOffer).toHaveBeenLastCalledWith({
+      installation: 'gazelle',
+      status: 'unsupported',
+      toolchains: [],
+    });
+  });
+
+  it('labels the way back for an agent without defaults by what it does', async () => {
+    render(
+      <ToolchainPicker
+        agent={{ ...agent, defaultToolchains: undefined }}
+        value={[{ name: 'node' }]}
+        onChange={jest.fn()}
+      />,
+    );
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Toolchains: 1 selected' }),
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'Toolchains' });
+    expect(
+      within(dialog).getByRole('button', {
+        name: 'Use Coder’s default: no toolchains',
+      }),
+    ).toBeInTheDocument();
   });
 
   it('removes every toolchain, which mounts none', async () => {

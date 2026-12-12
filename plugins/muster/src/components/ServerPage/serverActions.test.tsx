@@ -8,8 +8,11 @@ import {
   renderInTestApp,
   TestApiProvider,
 } from '@backstage/frontend-test-utils';
-import { musterApiRef } from '../../apis';
-import { MCPServer, MCPServerState } from '../../lib/k8s';
+import {
+  musterApiRef,
+  MCPServer,
+  type MCPServerState,
+} from '@giantswarm/backstage-plugin-muster-react';
 import { MusterInstanceContext } from '../MusterInstanceProvider';
 import { makeTestMusterInstance } from '../MusterInstanceProvider/testInstance';
 import {

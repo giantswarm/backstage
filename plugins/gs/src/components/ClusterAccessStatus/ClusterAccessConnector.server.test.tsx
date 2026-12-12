@@ -7,16 +7,14 @@ import { ConfigReader } from '@backstage/config';
 import { configApiRef, errorApiRef } from '@backstage/core-plugin-api';
 import { kubernetesApiRef } from '@backstage/plugin-kubernetes-react';
 import { FleetAccessResponse } from '@giantswarm/backstage-plugin-gs-common';
-import { gsAuthProvidersApiRef } from '../../apis/auth';
 import {
+  gsAuthProvidersApiRef,
   clusterAccessStatusApiRef,
-  ClusterAccessStatusStore,
-} from '../../apis/clusterAccessStatus';
-import { managementClustersApiRef } from '../../apis/managementClusters';
-import {
   mutedInstallationsApiRef,
-  MutedInstallationsStore,
-} from '../../apis/mutedInstallations';
+} from '@giantswarm/backstage-plugin-gs-react';
+import { ClusterAccessStatusStore } from '../../apis/clusterAccessStatus';
+import { managementClustersApiRef } from '../../apis/managementClusters';
+import { MutedInstallationsStore } from '../../apis/mutedInstallations';
 import { ClusterAccessConnector } from './ClusterAccessConnector';
 import { CONNECTING_REFETCH_MS } from './useServerAccess';
 

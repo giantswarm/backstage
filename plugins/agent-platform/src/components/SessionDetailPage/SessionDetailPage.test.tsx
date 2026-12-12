@@ -26,6 +26,7 @@ import type { EgressRefusal } from '../../lib/egressRefusals';
 import { remedyNeedsAgent } from '../../lib/egressRemedy';
 import { TINY_PNG_BASE64 } from '../../lib/__fixtures__/images';
 import {
+  describeSessionState,
   normalizeSessionDetail,
   normalizeTaskList,
   readNewestTaskState,
@@ -35,7 +36,12 @@ import {
   externalUrlConsentApiRef,
 } from '@giantswarm/backstage-plugin-ui-react';
 import { buildContinuationPrompt } from '../../lib/continuationPrompt';
-import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster';
+import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster-react';
+import {
+  ANSWER_NOT_ACCEPTED_MESSAGE,
+  SEND_NOT_ACCEPTED_MESSAGE,
+  sendNotAcceptedError,
+} from '../../apis';
 import { SessionDetailPage } from './SessionDetailPage';
 import {
   mockCollapsibleLayout,
@@ -148,6 +154,25 @@ jest.mock('../../hooks/useKagentCapabilities', () => ({
 }));
 
 // Stubbed: it reads Mimir through the gs plugin's api ref, and this test
+// mounts no APIs. No price by default (`none`); a test sets another view.
+const mockUseTokenRates = jest.fn();
+jest.mock('../../hooks/useTokenRates', () => ({
+  useTokenRates: (installation: unknown, scope: unknown) =>
+    mockUseTokenRates(installation, scope),
+}));
+function tokenRatesView(tier: string, blended?: number) {
+  return {
+    rates: blended === undefined ? {} : { blended },
+    tier,
+    model: undefined,
+    isLoading: false,
+    isAvailable: true,
+    error: null,
+    windowDays: 7,
+  };
+}
+
+// Stubbed: it reads Mimir through the gs plugin's api ref, and this test
 // mounts no APIs.
 // The refusals on a timeline are covered in SessionTimeline's tests; a test
 // sets `mockEgressRefusals` for one, and `beforeEach` clears it.
@@ -188,16 +213,22 @@ jest.mock('../../hooks/useChatGptConnection', () => {
 });
 const NO_CHATGPT = {
   isPersonalModel: false,
+  isSubscriptionModel: false,
+  modelConfigRead: 'read',
   blocksTurn: false,
   isLoading: false,
 };
 const CHATGPT_NOT_CONNECTED = {
   isPersonalModel: true,
+  isSubscriptionModel: true,
+  modelConfigRead: 'read',
   blocksTurn: true,
   isLoading: false,
 };
 const CHATGPT_CONNECTED = {
   isPersonalModel: true,
+  isSubscriptionModel: true,
+  modelConfigRead: 'read',
   blocksTurn: false,
   isLoading: false,
 };
@@ -293,6 +324,7 @@ function idleConfirmation(
     stream: null,
     isReconnecting: false,
     isStreamLost: false,
+    isRetrying: false,
     failed: null,
     error: null,
     reset: jest.fn(),
@@ -371,6 +403,7 @@ function idleSend(
     stream: null,
     isReconnecting: false,
     isStreamLost: false,
+    isRetrying: false,
     failed: null,
     error: null,
     timeouts: undefined,
@@ -470,6 +503,7 @@ describe('SessionDetailPage', () => {
     mockUseCreateSession.mockReturnValue(idleCreation());
     mockNavigate.mockReset();
     mockUseSessionDetail.mockReturnValue(loadedView);
+    mockUseTokenRates.mockReturnValue(tokenRatesView('none'));
     mockUseAgents.mockReturnValue({
       rows: [
         {
@@ -602,17 +636,192 @@ describe('SessionDetailPage', () => {
     expect(within(dialog).getByText('Turns')).toBeInTheDocument();
   });
 
-  it('shows no cost on the page', async () => {
-    // A subscription has no price, and an average rate applied to it would
-    // be invented; the usage pages carry costs.
-    await render();
+  describe('the cost on the chip', () => {
+    /** The session's agent, on `model` when given. */
+    function agentOn(model?: string) {
+      mockUseAgents.mockReturnValue({
+        rows: [
+          {
+            id: 'gazelle/kagent/issue-tracker',
+            installation: 'gazelle',
+            namespace: 'kagent',
+            name: 'Issue tracker',
+            technicalName: 'issue-tracker',
+            modelConfigId: 'gazelle/kagent/default',
+            ...(model && { modelName: model }),
+          },
+        ],
+        isLoading: false,
+        isLoadingMore: false,
+        hasInstallations: true,
+        unreachableInstallations: [],
+      } as unknown as AgentsContextValue);
+    }
 
-    await userEvent.click(
-      screen.getByRole('button', { name: /^Context window: / }),
-    );
+    async function expectNoCost() {
+      await userEvent.click(
+        screen.getByRole('button', { name: /^Context window: / }),
+      );
+      expect(
+        screen.getByRole('dialog', { name: 'Context window' }),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/cost/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/\$\d|<\$|—/)).not.toBeInTheDocument();
+    }
 
-    expect(screen.queryByText(/cost/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/\$\d/)).not.toBeInTheDocument();
+    it("shows the session's tokens at its model's own price", async () => {
+      agentOn('claude-sonnet-4-5');
+      mockUseTokenRates.mockReturnValue(tokenRatesView('model', 0.00001));
+      await render();
+
+      expect(mockUseTokenRates).toHaveBeenLastCalledWith('gazelle', {
+        model: 'claude-sonnet-4-5',
+      });
+      const chip = screen.getByRole('button', {
+        name: /^Session cost and context: \$\d/,
+      });
+      await userEvent.click(chip);
+      const dialog = screen.getByRole('dialog', {
+        name: 'Session cost and context',
+      });
+      expect(within(dialog).getByText('Est. cost')).toBeInTheDocument();
+      expect(
+        within(dialog).getByText(/^claude-sonnet-4-5's average cost per token/),
+      ).toBeInTheDocument();
+    });
+
+    it('shows no cost without a price for its model', async () => {
+      agentOn('claude-sonnet-4-5');
+      await render();
+
+      expect(mockUseTokenRates).toHaveBeenLastCalledWith('gazelle', {
+        model: 'claude-sonnet-4-5',
+      });
+      await expectNoCost();
+    });
+
+    it("shows no cost from an agent's or the installation's blend", async () => {
+      // Without a model, no price is asked for, and a blend would be another
+      // mix of models than this session's.
+      agentOn(undefined);
+      mockUseTokenRates.mockReturnValue(
+        tokenRatesView('installation', 0.00001),
+      );
+      await render();
+
+      expect(mockUseTokenRates).toHaveBeenLastCalledWith(undefined, {
+        model: undefined,
+      });
+      await expectNoCost();
+    });
+
+    it('shows no cost for a session on a ChatGPT subscription', async () => {
+      agentOn('gpt-5-codex');
+      mockUseChatGptConnection.mockReturnValue(CHATGPT_CONNECTED);
+      mockUseTokenRates.mockReturnValue(tokenRatesView('model', 0.00001));
+      await render();
+
+      expect(mockUseTokenRates).toHaveBeenLastCalledWith(undefined, {
+        model: undefined,
+      });
+      await expectNoCost();
+    });
+
+    it('shows no cost while the model is still being read', async () => {
+      agentOn('claude-sonnet-4-5');
+      mockUseChatGptConnection.mockReturnValue({
+        ...NO_CHATGPT,
+        isLoading: true,
+        modelConfigRead: 'pending',
+      });
+      mockUseTokenRates.mockReturnValue(tokenRatesView('model', 0.00001));
+      await render();
+
+      expect(
+        screen.getByRole('button', { name: /^Context window: / }),
+      ).toBeInTheDocument();
+    });
+
+    it('shows no cost while the agent is still being read', async () => {
+      const claudeTasks = normalizeTaskList(tasksClaudeHarness).tasks;
+      mockUseSessionDetail.mockReturnValue({
+        ...loadedView,
+        timeline: buildTimeline(claudeTasks),
+        taskCount: claudeTasks.length,
+      });
+      mockUseAgents.mockReturnValue({
+        rows: [],
+        isLoading: true,
+        isLoadingMore: false,
+        hasInstallations: true,
+        unreachableInstallations: [],
+      } as unknown as AgentsContextValue);
+      await render();
+
+      // No context reading and no cost: no chip, never the model in its place.
+      expect(
+        screen.queryByRole('button', {
+          name: /^(Context window|Session cost)/,
+        }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('shows no estimate when the model could not be read', async () => {
+      agentOn('claude-sonnet-4-5');
+      mockUseChatGptConnection.mockReturnValue({
+        ...NO_CHATGPT,
+        modelConfigRead: 'unreadable',
+      });
+      mockUseTokenRates.mockReturnValue(tokenRatesView('model', 0.00001));
+      await render();
+
+      expect(mockUseTokenRates).toHaveBeenLastCalledWith(undefined, {
+        model: undefined,
+      });
+      await expectNoCost();
+    });
+
+    it('shows the cost a claude Harness turn reported', async () => {
+      const claudeTasks = normalizeTaskList(tasksClaudeHarness).tasks;
+      mockUseSessionDetail.mockReturnValue({
+        ...loadedView,
+        timeline: buildTimeline(claudeTasks),
+        taskCount: claudeTasks.length,
+      });
+      await render();
+
+      await userEvent.click(
+        screen.getByRole('button', {
+          name: 'Session cost and context: $0.13, context not reported',
+        }),
+      );
+      const dialog = screen.getByRole('dialog', {
+        name: 'Session cost and context',
+      });
+      expect(within(dialog).getByText('Reported cost')).toBeInTheDocument();
+      // The chip rounds to cents; the popover keeps the finer figure.
+      expect(within(dialog).getByText('$0.131')).toBeInTheDocument();
+    });
+
+    it('shows no reported cost on a subscription', async () => {
+      const claudeTasks = normalizeTaskList(tasksClaudeHarness).tasks;
+      mockUseSessionDetail.mockReturnValue({
+        ...loadedView,
+        timeline: buildTimeline(claudeTasks),
+        taskCount: claudeTasks.length,
+      });
+      agentOn(undefined);
+      mockUseChatGptConnection.mockReturnValue(CHATGPT_CONNECTED);
+      await render();
+
+      // No context reading and no cost: no chip at all.
+      expect(
+        screen.queryByRole('button', {
+          name: /^(Context window|Session cost)/,
+        }),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByText(/\$\d|<\$/)).not.toBeInTheDocument();
+    });
   });
 
   it('keeps the chip in reach when the composer is withheld', async () => {
@@ -640,9 +849,10 @@ describe('SessionDetailPage', () => {
     await render();
 
     expect(
-      screen.getByRole('button', { name: /^Context window: not reported/ }),
+      screen.getByRole('button', {
+        name: /context( window:)? not reported/i,
+      }),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/\$0\.131/)).not.toBeInTheDocument();
   });
 
   it('shows the start but no last activity or duration', async () => {
@@ -2018,6 +2228,69 @@ describe('SessionDetailPage', () => {
       });
     });
 
+    describe('a send kagent did not take because the runtime is not back yet', () => {
+      // An idle session: its last turn ended long ago.
+      const idleView: SessionDetailView = {
+        ...loadedView,
+        state: describeSessionState('completed'),
+        isAgentWorking: false,
+        currentTaskId: 'task-9',
+      };
+
+      it('says the workspace is being restored while it sends again, with no Stop', async () => {
+        mockUseSessionDetail.mockReturnValue(idleView);
+        mockUseSendMessage.mockReturnValue(
+          idleSend({
+            isSending: true,
+            isRetrying: true,
+            pending: { messageId: 'm-1', text: 'hello again' },
+          }),
+        );
+        await render();
+
+        expect(
+          screen.getByText(
+            "The agent's workspace is being restored. Sending again…",
+          ),
+        ).toBeInTheDocument();
+        expect(
+          screen.queryByText(/still working on the previous turn/),
+        ).not.toBeInTheDocument();
+        expect(
+          screen.queryByRole('button', { name: /Stop the turn/ }),
+        ).not.toBeInTheDocument();
+      });
+
+      it('once the retries are spent, says the send can go again and sends the box', async () => {
+        mockUseSessionDetail.mockReturnValue(idleView);
+        mockUseSendMessage.mockReturnValue(
+          idleSend({
+            error: sendNotAcceptedError(100),
+            failed: { messageId: 'm-refused', text: 'the refused message' },
+          }),
+        );
+        await render();
+
+        expect(screen.getByText('Message not sent')).toBeInTheDocument();
+        expect(screen.getByText(SEND_NOT_ACCEPTED_MESSAGE)).toBeInTheDocument();
+        expect(
+          screen.queryByText(/still working on the previous turn/),
+        ).not.toBeInTheDocument();
+        expect(
+          screen.queryByRole('button', { name: /Stop the turn/ }),
+        ).not.toBeInTheDocument();
+        expect(composer()).toHaveValue('the refused message');
+
+        await userEvent.click(
+          screen.getByRole('button', { name: 'Send again' }),
+        );
+        expect(mockSendMessage).toHaveBeenCalledWith(
+          'the refused message',
+          expect.anything(),
+        );
+      });
+    });
+
     describe('an answer that streams the resumed turn', () => {
       const awaiting = {
         ...loadedView,
@@ -2031,6 +2304,40 @@ describe('SessionDetailPage', () => {
           questions: [{ question: 'Which cluster?', multiple: false }],
         },
       };
+
+      it('sends an answer kagent never took again from the card, as it was given', async () => {
+        const failed = {
+          messageId: 'm-answer',
+          taskId: 'task-1',
+          decision: 'approve' as const,
+          answers: [['prod']],
+          text: 'prod',
+        };
+        mockUseSessionDetail.mockReturnValue(awaiting);
+        mockUseAnswerConfirmation.mockReturnValue(
+          idleConfirmation({
+            error: sendNotAcceptedError(
+              100,
+              undefined,
+              ANSWER_NOT_ACCEPTED_MESSAGE,
+            ),
+            failed,
+          }),
+        );
+        await render();
+
+        expect(screen.getByText('Answer not sent')).toBeInTheDocument();
+        expect(
+          screen.getByText(ANSWER_NOT_ACCEPTED_MESSAGE),
+        ).toBeInTheDocument();
+        expect(
+          screen.queryByText(/still working on the previous turn/),
+        ).not.toBeInTheDocument();
+        await userEvent.click(
+          screen.getByRole('button', { name: 'Send again' }),
+        );
+        expect(mockAnswer).toHaveBeenCalledWith(failed);
+      });
 
       it('shows the panel as sending until kagent takes the answer', async () => {
         mockUseSessionDetail.mockReturnValue(awaiting);
@@ -2360,6 +2667,93 @@ describe('SessionDetailPage', () => {
         expect(screen.getByText('This turn was canceled')).toBeInTheDocument();
       });
     });
+    describe('a turn the poll read as completed without an answer', () => {
+      const unansweredTimeline = {
+        ...timeline,
+        items: [
+          {
+            kind: 'user-message' as const,
+            id: 'm-sent',
+            taskIndex: 0,
+            messageId: 'm-sent',
+            text: 'how are the nodes?',
+          },
+          {
+            kind: 'turn-failed' as const,
+            id: '0:ended:1',
+            taskIndex: 0,
+            state: 'completed',
+          },
+        ],
+      };
+      const stream = (items: TimelineItem[]) => ({
+        ...createStreamTurn('m-sent'),
+        dispatched: true,
+        items,
+      });
+
+      it('hides the alert while the stream shows the reply the poll lacks', async () => {
+        mockUseSessionDetail.mockReturnValue({
+          ...loadedView,
+          timeline: unansweredTimeline,
+        });
+        mockUseSendMessage.mockReturnValue(
+          idleSend({
+            isSending: true,
+            stream: stream([
+              {
+                kind: 'agent-message',
+                id: 'stream:0',
+                taskIndex: 0,
+                messageId: 'art-reply',
+                text: 'All nodes are ready.',
+              },
+            ]),
+          }),
+        );
+        await render();
+
+        expect(screen.getByText('All nodes are ready.')).toBeInTheDocument();
+        expect(
+          screen.queryByText('This turn ended without an answer'),
+        ).not.toBeInTheDocument();
+      });
+
+      it('keeps the alert when the stream holds no output of the model', async () => {
+        mockUseSessionDetail.mockReturnValue({
+          ...loadedView,
+          timeline: unansweredTimeline,
+        });
+        mockUseSendMessage.mockReturnValue(
+          idleSend({
+            isSending: true,
+            stream: stream([
+              {
+                kind: 'workspace-notice',
+                id: 'stream:0',
+                taskIndex: 0,
+                messageId: 'notice-1',
+                notice: {
+                  text: 'Repositories could not be updated.',
+                  entries: [
+                    {
+                      kind: 'other',
+                      text: 'Repositories could not be updated.',
+                    },
+                  ],
+                  severity: 'warning',
+                },
+              },
+            ]),
+          }),
+        );
+        await render();
+
+        expect(
+          screen.getByText('This turn ended without an answer'),
+        ).toBeInTheDocument();
+      });
+    });
   });
 
   describe('a connector sign-in the agent asks for', () => {
@@ -2600,6 +2994,7 @@ describe('SessionDetailPage', () => {
       mockUseChatGptConnection.mockReturnValue({
         ...NO_CHATGPT,
         isLoading: true,
+        modelConfigRead: 'pending',
       });
       await render();
 

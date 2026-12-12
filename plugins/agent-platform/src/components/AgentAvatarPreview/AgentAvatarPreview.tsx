@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import useDebounce from 'react-use/esm/useDebounce';
-import { useInstallations } from '@giantswarm/backstage-plugin-gs';
+import { useInstallations } from '@giantswarm/backstage-plugin-gs-react';
 
 import { useNewAgentForm } from '../NewAgentFormProvider';
 import { useAgentAvatarUrl } from '../../hooks/useAgentAvatarUrl';

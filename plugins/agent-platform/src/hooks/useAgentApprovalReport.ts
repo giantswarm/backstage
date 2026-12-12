@@ -1,15 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { isAwaitingData } from '@giantswarm/backstage-plugin-ui-react';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- Approvals are what muster reports for an agent's tool list.
 import {
   connectingServersRefetchInterval,
   type AgentToolsArgument,
   type ToolSummary,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 import { musterAgentApprovalReportQueryKey } from '../lib/queryKeys';
-import { portalSessionError } from '@giantswarm/backstage-plugin-muster';
-import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
+import { portalSessionError } from '@giantswarm/backstage-plugin-muster-react';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster-react';
 
 /** As agent-manager pages muster's report (contract §5). */
 export const REPORT_PAGE_SIZE = 500;

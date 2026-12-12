@@ -1,5 +1,4 @@
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- agent-manager is reached through Muster.
-import type { MusterApi } from '@giantswarm/backstage-plugin-muster';
+import type { MusterApi } from '@giantswarm/backstage-plugin-muster-react';
 
 import {
   AGENT_MANAGER_TOOLS,
@@ -372,7 +371,9 @@ export class AgentManagerClient {
   }
 
   /** The dry run: the manifests a create would apply, and every violation. */
-  async validateAgent(spec: AgentSpec): Promise<ValidateAgentResult> {
+  async validateAgent(
+    spec: AgentSpec & { approval?: AgentApprovalChange },
+  ): Promise<ValidateAgentResult> {
     return this.call<ValidateAgentResult>(
       AGENT_MANAGER_TOOLS.validateAgent,
       await this.placed(spec),

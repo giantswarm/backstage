@@ -1,5 +1,4 @@
-/* eslint-disable @backstage/no-mixed-plugin-imports -- The client composes the installation's Muster API. */
-import type { MusterApi } from '@giantswarm/backstage-plugin-muster';
+import type { MusterApi } from '@giantswarm/backstage-plugin-muster-react';
 
 import { AgentManagerError } from '../lib/agentManager';
 import { AgentManagerClient } from './AgentManagerClient';

@@ -492,14 +492,36 @@ html[data-agent-shell]
  * composer), so the two cannot disagree. theme.test.ts keeps the 56 in step
  * with sidebarConfig.
  *
- * The 599.95px bound is MUI v4's `theme.breakpoints.down('xs')` — the same
- * query `useSidebarPinState().isMobile` answers, which is what swaps the rail
- * for the bottom bar.
+ * The phone query is ui-react's PHONE_QUERY: narrower than 599.95px (MUI
+ * v4's `theme.breakpoints.down('xs')`, SidebarPage's bound), or a touch
+ * screen under 500px tall — a phone held sideways. The shell passes the same
+ * answer down as `useSidebarPinState().isMobile` (PhonePinState), which is
+ * what swaps the rail for the bottom bar.
  */
 html[data-agent-shell] body {
   --agent-shell-mobile-bar-height: 0px;
+  /* The bottom inset at its largest: Chrome on Android's, which shrinks as
+     its bottom strip (the chin) slides away, reaches this; iOS's never
+     changes, so it is its own maximum. */
+  --agent-shell-max-inset-bottom: env(
+    safe-area-max-inset-bottom,
+    env(safe-area-inset-bottom, 0px)
+  );
 }
 
+/* On iOS the page runs under the notch (index.html's `viewport-fit=cover`,
+   which also makes the home-indicator inset above real; pwa/viewportFit.ts
+   drops it on Android, where every inset is then 0): held sideways, the
+   notch's side is padded off. On every page, classic ones included, as the
+   viewport meta is the whole app's. */
+body {
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+/* The bottom bar is a narrow phone's (portrait): held sideways the shell
+   keeps a slim rail on the left instead (PhonePinState), so the short side
+   keeps its height. */
 @media (max-width: 599.95px) {
   html[data-agent-shell] body {
     --agent-shell-mobile-bar-height: calc(56px + env(safe-area-inset-bottom));
@@ -507,11 +529,30 @@ html[data-agent-shell] body {
 
   /* SidebarPage already pads the page by the bar's 56px; the home-indicator
      inset on top of it comes from here, so in-flow content (the home
-     composer) clears the whole bar. */
+     composer) clears the whole bar. The largest inset, not the live one: a
+     padding on the live inset makes Chrome keep its chin (see
+     AgentShellNav's mobileRail). */
   html[data-agent-shell] #content {
-    padding-bottom: env(safe-area-inset-bottom);
+    padding-bottom: var(--agent-shell-max-inset-bottom);
   }
 
+  /* Reading back through a long conversation (SHELL_READING_BACK_ATTRIBUTE in
+     ui-react, set by the session page while the reader is away from its
+     end): the bottom bar steps aside, and what is docked above it (the
+     composer) drops to the home indicator, so the conversation gets the
+     bar's room. It comes back once the reader is at the end again. */
+  html[data-agent-shell][data-agent-shell-reading-back] body {
+    --agent-shell-mobile-bar-height: env(safe-area-inset-bottom);
+  }
+
+  html[data-agent-shell][data-agent-shell-reading-back]
+    body
+    .agent-shell-mobile-bar {
+    display: none;
+  }
+}
+
+@media (max-width: 599.95px), (max-height: 499.95px) and (pointer: coarse) {
   /* bui tables do not scroll on their own: bui 0.18's Table is
      `table-layout: fixed; width: 100%` with `overflow: hidden` cells, so
      without column widths N columns are crammed into ~310px and their values
@@ -596,7 +637,7 @@ html[data-agent-shell] [class*='Toast_container'] {
   );
 }
 
-@media (max-width: 599.95px) {
+@media (max-width: 599.95px), (max-height: 499.95px) and (pointer: coarse) {
   html[data-agent-shell] [class*='Toast_container'] {
     bottom: calc(
       var(--agent-shell-mobile-bar-height) + var(--session-dock-height, 0px) +
@@ -606,67 +647,9 @@ html[data-agent-shell] [class*='Toast_container'] {
 }
 
 /*
- * While the soft keyboard is up the 56px bar sits on top of it and eats the
- * conversation's height (T22 C2). On a touch phone, while a text field has
- * focus, the bar steps aside and everything docked above it — the session
- * composer, the wizard footer, the toasts — drops by the same variable. Text
- * fields only: a checkbox, a button or a read-only field raises no keyboard.
- * `data-agent-shell-keyboard-hold` keeps that layout while a tap that blurs
- * the field is in progress (ShellMain's `useKeyboardTapHold`): without it the
- * docked buttons jump 56px up under the finger and the tap is lost.
+ * The bottom bar stays while a text field has focus and the soft keyboard is
+ * up: hiding it made the navigation vanish on every keystroke's field.
  */
-@media (max-width: 599.95px) and (hover: none) and (pointer: coarse) {
-  html[data-agent-shell][data-agent-shell-keyboard-hold] body,
-  html[data-agent-shell]
-    body:has(
-      :is(
-          textarea,
-          [contenteditable='true'],
-          [contenteditable=''],
-          input:not(
-            [type='button'],
-            [type='checkbox'],
-            [type='color'],
-            [type='file'],
-            [type='hidden'],
-            [type='image'],
-            [type='radio'],
-            [type='range'],
-            [type='reset'],
-            [type='submit']
-          )
-        ):not([readonly]):focus
-    ) {
-    --agent-shell-mobile-bar-height: 0px;
-  }
-
-  html[data-agent-shell][data-agent-shell-keyboard-hold]
-    body
-    .agent-shell-mobile-bar,
-  html[data-agent-shell]
-    body:has(
-      :is(
-          textarea,
-          [contenteditable='true'],
-          [contenteditable=''],
-          input:not(
-            [type='button'],
-            [type='checkbox'],
-            [type='color'],
-            [type='file'],
-            [type='hidden'],
-            [type='image'],
-            [type='radio'],
-            [type='range'],
-            [type='reset'],
-            [type='submit']
-          )
-        ):not([readonly]):focus
-    )
-    .agent-shell-mobile-bar {
-    display: none;
-  }
-}
 
 /*
  * Controls bui reveals on hover only: on a touch screen there is no hover, so
@@ -700,7 +683,7 @@ html[data-agent-shell] [class*='Toast_container'] {
     white-space: nowrap;
   }
 
-  @media (max-width: 599.95px) {
+  @media (max-width: 599.95px), (max-height: 499.95px) and (pointer: coarse) {
     html[data-agent-shell] .bui-Tab {
       padding-inline: var(--bui-space-1);
     }

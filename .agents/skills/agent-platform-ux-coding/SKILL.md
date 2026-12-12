@@ -431,6 +431,9 @@ A page built from a mockup or design canvas also follows the
 - Sticky footers and docks sit at
   `bottom: var(--agent-shell-mobile-bar-height, 0px)`, above the phone's
   bottom bar.
+- At phone width `CatalogFilterBar` folds three or more dropdowns behind
+  one "Filters (n)" button, and `ShellPage` puts labelled header fields two
+  to a row. Don't add a phone branch of your own for either.
 
 ### bui quirks
 

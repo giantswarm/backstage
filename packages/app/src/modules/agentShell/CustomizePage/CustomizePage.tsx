@@ -15,7 +15,7 @@ import {
   SharedInstallationScope,
   type PlatformComponent,
   useMainSessionEnd,
-} from '@giantswarm/backstage-plugin-gs';
+} from '@giantswarm/backstage-plugin-gs-react';
 import { ButtonLink, Flex, SearchField } from '@backstage/ui';
 import AddIcon from '@material-ui/icons/Add';
 import {
@@ -53,11 +53,12 @@ import musterPlugin, {
   CustomizeConnectorsPanel,
   CustomizeMusterProvider,
   CustomizeWorkflowsPanel,
-  RETIRED_CONNECTOR_GROUP_TAGS,
   useMusterCustomizeCounts,
 } from '@giantswarm/backstage-plugin-muster';
+import { RETIRED_CONNECTOR_GROUP_TAGS } from '@giantswarm/backstage-plugin-muster-react';
 import { customizeRouteRef } from '../routes';
 import type { CustomizeTabId } from '../customizeTabIds';
+import { CUSTOMIZE_SECTION_DESCRIPTIONS, CustomizeHub } from './CustomizeHub';
 
 type CustomizeTab = {
   id: CustomizeTabId;
@@ -262,6 +263,34 @@ function useCustomizePath(): string {
 }
 
 /**
+ * The sections offered (the open one always among them) with their counts.
+ * Without the portal session nothing can be read, and a count of 0 would
+ * claim there is nothing: the counts are left out.
+ */
+function useCustomizeSections(openTab?: CustomizeTabId) {
+  const { counts, hasSkillRepositories, hasWorkspaces, hasToolchains } =
+    useCustomizeData();
+  const musterCounts = useMusterCustomizeCounts();
+  const sessionEnd = useMainSessionEnd();
+  const tabCounts: Partial<Record<CustomizeTabId, RouteTabCount>> = sessionEnd
+    ? {}
+    : {
+        ...counts,
+        connectors: musterCounts.connectors,
+        workflows: musterCounts.workflows,
+      };
+  return CUSTOMIZE_TABS.filter(
+    candidate =>
+      candidate.id === openTab ||
+      isTabShown(candidate.id, {
+        hasSkillRepositories,
+        hasWorkspaces,
+        hasToolchains,
+      }),
+  ).map(({ id, title }) => ({ id, title, count: tabCounts[id] }));
+}
+
+/**
  * One tab: its search and action, and its panel. Global-only (D4): no
  * organization filter; the Environment select shows only with more than one.
  *
@@ -272,13 +301,13 @@ function useCustomizePath(): string {
  * list.
  */
 function CustomizeTabContent({ tab }: { tab: CustomizeTab }) {
-  const { counts, hasSkillRepositories, hasWorkspaces, hasToolchains } =
-    useCustomizeData();
   const canAddSkill = useCanAddSkill();
   const create = tab.id === 'skills' && !canAddSkill ? undefined : tab.create;
-  const musterCounts = useMusterCustomizeCounts();
   const location = useLocation();
   const isPhone = usePhoneLayout();
+  // Optional here, unlike the redirects: the tab renders without the page's
+  // mount in tests, and then has no way back to link.
+  const customizeLink = useRouteRef(customizeRouteRef);
   // The Tags pick goes with a switch to another tab.
   const sharedTags = useSharedTags()?.tags ?? [];
   // Seeded once from `?q=`, so a link (the command palette's "+N more") can
@@ -287,34 +316,40 @@ function CustomizeTabContent({ tab }: { tab: CustomizeTab }) {
     () => new URLSearchParams(location.search).get('q') ?? '',
   );
 
-  const sessionEnd = useMainSessionEnd();
-  // Without the portal session nothing can be read, and a count of 0 would
-  // claim there is nothing: the counts are left out.
-  const tabCounts: Partial<Record<CustomizeTabId, RouteTabCount>> = sessionEnd
-    ? {}
-    : {
-        ...counts,
-        connectors: musterCounts.connectors,
-        workflows: musterCounts.workflows,
-      };
-  const tabs = CUSTOMIZE_TABS.filter(
-    candidate =>
-      candidate.id === tab.id ||
-      isTabShown(candidate.id, {
-        hasSkillRepositories,
-        hasWorkspaces,
-        hasToolchains,
-      }),
-  ).map(({ id, title }) => ({ id, path: id, title, count: tabCounts[id] }));
+  const tabs = useCustomizeSections(tab.id).map(({ id, title, count }) => ({
+    id,
+    path: id,
+    title,
+    count,
+  }));
 
   return (
     <ShellPage
-      title="Customize"
+      // On a phone each section is a page of its own under the Customize
+      // list (`CustomizeHub`), with a way back instead of the tab strip.
+      title={isPhone ? tab.title : 'Customize'}
+      breadcrumbs={
+        isPhone
+          ? [
+              {
+                label: 'Customize',
+                href: customizeLink
+                  ? `${customizeLink()}${location.search}`
+                  : undefined,
+              },
+              { label: tab.title },
+            ]
+          : undefined
+      }
       // Each tab names itself, as the section's pages do: "Agents · Customize
       // · Agent Platform". Without it every tab carried the bare "Customize"
       // (live round 2, R5).
       documentTitle={[tab.title, 'Customize']}
-      description="Manage the agents, skills, connectors, models, network policies, workspaces and toolchains behind your sessions."
+      description={
+        isPhone
+          ? CUSTOMIZE_SECTION_DESCRIPTIONS[tab.id]
+          : 'Manage the agents, skills, connectors, models, network policies, workspaces and toolchains behind your sessions.'
+      }
       actions={
         tab.id === 'workspaces' ? (
           <Flex gap="3" align="end" style={{ flexWrap: 'wrap' }}>
@@ -325,7 +360,7 @@ function CustomizeTabContent({ tab }: { tab: CustomizeTab }) {
           <EnvironmentSelect component={tab.component} />
         )
       }
-      tabs={tabs}
+      tabs={isPhone ? undefined : tabs}
       tabsSearch={withTagsSearch('', sharedTags)}
     >
       <Flex direction="column" gap="5">
@@ -367,6 +402,33 @@ function CustomizeTabContent({ tab }: { tab: CustomizeTab }) {
         <TabPanel tab={tab.id} search={search} />
       </Flex>
     </ShellPage>
+  );
+}
+
+/**
+ * `/customize` itself: the list of sections on a phone (`CustomizeHub`), the
+ * first tab elsewhere.
+ */
+function CustomizeIndex() {
+  const isPhone = usePhoneLayout();
+  if (!isPhone) {
+    return <DefaultTabRedirect />;
+  }
+  return (
+    <CustomizeMusterProvider>
+      {/* No view tracking here: the section opened from the list reports
+          the Customize view, once, as a tab does on desktop. */}
+      <CustomizeDataProvider>
+        <CustomizeHubSections />
+      </CustomizeDataProvider>
+    </CustomizeMusterProvider>
+  );
+}
+
+function CustomizeHubSections() {
+  const customize = useCustomizePath();
+  return (
+    <CustomizeHub basePath={customize} sections={useCustomizeSections()} />
   );
 }
 
@@ -528,7 +590,7 @@ export function CustomizePage({ pages = [] }: { pages?: CustomizeSubPage[] }) {
         {/* Until a tab's page names itself. */}
         <ShellDocumentTitle title="Customize" />
         <Routes>
-          <Route index element={<DefaultTabRedirect />} />
+          <Route index element={<CustomizeIndex />} />
           {CUSTOMIZE_TABS.map(tab => (
             <Route
               key={tab.id}

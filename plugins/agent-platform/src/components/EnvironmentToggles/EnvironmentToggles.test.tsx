@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { renderInTestApp } from '@backstage/frontend-test-utils';
 import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ClusterAccessStatusEntry } from '@giantswarm/backstage-plugin-gs';
+import type { ClusterAccessStatusEntry } from '@giantswarm/backstage-plugin-gs-react';
 import { EnvironmentToggles } from './EnvironmentToggles';
 
 // The gs stores, reduced to what the toggles use: the switched-off set and the
@@ -36,10 +36,11 @@ const mockMutedApi = {
 
 // The real shared state labels and tones; the stores and the sign-in reduced
 // to test doubles.
-jest.mock('@giantswarm/backstage-plugin-gs', () => {
-  const actual = jest.requireActual('@giantswarm/backstage-plugin-gs');
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => {
+  const actual = jest.requireActual('@giantswarm/backstage-plugin-gs-react');
   const { createApiRef } = jest.requireActual('@backstage/frontend-plugin-api');
   return {
+    ...actual,
     CLUSTER_ACCESS_OFF_LABEL: actual.CLUSTER_ACCESS_OFF_LABEL,
     CLUSTER_ACCESS_STATE_LABELS: actual.CLUSTER_ACCESS_STATE_LABELS,
     CLUSTER_ACCESS_STATE_ORDER: actual.CLUSTER_ACCESS_STATE_ORDER,
@@ -55,7 +56,7 @@ jest.mock('@giantswarm/backstage-plugin-gs', () => {
   };
 });
 
-const gs = jest.requireMock('@giantswarm/backstage-plugin-gs');
+const gs = jest.requireMock('@giantswarm/backstage-plugin-gs-react');
 
 function entry(
   installation: string,

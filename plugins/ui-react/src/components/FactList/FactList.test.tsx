@@ -67,7 +67,7 @@ describe('FactList', () => {
       .join('\n');
     for (const listClass of classes) {
       const narrow = new RegExp(
-        `@media \\(max-width: ([\\d.]+)px\\) \\{\\s*\\.${listClass} \\{\\s*grid-template-columns: 1fr;`,
+        `@media \\(max-width: ([\\d.]+)px\\)[^{]*\\{\\s*\\.${listClass} \\{\\s*grid-template-columns: 1fr;`,
       ).exec(css);
       const columns = new RegExp(
         `\\.${listClass} \\{[^}]*grid-template-columns: minmax`,

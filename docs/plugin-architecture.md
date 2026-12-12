@@ -42,7 +42,8 @@ packages, and neither imports a package of the other side.
 
 The ESLint rule `@backstage/no-mixed-plugin-imports` checks this. It reports a
 warning, and `yarn lint` does not show warnings: run `npx eslint <path>` from
-the package directory to see it.
+the package directory to see it. CI fails on it through the gate described in
+"The CI gate" below.
 
 **Disabling the rule for a line is not a fix.** When a plugin needs a symbol
 that another plugin holds:
@@ -60,11 +61,12 @@ Fixture and test code follows the same rule, with one way through: it may
 import another plugin's `./fixtures` or `./testUtils` entry point (`gs`,
 `muster` and `agent-platform` have them), never its main one. The lint rule
 reports these imports too, so each carries the disable comment with the reason.
-This is the one place that comment is right.
+This is the one place that comment is right, and the CI gate below lets these
+imports through from fixture and test files only.
 
-A type a fixture needs from another plugin's main entry point (muster's
-`FixtureMcpServer`, for one) belongs in a library, like any other shared
-symbol.
+A type a fixture needs from another plugin's main entry point belongs in a
+library, like any other shared symbol: `FixtureMcpServer`, which agent-platform's
+fixture MCP servers implement, is muster-react's.
 
 ## Where shared code goes
 
@@ -94,8 +96,23 @@ The libraries and their domains:
 - `flux-react`: the views, cards and hooks that show Flux resources, and the
   blueprints for extending them.
 - `gs-react`: the signed-in person's configuration, the lifetime of their ID
-  token, the Usage screen's time window and its URL parameter, and the
-  blueprints other plugins attach to gs's pages with.
+  token and the end of their main session; the installations, the
+  installation scope, the inventory of each installation's platform
+  components, the muted installations and the cluster access status, with the
+  gates and the scope picker built on them; the Mimir query hooks; the Usage
+  screen's time window and its URL parameter; the blueprints other plugins
+  attach to gs's pages with, and the cluster of a cluster page that an
+  attached action reads (`useClusterPageTarget`). gs registers the
+  implementations of its API refs and provides that cluster.
+- `muster-react`: the muster gateway client: `musterApiRef` and the client, the
+  errors a call through muster ends in, the availability of an MCP server, the
+  installations muster serves, polling, the sign-in to an MCP server with its
+  dialog and alerts, the shared components of tools and connectors
+  (`ToolTable`, `ConnectorLogo`, the approval controls), the names, keys,
+  owners and addresses of connectors, the fixture MCP servers' types, and the
+  plumbing of calls to manager MCP servers through muster
+  (`useMusterPluginApi`, the end of the portal session, `GitOpsCommit`). muster
+  registers the implementations of its API refs.
 - `analytics-react`: the portal's events and the hooks that track them
   (`docs/telemetry.md`).
 - `error-reporter-react`: the error reporter's API ref.
@@ -125,7 +142,8 @@ both own such pages:
   through `InstallationColumnsBlueprint` of `gs-react`: platform-capabilities
   attaches its capability columns there.
 - `page:gs/clusters` in `plugins/gs/src/plugin.tsx` takes `listActions` and
-  `clusterActions`.
+  `clusterActions`. A cluster action reads the page's cluster with
+  `useClusterPageTarget` of `gs-react`, from a context gs provides.
 - `page:app/agent-shell-customize` in
   `packages/app/src/modules/agentShell/customizePageExtension.tsx` takes the
   sub-pages of the Customize screen as `pages`.
@@ -152,20 +170,32 @@ The shell page passes what one panel needs from another. State that two plugins
 each read by themselves (which installations there are, whether a server is
 reachable) goes into a library instead.
 
-## Imports that break the rule today
+## The CI gate
 
-These imports between frontend plugins exist and are being removed
-(giantswarm/giantswarm#39874). Don't take them as a pattern.
+`scripts/check-plugin-imports.mjs` (`yarn lint:plugin-imports`; CI runs it and
+its tests in `ci:lint`, `yarn lint` does not) runs
+`@backstage/no-mixed-plugin-imports` over every plugin's `src/` with the
+disable comments ignored, so it sees each import between plugins, suppressed
+or not. It checks the module a `jest.mock()` or `jest.requireActual()` names
+the same way.
 
-| Plugin            | Imports                                                              |
-| ----------------- | -------------------------------------------------------------------- |
-| `agent-platform`  | `gs`, `muster`, `cluster-manager` (GPU node pools, model hosting)    |
-| `cluster-manager` | `gs` (installation scope), `muster` (the gateway client and sign-in) |
-| `muster`          | `gs`                                                                 |
-| `bot-prs`         | `gs`, `muster`                                                       |
-| `review-queue`    | `gs`, `muster`                                                       |
+- Fixture and test files (`*.test.*`, `setupTests`, and files under
+  `fixtures/`, `__fixtures__/`, `testUtils/`, `__testUtils__/`, `__tests__/`
+  or `testing/`, or named `*FixtureApi` or `*Fixtures`) may import another
+  plugin's `./fixtures` or `./testUtils` entry point ("Fixtures and tests"
+  above). These imports are not counted. The same import from any other file
+  fails.
+- `agent-platform` → `cluster-manager` (GPU node pools, model hosting) is the
+  one named exception. It may stay at its count in
+  `scripts/plugin-imports-baseline.json`, the only entry there. Splitting model
+  hosting out of `agent-platform` is worth it only once it has a second
+  consumer.
+- Any other import between plugins fails, with or without the disable comment.
+  Fix it as "The import rule" says.
 
-Until the libraries those moves create exist, a plugin that needs what a row
-already imports (installation scope from `gs`, the gateway client and sign-in
-from `muster`) imports it as the row does, with the disable comment and its
-reason, and adds its row here in the same pull request.
+The baseline only goes down, and it has to match: a count above it fails, and
+so does one below it. A pull request that removes imports of `cluster-manager`
+lowers the baseline with `yarn lint:plugin-imports --update` and commits it,
+so the imports cannot come back later. `--update` never raises a count. Run
+`yarn lint:plugin-imports` before you push a change to imports between
+plugins.

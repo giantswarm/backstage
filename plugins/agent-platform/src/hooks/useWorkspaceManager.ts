@@ -2,11 +2,11 @@ import { useMemo } from 'react';
 
 import { WorkspaceManagerClient } from '../apis/WorkspaceManagerClient';
 import { WORKSPACE_MANAGER_SERVER } from '../lib/workspaceManager';
-import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster-react';
 import {
   useMusterServerAvailability,
   type MusterServerPresence,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 /**
  * workspace-manager's tools on one installation, as the signed-in person —

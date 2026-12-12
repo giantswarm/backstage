@@ -6,7 +6,14 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Alert, ButtonIcon, Flex, Text, TextAreaField } from '@backstage/ui';
+import {
+  Alert,
+  Button,
+  ButtonIcon,
+  Flex,
+  Text,
+  TextAreaField,
+} from '@backstage/ui';
 import ArrowUpwardIcon from '@material-ui/icons/ArrowUpward';
 import StopIcon from '@material-ui/icons/Stop';
 import {
@@ -39,6 +46,14 @@ export const COMPOSER_DISCLAIMER =
 /** Rows the box shows when empty, and grows to before it scrolls. */
 const MIN_ROWS = 2;
 const MAX_ROWS = 12;
+
+/**
+ * The same at phone width, where the dock competes with the conversation for
+ * a short view (and, while typing, with the keyboard): one line with the
+ * controls beside it, growing to about a third of the view at most.
+ */
+const PHONE_MIN_ROWS = 1;
+const PHONE_MAX_ROWS = 6;
 
 export type SessionComposerProps = {
   /**
@@ -105,6 +120,12 @@ export type SessionComposerProps = {
   /** Why the last send failed, shown as "Message not sent". */
   error?: string;
   /**
+   * The failed send may simply go again — kagent did not take it, and its
+   * text is back in the box — so the notice carries Send again, which sends
+   * the box as Send does.
+   */
+  offersResend?: boolean;
+  /**
    * Why the last Stop failed, shown as "Could not stop the turn" — its own notice, because
    * a Stop is not a send and the words "Message not sent" over a turn that is
    * still running say the opposite of what happened. The caller words it: the
@@ -163,6 +184,13 @@ export type SessionComposerProps = {
    * the conversation's length. Presentation only; the caller owns it.
    */
   details?: ReactNode;
+  /**
+   * The reader is back in the conversation, away from its end (phone width,
+   * `useReadingBack`): the box keeps only what it needs to take a message —
+   * the field, the {@link details} chip and Send — and drops the caption
+   * (the disclaimer included), unless it says what is wrong with the message.
+   */
+  compact?: boolean;
 };
 
 /**
@@ -201,6 +229,7 @@ export function SessionComposer({
   disabledReason,
   attachment,
   error,
+  offersResend = false,
   stopError,
   restore,
   autoFocus = false,
@@ -208,6 +237,7 @@ export function SessionComposer({
   onStop,
   isStopping = false,
   details,
+  compact = false,
   images: imageOptions,
 }: SessionComposerProps) {
   const [value, setValue] = useState('');
@@ -351,7 +381,13 @@ export function SessionComposer({
   } else {
     problem = attached.notice ?? attached.problem;
   }
+  // On a phone the keys need no saying (Send is the only way to send on a
+  // touch keyboard, and it is right there). The disclaimer stays, in small
+  // type under the field, at the conversation's end; reading back
+  // (`compact`) folds the row away unless it says what is wrong.
   const showSendKeyHint = atRest && !problem;
+  const showCaption = Boolean(problem) || !compact;
+  const isPhoneDisclaimer = isPhone && atRest && !problem;
 
   // The card is the control while it stands; at phone width the box it
   // disables would only cost the conversation its room (see `attachment`).
@@ -363,7 +399,23 @@ export function SessionComposer({
     // nest.
     <Flex direction="column" gap="2">
       {error && (
-        <Alert status="danger" title="Message not sent" description={error} />
+        <Alert
+          status="danger"
+          title="Message not sent"
+          description={error}
+          customActions={
+            offersResend ? (
+              <Button
+                size="small"
+                variant="secondary"
+                isDisabled={!canSubmit}
+                onPress={submit}
+              >
+                Send again
+              </Button>
+            ) : undefined
+          }
+        />
       )}
       {stopError && (
         <Alert
@@ -395,8 +447,9 @@ export function SessionComposer({
             <div {...attached.dropTargetProps}>
               <ComposerFrame
                 className={STABLE_CLASS_NAMES.composer}
-                minRows={MIN_ROWS}
-                maxRows={MAX_ROWS}
+                inline={isPhone}
+                minRows={isPhone ? PHONE_MIN_ROWS : MIN_ROWS}
+                maxRows={isPhone ? PHONE_MAX_ROWS : MAX_ROWS}
                 isDisabled={isDisabled}
                 data-testid="composer-card"
                 isDropTarget={attached.isDropTarget}
@@ -451,31 +504,37 @@ export function SessionComposer({
             </div>
 
             {/* The send keys share the disclaimer's line, and wrap under it
-            when the line is too narrow for both (a phone). */}
-            <Flex
-              justify="between"
-              align="baseline"
-              gap="2"
-              style={{ flexWrap: 'wrap' }}
-            >
-              <Text
-                variant="body-small"
-                color={problem ? 'danger' : 'secondary'}
-                // Said as it appears: a refused paste or drop leaves the focus
-                // where it was, and nothing else tells a screen reader.
-                role={problem && !isTooLong ? 'alert' : undefined}
+            when the line is too narrow for both. */}
+            {showCaption && (
+              <Flex
+                justify={isPhoneDisclaimer ? 'center' : 'between'}
+                align="baseline"
+                gap="2"
+                style={{ flexWrap: 'wrap' }}
               >
-                {problem ?? caption}
-              </Text>
-              <Text
-                variant="body-small"
-                color="secondary"
-                data-testid="send-key-hint"
-                style={showSendKeyHint ? undefined : { visibility: 'hidden' }}
-              >
-                <SendKeyHint touch={touch} />
-              </Text>
-            </Flex>
+                <Text
+                  variant={isPhoneDisclaimer ? 'body-x-small' : 'body-small'}
+                  color={problem ? 'danger' : 'secondary'}
+                  // Said as it appears: a refused paste or drop leaves the focus
+                  // where it was, and nothing else tells a screen reader.
+                  role={problem && !isTooLong ? 'alert' : undefined}
+                >
+                  {problem ?? caption}
+                </Text>
+                {!isPhone && (
+                  <Text
+                    variant="body-small"
+                    color="secondary"
+                    data-testid="send-key-hint"
+                    style={
+                      showSendKeyHint ? undefined : { visibility: 'hidden' }
+                    }
+                  >
+                    <SendKeyHint touch={touch} />
+                  </Text>
+                )}
+              </Flex>
+            )}
           </Flex>
         </form>
       )}

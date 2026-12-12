@@ -1,4 +1,3 @@
-/* eslint-disable @backstage/no-mixed-plugin-imports -- The Agent Platform composes installation APIs across plugins. */
 import { useState } from 'react';
 import { analyticsApiRef } from '@backstage/frontend-plugin-api';
 import { mockApis, renderInTestApp } from '@backstage/frontend-test-utils';
@@ -13,7 +12,7 @@ import {
 import {
   musterApiRef,
   MusterUnauthorizedError,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 
 import { CREDENTIAL_OPERATION } from '../lib/__fixtures__/agentManagerOrganizations';
 import { AgentManagerError } from '../lib/agentManager';

@@ -29,7 +29,7 @@ import {
   safeWebURL,
   type PollingQuery,
 } from '@giantswarm/backstage-plugin-ui-react';
-import { musterPollingOptions } from '@giantswarm/backstage-plugin-muster';
+import { musterPollingOptions } from '@giantswarm/backstage-plugin-muster-react';
 
 import { useCustomizePaths } from '../../hooks/useCustomizePaths';
 import {
@@ -55,7 +55,7 @@ import {
 import {
   sharedIdentityReason,
   sharedIdentityTitle,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 import { toolchainDetailRouteRef, toolchainsRouteRef } from '../../routes';
 import { ToolchainGrantPrompt } from '../ToolchainGrantPrompt';
 import { ToolchainReadFailure } from '../ToolchainReadFailure';

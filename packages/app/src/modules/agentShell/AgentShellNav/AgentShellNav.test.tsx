@@ -8,6 +8,7 @@ import { identityApiRef } from '@backstage/frontend-plugin-api';
 import { externalUrlConsentApiRef } from '@giantswarm/backstage-plugin-ui-react';
 import {
   mockPhoneLayout,
+  mockViewport,
   type MockedLayout,
 } from '@giantswarm/backstage-plugin-ui-react/testUtils';
 import { agentPlatformPlugin } from '@giantswarm/backstage-plugin-agent-platform';
@@ -51,6 +52,7 @@ jest.mock('@giantswarm/backstage-plugin-agent-platform', () => {
           path: '/:installation/:sessionId',
           parent: sessions,
         }),
+        search: createRouteRef(),
         usage: createRouteRef(),
         agents: createRouteRef(),
         skills: createRouteRef(),
@@ -132,6 +134,7 @@ async function renderNav({
         '/': homeRouteRef,
         ...(bound && {
           '/sessions': agentPlatformPlugin.routes.sessions,
+          '/find': agentPlatformPlugin.routes.search,
           '/customize': customizeRouteRef,
           '/usage': agentPlatformPlugin.routes.usage,
           '/customize/agents': agentPlatformPlugin.routes.agents,
@@ -223,12 +226,17 @@ describe('AgentShellNav', () => {
     expect(mockOpenPalette).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps a Search item in the mobile bar, opening the palette', async () => {
+  it('links Search in the mobile bar to the search page, not the palette', async () => {
     await renderNav({ isMobile: true });
 
     const nav = screen.getByRole('navigation', { name: 'Main' });
-    await userEvent.click(within(nav).getByRole('button', { name: 'Search' }));
-    expect(mockOpenPalette).toHaveBeenCalledTimes(1);
+    expect(within(nav).getByRole('link', { name: 'Search' })).toHaveAttribute(
+      'href',
+      '/find',
+    );
+    expect(
+      within(nav).queryByRole('button', { name: 'Search' }),
+    ).not.toBeInTheDocument();
   });
 
   it('leaves Platform and Developers out of the rail', async () => {
@@ -245,6 +253,7 @@ describe('AgentShellNav', () => {
     expect(railLinks()).toEqual([
       ['New session', '/'],
       ['Sessions', '/sessions'],
+      ['Search', '/find'],
       ['Customize', '/customize'],
     ]);
     expect(screen.queryByTestId('recent-sessions')).not.toBeInTheDocument();
@@ -267,6 +276,43 @@ describe('AgentShellNav', () => {
           Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
     }
+  });
+
+  describe('on a phone held sideways', () => {
+    let layout: MockedLayout;
+    beforeEach(() => {
+      layout = mockViewport({ width: 812, height: 375, touch: true });
+    });
+    afterEach(() => layout.restore());
+
+    it('is a slim rail: the logo, then the bar’s items, the profile at its foot', async () => {
+      // PhonePinState holds the rail collapsed there.
+      await renderNav({ isPinned: false });
+
+      const nav = screen.getByRole('navigation', { name: 'Main' });
+      expect(nav).toHaveStyle({ width: `${RAIL_COLLAPSED_WIDTH}px` });
+      expect(
+        within(nav).getByRole('link', { name: 'Agent Platform' }),
+      ).toHaveAttribute('href', '/');
+      expect(railLinks().slice(1)).toEqual([
+        ['', '/'],
+        ['', '/sessions'],
+        ['', '/find'],
+        ['', '/customize'],
+      ]);
+      for (const name of ['New session', 'Sessions', 'Search', 'Customize']) {
+        expect(within(nav).getByRole('link', { name })).toBeInTheDocument();
+      }
+      expect(
+        within(nav).getByRole('button', { name: 'Profile and settings' }),
+      ).toBeInTheDocument();
+      // Collapsed for good: no way to expand it to a third of the width.
+      expect(
+        within(nav).queryByRole('button', { name: 'Expand sidebar' }),
+      ).not.toBeInTheDocument();
+      expect(within(nav).queryByRole('link', { name: 'Usage' })).toBeNull();
+      expect(screen.queryByTestId('recent-sessions')).not.toBeInTheDocument();
+    });
   });
 
   // T22 D1: five labelled items, with Usage and the Platform Portal moved into
@@ -304,7 +350,7 @@ describe('AgentShellNav', () => {
         expect(within(item).getByText(labels[index])).toBeInTheDocument();
       });
       const nav = screen.getByRole('navigation', { name: 'Main' });
-      for (const name of ['New session', 'Sessions', 'Customize']) {
+      for (const name of ['New session', 'Sessions', 'Search', 'Customize']) {
         const link = within(nav).getByRole('link', { name });
         expect(link).not.toHaveAttribute('title');
         expect(link).not.toHaveAttribute('aria-label');
@@ -318,7 +364,7 @@ describe('AgentShellNav', () => {
       await renderNav({ isMobile: true });
 
       const nav = screen.getByRole('navigation', { name: 'Main' });
-      const search = within(nav).getByRole('button', { name: 'Search' });
+      const search = within(nav).getByRole('link', { name: 'Search' });
       expect(search).not.toHaveAttribute('title');
       expect(search).not.toHaveAttribute('aria-keyshortcuts');
       expect(nav).not.toHaveTextContent(/⌘K|Ctrl\+K/);
@@ -538,7 +584,7 @@ describe('AgentShellNav', () => {
             .map(
               button => button.getAttribute('aria-label') ?? button.textContent,
             ),
-        ).toEqual(['Search', 'Profile and settings, 2 unread']);
+        ).toEqual(['Profile and settings, 2 unread']);
       });
 
       it('opens the notifications as a sheet from the first entry of the Profile menu', async () => {

@@ -12,7 +12,7 @@ import {
   GatewayApiHttprouteStatusParentInfo,
   GatewayApiHttprouteStatusParentResolvedRefs,
 } from '@giantswarm/backstage-plugin-gs-common';
-import { clusterMetricsSelector } from '../../../components/hooks/promql';
+import { clusterMetricsSelector } from '@giantswarm/backstage-plugin-gs-react';
 import { buildGatewayTopology } from '../../../components/utils/gatewayTopology';
 import {
   buildGatewayPolicies,

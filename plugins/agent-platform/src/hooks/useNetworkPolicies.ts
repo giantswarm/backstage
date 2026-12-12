@@ -1,10 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { useQueries } from '@tanstack/react-query';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- The Owner filter's keys and words are muster's, shared with the Connectors list.
-import {
-  PLATFORM_OWNER_KEY,
-  PLATFORM_OWNER_LABEL,
-} from '@giantswarm/backstage-plugin-muster';
+import { PLATFORM_OWNER_KEY } from '@giantswarm/backstage-plugin-gs-common';
+import { PLATFORM_OWNER_LABEL } from '@giantswarm/backstage-plugin-muster-react';
 import {
   isAwaitingData,
   tableRowId,
@@ -23,7 +20,7 @@ import {
   useAgentManagerClients,
 } from './useAgentManager';
 import { classifyReadFailure } from './useAgentManagerAgent';
-import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster-react';
 
 /**
  * A namespace whose network policies the list reads: the platform's, an

@@ -1,14 +1,13 @@
 import { useId, useMemo } from 'react';
-import { reportedSetting } from '@giantswarm/backstage-plugin-muster';
+import { reportedSetting } from '@giantswarm/backstage-plugin-muster-react';
 import { Alert, Button, Flex, Text } from '@backstage/ui';
 import { makeStyles } from '@material-ui/core';
-// eslint-disable-next-line @backstage/no-mixed-plugin-imports -- The approval options and settings are muster's.
 import {
   APPROVAL_SETTING_LABELS,
   ApprovalRadioGroup,
   type ApprovalSetting,
   type ToolSummary,
-} from '@giantswarm/backstage-plugin-muster';
+} from '@giantswarm/backstage-plugin-muster-react';
 import { LoadingIndicator } from '@giantswarm/backstage-plugin-ui-react';
 
 import type { AgentApprovalReport } from '../../hooks/useAgentApprovalReport';
@@ -73,6 +72,7 @@ export type AgentApprovalSettingsProps = {
   onDefault: (setting: AgentApprovalSetting | undefined) => void;
   /** The agent is applied from Git: its pull request carries no exceptions. */
   viaGit?: boolean;
+  supportsApprovalPreview?: boolean;
   /** agent-manager says the settings are saved but not enforced. */
   notEnforced?: boolean;
   /** The agent's saved settings wait for its rollout. */
@@ -86,6 +86,7 @@ function ToolOptions({
   hintIds,
   labelOf,
   viaGit,
+  supportsApprovalPreview,
   onSetting,
 }: {
   tool: ToolSummary;
@@ -93,6 +94,7 @@ function ToolOptions({
   hintIds: Record<ApprovalSetting, string>;
   labelOf: (server: string) => string;
   viaGit?: boolean;
+  supportsApprovalPreview?: boolean;
   onSetting: AgentApprovalSettingsProps['onSetting'];
 }) {
   const classes = useStyles();
@@ -102,6 +104,7 @@ function ToolOptions({
   const blocker = allowBlocker(tool, {
     connectorLabel: labelOf(tool.server ?? ''),
     viaGit,
+    supportsApprovalPreview,
   });
   // A built-in, governance or unreadable Ask holds whatever the agent says:
   // the options show what muster reports and never offer Allow, even where a
@@ -275,6 +278,7 @@ export function AgentApprovalSettings({
   onSetting,
   onDefault,
   viaGit,
+  supportsApprovalPreview,
   notEnforced,
   pending,
 }: AgentApprovalSettingsProps) {
@@ -300,7 +304,11 @@ export function AgentApprovalSettings({
     }),
     [report.tools, report.truncated],
   );
-  const defaultBlocker = allowBlockerOfMany(report.tools, { labelOf, viaGit });
+  const defaultBlocker = allowBlockerOfMany(report.tools, {
+    labelOf,
+    viaGit,
+    supportsApprovalPreview,
+  });
 
   let body;
   if (
@@ -363,7 +371,11 @@ export function AgentApprovalSettings({
               }
               value={own}
               tools={tools}
-              blocker={allowBlockerOfMany(tools, { labelOf, viaGit })}
+              blocker={allowBlockerOfMany(tools, {
+                labelOf,
+                viaGit,
+                supportsApprovalPreview,
+              })}
               hintIds={hintIds}
               onChange={setting => onSetting(selector, setting)}
             />
@@ -380,6 +392,7 @@ export function AgentApprovalSettings({
               hintIds={hintIds}
               labelOf={labelOf}
               viaGit={viaGit}
+              supportsApprovalPreview={supportsApprovalPreview}
               onSetting={onSetting}
             />
           )}
