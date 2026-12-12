@@ -1,5 +1,137 @@
 # @giantswarm/backstage-plugin-platform-capabilities
 
+## 0.2.0
+
+### Minor Changes
+
+- b76a24c: The Installations page (`page:gs/installations`) takes the columns of other plugins through its `columns` input, and platform-capabilities attaches its capability columns there instead of being imported by gs. `gs-react` adds `InstallationColumnsBlueprint`, `installationColumnsDataRef` and the types `InstallationColumns`, `InstallationRow` and `UseInstallationColumns`. BREAKING (`@giantswarm/backstage-plugin-platform-capabilities`): `useInstallationCapabilityColumns` and `InstallationCapabilityColumns` are no longer exported; the plugin's `installation-columns:platform-capabilities/capabilities` extension provides the columns. gs no longer declares a dependency on the flux plugin, and muster-backend declares its dependency on gs-common.
+
+### Patch Changes
+
+- dbd826c: Every link and button that opens a new tab marks it the same way: the launch icon after its text and "(opens in a new tab)" for a screen reader, in place of the "↗" some of them ended in (Review pull request, Edit on GitHub, View on GitHub, the sign-in buttons, All portal settings, the release line, How it works, How alignment works, Workflow runs, the repository phase links). `ui-react`'s `ExternalLink` is now bui's `Link` (always underlined, bui's focus ring) and takes an optional `variant` and `title`; without a `variant` it keeps taking the surrounding font, and off the agent shell it keeps the classic link colour. `ui-react` adds `ExternalButtonLink` (bui's `ButtonLink` with that treatment) and exports `NewTabHint` and `NewTabLabel` (a button label followed by the hint). `ExternalCellText` and `GSReleaseInfo` are built on `ExternalLink`. A skill page's Path links to the SKILL.md on GitHub at the latest commit, and the Instructions file viewer links a file at the commit it was read at, naming no commit when there is none.
+
+  Every text link to outside the portal now opens in a new tab and shows the icon, including the ones that showed nothing before or another external-link icon: docs, GitHub pull requests, commits, releases and issues, Grafana dashboards and endpoints, hostnames, Teleport, PagerDuty, sign-in pages, and the links in rendered markdown (`GSMarkdownContent` renders an `http(s)` link to another origin as an `ExternalLink`). `ui-react` exports `isExternalHref` for telling such a link apart.
+
+- 2f03302: Every address a server provides (a connector sign-in, a device-code page, a
+  GitHub or manager connect, a sign-in an agent asks for) opens only after the
+  person agrees in one dialog that shows the full address with its domain
+  highlighted and warns about a punycode domain, plain http and a user name
+  before the domain.
+
+  - ui-react: `externalUrlConsentApiRef` with `ExternalUrlConsentManager`, and
+    `ExternalUrlConsentDialogHost`.
+  - app: registers the consent API and mounts `ExternalUrlConsentDialogHost` at
+    the app root. A desktop notification whose link leads out of the portal
+    asks before it opens.
+  - muster: `useServerSignIn` no longer opens a tab on the Sign in click; it asks
+    to open the sign-in page once muster answers. `ServerSignInState` gains
+    `openSignInPage` and loses `isPreparing`; the hook's options gain
+    `displayName` and lose `tabWaitMs`. A device code's page is a button, not a
+    link.
+  - gs: the GitHub auth API asks before it navigates to muster's connect; a
+    connect not opened is a `no_grant` error and is not asked again for two
+    minutes. Concurrent token requests share one prompt and its answer.
+  - plans, roadmap, repositories, platform-capabilities: a missing grant offers
+    Connect instead of navigating on first sight.
+  - agent-platform: an agent's sign-in, a provider sign-in, a connector
+    sign-in link in a message and the toolchain-manager's App install page are
+    buttons that ask first.
+
+- Updated dependencies [3e38874]
+- Updated dependencies [c0113f8]
+- Updated dependencies [7b2a341]
+- Updated dependencies [6ead71e]
+- Updated dependencies [1d76543]
+- Updated dependencies [78e874d]
+- Updated dependencies [f100bad]
+- Updated dependencies [d553603]
+- Updated dependencies [77d1c12]
+- Updated dependencies [2f03302]
+- Updated dependencies [4536f3d]
+- Updated dependencies [6624da6]
+- Updated dependencies [01a63aa]
+- Updated dependencies [0f3570e]
+- Updated dependencies [b06949e]
+- Updated dependencies [dbd826c]
+- Updated dependencies [21927b0]
+- Updated dependencies [2f03302]
+- Updated dependencies [168ca66]
+- Updated dependencies [c775cfb]
+- Updated dependencies [cefb9d4]
+- Updated dependencies [b3c8677]
+- Updated dependencies [4536f3d]
+- Updated dependencies [371fda2]
+- Updated dependencies [d97c11d]
+- Updated dependencies [afbcd7c]
+- Updated dependencies [859651d]
+- Updated dependencies [3b65ce4]
+- Updated dependencies [959b908]
+- Updated dependencies [694e2ae]
+- Updated dependencies [21927b0]
+- Updated dependencies [d49c447]
+- Updated dependencies [3a928db]
+- Updated dependencies [358d58d]
+- Updated dependencies [c59425b]
+- Updated dependencies [f28862b]
+- Updated dependencies [bba7299]
+- Updated dependencies [e8c5832]
+- Updated dependencies [6d4ec97]
+- Updated dependencies [1cb96a7]
+- Updated dependencies [baa68c7]
+- Updated dependencies [3b4a31f]
+- Updated dependencies [a673e4c]
+- Updated dependencies [057b19d]
+- Updated dependencies [7d735e1]
+- Updated dependencies [8f89413]
+- Updated dependencies [269c67b]
+- Updated dependencies [a7ecd9d]
+- Updated dependencies [e36a91c]
+- Updated dependencies [91515f9]
+- Updated dependencies [b76a24c]
+- Updated dependencies [b0fc821]
+- Updated dependencies [7befd90]
+- Updated dependencies [5dac044]
+- Updated dependencies [b623ab3]
+- Updated dependencies [21927b0]
+- Updated dependencies [06dfa3d]
+- Updated dependencies [a05070d]
+- Updated dependencies [0da4230]
+- Updated dependencies [d29861d]
+- Updated dependencies [2b04f75]
+- Updated dependencies [4988051]
+- Updated dependencies [2dd00c9]
+- Updated dependencies [a02eb7e]
+- Updated dependencies [99b5956]
+- Updated dependencies [23b1bed]
+- Updated dependencies [20e6659]
+- Updated dependencies [172b3de]
+- Updated dependencies [daa939d]
+- Updated dependencies [164b2e4]
+- Updated dependencies [416b463]
+- Updated dependencies [8949a13]
+- Updated dependencies [d29861d]
+- Updated dependencies [9d415e8]
+- Updated dependencies [3627dfd]
+- Updated dependencies [7e12f91]
+- Updated dependencies [b905271]
+- Updated dependencies [719239c]
+- Updated dependencies [671372c]
+- Updated dependencies [a5971c9]
+- Updated dependencies [f5615a0]
+- Updated dependencies [f1e56fe]
+- Updated dependencies [21927b0]
+- Updated dependencies [21927b0]
+- Updated dependencies [2c1d5dd]
+- Updated dependencies [c514d90]
+- Updated dependencies [35f1cdd]
+- Updated dependencies [c837c1f]
+- Updated dependencies [249a84a]
+- Updated dependencies [f37a3f1]
+  - @giantswarm/backstage-plugin-analytics-react@0.4.0
+  - @giantswarm/backstage-plugin-gs-common@0.24.0
+  - @giantswarm/backstage-plugin-ui-react@0.11.0
+  - @giantswarm/backstage-plugin-gs-react@0.2.0
+
 ## 0.1.1
 
 ### Patch Changes

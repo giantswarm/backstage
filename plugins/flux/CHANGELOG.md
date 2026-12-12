@@ -1,5 +1,132 @@
 # @giantswarm/backstage-plugin-flux
 
+## 0.10.2
+
+### Patch Changes
+
+- 959b908: Fixture mode serves scenarios, outside production builds only: `?fixtures=empty`, `many`, `long-names`, `loading` or `error` on any page switches the data set of the Agent Platform's and the Kubernetes fixture APIs without a restart, and `?fixtures=base` goes back. In `error`, muster fails with its own signed-out, unauthorised and unreachable errors. The persisted query caches of another scenario are never restored.
+
+  The Toolchains tab and the New toolchain page say "Toolchains could not be checked" when no environment's Muster could say whether it runs the toolchain-manager, with why (a refused sign-in, an ended session, no answer) and a Retry, instead of reading forever. muster's `useMusterServerAvailability` reports each installation's error (`errorOf`).
+
+- 55a7ba6: The lists the portal keeps in the browser between visits belong to the signed-in user. Plugin cache keys include the user entity reference, and sign-out removes every plugin's persisted cache and stops pending writes. `usePluginQueryPersister` binds persistence to the current identity; browser storage failures disable persistence without preventing sign-out.
+
+  **Breaking**: callers of `createPluginQueryPersister` must pass `getUserEntityRef: async () => (await identityApi.getBackstageIdentity()).userEntityRef` and use a plugin-specific key ending in `-react-query-cache`. `usePluginQueryPersister` supplies the identity callback for React providers. Unscoped cache keys are removed instead of restored.
+
+- f5615a0: Polling stops from hidden tabs and after a permanent error. `ui-react` adds
+  `pollingQueryOptions`, `isPermanentReadError` and `causeChain`: a query
+  spreads the options and polls only while the tab is visible, reads again as
+  it becomes visible where its data is stale, and stops after a 401, a 403 or a
+  "not connected" answer until a read succeeds again; a stopped query is not
+  read on becoming visible either. `inBackground` keeps a poll going from a
+  hidden tab while the caller has a reason, and `refetchOnVisible: false`
+  leaves the read on becoming visible to the next tick. `muster` adds
+  `musterPollingOptions` and `isPermanentMusterReadError`, which also stop on
+  muster's `server_sign_in_required` and a portal session that is gone. The
+  retry policies of the gs, flux, repositories and muster clients and of the
+  Mimir queries build on the same classifier.
+
+  The model-manager reads of the Serving view (`list_backends`, `list_models`,
+  `list_nodes`), the pull jobs, the GPU node pools, workspaces, toolchain
+  builds, session reads, the Kubernetes and Mimir polls, muster's status and
+  connector reads and the repositories watches follow the rule. The GPU node
+  pools read polls from a hidden tab only while a pool is being deployed, and
+  the inventory only while a served model is on its way in, so a pool's serve
+  intent still loads its model meanwhile. Where muster asks the person to sign
+  in to model-manager, the Serving view offers the sign-in, and polling resumes
+  once it lands.
+
+- Updated dependencies [c0113f8]
+- Updated dependencies [7b2a341]
+- Updated dependencies [bd5f42a]
+- Updated dependencies [6ead71e]
+- Updated dependencies [1d76543]
+- Updated dependencies [78e874d]
+- Updated dependencies [f100bad]
+- Updated dependencies [d553603]
+- Updated dependencies [77d1c12]
+- Updated dependencies [2f03302]
+- Updated dependencies [4536f3d]
+- Updated dependencies [dfc4bdf]
+- Updated dependencies [01a63aa]
+- Updated dependencies [0f3570e]
+- Updated dependencies [b06949e]
+- Updated dependencies [dbd826c]
+- Updated dependencies [21927b0]
+- Updated dependencies [2f03302]
+- Updated dependencies [168ca66]
+- Updated dependencies [c775cfb]
+- Updated dependencies [cefb9d4]
+- Updated dependencies [b3c8677]
+- Updated dependencies [4536f3d]
+- Updated dependencies [371fda2]
+- Updated dependencies [d97c11d]
+- Updated dependencies [afbcd7c]
+- Updated dependencies [859651d]
+- Updated dependencies [3b65ce4]
+- Updated dependencies [959b908]
+- Updated dependencies [694e2ae]
+- Updated dependencies [21927b0]
+- Updated dependencies [d49c447]
+- Updated dependencies [3a928db]
+- Updated dependencies [358d58d]
+- Updated dependencies [c59425b]
+- Updated dependencies [f28862b]
+- Updated dependencies [bba7299]
+- Updated dependencies [e8c5832]
+- Updated dependencies [6d4ec97]
+- Updated dependencies [1cb96a7]
+- Updated dependencies [baa68c7]
+- Updated dependencies [3b4a31f]
+- Updated dependencies [a673e4c]
+- Updated dependencies [7d735e1]
+- Updated dependencies [8f89413]
+- Updated dependencies [269c67b]
+- Updated dependencies [a7ecd9d]
+- Updated dependencies [e36a91c]
+- Updated dependencies [91515f9]
+- Updated dependencies [b0fc821]
+- Updated dependencies [7befd90]
+- Updated dependencies [5dac044]
+- Updated dependencies [b623ab3]
+- Updated dependencies [06dfa3d]
+- Updated dependencies [a05070d]
+- Updated dependencies [0da4230]
+- Updated dependencies [d29861d]
+- Updated dependencies [2b04f75]
+- Updated dependencies [4988051]
+- Updated dependencies [2dd00c9]
+- Updated dependencies [23b1bed]
+- Updated dependencies [20e6659]
+- Updated dependencies [55a7ba6]
+- Updated dependencies [172b3de]
+- Updated dependencies [daa939d]
+- Updated dependencies [164b2e4]
+- Updated dependencies [416b463]
+- Updated dependencies [8949a13]
+- Updated dependencies [d29861d]
+- Updated dependencies [9d415e8]
+- Updated dependencies [3627dfd]
+- Updated dependencies [7e12f91]
+- Updated dependencies [b905271]
+- Updated dependencies [719239c]
+- Updated dependencies [6d4ec97]
+- Updated dependencies [671372c]
+- Updated dependencies [a5971c9]
+- Updated dependencies [f5615a0]
+- Updated dependencies [f1e56fe]
+- Updated dependencies [21927b0]
+- Updated dependencies [21927b0]
+- Updated dependencies [2c1d5dd]
+- Updated dependencies [c514d90]
+- Updated dependencies [35f1cdd]
+- Updated dependencies [c837c1f]
+- Updated dependencies [249a84a]
+- Updated dependencies [f37a3f1]
+  - @giantswarm/backstage-plugin-gs-common@0.24.0
+  - @giantswarm/backstage-plugin-kubernetes-react@2.0.0
+  - @giantswarm/backstage-plugin-ui-react@0.11.0
+  - @giantswarm/backstage-plugin-flux-react@0.15.2
+
 ## 0.10.1
 
 ### Patch Changes

@@ -1,5 +1,88 @@
 # @giantswarm/backstage-plugin-agent-platform-common
 
+## 2.0.0
+
+### Major Changes
+
+- 7d735e1: The number and day formatters (`formatCount`, `formatSeconds`, `formatMilliseconds`, `formatBytes`, `groupedNumberFormat`, `formatDayTick`, `formatDayTooltip`, `formatDayWithYear`) move from `agent-platform-common` to `ui-react`, the Usage screen's time window (`parseUsageWindow`, `usageWindowNoun`, `lastDaysLabel` and the rest of `usageWindow`) to `gs-react`, and `utcDayKey` to `gs-common`. `agent-platform-common` no longer exports them: import them from their new packages.
+
+### Minor Changes
+
+- 2e4f347: A session's tool activity rows read in words for calls of muster's tools, also when the agent reaches muster through a kagent toolserver (`<toolserver>.call_tool`, with the payload one `arguments` level deeper). A `call_tool` row reads "Tool call:" with the connector's logo and name and the tool called, `describe_tool` "Get tool info:" with the described tool's connector, and the search and read tools name what they looked for ("Find tools: x_kubernetes_*", "Get resource: <uri>"), without the toolserver's prefix or a cut-off JSON snippet. Opening a row shows the exact tool, the wrapper it ran in, the unwrapped arguments and the result. A call counts as muster's only when its toolserver is muster's for the agent (`muster` or the agent's own name), or, without a prefix, when its arguments fit muster's schema; anything else, and a call whose payload does not fit, shows as it came. An approval row and the approval card name a proposed meta call the same way, and the card shows the arguments as Allow sends them. Every collapsed tool row now names its tool in the text's own font, not in monospace; opening a row leads with the exact tool name in monospace, above the arguments and the result.
+
+  The Usage page counts a `call_tool` through the agent's toolserver as the tool it called, as it already did for one without a prefix.
+
+  `agent-platform-common` adds `readMusterMetaCall`, `MUSTER_META_TOOLS`, `musterToolserversOf` and `MUSTER_GATEWAY_TOOLSERVER`. `unwrapProxiedCall`, `readProposedCall` and `reduceSessionUsage` take the session's muster toolservers, and `unwrapProxiedCall` reports the meta tool (`muster`).
+
+- d62e8d3: Export the agent-manager authorization header and credential operation ID pattern for frontend and backend consumers.
+- 2843666: The Usage screen's Overview and Cost views read model usage from the recorded series of the `agent-platform-usage.recording` rule group (giantswarm/prometheus-rules) wherever they reach back over a query's whole window without a gap, instead of the raw agentgateway counters of every gateway pod. How far they reach is read once from the rules' heartbeat; until they cover a window, that window reads the raw counters as before. The home page reads the Cost view's figures ahead in the background, for the default window and the one last shown, so its first view opens from the cache.
+
+### Patch Changes
+
+- 21927b0: `readUrlElicitationRequest` keeps the MCP `elicitationId` kagent relays (`elicitation_id`) as `elicitationId`.
+- 105dc99: A session's approval row names the muster tool behind `call_tool`, with its connector (or "via Muster" when no connector matches), and folds out that tool's own arguments; the runtime's confirmation hint no longer appears in the transcript as a message from the agent.
+- b3c8677: Fixture mode serves the agent gateway's metrics, outside production builds only: with `gs.fixtures`, a fixture `MimirApi` evaluates the pages' PromQL over gateway series derived from the base data set (the agents with sessions, their default model, the person and two teammates), so Usage · Overview, Cost and Your sessions show spend, tokens, calls and gateway health without an observability stack. A query it cannot evaluate answers no series, with a console warning. The person's model cost on Your sessions runs the backend's queries through it, and the backend and fixture mode decide from the answers with the same code, now in `@giantswarm/backstage-plugin-agent-platform-common` (`modelCostQueries`, `modelCostOf`, `callerEmail`). `MimirClient` refuses to query without a token itself, instead of the Mimir hooks, and `@giantswarm/backstage-plugin-gs/fixtures` exports `MimirFixtureApi` for tests.
+- 371fda2: Fixture mode serves kagent, outside production builds only: the session lists, Usage · Your sessions, a session's page and the New session dialog show sessions without a cluster, with conversations recast from the recorded kagent answers, newest turns in every state (completed with an attachment, running, waiting on an approval or on answers, failed, canceled, runtime lost), and a session started from the dialog opens and replays its first turn from a recorded stream. Answers, cancels, renames and deletes are kept in memory until the page reloads. The data set of `@giantswarm/backstage-plugin-gs-common/fixtures` gives each session the state of its newest turn and each installation a session per turn state; `@giantswarm/backstage-plugin-agent-platform-common/testFixtures` exports the recorded approval, canceled and stream answers. The session states and usage summaries' selection and rollup move from agent-platform-backend to `@giantswarm/backstage-plugin-agent-platform-common`, so the backend and fixture mode compute them with the same code; what the backend answers is unchanged.
+- 648228e: A session turn the model could not answer now shows a plain explanation, with the raw error folded under "Technical details". Refused access asks the platform team to check the model's credentials and permissions; other model failures suggest trying again or asking for help. This includes rate limits, missing models and provider outages.
+
+  The failure classifier recognises Go ADK model errors and provider authentication and permission errors. An Anthropic or OpenAI SDK error's HTTP status takes precedence over numbers and error names inside its message. `isCredentialsRefusedText` distinguishes refused model access from other model failures.
+
+- f1d8771: Model failure notices distinguish refused access from other provider failures and give recovery advice consistent with the provider SDK's HTTP status. Technical details support keyboard expansion and collapse without losing focus.
+- d8b2289: Gate the Organizations pages behind the `agent-platform-organizations` feature flag, off by default. `agentPlatform.organizations.enabled` enables or disables the pages for everyone and overrides saved browser flags. Show their navigation entry only when the pages are enabled and an agent-manager reports support for Agent Platform organizations. Direct links to enabled pages show discovery failures as errors instead of reporting the feature unavailable.
+- 7b7780d: Preserve task completion and recorded tool-response activity when placing network refusals on session turns.
+- 6d4ec97: The chip in a session's message composer shows the session's cost again beside the context window, where the cost is real: the cost the agent's runtime reported for its turns, or an estimate at the observed price of the session's own model. The chip rounds it to cents ($0.04, or "<$0.01" under a cent); its popover has a row for it with the finer figure, Reported cost or Est. cost, and a one-line basis. A session on a ChatGPT subscription, or one whose model the gateway has not priced, shows no cost and no placeholder, as before; so does a session before it has counted any tokens, and one whose agent or model is still being read. A reported cost counts only when every usage report carried one above zero, else the estimate applies. An agent's or the installation's blended rate is never shown. `ModelConfig` has `isSubscription()`; `TokenUsage` marks a cost only some reports carried (`costPartial`).
+- 3b113f7: Show session filesystem links as local paths instead of navigating to nonexistent portal pages. Use Agent Platform wording for request failures and clear an unconfirmed-answer error when a later session read confirms the answer.
+
+  Measure turn progress from recorded messages and tool outputs as well as state updates. Place network refusals on the matching turn and explain that a blocked connection alone does not establish task failure. Keep unconfirmed answers recoverable and avoid inferred causes in runtime notices.
+
+- Updated dependencies [c0113f8]
+- Updated dependencies [7b2a341]
+- Updated dependencies [6ead71e]
+- Updated dependencies [1d76543]
+- Updated dependencies [78e874d]
+- Updated dependencies [f100bad]
+- Updated dependencies [4536f3d]
+- Updated dependencies [c775cfb]
+- Updated dependencies [b3c8677]
+- Updated dependencies [4536f3d]
+- Updated dependencies [371fda2]
+- Updated dependencies [d97c11d]
+- Updated dependencies [afbcd7c]
+- Updated dependencies [859651d]
+- Updated dependencies [3b65ce4]
+- Updated dependencies [959b908]
+- Updated dependencies [694e2ae]
+- Updated dependencies [21927b0]
+- Updated dependencies [d49c447]
+- Updated dependencies [3a928db]
+- Updated dependencies [358d58d]
+- Updated dependencies [c59425b]
+- Updated dependencies [f28862b]
+- Updated dependencies [bba7299]
+- Updated dependencies [6d4ec97]
+- Updated dependencies [1cb96a7]
+- Updated dependencies [baa68c7]
+- Updated dependencies [7d735e1]
+- Updated dependencies [8f89413]
+- Updated dependencies [a7ecd9d]
+- Updated dependencies [91515f9]
+- Updated dependencies [b0fc821]
+- Updated dependencies [b623ab3]
+- Updated dependencies [06dfa3d]
+- Updated dependencies [a05070d]
+- Updated dependencies [0da4230]
+- Updated dependencies [4988051]
+- Updated dependencies [2dd00c9]
+- Updated dependencies [23b1bed]
+- Updated dependencies [20e6659]
+- Updated dependencies [416b463]
+- Updated dependencies [8949a13]
+- Updated dependencies [d29861d]
+- Updated dependencies [3627dfd]
+- Updated dependencies [719239c]
+- Updated dependencies [f37a3f1]
+  - @giantswarm/backstage-plugin-gs-common@0.24.0
+
 ## 1.3.0
 
 ### Minor Changes

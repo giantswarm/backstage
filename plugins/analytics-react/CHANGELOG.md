@@ -1,5 +1,47 @@
 # @giantswarm/backstage-plugin-analytics-react
 
+## 0.4.0
+
+### Minor Changes
+
+- 3e38874: An organization's page has an Agents tab. It lists the organization's agents and, for its admins, apart from them and with the Public badge, the agents the organization shares with everyone in its public namespace; the Models tab shows its admins the public namespace's models. An admin creates a public agent with New public agent, also in an empty public namespace once it has a model, adds a public model and replaces its key, and moves an agent to the public namespace and back after a dry run that names the sessions that end and the connectors the agent would not reach for everyone. When an organization's folder in git has no kustomization file, a public pull request is refused with that reason in plain words. The move is reported as `AgentPlatform.agentMoved`.
+- 78e874d: On the session page, a turn's tool activity stays folded under its summary line while the agent works, too: the line turns and counts the steps as they land ("Used 2 tools · 5 steps"), and opening it shows the steps so far, which keep coming. The "Show tool activity" switch is gone from the session's meta line: tool activity always shows, folded, and a choice stored from the switch is ignored. `AgentPlatform.toolActivityChanged` is no longer a portal event. In fixture mode, the "Turn running" session's turn lands its tool calls one by one.
+- 99b5956: A person who manages an organization deletes it from its page. The dialog lists what agent-manager says the delete erases, what is kept and the running sessions it stops. It erases only once the person types `<parent>/<name>`. For an organization applied from git, Delete opens the pull request that removes it, and Erase now on Pending erase erases it after that pull request merged. Missing from git offers neither. The organization page also reads `get_organization` in the shape agent-manager answers it, so its status notices show for organizations-admins. New events `AgentPlatform.organizationDeleteRequested` and `AgentPlatform.organizationErased`.
+- 20e6659: Organizations are `Organization` objects with the Agent Platform enabled, identified by their name alone: an organization's page is `/organizations/<installation>/<name>` and its credential form `/organizations/<installation>/<name>/credentials/<operation>`, with no parent namespace. The Organizations page lists each organization one time and offers Create organization, which asks for the name, a display name and the admins (groups and people); the new organization shows at once and says it is not ready until the operator reports it. On an installation whose agent-manager opens pull requests for organizations, the dialog asks how to create it: with a pull request in the installation's repository (selected first), after which it shows the pull request and the organization is created once it is merged, or directly. The choice stays: an organization created with a pull request is changed with pull requests from then on. A person who manages an organization changes its admins on its Members tab; the member form offers the editor and user roles only, and an admin is not removed as a member. Deleting an organization asks for its name. Needs agent-manager with the organization tools on `Organization`. The portal calls agent-manager's tools with the organization's name (`organization`), never its namespace, as agent-manager on `Organization` requires; a write of an installation's model sends no namespace either, so it too needs that agent-manager. A person who reads models namespace by namespace gets the models of an organization they just created or were just added to, with its default preselected, in the New agent form: the portal reads the namespaces of the person's organizations as agent-manager lists them, and the form reads that list again when it opens.
+
+### Patch Changes
+
+- 21927b0: Tool approval per connector: the wizard's third step is **Test & Tools** (presets, `Allow · Ask · Block` per tool, saved via `core_mcpserver_set_approval`); the Tools tab shows each setting. New event `Muster.toolApprovalSaved`.
+- a02eb7e: An Agent Platform organization's credentials are entered on the Dev Portal's credential form, never in a tool call.
+
+  - agent-platform-backend: `GET`, `POST` and `DELETE`
+    `/organizations/credential-operations/:operation?installation=` carry
+    agent-manager's credential operations (giantswarm/agent-manager#312) as the
+    person, with the installation token in `backstage-agent-manager-authorization`,
+    to `https://agentgateway.<baseDomain>/agent-manager` (the agent-platform
+    chart's `agentManager.route`) or
+    `agentPlatform.agentManager.installations.<name>.apiBaseUrl`. The POST body
+    is validated and never logged or echoed; `If-Match` is required on POST and
+    DELETE (428 without it); every answer is `Cache-Control: no-store`; refusals are the
+    backend's error body with agent-manager's `code`. A save that runs past
+    120 s, loses its connection or is refused by a gateway answers code
+    `outcome_unknown`.
+  - agent-platform: `/organizations/<installation>/<parent>/<name>/credentials/<operation>`,
+    the link agent-manager's `credentials.uiURL` names
+    (`…/credentials/{operation}`), shows what the value is for (the
+    organization agent-manager prepared it for, refusing a link that names
+    another, the object that asked, the other objects that read it, where it
+    is sent, and the pull request's repository in commit mode) before it takes
+    a value, saves it once with the confirmation's version, and never shows it
+    back. A changed request is read again; a save interrupted on
+    agent-manager's side is finished from the page; a commit without the
+    GitHub grant offers the connection. The Models tab's Add model and Replace
+    key, and the Connectors tab's Replace credential, ask agent-manager as the
+    person and open the form for the request it prepares (its
+    `credentialOperation`).
+  - analytics-react: `AgentPlatform.organizationCredentialSaved`.
+  - app: the form's page view, without the request's id.
+
 ## 0.3.0
 
 ### Minor Changes

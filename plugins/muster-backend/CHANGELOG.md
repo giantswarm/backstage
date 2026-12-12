@@ -1,5 +1,167 @@
 # @giantswarm/backstage-plugin-muster-backend
 
+## 0.4.0
+
+### Minor Changes
+
+- 2432cb0: Sign-in prompts say "connector" and name each connector by its display name.
+
+  - muster-backend: `GET /servers/names` answers each connector's name (muster's
+    key, `<namespace>/<name>` for a tenant's server), family and display name
+    from `core_mcpserver_list` (muster v5.53.1 or later for the display name),
+    read as the person, so the names are there for people without Kubernetes
+    access to the `MCPServer` objects. A failed list answers
+    `{ servers: [], unavailable: true }` with HTTP 200; a token muster refuses
+    answers 401, and muster unreachable its 5xx. The shape, `ConnectorName`,
+    is in gs-common.
+  - muster: `MusterApi.listConnectorNames` and the hooks `useConnectorLabels` and
+    `useConnectorLabel`, one shared read per installation, replace the
+    `MCPServer` read behind the sign-in dialog and the notification inbox, which
+    showed technical names to people without cluster access. `ServerSignIn`
+    names the connector by it when the caller passes no `displayName`, and shows
+    the display name with `showName`, with the server's own name beside it where
+    they differ, and takes `onSignedIn`, called once per sign-in that lands
+    (also from another tab, or a click that finds the server connected
+    already), saying whether it was made in this tab (`SignedIn.here`). The
+    names are read once per installation and are not read again on a sign-in.
+    The sign-in dialog says "connector", its rows too.
+  - agent-platform: muster's request for the person's sign-in to agent-manager
+    is a sign-in, not agent-manager's own `auth_required` refusal: starting a
+    session without it offers the sign-in instead of "Session not started" with
+    muster's text. Once that sign-in lands the alert goes; where it was made in
+    the tab the person pressed Start in, the refused start goes again. Before,
+    the alert stayed, and its Sign in then answered "already authenticated".
+    The connect alert names the connector by its display name and, for
+    muster's request for a sign-in (`signInRequired`, read from muster's 401
+    where the error is classified), writes its own sentence instead of
+    muster's; any other not-connected answer stays in sight. Once the sign-in
+    lands, every alert of the kind clears: on the create and edit reviews, the
+    agent's delete, skills and Harness dialogs, the skill's update dialog, the
+    GPU node pool, model cache, model backend and cluster pages and dialogs,
+    a dry run behind it asks again and a refused write is cleared for the
+    person to press again; nothing that deletes or removes goes again by
+    itself. The skills and Harness dialogs now show the alert for a write
+    refused for want of the sign-in, which they used to swallow.
+  - bot-prs: the marge sign-in alert does the same.
+  - app: the inbox's sign-in row says "connector".
+
+- 8a2faea: Usage › Connectors loads faster. The muster backend reuses a complete usage answer for five minutes per installation, window, connectors and signed-in user, across page reloads, shares one read between identical requests, and serves each tool's p95 latency from the new `GET /usage/tool-latency`, so the figures no longer wait for the slowest query. The muster plugin's `MusterApi` gains `getMcpToolLatency`, the tool tables fill in their p95 column when it arrives, and the usage reads and the shell's tag lists are reused for five minutes, and the serving layer's node list for a minute, instead of being read on every mount. The usage read finds the prometheus server once per person, and reads the week before the window apart. The settings storage shares one read between components that subscribe to a key together, and reuses a "not set" answer for a minute while the key's change announcements are being received.
+- 21927b0: Decide muster's tool approvals in the chat: the approval page link shows the request inline with _Approve_ and _Decline_, posted through `POST /api/muster/approvals/decision` with the person's token and the digest shown. Needs muster's `approval.trustedClients` to name the portal's OAuth client.
+- 21927b0: The muster backend forwards only the signed-in person's own token (403 otherwise) and sends the portal's workload token only to `muster.workloadInstallation`; other installations get no inline approval or handoff.
+- b623ab3: muster's own entry among the connectors shows the logo muster announces, and
+  the portal calls the product "Muster".
+
+  - gs-common: `connectorIconOf`, the check a connector's icon passes before it
+    goes into an `<img src>`, moves here from the muster plugin (which still
+    exports it), and `serverInfoIconOf` picks an icon it accepts from an MCP
+    `initialize` result's `serverInfo.icons`: the first without a `theme`, else
+    the first of all.
+  - gs-node: `MusterMcpClient.serverIcon` reads that icon off the caller's
+    cached muster session; it opens no connection of its own where one is open.
+  - muster-backend: `GET /server-info` answers `{ icon }`, muster's logo from its
+    `initialize` result (muster v5.59.0 or later), as the person. A muster that
+    announces none answers `{}`; one that cannot be asked answers
+    `{ unavailable: true }`, both with HTTP 200. A token that is missing,
+    expired or refused by muster answers 401.
+  - muster: `MusterApi.getServerInfo`, the hook `useMusterIcon`, and
+    `useConnectorIcon`, the one rule for a connector's logo (muster's own, a
+    server's `.status.icon`, a family's representative's). muster's row in the
+    Connectors list and its page's header show the logo as an image, and the
+    letter tile where there is none; an answer muster could not give is asked
+    again within half a minute. The entry's name reads "Muster"
+    (`MUSTER_DISPLAY_NAME`), and the plugin's copy calls the product "Muster";
+    URLs, links, query keys and server names keep `muster`.
+
+- 21927b0: Open muster's approval page and sign-in start from the chat without signing in again, using a one-time handoff ticket from the muster backend (`POST /handoff`); without a ticket the old behaviour stays.
+- a05070d: Tool calls from the portal declare MCP URL mode elicitation (protocol 2026-07-28). When muster answers that the person must open a page first, a sign-in to the tool's server or a server's own page such as a credential form, the portal shows it in the consent dialog and sends the call again with the person's answer (accept, decline or cancel). The same page asked by the same server is not asked about again for two minutes. `MusterMcpClient` calls that pass `urlElicitation` run on `@modelcontextprotocol/client` and throw `MusterInputRequiredError` (428) for muster's `input_required` answer. `gs-common` adds the wire types (`MusterInputAnswer`, `MusterUrlElicitation`, `inputRequiredBodyOf`) and now holds `musterServerOfTool`, which `gs-node` re-exports. `MusterApi.callTool` takes an optional `signal`, which also cancels a retry muster holds until a sign-in completes, and a tool's Run shows Cancel while a run is pending.
+
+### Patch Changes
+
+- 21927b0: Tool approval per agent: _How it asks_ pills (`Allow · Ask · Block`) on the new-agent Tools step and the agent edit, saved through agent-manager's `create_agent`, `update_agent_access` and `set_agent_approval`; approval shown on the agent's Tools tab, Overview and the connector's _Allowed for_.
+- dfc4bdf: The cluster-token route coalesces exchanges per person, installation and subject token. Failed broker responses are cached for `gs.clusterTokenBroker.failedExchangeTtl` (default 30 seconds, `0s` disables it); transport failures and the new `broker_timeout` reason are not cached. Broker requests have a 10-second deadline, form-encoded client credentials, redirect rejection and validated token responses. `invalid_grant`, `invalid_token`, muster's `invalid_request` (RFC 8693 §2.2.2) and Dex's `access_denied` count as a rejected subject token (`subject_invalid`); Dex's `invalid_request` (a malformed request) and a bare 401 map to `exchange_failed`, and a 429 to `broker_unavailable`. Cached cluster tokens are keyed by the subject token's hash too, so a token minted for one session is never handed to another. The frontend knows `broker_client_invalid`. A rejected subject token, muster reachability refusals and failed refreshes log at `info`; broker faults (client authentication refused, 503, an exchange the broker rejects, an invalid token response, a timeout, an unreachable broker) stay at `warn`. No log carries broker response bodies or identity values. `gs-node` exports the in-memory `SharedCallCache` used by token exchanges and muster usage reads.
+- 9d0f295: The usage cache no longer shares answers between people signed in as the guest user, and looks the prometheus server up again after a read through it failed. The settings storage no longer reuses a "not set" answer: subscriptions that start together share one read, and every later subscription reads what is stored now.
+- 21927b0: The inline approval card shows everything muster's view covers, keeps Approve and Decline inert until seen for a second (Approve until all collapsed values are opened), and the muster backend sends the portal's workload token (`muster.workloadTokenFile`) as muster requires.
+- 91515f9: Use MCP tools for inline approval reads and decisions, with isolated person and workload credentials for each interaction. Upgrade Muster to expose `core_approval_get` and `core_approval_decide` before deploying this portal version. If inline approval is unavailable, use Open in Muster.
+
+  Bound discovery, initialization, approval operations and session cleanup by one deadline. Validate structured approval answers and distinguish authentication, HTTP, protocol and timeout failures without retrying decisions.
+
+  Validate every required approval display field and nested entry using a shared view contract. Report unconfirmed decisions without claiming that no decision occurred.
+
+- b76a24c: The Installations page (`page:gs/installations`) takes the columns of other plugins through its `columns` input, and platform-capabilities attaches its capability columns there instead of being imported by gs. `gs-react` adds `InstallationColumnsBlueprint`, `installationColumnsDataRef` and the types `InstallationColumns`, `InstallationRow` and `UseInstallationColumns`. BREAKING (`@giantswarm/backstage-plugin-platform-capabilities`): `useInstallationCapabilityColumns` and `InstallationCapabilityColumns` are no longer exported; the plugin's `installation-columns:platform-capabilities/capabilities` extension provides the columns. gs no longer declares a dependency on the flux plugin, and muster-backend declares its dependency on gs-common.
+- dcab50b: `callTool` takes `urlElicitation: false` for a call whose page the caller opens itself: the call declares no URL elicitation to muster, is sent once and puts no page to the person. muster-backend's `/call` and `/call/progress` take the same `urlElicitation: false` in their body and refuse it together with an `input` answer.
+- 21927b0: `muster.installations[].publicUrl` names where an installation's muster serves its pages when not on the host of its `url`; the session page returns from approval and sign-in by it.
+- eccf6ce: Opening an MCP session to a muster now has one deadline for the whole sequence, `MUSTER_SESSION_OPEN_TIMEOUT_MS` (5 s): protocol discovery, the fallback to `initialize` and every connection they open. Before, only each connection was bounded, and a cold call to an endpoint that never answered took about 16 s. A 404 while opening the session now reads "no MCP endpoint answers at this address" instead of "the MCP session was lost", and the call is not retried. `MusterUnreachableError` carries `reason` and `endpointUnreachable`, and `ReachabilityCache` gains `markUnreachable(url, reason)`.
+
+  When an installation's address has no reachable MCP endpoint (the connection fails, or it answers 404), muster-backend refuses the next calls to it at once, for the reachability cache's negative TTL, instead of waiting for the same failure on every call. A session that only missed the deadline is not refused: that call fails and the reachability probe checks the address again.
+
+- b10a9b6: Read the connector usage from muster's recorded usage series (`muster:downstream_tool_calls:increase5m` and the duration buckets, giantswarm/muster#2086) where they exist, and from the raw series before they start or where muster does not record them. On the raw series every muster pod adds its own series, which made a 30-day Connectors tab take about 20 s.
+- 3bcb127: Allow continuing the agent wizard while toolset checking is pending, bound filter requests to five seconds, and return toolset validation refusals as HTTP 422.
+- 287e3f5: Allow larger toolsets using the installed chart's selector cap and Muster's validation. Block Continue only when Muster refuses the toolset; when Muster does not answer, show the failure with a retry and let the person continue. Send selections as JSON so Unicode names fit the transport.
+- 47dfe35: Read connector usage with grouped call counts while preserving daily buckets, cacheable histogram range queries and query failure fallbacks. Read complete MCP query results so larger histogram responses are not truncated.
+- ae00960: An installation whose muster the portal cannot reach no longer makes people wait. `ReachabilityCache` reports an endpoint unreachable only after two failed probes in a row (`UNREACHABLE_AFTER_FAILED_PROBES`), so muster's and kagent's `/installations` no longer report a distant installation unreachable for one late answer. muster-backend answers a call to an installation the probe reports unreachable at once with a 503, "not reachable from this portal", without a connection attempt or a warning; the probe allows a muster as long to answer as a call has to connect. gs-node exports `MUSTER_CONNECT_TIMEOUT_MS`, and `MusterUnreachableError` names its `installation`. Connections to muster time out after 5 s instead of undici's 10 s, and the Agent Platform stops asking for the server list of such an installation, reading a list that answered 503 again only after a minute, then less and less often.
+- f37a3f1: Starting a Session in a workspace without the grant of the workspace-manager's provider App now shows the sign-in card for the App instead of nothing: muster answers that call with its `auth_required` error naming the Apps, which muster-backend now passes on in its 401 (`error.apps`). The toolchain pages read the same answer as `grant_required` and show their sign-in. A start in a workspace that fails any other way now says "Session not started" with the reason. In the sign-in card, "Start without workspace" now sits directly beside the sign-in button, with the hint under both.
+- Updated dependencies [c0113f8]
+- Updated dependencies [7b2a341]
+- Updated dependencies [6ead71e]
+- Updated dependencies [1d76543]
+- Updated dependencies [78e874d]
+- Updated dependencies [f100bad]
+- Updated dependencies [4536f3d]
+- Updated dependencies [dfc4bdf]
+- Updated dependencies [60acffa]
+- Updated dependencies [c775cfb]
+- Updated dependencies [b3c8677]
+- Updated dependencies [4536f3d]
+- Updated dependencies [371fda2]
+- Updated dependencies [d97c11d]
+- Updated dependencies [afbcd7c]
+- Updated dependencies [859651d]
+- Updated dependencies [3b65ce4]
+- Updated dependencies [959b908]
+- Updated dependencies [694e2ae]
+- Updated dependencies [21927b0]
+- Updated dependencies [d49c447]
+- Updated dependencies [3a928db]
+- Updated dependencies [358d58d]
+- Updated dependencies [c59425b]
+- Updated dependencies [f28862b]
+- Updated dependencies [bba7299]
+- Updated dependencies [6d4ec97]
+- Updated dependencies [1cb96a7]
+- Updated dependencies [baa68c7]
+- Updated dependencies [7d735e1]
+- Updated dependencies [8f89413]
+- Updated dependencies [811e699]
+- Updated dependencies [a7ecd9d]
+- Updated dependencies [91515f9]
+- Updated dependencies [b0fc821]
+- Updated dependencies [21927b0]
+- Updated dependencies [b623ab3]
+- Updated dependencies [21927b0]
+- Updated dependencies [eccf6ce]
+- Updated dependencies [1525b60]
+- Updated dependencies [21927b0]
+- Updated dependencies [21927b0]
+- Updated dependencies [06dfa3d]
+- Updated dependencies [a05070d]
+- Updated dependencies [0da4230]
+- Updated dependencies [4988051]
+- Updated dependencies [2dd00c9]
+- Updated dependencies [23b1bed]
+- Updated dependencies [20e6659]
+- Updated dependencies [02e9f28]
+- Updated dependencies [416b463]
+- Updated dependencies [8949a13]
+- Updated dependencies [d29861d]
+- Updated dependencies [3627dfd]
+- Updated dependencies [3bcb127]
+- Updated dependencies [371d5cd]
+- Updated dependencies [719239c]
+- Updated dependencies [ae00960]
+- Updated dependencies [f37a3f1]
+  - @giantswarm/backstage-plugin-gs-common@0.24.0
+  - @giantswarm/backstage-plugin-gs-node@1.0.0
+
 ## 0.3.1
 
 ### Patch Changes

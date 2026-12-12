@@ -1,5 +1,345 @@
 # @giantswarm/backstage-plugin-muster
 
+## 1.0.0
+
+### Major Changes
+
+- 8f89413: `MUSTER_AUTH_HEADER` and `looksNotConnected` move to `gs-common`, so the frontend and the backend share one definition. `gs-node` no longer exports either, and `muster` no longer exports `looksNotConnected`: import them from `gs-common`. `looksNotConnected` takes an error or its message, as `gs-node`'s did.
+
+### Minor Changes
+
+- c0113f8: The New agent and Edit agent Tools step names a muster server of an organization namespace (`agents-<name>-<random>`) as muster does, `<namespace>/<name>`: an organization's agent is offered its own organization's servers, marked "The organization's own connector", and never another organization's, and a chosen one is saved as `server:<namespace>/<name>`. A server of an organization that the person leaves by choosing another organization or installation is taken out of the selection. The muster plugin exports `connectorAuthName`, muster's name for a server, and fixture mode serves one connector in each ready organization's namespace.
+- 9ebf632: Customize → Agents shows each agent's connectors on its row as overlapping round logos, at most three with "+N" for the rest, each named on hover or focus; none for full access, as on the agent page. The muster plugin exports `ConnectorLogoStack`, and `ConnectorLogo` takes `round`.
+- 21927b0: Tool approval per agent: _How it asks_ pills (`Allow · Ask · Block`) on the new-agent Tools step and the agent edit, saved through agent-manager's `create_agent`, `update_agent_access` and `set_agent_approval`; approval shown on the agent's Tools tab, Overview and the connector's _Allowed for_.
+- 63e27ab: New web library `@giantswarm/backstage-plugin-muster-react` with the gateway-client half of muster: `musterApiRef`, `musterAuthProvidersApiRef`, the client and the errors of a call through muster, server availability (`useMusterServerAvailability`), the installations muster serves (`useMusterInstallations`), polling (`musterPollingOptions`), the sign-in to an MCP server (`ServerSignIn`, `useServerSignIn`, `McpAuthDialog` and `LazyMcpAuthDialog`, `ConnectorSignInAlert`, `ProviderAppConnections`), the shared components (`ToolTable`, `ConnectorLogo`, `ConnectorLogoStack`, `ApprovalBadge`, `ApprovalRadioGroup`), the connector name, key, owner and address helpers, the fixture MCP server types, and the plumbing of manager calls (`useMusterPluginApi`, `PortalSessionEndedError` and the portal session helpers, `GitOpsCommit`). Its `./testUtils` entry has `signInLands` and `musterWithSignInLands`. muster keeps registering the API implementations. BREAKING (`@giantswarm/backstage-plugin-muster`): these symbols are no longer exported from muster, nor are the re-exports of other libraries' symbols (`EffectBadge`, `MarkerBadge`, `TOOL_EFFECT_LABELS`, `toneColors` from ui-react; `connectorIconOf`, `PLATFORM_OWNER_KEY`, the approval and unauthorized types from gs-common; `isSessionExpiredError` from kubernetes-react), and its `./testUtils` entry no longer has `signInLands`. agent-platform, cluster-manager, bot-prs and review-queue import the gateway client from muster-react; cluster-manager, bot-prs and review-queue no longer depend on muster.
+- 2432cb0: Sign-in prompts say "connector" and name each connector by its display name.
+
+  - muster-backend: `GET /servers/names` answers each connector's name (muster's
+    key, `<namespace>/<name>` for a tenant's server), family and display name
+    from `core_mcpserver_list` (muster v5.53.1 or later for the display name),
+    read as the person, so the names are there for people without Kubernetes
+    access to the `MCPServer` objects. A failed list answers
+    `{ servers: [], unavailable: true }` with HTTP 200; a token muster refuses
+    answers 401, and muster unreachable its 5xx. The shape, `ConnectorName`,
+    is in gs-common.
+  - muster: `MusterApi.listConnectorNames` and the hooks `useConnectorLabels` and
+    `useConnectorLabel`, one shared read per installation, replace the
+    `MCPServer` read behind the sign-in dialog and the notification inbox, which
+    showed technical names to people without cluster access. `ServerSignIn`
+    names the connector by it when the caller passes no `displayName`, and shows
+    the display name with `showName`, with the server's own name beside it where
+    they differ, and takes `onSignedIn`, called once per sign-in that lands
+    (also from another tab, or a click that finds the server connected
+    already), saying whether it was made in this tab (`SignedIn.here`). The
+    names are read once per installation and are not read again on a sign-in.
+    The sign-in dialog says "connector", its rows too.
+  - agent-platform: muster's request for the person's sign-in to agent-manager
+    is a sign-in, not agent-manager's own `auth_required` refusal: starting a
+    session without it offers the sign-in instead of "Session not started" with
+    muster's text. Once that sign-in lands the alert goes; where it was made in
+    the tab the person pressed Start in, the refused start goes again. Before,
+    the alert stayed, and its Sign in then answered "already authenticated".
+    The connect alert names the connector by its display name and, for
+    muster's request for a sign-in (`signInRequired`, read from muster's 401
+    where the error is classified), writes its own sentence instead of
+    muster's; any other not-connected answer stays in sight. Once the sign-in
+    lands, every alert of the kind clears: on the create and edit reviews, the
+    agent's delete, skills and Harness dialogs, the skill's update dialog, the
+    GPU node pool, model cache, model backend and cluster pages and dialogs,
+    a dry run behind it asks again and a refused write is cleared for the
+    person to press again; nothing that deletes or removes goes again by
+    itself. The skills and Harness dialogs now show the alert for a write
+    refused for want of the sign-in, which they used to swallow.
+  - bot-prs: the marge sign-in alert does the same.
+  - app: the inbox's sign-in row says "connector".
+
+- 8a2faea: Usage › Connectors loads faster. The muster backend reuses a complete usage answer for five minutes per installation, window, connectors and signed-in user, across page reloads, shares one read between identical requests, and serves each tool's p95 latency from the new `GET /usage/tool-latency`, so the figures no longer wait for the slowest query. The muster plugin's `MusterApi` gains `getMcpToolLatency`, the tool tables fill in their p95 column when it arrives, and the usage reads and the shell's tag lists are reused for five minutes, and the serving layer's node list for a minute, instead of being read on every mount. The usage read finds the prometheus server once per person, and reads the week before the window apart. The settings storage shares one read between components that subscribe to a key together, and reuses a "not set" answer for a minute while the key's change announcements are being received.
+- 2ca386d: The Connectors list under Customize filters by owner (the platform, or an organization), kept in the address as `?owner=<namespace>`, so a link can preset it and Back undoes a pick. An organization page no longer has a Connectors tab: its address leads to the Connectors list filtered by the organization.
+- 41e1c7f: The Connectors tab of the Customize screen lists every connector at once, by display name (else by name, whatever the case), with muster and the platform's own connectors among the rest. A click on the Connector, Sign-in or Tools header sorts by that column, on the Status header by urgency (Sign in needed first, healthy connectors last); a second click reverses it.
+- 2f03302: Every address a server provides (a connector sign-in, a device-code page, a
+  GitHub or manager connect, a sign-in an agent asks for) opens only after the
+  person agrees in one dialog that shows the full address with its domain
+  highlighted and warns about a punycode domain, plain http and a user name
+  before the domain.
+
+  - ui-react: `externalUrlConsentApiRef` with `ExternalUrlConsentManager`, and
+    `ExternalUrlConsentDialogHost`.
+  - app: registers the consent API and mounts `ExternalUrlConsentDialogHost` at
+    the app root. A desktop notification whose link leads out of the portal
+    asks before it opens.
+  - muster: `useServerSignIn` no longer opens a tab on the Sign in click; it asks
+    to open the sign-in page once muster answers. `ServerSignInState` gains
+    `openSignInPage` and loses `isPreparing`; the hook's options gain
+    `displayName` and lose `tabWaitMs`. A device code's page is a button, not a
+    link.
+  - gs: the GitHub auth API asks before it navigates to muster's connect; a
+    connect not opened is a `no_grant` error and is not asked again for two
+    minutes. Concurrent token requests share one prompt and its answer.
+  - plans, roadmap, repositories, platform-capabilities: a missing grant offers
+    Connect instead of navigating on first sight.
+  - agent-platform: an agent's sign-in, a provider sign-in, a connector
+    sign-in link in a message and the toolchain-manager's App install page are
+    buttons that ask first.
+
+- afbcd7c: Organizations: the page checks only the environments that run Muster, as the Connectors page lists them. An environment without Muster is no longer counted under "Organizations could not be checked", and one the portal is still checking for Muster is not counted while it checks. One the portal cannot check for Muster (its cluster access fails, or the check itself failed) is counted, with that reason. The muster plugin exports `selectMusterInstallations`, its rule for which installations run Muster.
+- 151d17b: Fixture mode serves muster's connector writes: Add connector, editing, removing, turning on and off and reconnecting a connector are kept in memory until the page reloads, and the connector goes through the states a real muster reports (connecting, then connected, failed or waiting for the person's sign-in). Workflows, their runs and usage follow the connectors: a workflow that calls a removed or failing connector's tools is unavailable. The transport probe fails for a host under `.invalid`, and fixture mode's `filter_tools` counts the matches in `total`, as muster does.
+- 694e2ae: Fixture mode for the muster and agent-platform plugins, outside production builds only. `muster.fixtures` serves one signed-in installation from memory, its tool calls answered by the fixture MCP servers that plugins attach to `api:muster/muster` (`fixtureMcpServersDataRef`); a tool no fixture handles fails with an error. `agentPlatform.fixtures` serves kagent, model-manager and agent-manager's credential operations from memory. With `gs.fixtures` the app serves a Kubernetes API without a cluster for the installations, and their cluster access reads as healthy; `gs.authProvider` is optional in the config schema, as the code already treated it. `yarn fixtures start` runs the portal in fixture mode on free ports of its own. `gs-common` exports `FIXTURE_INSTALLATION` and `FIXTURE_MCP_SERVERS`, which every fixture reads.
+- 01d651b: Fixture MCP servers can declare each tool's input schema (`inputSchemas`), which the fixture `describeTool` returns.
+- 21927b0: Decide muster's tool approvals in the chat: the approval page link shows the request inline with _Approve_ and _Decline_, posted through `POST /api/muster/approvals/decision` with the person's token and the digest shown. Needs muster's `approval.trustedClients` to name the portal's OAuth client.
+- 91515f9: Use MCP tools for inline approval reads and decisions, with isolated person and workload credentials for each interaction. Upgrade Muster to expose `core_approval_get` and `core_approval_decide` before deploying this portal version. If inline approval is unavailable, use Open in Muster.
+
+  Bound discovery, initialization, approval operations and session cleanup by one deadline. Validate structured approval answers and distinguish authentication, HTTP, protocol and timeout failures without retrying decisions.
+
+  Validate every required approval display field and nested entry using a shared view contract. Report unconfirmed decisions without claiming that no decision occurred.
+
+- df46f99: An organization's connector has a page address of its own, `/customize/connectors/<installation>/-/<namespace>/<name>`, so two organizations' connectors of one name each open their page from the Connectors list, the command palette, an agent's tools and Usage. Its old address, `…/<installation>/<name>`, redirects there while the name is unique on the installation and otherwise lists the connectors of that name. An old address is decided only once muster's keys are read, so a muster outside the chart's namespace is never redirected to a wrong page. The muster plugin exports the `mcpOrganizationServer` and `mcpOrganizationServerTool` routes, `ORGANIZATION_CONNECTOR_SEGMENT`, `connectorPageHref` and `connectorToolPageHref`.
+- b623ab3: muster's own entry among the connectors shows the logo muster announces, and
+  the portal calls the product "Muster".
+
+  - gs-common: `connectorIconOf`, the check a connector's icon passes before it
+    goes into an `<img src>`, moves here from the muster plugin (which still
+    exports it), and `serverInfoIconOf` picks an icon it accepts from an MCP
+    `initialize` result's `serverInfo.icons`: the first without a `theme`, else
+    the first of all.
+  - gs-node: `MusterMcpClient.serverIcon` reads that icon off the caller's
+    cached muster session; it opens no connection of its own where one is open.
+  - muster-backend: `GET /server-info` answers `{ icon }`, muster's logo from its
+    `initialize` result (muster v5.59.0 or later), as the person. A muster that
+    announces none answers `{}`; one that cannot be asked answers
+    `{ unavailable: true }`, both with HTTP 200. A token that is missing,
+    expired or refused by muster answers 401.
+  - muster: `MusterApi.getServerInfo`, the hook `useMusterIcon`, and
+    `useConnectorIcon`, the one rule for a connector's logo (muster's own, a
+    server's `.status.icon`, a family's representative's). muster's row in the
+    Connectors list and its page's header show the logo as an image, and the
+    letter tile where there is none; an answer muster could not give is asked
+    again within half a minute. The entry's name reads "Muster"
+    (`MUSTER_DISPLAY_NAME`), and the plugin's copy calls the product "Muster";
+    URLs, links, query keys and server names keep `muster`.
+
+- 6fc99c6: The connector wizard asks for the operating region of an AWS SigV4 connector and requires it, since muster refuses a SigV4 server without `requestMeta.AWS_REGION`; it was an advisory before, pointing to a Details field that did not exist. Request metadata is sent as `requestMeta` to a muster whose create and update tools take it, and under its former name `meta` otherwise, so the wizard works against muster releases on either side of the rename. Request metadata names are checked against muster's rules (the MCP `_meta` key format, MCP-reserved prefixes, `progressToken`, `traceparent`, `tracestate` and `baggage`) before saving. The server page labels the rows "Request meta", and reads `spec.requestMeta` or, for a server stored before the rename, `spec.meta`.
+- 21927b0: The rule for new tools takes _Block_ beside _Allow_ and _Ask_ where muster's `core_mcpserver_set_approval` allows it.
+- 21927b0: Open muster's approval page and sign-in start from the chat without signing in again, using a one-time handoff ticket from the muster backend (`POST /handoff`); without a ticket the old behaviour stays.
+- 21927b0: Tool approval per connector: the wizard's third step is **Test & Tools** (presets, `Allow · Ask · Block` per tool, saved via `core_mcpserver_set_approval`); the Tools tab shows each setting. New event `Muster.toolApprovalSaved`.
+- c514d90: The connector wizard's Test & Tools step: _New tools_ and every tool's setting are a `SegmentedRadioGroup` (`ApprovalRadioGroup` replaces `ApprovalPills`) and _Start from_ a `SegmentedToggleGroup` that applies a preset only on a press, the step is headed _Tool permissions_ while it shows the tool settings, a changed row no longer carries an _Edited, was …_ marker with Reset, the labels and the tools' description are 14px, and every tool is listed at once. The portal labels muster's `Block` _Disable_ (`APPROVAL_SETTING_LABELS`) in the options, the legend, the filters and the Tools tab; the stored value stays `Block`.
+- 5122bc9: `MusterApi.callTool` and `callToolWithProgress` declare URL elicitation only with `urlElicitation: true`, for a call the person started with a click; by default a sign-in the call needs fails it with muster's 401 `server_sign_in_required`, which the page answers with its inline sign-in. An elicited call puts each page to the person once per action, with no answer kept between actions, and a declined, dismissed or unfinished sign-in on a connector's tool fails it with the same 401 for that connector. Both calls send `urlElicitation` explicitly. The tool page's Run declares it.
+
+  A grant server or provider App that muster reports waiting for a sign-in with no `auth_tool` and an `error` (a sign-in that cannot pass for this session) shows muster's reason in place of Sign in or Connect: in `ServerSignIn`, `ServerAuthActions`, the connectors list ("Cannot sign in"), `ProviderAppSignIn`, `ConnectorSignInAlert` (titled "Cannot sign in to <connector>") and the connector page's tools gate; `useServerSignIn` reads it as `signInRefusal`.
+
+- a05070d: Tool calls from the portal declare MCP URL mode elicitation (protocol 2026-07-28). When muster answers that the person must open a page first, a sign-in to the tool's server or a server's own page such as a credential form, the portal shows it in the consent dialog and sends the call again with the person's answer (accept, decline or cancel). The same page asked by the same server is not asked about again for two minutes. `MusterMcpClient` calls that pass `urlElicitation` run on `@modelcontextprotocol/client` and throw `MusterInputRequiredError` (428) for muster's `input_required` answer. `gs-common` adds the wire types (`MusterInputAnswer`, `MusterUrlElicitation`, `inputRequiredBodyOf`) and now holds `musterServerOfTool`, which `gs-node` re-exports. `MusterApi.callTool` takes an optional `signal`, which also cancels a retry muster holds until a sign-in completes, and a tool's Run shows Cancel while a run is pending.
+- 0da4230: Customize has a Network policies list (`/customize/netpolicies`): every network policy (kagent EgressPolicy) of the platform and of your organizations on the installations in scope, with its owner, its origins and the header the egress gateway adds, Replace credential where you may replace the organization's credentials, and an Owner filter kept in the address as `?owner=<namespace>`. An installation whose agent-manager does not support network policies says so. An organization page no longer has an Egress tab; its old address lands on Members. muster exports the Owner filter's address hooks (`useLinkedOwners`, `useOwnerFilterAddress`, `useOwnersOfInstallation`) for other lists. Fixture mode seeds network policies in the organizations, a failing read, and an installation without the capability.
+- 02e9f28: Show connectors still connecting to the session as Connecting and refresh their tool catalogues until discovery settles. Preserve partial results and keep older muster responses unchanged.
+- 9893b04: The muster plugin exports `useMusterServerAvailability` and `musterServerListQueryKey`: which installations' muster lists an MCP server, as the person. The Agent Platform and Bot PRs use it instead of their own copies, so Bot PRs also stops asking an installation the portal cannot reach, backs off after a 503, and no longer offers marge where muster has no per-user sign-in.
+- 6db0bbf: Skills and plugins are listed and read through the installation's skill-manager, as the signed-in person.
+
+  - agent-platform: where the installation's muster lists skill-manager, the skills step, the agent pages and the skill pages read `x_skill-manager_list_skills`, `get_skill` and `get_skill_file` instead of gs-backend's `/agent-skills` routes. The wizard and the agent pages read the installation the agent runs on; the other pages read the portal's home installation. A private repository the person's GitHub login cannot read lists no skills or plugins, and the skills step shows skill-manager's reason (for example, to connect GitHub in muster). Before, every signed-in person saw its skills and was refused only when creating the agent. Add skill offers skill-manager's writable sources that scan the whole repository and that the person can read, instead of `agentPlatform.skills.repositories`.
+  - gs-backend: `POST /agent-skills/pull-request` takes `installation`. With it, the target must be a writable source of that installation's skill-manager, read as the person through muster (`backstage-muster-authorization`); a read-only source is refused with 403, and the pull request targets the source's `ref` when it names one. Without it, the configured `agentPlatform.skills.repositories` apply as before.
+  - muster: `MusterApi.authHeaders(installation)` gives the headers that carry the person's muster token, for a backend plugin that calls muster as them.
+  - Where skill-manager is not deployed, gs-backend's discovery of `agentPlatform.skills.repositories` answers as before. That path is deprecated. Where muster's server list cannot be read, the skills step says so instead of answering from that list.
+
+- f5615a0: Polling stops from hidden tabs and after a permanent error. `ui-react` adds
+  `pollingQueryOptions`, `isPermanentReadError` and `causeChain`: a query
+  spreads the options and polls only while the tab is visible, reads again as
+  it becomes visible where its data is stale, and stops after a 401, a 403 or a
+  "not connected" answer until a read succeeds again; a stopped query is not
+  read on becoming visible either. `inBackground` keeps a poll going from a
+  hidden tab while the caller has a reason, and `refetchOnVisible: false`
+  leaves the read on becoming visible to the next tick. `muster` adds
+  `musterPollingOptions` and `isPermanentMusterReadError`, which also stop on
+  muster's `server_sign_in_required` and a portal session that is gone. The
+  retry policies of the gs, flux, repositories and muster clients and of the
+  Mimir queries build on the same classifier.
+
+  The model-manager reads of the Serving view (`list_backends`, `list_models`,
+  `list_nodes`), the pull jobs, the GPU node pools, workspaces, toolchain
+  builds, session reads, the Kubernetes and Mimir polls, muster's status and
+  connector reads and the repositories watches follow the rule. The GPU node
+  pools read polls from a hidden tab only while a pool is being deployed, and
+  the inventory only while a served model is on its way in, so a pool's serve
+  intent still loads its model meanwhile. Where muster asks the person to sign
+  in to model-manager, the Serving view offers the sign-in, and polling resumes
+  once it lands.
+
+- c837c1f: Add the cluster-manager frontend plugin: the cluster-manager client, its library and hooks, and the Create cluster and Delete actions on the Clusters pages, moved out of agent-platform, which builds its GPU node pools on it. muster now exports the portal-session, shared-identity and not-connected helpers, `useMusterPluginApi` and the `GitOpsCommit` and `CommitFile` types, and ui-react `DIALOG_FORM_STYLE`, `DIALOG_FOOTER_WRAP_STYLE` and `useOpenGeneration`.
+
+### Patch Changes
+
+- 771c3c5: Usage › Connectors draws p95 latency bars in neutral grey, and the Cost tab's per-model table draws average tokens per call in green, rather than red, which the usage pages keep for errors. The sessions side panel sets its heading, links and session subtitles in body-small (12 px) rather than 10 px. Customize › Models adds the namespace to rows whose model configs share a name.
+- 21927b0: Tool approval per agent review fixes: a save never drops settings when agent-manager's schema is unreadable, saves nothing over a concurrent change (`expectedGeneration`), and partial saves say what landed.
+- 21927b0: The inline approval names an asking agent that is not the conversation's by display name, with `namespace/name` beside it.
+- 21927b0: The "Edited, was Ask" marker and its Reset sit under the Allow/Ask/Block control in the tool approval settings.
+- e36a91c: Refresh workflow, workspace, publication and eviction ages while pages remain open. Show session last activity and turn times as relative ages, with the exact time on hover.
+- e36a91c: Label reporting days as UTC and use localized heatmap weekdays and full day descriptions with the year.
+- 21927b0: A connector with looked-up sign-in settings is registered with `spec.auth.grantScope: subject` when people sign in once (the wizard default); an edit keeps a registered `grantScope`.
+- a4721d8: The Tools tab of a connector that failed to connect, or whose instances all failed, shows why it exposes no tools as a warning alert instead of plain text. While the page already shows a sign-in error, the explanation stays plain text.
+- 9d0f295: The usage cache no longer shares answers between people signed in as the guest user, and looks the prometheus server up again after a read through it failed. The settings storage no longer reuses a "not set" answer: subscriptions that start together share one read, and every later subscription reads what is stored now.
+- 01a63aa: The Connectors tab's Sign in button sits in a column of its own beside the state, so it lines up across rows instead of wrapping under the state; a label too wide for the column wraps inside the button, and a state too wide for the Status column wraps instead of being cut off. On a phone, an outstanding sign-in's "Open sign-in page" stays at the end of the row's first line. The answer to a Sign in or Sign out click is shared by every place that shows the same connector, so they no longer disagree. `StatusDot` takes `wrap` to wrap its label instead of truncating it.
+- 0f3570e: The Customize lists keep their headers and short values whole: Toolchains shows the newest version and a count ("0.6.1 · 4 older") and how long ago it came ("Latest 1 month ago"), and holds "Waiting for approval" whole; Workspaces holds "Last synchronization" and "Not synchronized yet" whole and stacks its rows wherever the content column is too narrow for its columns, beside the side rail too; Workflows holds Category and the runs ("123 runs · 30 seconds ago") on one line; Connectors holds its Sign-in labels and "3 of 42 tools match", keeps the connector's name whole and, in a narrower content column, leaves out Tags and Sign-in before it stacks its rows, and a connector's name or description that ends in an ellipsis shows in full on hover. `getRelativeDate` takes `{ strict: true }` for an age without "about" or "less than".
+- a158256: The definition editor drops the answer of a Validate that arrives after the text was edited, so "Definition is valid." never sits beside a definition it did not check.
+- b06949e: A workflow's steps on its flow and in its phone step list show "Reads" and "Changes things" with the same eye and bolt icons as a connector's tools. The "What it does" filter of a connector's Tools tab and of the tool settings shows each option as that badge. A workflow's own badge explains itself only through its tooltip, no longer also as a tool. In fixture mode, `list_tools` answers with each tool's annotations, as muster does.
+- dbd826c: Every link and button that opens a new tab marks it the same way: the launch icon after its text and "(opens in a new tab)" for a screen reader, in place of the "↗" some of them ended in (Review pull request, Edit on GitHub, View on GitHub, the sign-in buttons, All portal settings, the release line, How it works, How alignment works, Workflow runs, the repository phase links). `ui-react`'s `ExternalLink` is now bui's `Link` (always underlined, bui's focus ring) and takes an optional `variant` and `title`; without a `variant` it keeps taking the surrounding font, and off the agent shell it keeps the classic link colour. `ui-react` adds `ExternalButtonLink` (bui's `ButtonLink` with that treatment) and exports `NewTabHint` and `NewTabLabel` (a button label followed by the hint). `ExternalCellText` and `GSReleaseInfo` are built on `ExternalLink`. A skill page's Path links to the SKILL.md on GitHub at the latest commit, and the Instructions file viewer links a file at the commit it was read at, naming no commit when there is none.
+
+  Every text link to outside the portal now opens in a new tab and shows the icon, including the ones that showed nothing before or another external-link icon: docs, GitHub pull requests, commits, releases and issues, Grafana dashboards and endpoints, hostnames, Teleport, PagerDuty, sign-in pages, and the links in rendered markdown (`GSMarkdownContent` renders an `http(s)` link to another origin as an `ExternalLink`). `ui-react` exports `isExternalHref` for telling such a link apart.
+
+- a673e4c: The inline approval card has a heading over a rule and Approve and Decline in a footer under one, lists its rows with the shared fact list, marks a tool that changes things with the effect badge of the connector's tools list, and folds its details under More details, the outlined fold-out of the create flow's review step. The input there is shown whole, in a code font. The card no longer offers Open in muster or names muster's host unless muster shows nothing to decide there or refuses a decision (then Open in muster, Done and Not now appear beside Approve and Decline). A request already approved or declined offers Continue only. Values keep their line breaks and repeated spaces, and a workflow approval says "workflow" where it said "tool". The card drops why it asks and when it expires from its summary (both remain in the details), and says in plain words that the agent's description is only its claim. The note when another agent asks says what that means and what to do. While the card decides an approval, the session leaves out the agent's message with the raw approval link; a link in an agent's message wraps with its sentence, so a long one no longer makes the session page scroll sideways on a phone.
+- c775cfb: Fixture mode's data, outside production builds only. `@giantswarm/backstage-plugin-gs-common/fixtures` builds a seeded data set of installations, organizations, agents, connectors, sessions, workflows and executions, with a count, a least name length and the states for each list; the base data set has every state, and only made-up names. muster and agent-platform map its records onto the types their clients read. Fixture mode serves three made-up installations, `FIXTURE_INSTALLATIONS` in gs-common, instead of one. kubernetes-react exports `AGENT_BLOCKED_REASON`.
+- cefb9d4: Fixture mode serves agent-manager, outside production builds only: every tool of it answers from the base data set, so the agent list, an agent's page, the New agent flow and editing an agent work without a cluster, and so do the organizations with their members, models, connectors and egress policies and the credential form. Writes are kept in memory until the page reloads; an agent created or changed reports its new generation at once and the controller's verdict a few seconds later. `@giantswarm/backstage-plugin-agent-platform/fixtures` exports the Agent, RemoteMCPServer, ModelConfig and Harness objects the fixture Kubernetes API lists. An organization's Models, Connectors and Egress tables and the Cost page's By model table no longer fail on a row named like one of their columns, such as a model named `default`.
+- 6374412: In fixture mode, muster answers the New connector flow's transport probe (`core_mcpserver_detect`) and definition check (`core_mcpserver_validate`), and its tool catalogue describes them and the connector writes `core_mcpserver_create` and `core_mcpserver_update`. A unit test in each plugin finds every tool call with the TypeScript compiler and fails when a tool the pages call has no fixture handler and is not listed as not served; `@giantswarm/backstage-plugin-muster/testUtils`, a subpath for tests, exports the check.
+- 859651d: Fixture mode serves model hosting, outside production builds only: model-manager's and cluster-manager's tools and the fixture `ModelManagerApi` answer from the base data set, so Model hosting's Running models, GPU pools and Model cache, and its Serve, Import, Pull, Add backend and Add GPU node pool flows show data without a cluster. The data set of `@giantswarm/backstage-plugin-gs-common/fixtures` gains model-manager backends, GPU clusters with pools and cache claims, and hosted models. Writes are kept in memory until the page reloads; a serve moves through its phases, a pull and a new pool finish after a few seconds. A fixture MCP server can declare the input schemas `describeTool` answers.
+
+  Model hosting no longer logs React's "changed size between renders" warning once the environments that can download models are known.
+
+- 3b65ce4: Fixture mode serves muster's data, outside production builds only: the connectors in every state, their tools, resources and prompts, the person's sign-in status, toolsets and presets, the workflows and their runs with steps and statistics, and MCP usage and latency, all from the base data set; the unreachable installation's reads fail as they do for real. `@giantswarm/backstage-plugin-muster/fixtures` exports the `MCPServer` and `Workflow` objects the fixture Kubernetes API lists, and the fixture data set has toolset presets.
+- 959b908: Fixture mode serves scenarios, outside production builds only: `?fixtures=empty`, `many`, `long-names`, `loading` or `error` on any page switches the data set of the Agent Platform's and the Kubernetes fixture APIs without a restart, and `?fixtures=base` goes back. In `error`, muster fails with its own signed-out, unauthorised and unreachable errors. The persisted query caches of another scenario are never restored.
+
+  The Toolchains tab and the New toolchain page say "Toolchains could not be checked" when no environment's Muster could say whether it runs the toolchain-manager, with why (a refused sign-in, an ended session, no answer) and a Retry, instead of reading forever. muster's `useMusterServerAvailability` reports each installation's error (`errorOf`).
+
+- 21927b0: Fixture mode seeds a session waiting on muster's approval link, decided inline in the chat, and one waiting on a connector sign-in link. The fixture approval has a long, multi-line value.
+- 3a928db: In fixture mode, every seeded agent, connector, workspace, toolchain and toolchain source carries a `shows` note worded as its page shows its state ("Deploying: the agent's release did not become ready", "Sign in needed", "Not synchronized yet"), and `docs/fixtures-index.md` lists their paths in the base data set. The data set marks the agent whose Flux labels agent-manager cannot confirm and the one with a seeded approval exception (`FixtureAgent.seeded`), and the fixtures subpath of `@giantswarm/backstage-plugin-gs-common` exports `ORGANIZATION_PULL_REQUEST_INSTALLATION`, `OLDER_AGENT_MANAGER_INSTALLATION`, `UNCONFIRMED_AGENT_INSTALLATION`, `WITHOUT_TOOL_APPROVAL` and `AgentSeed`, from which agent-platform's fixtures take their installations.
+- c59425b: In fixture mode, every seeded organization and installation carries a `shows` note, which its record type requires: an organization's says what its page shows in its state (and, while ready, for the person's role there; on the unreachable installation, that it did not answer), an installation's whether the portal reaches it. `docs/fixtures-index.md` lists them under Organization and Installations, and its test fails when their notes don't each say something distinct. An installation now carries its `governance` mode, which muster's fixture reports; notes describe an item as seeded. The fixtures subpath of `@giantswarm/backstage-plugin-gs-common` exports `GovernanceMode` and `organizationShows`.
+- 6d4ec97: Fixture mode seeds a session "On a ChatGPT subscription" per installation, whose agent runs on the person's own ChatGPT login (a `chatgpt` ModelConfig in its namespace), with muster reporting the login connected. The gateway metrics leave that agent's calls unpriced.
+- 3b4a31f: Set no text below 12px in the muster workflow pages and state badges, and drop the local 12px overrides of `FactsColumn`, `TagList`, `TagsField` and `MarkerBadge`: the app now sets bui's 10px token to 12px everywhere. A problem under the New agent tools selection now shows an error icon beside its text. The 10px that stays uses the app's `--gs-font-size-exception` token. `ui-react/testUtils` adds `applyBuiStylesheets` and `resolvedFontSize` for tests of rendered text sizes.
+- 057b19d: The installation and session APIs move from gs to gs-react: the installations and their config store, the installation scope and `SharedInstallationScope`, the installation inventory and the home installation, the muted installations and the cluster access status (API refs, types and hooks), `gsAuthApiRef`, `gsFallbackSignInAuthApiRef`, `gsAuthProvidersApiRef` with their types and `useMainSessionEnd`, `mimirApiRef` with the Mimir response types and the query hooks `useMimirQuery`, `useMimirRangeQuery` and `useMimirAvailable`, `sanitizePromQLValue`, and the components `InventoryFailureGate`, `InstallationInventoryGate` and `InstallationScopeSelect`. gs keeps registering the API implementations. BREAKING (`@giantswarm/backstage-plugin-gs`): these symbols are no longer exported from gs, and neither are the Agentgateway metric constants and `KubeNamespaceCreated`, which come from gs-common. muster, bot-prs and review-queue no longer depend on gs.
+- 21927b0: The inline approval card shows everything muster's view covers, keeps Approve and Decline inert until seen for a second (Approve until all collapsed values are opened), and the muster backend sends the portal's workload token (`muster.workloadTokenFile`) as muster requires.
+- 22f9eaf: When a sign-in elsewhere ends the portal session in this browser (Dex refuses the refresh with "already been claimed by another client"), the Agent Platform shows "You signed in somewhere else" with a "Sign in again" button. Meanwhile the Customize tabs leave their counts out, the Connectors and Workflows tabs say they could not read the list instead of "None of your environments runs muster", and the sessions rail asks for a sign-in instead of "No sessions yet". After a reload, the sign-in page (shell-style and classic) shows the same notice above the sign-in options. The gs plugin adds `useMainSessionEnd` and `GSAuthProvidersApi.getMainSessionEnd`.
+- a7ecd9d: Keep the Workflows list and the Your sessions "By agent" table within their cards. The Workflows list shows all seven columns on a wide screen; in a narrower card it shows four, with each workflow's category, source and tags under its name, and stacks the rows below that. It takes no room for Category or Tags when no workflow listed has one. The By agent table keeps every figure on the row at every width: in a narrower card the turns and the reported cost show under the agent, and below that each agent is a stacked row with its sessions, turns, tokens, cost and reported cost.
+
+  `useFittingColumns` passes `columnsFor` the layout, `'full'`, `'narrow'` or `'compact'` (was a boolean), and while compact returns the compact columns with its minimum widths, each overridable with the new `compactMinWidths` option. The fixture data set gives workflows a category, tags and GitOps provenance, and some agents a runtime that reports a cost.
+
+- e36a91c: Use browser-localized event timestamps and shared minute/second clock formatters. Keep relative dates current.
+- 21927b0: The connector's tool settings (Test & Tools step, Change tool settings) stay available when muster lists none of its tools: after every tool is blocked, or with a Block rule alone, the stored entries and the rule for new tools can still be changed, and the list says why no tool is listed. With no row to write, Done saves a changed rule alone.
+- 21927b0: The connector's Test & Tools step and Tools tab tell apart unreadable settings (`approval.source: unavailable`) and approvals that cannot be answered now (`approval.unavailable`, shown as a warning with muster's reason).
+- dcab50b: `callTool` takes `urlElicitation: false` for a call whose page the caller opens itself: the call declares no URL elicitation to muster, is sent once and puts no page to the person. muster-backend's `/call` and `/call/progress` take the same `urlElicitation: false` in their body and refuse it together with an `input` answer.
+- a84f5ec: Recognise a connector's stored OAuth client by the Secret name muster now
+  generates, `<server>-muster-client-<10 of [a-z0-9]>`.
+- 21927b0: The connector wizard reads muster's `governance` mode from `core_mcpserver_list`: trusted pre-selects _Allow all_, governed or unknown _Recommended_. A stored _Block_ rule is kept when _Done_ writes the tools.
+- 21927b0: The connector wizard never assumes a trusted platform when the governance mode is unreadable: it uses _Recommended_ with a note.
+- 21927b0: Lucide icons on the effect badges and the "Edited" marker.
+- d9ead9d: The Connectors list no longer crashes when two organizations each own a connector of the same name: each is its own row, with its own state, tools and sign-in. A connector is identified by muster's key for it, read from muster's own `/servers/names` answer (so a muster outside the chart's namespace keeps working): its name in muster's namespace, `<namespace>/<name>` in an organization's. The list, its tools (`x_<namespace>_<name>_…`), the connector page's sign-in, Reconnect and Turn off/on, its resource and prompt counts, the usage and the Workflows page all use that key. An organization's connector offers no Edit or Remove, which muster refuses for it. While another connector shares its name, an organization's connector has no page link, in the list and in the command palette, where each such connector is its own entry under its display name. The muster plugin exports `connectorToolNamePrefix`, `isOrganizationServerKey`, `useMusterKeyedServers` and `serverListRows`.
+- 21927b0: `muster.installations[].publicUrl` names where an installation's muster serves its pages when not on the host of its `url`; the session page returns from approval and sign-in by it.
+- 21927b0: A connector created with a preset no longer reads as reviewed: Test & Tools opens it on that preset expanded against its tools, and the Tools tab says "not reviewed" until _Done_.
+- 21927b0: A connector edit goes through muster's split writes (`core_mcpserver_connect` for the connection, `core_mcpserver_update` for the rest) where muster has them; muster-backend answers their refusals with 422.
+- 21927b0: _Done_ on Test & Tools reads the settings again before saving and writes nothing if another admin changed them meanwhile.
+- 21927b0: Saving tool settings sends `expectedGeneration` where muster takes it; a conflict shows in the step and muster-backend answers 422.
+- 21927b0: Tool approval polish: clearer states where settings are unreadable, accessible setting pills, blocked tools no longer counted under _What it does_, one more preset check after a transient failure.
+- 21927b0: The connector wizard's test step offers the sign-in only while muster does not report the person as signed in to the connector, and checks again while the connector asks for one.
+- cede9aa: Show personal access status for connector families and their instances. A family waiting for sign-ins offers one Sign in that lists its waiting instances; a server that is not running shows its own state again.
+- a955988: The agent wizard's tools step says what blocks Continue: the line by the button names the problem (the selector count against the limit, or the selectors that are not valid), says to fix it under Selected, and its Show the problem button opens the individual tools and moves the focus to the problem. The reason under Selected, in the rail and in the summary bar of narrow frames, is body text in the danger tone. Each connector card states in words whether it is connected, needs a sign-in or is not connected, why it lists no tools, why Read-only cannot be picked, and what is selected; the chosen Read-only or All carries a check. The muster plugin exports `CONNECTOR_REACH_LABELS`, the `ConnectorReach` type and `SEVERITY_DOT_TONE`, the `StatusDot` tone of a connector's state.
+- d8681df: When the portal refuses the person's session token (for example after a restart of a portal without a database), the Agent Platform pages say that the portal session ended and to sign in again, with a Sign in again button, instead of "Failed user token verification". The credential form drops the typed value and opens the same request again after the sign-in. muster's `MusterUnauthorizedError` keeps the name the answer gives the error (`errorName`), so a page can tell the portal's own refusal from muster-backend's.
+- 3bcb127: Allow continuing the agent wizard while toolset checking is pending, bound filter requests to five seconds, and return toolset validation refusals as HTTP 422.
+- 287e3f5: Allow larger toolsets using the installed chart's selector cap and Muster's validation. Block Continue only when Muster refuses the toolset; when Muster does not answer, show the failure with a retry and let the person continue. Send selections as JSON so Unicode names fit the transport.
+- 21927b0: Tool approval follow-ups: clearer messages for partly saved agent edits and RBAC refusals, and "Change tool settings" stays enabled where muster does not report connector admin.
+- 21927b0: Tool settings can be filtered by approval setting (Allow, Ask, Block) beside search and "What it does".
+- 21927b0: A tool's effect is a badge with icon and explanation; an unsaved setting change reads "Edited, was Ask" with an accent edge on the row.
+- 21927b0: Search and filter the connector tool settings like the Tools tab; "Change tool settings" moves to the connector menu and is disabled with a reason without edit rights.
+- 30166ef: A connector muster does not reach no longer reads as one without tools. The agent wizard's Tools step shows its connection in the Customize page's words (Not connected, Partly connected, Deactivated) on its card, its catalogue row and its group's summary, instead of "0 tools", and counts the tools chosen from it that it cannot list now. The Connectors list shows "—" in its Tools column instead of "0 tools", and the connector's page says it is disconnected (or its state) and so shows no tools, with no count on its Tools tab. The muster plugin exports `CONNECTOR_REACH_LABELS`.
+- 9ebf632: The Agents list's connector logos and the agent page's Connectors section show each preset the toolset names first, by its label, with muster's icon for it, or a generic preset icon when muster sends none or an unusable one. `ToolsetPreset` gains the optional `icon`.
+- 3f98404: The Usage read-ahead from the home page also reads the Connectors section's installation-wide MCP usage and tool latency, so its first view of a long window opens from the cache and Mimir's results cache is warm. `muster-react` exports `useMcpUsagePrefetch` with the section's query keys (`mcpUsageQueryKey`, `mcpToolLatencyQueryKey`) and `MCP_USAGE_STALE_MS`.
+- f37a3f1: Starting a Session in a workspace without the grant of the workspace-manager's provider App now shows the sign-in card for the App instead of nothing: muster answers that call with its `auth_required` error naming the Apps, which muster-backend now passes on in its 401 (`error.apps`). The toolchain pages read the same answer as `grant_required` and show their sign-in. A start in a workspace that fails any other way now says "Session not started" with the reason. In the sign-in card, "Start without workspace" now sits directly beside the sign-in button, with the hint under both.
+- Updated dependencies [3e38874]
+- Updated dependencies [c0113f8]
+- Updated dependencies [7b2a341]
+- Updated dependencies [bd5f42a]
+- Updated dependencies [6ead71e]
+- Updated dependencies [1d76543]
+- Updated dependencies [78e874d]
+- Updated dependencies [f100bad]
+- Updated dependencies [d553603]
+- Updated dependencies [77d1c12]
+- Updated dependencies [63e27ab]
+- Updated dependencies [2f03302]
+- Updated dependencies [4536f3d]
+- Updated dependencies [6624da6]
+- Updated dependencies [dfc4bdf]
+- Updated dependencies [01a63aa]
+- Updated dependencies [0f3570e]
+- Updated dependencies [b06949e]
+- Updated dependencies [dbd826c]
+- Updated dependencies [21927b0]
+- Updated dependencies [2f03302]
+- Updated dependencies [168ca66]
+- Updated dependencies [c775cfb]
+- Updated dependencies [cefb9d4]
+- Updated dependencies [b3c8677]
+- Updated dependencies [4536f3d]
+- Updated dependencies [371fda2]
+- Updated dependencies [d97c11d]
+- Updated dependencies [afbcd7c]
+- Updated dependencies [859651d]
+- Updated dependencies [3b65ce4]
+- Updated dependencies [959b908]
+- Updated dependencies [694e2ae]
+- Updated dependencies [21927b0]
+- Updated dependencies [d49c447]
+- Updated dependencies [3a928db]
+- Updated dependencies [358d58d]
+- Updated dependencies [c59425b]
+- Updated dependencies [f28862b]
+- Updated dependencies [bba7299]
+- Updated dependencies [e8c5832]
+- Updated dependencies [6d4ec97]
+- Updated dependencies [1cb96a7]
+- Updated dependencies [baa68c7]
+- Updated dependencies [3b4a31f]
+- Updated dependencies [a673e4c]
+- Updated dependencies [057b19d]
+- Updated dependencies [7d735e1]
+- Updated dependencies [8f89413]
+- Updated dependencies [269c67b]
+- Updated dependencies [a7ecd9d]
+- Updated dependencies [e36a91c]
+- Updated dependencies [91515f9]
+- Updated dependencies [b76a24c]
+- Updated dependencies [b0fc821]
+- Updated dependencies [7befd90]
+- Updated dependencies [5dac044]
+- Updated dependencies [b623ab3]
+- Updated dependencies [21927b0]
+- Updated dependencies [06dfa3d]
+- Updated dependencies [a05070d]
+- Updated dependencies [0da4230]
+- Updated dependencies [d29861d]
+- Updated dependencies [2b04f75]
+- Updated dependencies [4988051]
+- Updated dependencies [2dd00c9]
+- Updated dependencies [a02eb7e]
+- Updated dependencies [99b5956]
+- Updated dependencies [23b1bed]
+- Updated dependencies [20e6659]
+- Updated dependencies [55a7ba6]
+- Updated dependencies [172b3de]
+- Updated dependencies [daa939d]
+- Updated dependencies [164b2e4]
+- Updated dependencies [416b463]
+- Updated dependencies [8949a13]
+- Updated dependencies [d29861d]
+- Updated dependencies [9d415e8]
+- Updated dependencies [3627dfd]
+- Updated dependencies [7e12f91]
+- Updated dependencies [b905271]
+- Updated dependencies [719239c]
+- Updated dependencies [6d4ec97]
+- Updated dependencies [671372c]
+- Updated dependencies [a5971c9]
+- Updated dependencies [f5615a0]
+- Updated dependencies [f1e56fe]
+- Updated dependencies [21927b0]
+- Updated dependencies [21927b0]
+- Updated dependencies [2c1d5dd]
+- Updated dependencies [c514d90]
+- Updated dependencies [3f98404]
+- Updated dependencies [35f1cdd]
+- Updated dependencies [c837c1f]
+- Updated dependencies [249a84a]
+- Updated dependencies [f37a3f1]
+  - @giantswarm/backstage-plugin-analytics-react@0.4.0
+  - @giantswarm/backstage-plugin-gs-common@0.24.0
+  - @giantswarm/backstage-plugin-kubernetes-react@2.0.0
+  - @giantswarm/backstage-plugin-ui-react@0.11.0
+  - @giantswarm/backstage-plugin-muster-react@0.2.0
+  - @giantswarm/backstage-plugin-gs-react@0.2.0
+  - @giantswarm/backstage-plugin-flux-react@0.15.2
+
 ## 0.5.0
 
 ### Minor Changes
