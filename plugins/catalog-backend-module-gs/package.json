@@ -36,7 +36,7 @@
     "@backstage/plugin-events-node": "backstage:^",
     "@giantswarm/backstage-plugin-gs-common": "^0.23.0",
     "@giantswarm/backstage-plugin-gs-node": "^0.5.0",
-    "@giantswarm/semver-ts": "github:giantswarm/semver-ts#v0.2.10",
+    "@giantswarm/semver-ts": "github:giantswarm/semver-ts#v0.2.15",
     "js-yaml": "^5.0.0"
   },
   "devDependencies": {
