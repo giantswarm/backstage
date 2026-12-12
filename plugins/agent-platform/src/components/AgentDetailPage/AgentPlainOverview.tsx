@@ -25,7 +25,12 @@ import {
 
 import { useAgentToolset } from '../../hooks/useAgentToolset';
 import { useAgentApproval } from '../../hooks/useAgentApproval';
-import { reportSummary } from '../../lib/agentApproval';
+import {
+  agentToolListOf,
+  entrySelector,
+  entrySetting,
+  reportSummary,
+} from '../../lib/agentApproval';
 import { useReachCatalogue } from '../../hooks/useReachCatalogue';
 import { useSkillCatalog } from '../../hooks/useSkillCatalog';
 import { underlyingModelLine } from '../../hooks/useUnderlyingModel';
@@ -45,7 +50,13 @@ import {
   type DiscoveredSkill,
 } from '../../lib/skills';
 import { connectorMarks, namedPresets } from '../../lib/connectorMarks';
-import { bindsGateway } from '../../lib/toolset';
+import { bindsGateway, type DeclaredToolset } from '../../lib/toolset';
+import {
+  PLATFORM_TOOLS_LABELS,
+  PLATFORM_TOOLS_PRESET,
+  platformToolsStatus,
+} from '../../lib/platformTools';
+import { useAgentManagerAgent } from '../../hooks/useAgentManagerAgent';
 import {
   describeReach,
   reachedConnectors,
@@ -317,6 +328,85 @@ function SkillsSection({
 }
 
 /**
+ * Whether the agent can use the platform's tools (agent chart 4.0 composes
+ * them into every agent): On, Off, Partly on where a more specific entry
+ * wins over an opt-out's Block (the entries named), and a link to the edit
+ * wizard's tools step, which changes it with a reviewed change. Shown for a
+ * chat-only agent too, which has no Tools tab.
+ */
+function PlatformToolsLine({
+  agent,
+  declared,
+  editToolsHref,
+}: {
+  agent: Agent;
+  declared: DeclaredToolset;
+  editToolsHref?: string;
+}) {
+  const {
+    agent: managerAgent,
+    isLoading: managerLoading,
+    failure: managerFailure,
+  } = useAgentManagerAgent(
+    agent.cluster,
+    agent.getNamespace() ?? '',
+    agent.getName(),
+  );
+  const entries = agentToolListOf(managerAgent);
+  // The platform's own servers, by their tool-group label, to resolve the
+  // entries that select one: read where a Block covers the platform's tools
+  // (on a preset that selects them, or the default) or the toolset names a
+  // server or tool, whose own setting may win over the preset's.
+  const needsServers =
+    declared.state === 'declared' &&
+    (managerAgent?.defaultApproval === 'Block' ||
+      declared.selectors.some(
+        selector =>
+          selector.startsWith('server:') || selector.startsWith('tool:'),
+      ) ||
+      entries?.some(
+        entry =>
+          [PLATFORM_TOOLS_PRESET, 'preset:full'].includes(
+            entrySelector(entry),
+          ) && entrySetting(entry) === 'Block',
+      ));
+  const own = useMusterServers(needsServers ? agent.cluster : undefined);
+  const platformServers = useMemo(
+    () => own.servers.filter(server => server.group === 'agent-platform'),
+    [own.servers],
+  );
+  // Settings or servers not read yet, or not readable, or read only in part
+  // (muster's own servers missing): an On or Off from a partial reading could
+  // hide a Block or an exception, so nothing is said.
+  const serversUnread =
+    needsServers &&
+    (own.isLoading || own.isUnavailable || Boolean(own.isPartial));
+  const unread = managerLoading || Boolean(managerFailure) || serversUnread;
+  const { status, exceptions, blocked } = platformToolsStatus(
+    declared,
+    entries,
+    platformServers,
+    managerAgent?.defaultApproval,
+  );
+  if (unread || status === 'unknown') {
+    return null;
+  }
+  return (
+    <Text variant="body-small" color="secondary">
+      Platform tools: {PLATFORM_TOOLS_LABELS[status]}
+      {exceptions.length > 0 && ` (still selected: ${exceptions.join(', ')})`}
+      {blocked.length > 0 && ` (blocked: ${blocked.join(', ')})`}
+      {editToolsHref && (
+        <>
+          {' · '}
+          <Link to={editToolsHref}>Change</Link>
+        </>
+      )}
+    </Text>
+  );
+}
+
+/**
  * What the agent can reach, in the words the composer's reach line uses —
  * read from the toolset it declares; the exact tools are the Tools tab. The
  * connectors it names, and the servers it binds directly rather than through
@@ -327,10 +417,12 @@ function ConnectorsSection({
   agent,
   isFailing,
   toolsHref,
+  editToolsHref,
 }: {
   agent: Agent;
   isFailing: boolean;
   toolsHref?: string;
+  editToolsHref?: string;
 }) {
   // The agent's approval settings in one line, the tools themselves on the
   // Tools tab (tool approval).
@@ -435,6 +527,11 @@ function ConnectorsSection({
           Asks before every call: {asksFirst.join(', ')}
         </Text>
       )}
+      <PlatformToolsLine
+        agent={agent}
+        declared={declared}
+        editToolsHref={editToolsHref}
+      />
       {approval.active && approval.report.status === 'ready' && (
         <Text variant="body-small" color="secondary">
           Approval:{' '}
@@ -522,6 +619,11 @@ export type AgentPlainOverviewProps = {
   modelServing: ClientServingSummary | undefined;
   /** The Tools tab, which resolves the toolset to exact tools. */
   toolsHref?: string;
+  /**
+   * The edit wizard's tools step, where the platform's tools are turned on or
+   * off with a reviewed change. Absent when the page cannot write the agent.
+   */
+  editToolsHref?: string;
   /** Opens Update all skills to latest. Absent when the page cannot write the agent. */
   onUpdateSkills?: () => void;
   /** Opens the edit page, where skills are added. Absent when not editable. */
@@ -549,6 +651,7 @@ export function AgentPlainOverview({
   modelConfig,
   modelServing,
   toolsHref,
+  editToolsHref,
   onUpdateSkills,
   onAddSkills,
   isGitOpsOwned,
@@ -597,6 +700,7 @@ export function AgentPlainOverview({
         agent={agent}
         isFailing={failure?.field === 'tools'}
         toolsHref={toolsHref}
+        editToolsHref={editToolsHref}
       />
 
       <TechnicalDetailsFoldOut

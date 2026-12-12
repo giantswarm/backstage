@@ -53,6 +53,8 @@ import musterPlugin, {
   CustomizeConnectorsPanel,
   CustomizeMusterProvider,
   CustomizeWorkflowsPanel,
+  PLATFORM_CONNECTORS_PARAM,
+  PlatformConnectorsMenu,
   useMusterCustomizeCounts,
 } from '@giantswarm/backstage-plugin-muster';
 import { RETIRED_CONNECTOR_GROUP_TAGS } from '@giantswarm/backstage-plugin-muster-react';
@@ -205,6 +207,44 @@ function CreateAction({
     >
       {create.label}
     </ButtonLink>
+  );
+}
+
+/**
+ * A tab's action beside the search: its create action; on Connectors also the
+ * menu that shows or hides the platform's own connectors, which the list
+ * leaves out at first (rarely needed, so out of the way).
+ */
+function TabAction({
+  tab,
+  create,
+  fullWidth,
+}: {
+  tab: CustomizeTabId;
+  create: CustomizeTab['create'];
+  fullWidth: boolean;
+}) {
+  if (tab === 'workspaces') {
+    return <CreateWorkspaceButton fullWidth={fullWidth} />;
+  }
+  if (tab !== 'connectors') {
+    return create ? (
+      <CreateAction create={create} fullWidth={fullWidth} />
+    ) : null;
+  }
+  return (
+    <Flex
+      align="center"
+      gap="2"
+      style={fullWidth ? { width: '100%' } : undefined}
+    >
+      {create && (
+        <div style={fullWidth ? { flex: '1 1 auto' } : undefined}>
+          <CreateAction create={create} fullWidth={fullWidth} />
+        </div>
+      )}
+      <PlatformConnectorsMenu />
+    </Flex>
   );
 }
 
@@ -392,11 +432,7 @@ function CustomizeTabContent({ tab }: { tab: CustomizeTab }) {
                 onChange={setSearch}
               />
             </div>
-            {tab.id === 'workspaces' ? (
-              <CreateWorkspaceButton fullWidth={isPhone} />
-            ) : (
-              create && <CreateAction create={create} fullWidth={isPhone} />
-            )}
+            <TabAction tab={tab.id} create={create} fullWidth={isPhone} />
           </Flex>
         </Flex>
         <TabPanel tab={tab.id} search={search} />
@@ -448,6 +484,22 @@ function DefaultTabRedirect() {
 }
 
 /**
+ * A retired sub-tab's query string: its tag picked, and for the platform's own
+ * connectors (`agent-platform`, the Internal sub-tab) the list showing them
+ * too (`?platform=show`), which it leaves out at first, filters included.
+ */
+function retiredGroupSearch(search: string, tag: string) {
+  const tagged = withTagsSearch(search, [tag]);
+  if (tag !== 'agent-platform') {
+    return tagged;
+  }
+  const params = new URLSearchParams(tagged);
+  params.set(PLATFORM_CONNECTORS_PARAM, 'show');
+  const query = params.toString().replace(/%2C/gi, ',');
+  return query ? `?${query}` : '';
+}
+
+/**
  * A retired Connectors sub-tab (`RETIRED_CONNECTOR_GROUP_TAGS`), sent to the
  * Connectors list filtered by the tag it became, keeping the rest of the
  * query string.
@@ -459,7 +511,7 @@ function RetiredConnectorGroupRedirect({ tag }: { tag: string }) {
     <Navigate
       to={{
         pathname: `${customize}/connectors`,
-        search: withTagsSearch(search, [tag]),
+        search: retiredGroupSearch(search, tag),
       }}
       replace
     />

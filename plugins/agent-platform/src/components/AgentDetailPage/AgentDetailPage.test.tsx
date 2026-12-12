@@ -215,6 +215,8 @@ let managerAgent:
       managed: string;
       releaseWithheld?: string;
       helmRelease?: { gitOpsUnconfirmed?: string };
+      defaultApproval?: string;
+      toolSettings?: unknown;
     }
   | undefined;
 let isReadingManagerAgent = false;
@@ -330,7 +332,9 @@ jest.mock('../../hooks/useReachCatalogue', () => ({
   useReachCatalogue: () => undefined,
 }));
 // The installation's connectors, as `serverInfoOf` reads them.
-const mockMusterServers: { servers: ServerInfo[] } = { servers: [] };
+const mockMusterServers: { servers: ServerInfo[]; isPartial?: boolean } = {
+  servers: [],
+};
 const mockUseMusterServers = jest.fn();
 jest.mock('../../hooks/useMusterServers', () => ({
   useMusterServers: (installation: string | undefined) => {
@@ -343,6 +347,7 @@ jest.mock('../../hooks/useMusterServers', () => ({
       labels: labelsOf(mockMusterServers.servers),
       isLoading: false,
       isUnavailable: false,
+      isPartial: mockMusterServers.isPartial,
     };
   },
 }));
@@ -2529,6 +2534,110 @@ describe('AgentDetailPage: the frame and the plain Overview', () => {
         'Sessions',
         'Usage',
       ]);
+    });
+
+    describe('the platform tools line', () => {
+      const PLATFORM_TOOLSET = {
+        declared: {
+          state: 'declared',
+          carrier: 'pr-reviewer',
+          selectors: ['server:github', 'preset:agent-platform'],
+        },
+        isReading: false,
+        isUnreadable: false,
+      };
+
+      it('says On for an agent whose chart composes the platform tools', async () => {
+        withAgentManager();
+        mockUseAgentToolset.mockReturnValue(PLATFORM_TOOLSET);
+        stubResources({ resource: makeAgent() });
+
+        await renderShell();
+
+        expect(
+          await screen.findByText(/Platform tools: On/),
+        ).toBeInTheDocument();
+      });
+
+      it('says Off where the default Blocks them', async () => {
+        withAgentManager();
+        managerAgent = { managed: 'helmrelease', defaultApproval: 'Block' };
+        mockUseAgentToolset.mockReturnValue(PLATFORM_TOOLSET);
+        stubResources({ resource: makeAgent() });
+
+        await renderShell();
+
+        expect(
+          await screen.findByText(/Platform tools: Off/),
+        ).toBeInTheDocument();
+      });
+
+      it('says nothing while the settings are read', async () => {
+        withAgentManager();
+        isReadingManagerAgent = true;
+        mockUseAgentToolset.mockReturnValue(PLATFORM_TOOLSET);
+        stubResources({ resource: makeAgent() });
+
+        await renderShell();
+
+        expect(screen.queryByText(/Platform tools:/)).toBeNull();
+      });
+
+      describe('where an opt-out keeps a platform server', () => {
+        const OPT_OUT_TOOLSET = {
+          ...PLATFORM_TOOLSET,
+          declared: {
+            ...PLATFORM_TOOLSET.declared,
+            selectors: ['preset:agent-platform', 'server:agent-manager'],
+          },
+        };
+        const agentManagerServer: ServerInfo = {
+          name: 'agent-manager',
+          displayName: 'agent-manager',
+          group: 'agent-platform',
+          toolNamePrefix: 'x_agent-manager',
+          oauth: false,
+        };
+
+        beforeEach(() => {
+          withAgentManager();
+          managerAgent = {
+            managed: 'helmrelease',
+            toolSettings: [
+              { 'preset:agent-platform': 'Block' },
+              { 'server:agent-manager': 'Ask' },
+            ],
+          };
+          mockUseAgentToolset.mockReturnValue(OPT_OUT_TOOLSET);
+          mockMusterServers.servers = [agentManagerServer];
+          stubResources({ resource: makeAgent() });
+        });
+
+        afterEach(() => {
+          mockMusterServers.servers = [];
+          mockMusterServers.isPartial = undefined;
+        });
+
+        it('says Partly on and names the server', async () => {
+          await renderShell();
+
+          expect(
+            await screen.findByText(
+              /Platform tools: Partly on \(still selected: server:agent-manager\)/,
+            ),
+          ).toBeInTheDocument();
+        });
+
+        it('says nothing where only part of the catalogue was read', async () => {
+          mockMusterServers.servers = [];
+          mockMusterServers.isPartial = true;
+
+          await renderShell();
+
+          await screen.findByText('Overview');
+          expect(screen.queryByText(/Platform tools:/)).toBeNull();
+        });
+      });
     });
 
     it('leaves the Tools tab out for a gateway-bound agent declaring preset:none', async () => {
