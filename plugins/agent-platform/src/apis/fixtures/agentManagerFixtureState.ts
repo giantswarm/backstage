@@ -28,6 +28,7 @@ import {
   type KubeObjectInterface,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
 
+import { hasChanges } from '../../lib/agentEdit';
 import type {
   AgentApprovalChange,
   AgentApprovalGrant,
@@ -2673,6 +2674,35 @@ export class AgentManagerFixtureState {
     this.mustWriteAgentsIn(installation, args.namespace);
     const agent = this.stored(installation, args.namespace, args.name);
     mustBeAt(agent, args.expectedGeneration);
+    const { before, tools, fallback, granted, kept, dropped, generation } =
+      this.prepareApprovalChange(installation, agent, args);
+    agent.tools = tools;
+    agent.toolset = selectorsOf(tools);
+    agent.defaultApproval = fallback;
+    agent.grants = [...kept, ...granted];
+    agent.generation = generation;
+    agent.writtenAt = this.now();
+    this.changed();
+    return {
+      agent: { namespace: agent.namespace, name: agent.name },
+      tools,
+      default: fallback ?? null,
+      before: { tools: before, default: null },
+      toolSettings: tools,
+      defaultApproval: fallback,
+      grants: agent.grants,
+      dropped,
+      sessionsUpdated: true,
+      warnings: [],
+      dryRun: false,
+    };
+  }
+
+  private prepareApprovalChange(
+    installation: string,
+    agent: StoredAgent,
+    args: AgentApprovalChange & { namespace: string },
+  ) {
     this.mustTakeSettings(
       installation,
       args.namespace,
@@ -2738,26 +2768,7 @@ export class AgentManagerFixtureState {
       fallback,
       generation,
     );
-    agent.tools = tools;
-    agent.toolset = selectorsOf(tools);
-    agent.defaultApproval = fallback;
-    agent.grants = [...kept, ...granted];
-    agent.generation = generation;
-    agent.writtenAt = this.now();
-    this.changed();
-    return {
-      agent: { namespace: agent.namespace, name: agent.name },
-      tools,
-      default: fallback ?? null,
-      before: { tools: before, default: null },
-      toolSettings: tools,
-      defaultApproval: fallback,
-      grants: agent.grants,
-      dropped,
-      sessionsUpdated: true,
-      warnings: [],
-      dryRun: false,
-    };
+    return { before, tools, fallback, granted, kept, dropped, generation };
   }
 
   getAgentStatus(
@@ -2974,14 +2985,31 @@ export class AgentManagerFixtureState {
     );
   }
 
-  validateAgent(installation: string, spec: AgentSpec): ValidateAgentResult {
+  validateAgent(
+    installation: string,
+    spec: AgentSpec & { approval?: AgentApprovalChange },
+  ): ValidateAgentResult {
     this.mustKnowNamespace(installation, spec.namespace);
     this.checkCreateList(installation, spec);
-    return this.validation(
-      installation,
-      this.recordOf(installation, spec),
-      'create',
-    );
+    const record = this.recordOf(installation, spec);
+    const validation = this.validation(installation, record, 'create');
+    if (!spec.approval || !validation.valid) return validation;
+    try {
+      this.mustWriteAgentsIn(installation, spec.namespace);
+      this.prepareApprovalChange(installation, record, {
+        ...spec.approval,
+        namespace: spec.namespace,
+      });
+      return { ...validation, approvalChecked: true };
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      return {
+        ...validation,
+        valid: false,
+        errors: [reason],
+        refused: [reason],
+      };
+    }
   }
 
   createAgent(
@@ -3094,12 +3122,61 @@ export class AgentManagerFixtureState {
 
   validateUpdate(
     installation: string,
-    update: AgentUpdate & { mode?: string },
+    update: AgentUpdate & { mode?: string; approval?: AgentApprovalChange },
   ): ValidateAgentResult {
     commitsAgent(update.mode, installation);
     const agent = this.stored(installation, update.namespace, update.name);
     this.checkAccessList(installation, agent, update);
-    return this.validation(installation, this.merged(agent, update), 'update');
+    const next = this.merged(agent, update);
+    const validation = this.validation(installation, next, 'update');
+    if (!validation.valid) return validation;
+    const {
+      approval,
+      mode: _mode,
+      expectedGeneration: _generation,
+      ...agentUpdate
+    } = update;
+    const previous = agent.grants ?? [];
+    const firstSave =
+      !approval || hasChanges(agentUpdate)
+        ? settleGrants(
+            installation,
+            previous,
+            next.tools ?? next.toolset ?? [],
+            next.defaultApproval,
+            next.generation ?? 1,
+          )
+        : { kept: previous, dropped: [] };
+    if (approval) {
+      try {
+        const { tools, fallback, dropped } = this.prepareApprovalChange(
+          installation,
+          { ...next, grants: firstSave.kept },
+          {
+            ...approval,
+            namespace: update.namespace,
+          },
+        );
+        return {
+          ...this.validation(
+            installation,
+            { ...next, tools, defaultApproval: fallback },
+            'update',
+          ),
+          approvalChecked: true,
+          dropped: [...firstSave.dropped, ...dropped],
+        };
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        return {
+          ...validation,
+          valid: false,
+          errors: [reason],
+          refused: [reason],
+        };
+      }
+    }
+    return { ...validation, dropped: firstSave.dropped };
   }
 
   /**

@@ -502,7 +502,7 @@ function describeAgent(
 ): string | undefined {
   if (!isStartableAgent(agent)) {
     if (agent.readiness === 'ready' && agent.isSessionPending) {
-      return 'Checking whether a session can start…';
+      return 'Loading…';
     }
     const reason = agent.sessionBlocker ?? agent.readinessMessage;
     return reason ? `Unavailable: ${shorten(reason)}` : 'Unavailable right now';
@@ -625,6 +625,15 @@ export function NewSessionComposer({
   // What the picker lists: the startable agents, or every agent when the
   // unavailable ones are shown disabled.
   const listed = showUnavailable ? agents : offered;
+  // No agent is read yet and more are coming: the composer stands in its place
+  // with the picker waiting, so the page does not pop in when they arrive.
+  const readingAgents = isLoadingAgents && listed.length === 0;
+  // Every agent listed is still being checked for whether it can start a
+  // session as the person: none can be chosen yet.
+  const checkingSessions =
+    isLoadingAgents &&
+    offered.length === 0 &&
+    listed.some(agent => agent.readiness === 'ready' && agent.isSessionPending);
 
   /**
    * The only agent on offer, when there is exactly one.
@@ -1080,12 +1089,18 @@ export function NewSessionComposer({
   };
 
   let caption: ReactNode;
-  if (awaitingAgent) {
+  if (awaitingAgent && readingAgents) {
+    caption = 'Reading your agents…';
+  } else if (checkingSessions) {
+    caption = 'Loading…';
+  } else if (awaitingAgent) {
     caption = 'Choose an agent first.';
   } else if (isTooLong) {
     caption = `That prompt is ${text.length} characters; the limit is ${MESSAGE_TEXT_MAX_LENGTH}.`;
   } else if (attached.isPreparing) {
     caption = 'Reading the images…';
+  } else if (readingAgents) {
+    caption = 'Reading your agents…';
   } else if (isLoadingAgents) {
     caption = 'Still checking the remaining environments for agents…';
   } else {
@@ -1208,7 +1223,9 @@ export function NewSessionComposer({
               setSearchText('');
             }
           }}
-          placeholder={pickerPlaceholder}
+          placeholder={
+            readingAgents ? 'Reading your agents…' : pickerPlaceholder
+          }
           // The search text is held here so the options can be the matches,
           // agents found by name first, and so the Recent and Favorites groups
           // can step aside while a search is typed. Without `groupByNamespace`
@@ -1224,7 +1241,7 @@ export function NewSessionComposer({
               filter: () => true,
             },
           })}
-          isDisabled={isStarting || noChoice}
+          isDisabled={isStarting || noChoice || readingAgents}
         />
       )}
       {offersWorkspaces && selectedAgent && (

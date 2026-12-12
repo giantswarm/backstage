@@ -278,6 +278,18 @@ const useStyles = makeStyles({
     '&:has(.bui-FieldLabelWrapper)': {
       alignItems: 'flex-end',
     },
+    // At phone width the labelled fields (Usage's Environment, Organization
+    // and Time range) go two to a row and share it, instead of one narrow
+    // field per row: three fields took a third of the first screen. Buttons
+    // beside them keep their own width.
+    [PHONE_MEDIA]: {
+      '& > :has(.bui-FieldLabelWrapper)': {
+        flex: '1 1 calc(50% - 4px)',
+        width: 'auto',
+        minWidth: 0,
+        maxWidth: '100%',
+      },
+    },
   },
   tabs: {
     marginTop: 24,
@@ -532,8 +544,9 @@ function isExpandedOnly(element: Element, isPhone: boolean): boolean {
  * {@link SHELL_PAGE_COMPACT_HEADER_HEIGHT_VAR}, which the content's
  * `scroll-margin-top` reads: a focused control, a fold-out scrolling itself
  * into view and an anchor all land below the compact header. Expanded, the
- * header scrolls with the page and the variable is cleared. Without
- * `ResizeObserver` (tests) it measures once per mode.
+ * header scrolls with the page and the variable is cleared. A resize of the
+ * header is applied in the next frame. Without `ResizeObserver` (tests) it
+ * measures once per mode.
  */
 function useCompactHeaderLayout(
   header: HTMLElement | null,
@@ -554,19 +567,38 @@ function useCompactHeaderLayout(
         root.style.removeProperty(SHELL_PAGE_COMPACT_HEADER_HEIGHT_VAR);
         return;
       }
-      spacer.style.height = `${Math.max(0, expandedHeight.current - height)}px`;
-      root.style.setProperty(
-        SHELL_PAGE_COMPACT_HEADER_HEIGHT_VAR,
-        `${Math.ceil(height)}px`,
-      );
+      // Written only when it changed: an unchanged write still costs a layout.
+      const spacerHeight = `${Math.max(0, expandedHeight.current - height)}px`;
+      if (spacer.style.height !== spacerHeight) {
+        spacer.style.height = spacerHeight;
+      }
+      const headerHeight = `${Math.ceil(height)}px`;
+      if (
+        root.style.getPropertyValue(SHELL_PAGE_COMPACT_HEADER_HEIGHT_VAR) !==
+        headerHeight
+      ) {
+        root.style.setProperty(
+          SHELL_PAGE_COMPACT_HEADER_HEIGHT_VAR,
+          headerHeight,
+        );
+      }
     };
     measure();
+    // A resize (a rotation, the sidebar animating) is applied in the next
+    // frame, not inside the observer's callback: writing the spacer there
+    // moves the content in the frame being observed, which the browser
+    // reports as a ResizeObserver loop.
+    let frame = 0;
     const observer =
       typeof ResizeObserver === 'undefined'
         ? undefined
-        : new ResizeObserver(measure);
+        : new ResizeObserver(() => {
+            cancelAnimationFrame(frame);
+            frame = requestAnimationFrame(measure);
+          });
     observer?.observe(header);
     return () => {
+      cancelAnimationFrame(frame);
       observer?.disconnect();
       root.style.removeProperty(SHELL_PAGE_COMPACT_HEADER_HEIGHT_VAR);
     };

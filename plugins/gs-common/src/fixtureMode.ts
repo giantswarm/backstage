@@ -42,6 +42,9 @@ export const FIXTURE_MCP_SERVERS = {
  *   `tarragon`'s API groups cannot be read (the installation inventory).
  * - `no-org-create` -- the base data set, but the person may create no
  *   organization (no agent-platform:organizations-admin).
+ * - `send-not-accepted` -- the base data set, but kagent does not take a
+ *   message until its fourth try, as while a session's runtime is resumed.
+ * - `send-never-accepted` -- the same, but kagent never takes one.
  */
 export const FIXTURE_SCENARIOS = [
   'base',
@@ -52,6 +55,8 @@ export const FIXTURE_SCENARIOS = [
   'error',
   'mixed-fleet',
   'no-org-create',
+  'send-not-accepted',
+  'send-never-accepted',
 ] as const;
 export type FixtureScenario = (typeof FIXTURE_SCENARIOS)[number];
 

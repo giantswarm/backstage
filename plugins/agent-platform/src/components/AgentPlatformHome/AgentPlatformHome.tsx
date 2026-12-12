@@ -10,6 +10,8 @@ import {
 } from 'react';
 import {
   EmptyStateCard,
+  NARROW_QUERY,
+  PHONE_MAX_HEIGHT,
   ShellDocumentTitle,
   UnreachableInstallationsAlert,
 } from '@giantswarm/backstage-plugin-ui-react';
@@ -67,6 +69,7 @@ import { QueryClientProvider } from '../QueryClientProvider';
 import { ServingProvider } from '../ServingProvider';
 import { SessionsDataProvider, useSessions } from '../SessionsDataProvider';
 import { SlackPromoBanner } from '../SlackPromoBanner';
+import { InstallAppBanner } from '../InstallAppBanner';
 import { NEW_SESSION_DRAFT_NAME, StartNewSession } from '../StartNewSession';
 import { greeting } from './helpers';
 import { OrganizationDirectoryProvider } from '../OrganizationDirectoryProvider';
@@ -79,22 +82,29 @@ const UsagePrefetch = lazy(() =>
 
 const useStyles = makeStyles({
   /**
-   * Centers the whole new-session block in the content area, vertically and
-   * horizontally, as the prototype's Main artboard does. The height is the
-   * viewport less the mobile bottom bar (`--agent-shell-mobile-bar-height` is
-   * 0px on desktop and 56px + the home-indicator inset at phone width —
-   * agent-shell.css owns it), so the centered block never hides behind the
-   * bar. `min-height`, not `height`: content taller than the viewport pushes
-   * the page into normal scrolling instead of clipping at the top.
+   * Holds the greeting and the composer at a fixed share of the view from its
+   * top, as the prototype's Main artboard places them, instead of centering
+   * the whole block: what arrives under the composer later (the recent
+   * agents, the reach line, warnings and banners) then flows in below and
+   * never moves what is already there.
    */
-  centered: {
-    display: 'flex',
-    flexDirection: 'column',
-    justifyContent: 'center',
-    minHeight: 'calc(100dvh - var(--agent-shell-mobile-bar-height, 0px))',
+  anchored: {
+    marginTop: '20dvh',
     // JSS puts the fallback first, so browsers without dvh keep vh.
     fallbacks: {
-      minHeight: 'calc(100vh - var(--agent-shell-mobile-bar-height, 0px))',
+      marginTop: '20vh',
+    },
+    // On a phone held upright, a little room above the greeting, but not
+    // 20dvh: that pushes the composer down, and it shrinks as the keyboard
+    // opens (index.html's interactive-widget=resizes-content), so the
+    // greeting would jump.
+    [`@media ${NARROW_QUERY}`]: {
+      marginTop: 24,
+    },
+    // A short view (a phone held sideways, a short window) has no room to
+    // spare above the greeting: the composer would fall below the fold.
+    [`@media (max-height: ${PHONE_MAX_HEIGHT}px)`]: {
+      marginTop: 0,
     },
   },
 });
@@ -290,10 +300,19 @@ function AgentPlatformHomeContent({
       : undefined;
   // The installation's default agent, as agent-manager names it: preselected
   // when nothing else is, and listed first. The home installation's wins.
+  // An installation whose agents are still being checked counts already, so
+  // its default is not preceded by another one's that the check then replaces
+  // in front of the person.
   const startableInstallations = useMemo(
     () => [
       ...new Set(
-        agents.filter(isStartableAgent).map(agent => agent.installation),
+        agents
+          .filter(
+            agent =>
+              isStartableAgent(agent) ||
+              (agent.readiness === 'ready' && agent.isSessionPending),
+          )
+          .map(agent => agent.installation),
       ),
     ],
     [agents],
@@ -398,11 +417,10 @@ function AgentPlatformHomeContent({
   );
 
   return (
-    // `mb="0"`: bui's Container adds a bottom margin of its own, which made
-    // the page ~32px taller than the view it centres in — a scroll for
-    // nothing, on every phone (T22 P6).
-    <Container py="6" mb="0" className={classes.centered}>
-      <Box maxWidth="720px" mx="auto" width="100%">
+    // `mb="0"`: bui's Container adds a bottom margin of its own, a scroll for
+    // nothing on every phone (T22 P6).
+    <Container py="6" mb="0">
+      <Box maxWidth="720px" mx="auto" width="100%" className={classes.anchored}>
         <Flex direction="column" gap="6">
           <Flex direction="column" align="center" gap="2">
             <Text as="h1" variant="title-medium">
@@ -496,6 +514,8 @@ function AgentPlatformHomeContent({
             resourceName="agents"
             isLoading={isLoading}
           />
+          {/* Phones only, and only where the portal can be installed. */}
+          <InstallAppBanner />
           <SlackPromoBanner />
         </Flex>
       </Box>

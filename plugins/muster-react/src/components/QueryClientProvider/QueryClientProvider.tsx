@@ -48,8 +48,9 @@ export function shouldRetryMusterQuery(failureCount: number, error: unknown) {
 }
 
 // Module-level client so all mounts (list page, detail page) share one live
-// QueryClient. No persistence: workflow executions are live data.
-const queryClient = new QueryClient({
+// QueryClient. No persistence: workflow executions are live data. Not exported
+// from the package: other plugins reach it only through the hooks here.
+export const musterQueryClient = new QueryClient({
   defaultOptions: {
     queries: {
       refetchOnWindowFocus: false,
@@ -60,7 +61,7 @@ const queryClient = new QueryClient({
 
 export const QueryClientProvider = ({ children }: { children: ReactNode }) => {
   return (
-    <TanstackQueryClientProvider client={queryClient}>
+    <TanstackQueryClientProvider client={musterQueryClient}>
       {children}
     </TanstackQueryClientProvider>
   );

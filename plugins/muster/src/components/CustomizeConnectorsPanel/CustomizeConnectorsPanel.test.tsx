@@ -2093,6 +2093,10 @@ describe('CustomizeConnectorsPanel', () => {
     it('narrows the stacked rows with the filters', async () => {
       await renderPanel();
 
+      // Folded behind one button at phone width (CatalogFilterBar).
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Filters', expanded: false }),
+      );
       await userEvent.click(
         await screen.findByRole('button', {
           name: /Filter by connection/,

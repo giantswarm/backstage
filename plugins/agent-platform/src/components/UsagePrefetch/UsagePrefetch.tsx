@@ -3,6 +3,7 @@ import {
   SharedInstallationScope,
   type UsageWindowDays,
 } from '@giantswarm/backstage-plugin-gs-react';
+import { useMcpUsagePrefetch } from '@giantswarm/backstage-plugin-muster-react';
 import { useLlmUsageView } from '../../hooks/useLlmUsageView';
 import { useUsageOrganizations } from '../../hooks/useUsageOrganizations';
 import {
@@ -13,9 +14,10 @@ import {
 } from '../../lib/usagePrefetch';
 
 /**
- * Reads the Usage screen's Cost tab ahead, in the background, so its first
- * view opens from the cache instead of waiting for Mimir: every caller's
- * spend over a long window is seconds per query on the raw counters.
+ * Reads the Usage screen's Cost tab and Connectors section ahead, in the
+ * background, so their first view opens from the cache instead of waiting for
+ * Mimir: every caller's spend, and every connector's calls, over a long window
+ * is seconds per query on the raw counters, tens of seconds on a cold Mimir.
  *
  * Mounted by the home page inside its providers (the query client is the
  * plugin's one, shared with the Usage screen). It waits a few seconds so the
@@ -65,7 +67,18 @@ function UsageWindowPrefetch({
     kind: 'days',
     days,
   });
-  const settled = view.state !== 'loading' && !organizations.isLoading;
+  // The Connectors section's installation-wide usage too: its first read of
+  // a long window is Mimir computing it, tens of seconds.
+  const connectors = useMcpUsagePrefetch({
+    installation: view.installation,
+    hours: days * 24,
+    // Beside the Cost reads, not after them.
+    enabled: true,
+  });
+  const settled =
+    view.state !== 'loading' &&
+    !organizations.isLoading &&
+    !connectors.isLoading;
   useEffect(() => {
     if (settled) {
       onDone(days);

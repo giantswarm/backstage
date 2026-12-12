@@ -21,9 +21,10 @@ import {
   NotificationSheet,
 } from '../NotificationInbox';
 import { homeRouteRef } from '../routes';
+import { useSidewaysPhone } from '../PhonePinState';
 import { RailFrame } from './RailFrame';
 import { RailItem } from './RailItem';
-import { type RailLayout, useBarItemStyles } from './railLayout';
+import { type RailLayout } from './railLayout';
 import { SkipLink } from './SkipLink';
 
 const useStyles = makeStyles({
@@ -35,14 +36,22 @@ const useStyles = makeStyles({
     position: 'fixed',
     left: 0,
     right: 0,
-    bottom: 0,
     zIndex: 1000,
-    // The shell's one source of truth for how much the bar covers
-    // (agent-shell.css): sidebarConfig.mobileSidebarHeight plus the iOS
-    // home-indicator inset, which the padding reserves so the items stay
-    // above it. The session composer docks above the same variable.
-    height: `var(--agent-shell-mobile-bar-height, ${sidebarConfig.mobileSidebarHeight}px)`,
-    paddingBottom: 'env(safe-area-inset-bottom)',
+    // Its top sits at --agent-shell-mobile-bar-height (agent-shell.css):
+    // sidebarConfig.mobileSidebarHeight plus the live bottom inset, the
+    // shell's one source of truth for how much the bar covers, which the
+    // session composer docks above. The bar is as tall as the largest inset
+    // needs and pulled down by what the live one does not use, the layout
+    // Chrome's edge-to-edge guide asks for: a padding on the live inset
+    // makes Chrome on Android keep its chin, a blank strip under the bar
+    // that stays above the keyboard while typing.
+    height: `calc(${sidebarConfig.mobileSidebarHeight}px + var(--agent-shell-max-inset-bottom, 0px))`,
+    paddingBottom: 'var(--agent-shell-max-inset-bottom, 0px)',
+    bottom:
+      'calc(env(safe-area-inset-bottom, 0px) - var(--agent-shell-max-inset-bottom, 0px))',
+    // Fixed to the viewport, so the body's notch padding misses it.
+    paddingLeft: 'env(safe-area-inset-left)',
+    paddingRight: 'env(safe-area-inset-right)',
     boxSizing: 'border-box',
     background: 'var(--agent-shell-rail-bg, var(--bui-bg-neutral-1))',
     borderTop: '1px solid var(--bui-border-1)',
@@ -152,24 +161,10 @@ function PaletteSearchItem({
   className: string;
   hintClassName: string;
 }) {
-  const barClasses = useBarItemStyles();
+  // A phone's Search is a page, the `search` nav item; this is the desktop
+  // rail's ⌘K palette.
   if (!CommandPalette) {
     return null;
-  }
-  if (layout === 'bar') {
-    // A phone has no ⌘K to hint at: the icon and its label, nothing else.
-    return (
-      <CommandPalette
-        renderTrigger={open => (
-          <li className={barClasses.slot}>
-            <button type="button" className={barClasses.item} onClick={open}>
-              <SearchIcon fontSize="small" />
-              <span className={barClasses.label}>Search</span>
-            </button>
-          </li>
-        )}
-      />
-    );
   }
   const compact = layout === 'collapsed';
   const shortcut = /mac|iphone|ipad|ipod/i.test(navigator.platform)
@@ -225,6 +220,7 @@ export function AgentShellNav() {
 function AgentShellRail() {
   const classes = useStyles();
   const { isPinned, toggleSidebarPinState, isMobile } = useSidebarPinState();
+  const sideways = useSidewaysPhone();
   const portals = usePortals();
   const organizationsAvailable = useOrganizationsAvailable();
   const organizationsRoute = useRouteRef(
@@ -243,7 +239,7 @@ function AgentShellRail() {
   const inProfileMenu = items.filter(
     item =>
       item.position === 'profileMenu' ||
-      (isMobile && item.phone === 'profileMenu'),
+      ((isMobile || sideways) && item.phone === 'profileMenu'),
   );
 
   // The skip link sits outside the rail, fixed to the top left of the
@@ -273,17 +269,63 @@ function AgentShellRail() {
                   layout="bar"
                   menuItems={'menu' in item ? inProfileMenu : undefined}
                 />
-                {item.id === SEARCH_FOLLOWS.bar && (
-                  <PaletteSearchItem
-                    layout="bar"
-                    className={classes.railButton}
-                    hintClassName={classes.shortcutHint}
-                  />
-                )}
               </Fragment>
             ))}
           </ul>
         </nav>
+        <NotificationSheet />
+      </>
+    );
+  }
+
+  // A phone held sideways (PhonePinState): the bar's items in a slim rail on
+  // the left, collapsed for good, so the short side keeps its height for the
+  // content. The profile, with its menu, sits at the rail's foot as on a
+  // desktop.
+  if (sideways) {
+    const inRail = [...top, ...bottom].filter(
+      item => item.phone !== 'profileMenu',
+    );
+    const railItem = (item: (typeof inRail)[number]) => (
+      <Fragment key={item.id}>
+        <RailItem
+          item={item}
+          layout="collapsed"
+          menuItems={'menu' in item ? inProfileMenu : undefined}
+        />
+      </Fragment>
+    );
+    const sidewaysList = `${classes.list} ${classes.compactList}`;
+    return (
+      <>
+        <SkipLink />
+        <RailFrame resizable={false}>
+          <Flex
+            direction="column"
+            gap="3"
+            py="3"
+            px="2"
+            className={classes.column}
+          >
+            {/* The logo leads home, as on the collapsed desktop rail. */}
+            <Link
+              standalone
+              href={homeRoute?.()}
+              aria-label="Agent Platform"
+              className={`${classes.logo} ${classes.compactLogo}`}
+            >
+              <LogoIcon />
+            </Link>
+            <ul className={sidewaysList}>
+              {inRail.filter(item => !('menu' in item)).map(railItem)}
+            </ul>
+            <Box pt="2" className={classes.bottom}>
+              <ul className={sidewaysList}>
+                {inRail.filter(item => 'menu' in item).map(railItem)}
+              </ul>
+            </Box>
+          </Flex>
+        </RailFrame>
         <NotificationSheet />
       </>
     );

@@ -72,6 +72,7 @@ import {
   serveModelRouteRef,
   servingRouteRef,
   sessionDetailRouteRef,
+  searchRouteRef,
   sessionsRouteRef,
   skillsRouteRef,
   usageConnectorsRouteRef,
@@ -242,6 +243,37 @@ const sessionsPage = PageBlueprint.make({
         <ShellPageRoot title="Sessions">
           <AgentPlatformCookieAuth>
             <SessionsRouter />
+          </AgentPlatformCookieAuth>
+        </ShellPageRoot>
+      );
+    },
+  },
+});
+
+// A phone's Search (`/find`): the ⌘K palette's search as a page, so on a
+// phone it fills the content space like the other sections, with the nav in
+// view, instead of a full-screen overlay over nothing. A desktop keeps the
+// palette; the page answers there too, for a link that was shared. Not
+// `/search`: that is the classic portal's Backstage search.
+const searchPage = PageBlueprint.make({
+  name: 'search',
+  if: AGENT_SHELL_ON,
+  params: {
+    // eslint-disable-next-line giantswarm/no-restricted-syntax -- the Search page's route definition
+    path: '/find',
+    routeRef: searchRouteRef,
+    noHeader: true,
+    loader: async () => {
+      const [{ SearchPage }, { AgentPlatformCookieAuth }, { ShellPageRoot }] =
+        await Promise.all([
+          import('./components/CommandPalette'),
+          import('./components/AgentPlatformCookieAuth'),
+          import('./components/ShellPageRoot'),
+        ]);
+      return (
+        <ShellPageRoot title="Search">
+          <AgentPlatformCookieAuth>
+            <SearchPage />
           </AgentPlatformCookieAuth>
         </ShellPageRoot>
       );
@@ -560,6 +592,7 @@ export const agentPlatformPlugin = createFrontendPlugin({
   ],
   extensions: [
     sessionsPage,
+    searchPage,
     usagePage,
     profilePage,
     organizationsPage,
@@ -586,6 +619,7 @@ export const agentPlatformPlugin = createFrontendPlugin({
     newAgentTools: newAgentToolsRouteRef,
     newAgentReview: newAgentReviewRouteRef,
     sessions: sessionsRouteRef,
+    search: searchRouteRef,
     sessionDetail: sessionDetailRouteRef,
     skills: skillsRouteRef,
     newSkill: newSkillRouteRef,

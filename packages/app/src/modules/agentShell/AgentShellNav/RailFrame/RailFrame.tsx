@@ -10,7 +10,9 @@ const useStyles = makeStyles({
   rail: {
     position: 'fixed',
     top: 0,
-    left: 0,
+    // Clear of a sideways phone's notch, as the body's padding keeps the
+    // content (agent-shell.css); zero everywhere else.
+    left: 'env(safe-area-inset-left)',
     bottom: 0,
     zIndex: 1000,
     background: 'var(--agent-shell-rail-bg, var(--bui-bg-neutral-1))',

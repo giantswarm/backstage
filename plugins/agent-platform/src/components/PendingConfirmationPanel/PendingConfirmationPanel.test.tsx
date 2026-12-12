@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 
 import type { PendingConfirmation } from '../../lib/kagentHitl';
 import { MESSAGE_TEXT_MAX_LENGTH } from '../SessionComposer';
+import { ANSWER_NOT_ACCEPTED_MESSAGE } from '../../apis';
 import { PendingConfirmationPanel } from './PendingConfirmationPanel';
 import {
   mockDesktopLayout,
@@ -555,6 +556,38 @@ describe('PendingConfirmationPanel', () => {
     );
   });
 
+  describe('an answer kagent did not take yet', () => {
+    it('says it is being sent again, with no error', () => {
+      renderPanel(approval, { isAnswering: true, isRetrying: true });
+
+      expect(screen.getByRole('status')).toHaveTextContent(
+        "The agent's workspace is being restored. Sending again…",
+      );
+      expect(screen.queryByText('Answer not sent')).not.toBeInTheDocument();
+    });
+
+    it('offers to send it again once its retries are spent', async () => {
+      const onResend = jest.fn();
+      renderPanel(approval, {
+        error: ANSWER_NOT_ACCEPTED_MESSAGE,
+        onResend,
+      });
+
+      expect(screen.getByText('Answer not sent')).toBeInTheDocument();
+      expect(screen.getByText(ANSWER_NOT_ACCEPTED_MESSAGE)).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Send again' }));
+      expect(onResend).toHaveBeenCalledTimes(1);
+      expect(onAnswer).not.toHaveBeenCalled();
+    });
+
+    it('offers no Send again for any other failure', () => {
+      renderPanel(approval, { error: 'kagent refused the answer' });
+      expect(
+        screen.queryByRole('button', { name: 'Send again' }),
+      ).not.toBeInTheDocument();
+    });
+  });
+
   describe('answering in your own words', () => {
     it('offers a text box beside a choice list, since choices are not exhaustive', () => {
       // The live examples end in "Something else (I'll explain)", and typed words
@@ -991,7 +1024,7 @@ describe('PendingConfirmationPanel on a phone (T22 B2, B21)', () => {
   const phoneRule = (element: Element, name: string) => {
     const className = [...element.classList].find(each => each.includes(name))!;
     return new RegExp(
-      `@media \\(max-width: 599\\.95px\\) \\{\\s*\\.${escape(
+      `@media \\(max-width: 599\\.95px\\)[^{]*\\{\\s*\\.${escape(
         className,
       )} \\{([^}]*)\\}`,
     ).exec(injectedCss())?.[1];

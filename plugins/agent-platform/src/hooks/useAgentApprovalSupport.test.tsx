@@ -19,6 +19,47 @@ function wrapperFor(api: Partial<MusterApi>, client: QueryClient) {
 }
 
 describe('useAgentApprovalSupport', () => {
+  it.each([
+    { property: 'tools', tool: 'create_agent' },
+    { property: 'approval', tool: 'validate_agent' },
+  ] as const)(
+    'reads $tool to discover $property',
+    async ({ property, tool }) => {
+      const describeTool = jest
+        .fn()
+        .mockResolvedValue({ inputSchema: { properties: { [property]: {} } } });
+      const { result } = renderHook(
+        () => useAgentApprovalSupport('example', property),
+        {
+          wrapper: wrapperFor({ describeTool }, new QueryClient()),
+        },
+      );
+      await waitFor(() => expect(result.current).toBe('supported'));
+      expect(describeTool).toHaveBeenCalledWith(
+        `x_agent-manager_${tool}`,
+        'example',
+      );
+    },
+  );
+
+  it('distinguishes an absent approval argument from an unreadable schema', async () => {
+    const describeTool = jest
+      .fn()
+      .mockResolvedValueOnce({ inputSchema: { properties: {} } })
+      .mockRejectedValue(new Error('muster answered 503'));
+    const { result, rerender } = renderHook(
+      (installation: string) =>
+        useAgentApprovalSupport(installation, 'approval'),
+      {
+        initialProps: 'earlier-version',
+        wrapper: wrapperFor({ describeTool }, new QueryClient()),
+      },
+    );
+    await waitFor(() => expect(result.current).toBe('unsupported'));
+    rerender('unavailable');
+    await waitFor(() => expect(result.current).toBe('unread'));
+  });
+
   it('keeps a known answer when a later re-read fails', async () => {
     const describeTool = jest
       .fn()

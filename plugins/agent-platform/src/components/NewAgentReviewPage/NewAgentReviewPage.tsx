@@ -277,6 +277,7 @@ function CreateAgentReview() {
   const formRuntime = useFormHarnessRuntime();
   // Not before the sign-in tool is decided, nor before agent-manager says
   // whether it takes tags: the spec would differ from what Create sends.
+  const proposal = followUp ? { ...spec, approval: followUp } : spec;
   const validation = useValidateAgent(
     state.installation,
     isComplete &&
@@ -284,7 +285,7 @@ function CreateAgentReview() {
       !signIn.isLoading &&
       !isInfoLoading &&
       !approvalPending
-      ? spec
+      ? proposal
       : undefined,
   );
   const creation = useCreateAgent(state.installation);
@@ -293,6 +294,9 @@ function CreateAgentReview() {
   >();
 
   const dryRun = validation.result;
+  const approvalPreviewUnconfirmed = Boolean(
+    followUp && dryRun?.valid && !dryRun.approvalChecked,
+  );
   const violations = dryRun?.errors ?? [];
   const notes = dryRun?.notes ?? [];
   const canWrite =
@@ -300,7 +304,8 @@ function CreateAgentReview() {
     !approvalPending &&
     !approvalUnknown &&
     !approvalFailure &&
-    Boolean(dryRun) &&
+    Boolean(dryRun?.valid) &&
+    !approvalPreviewUnconfirmed &&
     violations.length === 0 &&
     !validation.failure;
   const isBusy = creation.isDeploying || creation.isCommitting;
@@ -571,6 +576,13 @@ function CreateAgentReview() {
           />
         )}
         <ApprovalChartRefusal failure={validation.failure} />
+        {approvalPreviewUnconfirmed && (
+          <Alert
+            status="warning"
+            title="The connector exception could not be checked"
+            description="Remove the exception on the Tools step to create this agent. This installation cannot preview the grant."
+          />
+        )}
         {validation.failure?.kind === 'refused' &&
           !noApprovalChartRefusal(validation.failure) && (
             <Alert

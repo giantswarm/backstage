@@ -6,6 +6,7 @@ import Router from 'express-promise-router';
 import request from 'supertest';
 import {
   KagentFailure,
+  sendNotAcceptedError,
   upstreamError,
   UpstreamReason,
   withKagentFailure,
@@ -153,6 +154,35 @@ describe('kagentErrorHandler', () => {
       'Request failed with status 500',
       expect.anything(),
     );
+  });
+
+  it('answers a send kagent did not take as a 503 with Retry-After, at info', async () => {
+    const { app, logger } = buildApp(() =>
+      sendNotAcceptedError(
+        "The agent on installation 'gazelle' could not take the message yet.",
+        2500,
+      ),
+    );
+    const response = await request(app).get(PATH);
+
+    expect(response.status).toBe(503);
+    expect(response.headers['retry-after']).toBe('3');
+    expect(response.body).toMatchObject({
+      error: { name: 'SendNotAcceptedError', retryAfterMs: 2500 },
+      response: { statusCode: 503 },
+    });
+    expect(logger.info).toHaveBeenCalledWith(
+      'kagent did not take a send; the client sends it again',
+      { retryAfterMs: 2500 },
+    );
+    expect(logger.warn).not.toHaveBeenCalled();
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it('rounds a sub-second delay up to one second', async () => {
+    const { app } = buildApp(() => sendNotAcceptedError('not yet', 100));
+    const response = await request(app).get(PATH);
+    expect(response.headers['retry-after']).toBe('1');
   });
 
   it('passes any other error on to the middleware', async () => {

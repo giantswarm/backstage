@@ -8,7 +8,8 @@ import {
   readKagentInstallationsFromConfig,
   TURN_PENDING_ERROR_NAME,
 } from './KagentClient';
-import { kagentFailureOf } from './kagent/errors';
+import { httpStatusOf, kagentFailureOf } from './kagent/errors';
+import { sendNotAccepted } from './kagent/testing/errorInfo';
 import { A2A_EXTENSIONS_HEADER, HITL_EXTENSION_URI } from './kagent/hitl';
 import { A2A_PROTOCOL_VERSION, A2A_VERSION_HEADER } from './kagent/protocol';
 import {
@@ -775,6 +776,83 @@ describe('KagentClient against a fake controller', () => {
           new AbortController().signal,
         ),
       ).rejects.toMatchObject({ name: 'NotFoundError' });
+    });
+  });
+
+  describe('a send kagent did not take yet', () => {
+    /** A client whose controller refuses every send with `refusal`. */
+    function refusingSends(refusal: () => ConnectError) {
+      const { A2AService } =
+        require('./kagent/gen/a2a_pb') as typeof import('./kagent/gen/a2a_pb');
+      return new KagentClient(
+        installation,
+        logger,
+        createRouterTransport(router => {
+          router.service(A2AService, {
+            // eslint-disable-next-line require-yield
+            async *sendStreamingMessage() {
+              throw refusal();
+            },
+            sendMessage() {
+              throw refusal();
+            },
+          });
+        }),
+        500,
+        500,
+      );
+    }
+
+    it('is a retryable 503 carrying kagent’s delay, not a busy session', async () => {
+      const client = refusingSends(() => sendNotAccepted('100'));
+      const error = await client
+        .streamMessage(
+          's1',
+          AGENT,
+          { messageId: 'm1', text: 'hello' },
+          USER,
+          new AbortController().signal,
+        )
+        .catch((e: unknown) => e);
+
+      expect(error).toMatchObject({
+        name: 'SendNotAcceptedError',
+        retryAfterMs: 100,
+      });
+      expect(httpStatusOf(error as Error)).toBe(503);
+      expect((error as Error).message).not.toContain('still working');
+    });
+
+    it('is the same on the unary send', async () => {
+      const client = refusingSends(() => sendNotAccepted('400'));
+      await expect(
+        client.sendMessage('s1', AGENT, { messageId: 'm1', text: 'x' }, USER),
+      ).rejects.toMatchObject({
+        name: 'SendNotAcceptedError',
+        retryAfterMs: 400,
+      });
+    });
+
+    it('keeps an active task a 409', async () => {
+      const client = refusingSends(
+        () =>
+          new ConnectError(
+            'session s1 already has an active task',
+            Code.FailedPrecondition,
+          ),
+      );
+      await expect(
+        client.streamMessage(
+          's1',
+          AGENT,
+          { messageId: 'm1', text: 'x' },
+          USER,
+          new AbortController().signal,
+        ),
+      ).rejects.toMatchObject({
+        name: 'ConflictError',
+        message: expect.stringContaining('still working'),
+      });
     });
   });
 

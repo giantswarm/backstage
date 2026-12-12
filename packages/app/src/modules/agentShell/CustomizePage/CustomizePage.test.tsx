@@ -7,7 +7,7 @@ import {
   mockPhoneLayout,
 } from '@giantswarm/backstage-plugin-ui-react/testUtils';
 import musterPlugin from '@giantswarm/backstage-plugin-muster';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type ReactNode, useState } from 'react';
 import {
@@ -512,6 +512,40 @@ describe('CustomizePage', () => {
         width: '100%',
       });
       expect(screen.getByText('Agents panel, search “”')).toBeInTheDocument();
+    });
+
+    it('lists the sections at /customize instead of opening a tab', async () => {
+      layout = mockPhoneLayout();
+      await renderCustomize('/customize?installation=golem');
+
+      expect(screen.getByTestId('location')).toHaveTextContent(
+        '/customize?installation=golem',
+      );
+      const list = screen.getByRole('list', { name: 'Customize sections' });
+      const agents = within(list).getByRole('link', { name: /^Agents/ });
+      expect(agents).toHaveTextContent('Who does the work in your sessions.');
+      expect(agents).toHaveTextContent('5');
+      expect(agents).toHaveAttribute(
+        'href',
+        '/customize/agents?installation=golem',
+      );
+      expect(
+        within(list).getByRole('link', { name: /^Connectors/ }),
+      ).toHaveTextContent('7');
+      expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+    });
+
+    it('opens a section as a page of its own, with a way back', async () => {
+      layout = mockPhoneLayout();
+      await renderCustomize('/customize/skills');
+
+      expect(
+        screen.getByRole('heading', { level: 1, name: 'Skills' }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('link', { name: 'Back to Customize' }),
+      ).toHaveAttribute('href', '/customize');
+      expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
     });
 
     it('keeps the search at 360px beside the action on a wide viewport', async () => {

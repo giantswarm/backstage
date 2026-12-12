@@ -21,6 +21,7 @@ import {
   WorkflowTagSource,
 } from '@giantswarm/backstage-plugin-muster';
 import { useAgentShellArea } from './agentArea';
+import { PhonePinState } from './PhonePinState';
 import { RailWidthProvider } from './RailWidthProvider';
 import { ShellMain } from './ShellMain';
 import { SignedInElsewhereAlert } from './SignedInElsewhereAlert';
@@ -68,17 +69,19 @@ function AgentShellLayout({
         <ShellDocumentTitleProvider suffix="Agent Platform">
           <RailWidthProvider active={shellActive}>
             <SidebarPage>
-              {nav}
-              {shellActive ? (
-                <ShellMain>
-                  <SignedInElsewhereAlert />
-                  <TagVocabularyProvider sources={TAG_SOURCES}>
-                    {content}
-                  </TagVocabularyProvider>
-                </ShellMain>
-              ) : (
-                content
-              )}
+              <PhonePinState active={shellActive}>
+                {nav}
+                {shellActive ? (
+                  <ShellMain>
+                    <SignedInElsewhereAlert />
+                    <TagVocabularyProvider sources={TAG_SOURCES}>
+                      {content}
+                    </TagVocabularyProvider>
+                  </ShellMain>
+                ) : (
+                  content
+                )}
+              </PhonePinState>
             </SidebarPage>
           </RailWidthProvider>
         </ShellDocumentTitleProvider>

@@ -10,9 +10,10 @@ import {
 /**
  * The Agent Platform on a phone (375×812, touch; the `agentlab-mobile`
  * project): the bottom bar's five items and the Profile menu that holds the
- * rest (T22 D1), the scrolling tab strips with their edge fades and an
- * underline that stays under the selected tab (T72), and no sideways page
- * scroll on the pages a person reads on a phone.
+ * rest (T22 D1), Customize's list of sections in place of its tab strip,
+ * Usage's scrolling tab strip with an underline that stays under the selected
+ * tab (T72), no sideways page scroll on the pages a person reads on a
+ * phone, and a session page that survives being turned sideways and back.
  */
 
 const bar = (page: Page) =>
@@ -52,11 +53,15 @@ test('the bottom bar holds New session · Sessions · Search · Customize · Pro
     admin.getByRole('heading', { level: 1, name: 'Sessions' }),
   ).toBeVisible();
 
-  await nav.getByRole('button', { name: 'Search' }).click();
-  const palette = admin.getByRole('dialog');
-  await expect(palette).toBeVisible();
-  await admin.keyboard.press('Escape');
-  await expect(palette).toBeHidden();
+  // A phone's Search is a page in the content space, the bar still in view,
+  // not the palette's full-screen overlay.
+  await nav.getByRole('link', { name: 'Search' }).click();
+  await expect(admin).toHaveURL(/\/find$/);
+  await expect(
+    admin.getByRole('combobox', { name: /^Search sessions, agents/ }),
+  ).toBeVisible();
+  await expect(admin.getByRole('dialog')).toHaveCount(0);
+  await expect(nav).toBeVisible();
 
   await nav.getByRole('link', { name: 'New session' }).click();
   await expect(admin).toHaveURL(/\/$/);
@@ -82,11 +87,6 @@ test('the Profile menu carries Usage and the Platform Portal on a phone', async 
     admin.getByRole('heading', { level: 1, name: 'Usage' }),
   ).toBeVisible();
 });
-
-/** The phone tab strip around `tablist`: RouteTabs' scroll container. */
-function stripOf(tablist: Locator): Locator {
-  return tablist.locator('xpath=ancestor::div[contains(@class,"bui-Tabs")]/..');
-}
 
 /**
  * The selected tab's underline sits under the selected tab: bui's active
@@ -121,100 +121,49 @@ async function expectUnderlineUnderSelected(tablist: Locator, what: string) {
     .toBe('under');
 }
 
-test('Customize’s tab strip scrolls sideways with fades, the underline under the selected tab, and the page never scrolls sideways', async ({
+test('Customize lists its sections on a phone, each opening a page of its own with a way back', async ({
   admin,
 }) => {
-  await open(admin, '/customize/agents');
-  const tablist = admin.getByRole('main').getByRole('tablist').first();
-  await expect(tablist.getByRole('tab')).toHaveCount(6);
-  // The counts arrive with the data: measured before them, the six bare
-  // labels can just fit. Workspaces counts only what it could read: without
-  // the person's sign-in to workspace-manager in muster (a GitHub App grant
-  // the suite cannot give) it carries no count, not "(0)" — checked on its
-  // own tab below.
-  const counted = tablist
-    .getByRole('tab')
-    .filter({ hasNotText: /^Workspaces/ });
-  await expect(counted).toHaveCount(5);
-  for (const tab of await counted.all()) {
-    await expect(tab).toHaveText(/\(\d+\)$/, { timeout: 60_000 });
+  await open(admin, '/customize');
+  const main = admin.getByRole('main');
+  await expect(main.getByRole('tablist')).toHaveCount(0);
+  const list = main.getByRole('list', { name: 'Customize sections' });
+  // Agents, Skills, Connectors, Models, Workflows and Network policies at
+  // least; Workspaces and Toolchains where the lab runs their managers.
+  const rows = list.getByRole('link');
+  await expect.poll(() => rows.count()).toBeGreaterThanOrEqual(6);
+  for (const row of await rows.all()) {
+    const box = await row.boundingBox();
+    expect(box!.height, 'a 44px touch target').toBeGreaterThanOrEqual(44);
   }
-  await expect(
-    tablist.getByRole('tab', { name: /^Workspaces/ }).locator('[data-count]'),
-    'the Workspaces count is read or left out, not loading',
-  ).toHaveCount(0, { timeout: 60_000 });
-  const strip = stripOf(tablist);
+  // A count once read, never "0" for what could not be read.
+  await expect(list.getByRole('link', { name: /^Agents/ })).toHaveText(/\d+$/, {
+    timeout: 60_000,
+  });
+  await expectNoHorizontalScroll(admin, 'Customize');
 
-  const geometry = () =>
-    strip.evaluate(el => ({
-      scrollWidth: el.scrollWidth,
-      clientWidth: el.clientWidth,
-      scrollLeft: el.scrollLeft,
-      overflowX: getComputedStyle(el).overflowX,
-      start: el.hasAttribute('data-overflow-start'),
-      end: el.hasAttribute('data-overflow-end'),
-      mask:
-        getComputedStyle(el).maskImage ||
-        getComputedStyle(el).getPropertyValue('-webkit-mask-image'),
-    }));
-
-  const first = await geometry();
-  expect(first.overflowX, 'the strip scrolls on its own').toBe('auto');
-  expect(
-    first.scrollWidth,
-    'six tabs with counts are wider than a phone',
-  ).toBeGreaterThan(first.clientWidth);
-  expect(first.start, 'nothing before the first tab').toBe(false);
-  expect(first.end, 'more tabs after the visible ones').toBe(true);
-  expect(first.mask, 'the end fades out').toContain('linear-gradient');
-  await expectUnderlineUnderSelected(tablist, 'Agents');
-  await expectNoHorizontalScroll(admin, 'Customize · Agents');
-
-  // A tab off the end: selecting it scrolls the strip, not the page, and the
-  // underline follows it there.
-  await tablist.getByRole('tab', { name: /^Workflows/ }).click();
+  await list.getByRole('link', { name: /^Workflows/ }).click();
   await expect(admin).toHaveURL(/\/customize\/workflows/);
   await expect(
-    tablist.getByRole('tab', { name: /^Workflows/ }),
-  ).toHaveAttribute('aria-selected', 'true');
-  await expect
-    .poll(async () => (await geometry()).scrollLeft, {
-      message: 'the strip scrolled the selected tab into view',
-    })
-    .toBeGreaterThan(0);
-  const scrolled = await geometry();
-  expect(scrolled.start, 'tabs before the visible ones fade in').toBe(true);
-  await expect(tablist.getByRole('tab', { name: /^Workflows/ })).toBeInViewport(
-    { ratio: 1 },
-  );
-  await expectUnderlineUnderSelected(tablist, 'Workflows, scrolled');
+    main.getByRole('heading', { level: 1, name: 'Workflows' }),
+  ).toBeVisible();
+  await expect(main.getByRole('tablist')).toHaveCount(0);
   await expectNoHorizontalScroll(admin, 'Customize · Workflows');
 
-  // Swiping the strip back leaves the underline where the tab is.
-  await strip.evaluate(el => el.scrollTo({ left: 0 }));
-  await expect.poll(async () => (await geometry()).scrollLeft).toBe(0);
-  await expectUnderlineUnderSelected(tablist, 'Workflows, strip scrolled back');
+  await main.getByRole('link', { name: 'Back to Customize' }).click();
+  await expect(admin).toHaveURL(/\/customize(\?.*)?$/);
+  await expect(list).toBeVisible();
 
-  for (const tab of ['skills', 'connectors', 'models', 'workspaces']) {
+  for (const tab of [
+    'agents',
+    'skills',
+    'connectors',
+    'models',
+    'workspaces',
+  ]) {
     await open(admin, `/customize/${tab}`);
     await expectNoHorizontalScroll(admin, `Customize · ${tab}`);
   }
-
-  // On its own tab: a count once the person's workspaces are read, none while
-  // the sign-in to workspace-manager stands in the way.
-  const main = admin.getByRole('main');
-  const workspacesTab = main
-    .getByRole('tablist')
-    .first()
-    .getByRole('tab', { name: /^Workspaces/ });
-  await expect(workspacesTab.locator('[data-count]')).toHaveCount(0, {
-    timeout: 60_000,
-  });
-  await expect(workspacesTab).toHaveText(
-    (await main.getByTestId('workspaces-sign-in').isVisible())
-      ? /^Workspaces$/
-      : /^Workspaces \(\d+\)$/,
-  );
 });
 
 test('Usage’s tabs and pages fit a phone', async ({ admin }) => {
@@ -270,4 +219,50 @@ test('the hosting pages and Sessions fit a phone', async ({ admin }) => {
     await expect(admin.getByRole('heading', { level: 1 })).toBeVisible();
     await expectNoHorizontalScroll(admin, path);
   }
+});
+
+/**
+ * Turning the phone: the session page's compact header measured itself
+ * synchronously in its ResizeObserver, and a rotation looped it ("ResizeObserver
+ * loop completed with undelivered notifications"), which the dev server shows
+ * as a crash. Sideways the bar gives way to the slim rail on the left.
+ */
+test('a session page survives turning the phone sideways and back', async ({
+  admin,
+}) => {
+  await open(admin, '/sessions');
+  const first = admin.locator('a[href^="/sessions/"]').first();
+  test.skip((await first.count()) === 0, 'the lab has no session to open yet');
+  await first.click();
+  await expect(admin).toHaveURL(/\/sessions\/[^/]+\/[^/]+$/);
+  await admin.evaluate(() => {
+    const seen: string[] = [];
+    (window as unknown as { __rotationErrors: string[] }).__rotationErrors =
+      seen;
+    window.addEventListener('error', event => seen.push(event.message));
+  });
+
+  const portrait = admin.viewportSize()!;
+  try {
+    for (let turn = 0; turn < 3; turn++) {
+      await admin.setViewportSize({
+        width: portrait.height,
+        height: portrait.width,
+      });
+      await expect(bar(admin)).not.toHaveClass(/agent-shell-mobile-bar/);
+      await admin.setViewportSize(portrait);
+      await expect(bar(admin)).toHaveClass(/agent-shell-mobile-bar/);
+    }
+    // Give a looping observer its frames to report.
+    await admin.waitForTimeout(500);
+  } finally {
+    await admin.setViewportSize(portrait);
+  }
+
+  expect(
+    await admin.evaluate(
+      () =>
+        (window as unknown as { __rotationErrors: string[] }).__rotationErrors,
+    ),
+  ).toEqual([]);
 });

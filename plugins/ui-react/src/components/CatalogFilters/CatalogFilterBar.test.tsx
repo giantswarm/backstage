@@ -1,7 +1,17 @@
 import { useMemo } from 'react';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { CatalogFilterBar, CatalogNoMatch } from './CatalogFilterBar';
+import {
+  mockDesktopLayout,
+  mockPhoneLayout,
+  type MockedLayout,
+} from '../../testUtils';
+import {
+  CatalogFilterBar,
+  CatalogNoMatch,
+  PHONE_FOLD_MIN_DIMENSIONS,
+} from './CatalogFilterBar';
+import type { CatalogFilterDimension } from './catalogFilters';
 import type { CatalogFacet } from './catalogFilters';
 import { useCatalogFilters } from './useCatalogFilters';
 
@@ -296,5 +306,82 @@ describe('CatalogNoMatch', () => {
     );
     expect(screen.getByText('No agents match “ops”.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
+  });
+});
+
+describe('CatalogFilterBar at phone width', () => {
+  let layout: MockedLayout | undefined;
+  afterEach(() => layout?.restore());
+
+  const dimension = (
+    id: string,
+    selected: string[] = [],
+  ): CatalogFilterDimension => ({
+    id,
+    label: id[0].toUpperCase() + id.slice(1),
+    options: [
+      { id: 'a', label: 'a', count: 1 },
+      { id: 'b', label: 'b', count: 1 },
+    ],
+    selected,
+  });
+  const many = (picked: string[] = []) =>
+    Array.from({ length: PHONE_FOLD_MIN_DIMENSIONS }, (_, index) =>
+      dimension(`facet${index}`, index === 0 ? picked : []),
+    );
+
+  it('folds many dropdowns behind one Filters button', async () => {
+    layout = mockPhoneLayout();
+    render(<CatalogFilterBar dimensions={many()} onSelect={jest.fn()} />);
+
+    expect(screen.queryByRole('group', { name: 'Filters' })).toBeNull();
+    const toggle = screen.getByRole('button', { name: 'Filters' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+    await userEvent.click(toggle);
+
+    expect(screen.getByRole('group', { name: 'Filters' })).toBeInTheDocument();
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle).toHaveFocus();
+  });
+
+  it('says how many facets narrow the list, and clears them folded', async () => {
+    layout = mockPhoneLayout();
+    const onClear = jest.fn();
+    render(
+      <CatalogFilterBar
+        dimensions={many(['a'])}
+        onSelect={jest.fn()}
+        onClear={onClear}
+      />,
+    );
+
+    expect(
+      screen.getByRole('button', { name: 'Filters (1)' }),
+    ).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Clear filters' }),
+    );
+    expect(onClear).toHaveBeenCalled();
+  });
+
+  it('keeps a couple of dropdowns in view', () => {
+    layout = mockPhoneLayout();
+    render(
+      <CatalogFilterBar
+        dimensions={[dimension('one'), dimension('two')]}
+        onSelect={jest.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('group', { name: 'Filters' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Filters' })).toBeNull();
+  });
+
+  it('never folds on a desktop', () => {
+    layout = mockDesktopLayout();
+    render(<CatalogFilterBar dimensions={many()} onSelect={jest.fn()} />);
+
+    expect(screen.getByRole('group', { name: 'Filters' })).toBeInTheDocument();
   });
 });

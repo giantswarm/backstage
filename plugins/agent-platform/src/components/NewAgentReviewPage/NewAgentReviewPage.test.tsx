@@ -208,6 +208,7 @@ type Scenario = {
   approval?: Record<string, AgentApprovalSetting>;
   /** What set_agent_approval does after the create: succeed, or throw this. */
   approvalError?: Error;
+  approvalPreview?: 'refused' | 'unchecked';
   /** Whether create_agent's schema can be read (`false`: it fails). */
   schemaReadable?: boolean;
 };
@@ -224,6 +225,16 @@ function makeMusterApi(scenario: Scenario = {}) {
             throw scenario.validateError;
           }
           const result = dryRunOf(args as AgentSpec);
+          if (args.approval && scenario.approvalPreview === 'refused') {
+            return {
+              ...result,
+              valid: false,
+              errors: ['Only a connector admin can grant this exception.'],
+            };
+          }
+          if (args.approval && !scenario.approvalPreview) {
+            return { ...result, approvalChecked: true };
+          }
           if (scenario.violations) {
             return { ...result, valid: false, errors: scenario.violations };
           }
@@ -612,6 +623,43 @@ describe('NewAgentReviewPage', () => {
       'example',
     );
   });
+
+  it.each(['refused', 'unchecked'] as const)(
+    'keeps Create disabled when the approval preview is %s',
+    async approvalPreview => {
+      const { callTool } = await renderReview({
+        approvalPreview,
+        toolset: ['tool:x_github_merge'],
+        approval: { 'tool:x_github_merge': 'Allow' },
+        approvalReport: [
+          {
+            name: 'x_github_merge',
+            server: 'github',
+            kind: 'tool',
+            approval: {
+              setting: 'ask',
+              source: 'tool',
+              entry: 'tool:x_github_merge',
+              admin: { setting: 'ask', source: 'tool' },
+            },
+          },
+        ],
+      });
+      expect(
+        await screen.findByText(
+          approvalPreview === 'refused'
+            ? 'Only a connector admin can grant this exception.'
+            : 'The connector exception could not be checked',
+        ),
+      ).toBeInTheDocument();
+      expect(deployButton()).toBeDisabled();
+      expect(callTool).not.toHaveBeenCalledWith(
+        'x_agent-manager_create_agent',
+        expect.anything(),
+        'example',
+      );
+    },
+  );
 
   it('offers the created agent, never a second create, when its exceptions are refused after the create', async () => {
     const user = userEvent.setup();

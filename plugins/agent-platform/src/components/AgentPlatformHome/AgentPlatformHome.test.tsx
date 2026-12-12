@@ -424,19 +424,18 @@ describe('AgentPlatformHome', () => {
     expect(mockUseCreateSession).toHaveBeenCalledWith('home');
   });
 
-  it('centers the whole block in the content area, clear of the mobile bar', async () => {
+  it('anchors the greeting and the composer from the top, so what arrives below does not move them', async () => {
     await render();
 
-    const wrapper = document.querySelector('[class*="centered"]');
-    expect(wrapper).not.toBeNull();
-    expect(wrapper).toContainElement(
+    const block = document.querySelector('[class*="anchored"]');
+    expect(block).not.toBeNull();
+    expect(block).toContainElement(
       screen.getByRole('heading', { level: 1, name: /Good afternoon/ }),
     );
-    expect(wrapper).toHaveStyle({
-      display: 'flex',
-      flexDirection: 'column',
-      justifyContent: 'center',
-    });
+    expect(block).toContainElement(
+      screen.getByRole('textbox', { name: 'Prompt' }),
+    );
+    expect(getComputedStyle(block!).marginTop).toBe('20dvh');
   });
 
   it('explains an environment that could not be asked whether it runs kagent', async () => {
@@ -486,7 +485,7 @@ describe('AgentPlatformHome', () => {
     });
     await render({ rerenderable: true });
     expect(
-      await screen.findByLabelText('Reading your agents…'),
+      (await screen.findAllByText('Reading your agents…'))[0],
     ).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 
@@ -738,7 +737,7 @@ describe('AgentPlatformHome', () => {
       await render();
 
       expect(
-        await screen.findByLabelText('Reading your agents…'),
+        (await screen.findAllByText('Reading your agents…'))[0],
       ).toBeInTheDocument();
       expect(screen.queryByText(/is not installed/)).not.toBeInTheDocument();
     });
@@ -1002,6 +1001,27 @@ describe('AgentPlatformHome', () => {
 
         expect(mockDefaultAgentIds).toHaveBeenCalledWith(
           ['gazelle'],
+          undefined,
+        );
+      });
+
+      it('keeps the home installation first while its agents are checked', async () => {
+        mockUseAgents.mockReturnValue({
+          ...loadedAgents,
+          rows: [
+            { ...general, isSessionPending: true },
+            {
+              ...general,
+              id: 'enigma/kagent/default-agent',
+              installation: 'enigma',
+            },
+          ],
+        });
+
+        await render();
+
+        expect(mockDefaultAgentIds).toHaveBeenCalledWith(
+          ['gazelle', 'enigma'],
           undefined,
         );
       });
@@ -1659,7 +1679,7 @@ describe('AgentPlatformHome on a phone (T22)', () => {
       .getByRole('heading', { level: 1 })
       .closest<HTMLElement>('.bui-Container')!;
 
-  it('drops the Container’s own bottom margin, so the centred page fits the view (P6)', async () => {
+  it('drops the Container’s own bottom margin, so the page fits the view (P6)', async () => {
     layout = mockPhoneLayout();
     await render();
 

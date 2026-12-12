@@ -23,11 +23,16 @@ import {
   ShellPageExpandedOnly,
   ShellPageTitleSkeleton,
   StatusDot,
+  usePhoneLayout,
   useProvidePageHeaderActions,
 } from '@giantswarm/backstage-plugin-ui-react';
 
 import { useTrackedView } from '@giantswarm/backstage-plugin-analytics-react';
-import { isConflictError, isUnauthorizedError } from '../../apis';
+import {
+  isConflictError,
+  isSendNotAcceptedError,
+  isUnauthorizedError,
+} from '../../apis';
 import { useCancelTask } from '../../hooks/useCancelTask';
 import { useCreateSession } from '../../hooks/useCreateSession';
 import { useDeleteSession } from '../../hooks/useDeleteSession';
@@ -133,6 +138,8 @@ import {
 } from '../SessionTimeline';
 import { COLUMN_GAP, JumpToBottom } from './JumpToBottom';
 import { END_CHROME_ATTRIBUTE, useJumpToBottom } from './hooks/useJumpToBottom';
+import { useReadingBack } from './hooks/useReadingBack';
+import { useHeadingDown } from './hooks/useHeadingDown';
 import { SessionContextPopover } from '../SessionContextPopover';
 import { useTokenRates } from '../../hooks/useTokenRates';
 import { sessionCostOf, type SubscriptionState } from '../../lib/sessionCost';
@@ -1010,7 +1017,7 @@ function SessionDetail() {
   useDockedComposerLayout(columnElement, dockElement);
 
   // The reading position is the reader's: content from the agent never moves
-  // it. What lands below the visible part shows "Jump to bottom" instead; a
+  // it. What lands below the visible part shows the jump arrow, with its dot, instead; a
   // session opens at its end, and a message sent is put at the top of the
   // view with room under it for the reply.
   const { hasNewBelow, jumpToBottom, openAtEnd, revealTurn } = useJumpToBottom(
@@ -1018,6 +1025,13 @@ function SessionDetail() {
     dockElement,
     shownTimeline,
   );
+
+  // On a phone, scrolling back into the conversation folds the chrome away
+  // (the bottom bar, the composer's chip and caption) until the reader is at
+  // the end again.
+  const isPhone = usePhoneLayout();
+  const isReadingBack = useReadingBack(isPhone && Boolean(dockElement));
+  const isHeadingDown = useHeadingDown(Boolean(dockElement));
 
   // The message sent from this page's composer, by its `messageId`: its turn
   // holds the room its reply streams into (SessionTimeline's
@@ -1120,7 +1134,10 @@ function SessionDetail() {
   const isReconnecting = send.isReconnecting || confirmation.isReconnecting;
   const isStreamLost = send.isStreamLost || confirmation.isStreamLost;
   let streamLost: StreamLossPhase | undefined;
-  if (isReconnecting && !isStalled) {
+  if (send.isRetrying) {
+    // kagent did not take the message yet; no turn runs (`useSendMessage`).
+    streamLost = 'restoring';
+  } else if (isReconnecting && !isStalled) {
     streamLost = 'reconnecting';
   } else if (isStreamLost && !isStalled) {
     if (send.isSending || confirmation.isAnswering) {
@@ -1265,6 +1282,20 @@ function SessionDetail() {
    * fail from just the same.
    */
   const isConflict = isConflictError(send.error);
+
+  /**
+   * An answer kagent never took, its retries spent: the card offers to send
+   * it again as it was given (the request it answers included).
+   */
+  const resendAnswer = useMemo(() => {
+    if (!failedAnswer || !isSendNotAcceptedError(confirmation.error)) {
+      return undefined;
+    }
+    return () => {
+      // Errors surface through the hook's `error`, which the card renders.
+      confirmation.answer(failedAnswer).catch(() => {});
+    };
+  }, [confirmation, failedAnswer]);
   const cancelConflictingTurn = useMemo(() => {
     const taskId = state?.isActive ? currentTaskId : undefined;
     if (!taskId) {
@@ -1635,6 +1666,8 @@ function SessionDetail() {
                   connectorOf={connectorOf}
                   isAnswering={confirmation.isAnswering}
                   error={shownMessage(confirmation.error)}
+                  isRetrying={confirmation.isRetrying}
+                  onResend={resendAnswer}
                   restore={confirmation.failed}
                   isUserScoped={isUserScoped}
                   musterPages={musterPages}
@@ -1674,6 +1707,9 @@ function SessionDetail() {
             error={
               isConflict || runtimeLoss ? undefined : shownMessage(send.error)
             }
+            // kagent never took the message, and no turn runs: the notice
+            // offers to send the box again, never to stop a turn.
+            offersResend={isSendNotAcceptedError(send.error)}
             // A failed Stop is reported as one, not as a message that was not
             // sent — the turn it aimed at is still running.
             stopError={describeStopFailure(cancellation.error)}
@@ -1684,6 +1720,7 @@ function SessionDetail() {
             onStop={isConfirming ? undefined : stopTurn}
             isStopping={cancellation.isCancelling}
             details={contextChip}
+            compact={isReadingBack}
             // The user arrived here by starting the session — typing in a composer
             // one screen ago — and the navigation dropped the focus. Restoring it to
             // the box is continuity, the one case the a11y rule does not have in mind;
@@ -1933,6 +1970,7 @@ function SessionDetail() {
 
           <JumpToBottom
             isShown={hasNewBelow}
+            quiet={isHeadingDown}
             onJump={jumpToBottom}
             dock={dockElement}
           />

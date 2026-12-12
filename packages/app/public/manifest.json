@@ -1,6 +1,7 @@
 {
-  "short_name": "Dev Portal",
-  "name": "Developer Portal",
+  "short_name": "Agent Platform",
+  "name": "Agent Platform",
+  "description": "Giant Swarm's Agent Platform: your agents, sessions and connectors.",
   "icons": [
     {
       "src": "favicon.ico",
@@ -15,11 +16,32 @@
     {
       "src": "android-chrome-192x192.png",
       "sizes": "192x192",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-maskable-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icon-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ],
-  "start_url": "./index.html",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
+  "orientation": "any",
   "theme_color": "#002645",
   "background_color": "#002645"
 }

@@ -2,17 +2,16 @@ import { useApi } from '@backstage/frontend-plugin-api';
 import { useQuery } from '@tanstack/react-query';
 import { isAwaitingData } from '@giantswarm/backstage-plugin-ui-react';
 import {
+  MCP_USAGE_STALE_MS,
+  mcpToolLatencyQueryKey,
   type McpToolLatency,
   type McpUsage,
   musterApiRef,
 } from '@giantswarm/backstage-plugin-muster-react';
 
-/**
- * How long a usage read stays fresh: its buckets are whole days and the read
- * costs Mimir seconds, so a remount or a revisit reuses it. The backend
- * caches it for as long.
- */
-export const MCP_USAGE_STALE_MS = 5 * 60_000;
+// Shared with the home page's read-ahead (`useMcpUsagePrefetch`), which
+// fills this cache with the same keys.
+export { MCP_USAGE_STALE_MS };
 
 export interface ToolLatency {
   latency?: McpToolLatency;
@@ -38,14 +37,7 @@ export function useToolLatency({
 }): ToolLatency {
   const musterApi = useApi(musterApiRef);
   const { data, isPending, fetchStatus } = useQuery({
-    queryKey: [
-      'muster',
-      'mcp-tool-latency',
-      installation,
-      hours,
-      // The backend's own cache entry: one per set of servers, in any order.
-      [...new Set(servers)].sort(),
-    ],
+    queryKey: mcpToolLatencyQueryKey(installation, hours, servers),
     queryFn: () =>
       musterApi.getMcpToolLatency({ installation, hours, servers }),
     enabled: enabled && Boolean(installation),

@@ -10,6 +10,7 @@ import {
 } from '@giantswarm/backstage-plugin-agent-platform-common';
 import {
   createFixtureDataSet,
+  setFixtureScenarioForTests,
   type FixtureSession,
   type SessionTurn,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
@@ -39,6 +40,7 @@ import {
   hitlRequestOf,
   hitlResponseOf,
   KagentFixtureState,
+  REFUSED_TRIES,
   STREAM_CUT_MS,
 } from './kagentFixtureState';
 
@@ -895,6 +897,83 @@ describe('KagentFixtureState: turns', () => {
     );
     expect(() => state.deleteSession(INSTALLATION, id)).toThrow(
       expect.objectContaining({ name: 'NotFoundError' }),
+    );
+  });
+});
+
+describe('KagentFixtureState: a send kagent does not take yet', () => {
+  afterEach(() => setFixtureScenarioForTests(undefined));
+
+  function suspendedSession() {
+    const { data, state } = setup();
+    const session = data.sessions.find(
+      candidate =>
+        candidate.installation === INSTALLATION &&
+        candidate.state === 'suspended',
+    )!;
+    const send = () =>
+      state.streamMessage(
+        INSTALLATION,
+        session.id,
+        session.agent,
+        message('hello'),
+        () => {},
+      );
+    return { send };
+  }
+
+  it('takes a message on its fourth try in send-not-accepted', () => {
+    setFixtureScenarioForTests('send-not-accepted');
+    const { send } = suspendedSession();
+
+    for (let attempt = 0; attempt < REFUSED_TRIES; attempt += 1) {
+      expect(send).toThrow(
+        expect.objectContaining({
+          name: 'SendNotAcceptedError',
+          retryAfterMs: 100,
+          status: 503,
+        }),
+      );
+    }
+    expect(send).not.toThrow();
+  });
+
+  it('never takes one in send-never-accepted', () => {
+    setFixtureScenarioForTests('send-never-accepted');
+    const { send } = suspendedSession();
+
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      expect(send).toThrow(
+        expect.objectContaining({ name: 'SendNotAcceptedError' }),
+      );
+    }
+  });
+
+  it('refuses an answer the same way, in an answer’s words', async () => {
+    setFixtureScenarioForTests('send-never-accepted');
+    const { data, state } = setup();
+    const session = data.sessions.find(
+      candidate =>
+        candidate.installation === INSTALLATION &&
+        candidate.turn === 'approval',
+    )!;
+    // The approval the seeded turn waits on.
+    const taskId = state.listSessionTasks(INSTALLATION, session.id).at(-1)!
+      .id as string;
+
+    expect(() =>
+      state.streamAnswer(
+        INSTALLATION,
+        session.id,
+        session.agent,
+        { messageId: 'a-1', taskId, decision: 'approve' },
+        () => {},
+      ),
+    ).toThrow(
+      expect.objectContaining({
+        name: 'SendNotAcceptedError',
+        message: expect.stringContaining('your answer did not reach the agent'),
+      }),
     );
   });
 });
