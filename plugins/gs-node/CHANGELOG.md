@@ -1,5 +1,131 @@
 # @giantswarm/backstage-plugin-gs-node
 
+## 1.0.0
+
+### Major Changes
+
+- 8f89413: `MUSTER_AUTH_HEADER` and `looksNotConnected` move to `gs-common`, so the frontend and the backend share one definition. `gs-node` no longer exports either, and `muster` no longer exports `looksNotConnected`: import them from `gs-common`. `looksNotConnected` takes an error or its message, as `gs-node`'s did.
+
+### Minor Changes
+
+- f100bad: AI Chat displays muster URL elicitations with the requesting server, destination, full HTTPS URL and warnings for internationalized hosts. People can open the page, continue, decline, cancel or stop waiting for a pending retry; leaving the prompt aborts its request. Tool results preserve structured content and native media. gs-node adds `callToolResult`, gs-common adds `toolInputRequiredOf`, and ui-react exports URL descriptions and warning text plus an external-link press handler.
+- dfc4bdf: The cluster-token route coalesces exchanges per person, installation and subject token. Failed broker responses are cached for `gs.clusterTokenBroker.failedExchangeTtl` (default 30 seconds, `0s` disables it); transport failures and the new `broker_timeout` reason are not cached. Broker requests have a 10-second deadline, form-encoded client credentials, redirect rejection and validated token responses. `invalid_grant`, `invalid_token`, muster's `invalid_request` (RFC 8693 §2.2.2) and Dex's `access_denied` count as a rejected subject token (`subject_invalid`); Dex's `invalid_request` (a malformed request) and a bare 401 map to `exchange_failed`, and a 429 to `broker_unavailable`. Cached cluster tokens are keyed by the subject token's hash too, so a token minted for one session is never handed to another. The frontend knows `broker_client_invalid`. A rejected subject token, muster reachability refusals and failed refreshes log at `info`; broker faults (client authentication refused, 503, an exchange the broker rejects, an invalid token response, a timeout, an unreachable broker) stay at `warn`. No log carries broker response bodies or identity values. `gs-node` exports the in-memory `SharedCallCache` used by token exchanges and muster usage reads.
+- baa68c7: The sidebar's cluster access status comes from one backend call per page, `GET /api/gs/installations/access`, instead of a cluster token exchange and a `/version` request from the browser for every broker-covered installation. The call answers at once: an installation the backend has not checked yet is `connecting`, and the sidebar asks again every 2 seconds until none is. The browser still probes the installations the backend cannot read as the person, and probes all of them if the call fails or when `gs.clusterAccess.readOnServer` is false. `SharedCallCache` gains `peek`, which answers from the cache without waiting and starts the load in the background.
+- 91515f9: Use MCP tools for inline approval reads and decisions, with isolated person and workload credentials for each interaction. Upgrade Muster to expose `core_approval_get` and `core_approval_decide` before deploying this portal version. If inline approval is unavailable, use Open in Muster.
+
+  Bound discovery, initialization, approval operations and session cleanup by one deadline. Validate structured approval answers and distinguish authentication, HTTP, protocol and timeout failures without retrying decisions.
+
+  Validate every required approval display field and nested entry using a shared view contract. Report unconfirmed decisions without claiming that no decision occurred.
+
+- b0fc821: `gs.installations.<name>.mimir` points an installation's metrics at another Mimir (`url`, `tenant`) and limits every query of the installation to its `matchers`, for a platform on a workload cluster whose series land in its management cluster's Mimir. `MimirService` adds the matchers to every vector and matrix selector of the PromQL and refuses a query it cannot limit: one about another cluster shows as no data, one that doesn't parse as an error. An invalid `mimir` block is logged once at startup and makes only that installation's metrics unavailable. Installations without `mimir` are queried as before. gs-common exports the rewriter, `enforceMatchers`.
+- 21927b0: The muster backend forwards only the signed-in person's own token (403 otherwise) and sends the portal's workload token only to `muster.workloadInstallation`; other installations get no inline approval or handoff.
+- b623ab3: muster's own entry among the connectors shows the logo muster announces, and
+  the portal calls the product "Muster".
+
+  - gs-common: `connectorIconOf`, the check a connector's icon passes before it
+    goes into an `<img src>`, moves here from the muster plugin (which still
+    exports it), and `serverInfoIconOf` picks an icon it accepts from an MCP
+    `initialize` result's `serverInfo.icons`: the first without a `theme`, else
+    the first of all.
+  - gs-node: `MusterMcpClient.serverIcon` reads that icon off the caller's
+    cached muster session; it opens no connection of its own where one is open.
+  - muster-backend: `GET /server-info` answers `{ icon }`, muster's logo from its
+    `initialize` result (muster v5.59.0 or later), as the person. A muster that
+    announces none answers `{}`; one that cannot be asked answers
+    `{ unavailable: true }`, both with HTTP 200. A token that is missing,
+    expired or refused by muster answers 401.
+  - muster: `MusterApi.getServerInfo`, the hook `useMusterIcon`, and
+    `useConnectorIcon`, the one rule for a connector's logo (muster's own, a
+    server's `.status.icon`, a family's representative's). muster's row in the
+    Connectors list and its page's header show the logo as an image, and the
+    letter tile where there is none; an answer muster could not give is asked
+    again within half a minute. The entry's name reads "Muster"
+    (`MUSTER_DISPLAY_NAME`), and the plugin's copy calls the product "Muster";
+    URLs, links, query keys and server names keep `muster`.
+
+- eccf6ce: Opening an MCP session to a muster now has one deadline for the whole sequence, `MUSTER_SESSION_OPEN_TIMEOUT_MS` (5 s): protocol discovery, the fallback to `initialize` and every connection they open. Before, only each connection was bounded, and a cold call to an endpoint that never answered took about 16 s. A 404 while opening the session now reads "no MCP endpoint answers at this address" instead of "the MCP session was lost", and the call is not retried. `MusterUnreachableError` carries `reason` and `endpointUnreachable`, and `ReachabilityCache` gains `markUnreachable(url, reason)`.
+
+  When an installation's address has no reachable MCP endpoint (the connection fails, or it answers 404), muster-backend refuses the next calls to it at once, for the reachability cache's negative TTL, instead of waiting for the same failure on every call. A session that only missed the deadline is not refused: that call fails and the reachability probe checks the address again.
+
+- a05070d: Tool calls from the portal declare MCP URL mode elicitation (protocol 2026-07-28). When muster answers that the person must open a page first, a sign-in to the tool's server or a server's own page such as a credential form, the portal shows it in the consent dialog and sends the call again with the person's answer (accept, decline or cancel). The same page asked by the same server is not asked about again for two minutes. `MusterMcpClient` calls that pass `urlElicitation` run on `@modelcontextprotocol/client` and throw `MusterInputRequiredError` (428) for muster's `input_required` answer. `gs-common` adds the wire types (`MusterInputAnswer`, `MusterUrlElicitation`, `inputRequiredBodyOf`) and now holds `musterServerOfTool`, which `gs-node` re-exports. `MusterApi.callTool` takes an optional `signal`, which also cancels a retry muster holds until a sign-in completes, and a tool's Run shows Cancel while a run is pending.
+- ae00960: An installation whose muster the portal cannot reach no longer makes people wait. `ReachabilityCache` reports an endpoint unreachable only after two failed probes in a row (`UNREACHABLE_AFTER_FAILED_PROBES`), so muster's and kagent's `/installations` no longer report a distant installation unreachable for one late answer. muster-backend answers a call to an installation the probe reports unreachable at once with a 503, "not reachable from this portal", without a connection attempt or a warning; the probe allows a muster as long to answer as a call has to connect. gs-node exports `MUSTER_CONNECT_TIMEOUT_MS`, and `MusterUnreachableError` names its `installation`. Connections to muster time out after 5 s instead of undici's 10 s, and the Agent Platform stops asking for the server list of such an installation, reading a list that answered 503 again only after a minute, then less and less often.
+
+### Patch Changes
+
+- 60acffa: Recognize Muster's reverse DNS interruption metadata while retaining compatibility with its legacy key.
+- 811e699: Recognize Muster interruptions through the canonical `io.giantswarm.muster/interrupted` metadata key only. Supported Muster versions start at 5.68.1 and 6.0.0-rc.25 on the 6.0 candidate line.
+- 21927b0: `muster.installations[].publicUrl` names where an installation's muster serves its pages when not on the host of its `url`; the session page returns from approval and sign-in by it.
+- 1525b60: Opening an MCP session to muster gets a span of its own (`muster.session.open`) and an info log with its duration, so a person's first request after a sign-in shows how much of its time the session open takes.
+- 21927b0: A connector edit goes through muster's split writes (`core_mcpserver_connect` for the connection, `core_mcpserver_update` for the rest) where muster has them; muster-backend answers their refusals with 422.
+- 21927b0: Saving tool settings sends `expectedGeneration` where muster takes it; a conflict shows in the step and muster-backend answers 422.
+- 06dfa3d: More muster tool errors get their own status instead of a 500.
+
+  - gs-node: muster's `Tool not found: x`, its answer for a meta-tool's target
+    (`describe_tool`), is `tool_not_found` (502) like `tool not found: x`.
+    model-manager's `forbidden:` is a refusal (403, out of Sentry), and its
+    `no_backend:` the new kind `no_backend` (503). A tool error of no known
+    kind stays 500.
+  - gs-common: `forbidden` is one of model-manager's refusal codes.
+    `MODEL_MANAGER_FAILURE_CODES` and `mcpToolFailureOf` name the failures of a
+    whole server, model-manager's `no_backend` for now, next to the refusals.
+  - agent-platform: model-manager's `forbidden` reads as a `ForbiddenError` and
+    `no_backend` as a `ServiceUnavailableError`, neither retried.
+  - backend-common: `no_backend` events are grouped per server in Sentry. A
+    server-wide kind whose tool names no server (a meta-tool's missing target)
+    is grouped by its message instead of all in one issue.
+
+- 02e9f28: Show connectors still connecting to the session as Connecting and refresh their tool catalogues until discovery settles. Preserve partial results and keep older muster responses unchanged.
+- 3bcb127: Allow continuing the agent wizard while toolset checking is pending, bound filter requests to five seconds, and return toolset validation refusals as HTTP 422.
+- 371d5cd: The sign-in resolver no longer treats `giantswarm-simple-oidc` as a connector that federates to gazelle's Dex. No installation registers it any more; a sign-in through a connector of that name is resolved like any other one.
+- f37a3f1: Starting a Session in a workspace without the grant of the workspace-manager's provider App now shows the sign-in card for the App instead of nothing: muster answers that call with its `auth_required` error naming the Apps, which muster-backend now passes on in its 401 (`error.apps`). The toolchain pages read the same answer as `grant_required` and show their sign-in. A start in a workspace that fails any other way now says "Session not started" with the reason. In the sign-in card, "Start without workspace" now sits directly beside the sign-in button, with the hint under both.
+- Updated dependencies [c0113f8]
+- Updated dependencies [7b2a341]
+- Updated dependencies [6ead71e]
+- Updated dependencies [1d76543]
+- Updated dependencies [78e874d]
+- Updated dependencies [f100bad]
+- Updated dependencies [4536f3d]
+- Updated dependencies [c775cfb]
+- Updated dependencies [b3c8677]
+- Updated dependencies [4536f3d]
+- Updated dependencies [371fda2]
+- Updated dependencies [d97c11d]
+- Updated dependencies [afbcd7c]
+- Updated dependencies [859651d]
+- Updated dependencies [3b65ce4]
+- Updated dependencies [959b908]
+- Updated dependencies [694e2ae]
+- Updated dependencies [21927b0]
+- Updated dependencies [d49c447]
+- Updated dependencies [3a928db]
+- Updated dependencies [358d58d]
+- Updated dependencies [c59425b]
+- Updated dependencies [f28862b]
+- Updated dependencies [bba7299]
+- Updated dependencies [6d4ec97]
+- Updated dependencies [1cb96a7]
+- Updated dependencies [baa68c7]
+- Updated dependencies [7d735e1]
+- Updated dependencies [8f89413]
+- Updated dependencies [a7ecd9d]
+- Updated dependencies [91515f9]
+- Updated dependencies [b0fc821]
+- Updated dependencies [b623ab3]
+- Updated dependencies [06dfa3d]
+- Updated dependencies [a05070d]
+- Updated dependencies [0da4230]
+- Updated dependencies [4988051]
+- Updated dependencies [2dd00c9]
+- Updated dependencies [23b1bed]
+- Updated dependencies [20e6659]
+- Updated dependencies [416b463]
+- Updated dependencies [8949a13]
+- Updated dependencies [d29861d]
+- Updated dependencies [3627dfd]
+- Updated dependencies [719239c]
+- Updated dependencies [f37a3f1]
+  - @giantswarm/backstage-plugin-gs-common@0.24.0
+
 ## 0.5.0
 
 ### Minor Changes

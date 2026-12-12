@@ -1,0 +1,118 @@
+# @giantswarm/backstage-plugin-cluster-manager
+
+## 0.2.0
+
+### Minor Changes
+
+- 9d415e8: A cluster `create_cluster` made can be deleted from its page in the Platform section, through Delete cluster… at the end of the page's ⋮ menu, set apart from its other items (disabled there with the reason where it cannot be). `MoreActionsMenu` items take `separatorBefore`. The Delete dialog no longer asks how: a cluster Flux applies from git is removed by a pull request, any other deleted directly, as cluster-manager's `list_clusters` reads it (`commitTarget`), and one line says which; where cluster-manager cannot read where the cluster comes from, it deletes directly and shows why. cluster-manager's notes show in the dialog's body. What goes reads as one sentence, then a list per kind, split into what is deleted directly and what goes with the uninstall, and the dry run in full under a closed Technical details. After a direct delete the dialog stays through the uninstall and Finish removal, also once the page no longer finds the cluster, with cluster-manager's notes on what it leaves, and the page goes to the clusters list once the removal is complete or the dialog is closed. After a pull request, the dialog says what happens after the merge, with cluster-manager's steps under Technical details.
+- c837c1f: Add the cluster-manager frontend plugin: the cluster-manager client, its library and hooks, and the Create cluster and Delete actions on the Clusters pages, moved out of agent-platform, which builds its GPU node pools on it. muster now exports the portal-session, shared-identity and not-connected helpers, `useMusterPluginApi` and the `GitOpsCommit` and `CommitFile` types, and ui-react `DIALOG_FORM_STYLE`, `DIALOG_FOOTER_WRAP_STYLE` and `useOpenGeneration`.
+- c837c1f: Create clusters in the Platform section: **Create cluster** on `/platform/clusters` opens `/platform/clusters/new`, a wizard of Details and Review built like New agent. It offers the classic dialog's form, with the installation picker labelled Environment, and reviews both modes' dry runs with the manifests folded under Technical details. A Deploy lands on the new cluster's page. `PlatformClustersPanel` takes a `createAction` for the page's header.
+
+### Patch Changes
+
+- 63e27ab: New web library `@giantswarm/backstage-plugin-muster-react` with the gateway-client half of muster: `musterApiRef`, `musterAuthProvidersApiRef`, the client and the errors of a call through muster, server availability (`useMusterServerAvailability`), the installations muster serves (`useMusterInstallations`), polling (`musterPollingOptions`), the sign-in to an MCP server (`ServerSignIn`, `useServerSignIn`, `McpAuthDialog` and `LazyMcpAuthDialog`, `ConnectorSignInAlert`, `ProviderAppConnections`), the shared components (`ToolTable`, `ConnectorLogo`, `ConnectorLogoStack`, `ApprovalBadge`, `ApprovalRadioGroup`), the connector name, key, owner and address helpers, the fixture MCP server types, and the plumbing of manager calls (`useMusterPluginApi`, `PortalSessionEndedError` and the portal session helpers, `GitOpsCommit`). Its `./testUtils` entry has `signInLands` and `musterWithSignInLands`. muster keeps registering the API implementations. BREAKING (`@giantswarm/backstage-plugin-muster`): these symbols are no longer exported from muster, nor are the re-exports of other libraries' symbols (`EffectBadge`, `MarkerBadge`, `TOOL_EFFECT_LABELS`, `toneColors` from ui-react; `connectorIconOf`, `PLATFORM_OWNER_KEY`, the approval and unauthorized types from gs-common; `isSessionExpiredError` from kubernetes-react), and its `./testUtils` entry no longer has `signInLands`. agent-platform, cluster-manager, bot-prs and review-queue import the gateway client from muster-react; cluster-manager, bot-prs and review-queue no longer depend on muster.
+- 6624da6: `useClusterPageTarget` and `ClusterPageTarget` move from gs to gs-react, with `ClusterPageTargetProvider`, which gs's cluster providers render on the classic cluster page and the Platform section's. `useClusterPageTarget` throws outside a cluster page. BREAKING (`@giantswarm/backstage-plugin-gs`): gs no longer exports `useClusterPageTarget` and `ClusterPageTarget`. cluster-manager reads the cluster from gs-react and no longer depends on gs.
+- 057b19d: The installation and session APIs move from gs to gs-react: the installations and their config store, the installation scope and `SharedInstallationScope`, the installation inventory and the home installation, the muted installations and the cluster access status (API refs, types and hooks), `gsAuthApiRef`, `gsFallbackSignInAuthApiRef`, `gsAuthProvidersApiRef` with their types and `useMainSessionEnd`, `mimirApiRef` with the Mimir response types and the query hooks `useMimirQuery`, `useMimirRangeQuery` and `useMimirAvailable`, `sanitizePromQLValue`, and the components `InventoryFailureGate`, `InstallationInventoryGate` and `InstallationScopeSelect`. gs keeps registering the API implementations. BREAKING (`@giantswarm/backstage-plugin-gs`): these symbols are no longer exported from gs, and neither are the Agentgateway metric constants and `KubeNamespaceCreated`, which come from gs-common. muster, bot-prs and review-queue no longer depend on gs.
+- c837c1f: A Platform cluster page whose cluster is being created says so as good news, without Try again, which only a failed install keeps. The create-cluster form names the providers (AWS, EKS, Azure, …), lists only the releases it can create, links the chosen release's notes and spaces its rows further apart; its review says what it creates in a sentence and lists the objects one per row with a mark for each action.
+- Updated dependencies [3e38874]
+- Updated dependencies [c0113f8]
+- Updated dependencies [7b2a341]
+- Updated dependencies [bd5f42a]
+- Updated dependencies [6ead71e]
+- Updated dependencies [1d76543]
+- Updated dependencies [78e874d]
+- Updated dependencies [f100bad]
+- Updated dependencies [d553603]
+- Updated dependencies [77d1c12]
+- Updated dependencies [63e27ab]
+- Updated dependencies [2f03302]
+- Updated dependencies [4536f3d]
+- Updated dependencies [6624da6]
+- Updated dependencies [dfc4bdf]
+- Updated dependencies [01a63aa]
+- Updated dependencies [0f3570e]
+- Updated dependencies [b06949e]
+- Updated dependencies [dbd826c]
+- Updated dependencies [21927b0]
+- Updated dependencies [2f03302]
+- Updated dependencies [168ca66]
+- Updated dependencies [c775cfb]
+- Updated dependencies [cefb9d4]
+- Updated dependencies [b3c8677]
+- Updated dependencies [4536f3d]
+- Updated dependencies [371fda2]
+- Updated dependencies [d97c11d]
+- Updated dependencies [afbcd7c]
+- Updated dependencies [859651d]
+- Updated dependencies [3b65ce4]
+- Updated dependencies [959b908]
+- Updated dependencies [694e2ae]
+- Updated dependencies [21927b0]
+- Updated dependencies [d49c447]
+- Updated dependencies [3a928db]
+- Updated dependencies [358d58d]
+- Updated dependencies [c59425b]
+- Updated dependencies [f28862b]
+- Updated dependencies [bba7299]
+- Updated dependencies [e8c5832]
+- Updated dependencies [6d4ec97]
+- Updated dependencies [1cb96a7]
+- Updated dependencies [baa68c7]
+- Updated dependencies [3b4a31f]
+- Updated dependencies [a673e4c]
+- Updated dependencies [057b19d]
+- Updated dependencies [7d735e1]
+- Updated dependencies [8f89413]
+- Updated dependencies [269c67b]
+- Updated dependencies [a7ecd9d]
+- Updated dependencies [e36a91c]
+- Updated dependencies [91515f9]
+- Updated dependencies [b76a24c]
+- Updated dependencies [b0fc821]
+- Updated dependencies [7befd90]
+- Updated dependencies [5dac044]
+- Updated dependencies [b623ab3]
+- Updated dependencies [21927b0]
+- Updated dependencies [06dfa3d]
+- Updated dependencies [a05070d]
+- Updated dependencies [0da4230]
+- Updated dependencies [d29861d]
+- Updated dependencies [2b04f75]
+- Updated dependencies [4988051]
+- Updated dependencies [2dd00c9]
+- Updated dependencies [a02eb7e]
+- Updated dependencies [99b5956]
+- Updated dependencies [23b1bed]
+- Updated dependencies [20e6659]
+- Updated dependencies [55a7ba6]
+- Updated dependencies [172b3de]
+- Updated dependencies [daa939d]
+- Updated dependencies [164b2e4]
+- Updated dependencies [416b463]
+- Updated dependencies [8949a13]
+- Updated dependencies [d29861d]
+- Updated dependencies [9d415e8]
+- Updated dependencies [3627dfd]
+- Updated dependencies [7e12f91]
+- Updated dependencies [b905271]
+- Updated dependencies [719239c]
+- Updated dependencies [6d4ec97]
+- Updated dependencies [671372c]
+- Updated dependencies [a5971c9]
+- Updated dependencies [f5615a0]
+- Updated dependencies [f1e56fe]
+- Updated dependencies [21927b0]
+- Updated dependencies [21927b0]
+- Updated dependencies [2c1d5dd]
+- Updated dependencies [c514d90]
+- Updated dependencies [3f98404]
+- Updated dependencies [35f1cdd]
+- Updated dependencies [c837c1f]
+- Updated dependencies [249a84a]
+- Updated dependencies [f37a3f1]
+  - @giantswarm/backstage-plugin-analytics-react@0.4.0
+  - @giantswarm/backstage-plugin-gs-common@0.24.0
+  - @giantswarm/backstage-plugin-kubernetes-react@2.0.0
+  - @giantswarm/backstage-plugin-ui-react@0.11.0
+  - @giantswarm/backstage-plugin-muster-react@0.2.0
+  - @giantswarm/backstage-plugin-gs-react@0.2.0
