@@ -33316,8 +33316,8 @@ __metadata:
   linkType: hard
 
 "json-schema-library@npm:^11.1.0":
-  version: 11.6.14
-  resolution: "json-schema-library@npm:11.6.14"
+  version: 11.6.16
+  resolution: "json-schema-library@npm:11.6.16"
   dependencies:
     "@hyperjump/json-schema-formats": "npm:^1.0.8"
     "@sagold/json-pointer": "npm:^7.2.1"
@@ -33325,7 +33325,7 @@ __metadata:
     fast-deep-equal: "npm:^3.1.3"
     fast-uri: "npm:^4.2.2"
     valid-url: "npm:^1.0.9"
-  checksum: 10c0/3fa37e06ac34980dd08b39ab944fc6c4dac1fb01832d7f56dde28c909694c70af65cd6be89e5f6edd62051bf2b8625222c049b8c8c82affd8c31c545e9c72d1d
+  checksum: 10c0/c4868cf52f3bfd28584670587bb90f8e4e526c06e512bd1ae7ee2486c702eeafcf43d90af679648935d59623bcb0111a22f7cc37d99cebfbd438245b66d96bb7
   languageName: node
   linkType: hard
 
