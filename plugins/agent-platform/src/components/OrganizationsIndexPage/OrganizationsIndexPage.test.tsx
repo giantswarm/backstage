@@ -673,6 +673,78 @@ describe('OrganizationsIndexPage', () => {
     ).not.toBeInTheDocument();
   });
 
+  it("shows the person's own organizations first, and the rest they reach behind one switch", async () => {
+    await renderList(
+      {
+        mine: {
+          organizations: [
+            { namespace: 'agents-analytics-a1b2c', organization: 'analytics' },
+            { namespace: 'agents-payments-x7k2q', organization: 'payments' },
+            { namespace: 'agents-billing-d3e4f', organization: 'billing' },
+          ],
+        },
+        // Bound in payments only; the other two it reaches with wider rights.
+        membership: {
+          'agents-payments-x7k2q': {
+            role: 'user',
+            via: 'group',
+            subject: 'team-payments',
+          },
+        },
+      },
+      withInstallations(['gazelle'], () => 'agent-manager'),
+    );
+
+    const names = () =>
+      within(screen.getByRole('grid', { name: 'Your organizations' }))
+        .getAllByRole('row')
+        .slice(1)
+        .map(row => row.children[0].textContent);
+    await screen.findByRole('grid', { name: 'Your organizations' });
+    expect(names()).toEqual([expect.stringMatching(/^payments/)]);
+    expect(
+      screen.getByText(
+        'Showing your 1 organization. You can reach 2 more without belonging to them.',
+      ),
+    ).toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Show all you can reach' }),
+    );
+    expect(names()).toEqual([
+      expect.stringMatching(/^analytics/),
+      expect.stringMatching(/^billing/),
+      expect.stringMatching(/^payments/),
+    ]);
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Show only yours' }),
+    );
+    expect(names()).toEqual([expect.stringMatching(/^payments/)]);
+  });
+
+  it('shows the whole list, without the switch, where agent-manager names no membership', async () => {
+    await renderList(
+      {
+        mine: {
+          organizations: [
+            { namespace: 'agents-analytics-a1b2c', organization: 'analytics' },
+            { namespace: 'agents-payments-x7k2q', organization: 'payments' },
+          ],
+        },
+      },
+      withInstallations(['gazelle'], () => 'agent-manager'),
+    );
+
+    const table = await screen.findByRole('grid', {
+      name: 'Your organizations',
+    });
+    expect(within(table).getAllByRole('row')).toHaveLength(3);
+    expect(
+      screen.queryByRole('button', { name: 'Show all you can reach' }),
+    ).not.toBeInTheDocument();
+  });
+
   it('puts the note on the environments it could not check above the table', async () => {
     await renderList(
       PAYMENTS,

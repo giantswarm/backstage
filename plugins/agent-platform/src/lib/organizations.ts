@@ -382,8 +382,36 @@ export type ListedOrganization = {
   orphaned?: OrganizationCondition;
   deleting?: boolean;
   permissions: OrganizationPermissions;
+  /**
+   * Where the organization's role bindings name the person or one of their
+   * groups: one of the person's own organizations. Absent where they reach it
+   * otherwise (cluster-wide rights), and from an agent-manager older than the
+   * field. Groups the list only; it grants and refuses nothing.
+   */
+  membership?: OrganizationMembership;
   organization?: OrganizationSummary;
 };
+
+/** How the person is bound in an organization's role bindings. */
+export type OrganizationMembership = {
+  role: 'admin' | 'editor' | 'user';
+  via: 'user' | 'group';
+  /** The user or group the binding names. */
+  subject: string;
+};
+
+/**
+ * The organizations of `listing` to show by default: the person's own, those
+ * with `membership`. A listing in which none carries it (an agent-manager
+ * older than the field, or one that could not read it) is shown whole.
+ */
+export function ownOrganizations(
+  listing: OrganizationListing,
+): ListedOrganization[] {
+  return listing.organizations.some(organization => organization.membership)
+    ? listing.organizations.filter(organization => organization.membership)
+    : listing.organizations;
+}
 
 /** `list_organizations`: the organizations the person manages or belongs to. */
 export type OrganizationListing = {

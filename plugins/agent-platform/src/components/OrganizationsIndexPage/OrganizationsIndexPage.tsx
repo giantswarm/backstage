@@ -12,7 +12,7 @@ import { useConnectorLabel } from '@giantswarm/backstage-plugin-muster-react';
 import { useSelfSubjectAccessReview } from '@giantswarm/backstage-plugin-kubernetes-react';
 
 import { AGENT_MANAGER_SERVER } from '../../lib/agentManager';
-import { isOrganizationReady } from '../../lib/organizations';
+import { isOrganizationReady, ownOrganizations } from '../../lib/organizations';
 import { CreateOrganizationDialog } from '../CreateOrganizationDialog';
 import { organizationDetailRouteRef } from '../../routes';
 import {
@@ -61,6 +61,7 @@ export function OrganizationsIndexPage() {
   const frame = { documentTitle: 'Organizations' };
   const [creatable, setCreatable] = useState<Record<string, boolean>>({});
   const [creating, setCreating] = useState(false);
+  const [showAll, setShowAll] = useState(false);
   const onCreateAccess = useCallback(
     (installation: string, allowed: boolean) =>
       setCreatable(current =>
@@ -91,16 +92,31 @@ export function OrganizationsIndexPage() {
   const none = answered
     .map(installation => organizationsOf(installation)?.none)
     .find(Boolean);
-  const rows: OrganizationRow[] = answered.flatMap(installation =>
-    (organizationsOf(installation)?.organizations ?? []).map(organization => ({
-      id: `${installation}/${organization.name}`,
+  // The person's own organizations by default, on every installation that
+  // says which they are; the rest they reach (cluster-wide rights) behind
+  // one switch. Access is the same either way.
+  const listed = answered.map(installation => {
+    const listing = organizationsOf(installation);
+    return {
       installation,
-      name: organization.name,
-      label: organization.displayName || organization.name,
-      href: detailRoute?.({ installation, name: organization.name }),
-      notReady: !organization.deleting && !isOrganizationReady(organization),
-      isAdmin: organization.permissions.manage,
-    })),
+      all: listing?.organizations ?? [],
+      own: listing ? ownOrganizations(listing) : [],
+    };
+  });
+  const reachable = listed.reduce((sum, entry) => sum + entry.all.length, 0);
+  const own = listed.reduce((sum, entry) => sum + entry.own.length, 0);
+  const narrowed = own < reachable;
+  const rows: OrganizationRow[] = listed.flatMap(
+    ({ installation, all, own: mine }) =>
+      (showAll ? all : mine).map(organization => ({
+        id: `${installation}/${organization.name}`,
+        installation,
+        name: organization.name,
+        label: organization.displayName || organization.name,
+        href: detailRoute?.({ installation, name: organization.name }),
+        notReady: !organization.deleting && !isOrganizationReady(organization),
+        isAdmin: organization.permissions.manage,
+      })),
   );
   // Where the person may create an `Organization`: only an installation
   // whose organizations could be read is offered.
@@ -186,6 +202,18 @@ export function OrganizationsIndexPage() {
             title="You belong to no organization"
             description={sentence(none ?? NO_ORGANIZATION_HINT)}
           />
+        )}
+        {narrowed && (
+          <Flex align="center" gap="2">
+            <Text variant="body-small">
+              {showAll
+                ? `Showing all ${countNoun(reachable, 'organization')} you can reach, ${own} of them yours.`
+                : `Showing your ${countNoun(own, 'organization')}. You can reach ${reachable - own} more without belonging to them.`}
+            </Text>
+            <Button variant="tertiary" onPress={() => setShowAll(!showAll)}>
+              {showAll ? 'Show only yours' : 'Show all you can reach'}
+            </Button>
+          </Flex>
         )}
         {rows.length > 0 && <OrganizationsTable rows={rows} />}
       </Flex>

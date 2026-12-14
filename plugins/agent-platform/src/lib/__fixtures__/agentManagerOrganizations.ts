@@ -10,6 +10,7 @@ import type {
   OrganizationErasure,
   OrganizationConnector,
   OrganizationMember,
+  OrganizationMembership,
   OrganizationNamespace,
   OrganizationListing,
   OrganizationCreateResult,
@@ -43,6 +44,12 @@ export type OrganizationsScenario = {
    * older than the field answers.
    */
   createAgents?: Record<string, boolean>;
+  /**
+   * `membership` of each of `mine` and of `organization`, by organization
+   * namespace; left out for a namespace not named, as for an organization
+   * the person reaches without being bound in it.
+   */
+  membership?: Record<string, OrganizationMembership>;
   /** How many `list_organizations` calls fail first, as a timeout would. */
   mineFailures?: number;
   /** `list_organization_members`. */
@@ -198,6 +205,7 @@ export function listedOrganizations(
       const readable = isManaged(organization.organization);
       const manage = readable && manages;
       const createAgents = scenario.createAgents?.[organization.namespace];
+      const membership = scenario.membership?.[organization.namespace];
       return {
         name: organization.organization,
         namespace: organization.namespace,
@@ -217,6 +225,7 @@ export function listedOrganizations(
           member: true,
           ...(createAgents === undefined ? {} : { createAgents }),
         },
+        ...(membership ? { membership } : {}),
       };
     },
   );
@@ -228,6 +237,9 @@ export function listedOrganizations(
       orphaned: managed.orphaned,
       deleting: managed.deleting,
       permissions: { manage: manages, member: false },
+      ...(managed.namespace && scenario.membership?.[managed.namespace]
+        ? { membership: scenario.membership[managed.namespace] }
+        : {}),
       organization: managed,
     });
   }
