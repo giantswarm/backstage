@@ -329,6 +329,24 @@ describe('platformToolsStatus', () => {
     ).toBe('partial');
   });
 
+  it('says nothing where tool settings may reopen a Blocked server', () => {
+    expect(
+      platformToolsStatus(
+        declared([
+          'preset:agent-platform',
+          'server:agent-manager',
+          'tool:x_agent-manager_get_agent',
+        ]),
+        [
+          'preset:agent-platform',
+          { 'server:agent-manager': 'Block' },
+          { 'tool:x_agent-manager_get_agent': 'Ask' },
+        ],
+        platform,
+      ).status,
+    ).toBe('unknown');
+  });
+
   it('is off where the default Blocks another preset', () => {
     expect(
       platformToolsStatus(

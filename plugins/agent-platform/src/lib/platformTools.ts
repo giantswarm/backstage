@@ -154,6 +154,21 @@ export function platformToolsStatus(
           serverOf(selector) !== undefined && own(selector) === 'Block',
       ),
     ];
+    // Likewise, tool settings may reopen every tool of a Blocked server.
+    if (
+      platformServers.some(
+        server =>
+          own(`server:${server.name}`) === 'Block' &&
+          selectors.some(
+            selector =>
+              serverOf(selector) === server &&
+              own(selector) !== undefined &&
+              own(selector) !== 'Block',
+          ),
+      )
+    ) {
+      return result('unknown');
+    }
     if (blocked.length === 0) {
       return result(presets.includes('preset:full') ? 'full' : 'on');
     }
