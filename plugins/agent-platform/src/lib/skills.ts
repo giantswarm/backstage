@@ -411,6 +411,21 @@ export function skillEditSplat<
 }
 
 /**
+ * Whether another skill takes this skill's edit address: a skill directory
+ * named `edit` beneath it keeps its own page (`skillEditSplat`), so
+ * `<detail path>/edit` opens that skill, not this one's edit form.
+ */
+export function isSkillEditShadowed<
+  T extends Pick<DiscoveredSkill, 'repoUrl' | 'path'>,
+>(skill: Pick<DiscoveredSkill, 'repoUrl' | 'path'>, skills: T[]): boolean {
+  const detailPath = skillDetailPath(skill);
+  return (
+    detailPath !== undefined &&
+    skillEditSplat(`${detailPath}/${SKILL_EDIT_SEGMENT}`, skills) === undefined
+  );
+}
+
+/**
  * The skill's source in the repository at the commit it is pinned to: the
  * SKILL.md's directory (or the repository root). Undefined outside github.com,
  * and without a commit to read it at.
