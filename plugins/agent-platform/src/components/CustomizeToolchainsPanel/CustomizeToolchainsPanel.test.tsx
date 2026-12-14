@@ -43,19 +43,29 @@ let mockScope: {
   unchecked?: { installation: string; failure: string }[];
   recheck?: () => Promise<void>;
 };
-let mockList: { isPending: boolean; error: Error | null; data?: ToolchainList };
+type MockRead<T> = { isPending: boolean; error: Error | null; data?: T };
+let mockList: MockRead<ToolchainList>;
+// Each installation's own list and sources, where a test gives them;
+// `mockList` and SOURCE elsewhere.
+let mockLists: Record<string, MockRead<ToolchainList>>;
+let mockSources: Record<string, ToolchainSource[]>;
+const read = <T,>(value: MockRead<T>) => ({
+  ...value,
+  dataUpdatedAt: value.data ? 1 : 0,
+  refetch: jest.fn(),
+});
 const TOOLS: Record<string, string[]> = {
   go: ['go', 'gofmt', 'golangci-lint'],
   node: ['node', 'npm'],
+  rust: ['cargo', 'rustc'],
 };
 
 jest.mock('../../hooks/useToolchainManager', () => ({
   useScopedToolchainInstallations: () => mockScope,
-  useToolchains: () => ({
-    isAvailable: true,
-    isLoading: false,
-    list: mockList,
-  }),
+  useToolchainLists: (installations: string[]) =>
+    installations.map(installation =>
+      read(mockLists[installation] ?? mockList),
+    ),
   useToolchainDescription: (
     _installation: string,
     name: string,
@@ -73,11 +83,14 @@ jest.mock('../../hooks/useToolchainManager', () => ({
       },
     },
   }),
-  useToolchainSources: () => ({
-    isPending: false,
-    error: null,
-    data: { sources: [SOURCE] },
-  }),
+  useToolchainSourceLists: (installations: string[]) =>
+    installations.map(installation =>
+      read({
+        isPending: false,
+        error: null,
+        data: { sources: mockSources[installation] ?? [SOURCE] },
+      }),
+    ),
 }));
 // Whether a read in the query cache was refused for the portal session.
 let mockSessionEnded = false;
@@ -93,6 +106,9 @@ jest.mock('../ToolchainGrantPrompt', () => ({
   ),
 }));
 
+/** The toolchains' table: the first, the sources' under it. */
+const toolchainsTable = () => screen.getAllByRole('grid')[0];
+
 function renderPanel(search = '') {
   return renderInTestApp(<CustomizeToolchainsPanel search={search} />, {
     mountedRoutes: { '/customize/toolchains': toolchainsRouteRef },
@@ -101,6 +117,8 @@ function renderPanel(search = '') {
 
 beforeEach(() => {
   mockSessionEnded = false;
+  mockLists = {};
+  mockSources = {};
   mockScope = {
     installations: ['gazelle'],
     sharedIdentity: [],
@@ -134,6 +152,132 @@ describe('CustomizeToolchainsPanel', () => {
     );
     const node = screen.getByRole('row', { name: /^node/ });
     expect(within(node).getByText('node, npm')).toBeInTheDocument();
+  });
+
+  it('lists one row per toolchain per installation, with its Environment, where there are several', async () => {
+    mockScope = {
+      installations: ['gazelle', 'otter'],
+      sharedIdentity: [],
+      hasToolchains: true,
+    };
+    mockLists = {
+      otter: {
+        isPending: false,
+        error: null,
+        data: { toolchains: [toolchain('go', ['v0.3.0'])] },
+      },
+    };
+    await renderPanel();
+
+    const table = toolchainsTable();
+    expect(
+      within(table).getByRole('columnheader', { name: /Environment/ }),
+    ).toBeInTheDocument();
+    // No headings per installation: one table.
+    expect(
+      screen.queryByRole('heading', { name: 'gazelle' }),
+    ).not.toBeInTheDocument();
+    const goRows = within(table)
+      .getAllByRole('row')
+      .filter(row => within(row).queryByRole('link', { name: 'go' }));
+    expect(goRows).toHaveLength(2);
+    // By name, then environment.
+    expect(within(goRows[0]).getByText('gazelle')).toBeInTheDocument();
+    expect(within(goRows[0]).getByRole('link', { name: 'go' })).toHaveAttribute(
+      'href',
+      '/customize/toolchains/gazelle/go',
+    );
+    expect(within(goRows[1]).getByText('otter')).toBeInTheDocument();
+    expect(within(goRows[1]).getByText('0.3.0')).toBeInTheDocument();
+    expect(within(goRows[1]).getByRole('link', { name: 'go' })).toHaveAttribute(
+      'href',
+      '/customize/toolchains/otter/go',
+    );
+  });
+
+  it('has no Environment column with one installation', async () => {
+    await renderPanel();
+
+    expect(
+      within(toolchainsTable()).queryByRole('columnheader', {
+        name: /Environment/,
+      }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('finds a toolchain by its environment', async () => {
+    mockScope = {
+      installations: ['gazelle', 'otter'],
+      sharedIdentity: [],
+      hasToolchains: true,
+    };
+    mockLists = {
+      otter: {
+        isPending: false,
+        error: null,
+        data: { toolchains: [toolchain('rust', ['v1.0.0'])] },
+      },
+    };
+    await renderPanel('otter');
+
+    expect(screen.getByRole('row', { name: /^rust/ })).toBeInTheDocument();
+    expect(screen.queryByRole('row', { name: /^go/ })).not.toBeInTheDocument();
+  });
+
+  it('lists a source on several installations once, with where its state differs', async () => {
+    mockScope = {
+      installations: ['gazelle', 'otter', 'heron'],
+      sharedIdentity: [],
+      hasToolchains: true,
+    };
+    mockLists = {
+      heron: {
+        isPending: false,
+        error: null,
+        data: {
+          toolchains: [],
+          unreachable: [
+            {
+              source: SOURCE.name,
+              repository: SOURCE.repository,
+              reason: 'the App is not installed there',
+            },
+          ],
+        },
+      },
+    };
+    await renderPanel();
+
+    const sources = within(
+      screen.getByRole('region', { name: 'Sources' }),
+    ).getByRole('grid');
+    const rows = within(sources)
+      .getAllByRole('row')
+      .filter(row =>
+        within(row).queryByRole('link', { name: /agent-toolchains/ }),
+      );
+    expect(rows).toHaveLength(1);
+    const [source] = rows;
+    expect(
+      within(source).getByText('gazelle, heron, otter'),
+    ).toBeInTheDocument();
+    expect(
+      within(source).getByText('Toolchains can’t be read'),
+    ).toBeInTheDocument();
+    expect(within(source).getByText('on heron')).toBeInTheDocument();
+    expect(
+      within(source).getByText('the App is not installed there'),
+    ).toBeInTheDocument();
+    expect(within(source).getByText('Offered')).toBeInTheDocument();
+    expect(
+      within(source).getByText('on gazelle and otter'),
+    ).toBeInTheDocument();
+    // The toolchains above say it once, naming the installation.
+    expect(
+      screen.getByText(
+        'The toolchains of giantswarm/agent-toolchains could not be read on heron',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('lists the sources with their state and the Add source action', async () => {
@@ -332,7 +476,8 @@ describe('CustomizeToolchainsPanel', () => {
     });
     await renderPanel();
 
-    const [ours, theirs] = screen
+    // By name, then repository: acme's first.
+    const [theirs, ours] = screen
       .getAllByRole('row')
       .filter(row => within(row).queryByRole('link', { name: 'go' }));
     expect(within(ours).getByRole('link', { name: 'go' })).toHaveAttribute(
