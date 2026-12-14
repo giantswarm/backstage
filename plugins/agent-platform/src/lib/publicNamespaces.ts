@@ -17,9 +17,10 @@
  */
 
 import type { AgentManagerErrorCode } from './agentManager';
-import type {
-  OrganizationDirectory,
-  OrganizationListing,
+import {
+  isMemberOf,
+  type OrganizationDirectory,
+  type OrganizationListing,
 } from './organizations';
 import { tenantInSentence } from './tenants';
 
@@ -135,8 +136,8 @@ export type PublicOwner = {
   /** Its display name, where `list_organizations` gives one. */
   displayName?: string;
   /**
-   * The person is a member of the organization (`list_organizations`'
-   * `member`): `undefined` while that is not known.
+   * The person is a member of the organization ({@link isMemberOf}):
+   * `undefined` while `list_organizations` has not answered.
    */
   member?: boolean;
 };
@@ -172,7 +173,7 @@ export function publicOwnerOf(
   return {
     organization,
     ...(listed?.displayName ? { displayName: listed.displayName } : {}),
-    ...(listing ? { member: listed?.permissions.listAgents === true } : {}),
+    ...(listing ? { member: isMemberOf(listed) } : {}),
   };
 }
 

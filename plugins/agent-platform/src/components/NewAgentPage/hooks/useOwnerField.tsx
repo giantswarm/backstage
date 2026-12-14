@@ -19,6 +19,7 @@ import {
   CREATE_AGENTS_ROLE_REASON,
   createAgentsBlockedIn,
   ORGANIZATIONS_CAPABILITY,
+  isMemberOf,
   organizationTenantChoices,
 } from '../../../lib/organizations';
 import {
@@ -298,7 +299,7 @@ export function useOwnerField({
     const owner: PublicOwner = {
       organization: publicAgent.organization,
       ...(listed?.displayName ? { displayName: listed.displayName } : {}),
-      member: listed?.permissions.listAgents === true,
+      member: isMemberOf(listed),
     };
     const name = publicOwnerName(owner);
     const chooseAnother = (
@@ -612,7 +613,7 @@ function ownerOfListed(organization: ListedOrganization): PublicOwner {
     ...(organization.displayName
       ? { displayName: organization.displayName }
       : {}),
-    member: organization.permissions.listAgents,
+    member: isMemberOf(organization),
   };
 }
 

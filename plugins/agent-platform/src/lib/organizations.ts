@@ -406,6 +406,15 @@ export function memberOrganizations(
 }
 
 /**
+ * Whether the person is a member of `organization`: its `member`, or, where
+ * agent-manager does not say, whether they may list its agents. `false` for
+ * an organization the listing does not hold.
+ */
+export function isMemberOf(organization: ListedOrganization | undefined) {
+  return organization?.member ?? organization?.permissions.listAgents === true;
+}
+
+/**
  * `permissions` as `list_organizations` answers them, the names of an
  * agent-manager older than `updateOrganization` and `listAgents` (`manage`,
  * `member`) read as those.

@@ -3599,7 +3599,9 @@ export class AgentManagerFixtureState {
         organization.namespace ? [organization.namespace] : [],
       );
     const shared = writable
-      .filter(organization => permissionsOf(organization.role).updateOrganization)
+      .filter(
+        organization => permissionsOf(organization.role).updateOrganization,
+      )
       .flatMap(organization => {
         const namespace = this.publicNamespaceOf(state, organization.name);
         return namespace ? [namespace] : [];
