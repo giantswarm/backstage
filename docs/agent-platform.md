@@ -586,8 +586,13 @@ and the model cache.
 
 Toolchains are the toolchain-manager's, over muster as the person, on
 installations that run it. The tab (`/customize/toolchains`) lists the
-toolchains the sources publish, each with its versions and its newest
-version's tools, and the sources, with **Add source**. A toolchain's page
+toolchains the sources publish in one table, a row per toolchain per
+installation, each with its versions and its newest version's tools, and an
+Environment column where more than one installation is in scope. Under it,
+**Sources** lists each source repository once, with the environments it is
+configured on and its state on each (offered, waiting for approval, or its
+toolchains can't be read there), and **Add source**, which asks for the
+environment where there are several. A toolchain's page
 (`/customize/toolchains/<installation>/<name>`) shows per version its tools,
 Harnesses, pinned packages and binaries, egress and Dockerfile. **New
 toolchain** (`/customize/toolchains/new`) writes a Dockerfile from picked

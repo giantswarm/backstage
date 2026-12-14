@@ -6,6 +6,7 @@ import {
   DialogFooter,
   DialogHeader,
   Flex,
+  Select,
   Text,
   TextField,
 } from '@backstage/ui';
@@ -25,7 +26,8 @@ const REPOSITORY_PATTERN =
   /^(https:\/\/github\.com\/)?[A-Za-z0-9-]+\/[A-Za-z0-9._-]+\/?$/;
 
 export type AddToolchainSourceDialogProps = {
-  installation: string;
+  /** Where the source can be added: an Environment field asks which of several. */
+  installations: string[];
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
 };
@@ -81,10 +83,13 @@ function Outcome({
  * approval unless the person is one.
  */
 export function AddToolchainSourceDialog({
-  installation,
+  installations,
   isOpen,
   onOpenChange,
 }: AddToolchainSourceDialogProps) {
+  const [picked, setPicked] = useState<string>();
+  const installation =
+    picked && installations.includes(picked) ? picked : installations[0];
   const [repository, setRepository] = useState('');
   const [registry, setRegistry] = useState('');
   const [slackChannel, setSlackChannel] = useState('');
@@ -126,6 +131,7 @@ export function AddToolchainSourceDialog({
         if (!open) {
           // A closed dialog opens empty again: what was added is in the list.
           add.reset();
+          setPicked(undefined);
           setRepository('');
           setRegistry('');
           setSlackChannel('');
@@ -145,6 +151,22 @@ export function AddToolchainSourceDialog({
                 directory per toolchain. The toolchain-manager’s GitHub App must
                 be installed on it, and you must be able to push to it.
               </Text>
+              {installations.length > 1 && (
+                <Select
+                  label="Environment"
+                  isRequired
+                  description="Where the source’s toolchains are offered."
+                  options={installations.map(id => ({ id, label: id }))}
+                  selectedKey={installation}
+                  onSelectionChange={key => {
+                    if (key) {
+                      setPicked(String(key));
+                      add.reset();
+                    }
+                  }}
+                  isDisabled={added || add.isPending}
+                />
+              )}
               <TextField
                 label="Repository"
                 isRequired
@@ -222,9 +244,9 @@ export function AddToolchainSourceDialog({
 
 /** The Sources section's action, with its dialog. */
 export function AddToolchainSourceButton({
-  installation,
+  installations,
 }: {
-  installation: string;
+  installations: string[];
 }) {
   const [isOpen, setOpen] = useState(false);
   return (
@@ -238,7 +260,7 @@ export function AddToolchainSourceButton({
         Add source
       </Button>
       <AddToolchainSourceDialog
-        installation={installation}
+        installations={installations}
         isOpen={isOpen}
         onOpenChange={setOpen}
       />
