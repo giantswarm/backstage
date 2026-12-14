@@ -33,6 +33,34 @@ const PLATFORM_CLUSTER_TABS: ReadonlySet<string> = new Set(
 const NEW_CLUSTER_STEPS: ReadonlySet<string> = new Set(['review']);
 
 /**
+ * The connector wizard's steps after its first, by path segment, and the
+ * view each reports: a step keeps the view of its former segment, which
+ * now only redirects.
+ */
+const CONNECTOR_WIZARD_STEP_VIEWS: Record<string, string> = {
+  'sign-in': 'auth',
+  test: 'verify',
+  auth: 'redirect',
+  verify: 'redirect',
+};
+
+/**
+ * Whether the segments of a path are a skill's edit address,
+ * `customize/skills/<detail path>/edit`, whose detail path names a
+ * repository: `<owner>/<repo>[/<dir…>]`, or `-/<host>/<repo path>[…]`.
+ */
+function isSkillEditPath(segments: readonly string[]): boolean {
+  if (segments[0] !== 'customize' || segments[1] !== 'skills') {
+    return false;
+  }
+  const detail = segments.slice(2, -1);
+  return (
+    segments[segments.length - 1] === 'edit' &&
+    detail.length >= (detail[0] === '-' ? 3 : 2)
+  );
+}
+
+/**
  * A workflow page's tabs below its own address (Overview, the index, left
  * out), a fixed set too.
  */
@@ -472,11 +500,22 @@ export function getTelemetryPageViewPayload(rawPathname: string): {
       route = '/customize/skills/new';
       break;
 
-    // Editing a skill: `/customize/skills/edit/<owner>/<repo>[/<dir>]`. No
-    // `view`, like the skill page itself.
+    // The edit form's former address, `/customize/skills/edit/<…>`, which
+    // only redirects to the form's own. Above the skill-detail case, whose
+    // prefix match would otherwise swallow it.
     case pathname.startsWith('/customize/skills/edit/'):
-      payload = { page: 'Edit skill' };
+      payload = { page: 'Edit skill', view: 'redirect' };
       route = '/customize/skills/edit/*';
+      break;
+
+    // Editing a skill: `/customize/skills/<owner>/<repo>[/<dir>]/edit`, or
+    // the `-/<host>/…` form, with a repository before the `edit`. No `view`,
+    // like the skill page itself. A skill directory named `edit` keeps its
+    // page (`skillEditSplat`), which this, reading the path alone, counts as
+    // its parent's edit.
+    case isSkillEditPath(segments):
+      payload = { page: 'Edit skill' };
+      route = '/customize/skills/*/edit';
       break;
 
     // One skill: `/customize/skills/<owner>/<repo>[/<skill dir>]`, or
@@ -498,12 +537,15 @@ export function getTelemetryPageViewPayload(rawPathname: string): {
     // editing one (`…/<installation>/<server>/edit`), with the step as the
     // view. Both runs are the same steps, and were one page at their old
     // address (`…/new?edit=<name>`), so they keep one name. The wizard's
-    // first step is its index, `server`.
-    case /^\/customize\/connectors\/(new|[^/]+\/[^/]+\/edit)(\/(auth|verify))?$/.test(
+    // first step is its index, `server`. The steps' views keep the names of
+    // their former segments (`sign-in` was `auth`, `test` was `verify`), so
+    // the numbers stay continuous; a former segment only redirects.
+    case /^\/customize\/connectors\/(new|[^/]+\/[^/]+\/edit)(\/(sign-in|test|auth|verify))?$/.test(
       pathname,
     ): {
-      const step = /\/(auth|verify)$/.exec(pathname)?.[1];
-      payload = { page: 'Connector registration', view: step ?? 'server' };
+      const step = /\/(sign-in|test|auth|verify)$/.exec(pathname)?.[1];
+      const view = step ? CONNECTOR_WIZARD_STEP_VIEWS[step] : 'server';
+      payload = { page: 'Connector registration', view };
       const base =
         segments[2] === 'new'
           ? '/customize/connectors/new'

@@ -1,4 +1,6 @@
 import {
+  isSkillEditShadowed,
+  skillEditSplat,
   canonicalRepoUrl,
   canonicalSkillId,
   canProposeSkillTo,
@@ -208,6 +210,33 @@ describe('resolveSkillDetailPath', () => {
       tab: 'overview',
     });
     expect(resolveSkillDetailPath('giantswarm', [triage])).toBeUndefined();
+  });
+});
+
+describe('skillEditSplat / isSkillEditShadowed', () => {
+  const parent = { repoUrl: 'https://github.com/acme/skills', path: 'triage' };
+  const child = { ...parent, path: 'triage/edit' };
+  const root = { ...parent, path: '' };
+  const rootChild = { ...parent, path: 'edit' };
+
+  it('reads a trailing edit as the edit of the skill before it', () => {
+    expect(skillEditSplat('acme/skills/triage/edit', [parent])).toBe(
+      'acme/skills/triage',
+    );
+    expect(skillEditSplat('acme/skills/edit', [root])).toBe('acme/skills');
+  });
+
+  it('leaves a skill directory named edit its own page', () => {
+    expect(
+      skillEditSplat('acme/skills/triage/edit', [parent, child]),
+    ).toBeUndefined();
+    expect(isSkillEditShadowed(parent, [parent, child])).toBe(true);
+    expect(isSkillEditShadowed(root, [root, rootChild])).toBe(true);
+  });
+
+  it('shadows no edit where no such skill exists', () => {
+    expect(isSkillEditShadowed(parent, [parent, rootChild])).toBe(false);
+    expect(isSkillEditShadowed(child, [parent, child])).toBe(false);
   });
 });
 

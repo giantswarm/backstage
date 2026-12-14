@@ -56,6 +56,15 @@ const OLDEST_AGENTS_ROOT = 'agents';
 const AGENT_WIZARD_STEPS = ['skills', 'tools', 'review'];
 const AGENT_DETAIL_TABS = ['sessions', 'tools', 'usage'];
 const CONNECTOR_WIZARD_STEPS = ['auth', 'review', 'verify'];
+/**
+ * Each old connector wizard step's segment now. The retired review step was
+ * the Sign-in step.
+ */
+const CONNECTOR_WIZARD_STEP_TARGETS: Record<string, string> = {
+  auth: 'sign-in',
+  review: 'sign-in',
+  verify: 'test',
+};
 const CONNECTOR_TABS = [
   'resources',
   'prompts',
@@ -191,7 +200,7 @@ function skillsTarget(rest: string[]): string {
   }
   if (key(rest[0]) === 'edit') {
     const splat = rest.slice(1);
-    return namesSkillRepository(splat) ? path(root, 'edit', ...splat) : root;
+    return namesSkillRepository(splat) ? path(root, ...splat, 'edit') : root;
   }
   return namesSkillRepository(rest) ? path(root, ...rest) : root;
 }
@@ -215,10 +224,10 @@ function connectorsTarget(
     search: searchWithout(search, 'edit', 'installation'),
   };
   // The wizard's routes are exact: `new/<anything else>` is the page of a
-  // connector named `new`. The retired review step was the Sign-in step.
+  // connector named `new`.
   const step = rest.length === 2 ? known(rest[1], CONNECTOR_WIZARD_STEPS) : '';
   if (key(rest[0]) === 'new' && rest.length <= 2 && step !== undefined) {
-    const wizardStep = step === 'review' ? 'auth' : step;
+    const wizardStep = step ? CONNECTOR_WIZARD_STEP_TARGETS[step] : '';
     const edited = params.get('edit')?.trim();
     if (edited) {
       if (!installation) {

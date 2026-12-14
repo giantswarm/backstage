@@ -441,7 +441,7 @@ reports (`approval {setting, source, new, unavailable}` and `connectorAdmin` per
 tool from `filter_tools`, `approval` on `core_mcpserver_list`) and writes
 explicit settings; it decides nothing.
 
-- **Wizard step 3, Test & Tools** (`…/new/verify`, `…/<connector>/edit/verify`):
+- **Wizard step 3, Test & Tools** (`…/new/test`, `…/<connector>/edit/test`):
   headed _Tool permissions_ while it shows the tool settings, on any installation,
   else _Test the connection_ (connecting or waiting for a sign-in included);
   the heading is decided once that is known and does not change in between. A
@@ -1872,7 +1872,7 @@ worker's boot log (where a wrong token's refusal shows).
 
 Skills change only through pull requests. `AddSkillPage`
 (`/customize/skills/new`) and `EditSkillPage`
-(`/customize/skills/edit/<owner>/<repo>[/<dir>]`) call gs-backend's
+(`/customize/skills/<owner>/<repo>[/<dir>]/edit`) call gs-backend's
 `POST /agent-skills/pull-request` with the person's GitHub token
 (`useProposeSkill`). The route accepts github.com repositories only, and
 `canProposeSkillTo` (`lib/skills.ts`) mirrors that check in the UI.

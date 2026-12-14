@@ -13,7 +13,7 @@ import { ORGANIZATION_CONNECTOR_SEGMENT } from '@giantswarm/backstage-plugin-mus
  */
 export const mcpServersRouteRef = createRouteRef();
 
-// The registration wizard (`new`, `new/auth`, `new/verify`) — the same shape
+// The registration wizard (`new`, `new/sign-in`, `new/test`) — the same shape
 // as agent creation's `new` + `new/skills` + `new/review` under the agents
 // tab. `new` is a reserved word here: no installation can be named so.
 export const newMcpServerRouteRef = createSubRouteRef({
@@ -21,13 +21,13 @@ export const newMcpServerRouteRef = createSubRouteRef({
   parent: mcpServersRouteRef,
 });
 
-export const newMcpServerAuthRouteRef = createSubRouteRef({
-  path: '/new/auth',
+export const newMcpServerSignInRouteRef = createSubRouteRef({
+  path: '/new/sign-in',
   parent: mcpServersRouteRef,
 });
 
-export const newMcpServerVerifyRouteRef = createSubRouteRef({
-  path: '/new/verify',
+export const newMcpServerTestRouteRef = createSubRouteRef({
+  path: '/new/test',
   parent: mcpServersRouteRef,
 });
 
@@ -67,20 +67,20 @@ export const mcpOrganizationServerToolRouteRef = createSubRouteRef({
 });
 
 // Editing a registered connector: the registration wizard prefilled, its
-// steps under the connector's own address (`edit`, `edit/auth`,
-// `edit/verify`), the one edit shape agents and models share.
+// steps under the connector's own address (`edit`, `edit/sign-in`,
+// `edit/test`), the one edit shape agents and models share.
 export const editMcpServerRouteRef = createSubRouteRef({
   path: '/:installation/:server/edit',
   parent: mcpServersRouteRef,
 });
 
-export const editMcpServerAuthRouteRef = createSubRouteRef({
-  path: '/:installation/:server/edit/auth',
+export const editMcpServerSignInRouteRef = createSubRouteRef({
+  path: '/:installation/:server/edit/sign-in',
   parent: mcpServersRouteRef,
 });
 
-export const editMcpServerVerifyRouteRef = createSubRouteRef({
-  path: '/:installation/:server/edit/verify',
+export const editMcpServerTestRouteRef = createSubRouteRef({
+  path: '/:installation/:server/edit/test',
   parent: mcpServersRouteRef,
 });
 

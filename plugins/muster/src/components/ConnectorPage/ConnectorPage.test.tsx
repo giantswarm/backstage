@@ -853,7 +853,7 @@ describe('ConnectorPage', () => {
       );
       expect(
         screen.getByRole('menuitem', { name: 'Change tool settings' }),
-      ).toHaveAttribute('href', `${BASE}/jira/edit/verify`);
+      ).toHaveAttribute('href', `${BASE}/jira/edit/test`);
     });
 
     it('disables Edit and Change tool settings, saying the person has no rights, when muster reports connectorAdmin false', async () => {
@@ -894,7 +894,7 @@ describe('ConnectorPage', () => {
         name: 'Change tool settings',
       });
       expect(item).not.toHaveAttribute('aria-disabled', 'true');
-      expect(item).toHaveAttribute('href', `${BASE}/jira/edit/verify`);
+      expect(item).toHaveAttribute('href', `${BASE}/jira/edit/test`);
     });
 
     it('offers Change tool settings, enabled, for a connector that lists no tool (a Block rule hides them all)', async () => {
@@ -913,7 +913,7 @@ describe('ConnectorPage', () => {
       );
       expect(
         screen.getByRole('menuitem', { name: 'Change tool settings' }),
-      ).toHaveAttribute('href', `${BASE}/jira/edit/verify`);
+      ).toHaveAttribute('href', `${BASE}/jira/edit/test`);
     });
   });
 

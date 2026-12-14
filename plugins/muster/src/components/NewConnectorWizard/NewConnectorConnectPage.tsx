@@ -224,7 +224,7 @@ export function NewConnectorConnectPage() {
     if (takesTags) {
       commitTagDraft();
     }
-    const signIn = wizardLinks('auth', {
+    const signIn = wizardLinks('sign-in', {
       name: registeredName,
       installation: registeredInstallation,
     });
