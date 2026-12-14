@@ -3,6 +3,7 @@ import {
   platformToolsSelection,
   platformToolsStatus,
 } from './platformTools';
+import type { AgentToolEntry } from './agentManager';
 import type { DeclaredToolset } from './toolset';
 
 const declared = (selectors: string[]): DeclaredToolset => ({
@@ -286,9 +287,9 @@ describe('platformToolsStatus', () => {
   });
 
   it('says nothing where tool Blocks may close every tool of an open server', () => {
-    const blocks = [
-      { 'tool:x_agent-manager_get_agent': 'Block' as const },
-      { 'tool:x_workspace-manager_list_workspaces': 'Block' as const },
+    const blocks: AgentToolEntry[] = [
+      { 'tool:x_agent-manager_get_agent': 'Block' },
+      { 'tool:x_workspace-manager_list_workspaces': 'Block' },
     ];
     expect(
       platformToolsStatus(
