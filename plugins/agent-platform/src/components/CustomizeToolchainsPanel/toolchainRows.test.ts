@@ -77,9 +77,20 @@ describe('toolchainRows', () => {
       { installation: 'fennel', toolchains: [toolchain('node')] },
     ]);
 
-    expect(searchToolchainRows(rows, 'fennel').map(row => row.name)).toEqual([
-      'node',
+    expect(
+      searchToolchainRows(rows, 'fennel', true).map(row => row.name),
+    ).toEqual(['node']);
+  });
+
+  it('matches the environment only where the list shows it', () => {
+    const rows = toolchainRows([
+      { installation: 'meadow', toolchains: [toolchain('go')] },
     ]);
+
+    expect(searchToolchainRows(rows, 'meadow', false)).toEqual([]);
+    expect(searchToolchainRows(rows, 'go', false).map(row => row.name)).toEqual(
+      ['go'],
+    );
   });
 });
 

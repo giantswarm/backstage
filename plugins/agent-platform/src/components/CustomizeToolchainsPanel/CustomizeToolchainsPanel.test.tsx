@@ -49,6 +49,8 @@ let mockList: MockRead<ToolchainList>;
 // `mockList` and SOURCE elsewhere.
 let mockLists: Record<string, MockRead<ToolchainList>>;
 let mockSources: Record<string, ToolchainSource[]>;
+// The installations whose sources are still being read.
+let mockSourcesPending: string[];
 const read = <T,>(value: MockRead<T>) => ({
   ...value,
   dataUpdatedAt: value.data ? 1 : 0,
@@ -85,11 +87,15 @@ jest.mock('../../hooks/useToolchainManager', () => ({
   }),
   useToolchainSourceLists: (installations: string[]) =>
     installations.map(installation =>
-      read({
-        isPending: false,
-        error: null,
-        data: { sources: mockSources[installation] ?? [SOURCE] },
-      }),
+      read(
+        mockSourcesPending.includes(installation)
+          ? { isPending: true, error: null }
+          : {
+              isPending: false,
+              error: null,
+              data: { sources: mockSources[installation] ?? [SOURCE] },
+            },
+      ),
     ),
 }));
 // Whether a read in the query cache was refused for the portal session.
@@ -119,6 +125,7 @@ beforeEach(() => {
   mockSessionEnded = false;
   mockLists = {};
   mockSources = {};
+  mockSourcesPending = [];
   mockScope = {
     installations: ['gazelle'],
     sharedIdentity: [],
@@ -222,6 +229,86 @@ describe('CustomizeToolchainsPanel', () => {
 
     expect(screen.getByRole('row', { name: /^rust/ })).toBeInTheDocument();
     expect(screen.queryByRole('row', { name: /^go/ })).not.toBeInTheDocument();
+  });
+
+  it('does not match the environment where the list does not show it', async () => {
+    await renderPanel('gazelle');
+
+    expect(screen.queryByRole('row', { name: /^go/ })).not.toBeInTheDocument();
+    expect(
+      screen.getByText('No toolchains match “gazelle”.'),
+    ).toBeInTheDocument();
+  });
+
+  it('says an installation is still being read beside the rows of the others, and no "no match" meanwhile', async () => {
+    mockScope = {
+      installations: ['gazelle', 'otter'],
+      sharedIdentity: [],
+      hasToolchains: true,
+    };
+    mockLists = { otter: { isPending: true, error: null } };
+    const { unmount } = await renderPanel();
+
+    expect(screen.getByRole('row', { name: /^go/ })).toBeInTheDocument();
+    expect(
+      await screen.findByText('Reading the toolchains on otter…'),
+    ).toBeInTheDocument();
+
+    unmount();
+    await renderPanel('nothing-matches');
+    expect(
+      await screen.findByText('Reading the toolchains on otter…'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/No toolchains match/)).not.toBeInTheDocument();
+  });
+
+  it('says neither "none published" nor "no match" while every installation is still being read', async () => {
+    mockList = { isPending: true, error: null };
+    await renderPanel('nothing-matches');
+
+    expect(
+      await screen.findByText('Reading the toolchains…'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('No toolchains published yet'),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/No toolchains match/)).not.toBeInTheDocument();
+  });
+
+  it('says an installation’s sources are still being read beside the sources of the others', async () => {
+    mockScope = {
+      installations: ['gazelle', 'otter'],
+      sharedIdentity: [],
+      hasToolchains: true,
+    };
+    mockSourcesPending = ['otter'];
+    await renderPanel();
+
+    const sources = screen.getByRole('region', { name: 'Sources' });
+    expect(
+      within(sources).getByRole('link', { name: /agent-toolchains/ }),
+    ).toBeInTheDocument();
+    expect(
+      await within(sources).findByText(
+        'Reading the toolchain sources on otter…',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('reads the sources on as long as the toolchains, which say where a source is broken', async () => {
+    mockScope = {
+      installations: ['gazelle', 'otter'],
+      sharedIdentity: [],
+      hasToolchains: true,
+    };
+    mockLists = { otter: { isPending: true, error: null } };
+    await renderPanel();
+
+    expect(
+      await within(screen.getByRole('region', { name: 'Sources' })).findByText(
+        'Reading the toolchain sources on otter…',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('lists a source on several installations once, with where its state differs', async () => {

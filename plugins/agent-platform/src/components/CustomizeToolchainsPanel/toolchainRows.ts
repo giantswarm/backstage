@@ -29,16 +29,26 @@ export function toolchainRows(
   );
 }
 
-/** The rows matching a search, by name, source, repository or environment. */
+/**
+ * The rows matching a search, by name, source and repository, and by
+ * environment where the list shows it (`withInstallation`): a hidden column
+ * matches nothing.
+ */
 export function searchToolchainRows(
   rows: readonly ToolchainRow[],
   search: string,
+  withInstallation: boolean,
 ): ToolchainRow[] {
   return search.trim()
     ? rows.filter(row =>
         matchesQuery(
           search,
-          `${row.name} ${row.source} ${row.repository} ${row.installation}`,
+          [
+            row.name,
+            row.source,
+            row.repository,
+            withInstallation ? row.installation : '',
+          ].join(' '),
         ),
       )
     : [...rows];

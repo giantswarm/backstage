@@ -229,8 +229,8 @@ function ToolchainsList({
     [],
   );
   const searched = useMemo(
-    () => searchToolchainRows(rows, search),
-    [rows, search],
+    () => searchToolchainRows(rows, search, showsInstallation),
+    [rows, search, showsInstallation],
   );
   const filters = useCatalogFilters({ items: rows, searched, facets });
 
@@ -323,7 +323,12 @@ function ToolchainsList({
   const failures = reads.filter(read => read.error);
   const grants = reads.filter(read => read.data?.status);
   const unreachable = unreachableAlerts(reads, showsInstallation);
-  const isReading = rows.length === 0 && reads.some(read => read.isPending);
+  // An installation still being read may add rows: the list says so, and
+  // says neither "none" nor "no match" until every one answered.
+  const pending = reads
+    .filter(read => read.isPending)
+    .map(read => read.installation);
+  const isReading = rows.length === 0 && pending.length > 0;
   const shown = filters.filtered.length;
 
   let body;
@@ -338,14 +343,15 @@ function ToolchainsList({
         />
       );
   } else if (shown === 0) {
-    body = (
-      <CatalogNoMatch
-        plural="toolchains"
-        search={search}
-        isFiltered={filters.isFiltered}
-        onClearFilters={filters.clear}
-      />
-    );
+    body =
+      pending.length > 0 ? null : (
+        <CatalogNoMatch
+          plural="toolchains"
+          search={search}
+          isFiltered={filters.isFiltered}
+          onClearFilters={filters.clear}
+        />
+      );
   } else {
     // Only the rows shown read their tools (one `describe_toolchain` each):
     // the rest wait behind Show more.
@@ -378,8 +384,13 @@ function ToolchainsList({
         onSelect={filters.select}
         // While nothing matches, the message below offers the way back: one
         // "Clear filters", not two.
-        onClear={shown > 0 ? filters.clear : undefined}
+        onClear={shown > 0 || pending.length > 0 ? filters.clear : undefined}
       />
+      {rows.length > 0 && pending.length > 0 && (
+        <LoadingIndicator
+          label={`Reading the toolchains on ${listOf(pending)}…`}
+        />
+      )}
       {failures.map(read => (
         <ToolchainReadFailure
           key={read.installation}
@@ -643,8 +654,15 @@ function SourcesSection({
     dropFirst: SOURCE_DROPPED_FIRST,
   });
 
+  // A source's state on an installation takes its sources and its
+  // toolchains (which say where a source can't be read): until both are in,
+  // the list may be missing a source or a state.
+  const pending = reads
+    .filter(read => read.query.isPending || read.toolchains?.isPending)
+    .map(read => read.installation);
+
   let body;
-  if (rows.length === 0 && reads.some(read => read.query.isPending)) {
+  if (rows.length === 0 && pending.length > 0) {
     body = <LoadingIndicator label="Reading the toolchain sources…" />;
   } else if (rows.length === 0) {
     body = null;
@@ -704,6 +722,11 @@ function SourcesSection({
             showsInstallation={showsInstallation}
           />
         ))}
+        {rows.length > 0 && pending.length > 0 && (
+          <LoadingIndicator
+            label={`Reading the toolchain sources on ${listOf(pending)}…`}
+          />
+        )}
         {/* Measured whatever it holds, so the layout is known before the
             rows arrive. */}
         <div ref={fit.ref}>{body}</div>
