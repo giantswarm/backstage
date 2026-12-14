@@ -347,6 +347,25 @@ describe('platformToolsStatus', () => {
     ).toBe('unknown');
   });
 
+  it('says nothing where a server named as still selected may have every tool Blocked', () => {
+    expect(
+      platformToolsStatus(
+        declared([
+          'server:agent-manager',
+          'server:workspace-manager',
+          'tool:x_agent-manager_get_agent',
+        ]),
+        [
+          { 'preset:agent-platform': 'Block' },
+          { 'server:agent-manager': 'Ask' },
+          { 'server:workspace-manager': 'Ask' },
+          { 'tool:x_agent-manager_get_agent': 'Block' },
+        ],
+        platform,
+      ).status,
+    ).toBe('unknown');
+  });
+
   it('is off where the default Blocks another preset', () => {
     expect(
       platformToolsStatus(

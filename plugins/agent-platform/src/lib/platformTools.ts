@@ -127,16 +127,20 @@ export function platformToolsStatus(
     selectors.some(
       selector => serverOf(selector) === server && own(selector) === 'Block',
     );
-  const toolKept = selectors.some(selector => {
-    const server = serverOf(selector);
-    const setting = own(selector);
-    return (
-      server !== undefined &&
-      (tools.includes(selector) ||
-        (open.includes(server) && setting !== undefined && setting !== 'Block'))
-    );
-  });
-  if (open.length > 0 && open.every(toolBlocked) && !toolKept) {
+  // A tool of an open server known to stay usable: its own setting is not
+  // a Block.
+  const toolKeptOn = (server: PlatformServer) =>
+    selectors.some(selector => {
+      const setting = own(selector);
+      return (
+        serverOf(selector) === server &&
+        setting !== undefined &&
+        setting !== 'Block'
+      );
+    });
+  const uncertain = (server: PlatformServer) =>
+    toolBlocked(server) && !toolKeptOn(server);
+  if (open.length > 0 && open.every(uncertain) && tools.length === 0) {
     return result('unknown');
   }
   if (presets.length > 0 && (presetSetting ?? defaultApproval) !== 'Block') {
@@ -195,6 +199,10 @@ export function platformToolsStatus(
           own(`server:${serverOf(tool)!.name}`) === undefined,
       ))
   ) {
+    return result('unknown');
+  }
+  // A server named as still selected must be known to keep a tool.
+  if (open.some(uncertain)) {
     return result('unknown');
   }
   const exceptions = [...open.map(server => `server:${server.name}`), ...tools];
