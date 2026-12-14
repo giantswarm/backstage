@@ -264,8 +264,16 @@ describe('selectionMatchesSettings', () => {
       selectionMatchesSettings(
         declaredOf(['preset:full', 'preset:agent-platform']),
         [{ 'preset:full': 'Block' }],
+        true,
       ),
     ).toBe(true);
+  });
+
+  it('takes the composed preset only from a chart that composes it', () => {
+    const rendered = declaredOf(['server:github', 'preset:agent-platform']);
+    const entries: AgentToolEntry[] = [{ 'server:github': 'Ask' }];
+    expect(selectionMatchesSettings(rendered, entries)).toBe(false);
+    expect(selectionMatchesSettings(rendered, entries, true)).toBe(true);
   });
 
   it('fails where the carrier was edited away from the list', () => {

@@ -124,12 +124,13 @@ export function platformToolsStatus(
 /**
  * Whether the rendered selection is the one agent-manager binds from the
  * agent's tool list: the list's selectors, plus `preset:agent-platform` where
- * the chart composes it; without a list (or an empty one), whatever is
+ * the release's chart composes it (`composes`, from its chart version); without a list (or an empty one), whatever is
  * rendered. An edited carrier fails this, and the claim is withheld.
  */
 export function selectionMatchesSettings(
   declared: DeclaredToolset,
   entries: readonly AgentToolEntry[] | undefined,
+  composes = false,
 ): boolean {
   if (!entries || entries.length === 0) return true;
   if (declared.state !== 'declared') return false;
@@ -138,7 +139,7 @@ export function selectionMatchesSettings(
   const composed = new Set([...listed, PLATFORM_TOOLS_PRESET]);
   const same = (a: Set<string>, b: Set<string>) =>
     a.size === b.size && [...a].every(selector => b.has(selector));
-  return same(rendered, listed) || same(rendered, composed);
+  return same(rendered, listed) || (composes && same(rendered, composed));
 }
 
 /**

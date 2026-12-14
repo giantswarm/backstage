@@ -52,6 +52,7 @@ import { connectorMarks, namedPresets } from '../../lib/connectorMarks';
 import { bindsGateway, type DeclaredToolset } from '../../lib/toolset';
 import {
   PLATFORM_TOOLS_LABELS,
+  chartComposesPlatformTools,
   platformToolsStatus,
   runsCurrentRevision,
   selectionMatchesSettings,
@@ -371,7 +372,11 @@ function PlatformToolsLine({
     (status !== 'no-gateway' &&
       (Boolean(managerAgent?.releaseWithheld) ||
         approvalEnforcementOf(managerAgent) !== 'enforced' ||
-        !selectionMatchesSettings(declared, entries)));
+        !selectionMatchesSettings(
+          declared,
+          entries,
+          chartComposesPlatformTools(managerAgent?.helmRelease?.chartVersion),
+        )));
   if (unread || status === 'unknown') {
     return null;
   }

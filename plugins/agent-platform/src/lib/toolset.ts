@@ -449,7 +449,8 @@ export type DeclaredToolset =
 export type ToolsetCarrier = Pick<
   RemoteMCPServer,
   'getName' | 'getNamespace' | 'getHeaderValue'
->;
+> &
+  Partial<Pick<RemoteMCPServer, 'getHeader'>>;
 
 /**
  * Whether an MCP binding reaches the muster gateway: the Generic chart renders
@@ -519,6 +520,12 @@ export function toolsetOfAgent(
       continue;
     }
     const header = carrier.getHeaderValue(TOOLSET_HEADER);
+    if (header === undefined && carrier.getHeader?.(TOOLSET_HEADER)) {
+      // Sourced from a ConfigMap or Secret (valueFrom): present, so not the
+      // implicit full toolset, but its selectors are not readable here.
+      unresolved ??= carrierName;
+      continue;
+    }
     if (header !== undefined) {
       return {
         state: 'declared',
