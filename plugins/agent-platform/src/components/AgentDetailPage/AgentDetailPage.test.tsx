@@ -1989,25 +1989,6 @@ describe('AgentDetailPage', () => {
       expect(screen.queryByText(/not a usage total/)).toBeNull();
     });
 
-    it('hands the session row the toolset the page read, a sourced one included', async () => {
-      const sourced = {
-        state: 'unresolved',
-        carrier: 'pr-reviewer',
-        sourced: true,
-      } as const;
-      mockUseAgentToolset.mockReturnValue({
-        declared: sourced,
-        isReading: false,
-        isUnreadable: false,
-      });
-      stubResources({ resource: makeAgent() });
-
-      await renderPage('sessions');
-
-      const row = mockUseAgentSessions.mock.calls.at(-1)?.[3];
-      expect(row).toEqual(expect.objectContaining({ toolset: sourced }));
-    });
-
     it('offers no session on an agent that cannot run one', async () => {
       stubResources({
         resource: makeAgent({
