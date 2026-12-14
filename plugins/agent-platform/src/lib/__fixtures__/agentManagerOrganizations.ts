@@ -10,7 +10,6 @@ import type {
   OrganizationErasure,
   OrganizationConnector,
   OrganizationMember,
-  OrganizationMembership,
   OrganizationNamespace,
   OrganizationListing,
   OrganizationCreateResult,
@@ -47,9 +46,10 @@ export type OrganizationsScenario = {
   /**
    * `membership` of each of `mine` and of `organization`, by organization
    * namespace; left out for a namespace not named, as for an organization
-   * the person reaches without being bound in it.
+   * the person reaches without being a member. Given, the listing says
+   * `membershipKnown`.
    */
-  membership?: Record<string, OrganizationMembership>;
+  membership?: Record<string, OrganizationMember>;
   /** How many `list_organizations` calls fail first, as a timeout would. */
   mineFailures?: number;
   /** `list_organization_members`. */
@@ -245,6 +245,7 @@ export function listedOrganizations(
   }
   return {
     organizations: listed,
+    ...(scenario.membership ? { membershipKnown: true } : {}),
     ...(scenario.mine?.none ? { none: scenario.mine.none } : {}),
   };
 }

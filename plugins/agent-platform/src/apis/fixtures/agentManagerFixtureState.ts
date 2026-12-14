@@ -1246,6 +1246,7 @@ export class AgentManagerFixtureState {
       organizations: this.stateOf(installation).organizations.map(
         organization => this.listed(installation, organization),
       ),
+      membershipKnown: true,
     };
   }
 

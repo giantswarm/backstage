@@ -383,39 +383,39 @@ export type ListedOrganization = {
   deleting?: boolean;
   permissions: OrganizationPermissions;
   /**
-   * Where the organization's role bindings name the person or one of their
-   * groups: one of the person's own organizations. Absent where they reach it
-   * otherwise (cluster-wide rights), and from an agent-manager older than the
-   * field. Groups the list only; it grants and refuses nothing.
+   * The person's own entry among the organization's members
+   * (`list_organization_members`), the one with the highest role: where a
+   * role binding names the person, one of their groups or their
+   * ServiceAccount. Absent where they reach it otherwise (cluster-wide
+   * rights) and while the listing's `membershipKnown` is not true. Grants
+   * and refuses nothing.
    */
-  membership?: OrganizationMembership;
+  membership?: OrganizationMember;
   organization?: OrganizationSummary;
 };
 
-/** How the person is bound in an organization's role bindings. */
-export type OrganizationMembership = {
-  role: 'admin' | 'editor' | 'user';
-  via: 'user' | 'group';
-  /** The user or group the binding names. */
-  subject: string;
-};
-
 /**
- * The organizations of `listing` to show by default: the person's own, those
- * with `membership`. A listing in which none carries it (an agent-manager
- * older than the field, or one that could not read it) is shown whole.
+ * The organizations of `listing` the person is a member of, those with
+ * `membership`; undefined where agent-manager does not say every
+ * membership (`membershipKnown`): older than the field, or it could not read
+ * one.
  */
 export function ownOrganizations(
   listing: OrganizationListing,
-): ListedOrganization[] {
-  return listing.organizations.some(organization => organization.membership)
+): ListedOrganization[] | undefined {
+  return listing.membershipKnown
     ? listing.organizations.filter(organization => organization.membership)
-    : listing.organizations;
+    : undefined;
 }
 
 /** `list_organizations`: the organizations the person manages or belongs to. */
 export type OrganizationListing = {
   organizations: ListedOrganization[];
+  /**
+   * Every organization's `membership` was read: one without it is not the
+   * person's own. Absent from an agent-manager older than the field.
+   */
+  membershipKnown?: boolean;
   /** Who can add the person, when they manage and belong to none. */
   none?: string;
 };

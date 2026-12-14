@@ -496,9 +496,9 @@ export function permissionsOf(role: OrganizationRole): OrganizationPermissions {
 /**
  * An organization as `list_organizations` lists it: with the object
  * `get_organization` answers when the person manages it, its status only
- * otherwise, and the membership of a role the person is bound to through
- * the organization's team group. One the person has no role in is reached
- * through wider rights, without membership.
+ * otherwise, and the person's membership where they hold a role: their
+ * entry in the organization's team group binding. One the person has no
+ * role in is reached through wider rights, without membership.
  */
 export function listedOrganizationOf(
   organization: FixtureOrganizationState,
@@ -514,9 +514,10 @@ export function listedOrganizationOf(
     permissions,
     ...(organization.role !== 'none' && {
       membership: {
+        kind: 'Group',
+        name: `${organization.name}-team`,
         role: organization.role,
-        via: 'group',
-        subject: `${organization.name}-team`,
+        binding: `organization-${organization.role}s`,
       },
     }),
     ...(permissions.manage && { organization: details }),

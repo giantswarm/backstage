@@ -683,12 +683,14 @@ describe('OrganizationsIndexPage', () => {
             { namespace: 'agents-billing-d3e4f', organization: 'billing' },
           ],
         },
-        // Bound in payments only; the other two it reaches with wider rights.
+        // A member of payments only; the other two it reaches with wider
+        // rights.
         membership: {
           'agents-payments-x7k2q': {
+            kind: 'Group',
+            name: 'team-payments',
             role: 'user',
-            via: 'group',
-            subject: 'team-payments',
+            binding: 'organization-users',
           },
         },
       },
@@ -703,14 +705,10 @@ describe('OrganizationsIndexPage', () => {
     await screen.findByRole('grid', { name: 'Your organizations' });
     expect(names()).toEqual([expect.stringMatching(/^payments/)]);
     expect(
-      screen.getByText(
-        'Showing your 1 organization. You can reach 2 more without belonging to them.',
-      ),
+      screen.getByText('2 organizations you are not a member of are hidden.'),
     ).toBeInTheDocument();
 
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Show all you can reach' }),
-    );
+    await userEvent.click(screen.getByRole('button', { name: 'Show all' }));
     expect(names()).toEqual([
       expect.stringMatching(/^analytics/),
       expect.stringMatching(/^billing/),
@@ -721,6 +719,29 @@ describe('OrganizationsIndexPage', () => {
       screen.getByRole('button', { name: 'Show only yours' }),
     );
     expect(names()).toEqual([expect.stringMatching(/^payments/)]);
+  });
+
+  it('shows the whole list, without the switch, to a person who is a member of none', async () => {
+    await renderList(
+      {
+        mine: {
+          organizations: [
+            { namespace: 'agents-analytics-a1b2c', organization: 'analytics' },
+            { namespace: 'agents-payments-x7k2q', organization: 'payments' },
+          ],
+        },
+        membership: {},
+      },
+      withInstallations(['gazelle'], () => 'agent-manager'),
+    );
+
+    const table = await screen.findByRole('grid', {
+      name: 'Your organizations',
+    });
+    expect(within(table).getAllByRole('row')).toHaveLength(3);
+    expect(
+      screen.queryByRole('button', { name: 'Show all' }),
+    ).not.toBeInTheDocument();
   });
 
   it('shows the whole list, without the switch, where agent-manager names no membership', async () => {
@@ -741,7 +762,7 @@ describe('OrganizationsIndexPage', () => {
     });
     expect(within(table).getAllByRole('row')).toHaveLength(3);
     expect(
-      screen.queryByRole('button', { name: 'Show all you can reach' }),
+      screen.queryByRole('button', { name: 'Show all' }),
     ).not.toBeInTheDocument();
   });
 

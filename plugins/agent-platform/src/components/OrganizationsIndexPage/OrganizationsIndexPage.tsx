@@ -92,23 +92,27 @@ export function OrganizationsIndexPage() {
   const none = answered
     .map(installation => organizationsOf(installation)?.none)
     .find(Boolean);
-  // The person's own organizations by default, on every installation that
-  // says which they are; the rest they reach (cluster-wide rights) behind
-  // one switch. Access is the same either way.
+  // The organizations the person is a member of by default, where
+  // agent-manager says which they are; the others they reach (cluster-wide
+  // rights) behind one switch. Access is the same either way. A person who
+  // is a member of none sees the whole list.
   const listed = answered.map(installation => {
     const listing = organizationsOf(installation);
+    const all = listing?.organizations ?? [];
     return {
       installation,
-      all: listing?.organizations ?? [],
-      own: listing ? ownOrganizations(listing) : [],
+      all,
+      own: (listing && ownOrganizations(listing)) ?? all,
     };
   });
-  const reachable = listed.reduce((sum, entry) => sum + entry.all.length, 0);
-  const own = listed.reduce((sum, entry) => sum + entry.own.length, 0);
-  const narrowed = own < reachable;
+  const hidden = listed.reduce(
+    (sum, entry) => sum + entry.all.length - entry.own.length,
+    0,
+  );
+  const narrowed = hidden > 0 && listed.some(entry => entry.own.length > 0);
   const rows: OrganizationRow[] = listed.flatMap(
     ({ installation, all, own: mine }) =>
-      (showAll ? all : mine).map(organization => ({
+      (showAll || !narrowed ? all : mine).map(organization => ({
         id: `${installation}/${organization.name}`,
         installation,
         name: organization.name,
@@ -207,11 +211,11 @@ export function OrganizationsIndexPage() {
           <Flex align="center" gap="2">
             <Text variant="body-small">
               {showAll
-                ? `Showing all ${countNoun(reachable, 'organization')} you can reach, ${own} of them yours.`
-                : `Showing your ${countNoun(own, 'organization')}. You can reach ${reachable - own} more without belonging to them.`}
+                ? `Including ${countNoun(hidden, 'organization')} you are not a member of.`
+                : `${countNoun(hidden, 'organization')} you are not a member of ${hidden === 1 ? 'is' : 'are'} hidden.`}
             </Text>
             <Button variant="tertiary" onPress={() => setShowAll(!showAll)}>
-              {showAll ? 'Show only yours' : 'Show all you can reach'}
+              {showAll ? 'Show only yours' : 'Show all'}
             </Button>
           </Flex>
         )}
