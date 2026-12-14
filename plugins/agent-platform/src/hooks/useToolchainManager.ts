@@ -279,6 +279,41 @@ export function useToolchains(installation: string | undefined) {
 }
 
 /**
+ * The toolchains of each installation, in the order given: one read each,
+ * in the same cache entry as {@link useToolchains}.
+ */
+export function useToolchainLists(installations: readonly string[]) {
+  const musterApi = useMusterPluginApi();
+  return useQueries({
+    queries: installations.map(installation =>
+      toolchainsQuery(
+        installation,
+        toolchainManagerClientFor(musterApi, installation),
+      ),
+    ),
+  });
+}
+
+/**
+ * The toolchain sources of each installation, in the order given, in the
+ * same cache entry as {@link useToolchainSources}.
+ */
+export function useToolchainSourceLists(installations: readonly string[]) {
+  const musterApi = useMusterPluginApi();
+  return useQueries({
+    queries: installations.map(installation => {
+      const client = toolchainManagerClientFor(musterApi, installation);
+      return {
+        queryKey: musterToolchainSourcesQueryKey(installation),
+        queryFn: () => client!.listSources(),
+        enabled: Boolean(client),
+        retry: false,
+      };
+    }),
+  });
+}
+
+/**
  * One version of a toolchain, the newest without one; of one source's, where
  * two offered sources publish the same name.
  */
