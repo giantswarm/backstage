@@ -31,6 +31,7 @@ import {
   getRelativeDate,
 } from '@giantswarm/backstage-plugin-ui-react';
 import type { PublicOwner } from '../../lib/publicNamespaces';
+import type { AgentToolEntry } from '../../lib/agentManager';
 import type { ServerInfo } from '../../lib/toolset';
 import { AgentDetailPage } from './AgentDetailPage';
 
@@ -2583,14 +2584,7 @@ describe('AgentDetailPage: the frame and the plain Overview', () => {
         expect(screen.queryByText(/Platform tools:/)).toBeNull();
       });
 
-      describe('where an opt-out keeps a platform server', () => {
-        const OPT_OUT_TOOLSET = {
-          ...PLATFORM_TOOLSET,
-          declared: {
-            ...PLATFORM_TOOLSET.declared,
-            selectors: ['preset:agent-platform', 'server:agent-manager'],
-          },
-        };
+      describe('where a setting names a server', () => {
         const agentManagerServer: ServerInfo = {
           name: 'agent-manager',
           displayName: 'agent-manager',
@@ -2598,26 +2592,27 @@ describe('AgentDetailPage: the frame and the plain Overview', () => {
           toolNamePrefix: 'x_agent-manager',
           oauth: false,
         };
+        const githubServer: ServerInfo = {
+          name: 'github',
+          displayName: 'GitHub',
+          group: 'registered',
+          toolNamePrefix: 'x_github',
+          oauth: false,
+        };
+        const withSettings = (
+          selectors: string[],
+          toolSettings: AgentToolEntry[],
+        ) => {
+          managerAgent = { managed: 'helmrelease', toolSettings };
+          mockUseAgentToolset.mockReturnValue({
+            ...PLATFORM_TOOLSET,
+            declared: { ...PLATFORM_TOOLSET.declared, selectors },
+          });
+        };
 
         beforeEach(() => {
           withAgentManager();
-          managerAgent = {
-            managed: 'helmrelease',
-            toolSettings: [
-              { 'preset:agent-platform': 'Block' },
-              { 'server:agent-manager': 'Ask' },
-            ],
-          };
-          mockUseAgentToolset.mockReturnValue(OPT_OUT_TOOLSET);
-          mockMusterServers.servers = [
-            agentManagerServer,
-            {
-              ...agentManagerServer,
-              name: 'workspace-manager',
-              displayName: 'workspace-manager',
-              toolNamePrefix: 'x_workspace-manager',
-            },
-          ];
+          mockMusterServers.servers = [agentManagerServer, githubServer];
           stubResources({ resource: makeAgent() });
         });
 
@@ -2626,17 +2621,39 @@ describe('AgentDetailPage: the frame and the plain Overview', () => {
           mockMusterServers.isPartial = undefined;
         });
 
-        it('says Partly on and names the server', async () => {
+        it('says On where a Block names only another server', async () => {
+          withSettings(
+            ['preset:agent-platform', 'server:github'],
+            ['preset:agent-platform', { 'server:github': 'Block' }],
+          );
+
           await renderShell();
 
           expect(
-            await screen.findByText(
-              /Platform tools: Partly on \(still selected: server:agent-manager\)/,
-            ),
+            await screen.findByText(/Platform tools: On/),
           ).toBeInTheDocument();
         });
 
+        it('says nothing where a setting may reopen a platform server', async () => {
+          withSettings(
+            ['preset:agent-platform', 'server:agent-manager'],
+            [
+              { 'preset:agent-platform': 'Block' },
+              { 'server:agent-manager': 'Ask' },
+            ],
+          );
+
+          await renderShell();
+
+          await screen.findByText('Overview');
+          expect(screen.queryByText(/Platform tools:/)).toBeNull();
+        });
+
         it('says nothing where only part of the catalogue was read', async () => {
+          withSettings(
+            ['preset:agent-platform', 'server:github'],
+            ['preset:agent-platform', { 'server:github': 'Block' }],
+          );
           mockMusterServers.servers = [];
           mockMusterServers.isPartial = true;
 

@@ -28,7 +28,6 @@ import { useAgentApproval } from '../../hooks/useAgentApproval';
 import {
   agentToolListOf,
   entrySelector,
-  entrySetting,
   reportSummary,
 } from '../../lib/agentApproval';
 import { useReachCatalogue } from '../../hooks/useReachCatalogue';
@@ -53,7 +52,6 @@ import { connectorMarks, namedPresets } from '../../lib/connectorMarks';
 import { bindsGateway, type DeclaredToolset } from '../../lib/toolset';
 import {
   PLATFORM_TOOLS_LABELS,
-  PLATFORM_TOOLS_PRESET,
   platformToolsStatus,
 } from '../../lib/platformTools';
 import { useAgentManagerAgent } from '../../hooks/useAgentManagerAgent';
@@ -329,10 +327,10 @@ function SkillsSection({
 
 /**
  * Whether the agent can use the platform's tools (agent chart 4.0 composes
- * them into every agent): On, Off, Partly on where a more specific entry
- * wins over an opt-out's Block (the entries named), and a link to the edit
- * wizard's tools step, which changes it with a reviewed change. Shown for a
- * chat-only agent too, which has no Tools tab.
+ * them into every agent): On or Off where that holds whatever the page
+ * cannot read, else nothing (the Tools tab shows each tool), and a link to
+ * the edit wizard's tools step, which changes it with a reviewed change.
+ * Shown for an agent without the gateway too, which has no Tools tab.
  */
 function PlatformToolsLine({
   agent,
@@ -353,23 +351,15 @@ function PlatformToolsLine({
     agent.getName(),
   );
   const entries = agentToolListOf(managerAgent);
-  // The platform's own servers, by their tool-group label, to resolve the
-  // entries that select one: read where a Block covers the platform's tools
-  // (on a preset that selects them, or the default) or the toolset names a
-  // server or tool, whose own setting may win over the preset's.
+  // The platform's own servers, by their tool-group label: read wherever a
+  // selector or setting names a server or tool, to tell whether it could
+  // reach a platform tool.
+  const namesServerOrTool = (selector: string) =>
+    selector.startsWith('server:') || selector.startsWith('tool:');
   const needsServers =
     declared.state === 'declared' &&
-    (managerAgent?.defaultApproval === 'Block' ||
-      declared.selectors.some(
-        selector =>
-          selector.startsWith('server:') || selector.startsWith('tool:'),
-      ) ||
-      entries?.some(
-        entry =>
-          [PLATFORM_TOOLS_PRESET, 'preset:full'].includes(
-            entrySelector(entry),
-          ) && entrySetting(entry) === 'Block',
-      ));
+    (declared.selectors.some(namesServerOrTool) ||
+      Boolean(entries?.some(entry => namesServerOrTool(entrySelector(entry)))));
   const own = useMusterServers(needsServers ? agent.cluster : undefined);
   const platformServers = useMemo(
     () => own.servers.filter(server => server.group === 'agent-platform'),
@@ -382,7 +372,7 @@ function PlatformToolsLine({
     needsServers &&
     (own.isLoading || own.isUnavailable || Boolean(own.isPartial));
   const unread = managerLoading || Boolean(managerFailure) || serversUnread;
-  const { status, exceptions, blocked } = platformToolsStatus(
+  const status = platformToolsStatus(
     declared,
     entries,
     platformServers,
@@ -394,8 +384,6 @@ function PlatformToolsLine({
   return (
     <Text variant="body-small" color="secondary">
       Platform tools: {PLATFORM_TOOLS_LABELS[status]}
-      {exceptions.length > 0 && ` (still selected: ${exceptions.join(', ')})`}
-      {blocked.length > 0 && ` (blocked: ${blocked.join(', ')})`}
       {editToolsHref && (
         <>
           {' · '}

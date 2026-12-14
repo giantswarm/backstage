@@ -261,14 +261,15 @@ are out of the filters, their tag included, and out of the counts, so
 `?tags=agent-platform` alone lists nothing; their pages and links are
 unchanged.
 
-An agent's Overview says whether it can use the platform's tools (**On**,
-**Off**, **Partly on**, naming the entries that keep or block a platform
-server or tool), resolved as muster resolves the agent's settings, once those
-and the platform's servers are read. Where the answer turns on what the portal
-cannot read, another preset's members or a server's full tool list, it says
-nothing. On an agent
-chart 4.x agent, removing `preset:agent-platform` in the editor saves it with
-a Block: the chart adds the preset to every list that does not name it.
+An agent's Overview says whether it can use the platform's tools: **On**
+where `preset:agent-platform` (or `preset:full`) is selected without a Block
+and no Block names a platform server or tool, **Off** where the preset is
+Blocked and no setting names one, or nothing selects one. Anything between
+says nothing: telling which tools stay needs what the portal cannot read
+(another preset's members, a server's tools, a family's grouping), and the
+Tools tab shows each tool. On an agent chart 4.x agent, removing
+`preset:agent-platform` in the editor saves it with a Block: the chart adds
+the preset to every list that does not name it.
 
 The **Owner** filter, where the list holds connectors of more than one owner,
 tells muster's own apart from the organizations': `Platform` for muster, its
