@@ -113,17 +113,16 @@ export function OrganizationsIndexPage() {
     0,
   );
   const narrowed = hidden > 0 && listed.some(entry => entry.own.length > 0);
-  const rows: OrganizationRow[] = listed.flatMap(
-    ({ installation, all, own: mine }) =>
-      (showAll || !narrowed ? all : mine).map(organization => ({
-        id: `${installation}/${organization.name}`,
-        installation,
-        name: organization.name,
-        label: organization.displayName || organization.name,
-        href: detailRoute?.({ installation, name: organization.name }),
-        notReady: !organization.deleting && !isOrganizationReady(organization),
-        isAdmin: organization.permissions.updateOrganization,
-      })),
+  const rows: OrganizationRow[] = listed.flatMap(({ installation, all, own }) =>
+    (showAll || !narrowed ? all : own).map(organization => ({
+      id: `${installation}/${organization.name}`,
+      installation,
+      name: organization.name,
+      label: organization.displayName || organization.name,
+      href: detailRoute?.({ installation, name: organization.name }),
+      notReady: !organization.deleting && !isOrganizationReady(organization),
+      isAdmin: organization.permissions.updateOrganization,
+    })),
   );
   // Where the person may create an `Organization`: only an installation
   // whose organizations could be read is offered.
