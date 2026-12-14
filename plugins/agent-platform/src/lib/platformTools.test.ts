@@ -2,6 +2,8 @@ import {
   chartComposesPlatformTools,
   platformToolsSelection,
   platformToolsStatus,
+  runsCurrentRevision,
+  selectionMatchesSettings,
 } from './platformTools';
 import type { AgentToolEntry } from './agentManager';
 import type { DeclaredToolset } from './toolset';
@@ -237,5 +239,72 @@ describe('chartComposesPlatformTools', () => {
     expect(chartComposesPlatformTools('v4.1.0-rc.1')).toBe(true);
     expect(chartComposesPlatformTools('3.9.0')).toBe(false);
     expect(chartComposesPlatformTools(undefined)).toBe(false);
+  });
+});
+
+describe('selectionMatchesSettings', () => {
+  const declaredOf = (selectors: string[]) =>
+    ({ state: 'declared', carrier: 'agent', selectors }) as DeclaredToolset;
+  const implicitFull = {
+    state: 'implicit-full',
+    carrier: 'agent',
+  } as DeclaredToolset;
+
+  it('holds where the rendered selection is the list, with or without the composed preset', () => {
+    expect(selectionMatchesSettings(declaredOf(['preset:x']), undefined)).toBe(
+      true,
+    );
+    expect(selectionMatchesSettings(implicitFull, [])).toBe(true);
+    expect(
+      selectionMatchesSettings(declaredOf(['preset:full']), [
+        { 'preset:full': 'Ask' },
+      ]),
+    ).toBe(true);
+    expect(
+      selectionMatchesSettings(
+        declaredOf(['preset:full', 'preset:agent-platform']),
+        [{ 'preset:full': 'Block' }],
+      ),
+    ).toBe(true);
+  });
+
+  it('fails where the carrier was edited away from the list', () => {
+    const cases: [DeclaredToolset, AgentToolEntry[]][] = [
+      [declaredOf(['preset:agent-platform']), [{ 'preset:full': 'Block' }]],
+      [implicitFull, [{ 'preset:full': 'Block' }]],
+      [declaredOf(['preset:full']), [{ 'preset:agent-platform': 'Ask' }]],
+      [declaredOf(['preset:agent-platform']), [{ 'preset:full': 'Ask' }]],
+      [implicitFull, [{ 'preset:full': 'Ask' }]],
+    ];
+    for (const [toolset, entries] of cases) {
+      expect(selectionMatchesSettings(toolset, entries)).toBe(false);
+    }
+  });
+});
+
+describe('runsCurrentRevision', () => {
+  const current = {
+    generation: 3,
+    observedGeneration: 3,
+    desiredRevision: 'r3',
+    latestSuccessfulRevision: 'r3',
+  };
+
+  it('holds only where new sessions run the desired revision', () => {
+    expect(runsCurrentRevision(current)).toBe(true);
+    expect(runsCurrentRevision(undefined)).toBe(false);
+    expect(
+      runsCurrentRevision({ ...current, latestSuccessfulRevision: 'r2' }),
+    ).toBe(false);
+    expect(runsCurrentRevision({ ...current, observedGeneration: 2 })).toBe(
+      false,
+    );
+    expect(
+      runsCurrentRevision({
+        ...current,
+        desiredRevision: undefined,
+        latestSuccessfulRevision: undefined,
+      }),
+    ).toBe(false);
   });
 });

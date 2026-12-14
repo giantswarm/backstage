@@ -265,7 +265,8 @@ An agent's Overview says whether it can use the platform's tools: **On**
 where `preset:agent-platform` (or `preset:full`) is selected without a Block
 and no other entry sets a Block, **Off** where the preset is Blocked and no
 other entry sets anything but a Block, or nothing selects a platform tool;
-both only where agent-manager enforces the agent's settings.
+both only where agent-manager enforces the agent's settings on the selection
+it renders, and new sessions run the agent's current revision.
 Anything between says nothing: which tools stay depends on what the portal
 does not resolve (which servers and tools an entry names, another preset's
 members, a server's tools), and the Tools tab shows each tool. On an agent

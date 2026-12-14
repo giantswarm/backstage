@@ -53,6 +53,8 @@ import { bindsGateway, type DeclaredToolset } from '../../lib/toolset';
 import {
   PLATFORM_TOOLS_LABELS,
   platformToolsStatus,
+  runsCurrentRevision,
+  selectionMatchesSettings,
 } from '../../lib/platformTools';
 import { useAgentManagerAgent } from '../../hooks/useAgentManagerAgent';
 import {
@@ -356,16 +358,20 @@ function PlatformToolsLine({
     entries,
     managerAgent?.defaultApproval,
   );
-  // Only the absent gateway holds without the settings. Any other claim needs
-  // the settings agent-manager binds, matching what is rendered: enforced,
-  // not merely read (no manager, a withheld release, valuesFrom, or a release
-  // that has not run its current values all leave that unknown).
+  // Every claim describes the revision new sessions run, so it waits until
+  // that is the current one. Only the absent gateway holds without the
+  // settings; any other claim needs the settings agent-manager binds (enforced,
+  // not merely read: no manager, a withheld release, valuesFrom, or a release
+  // that has not run its current values all leave that unknown), and a
+  // rendered selection that is the one it binds them to.
   const unread =
-    status !== 'no-gateway' &&
-    (managerLoading ||
-      Boolean(managerFailure) ||
-      Boolean(managerAgent?.releaseWithheld) ||
-      approvalEnforcementOf(managerAgent) !== 'enforced');
+    managerLoading ||
+    Boolean(managerFailure) ||
+    !runsCurrentRevision(managerAgent?.status) ||
+    (status !== 'no-gateway' &&
+      (Boolean(managerAgent?.releaseWithheld) ||
+        approvalEnforcementOf(managerAgent) !== 'enforced' ||
+        !selectionMatchesSettings(declared, entries)));
   if (unread || status === 'unknown') {
     return null;
   }

@@ -216,6 +216,12 @@ let managerAgent:
       managed: string;
       releaseWithheld?: string;
       approvalEnforcement?: string;
+      status?: {
+        generation?: number;
+        observedGeneration?: number;
+        desiredRevision?: string;
+        latestSuccessfulRevision?: string;
+      };
       helmRelease?: { gitOpsUnconfirmed?: string };
       defaultApproval?: string;
       toolSettings?: unknown;
@@ -2539,6 +2545,12 @@ describe('AgentDetailPage: the frame and the plain Overview', () => {
     });
 
     describe('the platform tools line', () => {
+      const CURRENT = {
+        generation: 2,
+        observedGeneration: 2,
+        desiredRevision: 'r2',
+        latestSuccessfulRevision: 'r2',
+      };
       const PLATFORM_TOOLSET = {
         declared: {
           state: 'declared',
@@ -2554,6 +2566,7 @@ describe('AgentDetailPage: the frame and the plain Overview', () => {
         managerAgent = {
           managed: 'helmrelease',
           approvalEnforcement: 'enforced',
+          status: CURRENT,
         };
         mockUseAgentToolset.mockReturnValue(PLATFORM_TOOLSET);
         stubResources({ resource: makeAgent() });
@@ -2570,6 +2583,7 @@ describe('AgentDetailPage: the frame and the plain Overview', () => {
         managerAgent = {
           managed: 'helmrelease',
           approvalEnforcement: 'enforced',
+          status: CURRENT,
           defaultApproval: 'Block',
         };
         mockUseAgentToolset.mockReturnValue(PLATFORM_TOOLSET);
@@ -2607,6 +2621,64 @@ describe('AgentDetailPage: the frame and the plain Overview', () => {
         },
       );
 
+      it('says nothing where the carrier was edited away from the settings', async () => {
+        withAgentManager();
+        managerAgent = {
+          managed: 'helmrelease',
+          approvalEnforcement: 'enforced',
+          status: CURRENT,
+          toolSettings: [{ 'preset:full': 'Block' }],
+        };
+        mockUseAgentToolset.mockReturnValue(PLATFORM_TOOLSET);
+        stubResources({ resource: makeAgent() });
+
+        await renderShell();
+
+        await screen.findByText('Overview');
+        expect(screen.queryByText(/Platform tools:/)).toBeNull();
+      });
+
+      it.each([
+        ['while preparing', { ...CURRENT, latestSuccessfulRevision: 'r1' }],
+        ['before the controller saw it', { ...CURRENT, observedGeneration: 1 }],
+      ])(
+        'says nothing, not even no gateway tools, %s',
+        async (_case, status) => {
+          withAgentManager();
+          managerAgent = {
+            managed: 'helmrelease',
+            approvalEnforcement: 'enforced',
+            status,
+          };
+          mockUseAgentToolset.mockReturnValue({
+            ...PLATFORM_TOOLSET,
+            declared: { state: 'no-gateway', carrier: 'agent' },
+          });
+          stubResources({ resource: makeAgent() });
+
+          await renderShell();
+
+          await screen.findByText('Overview');
+          expect(screen.queryByText(/Platform tools:/)).toBeNull();
+        },
+      );
+
+      it('says no gateway tools once new sessions run the current revision', async () => {
+        withAgentManager();
+        managerAgent = { managed: 'helmrelease', status: CURRENT };
+        mockUseAgentToolset.mockReturnValue({
+          ...PLATFORM_TOOLSET,
+          declared: { state: 'no-gateway', carrier: 'agent' },
+        });
+        stubResources({ resource: makeAgent() });
+
+        await renderShell();
+
+        expect(
+          await screen.findByText(/Platform tools: Off: no gateway tools/),
+        ).toBeInTheDocument();
+      });
+
       it('says nothing while the settings are read', async () => {
         withAgentManager();
         isReadingManagerAgent = true;
@@ -2626,6 +2698,7 @@ describe('AgentDetailPage: the frame and the plain Overview', () => {
           managerAgent = {
             managed: 'helmrelease',
             approvalEnforcement: 'enforced',
+            status: CURRENT,
             toolSettings,
           };
           mockUseAgentToolset.mockReturnValue({

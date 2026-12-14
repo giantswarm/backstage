@@ -121,6 +121,49 @@ export function platformToolsStatus(
     : 'unknown';
 }
 
+/**
+ * Whether the rendered selection is the one agent-manager binds from the
+ * agent's tool list: the list's selectors, plus `preset:agent-platform` where
+ * the chart composes it; without a list (or an empty one), whatever is
+ * rendered. An edited carrier fails this, and the claim is withheld.
+ */
+export function selectionMatchesSettings(
+  declared: DeclaredToolset,
+  entries: readonly AgentToolEntry[] | undefined,
+): boolean {
+  if (!entries || entries.length === 0) return true;
+  if (declared.state !== 'declared') return false;
+  const listed = new Set(entries.map(entrySelector));
+  const rendered = new Set(declared.selectors);
+  const composed = new Set([...listed, PLATFORM_TOOLS_PRESET]);
+  const same = (a: Set<string>, b: Set<string>) =>
+    a.size === b.size && [...a].every(selector => b.has(selector));
+  return same(rendered, listed) || same(rendered, composed);
+}
+
+/**
+ * Whether new sessions run the agent's current revision: kagent pins a new
+ * session to the latest successful revision, which lags the desired one
+ * while it prepares or after it failed.
+ */
+export function runsCurrentRevision(
+  status:
+    | {
+        generation?: number;
+        observedGeneration?: number;
+        desiredRevision?: string;
+        latestSuccessfulRevision?: string;
+      }
+    | undefined,
+): boolean {
+  return Boolean(
+    status?.desiredRevision &&
+    status.desiredRevision === status.latestSuccessfulRevision &&
+    status.generation !== undefined &&
+    status.generation === status.observedGeneration,
+  );
+}
+
 /** The status in a few words, for the agent's Overview. */
 export const PLATFORM_TOOLS_LABELS: Record<PlatformToolsStatus, string> = {
   on: 'On',
