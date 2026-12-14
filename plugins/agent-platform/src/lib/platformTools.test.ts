@@ -223,6 +223,56 @@ describe('platformToolsStatus', () => {
       ).status,
     ).toBe('off');
   });
+  it('names a platform tool a Block keeps out where the preset is on', () => {
+    for (const preset of ['preset:agent-platform', 'preset:full']) {
+      expect(
+        platformToolsStatus(
+          declared([preset, 'tool:x_agent-manager_create_agent']),
+          [preset, { 'tool:x_agent-manager_create_agent': 'Block' }],
+          platform,
+        ),
+      ).toEqual({
+        status: 'partial',
+        exceptions: [],
+        blocked: ['tool:x_agent-manager_create_agent'],
+      });
+    }
+  });
+
+  it('says nothing where another preset may select the platform tools', () => {
+    expect(
+      platformToolsStatus(declared(['preset:read-only']), undefined, platform)
+        .status,
+    ).toBe('unknown');
+    expect(
+      platformToolsStatus(
+        declared(['preset:agent-platform', 'preset:read-only']),
+        [{ 'preset:read-only': 'Block' }],
+        platform,
+      ).status,
+    ).toBe('unknown');
+  });
+
+  it('is off where the default Blocks another preset', () => {
+    expect(
+      platformToolsStatus(
+        declared(['preset:read-only']),
+        undefined,
+        platform,
+        'Block',
+      ).status,
+    ).toBe('off');
+  });
+
+  it("is off where the preset's Block wins over another preset's Ask", () => {
+    expect(
+      platformToolsStatus(
+        declared(['preset:agent-platform', 'preset:read-only']),
+        [{ 'preset:agent-platform': 'Block' }, { 'preset:read-only': 'Ask' }],
+        platform,
+      ).status,
+    ).toBe('off');
+  });
 });
 
 describe('platformToolsSelection', () => {

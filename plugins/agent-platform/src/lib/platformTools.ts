@@ -21,7 +21,8 @@ export const PLATFORM_TOOLS_PRESET = 'preset:agent-platform';
  *   entry selects a platform server or tool, which wins over the Block; or
  *   the preset is on and a `server:` Block keeps some platform servers out;
  * - `chat-only`: it binds no gateway (`preset:none`);
- * - `unknown`: the toolset could not be read.
+ * - `unknown`: the toolset could not be read, or another preset whose members
+ *   this page does not know could change the answer.
  *
  * Availability, not access: governance decides whether a platform write asks.
  */
@@ -87,6 +88,15 @@ export function platformToolsStatus(
     selectors.includes(preset),
   );
   const presetSetting = strictest(...presets.map(own));
+  // Other presets (preset:read-only, an installation's own) may select some
+  // of the platform's tools, which this page does not know: where one could
+  // change the answer, none is given.
+  const others = selectors.filter(
+    selector =>
+      selector.startsWith('preset:') &&
+      selector !== 'preset:none' &&
+      !presets.includes(selector),
+  );
   // What a platform server's tools get where no tool: entry sets them.
   const serverSetting = (server: PlatformServer) =>
     own(`server:${server.name}`) ??
@@ -111,15 +121,34 @@ export function platformToolsStatus(
     );
   });
   if (presets.length > 0 && (presetSetting ?? defaultApproval) !== 'Block') {
-    const blocked = platformServers
-      .filter(server => own(`server:${server.name}`) === 'Block')
-      .map(server => `server:${server.name}`);
+    // An equally specific Block wins, so another preset's Block may close
+    // platform tools it selects.
+    if (others.some(preset => own(preset) === 'Block')) {
+      return result('unknown');
+    }
+    const blocked = [
+      ...platformServers
+        .filter(server => own(`server:${server.name}`) === 'Block')
+        .map(server => `server:${server.name}`),
+      ...selectors.filter(
+        selector =>
+          serverOf(selector) !== undefined && own(selector) === 'Block',
+      ),
+    ];
     if (blocked.length === 0) {
       return result(presets.includes('preset:full') ? 'full' : 'on');
     }
     return open.length === 0 && tools.length === 0
       ? result('off')
       : result('partial', [], blocked);
+  }
+  // Without the covering presets' own Block, another preset whose setting is
+  // not a Block may select platform tools.
+  if (
+    presetSetting !== 'Block' &&
+    others.some(preset => (own(preset) ?? defaultApproval) !== 'Block')
+  ) {
+    return result('unknown');
   }
   const exceptions = [...open.map(server => `server:${server.name}`), ...tools];
   return exceptions.length > 0 ? result('partial', exceptions) : result('off');
