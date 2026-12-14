@@ -263,13 +263,13 @@ unchanged.
 
 An agent's Overview says whether it can use the platform's tools: **On**
 where `preset:agent-platform` (or `preset:full`) is selected without a Block
-and no Block names a platform server or tool, **Off** where the preset is
-Blocked and no setting names one, or nothing selects one. Anything between
-says nothing: telling which tools stay needs what the portal cannot read
-(another preset's members, a server's tools, a family's grouping), and the
-Tools tab shows each tool. On an agent chart 4.x agent, removing
-`preset:agent-platform` in the editor saves it with a Block: the chart adds
-the preset to every list that does not name it.
+and no other entry sets a Block, **Off** where the preset is Blocked and no
+other entry sets anything but a Block, or nothing selects a platform tool.
+Anything between says nothing: which tools stay depends on what the portal
+does not resolve (which servers and tools an entry names, another preset's
+members, a server's tools), and the Tools tab shows each tool. On an agent
+chart 4.x agent, removing `preset:agent-platform` in the editor saves it with
+a Block: the chart adds the preset to every list that does not name it.
 
 The **Owner** filter, where the list holds connectors of more than one owner,
 tells muster's own apart from the organizations': `Platform` for muster, its

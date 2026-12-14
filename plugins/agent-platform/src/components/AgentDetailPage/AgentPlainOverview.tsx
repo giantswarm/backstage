@@ -25,11 +25,7 @@ import {
 
 import { useAgentToolset } from '../../hooks/useAgentToolset';
 import { useAgentApproval } from '../../hooks/useAgentApproval';
-import {
-  agentToolListOf,
-  entrySelector,
-  reportSummary,
-} from '../../lib/agentApproval';
+import { agentToolListOf, reportSummary } from '../../lib/agentApproval';
 import { useReachCatalogue } from '../../hooks/useReachCatalogue';
 import { useSkillCatalog } from '../../hooks/useSkillCatalog';
 import { underlyingModelLine } from '../../hooks/useUnderlyingModel';
@@ -351,42 +347,16 @@ function PlatformToolsLine({
     agent.getName(),
   );
   const entries = agentToolListOf(managerAgent);
-  // The platform's own servers, by their tool-group label: read wherever a
-  // selector or setting names a server or tool, to tell whether it could
-  // reach a platform tool.
-  const namesServerOrTool = (selector: string) =>
-    selector.startsWith('server:') || selector.startsWith('tool:');
-  const needsServers =
-    declared.state === 'declared' &&
-    (declared.selectors.some(namesServerOrTool) ||
-      Boolean(entries?.some(entry => namesServerOrTool(entrySelector(entry)))));
-  const own = useMusterServers(needsServers ? agent.cluster : undefined);
-  const [platformServers, otherServers] = useMemo(
-    () => [
-      own.servers.filter(server => server.group === 'agent-platform'),
-      own.servers.filter(server => server.group !== 'agent-platform'),
-    ],
-    [own.servers],
-  );
-  // Settings or servers not read yet, or not readable, or read only in part
-  // (muster's own servers missing): an On or Off from a partial reading could
-  // hide a Block or an exception, so nothing is said.
-  const serversUnread =
-    needsServers &&
-    (own.isLoading || own.isUnavailable || Boolean(own.isPartial));
   const status = platformToolsStatus(
     declared,
     entries,
-    platformServers,
     managerAgent?.defaultApproval,
-    otherServers,
   );
   // A release the viewer may not read (releaseWithheld) leaves the settings
   // unread too: only the absent gateway holds without them.
   const unread =
     managerLoading ||
     Boolean(managerFailure) ||
-    serversUnread ||
     (Boolean(managerAgent?.releaseWithheld) && status !== 'no-gateway');
   if (unread || status === 'unknown') {
     return null;

@@ -39,36 +39,25 @@ function strictest(...settings: (string | undefined)[]): string | undefined {
     .sort((a, b) => STRICTNESS[b] - STRICTNESS[a])[0];
 }
 
-/** A platform server (tool group `agent-platform`), as the catalogue reads it. */
-export type PlatformServer = {
-  name: string;
-  toolNamePrefix: string;
-  family?: string;
-};
-
 /** The presets that select every platform tool. */
 const COVERING = [PLATFORM_TOOLS_PRESET, 'preset:full'];
 
 /**
  * The status of an agent's platform tools from its rendered toolset (the
- * carrier's `X-Muster-Toolset`), its tool list with settings and default
- * (agent-manager's `get_agent`, when it reports one) and the platform's own
- * servers (by their tool-group label) and the others, read whenever the
- * toolset names a `server:` or `tool:`.
+ * carrier's `X-Muster-Toolset`) and its tool list with settings and default
+ * (agent-manager's `get_agent`, when it reports one).
  *
  * Settings resolve as muster resolves them (`AgentApproval.Decide`): the most
  * specific entry with a setting decides, the strictest of equally specific
  * ones, else the agent's default. Rather than resolve each tool, which needs
- * what this page cannot read, it asks only whether an entry could reach a
- * platform tool at all: a `server:` or `tool:` entry that names no platform
- * server, family or tool prefix cannot.
+ * what this page cannot read, any entry with a setting other than the
+ * covering presets' counts as able to reach a platform tool: a `server:` or
+ * `tool:` may name one by a name or prefix the catalogue does not show.
  */
 export function platformToolsStatus(
   declared: DeclaredToolset,
   entries: readonly AgentToolEntry[] | undefined,
-  platformServers: readonly PlatformServer[],
   defaultApproval?: string | null,
-  otherServers: readonly PlatformServer[] = [],
 ): PlatformToolsStatus {
   switch (declared.state) {
     case 'no-gateway':
@@ -87,44 +76,20 @@ export function platformToolsStatus(
   }));
   const own = (selector: string) =>
     settings.find(entry => entry.selector === selector)?.setting;
-  // The names a platform server's tools and settings go by: its own, its
-  // family's, and the prefixes its tools carry under either.
-  const serverNames = new Set(
-    platformServers.flatMap(server =>
-      [server.name, server.family].filter((n): n is string => Boolean(n)),
-    ),
-  );
-  const toolPrefixes = platformServers.flatMap(server => [
-    `tool:${server.toolNamePrefix}_`,
-    ...[...serverNames].map(name => `tool:x_${name}_`),
-  ]);
-  // A member's own tool prefix (spec.toolPrefix) is not in the catalogue's
-  // reading of a family member, so a tool: counts as elsewhere only where it
-  // carries another server's prefix and none of the platform's.
-  const otherPrefixes = otherServers.map(
-    server => `tool:${server.toolNamePrefix}_`,
-  );
-  // Whether a selector certainly reaches no platform tool: a server: or
-  // tool: of another server. Presets and workflows may.
-  const elsewhere = (selector: string) =>
-    (selector.startsWith('server:') &&
-      !serverNames.has(selector.slice('server:'.length))) ||
-    (selector.startsWith('tool:') &&
-      otherPrefixes.some(prefix => selector.startsWith(prefix)) &&
-      !toolPrefixes.some(prefix => selector.startsWith(prefix)));
-  const mayReach = (setting: (s: string | undefined) => boolean) =>
+  const presets = COVERING.filter(preset => selectors.includes(preset));
+  // Entries other than the covering presets that set something.
+  const othersSetting = (matches: (setting: string) => boolean) =>
     settings.some(
       entry =>
         entry.setting !== undefined &&
-        setting(entry.setting) &&
-        !elsewhere(entry.selector),
+        matches(entry.setting) &&
+        !COVERING.includes(entry.selector),
     );
-  const presets = COVERING.filter(preset => selectors.includes(preset));
   if (presets.length > 0) {
-    const presetSetting =
-      strictest(...presets.map(own)) ?? defaultApproval ?? undefined;
-    if (presetSetting !== 'Block') {
-      if (mayReach(setting => setting === 'Block')) {
+    const presetOwn = strictest(...presets.map(own));
+    if ((presetOwn ?? defaultApproval) !== 'Block') {
+      // Every platform tool is selected; only a Block could close one.
+      if (othersSetting(setting => setting === 'Block')) {
         return 'unknown';
       }
       return selectors.includes('preset:full') &&
@@ -136,25 +101,22 @@ export function platformToolsStatus(
     // A covering preset's own Block is at preset rank on every platform
     // tool, so another preset (equal rank, the strictest wins) cannot reopen
     // one: only a server:, tool: or workflow: entry could.
-    const presetBlocks = strictest(...presets.map(own)) === 'Block';
     return settings.some(
       entry =>
         entry.setting !== undefined &&
         entry.setting !== 'Block' &&
-        !elsewhere(entry.selector) &&
-        !(presetBlocks && entry.selector.startsWith('preset:')),
+        !COVERING.includes(entry.selector) &&
+        !(presetOwn === 'Block' && entry.selector.startsWith('preset:')),
     )
       ? 'unknown'
       : 'off';
   }
-  // Without the covering presets, only a setting or selector that may reach
-  // a platform tool could select one.
+  // Without the covering presets: with a default Block, only a setting could
+  // open a platform tool; without one, any selector might select one.
   if (defaultApproval === 'Block') {
-    return mayReach(setting => setting !== 'Block') ? 'unknown' : 'off';
+    return othersSetting(setting => setting !== 'Block') ? 'unknown' : 'off';
   }
-  return selectors.every(
-    selector => selector === 'preset:none' || elsewhere(selector),
-  )
+  return selectors.every(selector => selector === 'preset:none')
     ? 'off'
     : 'unknown';
 }

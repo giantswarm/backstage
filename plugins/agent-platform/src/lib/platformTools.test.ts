@@ -11,32 +11,19 @@ const declared = (selectors: string[]): DeclaredToolset => ({
   selectors,
   carrier: 'agent',
 });
-const platform = [
-  { name: 'agent-manager', toolNamePrefix: 'x_agent-manager' },
-  { name: 'workspace-manager', toolNamePrefix: 'x_workspace-manager' },
-];
 
 describe('platformToolsStatus', () => {
-  const others = [{ name: 'github', toolNamePrefix: 'x_github' }];
   const status = (
     selectors: string[],
     entries?: AgentToolEntry[],
     defaultApproval?: string,
-    servers: {
-      name: string;
-      toolNamePrefix: string;
-      family?: string;
-    }[] = platform,
-  ) =>
-    platformToolsStatus(
-      declared(selectors),
-      entries,
-      servers,
-      defaultApproval,
-      others,
-    );
+  ) => platformToolsStatus(declared(selectors), entries, defaultApproval);
+  const implicitFull = {
+    state: 'implicit-full',
+    carrier: 'agent',
+  } as DeclaredToolset;
 
-  it('is on where the preset is selected without a Block', () => {
+  it('is on where a covering preset is selected and nothing else sets a Block', () => {
     expect(status(['preset:agent-platform'])).toBe('on');
     expect(
       status(['preset:agent-platform'], [{ 'preset:agent-platform': 'Ask' }]),
@@ -48,36 +35,17 @@ describe('platformToolsStatus', () => {
         'Block',
       ),
     ).toBe('on');
-  });
-
-  it('is on beside a Block that names no platform server or tool', () => {
+    // Plain selectors and settings that open nothing leave it on.
     expect(
       status(
         ['preset:agent-platform', 'server:github', 'tool:x_github_merge'],
         [
           'preset:agent-platform',
-          { 'server:github': 'Block' },
-          { 'tool:x_github_merge': 'Block' },
+          'server:github',
+          { 'tool:x_github_merge': 'Ask' },
         ],
       ),
     ).toBe('on');
-    expect(
-      status(
-        ['preset:full', 'server:github'],
-        ['preset:full', { 'server:github': 'Block' }],
-      ),
-    ).toBe('on');
-  });
-
-  it('says full only for every tool with no Block anywhere', () => {
-    expect(status(['preset:full'])).toBe('full');
-    expect(
-      platformToolsStatus(
-        { state: 'implicit-full', carrier: 'agent' } as DeclaredToolset,
-        undefined,
-        platform,
-      ),
-    ).toBe('full');
     expect(
       status(
         ['preset:full', 'preset:agent-platform'],
@@ -87,7 +55,14 @@ describe('platformToolsStatus', () => {
     ).toBe('on');
   });
 
-  it('is off where the preset is Blocked and nothing could reopen a platform tool', () => {
+  it('says full only for every tool with no Block anywhere', () => {
+    expect(status(['preset:full'])).toBe('full');
+    expect(status(['preset:full'], [{ 'preset:full': 'Ask' }])).toBe('full');
+    expect(platformToolsStatus(implicitFull, undefined)).toBe('full');
+    expect(platformToolsStatus(implicitFull, undefined, 'Block')).toBe('off');
+  });
+
+  it('is off where the preset is Blocked and no other setting could reopen a platform tool', () => {
     expect(
       status(['preset:agent-platform'], [{ 'preset:agent-platform': 'Block' }]),
     ).toBe('off');
@@ -108,19 +83,19 @@ describe('platformToolsStatus', () => {
         [{ 'preset:agent-platform': 'Block' }, { 'preset:read-only': 'Ask' }],
       ),
     ).toBe('off');
+    expect(
+      status(
+        ['preset:full', 'preset:agent-platform'],
+        [{ 'preset:full': 'Ask' }, { 'preset:agent-platform': 'Block' }],
+      ),
+    ).toBe('off');
   });
 
   it('is off where nothing could select a platform tool', () => {
     expect(status([])).toBe('off');
-    expect(status(['server:github'])).toBe('off');
     expect(status(['preset:read-only'], undefined, 'Block')).toBe('off');
     expect(
-      platformToolsStatus(
-        { state: 'implicit-full', carrier: 'agent' } as DeclaredToolset,
-        undefined,
-        platform,
-        'Block',
-      ),
+      status(['server:github'], [{ 'server:github': 'Block' }], 'Block'),
     ).toBe('off');
   });
 
@@ -129,21 +104,20 @@ describe('platformToolsStatus', () => {
       platformToolsStatus(
         { state: 'no-gateway' } as DeclaredToolset,
         undefined,
-        platform,
       ),
     ).toBe('no-gateway');
     expect(
       platformToolsStatus(
         { state: 'unresolved' } as DeclaredToolset,
         undefined,
-        platform,
       ),
     ).toBe('unknown');
   });
 
   it('says nothing where a setting may reach a platform tool against the preset', () => {
     const cases: [string[], AgentToolEntry[], string?][] = [
-      // A Block under an open preset.
+      // A Block under an open preset, on any server or tool: the page cannot
+      // tell a platform name, alias or prefix from another server's.
       [
         ['preset:agent-platform', 'tool:x_agent-manager_get_agent'],
         [
@@ -152,20 +126,16 @@ describe('platformToolsStatus', () => {
         ],
       ],
       [
-        ['preset:agent-platform', 'server:agent-manager'],
-        ['preset:agent-platform', { 'server:agent-manager': 'Block' }],
+        ['preset:agent-platform', 'server:github'],
+        ['preset:agent-platform', { 'server:github': 'Block' }],
+      ],
+      [
+        ['preset:full', 'tool:x_mm_platform_get_model'],
+        ['preset:full', { 'tool:x_mm_platform_get_model': 'Block' }],
       ],
       [
         ['preset:agent-platform', 'preset:read-only'],
         ['preset:agent-platform', { 'preset:read-only': 'Block' }],
-      ],
-      // A tool the catalogue may no longer have.
-      [
-        ['preset:agent-platform', 'tool:x_agent-manager_removed_tool'],
-        [
-          'preset:agent-platform',
-          { 'tool:x_agent-manager_removed_tool': 'Block' },
-        ],
       ],
       // A more specific setting over the preset's Block.
       [
@@ -176,120 +146,35 @@ describe('platformToolsStatus', () => {
         ],
       ],
       [
-        [
-          'preset:agent-platform',
-          'server:agent-manager',
-          'server:workspace-manager',
-        ],
-        [
-          { 'preset:agent-platform': 'Block' },
-          { 'server:agent-manager': 'Ask' },
-          { 'server:workspace-manager': 'Ask' },
-        ],
-      ],
-      // Another preset's setting over the default's Block.
-      [
-        ['preset:agent-platform', 'preset:read-only'],
-        ['preset:agent-platform', { 'preset:read-only': 'Ask' }],
-        'Block',
-      ],
-    ];
-    for (const [selectors, entries, defaultApproval] of cases) {
-      expect(status(selectors, entries, defaultApproval)).toBe('unknown');
-    }
-  });
-
-  it('says nothing where another preset or a platform selector may select one', () => {
-    expect(status(['preset:read-only'])).toBe('unknown');
-    expect(status(['server:agent-manager'])).toBe('unknown');
-    expect(status(['tool:x_agent-manager_get_agent'])).toBe('unknown');
-    expect(
-      status(
-        ['server:agent-manager', 'tool:x_agent-manager_get_agent'],
-        [{ 'server:agent-manager': 'Ask' }],
-        'Block',
-      ),
-    ).toBe('unknown');
-  });
-
-  it('counts a tool of no known other server as reaching the platform', () => {
-    // A family member's own toolPrefix (x_am) is not in the catalogue's view.
-    const family = [
-      {
-        name: 'agent-manager',
-        toolNamePrefix: 'x_managers',
-        family: 'managers',
-      },
-      { name: 'workspace-manager', toolNamePrefix: 'x_workspace-manager' },
-    ];
-    const cases: [string[], AgentToolEntry[], string?][] = [
-      [
-        ['preset:agent-platform', 'tool:x_am_get_agent'],
-        ['preset:agent-platform', { 'tool:x_am_get_agent': 'Block' }],
-      ],
-      [
         ['preset:agent-platform', 'tool:x_am_get_agent'],
         [
           { 'preset:agent-platform': 'Block' },
           { 'tool:x_am_get_agent': 'Ask' },
         ],
       ],
+      // Another preset's or a server's setting over the default's Block.
       [
-        ['server:agent-manager', 'tool:x_am_get_agent'],
-        ['server:agent-manager', { 'tool:x_am_get_agent': 'Ask' }],
+        ['preset:agent-platform', 'preset:read-only'],
+        ['preset:agent-platform', { 'preset:read-only': 'Ask' }],
         'Block',
       ],
-      [['tool:x_am_get_agent'], ['tool:x_am_get_agent']],
+      [
+        ['preset:agent-platform', 'server:agent-manager'],
+        ['preset:agent-platform', { 'server:agent-manager': 'Ask' }],
+        'Block',
+      ],
+      [['server:agent-manager'], [{ 'server:agent-manager': 'Ask' }], 'Block'],
     ];
     for (const [selectors, entries, defaultApproval] of cases) {
-      expect(status(selectors, entries, defaultApproval, family)).toBe(
-        'unknown',
-      );
+      expect(status(selectors, entries, defaultApproval)).toBe('unknown');
     }
   });
 
-  it("counts a family's name and a member's tool alias as reaching the platform", () => {
-    const family = [
-      {
-        name: 'agent-manager',
-        toolNamePrefix: 'x_managers',
-        family: 'managers',
-      },
-      { name: 'workspace-manager', toolNamePrefix: 'x_workspace-manager' },
-    ];
-    expect(
-      status(
-        ['preset:agent-platform', 'tool:x_agent-manager_get_agent'],
-        [
-          'preset:agent-platform',
-          { 'tool:x_agent-manager_get_agent': 'Block' },
-        ],
-        undefined,
-        family,
-      ),
-    ).toBe('unknown');
-    expect(
-      status(
-        ['preset:agent-platform', 'tool:x_agent-manager_get_agent'],
-        [
-          { 'preset:agent-platform': 'Block' },
-          { 'tool:x_agent-manager_get_agent': 'Ask' },
-        ],
-        undefined,
-        family,
-      ),
-    ).toBe('unknown');
-    expect(
-      status(
-        ['preset:agent-platform', 'server:managers'],
-        ['preset:agent-platform', { 'server:managers': 'Block' }],
-        undefined,
-        family,
-      ),
-    ).toBe('unknown');
-    expect(status(['server:managers'], undefined, undefined, family)).toBe(
-      'unknown',
-    );
+  it('says nothing where a selector may select a platform tool without the preset', () => {
+    expect(status(['preset:read-only'])).toBe('unknown');
+    expect(status(['server:agent-manager'])).toBe('unknown');
+    expect(status(['server:github'])).toBe('unknown');
+    expect(status(['tool:x_am_get_agent'])).toBe('unknown');
   });
 });
 

@@ -2585,20 +2585,6 @@ describe('AgentDetailPage: the frame and the plain Overview', () => {
       });
 
       describe('where a setting names a server', () => {
-        const agentManagerServer: ServerInfo = {
-          name: 'agent-manager',
-          displayName: 'agent-manager',
-          group: 'agent-platform',
-          toolNamePrefix: 'x_agent-manager',
-          oauth: false,
-        };
-        const githubServer: ServerInfo = {
-          name: 'github',
-          displayName: 'GitHub',
-          group: 'registered',
-          toolNamePrefix: 'x_github',
-          oauth: false,
-        };
         const withSettings = (
           selectors: string[],
           toolSettings: AgentToolEntry[],
@@ -2612,19 +2598,13 @@ describe('AgentDetailPage: the frame and the plain Overview', () => {
 
         beforeEach(() => {
           withAgentManager();
-          mockMusterServers.servers = [agentManagerServer, githubServer];
           stubResources({ resource: makeAgent() });
         });
 
-        afterEach(() => {
-          mockMusterServers.servers = [];
-          mockMusterServers.isPartial = undefined;
-        });
-
-        it('says On where a Block names only another server', async () => {
+        it('says On where the other settings close nothing', async () => {
           withSettings(
             ['preset:agent-platform', 'server:github'],
-            ['preset:agent-platform', { 'server:github': 'Block' }],
+            ['preset:agent-platform', 'server:github'],
           );
 
           await renderShell();
@@ -2632,6 +2612,18 @@ describe('AgentDetailPage: the frame and the plain Overview', () => {
           expect(
             await screen.findByText(/Platform tools: On/),
           ).toBeInTheDocument();
+        });
+
+        it('says nothing where a server Block may close a platform tool', async () => {
+          withSettings(
+            ['preset:agent-platform', 'server:github'],
+            ['preset:agent-platform', { 'server:github': 'Block' }],
+          );
+
+          await renderShell();
+
+          await screen.findByText('Overview');
+          expect(screen.queryByText(/Platform tools:/)).toBeNull();
         });
 
         it('says nothing where a setting may reopen a platform server', async () => {
@@ -2655,20 +2647,6 @@ describe('AgentDetailPage: the frame and the plain Overview', () => {
             managed: 'helmrelease',
             releaseWithheld: 'forbidden',
           };
-
-          await renderShell();
-
-          await screen.findByText('Overview');
-          expect(screen.queryByText(/Platform tools:/)).toBeNull();
-        });
-
-        it('says nothing where only part of the catalogue was read', async () => {
-          withSettings(
-            ['preset:agent-platform', 'server:github'],
-            ['preset:agent-platform', { 'server:github': 'Block' }],
-          );
-          mockMusterServers.servers = [];
-          mockMusterServers.isPartial = true;
 
           await renderShell();
 
