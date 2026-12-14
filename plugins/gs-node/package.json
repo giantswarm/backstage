@@ -37,7 +37,7 @@
     "@backstage/errors": "backstage:^",
     "@backstage/types": "backstage:^",
     "@giantswarm/backstage-plugin-gs-common": "^0.23.0",
-    "@giantswarm/semver-ts": "github:giantswarm/semver-ts#v0.2.10",
+    "@giantswarm/semver-ts": "github:giantswarm/semver-ts#v0.2.15",
     "@modelcontextprotocol/client": "2.4.0",
     "@opentelemetry/api": "^1.9.0",
     "node-fetch": "^3.3.2",
