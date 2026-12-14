@@ -137,18 +137,21 @@ function useNoticeTools(agent: PublicAgentNoticeRequest['agent']): {
   const read = useAgentManagerAgent(installation, namespace, technicalName, {
     enabled: readsAgent,
   });
-  const toolset = useMemo(
-    () =>
-      readsAgent
-        ? read.agent &&
-          declaredOf(
-            read.agent.toolset,
-            read.agent.implicitFullAccess,
-            technicalName,
-          )
-        : agent.toolset,
-    [readsAgent, read.agent, agent.toolset, technicalName],
-  );
+  const toolset = useMemo(() => {
+    if (!readsAgent) return agent.toolset;
+    const fromManager =
+      read.agent &&
+      declaredOf(
+        read.agent.toolset,
+        read.agent.implicitFullAccess,
+        technicalName,
+      );
+    // agent-manager reads only a literal header: a header sourced from a
+    // ConfigMap or Secret looks absent to it, so its full access is no proof.
+    return fromManager?.state === 'implicit-full'
+      ? ({ state: 'unresolved', carrier: fromManager.carrier } as const)
+      : fromManager;
+  }, [readsAgent, read.agent, agent.toolset, technicalName]);
   const selectors = useMemo(
     () => (toolset?.state === 'declared' ? toolset.selectors : []),
     [toolset],
