@@ -387,7 +387,7 @@ describe('ConnectorToolsTab: tool approval', () => {
           shortName: name => name.replace(/^x_jira_/, ''),
         }}
         emptyExplanation={{ text: 'No tools.', tone: 'neutral' }}
-        settingsHref="/customize/connectors/example/jira/edit/verify"
+        settingsHref="/customize/connectors/example/jira/edit/test"
         {...props}
       />,
       {
@@ -492,7 +492,7 @@ describe('ConnectorToolsTab: tool approval', () => {
     expect(screen.getByText('Allow — not reviewed')).toBeInTheDocument();
     expect(
       screen.getByRole('link', { name: 'Review tool settings' }),
-    ).toHaveAttribute('href', '/customize/connectors/example/jira/edit/verify');
+    ).toHaveAttribute('href', '/customize/connectors/example/jira/edit/test');
     // Said once above the list, not on every row.
     expect(screen.queryByText('Not reviewed')).toBeNull();
   });

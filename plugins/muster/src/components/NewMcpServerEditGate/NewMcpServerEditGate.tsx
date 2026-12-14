@@ -13,12 +13,12 @@ import {
   musterOwnServer,
 } from '@giantswarm/backstage-plugin-muster-react';
 import {
-  editMcpServerAuthRouteRef,
   editMcpServerRouteRef,
-  editMcpServerVerifyRouteRef,
-  newMcpServerAuthRouteRef,
+  editMcpServerSignInRouteRef,
+  editMcpServerTestRouteRef,
   newMcpServerRouteRef,
-  newMcpServerVerifyRouteRef,
+  newMcpServerSignInRouteRef,
+  newMcpServerTestRouteRef,
 } from '../../routes';
 import { isGitOpsManaged } from '../../lib/gitops';
 import { connectorEditBlock } from '../ConnectorPage/connectorEdit';
@@ -27,7 +27,7 @@ import { useNewMcpServerForm } from '../NewMcpServerFormProvider';
 import { useConnectorListPaths } from '../shared/hooks';
 
 /** The connector wizard's steps, by the path segment each has. */
-export type ConnectorWizardStep = 'connect' | 'auth' | 'verify';
+export type ConnectorWizardStep = 'connect' | 'sign-in' | 'test';
 
 /**
  * A wizard step's address: the registration's (`new[/<step>]`), or, for a
@@ -55,18 +55,22 @@ export function useConnectorsListHref(): string {
 
 export function useConnectorWizardLinks(): ConnectorWizardLinks {
   const newConnect = useRouteRef(newMcpServerRouteRef);
-  const newAuth = useRouteRef(newMcpServerAuthRouteRef);
-  const newVerify = useRouteRef(newMcpServerVerifyRouteRef);
+  const newSignIn = useRouteRef(newMcpServerSignInRouteRef);
+  const newTest = useRouteRef(newMcpServerTestRouteRef);
   const editConnect = useRouteRef(editMcpServerRouteRef);
-  const editAuth = useRouteRef(editMcpServerAuthRouteRef);
-  const editVerify = useRouteRef(editMcpServerVerifyRouteRef);
+  const editSignIn = useRouteRef(editMcpServerSignInRouteRef);
+  const editTest = useRouteRef(editMcpServerTestRouteRef);
   return useMemo(() => {
     const registration = {
       connect: newConnect,
-      auth: newAuth,
-      verify: newVerify,
+      'sign-in': newSignIn,
+      test: newTest,
     };
-    const edit = { connect: editConnect, auth: editAuth, verify: editVerify };
+    const edit = {
+      connect: editConnect,
+      'sign-in': editSignIn,
+      test: editTest,
+    };
     return (step, edited) => {
       if (edited?.name && edited.installation) {
         return edit[step]?.({
@@ -76,7 +80,7 @@ export function useConnectorWizardLinks(): ConnectorWizardLinks {
       }
       return registration[step]?.();
     };
-  }, [newConnect, newAuth, newVerify, editConnect, editAuth, editVerify]);
+  }, [newConnect, newSignIn, newTest, editConnect, editSignIn, editTest]);
 }
 
 /**
@@ -99,7 +103,7 @@ export function useConnectorWizardLinks(): ConnectorWizardLinks {
  *   (the browser's back button, a bookmarked "new" link), so it is reset —
  *   which brings back an unfinished registration the edit set aside. Except
  *   after this run has saved the server: a registration's earlier steps are
- *   registration addresses, so the browser's Back from verify lands on them,
+ *   registration addresses, so the browser's Back from Test lands on them,
  *   and the run continues as an edit of the server it just created (sent to
  *   the same step's edit address) instead of emptying the form into a
  *   registration that would fail with "already exists".
@@ -170,7 +174,7 @@ export function NewMcpServerEditGate({
     server && !gitOpsManaged
       ? connectorEditBlock({ kind: 'server', server }, true)?.reason
       : undefined;
-  // Saved by this run and the param lost (Back from verify after a create).
+  // Saved by this run and the param lost (Back from Test after a create).
   const resumeSaved = !editName && Boolean(registeredName && lastSave);
 
   // One effect, in priority order: an installation switch ends the edit

@@ -380,6 +380,36 @@ export function resolveSkillDetailPath<
   return { target, skill: undefined, tab: 'overview' };
 }
 
+/** The trailing segment of a skill's edit address, `<detail path>/edit`. */
+export const SKILL_EDIT_SEGMENT = 'edit';
+
+/**
+ * The detail path of the skill an edit address (`<detail path>/edit`) edits,
+ * or undefined when the splat is no edit address: it does not end in `edit`,
+ * what comes before names no repository, or the whole splat is a skill of
+ * its own. The rule of the tabs (`resolveSkillDetailPath`): a skill whose
+ * directory is literally named `edit` keeps its page, at the price of its
+ * parent's edit (an accepted corner). While the catalog is read it has no
+ * skills, so the address reads as an edit until a skill says otherwise.
+ */
+export function skillEditSplat<
+  T extends Pick<DiscoveredSkill, 'repoUrl' | 'path'>,
+>(splat: string, skills: T[]): string | undefined {
+  const segments = splat.split('/').filter(Boolean);
+  if (segments[segments.length - 1] !== SKILL_EDIT_SEGMENT) {
+    return undefined;
+  }
+  const parent = segments.slice(0, -1).join('/');
+  if (!parseSkillDetailPath(parent)) {
+    return undefined;
+  }
+  const whole = parseSkillDetailPath(splat);
+  if (whole && findSkill(skills, whole)) {
+    return undefined;
+  }
+  return parent;
+}
+
 /**
  * The skill's source in the repository at the commit it is pinned to: the
  * SKILL.md's directory (or the repository root). Undefined outside github.com,

@@ -703,7 +703,7 @@ describe('SkillDetailPage', () => {
 
     await userEvent.click(edit);
     expect(mockNavigate).toHaveBeenCalledWith(
-      '/customize/skills/edit/giantswarm/skills/ticket-triage',
+      '/customize/skills/giantswarm/skills/ticket-triage/edit',
     );
   });
 
@@ -916,7 +916,7 @@ describe('SkillDetailPage at phone width', () => {
     ).toEqual(['Update agents', 'Edit']);
     await userEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
     expect(mockNavigate).toHaveBeenCalledWith(
-      '/customize/skills/edit/giantswarm/skills/ticket-triage',
+      '/customize/skills/giantswarm/skills/ticket-triage/edit',
     );
   });
 

@@ -92,7 +92,7 @@ function SkillPullRequestOutcome({
  * the skill up once it merges.
  *
  * With `edit`, the same flow changes an existing skill (`EditSkillPage`,
- * `/customize/skills/edit/<owner>/<repo>[/<dir>]`): the repository and
+ * `/customize/skills/<owner>/<repo>[/<dir>]/edit`): the repository and
  * name are fixed, description and instructions start from the SKILL.md the
  * skill reads now, and the pull request rewrites `<dir>/SKILL.md` on
  * `update-skill/<directory as a slug>` (the repository name for a skill at
