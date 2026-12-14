@@ -1586,6 +1586,27 @@ describe('AgentDetailPage', () => {
     });
 
     // The read answered and the carrier is not there: not a permission problem.
+    it('says the toolset is not shown where the carrier sources its header', async () => {
+      mockUseAgentToolset.mockReturnValue({
+        declared: {
+          state: 'unresolved',
+          carrier: 'pr-reviewer',
+          sourced: true,
+        },
+        isReading: false,
+        isUnreadable: false,
+      });
+      stubResources({ resource: makeAgent() });
+
+      await renderPage();
+      await openTechnicalDetails();
+
+      expect(screen.getByText('Toolset not shown')).toBeInTheDocument();
+      expect(
+        screen.queryByText('Gateway server missing'),
+      ).not.toBeInTheDocument();
+    });
+
     it('says the gateway server is missing when the read finds none', async () => {
       mockUseAgentToolset.mockReturnValue({
         declared: { state: 'unresolved', carrier: 'pr-reviewer' },

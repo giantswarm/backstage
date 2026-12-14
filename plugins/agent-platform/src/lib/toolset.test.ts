@@ -252,7 +252,7 @@ describe('toolsetOfAgent', () => {
       toolsetOfAgent(agent('pr-reviewer'), 'muster', [
         sourced as unknown as ToolsetCarrier,
       ]),
-    ).toEqual({ state: 'unresolved', carrier: 'pr-reviewer' });
+    ).toEqual({ state: 'unresolved', carrier: 'pr-reviewer', sourced: true });
   });
 
   // The Generic chart renders the gateway into a RemoteMCPServer named after
