@@ -129,8 +129,11 @@ function useNoticeTools(agent: PublicAgentNoticeRequest['agent']): {
   isLoading: boolean;
 } {
   const { installation, namespace, technicalName } = agent;
+  // A header sourced from a ConfigMap or Secret is unread by agent-manager
+  // too, which would call it no header (full access): left unknown.
   const readsAgent =
-    agent.toolset === undefined || agent.toolset.state === 'unresolved';
+    agent.toolset === undefined ||
+    (agent.toolset.state === 'unresolved' && !agent.toolset.sourced);
   const read = useAgentManagerAgent(installation, namespace, technicalName, {
     enabled: readsAgent,
   });

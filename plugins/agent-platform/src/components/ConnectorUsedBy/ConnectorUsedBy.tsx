@@ -60,7 +60,11 @@ function UsedByList({ target }: { target: ConnectorPageTarget }) {
       agents={using}
       isLoading={isLoading}
       label="Agents using this connector"
-      emptyText={`No agent on ${target.installation} uses this connector.`}
+      emptyText={
+        unresolved > 0
+          ? `No agent on ${target.installation} is known to use this connector.`
+          : `No agent on ${target.installation} uses this connector.`
+      }
     >
       {unresolved > 0 && (
         <Text as="p" variant="body-small" color="secondary">

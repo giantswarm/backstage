@@ -2684,6 +2684,50 @@ describe('AgentDetailPage: the frame and the plain Overview', () => {
         },
       );
 
+      it('says nothing where another MCP server may route to the gateway', async () => {
+        withAgentManager();
+        managerAgent = {
+          managed: 'helmrelease',
+          approvalEnforcement: 'enforced',
+          status: CURRENT,
+        };
+        mockUseAgentToolset.mockReturnValue(PLATFORM_TOOLSET);
+        const twoRoutes = makeAgent();
+        jest
+          .spyOn(twoRoutes, 'getMcpBindings')
+          .mockReturnValue([
+            { server: { kind: 'RemoteMCPServer', name: 'muster' } },
+            { server: { kind: 'RemoteMCPServer', name: 'pr-reviewer' } },
+          ] as never);
+        stubResources({ resource: twoRoutes });
+
+        await renderShell();
+
+        await screen.findByText('Overview');
+        expect(screen.queryByText(/Platform tools:/)).toBeNull();
+      });
+
+      it('says nothing about no gateway tools where an MCP server is bound', async () => {
+        withAgentManager();
+        managerAgent = { managed: 'helmrelease', status: CURRENT };
+        mockUseAgentToolset.mockReturnValue({
+          ...PLATFORM_TOOLSET,
+          declared: { state: 'no-gateway', carrier: 'agent' },
+        });
+        const shared = makeAgent();
+        jest
+          .spyOn(shared, 'getMcpBindings')
+          .mockReturnValue([
+            { server: { kind: 'RemoteMCPServer', name: 'shared-gateway' } },
+          ] as never);
+        stubResources({ resource: shared });
+
+        await renderShell();
+
+        await screen.findByText('Overview');
+        expect(screen.queryByText(/Platform tools:/)).toBeNull();
+      });
+
       it('says no gateway tools once new sessions run the current revision', async () => {
         withAgentManager();
         managerAgent = { managed: 'helmrelease', status: CURRENT };
@@ -2691,7 +2735,9 @@ describe('AgentDetailPage: the frame and the plain Overview', () => {
           ...PLATFORM_TOOLSET,
           declared: { state: 'no-gateway', carrier: 'agent' },
         });
-        stubResources({ resource: makeAgent() });
+        const unbound = makeAgent();
+        jest.spyOn(unbound, 'getMcpBindings').mockReturnValue([]);
+        stubResources({ resource: unbound });
 
         await renderShell();
 

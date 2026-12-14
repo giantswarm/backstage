@@ -21,7 +21,14 @@ jest.mock('../../hooks/useMusterServers', () => ({
   useMusterServers: () => ({ servers: [] }),
 }));
 // agent-manager's `get_agent`, for a row that carries no toolset.
-let agentRead: { agent?: { toolset?: string[] }; isLoading: boolean };
+let agentRead: {
+  agent?: {
+    toolset?: string[];
+    implicitFullAccess?: boolean;
+    releaseWithheld?: string;
+  };
+  isLoading: boolean;
+};
 jest.mock('../../hooks/useAgentManagerAgent', () => ({
   useAgentManagerAgent: (
     _installation: string,
@@ -139,6 +146,28 @@ describe('PublicAgentNoticeProvider', () => {
 
     expect(dialog).toHaveTextContent('x_github_search_issues');
     expect(screen.getByRole('button', { name: 'Start session' })).toBeEnabled();
+  });
+
+  it('keeps a sourced toolset unknown rather than reading it as full access', async () => {
+    // agent-manager cannot read a sourced header either: it calls it absent.
+    agentRead = {
+      agent: { implicitFullAccess: true, releaseWithheld: 'forbidden' },
+      isLoading: false,
+    };
+    const dialog = await openNotice({
+      ...DECLARED,
+      agent: {
+        ...DECLARED.agent,
+        toolset: {
+          state: 'unresolved',
+          carrier: 'onboarding-guide',
+          sourced: true,
+        },
+      },
+    });
+
+    expect(dialog).toHaveTextContent("Could not read the agent's tools");
+    expect(dialog).not.toHaveTextContent('Full gateway access');
   });
 
   it('says so when the agent’s tools cannot be read, rather than listing none', async () => {

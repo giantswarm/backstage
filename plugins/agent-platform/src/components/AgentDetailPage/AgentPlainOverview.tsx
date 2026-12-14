@@ -365,7 +365,17 @@ function PlatformToolsLine({
   // not merely read: no manager, a withheld release, valuesFrom, or a release
   // that has not run its current values all leave that unknown), and a
   // rendered selection that is the one it binds them to.
+  // agent-manager reads only the agent's own carrier (the RemoteMCPServer
+  // named after it); another MCP server may be a gateway route by any name.
+  // So the absent gateway holds only with no MCP server bound at all, and any
+  // other claim only with the own carrier the sole one.
+  const mcpServers = agent.getMcpBindings().map(binding => binding.server.name);
+  const routesKnown =
+    status === 'no-gateway'
+      ? mcpServers.length === 0
+      : mcpServers.length === 1 && mcpServers[0] === agent.getName();
   const unread =
+    !routesKnown ||
     managerLoading ||
     Boolean(managerFailure) ||
     !runsCurrentRevision(managerAgent?.status) ||
