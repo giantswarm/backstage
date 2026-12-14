@@ -25,7 +25,11 @@ import {
 
 import { useAgentToolset } from '../../hooks/useAgentToolset';
 import { useAgentApproval } from '../../hooks/useAgentApproval';
-import { agentToolListOf, reportSummary } from '../../lib/agentApproval';
+import {
+  agentToolListOf,
+  approvalEnforcementOf,
+  reportSummary,
+} from '../../lib/agentApproval';
 import { useReachCatalogue } from '../../hooks/useReachCatalogue';
 import { useSkillCatalog } from '../../hooks/useSkillCatalog';
 import { underlyingModelLine } from '../../hooks/useUnderlyingModel';
@@ -352,12 +356,16 @@ function PlatformToolsLine({
     entries,
     managerAgent?.defaultApproval,
   );
-  // A release the viewer may not read (releaseWithheld) leaves the settings
-  // unread too: only the absent gateway holds without them.
+  // Only the absent gateway holds without the settings. Any other claim needs
+  // the settings agent-manager binds, matching what is rendered: enforced,
+  // not merely read (no manager, a withheld release, valuesFrom, or a release
+  // that has not run its current values all leave that unknown).
   const unread =
-    managerLoading ||
-    Boolean(managerFailure) ||
-    (Boolean(managerAgent?.releaseWithheld) && status !== 'no-gateway');
+    status !== 'no-gateway' &&
+    (managerLoading ||
+      Boolean(managerFailure) ||
+      Boolean(managerAgent?.releaseWithheld) ||
+      approvalEnforcementOf(managerAgent) !== 'enforced');
   if (unread || status === 'unknown') {
     return null;
   }

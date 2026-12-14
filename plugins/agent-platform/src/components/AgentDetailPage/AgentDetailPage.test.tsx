@@ -215,6 +215,7 @@ let managerAgent:
   | {
       managed: string;
       releaseWithheld?: string;
+      approvalEnforcement?: string;
       helmRelease?: { gitOpsUnconfirmed?: string };
       defaultApproval?: string;
       toolSettings?: unknown;
@@ -2550,6 +2551,10 @@ describe('AgentDetailPage: the frame and the plain Overview', () => {
 
       it('says On for an agent whose chart composes the platform tools', async () => {
         withAgentManager();
+        managerAgent = {
+          managed: 'helmrelease',
+          approvalEnforcement: 'enforced',
+        };
         mockUseAgentToolset.mockReturnValue(PLATFORM_TOOLSET);
         stubResources({ resource: makeAgent() });
 
@@ -2562,7 +2567,11 @@ describe('AgentDetailPage: the frame and the plain Overview', () => {
 
       it('says Off where the default Blocks them', async () => {
         withAgentManager();
-        managerAgent = { managed: 'helmrelease', defaultApproval: 'Block' };
+        managerAgent = {
+          managed: 'helmrelease',
+          approvalEnforcement: 'enforced',
+          defaultApproval: 'Block',
+        };
         mockUseAgentToolset.mockReturnValue(PLATFORM_TOOLSET);
         stubResources({ resource: makeAgent() });
 
@@ -2572,6 +2581,31 @@ describe('AgentDetailPage: the frame and the plain Overview', () => {
           await screen.findByText(/Platform tools: Off/),
         ).toBeInTheDocument();
       });
+
+      it.each([
+        ['no manager result', undefined],
+        [
+          'settings in valuesFrom',
+          { managed: 'helmrelease', approvalEnforcement: 'not-enforced' },
+        ],
+        [
+          'a release that has not run its current values',
+          { managed: 'helmrelease', approvalEnforcement: 'pending' },
+        ],
+      ] as const)(
+        'says nothing where the settings are not the bound ones: %s',
+        async (_case, agent) => {
+          withAgentManager();
+          managerAgent = agent && { ...agent };
+          mockUseAgentToolset.mockReturnValue(PLATFORM_TOOLSET);
+          stubResources({ resource: makeAgent() });
+
+          await renderShell();
+
+          await screen.findByText('Overview');
+          expect(screen.queryByText(/Platform tools:/)).toBeNull();
+        },
+      );
 
       it('says nothing while the settings are read', async () => {
         withAgentManager();
@@ -2589,7 +2623,11 @@ describe('AgentDetailPage: the frame and the plain Overview', () => {
           selectors: string[],
           toolSettings: AgentToolEntry[],
         ) => {
-          managerAgent = { managed: 'helmrelease', toolSettings };
+          managerAgent = {
+            managed: 'helmrelease',
+            approvalEnforcement: 'enforced',
+            toolSettings,
+          };
           mockUseAgentToolset.mockReturnValue({
             ...PLATFORM_TOOLSET,
             declared: { ...PLATFORM_TOOLSET.declared, selectors },
