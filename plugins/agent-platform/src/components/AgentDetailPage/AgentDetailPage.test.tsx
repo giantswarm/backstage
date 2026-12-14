@@ -2609,7 +2609,15 @@ describe('AgentDetailPage: the frame and the plain Overview', () => {
             ],
           };
           mockUseAgentToolset.mockReturnValue(OPT_OUT_TOOLSET);
-          mockMusterServers.servers = [agentManagerServer];
+          mockMusterServers.servers = [
+            agentManagerServer,
+            {
+              ...agentManagerServer,
+              name: 'workspace-manager',
+              displayName: 'workspace-manager',
+              toolNamePrefix: 'x_workspace-manager',
+            },
+          ];
           stubResources({ resource: makeAgent() });
         });
 

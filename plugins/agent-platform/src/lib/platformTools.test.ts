@@ -347,7 +347,7 @@ describe('platformToolsStatus', () => {
     ).toBe('unknown');
   });
 
-  it('says nothing where a server named as still selected may have every tool Blocked', () => {
+  it('names a server wholly kept beside a tool known to be out', () => {
     expect(
       platformToolsStatus(
         declared([
@@ -356,14 +356,137 @@ describe('platformToolsStatus', () => {
           'tool:x_agent-manager_get_agent',
         ]),
         [
-          { 'preset:agent-platform': 'Block' },
           { 'server:agent-manager': 'Ask' },
           { 'server:workspace-manager': 'Ask' },
           { 'tool:x_agent-manager_get_agent': 'Block' },
         ],
         platform,
+      ),
+    ).toEqual({
+      status: 'partial',
+      exceptions: ['server:workspace-manager'],
+      blocked: [],
+    });
+  });
+
+  it('says nothing where a server named as still selected may have every tool Blocked', () => {
+    expect(
+      platformToolsStatus(
+        declared([
+          'preset:agent-platform',
+          'server:agent-manager',
+          'server:workspace-manager',
+          'tool:x_agent-manager_get_agent',
+        ]),
+        [
+          { 'preset:agent-platform': 'Block' },
+          { 'server:agent-manager': 'Ask' },
+          { 'tool:x_agent-manager_get_agent': 'Block' },
+        ],
+        platform,
       ).status,
     ).toBe('unknown');
+  });
+
+  it('is on where every platform server is selected over the Block', () => {
+    for (const selectors of [
+      [
+        'preset:agent-platform',
+        'server:agent-manager',
+        'server:workspace-manager',
+      ],
+      ['server:agent-manager', 'server:workspace-manager'],
+    ]) {
+      expect(
+        platformToolsStatus(
+          declared(selectors),
+          [
+            { 'preset:agent-platform': 'Block' },
+            { 'server:agent-manager': 'Ask' },
+            { 'server:workspace-manager': 'Ask' },
+          ],
+          platform,
+        ).status,
+      ).toBe('on');
+    }
+  });
+
+  it('says on, not full, where a Block sits outside the platform', () => {
+    expect(
+      platformToolsStatus(
+        declared(['preset:full', 'server:github']),
+        ['preset:full', { 'server:github': 'Block' }],
+        platform,
+      ).status,
+    ).toBe('on');
+    expect(
+      platformToolsStatus(
+        declared(['preset:full', 'preset:agent-platform']),
+        ['preset:full', { 'preset:agent-platform': 'Ask' }],
+        platform,
+        'Block',
+      ).status,
+    ).toBe('on');
+  });
+
+  it("counts a family's server: entry at the server's rank", () => {
+    const family = [
+      {
+        name: 'agent-manager',
+        toolNamePrefix: 'x_managers',
+        family: 'managers',
+      },
+      { name: 'workspace-manager', toolNamePrefix: 'x_workspace-manager' },
+    ];
+    expect(
+      platformToolsStatus(
+        declared(['server:managers']),
+        ['server:managers'],
+        family,
+      ).status,
+    ).toBe('partial');
+    expect(
+      platformToolsStatus(
+        declared(['preset:agent-platform', 'server:managers']),
+        ['preset:agent-platform', { 'server:managers': 'Block' }],
+        family,
+      ),
+    ).toEqual({
+      status: 'partial',
+      exceptions: [],
+      blocked: ['server:agent-manager'],
+    });
+    expect(
+      platformToolsStatus(
+        declared(['server:managers', 'tool:x_managers_get_agent']),
+        [{ 'server:managers': 'Block' }, 'tool:x_managers_get_agent'],
+        family,
+      ).status,
+    ).toBe('off');
+  });
+
+  it('says nothing where servers share a tool prefix', () => {
+    const shared = [
+      { name: 'model-manager-a', toolNamePrefix: 'x_models', family: 'models' },
+      { name: 'model-manager-b', toolNamePrefix: 'x_models', family: 'models' },
+    ];
+    for (const order of [shared, [...shared].reverse()]) {
+      expect(
+        platformToolsStatus(
+          declared([
+            'preset:agent-platform',
+            'server:model-manager-b',
+            'tool:x_models_get_model',
+          ]),
+          [
+            'preset:agent-platform',
+            { 'server:model-manager-b': 'Block' },
+            { 'tool:x_models_get_model': 'Ask' },
+          ],
+          order,
+        ).status,
+      ).toBe('unknown');
+    }
   });
 
   it('is off where the default Blocks another preset', () => {

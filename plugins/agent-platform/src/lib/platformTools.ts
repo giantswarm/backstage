@@ -14,15 +14,13 @@ export const PLATFORM_TOOLS_PRESET = 'preset:agent-platform';
  * kagent's sessions and the other managers):
  *
  * - `on`: its toolset selects `preset:agent-platform` without a Block;
- * - `full`: it selects every tool (`preset:full`, or implicit full access
- *   before agent chart 4.0), the platform's among them;
+ * - `full`: it selects every tool (`preset:full` with no Block anywhere, or
+ *   implicit full access before agent chart 4.0), the platform's among them;
  * - `off`: it selects none of them, or Blocks the preset with no exception;
- * - `partial`: the preset is Blocked (or not selected), but a more specific
- *   entry selects a platform server or tool, which wins over the Block; or
- *   the preset is on and a `server:` Block keeps some platform servers out;
+ * - `partial`: some platform tool is known to stay and some known to be out;
  * - `chat-only`: it binds no gateway (`preset:none`);
- * - `unknown`: the toolset could not be read, or another preset whose members
- *   this page does not know could change the answer.
+ * - `unknown`: the toolset could not be read, or the answer turns on what
+ *   this page cannot read (another preset's members, a server's tool list).
  *
  * Availability, not access: governance decides whether a platform write asks.
  */
@@ -39,7 +37,11 @@ function strictest(...settings: (string | undefined)[]): string | undefined {
 }
 
 /** A platform server (tool group `agent-platform`), as the catalogue reads it. */
-export type PlatformServer = { name: string; toolNamePrefix: string };
+export type PlatformServer = {
+  name: string;
+  toolNamePrefix: string;
+  family?: string;
+};
 
 /**
  * The status of an agent's platform tools from its rendered toolset (the
@@ -53,10 +55,10 @@ export type PlatformServer = { name: string; toolNamePrefix: string };
  * agent's default. A selector without a setting of its own is no entry, so it
  * never wins over a Block.
  *
- * Where the presets that cover the platform's tools (`preset:agent-platform`,
- * `preset:full`) are selected without a Block, `blocked` names the platform
- * servers a `server:` Block still keeps out. Where they are not, `exceptions`
- * names the platform servers and tools still selected without a Block.
+ * Every claim holds for every way the unreadable parts could fall. Where the
+ * presets that cover the platform's tools are selected without a Block,
+ * `blocked` names the platform servers and tools known to be out; where they
+ * are not, `exceptions` names those known to stay.
  */
 export function platformToolsStatus(
   declared: DeclaredToolset,
@@ -84,129 +86,121 @@ export function platformToolsStatus(
     const entry = entries?.find(e => entrySelector(e) === selector);
     return entry ? entrySetting(entry) : undefined;
   };
-  const presets = [PLATFORM_TOOLS_PRESET, 'preset:full'].filter(preset =>
-    selectors.includes(preset),
-  );
-  const presetSetting = strictest(...presets.map(own));
-  // Other presets (preset:read-only, an installation's own) may select some
-  // of the platform's tools, which this page does not know: where one could
-  // change the answer, none is given.
+  const covering = [PLATFORM_TOOLS_PRESET, 'preset:full'];
+  const presets = covering.filter(preset => selectors.includes(preset));
+  // Other presets (preset:read-only, an installation's own) may or may not
+  // select a platform tool: this page does not know their members, so every
+  // way they could fall is tried.
   const others = selectors.filter(
     selector =>
       selector.startsWith('preset:') &&
       selector !== 'preset:none' &&
-      !presets.includes(selector),
+      !covering.includes(selector),
   );
-  // What a platform server's tools get where no tool: entry sets them.
-  const serverSetting = (server: PlatformServer) =>
-    own(`server:${server.name}`) ??
-    presetSetting ??
-    defaultApproval ??
-    undefined;
-  const serverSelected = (server: PlatformServer) =>
-    presets.length > 0 || selectors.includes(`server:${server.name}`);
-  const serverOf = (tool: string) =>
-    platformServers.find(server =>
+  if (others.length > 6) {
+    return result('unknown');
+  }
+  // Every tool, the platform's and the rest, selected with no Block anywhere.
+  if (
+    selectors.includes('preset:full') &&
+    (own('preset:full') ?? defaultApproval) !== 'Block' &&
+    !(entries ?? []).some(entry => entrySetting(entry) === 'Block')
+  ) {
+    return result('full');
+  }
+  const tools = selectors.filter(selector => selector.startsWith('tool:'));
+  const serversOf = (tool: string) =>
+    platformServers.filter(server =>
       tool.startsWith(`tool:${server.toolNamePrefix}_`),
     );
-  const open = platformServers.filter(
-    server => serverSelected(server) && serverSetting(server) !== 'Block',
-  );
-  const tools = selectors.filter(selector => {
-    const server = serverOf(selector);
-    return (
-      server !== undefined &&
-      !open.includes(server) &&
-      (own(selector) ?? serverSetting(server)) !== 'Block'
-    );
-  });
-  // The catalogue does not list a server's tools, so tool: Blocks may close
-  // every tool of a server that looks open: unless some platform tool is
-  // known to stay usable, no answer is given.
-  const toolBlocked = (server: PlatformServer) =>
-    selectors.some(
-      selector => serverOf(selector) === server && own(selector) === 'Block',
-    );
-  // A tool of an open server known to stay usable: its own setting is not
-  // a Block.
-  const toolKeptOn = (server: PlatformServer) =>
-    selectors.some(selector => {
-      const setting = own(selector);
-      return (
-        serverOf(selector) === server &&
-        setting !== undefined &&
-        setting !== 'Block'
-      );
-    });
-  const uncertain = (server: PlatformServer) =>
-    toolBlocked(server) && !toolKeptOn(server);
-  if (open.length > 0 && open.every(uncertain) && tools.length === 0) {
+  // A prefix several servers share (a family's) leaves a tool's server open.
+  if (tools.some(tool => serversOf(tool).length > 1)) {
     return result('unknown');
   }
-  if (presets.length > 0 && (presetSetting ?? defaultApproval) !== 'Block') {
-    // An equally specific Block wins, so another preset's Block may close
-    // platform tools it selects.
-    if (others.some(preset => own(preset) === 'Block')) {
-      return result('unknown');
+  // `server:` selects a server by its name or its family's, at one rank.
+  const serverSelectors = (server: PlatformServer) =>
+    [server.name, server.family]
+      .filter((name): name is string => Boolean(name))
+      .map(name => `server:${name}`);
+  /**
+   * Whether a platform tool of `server` (`tool`, where the toolset names it;
+   * else any other) can be used, for every way the other presets could fall.
+   */
+  const outcomes = (server: PlatformServer, tool?: string) => {
+    const toolSetting = tool ? own(tool) : undefined;
+    if (toolSetting !== undefined) {
+      return new Set([toolSetting !== 'Block']);
     }
-    const blocked = [
-      ...platformServers
-        .filter(server => own(`server:${server.name}`) === 'Block')
-        .map(server => `server:${server.name}`),
-      ...selectors.filter(
-        selector =>
-          serverOf(selector) !== undefined && own(selector) === 'Block',
-      ),
-    ];
-    // Likewise, tool settings may reopen every tool of a Blocked server.
-    if (
-      platformServers.some(
-        server =>
-          own(`server:${server.name}`) === 'Block' &&
-          selectors.some(
-            selector =>
-              serverOf(selector) === server &&
-              own(selector) !== undefined &&
-              own(selector) !== 'Block',
+    const serverSetting = strictest(...serverSelectors(server).map(own));
+    const found = new Set<boolean>();
+    for (let mask = 0; mask < 1 << others.length; mask++) {
+      const selecting = others.filter((_, i) => mask & (1 << i));
+      const selected =
+        tool !== undefined ||
+        presets.length > 0 ||
+        selecting.length > 0 ||
+        serverSelectors(server).some(selector => selectors.includes(selector));
+      if (!selected) {
+        found.add(false);
+        continue;
+      }
+      const setting =
+        serverSetting ??
+        strictest(...presets.map(own), ...selecting.map(own)) ??
+        defaultApproval;
+      found.add(setting !== 'Block');
+    }
+    return found;
+  };
+  const certainly = (found: Set<boolean>, usable: boolean) =>
+    found.size === 1 && found.has(usable);
+  // Without the catalogue (read only where an entry needs it), one server
+  // stands for all: only the presets and the default decide then.
+  const servers: readonly PlatformServer[] =
+    platformServers.length > 0
+      ? platformServers
+      : [{ name: '', toolNamePrefix: '' }];
+  const named = (server: PlatformServer) =>
+    tools.filter(tool => serversOf(tool)[0] === server);
+  // The catalogue does not list a server's tools: a server is wholly in or
+  // out only where its unnamed tools and every tool named under it are.
+  const wholly = (server: PlatformServer, usable: boolean) =>
+    certainly(outcomes(server), usable) &&
+    named(server).every(tool => certainly(outcomes(server, tool), usable));
+  const toolsCertainly = (usable: boolean) =>
+    servers.flatMap(server =>
+      wholly(server, usable)
+        ? []
+        : named(server).filter(tool =>
+            certainly(outcomes(server, tool), usable),
           ),
-      )
-    ) {
-      return result('unknown');
-    }
-    if (blocked.length === 0) {
-      return result(presets.includes('preset:full') ? 'full' : 'on');
-    }
-    return open.length === 0 && tools.length === 0
-      ? result('off')
-      : result('partial', [], blocked);
+    );
+  if (servers.every(server => wholly(server, true))) {
+    return result('on');
   }
-  // Without the covering presets' own Block, another preset whose setting is
-  // not a Block may select platform tools.
-  if (
-    presetSetting !== 'Block' &&
-    others.some(preset => (own(preset) ?? defaultApproval) !== 'Block')
-  ) {
+  if (servers.every(server => wholly(server, false))) {
+    return result('off');
+  }
+  const kept = [
+    ...servers
+      .filter(server => wholly(server, true))
+      .map(server => `server:${server.name}`),
+    ...toolsCertainly(true),
+  ];
+  const lost = [
+    ...servers
+      .filter(server => wholly(server, false))
+      .map(server => `server:${server.name}`),
+    ...toolsCertainly(false),
+  ];
+  // Partly on only with a tool known to stay and one known to be out.
+  if (kept.length === 0 || lost.length === 0) {
     return result('unknown');
   }
-  // Another preset's Block outranks a selector with no setting of its own, so
-  // an exception stands only where a server: or tool: entry sets it.
-  if (
-    others.some(preset => own(preset) === 'Block') &&
-    (open.some(server => own(`server:${server.name}`) === undefined) ||
-      tools.some(
-        tool =>
-          own(tool) === undefined &&
-          own(`server:${serverOf(tool)!.name}`) === undefined,
-      ))
-  ) {
-    return result('unknown');
-  }
-  // A server named as still selected must be known to keep a tool.
-  if (open.some(uncertain)) {
-    return result('unknown');
-  }
-  const exceptions = [...open.map(server => `server:${server.name}`), ...tools];
-  return exceptions.length > 0 ? result('partial', exceptions) : result('off');
+  const presetOpen =
+    presets.length > 0 &&
+    (strictest(...presets.map(own)) ?? defaultApproval) !== 'Block';
+  return presetOpen ? result('partial', [], lost) : result('partial', kept, []);
 }
 
 /** The status in a few words, for the agent's Overview. */
