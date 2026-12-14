@@ -253,6 +253,38 @@ describe('platformToolsStatus', () => {
     ).toBe('unknown');
   });
 
+  it("says nothing where another preset's Block may close a plain selector", () => {
+    for (const selector of [
+      'tool:x_agent-manager_get_agent',
+      'server:agent-manager',
+    ]) {
+      expect(
+        platformToolsStatus(
+          declared(['preset:read-only', selector]),
+          [{ 'preset:read-only': 'Block' }, selector],
+          platform,
+        ).status,
+      ).toBe('unknown');
+    }
+  });
+
+  it("keeps an exception its own setting holds against another preset's Block", () => {
+    expect(
+      platformToolsStatus(
+        declared(['preset:read-only', 'tool:x_agent-manager_get_agent']),
+        [
+          { 'preset:read-only': 'Block' },
+          { 'tool:x_agent-manager_get_agent': 'Ask' },
+        ],
+        platform,
+      ),
+    ).toEqual({
+      status: 'partial',
+      exceptions: ['tool:x_agent-manager_get_agent'],
+      blocked: [],
+    });
+  });
+
   it('is off where the default Blocks another preset', () => {
     expect(
       platformToolsStatus(

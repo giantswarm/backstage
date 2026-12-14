@@ -150,6 +150,19 @@ export function platformToolsStatus(
   ) {
     return result('unknown');
   }
+  // Another preset's Block outranks a selector with no setting of its own, so
+  // an exception stands only where a server: or tool: entry sets it.
+  if (
+    others.some(preset => own(preset) === 'Block') &&
+    (open.some(server => own(`server:${server.name}`) === undefined) ||
+      tools.some(
+        tool =>
+          own(tool) === undefined &&
+          own(`server:${serverOf(tool)!.name}`) === undefined,
+      ))
+  ) {
+    return result('unknown');
+  }
   const exceptions = [...open.map(server => `server:${server.name}`), ...tools];
   return exceptions.length > 0 ? result('partial', exceptions) : result('off');
 }
