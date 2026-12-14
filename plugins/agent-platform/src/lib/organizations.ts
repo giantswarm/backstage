@@ -287,9 +287,9 @@ export type OrganizationPermissions = {
    * (agent-platform:organizations-admin): reading it whole, changing its
    * admins, deleting and erasing it.
    */
-  manage: boolean;
+  updateOrganization: boolean;
   /** `list` on Agents in the organization namespace: a member of any role. */
-  member: boolean;
+  listAgents: boolean;
   /**
    * `create` on Agents in the organization namespace: an editor or an admin,
    * not a user. Absent from an agent-manager older than the field, where it
@@ -325,7 +325,7 @@ export function organizationTenantChoices(listing: OrganizationListing): {
   const choices: string[] = [];
   const blocked: string[] = [];
   for (const organization of listing.organizations) {
-    if (organization.permissions.member && organization.namespace) {
+    if (organization.permissions.listAgents && organization.namespace) {
       (mayCreateAgentsIn(organization) ? choices : blocked).push(
         organization.namespace,
       );
@@ -382,10 +382,59 @@ export type ListedOrganization = {
   orphaned?: OrganizationCondition;
   deleting?: boolean;
   permissions: OrganizationPermissions;
+  /**
+   * A RoleBinding in its namespace names the person or one of their
+   * groups: one of the person's own organizations, where `permissions` may
+   * come from wider rights. Absent where agent-manager could not read it,
+   * and from one older than the field: not known. Grants and refuses
+   * nothing.
+   */
+  member?: boolean;
   organization?: OrganizationSummary;
 };
 
-/** `list_organizations`: the organizations the person manages or belongs to. */
+/**
+ * The organizations of `listing` to show by default: all but those
+ * agent-manager says the person is not a member of (`member: false`).
+ */
+export function memberOrganizations(
+  listing: OrganizationListing,
+): ListedOrganization[] {
+  return listing.organizations.filter(
+    organization => organization.member !== false,
+  );
+}
+
+/**
+ * Whether the person is a member of `organization`: its `member`, or, where
+ * agent-manager does not say, whether they may list its agents. `false` for
+ * an organization the listing does not hold.
+ */
+export function isMemberOf(organization: ListedOrganization | undefined) {
+  return organization?.member ?? organization?.permissions.listAgents === true;
+}
+
+/**
+ * `permissions` as `list_organizations` answers them, the names of an
+ * agent-manager older than `updateOrganization` and `listAgents` (`manage`,
+ * `member`) read as those.
+ */
+export function organizationPermissionsOf(
+  answered: Partial<OrganizationPermissions> & {
+    manage?: boolean;
+    member?: boolean;
+  },
+): OrganizationPermissions {
+  return {
+    updateOrganization: answered.updateOrganization ?? answered.manage ?? false,
+    listAgents: answered.listAgents ?? answered.member ?? false,
+    ...(answered.createAgents === undefined
+      ? {}
+      : { createAgents: answered.createAgents }),
+  };
+}
+
+/** `list_organizations`: the organizations the person can access. */
 export type OrganizationListing = {
   organizations: ListedOrganization[];
   /** Who can add the person, when they manage and belong to none. */

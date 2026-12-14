@@ -108,7 +108,7 @@ async function renderDialog(
       )!
     : organizations.find(
         organization =>
-          organization.permissions.manage &&
+          organization.permissions.updateOrganization &&
           organization.namespace &&
           organization.publicNamespace &&
           state.listAgentsIn(INSTALLATION, organization.publicNamespace)

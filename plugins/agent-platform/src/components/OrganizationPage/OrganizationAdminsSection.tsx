@@ -352,7 +352,7 @@ export function OrganizationAdminsSection({
   organization?: ListedOrganization;
   changesDisabledBy?: string;
 }) {
-  const mayChange = organization?.permissions.manage === true;
+  const mayChange = organization?.permissions.updateOrganization === true;
   const update = useOrganizationAdminsUpdate(installation, name);
   const info = useAgentManagerInfo(installation);
   const fromGit =

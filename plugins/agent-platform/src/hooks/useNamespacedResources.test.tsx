@@ -212,7 +212,10 @@ describe('useNamespacedResources', () => {
           permissions: { member: true, createAgents: true },
         },
         // Not ready: the operator has not reported its namespace yet.
-        { name: 'fresh', permissions: { manage: true, member: false } },
+        {
+          name: 'fresh',
+          permissions: { updateOrganization: true, listAgents: false },
+        },
       ],
     });
     await waitFor(() =>

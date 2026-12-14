@@ -389,7 +389,7 @@ describe("an organization's model, deleted in the organization's mode", () => {
             name: 'payments',
             namespace: ORGANIZATION_NAMESPACE,
             ...(orphaned ? { orphaned } : {}),
-            permissions: { manage: false, member: true },
+            permissions: { updateOrganization: false, listAgents: true },
           },
         ],
       };
@@ -440,7 +440,7 @@ describe("an organization's model, deleted in the organization's mode", () => {
           name: 'payments',
           namespace: ORGANIZATION_NAMESPACE,
           publicNamespace: PUBLIC_NAMESPACE,
-          permissions: { manage: false, member: true },
+          permissions: { updateOrganization: false, listAgents: true },
         },
       ],
     };

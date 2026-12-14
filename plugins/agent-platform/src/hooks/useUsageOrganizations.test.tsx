@@ -204,7 +204,7 @@ describe('useUsageOrganizations', () => {
             name: 'acme',
             namespace: 'agents-acme-x7k2q',
             publicNamespace: 'public-agents-acme',
-            permissions: { manage: false, member: true },
+            permissions: { updateOrganization: false, listAgents: true },
           },
         ],
       };
@@ -294,7 +294,7 @@ describe('useUsageOrganizations', () => {
   });
 
   it('offers an organization once for its two lines, and a namespace only named like a public one as it is', () => {
-    const permissions = { manage: false, member: true };
+    const permissions = { updateOrganization: false, listAgents: true };
     organizationsState.listing = {
       organizations: [
         {

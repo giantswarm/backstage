@@ -12,7 +12,10 @@ import { useConnectorLabel } from '@giantswarm/backstage-plugin-muster-react';
 import { useSelfSubjectAccessReview } from '@giantswarm/backstage-plugin-kubernetes-react';
 
 import { AGENT_MANAGER_SERVER } from '../../lib/agentManager';
-import { isOrganizationReady } from '../../lib/organizations';
+import {
+  isOrganizationReady,
+  memberOrganizations,
+} from '../../lib/organizations';
 import { CreateOrganizationDialog } from '../CreateOrganizationDialog';
 import { organizationDetailRouteRef } from '../../routes';
 import {
@@ -61,6 +64,7 @@ export function OrganizationsIndexPage() {
   const frame = { documentTitle: 'Organizations' };
   const [creatable, setCreatable] = useState<Record<string, boolean>>({});
   const [creating, setCreating] = useState(false);
+  const [showAll, setShowAll] = useState(false);
   const onCreateAccess = useCallback(
     (installation: string, allowed: boolean) =>
       setCreatable(current =>
@@ -91,15 +95,33 @@ export function OrganizationsIndexPage() {
   const none = answered
     .map(installation => organizationsOf(installation)?.none)
     .find(Boolean);
-  const rows: OrganizationRow[] = answered.flatMap(installation =>
-    (organizationsOf(installation)?.organizations ?? []).map(organization => ({
+  // By default, every organization but those agent-manager says the person
+  // is not a member of (reached through cluster-wide rights), which one
+  // switch shows. Access is the same either way. A person who is a member
+  // of none sees the whole list.
+  const listed = answered.map(installation => {
+    const listing = organizationsOf(installation);
+    const all = listing?.organizations ?? [];
+    return {
+      installation,
+      all,
+      own: listing ? memberOrganizations(listing) : all,
+    };
+  });
+  const hidden = listed.reduce(
+    (sum, entry) => sum + entry.all.length - entry.own.length,
+    0,
+  );
+  const narrowed = hidden > 0 && listed.some(entry => entry.own.length > 0);
+  const rows: OrganizationRow[] = listed.flatMap(({ installation, all, own }) =>
+    (showAll || !narrowed ? all : own).map(organization => ({
       id: `${installation}/${organization.name}`,
       installation,
       name: organization.name,
       label: organization.displayName || organization.name,
       href: detailRoute?.({ installation, name: organization.name }),
       notReady: !organization.deleting && !isOrganizationReady(organization),
-      isAdmin: organization.permissions.manage,
+      isAdmin: organization.permissions.updateOrganization,
     })),
   );
   // Where the person may create an `Organization`: only an installation
@@ -186,6 +208,18 @@ export function OrganizationsIndexPage() {
             title="You belong to no organization"
             description={sentence(none ?? NO_ORGANIZATION_HINT)}
           />
+        )}
+        {narrowed && (
+          <Flex align="center" gap="2">
+            <Text variant="body-small">
+              {showAll
+                ? `Including ${countNoun(hidden, 'organization')} you are not a member of.`
+                : `${countNoun(hidden, 'organization')} you are not a member of ${hidden === 1 ? 'is' : 'are'} hidden.`}
+            </Text>
+            <Button variant="tertiary" onPress={() => setShowAll(!showAll)}>
+              {showAll ? 'Show only yours' : 'Show all'}
+            </Button>
+          </Flex>
         )}
         {rows.length > 0 && <OrganizationsTable rows={rows} />}
       </Flex>

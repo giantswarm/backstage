@@ -94,7 +94,11 @@ function organization(
   return {
     name: 'acme',
     namespace: 'agents-acme-x7k2q',
-    permissions: { manage: false, member: true, ...permissions },
+    permissions: {
+      updateOrganization: false,
+      listAgents: true,
+      ...permissions,
+    },
   };
 }
 
@@ -129,7 +133,13 @@ describe('useCreatesAgentsNowhere', () => {
     ['belongs to no organization', [], true],
     [
       'only manages an organization they do not belong to',
-      [organization({ manage: true, member: false, createAgents: true })],
+      [
+        organization({
+          updateOrganization: true,
+          listAgents: false,
+          createAgents: true,
+        }),
+      ],
       true,
     ],
     [
