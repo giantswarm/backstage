@@ -309,6 +309,10 @@ function AgentDetailPageContent() {
   const availability = useAgentManagerAvailability(
     installation ? [installation] : [],
   );
+  // Whether the agent has tools decides the Tools tab, on every tab. The
+  // carrier read is shared with the Overview's Connectors section, the
+  // toolset card and the row below, so it runs once.
+  const toolset = useAgentToolset(agent);
   const agentRow = useMemo(
     () =>
       agent
@@ -324,9 +328,14 @@ function AgentDetailPageContent() {
               isLoadingOf(installation),
             ),
             ...agentManagerSessionGate(availability, installation),
+            // The toolset this page read off the carrier, once read: the
+            // public-agent notice keeps a sourced one unknown rather than
+            // asking agent-manager, which cannot read it either.
+            ...(toolset && !toolset.isReading && { toolset: toolset.declared }),
           }
         : undefined,
     [
+      toolset,
       agent,
       modelConfig,
       resolveServing,
@@ -581,10 +590,6 @@ function AgentDetailPageContent() {
   // the tab segment removed — what the tab strip builds its hrefs from and
   // where an unknown sub-path is sent.
   const basePath = useSplatBasePath();
-  // Whether the agent has tools decides the Tools tab, on every tab. The
-  // carrier read is shared with the Overview's Connectors section and the
-  // toolset card, so it runs once.
-  const toolset = useAgentToolset(agent);
   // How many skills and tools the agents people open have: once per opening,
   // when both are known, and not again as the agent polls or the tabs change.
   const viewEvent = useAgentViewEvent(agent, toolset);
