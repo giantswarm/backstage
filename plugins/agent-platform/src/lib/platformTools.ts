@@ -120,6 +120,25 @@ export function platformToolsStatus(
       (own(selector) ?? serverSetting(server)) !== 'Block'
     );
   });
+  // The catalogue does not list a server's tools, so tool: Blocks may close
+  // every tool of a server that looks open: unless some platform tool is
+  // known to stay usable, no answer is given.
+  const toolBlocked = (server: PlatformServer) =>
+    selectors.some(
+      selector => serverOf(selector) === server && own(selector) === 'Block',
+    );
+  const toolKept = selectors.some(selector => {
+    const server = serverOf(selector);
+    const setting = own(selector);
+    return (
+      server !== undefined &&
+      (tools.includes(selector) ||
+        (open.includes(server) && setting !== undefined && setting !== 'Block'))
+    );
+  });
+  if (open.length > 0 && open.every(toolBlocked) && !toolKept) {
+    return result('unknown');
+  }
   if (presets.length > 0 && (presetSetting ?? defaultApproval) !== 'Block') {
     // An equally specific Block wins, so another preset's Block may close
     // platform tools it selects.

@@ -285,6 +285,49 @@ describe('platformToolsStatus', () => {
     });
   });
 
+  it('says nothing where tool Blocks may close every tool of an open server', () => {
+    const blocks = [
+      { 'tool:x_agent-manager_get_agent': 'Block' as const },
+      { 'tool:x_workspace-manager_list_workspaces': 'Block' as const },
+    ];
+    expect(
+      platformToolsStatus(
+        declared([
+          'preset:agent-platform',
+          'tool:x_agent-manager_get_agent',
+          'tool:x_workspace-manager_list_workspaces',
+        ]),
+        ['preset:agent-platform', ...blocks],
+        platform,
+      ).status,
+    ).toBe('unknown');
+    expect(
+      platformToolsStatus(
+        declared(['server:agent-manager', 'tool:x_agent-manager_get_agent']),
+        [{ 'server:agent-manager': 'Ask' }, blocks[0]],
+        platform,
+      ).status,
+    ).toBe('unknown');
+  });
+
+  it('names a server a tool Block leaves open beside a tool known to stay', () => {
+    expect(
+      platformToolsStatus(
+        declared([
+          'server:agent-manager',
+          'tool:x_agent-manager_get_agent',
+          'tool:x_agent-manager_list_agents',
+        ]),
+        [
+          { 'server:agent-manager': 'Ask' },
+          { 'tool:x_agent-manager_get_agent': 'Block' },
+          { 'tool:x_agent-manager_list_agents': 'Ask' },
+        ],
+        platform,
+      ).status,
+    ).toBe('partial');
+  });
+
   it('is off where the default Blocks another preset', () => {
     expect(
       platformToolsStatus(
