@@ -2649,6 +2649,19 @@ describe('AgentDetailPage: the frame and the plain Overview', () => {
           expect(screen.queryByText(/Platform tools:/)).toBeNull();
         });
 
+        it('says nothing where the release and its settings were withheld', async () => {
+          withSettings(['preset:agent-platform'], []);
+          managerAgent = {
+            managed: 'helmrelease',
+            releaseWithheld: 'forbidden',
+          };
+
+          await renderShell();
+
+          await screen.findByText('Overview');
+          expect(screen.queryByText(/Platform tools:/)).toBeNull();
+        });
+
         it('says nothing where only part of the catalogue was read', async () => {
           withSettings(
             ['preset:agent-platform', 'server:github'],

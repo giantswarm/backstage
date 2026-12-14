@@ -53,8 +53,8 @@ const COVERING = [PLATFORM_TOOLS_PRESET, 'preset:full'];
  * The status of an agent's platform tools from its rendered toolset (the
  * carrier's `X-Muster-Toolset`), its tool list with settings and default
  * (agent-manager's `get_agent`, when it reports one) and the platform's own
- * servers (by their tool-group label), read whenever the toolset names a
- * `server:` or `tool:`.
+ * servers (by their tool-group label) and the others, read whenever the
+ * toolset names a `server:` or `tool:`.
  *
  * Settings resolve as muster resolves them (`AgentApproval.Decide`): the most
  * specific entry with a setting decides, the strictest of equally specific
@@ -68,6 +68,7 @@ export function platformToolsStatus(
   entries: readonly AgentToolEntry[] | undefined,
   platformServers: readonly PlatformServer[],
   defaultApproval?: string | null,
+  otherServers: readonly PlatformServer[] = [],
 ): PlatformToolsStatus {
   switch (declared.state) {
     case 'no-gateway':
@@ -97,12 +98,19 @@ export function platformToolsStatus(
     `tool:${server.toolNamePrefix}_`,
     ...[...serverNames].map(name => `tool:x_${name}_`),
   ]);
+  // A member's own tool prefix (spec.toolPrefix) is not in the catalogue's
+  // reading of a family member, so a tool: counts as elsewhere only where it
+  // carries another server's prefix and none of the platform's.
+  const otherPrefixes = otherServers.map(
+    server => `tool:${server.toolNamePrefix}_`,
+  );
   // Whether a selector certainly reaches no platform tool: a server: or
   // tool: of another server. Presets and workflows may.
   const elsewhere = (selector: string) =>
     (selector.startsWith('server:') &&
       !serverNames.has(selector.slice('server:'.length))) ||
     (selector.startsWith('tool:') &&
+      otherPrefixes.some(prefix => selector.startsWith(prefix)) &&
       !toolPrefixes.some(prefix => selector.startsWith(prefix)));
   const mayReach = (setting: (s: string | undefined) => boolean) =>
     settings.some(

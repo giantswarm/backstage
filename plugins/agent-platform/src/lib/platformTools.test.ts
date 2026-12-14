@@ -17,6 +17,7 @@ const platform = [
 ];
 
 describe('platformToolsStatus', () => {
+  const others = [{ name: 'github', toolNamePrefix: 'x_github' }];
   const status = (
     selectors: string[],
     entries?: AgentToolEntry[],
@@ -27,7 +28,13 @@ describe('platformToolsStatus', () => {
       family?: string;
     }[] = platform,
   ) =>
-    platformToolsStatus(declared(selectors), entries, servers, defaultApproval);
+    platformToolsStatus(
+      declared(selectors),
+      entries,
+      servers,
+      defaultApproval,
+      others,
+    );
 
   it('is on where the preset is selected without a Block', () => {
     expect(status(['preset:agent-platform'])).toBe('on');
@@ -203,6 +210,42 @@ describe('platformToolsStatus', () => {
         'Block',
       ),
     ).toBe('unknown');
+  });
+
+  it('counts a tool of no known other server as reaching the platform', () => {
+    // A family member's own toolPrefix (x_am) is not in the catalogue's view.
+    const family = [
+      {
+        name: 'agent-manager',
+        toolNamePrefix: 'x_managers',
+        family: 'managers',
+      },
+      { name: 'workspace-manager', toolNamePrefix: 'x_workspace-manager' },
+    ];
+    const cases: [string[], AgentToolEntry[], string?][] = [
+      [
+        ['preset:agent-platform', 'tool:x_am_get_agent'],
+        ['preset:agent-platform', { 'tool:x_am_get_agent': 'Block' }],
+      ],
+      [
+        ['preset:agent-platform', 'tool:x_am_get_agent'],
+        [
+          { 'preset:agent-platform': 'Block' },
+          { 'tool:x_am_get_agent': 'Ask' },
+        ],
+      ],
+      [
+        ['server:agent-manager', 'tool:x_am_get_agent'],
+        ['server:agent-manager', { 'tool:x_am_get_agent': 'Ask' }],
+        'Block',
+      ],
+      [['tool:x_am_get_agent'], ['tool:x_am_get_agent']],
+    ];
+    for (const [selectors, entries, defaultApproval] of cases) {
+      expect(status(selectors, entries, defaultApproval, family)).toBe(
+        'unknown',
+      );
+    }
   });
 
   it("counts a family's name and a member's tool alias as reaching the platform", () => {

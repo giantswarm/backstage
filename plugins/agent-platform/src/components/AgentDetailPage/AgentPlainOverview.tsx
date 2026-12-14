@@ -361,8 +361,11 @@ function PlatformToolsLine({
     (declared.selectors.some(namesServerOrTool) ||
       Boolean(entries?.some(entry => namesServerOrTool(entrySelector(entry)))));
   const own = useMusterServers(needsServers ? agent.cluster : undefined);
-  const platformServers = useMemo(
-    () => own.servers.filter(server => server.group === 'agent-platform'),
+  const [platformServers, otherServers] = useMemo(
+    () => [
+      own.servers.filter(server => server.group === 'agent-platform'),
+      own.servers.filter(server => server.group !== 'agent-platform'),
+    ],
     [own.servers],
   );
   // Settings or servers not read yet, or not readable, or read only in part
@@ -371,13 +374,20 @@ function PlatformToolsLine({
   const serversUnread =
     needsServers &&
     (own.isLoading || own.isUnavailable || Boolean(own.isPartial));
-  const unread = managerLoading || Boolean(managerFailure) || serversUnread;
   const status = platformToolsStatus(
     declared,
     entries,
     platformServers,
     managerAgent?.defaultApproval,
+    otherServers,
   );
+  // A release the viewer may not read (releaseWithheld) leaves the settings
+  // unread too: only the absent gateway holds without them.
+  const unread =
+    managerLoading ||
+    Boolean(managerFailure) ||
+    serversUnread ||
+    (Boolean(managerAgent?.releaseWithheld) && status !== 'no-gateway');
   if (unread || status === 'unknown') {
     return null;
   }
