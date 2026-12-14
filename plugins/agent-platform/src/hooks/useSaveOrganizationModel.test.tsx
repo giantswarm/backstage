@@ -529,7 +529,7 @@ describe('useSaveOrganizationModel', () => {
                   name: PAYMENTS.organization,
                   namespace: PAYMENTS.namespace,
                   ...(orphaned ? { orphaned } : {}),
-                  permissions: { manage: false, member: true },
+                  permissions: { updateOrganization: false, listAgents: true },
                 },
               ],
             };

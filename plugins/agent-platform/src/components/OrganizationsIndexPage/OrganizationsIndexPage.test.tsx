@@ -685,13 +685,10 @@ describe('OrganizationsIndexPage', () => {
         },
         // A member of payments only; the other two it reaches with wider
         // rights.
-        membership: {
-          'agents-payments-x7k2q': {
-            kind: 'Group',
-            name: 'team-payments',
-            role: 'user',
-            binding: 'organization-users',
-          },
+        member: {
+          'agents-analytics-a1b2c': false,
+          'agents-payments-x7k2q': true,
+          'agents-billing-d3e4f': false,
         },
       },
       withInstallations(['gazelle'], () => 'agent-manager'),
@@ -730,7 +727,10 @@ describe('OrganizationsIndexPage', () => {
             { namespace: 'agents-payments-x7k2q', organization: 'payments' },
           ],
         },
-        membership: {},
+        member: {
+          'agents-analytics-a1b2c': false,
+          'agents-payments-x7k2q': false,
+        },
       },
       withInstallations(['gazelle'], () => 'agent-manager'),
     );
@@ -744,7 +744,7 @@ describe('OrganizationsIndexPage', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('shows the whole list, without the switch, where agent-manager names no membership', async () => {
+  it('shows the whole list, without the switch, where agent-manager does not say who is a member', async () => {
     await renderList(
       {
         mine: {

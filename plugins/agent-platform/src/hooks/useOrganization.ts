@@ -389,7 +389,7 @@ function withCreated(
     name: created.name,
     ...(created.displayName ? { displayName: created.displayName } : {}),
     ...(created.namespace ? { namespace: created.namespace } : {}),
-    permissions: { manage: true, member: false },
+    permissions: { updateOrganization: true, listAgents: false },
     organization: created,
   };
   return {

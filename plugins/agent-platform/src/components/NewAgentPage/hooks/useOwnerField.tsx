@@ -298,7 +298,7 @@ export function useOwnerField({
     const owner: PublicOwner = {
       organization: publicAgent.organization,
       ...(listed?.displayName ? { displayName: listed.displayName } : {}),
-      member: listed?.permissions.member === true,
+      member: listed?.permissions.listAgents === true,
     };
     const name = publicOwnerName(owner);
     const chooseAnother = (
@@ -612,7 +612,7 @@ function ownerOfListed(organization: ListedOrganization): PublicOwner {
     ...(organization.displayName
       ? { displayName: organization.displayName }
       : {}),
-    member: organization.permissions.member,
+    member: organization.permissions.listAgents,
   };
 }
 

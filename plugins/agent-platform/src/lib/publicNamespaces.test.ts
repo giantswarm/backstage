@@ -53,14 +53,14 @@ describe('publicOwnerOf', () => {
         displayName: 'Payments',
         namespace: 'agents-payments',
         publicNamespace: 'share-91c',
-        permissions: { manage: false, member: true },
+        permissions: { updateOrganization: false, listAgents: true },
       },
       // Managed, not a member of.
       {
         name: 'lumen',
         displayName: 'Lumen',
         namespace: 'agents-lumen',
-        permissions: { manage: true, member: false },
+        permissions: { updateOrganization: true, listAgents: false },
       },
     ],
   };

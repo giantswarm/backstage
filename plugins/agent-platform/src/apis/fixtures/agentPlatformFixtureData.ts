@@ -482,10 +482,10 @@ function platformOrganizationOf(
 
 /** What the person may do in an organization, by their role in it. */
 const PERMISSIONS: Record<OrganizationRole, OrganizationPermissions> = {
-  admin: { manage: true, member: true, createAgents: true },
-  editor: { manage: false, member: true, createAgents: true },
-  user: { manage: false, member: true, createAgents: false },
-  none: { manage: false, member: false, createAgents: false },
+  admin: { updateOrganization: true, listAgents: true, createAgents: true },
+  editor: { updateOrganization: false, listAgents: true, createAgents: true },
+  user: { updateOrganization: false, listAgents: true, createAgents: false },
+  none: { updateOrganization: false, listAgents: false, createAgents: false },
 };
 
 /** What a role in an organization lets the person do there. */
@@ -496,9 +496,8 @@ export function permissionsOf(role: OrganizationRole): OrganizationPermissions {
 /**
  * An organization as `list_organizations` lists it: with the object
  * `get_organization` answers when the person manages it, its status only
- * otherwise, and the person's membership where they hold a role: their
- * entry in the organization's team group binding. One the person has no
- * role in is reached through wider rights, without membership.
+ * otherwise, and whether the person is a member: one they hold no role in
+ * they reach through wider rights.
  */
 export function listedOrganizationOf(
   organization: FixtureOrganizationState,
@@ -512,15 +511,8 @@ export function listedOrganizationOf(
     ...(details.orphaned && { orphaned: details.orphaned }),
     ...(details.deleting && { deleting: true }),
     permissions,
-    ...(organization.role !== 'none' && {
-      membership: {
-        kind: 'Group',
-        name: `${organization.name}-team`,
-        role: organization.role,
-        binding: `organization-${organization.role}s`,
-      },
-    }),
-    ...(permissions.manage && { organization: details }),
+    ...(organization.namespace && { member: organization.role !== 'none' }),
+    ...(permissions.updateOrganization && { organization: details }),
   };
 }
 

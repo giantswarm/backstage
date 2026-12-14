@@ -44,12 +44,10 @@ export type OrganizationsScenario = {
    */
   createAgents?: Record<string, boolean>;
   /**
-   * `membership` of each of `mine` and of `organization`, by organization
-   * namespace; left out for a namespace not named, as for an organization
-   * the person reaches without being a member. Given, the listing says
-   * `membershipKnown`.
+   * `member` of each of `mine` and of `organization`, by organization
+   * namespace; left out (not known) for a namespace not named.
    */
-  membership?: Record<string, OrganizationMember>;
+  member?: Record<string, boolean>;
   /** How many `list_organizations` calls fail first, as a timeout would. */
   mineFailures?: number;
   /** `list_organization_members`. */
@@ -82,7 +80,7 @@ export type OrganizationsScenario = {
   organization?: OrganizationSummary;
   /**
    * `false`: the person may read `organization` but not manage it
-   * (`permissions.manage` false). The listing still carries its summary, so
+   * (`permissions.updateOrganization` false). The listing still carries its summary, so
    * a test pins that the page decides on `manage`, not on having the object.
    * Managed when left out.
    */
@@ -205,7 +203,7 @@ export function listedOrganizations(
       const readable = isManaged(organization.organization);
       const manage = readable && manages;
       const createAgents = scenario.createAgents?.[organization.namespace];
-      const membership = scenario.membership?.[organization.namespace];
+      const member = scenario.member?.[organization.namespace];
       return {
         name: organization.organization,
         namespace: organization.namespace,
@@ -221,11 +219,11 @@ export function listedOrganizations(
             }
           : scenario.memberStatus),
         permissions: {
-          manage,
-          member: true,
+          updateOrganization: manage,
+          listAgents: true,
           ...(createAgents === undefined ? {} : { createAgents }),
         },
-        ...(membership ? { membership } : {}),
+        ...(member === undefined ? {} : { member }),
       };
     },
   );
@@ -236,16 +234,16 @@ export function listedOrganizations(
       namespace: managed.namespace,
       orphaned: managed.orphaned,
       deleting: managed.deleting,
-      permissions: { manage: manages, member: false },
-      ...(managed.namespace && scenario.membership?.[managed.namespace]
-        ? { membership: scenario.membership[managed.namespace] }
+      permissions: { updateOrganization: manages, listAgents: false },
+      ...(managed.namespace &&
+      scenario.member?.[managed.namespace] !== undefined
+        ? { member: scenario.member[managed.namespace] }
         : {}),
       organization: managed,
     });
   }
   return {
     organizations: listed,
-    ...(scenario.membership ? { membershipKnown: true } : {}),
     ...(scenario.mine?.none ? { none: scenario.mine.none } : {}),
   };
 }

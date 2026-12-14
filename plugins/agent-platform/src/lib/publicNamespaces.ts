@@ -172,7 +172,7 @@ export function publicOwnerOf(
   return {
     organization,
     ...(listed?.displayName ? { displayName: listed.displayName } : {}),
-    ...(listing ? { member: listed?.permissions.member === true } : {}),
+    ...(listing ? { member: listed?.permissions.listAgents === true } : {}),
   };
 }
 

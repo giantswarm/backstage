@@ -14,7 +14,7 @@ function sample(
   return { metric, value: [1757462400, value] };
 }
 
-const permissions = { manage: false, member: true };
+const permissions = { updateOrganization: false, listAgents: true };
 
 function listed(organization: Partial<ListedOrganization>): ListedOrganization {
   return { name: 'acme', permissions, ...organization };

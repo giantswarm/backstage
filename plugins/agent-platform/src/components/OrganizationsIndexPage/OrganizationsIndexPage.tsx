@@ -12,7 +12,10 @@ import { useConnectorLabel } from '@giantswarm/backstage-plugin-muster-react';
 import { useSelfSubjectAccessReview } from '@giantswarm/backstage-plugin-kubernetes-react';
 
 import { AGENT_MANAGER_SERVER } from '../../lib/agentManager';
-import { isOrganizationReady, ownOrganizations } from '../../lib/organizations';
+import {
+  isOrganizationReady,
+  memberOrganizations,
+} from '../../lib/organizations';
 import { CreateOrganizationDialog } from '../CreateOrganizationDialog';
 import { organizationDetailRouteRef } from '../../routes';
 import {
@@ -92,17 +95,17 @@ export function OrganizationsIndexPage() {
   const none = answered
     .map(installation => organizationsOf(installation)?.none)
     .find(Boolean);
-  // The organizations the person is a member of by default, where
-  // agent-manager says which they are; the others they reach (cluster-wide
-  // rights) behind one switch. Access is the same either way. A person who
-  // is a member of none sees the whole list.
+  // By default, every organization but those agent-manager says the person
+  // is not a member of (reached through cluster-wide rights), which one
+  // switch shows. Access is the same either way. A person who is a member
+  // of none sees the whole list.
   const listed = answered.map(installation => {
     const listing = organizationsOf(installation);
     const all = listing?.organizations ?? [];
     return {
       installation,
       all,
-      own: (listing && ownOrganizations(listing)) ?? all,
+      own: listing ? memberOrganizations(listing) : all,
     };
   });
   const hidden = listed.reduce(
@@ -119,7 +122,7 @@ export function OrganizationsIndexPage() {
         label: organization.displayName || organization.name,
         href: detailRoute?.({ installation, name: organization.name }),
         notReady: !organization.deleting && !isOrganizationReady(organization),
-        isAdmin: organization.permissions.manage,
+        isAdmin: organization.permissions.updateOrganization,
       })),
   );
   // Where the person may create an `Organization`: only an installation

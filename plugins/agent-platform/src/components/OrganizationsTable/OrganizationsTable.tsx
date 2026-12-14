@@ -26,7 +26,7 @@ export type OrganizationRow = {
   label: string;
   href?: string;
   notReady: boolean;
-  /** The person manages it (`permissions.manage`). */
+  /** The person manages it (`permissions.updateOrganization`). */
   isAdmin: boolean;
 };
 

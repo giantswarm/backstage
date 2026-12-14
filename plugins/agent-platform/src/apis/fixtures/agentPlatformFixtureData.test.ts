@@ -124,7 +124,7 @@ describe('agent-platform fixture data', () => {
       expect(mayCreateAgentsIn(listed)).toBe(
         role === 'admin' || role === 'editor',
       );
-      expect(listed.permissions.member).toBe(role !== 'none');
+      expect(listed.permissions.listAgents).toBe(role !== 'none');
       expect(listed.organization !== undefined).toBe(role === 'admin');
     }
   });
@@ -132,13 +132,13 @@ describe('agent-platform fixture data', () => {
   it('lets the person read but not create agents in some organization', () => {
     const listed = data.organizations.map(listedOrganizationOf);
     expect(
-      listed.filter(o => o.permissions.member && !mayCreateAgentsIn(o)),
+      listed.filter(o => o.permissions.listAgents && !mayCreateAgentsIn(o)),
     ).not.toEqual([]);
     expect(
       listed.filter(o => o.namespace === undefined).map(o => o.permissions),
     ).toEqual(
       expect.arrayContaining([
-        { manage: false, member: false, createAgents: false },
+        { updateOrganization: false, listAgents: false, createAgents: false },
       ]),
     );
   });

@@ -113,7 +113,9 @@ export function OrganizationPage({
     organization => organization.name === name,
   );
   const details = useOrganizationDetails(installation, name, {
-    enabled: listed?.permissions.manage === true && listed.deleting === true,
+    enabled:
+      listed?.permissions.updateOrganization === true &&
+      listed.deleting === true,
   });
   // `delete_organization` asks the API server, as the person, for `delete`
   // on this `Organization` before it deletes or erases it: the page asks the
@@ -126,7 +128,7 @@ export function OrganizationPage({
       name,
       verb: 'delete',
     },
-    { enabled: listed?.permissions.manage === true },
+    { enabled: listed?.permissions.updateOrganization === true },
   );
   const basePath = useSplatBasePath();
   const { search, state: locationState } = useLocation();
@@ -233,13 +235,13 @@ export function OrganizationPage({
   // agent-manager deletes it by its name, and one whose namespace the
   // operator never created is still to be removed.
   const deleteMode =
-    listed?.permissions.manage && deleteAccess.allowed && object
+    listed?.permissions.updateOrganization && deleteAccess.allowed && object
       ? organizationDeleteMode(object)
       : undefined;
   // While the review is out the button keeps its place in the header,
   // hidden, so the header does not shift when it answers yes.
   const pendingMode =
-    listed?.permissions.manage && deleteAccess.isLoading && object
+    listed?.permissions.updateOrganization && deleteAccess.isLoading && object
       ? organizationDeleteMode(object)
       : undefined;
   let deleteAction;

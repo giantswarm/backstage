@@ -84,7 +84,7 @@ function listing(
       ...(organization.public && {
         publicNamespace: `public-agents-${organization.name}`,
       }),
-      permissions: { member: true, manage: false },
+      permissions: { listAgents: true, updateOrganization: false },
     })),
   } as OrganizationListing;
 }

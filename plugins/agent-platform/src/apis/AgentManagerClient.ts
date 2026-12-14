@@ -37,6 +37,7 @@ import {
   modelNamespaceRefused,
   ORGANIZATIONS_CAPABILITY,
   organizationOfNamespace,
+  organizationPermissionsOf,
   type AgentPlace,
   type OrganizationReads,
 } from '../lib/organizations';
@@ -733,15 +734,21 @@ export class AgentManagerClient {
   }
 
   /**
-   * The organizations the person manages or belongs to, each with what they
-   * may do with it, asked with their own token.
+   * The organizations the person can access, each with what they may do
+   * with it, asked with their own token.
    */
   async listOrganizations(): Promise<OrganizationListing> {
     const result = await this.call<Partial<OrganizationListing>>(
       AGENT_MANAGER_TOOLS.listOrganizations,
       {},
     );
-    return { ...result, organizations: result.organizations ?? [] };
+    return {
+      ...result,
+      organizations: (result.organizations ?? []).map(organization => ({
+        ...organization,
+        permissions: organizationPermissionsOf(organization.permissions),
+      })),
+    };
   }
 
   /**
