@@ -267,8 +267,7 @@ server or tool), resolved as muster resolves the agent's settings, once those
 and the platform's servers are read. Where another preset, whose members the
 portal does not know, could change the answer, it says nothing. On an agent
 chart 4.x agent, removing `preset:agent-platform` in the editor saves it with
-a Block: the chart adds
-the preset to every list that does not name it.
+a Block: the chart adds the preset to every list that does not name it.
 
 The **Owner** filter, where the list holds connectors of more than one owner,
 tells muster's own apart from the organizations': `Platform` for muster, its
