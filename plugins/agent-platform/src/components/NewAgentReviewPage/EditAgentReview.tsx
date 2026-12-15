@@ -59,7 +59,7 @@ import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
 import { useRuntimeChoices } from '../HarnessPicker';
 import { type AgentWizardEdit, useNewAgentForm } from '../NewAgentFormProvider';
 import { ToolsetResolutionList } from '../ToolsetResolutionList';
-import { ApprovalChartRefusal, ExceptionsNote } from '../AgentApprovalSettings';
+import { ApprovalChartRefusal } from '../AgentApprovalSettings';
 import { useWizardApproval } from '../../hooks/useWizardApproval';
 import {
   APPROVAL_NOT_ENFORCED_NOTE,
@@ -69,8 +69,6 @@ import {
   approvalNotEnforced,
   approvalStateKey,
   carriesApprovalSettings,
-  connectorAdminFrom,
-  droppedExceptions,
   editApprovalPlan,
   isApprovalSetting,
 } from '../../lib/agentApproval';
@@ -259,15 +257,6 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
   const updates = hasChanges(update);
   const dirty = updates || Boolean(plan.approval);
   const signature = useMemo(() => JSON.stringify(save), [save]);
-  const legacyDrops =
-    approvalActive && !supportsApprovalPreview
-      ? droppedExceptions(
-          agent.grants ?? [],
-          { tools: approval.tools, default: approval.default },
-          connectorAdminFrom(reported),
-          viaPullRequest,
-        )
-      : undefined;
   const needsValidation =
     updates || (supportsApprovalPreview && Boolean(plan.approval));
   const isReady = isComplete && isToolsetValid;
@@ -622,12 +611,6 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
             status="info"
             title="Approval settings not enforced"
             description={APPROVAL_NOT_ENFORCED_NOTE}
-          />
-        )}
-        {dirty && legacyDrops && (
-          <ExceptionsNote
-            {...legacyDrops}
-            labelOf={server => labels.get(server) ?? server}
           />
         )}
         {dryRun.result?.dropped?.map(grant => (
