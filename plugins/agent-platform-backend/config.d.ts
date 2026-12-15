@@ -225,7 +225,7 @@ export interface Config {
        *
        * When present, only these installations are contacted. An entry with
        * no fields uses its agentgateway tunnel or derived public origin. When
-       * omitted, the fleet is used, excluding entries with kagentEnabled false.
+       * omitted, the fleet is used, excluding entries with agentPlatform.kagent.enabled set to false.
        */
       installations?: {
         [installationName: string]: {

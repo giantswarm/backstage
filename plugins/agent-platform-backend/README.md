@@ -213,9 +213,9 @@ portal uses to reach kagent. No path: gRPC is matched by service, not by prefix.
 
 When the explicit `agentPlatform.kagent.installations` allowlist is absent,
 Backstage derives targets from the fleet, skipping installations with
-`gs.installations.<name>.agentPlatform.kagentEnabled: false`. When the allowlist
+`gs.installations.<name>.agentPlatform.kagent.enabled: false`. When the allowlist
 is present, only its entries are used. An entry uses `apiBaseUrl` if set, then
-`gs.installations.<name>.agentPlatform.agentgatewayOrigin` if set, then the
+`gs.installations.<name>.agentPlatform.agentgateway.origin` if set, then the
 derived public origin:
 
 ```yaml

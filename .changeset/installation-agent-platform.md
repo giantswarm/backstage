@@ -8,6 +8,6 @@
 '@giantswarm/backstage-plugin-gs-backend': patch
 ---
 
-`gs.installations.<name>.agentPlatform` configures muster and kagent routing per installation. The existing kagent allowlist and explicit endpoint overrides retain precedence. A tunnel changes the backend connection address while the browser keeps the public muster address.
+`gs.installations.<name>.agentPlatform` configures per-installation routing through `muster.enabled`, `kagent.enabled`, and the shared `agentgateway.origin`. The existing kagent allowlist and explicit endpoint overrides retain precedence. A tunnel changes the backend connection address while the browser keeps the public muster address.
 
 Manager availability waits for the configured muster inventory before listing servers.

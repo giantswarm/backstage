@@ -102,10 +102,11 @@ describe('readSignedInConfig', () => {
               authProvider: 'oidc',
               baseDomain: 'golem.example.com',
               agentPlatform: {
-                musterEnabled: true,
-                kagentEnabled: true,
-                agentgatewayOrigin:
-                  'https://agentgateway-golem.agent-platform.svc:8443',
+                muster: { enabled: true },
+                kagent: { enabled: true },
+                agentgateway: {
+                  origin: 'https://agentgateway-golem.agent-platform.svc:8443',
+                },
               },
             },
           },

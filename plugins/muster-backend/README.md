@@ -79,10 +79,10 @@ cannot run it twice. The frontend never retries a `401` with backoff.
 The installations the proxy can target are **derived from the fleet
 configuration**: every `gs.installations` entry with a `baseDomain` yields a
 muster endpoint at `https://muster.<baseDomain>/mcp` by default.
-`gs.installations.<name>.agentPlatform.musterEnabled: false` skips derivation.
-When `agentgatewayOrigin` is set, the backend connects to `/mcp` on that
+`gs.installations.<name>.agentPlatform.muster.enabled: false` skips derivation.
+When `agentgateway.origin` is set, the backend connects to `/mcp` on that
 origin and the base domain still supplies the browser-facing muster URL.
-Once the fleet defines `musterEnabled`, an empty inventory stays empty.
+Once the fleet defines `muster.enabled`, an empty inventory stays empty.
 The single `aiChat.mcp` fallback is for portals using legacy fleet config.
 
 ```yaml
@@ -91,11 +91,14 @@ gs:
     golem:
       baseDomain: golem.example.com
       agentPlatform:
-        musterEnabled: true
-        agentgatewayOrigin: https://agentgateway-golem.agent-platform.svc.cluster.local:8443
+        muster:
+          enabled: true
+        agentgateway:
+          origin: https://agentgateway-golem.agent-platform.svc.cluster.local:8443
     snail:
       agentPlatform:
-        musterEnabled: false
+        muster:
+          enabled: false
 ```
 
 Nothing has to be listed for an installation that adopts muster; whether it actually runs muster

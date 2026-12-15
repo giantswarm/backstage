@@ -1,4 +1,4 @@
-import { Config } from '@backstage/config';
+import type { Config } from '@backstage/config';
 
 export type InstallationAgentPlatform = {
   musterEnabled?: boolean;
@@ -16,7 +16,7 @@ export function readInstallationAgentPlatform(
     return {};
   }
 
-  const configuredOrigin = block.getOptionalString('agentgatewayOrigin');
+  const configuredOrigin = block.getOptionalString('agentgateway.origin');
   let agentgatewayOrigin: string | undefined;
   if (configuredOrigin !== undefined) {
     const url = URL.canParse(configuredOrigin)
@@ -28,15 +28,15 @@ export function readInstallationAgentPlatform(
       !/^https:\/\/[^/?#@\\]+\/?$/i.test(configuredOrigin)
     ) {
       throw new Error(
-        `gs.installations.${name}.agentPlatform.agentgatewayOrigin must be an HTTPS origin`,
+        `gs.installations.${name}.agentPlatform.agentgateway.origin must be an HTTPS origin`,
       );
     }
     agentgatewayOrigin = url.origin;
   }
 
   return {
-    musterEnabled: block.getOptionalBoolean('musterEnabled'),
-    kagentEnabled: block.getOptionalBoolean('kagentEnabled'),
+    musterEnabled: block.getOptionalBoolean('muster.enabled'),
+    kagentEnabled: block.getOptionalBoolean('kagent.enabled'),
     agentgatewayOrigin,
   };
 }

@@ -83,7 +83,7 @@ describe('readKagentInstallationsFromConfig', () => {
         installations: {
           gazelle: {
             baseDomain: 'gazelle.example.io',
-            agentPlatform: { kagentEnabled: true },
+            agentPlatform: { kagent: { enabled: true } },
           },
         },
       },
@@ -146,24 +146,30 @@ describe('readKagentInstallationsFromConfig', () => {
           gazelle: {
             baseDomain: 'gazelle.example.io',
             agentPlatform: {
-              agentgatewayOrigin: 'https://agentgateway-gazelle.example.io',
+              agentgateway: {
+                origin: 'https://agentgateway-gazelle.example.io',
+              },
             },
           },
           golem: {
             baseDomain: 'golem.example.io',
-            agentPlatform: { kagentEnabled: true },
+            agentPlatform: { kagent: { enabled: true } },
           },
           wombat: {
             baseDomain: 'wombat.example.io',
             agentPlatform: {
-              kagentEnabled: true,
-              agentgatewayOrigin:
-                'https://agentgateway-wombat.agent-platform.svc:8443/',
+              kagent: { enabled: true },
+              agentgateway: {
+                origin: 'https://agentgateway-wombat.agent-platform.svc:8443/',
+              },
             },
           },
           snail: {
             baseDomain: 'snail.example.io',
-            agentPlatform: { musterEnabled: true, kagentEnabled: false },
+            agentPlatform: {
+              muster: { enabled: true },
+              kagent: { enabled: false },
+            },
           },
         },
       },
@@ -196,7 +202,7 @@ describe('readKagentInstallationsFromConfig', () => {
           gazelle: { baseDomain: 'gazelle.example.io' },
           snail: {
             baseDomain: 'snail.example.io',
-            agentPlatform: { kagentEnabled: false },
+            agentPlatform: { kagent: { enabled: false } },
           },
         },
       },

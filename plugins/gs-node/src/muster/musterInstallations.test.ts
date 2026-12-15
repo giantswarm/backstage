@@ -233,7 +233,7 @@ describe('resolveMusterInstallations', () => {
         installations: {
           golem: {
             baseDomain: 'golem.example.test',
-            agentPlatform: { musterEnabled: false },
+            agentPlatform: { muster: { enabled: false } },
           },
         },
       },
@@ -253,14 +253,15 @@ describe('resolveMusterInstallations', () => {
           golem: {
             baseDomain: 'golem.example.test',
             agentPlatform: {
-              musterEnabled: true,
-              agentgatewayOrigin:
-                'https://agentgateway-golem.agent-platform.svc:8443/',
+              muster: { enabled: true },
+              agentgateway: {
+                origin: 'https://agentgateway-golem.agent-platform.svc:8443/',
+              },
             },
           },
           snail: {
             baseDomain: 'snail.example.test',
-            agentPlatform: { musterEnabled: false },
+            agentPlatform: { muster: { enabled: false } },
           },
         },
       },
@@ -289,12 +290,12 @@ describe('resolveMusterInstallations', () => {
           installations: {
             golem: {
               baseDomain: 'golem.example.test',
-              agentPlatform: { agentgatewayOrigin: origin },
+              agentPlatform: { agentgateway: { origin } },
             },
           },
         },
       }),
-    ).toThrow('gs.installations.golem.agentPlatform.agentgatewayOrigin');
+    ).toThrow('gs.installations.golem.agentPlatform.agentgateway.origin');
   });
 
   it('uses the explicit endpoint for browser links when it replaces a tunnel', () => {
@@ -305,7 +306,9 @@ describe('resolveMusterInstallations', () => {
           golem: {
             baseDomain: 'golem.example.test',
             agentPlatform: {
-              agentgatewayOrigin: 'https://agentgateway-golem.example.test',
+              agentgateway: {
+                origin: 'https://agentgateway-golem.example.test',
+              },
             },
           },
         },

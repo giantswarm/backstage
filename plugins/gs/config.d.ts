@@ -376,15 +376,21 @@ export interface Config {
         };
         /** Backend routing settings for this installation, rendered by Platform Manager. */
         agentPlatform?: {
-          /** Whether to derive a muster route. Unset keeps base-domain derivation. */
-          musterEnabled?: boolean;
-          /** Whether to derive a kagent route when the kagent allowlist is absent. */
-          kagentEnabled?: boolean;
-          /**
-           * HTTPS origin of the agentgateway tunnel. Muster uses its /mcp route;
-           * kagent uses the gRPC service routes on the same origin.
-           */
-          agentgatewayOrigin?: string;
+          muster?: {
+            /** Whether to derive a Muster route. Unset keeps base-domain derivation. */
+            enabled?: boolean;
+          };
+          kagent?: {
+            /** Whether to derive a kagent route when the kagent allowlist is absent. */
+            enabled?: boolean;
+          };
+          agentgateway?: {
+            /**
+             * HTTPS origin of the agentgateway tunnel. Muster uses its /mcp route;
+             * kagent uses the gRPC service routes on the same origin.
+             */
+            origin?: string;
+          };
         };
       };
     };

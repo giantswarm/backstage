@@ -172,11 +172,11 @@ Installations need a `baseDomain` for these defaults.
 
 Platform Manager supplies these settings for the installations the portal lists.
 
-| Key                  | Meaning                                                                                                                                                |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `musterEnabled`      | `false` skips the derived muster route. An explicit `muster.installations` entry with its own URL still takes precedence.                              |
-| `kagentEnabled`      | `false` skips the derived kagent route when the kagent allowlist is absent.                                                                            |
-| `agentgatewayOrigin` | HTTPS origin of the agentgateway tunnel. The backend uses `/mcp` for muster and gRPC service paths for kagent. Explicit endpoint URLs take precedence. |
+| Key                   | Meaning                                                                                                                                                |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `muster.enabled`      | `false` skips the derived muster route. An explicit `muster.installations` entry with its own URL still takes precedence.                              |
+| `kagent.enabled`      | `false` skips the derived kagent route when the kagent allowlist is absent.                                                                            |
+| `agentgateway.origin` | HTTPS origin of the agentgateway tunnel. The backend uses `/mcp` for muster and gRPC service paths for kagent. Explicit endpoint URLs take precedence. |
 
 Omitting the flags keeps base-domain derivation. The public muster address is
 derived from `baseDomain` even when its backend traffic uses a tunnel. If
