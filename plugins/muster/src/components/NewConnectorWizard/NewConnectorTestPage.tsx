@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useApi } from '@backstage/core-plugin-api';
 import { useQuery } from '@tanstack/react-query';
@@ -54,6 +61,7 @@ import {
 import {
   noEditRightsMessage,
   noEditRightsReason,
+  unplacedConnectorReason,
 } from '../ConnectorPage/connectorEdit';
 import { useMusterInstance, useMusterSession } from '../MusterInstanceProvider';
 import { useNewMcpServerForm } from '../NewMcpServerFormProvider';
@@ -113,6 +121,23 @@ export function toolCountsLine(tools: ToolSummary[]): string {
   return `${tools.length} ${noun} — ${reads} that read and ${changes} that change things`;
 }
 
+const CHANGES_KEPT = 'Your changes are kept: press Done again once it can.';
+
+/** An organization's connector that left the list of the step's muster. */
+function notListedReason(installation: string | undefined): string {
+  return `This connector is not listed on ${installation} now, so its tool settings can't be saved. ${CHANGES_KEPT}`;
+}
+
+/**
+ * An organization's connector where connector-manager does not (any more)
+ * write: none, or one older than 0.3.0, which does not find it.
+ */
+function connectorManagerUnavailableReason(
+  installation: string | undefined,
+): string {
+  return `An organization's connector's tool settings are saved through connector-manager, which is not available on ${installation} now. ${CHANGES_KEPT}`;
+}
+
 /**
  * Step 3 (Test & Tools) of the shell's connector wizard. The connector is
  * already registered when this opens (step 2's "Add connector" created it),
@@ -129,8 +154,9 @@ export function toolCountsLine(tools: ToolSummary[]): string {
  * `core_mcpserver_set_approval`; a failed save keeps the person on the step
  * with the reason. The edit flow reuses the step, and the Tools tab's
  * *Review* leads straight to it. An organization's connector has this step
- * alone (`registeredNamespace`), where connector-manager writes its
- * settings: no Connect or Sign-in step to go back to.
+ * alone (`registeredNamespace`), where connector-manager alone writes its
+ * settings: no Connect or Sign-in step to go back to, and where it does not
+ * (any more), *Done* keeps a changed draft on the step with the reason.
  *
  * `Auth Required` is a normal state here: an OAuth connector needs this
  * person's one-time sign-in before it can be tested as them, offered inline
@@ -328,6 +354,19 @@ export function NewConnectorTestPage() {
   const unlisted = registeredNamespace ? PENDING_WRITER : MUSTER_WRITER;
   const writer: ConnectorWriter = cr ? asked : unlisted;
   const byConnectorManager = writer.kind === 'connector-manager';
+  // An organization's connector's settings are saved through
+  // connector-manager alone, never through muster: why they cannot be saved
+  // now, where it is not (any more) the writer.
+  let organizationBlock: string | undefined;
+  if (registeredNamespace && !cr) {
+    organizationBlock = notListedReason(installation);
+  } else if (registeredNamespace && writer.kind === 'muster') {
+    organizationBlock = connectorManagerUnavailableReason(installation);
+  } else if (writer.kind === 'unplaced') {
+    organizationBlock = `${unplacedConnectorReason(writer.namespace)} ${CHANGES_KEPT}`;
+  }
+  // Done held a changed draft that could not be saved.
+  const [held, setHeld] = useState(false);
   const setApprovalSchema = useQuery({
     ...toolArgumentsQuery(
       musterApi,
@@ -344,11 +383,11 @@ export function NewConnectorTestPage() {
   // Unknown while the writer is asked; one without the tool cannot save, and
   // nothing saves a connector whose place is not known.
   let canSave: boolean | undefined;
-  if (writer.kind === 'pending') {
+  if (organizationBlock) {
+    canSave = false;
+  } else if (writer.kind === 'pending') {
     // A schema read before (cached) says nothing of who writes.
     canSave = undefined;
-  } else if (writer.kind === 'unplaced') {
-    canSave = false;
   } else if (setApprovalSchema.isSuccess) {
     canSave = takesArgument(setApprovalSchema.data.inputSchema, 'approval');
   } else if (setApprovalSchema.isError) {
@@ -397,6 +436,13 @@ export function NewConnectorTestPage() {
     approval.rows.length > 0 ||
     (stored !== undefined && approval.draft.rule !== storedRule(stored.rule));
   const onDone = useCallback(async () => {
+    // A changed draft of an organization's connector waits for
+    // connector-manager: kept on the step, with the reason, never saved
+    // through muster.
+    if (registeredNamespace && !byConnectorManager && approval.dirty) {
+      setHeld(true);
+      return;
+    }
     if (
       view === 'edit' &&
       !unavailable &&
@@ -443,6 +489,7 @@ export function NewConnectorTestPage() {
     byConnectorManager,
     writer,
     namespace,
+    registeredNamespace,
     installation,
     reset,
     navigate,
@@ -608,6 +655,8 @@ export function NewConnectorTestPage() {
           reportsApproval={reportsApproval}
           admin={admin}
           namespace={namespace}
+          blockReason={organizationBlock}
+          held={held}
           saveError={save.error}
           modeNote={
             view === 'edit' && !approval.reviewed && modeSettled && !mode
@@ -648,6 +697,8 @@ function ToolsSection({
   reportsApproval,
   admin,
   namespace,
+  blockReason,
+  held,
   saveError,
   modeNote,
   children,
@@ -662,6 +713,10 @@ function ToolsSection({
   admin: boolean | undefined;
   /** The connector's namespace, where the right to change it is. */
   namespace: string;
+  /** Why an organization's connector's settings cannot be saved now. */
+  blockReason: string | undefined;
+  /** Done kept a changed draft that could not be saved. */
+  held: boolean;
   saveError: Error | null;
   /** Why the pre-selection is the stricter one: the mode is unknown. */
   modeNote?: string;
@@ -680,7 +735,15 @@ function ToolsSection({
     );
   }
   let note: ReactNode;
-  if (!canSave) {
+  if (blockReason) {
+    note = (
+      <Alert
+        status="warning"
+        title={held ? 'The tool settings were not saved' : undefined}
+        description={blockReason}
+      />
+    );
+  } else if (!canSave) {
     note = (
       <Alert
         status="info"

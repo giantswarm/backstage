@@ -112,8 +112,11 @@ const musterApi = {
   import('@giantswarm/backstage-plugin-muster-react').MusterApi
 >;
 
+/** The wizard's query client, for a test that has muster's reads refresh. */
+let queryClient: QueryClient;
+
 function renderWizard(path: string) {
-  const queryClient = new QueryClient({
+  queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   return renderInTestApp(
@@ -1766,8 +1769,11 @@ describe('NewConnectorTestPage: Test & Tools', () => {
       expect(setApprovalCalls()).toHaveLength(0);
     });
 
-    it("writes nothing, through either writer, once an organization's connector leaves the list", async () => {
-      // muster also has a connector named wiki, with tools of the same names.
+    /**
+     * acme's wiki and muster's own wiki, both connected, their tools of the
+     * same names, both listed unless `listed` says otherwise.
+     */
+    function twoWikis() {
       const tools = (prefix: string): ToolSummary[] =>
         ['search', 'edit_page'].map(name => ({
           name: `${prefix}_${name}`,
@@ -1798,17 +1804,72 @@ describe('NewConnectorTestPage: Test & Tools', () => {
         permissions: { updateConnector: true },
         organizations: [ACME],
       });
+    }
+
+    /** What muster's reads answer now, as after a write elsewhere. */
+    const refresh = () =>
+      act(() => queryClient.invalidateQueries({ queryKey: ['muster'] }));
+
+    async function changeEditPage() {
       await renderEditTestStep(registered('wiki', 'org-acme'));
+      mockMcpServers = [registered('wiki', 'org-acme'), registered('wiki')];
       await screen.findByText('Everything runs.');
       await userEvent.click(
         within(pills('edit_page')).getByRole('radio', { name: 'Ask' }),
       );
+    }
 
-      // The organization's goes; muster's own stays.
-      mockMcpServers = [registered('wiki')];
-      await userEvent.click(
-        within(pills('search')).getByRole('radio', { name: 'Ask' }),
+    it('keeps a changed draft where connector-manager stops taking the place, never saving it through muster', async () => {
+      twoWikis();
+      await changeEditPage();
+
+      // As connector-manager 0.2.x describes it: no organization.
+      const plain = describeTool.getMockImplementation()!;
+      describeTool.mockImplementation((name: string) =>
+        name === 'x_connector-manager_get_connector'
+          ? Promise.resolve({
+              name,
+              inputSchema: { properties: { name: { type: 'string' } } },
+            })
+          : plain(name),
       );
+      await refresh();
+      expect(
+        await screen.findByText(
+          /saved through connector-manager, which is not available on example now/,
+        ),
+      ).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+
+      expect(
+        await screen.findByText('The tool settings were not saved'),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/^Connector page at/)).not.toBeInTheDocument();
+      expect(setConnectorApprovalCalls()).toHaveLength(0);
+      expect(setApprovalCalls()).toHaveLength(0);
+    });
+
+    it("keeps a changed draft while an organization's connector is not listed, and saves it once it is again", async () => {
+      twoWikis();
+      await changeEditPage();
+
+      // It goes; muster's own connector of the same name stays.
+      mockMcpServers = [registered('wiki')];
+      await refresh();
+      expect(
+        await screen.findByText(/This connector is not listed on example now/),
+      ).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+      expect(
+        await screen.findByText('The tool settings were not saved'),
+      ).toBeInTheDocument();
+      expect(setConnectorApprovalCalls()).toHaveLength(0);
+      expect(setApprovalCalls()).toHaveLength(0);
+
+      // It is back: the change made before is still there.
+      mockMcpServers = [registered('wiki', 'org-acme'), registered('wiki')];
+      await refresh();
+      await waitFor(() => expect(chosen(pills('edit_page'))).toBe('Ask'));
       await userEvent.click(screen.getByRole('button', { name: 'Done' }));
 
       expect(
@@ -1816,7 +1877,12 @@ describe('NewConnectorTestPage: Test & Tools', () => {
           'Connector page at /customize/connectors/example/-/org-acme/wiki',
         ),
       ).toBeInTheDocument();
-      expect(setConnectorApprovalCalls()).toHaveLength(0);
+      expect(setConnectorApprovalCalls()).toHaveLength(1);
+      expect(setConnectorApprovalCalls()[0][1]).toMatchObject({
+        name: 'wiki',
+        organization: 'acme',
+        approval: { tools: { search: 'Allow', edit_page: 'Ask' } },
+      });
       expect(setApprovalCalls()).toHaveLength(0);
     });
   });
