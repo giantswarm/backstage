@@ -10,7 +10,7 @@ production build.
 | `plans.fixtures: true`         | plans (Hive, the plan list)                                                                                   | `plugins/plans/src/apis/PlansFixtureApi.ts`, `plugins/plans/src/lib/hiveFixtures.ts`, `plugins/plans/src/lib/scenarioFixtures.ts` |
 | `roadmap.fixtures: true`       | roadmap (Hive's Roadmap tab)                                                                                  | `plugins/roadmap/src/apis/RoadmapFixtureApi.ts`                                                                                   |
 | `muster.fixtures: true`        | muster (`MusterApi`), and every tool call through it                                                          | `plugins/muster/src/apis/fixtures/`, plus the fixture MCP servers of other plugins                                                |
-| `agentPlatform.fixtures: true` | agent-platform (`KagentApi`, `ModelManagerApi`, `AgentManagerCredentialsApi`)                                 | `plugins/agent-platform/src/apis/fixtures/`                                                                                       |
+| `agentPlatform.fixtures: true` | agent-platform (`KagentApi`, `ModelManagerApi`)                                                               | `plugins/agent-platform/src/apis/fixtures/`                                                                                       |
 | `gs.fixtures: true`            | the Kubernetes API of the installations (`kubernetesApiRef`), their cluster access, and Mimir (`mimirApiRef`) | `packages/app/src/modules/kubernetes/fixtures/`, `plugins/gs/src/apis/mimir/fixtures/`                                            |
 
 Set the flags in `app-config.local.yaml` and run `yarn start`. In a production
@@ -125,8 +125,7 @@ In `error`:
   go on to their muster and kagent calls and show how those fail.
 - Mimir fails every query with a 503, as the gs backend answers when Mimir
   does not, and the person's model cost falls back with kagent.
-- kagent, agent-manager's credential operations and model-manager's
-  `tryModel` fail with a 500. model-manager's other calls go through muster
+- kagent and model-manager's `tryModel` fail with a 500. model-manager's other calls go through muster
   and fail as muster does.
 - Plans fails every call that reaches GitHub as plans-backend does when
   muster does not answer: a 503, `ServiceUnavailableError` in the client,
@@ -295,8 +294,7 @@ reaches its Kubernetes API, not its muster.
 ### agent-manager
 
 agent-manager's tools answer from the data set
-(`plugins/agent-platform/src/apis/fixtures/agentManagerFixtureState.ts`), and
-so does the fixture `AgentManagerCredentialsApi`: the organizations with the
+(`plugins/agent-platform/src/apis/fixtures/agentManagerFixtureState.ts`): the organizations with the
 person's role in each, their members, models, connectors and egress policies,
 and their agents, read back as `get_agent` reads them and listed as `Agent`
 objects, each with its carrier `RemoteMCPServer` (the toolset), beside each
@@ -363,16 +361,11 @@ in an organization being erased) and kept in memory until the page reloads:
 - adding and removing members, and erasing an organization, which goes
   through one erasure step per four seconds (`ERASURE_STEPS`) and is then
   gone, with its agents and models;
-- adding a model or asking for a new key of a model or a connector: the tool
-  prepares a credential operation, the credential form reads and saves it,
-  and the save writes the model. The Models page opens the form at
-  `/customize/models/credentials/<installation>/<namespace>/<operation>` for
-  both scopes, as agent-manager's `credentials.uiURL` names it; the form reads
-  the organization or the installation from the operation. An operation
-  expires after 30 minutes
-  (`OPERATION_TTL_MS`). A Vertex AI model's key is a service-account JSON of
-  its project (`inputFormat: google-service-account-json`), checked on save;
-  a write with `create` of a model that exists is `already_exists`;
+- adding a model or asking for a new key of a model or a connector: the
+  write answers as if the person had saved the key on credential-api's page,
+  with the key `present` (`committed` in mode `commit`), and writes the model
+  at once; no page opens. A write with `create` of a model that exists is
+  `already_exists`;
 - the installation's models, in `kagent`, in platform scope (the person is a
   cluster admin): `endpoint` and `noCredential` apply only there, and only
   `tenant-credential-*` Secrets are replaced;
@@ -394,9 +387,9 @@ organization that shares `triage-desk` (Bramble Heather in `base`, which the
 person is an admin of) has `claude-haiku` ("Claude Haiku") with its key
 Secret missing in both its namespaces: each model's page shows it
 Incomplete with its hint and offers Replace key in its actions menu, and a
-key saved on the credential form creates the Secret, so the model turns
+new key saved creates the Secret, so the model turns
 Configured (`INCOMPLETE_ORGANIZATION_MODEL`). `fennel`'s agent-manager predates
-model credential operations: its `set_organization_model` schema lacks the
+the model fields: its `set_organization_model` schema lacks the
 model fields, so the portal refuses every model write there.
 
 The network policies (`list_egress_policies`) come from the data set
@@ -481,9 +474,8 @@ and change nothing live, for it and for the organizations applied from git;
 for any other organization they refuse as agent-manager does (`conflict`:
 written live), and on every other installation as `unsupported`.
 `delete_organization` with the typed name erases, in mode `commit` too, as
-Erase now sends it on Pending erase. Replace key of its models opens the
-credential form in mode `commit`, and the save answers a pull request
-(`replace_organization_credential` in mode `commit` on `fennel`). Its content
+Erase now sends it on Pending erase. Replace key of its models answers a pull
+request (`replace_organization_credential` in mode `commit` on `fennel`). Its content
 path still has no kustomization file, so a public write in mode `commit`
 there is refused as for any organization created directly. The layout
 check's entry "Organization · Flux labels unconfirmed" opens it.

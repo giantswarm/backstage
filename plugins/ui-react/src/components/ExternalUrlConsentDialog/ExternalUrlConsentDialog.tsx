@@ -12,7 +12,7 @@ import {
 import { makeStyles } from '@material-ui/core/styles';
 import { BusyDialog } from '../BusyDialog';
 import {
-  type ExternalUrlConsentAnswer,
+  type ExternalUrlConsentChoice,
   type PendingExternalUrlConsent,
   externalUrlConsentApiRef,
 } from '../../apis/externalUrlConsent';
@@ -40,7 +40,14 @@ const useStyles = makeStyles({
 
 export type ExternalUrlConsentDialogProps = {
   request: PendingExternalUrlConsent;
-  onAnswer: (answer: ExternalUrlConsentAnswer) => void;
+  onAnswer: (answer: ExternalUrlConsentChoice) => void;
+};
+
+const OPENS_IN = { tab: ' in a new tab', popup: ' in a new window', page: '' };
+const OPEN_LABEL = {
+  tab: 'Open page in new tab',
+  popup: 'Open page in new window',
+  page: 'Open page',
 };
 
 /**
@@ -48,7 +55,9 @@ export type ExternalUrlConsentDialogProps = {
  * address as text with its registrable domain highlighted, warnings for a punycode domain, plain
  * http and user info, and an explicit Open. The address is never a link.
  * Escape, a click outside and the close button answer `cancel`; "Don't open"
- * answers `decline`.
+ * answers `decline`. A waiting request (the page was opened and is not done
+ * yet) asks the person to finish there and continue (`retry`), or to open
+ * the page again or cancel.
  */
 export function ExternalUrlConsentDialog({
   request,
@@ -56,7 +65,8 @@ export function ExternalUrlConsentDialog({
 }: ExternalUrlConsentDialogProps) {
   const classes = useStyles();
   const described = describeExternalUrl(request.url);
-  const inNewTab = (request.target ?? 'tab') === 'tab';
+  const target = request.target ?? 'tab';
+  const waiting = Boolean(request.waiting && described);
 
   return (
     <BusyDialog
@@ -69,14 +79,19 @@ export function ExternalUrlConsentDialog({
       }}
       width="min(90vw, 560px)"
     >
-      <DialogHeader>Open a page for {request.requester}?</DialogHeader>
+      <DialogHeader>
+        {waiting
+          ? `Finish on the page for ${request.requester}`
+          : `Open a page for ${request.requester}?`}
+      </DialogHeader>
       <DialogBody>
         <Flex direction="column" gap="3">
           {described ? (
             <>
               <Text variant="body-medium">
-                {request.requester} asks you to open this page
-                {inNewTab ? ' in a new tab' : ''}.
+                {waiting
+                  ? `${request.requester} has not received what it asked for on this page yet. Finish there, then continue.`
+                  : `${request.requester} asks you to open this page${OPENS_IN[target]}.`}
               </Text>
               {request.message ? (
                 <Text variant="body-medium" color="secondary">
@@ -125,20 +140,34 @@ export function ExternalUrlConsentDialog({
         </Flex>
       </DialogBody>
       <DialogFooter>
-        {described ? (
+        {waiting && (
           <>
-            <Button variant="secondary" onPress={() => onAnswer('decline')}>
-              Don't open page
+            <Button variant="secondary" onPress={() => onAnswer('cancel')}>
+              Cancel
             </Button>
-            <Button variant="primary" onPress={() => onAnswer('accept')}>
-              {inNewTab ? 'Open page in new tab' : 'Open page'}
+            <Button variant="secondary" onPress={() => onAnswer('accept')}>
+              Open page again
+            </Button>
+            <Button variant="primary" onPress={() => onAnswer('retry')}>
+              Continue
             </Button>
           </>
-        ) : (
-          <Button variant="secondary" onPress={() => onAnswer('cancel')}>
-            Close
-          </Button>
         )}
+        {!waiting &&
+          (described ? (
+            <>
+              <Button variant="secondary" onPress={() => onAnswer('decline')}>
+                Don't open page
+              </Button>
+              <Button variant="primary" onPress={() => onAnswer('accept')}>
+                {OPEN_LABEL[target]}
+              </Button>
+            </>
+          ) : (
+            <Button variant="secondary" onPress={() => onAnswer('cancel')}>
+              Close
+            </Button>
+          ))}
       </DialogFooter>
     </BusyDialog>
   );

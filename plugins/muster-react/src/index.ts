@@ -8,6 +8,8 @@ export {
   musterApiRef,
   MusterAuthProviders,
   musterAuthProvidersApiRef,
+  MusterInputNotAcceptedError,
+  MusterInputRequiredError,
   musterSignInRequiredOf,
   MusterTokenMintError,
   MusterUnauthorizedError,

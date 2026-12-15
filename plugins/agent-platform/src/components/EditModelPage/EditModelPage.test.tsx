@@ -242,7 +242,7 @@ describe('EditModelPage', () => {
     await renderPage();
 
     expect(
-      screen.getByRole('switch', { name: 'Enter a new key on the next page' }),
+      screen.getByRole('switch', { name: 'Enter a new key after saving' }),
     ).toBeInTheDocument();
     expect(
       screen.queryByText('This model cannot be edited from here'),
@@ -366,9 +366,9 @@ describe('EditModelPage', () => {
 
     // The next change, a new key, waits for the merge, and says so.
     await userEvent.click(
-      screen.getByRole('switch', { name: 'Enter a new key on the next page' }),
+      screen.getByRole('switch', { name: 'Enter a new key after saving' }),
     );
-    const next = screen.getByRole('button', { name: 'Continue to credential' });
+    const next = screen.getByRole('button', { name: 'Save and enter key' });
     expect(next).toBeDisabled();
     expect(next).toHaveAccessibleDescription(
       'Pull request #12 holds this change. Edit the model again after it is merged.',

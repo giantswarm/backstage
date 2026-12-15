@@ -48,7 +48,7 @@ export type ModelConfigFormFieldsProps = {
    */
   routed?: boolean;
   /**
-   * Whether the save asks for a new key on the credential form.
+   * Whether the save asks the person for a new key.
    */
   replaceKey?: boolean;
   onReplaceKeyChange?: (replaceKey: boolean) => void;
@@ -254,7 +254,7 @@ export function ModelConfigFormFields({
             <SectionHeader
               variant="title-x-small"
               title="Credential"
-              description="Entered on the credential form and never shown again."
+              description="Entered in a separate window and never shown again."
             />
             {mode === 'create' && values.provider === 'OpenAI' && (
               <Switch
@@ -268,13 +268,13 @@ export function ModelConfigFormFields({
             ) : null}
             {!values.noCredential && mode === 'create' && (
               <Text>
-                You enter the credential on the next page, the credential form,
-                once you continue.
+                After you save, a window opens where you enter the key. The
+                portal never sees it.
               </Text>
             )}
             {!values.noCredential && mode === 'edit' && (
               <Switch
-                label="Enter a new key on the next page"
+                label="Enter a new key after saving"
                 isSelected={replaceKey}
                 onChange={selected => onReplaceKeyChange?.(selected)}
               />
@@ -286,9 +286,10 @@ export function ModelConfigFormFields({
                 color="secondary"
                 style={{ marginTop: 'var(--bui-space-1)' }}
               >
-                Leave it off to keep the current key. A new key replaces it once
-                you save it on the credential form, for every model, connector
-                or egress policy that uses the same credential.
+                Leave it off to keep the current key. After you save, a window
+                opens where you enter the new key; it replaces the current one
+                for every model, connector or egress policy that uses the same
+                credential. The portal never sees it.
               </Text>
             )}
           </CardBody>

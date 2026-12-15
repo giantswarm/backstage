@@ -2,6 +2,7 @@ export { externalUrlConsentApiRef } from './ExternalUrlConsentApi';
 export type {
   ExternalUrlConsentAnswer,
   ExternalUrlConsentApi,
+  ExternalUrlConsentChoice,
   ExternalUrlConsentRequest,
   PendingExternalUrlConsent,
 } from './ExternalUrlConsentApi';

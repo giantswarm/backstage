@@ -50,13 +50,7 @@ import type {
   ValidateAgentResult,
 } from '../../lib/agentManager';
 import type { GitOpsCommit } from '@giantswarm/backstage-plugin-muster-react';
-import type {
-  CredentialOperation,
-  CredentialOperationRead,
-  CredentialReference,
-  CredentialResourceResult,
-  CredentialValue,
-} from '../../lib/credentialOperations';
+import type { ResourceResult } from '../../lib/resourceResults';
 import {
   FIRST_ADMINS_BINDING,
   adminsOf,
@@ -95,7 +89,6 @@ import {
   modelConfigObjectOf,
   permissionsOf,
   providerBlockKey,
-  providerBlockOf,
   FIXTURE_PLATFORM_NAMESPACE,
   type FixtureAgentRecord,
   type FixtureModel,
@@ -128,11 +121,11 @@ import type {
 /**
  * agent-manager's state in fixture mode (docs/fixtures.md): the base data
  * set's organizations and agents of each installation, plus each
- * organization's models, members, connectors and egress policies, and the
- * credential operations its writes prepare. Writes change it in memory only,
- * so they last until the page reloads. Its methods hand out what they hold;
- * the fixture server and credentials API copy every answer, as a tool call
- * parses a fresh one.
+ * organization's models, members, connectors and egress policies. Writes
+ * change it in memory only, so they last until the page reloads. Its methods
+ * hand out what they hold; the fixture server copies every answer, as a tool
+ * call parses a fresh one. A write that needs a key answers as if the person
+ * had entered it on credential-api's page.
  *
  * A write settles the way the controller would: an agent created or changed
  * reports its new generation at once and the controller's verdict on it
@@ -146,9 +139,6 @@ export const SETTLE_MS = 4000;
 
 /** The stages of an erase the operator goes through, one per {@link SETTLE_MS}. */
 export const ERASURE_STEPS = ['sessions', 'agents', 'namespace'] as const;
-
-/** How long a credential operation stays open. */
-export const OPERATION_TTL_MS = 30 * 60 * 1000;
 
 /** The model the agents the data set builds as failed read: none has it. */
 export const RETIRED_MODEL_CONFIG = 'retired';
@@ -218,8 +208,6 @@ const PLATFORM_CREDENTIAL_PREFIX = 'tenant-credential-';
 const VERTEX_LOCATION = /^(global|us|eu|[a-z]+-[a-z]+[0-9]+)$/;
 const GOOGLE_PROJECT_ID = /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/;
 
-const GOOGLE_SERVICE_ACCOUNT_JSON = 'google-service-account-json' as const;
-
 const DAY = 24 * 60 * 60 * 1000;
 
 /**
@@ -233,22 +221,6 @@ export type FixtureMemberRequest = Omit<MemberRequest, 'organization'> & {
 /** The error of a refusal, in agent-manager's words: `<code>: <message>`. */
 export function refusal(code: string, message: string): Error {
   return new Error(`${code}: ${message}`);
-}
-
-/**
- * A refusal of the credential operations' HTTP API: the status and
- * agent-manager's code, which the fixture `AgentManagerCredentialsApi` turns
- * into the `ResponseError` the real client throws.
- */
-export class CredentialRefusal extends Error {
-  readonly name = 'CredentialRefusal';
-  constructor(
-    readonly status: number,
-    readonly code: string,
-    message: string,
-  ) {
-    super(message);
-  }
 }
 
 type StoredAgent = FixtureAgentRecord & {
@@ -290,15 +262,6 @@ const SET_APPROVAL_ARGS = new Set([
 
 /** Who granted the exception the data set seeds: not the guest. */
 export const SEEDED_GRANTOR = 'dana@example.com';
-
-type StoredOperation = {
-  installation: string;
-  operation: CredentialOperation;
-  /** Writes what the operation prepared, once its values are saved. */
-  apply: () => CredentialResourceResult;
-  /** The Google Cloud project a service-account key must belong to, by `secret/key`. */
-  projects?: Record<string, string>;
-};
 
 type InstallationState = {
   organizations: FixtureOrganizationState[];
@@ -379,12 +342,6 @@ function keyNameOf(provider: string | undefined): string {
     default:
       return 'API_KEY';
   }
-}
-
-function hexId(length: number): string {
-  const bytes = new Uint8Array(length / 2);
-  globalThis.crypto.getRandomValues(bytes);
-  return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
 /** The RoleBinding of a role: one per role, holding its subjects. */
@@ -616,14 +573,15 @@ function organizationPullRequest(
 }
 
 /**
- * The receipt of a credential operation saved in mode commit: the pull
- * request that carries the encrypted value, never merged, so nothing live
- * changes.
+ * The answer of a key replacement in mode commit: the pull request that
+ * carries the encrypted value, never merged, so nothing live changes.
  */
-function committedCredential(
-  operation: CredentialOperation,
-): CredentialResourceResult {
-  const { namespace, kind, name, credentials = [] } = operation.result ?? {};
+function committedCredential({
+  namespace,
+  kind,
+  name,
+  credentials = [],
+}: ResourceResult): ResourceResult {
   return {
     namespace,
     kind,
@@ -863,7 +821,6 @@ function selectorsOf(tools: readonly AgentToolEntry[]): string[] {
 
 export class AgentManagerFixtureState {
   private readonly installations = new Map<string, InstallationState>();
-  private readonly operations = new Map<string, StoredOperation>();
   /** The answers of the writes that take an idempotency key, by key. */
   private readonly answered = new Map<string, unknown>();
   private revision = 0;
@@ -1750,7 +1707,7 @@ export class AgentManagerFixtureState {
       .map(({ name, destinations }) => ({ name, namespace, destinations }));
   }
 
-  // Models and credential operations
+  // Models and their keys
 
   private modelsIn(installation: string, namespace: string): FixtureModel[] {
     return [...this.stateOf(installation).models.values()].filter(
@@ -1844,57 +1801,10 @@ export class AgentManagerFixtureState {
       ?.name;
   }
 
-  /**
-   * A credential operation, to save on the form. In mode commit (`mode`,
-   * with its `gitTarget`) the save opens a pull request and writes nothing
-   * live; in mode apply it runs `apply`.
-   */
-  private prepare(
-    installation: string,
-    organization: FixtureOrganizationState | undefined,
-    operation: Omit<
-      CredentialOperation,
-      'id' | 'version' | 'state' | 'mode' | 'organization' | 'expiresAt'
-    > &
-      Partial<Pick<CredentialOperation, 'mode'>>,
-    apply: () => CredentialResourceResult,
-    projects?: Record<string, string>,
-  ): CredentialResourceResult {
-    const id = hexId(48);
-    const result: CredentialResourceResult = {
-      ...operation.result,
-      pending: true,
-      credentialOperation: id,
-    };
-    this.operations.set(id, {
-      installation,
-      operation: {
-        ...operation,
-        id,
-        version: '1',
-        expiresAt: new Date(this.now() + OPERATION_TTL_MS).toISOString(),
-        state: 'pending',
-        mode: operation.mode ?? 'apply',
-        organization: organization
-          ? {
-              // The organization's namespace the write is in: its own, or
-              // its public namespace.
-              namespace: operation.result?.namespace ?? organization.namespace,
-              organization: organization.name,
-            }
-          : { scope: 'platform', namespace: FIXTURE_PLATFORM_NAMESPACE },
-        result,
-      },
-      apply,
-      ...(projects && { projects }),
-    });
-    return result;
-  }
-
   setOrganizationModel(
     installation: string,
     request: OrganizationModelRequest,
-  ): CredentialResourceResult {
+  ): ResourceResult {
     const organization = this.modelTarget(installation, request.namespace);
     return this.once(
       installation,
@@ -1913,7 +1823,7 @@ export class AgentManagerFixtureState {
       kind: string;
       dryRun?: boolean;
     },
-  ): CredentialResourceResult {
+  ): ResourceResult {
     if (request.kind !== 'model') {
       throw refusal(
         'invalid_request',
@@ -2058,7 +1968,7 @@ export class AgentManagerFixtureState {
     installation: string,
     organization: FixtureOrganizationState | undefined,
     request: OrganizationModelRequest,
-  ): CredentialResourceResult {
+  ): ResourceResult {
     const { namespace, name } = request;
     const { models } = this.stateOf(installation);
     const existing = models.get(keyOf(namespace, name));
@@ -2140,65 +2050,26 @@ export class AgentManagerFixtureState {
       model.secret = '';
       model.key = '';
     }
-    const pair = {
-      secret: model.secret,
-      key: model.key,
-      ...(vertex && { inputFormat: GOOGLE_SERVICE_ACCOUNT_JSON }),
-    };
-    const land = (): CredentialResourceResult => {
-      models.set(keyOf(model.namespace, model.name), model);
-      const isFirst = this.modelsIn(installation, model.namespace).length === 1;
-      if (request.default || isFirst) {
-        this.markDefault(installation, model);
-      }
-      this.changed();
-      return {
-        namespace: model.namespace,
-        kind: 'model',
-        name: model.name,
-        created: true,
-        defaultModel: this.defaultModelIn(installation, model.namespace),
-        ...(model.secret && {
-          credentials: [{ ...pair, state: 'present' as const }],
-        }),
-      };
-    };
-    if (!model.secret) {
-      return land();
+    // The key is entered on credential-api's page before the write
+    // answers.
+    models.set(keyOf(model.namespace, model.name), model);
+    const isFirst = this.modelsIn(installation, model.namespace).length === 1;
+    if (request.default || isFirst) {
+      this.markDefault(installation, model);
     }
-    return this.prepare(
-      installation,
-      organization,
-      {
-        changes: [
-          {
-            action: 'create',
-            object: {
-              kind: 'ModelConfig',
-              metadata: { name: model.name },
-              spec: {
-                provider: model.provider,
-                model: model.model,
-                apiKeySecret: model.secret,
-                apiKeySecretKey: model.key,
-                ...providerBlockOf(model),
-              },
-            },
-          },
+    this.changed();
+    return {
+      namespace: model.namespace,
+      kind: 'model',
+      name: model.name,
+      created: true,
+      defaultModel: this.defaultModelIn(installation, model.namespace),
+      ...(model.secret && {
+        credentials: [
+          { secret: model.secret, key: model.key, state: 'present' as const },
         ],
-        references: [],
-        result: {
-          namespace,
-          kind: 'model',
-          name,
-          credentials: [{ ...pair, state: 'missing' }],
-        },
-      },
-      land,
-      vertex && model.projectID
-        ? { [`${model.secret}/${model.key}`]: model.projectID }
-        : undefined,
-    );
+      }),
+    };
   }
 
   /** The objects of the namespace that read a Secret's key. */
@@ -2207,17 +2078,10 @@ export class AgentManagerFixtureState {
     namespace: string,
     secret: string,
     key: string,
-  ): CredentialReference[] {
+  ): { kind: string; name: string }[] {
     const models = this.modelsIn(installation, namespace)
       .filter(model => model.secret === secret && model.key === key)
-      .map((model): CredentialReference => ({
-        kind: 'ModelConfig',
-        name: model.name,
-        key: model.key,
-        provider: model.provider,
-        ...(model.projectID && { projectID: model.projectID }),
-        ...(model.location && { location: model.location }),
-      }));
+      .map(model => ({ kind: 'ModelConfig', name: model.name }));
     if (namespace === FIXTURE_PLATFORM_NAMESPACE) {
       return models;
     }
@@ -2230,33 +2094,23 @@ export class AgentManagerFixtureState {
               credential.secret === secret && credential.key === key,
           ),
         )
-        .map((connector): CredentialReference => ({
-          kind: 'RemoteMCPServer',
-          name: connector.name,
-          key,
-          url: connector.url,
-        })),
-      ...this.egressPoliciesIn(installation, namespace).flatMap(
-        (policy): CredentialReference[] => {
-          const origins = policy.destinations
-            .filter(
-              destination =>
-                destination.credentialSecret === secret &&
-                destination.credentialKey === key,
-            )
-            .map(destination => destination.origin);
-          return origins.length > 0
-            ? [{ kind: 'EgressPolicy', name: policy.name, key, origins }]
-            : [];
-        },
-      ),
+        .map(connector => ({ kind: 'RemoteMCPServer', name: connector.name })),
+      ...this.egressPoliciesIn(installation, namespace)
+        .filter(policy =>
+          policy.destinations.some(
+            destination =>
+              destination.credentialSecret === secret &&
+              destination.credentialKey === key,
+          ),
+        )
+        .map(policy => ({ kind: 'EgressPolicy', name: policy.name })),
     ];
   }
 
   replaceCredential(
     installation: string,
     request: OrganizationCredentialReplacement,
-  ): CredentialResourceResult {
+  ): ResourceResult {
     const organization = this.modelTarget(installation, request.namespace);
     if (
       !organization &&
@@ -2267,36 +2121,19 @@ export class AgentManagerFixtureState {
         `agent-manager writes only ${PLATFORM_CREDENTIAL_PREFIX}* Secrets in the installation namespace: replace the value of Secret ${request.secret} where it is managed`,
       );
     }
-    const references = this.readersOf(
+    const readers = this.readersOf(
       installation,
       request.namespace,
       request.secret,
       request.key,
     );
-    if (references.length === 0) {
+    if (readers.length === 0) {
       throw refusal(
         'not_found',
         `no object of the organization reads ${request.secret}/${request.key}`,
       );
     }
-    const vertex = references.find(
-      reference =>
-        reference.kind === 'ModelConfig' &&
-        isVertexProvider(reference.provider),
-    );
-    const pair = {
-      secret: request.secret,
-      key: request.key,
-      ...(vertex && { inputFormat: GOOGLE_SERVICE_ACCOUNT_JSON }),
-    };
-    // Models whose key Secret does not exist: the save creates it.
-    const keyless = this.modelsIn(installation, request.namespace).filter(
-      model =>
-        model.keyMissing &&
-        model.secret === request.secret &&
-        model.key === request.key,
-    );
-    // In mode commit the save opens a pull request with the encrypted value
+    // In mode commit the write opens a pull request with the encrypted value
     // in the organization's content path.
     const commits = request.mode === 'commit' && organization !== undefined;
     if (commits) {
@@ -2306,158 +2143,34 @@ export class AgentManagerFixtureState {
       installation,
       'replace_organization_credential',
       request.requestId,
-      () =>
-        this.prepare(
-          installation,
-          organization,
-          {
-            ...(commits && {
-              mode: 'commit' as const,
-              gitTarget: {
-                repository: FIXTURE_CONFIGS_REPOSITORY,
-                base: 'main',
-                directory: `organizations/${organization.name}`,
-              },
-            }),
-            changes: [],
-            references,
-            result: {
-              namespace: request.namespace,
-              kind: 'credential',
-              name: request.secret,
-              credentials: [
-                { ...pair, state: keyless.length > 0 ? 'missing' : 'replace' },
-              ],
-            },
-          },
-          () => {
-            for (const model of keyless) {
-              delete model.keyMissing;
-            }
-            return {
-              namespace: request.namespace,
-              kind: 'credential',
-              name: request.secret,
-              created: false,
-              credentials: [{ ...pair, state: 'present' }],
-            };
-          },
-          vertex?.projectID
-            ? { [`${pair.secret}/${pair.key}`]: vertex.projectID }
-            : undefined,
-        ),
+      () => {
+        const result: ResourceResult = {
+          namespace: request.namespace,
+          kind: 'credential',
+          name: request.secret,
+          created: false,
+          credentials: [
+            { secret: request.secret, key: request.key, state: 'present' },
+          ],
+        };
+        if (commits) {
+          return committedCredential(result);
+        }
+        // The key is entered on credential-api's page before the write
+        // answers: models whose key Secret was missing now have it.
+        for (const model of this.modelsIn(installation, request.namespace)) {
+          if (
+            model.keyMissing &&
+            model.secret === request.secret &&
+            model.key === request.key
+          ) {
+            delete model.keyMissing;
+          }
+        }
+        this.changed();
+        return result;
+      },
     );
-  }
-
-  private storedOperation(installation: string, id: string): StoredOperation {
-    const stored = this.operations.get(id);
-    const expiresAt = stored?.operation.expiresAt;
-    if (
-      !stored ||
-      stored.installation !== installation ||
-      (expiresAt !== undefined &&
-        stored.operation.state === 'pending' &&
-        this.now() >= Date.parse(expiresAt))
-    ) {
-      throw new CredentialRefusal(
-        404,
-        'not_found',
-        'The credential request does not exist, expired, or is someone else’s.',
-      );
-    }
-    return stored;
-  }
-
-  getOperation(installation: string, id: string): CredentialOperationRead {
-    const { operation } = this.storedOperation(installation, id);
-    return { operation, etag: `"${operation.version}"` };
-  }
-
-  private mustMatch(stored: StoredOperation, etag: string): void {
-    if (etag !== `"${stored.operation.version}"`) {
-      throw new CredentialRefusal(
-        412,
-        'precondition_failed',
-        'The credential request changed since you opened it: reload it.',
-      );
-    }
-    if (stored.operation.state !== 'pending') {
-      throw new CredentialRefusal(
-        409,
-        'conflict',
-        `The credential request is ${stored.operation.state}.`,
-      );
-    }
-  }
-
-  saveOperation(
-    installation: string,
-    id: string,
-    etag: string,
-    values: CredentialValue[],
-  ): CredentialResourceResult {
-    const stored = this.storedOperation(installation, id);
-    this.mustMatch(stored, etag);
-    const missing = (stored.operation.result?.credentials ?? []).filter(
-      pair =>
-        !values.some(
-          value =>
-            value.secret === pair.secret &&
-            value.key === pair.key &&
-            value.value !== '',
-        ),
-    );
-    if (missing.length > 0) {
-      throw new CredentialRefusal(
-        400,
-        'invalid_request',
-        `A value is missing for ${missing
-          .map(pair => `${pair.secret}/${pair.key}`)
-          .join(', ')}.`,
-      );
-    }
-    const notes: string[] = [];
-    for (const value of values) {
-      const project = stored.projects?.[`${value.secret}/${value.key}`];
-      if (project === undefined) continue;
-      const keyProject = serviceAccountKeyProject(value.value);
-      if (keyProject === undefined) {
-        throw new CredentialRefusal(
-          400,
-          'invalid_request',
-          'upload a Google service-account JSON key',
-        );
-      }
-      if (keyProject !== project) {
-        notes.push(
-          `the key's service account belongs to project ${keyProject} and the model calls Vertex AI in project ${project}: it needs Vertex AI access in ${project}`,
-        );
-      }
-    }
-    const applied =
-      stored.operation.mode === 'commit'
-        ? committedCredential(stored.operation)
-        : stored.apply();
-    const note = [applied.note, ...notes].filter(Boolean).join('; ');
-    const result = note ? { ...applied, note } : applied;
-    stored.operation = {
-      ...stored.operation,
-      version: String(Number(stored.operation.version) + 1),
-      state: 'complete',
-      result,
-    };
-    this.changed();
-    return result;
-  }
-
-  cancelOperation(installation: string, id: string, etag: string): void {
-    const stored = this.storedOperation(installation, id);
-    this.mustMatch(stored, etag);
-    stored.operation = {
-      ...stored.operation,
-      version: String(Number(stored.operation.version) + 1),
-      state: 'cancelled',
-    };
   }
 
   // Agents
@@ -3770,31 +3483,6 @@ export class AgentManagerFixtureState {
       objects,
     });
     return objects;
-  }
-}
-
-/**
- * agent-manager's check of a Vertex AI key's JSON: the project of a service
- * account key, or `undefined` for anything else. A key of another project
- * than the model's is accepted with a note. agent-manager also parses the
- * private key, which no fixture page needs.
- */
-function serviceAccountKeyProject(raw: string): string | undefined {
-  try {
-    const key = JSON.parse(raw) as Record<string, unknown>;
-    if (
-      raw.length <= 64 * 1024 &&
-      key.type === 'service_account' &&
-      typeof key.project_id === 'string' &&
-      key.project_id !== '' &&
-      typeof key.client_email === 'string' &&
-      key.client_email !== ''
-    ) {
-      return key.project_id;
-    }
-    return undefined;
-  } catch {
-    return undefined;
   }
 }
 

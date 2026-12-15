@@ -10,7 +10,6 @@ import { musterApiRef } from '@giantswarm/backstage-plugin-muster-react';
 import { PageHeaderActionsProvider } from '@giantswarm/backstage-plugin-ui-react';
 
 import {
-  CREDENTIAL_OPERATION,
   fakeOrganizationAccess,
   fakeOrganizationsMuster,
   toolCalls,
@@ -122,10 +121,6 @@ async function renderNewModel(scenario: OrganizationsScenario) {
       <PageHeaderActionsProvider>
         <Routes>
           <Route path="/customize/models/*" element={<ModelsRouter />} />
-          <Route
-            path="/customize/models/credentials/*"
-            element={<CurrentPath />}
-          />
           <Route path="*" element={<CurrentPath />} />
         </Routes>
       </PageHeaderActionsProvider>
@@ -165,27 +160,24 @@ describe('Add a model, under the Models tab: the owner', () => {
     ).toEqual(['Platform', 'payments']);
     await user.click(screen.getByRole('option', { name: 'payments' }));
 
-    // An Organization's model: its key goes on the credential form.
+    // An Organization's model: its key is entered in a window of its own.
     expect(
-      await screen.findByText(/You enter the credential on the next page/),
+      await screen.findByText(/After you save, a window opens/),
     ).toBeInTheDocument();
     await user.type(screen.getByLabelText(/^Name/), 'sonnet');
     await user.type(screen.getByRole('textbox', { name: /^Model/ }), 'claude');
     await user.click(
-      screen.getByRole('button', { name: 'Continue to credential' }),
+      screen.getByRole('button', { name: 'Save and enter key' }),
     );
 
     await waitFor(() =>
-      expect(screen.getByTestId('path')).toHaveTextContent(
-        `/customize/models/credentials/gazelle/agents-payments-x7k2q/${CREDENTIAL_OPERATION}`,
-      ),
+      expect(toolCalls(callTool, 'set_organization_model')).toEqual([
+        expect.objectContaining({
+          organization: PAYMENTS.organization,
+          name: 'sonnet',
+        }),
+      ]),
     );
-    expect(toolCalls(callTool, 'set_organization_model')).toEqual([
-      expect.objectContaining({
-        organization: PAYMENTS.organization,
-        name: 'sonnet',
-      }),
-    ]);
   });
 
   it("offers an Organization's public namespace to its admins, and saves its model there with public", async () => {
@@ -215,28 +207,25 @@ describe('Add a model, under the Models tab: the owner', () => {
       within(visibility).getByRole('radio', { name: /^Public/ }),
     );
 
-    // The organization's own key, on the credential form.
+    // The organization's own key, in a window of its own.
     expect(
-      await screen.findByText(/You enter the credential on the next page/),
+      await screen.findByText(/After you save, a window opens/),
     ).toBeInTheDocument();
     await user.type(screen.getByLabelText(/^Name/), 'sonnet');
     await user.type(screen.getByRole('textbox', { name: /^Model/ }), 'claude');
     await user.click(
-      screen.getByRole('button', { name: 'Continue to credential' }),
+      screen.getByRole('button', { name: 'Save and enter key' }),
     );
 
     await waitFor(() =>
-      expect(screen.getByTestId('path')).toHaveTextContent(
-        `/customize/models/credentials/gazelle/${PUBLIC}/${CREDENTIAL_OPERATION}`,
-      ),
+      expect(toolCalls(callTool, 'set_organization_model')).toEqual([
+        expect.objectContaining({
+          organization: PAYMENTS.organization,
+          public: true,
+          name: 'sonnet',
+        }),
+      ]),
     );
-    expect(toolCalls(callTool, 'set_organization_model')).toEqual([
-      expect.objectContaining({
-        organization: PAYMENTS.organization,
-        public: true,
-        name: 'sonnet',
-      }),
-    ]);
   });
 
   it("offers an Organization's public namespace to nobody the cluster refuses its ModelConfigs", async () => {
@@ -303,7 +292,7 @@ describe('Add a model, under the Models tab: the owner', () => {
 
     // Add model is held, saying why, until the owners are known.
     const connect = await screen.findByRole('button', {
-      name: 'Continue to credential',
+      name: 'Save and enter key',
     });
     expect(connect).toBeDisabled();
     expect(connect).toHaveAccessibleDescription(
@@ -318,7 +307,7 @@ describe('Add a model, under the Models tab: the owner', () => {
     await Promise.all(proxy.mock.results.map(result => result.value));
     await waitFor(() =>
       expect(
-        screen.getByRole('button', { name: 'Continue to credential' }),
+        screen.getByRole('button', { name: 'Save and enter key' }),
       ).toBeEnabled(),
     );
     expect(toolCalls(callTool, 'list_organizations')).toHaveLength(1);

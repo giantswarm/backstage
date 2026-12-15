@@ -144,14 +144,6 @@ async function renderPage(
       <QueryClientProvider client={queryClient}>
         <PageHeaderActionsProvider>
           <Routes>
-            <Route
-              path="/organizations/:installation/:name/credentials/:operation"
-              element={<LocationProbe />}
-            />
-            <Route
-              path="/customize/models/credentials/:installation/:namespace/:operation"
-              element={<LocationProbe />}
-            />
             <Route path="/customize/connectors" element={<LocationProbe />} />
             <Route
               path="/organizations/:installation/:name/*"

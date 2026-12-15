@@ -19,7 +19,6 @@ import {
 } from '@giantswarm/backstage-plugin-ui-react';
 
 import {
-  CREDENTIAL_OPERATION,
   fakeOrganizationsMuster,
   toolCalls,
   type OrganizationsScenario,
@@ -178,10 +177,6 @@ async function renderModelPage(
         <PageHeaderActionsProvider>
           <Routes>
             <Route path="/customize/models/*" element={<ModelsRouter />} />
-            <Route
-              path="/customize/models/credentials/*"
-              element={<Location />}
-            />
             <Route path="/organizations/*" element={<Location />} />
           </Routes>
         </PageHeaderActionsProvider>
@@ -217,7 +212,7 @@ beforeEach(() => kubernetesProxy.mockClear());
 describe('ModelsRouter · Set as default on an organization model', () => {
   it('moves the mark through set_organization_model, writing no ModelConfig itself', async () => {
     const user = userEvent.setup();
-    const callTool = await renderModelPage({ modelKeyPresent: true });
+    const callTool = await renderModelPage({});
 
     const button = await setAsDefault();
     expect(screen.getByText(/The default for .* is gpt\./)).toBeInTheDocument();
@@ -239,15 +234,17 @@ describe('ModelsRouter · Set as default on an organization model', () => {
     expect(kubernetesProxy).not.toHaveBeenCalled();
   });
 
-  it('finishes on the credential form when the model has no key yet', async () => {
+  it('says nothing was written when the missing key was not saved', async () => {
     const user = userEvent.setup();
-    await renderModelPage({});
+    await renderModelPage({ keyNotSaved: true });
 
     await user.click(await setAsDefault());
 
-    expect(await screen.findByTestId('location')).toHaveTextContent(
-      `/customize/models/credentials/gazelle/agents-payments-x7k2q/${CREDENTIAL_OPERATION}`,
-    );
+    expect(
+      await screen.findByText(
+        /The key was not saved, so nothing was written\./,
+      ),
+    ).toBeInTheDocument();
   });
 
   it('offers the sign-in when the session is not connected to agent-manager', async () => {

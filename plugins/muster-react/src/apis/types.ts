@@ -790,6 +790,13 @@ export interface ServerSignOutResult {
   message: string;
 }
 
+/** How {@link MusterApi.callTool} treats the pages a call asks the person to open. */
+export type MusterCallOptions = {
+  signal?: AbortSignal;
+  urlElicitation?: boolean;
+  waitForPage?: boolean;
+};
+
 export interface MusterApi {
   /** The muster installations the proxy can target. */
   listInstallations(): Promise<MusterInstallationsResponse>;
@@ -862,37 +869,41 @@ export interface MusterApi {
    *
    * By default the call declares no URL elicitation: a sign-in muster needs
    * fails it with a 401 `server_sign_in_required`, which the page answers
-   * with its inline sign-in, and a tool whose page the caller opens itself
-   * answers its result (agent-manager's credential request answers its
-   * operation id, and the portal opens its own credential form in place).
+   * with its inline sign-in.
    *
    * `urlElicitation: true` is for a call the person started with a click,
    * never one the page makes on its own (a read, a poll): the page muster
    * asks the person to open is put to them in the consent dialog, once per
    * action, and the call is sent again with their answer. A sign-in they
    * declined, dismissed or did not finish fails the call with the same 401.
+   *
+   * `waitForPage: true`, with `urlElicitation`, is for a tool whose server
+   * asks again for its page until the person is done there (MCP 2026-07-28:
+   * `accept` only means they agreed to open it), such as a key entered on
+   * credential-api's page: the page opens in a window of its own, and while
+   * the server asks for it again the person is asked to finish there and
+   * continue, open it again, or cancel.
    */
   callTool(
     name: string,
     args: Record<string, unknown>,
     installation?: string,
-    options?: { signal?: AbortSignal; urlElicitation?: boolean },
+    options?: MusterCallOptions,
   ): Promise<unknown>;
   /**
    * {@link callTool} for a tool that reports progress while it works: each
    * progress notification reaches `onProgress` as it arrives, and the call
    * lasts as long as the tool keeps reporting. `signal` cancels it. An
    * answer cut before its result arrived rejects with
-   * {@link MusterAnswerCutError}. `urlElicitation` as for {@link callTool}.
+   * {@link MusterAnswerCutError}. `urlElicitation` and `waitForPage` as for
+   * {@link callTool}.
    */
   callToolWithProgress(
     name: string,
     args: Record<string, unknown>,
-    options: {
+    options: MusterCallOptions & {
       installation?: string;
       onProgress: (progress: MusterToolProgress) => void;
-      signal?: AbortSignal;
-      urlElicitation?: boolean;
     },
   ): Promise<unknown>;
   /**

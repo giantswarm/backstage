@@ -1,4 +1,8 @@
-import type { MusterApi } from '@giantswarm/backstage-plugin-muster-react';
+import {
+  type MusterApi,
+  MusterInputNotAcceptedError,
+  MusterInputRequiredError,
+} from '@giantswarm/backstage-plugin-muster-react';
 
 import {
   AGENT_MANAGER_TOOLS,
@@ -28,7 +32,7 @@ import {
   type UpdateAgentResult,
   type ValidateAgentResult,
 } from '../lib/agentManager';
-import type { CredentialResourceResult } from '../lib/credentialOperations';
+import { KeyNotSavedError, type ResourceResult } from '../lib/resourceResults';
 import { modelEndpointProblem } from '../lib/modelEndpoint';
 import { isPlatformNamespace } from '../lib/tenants';
 import {
@@ -139,15 +143,13 @@ function chainGeneration(
 }
 
 /**
- * The tools that may prepare a credential request. Their calls declare no URL
- * elicitation: agent-manager then answers the request's id
- * (`credentialOperation`) as its result, and the portal opens its own
- * credential form in place. Declared, agent-manager asks muster's caller to
- * open the form's page instead, which the portal would put to the person as
- * an external page in a new tab, and the call would end in an error after the
- * save. A new such tool belongs here.
+ * The tools whose writes may ask the person for a key. agent-manager asks
+ * through an MCP URL elicitation for credential-api's page: the call declares
+ * it, muster-react opens the page in a new window after the person consents,
+ * and the call answers once the key is saved there. The portal never sees the
+ * key. A new such tool belongs here.
  */
-const CREDENTIAL_REQUEST_TOOLS: ReadonlySet<AgentManagerTool> = new Set([
+const URL_ELICITATION_TOOLS: ReadonlySet<AgentManagerTool> = new Set([
   AGENT_MANAGER_TOOLS.setOrganizationModel,
   AGENT_MANAGER_TOOLS.replaceOrganizationCredential,
 ]);
@@ -344,11 +346,20 @@ export class AgentManagerClient {
         agentManagerToolName(tool),
         args,
         this.installation,
-        ...(CREDENTIAL_REQUEST_TOOLS.has(tool)
-          ? [{ urlElicitation: false }]
+        ...(URL_ELICITATION_TOOLS.has(tool)
+          ? [{ urlElicitation: true, waitForPage: true }]
           : []),
       );
     } catch (error) {
+      // The person left the key's page (Cancel, decline, or more Continues
+      // than muster-react waits for): nothing was written.
+      if (
+        URL_ELICITATION_TOOLS.has(tool) &&
+        (error instanceof MusterInputNotAcceptedError ||
+          error instanceof MusterInputRequiredError)
+      ) {
+        throw new KeyNotSavedError({ cause: error });
+      }
       throw classifyAgentManagerError(error);
     }
     // The proxy parses a JSON text payload for us; a tool that answered a
@@ -874,22 +885,19 @@ export class AgentManagerClient {
 
   /**
    * Creates or changes an organization's model. Never takes a key: a
-   * missing one comes back as a credential request (`credentialOperation`).
+   * missing one is entered on credential-api's page before the call answers.
    * Callers check the installation's tool first (`useEnsureModelOperations`).
    */
   async setOrganizationModel(
     request: OrganizationModelRequest,
-  ): Promise<CredentialResourceResult> {
+  ): Promise<ResourceResult> {
     const endpointProblem = modelEndpointProblem(request.endpoint ?? '');
     if (endpointProblem) throw new Error(endpointProblem);
     const { namespace, organization, public: isPublic, ...rest } = request;
-    return this.call<CredentialResourceResult>(
-      AGENT_MANAGER_TOOLS.setOrganizationModel,
-      {
-        ...(await this.modelPlace(namespace, organization, isPublic)),
-        ...rest,
-      },
-    );
+    return this.call<ResourceResult>(AGENT_MANAGER_TOOLS.setOrganizationModel, {
+      ...(await this.modelPlace(namespace, organization, isPublic)),
+      ...rest,
+    });
   }
 
   /**
@@ -908,8 +916,8 @@ export class AgentManagerClient {
       /** `namespace` is that organization's public namespace. */
       public?: boolean;
     } = {},
-  ): Promise<CredentialResourceResult> {
-    return this.call<CredentialResourceResult>(
+  ): Promise<ResourceResult> {
+    return this.call<ResourceResult>(
       AGENT_MANAGER_TOOLS.deleteOrganizationObject,
       {
         ...(await this.modelPlace(
@@ -927,14 +935,15 @@ export class AgentManagerClient {
 
   /**
    * Asks for a new value of one key of an organization's credential Secret
-   * (`replace_organization_credential`): a credential request that writes
-   * the Secret only, for every object that reads it.
+   * (`replace_organization_credential`), entered on credential-api's page
+   * before the call answers. Writes the Secret only, for every object that
+   * reads it.
    */
   async replaceOrganizationCredential(
     request: OrganizationCredentialReplacement,
-  ): Promise<CredentialResourceResult> {
+  ): Promise<ResourceResult> {
     const { namespace, organization, public: isPublic, ...rest } = request;
-    return this.call<CredentialResourceResult>(
+    return this.call<ResourceResult>(
       AGENT_MANAGER_TOOLS.replaceOrganizationCredential,
       {
         ...(await this.modelPlace(namespace, organization, isPublic)),

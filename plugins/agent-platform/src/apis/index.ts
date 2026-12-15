@@ -38,14 +38,6 @@ export {
   SERVED_MODEL_TRY_PATH,
 } from './ModelManagerApiClient';
 export {
-  AgentManagerCredentialsClient,
-  agentManagerCredentialsApiRef,
-  credentialOperationErrorCode,
-  credentialOperationErrorMessage,
-  credentialOperationErrorStatus,
-  type AgentManagerCredentialsApi,
-} from './AgentManagerCredentialsApi';
-export {
   SkillDiscoveryClient,
   skillDiscoveryApiRef,
   type SkillContent,

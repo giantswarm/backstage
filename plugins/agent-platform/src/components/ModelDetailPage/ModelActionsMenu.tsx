@@ -51,7 +51,7 @@ const TOAST_TIMEOUT_MS = 6000;
  * Replace key shows with `keyRequest`, which the page passes for an
  * organization's model (its organization namespace or its public one) to a
  * person who may replace its key: it asks agent-manager for a new key, and
- * the person enters it on the credential form. With `keyOff` (the
+ * the person enters it in the window that opens. With `keyOff` (the
  * organization is deleted: Pending erase or Erasing) it stays in the menu,
  * disabled, with the reason.
  */

@@ -38,11 +38,6 @@ const analyticsApi = mockApis.analytics.mock();
 /** The toasts the page posted: test apps collect them without showing them. */
 let toasts = mockApis.toast();
 
-function LocationProbe() {
-  const location = useLocation();
-  return <div data-testid="location">{location.pathname}</div>;
-}
-
 /** Where the page's own routes are, as the page's address. */
 function PathProbe() {
   const location = useLocation();
@@ -128,10 +123,6 @@ async function renderPage(
       <QueryClientProvider client={queryClient}>
         <PageHeaderActionsProvider>
           <Routes>
-            <Route
-              path="/customize/models/credentials/:installation/:namespace/:operation"
-              element={<LocationProbe />}
-            />
             <Route
               path="/organizations/:installation/:name/*"
               element={

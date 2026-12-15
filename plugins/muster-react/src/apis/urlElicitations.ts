@@ -28,6 +28,35 @@ export class MusterInputRequiredError extends Error {
 }
 
 /**
+ * A call that waits for its page (`waitForPage`) ended because the person
+ * answered its page `decline` or `cancel` (MCP 2026-07-28): the server's own
+ * answer to that retry is `cause`, written for a model rather than a person.
+ */
+export class MusterInputNotAcceptedError extends Error {
+  override readonly name = 'MusterInputNotAcceptedError';
+
+  constructor(
+    readonly action: Exclude<MusterElicitationAction, 'accept'>,
+    options?: { cause?: unknown },
+  ) {
+    super(`The page was answered ${action}; the tool did not finish.`, options);
+  }
+}
+
+/** The action every elicitation of `input` was answered with, if one and not `accept`. */
+export function notAcceptedAction(
+  input: MusterInputAnswer | undefined,
+): Exclude<MusterElicitationAction, 'accept'> | undefined {
+  const actions = new Set(
+    Object.values(input?.inputResponses ?? {}).map(({ action }) => action),
+  );
+  if (actions.size === 0 || actions.has('accept')) {
+    return undefined;
+  }
+  return actions.has('decline') ? 'decline' : 'cancel';
+}
+
+/**
  * Puts the URL elicitations of one person's action -- a call they started
  * with a click, and its retries -- to them through the portal's consent
  * dialog, one after another, and answers each with their choice (`accept`
@@ -36,11 +65,19 @@ export class MusterInputRequiredError extends Error {
  * `cancel` without a dialog, and the call ends in muster's answer to that
  * until they act again. Concurrent actions asking for the same page share
  * one dialog ({@link ExternalUrlConsentApi.open}).
+ *
+ * With `waitForPage` the page opens in a window of its own, and a page asked
+ * for again is not done yet (MCP 2026-07-28: the server answers the retry
+ * with another input request until the person is done there): the person is
+ * asked to finish there and continue (`accept`), open it again, or cancel.
  */
 export class UrlElicitationAnswers {
   private readonly asked = new Set<string>();
 
-  constructor(private readonly consentApi: ExternalUrlConsentApi) {}
+  constructor(
+    private readonly consentApi: ExternalUrlConsentApi,
+    private readonly options: { waitForPage?: boolean } = {},
+  ) {}
 
   /** The retry's answer to the elicitations of a call of `tool`. */
   async answer(
@@ -66,7 +103,8 @@ export class UrlElicitationAnswers {
   ): Promise<MusterElicitationAction> {
     const requester = musterServerOfTool(tool) ?? 'muster';
     const key = JSON.stringify([requester, elicitation.url]);
-    if (this.asked.has(key)) {
+    const waiting = this.asked.has(key);
+    if (waiting && !this.options.waitForPage) {
       return 'cancel';
     }
     this.asked.add(key);
@@ -74,6 +112,8 @@ export class UrlElicitationAnswers {
       url: elicitation.url,
       requester,
       message: elicitation.message,
+      ...(this.options.waitForPage ? { target: 'popup' as const } : {}),
+      ...(waiting ? { waiting } : {}),
     });
   }
 }
