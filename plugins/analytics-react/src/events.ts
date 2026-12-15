@@ -201,7 +201,7 @@ export const portalEvents = defineEvents({
   },
   'AgentPlatform.organizationCredentialSaved': {
     description:
-      "A credential (a model key, a connector or an egress credential) was saved on an Agent Platform organization's credential form, as the signed-in person: live, or as a pull request. Never the value.",
+      "A new value of an Agent Platform organization's credential (a model key, a connector or an egress credential) was saved, as the signed-in person, in the window the portal opened for it: live, or as a pull request. Never the value.",
     attributes: { mode: ['apply', 'commit'] },
   },
   'AgentPlatform.organizationDeleteRequested': {

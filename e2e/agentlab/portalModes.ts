@@ -47,8 +47,6 @@ export const SHELL_SPECS = [
   'mcp-servers.spec.ts',
   'mcp-sign-in-row.spec.ts',
   'notification-inbox.spec.ts',
-  'organization-credentials.spec.ts',
-  'vertex-credentials.spec.ts',
   'organizations.spec.ts',
   'platform-clusters.spec.ts',
   'profile-environments.spec.ts',
@@ -107,8 +105,6 @@ export const SHELL_SPECS = [
  * {@link SHELL_SPECS}, they need a lab in `shell` mode.
  */
 export const MOBILE_SPECS = [
-  'organization-credentials.spec.ts',
-  'vertex-credentials.spec.ts',
   'mobile-hosting.spec.ts',
   'mobile-model-page.spec.ts',
   'mobile-navigation.spec.ts',

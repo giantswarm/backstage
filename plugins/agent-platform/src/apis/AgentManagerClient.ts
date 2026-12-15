@@ -139,15 +139,13 @@ function chainGeneration(
 }
 
 /**
- * The tools that may prepare a credential request. Their calls declare no URL
- * elicitation: agent-manager then answers the request's id
- * (`credentialOperation`) as its result, and the portal opens its own
- * credential form in place. Declared, agent-manager asks muster's caller to
- * open the form's page instead, which the portal would put to the person as
- * an external page in a new tab, and the call would end in an error after the
- * save. A new such tool belongs here.
+ * The tools whose writes may ask the person for a key. agent-manager asks
+ * through an MCP URL elicitation for credential-api's page: the call declares
+ * it, muster-react opens the page in a new window after the person consents,
+ * and the call answers once the key is saved there. The portal never sees the
+ * key. A new such tool belongs here.
  */
-const CREDENTIAL_REQUEST_TOOLS: ReadonlySet<AgentManagerTool> = new Set([
+const KEY_ASKING_TOOLS: ReadonlySet<AgentManagerTool> = new Set([
   AGENT_MANAGER_TOOLS.setOrganizationModel,
   AGENT_MANAGER_TOOLS.replaceOrganizationCredential,
 ]);
@@ -344,8 +342,8 @@ export class AgentManagerClient {
         agentManagerToolName(tool),
         args,
         this.installation,
-        ...(CREDENTIAL_REQUEST_TOOLS.has(tool)
-          ? [{ urlElicitation: false }]
+        ...(KEY_ASKING_TOOLS.has(tool)
+          ? [{ urlElicitation: true, waitForPage: true }]
           : []),
       );
     } catch (error) {
@@ -874,7 +872,7 @@ export class AgentManagerClient {
 
   /**
    * Creates or changes an organization's model. Never takes a key: a
-   * missing one comes back as a credential request (`credentialOperation`).
+   * missing one is entered on credential-api's page before the call answers.
    * Callers check the installation's tool first (`useEnsureModelOperations`).
    */
   async setOrganizationModel(
@@ -927,8 +925,9 @@ export class AgentManagerClient {
 
   /**
    * Asks for a new value of one key of an organization's credential Secret
-   * (`replace_organization_credential`): a credential request that writes
-   * the Secret only, for every object that reads it.
+   * (`replace_organization_credential`), entered on credential-api's page
+   * before the call answers. Writes the Secret only, for every object that
+   * reads it.
    */
   async replaceOrganizationCredential(
     request: OrganizationCredentialReplacement,

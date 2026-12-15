@@ -13,7 +13,6 @@ import {
   fakeOrganizationsMuster,
   toolCalls,
 } from '../lib/__fixtures__/agentManagerOrganizations';
-import { organizationsRouteRef } from '../routes';
 import { useOrganizationCredentialRequest } from './useOrganizationCredentialRequest';
 
 const PAYMENTS = {
@@ -42,74 +41,101 @@ function Replace() {
   );
 }
 
-describe('useOrganizationCredentialRequest', () => {
-  // A replacement agent-manager refused at its save (its consumers changed)
-  // is started again from the tab: with the same requestId agent-manager
-  // would answer the old, stale operation, so every request has its own.
-  it.each([true, false])(
-    'sends a fresh requestId with each request (form route bound: %s)',
-    async mounted => {
-      const user = userEvent.setup();
-      const { api, callTool } = fakeOrganizationsMuster({
-        mine: { organizations: [PAYMENTS] },
-      });
-      await renderInTestApp(
-        <TestApiProvider
-          apis={[
-            [musterApiRef, api],
-            [kubernetesApiRef, fakeOrganizationAccess()],
-            [analyticsApiRef, mockApis.analytics.mock()],
-          ]}
-        >
-          <QueryClientProvider
-            client={
-              new QueryClient({
-                defaultOptions: { mutations: { retry: false } },
-              })
-            }
-          >
-            <Replace />
-          </QueryClientProvider>
-        </TestApiProvider>,
-        mounted
-          ? { mountedRoutes: { '/organizations': organizationsRouteRef } }
-          : {},
-      );
-
-      await user.click(screen.getByRole('button', { name: 'Replace' }));
-      await waitFor(() =>
-        expect(
-          toolCalls(callTool, 'replace_organization_credential'),
-        ).toHaveLength(1),
-      );
-      await user.click(screen.getByRole('button', { name: 'Replace' }));
-      await waitFor(() =>
-        expect(
-          toolCalls(callTool, 'replace_organization_credential'),
-        ).toHaveLength(2),
-      );
-
-      const [first, second] = toolCalls(
-        callTool,
-        'replace_organization_credential',
-      ).map(args => args.requestId);
-      expect(first).toEqual(expect.any(String));
-      expect(second).toEqual(expect.any(String));
-      expect(second).not.toBe(first);
-      await waitFor(() =>
-        expect(
-          Boolean(screen.queryByText(/The credential form is not configured/)),
-        ).toBe(!mounted),
-      );
-    },
+function renderReplace(
+  scenario: Parameters<typeof fakeOrganizationsMuster>[0],
+  analyticsApi = mockApis.analytics.mock(),
+) {
+  const muster = fakeOrganizationsMuster(scenario);
+  renderInTestApp(
+    <TestApiProvider
+      apis={[
+        [musterApiRef, muster.api],
+        [kubernetesApiRef, fakeOrganizationAccess()],
+        [analyticsApiRef, analyticsApi],
+      ]}
+    >
+      <QueryClientProvider
+        client={
+          new QueryClient({
+            defaultOptions: { mutations: { retry: false } },
+          })
+        }
+      >
+        <Replace />
+      </QueryClientProvider>
+    </TestApiProvider>,
   );
+  return muster;
+}
 
-  it("refreshes the model's own read after a new key finished at once", async () => {
+describe('useOrganizationCredentialRequest', () => {
+  // A refused replacement is started again from the tab: with the same
+  // requestId agent-manager would answer the old write, so every request
+  // has its own.
+  it('sends a fresh requestId with each request', async () => {
+    const user = userEvent.setup();
+    const { callTool } = renderReplace({
+      mine: { organizations: [PAYMENTS] },
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Replace' }));
+    await waitFor(() =>
+      expect(
+        toolCalls(callTool, 'replace_organization_credential'),
+      ).toHaveLength(1),
+    );
+    await user.click(screen.getByRole('button', { name: 'Replace' }));
+    await waitFor(() =>
+      expect(
+        toolCalls(callTool, 'replace_organization_credential'),
+      ).toHaveLength(2),
+    );
+
+    const [first, second] = toolCalls(
+      callTool,
+      'replace_organization_credential',
+    ).map(args => args.requestId);
+    expect(first).toEqual(expect.any(String));
+    expect(second).toEqual(expect.any(String));
+    expect(second).not.toBe(first);
+  });
+
+  it('tracks the saved credential once the call answers', async () => {
+    const user = userEvent.setup();
+    const analyticsApi = mockApis.analytics.mock();
+    renderReplace({ mine: { organizations: [PAYMENTS] } }, analyticsApi);
+
+    await user.click(screen.getByRole('button', { name: 'Replace' }));
+    await waitFor(() =>
+      expect(analyticsApi.captureEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'AgentPlatform.organizationCredentialSaved',
+          attributes: { mode: 'apply' },
+        }),
+      ),
+    );
+  });
+
+  it('says nothing was written when the key was not saved', async () => {
+    const user = userEvent.setup();
+    const analyticsApi = mockApis.analytics.mock();
+    renderReplace(
+      { mine: { organizations: [PAYMENTS] }, keyNotSaved: true },
+      analyticsApi,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Replace' }));
+    expect(
+      await screen.findByText('The key was not saved, so nothing was written.'),
+    ).toBeInTheDocument();
+    expect(analyticsApi.captureEvent).not.toHaveBeenCalled();
+  });
+
+  it("refreshes the model's own read after a new key is saved", async () => {
     const user = userEvent.setup();
     const key = { secret: 'tenant-credential-claude-sonnet', key: 'apiKey' };
     const { api } = fakeOrganizationsMuster({
       mine: { organizations: [PAYMENTS] },
-      replaceDone: true,
     });
     const queryClient = new QueryClient({
       defaultOptions: { mutations: { retry: false } },

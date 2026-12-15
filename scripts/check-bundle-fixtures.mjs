@@ -81,13 +81,8 @@ const MARKERS = [
   },
   {
     source:
-      'plugins/agent-platform/src/apis/fixtures/AgentManagerCredentialsFixtureApi.ts',
-    marker: 'fixture:credential-operations',
-  },
-  {
-    source:
       'plugins/agent-platform/src/apis/fixtures/agentManagerFixtureState.ts',
-    marker: 'The credential request does not exist, expired, or is',
+    marker: 'fixture mode deletes models only, not a',
   },
   {
     source:

@@ -2016,22 +2016,22 @@ describe('createRouter', () => {
       );
     });
 
-    it('declares no URL elicitation for a page that opens the page itself', async () => {
-      callTool.mockResolvedValue({ credentialOperation: 'op' });
+    it('declares no URL elicitation where the page asks for none', async () => {
+      callTool.mockResolvedValue({ login: 'octocat' });
 
       const response = await request(await personApp())
         .post('/call')
         .set(MUSTER_AUTH_HEADER, 'user-token')
         .send({
-          name: 'x_agent-manager_set_organization_model',
-          arguments: { name: 'claude' },
+          name: 'x_github_get_me',
+          arguments: {},
           urlElicitation: false,
         });
 
       expect(response.status).toBe(200);
       expect(callTool).toHaveBeenCalledWith(
-        'x_agent-manager_set_organization_model',
-        { name: 'claude' },
+        'x_github_get_me',
+        {},
         { ...asPerson, signal: expect.any(AbortSignal) },
       );
     });

@@ -55,6 +55,7 @@ import {
   MusterServerInfoResponse,
   MusterAnswerCutError,
   MusterApi,
+  MusterCallOptions,
   MusterAuthProvidersApi,
   MusterInstallationInfo,
   MusterInstallationsResponse,
@@ -181,6 +182,12 @@ function sameHolder(a: string, b: string): boolean {
  * person accepted but did not finish is asked about again.
  */
 const MAX_ELICITATION_ROUNDS = 3;
+
+/**
+ * The rounds of a call that waits for its page (`waitForPage`): each after
+ * the first is the person's own Continue.
+ */
+const MAX_WAITING_ROUNDS = 20;
 
 /**
  * muster's answer to a call whose sign-in the person declined, dismissed or
@@ -485,7 +492,7 @@ export class MusterApiClient implements MusterApi {
     name: string,
     args: Record<string, unknown>,
     installation?: string,
-    options?: { signal?: AbortSignal; urlElicitation?: boolean },
+    options?: MusterCallOptions,
   ): Promise<unknown> {
     if (!options?.urlElicitation) {
       return this.post<unknown>(
@@ -510,18 +517,16 @@ export class MusterApiClient implements MusterApi {
           installation,
           options.signal,
         ),
-      options.signal,
+      options,
     );
   }
 
   async callToolWithProgress(
     name: string,
     args: Record<string, unknown>,
-    options: {
+    options: MusterCallOptions & {
       installation?: string;
       onProgress: (progress: MusterToolProgress) => void;
-      signal?: AbortSignal;
-      urlElicitation?: boolean;
     },
   ): Promise<unknown> {
     if (!options.urlElicitation) {
@@ -531,7 +536,7 @@ export class MusterApiClient implements MusterApi {
       name,
       options.installation,
       input => this.runWithProgress(name, args, options, input),
-      options.signal,
+      options,
     );
   }
 
@@ -543,17 +548,19 @@ export class MusterApiClient implements MusterApi {
    * `server_sign_in_required` for that connector, the error of a sign-in the
    * call needs: the page offers its sign-in. On a tool no connector owns (a
    * workflow, a core tool) it ends in muster's own answer, which names no
-   * server the page could offer.
+   * server the page could offer. With `waitForPage` a page asked for again
+   * is put to the person as not done yet ({@link UrlElicitationAnswers}).
    */
   private async withElicitations<T>(
     name: string,
     installation: string | undefined,
     call: (input: MusterInputAnswer | undefined) => Promise<T>,
-    signal: AbortSignal | undefined,
+    { signal, waitForPage }: MusterCallOptions,
   ): Promise<T> {
     const answers = this.consentApi
-      ? new UrlElicitationAnswers(this.consentApi)
+      ? new UrlElicitationAnswers(this.consentApi, { waitForPage })
       : undefined;
+    const maxRounds = waitForPage ? MAX_WAITING_ROUNDS : MAX_ELICITATION_ROUNDS;
     let input: MusterInputAnswer | undefined;
     for (let round = 0; ; round++) {
       try {
@@ -571,7 +578,7 @@ export class MusterApiClient implements MusterApi {
         if (
           !(error instanceof MusterInputRequiredError) ||
           !answers ||
-          round >= MAX_ELICITATION_ROUNDS
+          round >= maxRounds
         ) {
           throw error;
         }

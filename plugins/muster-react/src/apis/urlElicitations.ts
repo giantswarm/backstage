@@ -36,11 +36,19 @@ export class MusterInputRequiredError extends Error {
  * `cancel` without a dialog, and the call ends in muster's answer to that
  * until they act again. Concurrent actions asking for the same page share
  * one dialog ({@link ExternalUrlConsentApi.open}).
+ *
+ * With `waitForPage` the page opens in a window of its own, and a page asked
+ * for again is not done yet (MCP 2026-07-28: the server answers the retry
+ * with another input request until the person is done there): the person is
+ * asked to finish there and continue (`accept`), open it again, or cancel.
  */
 export class UrlElicitationAnswers {
   private readonly asked = new Set<string>();
 
-  constructor(private readonly consentApi: ExternalUrlConsentApi) {}
+  constructor(
+    private readonly consentApi: ExternalUrlConsentApi,
+    private readonly options: { waitForPage?: boolean } = {},
+  ) {}
 
   /** The retry's answer to the elicitations of a call of `tool`. */
   async answer(
@@ -66,7 +74,8 @@ export class UrlElicitationAnswers {
   ): Promise<MusterElicitationAction> {
     const requester = musterServerOfTool(tool) ?? 'muster';
     const key = JSON.stringify([requester, elicitation.url]);
-    if (this.asked.has(key)) {
+    const waiting = this.asked.has(key);
+    if (waiting && !this.options.waitForPage) {
       return 'cancel';
     }
     this.asked.add(key);
@@ -74,6 +83,8 @@ export class UrlElicitationAnswers {
       url: elicitation.url,
       requester,
       message: elicitation.message,
+      ...(this.options.waitForPage ? { target: 'popup' as const } : {}),
+      ...(waiting ? { waiting } : {}),
     });
   }
 }

@@ -12,10 +12,24 @@ export type ExternalUrlConsentRequest = {
   message?: string;
   /**
    * `tab` (the default) opens a new tab with no handle back to the portal;
-   * `page` navigates this tab, for a flow that returns to the current page.
+   * `popup` a small window of its own, also without a handle, for a page the
+   * person finishes and closes while this one waits; `page` navigates this
+   * tab, for a flow that returns to the current page.
    */
-  target?: 'tab' | 'page';
+  target?: 'tab' | 'popup' | 'page';
+  /**
+   * The page was opened for this action and the requester asks for it
+   * again: it is not done there yet. The person finishes on the page and
+   * retries (`accept`, nothing opens), opens it again, or cancels.
+   */
+  waiting?: boolean;
 };
+
+/**
+ * What the dialog answers: an {@link ExternalUrlConsentAnswer}, or `retry`
+ * on a waiting request, which answers `accept` without opening the page.
+ */
+export type ExternalUrlConsentChoice = ExternalUrlConsentAnswer | 'retry';
 
 /** A request waiting for the person, as the dialog host reads it. */
 export type PendingExternalUrlConsent = ExternalUrlConsentRequest & {
@@ -44,9 +58,10 @@ export interface ExternalUrlConsentApi {
   subscribe(listener: () => void): () => void;
   /**
    * The dialog's answer to the current request. `accept` opens the address,
-   * so it must be called from the click that gave consent.
+   * so it must be called from the click that gave consent; `retry` opens
+   * nothing.
    */
-  answer(id: number, answer: ExternalUrlConsentAnswer): void;
+  answer(id: number, answer: ExternalUrlConsentChoice): void;
 }
 
 export const externalUrlConsentApiRef = createApiRef<ExternalUrlConsentApi>({

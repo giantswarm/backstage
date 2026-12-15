@@ -32,8 +32,6 @@ import {
   kagentApiRef,
   ModelManagerApiClient,
   modelManagerApiRef,
-  AgentManagerCredentialsClient,
-  agentManagerCredentialsApiRef,
   SkillDiscoveryClient,
   skillDiscoveryApiRef,
 } from './apis';
@@ -50,7 +48,6 @@ import {
   modelCacheRouteRef,
   modelDetailRouteRef,
   modelEditRouteRef,
-  modelCredentialsRouteRef,
   installationsExternalRouteRef,
   modelsRouteRef,
   musterServerExternalRouteRef,
@@ -86,7 +83,6 @@ import {
   newToolchainRouteRef,
   toolchainDetailRouteRef,
   newWorkspaceRouteRef,
-  organizationCredentialsRouteRef,
   organizationDetailRouteRef,
   organizationsRouteRef,
 } from './routes';
@@ -412,34 +408,6 @@ const kagentApi = ApiBlueprint.make({
     }),
 });
 
-// agent-manager's credential operations (the organization credential form):
-// through the portal's backend with the person's installation token, which the
-// kubernetes APIs mint. A credential value never goes through muster.
-const agentManagerCredentialsApi = ApiBlueprint.make({
-  name: 'agent-manager-credentials',
-  params: defineParams =>
-    defineParams({
-      api: agentManagerCredentialsApiRef,
-      deps: {
-        configApi: configApiRef,
-        discoveryApi: discoveryApiRef,
-        fetchApi: fetchApiRef,
-        kubernetesApi: kubernetesApiRef,
-        kubernetesAuthProvidersApi: kubernetesAuthProvidersApiRef,
-      },
-      factory: ({ configApi, ...deps }) => {
-        if (process.env.NODE_ENV !== 'production' && fixturesOn(configApi)) {
-          return lazyApi(async () => {
-            const { agentManagerCredentialsFixtureApi } =
-              await import('./apis/fixtures/AgentManagerCredentialsFixtureApi');
-            return agentManagerCredentialsFixtureApi();
-          });
-        }
-        return new AgentManagerCredentialsClient(deps);
-      },
-    }),
-});
-
 // model-manager (the Models tab's Serving view on installations whose muster
 // lists it): every call is one of its tools through the muster plugin's
 // client, as the signed-in person. The kubernetes APIs mint the installation
@@ -605,7 +573,6 @@ export const agentPlatformPlugin = createFrontendPlugin({
     workflowEditAssist,
     kagentApi,
     modelManagerApi,
-    agentManagerCredentialsApi,
     skillDiscoveryApi,
     fixtureMcpServers,
   ],
@@ -626,7 +593,6 @@ export const agentPlatformPlugin = createFrontendPlugin({
     profile: profileRouteRef,
     organizations: organizationsRouteRef,
     organizationDetail: organizationDetailRouteRef,
-    organizationCredentials: organizationCredentialsRouteRef,
     usage: usageRouteRef,
     usageCost: usageCostRouteRef,
     usageConversations: usageConversationsRouteRef,
@@ -635,7 +601,6 @@ export const agentPlatformPlugin = createFrontendPlugin({
     newModel: newModelRouteRef,
     modelDetail: modelDetailRouteRef,
     modelEdit: modelEditRouteRef,
-    modelCredentials: modelCredentialsRouteRef,
     serving: servingRouteRef,
     serveModel: serveModelRouteRef,
     importModel: importModelRouteRef,

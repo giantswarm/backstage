@@ -330,11 +330,6 @@ describe('getTelemetryPageViewPayload', () => {
       '/organizations/:installation/:name/*',
     ],
     [
-      `/organizations/acme-prod/payments/credentials/${'a1'.repeat(24)}`,
-      { page: 'Organization credential form' },
-      '/organizations/:installation/:name/credentials/:operation',
-    ],
-    [
       '/organizations/acme-prod/payments/whatever',
       { page: 'Organization detail', view: 'redirect' },
       '/organizations/:installation/:name/*',
@@ -1002,7 +997,6 @@ describe('getTelemetryPageViewPayload', () => {
       '/customize/connectors/internal',
       '/customize/models',
       '/customize/netpolicies',
-      '/customize/models/credentials/gazelle/kagent/operation',
       '/customize/models/gazelle/agent-platform/gpt-4o',
       '/customize/models/gazelle/agent-platform/gpt-4o/usage',
       '/customize/models/gazelle/agent-platform/gpt-4o/used-by',

@@ -856,8 +856,8 @@ export function memberKindLabel(kind: string): string {
 /**
  * `set_organization_model` without a key: a new model of the organization,
  * or a change of an existing one (an empty field keeps its value). A missing
- * key is a credential request agent-manager prepares and links to the form;
- * a new key for an existing model is `replace_organization_credential`.
+ * key is entered on credential-api's page before the call answers; a new key
+ * for an existing model is `replace_organization_credential`.
  */
 export type OrganizationModelRequest = {
   projectID?: string;
@@ -902,8 +902,8 @@ export type OrganizationModelRequest = {
 
 /**
  * `replace_organization_credential`: a new value for one key of a credential
- * Secret of the organization. The operation writes the Secret only, never
- * the models, connectors or egress policies that read it.
+ * Secret of the organization. The write changes the Secret only, never the
+ * models, connectors or egress policies that read it.
  */
 export type OrganizationCredentialReplacement = {
   /**

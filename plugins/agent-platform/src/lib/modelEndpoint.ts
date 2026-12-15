@@ -7,7 +7,7 @@
 const CREDENTIAL_PARAMETER =
   /(key|token|secret|password|passwd|auth|sig|credential)/i;
 const CREDENTIAL_ENDPOINT_ERROR =
-  'Use an endpoint URL without credentials, user information or fragments. Enter credentials on the credential form.';
+  'Use an endpoint URL without credentials, user information or fragments. Enter credentials in the window that opens after you save.';
 
 export function modelEndpointProblem(value: string): string | undefined {
   const endpoint = value.trim();

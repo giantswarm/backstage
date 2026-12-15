@@ -6,14 +6,13 @@ import {
   useLocation,
   useParams,
 } from 'react-router-dom';
-import { ButtonLink, Flex } from '@backstage/ui';
+import { Flex } from '@backstage/ui';
 import {
   ALL_INSTALLATIONS,
   SharedInstallationScope,
   useInstallationScope,
 } from '@giantswarm/backstage-plugin-gs-react';
 import {
-  EmptyStateCard,
   ShellPage,
   useSplatBasePath,
 } from '@giantswarm/backstage-plugin-ui-react';
@@ -24,7 +23,6 @@ import { ModelConfigsProvider } from '../ModelConfigsProvider';
 import { ServingProvider, useServing } from '../ServingProvider';
 import { ServedModelRowsProvider } from '../ServedModelRowsProvider';
 import { NewModelPage } from '../NewModelPage';
-import { CredentialFormPage } from '../CredentialFormPage';
 import { EditModelPage } from '../EditModelPage';
 import { ServingPage } from '../ServingPage';
 import { GpuCapacityPage } from '../GpuCapacityPage';
@@ -276,9 +274,6 @@ function ModelRoute({ children }: { children: ReactNode }) {
   if (reserved === 'new') {
     return <RouteRefRedirect routeRef={newModelRouteRef} />;
   }
-  if (reserved === 'credentials') {
-    return <IncompleteCredentialLink />;
-  }
   if (reserved === 'hosting') {
     const view = namespace.toLowerCase();
     return (
@@ -294,56 +289,14 @@ function ModelRoute({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
-/**
- * A credential link without its installation, namespace or request: agent-manager
- * always sends all three, so one missing is a broken link, said as such
- * rather than redirected away from.
- */
-function IncompleteCredentialLink() {
-  const { customize, models } = useCustomizePaths();
-  return (
-    <ShellPage
-      title="Enter a credential"
-      breadcrumbs={[
-        { label: 'Customize', href: customize },
-        { label: 'Models', href: models },
-        { label: 'Enter a credential' },
-      ]}
-    >
-      <EmptyStateCard
-        title="This credential link is incomplete"
-        description="A model's credential link names the installation, the namespace and the request. This one lacks a part, so it cannot open a request. Open the link agent-manager gave again, or start again from the model on the Models tab."
-        actions={<ButtonLink href={models}>Go to Models</ButtonLink>}
-      />
-    </ShellPage>
-  );
-}
-
 /** An unknown step of a model's edit: the edit itself, its nearest parent. */
 const EditRedirect = () => <Navigate to="." replace />;
 
 /** The Models tab's routes, inside the router's providers. */
-function InstallationModelCredentials() {
-  const { installation = '', namespace = '', operation = '' } = useParams();
-  return (
-    <CredentialFormPage
-      key={`${installation}/${namespace}/${operation}`}
-      installation={installation}
-      namespace={namespace}
-      operation={operation}
-    />
-  );
-}
-
 const ModelsRoutes = () => {
   return (
     <Routes>
       <Route path="new" element={withProviders(<NewModelPage />)} />
-      <Route
-        path="credentials/:installation/:namespace/:operation"
-        element={withProviders(<InstallationModelCredentials />)}
-      />
-      <Route path="credentials/*" element={<IncompleteCredentialLink />} />
       <Route
         path="hosting/serve"
         element={withProviders(<ServeModelRoute />)}

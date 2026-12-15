@@ -408,8 +408,8 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
   // so the button waits instead of pointing at one.
   const isChanged =
     !edit || modelConfigFormChanged(values, initialValues) || replaceKey;
-  // An organization's model that goes on to the credential form: a new one,
-  // or one whose key is replaced.
+  // A model whose save asks for its key in a new window: a new one, or one
+  // whose key is replaced.
   const continuesToKey =
     values.provider !== 'Ollama' &&
     !values.noCredential &&
@@ -432,7 +432,11 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
       return;
     }
     resetOrganization();
-    let saved: { isDefault: boolean; form?: string; commit?: CredentialCommit };
+    let saved: {
+      isDefault: boolean;
+      commit?: CredentialCommit;
+      keyCommit?: CredentialCommit;
+    };
     try {
       saved = await saveOrganization({
         organization,
@@ -446,22 +450,17 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
       // Left on the page: the mutation error renders in the alert below.
       return;
     }
-    if (saved.form) {
-      // The change opened its own pull request before the key's: the form
-      // shows only the key's, so this one stays in a toast until closed.
-      if (saved.commit?.pullRequest) {
-        toastApi.post({
-          title: `Pull request${saved.commit.number ? ` #${saved.commit.number}` : ''} opened`,
-          description: `The model change is in it. ${CONTENT_PULL_REQUEST_NEXT} The new key goes in a pull request of its own.`,
-          status: 'success',
-          links: [
-            { label: 'Review pull request', href: saved.commit.pullRequest },
-          ],
-        });
-      }
-      // The model is written once its key is saved there.
-      navigate(saved.form);
-      return;
+    if (saved.keyCommit?.pullRequest) {
+      // The page shows the change's pull request; the key's, opened on its
+      // own, stays in a toast until closed.
+      toastApi.post({
+        title: `Pull request${saved.keyCommit.number ? ` #${saved.keyCommit.number}` : ''} opened`,
+        description: `The new key is in it. ${CONTENT_PULL_REQUEST_NEXT}`,
+        status: 'success',
+        links: [
+          { label: 'Review pull request', href: saved.keyCommit.pullRequest },
+        ],
+      });
     }
     if (saved.commit) {
       setPullRequest(saved.commit);
@@ -526,7 +525,7 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
   const actions = useMemo(() => {
     let label: string;
     if (continuesToKey) {
-      label = isSaving ? 'Preparing…' : 'Continue to credential';
+      label = isSaving ? 'Waiting for the key…' : 'Save and enter key';
     } else if (edit) {
       label = isSaving ? 'Saving…' : 'Save changes';
     } else {
