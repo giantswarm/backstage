@@ -7,6 +7,14 @@ import {
   type MusterApi,
 } from '@giantswarm/backstage-plugin-muster-react';
 import { useModelManagerInstallations } from './useModelManagerInstallations';
+import { answerInventory } from '../lib/__fixtures__/installationInventory';
+
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
+  useInstallationInventory: jest.requireActual(
+    '../lib/__fixtures__/installationInventory',
+  ).useFakeInstallationInventory,
+}));
 
 const listServers = jest.fn();
 const listInstallations = jest.fn();
@@ -34,6 +42,7 @@ function render(installations: string[], withMuster = true) {
 }
 
 beforeEach(() => {
+  answerInventory();
   listInstallations.mockReset();
   listInstallations.mockResolvedValue({
     installations: [
@@ -53,6 +62,26 @@ beforeEach(() => {
 });
 
 describe('useModelManagerInstallations', () => {
+  it('asks only the installations whose inventory has muster; one without has no model-manager', async () => {
+    answerInventory({ muster: ['gpu'], without: ['plain'] });
+    const { result } = render(['plain', 'gpu']);
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.installations).toEqual(['gpu']);
+    expect(result.current.presenceOf('plain')).toBe('missing');
+    expect(listServers).toHaveBeenCalledWith('gpu');
+    expect(listServers).not.toHaveBeenCalledWith('plain');
+  });
+
+  it('asks nothing while the inventory has no entries yet', () => {
+    answerInventory({ loading: true });
+    const { result } = render(['lab', 'gpu']);
+
+    expect(result.current.isLoading).toBe(true);
+    expect(result.current.presenceOf('gpu')).toBe('unknown');
+    expect(listServers).not.toHaveBeenCalled();
+  });
+
   it('keeps the installations whose muster lists model-manager, in input order, and says which answered without it', async () => {
     const { result } = render(['lab', 'gpu']);
 

@@ -151,9 +151,10 @@ export function ServingProvider({ children }: { children: ReactNode }) {
     [kserveKey, failedProbesKey, kserveProbing],
   );
 
-  // model-manager registers no API group, so the inventory cannot see it: the
-  // backend's configured list decides, over every reachable installation in
-  // scope as before (home first).
+  // model-manager registers no API group: whether an installation has one is
+  // its muster's answer, asked only where the inventory has muster
+  // (`useModelManagerInstallations`), over every reachable installation in
+  // scope (home first).
   const { installations: allReachableInstallations } =
     useReachableInstallations(allInstallations);
   const reachableInstallations = applyInstallationScope(

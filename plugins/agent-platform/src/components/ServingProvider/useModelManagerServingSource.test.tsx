@@ -39,6 +39,14 @@ import {
   modelManagerBackendQueryKey,
   modelManagerBackendsQueryKey,
 } from '../../lib/queryKeys';
+import { answerInventory } from '../../lib/__fixtures__/installationInventory';
+
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
+  useInstallationInventory: jest.requireActual(
+    '../../lib/__fixtures__/installationInventory',
+  ).useFakeInstallationInventory,
+}));
 
 const listBackends = jest.fn();
 const listModels = jest.fn();
@@ -118,6 +126,9 @@ function renderSource(
 }
 
 beforeEach(() => {
+  // Every installation the tests name runs muster: whether it has a
+  // model-manager is its muster's answer.
+  answerInventory({ muster: ['lab', 'gpu', 'plain'] });
   listServers.mockReset();
   listBackends.mockReset();
   listModels.mockReset();

@@ -1,3 +1,4 @@
+import { useInstallationInventory } from '@giantswarm/backstage-plugin-gs-react';
 import { MODEL_MANAGER_SERVER } from '../lib/modelManagerBackends';
 import {
   useMusterServerAvailability,
@@ -29,6 +30,8 @@ export type ModelManagerInstallations = {
   isUnavailable: boolean;
 };
 
+const NONE: string[] = [];
+
 /**
  * Narrows installations to those that have a model-manager: the ones whose
  * muster registers it as an MCPServer (`core_mcpserver_list`, read through the
@@ -36,19 +39,51 @@ export type ModelManagerInstallations = {
  * gate for the model-manager serving source and the backend controls, so an
  * installation without one shows what it shows without model-manager and is
  * never asked, and no portal configuration says where model-manager is.
+ *
+ * model-manager is reached only through muster, so only the installations
+ * whose inventory has the `muster.giantswarm.io` API group are asked; one
+ * without muster has no model-manager. While the inventory has no entries
+ * yet, nothing is asked. A portal without an inventory (no
+ * `gs.installations`) asks every given installation.
  */
 export function useModelManagerInstallations(
   reachableInstallations: string[],
 ): ModelManagerInstallations {
+  const inventory = useInstallationInventory();
+  const inventoryLoading =
+    inventory.isLoading && inventory.entries.length === 0;
+  let candidates = reachableInstallations;
+  if (inventoryLoading) {
+    candidates = NONE;
+  } else if (inventory.entries.length > 0) {
+    const withMuster = new Set(inventory.installationsWith('muster'));
+    candidates = reachableInstallations.filter(installation =>
+      withMuster.has(installation),
+    );
+  }
   const availability = useMusterServerAvailability(
     MODEL_MANAGER_SERVER,
-    reachableInstallations,
+    candidates,
   );
+  // An installation the inventory answered without muster has no
+  // model-manager; any other one left out is not known yet.
+  const withoutMuster = (installation: string): MusterServerPresence =>
+    inventory.entries.some(
+      entry =>
+        entry.installation === installation &&
+        entry.probe === 'answered' &&
+        !entry.components.muster,
+    )
+      ? 'missing'
+      : 'unknown';
   return {
     installations: availability.available,
     sharedIdentity: availability.sharedIdentity,
-    isLoading: availability.isLoading,
-    presenceOf: availability.presenceOf,
+    isLoading: availability.isLoading || inventoryLoading,
+    presenceOf: installation =>
+      candidates.includes(installation)
+        ? availability.presenceOf(installation)
+        : withoutMuster(installation),
     isUnavailable: availability.isUnavailable,
   };
 }
