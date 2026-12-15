@@ -220,7 +220,7 @@ export function NewMcpServerEditGate({
     installation: editInstallation,
     namespace: editNamespace,
   } = useParams();
-  const { authenticated } = useMusterSession();
+  const { authenticated, pending: sessionPending } = useMusterSession();
   const {
     activeInstallation,
     mcpServers,
@@ -298,7 +298,8 @@ export function NewMcpServerEditGate({
       connectorEditBlock({ kind: 'server', server }, true),
       writer,
     );
-    deciding = authenticated && writer.kind === 'pending';
+    // Not before the session is known, nor while the writer is asked.
+    deciding = sessionPending || (authenticated && writer.kind === 'pending');
     blocker = authenticated ? block?.reason : SESSION_EDIT_REASON;
   } else if (server && !gitOpsManaged) {
     blocker = connectorEditBlock({ kind: 'server', server }, true)?.reason;

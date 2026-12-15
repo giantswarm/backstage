@@ -24,7 +24,6 @@ import {
   mcpServerStateSeverity,
   type MCPServerState,
   connectorAuthName,
-  connectorDisplayNameOn,
   connectorToolNamePrefix,
   musterOwnServer,
   MUSTER_NAMESPACE,
@@ -47,7 +46,9 @@ import {
 } from '../../lib/connectorManager';
 import { useGovernanceMode } from '../../hooks/useGovernanceMode';
 import {
+  type ConnectorWriter,
   MUSTER_WRITER,
+  PENDING_WRITER,
   useConnectorWriter,
 } from '../../hooks/useConnectorWriter';
 import {
@@ -61,6 +62,7 @@ import { toolArgumentsQuery } from '../shared/hooks';
 import {
   useConnectorWizardLinks,
   wizardOrganizationServer,
+  wizardServerDisplayName,
 } from '../NewMcpServerEditGate';
 import {
   ToolApprovalEditor,
@@ -181,9 +183,17 @@ export function NewConnectorTestPage() {
     [mcpServers, serverName, installation, registeredNamespace],
   );
   // muster's key for it: the name, `<namespace>/<name>` for an
-  // organization's; its runtime entry and sign-in go by it.
-  const serverKey = cr ? connectorAuthName(cr) : serverName;
-  const namespace = cr?.getNamespace() ?? MUSTER_NAMESPACE;
+  // organization's; its runtime entry and sign-in go by it. An
+  // organization's keeps its namespace while its MCPServer is not listed, so
+  // the step never reads muster's own connector of the same name.
+  let serverKey = serverName;
+  if (cr) {
+    serverKey = connectorAuthName(cr);
+  } else if (registeredNamespace && serverName) {
+    serverKey = `${registeredNamespace}/${serverName}`;
+  }
+  const namespace =
+    cr?.getNamespace() ?? registeredNamespace ?? MUSTER_NAMESPACE;
 
   // After an update the CR keeps the previous configuration's status until
   // muster reconciles the new spec, so a "Connected" read would confirm a
@@ -259,7 +269,12 @@ export function NewConnectorTestPage() {
   const toolsCount = runtime?.toolsCount;
 
   // The connector's tools, read from the same aggregated catalogue agents use.
-  const prefix = cr ? connectorToolNamePrefix(cr) : `x_${serverName}`;
+  let prefix = `x_${serverName}`;
+  if (cr) {
+    prefix = connectorToolNamePrefix(cr);
+  } else if (registeredNamespace) {
+    prefix = `x_${registeredNamespace}_${serverName}`;
+  }
   const pattern = `${prefix}_*`;
   const toolsEnabled = Boolean(
     authenticated &&
@@ -282,7 +297,12 @@ export function NewConnectorTestPage() {
   const partial = toolsTotal > tools.length;
 
   const displayName = cr
-    ? connectorDisplayNameOn(mcpServers, installation, cr.getName())
+    ? wizardServerDisplayName(
+        mcpServers,
+        installation,
+        cr.getName(),
+        registeredNamespace,
+      )
     : state.name.trim() || serverName || 'The connector';
 
   // Tool approval: what is stored, who may change it, whether muster can
@@ -303,7 +323,10 @@ export function NewConnectorTestPage() {
   const asked = useConnectorWriter(cr, installation, {
     enabled: Boolean(authenticated && settingsOffered),
   });
-  const writer = cr ? asked : MUSTER_WRITER;
+  // An organization's connector whose MCPServer is not listed (any more) has
+  // no writer: muster's would write its own connector of the same name.
+  const unlisted = registeredNamespace ? PENDING_WRITER : MUSTER_WRITER;
+  const writer: ConnectorWriter = cr ? asked : unlisted;
   const byConnectorManager = writer.kind === 'connector-manager';
   const setApprovalSchema = useQuery({
     ...toolArgumentsQuery(
@@ -321,7 +344,10 @@ export function NewConnectorTestPage() {
   // Unknown while the writer is asked; one without the tool cannot save, and
   // nothing saves a connector whose place is not known.
   let canSave: boolean | undefined;
-  if (writer.kind === 'unplaced') {
+  if (writer.kind === 'pending') {
+    // A schema read before (cached) says nothing of who writes.
+    canSave = undefined;
+  } else if (writer.kind === 'unplaced') {
     canSave = false;
   } else if (setApprovalSchema.isSuccess) {
     canSave = takesArgument(setApprovalSchema.data.inputSchema, 'approval');
@@ -333,7 +359,10 @@ export function NewConnectorTestPage() {
   const refusalReason = approvalRefusalReason(tools);
   // connector-manager's review of the person's right; elsewhere not known.
   const admin = byConnectorManager ? writer.updateConnector : undefined;
-  const view = canSave && admin !== false ? 'edit' : 'read';
+  // Read-only until connector-manager said whether the person may change it.
+  const permissionPending = byConnectorManager && writer.permissionPending;
+  const view =
+    canSave && !permissionPending && admin !== false ? 'edit' : 'read';
   const save = useSaveToolApproval();
 
   // The heading, decided once it is known whether the step shows the tool
@@ -349,7 +378,7 @@ export function NewConnectorTestPage() {
     runtimePending ||
     (toolsEnabled && toolsQuery.isPending) ||
     (settingsOffered && canSave === undefined) ||
-    (settingsOffered && byConnectorManager && writer.permissionPending);
+    (settingsOffered && permissionPending);
   let decidedTitle: string | undefined;
   if (settingsOffered && canSave !== undefined) {
     decidedTitle = 'Tool permissions';
@@ -373,15 +402,21 @@ export function NewConnectorTestPage() {
       !unavailable &&
       savesSomething &&
       approval.dirty &&
-      serverName
+      serverName &&
+      (writer.kind === 'muster' || writer.kind === 'connector-manager')
     ) {
       try {
         await save.mutateAsync({
           name: serverName,
           installation,
-          writer: byConnectorManager
-            ? { kind: 'connector-manager', place: writer.place }
-            : { kind: 'muster' },
+          writer:
+            writer.kind === 'connector-manager'
+              ? {
+                  kind: 'connector-manager',
+                  place: writer.place,
+                  namespace,
+                }
+              : { kind: 'muster' },
           approval: approvalOf(approval.draft),
           base: stored,
           precondition: takesArgument(
@@ -407,6 +442,7 @@ export function NewConnectorTestPage() {
     setApprovalSchema.data,
     byConnectorManager,
     writer,
+    namespace,
     installation,
     reset,
     navigate,
@@ -565,7 +601,7 @@ export function NewConnectorTestPage() {
       {settingsOffered && (
         <ToolsSection
           installation={installation}
-          loading={canSave === undefined}
+          loading={canSave === undefined || permissionPending}
           unavailable={unavailable}
           refusalReason={refusalReason}
           canSave={canSave}

@@ -59,7 +59,8 @@ export type ConnectorWriter =
 /** muster writes the settings. */
 export const MUSTER_WRITER: ConnectorWriter = { kind: 'muster' };
 
-const PENDING_WRITER: ConnectorWriter = { kind: 'pending' };
+/** Not known yet who writes the settings: nothing is saved meanwhile. */
+export const PENDING_WRITER: ConnectorWriter = { kind: 'pending' };
 
 /** The names and namespaces of `list_organizations`' organizations. */
 function organizationNamespacesOf(result: unknown): OrganizationNamespaces[] {
@@ -161,8 +162,11 @@ export function useConnectorWriter(
   const name = place?.name;
   const organization = place?.organization;
   const inPublic = place?.public;
-  // A failed read is not known, never a refusal.
-  const granted = connector.data?.permissions?.updateConnector;
+  // A failed read is not known, never a refusal, even after an earlier
+  // answer.
+  const granted = connector.isError
+    ? undefined
+    : connector.data?.permissions?.updateConnector;
   const updateConnector = typeof granted === 'boolean' ? granted : undefined;
   const permissionPending = connector.isPending;
   // One object while nothing in it changed: pages keep callbacks on it.

@@ -37,6 +37,8 @@ jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
 
 /** Registered servers of the active installation, per test. */
 let mockMcpServers: MCPServer[] = [];
+/** Whether muster's session is still being probed, per test. */
+let mockSessionPending = false;
 
 // The muster providers, whose instance the mock below stands for.
 jest.mock('../MusterSubPage', () => ({
@@ -63,7 +65,8 @@ jest.mock('../MusterInstanceProvider', () => ({
     retry: jest.fn(),
   }),
   useMusterSession: () => ({
-    authenticated: true,
+    authenticated: !mockSessionPending,
+    pending: mockSessionPending,
     connecting: false,
     connect: jest.fn(),
   }),
@@ -619,16 +622,22 @@ const ACME = {
 
 /**
  * connector-manager 0.4.0 behind muster: its tools' schemas, `get_connector`
- * answering the person's `permissions` and an etag, `set_connector_approval`
- * answering `setApproval`; agent-manager listing `organizations`.
+ * answering the connector in `answeredNamespace` (by default where the place
+ * is: acme's namespaces, else muster's) with the person's `permissions` and
+ * an etag, or `getConnector`'s answer; `set_connector_approval` answering
+ * `setApproval`; agent-manager listing `organizations`.
  */
 function withConnectorManager({
   permissions,
   organizations = [],
+  answeredNamespace,
+  getConnector,
   setApproval = () => Promise.resolve({}),
 }: {
   permissions: { updateConnector?: boolean };
   organizations?: object[];
+  answeredNamespace?: string;
+  getConnector?: () => Promise<unknown>;
   setApproval?: () => Promise<unknown>;
 }) {
   const plain = describeTool.getMockImplementation()!;
@@ -660,23 +669,37 @@ function withConnectorManager({
     }
     return plain(name);
   });
-  callTool.mockImplementation((name: string, args: { name?: string }) => {
-    switch (name) {
-      case 'x_connector-manager_get_connector':
-        return Promise.resolve({
-          name: args.name,
-          spec: {},
-          etag: '"e1"',
-          permissions,
-        });
-      case 'x_connector-manager_set_connector_approval':
-        return setApproval();
-      case 'x_agent-manager_list_organizations':
-        return Promise.resolve({ organizations });
-      default:
-        return Promise.resolve({});
-    }
-  });
+  callTool.mockImplementation(
+    (
+      name: string,
+      args: { name?: string; organization?: string; public?: boolean },
+    ) => {
+      switch (name) {
+        case 'x_connector-manager_get_connector': {
+          if (getConnector) {
+            return getConnector();
+          }
+          let namespace = 'agent-platform';
+          if (args.organization) {
+            namespace = args.public ? ACME.publicNamespace : ACME.namespace;
+          }
+          return Promise.resolve({
+            name: args.name,
+            namespace: answeredNamespace ?? namespace,
+            spec: {},
+            etag: '"e1"',
+            permissions,
+          });
+        }
+        case 'x_connector-manager_set_connector_approval':
+          return setApproval();
+        case 'x_agent-manager_list_organizations':
+          return Promise.resolve({ organizations });
+        default:
+          return Promise.resolve({});
+      }
+    },
+  );
 }
 
 /** Opens the Test & Tools step of a registered connector, as its page does. */
@@ -693,6 +716,7 @@ async function renderEditTestStep(server: MCPServer) {
 describe('NewConnectorTestPage: Test & Tools', () => {
   beforeEach(() => {
     mockMcpServers = [];
+    mockSessionPending = false;
     jest.clearAllMocks();
     callTool.mockResolvedValue({});
     getAuthStatus.mockResolvedValue({ servers: [] });
@@ -1555,13 +1579,16 @@ describe('NewConnectorTestPage: Test & Tools', () => {
     it.each([
       ['org-acme', { organization: 'acme' }],
       ['public-agents-acme', { organization: 'acme', public: true }],
+      // One of the platform's Public connectors: by its name alone.
+      ['public-agents', {}],
     ])(
-      "saves the settings of a connector in %s at its organization's place, with the etag it read, never through muster",
+      'saves the settings of a connector in %s at its place, with the etag it read, never through muster',
       async (namespace, place) => {
         wikiConnected(namespace);
         withConnectorManager({
           permissions: { updateConnector: true },
           organizations: [ACME],
+          answeredNamespace: namespace,
         });
         await renderEditTestStep(registered('wiki', namespace));
 
@@ -1687,6 +1714,142 @@ describe('NewConnectorTestPage: Test & Tools', () => {
         expect(screen.queryByRole('radio')).not.toBeInTheDocument();
       },
     );
+
+    it('waits for the session before saying why the settings are closed', async () => {
+      mockSessionPending = true;
+      wikiConnected();
+      await renderEditTestStep(registered('wiki', 'org-acme'));
+
+      expect(
+        await screen.findByText('Reading the connector…'),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText(
+          "This connector's tool settings can't be changed here",
+        ),
+      ).not.toBeInTheDocument();
+    });
+
+    it('shows the settings read-only while connector-manager is asked about the rights', async () => {
+      connectedWith(approvalTools());
+      withConnectorManager({
+        permissions: { updateConnector: true },
+        getConnector: () => new Promise(() => {}),
+      });
+      await renderEditTestStep(registered('jira'));
+
+      expect(
+        await screen.findByText('Reading the tool settings…'),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+    });
+
+    it('writes nothing where connector-manager reads another connector than the one shown', async () => {
+      wikiConnected();
+      // As one older than 0.3.0 does: the place ignored, muster's namespace.
+      withConnectorManager({
+        permissions: { updateConnector: true },
+        organizations: [ACME],
+        answeredNamespace: 'agent-platform',
+      });
+      await renderEditTestStep(registered('wiki', 'org-acme'));
+
+      await screen.findByText('Everything runs.');
+      await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+
+      expect(
+        await screen.findByText(
+          /read the connector agent-platform\/wiki, not org-acme\/wiki, so nothing was saved/,
+        ),
+      ).toBeInTheDocument();
+      expect(setConnectorApprovalCalls()).toHaveLength(0);
+      expect(setApprovalCalls()).toHaveLength(0);
+    });
+
+    it("writes nothing, through either writer, once an organization's connector leaves the list", async () => {
+      // muster also has a connector named wiki, with tools of the same names.
+      const tools = (prefix: string): ToolSummary[] =>
+        ['search', 'edit_page'].map(name => ({
+          name: `${prefix}_${name}`,
+          annotations: { readOnlyHint: name === 'search' },
+          approval: { setting: 'allow', source: 'unreviewed' },
+        }));
+      listServers.mockResolvedValue({
+        mcpServers: [
+          {
+            name: 'wiki',
+            key: 'org-acme/wiki',
+            state: 'Connected',
+            toolsCount: 2,
+          },
+          { name: 'wiki', state: 'Connected', toolsCount: 2 },
+        ],
+        governance: 'trusted',
+      });
+      filterTools.mockImplementation(({ pattern }: { pattern: string }) =>
+        Promise.resolve({
+          total: 2,
+          filtered_count: 2,
+          truncated: false,
+          tools: tools(pattern.replace(/_\*$/, '')),
+        }),
+      );
+      withConnectorManager({
+        permissions: { updateConnector: true },
+        organizations: [ACME],
+      });
+      await renderEditTestStep(registered('wiki', 'org-acme'));
+      await screen.findByText('Everything runs.');
+      await userEvent.click(
+        within(pills('edit_page')).getByRole('radio', { name: 'Ask' }),
+      );
+
+      // The organization's goes; muster's own stays.
+      mockMcpServers = [registered('wiki')];
+      await userEvent.click(
+        within(pills('search')).getByRole('radio', { name: 'Ask' }),
+      );
+      await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+
+      expect(
+        await screen.findByText(
+          'Connector page at /customize/connectors/example/-/org-acme/wiki',
+        ),
+      ).toBeInTheDocument();
+      expect(setConnectorApprovalCalls()).toHaveLength(0);
+      expect(setApprovalCalls()).toHaveLength(0);
+    });
+  });
+
+  it("checks muster's own connector's settings, not an organization's of the same name, before saving", async () => {
+    listServers.mockResolvedValue({
+      mcpServers: [
+        {
+          name: 'jira',
+          key: 'org-acme/jira',
+          state: 'Connected',
+          toolsCount: 4,
+          approval: { rule: 'Block' },
+        },
+        { name: 'jira', state: 'Connected', toolsCount: 4 },
+      ],
+      governance: 'trusted',
+    });
+    filterTools.mockResolvedValue({
+      total: 4,
+      filtered_count: 4,
+      truncated: false,
+      tools: approvalTools(),
+    });
+
+    await renderTestStep();
+    await screen.findByText('Everything runs.');
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+
+    await waitFor(() => expect(setApprovalCalls()).toHaveLength(1));
+    expect(
+      screen.queryByText('The tool settings changed meanwhile'),
+    ).not.toBeInTheDocument();
   });
 
   it('says so when muster cannot read the settings, and offers nothing to change', async () => {

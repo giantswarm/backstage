@@ -1075,6 +1075,58 @@ describe('ConnectorPage', () => {
         },
       );
 
+      it("asks about one of the platform's Public connectors by its name alone, as muster's own", async () => {
+        mockServers = [...makeServers(), acmeWiki('public-agents')];
+        const api = withConnectorManager(approved(), {
+          permissions: { updateConnector: true },
+          organizations: [ACME],
+        });
+        await renderAt(`${BASE}/-/public-agents/wiki`, { api });
+        await waitFor(() => expect(getConnectorCalls(api)).toHaveLength(1));
+
+        expect(getConnectorCalls(api)).toEqual([
+          ['x_connector-manager_get_connector', { name: 'wiki' }, 'gazelle'],
+        ]);
+        expect(api.callTool).not.toHaveBeenCalledWith(
+          'x_agent-manager_list_organizations',
+          expect.anything(),
+          expect.anything(),
+        );
+        await userEvent.click(
+          screen.getByRole('button', { name: 'More actions' }),
+        );
+        expect(
+          screen.getByRole('menuitem', { name: 'Change tool settings' }),
+        ).toHaveAttribute('href', `${BASE}/-/public-agents/wiki/edit/test`);
+      });
+
+      it('lists a tool its settings disable by its own name, its namespace in the prefix', async () => {
+        mockServers = [
+          ...makeServers(),
+          makeServer({
+            name: 'wiki',
+            namespace: 'org-acme',
+            spec: { approval: { rule: 'Ask', tools: { edit_page: 'Block' } } },
+          }),
+        ];
+        const api = makeApi();
+        api.filterTools.mockResolvedValue({
+          total: 1,
+          filtered_count: 1,
+          truncated: false,
+          tools: [
+            {
+              name: 'x_org-acme_wiki_search',
+              approval: { setting: 'ask', source: 'connector' },
+            },
+          ] as never,
+        });
+        await renderAt(`${BASE}/-/org-acme/wiki`, { api });
+
+        expect(await screen.findByText('edit_page')).toBeInTheDocument();
+        expect(screen.queryByText(/x_wiki_edit_page/)).not.toBeInTheDocument();
+      });
+
       it("says why they can't be changed when its organization is none of the person's, asking nothing", async () => {
         mockServers = [...makeServers(), acmeWiki('public-agents-quince')];
         const api = withConnectorManager(approved(), {

@@ -28,7 +28,13 @@ export type ToolApprovalSave = {
    * refuses.
    */
   writer:
-    { kind: 'muster' } | { kind: 'connector-manager'; place: ConnectorPlace };
+    | { kind: 'muster' }
+    | {
+        kind: 'connector-manager';
+        place: ConnectorPlace;
+        /** The connector's namespace, which `get_connector` must answer. */
+        namespace: string;
+      };
   /** Explicit: a rule and every tool's own setting. */
   approval: Required<MCPServerApproval>;
   /**
@@ -45,6 +51,20 @@ export type ToolApprovalSave = {
    */
   precondition: boolean;
 };
+
+/**
+ * connector-manager answered for another connector than the one the step
+ * shows (one older than 0.3.0 ignores the place and reads muster's
+ * namespace): nothing was written.
+ */
+export class ToolApprovalOtherConnectorError extends Error {
+  constructor(expected: string, answered: string) {
+    super(
+      `connector-manager read the connector ${answered}, not ${expected}, so nothing was saved. Reload the page and try again.`,
+    );
+    this.name = 'ToolApprovalOtherConnectorError';
+  }
+}
 
 /** muster's refusal of a write whose `expectedGeneration` is stale. */
 const STALE_GENERATION =
@@ -99,6 +119,14 @@ export function useSaveToolApproval() {
             getManagedConnector(musterApi, writer.place, installation),
           staleTime: 0,
         });
+        // Written only to the connector the step shows: the etag and the
+        // settings compared are that one's.
+        if (read.namespace !== writer.namespace || read.name !== name) {
+          throw new ToolApprovalOtherConnectorError(
+            `${writer.namespace}/${name}`,
+            `${read.namespace ?? '?'}/${read.name ?? '?'}`,
+          );
+        }
         if (!sameStoredApproval(read.spec?.approval, base)) {
           // The step shows the settings muster lists: read them again too.
           await queryClient.invalidateQueries({
@@ -136,7 +164,11 @@ export function useSaveToolApproval() {
         queryFn: () => musterApi.listServers(installation),
         staleTime: 0,
       });
-      const server = fresh.mcpServers?.find(entry => entry.name === name);
+      // muster's own connector: by its key, never an organization's of the
+      // same name.
+      const server = fresh.mcpServers?.find(
+        entry => (entry.key ?? entry.name) === name,
+      );
       if (!sameStoredApproval(server?.approval, base)) {
         throw new ToolApprovalConflictError();
       }

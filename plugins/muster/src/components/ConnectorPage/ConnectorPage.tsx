@@ -53,6 +53,7 @@ import {
 import MoreVertIcon from '@material-ui/icons/MoreVert';
 import {
   connectorAuthName,
+  connectorToolNamePrefix,
   isOrganizationServer,
   MCPServer,
   MUSTER_NAMESPACE,
@@ -415,7 +416,8 @@ function ConnectorPageContent({
     if (!singular || !approval?.tools) {
       return undefined;
     }
-    const prefix = singular.getToolNamePrefix();
+    // An organization's connector's tools carry its namespace.
+    const prefix = connectorToolNamePrefix(singular);
     return Object.entries(approval.tools)
       .filter(([, setting]) => setting === 'Block')
       .map(([tool]) => `${prefix}_${tool}`)
