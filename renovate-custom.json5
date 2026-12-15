@@ -199,5 +199,14 @@
       matchPackageNames: ['typescript'],
       allowedVersions: '<7',
     },
+    {
+      // The `cookie` resolution lifts @sentry/node 6's `^0.4.1` (through
+      // winston-sentry-log) to 0.7.2, the fix for CVE-2024-47764. It calls
+      // `require('cookie').parse`, which cookie 2.x no longer exports (it is
+      // ESM-only, with `parseCookie` instead). 0.7.x patches still flow.
+      matchDepTypes: ['resolutions'],
+      matchPackageNames: ['cookie'],
+      allowedVersions: '<0.8.0',
+    },
   ],
 }
