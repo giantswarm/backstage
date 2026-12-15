@@ -56,6 +56,7 @@ export const SHELL_SPECS = [
   'new-session-draft.spec.ts',
   'model-backends.spec.ts',
   'models.spec.ts',
+  'organization-model-key.spec.ts',
   'roster-namespaced.spec.ts',
   'serve-node-choice.spec.ts',
   'serve-through-model-manager.spec.ts',
