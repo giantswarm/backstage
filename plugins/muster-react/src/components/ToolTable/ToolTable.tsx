@@ -1,11 +1,21 @@
-import { ReactNode } from 'react';
+import {
+  FocusEvent,
+  KeyboardEvent,
+  ReactNode,
+  RefObject,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from 'react';
 import { makeStyles, Theme } from '@material-ui/core';
 import CheckBoxIcon from '@material-ui/icons/CheckBox';
 import CheckBoxOutlineBlankIcon from '@material-ui/icons/CheckBoxOutlineBlank';
 import CheckCircleIcon from '@material-ui/icons/CheckCircle';
 import RadioButtonUncheckedIcon from '@material-ui/icons/RadioButtonUnchecked';
 import { Link } from '@backstage/core-components';
-import { Text } from '@backstage/ui';
+import { Text, Tooltip, TooltipTrigger } from '@backstage/ui';
+import { HintTooltip } from '@giantswarm/backstage-plugin-ui-react';
 import { ToolAnnotations, ToolSummary } from '../../apis';
 import { hasMarkers, ToolMarkers } from './ToolMarkers';
 
@@ -167,6 +177,27 @@ const useStyles = makeStyles((theme: Theme) => ({
     color: theme.palette.text.secondary,
     opacity: 0.5,
   },
+  // A span, unlike bui's `VisuallyHidden` div, may sit in the row's button.
+  visuallyHidden: {
+    position: 'absolute',
+    width: 1,
+    height: 1,
+    margin: -1,
+    padding: 0,
+    overflow: 'hidden',
+    clip: 'rect(0 0 0 0)',
+    whiteSpace: 'nowrap',
+    border: 0,
+  },
+  // On elements inside the tooltip: bui's `Tooltip` drops a `className`.
+  tooltipName: {
+    display: 'block',
+    fontWeight: 'bold',
+    overflowWrap: 'anywhere',
+  },
+  tooltipDescription: {
+    display: 'block',
+  },
   empty: {
     padding: theme.spacing(2),
     color: theme.palette.text.secondary,
@@ -210,6 +241,13 @@ export interface ToolTableItem {
   /** Column 3. One line, truncated — the full text is the row's tooltip. */
   description?: string;
   mode: ToolRowMode;
+  /**
+   * The exact name, when `name` shortens it (a connector's tool without its
+   * `x_<server>_` prefix): a tooltip on the row's control — its button, its
+   * link, or for a static row the name itself — on hover and on keyboard
+   * focus, and the control's accessible description.
+   */
+  nameTooltip?: string;
   /** Announced name. Defaults to `name` when that is a plain string. */
   ariaLabel?: string;
   /** Extra badges beside the markers, e.g. a toolset picker's preset badge. */
@@ -277,6 +315,97 @@ function SelectIndicator({
   );
 }
 
+/** How long a pointer rests on a row before its tooltip opens. */
+const HOVER_DELAY_MS = 400;
+
+/** Whether focus came by keyboard; true where the browser cannot tell. */
+function focusVisible(element: Element): boolean {
+  try {
+    return element.matches(':focus-visible');
+  } catch {
+    return true;
+  }
+}
+
+/** What {@link NameTooltip} puts on the element it is anchored on. */
+type NameTooltipAnchor<T extends HTMLElement> = {
+  ref: RefObject<T>;
+  'aria-describedby': string;
+  onMouseEnter: () => void;
+  onMouseLeave: () => void;
+  onFocus: (event: FocusEvent<T>) => void;
+  onBlur: () => void;
+  onKeyDown: (event: KeyboardEvent<T>) => void;
+};
+
+/**
+ * A row's exact name in a bui tooltip, anchored on the row's own control —
+ * its button or its link — rather than on a trigger of its own, which would
+ * nest a control in a control. Opens on hover after a moment, at once on
+ * keyboard focus (not on a tap's, where it would cover the next row), and
+ * closes on leave, blur and Escape; the native `title` it stands in for shows
+ * on neither focus nor touch. The name, and `description` after it, are the
+ * control's accessible description.
+ */
+function NameTooltip<T extends HTMLElement>({
+  name,
+  description,
+  children,
+}: {
+  name: string;
+  description?: string;
+  children: (anchor: NameTooltipAnchor<T>) => ReactNode;
+}) {
+  const classes = useStyles();
+  const anchor = useRef<T>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+  const [open, setOpen] = useState(false);
+  const descriptionId = useId();
+
+  const cancel = () => clearTimeout(timer.current);
+  const hide = () => {
+    cancel();
+    setOpen(false);
+  };
+  useEffect(() => cancel, []);
+
+  return (
+    <TooltipTrigger isOpen={open} onOpenChange={setOpen}>
+      {children({
+        ref: anchor,
+        'aria-describedby': descriptionId,
+        onMouseEnter: () => {
+          cancel();
+          timer.current = setTimeout(() => setOpen(true), HOVER_DELAY_MS);
+        },
+        onMouseLeave: hide,
+        onFocus: event => {
+          if (focusVisible(event.currentTarget)) {
+            cancel();
+            setOpen(true);
+          }
+        },
+        onBlur: hide,
+        onKeyDown: event => {
+          if (event.key === 'Escape' && open) {
+            event.stopPropagation();
+            hide();
+          }
+        },
+      })}
+      <span id={descriptionId} className={classes.visuallyHidden}>
+        {description ? `${name}. ${description}` : name}
+      </span>
+      <Tooltip triggerRef={anchor}>
+        <span className={classes.tooltipName}>{name}</span>
+        {description && (
+          <span className={classes.tooltipDescription}>{description}</span>
+        )}
+      </Tooltip>
+    </TooltipTrigger>
+  );
+}
+
 function ToolTableRow({
   item,
   containerRole,
@@ -298,6 +427,29 @@ function ToolTableRow({
   const selected = mode.kind === 'action' && mode.selected === true;
   const active = mode.kind === 'action' && mode.active === true;
   const interactive = mode.kind === 'action' || mode.kind === 'select';
+  // A row whose name has a tooltip keeps its description's title to the
+  // description, so hovering the name does not show both.
+  const rowTitled = !interactive && !item.nameTooltip;
+
+  let nameContent: ReactNode = item.name;
+  if (mode.kind === 'link' && item.nameTooltip) {
+    nameContent = (
+      <NameTooltip<HTMLAnchorElement> name={item.nameTooltip}>
+        {anchor => (
+          <Link to={mode.href} {...anchor}>
+            {item.name}
+          </Link>
+        )}
+      </NameTooltip>
+    );
+  } else if (mode.kind === 'link') {
+    nameContent = <Link to={mode.href}>{item.name}</Link>;
+  } else if (mode.kind === 'static' && item.nameTooltip) {
+    // Nothing in the row takes focus: the hint is the keyboard's way to it.
+    nameContent = (
+      <HintTooltip hint={item.nameTooltip}>{item.name}</HintTooltip>
+    );
+  }
 
   // The cells, in column order. Placeholders keep the columns aligned for a
   // row that has nothing to put in one.
@@ -310,11 +462,7 @@ function ToolTableRow({
           <span aria-hidden />
         ))}
       <Text as="span" variant="body-small" className={classes.name}>
-        {mode.kind === 'link' ? (
-          <Link to={mode.href}>{item.name}</Link>
-        ) : (
-          item.name
-        )}
+        {nameContent}
       </Text>
       {showMarkers && (
         <span className={classes.markerCell}>
@@ -327,11 +475,55 @@ function ToolTableRow({
         variant="body-small"
         color="secondary"
         className={classes.description}
+        title={!interactive && item.nameTooltip ? item.description : undefined}
       >
         {item.description}
       </Text>
     </>
   );
+
+  const buttonStyle = { gridColumn: showTrailing ? '1 / -2' : '1 / -1' };
+  let control: ReactNode = cells;
+  if (interactive && item.nameTooltip) {
+    control = (
+      // The description joins the name in the tooltip: the native `title` it
+      // would otherwise be shows on neither focus nor touch.
+      <NameTooltip<HTMLButtonElement>
+        name={item.nameTooltip}
+        description={item.description}
+      >
+        {anchor => (
+          <button
+            type="button"
+            className={classes.trigger}
+            style={buttonStyle}
+            role={mode.kind === 'select' ? mode.role : undefined}
+            aria-checked={mode.kind === 'select' ? mode.checked : undefined}
+            aria-label={ariaLabel}
+            onClick={mode.kind === 'select' ? mode.onToggle : mode.onSelect}
+            {...anchor}
+          >
+            {cells}
+          </button>
+        )}
+      </NameTooltip>
+    );
+  } else if (interactive) {
+    control = (
+      <button
+        type="button"
+        className={classes.trigger}
+        style={buttonStyle}
+        role={mode.kind === 'select' ? mode.role : undefined}
+        aria-checked={mode.kind === 'select' ? mode.checked : undefined}
+        aria-label={ariaLabel}
+        title={item.description}
+        onClick={mode.kind === 'select' ? mode.onToggle : mode.onSelect}
+      >
+        {cells}
+      </button>
+    );
+  }
 
   const rowClassName = [
     classes.row,
@@ -354,24 +546,9 @@ function ToolTableRow({
       // The truncated description in full, on hover. It belongs to the control
       // when the row has one -- there it is also the control's accessible
       // description, which a title on the wrapper would not be.
-      title={interactive ? undefined : item.description}
+      title={rowTitled ? item.description : undefined}
     >
-      {interactive ? (
-        <button
-          type="button"
-          className={classes.trigger}
-          style={{ gridColumn: showTrailing ? '1 / -2' : '1 / -1' }}
-          role={mode.kind === 'select' ? mode.role : undefined}
-          aria-checked={mode.kind === 'select' ? mode.checked : undefined}
-          aria-label={ariaLabel}
-          title={item.description}
-          onClick={mode.kind === 'select' ? mode.onToggle : mode.onSelect}
-        >
-          {cells}
-        </button>
-      ) : (
-        cells
-      )}
+      {control}
       {showTrailing && (
         <span className={classes.trailingCell}>{item.trailing}</span>
       )}

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { ToolTable, ToolTableItem, toolTableItem } from './ToolTable';
@@ -144,6 +144,95 @@ describe('ToolTable', () => {
       'title',
       'Check that the aggregator answers.',
     );
+  });
+
+  describe('nameTooltip', () => {
+    const shortened = (onToggle = jest.fn()) =>
+      staticItem('dns_domain_ready', {
+        nameTooltip: 'x_tcp-tools_dns_domain_ready',
+        description: 'Whether a domain resolves.',
+        mode: { kind: 'select', role: 'checkbox', checked: false, onToggle },
+      });
+
+    it('shows the exact name in a tooltip on keyboard focus, and describes the control with it', async () => {
+      const user = userEvent.setup();
+      renderTable([shortened()], { role: 'group' });
+      const row = screen.getByRole('checkbox', { name: 'dns_domain_ready' });
+      expect(row).toHaveTextContent('dns_domain_ready');
+      expect(row).not.toHaveTextContent('x_tcp-tools');
+      expect(row).not.toHaveAttribute('title');
+      expect(row).toHaveAccessibleDescription(
+        'x_tcp-tools_dns_domain_ready. Whether a domain resolves.',
+      );
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+
+      await user.tab();
+      expect(row).toHaveFocus();
+      const tooltip = await screen.findByRole('tooltip');
+      expect(tooltip).toHaveTextContent('x_tcp-tools_dns_domain_ready');
+      expect(tooltip).toHaveTextContent('Whether a domain resolves.');
+
+      await user.keyboard('{Escape}');
+      await waitFor(() =>
+        expect(screen.queryByRole('tooltip')).not.toBeInTheDocument(),
+      );
+    });
+
+    it('shows it on hover, and still toggles on a press', async () => {
+      const user = userEvent.setup();
+      const onToggle = jest.fn();
+      renderTable([shortened(onToggle)], { role: 'group' });
+      const row = screen.getByRole('checkbox', { name: 'dns_domain_ready' });
+
+      await user.hover(row);
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(
+        'x_tcp-tools_dns_domain_ready',
+      );
+      await user.unhover(row);
+      await waitFor(() =>
+        expect(screen.queryByRole('tooltip')).not.toBeInTheDocument(),
+      );
+
+      await user.click(row);
+      expect(onToggle).toHaveBeenCalledTimes(1);
+    });
+
+    it('puts it on the link of a link row, by keyboard too', async () => {
+      const user = userEvent.setup();
+      renderTable([
+        staticItem('get_pods', {
+          nameTooltip: 'x_kubernetes_get_pods',
+          description: 'List pods.',
+          mode: { kind: 'link', href: '/tools/x_kubernetes_get_pods' },
+        }),
+      ]);
+      const link = screen.getByRole('link', { name: 'get_pods' });
+      expect(link).toHaveAccessibleDescription('x_kubernetes_get_pods');
+      expect(screen.getByRole('listitem')).not.toHaveAttribute('title');
+      expect(screen.getByText('List pods.')).toHaveAttribute(
+        'title',
+        'List pods.',
+      );
+
+      await user.tab();
+      expect(link).toHaveFocus();
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(
+        'x_kubernetes_get_pods',
+      );
+    });
+
+    it('makes the name of a static row focusable for it', async () => {
+      const user = userEvent.setup();
+      renderTable([
+        staticItem('get_pods', { nameTooltip: 'x_kubernetes_get_pods' }),
+      ]);
+
+      await user.tab();
+      expect(screen.getByText('get_pods')).toHaveFocus();
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(
+        'x_kubernetes_get_pods',
+      );
+    });
   });
 
   it('puts the description on the row when there is no control', () => {
