@@ -15,7 +15,7 @@
 # native modules (better-sqlite3) during yarn install; the runtime stage ships
 # only the installed /app tree plus python for techdocs.
 
-# Pinned to a full version plus digest, not a floating `24-trixie-slim`.
+# Pinned to a full version plus digest, not a floating `26-trixie-slim`.
 #
 # The floating tag is republished whenever Debian ships security updates into
 # the -slim base, which silently changes what we deploy and — because a moved
@@ -25,7 +25,7 @@
 # reviewable PRs instead of appearing unannounced. Both stages must use the
 # same pinned ref so the native modules run on the exact base they were built
 # against.
-FROM node:24.22.2-trixie-slim@sha256:54f84b4cf8432b21aaffd5d3ce8d41e12cea0d10d33c09d2f3c9879d49d6b446 AS build
+FROM node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS build
 
 # Set Python interpreter for `node-gyp` to use
 ENV PYTHON=/usr/bin/python3
@@ -39,8 +39,14 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     apt-get update && \
     apt-get install -y --no-install-recommends libsqlite3-dev python3 build-essential git ca-certificates && \
-    yarn config set python /usr/bin/python3 && \
     rm -rf /var/lib/apt/lists/*
+
+# The node images ship neither yarn nor corepack from Node.js 26 on. `yarn`
+# runs the release .yarnrc.yml's yarnPath names, the one local and CI runs use.
+COPY --chmod=755 <<'EOF' /usr/local/bin/yarn
+#!/bin/sh
+exec node "/app/$(sed -n 's/^yarnPath: *//p' /app/.yarnrc.yml)" "$@"
+EOF
 
 # From here on we use the least-privileged `node` user to run the build.
 USER node
@@ -116,7 +122,7 @@ RUN --mount=type=bind,source=packages/backend/prune-node-modules.cjs,target=/tmp
 
 # The runtime stage starts fresh from the same pinned base, leaving the apt
 # build toolchain (~370 MB) behind in the build stage.
-FROM node:24.22.2-trixie-slim@sha256:54f84b4cf8432b21aaffd5d3ce8d41e12cea0d10d33c09d2f3c9879d49d6b446
+FROM node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818
 
 # Install python for `techdocs.generator.runIn: local` — the only runtime apt
 # dependency (python3-venv so the venv below can bootstrap its own pip).
