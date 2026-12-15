@@ -16,7 +16,6 @@ import {
   DateComponent,
   EmptyStateCard,
   LoadingIndicator,
-  SHELL_PAGE_COMPACT_HEADER_HEIGHT_VAR,
   SHELL_PAGE_PADDING_BOTTOM_VAR,
   ShellPage,
   ShellPageBadgeSkeleton,
@@ -134,7 +133,6 @@ import {
   RESERVED_TURN_ATTRIBUTE,
   SessionTimeline,
   StreamLossPhase,
-  TURN_RESERVE_VAR,
 } from '../SessionTimeline';
 import { COLUMN_GAP, JumpToBottom } from './JumpToBottom';
 import { END_CHROME_ATTRIBUTE, useJumpToBottom } from './hooks/useJumpToBottom';
@@ -169,15 +167,6 @@ const AVATAR_SIZE: AvatarSize = 48;
 const CONTINUED_TITLE_PREFIX = 'Continued: ';
 const CONTINUED_TITLE_PATTERN = /^(?:Continued: )+/;
 
-/**
- * The room the turn just sent holds for its reply, from the view's height:
- * the view, less the compact header, the dock and the shell's mobile bar
- * under it, and the gaps between them.
- */
-function turnReserve(viewHeight: string, gaps: number): string {
-  return `calc(${viewHeight} - var(${SHELL_PAGE_COMPACT_HEADER_HEIGHT_VAR}, 0px) - var(${DOCK_HEIGHT_VAR}, 0px) - var(--agent-shell-mobile-bar-height, 0px) - ${gaps}px)`;
-}
-
 const useStyles = makeStyles(theme => ({
   // One readable column, like any chat surface: full-bleed prose is hard to
   // scan, and the conversation is what this page is for.
@@ -195,14 +184,6 @@ const useStyles = makeStyles(theme => ({
     // JSS puts the fallback first, so browsers without dvh keep vh.
     fallbacks: {
       minHeight: `calc(100vh - var(${COLUMN_RESERVE_VAR}, 100vh))`,
-    },
-    // The room the turn just sent holds for its reply (`turnReserve`). A
-    // custom property takes any value, so a `fallbacks` entry would never
-    // apply: where `dvh` is unknown, the `min-height` reading the variable
-    // would be invalid and hold no room. So `vh` unless `dvh` is supported.
-    [TURN_RESERVE_VAR]: turnReserve('100vh', theme.spacing(3)),
-    '@supports (height: 100dvh)': {
-      [TURN_RESERVE_VAR]: turnReserve('100dvh', theme.spacing(3)),
     },
     // A control in the conversation that the browser scrolls into view — a
     // fold-out opened from the keyboard, a tab stop — lands clear of the dock
@@ -1034,8 +1015,8 @@ function SessionDetail() {
   const isHeadingDown = useHeadingDown(Boolean(dockElement));
 
   // The message sent from this page's composer, by its `messageId`: its turn
-  // holds the room its reply streams into (SessionTimeline's
-  // `reservedMessageId`) and goes to the top of the view. `revealNextSend`
+  // holds room for the start of its reply (SessionTimeline's
+  // `reservedMessageId`) and is scrolled into view with it. `revealNextSend`
   // says the next message that goes out is one; every send has an id of its
   // own, so a message sent again after a failure is revealed again too.
   const [reservedMessageId, setReservedMessageId] = useState<string>();
@@ -1349,8 +1330,8 @@ function SessionDetail() {
 
   // A message sent from the composer: its echo is on screen with the same
   // render that holds it as pending, so its turn takes the room for its
-  // reply, and then the top of the view. Before paint, so the echo never
-  // shows at the bottom first.
+  // reply's start, and is scrolled into view with it. Before paint, so the
+  // echo never shows below the view first.
   const pendingMessageId = send.pending?.messageId;
   useLayoutEffect(() => {
     if (pendingMessageId && revealNextSend.current) {
@@ -1731,8 +1712,8 @@ function SessionDetail() {
             onSubmit={(text, images) => {
               // Errors are surfaced through the hook's `error`, which the composer
               // renders beside the text it hands back.
-              // The optimistic echo's turn goes to the top of the view once
-              // it renders (see `reservedMessageId`); a failed send drops
+              // The optimistic echo's turn is scrolled into view once it
+              // renders (see `reservedMessageId`); a failed send drops
               // its room with the echo.
               revealNextSend.current = true;
               send.sendMessage(text, images).catch(() => {

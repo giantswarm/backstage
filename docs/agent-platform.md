@@ -2581,15 +2581,22 @@ scroll:
   layout settles (the dock's measured height, a font, an image decoding)
   until the reader does anything or the conversation changes; what arrives
   after that is the agent's.
-- **Sending** a message from the composer puts its turn at the top of the
-  view, below the compact header, by the message's `messageId`, so a message
-  sent again after a failed send is put there too. The sent turn holds the
-  room its reply streams into (`SessionTimeline`'s `reservedMessageId`, at
-  least the view's height (`dvh`, `vh` where unsupported) less
-  the compact header, the dock and the mobile bar, with the Working row inside
-  it), so the reply appears below the message without the page moving. A
-  short reply leaves room under it until the next message. The reserve goes
-  when a later turn (sent from elsewhere) is the newest.
+- **Sending** a message from the composer scrolls only as far as it takes to
+  show the message whole with 100px under it (`REPLY_ROOM_PX`), where the
+  Working row and the start of the reply appear, so the conversation before
+  stays in view above it. A message taller than the view shows from its start,
+  below the compact header. It goes by the message's `messageId`, so a message
+  sent again after a failed send is shown too. The sent turn holds that room
+  under the message (`SessionTimeline`'s `reservedMessageId`), so the page can
+  scroll that far; a reply longer than the room grows below the visible part
+  and brings up Jump to bottom. For three seconds after the send
+  (`REVEAL_HOLD_MS`), or until the reader scrolls, presses a key or clicks,
+  the page keeps the message and its room in view as the layout settles: an
+  attached image loading, the composer emptying (it scrolls back, no further
+  than where it was), a phone's composer and bottom bar coming back. Only the
+  person's side of the turn counts (`PERSON_ITEM_ATTRIBUTE`): the reply never
+  moves the page. The reserve goes when a later turn (sent from
+  elsewhere) is the newest.
 - **The docked composer growing** (a multi-line message, a question card)
   while the end is in view keeps the end in view: the visible part shrank, no
   content arrived. A phone's address bar coming back shrinks it too, and is

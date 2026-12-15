@@ -1989,6 +1989,10 @@ describe('workspace setup notices', () => {
         [...turns].filter(turn => turn.hasAttribute('data-reserved-turn')),
       ).toHaveLength(1);
       expect(within(newest).getByText('Working…')).toBeInTheDocument();
+      // The message is marked as the person's, which the page keeps in view.
+      expect(
+        within(newest).getByTestId('timeline-user-message'),
+      ).toHaveAttribute('data-person-item');
     });
 
     it('holds no room once a later turn is the newest', async () => {
