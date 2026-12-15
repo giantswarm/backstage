@@ -227,6 +227,24 @@ describe('resolveMusterInstallations', () => {
     expect(installations.size).toBe(3);
   });
 
+  it('keeps the Muster inventory empty when routing disables every installation', () => {
+    const { installations } = resolve({
+      gs: {
+        installations: {
+          golem: {
+            baseDomain: 'golem.example.test',
+            agentPlatform: { musterEnabled: false },
+          },
+        },
+      },
+      aiChat: {
+        mcp: [{ name: 'muster', url: 'https://muster.golem.example.test/mcp' }],
+      },
+    });
+
+    expect(installations.size).toBe(0);
+  });
+
   it('derives nothing for an installation without the platform, and goes through its gateway where it has one', () => {
     const { installations, counts } = resolve({
       gs: {

@@ -84,8 +84,8 @@ function readHeaders(
  *    name field by field (`url`, `headers`, `prometheusServer`, `authProvider`)
  *    or, for a name the fleet configuration does not know, adds one -- then
  *    `url` is required.
- * 3. When neither source yields anything, the legacy single `aiChat.mcp` entry
- *    selected by `muster.serverName` (default `muster`) is used, as before.
+ * 3. With legacy config only, an empty result falls back to the single
+ *    `aiChat.mcp` entry selected by `muster.serverName` (default `muster`).
  *
  * `source` on each entry says which of `derived` / `configured` it is; the
  * counts feed the one start-up log line.
@@ -97,10 +97,12 @@ export function resolveMusterInstallations(
   const installations = new Map<string, MusterInstallationConfig>();
   let derived = 0;
   let configured = 0;
+  let hasMusterRouting = false;
 
   const gsInstallations = config.getOptionalConfig('gs.installations');
   for (const name of gsInstallations?.keys() ?? []) {
     const platform = readInstallationAgentPlatform(gsInstallations, name);
+    hasMusterRouting ||= platform.musterEnabled !== undefined;
     if (platform.musterEnabled === false) {
       continue;
     }
@@ -161,13 +163,9 @@ export function resolveMusterInstallations(
     configured += 1;
   }
 
-  if (installations.size === 0) {
+  if (installations.size === 0 && !hasMusterRouting) {
     const name = config.getOptionalString('muster.serverName') ?? 'muster';
-    const platform = readInstallationAgentPlatform(gsInstallations, name);
-    const legacy =
-      platform.musterEnabled === false
-        ? undefined
-        : readMusterServerFromConfig(config, logger);
+    const legacy = readMusterServerFromConfig(config, logger);
     if (legacy) {
       installations.set(name, { name, ...legacy, source: 'configured' });
       configured = 1;

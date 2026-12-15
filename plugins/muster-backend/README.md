@@ -82,6 +82,8 @@ muster endpoint at `https://muster.<baseDomain>/mcp` by default.
 `gs.installations.<name>.agentPlatform.musterEnabled: false` skips derivation.
 When `agentgatewayOrigin` is set, the backend connects to `/mcp` on that
 origin and the base domain still supplies the browser-facing muster URL.
+Once the fleet defines `musterEnabled`, an empty inventory stays empty.
+The single `aiChat.mcp` fallback is for portals using legacy fleet config.
 
 ```yaml
 gs:
