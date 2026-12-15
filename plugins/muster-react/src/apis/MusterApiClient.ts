@@ -32,7 +32,9 @@ import {
 } from '@giantswarm/backstage-plugin-gs-common';
 import type { ExternalUrlConsentApi } from '@giantswarm/backstage-plugin-ui-react';
 import {
+  MusterInputNotAcceptedError,
   MusterInputRequiredError,
+  notAcceptedAction,
   UrlElicitationAnswers,
 } from './urlElicitations';
 import {
@@ -574,6 +576,12 @@ export class MusterApiClient implements MusterApi {
             server,
             installation,
           );
+        }
+        // With waitForPage every answer is the person's own: a decline or
+        // cancel ends the call, whatever the server words it as.
+        const notAccepted = waitForPage ? notAcceptedAction(input) : undefined;
+        if (notAccepted && !(error instanceof MusterInputRequiredError)) {
+          throw new MusterInputNotAcceptedError(notAccepted, { cause: error });
         }
         if (
           !(error instanceof MusterInputRequiredError) ||

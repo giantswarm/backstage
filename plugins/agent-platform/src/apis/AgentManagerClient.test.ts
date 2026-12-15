@@ -1,6 +1,11 @@
-import type { MusterApi } from '@giantswarm/backstage-plugin-muster-react';
+import {
+  type MusterApi,
+  MusterInputNotAcceptedError,
+  MusterInputRequiredError,
+} from '@giantswarm/backstage-plugin-muster-react';
 
 import { AgentManagerError } from '../lib/agentManager';
+import { KeyNotSavedError } from '../lib/resourceResults';
 import { AgentManagerClient } from './AgentManagerClient';
 import { answeringInfo } from '../lib/__testUtils__/answeringInfo';
 
@@ -69,7 +74,7 @@ describe('AgentManagerClient model endpoints', () => {
   );
 });
 
-describe('AgentManagerClient key-asking writes', () => {
+describe('AgentManagerClient URL elicitation writes', () => {
   it('declares URL elicitation and waits for the page on a model write', async () => {
     const { api, callTool } = makeMusterApi(async () => ({
       kind: 'model',
@@ -121,6 +126,32 @@ describe('AgentManagerClient key-asking writes', () => {
       { urlElicitation: true, waitForPage: true },
     );
   });
+
+  it.each([
+    ['cancelled', new MusterInputNotAcceptedError('cancel')],
+    [
+      'still waited for',
+      new MusterInputRequiredError('Enter the key', [], 's'),
+    ],
+  ])(
+    'ends a write whose key page the person %s in KeyNotSavedError',
+    async (_, error) => {
+      const { api } = makeMusterApi(async () => {
+        throw error;
+      });
+      const client = new AgentManagerClient(api, 'inst-1');
+
+      await expect(
+        client.replaceOrganizationCredential({
+          namespace: 'org-acme',
+          organization: 'acme',
+          secret: 'model-key',
+          key: 'apiKey',
+          requestId: 'req-1',
+        }),
+      ).rejects.toBeInstanceOf(KeyNotSavedError);
+    },
+  );
 
   it('declares nothing on other tools', async () => {
     const { api, callTool } = makeMusterApi(async () => ({ deleted: true }));

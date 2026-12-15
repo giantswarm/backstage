@@ -1,5 +1,8 @@
 import type { KubernetesApi } from '@backstage/plugin-kubernetes-react';
-import type { MusterApi } from '@giantswarm/backstage-plugin-muster-react';
+import {
+  type MusterApi,
+  MusterInputNotAcceptedError,
+} from '@giantswarm/backstage-plugin-muster-react';
 
 import type { AgentManagerModelConfig } from '../agentManager';
 import type {
@@ -120,8 +123,9 @@ export type OrganizationsScenario = {
   replaceError?: string;
   /**
    * The key writes (`set_organization_model`,
-   * `replace_organization_credential`) answer `pending`: the person did not
-   * save the key, and nothing was written.
+   * `replace_organization_credential`) end as muster-react ends a call whose
+   * key page the person cancelled: agent-manager's own answer is the cause,
+   * and nothing was written.
    */
   keyNotSaved?: boolean;
   /** What `set_organization_model` fails with. */
@@ -295,6 +299,15 @@ export function fakeOrganizationAccess(
  * page: agent-manager asks for the key on credential-api's page, and the call
  * answers once it is saved there.
  */
+/** muster-react's end of a call whose key page the person cancelled. */
+function keyPageCancelled() {
+  return new MusterInputNotAcceptedError('cancel', {
+    cause: new Error(
+      "Credential input was cancelled; no resource was written (a value already saved on credential-api's page stays saved). Do not retry unless the person asks to.",
+    ),
+  });
+}
+
 function requireKeyPage(
   name: string,
   options: { urlElicitation?: boolean; waitForPage?: boolean } | undefined,
@@ -538,13 +551,7 @@ export function fakeOrganizationsMuster(scenario: OrganizationsScenario) {
             key: 'apiKey',
           };
           if (scenario.keyNotSaved) {
-            return {
-              organization: args.organization,
-              kind: 'model',
-              name: args.name,
-              pending: true,
-              credentials: [{ ...pair, state: 'missing' }],
-            };
+            throw keyPageCancelled();
           }
           // The key, if the model lacked one, was saved on credential-api's
           // page before the call answers.
@@ -572,13 +579,7 @@ export function fakeOrganizationsMuster(scenario: OrganizationsScenario) {
           }
           const pair = { secret: args.secret, key: args.key };
           if (scenario.keyNotSaved) {
-            return {
-              organization: args.organization,
-              kind: 'credential',
-              name: args.secret,
-              pending: true,
-              credentials: [{ ...pair, state: 'replace' }],
-            };
+            throw keyPageCancelled();
           }
           return {
             organization: args.organization,

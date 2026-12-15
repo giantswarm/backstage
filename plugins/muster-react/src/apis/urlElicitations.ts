@@ -28,6 +28,35 @@ export class MusterInputRequiredError extends Error {
 }
 
 /**
+ * A call that waits for its page (`waitForPage`) ended because the person
+ * answered its page `decline` or `cancel` (MCP 2026-07-28): the server's own
+ * answer to that retry is `cause`, written for a model rather than a person.
+ */
+export class MusterInputNotAcceptedError extends Error {
+  override readonly name = 'MusterInputNotAcceptedError';
+
+  constructor(
+    readonly action: Exclude<MusterElicitationAction, 'accept'>,
+    options?: { cause?: unknown },
+  ) {
+    super(`The page was answered ${action}; the tool did not finish.`, options);
+  }
+}
+
+/** The action every elicitation of `input` was answered with, if one and not `accept`. */
+export function notAcceptedAction(
+  input: MusterInputAnswer | undefined,
+): Exclude<MusterElicitationAction, 'accept'> | undefined {
+  const actions = new Set(
+    Object.values(input?.inputResponses ?? {}).map(({ action }) => action),
+  );
+  if (actions.size === 0 || actions.has('accept')) {
+    return undefined;
+  }
+  return actions.has('decline') ? 'decline' : 'cancel';
+}
+
+/**
  * Puts the URL elicitations of one person's action -- a call they started
  * with a click, and its retries -- to them through the portal's consent
  * dialog, one after another, and answers each with their choice (`accept`

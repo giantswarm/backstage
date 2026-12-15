@@ -67,7 +67,7 @@ import { refusedSettingErrors } from '../../lib/modelSettings';
 import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
 import { OrganizationWriteError } from '../OrganizationWriteError';
 import { PullRequestOutcome } from '../PullRequestOutcome';
-import type { CredentialCommit } from '../../lib/credentialOperations';
+import type { CommitResult } from '../../lib/resourceResults';
 import {
   CONTENT_PULL_REQUEST_NEXT,
   CONTENT_PULL_REQUEST_UNCHANGED,
@@ -84,13 +84,7 @@ import {
  * Why the primary button stays off after a save opened a pull request: the
  * pull request holds the change, and the next edit comes after its merge.
  */
-function PullRequestHeld({
-  id,
-  commit,
-}: {
-  id: string;
-  commit: CredentialCommit;
-}) {
+function PullRequestHeld({ id, commit }: { id: string; commit: CommitResult }) {
   if (!commit.pullRequest) {
     return (
       <Text id={id} variant="body-small" color="secondary">
@@ -286,7 +280,7 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
   const { save: saveOrganization, reset: resetOrganization } = organizationSave;
   // The pull request a save opened, in mode commit: the page stays with it,
   // and nothing more is saved from it.
-  const [pullRequest, setPullRequest] = useState<CredentialCommit>();
+  const [pullRequest, setPullRequest] = useState<CommitResult>();
   const providers = useMemo<readonly ModelProvider[]>(() => {
     const offered = providersFor(namespace, directory, listing);
     return offered.includes(initialValues.provider) || !edit
@@ -434,8 +428,8 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
     resetOrganization();
     let saved: {
       isDefault: boolean;
-      commit?: CredentialCommit;
-      keyCommit?: CredentialCommit;
+      commit?: CommitResult;
+      keyCommit?: CommitResult;
     };
     try {
       saved = await saveOrganization({

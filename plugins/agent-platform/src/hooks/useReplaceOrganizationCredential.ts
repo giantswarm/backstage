@@ -6,10 +6,10 @@ import { useTrackedMutation } from '@giantswarm/backstage-plugin-analytics-react
 import { ModelConfig } from '@giantswarm/backstage-plugin-kubernetes-react';
 
 import {
-  type CredentialCommit,
-  type CredentialResourceResult,
+  type CommitResult,
+  type ResourceResult,
   finishedWrite,
-} from '../lib/credentialOperations';
+} from '../lib/resourceResults';
 import { modeArgument, type OrganizationNamespace } from '../lib/organizations';
 import {
   musterAgentManagerModelConfigsQueryKey,
@@ -24,7 +24,7 @@ import { readModelKeyReference } from './modelKeyReference';
  * read from the model first), or a new value for one key of a credential
  * Secret (a connector's, as `list_organization_connectors` names it).
  */
-export type CredentialRequest =
+export type CredentialReplacement =
   | { kind: 'model-key'; name: string }
   | { kind: 'credential'; secret: string; key: string };
 
@@ -40,10 +40,10 @@ export type CredentialRequest =
  * requests. An answer with a pull request is the pull request opened
  * (`commit`).
  */
-export function useOrganizationCredentialRequest(
+export function useReplaceOrganizationCredential(
   installation: string,
   /**
-   * The organization the request is for, with its organization namespace;
+   * The organization the replacement is for, with its organization namespace;
    * with `public`, its public namespace instead, whose model and key its
    * admins set.
    */
@@ -55,7 +55,7 @@ export function useOrganizationCredentialRequest(
   const queryClient = useQueryClient();
   const toastApi = useApi(toastApiRef);
 
-  const send = async (request: CredentialRequest) => {
+  const send = async (request: CredentialReplacement) => {
     if (!client) {
       throw new Error('agent-manager is not reachable on this installation.');
     }
@@ -99,12 +99,12 @@ export function useOrganizationCredentialRequest(
 
   return useTrackedMutation<
     {
-      result: CredentialResourceResult;
+      result: ResourceResult;
       /** The pull request a write in mode commit opened. */
-      commit?: CredentialCommit;
+      commit?: CommitResult;
     },
     Error,
-    CredentialRequest
+    CredentialReplacement
   >({
     event: ({ commit }) => ({
       name: 'AgentPlatform.organizationCredentialSaved',

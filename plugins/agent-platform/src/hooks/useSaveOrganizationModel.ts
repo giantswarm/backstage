@@ -3,10 +3,10 @@ import type { ModelConfig } from '@giantswarm/backstage-plugin-kubernetes-react'
 import { useTrackedMutation } from '@giantswarm/backstage-plugin-analytics-react';
 
 import {
-  type CredentialCommit,
+  type CommitResult,
   finishedWrite,
   KeyNotSavedError,
-} from '../lib/credentialOperations';
+} from '../lib/resourceResults';
 import {
   isVertexAIProvider,
   modelConfigFormChanged,
@@ -68,12 +68,12 @@ export type SaveOrganizationModelResult = {
    * Edit only: the new key's own pull request, when the change opened one
    * too (`commit`).
    */
-  keyCommit?: CredentialCommit;
+  keyCommit?: CommitResult;
   /**
    * The pull request the write opened, in mode commit: nothing is written
    * live until it is merged.
    */
-  commit?: CredentialCommit;
+  commit?: CommitResult;
 };
 
 /**
@@ -276,7 +276,7 @@ export function useSaveOrganizationModel(installation: string | undefined) {
         throw new Error('This provider cannot be edited through this form.');
       let changed = false;
       let isDefault = false;
-      let commit: CredentialCommit | undefined;
+      let commit: CommitResult | undefined;
       if (modelConfigFormChanged(values, initial)) {
         const displayName = values.displayName.trim();
         const result = await setModel(

@@ -3,10 +3,7 @@ import type { ModelConfig } from '@giantswarm/backstage-plugin-kubernetes-react'
 import { useTrackedMutation } from '@giantswarm/backstage-plugin-analytics-react';
 
 import { useOrganizationDirectory } from '../components/OrganizationDirectoryProvider';
-import {
-  type CredentialCommit,
-  finishedWrite,
-} from '../lib/credentialOperations';
+import { type CommitResult, finishedWrite } from '../lib/resourceResults';
 import { modelOrganizationOf, modelPlaceArguments } from '../lib/modelConfigs';
 import { modeArgument } from '../lib/organizations';
 import { invalidateModelReads } from './defaultModelWrites';
@@ -20,7 +17,7 @@ export type SetDefaultModelConfigResult = {
    * The pull request that moves the mark, in mode commit: the model is not
    * the default until it is merged.
    */
-  commit?: CredentialCommit;
+  commit?: CommitResult;
 };
 export type SetDefaultModelConfigInput = {
   modelConfig: ModelConfig;

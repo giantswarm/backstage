@@ -13,7 +13,7 @@ import {
   fakeOrganizationsMuster,
   toolCalls,
 } from '../lib/__fixtures__/agentManagerOrganizations';
-import { useOrganizationCredentialRequest } from './useOrganizationCredentialRequest';
+import { useReplaceOrganizationCredential } from './useReplaceOrganizationCredential';
 
 const PAYMENTS = {
   namespace: 'agents-payments-x7k2q',
@@ -22,7 +22,7 @@ const PAYMENTS = {
 
 /** Asks for a new value of one Secret's key on each click. */
 function Replace() {
-  const request = useOrganizationCredentialRequest('gazelle', PAYMENTS);
+  const request = useReplaceOrganizationCredential('gazelle', PAYMENTS);
   return (
     <>
       {request.error ? <p>{request.error.message}</p> : null}
@@ -68,7 +68,7 @@ function renderReplace(
   return muster;
 }
 
-describe('useOrganizationCredentialRequest', () => {
+describe('useReplaceOrganizationCredential', () => {
   // A refused replacement is started again from the tab: with the same
   // requestId agent-manager would answer the old write, so every request
   // has its own.
@@ -153,7 +153,7 @@ describe('useOrganizationCredentialRequest', () => {
     ];
     queryClient.setQueryData(modelRead, {});
     function ReplaceKey() {
-      const request = useOrganizationCredentialRequest('gazelle', PAYMENTS);
+      const request = useReplaceOrganizationCredential('gazelle', PAYMENTS);
       return (
         <button
           onClick={() =>

@@ -1,4 +1,4 @@
-import { finishedWrite, KeyNotSavedError } from './credentialOperations';
+import { finishedWrite, KeyNotSavedError } from './resourceResults';
 
 describe('finishedWrite', () => {
   it('passes a finished write through', () => {

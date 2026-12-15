@@ -21,7 +21,10 @@ import {
   MusterUnauthorizedError,
 } from './musterUnauthorized';
 import { MusterAnswerCutError, MusterAuthProvidersApi } from './types';
-import { MusterInputRequiredError } from './urlElicitations';
+import {
+  MusterInputNotAcceptedError,
+  MusterInputRequiredError,
+} from './urlElicitations';
 import type { ExternalUrlConsentApi } from '@giantswarm/backstage-plugin-ui-react';
 
 const HEADER = 'backstage-muster-authorization';
@@ -1537,6 +1540,38 @@ describe('MusterApiClient URL elicitations', () => {
       muster_sign_in: { action: 'cancel' },
     });
   });
+
+  it.each([
+    [['accept', 'cancel'], 'cancel'],
+    [['decline'], 'decline'],
+  ] as const)(
+    "with waitForPage, ends in MusterInputNotAcceptedError on the tool's answer to the person's %j",
+    async (answers, action) => {
+      const consentApi = consent(...answers);
+      const { client, fetchMock } = setup({ consent: consentApi });
+      answerCalls(
+        fetchMock,
+        ...answers.map(() => inputRequired()),
+        errorResponse(422, {
+          error: {
+            name: 'MusterToolError',
+            message: `Credential input was ${action}; no resource was written. Do not retry unless the person asks to.`,
+          },
+        }),
+      );
+
+      const error: unknown = await client
+        .callTool('x_agent-manager_set_organization_model', {}, 'open', {
+          ...ELICIT,
+          waitForPage: true,
+        })
+        .catch(e => e);
+
+      expect(error).toBeInstanceOf(MusterInputNotAcceptedError);
+      expect(error).toMatchObject({ action });
+      expect((error as Error).message).not.toContain('Do not retry');
+    },
+  );
 
   it("asks again on the person's next action, after a decline", async () => {
     const consentApi = consent('decline', 'accept');

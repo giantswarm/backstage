@@ -50,7 +50,7 @@ import type {
   ValidateAgentResult,
 } from '../../lib/agentManager';
 import type { GitOpsCommit } from '@giantswarm/backstage-plugin-muster-react';
-import type { CredentialResourceResult } from '../../lib/credentialOperations';
+import type { ResourceResult } from '../../lib/resourceResults';
 import {
   FIRST_ADMINS_BINDING,
   adminsOf,
@@ -581,7 +581,7 @@ function committedCredential({
   kind,
   name,
   credentials = [],
-}: CredentialResourceResult): CredentialResourceResult {
+}: ResourceResult): ResourceResult {
   return {
     namespace,
     kind,
@@ -1804,7 +1804,7 @@ export class AgentManagerFixtureState {
   setOrganizationModel(
     installation: string,
     request: OrganizationModelRequest,
-  ): CredentialResourceResult {
+  ): ResourceResult {
     const organization = this.modelTarget(installation, request.namespace);
     return this.once(
       installation,
@@ -1823,7 +1823,7 @@ export class AgentManagerFixtureState {
       kind: string;
       dryRun?: boolean;
     },
-  ): CredentialResourceResult {
+  ): ResourceResult {
     if (request.kind !== 'model') {
       throw refusal(
         'invalid_request',
@@ -1968,7 +1968,7 @@ export class AgentManagerFixtureState {
     installation: string,
     organization: FixtureOrganizationState | undefined,
     request: OrganizationModelRequest,
-  ): CredentialResourceResult {
+  ): ResourceResult {
     const { namespace, name } = request;
     const { models } = this.stateOf(installation);
     const existing = models.get(keyOf(namespace, name));
@@ -2110,7 +2110,7 @@ export class AgentManagerFixtureState {
   replaceCredential(
     installation: string,
     request: OrganizationCredentialReplacement,
-  ): CredentialResourceResult {
+  ): ResourceResult {
     const organization = this.modelTarget(installation, request.namespace);
     if (
       !organization &&
@@ -2144,7 +2144,7 @@ export class AgentManagerFixtureState {
       'replace_organization_credential',
       request.requestId,
       () => {
-        const result: CredentialResourceResult = {
+        const result: ResourceResult = {
           namespace: request.namespace,
           kind: 'credential',
           name: request.secret,

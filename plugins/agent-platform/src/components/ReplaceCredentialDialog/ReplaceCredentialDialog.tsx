@@ -2,9 +2,9 @@ import { Flex, Text } from '@backstage/ui';
 import { ConfirmDialog } from '@giantswarm/backstage-plugin-ui-react';
 
 import type {
-  CredentialRequest,
-  useOrganizationCredentialRequest,
-} from '../../hooks/useOrganizationCredentialRequest';
+  CredentialReplacement,
+  useReplaceOrganizationCredential,
+} from '../../hooks/useReplaceOrganizationCredential';
 import type { AgentManagerError } from '../../lib/agentManager';
 import { credentialRequestErrorMessage } from '../../lib/credentialRequestErrors';
 import {
@@ -22,14 +22,14 @@ import { PullRequestOutcome } from '../PullRequestOutcome';
  * that renders it in the shared header passes these memoized.
  */
 export type CredentialRequestState = Pick<
-  ReturnType<typeof useOrganizationCredentialRequest>,
+  ReturnType<typeof useReplaceOrganizationCredential>,
   'mutate' | 'reset' | 'isPending' | 'error' | 'data'
 >;
 
 /** What a Replace asks for: the object's name in the title, and the request. */
 export type ReplaceCredentialTarget = {
   label: string;
-  request: CredentialRequest;
+  request: CredentialReplacement;
 };
 
 /**

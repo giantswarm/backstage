@@ -38,8 +38,8 @@ jest.mock('../../hooks/useOrganizationAccess', () => ({
     isLoading: false,
   }),
 }));
-jest.mock('../../hooks/useOrganizationCredentialRequest', () => ({
-  useOrganizationCredentialRequest: () => ({
+jest.mock('../../hooks/useReplaceOrganizationCredential', () => ({
+  useReplaceOrganizationCredential: () => ({
     mutate: mockMutate,
     reset: jest.fn(),
     isPending: false,

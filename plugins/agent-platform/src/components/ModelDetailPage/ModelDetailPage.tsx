@@ -54,7 +54,7 @@ import { useSetDefaultModelConfig } from '../../hooks/useSetDefaultModelConfig';
 import { useOrganizationContentModeOf } from '../../hooks/useOrganizationContentMode';
 import { useModelKeyAccess } from '../../hooks/useOrganizationAccess';
 import { areChangesOff } from '../OrganizationPage/OrganizationStatusAlert';
-import { useOrganizationCredentialRequest } from '../../hooks/useOrganizationCredentialRequest';
+import { useReplaceOrganizationCredential } from '../../hooks/useReplaceOrganizationCredential';
 import { modelProblem } from '../../lib/modelProblem';
 import { AgentManagerNotConnectedError } from '../../lib/agentManager';
 import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
@@ -456,7 +456,7 @@ function ModelDetailPageContent() {
     organization => organization.name === modelOrganization?.organization,
   );
   const keyOff = listedOrganization ? areChangesOff(listedOrganization) : false;
-  const keyRequest = useOrganizationCredentialRequest(installation, {
+  const keyRequest = useReplaceOrganizationCredential(installation, {
     namespace,
     organization: modelOrganization?.organization ?? '',
     ...(modelOrganization?.public ? { public: true } : {}),

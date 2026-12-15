@@ -14,7 +14,7 @@ export type CredentialPair = {
   next?: string;
 };
 
-export type CredentialCommit = {
+export type CommitResult = {
   repository?: string;
   base?: string;
   branch?: string;
@@ -30,17 +30,17 @@ export type CredentialCommit = {
  * agent-manager's names of the objects a write writes; `credential` is a key
  * replacement, which writes the Secret only.
  */
-export type CredentialResourceKind =
+export type ResourceKind =
   'model' | 'connector' | 'egressPolicy' | 'credential';
 
 /** What a write answers. */
-export type CredentialResourceResult = {
+export type ResourceResult = {
   /** The organization the write is in, by its name; none for the installation's. */
   organization?: string;
   /** Its namespace, a detail. */
   namespace?: string;
   public?: boolean;
-  kind?: CredentialResourceKind;
+  kind?: ResourceKind;
   name?: string;
   created?: boolean;
   deleted?: boolean;
@@ -54,13 +54,16 @@ export type CredentialResourceResult = {
   dryRun?: boolean;
   requestedBy?: string;
   credentials?: CredentialPair[];
-  commit?: CredentialCommit;
+  commit?: CommitResult;
 };
 
-/** A write answered without its key saved: nothing was written. */
+/**
+ * A write that ended without its key saved: the person left the key's page,
+ * or the answer is still `pending`. Nothing was written.
+ */
 export class KeyNotSavedError extends Error {
-  constructor() {
-    super('The key was not saved, so nothing was written.');
+  constructor(options?: { cause?: unknown }) {
+    super('The key was not saved, so nothing was written.', options);
     this.name = 'KeyNotSavedError';
   }
 }
@@ -70,9 +73,7 @@ export class KeyNotSavedError extends Error {
  * saved on credential-api's page; an answer still `pending` is refused with
  * {@link KeyNotSavedError}.
  */
-export function finishedWrite<T extends CredentialResourceResult>(
-  result: T,
-): T {
+export function finishedWrite<T extends ResourceResult>(result: T): T {
   if (result.pending) {
     throw new KeyNotSavedError();
   }

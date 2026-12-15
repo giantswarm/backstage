@@ -1,4 +1,8 @@
-import type { MusterApi } from '@giantswarm/backstage-plugin-muster-react';
+import {
+  type MusterApi,
+  MusterInputNotAcceptedError,
+  MusterInputRequiredError,
+} from '@giantswarm/backstage-plugin-muster-react';
 
 import {
   AGENT_MANAGER_TOOLS,
@@ -28,7 +32,7 @@ import {
   type UpdateAgentResult,
   type ValidateAgentResult,
 } from '../lib/agentManager';
-import type { CredentialResourceResult } from '../lib/credentialOperations';
+import { KeyNotSavedError, type ResourceResult } from '../lib/resourceResults';
 import { modelEndpointProblem } from '../lib/modelEndpoint';
 import { isPlatformNamespace } from '../lib/tenants';
 import {
@@ -145,7 +149,7 @@ function chainGeneration(
  * and the call answers once the key is saved there. The portal never sees the
  * key. A new such tool belongs here.
  */
-const KEY_ASKING_TOOLS: ReadonlySet<AgentManagerTool> = new Set([
+const URL_ELICITATION_TOOLS: ReadonlySet<AgentManagerTool> = new Set([
   AGENT_MANAGER_TOOLS.setOrganizationModel,
   AGENT_MANAGER_TOOLS.replaceOrganizationCredential,
 ]);
@@ -342,11 +346,20 @@ export class AgentManagerClient {
         agentManagerToolName(tool),
         args,
         this.installation,
-        ...(KEY_ASKING_TOOLS.has(tool)
+        ...(URL_ELICITATION_TOOLS.has(tool)
           ? [{ urlElicitation: true, waitForPage: true }]
           : []),
       );
     } catch (error) {
+      // The person left the key's page (Cancel, decline, or more Continues
+      // than muster-react waits for): nothing was written.
+      if (
+        URL_ELICITATION_TOOLS.has(tool) &&
+        (error instanceof MusterInputNotAcceptedError ||
+          error instanceof MusterInputRequiredError)
+      ) {
+        throw new KeyNotSavedError({ cause: error });
+      }
       throw classifyAgentManagerError(error);
     }
     // The proxy parses a JSON text payload for us; a tool that answered a
@@ -877,17 +890,14 @@ export class AgentManagerClient {
    */
   async setOrganizationModel(
     request: OrganizationModelRequest,
-  ): Promise<CredentialResourceResult> {
+  ): Promise<ResourceResult> {
     const endpointProblem = modelEndpointProblem(request.endpoint ?? '');
     if (endpointProblem) throw new Error(endpointProblem);
     const { namespace, organization, public: isPublic, ...rest } = request;
-    return this.call<CredentialResourceResult>(
-      AGENT_MANAGER_TOOLS.setOrganizationModel,
-      {
-        ...(await this.modelPlace(namespace, organization, isPublic)),
-        ...rest,
-      },
-    );
+    return this.call<ResourceResult>(AGENT_MANAGER_TOOLS.setOrganizationModel, {
+      ...(await this.modelPlace(namespace, organization, isPublic)),
+      ...rest,
+    });
   }
 
   /**
@@ -906,8 +916,8 @@ export class AgentManagerClient {
       /** `namespace` is that organization's public namespace. */
       public?: boolean;
     } = {},
-  ): Promise<CredentialResourceResult> {
-    return this.call<CredentialResourceResult>(
+  ): Promise<ResourceResult> {
+    return this.call<ResourceResult>(
       AGENT_MANAGER_TOOLS.deleteOrganizationObject,
       {
         ...(await this.modelPlace(
@@ -931,9 +941,9 @@ export class AgentManagerClient {
    */
   async replaceOrganizationCredential(
     request: OrganizationCredentialReplacement,
-  ): Promise<CredentialResourceResult> {
+  ): Promise<ResourceResult> {
     const { namespace, organization, public: isPublic, ...rest } = request;
-    return this.call<CredentialResourceResult>(
+    return this.call<ResourceResult>(
       AGENT_MANAGER_TOOLS.replaceOrganizationCredential,
       {
         ...(await this.modelPlace(namespace, organization, isPublic)),
