@@ -7,28 +7,26 @@ import type { ToolSummary } from '@giantswarm/backstage-plugin-muster-react';
 import type { AgentApprovalDraft } from '../../lib/agentApproval';
 import type { AgentApprovalSetting } from '../../lib/agentManager';
 import { AgentApprovalSettings } from './AgentApprovalSettings';
-import { ExceptionsNote } from './ExceptionsNote';
 import { ApprovalChartRefusal } from './ApprovalChartRefusal';
 
 const merge: ToolSummary = {
   name: 'x_github_merge',
   server: 'github',
   kind: 'tool',
-  connectorAdmin: false,
   approval: { setting: 'ask', source: 'tool' },
 };
 const list: ToolSummary = {
   name: 'x_github_list',
   server: 'github',
   kind: 'tool',
-  connectorAdmin: false,
   approval: { setting: 'allow', source: 'tool' },
 };
+const GIT_BLOCKER =
+  "An agent applied from Git can't skip a connector's Ask: its pull request carries no exceptions.";
 const deploy: ToolSummary = {
   name: 'x_platform_deploy',
   server: 'platform',
   kind: 'tool',
-  connectorAdmin: true,
   approval: { setting: 'ask', source: 'governance' },
 };
 
@@ -36,10 +34,12 @@ function Harness({
   tools,
   initial = { settings: {} },
   onChange,
+  viaGit,
 }: {
   tools: ToolSummary[];
   initial?: AgentApprovalDraft;
   onChange?: (draft: AgentApprovalDraft) => void;
+  viaGit?: boolean;
 }) {
   const [draft, setDraft] = useState(initial);
   const update = (next: AgentApprovalDraft) => {
@@ -66,21 +66,20 @@ function Harness({
         });
       }}
       onDefault={setting => update({ ...draft, default: setting })}
+      viaGit={viaGit}
     />
   );
 }
 
 describe('AgentApprovalSettings', () => {
-  it("disables Allow over a connector's Ask for someone who is no admin of it", async () => {
-    await renderInTestApp(<Harness tools={[merge, list]} />);
+  it("disables Allow over a connector's Ask for an agent applied from Git", async () => {
+    await renderInTestApp(<Harness tools={[merge, list]} viaGit />);
     const pills = screen.getByRole('radiogroup', {
       name: 'Approval for x_github_merge',
     });
     expect(within(pills).getByRole('radio', { name: 'Allow' })).toBeDisabled();
     expect(within(pills).getByRole('radio', { name: 'Ask' })).toBeChecked();
-    expect(
-      screen.getAllByText('Only GitHub admins can allow this.').length,
-    ).toBeGreaterThan(0);
+    expect(screen.getAllByText(GIT_BLOCKER).length).toBeGreaterThan(0);
     // The connector's whole entry and the default cannot allow it either.
     expect(
       within(
@@ -94,14 +93,9 @@ describe('AgentApprovalSettings', () => {
     ).toBeDisabled();
   });
 
-  it('lets a connector admin allow a tool its connector asks for, as an exception', async () => {
+  it('lets the person allow a tool its connector asks for, as an exception agent-manager decides on', async () => {
     const onChange = jest.fn();
-    await renderInTestApp(
-      <Harness
-        tools={[{ ...merge, connectorAdmin: true }]}
-        onChange={onChange}
-      />,
-    );
+    await renderInTestApp(<Harness tools={[merge]} onChange={onChange} />);
     const pills = screen.getByRole('radiogroup', {
       name: 'Approval for x_github_merge',
     });
@@ -144,9 +138,7 @@ describe('AgentApprovalSettings', () => {
   });
 
   it("says a connector's Allow over its Ask is an exception", async () => {
-    await renderInTestApp(
-      <Harness tools={[{ ...merge, connectorAdmin: true }]} />,
-    );
+    await renderInTestApp(<Harness tools={[merge]} />);
     await userEvent.click(
       within(
         screen.getByRole('radiogroup', { name: 'Approval for GitHub' }),
@@ -158,13 +150,13 @@ describe('AgentApprovalSettings', () => {
   });
 
   it('describes each group by why Allow cannot be picked', async () => {
-    await renderInTestApp(<Harness tools={[merge, list]} />);
+    await renderInTestApp(<Harness tools={[merge, list]} viaGit />);
     expect(
       screen.getByRole('radiogroup', { name: 'Approval for x_github_merge' }),
-    ).toHaveAccessibleDescription('Only GitHub admins can allow this.');
+    ).toHaveAccessibleDescription(GIT_BLOCKER);
     expect(
       screen.getByRole('radiogroup', { name: 'Approval for GitHub' }),
-    ).toHaveAccessibleDescription('Only GitHub admins can allow this.');
+    ).toHaveAccessibleDescription(GIT_BLOCKER);
   });
 
   it('says on a trusted platform that agents create and start agents freely', async () => {
@@ -193,22 +185,6 @@ describe('AgentApprovalSettings', () => {
       settings: {},
       default: undefined,
     });
-  });
-});
-
-describe('ExceptionsNote', () => {
-  it('names the exceptions a save removes before saving', async () => {
-    await renderInTestApp(
-      <ExceptionsNote
-        notAdmin={[{ entry: 'tool:x_github_merge', server: 'github' }]}
-        labelOf={() => 'GitHub'}
-      />,
-    );
-    expect(
-      screen.getByText(
-        'Saving removes 1 exception (x_github_merge). A GitHub admin can grant it again.',
-      ),
-    ).toBeInTheDocument();
   });
 });
 

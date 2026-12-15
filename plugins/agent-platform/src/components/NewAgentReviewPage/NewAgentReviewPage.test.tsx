@@ -592,7 +592,6 @@ describe('NewAgentReviewPage', () => {
           name: 'x_github_merge',
           server: 'github',
           kind: 'tool',
-          connectorAdmin: true,
           approval: {
             setting: 'ask',
             source: 'tool',
@@ -674,7 +673,6 @@ describe('NewAgentReviewPage', () => {
           name: 'x_github_merge',
           server: 'github',
           kind: 'tool',
-          connectorAdmin: true,
           approval: {
             setting: 'ask',
             source: 'tool',
@@ -733,7 +731,6 @@ describe('NewAgentReviewPage', () => {
           name: 'x_github_merge',
           server: 'github',
           kind: 'tool',
-          connectorAdmin: true,
           approval: {
             setting: 'ask',
             source: 'tool',
