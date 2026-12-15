@@ -500,17 +500,20 @@ through agent-manager.
 - **Tools step, _How it asks_** (`AgentApprovalSettings`): options for the list's
   default, each whole connector (`server:` entries) and each tool, showing what
   applies now (`filter_tools` with `agentTools`, `useAgentApprovalReport`).
-  _Allow_ over a connector's _Ask_ is disabled for anyone not that connector's
-  admin and for an agent applied from Git; a built-in or governance _Ask_ is
-  never liftable. A setting on a tool a connector entry covers is written as its
-  own `tool:` entry.
+  _Allow_ over a connector's _Ask_ is disabled only for an agent applied from
+  Git; whether the person may grant it is agent-manager's answer, in its
+  approval preview on the review step (`validate_agent` with `approval`) or,
+  without the preview, in the save. The portal does not read muster's
+  `connectorAdmin`. A built-in or governance _Ask_ is never liftable. A setting
+  on a tool a connector entry covers is written as its own `tool:` entry.
 - **Create**: `create_agent` with `tools` and `default` (Ask or Block), never
   `toolset`; exceptions (`Allow` over `Ask`, an allowing default) follow with
   `set_agent_approval`, and a refusal is reported as created without them. No
   pull request for such an agent.
 - **Edit**: `update_agent`, `update_agent_access`, then `set_agent_approval`.
-  Every save drops the exceptions of connectors the saver is no admin of; the
-  review says so first. In mode `commit` each tool opens its own pull request.
+  Every save drops the exceptions of connectors the saver is no admin of;
+  agent-manager's dry run (`dropped`) says so on the review first. In mode
+  `commit` each tool opens its own pull request.
 - **Agent page**: Tools tab approval column and summary, Overview one-liner,
   from `get_agent`.
 - **`get_agent`**: `tools` stays the kagent bindings; settings come from

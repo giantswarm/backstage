@@ -315,13 +315,12 @@ const APPROVAL_AGENT: AgentManagerAgent = {
   ],
 };
 
-/** muster's report of that list for someone who is no GitHub admin. */
+/** muster's report of that list. */
 const APPROVAL_REPORT = [
   {
     name: 'x_github_merge',
     server: 'github',
     kind: 'tool',
-    connectorAdmin: false,
     approval: {
       setting: 'allow',
       source: 'agent-exception',

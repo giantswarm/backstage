@@ -6,7 +6,6 @@ import {
   approvalEnforcementOf,
   approvalNotEnforced,
   approvalStateKey,
-  connectorAdminFrom,
   reportSummary,
   allowBlocker,
   allowBlockerOfMany,
@@ -15,9 +14,7 @@ import {
   approvalCounts,
   composeToolList,
   createApprovalSplit,
-  droppedExceptions,
   editApprovalPlan,
-  exceptionsNote,
   shownSetting,
 } from './agentApproval';
 import { noApprovalChartRefusal } from './agentManager';
@@ -26,7 +23,6 @@ const merge: ToolSummary = {
   name: 'x_github_merge',
   server: 'github',
   kind: 'tool',
-  connectorAdmin: false,
   approval: {
     setting: 'ask',
     source: 'tool',
@@ -38,7 +34,6 @@ const list: ToolSummary = {
   name: 'x_github_list',
   server: 'github',
   kind: 'tool',
-  connectorAdmin: false,
   approval: {
     setting: 'allow',
     source: 'tool',
@@ -187,113 +182,31 @@ describe('editApprovalPlan', () => {
   });
 });
 
-describe('droppedExceptions and exceptionsNote', () => {
-  const grants = [
-    { entry: 'tool:x_github_merge', server: 'github' },
-    { entry: 'server:pd', server: 'pd' },
-    { entry: 'default', server: 'jira' },
-  ];
-
-  it('drops the grants of connectors the person is no admin of', () => {
-    const dropped = droppedExceptions(
-      grants,
-      {
-        tools: [{ 'tool:x_github_merge': 'Allow' }, { 'server:pd': 'Allow' }],
-        default: 'Allow',
-      },
-      server => server === 'pd',
-    );
-    expect(dropped.notAdmin.map(grant => grant.server)).toEqual([
-      'github',
-      'jira',
-    ]);
-    expect(dropped.changed).toEqual([]);
-  });
-
-  it('tells a changed entry apart, and a save to git keeps none', () => {
-    const dropped = droppedExceptions(
-      grants,
-      { tools: [{ 'tool:x_github_merge': 'Ask' }, { 'server:pd': 'Allow' }] },
-      () => true,
-      true,
-    );
-    expect(dropped.changed.map(grant => grant.entry)).toEqual([
-      'tool:x_github_merge',
-      'default',
-    ]);
-    expect(dropped.viaGit.map(grant => grant.entry)).toEqual(['server:pd']);
-  });
-
-  it('says what a save removes in the PRD words', () => {
-    const labels: Record<string, string> = {
-      github: 'GitHub',
-      pd: 'PagerDuty',
-    };
-    expect(
-      exceptionsNote([grants[0]], server => labels[server] ?? server),
-    ).toBe(
-      'Saving removes 1 exception (x_github_merge). A GitHub admin can grant it again.',
-    );
-    expect(
-      exceptionsNote(grants.slice(0, 2), server => labels[server] ?? server),
-    ).toBe(
-      'Saving removes 2 exceptions (x_github_merge, every PagerDuty tool). A GitHub or PagerDuty admin can grant them again.',
-    );
-    expect(exceptionsNote([])).toBeUndefined();
-  });
-});
-
 describe('allowBlocker', () => {
-  it("disables Allow over a connector's Ask for someone who is no connector admin", () => {
-    expect(allowBlocker(merge, { connectorLabel: 'GitHub' })).toBe(
-      'Only GitHub admins can allow this.',
-    );
-    expect(
-      allowBlocker(
-        { ...merge, connectorAdmin: true },
-        { connectorLabel: 'GitHub' },
-      ),
-    ).toBeUndefined();
-    expect(
-      allowBlocker(
-        { ...merge, connectorAdmin: true },
-        { connectorLabel: 'GitHub', viaGit: true },
-      ),
-    ).toMatch(/Git/);
-    expect(allowBlocker(list, { connectorLabel: 'GitHub' })).toBeUndefined();
+  it("offers Allow over a connector's Ask to everyone, as agent-manager decides it, except for an agent applied from Git", () => {
+    expect(allowBlocker(merge)).toBeUndefined();
+    expect(allowBlocker(merge, { viaGit: true })).toMatch(/Git/);
+    expect(allowBlocker(list, { viaGit: true })).toBeUndefined();
   });
 
   it('never offers Allow as lifting a built-in or governance Ask', () => {
     expect(
-      allowBlocker(
-        {
-          approval: { setting: 'ask', source: 'governance' },
-          connectorAdmin: true,
-        },
-        { connectorLabel: 'x' },
-      ),
+      allowBlocker({ approval: { setting: 'ask', source: 'governance' } }),
     ).toMatch(/governance mode asks first/);
     expect(
-      allowBlocker(
-        { approval: { setting: 'ask', source: 'builtin' } },
-        { connectorLabel: 'x' },
-      ),
+      allowBlocker({ approval: { setting: 'ask', source: 'builtin' } }),
     ).toBe('Built in. Always asks.');
   });
 
   it('for a whole connector, skips the tools the platform asks for', () => {
     expect(
       allowBlockerOfMany(
-        [
-          { approval: { setting: 'ask', source: 'governance' }, server: 'am' },
-          list,
-        ],
-        { labelOf: server => server },
+        [{ approval: { setting: 'ask', source: 'governance' } }, list],
+        { viaGit: true },
       ),
     ).toBeUndefined();
-    expect(allowBlockerOfMany([list, merge], { labelOf: () => 'GitHub' })).toBe(
-      'Only GitHub admins can allow this.',
-    );
+    expect(allowBlockerOfMany([list, merge])).toBeUndefined();
+    expect(allowBlockerOfMany([list, merge], { viaGit: true })).toMatch(/Git/);
   });
 });
 
@@ -329,28 +242,6 @@ describe('review fixes', () => {
         { entry: 'server:gh', server: 'gh', uid: 'u', tools: ['merge'] },
       ],
     });
-  });
-
-  it('does not warn from an admin right it could not check, and matches through connectors', () => {
-    const isAdminOf = connectorAdminFrom([
-      {
-        server: 'family',
-        connectors: [{ server: 'gh' }],
-        connectorAdmin: true,
-      },
-    ]);
-    expect(isAdminOf('gh')).toBe(true);
-    expect(isAdminOf('family')).toBeUndefined();
-    const dropped = droppedExceptions(
-      [
-        { entry: 'tool:a', server: 'gh' },
-        { entry: 'tool:b', server: 'other' },
-      ],
-      { tools: [{ 'tool:a': 'Allow' }, { 'tool:b': 'Allow' }] },
-      isAdminOf,
-    );
-    expect(dropped.notAdmin).toEqual([]);
-    expect(dropped.unchecked.map(grant => grant.server)).toEqual(['other']);
   });
 
   it('marks a partial report and settings saved but not enforced', () => {
