@@ -84,12 +84,50 @@ describe('ToolsetResolutionList', () => {
       ]),
     );
 
-    expect(screen.getByText('x_kubernetes_get_pods')).toBeInTheDocument();
+    expect(screen.getByText('get_pods')).toBeInTheDocument();
     expect(screen.getByText('workflow_incident-triage')).toBeInTheDocument();
     expect(screen.getByText('Reads')).toBeInTheDocument();
     expect(
       screen.queryByRole('searchbox', { name: 'Search the resolved tools' }),
     ).not.toBeInTheDocument();
+  });
+
+  it('names a connector’s tool without its prefix, the full name in a tooltip a keypress away', async () => {
+    const user = userEvent.setup();
+    await renderList(
+      resolved([
+        tool('x_kubernetes_get_pods', { server: 'kubernetes' }),
+        tool('core_service_list', { kind: 'core' }),
+      ]),
+    );
+
+    const name = screen.getByText('get_pods');
+    expect(name).toHaveTextContent(/^get_pods$/);
+    expect(name).toHaveAccessibleDescription('x_kubernetes_get_pods');
+    // Not a connector's tool: shown as it is, with no tooltip to offer.
+    expect(screen.getByText('core_service_list')).not.toHaveAttribute(
+      'tabindex',
+    );
+
+    name.focus();
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'x_kubernetes_get_pods',
+    );
+    await user.keyboard('{Escape}');
+  });
+
+  it('finds a tool by its full name in the search', async () => {
+    const user = userEvent.setup();
+    await renderList(resolved(BIG));
+
+    await user.type(
+      screen.getByRole('searchbox', { name: 'Search the resolved tools' }),
+      'x_github_op_07',
+    );
+    expect(screen.getByText('op_07')).toHaveAccessibleDescription(
+      'x_github_op_07',
+    );
+    expect(screen.queryByText('op_08')).not.toBeInTheDocument();
   });
 
   it('introduces the platform tools as information, not as a warning', async () => {
@@ -122,7 +160,7 @@ describe('ToolsetResolutionList', () => {
       screen.getByRole('button', { name: 'Workflows — 20 workflows' }),
     ).toBeInTheDocument();
     // Not one row of the 75.
-    expect(screen.queryByText('x_kubernetes_op_00')).not.toBeInTheDocument();
+    expect(screen.queryByText('op_00')).not.toBeInTheDocument();
     expect(screen.queryByText('workflow_flux-step-00')).not.toBeInTheDocument();
   });
 
@@ -139,14 +177,14 @@ describe('ToolsetResolutionList', () => {
       await screen.findByRole('button', { name: 'kubernetes — 30 tools' }),
     );
 
-    expect(screen.getByText('x_kubernetes_op_00')).toBeInTheDocument();
+    expect(screen.getByText('op_00')).toBeInTheDocument();
     expect(screen.getByText('20 tools shown, 10 more')).toBeInTheDocument();
-    expect(screen.queryByText('x_kubernetes_op_29')).not.toBeInTheDocument();
+    expect(screen.queryByText('op_29')).not.toBeInTheDocument();
 
     await user.click(
       screen.getByRole('button', { name: 'Show 10 more tools' }),
     );
-    expect(screen.getByText('x_kubernetes_op_29')).toBeInTheDocument();
+    expect(screen.getByText('op_29')).toBeInTheDocument();
   });
 
   it('finds one tool by search, opening the sections it is in and reporting the matches', async () => {
@@ -158,7 +196,7 @@ describe('ToolsetResolutionList', () => {
       'github_op_07',
     );
 
-    expect(await screen.findByText('x_github_op_07')).toBeInTheDocument();
+    expect(await screen.findByText('op_07')).toBeInTheDocument();
     expect(
       screen.getByText('1 tool and 0 workflows match'),
     ).toBeInTheDocument();
@@ -169,7 +207,7 @@ describe('ToolsetResolutionList', () => {
 
     await user.click(screen.getByRole('button', { name: 'Clear the search' }));
 
-    expect(screen.queryByText('x_github_op_07')).not.toBeInTheDocument();
+    expect(screen.queryByText('op_07')).not.toBeInTheDocument();
     expect(
       screen.getByRole('button', {
         name: 'Infrastructure — 1 connector with 30 tools',
@@ -248,7 +286,8 @@ describe('ToolsetResolutionList', () => {
       name: 'Search the resolved tools',
     });
     await user.type(search, 'op_07');
-    expect(await screen.findByText('x_kubernetes_op_07')).toBeInTheDocument();
+    // One of each connector's.
+    expect(await screen.findAllByText('op_07')).toHaveLength(2);
 
     await user.click(screen.getByRole('button', { name: 'shrink' }));
 
@@ -264,7 +303,7 @@ describe('ToolsetResolutionList', () => {
     expect(
       screen.queryByRole('searchbox', { name: 'Search the resolved tools' }),
     ).not.toBeInTheDocument();
-    expect(screen.getByText('x_kubernetes_get_pods')).toBeInTheDocument();
+    expect(screen.getByText('get_pods')).toBeInTheDocument();
   });
 
   it('drops a group the resolution emptied rather than heading an empty panel', async () => {
