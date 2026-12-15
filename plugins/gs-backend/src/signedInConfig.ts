@@ -19,7 +19,7 @@ import { JsonObject, JsonValue } from '@backstage/types';
  */
 export const SIGNED_IN_CONFIG_PATHS: readonly string[] = [
   // The fleet: every installation with its base domain, region and pipeline.
-  // Deanonymizes customers, which is why it left the public config first.
+  // readSignedInConfig strips the backend's platform routing settings.
   'gs.installations',
   // The groups whose members the portal treats as Giant Swarm staff.
   'gs.adminGroups',
@@ -160,8 +160,24 @@ export function projectConfigPaths(
  * the `SIGNED_IN_CONFIG_PATHS` of the backend's full configuration.
  */
 export function readSignedInConfig(config: RootConfigService): JsonObject {
-  return projectConfigPaths(
+  const projected = projectConfigPaths(
     config.getOptional<JsonObject>() ?? {},
     SIGNED_IN_CONFIG_PATHS,
   );
+  const { gs } = projected;
+  if (isObject(gs) && isObject(gs.installations)) {
+    gs.installations = Object.fromEntries(
+      Object.entries(gs.installations).map(([name, installation]) => [
+        name,
+        isObject(installation)
+          ? Object.fromEntries(
+              Object.entries(installation).filter(
+                ([key]) => key !== 'agentPlatform',
+              ),
+            )
+          : installation,
+      ]),
+    );
+  }
+  return projected;
 }

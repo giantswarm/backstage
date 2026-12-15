@@ -98,7 +98,15 @@ describe('readSignedInConfig', () => {
           authProvider: 'oidc-main',
           adminGroups: ['admins'],
           installations: {
-            golem: { authProvider: 'oidc', baseDomain: 'golem.example.com' },
+            golem: {
+              authProvider: 'oidc',
+              baseDomain: 'golem.example.com',
+              agentPlatform: {
+                enabled: true,
+                gatewayUrl:
+                  'https://agentgateway-golem.agent-platform.svc:8443',
+              },
+            },
           },
           clusterTokenBroker: {
             tokenUrl: 'https://muster.example.com/oauth/token',
