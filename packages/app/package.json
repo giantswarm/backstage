@@ -78,7 +78,7 @@
     "@giantswarm/backstage-plugin-review-queue": "workspace:^",
     "@giantswarm/backstage-plugin-roadmap": "workspace:^",
     "@giantswarm/backstage-plugin-ui-react": "workspace:^",
-    "@material-ui/core": "^4.12.2",
+    "@mui/material": "^5.0.0",
     "@material-ui/icons": "^4.9.1",
     "@pagerduty/backstage-plugin": "^0.21.0",
     "@remixicon/react": "^4.9.0",
