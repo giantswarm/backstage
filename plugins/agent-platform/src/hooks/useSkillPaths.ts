@@ -1,7 +1,11 @@
 import { useMemo } from 'react';
 import { useRouteRef } from '@backstage/frontend-plugin-api';
 
-import { type DiscoveredSkill, skillDetailPath } from '../lib/skills';
+import {
+  type DiscoveredSkill,
+  SKILL_EDIT_SEGMENT,
+  skillDetailPath,
+} from '../lib/skills';
 import { skillsRouteRef } from '../routes';
 
 type SkillAddress = Pick<DiscoveredSkill, 'repoUrl' | 'path'>;
@@ -9,7 +13,7 @@ type SkillAddress = Pick<DiscoveredSkill, 'repoUrl' | 'path'>;
 export type SkillPaths = {
   /** One skill's page, `<skills>/<detail path>`. */
   detail: (skill: SkillAddress) => string | undefined;
-  /** Its edit form, `<skills>/edit/<detail path>`. */
+  /** Its edit form, `<skills>/<detail path>/edit`. */
   edit: (skill: SkillAddress) => string | undefined;
 };
 
@@ -24,15 +28,15 @@ export function useSkillPaths(): SkillPaths {
   const skillsRoute = useRouteRef(skillsRouteRef);
   const skills = skillsRoute?.();
   return useMemo(() => {
-    const under = (prefix: string, skill: SkillAddress) => {
+    const under = (skill: SkillAddress, suffix = '') => {
       const detailPath = skillDetailPath(skill);
       return skills === undefined || detailPath === undefined
         ? undefined
-        : `${skills}${prefix}/${detailPath}`;
+        : `${skills}/${detailPath}${suffix}`;
     };
     return {
-      detail: skill => under('', skill),
-      edit: skill => under('/edit', skill),
+      detail: skill => under(skill),
+      edit: skill => under(skill, `/${SKILL_EDIT_SEGMENT}`),
     };
   }, [skills]);
 }

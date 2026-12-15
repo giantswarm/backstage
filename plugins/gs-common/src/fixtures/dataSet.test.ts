@@ -17,6 +17,7 @@ import {
   FIXTURE_PROVIDERS,
   SKILL_REPOSITORY_STATES,
   TOOLCHAIN_SOURCE_STATES,
+  SHARED_TOOLCHAIN_SOURCE,
   WORKSPACE_STATES,
 } from './managerBuilders';
 import {
@@ -398,11 +399,30 @@ describe("the managers' lists", () => {
     const three = createFixtureDataSet({ now, toolchainSources: { count: 3 } });
     for (const installation of FIXTURE_INSTALLATIONS) {
       expect(
-        inInstallation(three.toolchainSources, installation).map(
-          s => s.addedBy === undefined,
-        ),
+        inInstallation(three.toolchainSources, installation)
+          .filter(s => s.name !== SHARED_TOOLCHAIN_SOURCE)
+          .map(s => s.addedBy === undefined),
       ).toEqual([true, true, false]);
     }
+  });
+
+  it('configures one source on every reachable installation, broken on the last', () => {
+    const shared = data.toolchainSources.filter(
+      s => s.name === SHARED_TOOLCHAIN_SOURCE,
+    );
+    const reachable = data.installations
+      .filter(i => i.state === 'reachable')
+      .map(i => i.name);
+    expect(shared.map(s => s.installation)).toEqual(reachable);
+    expect(new Set(shared.map(s => s.repository)).size).toBe(1);
+    expect(shared.map(s => s.state)).toEqual([
+      ...reachable.slice(1).map(() => 'offered'),
+      'unreachable',
+    ]);
+    expect(
+      createFixtureDataSet({ now, toolchainSources: { count: 0 } })
+        .toolchainSources,
+    ).toEqual([]);
   });
 
   it('lists no skills of a repository that failed or is hidden', () => {

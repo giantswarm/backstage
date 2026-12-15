@@ -20,7 +20,7 @@ new-agent-review	new-agent	step	Review	/customize/agents/new/review	from the Too
 customize-skills	customize	tab	Skills	/customize/skills
 skill	customize-skills	tabs	Skill	/customize/skills/:owner/:repo	open /customize/skills > click the first row	a skill in a directory adds its /:dir
 skill-overview	skill	tab	Overview	/customize/skills/:owner/:repo
-skill-edit	skill-overview	page	Edit skill	/customize/skills/edit/:owner/:repo	click "Edit"	never open the pull request
+skill-edit	skill-overview	page	Edit skill	/customize/skills/:owner/:repo/edit	click "Edit"	never open the pull request
 skill-instructions	skill	tab	Instructions	/customize/skills/:owner/:repo/instructions		only where the portal can read the skill
 skill-used-by	skill	tab	Used by	/customize/skills/:owner/:repo/used-by
 add-skill	customize-skills	page	Add skill	/customize/skills/new	open /customize/skills > click "Add skill"	never open the pull request
@@ -41,8 +41,8 @@ connector-instances	connector	tab	Instances	/customize/connectors/:installation/
 connector-details	connector	tab	Details	/customize/connectors/:installation/:server/details
 new-connector	customize-connectors	wizard	Add connector	/customize/connectors/new	open /customize/connectors > click "Add connector"	never click Add connector on the Sign-in step: it registers the connector
 new-connector-connect	new-connector	step	Connect	/customize/connectors/new
-new-connector-sign-in	new-connector	step	Sign-in	/customize/connectors/new/auth	fill Server address=https://example.com/mcp, Name=demo, What does it give access to?=demo > click Continue
-new-connector-test	new-connector	step	Test	/customize/connectors/new/verify		reached only once Sign-in registers the connector: leave it uncaptured unless the person agrees to register one in agentlab
+new-connector-sign-in	new-connector	step	Sign-in	/customize/connectors/new/sign-in	fill Server address=https://example.com/mcp, Name=demo, What does it give access to?=demo > click Continue
+new-connector-test	new-connector	step	Test	/customize/connectors/new/test		reached only once Sign-in registers the connector: leave it uncaptured unless the person agrees to register one in agentlab
 customize-models	customize	tab	Models	/customize/models
 model	customize-models	tabs	Model	/customize/models/:installation/:namespace/:name	open /customize/models > click the first row
 model-overview	model	tab	Overview	/customize/models/:installation/:namespace/:name

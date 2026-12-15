@@ -703,8 +703,25 @@ describe('SkillDetailPage', () => {
 
     await userEvent.click(edit);
     expect(mockNavigate).toHaveBeenCalledWith(
-      '/customize/skills/edit/giantswarm/skills/ticket-triage',
+      '/customize/skills/giantswarm/skills/ticket-triage/edit',
     );
+  });
+
+  it('disables Edit, saying why, where a skill named edit beneath it takes the edit address', async () => {
+    mockCatalog = {
+      ...loaded,
+      skills: [skill, { ...skill, name: 'Edit', path: 'ticket-triage/edit' }],
+    };
+    await renderPage();
+
+    const edit = screen.getByRole('button', { name: 'Edit' });
+    expect(edit).toBeDisabled();
+    expect(edit).toHaveAccessibleDescription(
+      'A skill in this skill’s folder named “edit” takes the address of this edit form. Change this skill in its repository.',
+    );
+    // A press lands on the wrapper, which shows the reason; nothing opens.
+    await userEvent.click(edit.parentElement!);
+    expect(mockNavigate).not.toHaveBeenCalled();
   });
 
   it('offers no Edit for a skill the portal could not read, and says so; Evaluate stays', async () => {
@@ -900,6 +917,20 @@ describe('SkillDetailPage at phone width', () => {
   });
   afterEach(() => layout.restore());
 
+  it('lists a disabled Edit with its reason where a skill named edit takes its address', async () => {
+    mockEvaluator = agent('skill-evaluator', []);
+    mockCatalog = {
+      ...loaded,
+      skills: [skill, { ...skill, name: 'Edit', path: 'ticket-triage/edit' }],
+    };
+    await renderPage();
+
+    await userEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    const edit = screen.getByRole('menuitem', { name: 'Edit' });
+    expect(edit).toHaveAttribute('aria-disabled', 'true');
+    expect(edit).toHaveAccessibleDescription(/named “edit” takes the address/);
+  });
+
   it('keeps the primary action as a button and the others in a menu', async () => {
     mockEvaluator = agent('skill-evaluator', []);
     mockRows = [agent('old-bot', [`${REPO}#ticket-triage`], OLD_COMMIT)];
@@ -916,7 +947,7 @@ describe('SkillDetailPage at phone width', () => {
     ).toEqual(['Update agents', 'Edit']);
     await userEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
     expect(mockNavigate).toHaveBeenCalledWith(
-      '/customize/skills/edit/giantswarm/skills/ticket-triage',
+      '/customize/skills/giantswarm/skills/ticket-triage/edit',
     );
   });
 

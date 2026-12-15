@@ -46,7 +46,8 @@ jest.mock('../ConnectorPage', () => ({
 jest.mock('../ToolPage', () => ({ ToolPage: () => <p>Tool page</p> }));
 
 function Where() {
-  return <p>At {useLocation().pathname}</p>;
+  const { pathname, search, hash } = useLocation();
+  return <p>At {`${pathname}${search}${hash}`}</p>;
 }
 
 function renderAt(path: string, usedBy?: ReactElement) {
@@ -73,8 +74,8 @@ function renderAt(path: string, usedBy?: ReactElement) {
 describe('McpServersRouter', () => {
   it.each([
     ['/customize/connectors/new', 'Wizard connect', 'the scope'],
-    ['/customize/connectors/new/auth', 'Wizard sign-in', 'the scope'],
-    ['/customize/connectors/new/verify', 'Wizard test', 'the scope'],
+    ['/customize/connectors/new/sign-in', 'Wizard sign-in', 'the scope'],
+    ['/customize/connectors/new/test', 'Wizard test', 'the scope'],
     ['/customize/connectors/alpha/jira', 'Connector page', 'alpha'],
     ['/customize/connectors/alpha/jira/used-by', 'Connector page', 'alpha'],
     ['/customize/connectors/alpha/jira/tools/search', 'Tool page', 'alpha'],
@@ -90,8 +91,12 @@ describe('McpServersRouter', () => {
       'alpha',
     ],
     ['/customize/connectors/alpha/jira/edit', 'Wizard connect', 'alpha'],
-    ['/customize/connectors/alpha/jira/edit/auth', 'Wizard sign-in', 'alpha'],
-    ['/customize/connectors/alpha/jira/edit/verify', 'Wizard test', 'alpha'],
+    [
+      '/customize/connectors/alpha/jira/edit/sign-in',
+      'Wizard sign-in',
+      'alpha',
+    ],
+    ['/customize/connectors/alpha/jira/edit/test', 'Wizard test', 'alpha'],
   ])('routes %s', async (path, text, installation) => {
     await renderAt(path);
     expect(await screen.findByText(text)).toBeInTheDocument();
@@ -113,6 +118,30 @@ describe('McpServersRouter', () => {
     ['/customize/connectors/alpha/-', '/customize/connectors'],
     ['/customize/connectors/alpha/-/org-x', '/customize/connectors'],
   ])('redirects %s to its nearest valid parent', async (path, target) => {
+    await renderAt(path);
+    expect(await screen.findByText(`At ${target}`)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['/customize/connectors/new/auth', '/customize/connectors/new/sign-in'],
+    ['/customize/connectors/new/verify', '/customize/connectors/new/test'],
+    [
+      '/customize/connectors/new/auth?installation=alpha#top',
+      '/customize/connectors/new/sign-in?installation=alpha#top',
+    ],
+    [
+      '/customize/connectors/alpha/jira/edit/auth',
+      '/customize/connectors/alpha/jira/edit/sign-in',
+    ],
+    [
+      '/customize/connectors/alpha/jira/edit/verify?installation=alpha',
+      '/customize/connectors/alpha/jira/edit/test?installation=alpha',
+    ],
+    [
+      '/customize/connectors/alpha/jira/edit/verify/',
+      '/customize/connectors/alpha/jira/edit/test',
+    ],
+  ])('redirects the former step %s to %s', async (path, target) => {
     await renderAt(path);
     expect(await screen.findByText(`At ${target}`)).toBeInTheDocument();
   });

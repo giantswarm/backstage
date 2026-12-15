@@ -29,7 +29,7 @@ describe('useSkillPaths', () => {
       '/customize/skills/acme/skills/triage',
     );
     expect(screen.getByTestId('edit')).toHaveTextContent(
-      '/customize/skills/edit/acme/skills/triage',
+      '/customize/skills/acme/skills/triage/edit',
     );
     expect(screen.getByTestId('unaddressable')).toHaveTextContent('undefined');
   });

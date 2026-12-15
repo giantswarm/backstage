@@ -10,6 +10,7 @@ import { Alert, Button, Flex, Link, Text } from '@backstage/ui';
 import { makeStyles } from '@material-ui/core/styles';
 import {
   type BreadcrumbItem,
+  DisabledAction,
   EmptyStateCard,
   ExternalLink,
   type Fact,
@@ -45,6 +46,7 @@ import {
   REF_KIND_LABELS,
   refKindOf,
   isSkillContentReadable,
+  isSkillEditShadowed,
   resolveSkillDetailPath,
   sameCommit,
   skillFileUrl,
@@ -333,9 +335,32 @@ function UsedByTab({
 }
 
 /** One header action: a press, as a button or a menu item. */
-type SkillAction = Pick<MoreActionsMenuItem, 'id' | 'label' | 'isDisabled'> & {
+type SkillAction = Pick<
+  MoreActionsMenuItem,
+  'id' | 'label' | 'isDisabled' | 'disabledReason'
+> & {
   onAction: () => void;
 };
+
+/**
+ * Why Edit is disabled on a skill that has a skill named `edit` beneath it:
+ * that skill takes this one's edit address (`isSkillEditShadowed`).
+ */
+export const EDIT_SHADOWED_REASON =
+  'A skill in this skill’s folder named “edit” takes the address of this edit form. Change this skill in its repository.';
+
+/** Edit, disabled, with the reason on hover, focus and a press. */
+function DisabledEditButton({ reason }: { reason: string }) {
+  return (
+    <DisabledAction reason={reason}>
+      {describedBy => (
+        <Button variant="secondary" isDisabled aria-describedby={describedBy}>
+          Edit
+        </Button>
+      )}
+    </DisabledAction>
+  );
+}
 
 /**
  * The header's actions at phone width: the primary one as a button (else the
@@ -355,13 +380,27 @@ function PhoneSkillActions({
   }
   return (
     <Flex align="center" gap="2">
-      <Button
-        variant={button === primary ? 'primary' : 'secondary'}
-        isDisabled={button.isDisabled}
-        onPress={button.onAction}
-      >
-        {button.label}
-      </Button>
+      {button.isDisabled && button.disabledReason ? (
+        <DisabledAction reason={button.disabledReason}>
+          {describedBy => (
+            <Button
+              variant={button === primary ? 'primary' : 'secondary'}
+              isDisabled
+              aria-describedby={describedBy}
+            >
+              {button.label}
+            </Button>
+          )}
+        </DisabledAction>
+      ) : (
+        <Button
+          variant={button === primary ? 'primary' : 'secondary'}
+          isDisabled={button.isDisabled}
+          onPress={button.onAction}
+        >
+          {button.label}
+        </Button>
+      )}
       <MoreActionsMenu items={rest} />
     </Flex>
   );
@@ -369,10 +408,13 @@ function PhoneSkillActions({
 
 function SkillPage({
   skill,
+  skills: catalogSkills,
   tab,
   basePath,
 }: {
   skill: DiscoveredSkill;
+  /** The catalog's skills, to tell whether one takes this one's edit address. */
+  skills: DiscoveredSkill[];
   tab: SkillDetailTab;
   /** The skill's own URL, without a tab segment: the tabs' base. */
   basePath: string;
@@ -425,7 +467,15 @@ function SkillPage({
   // of one it cannot read would end in an error. Evaluate stays: the
   // evaluator reads the repository with its own access.
   const readable = isSkillContentReadable(skill);
-  const editHref = proposable && readable ? skillPaths.edit(skill) : undefined;
+  const editable = proposable && readable;
+  // A skill named `edit` beneath this one keeps its own page at this one's
+  // edit address: Edit is shown disabled, with why, rather than leading there.
+  const editShadowed = useMemo(
+    () => editable && isSkillEditShadowed(skill, catalogSkills),
+    [editable, skill, catalogSkills],
+  );
+  const editHref =
+    editable && !editShadowed ? skillPaths.edit(skill) : undefined;
   const openEdit = useCallback(() => {
     if (editHref) {
       navigate(editHref);
@@ -523,6 +573,17 @@ function SkillPage({
           ]
         : []),
       ...(editHref ? [{ id: 'edit', label: 'Edit', onAction: openEdit }] : []),
+      ...(editShadowed
+        ? [
+            {
+              id: 'edit',
+              label: 'Edit',
+              onAction: openEdit,
+              isDisabled: true,
+              disabledReason: EDIT_SHADOWED_REASON,
+            },
+          ]
+        : []),
     ];
     actions = (
       <PhoneSkillActions
@@ -539,7 +600,7 @@ function SkillPage({
         others={others}
       />
     );
-  } else if (canUpdateAgents || editHref || canEvaluate) {
+  } else if (canUpdateAgents || editHref || editShadowed || canEvaluate) {
     actions = (
       <>
         {canUpdateAgents && (
@@ -552,6 +613,7 @@ function SkillPage({
             Edit
           </Button>
         )}
+        {editShadowed && <DisabledEditButton reason={EDIT_SHADOWED_REASON} />}
         {canEvaluate && (
           <Button
             variant="primary"
@@ -688,6 +750,7 @@ export function SkillDetailPage() {
     return (
       <SkillPage
         skill={resolved.skill}
+        skills={catalog.skills}
         tab={resolved.tab}
         basePath={basePath}
       />

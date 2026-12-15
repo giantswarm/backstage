@@ -79,7 +79,7 @@ export function ConnectorWizardFrame({
     {
       id: 'signin',
       label: 'Sign-in',
-      href: wizardLinks('auth', edited),
+      href: wizardLinks('sign-in', edited),
     },
     { id: 'test', label: 'Test & Tools' },
   ];

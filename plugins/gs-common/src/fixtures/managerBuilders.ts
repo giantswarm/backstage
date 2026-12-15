@@ -460,11 +460,64 @@ const TOOLCHAIN_SOURCE_SHOWS: Record<
     "Offered, but its toolchains could not be read: the toolchain-manager's GitHub App does not reach it with your sign-in.",
 };
 
-/** Toolchain sources, `count` in each installation. */
+/**
+ * The source configured on every reachable installation, its toolchains
+ * readable on all of them but the last: the Sources list shows it once, with
+ * the installation where it is broken.
+ */
+export const SHARED_TOOLCHAIN_SOURCE = 'shared-toolchains';
+
+/** The toolchain {@link SHARED_TOOLCHAIN_SOURCE} publishes. */
+const SHARED_TOOLCHAIN = 'shared-cli';
+
+/**
+ * Toolchain sources, `count` in each installation, then
+ * {@link SHARED_TOOLCHAIN_SOURCE} on each reachable one where there are two
+ * or more, `count` is not 0 and names are not made long. It draws no random numbers, so it moves no
+ * other item.
+ */
 export function buildToolchainSources(
   context: BuilderContext,
   installations: readonly FixtureInstallation[],
   settings: BuilderSettings<ToolchainSourceState> = {},
+): FixtureToolchainSource[] {
+  const sources = buildEachToolchainSource(context, installations, settings);
+  const reachable = installations.filter(i => i.state === 'reachable');
+  // Its fixed name would be the one short name of long-names.
+  if (sources.length === 0 || reachable.length < 2 || settings.nameLength) {
+    return sources;
+  }
+  const repository = `${EXAMPLE_OWNER}/${SHARED_TOOLCHAIN_SOURCE}`;
+  const broken = reachable[reachable.length - 1].name;
+  const others = reachable
+    .filter(i => i.name !== broken)
+    .map(i => i.name)
+    .join(', ');
+  return [
+    ...sources,
+    ...reachable.map((installation): FixtureToolchainSource => {
+      const isBroken = installation.name === broken;
+      return {
+        installation: installation.name,
+        name: SHARED_TOOLCHAIN_SOURCE,
+        repository,
+        state: isBroken ? 'unreachable' : 'offered',
+        addedAt: isoAgo(context, 60 * DAY),
+        ...(isBroken && {
+          reason: `the toolchain-manager's GitHub App does not reach ${repository} with your sign-in on this installation`,
+        }),
+        shows: isBroken
+          ? `A source configured on every installation, whose toolchains could not be read on this one only: the Sources list shows it once, offered on ${others} and broken here.`
+          : `A source configured on every installation, offered here: the Sources list shows it once, with ${broken}, where its toolchains could not be read.`,
+      };
+    }),
+  ];
+}
+
+function buildEachToolchainSource(
+  context: BuilderContext,
+  installations: readonly FixtureInstallation[],
+  settings: BuilderSettings<ToolchainSourceState>,
 ): FixtureToolchainSource[] {
   const name = createNamer(context.random);
   const made = new Map<string, number>();
@@ -528,7 +581,10 @@ export function buildToolchains(
   settings: BuilderSettings<'written' | 'handWritten'> = {},
 ): FixtureToolchain[] {
   const name = createNamer(context.random);
-  const offered = sources.filter(source => source.state === 'offered');
+  const offered = sources.filter(
+    source =>
+      source.state === 'offered' && source.name !== SHARED_TOOLCHAIN_SOURCE,
+  );
   // Each source's toolchains so far, and each installation's first name.
   const made = new Map<FixtureToolchainSource, number>();
   const firstName = new Map<string, string>();
@@ -568,6 +624,26 @@ export function buildToolchains(
       };
     },
   );
+  // The shared source's, made after the rest and without random numbers,
+  // so they move no other item: one toolchain on each installation where
+  // its toolchains can be read.
+  for (const source of sources) {
+    if (
+      source.name === SHARED_TOOLCHAIN_SOURCE &&
+      source.state === 'offered' &&
+      settings.count !== 0
+    ) {
+      toolchains.push({
+        installation: source.installation,
+        source: source.name,
+        name: SHARED_TOOLCHAIN,
+        versions: ['v1.4.0', 'v1.3.0'],
+        publishedAt: isoAgo(context, 3 * DAY),
+        tools: ['kubectl', 'helm'],
+        written: false,
+      });
+    }
+  }
   const count = new Map<string, number>();
   for (const { installation, name: toolchain } of toolchains) {
     const key = `${installation}/${toolchain}`;

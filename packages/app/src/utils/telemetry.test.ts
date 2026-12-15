@@ -398,8 +398,30 @@ describe('getTelemetryPageViewPayload', () => {
     ],
     ['/customize/skills/new', { page: 'Add skill' }, '/customize/skills/new'],
     [
-      '/customize/skills/edit/acme/agent-skills/ticket-triage',
+      '/customize/skills/acme/agent-skills/ticket-triage/edit',
       { page: 'Edit skill' },
+      '/customize/skills/*/edit',
+    ],
+    [
+      '/customize/skills/acme/agent-skills/edit',
+      { page: 'Edit skill' },
+      '/customize/skills/*/edit',
+    ],
+    [
+      '/customize/skills/-/git.acme.example/platform/skills/-/ticket-triage/edit',
+      { page: 'Edit skill' },
+      '/customize/skills/*/edit',
+    ],
+    // A repository named `edit`: its root skill's page, no edit.
+    [
+      '/customize/skills/acme/edit',
+      { page: 'Skill detail' },
+      '/customize/skills/*',
+    ],
+    // The former address only redirects to the form's own.
+    [
+      '/customize/skills/edit/acme/agent-skills/ticket-triage',
+      { page: 'Edit skill', view: 'redirect' },
       '/customize/skills/edit/*',
     ],
     [
@@ -427,9 +449,20 @@ describe('getTelemetryPageViewPayload', () => {
       { page: 'Connector registration', view: 'server' },
       '/customize/connectors/new',
     ],
+    // The steps keep the views of their former segments.
+    [
+      '/customize/connectors/new/sign-in',
+      { page: 'Connector registration', view: 'auth' },
+      '/customize/connectors/new/sign-in',
+    ],
+    [
+      '/customize/connectors/new/test',
+      { page: 'Connector registration', view: 'verify' },
+      '/customize/connectors/new/test',
+    ],
     [
       '/customize/connectors/new/auth',
-      { page: 'Connector registration', view: 'auth' },
+      { page: 'Connector registration', view: 'redirect' },
       '/customize/connectors/new/auth',
     ],
     [
@@ -438,8 +471,18 @@ describe('getTelemetryPageViewPayload', () => {
       '/customize/connectors/:installation/:server/edit',
     ],
     [
-      '/customize/connectors/acme-prod/acme-jira/edit/verify',
+      '/customize/connectors/acme-prod/acme-jira/edit/sign-in',
+      { page: 'Connector registration', view: 'auth' },
+      '/customize/connectors/:installation/:server/edit/sign-in',
+    ],
+    [
+      '/customize/connectors/acme-prod/acme-jira/edit/test',
       { page: 'Connector registration', view: 'verify' },
+      '/customize/connectors/:installation/:server/edit/test',
+    ],
+    [
+      '/customize/connectors/acme-prod/acme-jira/edit/verify',
+      { page: 'Connector registration', view: 'redirect' },
       '/customize/connectors/:installation/:server/edit/verify',
     ],
     [
@@ -899,6 +942,7 @@ describe('getTelemetryPageViewPayload', () => {
     '/customize/workflows/acme-prod/rotate-payments-keys/acme-tab',
     '/customize/skills/acme/payments-skills/invoice-triage/used-by',
     '/customize/skills/edit/acme/payments-skills/invoice-triage',
+    '/customize/skills/acme/payments-skills/invoice-triage/edit',
     '/customize/acme-tab',
     '/agent-platform/agents/acme-prod/team-payments/invoice-helper',
     '/agents/acme-prod/team-payments/invoice-helper',
@@ -985,11 +1029,14 @@ describe('getTelemetryPageViewPayload', () => {
       '/customize/agents/gazelle/agent-platform/pr-reviewer/edit/review',
       '/customize/skills/new',
       '/customize/skills/edit/giantswarm/agent-skills/ticket-triage',
+      '/customize/skills/giantswarm/agent-skills/ticket-triage/edit',
       '/customize/skills/giantswarm/agent-skills/ticket-triage',
       '/customize/skills/giantswarm/agent-skills/ticket-triage/instructions',
       '/customize/skills/giantswarm/agent-skills/ticket-triage/used-by',
       '/customize/skills/-/gitea.lab.local/lab/skills/-/ticket-triage',
       '/customize/connectors/new',
+      '/customize/connectors/new/sign-in',
+      '/customize/connectors/new/test',
       '/customize/connectors/new/auth',
       '/customize/connectors/new/verify',
       '/customize/connectors/gazelle/kubernetes',
@@ -1004,6 +1051,8 @@ describe('getTelemetryPageViewPayload', () => {
       '/customize/connectors/gazelle/-/org-gazelle/wiki/tools/x_org-gazelle_wiki_search',
       '/customize/connectors/gazelle/-/org-gazelle/wiki/tools/x_org-gazelle_wiki_search/run',
       '/customize/connectors/gazelle/jira/edit',
+      '/customize/connectors/gazelle/jira/edit/sign-in',
+      '/customize/connectors/gazelle/jira/edit/test',
       '/customize/connectors/gazelle/jira/edit/auth',
       '/customize/connectors/gazelle/jira/edit/verify',
       '/customize/workflows/gazelle/my-workflow',
