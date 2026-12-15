@@ -279,6 +279,29 @@ describe('resolveMusterInstallations', () => {
     ).toThrow('gs.installations.golem.agentPlatform.agentgatewayOrigin');
   });
 
+  it('uses the explicit endpoint for browser links when it replaces a tunnel', () => {
+    const explicitEndpoint = 'https://custom-muster.example.test/mcp';
+    const { installations } = resolve({
+      gs: {
+        installations: {
+          golem: {
+            baseDomain: 'golem.example.test',
+            agentPlatform: {
+              agentgatewayOrigin: 'https://agentgateway-golem.example.test',
+            },
+          },
+        },
+      },
+      muster: {
+        installations: [{ name: 'golem', url: explicitEndpoint }],
+      },
+    });
+    expect(installations.get('golem')).toMatchObject({
+      url: explicitEndpoint,
+      publicUrl: undefined,
+    });
+  });
+
   it('returns an empty map without any configuration', () => {
     const { installations, counts } = resolve({});
 

@@ -133,7 +133,8 @@ export function resolveMusterInstallations(
     seen.add(name);
 
     const base = installations.get(name);
-    const url = entry.getOptionalString('url') ?? base?.url;
+    const explicitUrl = entry.getOptionalString('url');
+    const url = explicitUrl ?? base?.url;
     if (!url) {
       logger.warn(
         `Skipping muster installation '${name}' from muster.installations: it has no url and no gs.installations entry with a baseDomain to derive one from.`,
@@ -149,7 +150,9 @@ export function resolveMusterInstallations(
       headers: readHeaders(entry.getOptionalConfig('headers')) ?? base?.headers,
       prometheusServer:
         entry.getOptionalString('prometheusServer') ?? base?.prometheusServer,
-      publicUrl: entry.getOptionalString('publicUrl') ?? base?.publicUrl,
+      publicUrl:
+        entry.getOptionalString('publicUrl') ??
+        (url === base?.url ? base.publicUrl : undefined),
       source: 'configured',
     });
     if (base) {
