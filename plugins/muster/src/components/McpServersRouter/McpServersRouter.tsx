@@ -93,6 +93,19 @@ function InstallationRoutes({ usedBy }: { usedBy?: ReactElement }) {
           path={`${ORGANIZATION_CONNECTOR_SEGMENT}/:namespace/:server/tools/:tool/*`}
           element={<ToolPage />}
         />
+        {/*
+          Its tool settings: the edit's Test & Tools step alone, which
+          connector-manager saves. Any other `edit` address is no tab of its
+          page, which leads to the page.
+        */}
+        <Route
+          path={`${ORGANIZATION_CONNECTOR_SEGMENT}/:namespace/:server/edit/test`}
+          element={
+            <NewMcpServerEditGate step="test">
+              <NewConnectorTestPage />
+            </NewMcpServerEditGate>
+          }
+        />
         <Route
           path={`${ORGANIZATION_CONNECTOR_SEGMENT}/:namespace/:server/*`}
           element={<ConnectorPage usedBy={usedBy} />}
@@ -118,7 +131,9 @@ function InstallationRoutes({ usedBy }: { usedBy?: ReactElement }) {
  * `<installation>/-/<namespace>/<server>` for an organization's (and per tool
  * beneath it), the
  * registration wizard at `new[/sign-in|/test]` and a connector's edit, the same
- * wizard prefilled, at `<installation>/<server>/edit[/sign-in|/test]`. The
+ * wizard prefilled, at `<installation>/<server>/edit[/sign-in|/test]` (an
+ * organization's: its tool settings alone, at
+ * `<installation>/-/<namespace>/<server>/edit/test`). The
  * static `new` outranks an installation, so `new` is a reserved word here.
  *
  * Both wizards share one NewMcpServerFormProvider, above the muster

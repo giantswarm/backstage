@@ -437,15 +437,38 @@ confirm the exact call first (**Ask**) or is hidden and refused (**Disable**,
 muster's value `Block`),
 from the MCPServer's `spec.approval`: a `rule` for tools without their own
 entry (new ones included) and an entry per tool. The portal shows what muster
-reports (`approval {setting, source, new, unavailable}` and `connectorAdmin` per
-tool from `filter_tools`, `approval` on `core_mcpserver_list`) and writes
-explicit settings; it decides nothing.
+reports (`approval {setting, source, new, unavailable}` per tool from
+`filter_tools`, `approval` on `core_mcpserver_list`) and writes explicit
+settings; it decides nothing.
+
+- **Who writes them** (`hooks/useConnectorWriter.ts`, `lib/connectorManager.ts`):
+  connector-manager, where muster lists `x_connector-manager_get_connector` and
+  its input schema declares `organization` (0.3.0 and later); else muster
+  (`core_mcpserver_set_approval`, in its own namespace). connector-manager 0.2.x
+  ignores `organization` and is not used. A Platform server (label
+  `agent-platform.giantswarm.io/tool-group`) is never sent to connector-manager.
+- **The connector's place**: one in muster's namespace or `public-agents` is
+  asked about by its name alone; an organization's with `organization`, and
+  `public: true` in its public namespace, found by its namespace in
+  agent-manager's `list_organizations`, never from the namespace's name. When
+  the namespace is none of the person's organizations', its tool settings say
+  so and cannot be changed.
+- **Rights**: `get_connector`'s `permissions.updateConnector` for that
+  connector. `false` disables Edit, _Change tool settings_ and the step's
+  controls, naming the right (update on MCP servers in the connector's
+  namespace); absent, or without connector-manager, they stay enabled and a
+  refused save says the same. The portal does not read muster's
+  `connectorAdmin`. A refused write is never sent through the other writer.
+- **An organization's connector**: with connector-manager, _Change tool
+  settings_ opens the step at `…/-/<namespace>/<connector>/edit/test`, saved
+  with `set_connector_approval` at its place; its Edit stays off. Without
+  connector-manager its tool settings stay closed.
 
 - **Wizard step 3, Test & Tools** (`…/new/test`, `…/<connector>/edit/test`):
   headed _Tool permissions_ while it shows the tool settings, on any installation,
   else _Test the connection_ (connecting or waiting for a sign-in included);
-  the heading is decided once that is known and does not change in between. A
-  connector admin (`connectorAdmin`) gets presets (_Recommended_: read-only tools Allow, the rest Ask, rule Ask; _Allow all_;
+  the heading is decided once that is known and does not change in between.
+  A person who may change the connector gets presets (_Recommended_: read-only tools Allow, the rest Ask, rule Ask; _Allow all_;
   _Ask all_) as a `SegmentedToggleGroup` that applies a preset only on a press,
   the rule for new tools and `Allow · Ask · Disable` per tool, each a
   `SegmentedRadioGroup` (ui-react); everyone else sees badges. Every listed
@@ -453,8 +476,9 @@ explicit settings; it decides nothing.
   the stored value stays `Block`. The rule takes _Disable_ (hides tools added
   later) where
   `core_mcpserver_set_approval`'s `approval.rule` enum does. _Done_ saves every
-  tool explicitly (`{name, approval: {rule, tools}}`), nothing on an unchanged
-  reviewed connector.
+  tool explicitly (`{name, approval: {rule, tools}}`, with the connector's
+  place through connector-manager), nothing on an unchanged reviewed
+  connector.
 - **Reviewed or not**: only settings with tools' own entries are reviewed; they
   open as saved, tools without an entry marked _New_, blocked tools as rows of
   their own. Otherwise the step opens on the preset the governance mode picks:
@@ -469,11 +493,13 @@ explicit settings; it decides nothing.
   muster reports none (unknown).
 - **Create**: `core_mcpserver_create` carries the mode's `preset` where its
   input schema declares one.
-- **Stale saves**: _Done_ re-reads the settings (`core_mcpserver_list`) first;
-  if another admin changed them it writes nothing, shows the current settings
-  under the person's changes and asks to press _Done_ again. Where
-  `core_mcpserver_set_approval` takes `expectedGeneration` it carries that
-  read's generation, and muster's `conflict: …` shows the same way.
+- **Stale saves**: _Done_ re-reads the settings (`core_mcpserver_list`, or
+  connector-manager's `get_connector`) first; if another admin changed them it
+  writes nothing, shows the current settings under the person's changes and
+  asks to press _Done_ again. Where the write takes a precondition it carries
+  that read's (muster's `expectedGeneration`, connector-manager's `ifMatch`
+  etag), and the refusal (`conflict: …`, `precondition_failed: …`) shows the
+  same way.
 - **Degraded**: without a `core_mcpserver_set_approval` taking `approval` the
   step is read-only. With `source: unavailable` it says muster reports every
   tool as Ask and _Done_ saves nothing. With `approval.unavailable` (muster's
@@ -486,8 +512,8 @@ explicit settings; it decides nothing.
   namespace; unreadable namespaces or a failed read say agents may be allowed
   without being named, never "nobody". A connector not reviewed says once what
   every tool does meanwhile (_Allow — not reviewed_, _Ask — not reviewed_), with
-  _Review tool settings_ for admins or a pointer to `spec.approval` in Git for
-  GitOps connectors.
+  _Review tool settings_ unless connector-manager says the person may not
+  change it, or a pointer to `spec.approval` in Git for GitOps connectors.
 
 #### An agent's tool approval
 

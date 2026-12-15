@@ -52,9 +52,11 @@ import {
 } from '@backstage/ui';
 import MoreVertIcon from '@material-ui/icons/MoreVert';
 import {
-  connectorAdminOf,
   connectorAuthName,
+  connectorToolNamePrefix,
+  isOrganizationServer,
   MCPServer,
+  MUSTER_NAMESPACE,
   type MCPServerSeverity,
   mcpServerStateSeverity,
   worstSeverity,
@@ -130,9 +132,11 @@ import { useConnectorUsage } from './hooks/useConnectorUsage';
 import { CONNECTOR_USAGE_DAYS, rowServers } from './utils/connectorUsage';
 import {
   connectorEditBlock,
-  NO_EDIT_RIGHTS_REASON,
+  noEditRightsReason,
   SESSION_ACTIONS_REASON,
+  toolSettingsBlock,
 } from './connectorEdit';
+import { useConnectorWriter } from '../../hooks/useConnectorWriter';
 
 /** How long a success toast stays, as on the platform's other deletes. */
 const TOAST_TIMEOUT_MS = 6000;
@@ -376,25 +380,44 @@ function ConnectorPageContent({
       ? wizardLinks('connect', { name: singular.getName(), installation })
       : undefined;
   const gitOpsManaged = singular ? isGitOpsManaged(singular) : false;
+  // Who writes its tool settings: connector-manager where muster serves one
+  // that takes `organization`, at the connector's place, else muster.
+  const writer = useConnectorWriter(singular, installation, {
+    enabled: authenticated,
+  });
   // Tool approval: its settings change at the edit's Test & Tools step, and
-  // the tools it blocks are listed although muster hides them.
+  // the tools it blocks are listed although muster hides them. An
+  // organization's connector has that step alone, where connector-manager
+  // writes them.
+  const settingsBlock = toolSettingsBlock(editBlock, writer);
   const settingsHref =
-    singular && !editBlock
-      ? wizardLinks('test', { name: singular.getName(), installation })
+    singular && !settingsBlock
+      ? wizardLinks('test', {
+          name: singular.getName(),
+          installation,
+          namespace: isOrganizationServer(singular)
+            ? singular.getNamespace()
+            : undefined,
+        })
       : undefined;
-  // Whether this person may change the connector: muster's own review as
-  // them (`connectorAdmin` on each of its tools, a SelfSubjectAccessReview
-  // for `update` on MCPServers in its namespace), which is the check the
-  // save is refused on. Unknown (no tools listed yet, an older muster) leaves
-  // Edit enabled; a refused save then says why.
-  const canEdit = connectorAdminOf(tools.tools ?? []);
+  // Whether this person may change the connector: connector-manager's review
+  // as them (`get_connector`'s `permissions.updateConnector`), a hint the
+  // write checks again. Unknown (connector-manager not used here, still
+  // asked, a failed read) leaves Edit and the tool settings enabled; a
+  // refused save then says why.
+  const canEdit =
+    writer.kind === 'connector-manager' ? writer.updateConnector : undefined;
   const noEditRights = canEdit === false;
+  const noEditRightsText = noEditRightsReason(
+    singular?.getNamespace() ?? MUSTER_NAMESPACE,
+  );
   const blockedTools = useMemo(() => {
     const approval = singular?.getApproval();
     if (!singular || !approval?.tools) {
       return undefined;
     }
-    const prefix = singular.getToolNamePrefix();
+    // An organization's connector's tools carry its namespace.
+    const prefix = connectorToolNamePrefix(singular);
     return Object.entries(approval.tools)
       .filter(([, setting]) => setting === 'Block')
       .map(([tool]) => `${prefix}_${tool}`)
@@ -425,17 +448,25 @@ function ConnectorPageContent({
       onAction: () => setJsonOpen(true),
     });
   }
-  // Offered whenever the connector can be edited, enabled unless muster said
-  // the person may not (as Edit is): where that is not known yet (tools
-  // loading, none listed, an older muster) a refused save explains itself, and
-  // the settings step says when muster takes no tool settings.
+  // Offered whenever the settings can be changed here, enabled unless
+  // connector-manager said the person may not (as Edit is): where that is not
+  // known a refused save explains itself, and the settings step says when
+  // muster takes no tool settings. An organization's connector whose place
+  // is not known says why its settings are not offered.
   if (singular && settingsHref) {
     menu.push({
       id: 'change-tool-settings',
       label: 'Change tool settings',
       href: noEditRights ? undefined : settingsHref,
       isDisabled: noEditRights,
-      ...(noEditRights && { disabledReason: NO_EDIT_RIGHTS_REASON }),
+      ...(noEditRights && { disabledReason: noEditRightsText }),
+    });
+  } else if (singular && settingsBlock?.cause === 'unplaced') {
+    menu.push({
+      id: 'change-tool-settings',
+      label: 'Change tool settings',
+      isDisabled: true,
+      disabledReason: settingsBlock.reason,
     });
   }
   if (canSignOut) {
@@ -734,7 +765,7 @@ function ConnectorPageContent({
         <DisabledAction
           reason={
             noEditRights
-              ? NO_EDIT_RIGHTS_REASON
+              ? noEditRightsText
               : (editBlock?.reason ??
                 'The connector wizard is not available here.')
           }
@@ -819,6 +850,7 @@ function ConnectorPageContent({
                   searchState={toolSearch}
                   blockedTools={blockedTools}
                   settingsHref={settingsHref}
+                  mayChangeSettings={canEdit}
                   settingsInGit={gitOpsManaged}
                   newToolsRule={singular?.getApproval()?.rule}
                 />

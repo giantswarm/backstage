@@ -113,8 +113,9 @@ describe('musterFixtureApi in the fixture scenarios', () => {
   it('serves the scenario’s data set', async () => {
     setFixtureScenarioForTests('empty');
     const empty = await musterFixtureApi(servers).listServers('meadow');
-    // Only the contributed servers: the data set has no connectors.
+    // Only the servers behind muster: the data set has no connectors.
     expect((empty.mcpServers ?? []).map(s => s.name)).toEqual([
+      'connector-manager',
       'agent-manager',
     ]);
 

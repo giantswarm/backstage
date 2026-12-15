@@ -68,7 +68,6 @@ describe('the connector writes in fixture mode', () => {
       expect(Object.values(approval?.tools ?? {})).toContain('Block');
 
       const tools = await toolsOf(name);
-      expect(tools.every(tool => tool.connectorAdmin === true)).toBe(true);
       expect(tools.some(tool => tool.name.includes('_delete_'))).toBe(false);
       expect(tools.filter(tool => tool.approval?.new)).toHaveLength(1);
       expect(
@@ -104,17 +103,7 @@ describe('the connector writes in fixture mode', () => {
       ).toBe(true);
     });
 
-    it('models a person who may not edit on the second installation: no connectorAdmin, writes refused', async () => {
-      const own = (
-        await api.filterTools({
-          installation: 'fennel',
-          pattern: 'x_*',
-          limit: 200,
-        })
-      ).tools?.filter(tool => tool.connectorAdmin !== undefined);
-      expect(own?.length).toBeGreaterThan(0);
-      expect(own?.every(tool => tool.connectorAdmin === false)).toBe(true);
-
+    it('models a person who may not edit on the second installation: writes refused', async () => {
       const server = (await api.listServers('fennel')).mcpServers?.find(
         entry => entry.state === 'Connected',
       );
@@ -252,6 +241,70 @@ describe('the connector writes in fixture mode', () => {
           status: 422,
         }),
       );
+    });
+  });
+
+  describe('connector-manager', () => {
+    const GET = 'x_connector-manager_get_connector';
+    const SET = 'x_connector-manager_set_connector_approval';
+    const organizationOf = (role: string) =>
+      inInstallation(baseDataSet().organizations, INSTALLATION).find(
+        organization =>
+          organization.state === 'ready' && organization.role === role,
+      )!;
+
+    it.each([
+      ['admin', true],
+      ['user', false],
+      ['editor', undefined],
+    ])(
+      "answers the person's right to update an organization's wiki where they are its %s",
+      async (role, updateConnector) => {
+        const { name, namespace } = organizationOf(role);
+        const answer = (await call(GET, {
+          name: 'wiki',
+          organization: name,
+        })) as { namespace: string; permissions: object };
+
+        expect(answer.namespace).toBe(namespace);
+        expect(answer.permissions).toEqual(
+          updateConnector === undefined
+            ? {}
+            : { updateConnector, deleteConnector: updateConnector },
+        );
+      },
+    );
+
+    it("saves muster's own connector's settings by its name, refusing a stale etag", async () => {
+      const name = named('Connected');
+      const { etag } = (await call(GET, { name })) as { etag: string };
+      const approval = { rule: 'Block', tools: {} };
+
+      await call(SET, { name, approval, ifMatch: etag });
+      expect(objectOf(name)?.getApproval()).toEqual(approval);
+      await expect(
+        call(SET, { name, approval, ifMatch: etag }),
+      ).rejects.toThrow(/^precondition_failed: /);
+    });
+
+    it('refuses a write where the person may not update the connector, or their right is not known', async () => {
+      for (const role of ['user', 'editor']) {
+        await expect(
+          call(SET, {
+            name: 'wiki',
+            organization: organizationOf(role).name,
+            approval: { rule: 'Ask' },
+          }),
+        ).rejects.toThrow(
+          /^forbidden: you may not update connectors \(mcpservers\.muster\.giantswarm\.io\) in namespace /,
+        );
+      }
+    });
+
+    it('runs on the second installation nowhere', async () => {
+      await expect(
+        api.callTool(GET, { name: 'anything' }, 'fennel'),
+      ).rejects.toThrow(`Tool not found: ${GET}`);
     });
   });
 

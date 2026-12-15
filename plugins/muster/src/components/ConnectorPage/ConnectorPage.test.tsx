@@ -814,7 +814,7 @@ describe('ConnectorPage', () => {
   });
 
   describe('tool settings and edit rights', () => {
-    const approved = (connectorAdmin?: boolean) => {
+    const approved = () => {
       const api = makeApi();
       api.filterTools.mockResolvedValue({
         total: 2,
@@ -826,20 +826,86 @@ describe('ConnectorPage', () => {
             summary: 'Find tickets with a query',
             annotations: { readOnlyHint: true },
             approval: { setting: 'allow', source: 'tool' },
-            ...(connectorAdmin !== undefined && { connectorAdmin }),
           },
           {
             name: 'x_jira_add_comment',
             approval: { setting: 'ask', source: 'tool' },
-            ...(connectorAdmin !== undefined && { connectorAdmin }),
           },
         ] as never,
       });
       return api;
     };
 
+    /**
+     * connector-manager behind muster: `get_connector` taking
+     * `organization` (0.3.0 and later) unless `older`, none at all when
+     * `absent`, answering `permissions`, or failing with `getError`;
+     * agent-manager listing `organizations`.
+     */
+    const withConnectorManager = (
+      api: ReturnType<typeof makeApi>,
+      {
+        permissions,
+        older = false,
+        absent = false,
+        getError,
+        organizations = [],
+      }: {
+        permissions?: { updateConnector?: boolean };
+        older?: boolean;
+        absent?: boolean;
+        getError?: Error;
+        organizations?: object[];
+      },
+    ) => {
+      api.describeTool.mockImplementation(async (name: string) => {
+        if (absent && name === 'x_connector-manager_get_connector') {
+          throw new Error(`Tool not found: ${name}`);
+        }
+        return {
+          name,
+          description: 'A tool.',
+          inputSchema: {
+            type: 'object',
+            properties:
+              name === 'x_connector-manager_get_connector'
+                ? { name: {}, ...(!older && { organization: {}, public: {} }) }
+                : {},
+          },
+        };
+      });
+      api.callTool.mockImplementation(async (tool: string, args?: unknown) => {
+        if (tool === 'x_connector-manager_get_connector') {
+          if (getError) {
+            throw getError;
+          }
+          return {
+            name: (args as { name: string }).name,
+            namespace: 'agent-platform',
+            spec: {},
+            etag: '"e1"',
+            ...(permissions && { permissions }),
+          };
+        }
+        if (tool === 'x_agent-manager_list_organizations') {
+          return { organizations };
+        }
+        return {};
+      });
+      return api;
+    };
+
+    const getConnectorCalls = (api: ReturnType<typeof makeApi>) =>
+      api.callTool.mock.calls.filter(
+        ([tool]) => tool === 'x_connector-manager_get_connector',
+      );
+
     it('moves Change tool settings into the menu next to Edit, leading to the wizard step', async () => {
-      await renderAt(`${BASE}/jira`, { api: approved(true) });
+      await renderAt(`${BASE}/jira`, {
+        api: withConnectorManager(approved(), {
+          permissions: { updateConnector: true },
+        }),
+      });
       await screen.findByText('search_issues');
 
       // Not on the tab any more.
@@ -856,16 +922,20 @@ describe('ConnectorPage', () => {
       ).toHaveAttribute('href', `${BASE}/jira/edit/test`);
     });
 
-    it('disables Edit and Change tool settings, saying the person has no rights, when muster reports connectorAdmin false', async () => {
-      await renderAt(`${BASE}/jira`, { api: approved(false) });
+    it('disables Edit and Change tool settings, naming the right, when connector-manager says the person may not update it', async () => {
+      const api = withConnectorManager(approved(), {
+        permissions: { updateConnector: false },
+      });
+      await renderAt(`${BASE}/jira`, { api });
       await screen.findByText('search_issues');
 
-      const edit = screen.getByRole('button', { name: 'Edit' });
-      expect(edit).toBeDisabled();
-      expect(edit).toHaveAccessibleDescription(/don't have rights to edit/);
-      await userEvent.hover(edit.parentElement!);
-      expect(await screen.findByRole('tooltip')).toHaveTextContent(
-        /Ask a connector admin/,
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled(),
+      );
+      expect(
+        screen.getByRole('button', { name: 'Edit' }),
+      ).toHaveAccessibleDescription(
+        /update MCP servers in the namespace agent-platform/,
       );
 
       await userEvent.click(
@@ -876,25 +946,73 @@ describe('ConnectorPage', () => {
       });
       expect(item).toHaveAttribute('aria-disabled', 'true');
       expect(item).not.toHaveAttribute('href');
-      expect(item).toHaveAccessibleDescription(/don't have rights to edit/);
-
-      expect(within(item).getByText(/Ask a connector admin/)).toBeVisible();
+      expect(item).toHaveAccessibleDescription(
+        /update MCP servers in the namespace agent-platform/,
+      );
+      // One of the platform's Public connectors: asked about by its name.
+      expect(getConnectorCalls(api)).toEqual([
+        ['x_connector-manager_get_connector', { name: 'jira' }, 'gazelle'],
+      ]);
     });
 
-    it('leaves Edit enabled where muster does not say, and a refused save explains', async () => {
-      await renderAt(`${BASE}/jira`, { api: approved(undefined) });
-      await screen.findByText('search_issues');
+    it.each([
+      ['connector-manager does not know', { permissions: {} }, 1],
+      [
+        'get_connector fails',
+        { getError: new Error('internal_error: the call failed') },
+        1,
+      ],
+      // 0.2.x ignores `organization` and acts in muster's namespace.
+      ['connector-manager is older than 0.3.0', { older: true }, 0],
+      ['no connector-manager runs', { absent: true }, 0],
+    ])(
+      'leaves Edit and Change tool settings enabled where %s',
+      async (_case, setup, asked) => {
+        const api = withConnectorManager(approved(), setup);
+        await renderAt(`${BASE}/jira`, { api });
+        await screen.findByText('search_issues');
+        await waitFor(() =>
+          expect(api.describeTool).toHaveBeenCalledWith(
+            'x_connector-manager_get_connector',
+            'gazelle',
+          ),
+        );
+        await waitFor(() => expect(getConnectorCalls(api)).toHaveLength(asked));
+
+        expect(screen.getByRole('button', { name: 'Edit' })).toBeEnabled();
+        await userEvent.click(
+          screen.getByRole('button', { name: 'More actions' }),
+        );
+        // Enabled, leading to the step, where Edit is: a refused save says why.
+        const item = screen.getByRole('menuitem', {
+          name: 'Change tool settings',
+        });
+        expect(item).not.toHaveAttribute('aria-disabled', 'true');
+        expect(item).toHaveAttribute('href', `${BASE}/jira/edit/test`);
+      },
+    );
+
+    it('never asks connector-manager about a Platform server', async () => {
+      mockServers = [
+        ...makeServers(),
+        makeServer({
+          name: 'agent-manager',
+          labels: { [TOOL_GROUP_LABEL]: 'agent-platform' },
+        }),
+      ];
+      const api = withConnectorManager(approved(), {
+        permissions: { updateConnector: false },
+      });
+      await renderAt(`${BASE}/agent-manager`, { api });
+      await waitFor(() =>
+        expect(api.describeTool).toHaveBeenCalledWith(
+          'x_connector-manager_get_connector',
+          'gazelle',
+        ),
+      );
 
       expect(screen.getByRole('button', { name: 'Edit' })).toBeEnabled();
-      await userEvent.click(
-        screen.getByRole('button', { name: 'More actions' }),
-      );
-      // Enabled, leading to the step, where Edit is: a refused save says why.
-      const item = screen.getByRole('menuitem', {
-        name: 'Change tool settings',
-      });
-      expect(item).not.toHaveAttribute('aria-disabled', 'true');
-      expect(item).toHaveAttribute('href', `${BASE}/jira/edit/test`);
+      expect(getConnectorCalls(api)).toEqual([]);
     });
 
     it('offers Change tool settings, enabled, for a connector that lists no tool (a Block rule hides them all)', async () => {
@@ -914,6 +1032,145 @@ describe('ConnectorPage', () => {
       expect(
         screen.getByRole('menuitem', { name: 'Change tool settings' }),
       ).toHaveAttribute('href', `${BASE}/jira/edit/test`);
+    });
+
+    describe("of an organization's connector", () => {
+      const acmeWiki = (namespace: string) =>
+        makeServer({ name: 'wiki', namespace, displayName: 'Acme wiki' });
+      const ACME = {
+        name: 'acme',
+        namespace: 'org-acme',
+        publicNamespace: 'public-agents-acme',
+      };
+
+      it.each([
+        ['org-acme', { name: 'wiki', organization: 'acme' }],
+        [
+          'public-agents-acme',
+          { name: 'wiki', organization: 'acme', public: true },
+        ],
+      ])(
+        'offers them in %s, asking connector-manager at its organization, while Edit stays off',
+        async (namespace, place) => {
+          mockServers = [...makeServers(), acmeWiki(namespace)];
+          const api = withConnectorManager(approved(), {
+            permissions: { updateConnector: true },
+            organizations: [ACME],
+          });
+          await renderAt(`${BASE}/-/${namespace}/wiki`, { api });
+          await waitFor(() => expect(getConnectorCalls(api)).toHaveLength(1));
+          expect(getConnectorCalls(api)).toEqual([
+            ['x_connector-manager_get_connector', place, 'gazelle'],
+          ]);
+          expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled();
+
+          await userEvent.click(
+            screen.getByRole('button', { name: 'More actions' }),
+          );
+          expect(
+            await screen.findByRole('menuitem', {
+              name: 'Change tool settings',
+            }),
+          ).toHaveAttribute('href', `${BASE}/-/${namespace}/wiki/edit/test`);
+        },
+      );
+
+      it("asks about one of the platform's Public connectors by its name alone, as muster's own", async () => {
+        mockServers = [...makeServers(), acmeWiki('public-agents')];
+        const api = withConnectorManager(approved(), {
+          permissions: { updateConnector: true },
+          organizations: [ACME],
+        });
+        await renderAt(`${BASE}/-/public-agents/wiki`, { api });
+        await waitFor(() => expect(getConnectorCalls(api)).toHaveLength(1));
+
+        expect(getConnectorCalls(api)).toEqual([
+          ['x_connector-manager_get_connector', { name: 'wiki' }, 'gazelle'],
+        ]);
+        expect(api.callTool).not.toHaveBeenCalledWith(
+          'x_agent-manager_list_organizations',
+          expect.anything(),
+          expect.anything(),
+        );
+        await userEvent.click(
+          screen.getByRole('button', { name: 'More actions' }),
+        );
+        expect(
+          screen.getByRole('menuitem', { name: 'Change tool settings' }),
+        ).toHaveAttribute('href', `${BASE}/-/public-agents/wiki/edit/test`);
+      });
+
+      it('lists a tool its settings disable by its own name, its namespace in the prefix', async () => {
+        mockServers = [
+          ...makeServers(),
+          makeServer({
+            name: 'wiki',
+            namespace: 'org-acme',
+            spec: { approval: { rule: 'Ask', tools: { edit_page: 'Block' } } },
+          }),
+        ];
+        const api = makeApi();
+        api.filterTools.mockResolvedValue({
+          total: 1,
+          filtered_count: 1,
+          truncated: false,
+          tools: [
+            {
+              name: 'x_org-acme_wiki_search',
+              approval: { setting: 'ask', source: 'connector' },
+            },
+          ] as never,
+        });
+        await renderAt(`${BASE}/-/org-acme/wiki`, { api });
+
+        expect(await screen.findByText('edit_page')).toBeInTheDocument();
+        expect(screen.queryByText(/x_wiki_edit_page/)).not.toBeInTheDocument();
+      });
+
+      it("says why they can't be changed when its organization is none of the person's, asking nothing", async () => {
+        mockServers = [...makeServers(), acmeWiki('public-agents-quince')];
+        const api = withConnectorManager(approved(), {
+          permissions: { updateConnector: true },
+          organizations: [ACME],
+        });
+        await renderAt(`${BASE}/-/public-agents-quince/wiki`, { api });
+
+        await userEvent.click(
+          screen.getByRole('button', { name: 'More actions' }),
+        );
+        const item = await screen.findByRole('menuitem', {
+          name: 'Change tool settings',
+        });
+        expect(item).toHaveAttribute('aria-disabled', 'true');
+        expect(item).toHaveAccessibleDescription(
+          /organization of the namespace public-agents-quince/,
+        );
+        expect(getConnectorCalls(api)).toEqual([]);
+      });
+
+      it('leaves them out where connector-manager is not used', async () => {
+        mockServers = [...makeServers(), acmeWiki('org-acme')];
+        const api = approved();
+        await renderAt(`${BASE}/-/org-acme/wiki`, { api });
+        await waitFor(() =>
+          expect(api.describeTool).toHaveBeenCalledWith(
+            'x_connector-manager_get_connector',
+            'gazelle',
+          ),
+        );
+
+        await userEvent.click(
+          screen.getByRole('button', { name: 'More actions' }),
+        );
+        expect(
+          screen.queryByRole('menuitem', { name: 'Change tool settings' }),
+        ).not.toBeInTheDocument();
+        expect(api.callTool).not.toHaveBeenCalledWith(
+          'x_agent-manager_list_organizations',
+          expect.anything(),
+          expect.anything(),
+        );
+      });
     });
   });
 

@@ -175,6 +175,8 @@ describe('MusterFixtureApi', () => {
         { server: 'agent-manager', tools: { get_info: getInfo } },
       ]),
     ]).toEqual([
+      'x_connector-manager_get_connector',
+      'x_connector-manager_set_connector_approval',
       'x_agent-manager_get_info',
       'core_mcpserver_detect',
       'core_mcpserver_validate',
