@@ -211,9 +211,14 @@ services through agentgateway — and the origin the chart itself writes as
 `apiBaseUrl` when it renders the Backstage app-config. It is the only route the
 portal uses to reach kagent. No path: gRPC is matched by service, not by prefix.
 
-`agentPlatform.kagent.installations` overrides this. When present it also acts
-as the **allowlist**, which is worth setting since kagent is only deployed on
-some installations:
+An installation's `gs.installations.<name>.agentPlatform` block, which
+giantswarm-platform-manager renders, decides first: `enabled: true` makes it a
+target, at its `gatewayUrl` when set (a tunnel to agentgateway's in-cluster
+listener), and `enabled: false` keeps it out of the derived fleet.
+
+`agentPlatform.kagent.installations` adds its entries next to those and
+overrides their origin with `apiBaseUrl`. When neither names an installation,
+every installation with a `baseDomain` is tried:
 
 ```yaml
 agentPlatform:

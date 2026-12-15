@@ -8,6 +8,10 @@ import {
   type JsonObject,
 } from '@bufbuild/protobuf';
 import { MESSAGE_TEXT_MAX_LENGTH } from '@giantswarm/backstage-plugin-agent-platform-common';
+import {
+  readInstallationAgentPlatform,
+  type InstallationAgentPlatform,
+} from '@giantswarm/backstage-plugin-gs-node';
 import type { MessageImagePart } from './messageImages';
 import {
   Code,
@@ -314,11 +318,14 @@ export interface ListSessionTasksOptions {
 /**
  * Resolve the installations this proxy can target, keyed by name.
  *
- * `agentPlatform.kagent.installations`, when present, acts as the allowlist and
- * each entry's `apiBaseUrl` overrides the derived origin. When absent, every
- * `gs.installations` entry with a `baseDomain` is derived — kagent is only
- * deployed on some installations, and the ones without it simply fail per
- * request and are reported as "not installed".
+ * Every `gs.installations` entry whose `agentPlatform.enabled` is `true` is a
+ * target, at its `agentPlatform.gatewayUrl` or else the origin derived from
+ * its base domain. `agentPlatform.kagent.installations`, when present, adds
+ * its entries too, and each entry's `apiBaseUrl` overrides the origin. When
+ * neither names an installation, every `gs.installations` entry with a
+ * `baseDomain` is derived, except one whose `agentPlatform.enabled` is
+ * `false` — kagent is only deployed on some installations, and the ones
+ * without it simply fail per request and are reported as "not installed".
  *
  * Installations that resolve to no URL are logged once at init and omitted.
  */
@@ -330,24 +337,37 @@ export function readKagentInstallationsFromConfig(
 
   const gsInstallations = config.getOptionalConfig('gs.installations');
   const baseDomains = new Map<string, string | undefined>();
+  const platforms = new Map<string, InstallationAgentPlatform>();
   for (const name of gsInstallations?.keys() ?? []) {
     baseDomains.set(
       name,
       gsInstallations?.getOptionalString(`${name}.baseDomain`),
     );
+    platforms.set(name, readInstallationAgentPlatform(gsInstallations, name));
   }
 
   const overrides = config.getOptionalConfig(
     'agentPlatform.kagent.installations',
   );
-  // The explicit block is the allowlist when present; otherwise fan out to the
-  // whole configured fleet.
-  const names = overrides ? overrides.keys() : [...baseDomains.keys()];
+  const enabled = [...platforms]
+    .filter(([, platform]) => platform.enabled === true)
+    .map(([name]) => name);
+  const named = [...new Set([...enabled, ...(overrides?.keys() ?? [])])];
+  // The installations the configuration names; otherwise fan out to the
+  // whole configured fleet but the ones without the platform.
+  const names =
+    named.length > 0
+      ? named
+      : [...baseDomains.keys()].filter(
+          name => platforms.get(name)?.enabled !== false,
+        );
 
   for (const name of names) {
     const explicitUrl = overrides?.getOptionalString(`${name}.apiBaseUrl`);
     const apiBaseUrl =
-      explicitUrl ?? deriveKagentApiBaseUrl(baseDomains.get(name));
+      explicitUrl ??
+      platforms.get(name)?.gatewayUrl ??
+      deriveKagentApiBaseUrl(baseDomains.get(name));
 
     if (!apiBaseUrl) {
       logger.info(

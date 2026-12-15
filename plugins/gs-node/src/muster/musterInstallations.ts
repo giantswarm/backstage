@@ -4,6 +4,7 @@ import {
   MusterInstallationConfig,
   readMusterServerFromConfig,
 } from './MusterMcpClient';
+import { readInstallationAgentPlatform } from '../installations';
 
 /**
  * Where a muster installation entry came from: `derived` from a
@@ -77,7 +78,9 @@ function readHeaders(
  * the entries configured for the plugin.
  *
  * 1. Every `gs.installations` entry with a `baseDomain` yields a derived entry
- *    at `https://muster.<baseDomain>/mcp`. Whether the installation actually
+ *    at `https://muster.<baseDomain>/mcp`, or at `<gatewayUrl>/mcp` when its
+ *    `agentPlatform.gatewayUrl` is set; none when its `agentPlatform.enabled`
+ *    is `false`. Whether the installation actually
  *    runs muster is not this reader's question: the frontend lists only the
  *    installations whose inventory has the `muster.giantswarm.io` API group,
  *    and the reachability probe reports the endpoints this portal cannot reach.
@@ -101,9 +104,15 @@ export function resolveMusterInstallations(
 
   const gsInstallations = config.getOptionalConfig('gs.installations');
   for (const name of gsInstallations?.keys() ?? []) {
-    const url = deriveMusterUrl(
-      gsInstallations?.getOptionalString(`${name}.baseDomain`),
-    );
+    const platform = readInstallationAgentPlatform(gsInstallations, name);
+    if (platform.enabled === false) {
+      continue;
+    }
+    const url = platform.gatewayUrl
+      ? `${platform.gatewayUrl}/mcp`
+      : deriveMusterUrl(
+          gsInstallations?.getOptionalString(`${name}.baseDomain`),
+        );
     if (!url) {
       continue;
     }

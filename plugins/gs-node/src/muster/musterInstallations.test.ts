@@ -227,6 +227,35 @@ describe('resolveMusterInstallations', () => {
     expect(installations.size).toBe(3);
   });
 
+  it('derives nothing for an installation without the platform, and goes through its gateway where it has one', () => {
+    const { installations, counts } = resolve({
+      gs: {
+        installations: {
+          gazelle: { baseDomain: 'gazelle.example.test' },
+          golem: {
+            baseDomain: 'golem.example.test',
+            agentPlatform: {
+              enabled: true,
+              gatewayUrl: 'https://agentgateway-golem.agent-platform.svc:8443/',
+            },
+          },
+          snail: {
+            baseDomain: 'snail.example.test',
+            agentPlatform: { enabled: false },
+          },
+        },
+      },
+    });
+
+    expect([...installations.keys()]).toEqual(['gazelle', 'golem']);
+    expect(installations.get('golem')).toEqual({
+      name: 'golem',
+      url: 'https://agentgateway-golem.agent-platform.svc:8443/mcp',
+      source: 'derived',
+    });
+    expect(counts).toEqual({ derived: 2, configured: 0, total: 2 });
+  });
+
   it('returns an empty map without any configuration', () => {
     const { installations, counts } = resolve({});
 

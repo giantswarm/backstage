@@ -28,26 +28,27 @@ A key works only in the channel it is meant for:
 
 ## Quick reference
 
-| Key                                                       | Default    | Required?                                      | Without it                                                               |
-| --------------------------------------------------------- | ---------- | ---------------------------------------------- | ------------------------------------------------------------------------ |
-| `app.portals.agentPlatform`                               | `false`    | Yes, to serve the shell to everyone            | Shell only for people who opt in with the `agent-platform-shell` flag    |
-| `app.portals.platformPortal`                              | `true`     | No                                             | —                                                                        |
-| `app.extensions: page:agent-platform`                     | enabled    | No                                             | —                                                                        |
-| `gs.features.platformSection.enabled`                     | `false`    | No                                             | No `/platform` route and no Platform item in the rail                    |
-| `gs.installations.<name>.baseDomain`                      | —          | Yes, per installation running the platform     | No kagent, muster, Mimir or avatar endpoint can be derived               |
-| `gs.installations.<name>.mimirEnabled`                    | `true`     | Set `false` on installations without Mimir     | Usage metrics are requested from a Mimir that does not exist             |
-| `gs.installations.<name>.mimir`                           | own Mimir  | Where the series are in another Mimir          | Usage metrics are read from `observability.<baseDomain>`, unfiltered     |
-| `gs.installations.<name>.currency`                        | USD        | No                                             | Costs shown in USD                                                       |
-| `agentPlatform.kagent.installations`                      | derived    | No                                             | Every installation with a `baseDomain` is tried                          |
-| `agentPlatform.kagent.*` timeouts and bounds              | see below  | No                                             | —                                                                        |
-| `agentPlatform.skills.repositories`                       | `[]`       | Yes, for skills                                | No Skills tab, no skills step in the agent flows                         |
-| `integrations.github` (Backstage integration)             | —          | Yes, in production with github.com skill repos | Anonymous GitHub API, 60 requests per hour shared by the backend         |
-| `gs.github` or `auth.providers.github`                    | —          | Yes, for the skill pull-request flows          | Adding or editing a skill cannot get a GitHub token                      |
-| `agentPlatform.metaAgents.<role>`                         | unset      | No                                             | The feature that role lights up stays hidden                             |
-| `agentPlatform.integrations.slack`                        | `false`    | No                                             | No Slack banner on the new-session home                                  |
-| `agentPlatform.integrations.slackDocsUrl`                 | GS docs    | No                                             | The Slack banner links to docs.giantswarm.io                             |
-| `agentPlatform.models.contextWindows`                     | `{}`       | No                                             | The context indicator shows raw token counts instead of a percentage     |
-| `@backstage/plugin-user-settings-backend` + persistent DB | registered | Yes, for roaming pins, favorites, dismissals   | State is lost on backend restart (in-memory SQLite) or stays per browser |
+| Key                                                       | Default    | Required?                                      | Without it                                                                   |
+| --------------------------------------------------------- | ---------- | ---------------------------------------------- | ---------------------------------------------------------------------------- |
+| `app.portals.agentPlatform`                               | `false`    | Yes, to serve the shell to everyone            | Shell only for people who opt in with the `agent-platform-shell` flag        |
+| `app.portals.platformPortal`                              | `true`     | No                                             | —                                                                            |
+| `app.extensions: page:agent-platform`                     | enabled    | No                                             | —                                                                            |
+| `gs.features.platformSection.enabled`                     | `false`    | No                                             | No `/platform` route and no Platform item in the rail                        |
+| `gs.installations.<name>.baseDomain`                      | —          | Yes, per installation running the platform     | No kagent, muster, Mimir or avatar endpoint can be derived                   |
+| `gs.installations.<name>.agentPlatform`                   | unset      | Rendered by giantswarm-platform-manager        | muster and kagent are derived from `baseDomain`, also where no platform runs |
+| `gs.installations.<name>.mimirEnabled`                    | `true`     | Set `false` on installations without Mimir     | Usage metrics are requested from a Mimir that does not exist                 |
+| `gs.installations.<name>.mimir`                           | own Mimir  | Where the series are in another Mimir          | Usage metrics are read from `observability.<baseDomain>`, unfiltered         |
+| `gs.installations.<name>.currency`                        | USD        | No                                             | Costs shown in USD                                                           |
+| `agentPlatform.kagent.installations`                      | derived    | No                                             | Every installation with a `baseDomain` is tried                              |
+| `agentPlatform.kagent.*` timeouts and bounds              | see below  | No                                             | —                                                                            |
+| `agentPlatform.skills.repositories`                       | `[]`       | Yes, for skills                                | No Skills tab, no skills step in the agent flows                             |
+| `integrations.github` (Backstage integration)             | —          | Yes, in production with github.com skill repos | Anonymous GitHub API, 60 requests per hour shared by the backend             |
+| `gs.github` or `auth.providers.github`                    | —          | Yes, for the skill pull-request flows          | Adding or editing a skill cannot get a GitHub token                          |
+| `agentPlatform.metaAgents.<role>`                         | unset      | No                                             | The feature that role lights up stays hidden                                 |
+| `agentPlatform.integrations.slack`                        | `false`    | No                                             | No Slack banner on the new-session home                                      |
+| `agentPlatform.integrations.slackDocsUrl`                 | GS docs    | No                                             | The Slack banner links to docs.giantswarm.io                                 |
+| `agentPlatform.models.contextWindows`                     | `{}`       | No                                             | The context indicator shows raw token counts instead of a percentage         |
+| `@backstage/plugin-user-settings-backend` + persistent DB | registered | Yes, for roaming pins, favorites, dismissals   | State is lost on backend restart (in-memory SQLite) or stays per browser     |
 
 ## Production requirements
 
