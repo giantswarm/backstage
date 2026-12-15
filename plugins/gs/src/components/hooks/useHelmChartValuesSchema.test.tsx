@@ -45,6 +45,13 @@ function renderWithFiles(files: Record<string, unknown>) {
 }
 
 describe('useHelmChartValuesSchema', () => {
+  const originalFetch = global.fetch;
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+    jest.restoreAllMocks();
+  });
+
   it('resolves local and external $refs', async () => {
     const { result, fetchRawContent } = renderWithFiles({
       [SCHEMA_URL]: {
@@ -71,6 +78,52 @@ describe('useHelmChartValuesSchema', () => {
       image: { type: 'object', properties: { tag: { type: 'string' } } },
     });
     expect(fetchRawContent).toHaveBeenCalledWith(COMMON_URL);
+  });
+
+  it('resolves an https $ref outside GitHub through fetch', async () => {
+    const fetchMock = jest.fn(
+      async () => new Response('{"type":"string","maxLength":63}'),
+    );
+    global.fetch = fetchMock as unknown as typeof fetch;
+    const { result } = renderWithFiles({
+      [SCHEMA_URL]: {
+        type: 'object',
+        properties: {
+          name: { $ref: 'https://schemas.example.com/name.schema.json' },
+        },
+      },
+    });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.schema.properties).toEqual({
+      name: { type: 'string', maxLength: 63 },
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://schemas.example.com/name.schema.json',
+      expect.objectContaining({ redirect: 'error' }),
+    );
+  });
+
+  it.each([
+    'http://127.0.0.1:8080/admin/reset#/x',
+    'https://192.168.0.10/schema.json',
+    'https://localhost/schema.json',
+  ])('refuses a $ref to %s without requesting it', async ref => {
+    const fetchMock = jest.fn();
+    global.fetch = fetchMock;
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const rawSchema = {
+      type: 'object',
+      properties: { reset: { $ref: ref } },
+    };
+    const { result, fetchRawContent } = renderWithFiles({
+      [SCHEMA_URL]: rawSchema,
+    });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.schema).toEqual(rawSchema);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(fetchRawContent).toHaveBeenCalledTimes(1);
   });
 
   it('returns the raw schema when an external $ref cannot be read', async () => {
