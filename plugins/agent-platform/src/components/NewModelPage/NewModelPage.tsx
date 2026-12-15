@@ -67,7 +67,7 @@ import { refusedSettingErrors } from '../../lib/modelSettings';
 import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
 import { OrganizationWriteError } from '../OrganizationWriteError';
 import { PullRequestOutcome } from '../PullRequestOutcome';
-import type { CredentialCommit } from '../../lib/credentialOperations';
+import type { CommitResult } from '../../lib/resourceResults';
 import {
   CONTENT_PULL_REQUEST_NEXT,
   CONTENT_PULL_REQUEST_UNCHANGED,
@@ -84,13 +84,7 @@ import {
  * Why the primary button stays off after a save opened a pull request: the
  * pull request holds the change, and the next edit comes after its merge.
  */
-function PullRequestHeld({
-  id,
-  commit,
-}: {
-  id: string;
-  commit: CredentialCommit;
-}) {
+function PullRequestHeld({ id, commit }: { id: string; commit: CommitResult }) {
   if (!commit.pullRequest) {
     return (
       <Text id={id} variant="body-small" color="secondary">
@@ -286,7 +280,7 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
   const { save: saveOrganization, reset: resetOrganization } = organizationSave;
   // The pull request a save opened, in mode commit: the page stays with it,
   // and nothing more is saved from it.
-  const [pullRequest, setPullRequest] = useState<CredentialCommit>();
+  const [pullRequest, setPullRequest] = useState<CommitResult>();
   const providers = useMemo<readonly ModelProvider[]>(() => {
     const offered = providersFor(namespace, directory, listing);
     return offered.includes(initialValues.provider) || !edit
@@ -408,8 +402,8 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
   // so the button waits instead of pointing at one.
   const isChanged =
     !edit || modelConfigFormChanged(values, initialValues) || replaceKey;
-  // An organization's model that goes on to the credential form: a new one,
-  // or one whose key is replaced.
+  // A model whose save asks for its key in a new window: a new one, or one
+  // whose key is replaced.
   const continuesToKey =
     values.provider !== 'Ollama' &&
     !values.noCredential &&
@@ -432,7 +426,11 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
       return;
     }
     resetOrganization();
-    let saved: { isDefault: boolean; form?: string; commit?: CredentialCommit };
+    let saved: {
+      isDefault: boolean;
+      commit?: CommitResult;
+      keyCommit?: CommitResult;
+    };
     try {
       saved = await saveOrganization({
         organization,
@@ -446,22 +444,17 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
       // Left on the page: the mutation error renders in the alert below.
       return;
     }
-    if (saved.form) {
-      // The change opened its own pull request before the key's: the form
-      // shows only the key's, so this one stays in a toast until closed.
-      if (saved.commit?.pullRequest) {
-        toastApi.post({
-          title: `Pull request${saved.commit.number ? ` #${saved.commit.number}` : ''} opened`,
-          description: `The model change is in it. ${CONTENT_PULL_REQUEST_NEXT} The new key goes in a pull request of its own.`,
-          status: 'success',
-          links: [
-            { label: 'Review pull request', href: saved.commit.pullRequest },
-          ],
-        });
-      }
-      // The model is written once its key is saved there.
-      navigate(saved.form);
-      return;
+    if (saved.keyCommit?.pullRequest) {
+      // The page shows the change's pull request; the key's, opened on its
+      // own, stays in a toast until closed.
+      toastApi.post({
+        title: `Pull request${saved.keyCommit.number ? ` #${saved.keyCommit.number}` : ''} opened`,
+        description: `The new key is in it. ${CONTENT_PULL_REQUEST_NEXT}`,
+        status: 'success',
+        links: [
+          { label: 'Review pull request', href: saved.keyCommit.pullRequest },
+        ],
+      });
     }
     if (saved.commit) {
       setPullRequest(saved.commit);
@@ -526,7 +519,7 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
   const actions = useMemo(() => {
     let label: string;
     if (continuesToKey) {
-      label = isSaving ? 'Preparing…' : 'Continue to credential';
+      label = isSaving ? 'Waiting for the key…' : 'Save and enter key';
     } else if (edit) {
       label = isSaving ? 'Saving…' : 'Save changes';
     } else {

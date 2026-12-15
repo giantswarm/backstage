@@ -21,7 +21,6 @@ import {
 } from '../../apis/fixtures/agentManagerFixtureState';
 import { agentManagerFixtureServer } from '../../apis/fixtures/mcpServers/agentManager';
 import { musterApiOf } from '../../lib/__testUtils__/musterApiOf';
-import { saveFixtureModel } from '../../lib/__testUtils__/saveFixtureModel';
 import { MoveAgentDialog } from './MoveAgentDialog';
 
 // The installation whose agent-manager opens pull requests.
@@ -45,7 +44,7 @@ describe('MoveAgentDialog', () => {
     const listed = (await client.listOrganizations()).organizations.find(
       organization => organization.name === name,
     )!;
-    await saveFixtureModel(client, state, INSTALLATION, {
+    await client.setOrganizationModel({
       namespace: listed.publicNamespace!,
       organization: name,
       public: true,

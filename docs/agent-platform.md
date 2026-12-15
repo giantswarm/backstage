@@ -577,17 +577,14 @@ the **Environment** when more than one installation answered, and **Replace
 credential**, one per credential Secret and key, on a policy of an
 organization's own namespace, to a person who may update its Secrets (the
 SelfSubjectAccessReview `useModelKeyAccess` asks), except while the
-organization is Pending erase or Erasing. It opens the shared credential form
-as a model's Replace key does. The **Owner** filter works as the Connectors
+organization is Pending erase or Erasing. It asks for the new value as a
+model's Replace key does. The **Owner** filter works as the Connectors
 list's: `?owner=<namespace>` (several comma-separated, `-` for the platform),
 a pick a new history entry, shown only where there is more than one owner.
 Switching the Environment to All keeps the owners picked; switching to one
 installation keeps those that are there. The Environment control describes
 kagent's installations, as on Models. A Replace open when the organization
-turns Pending erase or Erasing closes. Where a replacement only network
-policies read has to start again (stale, expired, the consumers changed),
-the credential form names Customize › Network policies and links there, on
-the policy's installation and filtered by its owner.
+turns Pending erase or Erasing closes.
 
 A namespace whose read failed is named in a warning with Check again, and
 the rest is listed. An installation whose agent-manager lacks the
@@ -1255,10 +1252,11 @@ Pending erase and while Erasing it stays in the menu, disabled, with the
 reason. Its
 dialog (`ReplaceCredentialDialog`) asks agent-manager for a new key with
 `replace_organization_credential` (with `public: true` for the public
-namespace), which writes the model's key Secret only, and the person enters
-the key on the credential form. In mode commit the dialog shows the pull
-request instead. Edit model's "Enter a new key on the next page" switch asks
-for the same credential request, after saving the model's changes. The
+namespace), which writes the model's key Secret only; the person enters the
+key on credential-api's page, in a new window, and the dialog closes once it
+is saved. In mode commit the dialog shows the pull request instead. Edit
+model's "Enter a new key after saving" switch asks for the same key, after
+saving the model's changes. The
 organization page has no Models tab: an organization's models are on
 Customize › Models, filtered by Owner, and its former address
 (`/organizations/<installation>/<name>/models`) lands on Members. Above its
@@ -1279,7 +1277,7 @@ Visibility shows where some owner offers Public, disabled with "Only an
 organization’s model can be public." for the platform; where an
 organization offers the person only one, the other radio is disabled and the field says why. A public model
 goes out with `organization` and `public: true`, and its key, the
-organization's own, is entered on the credential form. Edit model shows
+organization's own, is entered on credential-api's page. Edit model shows
 the owner and visibility read-only (`ModelOwnerSummary`): a model does not
 move between owners or namespaces; a new one is added there instead.
 
@@ -1289,34 +1287,21 @@ The model form (`NewModelPage`, `ModelConfigFormFields`, `EditModelPage`) collec
 
 **Every model write goes through agent-manager.** Installation and organization models use `set_organization_model`, `replace_organization_credential` and `delete_organization_object` as the person. The portal checks the manager tool schema and refuses an incompatible version. It never creates, patches or deletes model credential Secrets through its Kubernetes client. A new model's write (New model) sends `create: true`, so a model of that name made since the form's list read is refused with `already_exists` instead of changed; the page then says the name is taken. Every agent-manager release with the model fields the schema check requires (3.1.0 and later) takes `create`; the portal still sends it only where the tool schema lists it, so a release without it is never sent an argument it would refuse. Installation writes require cluster-admin authorization; organization writes require the organization admin role. Helm and Flux ownership guards still apply. Deleting a model retains its credential Secret.
 
-**Credentials belong to the shared credential form.** A new model, Replace key on a model's page, or Replace credential on Customize › Network policies, opens the manager operation. Organization operations use `/organizations/<installation>/<name>/credentials/<operation>`; installation operations use `/customize/models/credentials/<installation>/<namespace>/<operation>`. The operation declares its target, consumers and input format. `google-service-account-json` presents the JSON uploader, while `text` or an omitted format presents the ordinary value field. JSON and API keys never enter the model form, MCP arguments, browser storage or analytics. The manager validates a Google service-account key and its project before saving; the browser displays only its project and email. The old inline key form and direct Kubernetes write hook are removed.
+**Keys are entered on credential-api's page.** A new model, Replace key on a model's page, Edit model's new key, Set as default on a model without its key, and Replace credential on Customize › Network policies call `set_organization_model` or `replace_organization_credential` with MCP URL elicitation declared and `waitForPage` (`MusterCallOptions`). agent-manager answers a write that needs a key with a URL elicitation for credential-api's page (through muster); after the person consents, the portal opens the page in a new window and waits. When agent-manager asks for the same page again because the key is not saved yet, the portal offers to continue, open the page again, or cancel. The call answers once the key is saved, with the finished write (`ResourceResult`): the portal never sees a value, and keys never enter the model form, MCP arguments, browser storage or analytics. When the person cancels or declines the page, the portal still sends that answer (agent-manager then writes nothing) and ends the write with `MusterInputNotAcceptedError`, which the page shows as "The key was not saved, so nothing was written." (`KeyNotSavedError`), never agent-manager's text for a model. So does a write that still answers `pending`, or one still waiting after 20 Continues. A replacement writes only the referenced Secret.
 
-A replacement writes only the referenced Secret, after confirming every consumer and destination. `credential_consumers_changed` refuses a stale request without writing; prepare another with a fresh `requestId`. `already_exists` at a save means the object the request creates exists by then: the form says the name is taken, takes no value, and cancels the request when it is still pending. Reads and saves recheck the current identity and authorization. Strong ETags, expiry, recovery and GitOps ownership checks apply to both scopes. Commit mode requires an explicit installation model directory; it never constructs an organization for the installation.
-
-The provider is fixed during editing. Changing the model ID preserves its credential; replacing the key opens the shared form. Keyless OpenAI-compatible endpoints and Ollama do not receive placeholder Secrets. Set as default uses the same manager tool in either scope and preserves keyless models. The Models routes read the organization directory to resolve ownership and target the correct scope. Calls that can prepare credentials use `urlElicitation: false`, then open the returned operation in the current tab.
-
-Each credential request has its own form state. Check again clears entered
-values and blocks Save and Cancel until the confirmation loads. A save or
-cancellation keeps its local result when a later read fails; success does not
-start another confirmation read. Pending and uncertain apply operations take
-values; saving and uncertain commit operations finish without values. An
-unreadable POST success or an error without the manager code is
-`outcome_unknown`. Only the credential route accepts JSON bodies up to 2 MiB;
-other routes retain their existing limits.
+The provider is fixed during editing. Changing the model ID preserves its credential. Keyless OpenAI-compatible endpoints and Ollama do not receive placeholder Secrets. Set as default uses the same manager tool in either scope and preserves keyless models. The Models routes read the organization directory to resolve ownership and target the correct scope.
 
 **A refused portal session** (`PortalSessionEndedError`, `lib/portalSession.ts`).
 The portal's backend refuses a session token it cannot verify, for example
 after a restart of a portal without a database, whose signing keys live in
 memory: a 401 whose body names Backstage's `AuthenticationError`, before any
 plugin route runs. `AgentManagerClient` (through muster-backend, where muster's
-`MusterUnauthorizedError` keeps the body's `errorName`) and the credential
-form's client turn it into an error that says, in plain words, that the
-session ended and to reload the page to sign in again; nothing was sent. The
-credential form, New and Edit model and the model page show it with a Sign in
-again button (`PortalSessionEndedAlert`); the organization page's dialogs say
-it in words only (giantswarm/backstage#3492). The credential form drops a typed
-value, and its request stays open: a reload of the same address opens it
-again. The kagent routes (`KagentApiClient`), the model-manager,
+`MusterUnauthorizedError` keeps the body's `errorName`) turns it into an
+error that says, in plain words, that the session ended and to reload the
+page to sign in again; nothing was sent. New and Edit model and the model
+page show it with a Sign in again button (`PortalSessionEndedAlert`); the
+organization page's dialogs say it in words only
+(giantswarm/backstage#3492). The kagent routes (`KagentApiClient`), the model-manager,
 cluster-manager, toolchain-manager and workspace-manager clients, the served
 model try and the tool catalogue reads through muster do the same
 (giantswarm/backstage#3506). The Sessions page and rail, the session chat (a
@@ -1438,8 +1423,7 @@ organization's is refused before the call. The answers carry
 organization it cannot use in its own words: not found, the Agent Platform
 not enabled for it, or not ready yet. A new organization's page asks for
 none of its content until the operator reports its namespace. The
-credential form's HTTP API and the Kubernetes proxy still take the
-namespace.
+Kubernetes proxy still takes the namespace.
 
 ### Public agents
 

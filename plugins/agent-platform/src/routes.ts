@@ -139,17 +139,6 @@ export const organizationDetailRouteRef = createSubRouteRef({
   parent: organizationsRouteRef,
 });
 
-// The Dev Portal's credential form of one organization's request
-// (`/organizations/<installation>/<name>/credentials/<operation>`),
-// where a model key or a connector credential is entered and never shown
-// back. agent-manager's `credentials.uiURL` names it with the operation's id
-// as the last segment; a model's page and the Network policies list open it
-// with the id agent-manager answers.
-export const organizationCredentialsRouteRef = createSubRouteRef({
-  path: '/:installation/:name/credentials/:operation',
-  parent: organizationsRouteRef,
-});
-
 // The shell's minimal "Profile and settings" page (`/profile`): who is signed
 // in, the installations the portal talks to, and Sign out. Linked from the
 // shell rail's profile menu.
@@ -208,11 +197,6 @@ export const usageConnectorsRouteRef = createSubRouteRef({
 // app's Customize page, whose bare path is the list of ModelConfigs; one
 // model's page, the create and edit flows and Model hosting live underneath.
 export const modelsRouteRef = createRouteRef();
-
-export const modelCredentialsRouteRef = createSubRouteRef({
-  path: '/credentials/:installation/:namespace/:operation',
-  parent: modelsRouteRef,
-});
 
 // Connecting a model. `new` and `hosting` are reserved words here: no
 // installation can be named so.

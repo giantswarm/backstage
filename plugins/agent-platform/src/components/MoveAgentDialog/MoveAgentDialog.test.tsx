@@ -22,7 +22,6 @@ import {
 } from '../../apis/fixtures/agentManagerFixtureState';
 import { agentManagerFixtureServer } from '../../apis/fixtures/mcpServers/agentManager';
 import { musterApiOf } from '../../lib/__testUtils__/musterApiOf';
-import { saveFixtureModel } from '../../lib/__testUtils__/saveFixtureModel';
 import type { ListedOrganization } from '../../lib/organizations';
 import { MoveAgentDialog, type AgentMoveTarget } from './MoveAgentDialog';
 
@@ -368,9 +367,9 @@ describe('MoveAgentDialog', () => {
 
   it('names the model change before a move back to the organization', async () => {
     const { listed } = await renderDialog('private', {
-      prepare: async ({ client, state, organization }) => {
+      prepare: async ({ client, organization }) => {
         // A public model the organization namespace lacks, and an agent on it.
-        await saveFixtureModel(client, state, INSTALLATION, {
+        await client.setOrganizationModel({
           namespace: organization.publicNamespace!,
           organization: organization.name,
           public: true,

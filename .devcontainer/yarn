@@ -1,0 +1,5 @@
+#!/bin/sh
+# The Node.js 26 dev container image ships neither yarn nor corepack.
+# onCreateCommand links this onto PATH; it runs the release .yarnrc.yml names.
+root="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+exec node "$root/$(sed -n 's/^yarnPath: *//p' "$root/.yarnrc.yml")" "$@"

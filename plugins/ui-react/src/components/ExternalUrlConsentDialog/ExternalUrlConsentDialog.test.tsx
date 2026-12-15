@@ -115,4 +115,53 @@ describe('ExternalUrlConsentDialogHost', () => {
     expect(await screen.findByText(/not a web page/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Open/ })).toBeNull();
   });
+
+  it('opens a page in a window of its own when asked to', async () => {
+    const { manager, openUrl } = await renderHost();
+    const answered = manager.open({
+      url: 'https://credentials.example.com/credentials/op-1',
+      requester: 'agent-manager',
+      target: 'popup',
+    });
+
+    expect(await screen.findByRole('dialog')).toHaveTextContent(
+      'agent-manager asks you to open this page in a new window.',
+    );
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Open page in new window' }),
+    );
+
+    await expect(answered).resolves.toBe('accept');
+    expect(openUrl).toHaveBeenCalledWith(
+      'https://credentials.example.com/credentials/op-1',
+      'popup',
+    );
+  });
+
+  it.each([
+    ['Continue', 'accept', false],
+    ['Open page again', 'accept', true],
+    ['Cancel', 'cancel', false],
+  ] as const)(
+    'on a page not done yet, %s answers %s',
+    async (button, answer, opens) => {
+      const { manager, openUrl } = await renderHost();
+      const answered = manager.open({
+        url: 'https://credentials.example.com/credentials/op-1',
+        requester: 'agent-manager',
+        target: 'popup',
+        waiting: true,
+      });
+
+      const dialog = await screen.findByRole('dialog');
+      expect(dialog).toHaveTextContent('Finish on the page for agent-manager');
+      expect(dialog).toHaveTextContent(
+        'agent-manager has not received what it asked for on this page yet. Finish there, then continue.',
+      );
+      await userEvent.click(screen.getByRole('button', { name: button }));
+
+      await expect(answered).resolves.toBe(answer);
+      expect(openUrl).toHaveBeenCalledTimes(opens ? 1 : 0);
+    },
+  );
 });

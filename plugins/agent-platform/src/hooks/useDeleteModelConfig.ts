@@ -11,7 +11,7 @@ import {
 } from '@giantswarm/backstage-plugin-kubernetes-react';
 
 import { AgentManagerError } from '../lib/agentManager';
-import type { CredentialCommit } from '../lib/credentialOperations';
+import type { CommitResult } from '../lib/resourceResults';
 import {
   isEditOwnerUndecided,
   modelConfigEditOwner,
@@ -210,7 +210,7 @@ export function useDeleteModelConfig(modelConfig: ModelConfig | undefined) {
   };
 
   const mutation = useTrackedMutation<
-    { deleted: boolean; commit?: CredentialCommit },
+    { deleted: boolean; commit?: CommitResult },
     Error,
     void
   >({
@@ -288,7 +288,7 @@ export function useDeleteModelConfig(modelConfig: ModelConfig | undefined) {
 
   const { mutateAsync, reset } = mutation;
   const deleteModelConfig = useCallback(async (): Promise<{
-    commit?: CredentialCommit;
+    commit?: CommitResult;
   }> => {
     const { commit } = await mutateAsync();
     return commit ? { commit } : {};

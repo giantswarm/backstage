@@ -15,12 +15,9 @@ import {
   type AgentSpec,
 } from '../../../lib/agentManager';
 import { hasModelOperations } from '../../../lib/organizations';
-import { preparedCredentialOperation } from '../../../lib/credentialOperations';
 import { DEFAULT_MODEL_ANNOTATION } from '../../../lib/defaultModel';
 import { AgentManagerClient } from '../../AgentManagerClient';
-import { credentialOperationErrorCode } from '../../AgentManagerCredentialsApi';
 import { musterApiOf } from '../../../lib/__testUtils__/musterApiOf';
-import { AgentManagerCredentialsFixtureApi } from '../AgentManagerCredentialsFixtureApi';
 import { FIXTURE_PLATFORM_NAMESPACE } from '../agentPlatformFixtureData';
 import {
   AgentManagerFixtureState,
@@ -32,7 +29,6 @@ import {
   INCOMPLETE_MODEL,
   INCOMPLETE_MODEL_INSTALLATION,
   INCOMPLETE_ORGANIZATION_MODEL,
-  OPERATION_TTL_MS,
   ORGANIZATION_PULL_REQUEST_INSTALLATION,
   RELABEL_MS,
   SETTLE_MS,
@@ -65,7 +61,6 @@ function setup() {
     state,
     server,
     client: new AgentManagerClient(musterApi, INSTALLATION),
-    credentials: new AgentManagerCredentialsFixtureApi(state),
     organizationWith,
     advance: (ms: number) => {
       now += ms;
@@ -449,7 +444,7 @@ describe('the fixture agent-manager', () => {
   });
 
   it('reports one organization whose Flux labels it cannot confirm, and answers its delete, admins and default model key in mode commit with pull requests', async () => {
-    const { data, server, credentials } = setup();
+    const { data, server } = setup();
     const withPullRequests = new AgentManagerClient(
       musterApiOf(server),
       ORGANIZATION_PULL_REQUEST_INSTALLATION,
@@ -501,7 +496,7 @@ describe('the fixture agent-manager', () => {
       (await withPullRequests.getOrganization(name)).organization.deleting,
     ).toBeUndefined();
 
-    const operation = preparedCredentialOperation(
+    expect(
       await withPullRequests.replaceOrganizationCredential({
         namespace: namespace!,
         secret: 'default-model-key',
@@ -509,23 +504,16 @@ describe('the fixture agent-manager', () => {
         requestId: 'request-unconfirmed',
         mode: 'commit',
       }),
-    )!;
-    const read = await credentials.getOperation(
-      ORGANIZATION_PULL_REQUEST_INSTALLATION,
-      operation,
-    );
-    expect(read.operation).toMatchObject({
-      mode: 'commit',
-      references: [{ kind: 'ModelConfig', name: 'default' }],
+    ).toMatchObject({
+      commit: opened,
+      credentials: [
+        {
+          secret: 'default-model-key',
+          key: 'OPENAI_API_KEY',
+          state: 'committed',
+        },
+      ],
     });
-    expect(
-      await credentials.saveOperation(
-        ORGANIZATION_PULL_REQUEST_INSTALLATION,
-        operation,
-        read.etag,
-        [{ secret: 'default-model-key', key: 'OPENAI_API_KEY', value: 'sk' }],
-      ),
-    ).toMatchObject({ commit: opened });
   });
 
   it('answers the agent writes in mode commit with a pull request where it reports commit, and writes nothing', async () => {
@@ -707,8 +695,8 @@ describe('the fixture agent-manager', () => {
     ).toEqual(['jane@example.com']);
   });
 
-  it('adds a model once its key is saved on the credential form', async () => {
-    const { client, credentials, organizationWith } = setup();
+  it('adds a model once its key is saved', async () => {
+    const { client, organizationWith } = setup();
     const { namespace } = organizationWith('admin');
 
     const result = await client.setOrganizationModel({
@@ -718,28 +706,18 @@ describe('the fixture agent-manager', () => {
       model: 'claude-sonnet-4-6',
       requestId: 'request-1',
     });
-    const operation = preparedCredentialOperation(result)!;
-    expect(operation).toMatch(/^[a-f0-9]{48}$/);
-    expect(
-      (await client.listModelConfigs(namespace!)).map(model => model.name),
-    ).toEqual(['default', UNUSED_VERTEX_MODEL, INCOMPLETE_ORGANIZATION_MODEL]);
-
-    const read = await credentials.getOperation(INSTALLATION, operation);
-    expect(read.operation).toMatchObject({ state: 'pending', mode: 'apply' });
-    const [pair] = read.operation.result!.credentials!;
-
-    const stale = await credentials
-      .saveOperation(INSTALLATION, operation, '"0"', [])
-      .catch(caught => caught);
-    expect(credentialOperationErrorCode(stale)).toBe('precondition_failed');
-
-    const saved = await credentials.saveOperation(
-      INSTALLATION,
-      operation,
-      read.etag,
-      [{ secret: pair.secret, key: pair.key, value: 'a value' }],
-    );
-    expect(saved).toMatchObject({ kind: 'model', created: true });
+    expect(result).toMatchObject({
+      kind: 'model',
+      created: true,
+      credentials: [
+        {
+          secret: 'claude-sonnet-model-key',
+          key: 'ANTHROPIC_API_KEY',
+          state: 'present',
+        },
+      ],
+    });
+    expect(result).not.toHaveProperty('pending');
     expect(
       (await client.listModelConfigs(namespace!)).map(model => model.name),
     ).toEqual([
@@ -748,9 +726,6 @@ describe('the fixture agent-manager', () => {
       INCOMPLETE_ORGANIZATION_MODEL,
       'claude-sonnet',
     ]);
-    expect(
-      (await credentials.getOperation(INSTALLATION, operation)).operation.state,
-    ).toBe('complete');
   });
 
   it('reports the platform, the organizations the person may create agents in and the public namespaces of those they are an admin of as managed', async () => {
@@ -877,7 +852,7 @@ describe('the fixture agent-manager', () => {
   });
 
   it('annotates the default model and moves the annotation with the mark', async () => {
-    const { client, credentials, organizationWith, state } = setup();
+    const { client, organizationWith, state } = setup();
     const { namespace } = organizationWith('admin');
     const markedIn = () =>
       state
@@ -891,19 +866,13 @@ describe('the fixture agent-manager', () => {
         .map(object => object.metadata.name);
     expect(markedIn()).toEqual(['default']);
 
-    const prepared = await client.setOrganizationModel({
+    await client.setOrganizationModel({
       namespace: namespace!,
       name: 'claude-sonnet',
       provider: 'Anthropic',
       model: 'claude-sonnet-4-6',
       requestId: 'request-1',
     });
-    const operation = preparedCredentialOperation(prepared)!;
-    const read = await credentials.getOperation(INSTALLATION, operation);
-    const [pair] = read.operation.result!.credentials!;
-    await credentials.saveOperation(INSTALLATION, operation, read.etag, [
-      { secret: pair.secret, key: pair.key, value: 'a value' },
-    ]);
     expect(markedIn()).toEqual(['default']);
 
     await client.setOrganizationModel({
@@ -915,28 +884,31 @@ describe('the fixture agent-manager', () => {
     expect(markedIn()).toEqual(['claude-sonnet']);
   });
 
-  it('asks for a new key of a model, and cancels the request', async () => {
-    const { client, credentials, organizationWith } = setup();
-    const { namespace } = organizationWith('admin');
+  it('replaces the key of a model', async () => {
+    const { client, organizationWith } = setup();
+    const { name, namespace } = organizationWith('admin');
 
-    const result = await client.replaceOrganizationCredential({
-      namespace: namespace!,
-      secret: 'default-model-key',
-      key: 'OPENAI_API_KEY',
-      requestId: 'request-1',
-    });
-    const operation = preparedCredentialOperation(result)!;
-    const read = await credentials.getOperation(INSTALLATION, operation);
-    expect(read.operation.result?.kind).toBe('credential');
-    await credentials.cancelOperation(INSTALLATION, operation, read.etag);
     expect(
-      (await credentials.getOperation(INSTALLATION, operation)).operation.state,
-    ).toBe('cancelled');
-
-    const unknown = await credentials
-      .getOperation(INSTALLATION, 'f'.repeat(48))
-      .catch(caught => caught);
-    expect(credentialOperationErrorCode(unknown)).toBe('not_found');
+      await client.replaceOrganizationCredential({
+        namespace: namespace!,
+        secret: 'default-model-key',
+        key: 'OPENAI_API_KEY',
+        requestId: 'request-1',
+      }),
+    ).toEqual({
+      organization: name,
+      namespace,
+      kind: 'credential',
+      name: 'default-model-key',
+      created: false,
+      credentials: [
+        {
+          secret: 'default-model-key',
+          key: 'OPENAI_API_KEY',
+          state: 'present',
+        },
+      ],
+    });
   });
 
   it('erases an organization once confirmed', async () => {
@@ -1034,15 +1006,17 @@ describe('the fixture agent-manager', () => {
       requestId: 'request-1',
     };
     const first = await client.setOrganizationModel(request);
+    expect(first.created).toBe(true);
     expect(await client.setOrganizationModel(request)).toEqual(first);
+    // Another key is another write: the model exists by then.
     expect(
       (
         await client.setOrganizationModel({
           ...request,
           requestId: 'request-2',
         })
-      ).credentialOperation,
-    ).not.toBe(first.credentialOperation);
+      ).created,
+    ).toBe(false);
   });
 
   it('starts a session once per idempotency key', async () => {
@@ -1063,80 +1037,68 @@ describe('the fixture agent-manager', () => {
     );
   });
 
-  it('asks for a new connector credential', async () => {
-    const { client, credentials, organizationWith } = setup();
+  it('replaces a connector credential', async () => {
+    const { client, organizationWith } = setup();
     const { name, namespace } = organizationWith('admin');
     const [connector] = (await client.listOrganizationConnectors(name)).filter(
       candidate => candidate.credentials.length > 0,
     );
     const [credential] = connector.credentials;
 
-    const operation = preparedCredentialOperation(
-      await client.replaceOrganizationCredential({
+    await expect(
+      client.replaceOrganizationCredential({
         namespace: namespace!,
         secret: credential.secret,
         key: credential.key,
         requestId: 'request-1',
       }),
-    )!;
-    const { operation: read } = await credentials.getOperation(
-      INSTALLATION,
-      operation,
-    );
-    expect(read.references).toEqual([
-      expect.objectContaining({
-        kind: 'RemoteMCPServer',
-        name: connector.name,
-      }),
-    ]);
+    ).resolves.toMatchObject({
+      kind: 'credential',
+      name: credential.secret,
+      credentials: [
+        { secret: credential.secret, key: credential.key, state: 'present' },
+      ],
+    });
   });
 
-  it('asks for a new egress credential, with the origins it is sent to', async () => {
-    const { client, credentials, organizationWith } = setup();
+  it('replaces an egress credential', async () => {
+    const { client, organizationWith } = setup();
     const { namespace } = organizationWith('admin');
     const [policy] = await client.listEgressPolicies(namespace!);
     const [destination] = policy.destinations;
 
-    const operation = preparedCredentialOperation(
-      await client.replaceOrganizationCredential({
+    await expect(
+      client.replaceOrganizationCredential({
         namespace: namespace!,
         secret: destination.credentialSecret!,
         key: destination.credentialKey!,
         requestId: 'request-1',
       }),
-    )!;
-    const { operation: read } = await credentials.getOperation(
-      INSTALLATION,
-      operation,
-    );
-    expect(read.references).toEqual([
-      {
-        kind: 'EgressPolicy',
-        name: policy.name,
-        key: destination.credentialKey,
-        origins: [destination.origin],
-      },
-    ]);
+    ).resolves.toMatchObject({
+      kind: 'credential',
+      name: destination.credentialSecret,
+      credentials: [
+        {
+          secret: destination.credentialSecret,
+          key: destination.credentialKey,
+          state: 'present',
+        },
+      ],
+    });
   });
 
-  it('refuses a credential request once it expired', async () => {
-    const { client, credentials, organizationWith, advance } = setup();
+  it('refuses a replacement no object reads', async () => {
+    const { client, organizationWith } = setup();
     const { namespace } = organizationWith('admin');
-    const operation = preparedCredentialOperation(
-      await client.setOrganizationModel({
+
+    await expect(
+      client.replaceOrganizationCredential({
         namespace: namespace!,
-        name: 'claude-sonnet',
-        provider: 'Anthropic',
-        model: 'claude-sonnet-4-6',
+        secret: 'nobody-reads-it',
+        key: 'apiKey',
         requestId: 'request-1',
       }),
-    )!;
-    const { etag } = await credentials.getOperation(INSTALLATION, operation);
-    advance(OPERATION_TTL_MS);
-    const expired = await credentials
-      .saveOperation(INSTALLATION, operation, etag, [])
-      .catch(caught => caught);
-    expect(credentialOperationErrorCode(expired)).toBe('not_found');
+    ).rejects.toMatchObject({ code: 'not_found' });
   });
 
   it('hands out copies: changing an answer changes nothing it holds', async () => {
@@ -1197,8 +1159,8 @@ it('declares the set_organization_model fields the model forms send, except on t
   expect(hasModelOperations(schemaOf(WITHOUT_MODEL_OPERATIONS))).toBe(false);
 });
 
-it('adds a Vertex AI model whose key is a service-account JSON of its project', async () => {
-  const { client, credentials, organizationWith, state } = setup();
+it('adds a Vertex AI model with its project and location', async () => {
+  const { client, organizationWith, state } = setup();
   const namespace = organizationWith('admin').namespace!;
   const result = await client.setOrganizationModel({
     namespace,
@@ -1211,44 +1173,13 @@ it('adds a Vertex AI model whose key is a service-account JSON of its project', 
     create: true,
     requestId: 'request-1',
   });
-  const operation = preparedCredentialOperation(result)!;
-  const read = await credentials.getOperation(INSTALLATION, operation);
-  const [pair] = read.operation.result!.credentials!;
-  expect(pair).toMatchObject({
-    key: 'GOOGLE_APPLICATION_CREDENTIALS',
-    inputFormat: 'google-service-account-json',
-  });
-  expect(read.operation.changes?.[0].object?.spec).toMatchObject({
-    apiKeySecret: pair.secret,
-    apiKeySecretKey: pair.key,
-    anthropicVertexAI: {
-      projectID: 'fixture-models',
-      location: 'europe-west1',
+  expect(result.credentials).toEqual([
+    {
+      secret: 'claude-vertex-model-key',
+      key: 'GOOGLE_APPLICATION_CREDENTIALS',
+      state: 'present',
     },
-  });
-
-  const keyOf = (project: string) =>
-    JSON.stringify({
-      type: 'service_account',
-      project_id: project,
-      client_email: `portal@${project}.iam.gserviceaccount.com`,
-    });
-  const notAKey = await credentials
-    .saveOperation(INSTALLATION, operation, read.etag, [
-      { secret: pair.secret, key: pair.key, value: '{"type":"user"}' },
-    ])
-    .catch(caught => caught);
-  expect(credentialOperationErrorCode(notAKey)).toBe('invalid_request');
-
-  const saved = await credentials.saveOperation(
-    INSTALLATION,
-    operation,
-    read.etag,
-    [{ secret: pair.secret, key: pair.key, value: keyOf('central-sa') }],
-  );
-  expect(saved.note).toBe(
-    "the key's service account belongs to project central-sa and the model calls Vertex AI in project fixture-models: it needs Vertex AI access in fixture-models",
-  );
+  ]);
   const model = state
     .kubernetesObjectsOf(INSTALLATION)
     .find(
@@ -1261,6 +1192,8 @@ it('adds a Vertex AI model whose key is a service-account JSON of its project', 
     'Claude on Vertex AI',
   );
   expect(model.spec).toMatchObject({
+    apiKeySecret: 'claude-vertex-model-key',
+    apiKeySecretKey: 'GOOGLE_APPLICATION_CREDENTIALS',
     anthropicVertexAI: {
       projectID: 'fixture-models',
       location: 'europe-west1',
@@ -1282,35 +1215,8 @@ it('refuses a Vertex AI model without a valid location', async () => {
   ).rejects.toMatchObject({ code: 'invalid_request' });
 });
 
-it("asks for a Vertex AI model's new key as a service-account JSON", async () => {
-  const { client, credentials, organizationWith } = setup();
-  const result = await client.replaceOrganizationCredential({
-    namespace: organizationWith('admin').namespace!,
-    secret: `${UNUSED_VERTEX_MODEL}-model-key`,
-    key: 'GOOGLE_APPLICATION_CREDENTIALS',
-    requestId: 'request-1',
-  });
-  const read = await credentials.getOperation(
-    INSTALLATION,
-    preparedCredentialOperation(result)!,
-  );
-  expect(read.operation.result?.credentials).toEqual([
-    expect.objectContaining({
-      state: 'replace',
-      inputFormat: 'google-service-account-json',
-    }),
-  ]);
-  expect(read.operation.references).toEqual([
-    expect.objectContaining({
-      name: UNUSED_VERTEX_MODEL,
-      projectID: 'fixture-models',
-      location: 'europe-west1',
-    }),
-  ]);
-});
-
 it("writes the installation's models in platform scope", async () => {
-  const { client, credentials, state } = setup();
+  const { client, state } = setup();
   const result = await client.setOrganizationModel({
     namespace: FIXTURE_PLATFORM_NAMESPACE,
     name: 'claude',
@@ -1320,17 +1226,7 @@ it("writes the installation's models in platform scope", async () => {
     create: true,
     requestId: 'request-1',
   });
-  const operation = preparedCredentialOperation(result)!;
-  const read = await credentials.getOperation(INSTALLATION, operation);
-  expect(read.operation.organization).toEqual({
-    scope: 'platform',
-    namespace: FIXTURE_PLATFORM_NAMESPACE,
-  });
-  const [pair] = read.operation.result!.credentials!;
-  expect(pair.secret).toBe('tenant-credential-claude');
-  await credentials.saveOperation(INSTALLATION, operation, read.etag, [
-    { secret: pair.secret, key: pair.key, value: 'a value' },
-  ]);
+  expect(result.credentials?.[0].secret).toBe('tenant-credential-claude');
   expect(
     state
       .listModelConfigs(INSTALLATION, FIXTURE_PLATFORM_NAMESPACE)
@@ -1567,9 +1463,9 @@ describe('the model whose key Secret is missing', () => {
     ['organization namespace', false],
     ['public namespace', true],
   ])(
-    "reads Incomplete in the %s of the admin's organization until Replace key is saved on the credential form",
+    "reads Incomplete in the %s of the admin's organization until Replace key is saved",
     async (_, isPublic) => {
-      const { client, credentials, organizationWith } = setup();
+      const { client, organizationWith } = setup();
       const { name: organization } = organizationWith('admin');
       const listed = (await client.listOrganizations()).organizations.find(
         candidate => candidate.name === organization,
@@ -1584,7 +1480,7 @@ describe('the model whose key Secret is missing', () => {
         resolvedRefs: false,
       });
 
-      const result = await client.replaceOrganizationCredential({
+      await client.replaceOrganizationCredential({
         namespace,
         organization,
         public: isPublic,
@@ -1592,13 +1488,6 @@ describe('the model whose key Secret is missing', () => {
         key: 'ANTHROPIC_API_KEY',
         requestId: 'request-1',
       });
-      const operation = preparedCredentialOperation(result)!;
-      const read = await credentials.getOperation(INSTALLATION, operation);
-      const [pair] = read.operation.result!.credentials!;
-      expect(pair.state).toBe('missing');
-      await credentials.saveOperation(INSTALLATION, operation, read.etag, [
-        { secret: pair.secret, key: pair.key, value: 'a value' },
-      ]);
 
       expect(await keyless()).toMatchObject({ resolvedRefs: true });
     },

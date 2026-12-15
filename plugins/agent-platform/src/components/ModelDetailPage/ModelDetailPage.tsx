@@ -54,7 +54,7 @@ import { useSetDefaultModelConfig } from '../../hooks/useSetDefaultModelConfig';
 import { useOrganizationContentModeOf } from '../../hooks/useOrganizationContentMode';
 import { useModelKeyAccess } from '../../hooks/useOrganizationAccess';
 import { areChangesOff } from '../OrganizationPage/OrganizationStatusAlert';
-import { useOrganizationCredentialRequest } from '../../hooks/useOrganizationCredentialRequest';
+import { useReplaceOrganizationCredential } from '../../hooks/useReplaceOrganizationCredential';
 import { modelProblem } from '../../lib/modelProblem';
 import { AgentManagerNotConnectedError } from '../../lib/agentManager';
 import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
@@ -456,7 +456,7 @@ function ModelDetailPageContent() {
     organization => organization.name === modelOrganization?.organization,
   );
   const keyOff = listedOrganization ? areChangesOff(listedOrganization) : false;
-  const keyRequest = useOrganizationCredentialRequest(installation, {
+  const keyRequest = useReplaceOrganizationCredential(installation, {
     namespace,
     organization: modelOrganization?.organization ?? '',
     ...(modelOrganization?.public ? { public: true } : {}),
@@ -573,17 +573,11 @@ function ModelDetailPageContent() {
       return;
     }
     resetSetDefault();
-    let form: string | undefined;
     let commit: unknown;
     try {
-      ({ form, commit } = await setDefault({ modelConfig }));
+      ({ commit } = await setDefault({ modelConfig }));
     } catch {
       // Left on the page: the error renders in the alert above the tabs.
-      return;
-    }
-    if (form) {
-      // The model has no key yet: the move finishes on the credential form.
-      navigate(form);
       return;
     }
     if (commit) {
@@ -596,14 +590,7 @@ function ModelDetailPageContent() {
       status: 'success',
       timeout: 6000,
     });
-  }, [
-    modelConfig,
-    defaultState,
-    resetSetDefault,
-    setDefault,
-    toastApi,
-    navigate,
-  ]);
+  }, [modelConfig, defaultState, resetSetDefault, setDefault, toastApi]);
 
   // Read here, above the tabs, so Used by and the Usage tab share one
   // result. Only for a model there is: the not-found and error frames

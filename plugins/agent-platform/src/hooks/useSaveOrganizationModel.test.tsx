@@ -14,7 +14,6 @@ import {
   MusterUnauthorizedError,
 } from '@giantswarm/backstage-plugin-muster-react';
 
-import { CREDENTIAL_OPERATION } from '../lib/__fixtures__/agentManagerOrganizations';
 import { AgentManagerError } from '../lib/agentManager';
 import { INITIAL_MODEL_CONFIG_FORM } from '../lib/modelConfigs';
 import { organizationsRouteRef, modelsRouteRef } from '../routes';
@@ -137,7 +136,7 @@ async function saveWith(
       tool: string,
       _args: Record<string, unknown>,
       _installation: string,
-      _options?: { urlElicitation?: boolean },
+      _options?: { urlElicitation?: boolean; waitForPage?: boolean },
     ) => {
       if (tool === 'x_agent-manager_list_model_configs') {
         return { modelConfigs: existing };
@@ -233,28 +232,41 @@ const present = async () => ({
   ],
 });
 
-/** A prepared replacement of the model's key. */
+/** A finished replacement of the model's key: saved on credential-api's page. */
 const replaced = async () => ({
   namespace: PAYMENTS.namespace,
   kind: 'credential',
   name: 'tenant-credential-claude-sonnet',
-  pending: true,
-  credentialOperation: CREDENTIAL_OPERATION,
   credentials: [
     {
       secret: 'tenant-credential-claude-sonnet',
       key: 'apiKey',
-      state: 'replace',
+      state: 'present',
     },
   ],
 });
 
-const pending = async () => ({
+/** A finished new model: its key saved on credential-api's page. */
+const created = async () => ({
+  namespace: PAYMENTS.namespace,
+  kind: 'model',
+  name: 'claude-sonnet',
+  created: true,
+  credentials: [
+    {
+      secret: 'tenant-credential-claude-sonnet',
+      key: 'apiKey',
+      state: 'present',
+    },
+  ],
+});
+
+/** A write answered before the key was saved: nothing was written. */
+const notSaved = async () => ({
   namespace: PAYMENTS.namespace,
   kind: 'model',
   name: 'claude-sonnet',
   pending: true,
-  credentialOperation: CREDENTIAL_OPERATION,
   credentials: [
     {
       secret: 'tenant-credential-claude-sonnet',
@@ -263,6 +275,9 @@ const pending = async () => ({
     },
   ],
 });
+
+/** How the key writes are called: the key is entered on credential-api's page. */
+const KEY_PAGE = { urlElicitation: true, waitForPage: true };
 
 beforeEach(() => {
   analyticsApi.captureEvent.mockClear();
@@ -310,7 +325,7 @@ describe('useSaveOrganizationModel', () => {
     },
   );
 
-  it('prepares installation Vertex metadata through the manager and opens its installation credential page', async () => {
+  it('writes installation Vertex metadata through the manager, its key on the key page', async () => {
     const callTool = await saveWith(
       {
         namespace: 'kagent',
@@ -322,10 +337,16 @@ describe('useSaveOrganizationModel', () => {
           location: 'global',
         },
       },
-      pending,
+      created,
     );
     expect(await screen.findByTestId('answer')).toHaveTextContent(
-      `/customize/models/credentials/gazelle/kagent/${CREDENTIAL_OPERATION}`,
+      JSON.stringify({ isDefault: false }),
+    );
+    expect(callTool).toHaveBeenCalledWith(
+      'x_agent-manager_set_organization_model',
+      expect.anything(),
+      'gazelle',
+      KEY_PAGE,
     );
     expect(setCalls(callTool)[0]).not.toHaveProperty('organization');
     expect(setCalls(callTool)[0]).not.toHaveProperty('namespace');
@@ -343,7 +364,7 @@ describe('useSaveOrganizationModel', () => {
     mockDirectoryFailure = 'Could not reach agent-manager on gazelle.';
     const callTool = await saveWith(
       { namespace: 'agents-payments-x7k2q', values: VALUES },
-      pending,
+      created,
     );
     expect(await screen.findByTestId('error')).toHaveTextContent(
       "Could not tell whether agents-payments-x7k2q is an organization's namespace or the installation's",
@@ -354,7 +375,7 @@ describe('useSaveOrganizationModel', () => {
   it("writes no model of the installation's own where get_info named no platform namespace", async () => {
     mockPlatformUnknown = true;
     mockDirectoryFailure = 'Could not reach agent-manager on gazelle.';
-    const callTool = await saveWith({ values: VALUES }, pending);
+    const callTool = await saveWith({ values: VALUES }, created);
 
     expect(await screen.findByTestId('error')).toHaveTextContent(
       'Could not tell which namespace holds the models of gazelle, so no model was written.',
@@ -366,20 +387,20 @@ describe('useSaveOrganizationModel', () => {
     mockDirectoryFailure = 'Could not reach agent-manager on gazelle.';
     const callTool = await saveWith(
       { namespace: 'kagent', values: VALUES },
-      pending,
+      created,
     );
     expect(await screen.findByTestId('answer')).toBeInTheDocument();
     expect(setCalls(callTool)).toHaveLength(1);
   });
 
-  it('asks agent-manager for a new model, without a key, and answers the credential form', async () => {
+  it('asks agent-manager for a new model, without a key, and answers once the key is saved', async () => {
     const callTool = await saveWith(
       { organization: PAYMENTS, values: VALUES },
-      pending,
+      created,
     );
 
     expect(await screen.findByTestId('answer')).toHaveTextContent(
-      `/customize/models/credentials/gazelle/agents-payments-x7k2q/${CREDENTIAL_OPERATION}`,
+      JSON.stringify({ isDefault: false }),
     );
     expect(callTool).toHaveBeenCalledWith(
       'x_agent-manager_set_organization_model',
@@ -394,10 +415,19 @@ describe('useSaveOrganizationModel', () => {
         requestId: expect.any(String),
       },
       'gazelle',
-      // agent-manager answers the request's id, not a page to open.
-      { urlElicitation: false },
+      KEY_PAGE,
     );
-    // The model is not written yet: the credential form's save tracks it.
+    expect(analyticsApi.captureEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'AgentPlatform.modelCreated' }),
+    );
+  });
+
+  it('refuses a new model whose key was not saved, saying nothing was written', async () => {
+    await saveWith({ organization: PAYMENTS, values: VALUES }, notSaved);
+
+    expect(await screen.findByTestId('error')).toHaveTextContent(
+      'KeyNotSavedError: The key was not saved, so nothing was written.',
+    );
     expect(analyticsApi.captureEvent).not.toHaveBeenCalled();
   });
 
@@ -425,7 +455,7 @@ describe('useSaveOrganizationModel', () => {
   it('refuses a create on a name the organization already has, changing nothing', async () => {
     const callTool = await saveWith(
       { organization: PAYMENTS, values: VALUES },
-      pending,
+      created,
       [{ name: 'claude-sonnet' }],
     );
 
@@ -438,14 +468,12 @@ describe('useSaveOrganizationModel', () => {
   it('leaves create out where the tool does not take it, so an older agent-manager writes the model', async () => {
     const callTool = await saveWith(
       { organization: PAYMENTS, values: VALUES },
-      pending,
+      created,
       [],
       false,
     );
 
-    expect(await screen.findByTestId('answer')).toHaveTextContent(
-      CREDENTIAL_OPERATION,
-    );
+    expect(await screen.findByTestId('answer')).toBeInTheDocument();
     expect(setCalls(callTool)).toHaveLength(1);
     expect(setCalls(callTool)[0]).not.toHaveProperty('create');
   });
@@ -471,14 +499,14 @@ describe('useSaveOrganizationModel', () => {
   it('moves the default mark to the new model when asked', async () => {
     const callTool = await saveWith(
       { organization: PAYMENTS, values: VALUES, makeDefault: true },
-      pending,
+      created,
     );
 
     await screen.findByTestId('answer');
     expect(setCalls(callTool)[0]).toMatchObject({ default: true });
   });
 
-  it('finishes an edit that keeps the key, with no form', async () => {
+  it('finishes an edit that keeps the key', async () => {
     const callTool = await saveWith(
       { organization: PAYMENTS, values: VALUES, original: SONNET },
       async () => ({
@@ -581,21 +609,49 @@ describe('useSaveOrganizationModel', () => {
       ).toEqual([expect.objectContaining({ mode: 'commit' })]);
     });
 
-    it('adds a model by pull request, its key on the form', async () => {
-      const callTool = await saveWith(
-        { organization: PAYMENTS, values: VALUES },
+    it('keeps both pull requests when a change and a new key each open one', async () => {
+      const KEY_PULL_REQUEST = {
+        ...PULL_REQUEST,
+        pullRequest: 'https://github.com/giantswarm/gazelle-configs/pull/8',
+        number: 8,
+      };
+      await saveWith(
+        {
+          organization: PAYMENTS,
+          values: VALUES,
+          original: SONNET,
+          replaceKey: true,
+        },
         async tool =>
-          tool === 'x_agent-manager_set_organization_model'
-            ? pending()
+          tool === 'x_agent-manager_replace_organization_credential'
+            ? { ...(await replaced()), commit: KEY_PULL_REQUEST }
             : answers({ status: 'False', reason: 'InInventory' })(tool),
       );
 
       expect(await screen.findByTestId('answer')).toHaveTextContent(
-        CREDENTIAL_OPERATION,
+        JSON.stringify({
+          isDefault: false,
+          changed: false,
+          keyReplaced: false,
+          commit: PULL_REQUEST,
+          keyCommit: KEY_PULL_REQUEST,
+        }),
+      );
+    });
+
+    it('adds a model by pull request', async () => {
+      const callTool = await saveWith(
+        { organization: PAYMENTS, values: VALUES },
+        answers({ status: 'False', reason: 'InInventory' }),
+      );
+
+      expect(await screen.findByTestId('answer')).toHaveTextContent(
+        JSON.stringify({ isDefault: false, commit: PULL_REQUEST }),
       );
       expect(setCalls(callTool)).toEqual([
         expect.objectContaining({ create: true, mode: 'commit' }),
       ]);
+      expect(analyticsApi.captureEvent).not.toHaveBeenCalled();
     });
 
     it('keeps the pull request of the change when it goes on to the new key', async () => {
@@ -612,12 +668,12 @@ describe('useSaveOrganizationModel', () => {
       const answer = JSON.parse(
         (await screen.findByTestId('answer')).textContent ?? '{}',
       );
-      expect(answer).toEqual(
-        expect.objectContaining({
-          commit: PULL_REQUEST,
-          form: expect.stringContaining(CREDENTIAL_OPERATION),
-        }),
-      );
+      expect(answer).toEqual({
+        isDefault: false,
+        changed: false,
+        keyReplaced: true,
+        commit: PULL_REQUEST,
+      });
     });
 
     it('refuses a namespace the listing does not name, writing nothing', async () => {
@@ -673,7 +729,7 @@ describe('useSaveOrganizationModel', () => {
     );
 
     expect(await screen.findByTestId('answer')).toHaveTextContent(
-      `/customize/models/credentials/gazelle/agents-payments-x7k2q/${CREDENTIAL_OPERATION}`,
+      JSON.stringify({ isDefault: false, changed: false, keyReplaced: true }),
     );
     expect(writeCalls(callTool)).toEqual([
       [
@@ -685,11 +741,28 @@ describe('useSaveOrganizationModel', () => {
           requestId: expect.any(String),
         },
         'gazelle',
-        // agent-manager answers the request's id, not a page to open.
-        { urlElicitation: false },
+        KEY_PAGE,
       ],
     ]);
-    // Nothing is written until the key is saved on the form.
+    expect(analyticsApi.captureEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'AgentPlatform.modelUpdated' }),
+    );
+  });
+
+  it('refuses a new key that was not saved, saying nothing was written', async () => {
+    await saveWith(
+      {
+        organization: PAYMENTS,
+        values: SONNET_AS_STORED,
+        original: SONNET,
+        replaceKey: true,
+      },
+      async () => ({ ...(await replaced()), pending: true }),
+    );
+
+    expect(await screen.findByTestId('error')).toHaveTextContent(
+      'KeyNotSavedError: The key was not saved, so nothing was written.',
+    );
     expect(analyticsApi.captureEvent).not.toHaveBeenCalled();
   });
 
@@ -718,9 +791,8 @@ describe('useSaveOrganizationModel', () => {
           : present(),
     );
 
-    // The key is entered on the public namespace's credential form.
     expect(await screen.findByTestId('answer')).toHaveTextContent(
-      `/credentials/gazelle/${PAYMENTS_PUBLIC.namespace}/${CREDENTIAL_OPERATION}`,
+      '"keyReplaced":true',
     );
     // Never the name alone: that acts on the organization namespace.
     const place = { organization: PAYMENTS.organization, public: true };
@@ -775,7 +847,7 @@ describe('useSaveOrganizationModel', () => {
     );
 
     expect(await screen.findByTestId('answer')).toHaveTextContent(
-      `/credentials/gazelle/${PAYMENTS.namespace}/${CREDENTIAL_OPERATION}`,
+      JSON.stringify({ isDefault: false, changed: true, keyReplaced: true }),
     );
     expect(writeCalls(callTool).map(([tool]) => tool)).toEqual([
       'x_agent-manager_set_organization_model',
@@ -833,13 +905,13 @@ describe('useSaveOrganizationModel', () => {
 
       const error = await screen.findByTestId('error');
       expect(error).toHaveTextContent(
-        /The model change is saved, but the new key could not be asked for\. Your portal session ended: reload the page to sign in again/,
+        /The model change is saved, but the new key was not saved\. Your portal session ended: reload the page to sign in again/,
       );
       expect(error).not.toHaveTextContent(/nothing was sent/);
     });
   });
 
-  it('says the change is saved when the new key cannot be asked for', async () => {
+  it('says the change is saved when the new key is refused', async () => {
     await saveWith(
       {
         organization: PAYMENTS,
@@ -858,11 +930,30 @@ describe('useSaveOrganizationModel', () => {
     );
 
     expect(await screen.findByTestId('error')).toHaveTextContent(
-      /The model change is saved, but the new key could not be asked for\. Another object reads a different key of the same Secret/,
+      /The model change is saved, but the new key was not saved\. Another object reads a different key of the same Secret/,
     );
   });
 
-  it('keeps the sign-in to agent-manager when a new key alone cannot be asked for', async () => {
+  it('says the change is saved when the new key was not saved', async () => {
+    await saveWith(
+      {
+        organization: PAYMENTS,
+        values: VALUES,
+        original: SONNET,
+        replaceKey: true,
+      },
+      async tool =>
+        tool === 'x_agent-manager_replace_organization_credential'
+          ? { ...(await replaced()), pending: true }
+          : present(),
+    );
+
+    expect(await screen.findByTestId('error')).toHaveTextContent(
+      /^Error: The model change is saved, but the new key was not saved\.$/,
+    );
+  });
+
+  it('keeps the sign-in to agent-manager when a new key alone is refused', async () => {
     await saveWith(
       {
         organization: PAYMENTS,
@@ -937,7 +1028,7 @@ describe('useSaveOrganizationModel', () => {
     it('sends a new Anthropic model with caching on for 5 minutes, the default', async () => {
       const callTool = await saveWith(
         { organization: PAYMENTS, values: VALUES },
-        pending,
+        created,
         [],
         true,
         true,
@@ -962,7 +1053,7 @@ describe('useSaveOrganizationModel', () => {
             cacheTTL: '1h',
           },
         },
-        pending,
+        created,
         [],
         true,
         true,
@@ -980,7 +1071,7 @@ describe('useSaveOrganizationModel', () => {
     it('sends caching off without a cache time', async () => {
       const callTool = await saveWith(
         { organization: PAYMENTS, values: { ...VALUES, promptCaching: false } },
-        pending,
+        created,
         [],
         true,
         true,
@@ -998,7 +1089,7 @@ describe('useSaveOrganizationModel', () => {
           organization: PAYMENTS,
           values: { ...VALUES, provider: 'OpenAI', maxTokens: 2048 },
         },
-        pending,
+        created,
         [],
         true,
         true,
@@ -1023,7 +1114,7 @@ describe('useSaveOrganizationModel', () => {
             maxTokens: 2048,
           },
         },
-        pending,
+        created,
         [],
         true,
         true,
@@ -1039,7 +1130,7 @@ describe('useSaveOrganizationModel', () => {
     it('sends no setting where the tool does not take them, an older agent-manager', async () => {
       const callTool = await saveWith(
         { organization: PAYMENTS, values: { ...VALUES, maxTokens: 2048 } },
-        pending,
+        created,
       );
 
       await screen.findByTestId('answer');

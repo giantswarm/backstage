@@ -28,7 +28,7 @@ const AUTHENTICATION_ERROR = 'AuthenticationError';
  * and the error's name, never its text:
  *
  * - a `ResponseError` of a plugin backend route (`statusCode`,
- *   `body.error.name`), such as the credential form's;
+ *   `body.error.name`), such as a served model's try;
  * - a `MusterUnauthorizedError` of muster-backend (`status`, `errorName`),
  *   whose own 401s are named `MusterUnauthorizedError`.
  *
