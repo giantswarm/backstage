@@ -8887,14 +8887,16 @@ __metadata:
   linkType: hard
 
 "@fsegurai/codemirror-theme-vscode-dark@npm:^6.2.2":
-  version: 6.2.8
-  resolution: "@fsegurai/codemirror-theme-vscode-dark@npm:6.2.8"
+  version: 6.5.0
+  resolution: "@fsegurai/codemirror-theme-vscode-dark@npm:6.5.0"
+  dependencies:
+    "@fsegurai/codemirror-theme-core": "npm:6.1.0"
   peerDependencies:
     "@codemirror/language": ^6.0.0
     "@codemirror/state": ^6.0.0
     "@codemirror/view": ^6.0.0
     "@lezer/highlight": ^1.0.0
-  checksum: 10c0/6fd09b1957f1eec54a0fa63941a1b1bec9635e4d5d76fb5689106c656899142718e456b96278f700587d307612ec955cf135ea242d876c259301239b20280182
+  checksum: 10c0/0910df3450ca7bec620fcba91f2fb5073ab60293e8f87c919c1d6ae7c842a9bdf3ee25ad9e14c030393dcddfcdd0249c2ee3ac6168b9723528be99f54edee6be
   languageName: node
   linkType: hard
 
