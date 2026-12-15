@@ -59,6 +59,9 @@ const musterApi = {
   callTool,
   callToolWithProgress,
   listServers,
+  listInstallations: async () => ({
+    installations: [{ name: 'gazelle', requiresAuth: true }],
+  }),
 } as unknown as MusterApi;
 
 const summary = {

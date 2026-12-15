@@ -1668,14 +1668,16 @@ describe('WorkspaceEditorPage with a refused portal session', () => {
     refusing(fake, ['list_providers']);
     await render(fake);
 
-    expect(
-      await screen.findByText('Your portal session ended'),
-    ).toBeInTheDocument();
-    expect(signInButtons()).toHaveLength(1);
-    expect(
-      screen.queryByText('Could not read the providers'),
-    ).not.toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: /^Name/ })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(
+        screen.getByRole('textbox', { name: /^Name/ }),
+      ).toBeInTheDocument();
+      expect(screen.getByText('Your portal session ended')).toBeInTheDocument();
+      expect(signInButtons()).toHaveLength(1);
+      expect(
+        screen.queryByText('Could not read the providers'),
+      ).not.toBeInTheDocument();
+    });
   });
 
   it('says it once, keeping the form, when the portal refuses the repositories and the preview', async () => {

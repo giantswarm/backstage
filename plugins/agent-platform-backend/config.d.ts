@@ -223,17 +223,9 @@ export interface Config {
        * Installations to reach kagent on, keyed by installation name — the
        * same keys as `gs.installations`.
        *
-       * When omitted, every entry in `gs.installations` that has a
-       * `baseDomain` is derived as `https://agentgateway.<baseDomain>` — the
-       * connectivity chart's controller route hostname
-       * (`kagent.controllerRoute.hostname`, default `agentgateway.<domain>`),
-       * on which its `GRPCRoute` serves the controller, the only route the
-       * portal uses to reach kagent — and installations without kagent simply
-       * fail per request
-       * and are treated as "not installed". Set this to restrict the fan-out to
-       * the installations that actually run kagent, or to point one at a
-       * non-default origin. An entry with no fields (`{}`) means "enabled, use
-       * the derived origin".
+       * When present, only these installations are contacted. An entry with
+       * no fields uses its agentgateway tunnel or derived public origin. When
+       * omitted, the fleet is used, excluding entries with agentPlatform.kagent.enabled set to false.
        */
       installations?: {
         [installationName: string]: {

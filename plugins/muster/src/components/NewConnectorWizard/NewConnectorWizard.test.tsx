@@ -47,7 +47,8 @@ jest.mock('../MusterInstanceProvider', () => ({
     activeInstallation: 'gazelle',
     activeInstallationInfo: {
       name: 'gazelle',
-      endpoint: 'https://muster.gazelle.example.com/mcp',
+      endpoint: 'https://agentgateway-gazelle.agent-platform.svc:8443/mcp',
+      publicUrl: 'https://muster.gazelle.example.com',
       requiresAuth: true,
     },
     setActiveInstallation: jest.fn(),

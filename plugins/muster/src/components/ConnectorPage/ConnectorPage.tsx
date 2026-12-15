@@ -271,7 +271,9 @@ function ConnectorPageContent({
   const listPath = paths.connectors;
   const { activeInstallationInfo } = useMusterInstance();
   const endpoint =
-    row.kind === 'core' ? activeInstallationInfo?.endpoint : undefined;
+    row.kind === 'core'
+      ? (activeInstallationInfo?.publicUrl ?? activeInstallationInfo?.endpoint)
+      : undefined;
   const serversRoute = useRouteRef(mcpServersRouteRef);
   const name = serverRowKey(row);
   // Its address below the installation, which every link to it and its
