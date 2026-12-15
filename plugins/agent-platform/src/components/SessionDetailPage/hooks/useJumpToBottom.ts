@@ -7,6 +7,7 @@ import {
   isEditable,
 } from '../../../hooks/useStickToEnd';
 import {
+  PERSON_ITEM_ATTRIBUTE,
   RESERVED_TURN_ATTRIBUTE,
   STATUS_ROW_ATTRIBUTE,
   TURN_RESERVE_VAR,
@@ -41,11 +42,19 @@ export const JUMP_MAX_MS = 1500;
  */
 export const REPLY_ROOM_PX = 100;
 
+/**
+ * How long after a send the page keeps the message in view with its room as
+ * the layout around it settles (ms): the message's images decoding, the
+ * composer emptying, a phone's composer and bottom bar coming back. Any input
+ * from the reader ends it sooner.
+ */
+export const REVEAL_HOLD_MS = 3000;
+
 /** Where the turn just sent is, in viewport coordinates. */
 export type SentTurnLayout = {
   /** The turn's top, its marker included. */
   turnTop: number;
-  /** Where the message sent ends. */
+  /** Where the message sent ends, what was attached with it included. */
   messageBottom: number;
   /** The visible part's top edge: below the compact header. */
   viewTop: number;
@@ -58,17 +67,17 @@ export type SentTurnLayout = {
  * far as it takes to show the message whole with {@link REPLY_ROOM_PX} under
  * it, so what came before stays in view; never so far that the turn's start
  * goes under the header — a message taller than the view shows from its
- * start; and not up, unless its start is above the view.
+ * start. Up by at most `back` (what the reveal has scrolled down so far, so
+ * no further up than where the page was), unless the turn's start is above
+ * the view.
  */
-export function revealScroll({
-  turnTop,
-  messageBottom,
-  viewTop,
-  viewBottom,
-}: SentTurnLayout): number {
+export function revealScroll(
+  { turnTop, messageBottom, viewTop, viewBottom }: SentTurnLayout,
+  back = 0,
+): number {
   const toShowRoom = messageBottom + REPLY_ROOM_PX - viewBottom;
   const toShowStart = turnTop - viewTop;
-  return Math.min(Math.max(0, toShowRoom), toShowStart);
+  return Math.min(Math.max(back > 0 ? -back : 0, toShowRoom), toShowStart);
 }
 
 /**
@@ -190,6 +199,20 @@ function contentEnd(column: Element): number {
   );
 }
 
+/**
+ * Where the person's side of `turn` ends, in viewport coordinates: their
+ * message and what they attached, never the reply under it. Undefined where
+ * there is none.
+ */
+function personEnd(turn: Element): number | undefined {
+  let end: number | undefined;
+  for (const item of turn.querySelectorAll(`[${PERSON_ITEM_ATTRIBUTE}]`)) {
+    const bottom = item.getBoundingClientRect().bottom;
+    end = end === undefined ? bottom : Math.max(end, bottom);
+  }
+  return end;
+}
+
 function scrollingElement(): Element {
   return document.scrollingElement ?? document.documentElement;
 }
@@ -266,7 +289,11 @@ function scrollsThePage(event: Event): boolean {
  * - Sending a message is the reader's own action: `revealTurn` has the new
  *   turn hold {@link REPLY_ROOM_PX} under the message for the reply's start,
  *   and scrolls only as far as it takes to show the message and that room
- *   (`revealScroll`), so the conversation before stays in view above.
+ *   (`revealScroll`), so the conversation before stays in view above. It
+ *   keeps them in view, down or back up, while the layout settles: the
+ *   message's images loading, the composer emptying or coming back
+ *   (`REVEAL_HOLD_MS`, until the reader does anything). Only the person's
+ *   side of the turn counts: the reply never moves the page.
  * - Nothing else scrolls: not a streamed token, a second message, tool
  *   activity, a new turn, and not while the reader is at the end either.
  *   Content that grows below the visible part sets `hasNewBelow`, the jump
@@ -297,6 +324,16 @@ export function useJumpToBottom(
   const state = useRef<BelowState>({ unseen: false, base: 0 });
   const last = useRef<Reading>({ hidden: 0, end: 0, bottom: 0, top: 0 });
   const readerChangeUntil = useRef(0);
+  /** The turn just sent, while the page keeps it in view (`lineUp`). */
+  const reveal = useRef<{
+    turn: HTMLElement;
+    /** How far the reveal has scrolled down so far (px). */
+    scrolled: number;
+    /** When the hold ends (`performance.now()`). */
+    until: number;
+    /** The reader's input count when it began. */
+    inputs: number;
+  } | null>(null);
   /** The conversation the page opened on, while the open still settles. */
   const settling = useRef<{ conversation: unknown } | null>(null);
   const jumpTimer = useRef<ReturnType<typeof setTimeout>>();
@@ -340,53 +377,74 @@ export function useJumpToBottom(
     seen();
   }, [seen]);
 
+  /**
+   * Shows the turn just sent with the room under its message, while the
+   * reveal holds: until {@link REVEAL_HOLD_MS} have passed, the reader does
+   * anything, or the turn holds no room any more. Whether it still holds.
+   */
+  const lineUp = useCallback((): boolean => {
+    const current = reveal.current;
+    if (!current) {
+      return false;
+    }
+    const { turn } = current;
+    if (
+      inputs.current !== current.inputs ||
+      performance.now() > current.until ||
+      !turn.isConnected ||
+      !turn.hasAttribute(RESERVED_TURN_ATTRIBUTE)
+    ) {
+      reveal.current = null;
+      return false;
+    }
+    const turnTop = turn.getBoundingClientRect().top;
+    const messageBottom = personEnd(turn) ?? turnTop;
+    // The turn holds the room under the message, so the page can scroll that
+    // far: from the turn's top to the message's end, and the room.
+    turn.style.setProperty(
+      TURN_RESERVE_VAR,
+      `${Math.ceil(messageBottom - turnTop + REPLY_ROOM_PX)}px`,
+    );
+    const delta = revealScroll(
+      {
+        turnTop,
+        messageBottom,
+        // The turn's `scroll-margin-top` (ShellPage): the compact header's
+        // height and a gap, where the page has one.
+        viewTop: cssPx(getComputedStyle(turn).scrollMarginTop),
+        viewBottom: latest.current.dock
+          ? latest.current.dock.getBoundingClientRect().top
+          : document.documentElement.clientHeight - mobileBarHeight.current,
+      },
+      current.scrolled,
+    );
+    if (Math.abs(delta) > 1) {
+      const element = scrollingElement();
+      const from = element.scrollTop;
+      element.scrollTop = from + delta;
+      current.scrolled += element.scrollTop - from;
+    }
+    return true;
+  }, []);
+
   const revealTurn = useCallback(
     (turn: HTMLElement) => {
       settling.current = null;
-      const visibleBottom = () =>
-        latest.current.dock?.getBoundingClientRect().top ??
-        document.documentElement.clientHeight - mobileBarHeight.current;
-      const layout = (): SentTurnLayout => {
-        const turnTop = turn.getBoundingClientRect().top;
-        return {
-          turnTop,
-          messageBottom: lastContentBottom(turn) ?? turnTop,
-          // The turn's `scroll-margin-top` (ShellPage): the compact header's
-          // height and a gap, where the page has one.
-          viewTop: cssPx(getComputedStyle(turn).scrollMarginTop),
-          viewBottom: visibleBottom(),
-        };
+      reveal.current = {
+        turn,
+        scrolled: 0,
+        until: performance.now() + REVEAL_HOLD_MS,
+        inputs: inputs.current,
       };
-      const scrollBy = (delta: number) => {
-        scrollingElement().scrollTop += delta;
-      };
-      // The turn holds the room under the message, so the page can scroll
-      // that far: from the turn's top to the message's end, and the room.
-      const first = layout();
-      turn.style.setProperty(
-        TURN_RESERVE_VAR,
-        `${Math.ceil(first.messageBottom - first.turnTop + REPLY_ROOM_PX)}px`,
-      );
-      scrollBy(revealScroll(first));
+      lineUp();
       seen();
       // The scroll can turn the header compact, which then covers the turn's
-      // top, and the composer empties and gets shorter: once that has
-      // landed, line it up again — unless the reader has done something
-      // meanwhile.
-      const before = inputs.current;
-      requestAnimationFrame(() =>
-        requestAnimationFrame(() => {
-          if (inputs.current !== before || !turn.isConnected) {
-            return;
-          }
-          const delta = revealScroll(layout());
-          if (Math.abs(delta) > 1) {
-            scrollBy(delta);
-          }
-        }),
-      );
+      // top, and the composer can empty and get shorter: once that has
+      // landed, line it up again. What resizes later (an image, the
+      // composer) lines it up from `onResize`.
+      requestAnimationFrame(() => requestAnimationFrame(lineUp));
     },
-    [seen],
+    [lineUp, seen],
   );
 
   const finishJump = useCallback(() => {
@@ -470,6 +528,9 @@ export function useJumpToBottom(
         return;
       }
       const previous = last.current;
+      // The message just sent, or the composer under it, changed size: keep
+      // the message and its room in view, which is no new content.
+      const revealing = lineUp();
       let reading = readNow();
       let current = state.current;
       // The visible part's bottom moved up (the dock grew, the address bar
@@ -479,6 +540,7 @@ export function useJumpToBottom(
         current = { ...current, base: current.base + shrank };
       }
       if (
+        !revealing &&
         dockGrew > 0 &&
         previous.hidden <= SEEN_SLACK_PX &&
         reading.hidden > SEEN_SLACK_PX
@@ -598,7 +660,7 @@ export function useJumpToBottom(
       clearTimeout(jumpTimer.current);
       jumpTimer.current = undefined;
     };
-  }, [column, dock, apply, finishJump, markReaderChange]);
+  }, [column, dock, apply, finishJump, lineUp, markReaderChange]);
 
   return { hasNewBelow, jumpToBottom, openAtEnd, revealTurn };
 }

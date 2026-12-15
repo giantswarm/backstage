@@ -1,6 +1,7 @@
 import { act, fireEvent, render } from '@testing-library/react';
 import { ReactNode, useCallback, useState } from 'react';
 import {
+  PERSON_ITEM_ATTRIBUTE,
   RESERVED_TURN_ATTRIBUTE,
   STATUS_ROW_ATTRIBUTE,
 } from '../../SessionTimeline';
@@ -9,6 +10,7 @@ import {
   JUMP_MAX_MS,
   NEW_CONTENT_MIN_PX,
   REPLY_ROOM_PX,
+  REVEAL_HOLD_MS,
   SEEN_SLACK_PX,
   afterContentChange,
   afterScroll,
@@ -128,6 +130,17 @@ describe('revealScroll', () => {
         viewBottom: 260,
       }),
     ).toBe(200);
+  });
+
+  it('scrolls back up by no more than it may', () => {
+    // The composer got 60px shorter after the reveal scrolled 140px down.
+    expect(
+      revealScroll({ ...desktop, turnTop: 800, messageBottom: 840 }, 140),
+    ).toBe(-60);
+    // Never further up than where the page was before the reveal.
+    expect(
+      revealScroll({ ...desktop, turnTop: 400, messageBottom: 440 }, 140),
+    ).toBe(-140);
   });
 
   it('scrolls up to a start that is above the view', () => {
@@ -661,29 +674,61 @@ describe('useJumpToBottom', () => {
         expect(api.hasNewBelow).toBe(false);
       });
 
-      it('shows a turn the reader sent with room under it, and clears the cue', () => {
+      /**
+       * A turn the reader just sent, before the column's chrome: the
+       * message from `top` + 20 to `message`, the reply 12px under it and
+       * `reply` tall (document coordinates). Its rects follow the page.
+       */
+      const sendTurn = async (geometry: {
+        top: number;
+        message: number;
+        reply: number;
+      }) => {
+        const rect = (top: number, bottom: number) => () =>
+          ({
+            top: top - fake.page.top,
+            bottom: bottom - fake.page.top,
+          }) as DOMRect;
+        const turn = document.createElement('div');
+        turn.setAttribute(RESERVED_TURN_ATTRIBUTE, '');
+        turn.style.setProperty('scroll-margin-top', '72px');
+        turn.getBoundingClientRect = () =>
+          rect(geometry.top, geometry.message + 12 + geometry.reply)();
+        const message = document.createElement('div');
+        message.setAttribute(PERSON_ITEM_ATTRIBUTE, '');
+        message.getBoundingClientRect = () =>
+          rect(geometry.top + 20, geometry.message)();
+        const reply = document.createElement('div');
+        reply.getBoundingClientRect = () =>
+          rect(geometry.message + 12, geometry.message + 12 + geometry.reply)();
+        turn.append(message, reply);
+        const chrome = document.querySelector(`[${END_CHROME_ATTRIBUTE}]`)!;
+        chrome.parentElement!.insertBefore(turn, chrome);
+        // The column's mutation observer starts watching what the turn holds.
+        await act(async () => {});
+        return { turn, message, reply };
+      };
+      const dock = () =>
+        document.querySelector('textarea[aria-label="Message"]')!
+          .parentElement!;
+      /** The message's end, its room under it, and the dock's top. */
+      const roomEnd = (message: Element) =>
+        message.getBoundingClientRect().bottom + REPLY_ROOM_PX;
+
+      it('shows a turn the reader sent with room under it, and clears the cue', async () => {
         fake.scroll(300);
         fake.resize({ content: 2600 });
         expect(api.hasNewBelow).toBe(true);
-        // The new turn at the end of the document: its marker from 2560, the
-        // message to 2600. The dock is stuck at 700 in the view.
-        const turn = document.createElement('div');
-        turn.style.setProperty('scroll-margin-top', '72px');
-        turn.getBoundingClientRect = () =>
-          ({ top: 2560 - fake.page.top }) as DOMRect;
-        const message = document.createElement('div');
-        message.getBoundingClientRect = () =>
-          ({ bottom: 2600 - fake.page.top }) as DOMRect;
-        turn.appendChild(message);
-        document.body.appendChild(turn);
+        const sent = { top: 2560, message: 2600, reply: 0 };
+        const { turn, message } = await sendTurn(sent);
         // The reserve that lets the page scroll that far.
         fake.resize({ content: 2600 + REPLY_ROOM_PX });
         act(() => api.revealTurn(turn));
         // The message's end and the room under it at the dock's top, the
         // earlier conversation above it.
-        expect(2600 - fake.page.top + REPLY_ROOM_PX).toBe(fake.dockTop());
+        expect(roomEnd(message)).toBe(fake.dockTop());
         expect(turn.style.getPropertyValue('--session-turn-reserve')).toBe(
-          `${40 + REPLY_ROOM_PX}px`,
+          `${20 + 20 + REPLY_ROOM_PX}px`,
         );
         expect(api.hasNewBelow).toBe(false);
         // Lined up again after the layout lands: already in place, it stays.
@@ -692,24 +737,93 @@ describe('useJumpToBottom', () => {
           jest.advanceTimersByTime(50);
         });
         expect(fake.page.top).toBe(top);
-        turn.remove();
       });
 
-      it('shows a sent turn taller than the view from its start', () => {
-        const turn = document.createElement('div');
-        turn.style.setProperty('scroll-margin-top', '72px');
-        turn.getBoundingClientRect = () =>
-          ({ top: 2000 - fake.page.top }) as DOMRect;
-        const message = document.createElement('div');
-        message.getBoundingClientRect = () =>
-          ({ bottom: 3000 - fake.page.top }) as DOMRect;
-        turn.appendChild(message);
-        document.body.appendChild(turn);
+      it('shows a sent turn taller than the view from its start', async () => {
+        const { turn } = await sendTurn({ top: 2000, message: 3000, reply: 0 });
         fake.resize({ content: 3000 + REPLY_ROOM_PX });
         fake.scroll(0);
         act(() => api.revealTurn(turn));
         expect(turn.getBoundingClientRect().top).toBe(72);
-        turn.remove();
+      });
+
+      it('keeps the message and its room in view as its image loads', async () => {
+        const sent = { top: 2000, message: 2040, reply: 0 };
+        const { turn, message } = await sendTurn(sent);
+        fake.resize({ content: 2040 + REPLY_ROOM_PX });
+        act(() => api.revealTurn(turn));
+        expect(roomEnd(message)).toBe(fake.dockTop());
+        // The thumbnail decodes: 160px more message, and the reserve with it.
+        sent.message += 160;
+        fake.resize({ content: sent.message + REPLY_ROOM_PX }, message);
+        expect(roomEnd(message)).toBe(fake.dockTop());
+        expect(turn.style.getPropertyValue('--session-turn-reserve')).toBe(
+          `${200 + REPLY_ROOM_PX}px`,
+        );
+        // The person's own message is not new content below.
+        expect(api.hasNewBelow).toBe(false);
+      });
+
+      it('never moves the page for the reply, however soon it comes', async () => {
+        const sent = { top: 2000, message: 2040, reply: 0 };
+        const { turn, reply } = await sendTurn(sent);
+        fake.resize({ content: 2040 + REPLY_ROOM_PX });
+        act(() => api.revealTurn(turn));
+        const top = fake.page.top;
+        // The reply streams in before the second line-up, past the room.
+        sent.reply = 400;
+        fake.resize({ content: 2040 + 12 + 400 }, reply);
+        act(() => {
+          jest.advanceTimersByTime(50);
+        });
+        expect(fake.page.top).toBe(top);
+        expect(api.hasNewBelow).toBe(true);
+      });
+
+      it('scrolls back as the composer empties, no further than it came', async () => {
+        // Sent with a three-line draft still in the composer.
+        fake.resize({ dock: 160 });
+        const before = fake.page.top;
+        const sent = { top: 2000, message: 2040, reply: 0 };
+        const { turn, message } = await sendTurn(sent);
+        fake.resize({ content: 2040 + REPLY_ROOM_PX });
+        act(() => api.revealTurn(turn));
+        expect(roomEnd(message)).toBe(fake.dockTop());
+        // The composer empties: no gap between the room and the composer.
+        fake.resize({ dock: 100 }, dock());
+        expect(roomEnd(message)).toBe(fake.dockTop());
+        expect(fake.page.top).toBeGreaterThanOrEqual(before);
+      });
+
+      it('keeps the room above the composer as it comes back', async () => {
+        // A phone: the folded composer while reading back.
+        fake.resize({ dock: 60 });
+        const sent = { top: 2000, message: 2040, reply: 0 };
+        const { turn, message } = await sendTurn(sent);
+        fake.resize({ content: 2040 + REPLY_ROOM_PX });
+        act(() => api.revealTurn(turn));
+        // At the end again, the composer unfolds over the bottom bar.
+        fake.resize({ dock: 140 }, dock());
+        expect(roomEnd(message)).toBe(fake.dockTop());
+        expect(api.hasNewBelow).toBe(false);
+      });
+
+      it('lets go once the reader does anything, or the hold is over', async () => {
+        const sent = { top: 2000, message: 2040, reply: 0 };
+        const first = await sendTurn(sent);
+        fake.resize({ content: 2040 + REPLY_ROOM_PX });
+        act(() => api.revealTurn(first.turn));
+        fireEvent.wheel(window);
+        let top = fake.page.top;
+        fake.resize({ dock: 160 }, dock());
+        expect(fake.page.top).toBe(top);
+
+        fake.resize({ dock: 100 }, dock());
+        act(() => api.revealTurn(first.turn));
+        now += REVEAL_HOLD_MS + 1;
+        top = fake.page.top;
+        fake.resize({ dock: 160 }, dock());
+        expect(fake.page.top).toBe(top);
       });
     });
 

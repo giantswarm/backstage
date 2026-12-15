@@ -2578,7 +2578,13 @@ scroll:
   sent again after a failed send is shown too. The sent turn holds that room
   under the message (`SessionTimeline`'s `reservedMessageId`), so the page can
   scroll that far; a reply longer than the room grows below the visible part
-  and brings up Jump to bottom. The reserve goes when a later turn (sent from
+  and brings up Jump to bottom. For three seconds after the send
+  (`REVEAL_HOLD_MS`), or until the reader scrolls, presses a key or clicks,
+  the page keeps the message and its room in view as the layout settles: an
+  attached image loading, the composer emptying (it scrolls back, no further
+  than where it was), a phone's composer and bottom bar coming back. Only the
+  person's side of the turn counts (`PERSON_ITEM_ATTRIBUTE`): the reply never
+  moves the page. The reserve goes when a later turn (sent from
   elsewhere) is the newest.
 - **The docked composer growing** (a multi-line message, a question card)
   while the end is in view keeps the end in view: the visible part shrank, no
