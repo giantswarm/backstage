@@ -1918,6 +1918,69 @@ describe('NewConnectorTestPage: Test & Tools', () => {
     ).not.toBeInTheDocument();
   });
 
+  it("writes nothing while muster lists only an organization's connector of the same name, and keeps the change until its own is back", async () => {
+    connectedWith(approvalTools(), undefined, 7);
+
+    await renderTestStep();
+    await screen.findByText('Everything runs.');
+    await userEvent.click(
+      within(pills('add_comment')).getByRole('radio', { name: 'Ask' }),
+    );
+    // muster's own jira goes; acme's of the same name stays.
+    listServers.mockResolvedValue({
+      mcpServers: [
+        {
+          name: 'jira',
+          key: 'org-acme/jira',
+          state: 'Connected',
+          toolsCount: 4,
+          approval: { rule: 'Block' },
+        },
+      ],
+      governance: 'trusted',
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+
+    expect(
+      await screen.findByText('The tool settings were not saved'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/does not list the connector jira/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('The tool settings changed meanwhile'),
+    ).not.toBeInTheDocument();
+    expect(setApprovalCalls()).toHaveLength(0);
+    expect(chosen(pills('add_comment'))).toBe('Ask');
+
+    // It is back: the change made before is saved.
+    connectedWith(approvalTools(), undefined, 7);
+    await act(() => queryClient.invalidateQueries({ queryKey: ['muster'] }));
+    await waitFor(() => expect(chosen(pills('add_comment'))).toBe('Ask'));
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+
+    await waitFor(() => expect(setApprovalCalls()).toHaveLength(1));
+    expect(setApprovalCalls()[0][1]).toMatchObject({
+      name: 'jira',
+      expectedGeneration: 7,
+      approval: { tools: { add_comment: 'Ask' } },
+    });
+  });
+
+  it('writes nothing while muster lists no connector at all', async () => {
+    connectedWith(approvalTools());
+
+    await renderTestStep();
+    await screen.findByText('Everything runs.');
+    listServers.mockResolvedValue({ mcpServers: [], governance: 'trusted' });
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+
+    expect(
+      await screen.findByText(/does not list the connector jira/),
+    ).toBeInTheDocument();
+    expect(setApprovalCalls()).toHaveLength(0);
+  });
+
   it('says so when muster cannot read the settings, and offers nothing to change', async () => {
     connectedWith(approvalTools({}, 'unavailable'));
 

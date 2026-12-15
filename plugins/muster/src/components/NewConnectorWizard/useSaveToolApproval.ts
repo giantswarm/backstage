@@ -66,6 +66,19 @@ export class ToolApprovalOtherConnectorError extends Error {
   }
 }
 
+/**
+ * muster's fresh list does not have the connector: its current settings
+ * could not be checked, so nothing was written.
+ */
+export class ToolApprovalNotListedError extends Error {
+  constructor(name: string) {
+    super(
+      `muster does not list the connector ${name} now, so its current settings could not be checked.`,
+    );
+    this.name = 'ToolApprovalNotListedError';
+  }
+}
+
 /** muster's refusal of a write whose `expectedGeneration` is stale. */
 const STALE_GENERATION =
   /^conflict: MCP server '[^']*' changed since it was read/;
@@ -98,7 +111,9 @@ export class ToolApprovalConflictError extends Error {
  * the draft was built; where the writer takes a precondition, the write
  * carries what that read returned (the `etag`, the generation), so the
  * writer also refuses a change made between the read and the write. A muster
- * without `expectedGeneration` leaves that moment open.
+ * without `expectedGeneration` leaves that moment open. A connector that
+ * muster's fresh list does not have is not written
+ * ({@link ToolApprovalNotListedError}).
  */
 export function useSaveToolApproval() {
   const musterApi = useApi(musterApiRef);
@@ -169,10 +184,13 @@ export function useSaveToolApproval() {
       const server = fresh.mcpServers?.find(
         entry => (entry.key ?? entry.name) === name,
       );
-      if (!sameStoredApproval(server?.approval, base)) {
+      if (!server) {
+        throw new ToolApprovalNotListedError(name);
+      }
+      if (!sameStoredApproval(server.approval, base)) {
         throw new ToolApprovalConflictError();
       }
-      const generation = server?.generation;
+      const generation = server.generation;
       try {
         return await musterApi.callTool(
           SET_APPROVAL_TOOL,
