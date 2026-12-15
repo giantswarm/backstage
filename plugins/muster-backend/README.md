@@ -78,22 +78,22 @@ cannot run it twice. The frontend never retries a `401` with backoff.
 
 The installations the proxy can target are **derived from the fleet
 configuration**: every `gs.installations` entry with a `baseDomain` yields a
-muster endpoint at `https://muster.<baseDomain>/mcp` (the same derivation the
-kagent proxy uses for `https://agentgateway.<baseDomain>`). An installation's
-`agentPlatform` block, which giantswarm-platform-manager renders, narrows that:
-`enabled: false` derives nothing for it, and `gatewayUrl` (a tunnel to
-agentgateway's in-cluster listener) puts its muster at `<gatewayUrl>/mcp`.
+muster endpoint at `https://muster.<baseDomain>/mcp` by default.
+`gs.installations.<name>.agentPlatform.musterEnabled: false` skips derivation.
+When `agentgatewayOrigin` is set, the backend connects to `/mcp` on that
+origin and the base domain still supplies the browser-facing muster URL.
 
 ```yaml
 gs:
   installations:
     golem:
+      baseDomain: golem.example.com
       agentPlatform:
-        enabled: true
-        gatewayUrl: https://agentgateway-golem.agent-platform.svc.cluster.local:8443
+        musterEnabled: true
+        agentgatewayOrigin: https://agentgateway-golem.agent-platform.svc.cluster.local:8443
     snail:
       agentPlatform:
-        enabled: false
+        musterEnabled: false
 ```
 
 Nothing has to be listed for an installation that adopts muster; whether it actually runs muster

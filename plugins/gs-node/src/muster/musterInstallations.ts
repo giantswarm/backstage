@@ -77,13 +77,9 @@ function readHeaders(
  * name: the union of the endpoints derived from the fleet configuration and
  * the entries configured for the plugin.
  *
- * 1. Every `gs.installations` entry with a `baseDomain` yields a derived entry
- *    at `https://muster.<baseDomain>/mcp`, or at `<gatewayUrl>/mcp` when its
- *    `agentPlatform.gatewayUrl` is set; none when its `agentPlatform.enabled`
- *    is `false`. Whether the installation actually
- *    runs muster is not this reader's question: the frontend lists only the
- *    installations whose inventory has the `muster.giantswarm.io` API group,
- *    and the reachability probe reports the endpoints this portal cannot reach.
+ * 1. Fleet entries with a base domain and muster enabled or unspecified use
+ *    the derived muster endpoint. A tunnel changes the connection address
+ *    while the base domain still supplies the browser address.
  * 2. Every `muster.installations` entry overrides the derived entry of the same
  *    name field by field (`url`, `headers`, `prometheusServer`, `authProvider`)
  *    or, for a name the fleet configuration does not know, adds one -- then
@@ -105,18 +101,22 @@ export function resolveMusterInstallations(
   const gsInstallations = config.getOptionalConfig('gs.installations');
   for (const name of gsInstallations?.keys() ?? []) {
     const platform = readInstallationAgentPlatform(gsInstallations, name);
-    if (platform.enabled === false) {
+    if (platform.musterEnabled === false) {
       continue;
     }
-    const url = platform.gatewayUrl
-      ? `${platform.gatewayUrl}/mcp`
-      : deriveMusterUrl(
-          gsInstallations?.getOptionalString(`${name}.baseDomain`),
-        );
-    if (!url) {
+    const publicEndpoint = deriveMusterUrl(
+      gsInstallations?.getOptionalString(`${name}.baseDomain`),
+    );
+    if (!publicEndpoint) {
       continue;
     }
-    installations.set(name, { name, url, source: 'derived' });
+    const origin = platform.agentgatewayOrigin;
+    installations.set(name, {
+      name,
+      url: origin ? `${origin}/mcp` : publicEndpoint,
+      ...(origin && { publicUrl: new URL(publicEndpoint).origin }),
+      source: 'derived',
+    });
     derived += 1;
   }
 
@@ -159,9 +159,13 @@ export function resolveMusterInstallations(
   }
 
   if (installations.size === 0) {
-    const legacy = readMusterServerFromConfig(config, logger);
+    const name = config.getOptionalString('muster.serverName') ?? 'muster';
+    const platform = readInstallationAgentPlatform(gsInstallations, name);
+    const legacy =
+      platform.musterEnabled === false
+        ? undefined
+        : readMusterServerFromConfig(config, logger);
     if (legacy) {
-      const name = config.getOptionalString('muster.serverName') ?? 'muster';
       installations.set(name, { name, ...legacy, source: 'configured' });
       configured = 1;
     }

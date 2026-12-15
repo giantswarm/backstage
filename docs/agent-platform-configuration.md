@@ -166,7 +166,21 @@ Every per-installation endpoint is derived from it:
 | `https://observability.<baseDomain>/prometheus` | Usage metrics (Mimir)                                                 | `plugins/gs-node/src/mimir/MimirService.ts`          |
 
 Agent avatars need it too (`plugins/agent-platform-backend/src/installationDomain.ts`).
-An installation without `baseDomain` has none of the above.
+Installations need a `baseDomain` for these defaults.
+
+### `agentPlatform` — backend routing
+
+Platform Manager supplies these settings for the installations the portal lists.
+
+| Key                  | Meaning                                                                                                                                                |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `musterEnabled`      | `false` skips the derived muster route. An explicit `muster.installations` entry with its own URL still takes precedence.                              |
+| `kagentEnabled`      | `false` skips the derived kagent route when the kagent allowlist is absent.                                                                            |
+| `agentgatewayOrigin` | HTTPS origin of the agentgateway tunnel. The backend uses `/mcp` for muster and gRPC service paths for kagent. Explicit endpoint URLs take precedence. |
+
+Omitting the flags keeps base-domain derivation. The public muster address is
+derived from `baseDomain` even when its backend traffic uses a tunnel. If
+browser pages use a custom address, set `muster.installations[].publicUrl`.
 
 ### `mimirEnabled` — the Usage metrics prerequisite
 
@@ -235,7 +249,7 @@ Schema: `plugins/agent-platform-backend/config.d.ts`.
 
 | Key                               | Default                                                                    | Meaning                                                                                                                                                                                       |
 | --------------------------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `installations`                   | every `gs.installations` entry with a `baseDomain`                         | Which installations to reach kagent on; `{}` per entry means "derived origin". Restricts the fan-out.                                                                                         |
+| `installations`                   | Fleet routes enabled for kagent                                            | Explicit allowlist. An empty map disables the fan-out; an empty entry uses the tunnel or public origin.                                                                                       |
 | `installations.<name>.apiBaseUrl` | `https://agentgateway.<baseDomain>`                                        | gRPC origin `https://<host>[:port]`, **no path**. Must be a route that validates the forwarded token.                                                                                         |
 | `timeoutMs`                       | `10000`                                                                    | Per-request timeout toward a controller.                                                                                                                                                      |
 | `turnTimeoutMs`                   | `30000`                                                                    | How long a send (and a Stop) waits before answering "still running". Keep below the ingress timeout.                                                                                          |
@@ -243,9 +257,7 @@ Schema: `plugins/agent-platform-backend/config.d.ts`.
 | `sessionUsage.windowDays`         | `30`                                                                       | The kagent-derived Usage window. Check kagent's own retention before raising it.                                                                                                              |
 | `sessionUsage.*` (other bounds)   | 60 sessions, window + 1 day, 6 parallel, 5 s task / 20 s pass, 5 min cache | Bounds of the Usage summary. `budgetMs` must stay below the ingress timeout. An explicit `maxAgeMs` does not follow `windowDays`, and `maxSessions` never does: raise it with a wider window. |
 
-**Without it**, the derived default works wherever the connectivity chart's
-controller route exists. An installation without kagent reads as "not
-installed".
+An explicit `apiBaseUrl` takes precedence over the tunnel or public origin.
 
 ```yaml
 agentPlatform:

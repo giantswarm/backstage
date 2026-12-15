@@ -374,27 +374,17 @@ export interface Config {
         apiVersionOverrides?: {
           [pluralKind: string]: string;
         };
-        /**
-         * The Agent Platform on this installation, as
-         * giantswarm-platform-manager renders it. Unset: muster and the
-         * kagent controller are derived from `baseDomain`.
-         */
+        /** Backend routing settings for this installation, rendered by Platform Manager. */
         agentPlatform?: {
+          /** Whether to derive a muster route. Unset keeps base-domain derivation. */
+          musterEnabled?: boolean;
+          /** Whether to derive a kagent route when the kagent allowlist is absent. */
+          kagentEnabled?: boolean;
           /**
-           * Whether the installation runs the Agent Platform. `false`: no
-           * muster or kagent endpoint is derived for it and nothing is asked
-           * there. `true`: its kagent controller is a target even where
-           * `agentPlatform.kagent.installations` does not list it.
+           * HTTPS origin of the agentgateway tunnel. Muster uses its /mcp route;
+           * kagent uses the gRPC service routes on the same origin.
            */
-          enabled?: boolean;
-          /**
-           * The origin the portal reaches the platform through when it is not
-           * on the installation's public hosts (a tunnel to agentgateway's
-           * in-cluster listener): muster at `<gatewayUrl>/mcp`, the kagent
-           * controller at `<gatewayUrl>`. muster announces its public address
-           * itself (RFC 9728 `resource`).
-           */
-          gatewayUrl?: string;
+          agentgatewayOrigin?: string;
         };
       };
     };

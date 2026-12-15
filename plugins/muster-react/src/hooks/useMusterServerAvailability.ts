@@ -27,7 +27,8 @@ export function musterServerListQueryKey(installation?: string) {
 /**
  * Whether an installation's muster lists a server (`core_mcpserver_list`).
  * `unknown` while the read is in flight or failed, and for an installation
- * the portal cannot reach; `missing` when muster answered without it.
+ * the portal cannot reach. `missing` when the portal has no endpoint for
+ * the installation or its muster answered without the server.
  * `sharedIdentity`: the server is reached as the person (the default) and the
  * portal's muster entry for the installation has no per-user sign-in
  * (`requiresAuth: false` on `/installations`), so muster-backend refuses the
@@ -125,7 +126,7 @@ export function unavailableBackoff(
 export type MusterServerAvailability = {
   /** The installations whose muster lists the server. */
   available: string[];
-  /** The installations whose muster answered without the server. */
+  /** The installations with no portal endpoint or whose muster did not list the server. */
   missing: string[];
   /**
    * The installations whose muster runs calls under its shared identity, so
@@ -218,12 +219,10 @@ export function useMusterServerAvailability(
       .filter(info => info.requiresAuth === false)
       .map(info => info.name),
   );
-  const configured = installationInfo.data
+  const configuredInstallations = installationInfo.data
     ? new Set(installationInfo.data.installations.map(info => info.name))
     : undefined;
-  // The portal cannot reach their muster: their lists are not asked for once
-  // `/installations` says so, and their presence is `unknown` whatever a
-  // read made before that answered.
+  // A known unreachable endpoint cannot establish server presence.
   const notReachable = new Set(
     (installationInfo.data?.installations ?? [])
       .filter(info => info.reachable === false)
@@ -237,7 +236,7 @@ export function useMusterServerAvailability(
       queryKey: musterServerListQueryKey(installation),
       enabled:
         Boolean(musterApi) &&
-        (!asPerson || configured?.has(installation) === true) &&
+        (!asPerson || configuredInstallations?.has(installation) === true) &&
         !notReachable.has(installation),
       queryFn: () => musterApi!.listServers(installation),
       staleTime: 60_000,
@@ -254,7 +253,11 @@ export function useMusterServerAvailability(
   const signature = installations
     .map((installation, index) => {
       const query = queries[index];
-      if (asPerson && configured && !configured.has(installation)) {
+      if (
+        asPerson &&
+        configuredInstallations &&
+        !configuredInstallations.has(installation)
+      ) {
         return [installation, 'missing', '', '', '', ''].join(':');
       }
       const servers = query.data?.mcpServers;
@@ -290,7 +293,12 @@ export function useMusterServerAvailability(
     })
     .join('|');
 
-  const firstError = queries.find(query => query.error)?.error ?? undefined;
+  const firstError =
+    queries.find(
+      (query, index) =>
+        query.error &&
+        (!asPerson || configuredInstallations?.has(installations[index])),
+    )?.error ?? undefined;
   const installationsError = (asPerson && installationInfo.error) || undefined;
 
   return useMemo(() => {

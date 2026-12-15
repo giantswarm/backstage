@@ -1,27 +1,12 @@
 import { Config } from '@backstage/config';
 
-/**
- * What a `gs.installations` entry says about the Agent Platform on that
- * installation (`gs.installations.<name>.agentPlatform`), as
- * giantswarm-platform-manager renders it.
- */
 export type InstallationAgentPlatform = {
-  /**
-   * Whether the installation runs the Agent Platform. `false`: no muster or
-   * kagent endpoint is derived for it and nothing is asked there. Unset: the
-   * endpoints are derived from the base domain.
-   */
-  enabled?: boolean;
-  /**
-   * The origin this portal reaches the platform through when it is not on the
-   * installation's public hosts, e.g. a tunnel to agentgateway's in-cluster
-   * listener: muster at `<gatewayUrl>/mcp`, the kagent controller at
-   * `<gatewayUrl>`. Without a trailing slash.
-   */
-  gatewayUrl?: string;
+  musterEnabled?: boolean;
+  kagentEnabled?: boolean;
+  agentgatewayOrigin?: string;
 };
 
-/** The `agentPlatform` block of the `gs.installations` entry `name`. */
+/** Reads the backend routing settings for a gs.installations entry. */
 export function readInstallationAgentPlatform(
   installations: Config | undefined,
   name: string,
@@ -30,8 +15,28 @@ export function readInstallationAgentPlatform(
   if (!block) {
     return {};
   }
+
+  const configuredOrigin = block.getOptionalString('agentgatewayOrigin');
+  let agentgatewayOrigin: string | undefined;
+  if (configuredOrigin !== undefined) {
+    const url = URL.canParse(configuredOrigin)
+      ? new URL(configuredOrigin)
+      : undefined;
+    if (
+      !url ||
+      url.protocol !== 'https:' ||
+      !/^https:\/\/[^/?#@\\]+\/?$/i.test(configuredOrigin)
+    ) {
+      throw new Error(
+        `gs.installations.${name}.agentPlatform.agentgatewayOrigin must be an HTTPS origin`,
+      );
+    }
+    agentgatewayOrigin = url.origin;
+  }
+
   return {
-    enabled: block.getOptionalBoolean('enabled'),
-    gatewayUrl: block.getOptionalString('gatewayUrl')?.replace(/\/+$/, ''),
+    musterEnabled: block.getOptionalBoolean('musterEnabled'),
+    kagentEnabled: block.getOptionalBoolean('kagentEnabled'),
+    agentgatewayOrigin,
   };
 }

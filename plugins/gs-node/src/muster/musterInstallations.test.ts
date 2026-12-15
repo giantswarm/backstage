@@ -235,13 +235,14 @@ describe('resolveMusterInstallations', () => {
           golem: {
             baseDomain: 'golem.example.test',
             agentPlatform: {
-              enabled: true,
-              gatewayUrl: 'https://agentgateway-golem.agent-platform.svc:8443/',
+              musterEnabled: true,
+              agentgatewayOrigin:
+                'https://agentgateway-golem.agent-platform.svc:8443/',
             },
           },
           snail: {
             baseDomain: 'snail.example.test',
-            agentPlatform: { enabled: false },
+            agentPlatform: { musterEnabled: false },
           },
         },
       },
@@ -251,9 +252,31 @@ describe('resolveMusterInstallations', () => {
     expect(installations.get('golem')).toEqual({
       name: 'golem',
       url: 'https://agentgateway-golem.agent-platform.svc:8443/mcp',
+      publicUrl: 'https://muster.golem.example.test',
       source: 'derived',
     });
     expect(counts).toEqual({ derived: 2, configured: 0, total: 2 });
+  });
+
+  it.each([
+    'http://agentgateway.example.test',
+    'https://agentgateway.example.test/mcp',
+    'https://agentgateway.example.test/?query=value',
+    'https://agentgateway.example.test/#fragment',
+    'https://user@agentgateway.example.test',
+  ])('rejects a tunnel address that is not an HTTPS origin (%s)', origin => {
+    expect(() =>
+      resolve({
+        gs: {
+          installations: {
+            golem: {
+              baseDomain: 'golem.example.test',
+              agentPlatform: { agentgatewayOrigin: origin },
+            },
+          },
+        },
+      }),
+    ).toThrow('gs.installations.golem.agentPlatform.agentgatewayOrigin');
   });
 
   it('returns an empty map without any configuration', () => {
