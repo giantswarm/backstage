@@ -1,5 +1,8 @@
 import type { KubernetesApi } from '@backstage/plugin-kubernetes-react';
-import type { MusterApi } from '@giantswarm/backstage-plugin-muster-react';
+import {
+  type MusterApi,
+  MusterInputNotAcceptedError,
+} from '@giantswarm/backstage-plugin-muster-react';
 
 import type { AgentManagerModelConfig } from '../agentManager';
 import type {
@@ -109,8 +112,6 @@ export type OrganizationsScenario = {
   deleteResult?: Partial<OrganizationDeleteResult>;
   /** What `delete_organization` fails with, as muster passes it on. */
   deleteError?: string;
-  /** A prepared credential request answered without its operation id. */
-  withoutOperation?: boolean;
   /** What `remove_organization_member` fails with, as muster passes it on. */
   removeError?: string;
   /**
@@ -121,17 +122,12 @@ export type OrganizationsScenario = {
   /** What `replace_organization_credential` fails with. */
   replaceError?: string;
   /**
-   * `replace_organization_credential` is finished at once: nothing is left
-   * to enter on the credential form.
+   * The key writes (`set_organization_model`,
+   * `replace_organization_credential`) end as muster-react ends a call whose
+   * key page the person cancelled: agent-manager's own answer is the cause,
+   * and nothing was written.
    */
-  replaceDone?: boolean;
-  /** The Secret a replacement names does not exist yet. */
-  secretMissing?: boolean;
-  /**
-   * `set_organization_model` on a model whose key Secret exists: the write
-   * is finished, with no credential request.
-   */
-  modelKeyPresent?: boolean;
+  keyNotSaved?: boolean;
   /** What `set_organization_model` fails with. */
   modelError?: string;
   /** What `add_organization_member` fails with. */
@@ -298,23 +294,27 @@ export function fakeOrganizationAccess(
   return { proxy } as unknown as KubernetesApi;
 }
 
-/** The operation id the fake's credential requests link to. */
-export const CREDENTIAL_OPERATION = 'b2'.repeat(24);
-
 /**
- * A credential-request tool's call that declares URL elicitation is asked to
- * open the form's page instead (MCP input_required); the portal's muster
- * client puts it to the person as an external page and, after the save,
- * fails with agent-manager's message. The portal declares none for them.
+ * A key-writing tool's call must declare URL elicitation and wait for the
+ * page: agent-manager asks for the key on credential-api's page, and the call
+ * answers once it is saved there.
  */
-function requireNoUrlElicitation(
+/** muster-react's end of a call whose key page the person cancelled. */
+function keyPageCancelled() {
+  return new MusterInputNotAcceptedError('cancel', {
+    cause: new Error(
+      "Credential input was cancelled; no resource was written (a value already saved on credential-api's page stays saved). Do not retry unless the person asks to.",
+    ),
+  });
+}
+
+function requireKeyPage(
   name: string,
-  args: Record<string, unknown>,
-  options: { urlElicitation?: boolean } | undefined,
+  options: { urlElicitation?: boolean; waitForPage?: boolean } | undefined,
 ) {
-  if (options?.urlElicitation !== false) {
+  if (!options?.urlElicitation || !options.waitForPage) {
     throw new Error(
-      `[agent-manager] Enter the value in the credential UI (${name} for ${String(args.secret ?? args.name)} declared URL elicitation).`,
+      `[agent-manager] ${name} asks for a key through URL elicitation, which the call did not declare.`,
     );
   }
 }
@@ -379,7 +379,7 @@ export function fakeOrganizationsMuster(scenario: OrganizationsScenario) {
       name: string,
       args: Record<string, unknown>,
       _installation?: string,
-      options?: { urlElicitation?: boolean },
+      options?: { urlElicitation?: boolean; waitForPage?: boolean },
     ): Promise<unknown> => {
       switch (name) {
         case 'x_agent-manager_get_info':
@@ -540,80 +540,61 @@ export function fakeOrganizationsMuster(scenario: OrganizationsScenario) {
         case 'x_agent-manager_list_egress_policies':
           namespaceOf(scenario, args, 'agent');
           return { egressPolicies: scenario.egressPolicies ?? [] };
-        case 'x_agent-manager_set_organization_model':
-          requireNoUrlElicitation(name, args, options);
+        case 'x_agent-manager_set_organization_model': {
+          requireKeyPage(name, options);
           namespaceOf(scenario, args, 'optional');
           if (scenario.modelError) {
             throw new Error(scenario.modelError);
           }
-          if (scenario.modelKeyPresent) {
-            // A change of a model whose key exists: written at once.
-            return {
-              organization: args.organization,
-              kind: 'model',
-              name: args.name,
-              ...(args.default ? { defaultModel: args.name } : {}),
-              ...commitOf(args),
-              credentials: [
-                {
-                  secret: `tenant-credential-${String(args.name)}`,
-                  key: 'apiKey',
-                  state: 'present',
-                },
-              ],
-            };
+          const pair = {
+            secret: `tenant-credential-${String(args.name)}`,
+            key: 'apiKey',
+          };
+          if (scenario.keyNotSaved) {
+            throw keyPageCancelled();
           }
-          // A new model: agent-manager prepares a credential request for
-          // its missing key and answers its operation id and form link.
+          // The key, if the model lacked one, was saved on credential-api's
+          // page before the call answers.
           return {
             organization: args.organization,
             kind: 'model',
             name: args.name,
-            pending: true,
-            ...(scenario.withoutOperation
-              ? {}
-              : { credentialOperation: CREDENTIAL_OPERATION }),
+            ...(args.default ? { defaultModel: args.name } : {}),
+            ...commitOf(args),
             credentials: [
               {
-                secret: `tenant-credential-${String(args.name)}`,
-                key: 'apiKey',
-                state: 'missing',
-                formUrl: `https://portal.example.com/credentials?operation=${CREDENTIAL_OPERATION}`,
+                ...pair,
+                state: args.mode === 'commit' ? 'committed' : 'present',
               },
             ],
           };
-        case 'x_agent-manager_replace_organization_credential':
-          // A new value for one key of a Secret: the operation writes the
+        }
+        case 'x_agent-manager_replace_organization_credential': {
+          // A new value for one key of a Secret: the write changes the
           // Secret only.
-          requireNoUrlElicitation(name, args, options);
+          requireKeyPage(name, options);
           namespaceOf(scenario, args, 'optional');
           if (scenario.replaceError) {
             throw new Error(scenario.replaceError);
           }
-          if (scenario.replaceDone) {
-            return {
-              organization: args.organization,
-              kind: 'credential',
-              name: args.secret,
-              pending: false,
-            };
+          const pair = { secret: args.secret, key: args.key };
+          if (scenario.keyNotSaved) {
+            throw keyPageCancelled();
           }
           return {
             organization: args.organization,
             kind: 'credential',
             name: args.secret,
-            pending: true,
-            ...(scenario.withoutOperation
-              ? {}
-              : { credentialOperation: CREDENTIAL_OPERATION }),
+            created: false,
+            ...commitOf(args),
             credentials: [
               {
-                secret: args.secret,
-                key: args.key,
-                state: scenario.secretMissing ? 'missing' : 'replace',
+                ...pair,
+                state: args.mode === 'commit' ? 'committed' : 'present',
               },
             ],
           };
+        }
         default:
           throw new Error(`unexpected tool ${name}`);
       }

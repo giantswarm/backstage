@@ -386,118 +386,17 @@ export function editApprovalPlan(
   };
 }
 
-/** The grants a save removes, by why. */
-export type DroppedExceptions = {
-  /** The person saving is no connector admin of their connector. */
-  notAdmin: AgentApprovalGrant[];
-  /** Their entry no longer allows: the person changed it. */
-  changed: AgentApprovalGrant[];
-  /** The save goes to git, which carries no grant. */
-  viaGit: AgentApprovalGrant[];
-  /** Whether the person is admin of their connector could not be checked. */
-  unchecked: AgentApprovalGrant[];
-};
-
-/**
- * What saving does to the agent's exceptions (agent-manager: any save keeps
- * a grant only while its entry still allows and the saver is connector
- * admin of its connector; a save to git keeps none).
- */
-export function droppedExceptions(
-  grants: readonly AgentApprovalGrant[],
-  draft: { tools: readonly AgentToolEntry[]; default?: AgentApprovalSetting },
-  isAdminOf: (server: string) => boolean | undefined,
-  viaGit = false,
-): DroppedExceptions {
-  const settings = settingsOf(draft.tools);
-  const dropped: DroppedExceptions = {
-    notAdmin: [],
-    changed: [],
-    viaGit: [],
-    unchecked: [],
-  };
-  for (const grant of grants) {
-    const allows =
-      grant.entry === 'default'
-        ? draft.default === 'Allow'
-        : settings.get(grant.entry) === 'Allow';
-    if (!allows) {
-      dropped.changed.push(grant);
-    } else if (viaGit) {
-      dropped.viaGit.push(grant);
-    } else {
-      const admin = isAdminOf(grant.server);
-      if (admin === false) {
-        dropped.notAdmin.push(grant);
-      } else if (admin === undefined) {
-        dropped.unchecked.push(grant);
-      }
-    }
-  }
-  return dropped;
-}
-
-/** An entry in a sentence: a tool or workflow by name, a connector's whole list, the default. */
-export function entryLabel(
-  entry: string,
-  labelOf: (server: string) => string = server => server,
-): string {
-  if (entry === 'default') {
-    return 'the default';
-  }
-  const selector = parseSelector(entry);
-  switch (selector?.kind) {
-    case 'server':
-      return `every ${labelOf(selector.name)} tool`;
-    case 'preset':
-      return `preset ${selector.name}`;
-    default:
-      return selector?.name ?? entry;
-  }
-}
-
-function joinOr(items: readonly string[]): string {
-  if (items.length <= 1) {
-    return items.join('');
-  }
-  return `${items.slice(0, -1).join(', ')} or ${items[items.length - 1]}`;
-}
-
-/**
- * The note before a save that drops exceptions the person is no connector
- * admin of: "Saving removes 1 exception (merge PRs). A GitHub admin can
- * grant it again." Undefined when there are none.
- */
-export function exceptionsNote(
-  grants: readonly AgentApprovalGrant[],
-  labelOf: (server: string) => string = server => server,
-): string | undefined {
-  if (grants.length === 0) {
-    return undefined;
-  }
-  const one = grants.length === 1;
-  const entries = [
-    ...new Set(grants.map(grant => entryLabel(grant.entry, labelOf))),
-  ];
-  const connectors = [...new Set(grants.map(grant => labelOf(grant.server)))];
-  return `Saving removes ${grants.length} exception${one ? '' : 's'} (${entries.join(
-    ', ',
-  )}). A ${joinOr(connectors)} admin can grant ${one ? 'it' : 'them'} again.`;
-}
-
 /**
  * Why a tool's *Allow* option cannot be picked, or undefined when it can. An
  * `Allow` never lifts a built-in or a governance `Ask`, and
  * over a connector's `Ask` it is an exception only that connector's admins
- * grant, live (a release in git carries none).
+ * grant, live (a release in git carries none). Whether the person is one is
+ * agent-manager's answer, in its approval preview or else its save, so the
+ * option stays open to everyone.
  */
 export function allowBlocker(
-  tool: Pick<ToolSummary, 'approval' | 'connectorAdmin'>,
-  options: {
-    connectorLabel: string;
-    viaGit?: boolean;
-    supportsApprovalPreview?: boolean;
-  },
+  tool: Pick<ToolSummary, 'approval'>,
+  options: { viaGit?: boolean } = {},
 ): string | undefined {
   switch (tool.approval?.source) {
     case 'builtin':
@@ -509,30 +408,20 @@ export function allowBlocker(
     default:
       break;
   }
-  if (!asksByConnector(tool.approval)) {
-    return undefined;
-  }
-  if (!options.supportsApprovalPreview && tool.connectorAdmin !== true) {
-    return `Only ${options.connectorLabel} admins can allow this.`;
-  }
-  return options.viaGit
+  return options.viaGit && asksByConnector(tool.approval)
     ? "An agent applied from Git can't skip a connector's Ask: its pull request carries no exceptions."
     : undefined;
 }
 
 /**
  * Why *Allow* on a whole connector (or the default) cannot be picked: the
- * first of its tools whose connector asks and whose admin the person is not.
+ * first of its tools that blocks it.
  * Tools that ask by the platform (built in, governance) do not block it:
  * the `Allow` leaves them asking, which {@link platformAskCount} says.
  */
 export function allowBlockerOfMany(
-  tools: readonly Pick<ToolSummary, 'approval' | 'connectorAdmin' | 'server'>[],
-  options: {
-    labelOf: (server: string) => string;
-    viaGit?: boolean;
-    supportsApprovalPreview?: boolean;
-  },
+  tools: readonly Pick<ToolSummary, 'approval'>[],
+  options: { viaGit?: boolean } = {},
 ): string | undefined {
   for (const tool of tools) {
     if (
@@ -542,11 +431,7 @@ export function allowBlockerOfMany(
     ) {
       continue;
     }
-    const blocker = allowBlocker(tool, {
-      connectorLabel: options.labelOf(tool.server ?? ''),
-      viaGit: options.viaGit,
-      supportsApprovalPreview: options.supportsApprovalPreview,
-    });
+    const blocker = allowBlocker(tool, options);
     if (blocker) {
       return blocker;
     }
@@ -607,25 +492,6 @@ export function approvalSummary(
     counts.Block > 0 && `${counts.Block} disabled`,
   ].filter((part): part is string => Boolean(part));
   return parts.length === 0 ? 'No tools' : parts.join(', ');
-}
-
-/**
- * Whether the person is connector admin of a server, as muster's report
- * says it on the tools behind it (matched through `connectors[]`, so a
- * family's member counts): undefined when no reported tool is on it.
- */
-export function connectorAdminFrom(
-  report:
-    | readonly Pick<ToolSummary, 'server' | 'connectors' | 'connectorAdmin'>[]
-    | undefined,
-): (server: string) => boolean | undefined {
-  return server =>
-    report?.find(
-      tool =>
-        tool.connectorAdmin !== undefined &&
-        ((tool.connectors ?? []).some(ref => ref.server === server) ||
-          (!tool.connectors && tool.server === server)),
-    )?.connectorAdmin;
 }
 
 /**

@@ -4,7 +4,6 @@ import { mockApis } from '@backstage/test-utils';
 import { fixtureMcpServersDataRef } from '@giantswarm/backstage-plugin-muster-react';
 
 import {
-  AgentManagerCredentialsClient,
   KagentApiClient,
   ModelManagerApiClient,
   type KagentApi,
@@ -13,9 +12,7 @@ import {
 import { agentPlatformPlugin } from './plugin';
 
 type FixtureApiId =
-  | 'api:agent-platform/kagent'
-  | 'api:agent-platform/model-manager'
-  | 'api:agent-platform/agent-manager-credentials';
+  'api:agent-platform/kagent' | 'api:agent-platform/model-manager';
 
 function createApi(id: FixtureApiId, fixtures: boolean): unknown {
   const { factory } = createExtensionTester(
@@ -42,10 +39,6 @@ describe('agent-platform fixture mode', () => {
   it.each([
     ['api:agent-platform/kagent', KagentApiClient],
     ['api:agent-platform/model-manager', ModelManagerApiClient],
-    [
-      'api:agent-platform/agent-manager-credentials',
-      AgentManagerCredentialsClient,
-    ],
   ] as const)(
     '%s serves fixtures only with agentPlatform.fixtures outside production',
     (id, Client) => {

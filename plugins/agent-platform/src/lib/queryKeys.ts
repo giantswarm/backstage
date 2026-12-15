@@ -614,23 +614,6 @@ export function kagentAgentNamespacesQueryKey(installation: string) {
 }
 
 /**
- * agent-manager's confirmation of one credential operation, read through the
- * portal's backend. Never persisted (`meta: { persist: false }` on its query).
- */
-export function agentManagerCredentialOperationQueryKey(
-  installation: string,
-  operation: string,
-) {
-  return [
-    'agent-platform',
-    'agent-manager',
-    'credential-operation',
-    installation,
-    operation,
-  ] as const;
-}
-
-/**
  * What muster reports for an agent's tool list (`filter_tools` with
  * `agentTools`), keyed by the list as sent; under `['muster']`, so a sign-in
  * reads it again.

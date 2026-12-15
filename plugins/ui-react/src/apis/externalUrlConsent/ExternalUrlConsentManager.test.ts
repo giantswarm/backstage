@@ -66,4 +66,39 @@ describe('ExternalUrlConsentManager', () => {
     await expect(again).resolves.toBe('decline');
     expect(manager.current()?.url).toBe('https://b.example');
   });
+
+  it('answers retry on a waiting request with accept, opening nothing', async () => {
+    const openUrl = jest.fn();
+    const manager = new ExternalUrlConsentManager(openUrl);
+    const first = manager.open({
+      url: 'https://a.example',
+      requester: 'a',
+      target: 'popup',
+    });
+    const waiting = manager.open({
+      url: 'https://a.example',
+      requester: 'a',
+      target: 'popup',
+      waiting: true,
+    });
+
+    manager.answer(manager.current()!.id, 'accept');
+    await expect(first).resolves.toBe('accept');
+    expect(manager.current()?.waiting).toBe(true);
+
+    manager.answer(manager.current()!.id, 'retry');
+    await expect(waiting).resolves.toBe('accept');
+    expect(openUrl).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers retry on a request that is not waiting with cancel', async () => {
+    const openUrl = jest.fn();
+    const manager = new ExternalUrlConsentManager(openUrl);
+    const answered = manager.open({ url: 'https://a.example', requester: 'a' });
+
+    manager.answer(manager.current()!.id, 'retry');
+
+    await expect(answered).resolves.toBe('cancel');
+    expect(openUrl).not.toHaveBeenCalled();
+  });
 });

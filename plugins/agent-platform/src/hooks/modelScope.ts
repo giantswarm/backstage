@@ -8,8 +8,7 @@ import { isPlatformNamespace } from '../lib/tenants';
  * Why a model write in `namespace` is refused because the portal cannot tell
  * whether the namespace is an organization's or the installation's (the
  * platform's namespace its `get_info` names), or `undefined` when it can.
- * The scope decides which credential form finishes the write, so it is
- * never guessed.
+ * The scope decides where the write goes, so it is never guessed.
  */
 export function modelScopeRefusal(
   organizations: OrganizationDirectoryValue,

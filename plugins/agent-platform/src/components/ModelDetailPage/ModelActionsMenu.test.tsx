@@ -7,7 +7,7 @@ import {
   type ModelConfigInterface,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
 
-import type { CredentialCommit } from '../../lib/credentialOperations';
+import type { CommitResult } from '../../lib/resourceResults';
 import type { UseDeleteModelConfigResult } from '../../hooks/useDeleteModelConfig';
 import { modelsRouteRef } from '../../routes';
 import { ModelActionsMenu } from './ModelActionsMenu';
@@ -37,10 +37,10 @@ function Menu({
   answer,
   error,
 }: {
-  answer: () => Promise<{ commit?: CredentialCommit }>;
+  answer: () => Promise<{ commit?: CommitResult }>;
   error?: Error;
 }) {
-  const [pullRequest, setPullRequest] = useState<CredentialCommit>();
+  const [pullRequest, setPullRequest] = useState<CommitResult>();
   const deletion = {
     isDeletable: true,
     isCheckingDeletable: false,

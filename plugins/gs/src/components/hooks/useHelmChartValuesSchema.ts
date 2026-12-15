@@ -5,6 +5,7 @@ import { useMemo } from 'react';
 import $RefParser from '@apidevtools/json-schema-ref-parser';
 import { gitHubApiRef } from '../../apis/github';
 import { fetchContent } from './utils/fetchContent';
+import { fetchSchemaRef } from './utils/fetchSchemaRef';
 import { useHelmChartTagManifest } from './useHelmChartTagManifest';
 
 const VALUES_SCHEMA_ANNOTATION = 'io.giantswarm.application.values-schema';
@@ -52,10 +53,8 @@ export function useHelmChartValuesSchema(
             resolve: {
               http: {
                 canRead: /^https?:\/\//,
-                read: async (file: { url: string }) => {
-                  const result = await fetchContent(file.url, gitHubApi);
-                  return result ?? '';
-                },
+                read: (file: { url: string }) =>
+                  fetchSchemaRef(file.url, gitHubApi),
               },
             },
           });

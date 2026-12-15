@@ -1,4 +1,3 @@
-import { useAgentApprovalSupport } from '../../hooks/useAgentApprovalSupport';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import {
@@ -263,10 +262,6 @@ export function NewAgentToolsPage() {
   const { hasRepositories } = useSkillCatalog(state.installation);
 
   const installation = state.installation;
-  const approvalPreviewSupport = useAgentApprovalSupport(
-    installation,
-    'approval',
-  );
   const musterApi = useMusterPluginApi();
   const presets = useToolsetPresets(installation);
   const catalogue = useMusterToolCatalogue(installation);
@@ -1132,7 +1127,6 @@ export function NewAgentToolsPage() {
             onSetting={setApprovalSetting}
             onDefault={setApprovalDefault}
             viaGit={edit?.writeMode === 'commit'}
-            supportsApprovalPreview={approvalPreviewSupport === 'supported'}
             notEnforced={approvalNotEnforced(edit?.agent)}
             pending={approvalEnforcementOf(edit?.agent) === 'pending'}
           />
