@@ -97,6 +97,12 @@ describe('McpServersRouter', () => {
       'alpha',
     ],
     ['/customize/connectors/alpha/jira/edit/test', 'Wizard test', 'alpha'],
+    // An organization's connector: its tool settings, not a page of it.
+    [
+      '/customize/connectors/alpha/-/org-x/wiki/edit/test',
+      'Wizard test',
+      'alpha',
+    ],
   ])('routes %s', async (path, text, installation) => {
     await renderAt(path);
     expect(await screen.findByText(text)).toBeInTheDocument();

@@ -230,11 +230,21 @@ arguments and refuse each other's in muster's words before writing
 - Tool approval: the first connected connector of muster's own namespace in
   each installation and every organization's connected connector (`wiki`) start
   reviewed (_Recommended_; muster's own also with delete tools blocked and a
-  _New_ last tool); all others are not reviewed. The guest is connector admin of
-  muster's own connectors only. `core_mcpserver_set_approval` and a create's
-  `preset` write `spec.approval`. Governance mode on `core_mcpserver_list`: the
-  first installation is trusted, the second governed. `filter_tools` with
-  `agentTools` reports an agent's list as muster does.
+  _New_ last tool); all others are not reviewed. `core_mcpserver_set_approval`
+  and a create's `preset` write `spec.approval`. Governance mode on
+  `core_mcpserver_list`: the first installation is trusted, the second
+  governed. `filter_tools` with `agentTools` reports an agent's list as muster
+  does.
+- connector-manager (`plugins/muster/src/apis/fixtures/connectorManagerFixtures.ts`,
+  0.4.0's schemas) runs behind every installation's muster but the second
+  (`connectorManager` on the data set's installation): `get_connector` answers
+  a connector with its etag and the guest's `permissions`, and
+  `set_connector_approval` writes the same `spec.approval` as muster, refusing
+  a stale `ifMatch` (`precondition_failed`). The guest may update muster's own
+  connectors; of an organization's `wiki`, as its admin yes, as a user no, as
+  an editor not known (no `updateConnector`), which a save then refuses
+  (`forbidden`). Quince's `handbook` is in none of the guest's organizations,
+  so the portal does not ask about it.
 - An agent's tool approval: agent-manager (not on `fennel`, which has no
   `update_agent_access`, `set_agent_approval` or `list_approval_grants`)
   answers `toolSettings`, takes `tools` and `default` on `create_agent`, splits

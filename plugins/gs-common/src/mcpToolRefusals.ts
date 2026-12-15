@@ -9,6 +9,7 @@
 export const AGENT_MANAGER_SERVER = 'agent-manager';
 export const MODEL_MANAGER_SERVER = 'model-manager';
 export const WORKSPACE_MANAGER_SERVER = 'workspace-manager';
+export const CONNECTOR_MANAGER_SERVER = 'connector-manager';
 
 /**
  * The code a tool prefixes its error with (`<code>: <text>`), and the text
@@ -64,6 +65,35 @@ export type ModelManagerRefusalCode =
   (typeof MODEL_MANAGER_REFUSAL_CODES)[number];
 
 /**
+ * connector-manager's refusals, by the code its tools prefix them with
+ * (`statusFor` in its internal/api):
+ *
+ * - `not_found` -- no connector of that name at that place.
+ * - `invalid_request` -- arguments it refuses as they are.
+ * - `conflict` -- an existing name, or a connector changed under the write.
+ * - `gitops_owned` -- a live write to a connector applied from git.
+ * - `forbidden` -- the person may not do it (`you may not update connectors
+ *   … in namespace …`).
+ * - `precondition_failed` -- `ifMatch` is not the connector's etag now.
+ * - `namespace_not_served` -- muster does not serve the organization's
+ *   namespace.
+ * - `unsupported` -- an operation this installation does not offer.
+ */
+export const CONNECTOR_MANAGER_REFUSAL_CODES = [
+  'not_found',
+  'invalid_request',
+  'conflict',
+  'gitops_owned',
+  'forbidden',
+  'precondition_failed',
+  'namespace_not_served',
+  'unsupported',
+] as const;
+
+export type ConnectorManagerRefusalCode =
+  (typeof CONNECTOR_MANAGER_REFUSAL_CODES)[number];
+
+/**
  * model-manager's failures, by the status word its tools prefix them with:
  * not refusals of the request but a state of the whole server. `no_backend`:
  * no host backend is registered for it to serve from.
@@ -101,7 +131,10 @@ export type WorkspaceManagerRefusal =
 
 /** Any known server's refusal. */
 export type McpToolRefusal =
-  AgentManagerRefusalCode | ModelManagerRefusalCode | WorkspaceManagerRefusal;
+  | AgentManagerRefusalCode
+  | ModelManagerRefusalCode
+  | WorkspaceManagerRefusal
+  | ConnectorManagerRefusalCode;
 
 function codeIn<T extends string>(codes: readonly T[]) {
   return (message: string): T | undefined => {
@@ -116,6 +149,7 @@ const REFUSALS_BY_SERVER = new Map<
 >([
   [AGENT_MANAGER_SERVER, codeIn(AGENT_MANAGER_REFUSAL_CODES)],
   [MODEL_MANAGER_SERVER, codeIn(MODEL_MANAGER_REFUSAL_CODES)],
+  [CONNECTOR_MANAGER_SERVER, codeIn(CONNECTOR_MANAGER_REFUSAL_CODES)],
   [
     WORKSPACE_MANAGER_SERVER,
     message =>

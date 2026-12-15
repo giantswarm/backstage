@@ -8,26 +8,40 @@ import {
   sameStoredApproval,
 } from '@giantswarm/backstage-plugin-muster-react';
 import { TOOL_APPROVAL_SAVED } from '../../lib/connectorToolEvents';
-/** The tool that writes a connector's approval settings. */
+import {
+  type ConnectorPlace,
+  getManagedConnector,
+  isPreconditionFailed,
+  managedConnectorQueryKey,
+  SET_CONNECTOR_APPROVAL_TOOL,
+} from '../../lib/connectorManager';
+/** muster's tool that writes a connector's approval settings. */
 export const SET_APPROVAL_TOOL = 'core_mcpserver_set_approval';
 
 export type ToolApprovalSave = {
-  /** The connector's MCPServer name, in muster's own namespace. */
+  /** The connector's MCPServer name. */
   name: string;
   installation: string | undefined;
+  /**
+   * Who writes them: muster, for a connector of its own namespace, or
+   * connector-manager at the connector's place. Never the other one when it
+   * refuses.
+   */
+  writer:
+    { kind: 'muster' } | { kind: 'connector-manager'; place: ConnectorPlace };
   /** Explicit: a rule and every tool's own setting. */
   approval: Required<MCPServerApproval>;
   /**
-   * The stored settings the draft was built on. muster's
-   * `core_mcpserver_set_approval` replaces `spec.approval` whole, so the save
-   * reads the settings again right before it and writes nothing when they
-   * changed since ({@link ToolApprovalConflictError}).
+   * The stored settings the draft was built on. Both writers replace
+   * `spec.approval` whole, so the save reads the settings again right before
+   * it and writes nothing when they changed since
+   * ({@link ToolApprovalConflictError}).
    */
   base: MCPServerApproval | undefined;
   /**
-   * muster's `set_approval` takes `expectedGeneration`: the write then
-   * carries the generation that read returned, and muster refuses it when
-   * the connector changed in between.
+   * The writer takes a precondition (muster's `expectedGeneration`,
+   * connector-manager's `ifMatch`): the write then carries what that read
+   * returned, and is refused when the connector changed in between.
    */
   precondition: boolean;
 };
@@ -51,18 +65,20 @@ export class ToolApprovalConflictError extends Error {
 }
 
 /**
- * Saves a connector's tool approval through muster's
- * `core_mcpserver_set_approval` as the person, so the connector-admin
- * check is Kubernetes RBAC on that write. Always explicit settings, never a
- * `preset`: the wizard expanded the preset already and the person saw each
- * setting before saving.
+ * Saves a connector's tool approval as the person, so the connector-admin
+ * check is Kubernetes RBAC on that write: through connector-manager's
+ * `set_connector_approval` at the connector's place where it is used, else
+ * through muster's `core_mcpserver_set_approval`. Always explicit settings,
+ * never a `preset`: the wizard expanded the preset already and the person
+ * saw each setting before saving.
  *
- * muster replaces the settings whole. The save re-reads them
- * (`core_mcpserver_list`, the step's own query) immediately before writing
- * and refuses to overwrite a change made since the draft was built; where
- * muster takes `expectedGeneration`, the write carries the generation of
- * that read, so muster also refuses a change made between the read and the
- * write. A muster without it leaves that moment open.
+ * Both replace the settings whole. The save re-reads them (connector-manager's
+ * `get_connector`; muster's `core_mcpserver_list`, the step's own query)
+ * immediately before writing and refuses to overwrite a change made since
+ * the draft was built; where the writer takes a precondition, the write
+ * carries what that read returned (the `etag`, the generation), so the
+ * writer also refuses a change made between the read and the write. A muster
+ * without `expectedGeneration` leaves that moment open.
  */
 export function useSaveToolApproval() {
   const musterApi = useApi(musterApiRef);
@@ -71,10 +87,50 @@ export function useSaveToolApproval() {
     mutationFn: async ({
       name,
       installation,
+      writer,
       approval,
       base,
       precondition,
     }: ToolApprovalSave) => {
+      if (writer.kind === 'connector-manager') {
+        const read = await queryClient.fetchQuery({
+          queryKey: managedConnectorQueryKey(installation, writer.place),
+          queryFn: () =>
+            getManagedConnector(musterApi, writer.place, installation),
+          staleTime: 0,
+        });
+        if (!sameStoredApproval(read.spec?.approval, base)) {
+          // The step shows the settings muster lists: read them again too.
+          await queryClient.invalidateQueries({
+            queryKey: musterServerListQueryKey(installation),
+          });
+          throw new ToolApprovalConflictError();
+        }
+        try {
+          return await musterApi.callTool(
+            SET_CONNECTOR_APPROVAL_TOOL,
+            {
+              ...writer.place,
+              approval,
+              ...(precondition && read.etag && { ifMatch: read.etag }),
+            },
+            installation,
+          );
+        } catch (error) {
+          if (isPreconditionFailed(error)) {
+            await Promise.all([
+              queryClient.invalidateQueries({
+                queryKey: managedConnectorQueryKey(installation, writer.place),
+              }),
+              queryClient.invalidateQueries({
+                queryKey: musterServerListQueryKey(installation),
+              }),
+            ]);
+            throw new ToolApprovalConflictError();
+          }
+          throw error;
+        }
+      }
       const fresh = await queryClient.fetchQuery({
         queryKey: musterServerListQueryKey(installation),
         queryFn: () => musterApi.listServers(installation),

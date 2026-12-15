@@ -559,6 +559,12 @@ describe('getTelemetryPageViewPayload', () => {
       { page: 'Connector', view: 'redirect' },
       '/customize/connectors/:installation/-/:namespace/:server/*',
     ],
+    // Its tool settings, the edit's one step it has.
+    [
+      '/customize/connectors/acme-prod/-/org-acme/wiki/edit/test',
+      { page: 'Connector registration', view: 'verify' },
+      '/customize/connectors/:installation/-/:namespace/:server/edit/test',
+    ],
     [
       '/customize/connectors/acme-prod/-/org-acme/wiki/tools/x_org-acme_wiki_search',
       { page: 'Connector tool', view: 'overview' },
@@ -1050,6 +1056,7 @@ describe('getTelemetryPageViewPayload', () => {
       '/customize/connectors/gazelle/-/org-gazelle/wiki/usage',
       '/customize/connectors/gazelle/-/org-gazelle/wiki/tools/x_org-gazelle_wiki_search',
       '/customize/connectors/gazelle/-/org-gazelle/wiki/tools/x_org-gazelle_wiki_search/run',
+      '/customize/connectors/gazelle/-/org-gazelle/wiki/edit/test',
       '/customize/connectors/gazelle/jira/edit',
       '/customize/connectors/gazelle/jira/edit/sign-in',
       '/customize/connectors/gazelle/jira/edit/test',

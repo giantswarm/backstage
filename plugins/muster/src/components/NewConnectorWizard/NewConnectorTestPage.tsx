@@ -19,16 +19,17 @@ import {
   connectingServersRefetchInterval,
   ConnectingServersNotice,
   isForbiddenError,
-  NO_EDIT_RIGHTS_MESSAGE,
   type McpServerListResponse,
   type ToolSummary,
   mcpServerStateSeverity,
   type MCPServerState,
+  connectorAuthName,
   connectorDisplayNameOn,
+  connectorToolNamePrefix,
   musterOwnServer,
+  MUSTER_NAMESPACE,
   toolEffect,
   approvalOf,
-  connectorAdminOf,
   approvalRefusalNote,
   approvalRefusalReason,
   GOVERNANCE_MODE_UNKNOWN_NOTE,
@@ -40,12 +41,27 @@ import {
   useServerSignedIn,
 } from '@giantswarm/backstage-plugin-muster-react';
 import { takesArgument } from '../../lib/mcpServerDefinition';
+import {
+  isConnectorManagerForbidden,
+  SET_CONNECTOR_APPROVAL_TOOL,
+} from '../../lib/connectorManager';
 import { useGovernanceMode } from '../../hooks/useGovernanceMode';
+import {
+  MUSTER_WRITER,
+  useConnectorWriter,
+} from '../../hooks/useConnectorWriter';
+import {
+  noEditRightsMessage,
+  noEditRightsReason,
+} from '../ConnectorPage/connectorEdit';
 import { useMusterInstance, useMusterSession } from '../MusterInstanceProvider';
 import { useNewMcpServerForm } from '../NewMcpServerFormProvider';
 import { StateBadge } from '../shared';
 import { toolArgumentsQuery } from '../shared/hooks';
-import { useConnectorWizardLinks } from '../NewMcpServerEditGate';
+import {
+  useConnectorWizardLinks,
+  wizardOrganizationServer,
+} from '../NewMcpServerEditGate';
 import {
   ToolApprovalEditor,
   useToolApprovalDraft,
@@ -101,13 +117,18 @@ export function toolCountsLine(tools: ToolSummary[]): string {
  * so this is a live status panel, not a gate: it follows the CR and the
  * per-session runtime view until the connector is connected, then lists what
  * it offers — each tool with whether it only reads or changes things, and
- * its approval setting (`ToolApprovalEditor`): options for a connector admin,
- * pre-filled by the preset the governance mode picks on a connector nobody
- * reviewed (*Recommended*, with a note, when the mode cannot be read) or
- * by the preset a create stored as a rule alone; the settings read-only for
- * everyone else. *Done* saves the explicit settings through `core_mcpserver_set_approval`; a failed save
- * keeps the person on the step with the reason. The edit flow reuses the
- * step, and the Tools tab's *Review* leads straight to it.
+ * its approval setting (`ToolApprovalEditor`): options unless
+ * connector-manager says the person may not change the connector, pre-filled
+ * by the preset the governance mode picks on a connector nobody reviewed
+ * (*Recommended*, with a note, when the mode cannot be read) or by the preset
+ * a create stored as a rule alone; the settings read-only otherwise. *Done*
+ * saves the explicit settings through connector-manager's
+ * `set_connector_approval` where it is used, else muster's
+ * `core_mcpserver_set_approval`; a failed save keeps the person on the step
+ * with the reason. The edit flow reuses the step, and the Tools tab's
+ * *Review* leads straight to it. An organization's connector has this step
+ * alone (`registeredNamespace`), where connector-manager writes its
+ * settings: no Connect or Sign-in step to go back to.
  *
  * `Auth Required` is a normal state here: an OAuth connector needs this
  * person's one-time sign-in before it can be tested as them, offered inline
@@ -124,6 +145,7 @@ export function NewConnectorTestPage() {
     state,
     registeredName,
     registeredInstallation,
+    registeredNamespace,
     lastSave,
     lastSaveAt,
     reset,
@@ -146,10 +168,22 @@ export function NewConnectorTestPage() {
   const cr = useMemo(
     () =>
       // The wizard registers in muster's own namespace, never an
-      // organization's server of the same name.
-      musterOwnServer(mcpServers, installation, serverName),
-    [mcpServers, serverName, installation],
+      // organization's server of the same name; an organization's connector
+      // is edited by its namespace.
+      registeredNamespace
+        ? wizardOrganizationServer(
+            mcpServers,
+            installation,
+            registeredNamespace,
+            serverName,
+          )
+        : musterOwnServer(mcpServers, installation, serverName),
+    [mcpServers, serverName, installation, registeredNamespace],
   );
+  // muster's key for it: the name, `<namespace>/<name>` for an
+  // organization's; its runtime entry and sign-in go by it.
+  const serverKey = cr ? connectorAuthName(cr) : serverName;
+  const namespace = cr?.getNamespace() ?? MUSTER_NAMESPACE;
 
   // After an update the CR keeps the previous configuration's status until
   // muster reconciles the new spec, so a "Connected" read would confirm a
@@ -187,7 +221,7 @@ export function NewConnectorTestPage() {
           return TEST_POLL_INTERVAL_MS;
         }
         const runtimeState = (query.state.data?.mcpServers ?? []).find(
-          s => s.name === serverName,
+          s => (s.key ?? s.name) === serverKey,
         )?.state;
         return runtimeState === 'Connected' ||
           runtimeState === 'Running' ||
@@ -199,7 +233,7 @@ export function NewConnectorTestPage() {
     ),
   });
   const runtime = (runtimeData?.mcpServers ?? []).find(
-    s => s.name === serverName,
+    s => (s.key ?? s.name) === serverKey,
   );
 
   const serverState = (
@@ -214,7 +248,7 @@ export function NewConnectorTestPage() {
   // hidden only while muster positively reports this person as signed in to
   // it. A status not read yet, or not readable, leaves it offered; the read
   // repeats while the connector asks for a sign-in.
-  const signedIn = useServerSignedIn(serverName ?? '', installation, {
+  const signedIn = useServerSignedIn(serverKey ?? '', installation, {
     enabled: Boolean(authenticated && serverName && connectorAuthRequired),
     refetchIntervalMs: TEST_POLL_INTERVAL_MS,
   });
@@ -225,7 +259,7 @@ export function NewConnectorTestPage() {
   const toolsCount = runtime?.toolsCount;
 
   // The connector's tools, read from the same aggregated catalogue agents use.
-  const prefix = cr?.getToolNamePrefix() ?? `x_${serverName}`;
+  const prefix = cr ? connectorToolNamePrefix(cr) : `x_${serverName}`;
   const pattern = `${prefix}_*`;
   const toolsEnabled = Boolean(
     authenticated &&
@@ -263,13 +297,33 @@ export function NewConnectorTestPage() {
   // settings to unblock them.
   const settingsOffered =
     toolsQuery.isSuccess && (tools.length > 0 || stored !== undefined);
-  const setApprovalSchema = useQuery({
-    ...toolArgumentsQuery(musterApi, SET_APPROVAL_TOOL, installation),
-    enabled: Boolean(authenticated && installation && settingsOffered),
+  // Who saves them: connector-manager at the connector's place where muster
+  // serves one that takes `organization`, else muster. A connector not read
+  // yet is muster's own, as before.
+  const asked = useConnectorWriter(cr, installation, {
+    enabled: Boolean(authenticated && settingsOffered),
   });
-  // Unknown while muster is asked; a muster without the tool cannot save.
+  const writer = cr ? asked : MUSTER_WRITER;
+  const byConnectorManager = writer.kind === 'connector-manager';
+  const setApprovalSchema = useQuery({
+    ...toolArgumentsQuery(
+      musterApi,
+      byConnectorManager ? SET_CONNECTOR_APPROVAL_TOOL : SET_APPROVAL_TOOL,
+      installation,
+    ),
+    enabled: Boolean(
+      authenticated &&
+      installation &&
+      settingsOffered &&
+      (writer.kind === 'muster' || byConnectorManager),
+    ),
+  });
+  // Unknown while the writer is asked; one without the tool cannot save, and
+  // nothing saves a connector whose place is not known.
   let canSave: boolean | undefined;
-  if (setApprovalSchema.isSuccess) {
+  if (writer.kind === 'unplaced') {
+    canSave = false;
+  } else if (setApprovalSchema.isSuccess) {
     canSave = takesArgument(setApprovalSchema.data.inputSchema, 'approval');
   } else if (setApprovalSchema.isError) {
     canSave = false;
@@ -277,7 +331,8 @@ export function NewConnectorTestPage() {
   const reportsApproval = tools.some(tool => tool.approval);
   const unavailable = isSettingsUnreadable(tools);
   const refusalReason = approvalRefusalReason(tools);
-  const admin = connectorAdminOf(tools);
+  // connector-manager's review of the person's right; elsewhere not known.
+  const admin = byConnectorManager ? writer.updateConnector : undefined;
   const view = canSave && admin !== false ? 'edit' : 'read';
   const save = useSaveToolApproval();
 
@@ -293,7 +348,8 @@ export function NewConnectorTestPage() {
     sessionPending ||
     runtimePending ||
     (toolsEnabled && toolsQuery.isPending) ||
-    (settingsOffered && canSave === undefined);
+    (settingsOffered && canSave === undefined) ||
+    (settingsOffered && byConnectorManager && writer.permissionPending);
   let decidedTitle: string | undefined;
   if (settingsOffered && canSave !== undefined) {
     decidedTitle = 'Tool permissions';
@@ -323,11 +379,14 @@ export function NewConnectorTestPage() {
         await save.mutateAsync({
           name: serverName,
           installation,
+          writer: byConnectorManager
+            ? { kind: 'connector-manager', place: writer.place }
+            : { kind: 'muster' },
           approval: approvalOf(approval.draft),
           base: stored,
           precondition: takesArgument(
             setApprovalSchema.data?.inputSchema,
-            'expectedGeneration',
+            byConnectorManager ? 'ifMatch' : 'expectedGeneration',
           ),
         });
       } catch {
@@ -346,13 +405,15 @@ export function NewConnectorTestPage() {
     save,
     stored,
     setApprovalSchema.data,
+    byConnectorManager,
+    writer,
     installation,
     reset,
     navigate,
     closeHref,
   ]);
 
-  const onBack = useCallback(() => {
+  const onBackToSignIn = useCallback(() => {
     const signIn = wizardLinks('sign-in', {
       name: registeredName,
       installation: registeredInstallation,
@@ -361,6 +422,8 @@ export function NewConnectorTestPage() {
       navigate(signIn);
     }
   }, [wizardLinks, navigate, registeredName, registeredInstallation]);
+  // An organization's connector has no Sign-in step to go back to.
+  const onBack = registeredNamespace ? undefined : onBackToSignIn;
 
   const actions = useMemo(
     () => (
@@ -462,7 +525,7 @@ export function NewConnectorTestPage() {
           />
           <ServerSignIn
             noun="connector"
-            serverName={serverName}
+            serverName={serverKey ?? serverName}
             displayName={displayName}
             installation={installation}
           />
@@ -492,8 +555,9 @@ export function NewConnectorTestPage() {
             }
           />
           <Text variant="body-small" color="secondary">
-            Muster keeps retrying. To fix the address or sign-in, go Back — your
-            entries are kept and saved as an update to this connector.
+            {registeredNamespace
+              ? 'Muster keeps retrying.'
+              : 'Muster keeps retrying. To fix the address or sign-in, go Back — your entries are kept and saved as an update to this connector.'}
           </Text>
         </Flex>
       )}
@@ -507,6 +571,7 @@ export function NewConnectorTestPage() {
           canSave={canSave}
           reportsApproval={reportsApproval}
           admin={admin}
+          namespace={namespace}
           saveError={save.error}
           modeNote={
             view === 'edit' && !approval.reviewed && modeSettled && !mode
@@ -546,6 +611,7 @@ function ToolsSection({
   canSave,
   reportsApproval,
   admin,
+  namespace,
   saveError,
   modeNote,
   children,
@@ -556,7 +622,10 @@ function ToolsSection({
   refusalReason: string | undefined;
   canSave: boolean | undefined;
   reportsApproval: boolean;
+  /** connector-manager's review: `false` when the person may not change it. */
   admin: boolean | undefined;
+  /** The connector's namespace, where the right to change it is. */
+  namespace: string;
   saveError: Error | null;
   /** Why the pre-selection is the stricter one: the mode is unknown. */
   modeNote?: string;
@@ -587,12 +656,7 @@ function ToolsSection({
       />
     );
   } else if (admin === false) {
-    note = (
-      <Alert
-        status="info"
-        description="Only a connector admin can change these settings. Ask one of the people who manage connectors here."
-      />
-    );
+    note = <Alert status="info" description={noEditRightsReason(namespace)} />;
   }
   return (
     <Flex direction="column" gap="3">
@@ -613,8 +677,9 @@ function ToolsSection({
           status="danger"
           title="The tool settings were not saved"
           description={
-            isForbiddenError(saveError)
-              ? NO_EDIT_RIGHTS_MESSAGE
+            isForbiddenError(saveError) ||
+            isConnectorManagerForbidden(saveError)
+              ? noEditRightsMessage(namespace)
               : `${saveError.message} Nothing changed; press Done to try again, or leave and set them later on the connector's Tools tab.`
           }
         />

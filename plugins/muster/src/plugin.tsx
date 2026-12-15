@@ -40,6 +40,7 @@ import {
   editMcpServerRouteRef,
   editMcpServerSignInRouteRef,
   editMcpServerTestRouteRef,
+  editOrganizationMcpServerTestRouteRef,
   workflowDetailRouteRef,
   workflowsRouteRef,
 } from './routes';
@@ -211,6 +212,7 @@ export const musterPlugin = createFrontendPlugin({
     editMcpServer: editMcpServerRouteRef,
     editMcpServerSignIn: editMcpServerSignInRouteRef,
     editMcpServerTest: editMcpServerTestRouteRef,
+    editOrganizationMcpServerTest: editOrganizationMcpServerTestRouteRef,
     workflows: workflowsRouteRef,
     workflowDetail: workflowDetailRouteRef,
   },

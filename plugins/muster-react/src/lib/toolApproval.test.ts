@@ -3,7 +3,6 @@ import {
   approvalRefusalNote,
   approvalRefusalReason,
   isSettingsUnreadable,
-  connectorAdminOf,
   defaultPresetFor,
   draftFromStored,
   expandPreset,
@@ -118,11 +117,6 @@ describe('toolApproval', () => {
     expect(isWrittenOut({ rule: 'Ask', tools: { a: 'Allow' } })).toBe(true);
     expect(presetOfRule({ rule: 'Ask' })).toBe('recommended');
     expect(presetOfRule({ rule: 'Allow' })).toBe('allow-all');
-    expect(connectorAdminOf([{}])).toBeUndefined();
-    expect(
-      connectorAdminOf([{ connectorAdmin: true }, { connectorAdmin: false }]),
-    ).toBe(false);
-    expect(connectorAdminOf([{ connectorAdmin: true }])).toBe(true);
   });
 
   it('keys a tool by its own name', () => {

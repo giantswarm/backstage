@@ -316,7 +316,11 @@ export function createFixtureDataSet(
     agents,
     connectors,
     organizationConnectors: [
-      ...buildOrganizationConnectors(organizations, settings.connectors),
+      ...buildOrganizationConnectors(
+        installations,
+        organizations,
+        settings.connectors,
+      ),
       ...buildPublicConnectors(installations, settings.connectors),
     ],
     sessions: numberRepeatedTitles([

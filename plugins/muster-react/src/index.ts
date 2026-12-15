@@ -377,7 +377,6 @@ export {
   approvalRefusalReason,
   approvalSourceLabel,
   BUILT_IN_HINT,
-  connectorAdminOf,
   defaultPresetFor,
   draftFromStored,
   expandPreset,

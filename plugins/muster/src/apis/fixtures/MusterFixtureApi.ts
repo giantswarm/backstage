@@ -68,6 +68,7 @@ import {
   type MusterFixtureConnector,
 } from './musterFixtureData';
 import { fixtureToolName } from './fixtureToolNames';
+import { MUSTER_FIXTURE_SERVERS } from './connectorManagerFixtures';
 import {
   musterFixtureState,
   type MusterFixtureSnapshot,
@@ -958,7 +959,7 @@ export class MusterFixtureApi implements MusterApi {
 export function musterFixtureApi(servers: FixtureMcpServer[]): MusterApi {
   return withFixtureScenario(
     'MusterApi',
-    new MusterFixtureApi(servers),
+    new MusterFixtureApi([...MUSTER_FIXTURE_SERVERS, ...servers]),
     () => undefined,
   );
 }

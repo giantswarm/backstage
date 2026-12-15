@@ -3,12 +3,13 @@ import {
   WizardFrame,
   type WizardStep,
 } from '@giantswarm/backstage-plugin-ui-react';
-import { connectorDisplayNameOn } from '@giantswarm/backstage-plugin-muster-react';
+import { connectorPageKey } from '@giantswarm/backstage-plugin-muster-react';
 import { useMusterInstance } from '../MusterInstanceProvider';
 import { useNewMcpServerForm } from '../NewMcpServerFormProvider';
 import {
   useConnectorsListHref,
   useConnectorWizardLinks,
+  wizardServerDisplayName,
 } from '../NewMcpServerEditGate';
 import { useServerPageLinks } from '../shared';
 
@@ -25,12 +26,23 @@ export type ConnectorWizardStepId = 'connect' | 'signin' | 'test';
 export function useConnectorWizardCloseHref(): string {
   const connectors = useConnectorsListHref();
   const pageLinks = useServerPageLinks();
-  const { registeredName, registeredInstallation, lastSave } =
-    useNewMcpServerForm();
-  // Set together, so both are there for an edit.
+  const {
+    registeredName,
+    registeredInstallation,
+    registeredNamespace,
+    lastSave,
+  } = useNewMcpServerForm();
+  // Set together, so both are there for an edit; an organization's
+  // connector's page is under its namespace.
   const editedPage =
     registeredName && registeredInstallation && lastSave !== 'create'
-      ? pageLinks.server(registeredName, registeredInstallation)
+      ? pageLinks.server(
+          connectorPageKey({
+            server: registeredName,
+            namespace: registeredNamespace,
+          }),
+          registeredInstallation,
+        )
       : undefined;
   if (editedPage) {
     return editedPage;
@@ -61,15 +73,26 @@ export function ConnectorWizardFrame({
 }) {
   const wizardLinks = useConnectorWizardLinks();
   const closeHref = useConnectorWizardCloseHref();
-  const { registeredName, registeredInstallation } = useNewMcpServerForm();
+  const { registeredName, registeredInstallation, registeredNamespace } =
+    useNewMcpServerForm();
   const { mcpServers } = useMusterInstance();
   // What people call the connector being edited, on the installation it was
   // registered on; links keep its name.
   const shownName = registeredName
-    ? connectorDisplayNameOn(mcpServers, registeredInstallation, registeredName)
+    ? wizardServerDisplayName(
+        mcpServers,
+        registeredInstallation,
+        registeredName,
+        registeredNamespace,
+      )
     : undefined;
 
-  const edited = { name: registeredName, installation: registeredInstallation };
+  // An organization's connector has no Connect or Sign-in step to go to.
+  const edited = {
+    name: registeredName,
+    installation: registeredInstallation,
+    namespace: registeredNamespace,
+  };
   const steps: WizardStep[] = [
     {
       id: 'connect',

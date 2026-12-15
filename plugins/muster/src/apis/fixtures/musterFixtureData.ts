@@ -128,9 +128,9 @@ export type MusterFixtureConnector = FixtureConnector & {
    */
   approvalUnavailable?: string;
   /**
-   * The person may not update MCPServers in muster's namespace here: its
-   * tools report `connectorAdmin: false` and every write to it is refused
-   * with the apiserver's RBAC text (`FIXTURE_NOT_EDITOR`).
+   * The person may not update MCPServers in muster's namespace here: every
+   * write to it through muster is refused with the apiserver's RBAC text
+   * (`FIXTURE_NOT_EDITOR`).
    */
   notEditor?: boolean;
 };
@@ -734,9 +734,10 @@ function approvalToolKeyOf(
 }
 
 /**
- * A served tool with its approval as muster reports it (tool approval): its own entry, else the connector's rule (*New*), else `allow`,
- * not reviewed. The guest administers muster's own connectors, never an
- * organization's.
+ * A served tool with its approval as muster reports it (tool approval): its
+ * own entry, else the connector's rule (*New*), else `allow`, not reviewed.
+ * The portal reads the person's rights from connector-manager, so no
+ * `connectorAdmin`.
  */
 function withApprovalOf(
   tool: ToolSummary,
@@ -772,7 +773,6 @@ function withApprovalOf(
           unavailable: connector.approvalUnavailable,
         }),
     },
-    connectorAdmin: connector.namespace === undefined && !connector.notEditor,
   };
 }
 
