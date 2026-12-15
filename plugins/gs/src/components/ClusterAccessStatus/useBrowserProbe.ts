@@ -117,7 +117,8 @@ export function classifyProbeError(
  * through the broker and an authenticated `/version` through the Kubernetes
  * proxy, once now and again on a slow interval, with the results written to
  * the cluster access status. A tick whose main session is gone probes
- * nothing until the person signs in again. Used where the backend's fleet
+ * nothing until the person signs in again; a hidden tab skips its ticks and
+ * probes once when shown again. Used where the backend's fleet
  * access answer does not cover an installation.
  */
 export function useBrowserProbe(installations: readonly string[]) {
@@ -207,7 +208,15 @@ export function useBrowserProbe(installations: readonly string[]) {
     // session is gone sends one refresh per tick and probes nothing.
     const mainAuthApi = authProvidersApi.getMainAuthApi();
     let paused = false;
+    // A hidden tab skips its ticks and catches up once when shown again: no
+    // one reads the sidebar meanwhile, and each tick costs a session refresh
+    // and a cluster token per installation.
+    let missedWhileHidden = false;
     const tick = async () => {
+      if (document.visibilityState === 'hidden') {
+        missedWhileHidden = true;
+        return;
+      }
       let accessToken: string | undefined;
       try {
         // getIdToken only requires openid; a cached session may lack the
@@ -240,6 +249,14 @@ export function useBrowserProbe(installations: readonly string[]) {
         }
       });
 
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && missedWhileHidden) {
+        missedWhileHidden = false;
+        void tick();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
     void tick();
     const interval = setInterval(() => {
       void tick();
@@ -248,6 +265,7 @@ export function useBrowserProbe(installations: readonly string[]) {
     return () => {
       cancelled = true;
       clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       sessionSubscription.unsubscribe();
     };
   }, [kubernetesApi, authProvidersApi, statusApi, configApi, installationsKey]);
