@@ -333,7 +333,7 @@ describe('shell connector wizard', () => {
     });
 
     it('sends a sign-in deep link back while the connection details are incomplete', async () => {
-      await renderWizard('/customize/connectors/new/auth');
+      await renderWizard('/customize/connectors/new/sign-in');
 
       expect(await screen.findByText('Connect an app')).toBeInTheDocument();
       expect(

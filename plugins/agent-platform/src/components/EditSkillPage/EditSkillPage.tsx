@@ -1,5 +1,4 @@
 import { useMemo } from 'react';
-import { useParams } from 'react-router-dom';
 import { useRouteRef } from '@backstage/frontend-plugin-api';
 import { Alert } from '@backstage/ui';
 import {
@@ -25,7 +24,7 @@ import { AddSkillPage } from '../AddSkillPage';
 import { ShellCustomizeRedirect } from '../ShellCustomizeRedirect';
 
 /**
- * Edit a skill (`/customize/skills/edit/<owner>/<repo>[/<skill dir>]`):
+ * Edit a skill (`/customize/skills/<owner>/<repo>[/<skill dir>]/edit`):
  * the add-skill flow, prefilled. The skill is found in the discovered catalog
  * (like its detail page), its SKILL.md read at the commit the catalog pinned
  * (`GET /agent-skills/content`), and then `AddSkillPage` takes over in edit
@@ -36,8 +35,12 @@ import { ShellCustomizeRedirect } from '../ShellCustomizeRedirect';
  * there one for a skill outside github.com, whose repository the pull-request
  * endpoint refuses.
  */
-export function EditSkillPage() {
-  const splat = useParams()['*'] ?? '';
+export function EditSkillPage({
+  splat,
+}: {
+  /** The skill's detail path, `<owner>/<repo>[/<skill dir>]`. */
+  splat: string;
+}) {
   const target = parseSkillDetailPath(splat);
   const catalog = useSkillCatalog();
   const skillPaths = useSkillPaths();

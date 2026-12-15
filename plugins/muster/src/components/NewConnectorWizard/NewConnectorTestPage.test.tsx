@@ -215,7 +215,7 @@ describe('NewConnectorTestPage', () => {
   });
 
   it('sends a deep link with nothing registered back to the Connect step', async () => {
-    await renderWizard('/customize/connectors/new/verify');
+    await renderWizard('/customize/connectors/new/test');
 
     expect(await screen.findByText('Connect an app')).toBeInTheDocument();
     expect(

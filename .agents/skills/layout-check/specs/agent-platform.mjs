@@ -706,6 +706,7 @@ export default [
     '',
     '/instructions',
     '/used-by',
+    '/edit',
   ]),
   { name: 'Add skill', path: '/customize/skills/new' },
   { name: 'Connectors', path: '/customize/connectors' },

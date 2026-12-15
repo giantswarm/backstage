@@ -1,12 +1,21 @@
 import type { ReactElement } from 'react';
-import { Routes, Route, Navigate, useParams } from 'react-router-dom';
+import {
+  Routes,
+  Route,
+  Navigate,
+  useLocation,
+  useParams,
+} from 'react-router-dom';
 import { useScrollToTopOnNavigation } from '@giantswarm/backstage-plugin-ui-react';
 import {
   QueryClientProvider,
   ORGANIZATION_CONNECTOR_SEGMENT,
 } from '@giantswarm/backstage-plugin-muster-react';
 import { NewMcpServerFormProvider } from '../NewMcpServerFormProvider';
-import { NewMcpServerEditGate } from '../NewMcpServerEditGate';
+import {
+  NewMcpServerEditGate,
+  type ConnectorWizardStep,
+} from '../NewMcpServerEditGate';
 import {
   NewConnectorConnectPage,
   NewConnectorSignInPage,
@@ -24,6 +33,15 @@ const CONTEXT =
 /** An unknown address under the tab: the nearest valid parent, the list. */
 const listRedirect = <RouteRefRedirect routeRef={mcpServersRouteRef} />;
 
+/**
+ * A step's former segment (`auth`, `verify`), sent to the step's own with its
+ * query, until the end of June 2027.
+ */
+function FormerStepRedirect({ step }: { step: ConnectorWizardStep }) {
+  const { search, hash } = useLocation();
+  return <Navigate to={{ pathname: `../${step}`, search, hash }} replace />;
+}
+
 /** The wizard's steps, for a new connector or (`edit`) a registered one. */
 const wizardSteps = (
   <>
@@ -37,21 +55,23 @@ const wizardSteps = (
       }
     />
     <Route
-      path="auth"
+      path="sign-in"
       element={
-        <NewMcpServerEditGate step="auth">
+        <NewMcpServerEditGate step="sign-in">
           <NewConnectorSignInPage />
         </NewMcpServerEditGate>
       }
     />
     <Route
-      path="verify"
+      path="test"
       element={
-        <NewMcpServerEditGate step="verify">
+        <NewMcpServerEditGate step="test">
           <NewConnectorTestPage />
         </NewMcpServerEditGate>
       }
     />
+    <Route path="auth" element={<FormerStepRedirect step="sign-in" />} />
+    <Route path="verify" element={<FormerStepRedirect step="test" />} />
     {/* An unknown step: the wizard's first, its nearest valid parent. */}
     <Route path="*" element={<Navigate to="." replace />} />
   </>
@@ -97,8 +117,8 @@ function InstallationRoutes({ usedBy }: { usedBy?: ReactElement }) {
  * connector at `<installation>/<server>`, or
  * `<installation>/-/<namespace>/<server>` for an organization's (and per tool
  * beneath it), the
- * registration wizard at `new[/auth|/verify]` and a connector's edit, the same
- * wizard prefilled, at `<installation>/<server>/edit[/auth|/verify]`. The
+ * registration wizard at `new[/sign-in|/test]` and a connector's edit, the same
+ * wizard prefilled, at `<installation>/<server>/edit[/sign-in|/test]`. The
  * static `new` outranks an installation, so `new` is a reserved word here.
  *
  * Both wizards share one NewMcpServerFormProvider, above the muster

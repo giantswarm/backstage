@@ -380,7 +380,7 @@ function ConnectorPageContent({
   // the tools it blocks are listed although muster hides them.
   const settingsHref =
     singular && !editBlock
-      ? wizardLinks('verify', { name: singular.getName(), installation })
+      ? wizardLinks('test', { name: singular.getName(), installation })
       : undefined;
   // Whether this person may change the connector: muster's own review as
   // them (`connectorAdmin` on each of its tools, a SelfSubjectAccessReview
