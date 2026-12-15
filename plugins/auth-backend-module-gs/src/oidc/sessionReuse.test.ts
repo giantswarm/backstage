@@ -1,5 +1,5 @@
 import type { OAuthAuthenticator } from '@backstage/plugin-auth-node';
-import { reuseRecentRefresh } from './refreshReuse';
+import { reuseUnexpiredSession } from './sessionReuse';
 
 const MINUTE = 60_000;
 const T0 = Date.UTC(2026, 11, 15, 9, 0, 0);
@@ -36,10 +36,14 @@ function setup({ tokenLifetimeMs = 30 * MINUTE } = {}) {
     refresh,
     logout,
   } as unknown as OAuthAuthenticator<unknown, unknown>;
-  const authenticator = reuseRecentRefresh(upstream, { now: () => clock });
-  const call = (refreshToken: string, scope = 'openid') =>
+  const authenticator = reuseUnexpiredSession(upstream, { now: () => clock });
+  const call = (
+    refreshToken: string,
+    scope = 'openid',
+    scopeAlreadyGranted = true,
+  ) =>
     authenticator.refresh(
-      { refreshToken, scope, req: {} as any, scopeAlreadyGranted: true },
+      { refreshToken, scope, req: {} as any, scopeAlreadyGranted },
       {},
     );
   return {
@@ -53,7 +57,7 @@ function setup({ tokenLifetimeMs = 30 * MINUTE } = {}) {
   };
 }
 
-describe('reuseRecentRefresh', () => {
+describe('reuseUnexpiredSession', () => {
   it('answers the next page load from the previous refresh', async () => {
     const { call, refresh, advance } = setup();
     const first = await call('rt0');
@@ -107,6 +111,18 @@ describe('reuseRecentRefresh', () => {
     await call('rt0>1', 'openid groups');
 
     expect(refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves a refresh outside the granted scopes to the authenticator', async () => {
+    const { call, refresh } = setup();
+    await call('rt0');
+
+    await call('rt0>1', 'openid', false);
+
+    expect(refresh).toHaveBeenCalledTimes(2);
+    expect(refresh.mock.calls[1][0]).toMatchObject({
+      scopeAlreadyGranted: false,
+    });
   });
 
   it('does not keep tokens whose expiry it cannot read', async () => {

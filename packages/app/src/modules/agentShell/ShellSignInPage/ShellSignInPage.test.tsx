@@ -4,7 +4,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { reloadPage } from './reloadPage';
 import { ShellSignInPage } from './ShellSignInPage';
-import { SIGNED_IN_PROFILE_STORAGE_KEY } from './signedInProfile';
+import { REMEMBERED_SIGN_IN_STORAGE_KEY } from './rememberedSignIn';
 import {
   PROVIDER_STORAGE_KEY,
   type ShellSignInProvider,
@@ -330,7 +330,7 @@ describe('ShellSignInPage', () => {
     );
     await waitFor(() => expect(onSignInSuccess).toHaveBeenCalled());
 
-    const stored = localStorage.getItem(SIGNED_IN_PROFILE_STORAGE_KEY);
+    const stored = localStorage.getItem(REMEMBERED_SIGN_IN_STORAGE_KEY);
     expect(JSON.parse(stored!)).toEqual({
       providerId: 'dex-auth-provider',
       identity,
@@ -339,7 +339,7 @@ describe('ShellSignInPage', () => {
     expect(stored).not.toContain('token');
   });
 
-  it('forgets the stored profile on sign-out', async () => {
+  it('forgets the remembered sign-in on sign-out', async () => {
     const { onSignInSuccess } = renderPage();
     await userEvent.click(
       await screen.findByRole('button', { name: 'Sign in with GitHub' }),
@@ -348,14 +348,14 @@ describe('ShellSignInPage', () => {
 
     await onSignInSuccess.mock.calls[0][0].signOut();
 
-    expect(localStorage.getItem(SIGNED_IN_PROFILE_STORAGE_KEY)).toBeNull();
+    expect(localStorage.getItem(REMEMBERED_SIGN_IN_STORAGE_KEY)).toBeNull();
   });
 
-  describe('with the profile stored from the last sign-in', () => {
+  describe('with the last sign-in remembered', () => {
     function storeProfile(providerId = 'dex-auth-provider') {
       localStorage.setItem(PROVIDER_STORAGE_KEY, providerId);
       localStorage.setItem(
-        SIGNED_IN_PROFILE_STORAGE_KEY,
+        REMEMBERED_SIGN_IN_STORAGE_KEY,
         JSON.stringify({
           providerId,
           identity,
@@ -418,7 +418,7 @@ describe('ShellSignInPage', () => {
       await expect(credentialsRead).rejects.toThrow('session has ended');
       await waitFor(() => expect(reloadPage).toHaveBeenCalledTimes(1));
       expect(localStorage.getItem(PROVIDER_STORAGE_KEY)).toBeNull();
-      expect(localStorage.getItem(SIGNED_IN_PROFILE_STORAGE_KEY)).toBeNull();
+      expect(localStorage.getItem(REMEMBERED_SIGN_IN_STORAGE_KEY)).toBeNull();
     });
 
     it('ends the session when the refresh fails', async () => {
@@ -428,7 +428,7 @@ describe('ShellSignInPage', () => {
       renderPage({ main });
 
       await waitFor(() => expect(reloadPage).toHaveBeenCalledTimes(1));
-      expect(localStorage.getItem(SIGNED_IN_PROFILE_STORAGE_KEY)).toBeNull();
+      expect(localStorage.getItem(REMEMBERED_SIGN_IN_STORAGE_KEY)).toBeNull();
     });
 
     it('starts over when the refresh answers for another person', async () => {
@@ -449,13 +449,22 @@ describe('ShellSignInPage', () => {
         token: 'token',
         identity: john,
       } as any);
-      renderPage({ main });
+      const { onSignInSuccess } = renderPage({ main });
+      await waitFor(() => expect(onSignInSuccess).toHaveBeenCalled());
+      const signedIn = onSignInSuccess.mock.calls[0][0];
+      let credentials: unknown;
+      signedIn.getCredentials().then((c: unknown) => {
+        credentials = c;
+      });
 
       await waitFor(() => expect(reloadPage).toHaveBeenCalledTimes(1));
       expect(
-        JSON.parse(localStorage.getItem(SIGNED_IN_PROFILE_STORAGE_KEY)!)
+        JSON.parse(localStorage.getItem(REMEMBERED_SIGN_IN_STORAGE_KEY)!)
           .identity.userEntityRef,
       ).toBe('user:default/john');
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(credentials).toBeUndefined();
+      await expect(signedIn.getBackstageIdentity()).resolves.toEqual(identity);
     });
 
     it('waits for the session when the profile is from another provider', async () => {

@@ -4,25 +4,26 @@ import type {
 } from '@backstage/core-plugin-api';
 
 /**
- * Where the last signed-in person's display profile is kept between page
- * loads, so the app can render before the session refresh answers.
+ * Where the last sign-in is remembered between page loads (next to upstream's
+ * remembered provider), so the app can render before the session refresh
+ * answers.
  */
-export const SIGNED_IN_PROFILE_STORAGE_KEY =
-  '@giantswarm/agent-shell:signedInProfile';
+export const REMEMBERED_SIGN_IN_STORAGE_KEY =
+  '@giantswarm/agent-shell:rememberedSignIn';
 
 /**
  * What is kept: the provider it came from, the identity's entity refs and the
  * display profile. No token or other credential is ever written here; API
  * calls always wait for the refreshed session.
  */
-export interface SignedInProfile {
+export interface RememberedSignIn {
   providerId: string;
   identity: BackstageUserIdentity;
   profile: Pick<ProfileInfo, 'displayName' | 'email' | 'picture'>;
 }
 
-function isSignedInProfile(value: unknown): value is SignedInProfile {
-  const candidate = value as Partial<SignedInProfile> | null;
+function isRememberedSignIn(value: unknown): value is RememberedSignIn {
+  const candidate = value as Partial<RememberedSignIn> | null;
   return (
     typeof candidate?.providerId === 'string' &&
     candidate.identity?.type === 'user' &&
@@ -33,13 +34,13 @@ function isSignedInProfile(value: unknown): value is SignedInProfile {
   );
 }
 
-export function readSignedInProfile(
+export function readRememberedSignIn(
   providerId: string,
-): SignedInProfile | undefined {
+): RememberedSignIn | undefined {
   try {
-    const raw = localStorage.getItem(SIGNED_IN_PROFILE_STORAGE_KEY);
+    const raw = localStorage.getItem(REMEMBERED_SIGN_IN_STORAGE_KEY);
     const parsed: unknown = raw ? JSON.parse(raw) : undefined;
-    return isSignedInProfile(parsed) && parsed.providerId === providerId
+    return isRememberedSignIn(parsed) && parsed.providerId === providerId
       ? parsed
       : undefined;
   } catch {
@@ -47,12 +48,12 @@ export function readSignedInProfile(
   }
 }
 
-export function writeSignedInProfile(
+export function rememberSignIn(
   providerId: string,
   identity: BackstageUserIdentity,
   profile: ProfileInfo,
 ) {
-  const stored: SignedInProfile = {
+  const stored: RememberedSignIn = {
     providerId,
     identity: {
       type: 'user',
@@ -66,15 +67,18 @@ export function writeSignedInProfile(
     },
   };
   try {
-    localStorage.setItem(SIGNED_IN_PROFILE_STORAGE_KEY, JSON.stringify(stored));
+    localStorage.setItem(
+      REMEMBERED_SIGN_IN_STORAGE_KEY,
+      JSON.stringify(stored),
+    );
   } catch {
     // Storage blocked: the next load waits for the refresh, as without it.
   }
 }
 
-export function clearSignedInProfile() {
+export function forgetRememberedSignIn() {
   try {
-    localStorage.removeItem(SIGNED_IN_PROFILE_STORAGE_KEY);
+    localStorage.removeItem(REMEMBERED_SIGN_IN_STORAGE_KEY);
   } catch {
     // Storage blocked: nothing was kept.
   }

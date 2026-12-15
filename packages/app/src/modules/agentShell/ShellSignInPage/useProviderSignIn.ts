@@ -12,11 +12,11 @@ import {
 import { useSearchParams } from 'react-router-dom';
 import { reloadPage } from './reloadPage';
 import {
-  clearSignedInProfile,
-  readSignedInProfile,
-  type SignedInProfile,
-  writeSignedInProfile,
-} from './signedInProfile';
+  forgetRememberedSignIn,
+  readRememberedSignIn,
+  type RememberedSignIn,
+  rememberSignIn,
+} from './rememberedSignIn';
 
 /**
  * Where upstream's `SignInPage` remembers the provider the person last signed
@@ -67,7 +67,7 @@ async function toIdentity(
     return undefined;
   }
   const profile = await authApi.getProfile();
-  writeSignedInProfile(providerId, identity.identity, profile ?? {});
+  rememberSignIn(providerId, identity.identity, profile ?? {});
   return UserIdentity.create({
     identity: identity.identity,
     profile,
@@ -76,7 +76,7 @@ async function toIdentity(
 }
 
 /**
- * Signs the person in from their stored profile while the session refresh
+ * Signs the person in from their remembered sign-in while the session refresh
  * runs: the profile and entity refs answer at once, credentials wait for the
  * refreshed session. A refresh that finds no session, fails, or answers for
  * another person reloads the page, which then starts from the sign-in page
@@ -84,7 +84,7 @@ async function toIdentity(
  */
 function optimisticIdentity(
   authApi: AuthApi,
-  stored: SignedInProfile,
+  stored: RememberedSignIn,
 ): IdentityApi {
   let current: IdentityApi | undefined;
   const ready = authApi
@@ -96,14 +96,17 @@ function optimisticIdentity(
       }
       const { userEntityRef } = await identityApi.getBackstageIdentity();
       if (userEntityRef !== stored.identity.userEntityRef) {
+        // The page shows, and caches under, the remembered person: nothing
+        // may run with another person's credentials before the reload.
         reloadPage();
+        return new Promise<never>(() => {});
       }
       current = identityApi;
       return identityApi;
     });
   ready.catch(() => {
     writeStoredProviderId(undefined);
-    clearSignedInProfile();
+    forgetRememberedSignIn();
     reloadPage();
   });
 
@@ -137,7 +140,7 @@ export interface ProviderSignIn {
  * - on mount, the provider remembered from the last sign-in is asked for an
  *   existing session without a popup; found, the person is signed in
  *   silently, otherwise the options are shown. With the person's profile
- *   stored from that sign-in, the app renders at once and the session
+ *   remembered from that sign-in, the app renders at once and the session
  *   refresh runs in the background (see {@link optimisticIdentity});
  * - choosing an option remembers it and opens that provider's popup;
  * - signing out forgets the remembered provider;
@@ -168,7 +171,7 @@ export function useProviderSignIn(
         getCredentials: () => identityApi.getCredentials(),
         signOut: async () => {
           writeStoredProviderId(undefined);
-          clearSignedInProfile();
+          forgetRememberedSignIn();
           await identityApi.signOut();
           analytics.captureEvent('signOut', 'success');
         },
@@ -188,7 +191,7 @@ export function useProviderSignIn(
       setLoading(false);
       return undefined;
     }
-    const stored = readSignedInProfile(provider.id);
+    const stored = readRememberedSignIn(provider.id);
     if (stored) {
       succeed(optimisticIdentity(authApi, stored));
       return undefined;

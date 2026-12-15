@@ -12,7 +12,7 @@ import { createClusterTokenRouter } from './clusterToken/router';
 import { createGithubTokenRouter } from './githubToken/router';
 import { MusterServerClient } from '@giantswarm/backstage-plugin-gs-node';
 import { gsOidcAuthenticator, logRefreshFailures } from './oidc/authenticator';
-import { reuseRecentRefresh } from './oidc/refreshReuse';
+import { reuseUnexpiredSession } from './oidc/sessionReuse';
 import { customSignInResolver } from './signInResolver';
 import { waitForIssuerMetadata } from './oidc/issuerMetadata';
 
@@ -80,10 +80,11 @@ export const authModuleGsProviders = createBackendModule({
               // that a discovery failure after this point (e.g. Dex flapping
               // between the check above and the first login) is retried per
               // request instead of being cached for the process lifetime.
-              // reuseRecentRefresh answers a page load's refresh from the
-              // previous one while its tokens are still good.
+              // reuseUnexpiredSession answers a page load's refresh with the
+              // session the previous one returned while its tokens have at
+              // least 10 minutes left.
               authenticator: logRefreshFailures(
-                reuseRecentRefresh(gsOidcAuthenticator),
+                reuseUnexpiredSession(gsOidcAuthenticator),
                 logger,
                 mainAuthProvider,
               ),

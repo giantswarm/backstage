@@ -54,11 +54,18 @@ function sessionExpiryMs(
 }
 
 /**
- * `authenticator` answering a refresh from the previous one while its tokens
- * still have `minRemainingSeconds` left, instead of asking the issuer again.
- * Behind Dex, every refresh re-reads the person from the upstream connector
- * (GitHub: about 1.3 s of API calls), and the portal refreshes on every page
- * load.
+ * `authenticator` answering a refresh with the session the previous one
+ * returned while its tokens still have `minRemainingSeconds` left, instead of
+ * asking the issuer again: the client-side token reuse of golang.org/x/oauth2's
+ * `ReuseTokenSource`. Behind Dex, every refresh re-reads the person from the
+ * upstream connector (GitHub: about 1.3 s of API calls), and the portal
+ * refreshes on every page load.
+ *
+ * - The issuer's view of the person (organization, teams) is therefore as old
+ *   as the kept session, never older than its ID token's own `exp`.
+ * - A refresh asking for scopes the session was not granted
+ *   (`scopeAlreadyGranted === false`) always goes to `authenticator`, which
+ *   decides whether it may widen the grant.
  *
  * - An answer is kept under the hash of the refresh token it returned, the
  *   one the browser presents next, and the scope it was asked with. Tokens
@@ -69,7 +76,7 @@ function sessionExpiryMs(
  * - Concurrent refreshes with the same token share one issuer call.
  * - Logging out forgets the answers kept for the session's refresh token.
  */
-export function reuseRecentRefresh<TContext, TProfile>(
+export function reuseUnexpiredSession<TContext, TProfile>(
   authenticator: OAuthAuthenticator<TContext, TProfile>,
   options: {
     minRemainingSeconds?: number;
@@ -130,13 +137,18 @@ export function reuseRecentRefresh<TContext, TProfile>(
     async refresh(input, ctx) {
       const tokenHash = hashToken(input.refreshToken);
       const at = now();
-      const kept = entries.get(tokenHash)?.get(input.scope);
+      const kept =
+        input.scopeAlreadyGranted === false
+          ? undefined
+          : entries.get(tokenHash)?.get(input.scope);
       if (kept && kept.expiresAtMs - at >= minRemainingMs) {
         return {
           fullProfile: kept.result.fullProfile,
           session: {
             ...kept.result.session,
             expiresInSeconds: Math.floor((kept.expiresAtMs - at) / 1000),
+            // Its lifetime counted from the kept answer no longer holds.
+            refreshTokenExpiresInSeconds: undefined,
           },
         };
       }
