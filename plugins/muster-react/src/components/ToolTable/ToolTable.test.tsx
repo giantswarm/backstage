@@ -197,6 +197,19 @@ describe('ToolTable', () => {
       expect(onToggle).toHaveBeenCalledTimes(1);
     });
 
+    it('does not open on a tap, which still toggles the row', async () => {
+      const user = userEvent.setup();
+      const onToggle = jest.fn();
+      renderTable([shortened(onToggle)], { role: 'group' });
+      const row = screen.getByRole('checkbox', { name: 'dns_domain_ready' });
+
+      await user.pointer({ keys: '[TouchA]', target: row });
+      expect(onToggle).toHaveBeenCalledTimes(1);
+      // Longer than the hover delay a mouse waits.
+      await new Promise(resolve => setTimeout(resolve, 600));
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    });
+
     it('puts it on the link of a link row, by keyboard too', async () => {
       const user = userEvent.setup();
       renderTable([

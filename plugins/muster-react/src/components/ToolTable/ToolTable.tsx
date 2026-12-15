@@ -1,6 +1,7 @@
 import {
   FocusEvent,
   KeyboardEvent,
+  PointerEvent,
   ReactNode,
   RefObject,
   useEffect,
@@ -331,8 +332,8 @@ function focusVisible(element: Element): boolean {
 type NameTooltipAnchor<T extends HTMLElement> = {
   ref: RefObject<T>;
   'aria-describedby': string;
-  onMouseEnter: () => void;
-  onMouseLeave: () => void;
+  onPointerEnter: (event: PointerEvent<T>) => void;
+  onPointerLeave: () => void;
   onFocus: (event: FocusEvent<T>) => void;
   onBlur: () => void;
   onKeyDown: (event: KeyboardEvent<T>) => void;
@@ -341,9 +342,9 @@ type NameTooltipAnchor<T extends HTMLElement> = {
 /**
  * A row's exact name in a bui tooltip, anchored on the row's own control —
  * its button or its link — rather than on a trigger of its own, which would
- * nest a control in a control. Opens on hover after a moment, at once on
- * keyboard focus (not on a tap's, where it would cover the next row), and
- * closes on leave, blur and Escape; the native `title` it stands in for shows
+ * nest a control in a control. Opens on a mouse's hover after a moment and
+ * at once on keyboard focus, never on a tap, where it would cover the next
+ * row with nothing to close it; closes on leave, blur and Escape; the native `title` it stands in for shows
  * on neither focus nor touch. The name, and `description` after it, are the
  * control's accessible description.
  */
@@ -374,11 +375,17 @@ function NameTooltip<T extends HTMLElement>({
       {children({
         ref: anchor,
         'aria-describedby': descriptionId,
-        onMouseEnter: () => {
+        // A mouse only: a tap fires pointer and emulated mouse events too,
+        // and the tooltip would open over the next row with no leave to
+        // close it. Pointer events say which; mouse events do not.
+        onPointerEnter: event => {
+          if (event.pointerType !== 'mouse') {
+            return;
+          }
           cancel();
           timer.current = setTimeout(() => setOpen(true), HOVER_DELAY_MS);
         },
-        onMouseLeave: hide,
+        onPointerLeave: hide,
         onFocus: event => {
           if (focusVisible(event.currentTarget)) {
             cancel();
