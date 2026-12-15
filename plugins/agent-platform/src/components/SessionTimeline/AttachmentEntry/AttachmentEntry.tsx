@@ -10,6 +10,7 @@ import { makeStyles } from '@material-ui/core';
 import { NoPreviewReason } from '@giantswarm/backstage-plugin-agent-platform-common';
 import { formatBytes } from '@giantswarm/backstage-plugin-ui-react';
 import { TimelineItem } from '../../../lib/kagentTimeline';
+import { PERSON_ITEM_ATTRIBUTE } from '../helpers';
 
 const useStyles = makeStyles(theme => ({
   // An attachment sits where its message sits: the sender's side of the column.
@@ -150,6 +151,7 @@ export function AttachmentEntry({ item }: AttachmentEntryProps) {
     item.preview.byteSize === undefined
       ? undefined
       : formatBytes(item.preview.byteSize);
+  const personItem = item.isUser ? { [PERSON_ITEM_ATTRIBUTE]: '' } : {};
   const sender = item.isUser ? (
     <VisuallyHidden>You attached</VisuallyHidden>
   ) : null;
@@ -162,6 +164,7 @@ export function AttachmentEntry({ item }: AttachmentEntryProps) {
         className={classes.row}
         data-user={item.isUser}
         data-testid="timeline-attachment"
+        {...personItem}
       >
         <figure className={classes.attachment}>
           {sender}
@@ -219,6 +222,7 @@ export function AttachmentEntry({ item }: AttachmentEntryProps) {
       className={classes.row}
       data-user={item.isUser}
       data-testid="timeline-attachment"
+      {...personItem}
     >
       <div className={`${classes.attachment} ${classes.chip}`}>
         {sender}
