@@ -7,6 +7,7 @@ import {
   useCollapsible,
 } from '@giantswarm/backstage-plugin-ui-react';
 import { STABLE_CLASS_NAMES } from '../../../lib/stableClassNames';
+import { PERSON_ITEM_ATTRIBUTE } from '../helpers';
 
 /**
  * How much of a user message shows before *Show more*, in lines of its own
@@ -113,7 +114,11 @@ export function UserMessage({
   });
 
   return (
-    <div className={classes.userRow} data-testid="timeline-user-message">
+    <div
+      className={classes.userRow}
+      data-testid="timeline-user-message"
+      {...{ [PERSON_ITEM_ATTRIBUTE]: '' }}
+    >
       <div
         className={`${STABLE_CLASS_NAMES.solidSurface} ${classes.userBubble}`}
         data-testid="user-message-bubble"

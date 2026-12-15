@@ -129,7 +129,7 @@ render sqlite
 refute sqlite 'kind: CiliumNetworkPolicy'
 refute sqlite 'kind: NetworkPolicy'
 
-echo "--> route.enabled=true: the streaming-safe BackendTrafficPolicy renders by default"
+echo "--> route.enabled=true: the streaming-safe, cookie-affine BackendTrafficPolicy renders by default"
 render route --set route.enabled=true
 expect route 'kind: HTTPRoute'
 expect route 'kind: BackendTrafficPolicy'
@@ -140,6 +140,12 @@ expect route 'connectTimeout: 10s'
 expect route 'idleTime: 60s'
 expect route 'interval: 30s'
 expect route 'probes: 3'
+expect route 'type: ConsistentHash'
+expect route 'name: backstage-affinity'
+expect route 'ttl: 24h'
+expect route 'Path: /'
+expect route 'SameSite: Lax'
+expect route 'Secure: ""'
 
 echo "--> route.backendTrafficPolicy.enabled=false: the route renders, the policy does not"
 render route-no-policy --set route.enabled=true --set route.backendTrafficPolicy.enabled=false
@@ -153,6 +159,7 @@ expect route-user-spec 'requestTimeout: 10m'
 refute route-user-spec 'requestTimeout: 0s'
 refute route-user-spec 'maxStreamDuration'
 refute route-user-spec 'tcpKeepalive'
+refute route-user-spec 'backstage-affinity'
 
 echo "--> route.enabled=false: no route, no policy"
 render route-disabled

@@ -364,6 +364,13 @@ export function summarizeWork(items: TimelineItem[]): WorkSummary {
   };
 }
 
+/**
+ * Marks an entry on the person's side of the conversation (`isUserItem`): their
+ * message and what they attached. The session page keeps the message it just
+ * sent in view by these, never by what the agent adds after them.
+ */
+export const PERSON_ITEM_ATTRIBUTE = 'data-person-item';
+
 /** Whether an item is on the user's side of the conversation. */
 export function isUserItem(item: TimelineItem): boolean {
   return (

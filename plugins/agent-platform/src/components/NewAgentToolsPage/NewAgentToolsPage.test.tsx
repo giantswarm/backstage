@@ -1086,7 +1086,7 @@ describe('NewAgentToolsPage', () => {
       await open(user, /^Infrastructure — /);
       await open(user, /^kubernetes — 2 tools/);
       await user.click(
-        screen.getByRole('checkbox', { name: 'Tool x_kubernetes_delete_pod' }),
+        screen.getByRole('checkbox', { name: 'Tool delete_pod' }),
       );
 
       expect(toolsetOutput()).toBe('tool:x_kubernetes_delete_pod');
@@ -1116,18 +1116,53 @@ describe('NewAgentToolsPage', () => {
       await open(user, /^kubernetes — 2 tools/);
       const tool = (name: string) =>
         screen.getByRole('checkbox', { name: `Tool ${name}` });
-      await user.click(tool('x_kubernetes_delete_pod'));
+      await user.click(tool('delete_pod'));
       await user.click(
         screen.getByRole('checkbox', { name: 'Connector kubernetes' }),
       );
 
       expect(toolsetOutput()).toBe('server:kubernetes');
-      expect(tool('x_kubernetes_get_pods')).toBeChecked();
-      expect(tool('x_kubernetes_delete_pod')).toBeChecked();
+      expect(tool('get_pods')).toBeChecked();
+      expect(tool('delete_pod')).toBeChecked();
 
-      await user.click(tool('x_kubernetes_get_pods'));
+      await user.click(tool('get_pods'));
       expect(toolsetOutput()).toBe('tool:x_kubernetes_delete_pod');
-      expect(tool('x_kubernetes_get_pods')).not.toBeChecked();
+      expect(tool('get_pods')).not.toBeChecked();
+    });
+
+    it('names a tool without its connector’s prefix, the full name a focus away and still searchable', async () => {
+      const { api } = makeMusterApi({
+        signedIn: false,
+        evaluatesToolsets: true,
+        extraTools: GITHUB_TOOLS,
+      });
+      await renderStep({ api });
+      const user = userEvent.setup();
+      await connectorsListed();
+      await ownPicks(user);
+      await openIndividual(user);
+
+      await user.type(
+        screen.getByLabelText('Search tools'),
+        'x_kubernetes_delete',
+      );
+      const catalogue = within(catalogueCard());
+      const row = catalogue.getByRole('checkbox', { name: 'Tool delete_pod' });
+      expect(
+        catalogue.queryByRole('checkbox', { name: 'Tool get_pods' }),
+      ).not.toBeInTheDocument();
+      expect(row).toHaveTextContent('delete_pod');
+      expect(row).not.toHaveTextContent('x_kubernetes');
+
+      row.focus();
+      await user.keyboard('{Shift>}{Tab}{/Shift}{Tab}');
+      expect(row).toHaveFocus();
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(
+        'x_kubernetes_delete_pod',
+      );
+
+      await user.click(row);
+      expect(toolsetOutput()).toBe('tool:x_kubernetes_delete_pod');
     });
 
     it('lists three connectors with a search, without paging (SEARCH_MIN)', async () => {
@@ -1825,7 +1860,7 @@ describe('NewAgentToolsPage', () => {
 
       const catalogue = within(catalogueCard());
       expect(
-        catalogue.getAllByRole('checkbox', { name: /^Tool x_github_/ }),
+        catalogue.getAllByRole('checkbox', { name: /^Tool tool_/ }),
       ).toHaveLength(20);
       expect(
         catalogue.getByText('20 tools shown, 280 more'),
@@ -1875,7 +1910,7 @@ describe('NewAgentToolsPage', () => {
         expect(signInServer).toHaveBeenCalledWith('pro', 'gazelle'),
       );
       expect(
-        await screen.findByRole('checkbox', { name: 'Tool x_pro_list_boards' }),
+        await screen.findByRole('checkbox', { name: 'Tool list_boards' }),
       ).toBeInTheDocument();
       // And the grid can now enumerate its read-only tools.
       expect(access('pro', 'Read-only')).toBeEnabled();
@@ -2233,10 +2268,10 @@ describe('NewAgentToolsPage', () => {
       await open(user, /^kubernetes — 2 tools/);
       // The preset's coverage is shown in the catalogue too.
       expect(
-        screen.getByRole('checkbox', { name: 'Tool x_kubernetes_get_pods' }),
+        screen.getByRole('checkbox', { name: 'Tool get_pods' }),
       ).toBeChecked();
       await user.click(
-        screen.getByRole('checkbox', { name: 'Tool x_kubernetes_delete_pod' }),
+        screen.getByRole('checkbox', { name: 'Tool delete_pod' }),
       );
 
       // Everything the preset covers is still chosen: it stays the base.

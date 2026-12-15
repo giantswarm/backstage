@@ -43,6 +43,7 @@ import {
   sendNotAcceptedError,
 } from '../../apis';
 import { SessionDetailPage } from './SessionDetailPage';
+import { REPLY_ROOM_PX } from './hooks/useJumpToBottom';
 import {
   mockCollapsibleLayout,
   mockDesktopLayout,
@@ -1187,17 +1188,13 @@ describe('SessionDetailPage', () => {
   });
 
   describe('sending', () => {
-    const original = Element.prototype.scrollIntoView;
-    const scrollIntoView = jest.fn();
-    beforeEach(() => {
-      scrollIntoView.mockReset();
-      Element.prototype.scrollIntoView = scrollIntoView;
-    });
-    afterEach(() => {
-      Element.prototype.scrollIntoView = original;
-    });
+    /** The room a revealed turn holds under its message, as `revealTurn` sets it. */
+    const reserve = (turn: Element | null) =>
+      (turn as HTMLElement | null)?.style.getPropertyValue(
+        '--session-turn-reserve',
+      );
 
-    it('puts the message sent at the top of the view, with room for its reply', async () => {
+    it('shows the message sent, with room under it for its reply', async () => {
       mockUseSessionDetail.mockReturnValue({
         ...loadedView,
         isAgentWorking: false,
@@ -1227,15 +1224,14 @@ describe('SessionDetailPage', () => {
         '[data-turn-index]',
       );
       expect(turn).toHaveAttribute('data-reserved-turn');
-      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
-      expect(scrollIntoView.mock.contexts.at(-1)).toBe(turn);
+      expect(reserve(turn)).toBe(`${REPLY_ROOM_PX}px`);
       // Nothing new below: the reply is to come.
       expect(
         screen.queryByRole('button', { name: 'Jump to bottom' }),
       ).not.toBeInTheDocument();
     });
 
-    it('puts a message sent again after a failed send at the top too', async () => {
+    it('shows a message sent again after a failed send too', async () => {
       mockUseSessionDetail.mockReturnValue({
         ...loadedView,
         isAgentWorking: false,
@@ -1269,8 +1265,10 @@ describe('SessionDetailPage', () => {
       await userEvent.type(box(), 'and staging?');
       await userEvent.click(screen.getByRole('button', { name: 'Send' }));
       setChatGpt({ ...NO_CHATGPT });
-      await screen.findByText('and staging?');
-      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      const first = (await screen.findByText('and staging?')).closest(
+        '[data-turn-index]',
+      );
+      expect(reserve(first)).toBe(`${REPLY_ROOM_PX}px`);
 
       // A 502: the echo goes, and the person sends the same text again.
       mockUseSendMessage.mockReturnValue(idleSend());
@@ -1287,8 +1285,8 @@ describe('SessionDetailPage', () => {
         '[data-turn-index]',
       );
       expect(turn).toHaveAttribute('data-reserved-turn');
-      expect(scrollIntoView).toHaveBeenCalledTimes(2);
-      expect(scrollIntoView.mock.contexts.at(-1)).toBe(turn);
+      expect(turn).not.toBe(first);
+      expect(reserve(turn)).toBe(`${REPLY_ROOM_PX}px`);
     });
   });
 
