@@ -130,13 +130,6 @@ export interface MusterInstallationConfig extends MusterServerConfig {
    * (otherwise by `url`'s origin).
    */
   publicUrl?: string;
-  /**
-   * Where the entry came from: `derived` from a `gs.installations` entry's
-   * `baseDomain`, `configured` in `muster.installations` (or the legacy
-   * `aiChat.mcp` entry). Set by `resolveMusterInstallations`; absent from
-   * entries built elsewhere, which read as configured.
-   */
-  source?: 'derived' | 'configured';
 }
 
 /**

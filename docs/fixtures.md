@@ -101,9 +101,8 @@ state built from the data set registers how to drop it with
 
 In `mixed-fleet`, only the fixture Kubernetes API differs from `base`: `fennel`
 serves no `muster.giantswarm.io` API group (its `/apis` leaves it out, and its
-reads answer 404), and `tarragon`'s `GET /apis` answers a 503. muster-backend
-still lists all three installations, as it derives a muster address for every
-installation it knows. So the installation inventory says `fennel` runs no
+reads answer 404), and `tarragon`'s `GET /apis` answers a 503. The fixture muster
+API still lists all three installations. So the installation inventory says `fennel` runs no
 muster and cannot read `tarragon`: the state of the Organizations page, whose
 "could not be checked" line leaves `fennel` out and names `tarragon` with the
 inventory's reason, and of every page that reads which installations run

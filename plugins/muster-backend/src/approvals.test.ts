@@ -642,6 +642,20 @@ describe('whose token the approval routes and the handoff present', () => {
           },
         },
       },
+      muster: {
+        installations: [
+          {
+            name: 'gazelle',
+            url: 'https://muster.gazelle.example/mcp',
+            authProvider: 'oidc-gazelle',
+          },
+          {
+            name: 'other',
+            url: 'https://muster.other.example/mcp',
+            authProvider: 'oidc-other',
+          },
+        ],
+      },
     };
     const OTHER_PAGE = `https://muster.other.example/approvals/${ID}`;
 

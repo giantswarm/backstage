@@ -1,13 +1,12 @@
 import { mockServices } from '@backstage/backend-test-utils';
 import { JsonObject } from '@backstage/types';
 import {
-  deriveMusterUrl,
   musterInstallationRequiresAuth,
   resolveMusterInstallations,
 } from './musterInstallations';
 
-// The fleet as the portal knows it: three installations with a base domain
-// (a muster can be derived) and one without (nothing to derive from).
+// The fleet as the portal knows it: installations with a base domain, none of
+// which becomes a muster installation without a muster.installations entry.
 const FLEET: JsonObject = {
   gs: {
     installations: {
@@ -25,33 +24,15 @@ function resolve(data: JsonObject) {
   return { ...resolveMusterInstallations(config, logger), logger };
 }
 
-describe('deriveMusterUrl', () => {
-  it('builds the aggregator endpoint from the base domain, MCP path included', () => {
-    expect(deriveMusterUrl('gazelle.example.test')).toBe(
-      'https://muster.gazelle.example.test/mcp',
-    );
-  });
-
-  it('derives nothing without a base domain', () => {
-    expect(deriveMusterUrl(undefined)).toBeUndefined();
-    expect(deriveMusterUrl('')).toBeUndefined();
-  });
-});
-
 describe('resolveMusterInstallations', () => {
-  it('derives one entry per installation with a base domain', () => {
+  it('derives nothing from gs.installations', () => {
     const { installations, counts } = resolve(FLEET);
 
-    expect([...installations.keys()]).toEqual(['gazelle', 'golem', 'wombat']);
-    expect(installations.get('golem')).toEqual({
-      name: 'golem',
-      url: 'https://muster.golem.example.test/mcp',
-      source: 'derived',
-    });
-    expect(counts).toEqual({ derived: 3, configured: 0, total: 3 });
+    expect(installations.size).toBe(0);
+    expect(counts).toEqual({ configured: 0, total: 0 });
   });
 
-  it('lets a configured entry override the derived url, headers and prometheusServer', () => {
+  it('targets the configured entries with their fields', () => {
     const { installations, counts } = resolve({
       ...FLEET,
       muster: {
@@ -63,45 +44,25 @@ describe('resolveMusterInstallations', () => {
             prometheusServer: 'golem-prometheus',
             authProvider: 'mcp-muster',
           },
+          { name: 'lab', url: 'https://muster.lab.example.test/mcp' },
         ],
       },
     });
 
+    expect([...installations.keys()]).toEqual(['golem', 'lab']);
     expect(installations.get('golem')).toEqual({
       name: 'golem',
       url: 'https://muster-internal.golem.example.test/mcp',
       headers: { 'X-Portal': 'yes' },
       prometheusServer: 'golem-prometheus',
       authProvider: 'mcp-muster',
-      source: 'configured',
+      publicUrl: undefined,
     });
-    // The other two stay derived; the override keeps golem's position.
-    expect([...installations.keys()]).toEqual(['gazelle', 'golem', 'wombat']);
-    expect(installations.get('gazelle')?.source).toBe('derived');
-    expect(counts).toEqual({ derived: 2, configured: 1, total: 3 });
-  });
-
-  it('lets a configured entry override only some fields, keeping the derived url', () => {
-    const { installations } = resolve({
-      ...FLEET,
-      muster: {
-        installations: [{ name: 'wombat', prometheusServer: 'wombat-mimir' }],
-      },
-    });
-
-    expect(installations.get('wombat')).toEqual({
-      name: 'wombat',
-      url: 'https://muster.wombat.example.test/mcp',
-      authProvider: undefined,
-      headers: undefined,
-      prometheusServer: 'wombat-mimir',
-      source: 'configured',
-    });
+    expect(counts).toEqual({ configured: 2, total: 2 });
   });
 
   it("keeps a configured entry's publicUrl, where muster serves its pages", () => {
     const { installations } = resolve({
-      ...FLEET,
       muster: {
         installations: [
           {
@@ -118,38 +79,15 @@ describe('resolveMusterInstallations', () => {
     );
   });
 
-  it('adds a configured entry the fleet configuration does not know', () => {
-    const { installations, counts } = resolve({
-      ...FLEET,
-      muster: {
-        installations: [
-          { name: 'lab', url: 'https://muster.lab.example.test/mcp' },
-        ],
-      },
-    });
-
-    expect([...installations.keys()]).toEqual([
-      'gazelle',
-      'golem',
-      'wombat',
-      'lab',
-    ]);
-    expect(installations.get('lab')).toMatchObject({
-      url: 'https://muster.lab.example.test/mcp',
-      source: 'configured',
-    });
-    expect(counts).toEqual({ derived: 3, configured: 1, total: 4 });
-  });
-
-  it('skips, with a warning, a configured entry that has neither a url nor a base domain to derive one', () => {
+  it('skips, with a warning, a configured entry without a url, base domain or not', () => {
     const { installations, logger } = resolve({
       ...FLEET,
-      muster: { installations: [{ name: 'snail' }] },
+      muster: { installations: [{ name: 'golem' }] },
     });
 
-    expect(installations.has('snail')).toBe(false);
+    expect(installations.has('golem')).toBe(false);
     expect(logger.warn).toHaveBeenCalledWith(
-      expect.stringContaining("Skipping muster installation 'snail'"),
+      expect.stringContaining("Skipping muster installation 'golem'"),
     );
   });
 
@@ -169,43 +107,18 @@ describe('resolveMusterInstallations', () => {
     );
   });
 
-  it('works from muster.installations alone, as before', () => {
+  it('falls back to the legacy aiChat.mcp entry without muster.installations', () => {
     const { installations, counts } = resolve({
-      muster: {
-        installations: [
-          { name: 'gazelle', url: 'https://muster.gazelle/mcp' },
-          {
-            name: 'graveler',
-            url: 'https://muster.graveler/mcp',
-            authProvider: 'mcp-muster',
-          },
-        ],
-      },
-    });
-
-    expect([...installations.keys()]).toEqual(['gazelle', 'graveler']);
-    expect(installations.get('graveler')).toMatchObject({
-      authProvider: 'mcp-muster',
-      source: 'configured',
-    });
-    expect(counts).toEqual({ derived: 0, configured: 2, total: 2 });
-  });
-
-  it('falls back to the legacy aiChat.mcp entry when neither source yields anything', () => {
-    const { installations, counts } = resolve({
+      ...FLEET,
       aiChat: { mcp: [{ name: 'muster', url: 'http://muster/mcp' }] },
-      // A fleet without base domains derives nothing, so the legacy entry
-      // still applies.
-      gs: { installations: { snail: { pipeline: 'testing' } } },
     });
 
     expect([...installations.keys()]).toEqual(['muster']);
     expect(installations.get('muster')).toMatchObject({
       name: 'muster',
       url: 'http://muster/mcp',
-      source: 'configured',
     });
-    expect(counts).toEqual({ derived: 0, configured: 1, total: 1 });
+    expect(counts).toEqual({ configured: 0, total: 1 });
   });
 
   it('honours muster.serverName on the legacy path', () => {
@@ -217,35 +130,22 @@ describe('resolveMusterInstallations', () => {
     expect([...installations.keys()]).toEqual(['muster-prod']);
   });
 
-  it('ignores the legacy entry once installations are derived or configured', () => {
+  it('ignores the legacy entry once installations are configured', () => {
     const { installations } = resolve({
-      ...FLEET,
+      muster: {
+        installations: [{ name: 'lab', url: 'https://muster.lab/mcp' }],
+      },
       aiChat: { mcp: [{ name: 'muster', url: 'http://localhost:8091/mcp' }] },
     });
 
-    expect(installations.has('muster')).toBe(false);
-    expect(installations.size).toBe(3);
-  });
-
-  it('returns an empty map without any configuration', () => {
-    const { installations, counts } = resolve({});
-
-    expect(installations.size).toBe(0);
-    expect(counts).toEqual({ derived: 0, configured: 0, total: 0 });
+    expect([...installations.keys()]).toEqual(['lab']);
   });
 });
 
 describe('musterInstallationRequiresAuth', () => {
-  it('gates a derived entry always, a configured one only with an authProvider', () => {
-    expect(musterInstallationRequiresAuth({ source: 'derived' })).toBe(true);
-    expect(
-      musterInstallationRequiresAuth({
-        source: 'configured',
-        authProvider: 'mcp-muster',
-      }),
-    ).toBe(true);
-    expect(musterInstallationRequiresAuth({ source: 'configured' })).toBe(
-      false,
+  it('gates an entry with an authProvider only', () => {
+    expect(musterInstallationRequiresAuth({ authProvider: 'mcp-muster' })).toBe(
+      true,
     );
     expect(musterInstallationRequiresAuth({})).toBe(false);
   });

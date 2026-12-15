@@ -133,13 +133,9 @@ export function musterProbeUrl(endpoint: string): string {
 
 /** How the installation authenticates, for the start-up log line. */
 function authNote(installation: MusterInstallationConfig): string {
-  if (installation.authProvider) {
-    return ` (per-user auth via provider '${installation.authProvider}')`;
-  }
-  if (musterInstallationRequiresAuth(installation)) {
-    return " (per-user auth with the installation's token)";
-  }
-  return '';
+  return installation.authProvider
+    ? ` (per-user auth via provider '${installation.authProvider}')`
+    : '';
 }
 
 /**
@@ -392,16 +388,14 @@ export async function createRouter(
   const workloadToken =
     options.workloadToken ?? workloadTokenSource(config, logger);
 
-  // The installations this proxy can target: one derived from every
-  // `gs.installations` entry with a base domain (`https://muster.<baseDomain>/
-  // mcp`), overridden or extended by `muster.installations`, or the legacy
-  // single `aiChat.mcp` entry when neither is set. Whether an installation
-  // actually runs muster is the frontend's question (the installation
-  // inventory); whether its endpoint is reachable from here is the probe's.
+  // The installations this proxy can target: the `muster.installations`
+  // entries, or the legacy single `aiChat.mcp` entry when none is set.
+  // Whether an installation's endpoint is reachable from here is the probe's
+  // question.
   const { installations, counts: installationCounts } =
     resolveMusterInstallations(config, logger);
   logger.info(
-    `Muster proxy installations: ${installationCounts.derived} derived from gs.installations base domains, ${installationCounts.configured} configured in muster.installations, ${installationCounts.total} total.`,
+    `Muster proxy installations: ${installationCounts.configured} configured in muster.installations, ${installationCounts.total} total.`,
   );
 
   // Map each installation to a client. When a client is injected (tests),
@@ -422,9 +416,7 @@ export async function createRouter(
     for (const [name, installation] of installations) {
       clients.set(name, new MusterMcpClient(installation, logger));
       logger.info(
-        `Muster proxy installation '${name}' (${
-          installation.source ?? 'configured'
-        }) connected to ${installation.url}${authNote(installation)}`,
+        `Muster proxy installation '${name}' connected to ${installation.url}${authNote(installation)}`,
       );
     }
   }
@@ -438,7 +430,7 @@ export async function createRouter(
 
   if (installations.size === 0) {
     logger.info(
-      'No muster installations configured (no gs.installations entry has a baseDomain to derive one from, and neither muster.installations nor an aiChat.mcp entry named per muster.serverName, default "muster", is set); muster endpoints will return 503.',
+      'No muster installations configured (neither muster.installations nor an aiChat.mcp entry named per muster.serverName, default "muster", is set); muster endpoints will return 503.',
     );
   }
 
@@ -598,8 +590,8 @@ export async function createRouter(
   };
 
   /**
-   * Whether calls to the installation carry the person's token: a configured
-   * entry with an `authProvider`, or any derived entry. MusterMcpClient keys
+   * Whether calls to the installation carry the person's token: an entry
+   * with an `authProvider`. MusterMcpClient keys
    * its session cache on that token, so without one every portal user shares
    * a single muster session under muster's own identity -- one user's
    * completed `core_auth_login` would connect a downstream server for
@@ -615,9 +607,8 @@ export async function createRouter(
   };
 
   /**
-   * When the target installation requires per-user auth (a configured entry
-   * with an `authProvider`, or any derived entry -- every muster gates), the
-   * frontend must forward the person's token; without it, or with one whose
+   * When the target installation requires per-user auth (an entry with an
+   * `authProvider`), the frontend must forward the person's token; without it, or with one whose
    * `exp` has passed, the muster server would reject the connection anyway,
    * so fail fast with a 401 whose reason the frontend can act on.
    */
@@ -630,10 +621,10 @@ export async function createRouter(
     }
     const authToken = forwardedToken(req);
     if (!authToken) {
-      const why = installation.authProvider
-        ? `for auth provider '${installation.authProvider}'`
-        : 'for its muster (the endpoint is derived from the installation base domain)';
-      throw musterTokenMissingError(installation.name, why);
+      throw musterTokenMissingError(
+        installation.name,
+        `for auth provider '${installation.authProvider}'`,
+      );
     }
     if (isTokenExpired(authToken)) {
       throw musterTokenExpiredError(installation.name);

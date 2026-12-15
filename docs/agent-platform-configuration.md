@@ -34,7 +34,7 @@ A key works only in the channel it is meant for:
 | `app.portals.platformPortal`                              | `true`     | No                                             | —                                                                        |
 | `app.extensions: page:agent-platform`                     | enabled    | No                                             | —                                                                        |
 | `gs.features.platformSection.enabled`                     | `false`    | No                                             | No `/platform` route and no Platform item in the rail                    |
-| `gs.installations.<name>.baseDomain`                      | —          | Yes, per installation running the platform     | No kagent, muster, Mimir or avatar endpoint can be derived               |
+| `gs.installations.<name>.baseDomain`                      | —          | Yes, per installation running the platform     | No kagent, Mimir or avatar endpoint can be derived                       |
 | `gs.installations.<name>.mimirEnabled`                    | `true`     | Set `false` on installations without Mimir     | Usage metrics are requested from a Mimir that does not exist             |
 | `gs.installations.<name>.mimir`                           | own Mimir  | Where the series are in another Mimir          | Usage metrics are read from `observability.<baseDomain>`, unfiltered     |
 | `gs.installations.<name>.currency`                        | USD        | No                                             | Costs shown in USD                                                       |
@@ -273,9 +273,8 @@ installation's **muster**, as the signed-in person:
   editable.
 - **Workflows**: muster workflows, read-only.
 
-Requirement: a muster per installation, at the derived
-`https://muster.<baseDomain>/mcp` or overridden in `muster.installations`
-(`plugins/muster-backend/config.d.ts`), with `agent-manager` (and
+Requirement: a muster per installation, listed with its `url` in
+`muster.installations` (`plugins/muster-backend/config.d.ts`), with `agent-manager` (and
 `model-manager` for model hosting) registered as MCPServers. Without
 agent-manager an installation offers no agent creation
 (`useAgentManagerAvailability`).

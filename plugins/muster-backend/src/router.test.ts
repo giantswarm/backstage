@@ -1015,16 +1015,14 @@ describe('createRouter', () => {
     });
   });
 
-  describe('installations derived from the fleet configuration', () => {
-    // gazelle and golem have a base domain, so each gets a derived muster
-    // endpoint; gazelle's is then overridden by an explicit entry. snail has
-    // no base domain and is not a muster installation the proxy can reach.
+  describe('installations next to the fleet configuration', () => {
+    // gazelle and golem have a base domain in gs.installations; only the
+    // muster.installations entries are targeted, nothing is derived.
     const FLEET: JsonObject = {
       gs: {
         installations: {
           gazelle: { baseDomain: 'gazelle.example.test' },
           golem: { baseDomain: 'golem.example.test' },
-          snail: { pipeline: 'testing' },
         },
       },
     };
@@ -1045,7 +1043,7 @@ describe('createRouter', () => {
       return { fleetApp, logger };
     }
 
-    it('lists derived and configured installations with their endpoints', async () => {
+    it('lists only the configured installations with their endpoints', async () => {
       const { fleetApp } = await buildFleetApp({
         ...FLEET,
         muster: {
@@ -1072,12 +1070,6 @@ describe('createRouter', () => {
             requiresAuth: true,
             reachable: true,
           },
-          {
-            name: 'golem',
-            endpoint: 'https://muster.golem.example.test/mcp',
-            requiresAuth: true,
-            reachable: true,
-          },
         ],
       });
     });
@@ -1094,36 +1086,25 @@ describe('createRouter', () => {
       });
 
       expect(logger.info).toHaveBeenCalledWith(
-        'Muster proxy installations: 1 derived from gs.installations base domains, 2 configured in muster.installations, 3 total.',
+        'Muster proxy installations: 2 configured in muster.installations, 2 total.',
       );
     });
 
-    it("requires the person's token for a derived installation", async () => {
-      const { fleetApp } = await buildFleetApp(FLEET);
-      listTools.mockResolvedValue({ tools: [], servers_requiring_auth: [] });
+    it('does not target a gs.installations entry that is not listed', async () => {
+      const { fleetApp } = await buildFleetApp({
+        ...FLEET,
+        muster: {
+          installations: [
+            { name: 'gazelle', url: 'https://muster.gazelle.example.test/mcp' },
+          ],
+        },
+      });
 
-      const without = await request(fleetApp).get('/tools?installation=golem');
-      expect(without.status).toBe(401);
-      expect(without.body.error.message).toContain(
-        "installation 'golem' requires a user token",
-      );
-      expect(listTools).not.toHaveBeenCalled();
-
-      const withToken = await request(fleetApp)
-        .get('/tools?installation=golem')
-        .set(MUSTER_AUTH_HEADER, 'user-token');
-      expect(withToken.status).toBe(200);
-      expect(listTools).toHaveBeenCalledWith({ authToken: 'user-token' });
-    });
-
-    it('does not target an installation without a base domain', async () => {
-      const { fleetApp } = await buildFleetApp(FLEET);
-
-      const response = await request(fleetApp).get('/tools?installation=snail');
+      const response = await request(fleetApp).get('/tools?installation=golem');
 
       expect(response.status).toBe(400);
       expect(response.body.error.message).toContain(
-        "Unknown muster installation 'snail'",
+        "Unknown muster installation 'golem'",
       );
     });
   });

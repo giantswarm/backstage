@@ -76,35 +76,30 @@ cannot run it twice. The frontend never retries a `401` with backoff.
 
 ## Configuration
 
-The installations the proxy can target are **derived from the fleet
-configuration**: every `gs.installations` entry with a `baseDomain` yields a
-muster endpoint at `https://muster.<baseDomain>/mcp` (the same derivation the
-kagent proxy uses for `https://agentgateway.<baseDomain>`). Nothing has to be
-listed for an installation that adopts muster; whether it actually runs muster
-is the frontend's question (the installation inventory reads the
-`muster.giantswarm.io` API group), and whether the endpoint is reachable from
-this portal is answered by the unauthenticated reachability probe.
+The installations the proxy can target are the entries of
+`muster.installations`: every muster this portal reaches, each with its `url`.
+Nothing is derived from `gs.installations`, where most entries run no muster
+this portal can reach. Whether a listed endpoint is reachable from this portal
+is answered by the unauthenticated reachability probe. On a portal the Agent
+Platform chart configures, its own installation's entry comes from the chart.
 
-`muster.installations` holds **overrides** of that derived list. An entry with
-the same `name` as a fleet installation overrides its `url`, `headers`,
-`prometheusServer` and `authProvider` field by field; an entry whose name the
-fleet configuration does not know adds an installation (then `url` is
-required). `authProvider` is the installation's sign-in provider,
-`oidc-<installation>`: the provider whose Dex issues the token the entry is
-reached with (the main sign-in provider, `gs.authProvider`, on the home
-installation; the token the cluster token broker mints from that session on
-every other one). `mcp-*` names are dedicated `auth.providers` PKCE providers,
-which single sign-on replaced; they are not the value here.
+`authProvider` is the installation's sign-in provider, `oidc-<installation>`:
+the provider whose Dex issues the token the entry is reached with (the main
+sign-in provider, `gs.authProvider`, on the home installation; the token the
+cluster token broker mints from that session on every other one). An entry
+without it is reached without the person's token. `mcp-*` names are dedicated
+`auth.providers` PKCE providers, which single sign-on replaced; they are not
+the value here.
 
 ```yaml
 muster:
   installations:
-    # Overrides only the endpoint of a derived installation. Its pages
-    # (approval, sign-in) stay on muster's public URL, so name it.
+    # Reached in-cluster; its pages (approval, sign-in) stay on muster's
+    # public URL, so name it.
     - name: golem
       url: https://muster-internal.golem.example/mcp
       publicUrl: https://muster.golem.example
-    # Adds an installation the fleet configuration does not know.
+      authProvider: oidc-golem
     - name: lab
       url: https://muster.lab.example/mcp
       authProvider: oidc-lab
@@ -155,13 +150,11 @@ dev` mints one and sets `muster.workloadTokenFile`.
   Every other installation answers `untrusted_workload` (and `/handoff` `{}`)
   without asking its muster.
 
-`GET /api/muster/installations` reports each installation with its `source`
-(`derived` or `configured`), whether it requires the person's token
-(`requiresAuth`; always true for a derived installation, since every muster
-gates) and its reachability from this portal. One line is logged at start with
-the counts (`N derived …, M configured …, T total`).
+`GET /api/muster/installations` reports each installation, whether it requires
+the person's token (`requiresAuth`) and its reachability from this portal. One
+line is logged at start with the counts (`M configured …, T total`).
 
-When nothing is derived and nothing is listed, the plugin falls back to the
+When nothing is listed, the plugin falls back to the
 legacy single-installation setup and reuses the muster entry of the
 `aiChat.mcp` server list:
 
