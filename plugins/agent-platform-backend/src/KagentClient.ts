@@ -356,7 +356,7 @@ export function readKagentInstallationsFromConfig(
   // The installations the configuration names; otherwise fan out to the
   // whole configured fleet but the ones without the platform.
   const names =
-    named.length > 0
+    overrides || named.length > 0
       ? named
       : [...baseDomains.keys()].filter(
           name => platforms.get(name)?.enabled !== false,

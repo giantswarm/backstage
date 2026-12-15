@@ -77,6 +77,15 @@ describe('deriveKagentApiBaseUrl', () => {
 });
 
 describe('readKagentInstallationsFromConfig', () => {
+  it('respects an empty explicit allowlist when no platform entries are configured', () => {
+    const config = new ConfigReader({
+      gs: { installations: { gazelle: { baseDomain: 'gazelle.example.io' } } },
+      agentPlatform: { kagent: { installations: {} } },
+    });
+
+    expect(readKagentInstallationsFromConfig(config, logger).size).toBe(0);
+  });
+
   it('derives one origin per installation with a baseDomain', () => {
     const config = new ConfigReader({
       gs: {

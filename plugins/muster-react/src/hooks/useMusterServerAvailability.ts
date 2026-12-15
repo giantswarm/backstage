@@ -218,6 +218,9 @@ export function useMusterServerAvailability(
       .filter(info => info.requiresAuth === false)
       .map(info => info.name),
   );
+  const configured = installationInfo.data
+    ? new Set(installationInfo.data.installations.map(info => info.name))
+    : undefined;
   // The portal cannot reach their muster: their lists are not asked for once
   // `/installations` says so, and their presence is `unknown` whatever a
   // read made before that answered.
@@ -232,7 +235,10 @@ export function useMusterServerAvailability(
   const queries = useQueries({
     queries: installations.map(installation => ({
       queryKey: musterServerListQueryKey(installation),
-      enabled: Boolean(musterApi) && !notReachable.has(installation),
+      enabled:
+        Boolean(musterApi) &&
+        (!asPerson || configured?.has(installation) === true) &&
+        !notReachable.has(installation),
       queryFn: () => musterApi!.listServers(installation),
       staleTime: 60_000,
       retry: false,
@@ -248,6 +254,9 @@ export function useMusterServerAvailability(
   const signature = installations
     .map((installation, index) => {
       const query = queries[index];
+      if (asPerson && configured && !configured.has(installation)) {
+        return [installation, 'missing', '', '', '', ''].join(':');
+      }
       const servers = query.data?.mcpServers;
       const isNotReachable = notReachable.has(installation);
       const listed = isNotReachable

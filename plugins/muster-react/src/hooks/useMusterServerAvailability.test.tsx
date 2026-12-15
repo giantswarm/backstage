@@ -67,21 +67,19 @@ describe('useMusterServerAvailability', () => {
       }),
     );
     const { result } = renderHook(
-      () => useMusterServerAvailability('agent-manager', ['gamma']),
+      () => useMusterServerAvailability('agent-manager', ['gamma', 'unlisted']),
       { wrapper },
     );
 
-    await waitFor(() => expect(listServers).toHaveBeenCalled());
-    // gamma's server list answers first: still nothing is offered.
-    await waitFor(() =>
-      expect(listServers.mock.results[0]?.value).resolves.toBeDefined(),
-    );
+    expect(listServers).not.toHaveBeenCalled();
     expect(result.current.isLoading).toBe(true);
     expect(result.current.presenceOf('gamma')).toBe('unknown');
     expect(result.current.available).toEqual([]);
     answer({ installations: [{ name: 'gamma', requiresAuth: false }] });
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current.available).toEqual([]);
+    expect(listServers.mock.calls).toEqual([['gamma']]);
+    expect(result.current.presenceOf('unlisted')).toBe('missing');
   });
 
   it('offers nothing when the installations cannot be read', async () => {
@@ -200,11 +198,8 @@ describe('an installation the portal cannot reach', () => {
     expect(result.current.unreachable).toEqual(['garm']);
     expect(result.current.failedOf('garm')).toBe(true);
     expect(result.current.failedOf('alpha')).toBe(false);
-    // At most the read started beside `/installations`, before it answered.
     await result.current.recheck();
-    expect(
-      listServers.mock.calls.filter(([name]) => name === 'garm').length,
-    ).toBeLessThanOrEqual(1);
+    expect(listServers).not.toHaveBeenCalledWith('garm');
   });
 
   it('is not read again by every component that mounts after a 503', async () => {
@@ -225,13 +220,13 @@ describe('an installation the portal cannot reach', () => {
       </TestApiProvider>
     );
     const first = renderHook(
-      () => useMusterServerAvailability('agent-manager', ['garm']),
+      () => useMusterServerAvailability('agent-manager', ['alpha']),
       { wrapper: shared },
     );
     await waitFor(() => expect(first.result.current.isLoading).toBe(false));
 
     const second = renderHook(
-      () => useMusterServerAvailability('agent-manager', ['garm']),
+      () => useMusterServerAvailability('agent-manager', ['alpha']),
       { wrapper: shared },
     );
     await waitFor(() => expect(second.result.current.isLoading).toBe(false));
