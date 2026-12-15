@@ -27,6 +27,12 @@ for as long as the model works, so the request timeout and the stream duration
 cap are off, the idle timeout is long, and TCP keepalive keeps the connection
 from being dropped in between events. A user-supplied
 route.backendTrafficPolicy.spec replaces this wholesale.
+
+The load balancer hashes on a cookie Envoy sets on a browser's first response,
+so each browser keeps reaching the same replica: the backend keeps per-person
+answers (session refreshes, cluster access) in each replica's memory. When that
+replica goes away, the browser moves to another one and stays there. Path=/
+keeps one cookie for the whole portal instead of one per request directory.
 */}}
 {{- define "route.backendTrafficPolicy.defaultSpec" -}}
 tcpKeepalive:
@@ -40,6 +46,17 @@ timeout:
     requestTimeout: 0s
   tcp:
     connectTimeout: 10s
+loadBalancer:
+  type: ConsistentHash
+  consistentHash:
+    type: Cookie
+    cookie:
+      name: backstage-affinity
+      ttl: 24h
+      attributes:
+        Path: /
+        SameSite: Lax
+        Secure: ""
 {{- end }}
 
 {{/*

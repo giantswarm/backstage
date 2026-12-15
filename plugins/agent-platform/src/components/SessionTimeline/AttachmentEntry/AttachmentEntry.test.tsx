@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 
 import { AttachmentEntry, AttachmentEntryProps } from './AttachmentEntry';
+import { PERSON_ITEM_ATTRIBUTE } from '../helpers';
 
 function imageItem(
   name: string,
@@ -17,6 +18,20 @@ function imageItem(
 }
 
 describe('AttachmentEntry', () => {
+  it("marks the person's own attachment as theirs, the agent's not", () => {
+    // The session page keeps the person's message in view by the mark, never
+    // by the agent's content (useJumpToBottom).
+    const agents = imageItem('chart.png', 'data:image/png;base64,AAAA');
+    const { rerender } = render(<AttachmentEntry item={agents} />);
+    expect(screen.getByTestId('timeline-attachment')).not.toHaveAttribute(
+      PERSON_ITEM_ATTRIBUTE,
+    );
+    rerender(<AttachmentEntry item={{ ...agents, isUser: true }} />);
+    expect(screen.getByTestId('timeline-attachment')).toHaveAttribute(
+      PERSON_ITEM_ATTRIBUTE,
+    );
+  });
+
   it("does not hand one image's load failure to the image that takes its place", () => {
     // Entries are keyed on their position, so a poll can put a different image
     // into the same instance.

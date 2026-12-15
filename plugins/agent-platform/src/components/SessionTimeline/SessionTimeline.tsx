@@ -29,8 +29,8 @@ import { AgentAvatar } from '../AgentAvatar';
 import type { EgressRemedyFor } from '../../lib/egressRemedy';
 
 /**
- * CSS variable, set by the page around the timeline: the height the reserved
- * turn takes at least (see `reservedMessageId`).
+ * CSS variable, set on the reserved turn by the page when it reveals it: the
+ * height the turn takes at least (see `reservedMessageId`).
  */
 export const TURN_RESERVE_VAR = '--session-turn-reserve';
 
@@ -49,8 +49,8 @@ export const RESERVED_TURN_ATTRIBUTE = 'data-reserved-turn';
 export const STATUS_ROW_ATTRIBUTE = 'data-status-row';
 
 const useStyles = makeStyles(theme => ({
-  // The turn the person just sent holds the room its reply streams into (see
-  // `reservedMessageId`); the page sets the height, the view less its chrome.
+  // The turn the person just sent holds room under the message for its
+  // reply's start (see `reservedMessageId`); the page sets the height.
   reservedTurn: {
     minHeight: `var(${TURN_RESERVE_VAR}, 0px)`,
   },
@@ -253,8 +253,8 @@ export type SessionTimelineProps = {
    * echo's and kagent's copy carry the same. While its turn is the newest turn
    * on screen it is at least
    * {@link TURN_RESERVE_VAR} tall, with the "Working…" row inside it, so the
-   * page can put it at the top of the view and the reply streams into the
-   * room below without the page moving. It carries
+   * page can show the message with room under it where the reply starts. It
+   * carries
    * `data-reserved-turn`, as its newest content is not its bottom.
    */
   reservedMessageId?: string;

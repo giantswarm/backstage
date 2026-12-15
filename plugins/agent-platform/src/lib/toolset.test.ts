@@ -23,6 +23,9 @@ import {
   parseSelector,
   parseToolsetHeader,
   labelOfPresetSelector,
+  localToolName,
+  rowToolNamePrefixes,
+  shownToolNames,
   presetLabel,
   selectorLabel,
   selectorForTool,
@@ -448,6 +451,108 @@ describe('serverOfTool', () => {
   });
 });
 
+describe('localToolName', () => {
+  it('drops the connector’s prefix', () => {
+    expect(localToolName('x_tcp-tools_dns_domain_ready', ['x_tcp-tools'])).toBe(
+      'dns_domain_ready',
+    );
+  });
+
+  it('takes a server name holding `-` and `_` whole, by its longest prefix', () => {
+    expect(
+      localToolName('x_public-agents-demo_org_postfach_reply_email', [
+        'x_public-agents-demo',
+        'x_public-agents-demo_org',
+      ]),
+    ).toBe('postfach_reply_email');
+  });
+
+  it('leaves a name without the prefix, or nothing after it, as it is', () => {
+    expect(localToolName('core_service_list', ['x_kubernetes'])).toBe(
+      'core_service_list',
+    );
+    expect(localToolName('x_kubernetes_get_pods', undefined)).toBe(
+      'x_kubernetes_get_pods',
+    );
+    expect(localToolName('x_kubernetes', ['x_kubernetes'])).toBe(
+      'x_kubernetes',
+    );
+    expect(localToolName('x_kubernetes_', ['x_kubernetes'])).toBe(
+      'x_kubernetes_',
+    );
+    // A prefix only counts up to its `_`: `x_kube` is not `x_kubernetes`'s.
+    expect(localToolName('x_kubernetes_get_pods', ['x_kube'])).toBe(
+      'x_kubernetes_get_pods',
+    );
+  });
+});
+
+describe('rowToolNamePrefixes', () => {
+  const bucketOf = (
+    name: string,
+    tools: ToolSummary[],
+    toolNamePrefixes?: string[],
+  ) => ({ name, tools, toolNamePrefixes });
+
+  it('takes the CRs’ prefixes where there are any', () => {
+    expect(
+      rowToolNamePrefixes(
+        bucketOf('kubernetes', [tool('x_k8s_get_pods')], ['x_k8s']),
+      ),
+    ).toEqual(['x_k8s']);
+  });
+
+  it('reads it off muster’s key for a server no CR describes', () => {
+    expect(
+      rowToolNamePrefixes(
+        bucketOf('github', [tool('x_github_get_pr', { server: 'github' })]),
+      ),
+    ).toEqual(['x_github']);
+    expect(
+      rowToolNamePrefixes(
+        bucketOf('public-agents-demo/hand_book', [
+          tool('x_public-agents-demo_hand_book_read', {
+            server: 'public-agents-demo/hand_book',
+          }),
+        ]),
+      ),
+    ).toEqual(['x_public-agents-demo_hand_book']);
+  });
+
+  it('does not guess one where muster named no server', () => {
+    expect(
+      rowToolNamePrefixes(bucketOf('github', [tool('x_github_get_pr')])),
+    ).toBeUndefined();
+  });
+});
+
+describe('shownToolNames', () => {
+  it('shows a connector’s tools without its prefix', () => {
+    const shown = shownToolNames(
+      [tool('x_tcp-tools_dns_domain_ready'), tool('core_service_list')],
+      ['x_tcp-tools'],
+    );
+    expect(shown.get('x_tcp-tools_dns_domain_ready')).toBe('dns_domain_ready');
+    expect(shown.get('core_service_list')).toBe('core_service_list');
+  });
+
+  it('keeps the full names of tools that would read the same', () => {
+    const shown = shownToolNames(
+      [
+        tool('x_kubernetes-a_get_pods'),
+        tool('x_kubernetes-b_get_pods'),
+        tool('x_kubernetes-a_list_nodes'),
+      ],
+      ['x_kubernetes-a', 'x_kubernetes-b'],
+    );
+    expect([...shown.values()]).toEqual([
+      'x_kubernetes-a_get_pods',
+      'x_kubernetes-b_get_pods',
+      'list_nodes',
+    ]);
+  });
+});
+
 describe('connector display names', () => {
   const named: ServerInfo[] = [
     { ...SERVERS[0], displayName: 'Kubernetes' },
@@ -505,6 +610,24 @@ describe('connector display names', () => {
 });
 
 describe('buildCatalogue', () => {
+  it('sorts a connector’s tools by the name its rows show', () => {
+    const [infra] = buildCatalogue(
+      [
+        tool('x_kubernetes-b_alpha', { server: 'kubernetes' }),
+        tool('x_kubernetes-a_beta', { server: 'kubernetes' }),
+      ],
+      [
+        { ...SERVERS[0], toolNamePrefix: 'x_kubernetes-a' },
+        { ...SERVERS[1], toolNamePrefix: 'x_kubernetes-b' },
+      ],
+      [],
+    );
+    expect(infra.servers[0].tools.map(t => t.name)).toEqual([
+      'x_kubernetes-b_alpha',
+      'x_kubernetes-a_beta',
+    ]);
+  });
+
   it('gives a bucket its server’s tags, a family every member’s', () => {
     const [infra, , registered] = buildCatalogue(
       [],

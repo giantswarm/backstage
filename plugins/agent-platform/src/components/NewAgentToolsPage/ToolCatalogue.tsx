@@ -20,6 +20,8 @@ import {
   selectorForTool,
   ServerBucket,
   serverSelector,
+  rowToolNamePrefixes,
+  shownToolNames,
   workflowNameOf,
 } from '../../lib/toolset';
 import { Disclosures, type DisclosureEntry } from '../Disclosures';
@@ -28,7 +30,8 @@ import { ShowMore } from '../ShowMore';
 
 /**
  * One catalogue entry as a checkbox row. A workflow is shown under its own
- * name, without the `workflow_` prefix it carries as a tool.
+ * name, without the `workflow_` prefix it carries as a tool; a connector's
+ * tool under `shownName`, with its full name in the row's tooltip.
  *
  * Every row says what the tool does — Reads or Changes things — as the
  * Connector Tools tab and the CreateAgentTools artboard do (T60): it is what
@@ -38,14 +41,16 @@ import { ShowMore } from '../ShowMore';
  */
 function toolRowItem(
   tool: ToolSummary,
+  shownName: string,
   selected: boolean,
   onToggle: (selector: string) => void,
 ): ToolTableItem {
   const selector = selectorForTool(tool);
   const isWorkflow = selector.startsWith('workflow:');
-  const title = isWorkflow ? workflowNameOf(tool.name) : tool.name;
+  const title = isWorkflow ? workflowNameOf(tool.name) : shownName;
   return toolTableItem(tool, {
     name: title,
+    ...(title !== tool.name && { nameTooltip: tool.name }),
     annotations: undefined,
     meta: <EffectBadge effect={toolEffect(tool)} />,
     ariaLabel: `${isWorkflow ? 'Workflow' : 'Tool'} ${title}`,
@@ -64,6 +69,7 @@ function toolRowItem(
  */
 function ToolRows({
   tools,
+  prefixes,
   ariaLabel,
   noun,
   selected,
@@ -71,12 +77,17 @@ function ToolRows({
   onToggle,
 }: {
   tools: ToolSummary[];
+  /** The connector's tool-name prefixes, which its rows are shown without. */
+  prefixes?: readonly string[];
   ariaLabel: string;
   noun: 'tool' | 'workflow';
   selected: ReadonlySet<string>;
   covered?: boolean;
   onToggle: (selector: string) => void;
 }) {
+  // Over the whole list, not the rows on show: a clash behind Show all still
+  // keeps the full names.
+  const shown = shownToolNames(tools, prefixes);
   return (
     <ShowMore items={tools} noun={noun}>
       {visible => (
@@ -86,6 +97,7 @@ function ToolRows({
           items={visible.map(tool =>
             toolRowItem(
               tool,
+              shown.get(tool.name) ?? tool.name,
               covered || selected.has(selectorForTool(tool)),
               onToggle,
             ),
@@ -158,6 +170,7 @@ function ServerTools({
     return (
       <ToolRows
         tools={bucket.tools}
+        prefixes={rowToolNamePrefixes(bucket)}
         ariaLabel={`Tools of ${bucketLabel(bucket)}`}
         noun="tool"
         selected={selected}
