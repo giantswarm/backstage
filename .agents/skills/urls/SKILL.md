@@ -27,13 +27,12 @@ change needs something the rules do not settle, it needs a decision first.
 /customize/agents/<inst>/<ns>/<name>[/sessions|/tools|/usage]
 /customize/agents/<inst>/<ns>/<name>/edit[/skills|/tools|/review]
 /customize/skills[/new]
-/customize/skills/<owner>/<repo>[/<dir…>][/instructions|/used-by]   (+ the -/<host>/… form)
-/customize/skills/edit/<owner>/<repo>[/<dir…>]
+/customize/skills/<owner>/<repo>[/<dir…>][/instructions|/used-by|/edit]   (+ the -/<host>/… form)
 /customize/connectors                                   tool groups are tags (?tags=)
-/customize/connectors/new[/auth|/verify]
+/customize/connectors/new[/sign-in|/test]
 /customize/connectors/<inst>/<server>[/resources|/prompts|/usage|/used-by|/instances|/details]
 /customize/connectors/<inst>/<server>/tools/<tool>[/run|/usage]
-/customize/connectors/<inst>/<server>/edit[/auth|/verify]
+/customize/connectors/<inst>/<server>/edit[/sign-in|/test]
 /customize/connectors/<inst>/-/<ns>/<server>[/<tab>|/tools/<tool>[/run|/usage]]   an organization's
 /customize/models[/new]
 /customize/models/<inst>/<ns>/<name>[/usage|/used-by]
@@ -142,10 +141,15 @@ same-named resource from another installation.
 
 ### 4. Create is `<section>/new[/<step>]`; edit is `<id>/edit[/<step>]`
 
-Agents, models and connectors edit at a trailing `edit`. Skills are the
-exception: `/customize/skills/edit/<owner>/<repo>…`, because a directory in
-the splat could be named `edit`. No create or edit through a query parameter
-(the old `new?edit=<name>`).
+Agents, models, connectors and skills edit at a trailing `edit`. A skill's
+address is a splat whose directory could be named `edit`, so `…/edit` is read
+as the skills' tabs are (`skillEditSplat`, `resolveSkillDetailPath` in
+`lib/skills.ts`): the whole splat as a skill first, and only then its last
+segment as the edit — a skill directory named `edit` keeps its page, at the
+price of its parent's edit. The former `/customize/skills/edit/<…>` and the
+connector wizard's former steps (`auth`, `verify`) redirect to the new
+addresses until the end of June 2027. No create or edit through a query
+parameter (the old `new?edit=<name>`).
 
 ### 5. Every tab is a routed segment; the default tab is the bare path
 

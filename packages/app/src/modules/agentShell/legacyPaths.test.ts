@@ -129,11 +129,11 @@ describe('legacyAgentPlatformTarget: the inventory', () => {
       ],
       [
         '/agent-platform/skills/edit/acme/skills/ticket-triage',
-        '/customize/skills/edit/acme/skills/ticket-triage',
+        '/customize/skills/acme/skills/ticket-triage/edit',
       ],
       [
         '/agent-platform/skills/edit/-/gitea.lab.local/lab/skills/-/ticket-triage',
-        '/customize/skills/edit/-/gitea.lab.local/lab/skills/-/ticket-triage',
+        '/customize/skills/-/gitea.lab.local/lab/skills/-/ticket-triage/edit',
       ],
     ])('%s → %s', (old, target) => {
       expect(targetOf(old)).toBe(target);
@@ -150,10 +150,13 @@ describe('legacyAgentPlatformTarget: the inventory', () => {
         '/customize/connectors?installation=alpha&q=git',
       ],
       ['/agent-platform/connectors/new', '/customize/connectors/new'],
-      ['/agent-platform/connectors/new/auth', '/customize/connectors/new/auth'],
+      [
+        '/agent-platform/connectors/new/auth',
+        '/customize/connectors/new/sign-in',
+      ],
       [
         '/agent-platform/connectors/new/verify',
-        '/customize/connectors/new/verify',
+        '/customize/connectors/new/test',
       ],
       [
         '/agent-platform/connectors/kubernetes?installation=alpha',
@@ -206,11 +209,11 @@ describe('legacyAgentPlatformTarget: the inventory', () => {
       ],
       [
         '/agent-platform/connectors/new/auth?edit=github&installation=alpha',
-        '/customize/connectors/alpha/github/edit/auth',
+        '/customize/connectors/alpha/github/edit/sign-in',
       ],
       [
         '/agent-platform/connectors/new/verify?edit=github',
-        '/customize/connectors/home/github/edit/verify',
+        '/customize/connectors/home/github/edit/test',
       ],
       [
         '/agent-platform/mcp-servers/kubernetes?installation=alpha',
@@ -391,7 +394,7 @@ describe('legacyAgentPlatformTarget: the redirects and legacy paths', () => {
     ['/agent-platform/mcp-servers', '/customize/connectors'],
     [
       '/agent-platform/mcp-servers/new/auth?edit=github&installation=alpha',
-      '/customize/connectors/alpha/github/edit/auth',
+      '/customize/connectors/alpha/github/edit/sign-in',
     ],
     [
       '/agent-platform/mcp-servers/kubernetes/tools/x_kubernetes_get?installation=alpha',
@@ -399,11 +402,14 @@ describe('legacyAgentPlatformTarget: the redirects and legacy paths', () => {
     ],
     // `/agent-platform/connectors` → `/customize/connectors`.
     ['/agent-platform/connectors?q=git', '/customize/connectors?q=git'],
-    // `new/review` → `new/auth`, an edit's `?edit=` with it.
-    ['/agent-platform/connectors/new/review', '/customize/connectors/new/auth'],
+    // `new/review` → `new/sign-in`, an edit's `?edit=` with it.
+    [
+      '/agent-platform/connectors/new/review',
+      '/customize/connectors/new/sign-in',
+    ],
     [
       '/agent-platform/connectors/new/review?edit=github&installation=alpha',
-      '/customize/connectors/alpha/github/edit/auth',
+      '/customize/connectors/alpha/github/edit/sign-in',
     ],
     // A connector's unknown tab → the connector.
     [
@@ -524,7 +530,7 @@ describe("legacyAgentPlatformTarget: the old routers' ranking", () => {
     ['/agent-platform/Usage/MCP', '/usage/connectors'],
     [
       '/agent-platform/connectors/new/Auth?edit=github',
-      '/customize/connectors/home/github/edit/auth',
+      '/customize/connectors/home/github/edit/sign-in',
     ],
   ])('%s → %s', (old, target) => {
     expect(targetOf(old)).toBe(target);

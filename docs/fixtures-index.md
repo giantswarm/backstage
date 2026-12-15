@@ -128,11 +128,13 @@ Where fixture mode's base data set shows each state, by page: the item's name, w
 
 `/customize/toolchains`
 
-| Name                   | Shows                                                                                                                  | Path                    |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------- | ----------------------- |
-| example/alder-laurel   | Offered, from the installation's configuration: its toolchains are listed above the sources.                           | `/customize/toolchains` |
-| example/rowan-bluebell | Waiting for approval, added by a person: it offers its toolchains once an owner of the installation approves it.       | `/customize/toolchains` |
-| example/reed-sedge     | Offered, but its toolchains could not be read: the toolchain-manager's GitHub App does not reach it with your sign-in. | `/customize/toolchains` |
+| Name                      | Shows                                                                                                                                                              | Path                    |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------- |
+| example/alder-laurel      | Offered, from the installation's configuration: its toolchains are listed above the sources.                                                                       | `/customize/toolchains` |
+| example/rowan-bluebell    | Waiting for approval, added by a person: it offers its toolchains once an owner of the installation approves it.                                                   | `/customize/toolchains` |
+| example/reed-sedge        | Offered, but its toolchains could not be read: the toolchain-manager's GitHub App does not reach it with your sign-in.                                             | `/customize/toolchains` |
+| example/shared-toolchains | A source configured on every installation, offered here: the Sources list shows it once, with fennel, where its toolchains could not be read.                      | `/customize/toolchains` |
+| example/shared-toolchains | A source configured on every installation, whose toolchains could not be read on this one only: the Sources list shows it once, offered on meadow and broken here. | `/customize/toolchains` |
 
 ## Workflow
 

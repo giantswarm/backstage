@@ -14,17 +14,22 @@ const mockAdd = {
   error: null as Error | null,
   data: undefined as AddSourceResult | undefined,
 };
+// The installation the dialog writes to, as its hook was last called with.
+let mockAddInstallation: string | undefined;
 jest.mock('../../hooks/useToolchainWrites', () => ({
-  useAddToolchainSource: () => mockAdd,
+  useAddToolchainSource: (installation: string) => {
+    mockAddInstallation = installation;
+    return mockAdd;
+  },
 }));
 jest.mock('../ToolchainGrantPrompt', () => ({
   ToolchainGrantPrompt: () => <p>Grant the App</p>,
 }));
 
-function renderDialog() {
+function renderDialog(installations = ['gazelle']) {
   return render(
     <AddToolchainSourceDialog
-      installation="gazelle"
+      installations={installations}
       isOpen
       onOpenChange={jest.fn()}
     />,
@@ -38,6 +43,24 @@ beforeEach(() => {
 });
 
 describe('AddToolchainSourceDialog', () => {
+  it('adds to the one installation without asking which', () => {
+    renderDialog();
+
+    expect(
+      screen.queryByRole('button', { name: /Environment/ }),
+    ).not.toBeInTheDocument();
+    expect(mockAddInstallation).toBe('gazelle');
+  });
+
+  it('asks which environment where there are several, the first picked', async () => {
+    renderDialog(['gazelle', 'otter']);
+
+    expect(mockAddInstallation).toBe('gazelle');
+    await userEvent.click(screen.getByRole('button', { name: /Environment/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'otter' }));
+    expect(mockAddInstallation).toBe('otter');
+  });
+
   it('adds the repository with its registry and Slack channel, trimmed', async () => {
     renderDialog();
 
@@ -115,7 +138,7 @@ describe('AddToolchainSourceDialog', () => {
     const onOpenChange = jest.fn();
     const { rerender } = render(
       <AddToolchainSourceDialog
-        installation="gazelle"
+        installations={['gazelle']}
         isOpen
         onOpenChange={onOpenChange}
       />,
@@ -130,7 +153,7 @@ describe('AddToolchainSourceDialog', () => {
 
     rerender(
       <AddToolchainSourceDialog
-        installation="gazelle"
+        installations={['gazelle']}
         isOpen
         onOpenChange={onOpenChange}
       />,

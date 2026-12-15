@@ -110,11 +110,14 @@ function renderPage(path = 'giantswarm/skills/support/ticket-triage') {
   return renderInTestApp(
     <PageHeaderActionsProvider>
       <Routes>
-        <Route path="/customize/skills/edit/*" element={<EditSkillPage />} />
+        <Route
+          path="/customize/skills/*"
+          element={<EditSkillPage splat={path} />}
+        />
       </Routes>
     </PageHeaderActionsProvider>,
     {
-      initialRouteEntries: [`/customize/skills/edit/${path}`],
+      initialRouteEntries: [`/customize/skills/${path}/edit`],
       mountedRoutes: { '/customize/skills': skillsRouteRef },
     },
   );

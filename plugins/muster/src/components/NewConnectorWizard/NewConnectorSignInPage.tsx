@@ -403,7 +403,7 @@ export function NewConnectorSignInPage() {
             storedClientCredentials: Boolean(clientCredentials),
           });
           setReplacing(false);
-          const test = wizardLinks('verify', {
+          const test = wizardLinks('test', {
             name: sent.name,
             installation,
           });

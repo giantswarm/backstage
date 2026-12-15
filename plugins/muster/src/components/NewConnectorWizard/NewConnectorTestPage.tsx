@@ -353,7 +353,7 @@ export function NewConnectorTestPage() {
   ]);
 
   const onBack = useCallback(() => {
-    const signIn = wizardLinks('auth', {
+    const signIn = wizardLinks('sign-in', {
       name: registeredName,
       installation: registeredInstallation,
     });

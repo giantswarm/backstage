@@ -179,7 +179,9 @@ describe('NewMcpServerEditGate', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
     expect(
-      await screen.findByText('at /customize/connectors/golem/miro/edit/auth'),
+      await screen.findByText(
+        'at /customize/connectors/golem/miro/edit/sign-in',
+      ),
     ).toBeInTheDocument();
     expect(screen.queryByText('servers-list')).not.toBeInTheDocument();
     expect(
