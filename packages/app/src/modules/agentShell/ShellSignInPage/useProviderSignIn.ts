@@ -10,6 +10,13 @@ import {
   useApiHolder,
 } from '@backstage/core-plugin-api';
 import { useSearchParams } from 'react-router-dom';
+import { reloadPage } from './reloadPage';
+import {
+  forgetRememberedSignIn,
+  readRememberedSignIn,
+  type RememberedSignIn,
+  rememberSignIn,
+} from './rememberedSignIn';
 
 /**
  * Where upstream's `SignInPage` remembers the provider the person last signed
@@ -53,17 +60,67 @@ function writeStoredProviderId(id: string | undefined) {
 
 async function toIdentity(
   authApi: AuthApi,
+  providerId: string,
   identity: Awaited<ReturnType<AuthApi['getBackstageIdentity']>>,
 ) {
   if (!identity) {
     return undefined;
   }
   const profile = await authApi.getProfile();
+  rememberSignIn(providerId, identity.identity, profile ?? {});
   return UserIdentity.create({
     identity: identity.identity,
     profile,
     authApi,
   });
+}
+
+/**
+ * Signs the person in from their remembered sign-in while the session refresh
+ * runs: the profile and entity refs answer at once, credentials wait for the
+ * refreshed session. A refresh that finds no session, fails, or answers for
+ * another person reloads the page, which then starts from the sign-in page
+ * (or, for another person, from their own profile).
+ */
+function optimisticIdentity(
+  authApi: AuthApi,
+  stored: RememberedSignIn,
+): IdentityApi {
+  let current: IdentityApi | undefined;
+  const ready = authApi
+    .getBackstageIdentity({ optional: true })
+    .then(identity => toIdentity(authApi, stored.providerId, identity))
+    .then(async identityApi => {
+      if (!identityApi) {
+        throw new Error('The portal session has ended');
+      }
+      const { userEntityRef } = await identityApi.getBackstageIdentity();
+      if (userEntityRef !== stored.identity.userEntityRef) {
+        // The page shows, and caches under, the remembered person: nothing
+        // may run with another person's credentials before the reload.
+        reloadPage();
+        return new Promise<never>(() => {});
+      }
+      current = identityApi;
+      return identityApi;
+    });
+  ready.catch(() => {
+    writeStoredProviderId(undefined);
+    forgetRememberedSignIn();
+    reloadPage();
+  });
+
+  return {
+    getProfileInfo: async () =>
+      current ? current.getProfileInfo() : stored.profile,
+    getBackstageIdentity: async () =>
+      current ? current.getBackstageIdentity() : stored.identity,
+    getCredentials: async () => (await ready).getCredentials(),
+    signOut: async () => {
+      const identityApi = await ready.catch(() => undefined);
+      await (identityApi ? identityApi.signOut() : authApi.signOut());
+    },
+  };
 }
 
 export interface ProviderSignIn {
@@ -82,7 +139,9 @@ export interface ProviderSignIn {
  *
  * - on mount, the provider remembered from the last sign-in is asked for an
  *   existing session without a popup; found, the person is signed in
- *   silently, otherwise the options are shown;
+ *   silently, otherwise the options are shown. With the person's profile
+ *   remembered from that sign-in, the app renders at once and the session
+ *   refresh runs in the background (see {@link optimisticIdentity});
  * - choosing an option remembers it and opens that provider's popup;
  * - signing out forgets the remembered provider;
  * - the `signIn`/`signOut` analytics events are the upstream ones.
@@ -112,6 +171,7 @@ export function useProviderSignIn(
         getCredentials: () => identityApi.getCredentials(),
         signOut: async () => {
           writeStoredProviderId(undefined);
+          forgetRememberedSignIn();
           await identityApi.signOut();
           analytics.captureEvent('signOut', 'success');
         },
@@ -131,10 +191,15 @@ export function useProviderSignIn(
       setLoading(false);
       return undefined;
     }
+    const stored = readRememberedSignIn(provider.id);
+    if (stored) {
+      succeed(optimisticIdentity(authApi, stored));
+      return undefined;
+    }
     let cancelled = false;
     authApi
       .getBackstageIdentity({ optional: true })
-      .then(identity => toIdentity(authApi, identity))
+      .then(identity => toIdentity(authApi, provider.id, identity))
       .then(identityApi => {
         if (cancelled) {
           writeStoredProviderId(undefined);
@@ -170,6 +235,7 @@ export function useProviderSignIn(
         }
         const identityApi = await toIdentity(
           authApi,
+          provider.id,
           await authApi.getBackstageIdentity({ instantPopup: true }),
         );
         if (!identityApi) {
