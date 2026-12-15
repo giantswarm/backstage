@@ -1497,6 +1497,17 @@ acts on the organization namespace.
   them in each public namespace the listing names; a namespace whose list is
   refused or fails adds nothing and shows no error. The agent page's
   Toolset names the organization and the badge beside such a selector.
+- **Tool names in rows.** Under a connector, the Tools step's catalogue and
+  every resolved list (`ToolsetResolutionList`: the step's resolved list and
+  _How it asks_, the review, the agent's Tools tab) name a tool within its
+  connector, without the `x_<server>_` prefix (`localToolName`): by the
+  prefixes of the connector's MCPServers, or for a server no MCPServer
+  describes by muster's key for it, never by guessing where a name's server
+  part ends. The full name is in a tooltip on the row's checkbox, link or
+  name, on hover and on keyboard focus, and is its accessible description;
+  the search matches it. Two tools of one connector that would read the same
+  keep their full names (`shownToolNames`). The rows sort by the name they
+  show. Selectors (`tool:x_…`) and the platform tools keep the full name.
 - **The New agent form.** Under Owner, **Visibility** offers
   **Organization** (preselected) and **Public**, as New model does
   (`VisibilityField`), where some organization offers the person its public

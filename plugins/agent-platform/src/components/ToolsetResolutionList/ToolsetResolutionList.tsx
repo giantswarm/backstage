@@ -24,6 +24,8 @@ import {
   groupWorkflows,
   hasEntries,
   ServerInfo,
+  rowToolNamePrefixes,
+  shownToolNames,
 } from '../../lib/toolset';
 import { Disclosures, type DisclosureEntry } from '../Disclosures';
 import { ShowMore } from '../ShowMore';
@@ -39,15 +41,22 @@ export const AUTO_EXPAND_MAX = 20;
 /** The rows of one section — a page at a time, the rest on request. */
 function ToolRows({
   tools,
+  prefixes,
   toolHref,
   trailingOf,
   noun = 'tool',
 }: {
   tools: ToolSummary[];
+  /**
+   * The connector's tool-name prefixes: its rows name a tool without one,
+   * the full name in their tooltip.
+   */
+  prefixes?: readonly string[];
   toolHref?: (name: string) => string | undefined;
   trailingOf?: (tool: ToolSummary) => ReactNode;
   noun?: 'tool' | 'workflow';
 }) {
+  const shown = shownToolNames(tools, prefixes);
   return (
     <ShowMore items={tools} noun={noun}>
       {visible => (
@@ -57,7 +66,10 @@ function ToolRows({
             // A tool only links where the muster plugin's routes are bound; in
             // a portal without them the name is shown, not linked.
             const href = toolHref?.(tool.name);
+            const name = shown.get(tool.name) ?? tool.name;
             return toolTableItem(tool, {
+              name,
+              ...(name !== tool.name && { nameTooltip: tool.name }),
               mode: href ? { kind: 'link', href } : { kind: 'static' },
               ...(trailingOf && { trailing: trailingOf(tool) }),
             });
@@ -170,6 +182,7 @@ function groupEntries(
               panel: () => (
                 <ToolRows
                   tools={bucket.tools}
+                  prefixes={rowToolNamePrefixes(bucket)}
                   toolHref={toolHref}
                   trailingOf={trailingOf}
                 />

@@ -694,17 +694,11 @@ export function connectorOfTool(
   servers: ServerInfo[],
   labels: ReadonlyMap<string, string> = connectorLabels(servers),
 ): { connector: string; tool: string; icon?: string } | undefined {
-  let best: ServerInfo | undefined;
-  for (const server of servers) {
-    const prefix = server.toolNamePrefix;
-    if (
-      prefix &&
-      name.startsWith(`${prefix}_`) &&
-      (!best || prefix.length > best.toolNamePrefix.length)
-    ) {
-      best = server;
-    }
-  }
+  const best = longestPrefixMatch(
+    name,
+    servers,
+    server => server.toolNamePrefix,
+  );
   return best
     ? {
         connector: labels.get(surfaceName(best)) ?? surfaceName(best),
@@ -712,6 +706,91 @@ export function connectorOfTool(
         ...(best.icon && { icon: best.icon }),
       }
     : undefined;
+}
+
+/**
+ * The candidate whose `x_<segment>` prefix is the longest one `name` starts
+ * with, followed by `_`: longest, so a server whose own name holds `_` or `-`
+ * wins over a shorter one it begins with.
+ */
+function longestPrefixMatch<T>(
+  name: string,
+  candidates: readonly T[],
+  prefixOf: (candidate: T) => string | undefined,
+): T | undefined {
+  let best: T | undefined;
+  let bestLength = -1;
+  for (const candidate of candidates) {
+    const prefix = prefixOf(candidate);
+    if (prefix && name.startsWith(`${prefix}_`) && prefix.length > bestLength) {
+      best = candidate;
+      bestLength = prefix.length;
+    }
+  }
+  return best;
+}
+
+/**
+ * A tool's name within its connector: `x_tcp-tools_dns_domain_ready` →
+ * `dns_domain_ready` for the prefix `x_tcp-tools`. By the connector's known
+ * prefixes ({@link ServerBucket.toolNamePrefixes}), never by guessing where
+ * the server's name ends; the name itself when none matches or nothing would
+ * be left.
+ */
+export function localToolName(
+  name: string,
+  prefixes: readonly string[] | undefined,
+): string {
+  const prefix = longestPrefixMatch(name, prefixes ?? [], entry => entry);
+  const local = prefix ? name.slice(prefix.length + 1) : '';
+  return local || name;
+}
+
+/**
+ * The prefixes a connector's rows are named without: its CRs' where there are
+ * any; otherwise, for a server no CR describes, the one muster's key for it
+ * gives (`x_<name>`, `x_<namespace>_<name>` for an organization's) when muster
+ * named that server for every tool, never a segment read off a tool's name.
+ * A server whose CR sets another prefix then simply keeps its full names.
+ */
+export function rowToolNamePrefixes(
+  bucket: Pick<ServerBucket, 'name' | 'tools' | 'toolNamePrefixes'>,
+): string[] | undefined {
+  if (bucket.toolNamePrefixes?.length) {
+    return bucket.toolNamePrefixes;
+  }
+  if (
+    bucket.tools.length > 0 &&
+    bucket.tools.every(tool => tool.server === bucket.name)
+  ) {
+    return [`x_${bucket.name.replace('/', '_')}`];
+  }
+  return undefined;
+}
+
+/**
+ * The name each row shows, by tool name: a connector's tool by its name within
+ * the connector (`x_tcp-tools_dns_domain_ready` → `dns_domain_ready`), by the
+ * connector's own prefixes. Two tools that would read the same — a family's
+ * members each listing it — keep their full names, so no two rows look alike.
+ */
+export function shownToolNames(
+  tools: readonly ToolSummary[],
+  prefixes: readonly string[] | undefined,
+): Map<string, string> {
+  const shown = new Map(
+    tools.map(tool => [tool.name, localToolName(tool.name, prefixes)]),
+  );
+  const counts = new Map<string, number>();
+  for (const name of shown.values()) {
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  for (const [name, local] of shown) {
+    if ((counts.get(local) ?? 0) > 1) {
+      shown.set(name, name);
+    }
+  }
+  return shown;
 }
 
 /**
@@ -1100,8 +1179,15 @@ export function buildCatalogue(
         bucketLabel(a).localeCompare(bucketLabel(b)) ||
         a.name.localeCompare(b.name),
     );
+    // By the name a row shows, which a family's several prefixes would
+    // otherwise scatter.
     for (const bucket of entry.servers) {
-      bucket.tools.sort((a, b) => a.name.localeCompare(b.name));
+      const prefixes = rowToolNamePrefixes(bucket);
+      const shown = (tool: ToolSummary) => localToolName(tool.name, prefixes);
+      bucket.tools.sort(
+        (a, b) =>
+          shown(a).localeCompare(shown(b)) || a.name.localeCompare(b.name),
+      );
     }
     entry.platformAdministration.sort((a, b) => a.name.localeCompare(b.name));
     entry.workflows.sort((a, b) => a.name.localeCompare(b.name));
