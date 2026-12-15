@@ -1,8 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
-import {
-  SHELL_PAGE_COMPACT_HEADER_HEIGHT_VAR,
-  useMediaQueryMatch,
-} from '@giantswarm/backstage-plugin-ui-react';
+import { useMediaQueryMatch } from '@giantswarm/backstage-plugin-ui-react';
 import {
   READER_CHANGE_MS,
   closestToggle,
@@ -12,6 +9,7 @@ import {
 import {
   RESERVED_TURN_ATTRIBUTE,
   STATUS_ROW_ATTRIBUTE,
+  TURN_RESERVE_VAR,
 } from '../../SessionTimeline';
 import { cssPx } from '../useDockedComposerLayout';
 
@@ -34,6 +32,44 @@ export const NEW_CONTENT_MIN_PX = 8;
  * instant scroll (ms). Also the fallback where `scrollend` is not sent.
  */
 export const JUMP_MAX_MS = 1500;
+
+/**
+ * The room kept in view under a message the person just sent (px): the
+ * "Working…" row and the start of the reply (the agent's name and a line or
+ * two) fit in it, so the reply is noticed as it begins, while the page scrolls
+ * no further than that and the conversation before stays in view above.
+ */
+export const REPLY_ROOM_PX = 100;
+
+/** Where the turn just sent is, in viewport coordinates. */
+export type SentTurnLayout = {
+  /** The turn's top, its marker included. */
+  turnTop: number;
+  /** Where the message sent ends. */
+  messageBottom: number;
+  /** The visible part's top edge: below the compact header. */
+  viewTop: number;
+  /** The visible part's bottom edge: the docked composer's top. */
+  viewBottom: number;
+};
+
+/**
+ * How far to scroll (px, positive down) to show the turn just sent: just as
+ * far as it takes to show the message whole with {@link REPLY_ROOM_PX} under
+ * it, so what came before stays in view; never so far that the turn's start
+ * goes under the header — a message taller than the view shows from its
+ * start; and not up, unless its start is above the view.
+ */
+export function revealScroll({
+  turnTop,
+  messageBottom,
+  viewTop,
+  viewBottom,
+}: SentTurnLayout): number {
+  const toShowRoom = messageBottom + REPLY_ROOM_PX - viewBottom;
+  const toShowStart = turnTop - viewTop;
+  return Math.min(Math.max(0, toShowRoom), toShowStart);
+}
 
 /**
  * Marks a child of the conversation column that is not conversation: the
@@ -227,10 +263,10 @@ function scrollsThePage(event: Event): boolean {
  *   that comes after settles (the dock's measured height, a font, an image
  *   decoding), until the reader does anything or `conversation` changes:
  *   what arrives then is the agent's.
- * - Sending a message is the reader's own action: `revealTurn` puts the new
- *   turn at the top of the view, below the compact header, and the timeline
- *   holds room under it for the reply, so the reply streams into view without
- *   the page moving.
+ * - Sending a message is the reader's own action: `revealTurn` has the new
+ *   turn hold {@link REPLY_ROOM_PX} under the message for the reply's start,
+ *   and scrolls only as far as it takes to show the message and that room
+ *   (`revealScroll`), so the conversation before stays in view above.
  * - Nothing else scrolls: not a streamed token, a second message, tool
  *   activity, a new turn, and not while the reader is at the end either.
  *   Content that grows below the visible part sets `hasNewBelow`, the jump
@@ -307,21 +343,45 @@ export function useJumpToBottom(
   const revealTurn = useCallback(
     (turn: HTMLElement) => {
       settling.current = null;
-      // The turn's `scroll-margin-top` (ShellPage) keeps it below the
-      // compact header.
-      turn.scrollIntoView({ block: 'start' });
+      const visibleBottom = () =>
+        latest.current.dock?.getBoundingClientRect().top ??
+        document.documentElement.clientHeight - mobileBarHeight.current;
+      const layout = (): SentTurnLayout => {
+        const turnTop = turn.getBoundingClientRect().top;
+        return {
+          turnTop,
+          messageBottom: lastContentBottom(turn) ?? turnTop,
+          // The turn's `scroll-margin-top` (ShellPage): the compact header's
+          // height and a gap, where the page has one.
+          viewTop: cssPx(getComputedStyle(turn).scrollMarginTop),
+          viewBottom: visibleBottom(),
+        };
+      };
+      const scrollBy = (delta: number) => {
+        scrollingElement().scrollTop += delta;
+      };
+      // The turn holds the room under the message, so the page can scroll
+      // that far: from the turn's top to the message's end, and the room.
+      const first = layout();
+      turn.style.setProperty(
+        TURN_RESERVE_VAR,
+        `${Math.ceil(first.messageBottom - first.turnTop + REPLY_ROOM_PX)}px`,
+      );
+      scrollBy(revealScroll(first));
       seen();
       // The scroll can turn the header compact, which then covers the turn's
-      // top: once that has landed, line it up again — unless the reader has
-      // done something meanwhile.
+      // top, and the composer empties and gets shorter: once that has
+      // landed, line it up again — unless the reader has done something
+      // meanwhile.
       const before = inputs.current;
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
-          const covered =
-            turn.getBoundingClientRect().top <
-            rootVariable(SHELL_PAGE_COMPACT_HEADER_HEIGHT_VAR);
-          if (inputs.current === before && turn.isConnected && covered) {
-            turn.scrollIntoView({ block: 'start' });
+          if (inputs.current !== before || !turn.isConnected) {
+            return;
+          }
+          const delta = revealScroll(layout());
+          if (Math.abs(delta) > 1) {
+            scrollBy(delta);
           }
         }),
       );

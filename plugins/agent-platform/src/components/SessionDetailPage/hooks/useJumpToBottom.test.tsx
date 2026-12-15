@@ -8,9 +8,11 @@ import {
   END_CHROME_ATTRIBUTE,
   JUMP_MAX_MS,
   NEW_CONTENT_MIN_PX,
+  REPLY_ROOM_PX,
   SEEN_SLACK_PX,
   afterContentChange,
   afterScroll,
+  revealScroll,
   useJumpToBottom,
 } from './useJumpToBottom';
 
@@ -79,6 +81,59 @@ describe('afterContentChange', () => {
         jumping: true,
       }).unseen,
     ).toBe(false);
+  });
+});
+
+describe('revealScroll', () => {
+  // A desktop view: the compact header's 64px and a gap above, the dock's top
+  // at 1000.
+  const desktop = { viewTop: 72, viewBottom: 1000 };
+
+  it('scrolls a short message just far enough for it and the room under it', () => {
+    // Sent from the end: the new turn starts at the dock's top.
+    expect(
+      revealScroll({ ...desktop, turnTop: 1000, messageBottom: 1080 }),
+    ).toBe(80 + REPLY_ROOM_PX);
+  });
+
+  it('does not scroll where the message and the room are already in view', () => {
+    // A short conversation: the turn sits high in the column.
+    expect(revealScroll({ ...desktop, turnTop: 300, messageBottom: 380 })).toBe(
+      0,
+    );
+  });
+
+  it('shows a message taller than the view from its start', () => {
+    expect(
+      revealScroll({ ...desktop, turnTop: 1000, messageBottom: 2600 }),
+    ).toBe(1000 - 72);
+  });
+
+  it('shows the start in a small view, before the room under the message', () => {
+    // A phone with its keyboard up: 300px between the header and the dock.
+    expect(
+      revealScroll({
+        turnTop: 360,
+        messageBottom: 560,
+        viewTop: 60,
+        viewBottom: 360,
+      }),
+    ).toBe(300);
+    // 200px of view: the message's 140 fit, 60 of the room under it.
+    expect(
+      revealScroll({
+        turnTop: 260,
+        messageBottom: 400,
+        viewTop: 60,
+        viewBottom: 260,
+      }),
+    ).toBe(200);
+  });
+
+  it('scrolls up to a start that is above the view', () => {
+    expect(revealScroll({ ...desktop, turnTop: 20, messageBottom: 200 })).toBe(
+      20 - 72,
+    );
   });
 });
 
@@ -606,16 +661,54 @@ describe('useJumpToBottom', () => {
         expect(api.hasNewBelow).toBe(false);
       });
 
-      it('puts a turn the reader sent at the top of the view and clears the cue', () => {
+      it('shows a turn the reader sent with room under it, and clears the cue', () => {
         fake.scroll(300);
         fake.resize({ content: 2600 });
         expect(api.hasNewBelow).toBe(true);
+        // The new turn at the end of the document: its marker from 2560, the
+        // message to 2600. The dock is stuck at 700 in the view.
         const turn = document.createElement('div');
-        turn.scrollIntoView = jest.fn();
+        turn.style.setProperty('scroll-margin-top', '72px');
+        turn.getBoundingClientRect = () =>
+          ({ top: 2560 - fake.page.top }) as DOMRect;
+        const message = document.createElement('div');
+        message.getBoundingClientRect = () =>
+          ({ bottom: 2600 - fake.page.top }) as DOMRect;
+        turn.appendChild(message);
         document.body.appendChild(turn);
+        // The reserve that lets the page scroll that far.
+        fake.resize({ content: 2600 + REPLY_ROOM_PX });
         act(() => api.revealTurn(turn));
-        expect(turn.scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
+        // The message's end and the room under it at the dock's top, the
+        // earlier conversation above it.
+        expect(2600 - fake.page.top + REPLY_ROOM_PX).toBe(fake.dockTop());
+        expect(turn.style.getPropertyValue('--session-turn-reserve')).toBe(
+          `${40 + REPLY_ROOM_PX}px`,
+        );
         expect(api.hasNewBelow).toBe(false);
+        // Lined up again after the layout lands: already in place, it stays.
+        const top = fake.page.top;
+        act(() => {
+          jest.advanceTimersByTime(50);
+        });
+        expect(fake.page.top).toBe(top);
+        turn.remove();
+      });
+
+      it('shows a sent turn taller than the view from its start', () => {
+        const turn = document.createElement('div');
+        turn.style.setProperty('scroll-margin-top', '72px');
+        turn.getBoundingClientRect = () =>
+          ({ top: 2000 - fake.page.top }) as DOMRect;
+        const message = document.createElement('div');
+        message.getBoundingClientRect = () =>
+          ({ bottom: 3000 - fake.page.top }) as DOMRect;
+        turn.appendChild(message);
+        document.body.appendChild(turn);
+        fake.resize({ content: 3000 + REPLY_ROOM_PX });
+        fake.scroll(0);
+        act(() => api.revealTurn(turn));
+        expect(turn.getBoundingClientRect().top).toBe(72);
         turn.remove();
       });
     });
