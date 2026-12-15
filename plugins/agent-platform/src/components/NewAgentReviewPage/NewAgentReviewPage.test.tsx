@@ -214,6 +214,8 @@ type Scenario = {
    * older than 4.8.0, whose `validate_agent` takes no `approval`.
    */
   approvalPreview?: 'refused' | 'unchecked' | 'unsupported';
+  /** Whether validate_agent's schema can be read (`false`: it fails). */
+  previewSchemaReadable?: boolean;
   /** Whether create_agent's schema can be read (`false`: it fails). */
   schemaReadable?: boolean;
 };
@@ -289,6 +291,9 @@ function makeMusterApi(scenario: Scenario = {}) {
       return { name, inputSchema: { properties: { tools: {}, default: {} } } };
     }
     if (scenario.approvalReport && name === 'x_agent-manager_validate_agent') {
+      if (scenario.previewSchemaReadable === false) {
+        throw new Error('muster answered 503');
+      }
       return {
         name,
         inputSchema: {
@@ -739,12 +744,24 @@ describe('NewAgentReviewPage', () => {
     expect(deployButton()).toBeDisabled();
   });
 
-  it.each([undefined, 'unsupported'] as const)(
-    "leaves an Allow over a connector's Ask out of create_agent and grants it after (approval preview: %s)",
-    async approvalPreview => {
+  it.each([
+    { preview: 'supported', scenario: {}, previewed: true },
+    {
+      preview: 'unsupported',
+      scenario: { approvalPreview: 'unsupported' as const },
+      previewed: false,
+    },
+    {
+      preview: 'schema unread',
+      scenario: { previewSchemaReadable: false },
+      previewed: true,
+    },
+  ])(
+    "leaves an Allow over a connector's Ask out of create_agent and grants it after (approval preview: $preview)",
+    async ({ scenario, previewed }) => {
       const user = userEvent.setup();
       const { callTool } = await renderReview({
-        approvalPreview,
+        ...scenario,
         toolset: ['tool:x_github_merge'],
         approval: { 'tool:x_github_merge': 'Allow' },
         approvalReport: [
@@ -763,14 +780,15 @@ describe('NewAgentReviewPage', () => {
       });
       await waitFor(() => expect(deployButton()).toBeEnabled());
       // Without the preview, the dry run carries no follow-up, and
-      // set_agent_approval decides after the create.
+      // set_agent_approval decides after the create. An unread schema still
+      // sends it, and the dry run confirms it.
       const dryRun = callTool.mock.calls
         .filter(([name]) => name === 'x_agent-manager_validate_agent')
         .at(-1)?.[1] as { approval?: unknown };
       expect(dryRun.approval).toEqual(
-        approvalPreview
-          ? undefined
-          : { settings: { 'tool:x_github_merge': 'Allow' } },
+        previewed
+          ? { settings: { 'tool:x_github_merge': 'Allow' } }
+          : undefined,
       );
       await user.click(deployButton());
       await waitFor(() =>

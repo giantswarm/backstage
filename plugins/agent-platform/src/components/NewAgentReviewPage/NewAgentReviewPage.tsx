@@ -235,13 +235,15 @@ function CreateAgentReview() {
   const followUp = approvalSplit?.followUp;
   // agent-manager's preview of the follow-up (`validate_agent` with
   // `approval`), which says before the create whether the person may grant
-  // its exceptions. Without it, `set_agent_approval` decides after the create.
+  // its exceptions. Only a schema that surely has no `approval` skips it, and
+  // `set_agent_approval` then decides after the create; an unread schema
+  // still sends the follow-up, which agent-manager must confirm.
   const approvalPreviewSupport = useAgentApprovalSupport(
     approval.supported ? state.installation : undefined,
     'approval',
   );
   const previewsFollowUp =
-    Boolean(followUp) && approvalPreviewSupport === 'supported';
+    Boolean(followUp) && approvalPreviewSupport !== 'unsupported';
   const previewSupportPending =
     Boolean(followUp) && approvalPreviewSupport === 'reading';
   // The agent was created and its follow-up refused: what was not saved, and
@@ -308,9 +310,7 @@ function CreateAgentReview() {
 
   const dryRun = validation.result;
   const approvalPreviewUnconfirmed = Boolean(
-    followUp &&
-    (approvalPreviewSupport === 'unread' ||
-      (previewsFollowUp && dryRun?.valid && !dryRun.approvalChecked)),
+    previewsFollowUp && dryRun?.valid && !dryRun.approvalChecked,
   );
   const violations = dryRun?.errors ?? [];
   const notes = dryRun?.notes ?? [];
