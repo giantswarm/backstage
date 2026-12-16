@@ -795,6 +795,7 @@ export type MusterCallOptions = {
   signal?: AbortSignal;
   urlElicitation?: boolean;
   waitForPage?: boolean;
+  pagePurpose?: (url: string) => 'credential' | undefined;
 };
 
 export interface MusterApi {

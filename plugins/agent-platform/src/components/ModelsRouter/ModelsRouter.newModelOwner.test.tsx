@@ -162,7 +162,9 @@ describe('Add a model, under the Models tab: the owner', () => {
 
     // An Organization's model: its key is entered in a window of its own.
     expect(
-      await screen.findByText(/After you save, a window opens/),
+      await screen.findByText(
+        /After you save, enter the key in the credential window/,
+      ),
     ).toBeInTheDocument();
     await user.type(screen.getByLabelText(/^Name/), 'sonnet');
     await user.type(screen.getByRole('textbox', { name: /^Model/ }), 'claude');
@@ -209,7 +211,9 @@ describe('Add a model, under the Models tab: the owner', () => {
 
     // The organization's own key, in a window of its own.
     expect(
-      await screen.findByText(/After you save, a window opens/),
+      await screen.findByText(
+        /After you save, enter the key in the credential window/,
+      ),
     ).toBeInTheDocument();
     await user.type(screen.getByLabelText(/^Name/), 'sonnet');
     await user.type(screen.getByRole('textbox', { name: /^Model/ }), 'claude');

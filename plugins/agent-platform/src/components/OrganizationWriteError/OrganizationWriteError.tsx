@@ -7,6 +7,7 @@ import {
 import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster-react';
 import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
 import { PortalSessionEndedAlert } from '../PortalSessionEndedAlert';
+import { KeyNotSavedError } from '../../lib/resourceResults';
 
 /**
  * Why a write to an organization's objects through agent-manager failed, in
@@ -39,6 +40,9 @@ export function OrganizationWriteError({
 }) {
   if (error instanceof PortalSessionEndedError) {
     return <PortalSessionEndedAlert />;
+  }
+  if (error instanceof KeyNotSavedError) {
+    return <Alert status="info" description={error.message} />;
   }
   // The call declares no URL elicitation, so a missing sign-in comes back
   // as this error, with the sign-in offered here.

@@ -234,7 +234,7 @@ describe('ModelsRouter · Set as default on an organization model', () => {
     expect(kubernetesProxy).not.toHaveBeenCalled();
   });
 
-  it('says nothing was written when the missing key was not saved', async () => {
+  it('shows a cancellation notice when the key request is cancelled', async () => {
     const user = userEvent.setup();
     await renderModelPage({ keyNotSaved: true });
 
@@ -242,7 +242,7 @@ describe('ModelsRouter · Set as default on an organization model', () => {
 
     expect(
       await screen.findByText(
-        /The key was not saved, so nothing was written\./,
+        /Credential request cancelled\. No changes were made\./,
       ),
     ).toBeInTheDocument();
   });

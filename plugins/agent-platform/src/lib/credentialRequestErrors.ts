@@ -27,7 +27,9 @@ export function credentialRequestErrorMessage(error: Error): string {
     case 'gitops_owned':
       return `An object that uses this credential is applied from git, which would undo a change made here. Change the credential with a pull request to the organization's repository. ${answer}`;
     case 'invalid_request':
-      return `agent-manager does not replace this credential as it is named. Nothing was changed. ${answer}`;
+      return error.message.startsWith('credential-api: unsupported mode:')
+        ? 'GitOps credential writes are disabled in this environment. The platform team can configure the approved SOPS recipients. The request ended before saving the credential.'
+        : `The credential request was rejected before anything was written. ${answer}`;
     case 'conflict':
       return OTHER_KEY.test(error.message)
         ? `Another object reads a different key of the same Secret. The Secret is written whole with one key, so that key would be lost: give that object a Secret of its own first. Nothing was changed. ${answer}`
