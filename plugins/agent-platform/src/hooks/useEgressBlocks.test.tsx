@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 import type { BlockWindow } from '../lib/egressBlocks';
+import { toAgentIdentifier } from '../components/SessionsDataProvider/helpers';
 import { useEgressBlocks } from './useEgressBlocks';
 
 const mockRange = jest.fn();
@@ -29,9 +30,14 @@ let mockKagent = {
 jest.mock('./useKagentInstallations', () => ({
   useKagentInstallations: () => mockKagent,
 }));
+const mockSessionAgents = jest.fn();
 jest.mock('@backstage/core-plugin-api', () => ({
   ...jest.requireActual('@backstage/core-plugin-api'),
-  useApi: () => ({ listSessions: async () => [] }),
+  useApi: () => ({
+    listSessions: async () => [],
+    listSessionAgents: (installation: string) =>
+      mockSessionAgents(installation),
+  }),
 }));
 
 const NOW = Date.UTC(2026, 11, 16, 12);
@@ -88,6 +94,7 @@ beforeEach(() => {
   };
   mockRange.mockReset();
   mockInstant.mockReset();
+  mockSessionAgents.mockReset();
   mockInstant.mockResolvedValue({
     status: 'success',
     data: { resultType: 'vector', result: [] },
@@ -224,5 +231,105 @@ describe('useEgressBlocks', () => {
     );
     // No later than the refusal: up to two minutes before the sample.
     expect(result.current.destinations[0].lastAt).toBe(NOW - 240_000);
+  });
+
+  describe("someone else's session", () => {
+    /** `coder` in team-a, as the person can list it. */
+    // The same key `useSessionAgentIndex` builds.
+    const visible = () =>
+      new Map([
+        [
+          `lab|${toAgentIdentifier('team-a', 'coder')}`,
+          {
+            installation: 'lab',
+            namespace: 'team-a',
+            technicalName: 'coder',
+            name: 'Code Helper',
+          },
+        ],
+      ]);
+
+    it('is named by its agent and id where kagent tells whose agent it ran', async () => {
+      coarse = [() => Promise.resolve(answer('a.example.com'))];
+      coarseAnswers();
+      mockSessionAgents.mockResolvedValue({
+        available: true,
+        sessions: [
+          { id: 'abc', agent: { namespace: 'team-a', name: 'coder' } },
+        ],
+      });
+      const agentIndex = visible();
+      const { result } = renderHook(
+        () => useEgressBlocks({ window: '7d', agentIndex }),
+        { wrapper },
+      );
+      await waitFor(() =>
+        expect(result.current.destinations[0]?.sessions).toHaveLength(1),
+      );
+      const [destination] = result.current.destinations;
+      expect(destination.sessions[0]).toMatchObject({
+        id: 'abc',
+        agent: { name: 'coder', displayName: 'Code Helper' },
+      });
+      expect(destination.sessions[0].session).toBeUndefined();
+      expect(destination.agents).toMatchObject([
+        { name: 'coder', displayName: 'Code Helper', attempts: 2 },
+      ]);
+      expect(destination.otherSessions.count).toBe(0);
+    });
+
+    it('stays counted, without an alert, where kagent refuses the read', async () => {
+      coarse = [() => Promise.resolve(answer('a.example.com'))];
+      coarseAnswers();
+      mockSessionAgents.mockResolvedValue({ available: false, sessions: [] });
+      const agentIndex = visible();
+      const { result } = renderHook(
+        () => useEgressBlocks({ window: '7d', agentIndex }),
+        { wrapper },
+      );
+      await waitFor(() => expect(mockSessionAgents).toHaveBeenCalled());
+      await waitFor(() =>
+        expect(result.current.destinations[0]?.otherSessions.count).toBe(1),
+      );
+      expect(result.current.destinations[0].sessions).toEqual([]);
+      expect(result.current.failures).toEqual([]);
+    });
+
+    it('stays counted, without an alert, where the read fails', async () => {
+      coarse = [() => Promise.resolve(answer('a.example.com'))];
+      coarseAnswers();
+      mockSessionAgents.mockRejectedValue(new Error('unreachable'));
+      const agentIndex = visible();
+      const { result } = renderHook(
+        () => useEgressBlocks({ window: '7d', agentIndex }),
+        { wrapper },
+      );
+      await waitFor(() => expect(mockSessionAgents).toHaveBeenCalled());
+      await waitFor(() =>
+        expect(result.current.destinations[0]?.otherSessions.count).toBe(1),
+      );
+      expect(result.current.failures).toEqual([]);
+    });
+
+    it('stays counted where its agent is not one the person can list', async () => {
+      coarse = [() => Promise.resolve(answer('a.example.com'))];
+      coarseAnswers();
+      mockSessionAgents.mockResolvedValue({
+        available: true,
+        sessions: [
+          { id: 'abc', agent: { namespace: 'team-a', name: 'night-watch' } },
+        ],
+      });
+      const agentIndex = visible();
+      const { result } = renderHook(
+        () => useEgressBlocks({ window: '7d', agentIndex }),
+        { wrapper },
+      );
+      await waitFor(() => expect(mockSessionAgents).toHaveBeenCalled());
+      await waitFor(() =>
+        expect(result.current.destinations[0]?.otherSessions.count).toBe(1),
+      );
+      expect(result.current.destinations[0].agents).toEqual([]);
+    });
   });
 });

@@ -34,9 +34,14 @@ import {
 } from '../lib/egressBlocks';
 import { BLOCKED_CONNECTIONS_COPY as COPY } from '../lib/egressCopy';
 import {
+  type SessionAgentIndex,
+  toAgentIdentifier,
+} from '../components/SessionsDataProvider/helpers';
+import {
   EGRESS_BLOCKS_WINDOW_INDEX,
   egressBlocksQueryKey,
   kagentInstallationsQueryKey,
+  sessionAgentsQueryKey,
   sessionsQueryKey,
 } from '../lib/queryKeys';
 import { useKagentInstallations } from './useKagentInstallations';
@@ -59,19 +64,32 @@ async function inBatches<T, R>(
   return results;
 }
 
-/** An agent, as a Session the person can read names it. */
+/**
+ * An agent of a refused Session: one of the person's, or someone else's of
+ * an agent the person can list.
+ */
 export type BlockedAgent = {
   installation: string;
   namespace: string;
   name: string;
+  /** Its `ui.giantswarm.io/display-name`, else its name. */
+  displayName: string;
   attempts: number;
   /** Unix ms. */
   lastAt: number;
 };
 
-/** A Session the person can read, and its refusals of the destination. */
+/**
+ * A refused Session and its refusals of the destination: one of the
+ * person's (`session`, linked), or someone else's of an agent the person can
+ * list, by its id and agent only.
+ */
 export type BlockedSession = {
-  session: KagentSession;
+  /** The session id. */
+  id: string;
+  /** The person's own Session; absent for someone else's. */
+  session?: KagentSession;
+  agent?: { namespace: string; name: string; displayName: string };
   attempts: number;
   /** Unix ms. */
   lastAt: number;
@@ -81,13 +99,13 @@ export type BlockedDestination = EgressDestination & {
   /** `https://host`, `tcp://host:5432`; undefined for a folded host. */
   name?: string;
   allowance: BlockAllowance;
-  /** The agents of the Sessions the person can read, most attempts first. */
+  /** The agents of the Sessions named below, most attempts first. */
   agents: BlockedAgent[];
   sessions: BlockedSession[];
   /** Every Session that met it, readable or not. */
   sessionCount: number;
   /**
-   * Sessions kagent does not list for the person (other people's), counted
+   * Other people's Sessions whose agent is not known to the person, counted
    * and never named; with their namespaces.
    */
   otherSessions: { count: number; attempts: number; namespaces: string[] };
@@ -132,9 +150,21 @@ function sessionsById(
     : undefined;
 }
 
+/**
+ * How the agents of refused Sessions are named: the agents the person can
+ * list (`useSessionAgentIndex`), by `installation|namespace/name`.
+ */
+export type BlockedAgentNames = (agent: {
+  installation: string;
+  namespace: string;
+  name: string;
+}) => string | undefined;
+
 function join(
   destination: EgressDestination,
   sessions: Map<string, KagentSession> | undefined,
+  sessionAgents: Map<string, { namespace: string; name: string }> | undefined,
+  namesOf: BlockedAgentNames,
 ): BlockedDestination {
   const agents = new Map<string, BlockedAgent>();
   const readable = new Map<string, BlockedSession>();
@@ -149,21 +179,35 @@ function join(
     }
     sessionIds.add(`${attempt.atespace}/${id}`);
     const session = sessions?.get(id);
-    if (!session) {
+    // Someone else's: named by its agent where the person can list it.
+    const theirs = session ? undefined : sessionAgents?.get(id);
+    const theirName = theirs
+      ? namesOf({ installation: destination.installation, ...theirs })
+      : undefined;
+    if (!session && theirName === undefined) {
       others.set(`${attempt.atespace}/${id}`, attempt);
       continue;
     }
-    readable.set(session.sessionId, {
-      session,
+    // A Session runs in its agent's namespace, the actor's atespace.
+    const agentRef = session?.agent ?? theirs;
+    const agent = agentRef?.name
+      ? {
+          namespace: agentRef.namespace,
+          name: agentRef.name,
+          displayName:
+            theirName ??
+            namesOf({ installation: destination.installation, ...agentRef }) ??
+            agentRef.name,
+        }
+      : undefined;
+    readable.set(id, {
+      id: session?.sessionId ?? id,
+      ...(session && { session }),
+      ...(agent && { agent }),
       attempts: attempt.count,
       lastAt: attempt.lastAt,
     });
-    // A Session runs in its agent's namespace, the actor's atespace.
-    const agent = session.agent ?? {
-      namespace: attempt.atespace,
-      name: undefined,
-    };
-    if (agent.name) {
+    if (agent) {
       const key = `${agent.namespace}/${agent.name}`;
       const known = agents.get(key);
       if (known) {
@@ -172,8 +216,7 @@ function join(
       } else {
         agents.set(key, {
           installation: destination.installation,
-          namespace: agent.namespace,
-          name: agent.name,
+          ...agent,
           attempts: attempt.count,
           lastAt: attempt.lastAt,
         });
@@ -186,7 +229,8 @@ function join(
     name: destinationName(destination),
     allowance: allowanceOf(destination),
     agents: [...agents.values()].sort(
-      (a, b) => b.attempts - a.attempts || a.name.localeCompare(b.name),
+      (a, b) =>
+        b.attempts - a.attempts || a.displayName.localeCompare(b.displayName),
     ),
     sessions: [...readable.values()].sort((a, b) => b.lastAt - a.lastAt),
     sessionCount: sessionIds.size,
@@ -216,12 +260,19 @@ export function useEgressBlocks(options: {
   installation?: string;
   /** Join the person's Sessions to name them; the notice only counts. */
   withSessions?: boolean;
+  /**
+   * The agents the person can list (`useSessionAgentIndex`): their display
+   * names, and whose other people's Sessions are named by agent and id.
+   * Without it, only the person's own Sessions are named.
+   */
+  agentIndex?: SessionAgentIndex;
 }): EgressBlocksView {
   const {
     window,
     enabled = true,
     installation: only,
     withSessions = true,
+    agentIndex,
   } = options;
   const { scope } = useInstallationScope();
   const kagent = useKagentInstallations();
@@ -329,7 +380,26 @@ export function useEgressBlocks(options: {
     })),
   });
 
+  // Everyone's Sessions' agents, only where the page names agents. Best
+  // effort: refused, unreachable or failed, those Sessions stay counted.
+  const agentReads = useQueries({
+    queries: (agentIndex ? needsSessions : []).map(installation => ({
+      queryKey: sessionAgentsQueryKey(installation),
+      queryFn: () => kagentApi.listSessionAgents(installation),
+      enabled,
+      retry: false,
+      staleTime: 60_000,
+    })),
+  });
+  const namesOf: BlockedAgentNames = agent =>
+    agentIndex?.get(
+      `${agent.installation}|${toAgentIdentifier(agent.namespace, agent.name)}`,
+    )?.name;
+
   const dataKey = reads.map(read => read.dataUpdatedAt).join(',');
+  const agentsKey = agentReads
+    .map(read => `${read.dataUpdatedAt}:${read.status}`)
+    .join(',');
   const sessionsKey = sessionReads
     .map(read => `${read.dataUpdatedAt}:${read.status}`)
     .join(',');
@@ -345,14 +415,24 @@ export function useEgressBlocks(options: {
           sessionIndex < 0
             ? undefined
             : sessionsById(sessionReads[sessionIndex]?.data);
+        const answer =
+          sessionIndex < 0 ? undefined : agentReads[sessionIndex]?.data;
+        const sessionAgents = answer?.available
+          ? new Map(
+              answer.sessions.map(entry => [
+                entry.id.toLowerCase(),
+                entry.agent,
+              ]),
+            )
+          : undefined;
         return destinationsOf(installation, attempts).map(destination =>
-          join(destination, sessions),
+          join(destination, sessions, sessionAgents, namesOf),
         );
       }),
-    // `reads` and `sessionReads` are new arrays on every render; the keys
-    // change with their data.
+    // `reads`, `sessionReads` and `agentReads` are new arrays on every
+    // render; the keys change with their data.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [dataKey, sessionsKey, installations.join(',')],
+    [dataKey, sessionsKey, agentsKey, agentIndex, installations.join(',')],
   );
 
   const failures = [

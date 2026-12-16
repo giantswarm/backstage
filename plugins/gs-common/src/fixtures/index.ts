@@ -125,7 +125,10 @@ export { namespaceSeries, namespaceSeriesOf } from './namespaceSeries';
 export {
   egressRefusalSeries,
   egressRefusalSeriesOf,
+  egressSessionAgentsOf,
   FOREIGN_SESSION_ID,
+  RESTRICTED_AGENT,
+  RESTRICTED_SESSION_ID,
 } from './egressRefusalSeries';
 export {
   CLUSTER_STATES,

@@ -15,7 +15,6 @@ import {
 import {
   DateComponent,
   EmptyStateCard,
-  type FittingTier,
   formatCount,
   INITIAL_ROWS,
   LoadingIndicator,
@@ -59,8 +58,25 @@ const COLUMN_MIN_WIDTHS = {
   installation: 152,
 } as const;
 
-/** Left out first: the environment joins the destination, then the agents. */
-const DROPPED_FIRST = ['installation', 'agents'] as const;
+/** Left out first where the columns don't fit. */
+const DROPPED_FIRST = ['agents'] as const;
+
+/** Counts and times read most first: their first click sorts high to low. */
+const DESCENDING_FIRST = new Set(['attempts', 'sessions', 'lastSeen']);
+
+/**
+ * The sort a header click asks for: on a column not sorted yet, a count or a
+ * time starts high to low; the next click on it turns it.
+ */
+export function firstSortOf(
+  next: SortDescriptor,
+  current: SortDescriptor | null | undefined,
+): SortDescriptor {
+  return next.column !== current?.column &&
+    DESCENDING_FIRST.has(String(next.column))
+    ? { ...next, direction: 'descending' }
+    : next;
+}
 
 const DEFAULT_SORT: SortDescriptor = {
   column: 'attempts',
@@ -133,9 +149,8 @@ function useFrame() {
  * egress setting can allow it. Each row opens the destination's page, which
  * says what to do for each agent.
  *
- * Every column while their minimums fit; without Environment, named under
- * the destination, then without Agents, below that; a stacked row per
- * destination below that and at phone width.
+ * Every column while their minimums fit, then without Agents; a stacked
+ * row per destination below that and at phone width.
  */
 export function BlockedConnectionsPage() {
   const frame = useFrame();
@@ -143,7 +158,6 @@ export function BlockedConnectionsPage() {
   const blocks = useEgressBlocks({ window });
   const now = useNow(60_000);
   const destinationRoute = useRouteRef(blockedDestinationRouteRef);
-  const showsInstallation = blocks.installations.length > 1;
 
   const hrefOf = useCallback(
     (row: BlockedDestination) => {
@@ -162,28 +176,37 @@ export function BlockedConnectionsPage() {
   });
 
   const columnsFor = useCallback(
-    (tier: FittingTier): ColumnConfig<BlockedDestination>[] => [
+    (): ColumnConfig<BlockedDestination>[] => [
       {
         id: 'destination',
         label: COPY.columns.destination,
         isRowHeader: true,
         isSortable: true,
         defaultWidth: '2.5fr',
-        cell: row => {
-          const under = [
-            row.host ? undefined : COPY.unnamedHostDetail(row.scheme, row.port),
-            tier !== 'full' && showsInstallation ? row.installation : undefined,
-          ]
-            .filter(Boolean)
-            .join(' · ');
-          return (
-            <CellText
-              title={titleOf(row)}
-              href={hrefOf(row)}
-              description={under || undefined}
-            />
-          );
-        },
+        cell: row => (
+          <CellText
+            title={titleOf(row)}
+            href={hrefOf(row)}
+            description={
+              row.host
+                ? undefined
+                : COPY.unnamedHostDetail(row.scheme, row.port)
+            }
+          />
+        ),
+      },
+      {
+        id: 'installation',
+        label: COPY.columns.environment,
+        isSortable: true,
+        defaultWidth: '1fr',
+        cell: row => (
+          <Cell>
+            <Text variant="body-medium" truncate title={row.installation}>
+              {row.installation}
+            </Text>
+          </Cell>
+        ),
       },
       {
         id: 'attempts',
@@ -248,31 +271,21 @@ export function BlockedConnectionsPage() {
           </Cell>
         ),
       },
-      ...(showsInstallation
-        ? ([
-            {
-              id: 'installation',
-              label: COPY.columns.environment,
-              isSortable: true,
-              defaultWidth: '1fr',
-              cell: (row: BlockedDestination) => (
-                <Cell>
-                  <Text variant="body-medium" truncate title={row.installation}>
-                    {row.installation}
-                  </Text>
-                </Cell>
-              ),
-            },
-          ] satisfies ColumnConfig<BlockedDestination>[])
-        : []),
     ],
-    [hrefOf, now, showsInstallation],
+    [hrefOf, now],
   );
   const fit = useFittingColumns(columnsFor, {
     minWidths: COLUMN_MIN_WIDTHS,
     dropFirst: DROPPED_FIRST,
   });
   useSortOnShownColumn(tableProps.sort, fit.columns, DEFAULT_SORT);
+  const sort = tableProps.sort && {
+    ...tableProps.sort,
+    onSortChange: (next: SortDescriptor) =>
+      tableProps.sort?.onSortChange?.(
+        firstSortOf(next, tableProps.sort?.descriptor),
+      ),
+  };
 
   const stackedOf = (row: BlockedDestination): StackedRowItem => {
     const href = hrefOf(row);
@@ -288,7 +301,7 @@ export function BlockedConnectionsPage() {
           relative
           now={now}
         />,
-        showsInstallation && row.installation,
+        row.installation,
       ],
       description: [
         row.host ? undefined : COPY.unnamedHostDetail(row.scheme, row.port),
@@ -346,6 +359,7 @@ export function BlockedConnectionsPage() {
             <Table<BlockedDestination>
               {...tableProps}
               data={visible}
+              sort={sort}
               columnConfig={fit.columns}
               rowConfig={{ getHref: hrefOf }}
             />

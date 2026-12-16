@@ -281,16 +281,27 @@ export const BLOCKED_CONNECTIONS_COPY = {
     meta: (attempts: number) => countNoun(attempts, 'attempt'),
     agentsTitle: 'Agents',
     agentsDescription:
-      'The agents of your sessions that were refused it, and what allows it for each.',
-    noAgents: 'None of your sessions was refused it, so no agent is named.',
+      'The agents of the sessions that were refused it, and what allows it for each.',
+    noAgents:
+      'None of the sessions refused it can be named here, so no agent is named.',
     sessionsTitle: 'Sessions',
-    noSessions: 'None of the sessions refused it is yours.',
-    otherSessions: (count: number, attempts: number, namespaces: string) =>
-      `${countNoun(count, 'other session')} in ${namespaces} ${
+    noSessions: 'None of the sessions refused it can be named here.',
+    /** Beside someone else's Session, named by its id. */
+    notYours: 'Not yours',
+    /**
+     * The sessions that are not named; "other" only below named ones.
+     */
+    otherSessions: (
+      count: number,
+      attempts: number,
+      namespaces: string,
+      belowNamed: boolean,
+    ) =>
+      `${countNoun(count, belowNamed ? 'other session' : 'session')} in ${namespaces} ${
         count === 1 ? 'was' : 'were'
       } refused it ${countNoun(attempts, 'time')}. ${
-        count === 1 ? 'It is' : 'They are'
-      } not yours, so ${count === 1 ? 'it is' : 'they are'} not named.`,
+        count === 1 ? 'It isn’t' : 'They aren’t'
+      } yours, so ${count === 1 ? 'it isn’t' : 'they aren’t'} named.`,
     unnamedActors: (attempts: number) =>
       `${countNoun(attempts, 'attempt')} came from sessions the gateway did not name.`,
     sessionsUnread:

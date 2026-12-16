@@ -11,10 +11,20 @@ const POD_B = 'atenet-egress-6c9f7d-d3e4f';
 const FOLDED = 'other';
 
 /**
- * A Session that is not the guest's: kagent does not list it, so the page
- * counts it and never names it.
+ * A Session that is not the guest's, of an agent the guest can list: kagent
+ * does not list it to the guest, but names its agent where the guest may
+ * list everyone's sessions' agents ({@link egressSessionAgentsOf}).
  */
 export const FOREIGN_SESSION_ID = '0f9e8d7c-6b5a-4f3e-9d2c-1b0a9f8e7d6c';
+
+/** A Session that is not the guest's, of an agent the guest cannot list. */
+export const RESTRICTED_SESSION_ID = '5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c1d';
+
+/** The agent of {@link RESTRICTED_SESSION_ID}, in no namespace the guest reads. */
+export const RESTRICTED_AGENT = {
+  namespace: 'agents-night-watch-0d1e2',
+  name: 'night-watch',
+};
 
 type Refusals = {
   pod: string;
@@ -92,6 +102,14 @@ export function egressRefusalSeriesOf(
       counts: [[3 * DAY, 4]],
     },
     {
+      atespace: RESTRICTED_AGENT.namespace,
+      actor: `session-${RESTRICTED_SESSION_ID}`,
+      ...https,
+      pod: POD_B,
+      host: 'registry.npmjs.org',
+      counts: [[8 * HOUR, 3]],
+    },
+    {
       ...actorOf(third),
       pod: POD_A,
       scheme: 'https',
@@ -162,6 +180,49 @@ export function egressRefusalSeriesOf(
       ];
     }),
   }));
+}
+
+/**
+ * kagent's answer to which agent each session runs, everyone's included
+ * (`SessionAllCreators`): granted to the guest on the first installation
+ * with sessions, refused on the others, so the page shows both.
+ */
+export function egressSessionAgentsOf(
+  data: FixtureDataSet,
+  installation: string,
+): {
+  available: boolean;
+  sessions: { id: string; agent: { namespace: string; name: string } }[];
+} {
+  const sessions = data.sessions.filter(
+    session => session.installation === installation,
+  );
+  if (
+    sessions.length === 0 ||
+    data.sessions[0]?.installation !== installation
+  ) {
+    return { available: false, sessions: [] };
+  }
+  return {
+    available: true,
+    sessions: [
+      ...sessions.map(session => ({
+        id: session.id,
+        agent: {
+          namespace: session.agent.namespace,
+          name: session.agent.name,
+        },
+      })),
+      {
+        id: FOREIGN_SESSION_ID,
+        agent: {
+          namespace: sessions[0].agent.namespace,
+          name: sessions[0].agent.name,
+        },
+      },
+      { id: RESTRICTED_SESSION_ID, agent: RESTRICTED_AGENT },
+    ],
+  };
 }
 
 const built = new WeakMap<

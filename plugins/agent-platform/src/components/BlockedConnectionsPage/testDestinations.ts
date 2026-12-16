@@ -35,18 +35,23 @@ export const NPM: BlockedDestination = {
       installation: 'lab',
       namespace: 'team-a',
       name: 'coder',
+      displayName: 'Code Helper',
       attempts: 17,
       lastAt: TEST_NOW - HOUR,
     },
   ],
   sessions: [
     {
+      id: 's-1',
       session: session('s-1', 'Fix the build'),
+      agent: { namespace: 'team-a', name: 'coder', displayName: 'Code Helper' },
       attempts: 15,
       lastAt: TEST_NOW - HOUR,
     },
     {
+      id: 's-2',
       session: session('s-2', 'Bump deps'),
+      agent: { namespace: 'team-a', name: 'coder', displayName: 'Code Helper' },
       attempts: 2,
       lastAt: TEST_NOW - 5 * HOUR,
     },

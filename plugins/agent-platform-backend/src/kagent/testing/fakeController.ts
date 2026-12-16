@@ -147,6 +147,12 @@ export type FakeControllerOptions = {
    */
   listableNamespaces?: Record<string, string[]>;
   /**
+   * The people (by email) the authorizer grants `get` on
+   * `SessionAllCreators`, so `ListSessions` with `all_creators` lists
+   * everyone's sessions; everyone else is refused it.
+   */
+  allCreators?: string[];
+  /**
    * What `SubscribeToTask` fails with before its first event, when set — a
    * controller mid-rollout answers `Unavailable`.
    */
@@ -441,14 +447,14 @@ export function createFakeController(
 
   function listSessions(ctx: HandlerContext, request: ListSessionsRequest) {
     const creator = creatorOf(ctx);
-    if (request.allCreators) {
+    if (request.allCreators && !options.allCreators?.includes(creator)) {
       throw new ConnectError(
         'not allowed to list all creators',
         Code.PermissionDenied,
       );
     }
     let mine = [...sessions.values()].filter(
-      session => creators.get(session.id) === creator,
+      session => request.allCreators || creators.get(session.id) === creator,
     );
     if (request.agent) {
       mine = mine.filter(

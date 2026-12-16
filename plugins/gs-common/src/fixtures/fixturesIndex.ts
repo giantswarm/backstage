@@ -256,15 +256,30 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
         {
           name: 'Blocked outgoing connections',
           shows:
-            'One row per destination, most attempts first, and tarragon (unreachable) named as not read; Network policies shows the notice with the count of the last 30 days and tarragon as not checked.',
+            'One row per destination, most attempts first, with its Environment column, and tarragon (unreachable) named as not read; Network policies shows the notice with the count of the last 30 days and tarragon as not checked.',
           path: '/customize/netpolicies/blocked',
         },
         {
           name: 'https://registry.npmjs.org',
           shows:
-            "Refused to two of your sessions and someone else's, on two gateway pods, one restarted: each agent with what allows it, your sessions named, the other counted.",
+            "Refused to two of your sessions and two of other people's, on two gateway pods, one restarted: each agent by display name with what allows it, your sessions named, someone else's of an agent you can see by its id and agent, the one of an agent you cannot see counted.",
           path: `${blocked}/https/registry.npmjs.org/443`,
         },
+        ...data.sessions
+          .map(session => session.installation)
+          .filter(
+            (other, index, all) =>
+              other !== installation &&
+              reachable(data).has(other) &&
+              all.indexOf(other) === index,
+          )
+          .slice(0, 1)
+          .map(other => ({
+            name: `https://registry.npmjs.org on ${other}`,
+            shows:
+              "Where kagent does not tell the person which agent other people's sessions run: they are counted, with no alert.",
+            path: `/customize/netpolicies/blocked/${other}/https/registry.npmjs.org/443`,
+          })),
         {
           name: 'tcp://db.example.internal:5432',
           shows:

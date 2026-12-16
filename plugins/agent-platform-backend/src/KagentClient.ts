@@ -494,8 +494,9 @@ export class KagentClient {
    * sessions it leaves out still exist.
    *
    * **For the caller only, never `all_creators`.** The controller scopes the
-   * list to the identity agentgateway derived from the bearer; the cross-user
-   * flag needs a separate authorization this plugin has no business asking for.
+   * list to the identity agentgateway derived from the bearer. The one
+   * cross-user read is {@link listSessionAgents}, which returns no more than
+   * each session's id and Agent.
    *
    * `agent` narrows the listing to one agent's sessions server-side — what an
    * agent page's "Recent sessions" asks.
@@ -542,6 +543,63 @@ export class KagentClient {
       create(ListSessionsResponseSchema, { sessions }),
     ) as Record<string, unknown>;
     return pageToken ? { ...listing, truncated: true } : listing;
+  }
+
+  /**
+   * Which Agent each session on the installation runs, everyone's included:
+   * `SessionService/ListSessions` with `all_creators`, which the controller
+   * allows only to a caller its authorizer grants `get` on the
+   * `SessionAllCreators` pseudo-resource. Only each session's id and Agent
+   * leave this method, never a title, an owner or a state: Blocked outgoing
+   * connections names the agent of a session the gateway refused, and the
+   * session by its id.
+   *
+   * A refusal is an answer, not a failure: `{available: false}`, so the page
+   * counts those sessions instead.
+   */
+  async listSessionAgents(options: KagentRequestOptions): Promise<{
+    available: boolean;
+    sessions: { id: string; agent: AgentRef }[];
+    truncated?: boolean;
+  }> {
+    const context: ErrorContext = {
+      call: rpcName(SessionService.method.listSessions),
+      endpoint: 'session agents',
+      missingResource: `The kagent API for installation '${this.installation.name}' has no sessions.`,
+    };
+    const sessions: { id: string; agent: AgentRef }[] = [];
+    let pageToken = '';
+    try {
+      for (let page = 0; page < MAX_SESSION_PAGES; page += 1) {
+        const token = pageToken;
+        const response = await this.sessionService.listSessions(
+          { allCreators: true, page: { limit: PAGE_SIZE, pageToken: token } },
+          this.callOptions(options),
+        );
+        for (const session of response.sessions) {
+          const agent = session.agent;
+          if (session.id && agent?.namespace && agent.name) {
+            sessions.push({
+              id: session.id,
+              agent: { namespace: agent.namespace, name: agent.name },
+            });
+          }
+        }
+        pageToken = response.page?.nextPageToken ?? '';
+        if (!pageToken) {
+          break;
+        }
+      }
+    } catch (error) {
+      const code = ConnectError.from(error).code;
+      if (code === Code.PermissionDenied || code === Code.Unauthenticated) {
+        return { available: false, sessions: [] };
+      }
+      throw this.mapError(error, context, options);
+    }
+    return pageToken
+      ? { available: true, sessions, truncated: true }
+      : { available: true, sessions };
   }
 
   /**

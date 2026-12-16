@@ -34,6 +34,7 @@ import {
   type BlockedSession,
   useEgressBlocks,
 } from '../../hooks/useEgressBlocks';
+import { useSessionAgentIndex } from '../../hooks/useSessionAgentIndex';
 import { BLOCK_WINDOW_LABELS, destinationIdOf } from '../../lib/egressBlocks';
 import {
   BLOCKED_CONNECTIONS_COPY as COPY,
@@ -101,10 +102,15 @@ function AgentRemedy({
   return (
     <EgressRemedyText
       destination={destination}
-      names={{ agent: agent.name, subject: agent.name }}
+      names={{ agent: agent.displayName, subject: agent.displayName }}
       remedy={remedyFor(destination.scheme)}
     />
   );
+}
+
+/** The person's own Session by its title; someone else's by its id. */
+function sessionTitle(row: BlockedSession): string {
+  return row.session ? (row.session.title ?? SESSION_TITLE_FALLBACK) : row.id;
 }
 
 function lastSeen(lastAt: number, now: number) {
@@ -139,7 +145,7 @@ function AgentsSection({
         defaultWidth: '1.2fr',
         cell: row => (
           <CellText
-            title={row.name}
+            title={row.displayName}
             description={row.namespace}
             href={hrefOf(row)}
           />
@@ -183,7 +189,7 @@ function AgentsSection({
     const href = hrefOf(row);
     return {
       id: row.id,
-      title: row.name,
+      title: row.displayName,
       ...(href ? { href } : {}),
       facts: [
         row.namespace,
@@ -243,12 +249,15 @@ function SessionsSection({
   now: number;
 }) {
   const sessionRoute = useRouteRef(sessionDetailRouteRef);
+  // Only the person's own Sessions open: kagent shows them no one else's.
   const hrefOf = useCallback(
     (row: BlockedSession) =>
-      sessionRoute?.({
-        installation: row.session.installation,
-        sessionId: row.session.sessionId,
-      }),
+      row.session
+        ? sessionRoute?.({
+            installation: row.session.installation,
+            sessionId: row.session.sessionId,
+          })
+        : undefined,
     [sessionRoute],
   );
   const columnsFor = useCallback(
@@ -260,7 +269,8 @@ function SessionsSection({
         defaultWidth: '2fr',
         cell: row => (
           <CellText
-            title={row.session.title ?? SESSION_TITLE_FALLBACK}
+            title={sessionTitle(row)}
+            description={row.session ? undefined : COPY.destination.notYours}
             href={hrefOf(row)}
           />
         ),
@@ -270,7 +280,7 @@ function SessionsSection({
         label: COPY.columns.agent,
         defaultWidth: '1fr',
         cell: row => (
-          <CellText title={row.session.agent?.name ?? COPY.noAgentKnown} />
+          <CellText title={row.agent?.displayName ?? COPY.noAgentKnown} />
         ),
       },
       {
@@ -295,20 +305,23 @@ function SessionsSection({
   const fit = useFittingColumns(columnsFor, { minWidths: SESSION_MIN_WIDTHS });
   const rows: SessionRow[] = destination.sessions.map(row => ({
     ...row,
-    id: row.session.sessionId,
+    id: row.id,
   }));
 
-  const noneOfYours =
-    rows.length === 0 && destination.sessionCount > 0
+  const others = destination.otherSessions;
+  // Where some are not named, that sentence says it all.
+  const noneNamed =
+    rows.length === 0 && destination.sessionCount > 0 && others.count === 0
       ? COPY.destination.noSessions
       : undefined;
   const notes = [
-    destination.sessionsUnread ? COPY.destination.sessionsUnread : noneOfYours,
-    !destination.sessionsUnread && destination.otherSessions.count > 0
+    destination.sessionsUnread ? COPY.destination.sessionsUnread : noneNamed,
+    !destination.sessionsUnread && others.count > 0
       ? COPY.destination.otherSessions(
-          destination.otherSessions.count,
-          destination.otherSessions.attempts,
-          listInSentence(destination.otherSessions.namespaces),
+          others.count,
+          others.attempts,
+          listInSentence(others.namespaces),
+          rows.length > 0,
         )
       : undefined,
     destination.unnamedActorAttempts > 0
@@ -325,10 +338,11 @@ function SessionsSection({
           const href = hrefOf(row);
           return {
             id: row.id,
-            title: row.session.title ?? SESSION_TITLE_FALLBACK,
+            title: sessionTitle(row),
             ...(href ? { href } : {}),
             facts: [
-              row.session.agent?.name,
+              row.agent?.displayName,
+              row.session ? undefined : COPY.destination.notYours,
               COPY.destination.meta(row.attempts),
               lastSeen(row.lastAt, now),
             ],
@@ -386,9 +400,11 @@ export function BlockedDestinationPage(params: BlockedDestinationParams) {
   const { customize, networkPolicies } = useCustomizePaths();
   const listRoute = useRouteRef(blockedConnectionsRouteRef);
   const [window, setWindow] = useBlockWindow();
+  const agentIndex = useSessionAgentIndex();
   const blocks = useEgressBlocks({
     window,
     installation: params.installation,
+    agentIndex,
   });
   const now = useNow(60_000);
   const id = destinationIdOf(params);

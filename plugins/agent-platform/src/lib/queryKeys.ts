@@ -653,3 +653,11 @@ export function egressBlocksQueryKey(
     rangeKey,
   ] as const;
 }
+
+/**
+ * Which agent each session on one installation runs, everyone's included
+ * (`listSessionAgents`): user-scoped, so never persisted.
+ */
+export function sessionAgentsQueryKey(installation: string) {
+  return ['agent-platform', 'kagent', 'session-agents', installation] as const;
+}

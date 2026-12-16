@@ -67,6 +67,8 @@ export const AGENT_PLATFORM_CACHE_BUSTER = 'api.kagent.dev/v1alpha3';
  */
 const USER_SCOPED_RESOURCES = new Set([
   'sessions',
+  // Which agent everyone's sessions run: who ran what, as the person may see it.
+  'session-agents',
   'me',
   'session',
   'session-tasks',

@@ -10,6 +10,7 @@ import type { EgressBlocksView } from '../../hooks/useEgressBlocks';
 import { networkPoliciesRouteRef } from '../../routes';
 import {
   BlockedConnectionsPage,
+  firstSortOf,
   sortBlockedDestinations,
 } from './BlockedConnectionsPage';
 import { FOLDED, NPM, TCP, view } from './testDestinations';
@@ -176,6 +177,76 @@ describe('BlockedConnectionsPage', () => {
       'tcp://db.example.internal:5432',
       'https://registry.npmjs.org',
     ]);
+  });
+});
+
+describe('BlockedConnectionsPage, its columns', () => {
+  const rowTitles = () =>
+    within(screen.getByRole('grid'))
+      .getAllByRole('row')
+      .slice(1)
+      .map(row => within(row).getAllByRole('rowheader')[0].textContent);
+
+  it('shows the environment in a column of its own, also for one', async () => {
+    mockBlocks.mockReturnValue(view({ destinations: [NPM] }));
+    await renderPage();
+    const grid = screen.getByRole('grid');
+
+    expect(
+      within(grid).getByRole('columnheader', { name: /Environment/ }),
+    ).toBeInTheDocument();
+    expect(within(grid).getByRole('rowheader')).toHaveTextContent(
+      /^https:\/\/registry\.npmjs\.org$/,
+    );
+  });
+
+  it('sorts Last seen newest first on its first click', async () => {
+    const older = { ...TCP, attempts: 50, lastAt: NPM.lastAt - 86_400_000 };
+    mockBlocks.mockReturnValue(view({ destinations: [older, NPM] }));
+    await renderPage();
+
+    await userEvent.click(
+      screen.getByRole('columnheader', { name: /Last seen/ }),
+    );
+    expect(rowTitles()).toEqual([
+      'https://registry.npmjs.org',
+      'tcp://db.example.internal:5432',
+    ]);
+  });
+
+  it('sorts Sessions most first on its first click', async () => {
+    const more = { ...TCP, attempts: 1, sessionCount: 9 };
+    mockBlocks.mockReturnValue(view({ destinations: [NPM, more] }));
+    await renderPage();
+
+    await userEvent.click(
+      screen.getByRole('columnheader', { name: /Sessions/ }),
+    );
+    expect(rowTitles()).toEqual([
+      'tcp://db.example.internal:5432',
+      'https://registry.npmjs.org',
+    ]);
+  });
+});
+
+describe('firstSortOf', () => {
+  it('starts counts and times high to low, names A to Z, and lets a second click turn them', () => {
+    const current = { column: 'destination', direction: 'ascending' } as const;
+    for (const column of ['attempts', 'sessions', 'lastSeen']) {
+      expect(
+        firstSortOf({ column, direction: 'ascending' }, current).direction,
+      ).toBe('descending');
+    }
+    expect(
+      firstSortOf({ column: 'installation', direction: 'ascending' }, current)
+        .direction,
+    ).toBe('ascending');
+    expect(
+      firstSortOf(
+        { column: 'lastSeen', direction: 'ascending' },
+        { column: 'lastSeen', direction: 'descending' },
+      ).direction,
+    ).toBe('ascending');
   });
 });
 
