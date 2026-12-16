@@ -755,4 +755,161 @@ describe('DefaultAuthConnector', () => {
       expect(memory.remember).toHaveBeenCalledWith('giantswarm-ad');
     });
   });
+  describe('login flow', () => {
+    const popupResponse = { providerInfo: { idToken: 'id', scope: 'openid' } };
+
+    function popupError(name: string, message: string): Error {
+      const error = new Error(message);
+      error.name = name;
+      return error;
+    }
+
+    function createLoginConnector(options: {
+      prefersRedirect: boolean;
+      redirectFlowConfigured?: boolean;
+    }) {
+      const navigate = jest.fn();
+      const connector = new DefaultAuthConnector({
+        cookieQueue: new ProviderCookieQueue(undefined),
+        configApi: {
+          getOptionalBoolean: jest
+            .fn()
+            .mockReturnValue(options.redirectFlowConfigured ?? false),
+        } as unknown as ConfigApi,
+        discoveryApi,
+        environment: 'production',
+        provider: { id: 'oidc-gazelle', title: 'gazelle', icon: () => null },
+        oauthRequestApi,
+        isMainProvider: true,
+        prefersRedirect: () => options.prefersRedirect,
+        navigate,
+      });
+      return { connector, navigate };
+    }
+
+    function signIn(connector: DefaultAuthConnector<unknown>) {
+      return connector.createSession({
+        scopes: new Set(['openid']),
+        instantPopup: true,
+      });
+    }
+
+    // A redirect never resolves: wait for the navigation instead.
+    async function redirectQuery(
+      navigate: jest.Mock,
+    ): Promise<URLSearchParams> {
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(navigate).toHaveBeenCalledTimes(1);
+      const [url] = navigate.mock.calls[0];
+      expect(
+        String(url).startsWith('http://backend/api/auth/oidc-gazelle/start?'),
+      ).toBe(true);
+      return new URL(url).searchParams;
+    }
+
+    beforeEach(() => {
+      (openLoginPopup as jest.Mock).mockReset();
+    });
+
+    it('opens the popup on a desktop', async () => {
+      (openLoginPopup as jest.Mock).mockResolvedValue(popupResponse);
+      const { connector, navigate } = createLoginConnector({
+        prefersRedirect: false,
+      });
+
+      await expect(signIn(connector)).resolves.toEqual(popupResponse);
+
+      expect(openLoginPopup).toHaveBeenCalledTimes(1);
+      expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it('redirects on a phone or tablet, back to the page it started from', async () => {
+      const { connector, navigate } = createLoginConnector({
+        prefersRedirect: true,
+      });
+
+      signIn(connector);
+      const query = await redirectQuery(navigate);
+
+      expect(openLoginPopup).not.toHaveBeenCalled();
+      expect(query.get('flow')).toBe('redirect');
+      expect(query.get('redirectUrl')).toBe(window.location.href);
+      expect(query.get('origin')).toBe(window.location.origin);
+      expect(query.get('scope')).toBe('openid');
+    });
+
+    it('redirects every device when the redirect flow is configured', async () => {
+      const { connector, navigate } = createLoginConnector({
+        prefersRedirect: false,
+        redirectFlowConfigured: true,
+      });
+
+      signIn(connector);
+      const query = await redirectQuery(navigate);
+
+      expect(openLoginPopup).not.toHaveBeenCalled();
+      expect(query.get('flow')).toBe('redirect');
+    });
+
+    it('falls back to the redirect when the browser blocks the popup', async () => {
+      (openLoginPopup as jest.Mock).mockRejectedValue(
+        popupError('PopupRejectedError', 'Failed to open auth popup.'),
+      );
+      const { connector, navigate } = createLoginConnector({
+        prefersRedirect: false,
+      });
+
+      signIn(connector);
+      const query = await redirectQuery(navigate);
+
+      expect(openLoginPopup).toHaveBeenCalledTimes(1);
+      expect(query.get('flow')).toBe('redirect');
+      expect(query.get('redirectUrl')).toBe(window.location.href);
+    });
+
+    it('does not redirect when the person closes the popup', async () => {
+      (openLoginPopup as jest.Mock).mockRejectedValue(
+        popupError('PopupClosedError', 'Login failed, popup was closed'),
+      );
+      const { connector, navigate } = createLoginConnector({
+        prefersRedirect: false,
+      });
+
+      await expect(signIn(connector)).rejects.toThrow('popup was closed');
+
+      expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it('chooses the flow the same way for a re-login the login dialog asks for', async () => {
+      (openLoginPopup as jest.Mock).mockRejectedValue(
+        popupError('PopupRejectedError', 'Failed to open auth popup.'),
+      );
+      let onAuthRequest: (scopes: Set<string>) => Promise<unknown> = () =>
+        Promise.resolve();
+      const navigate = jest.fn();
+      const connector = new DefaultAuthConnector({
+        cookieQueue: new ProviderCookieQueue(undefined),
+        configApi,
+        discoveryApi,
+        environment: 'production',
+        provider: { id: 'oidc-gazelle', title: 'gazelle', icon: () => null },
+        oauthRequestApi: {
+          createAuthRequester: jest.fn(options => {
+            onAuthRequest = options.onAuthRequest;
+            return jest.fn();
+          }),
+          authRequest$: jest.fn(),
+        } as unknown as OAuthRequestApi,
+        isMainProvider: true,
+        prefersRedirect: () => false,
+        navigate,
+      });
+      expect(connector).toBeDefined();
+
+      onAuthRequest(new Set(['openid']));
+      const query = await redirectQuery(navigate);
+
+      expect(query.get('flow')).toBe('redirect');
+    });
+  });
 });

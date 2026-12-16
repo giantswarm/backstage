@@ -355,6 +355,21 @@ scope. Add a client scope named `groups` with a Group Membership mapper (claim
 `groups`, full path off) and attach it to the client as a default scope, or the
 login fails with `invalid_scope` on the base set as well.
 
+## Sign-in: popup or redirect
+
+The portal signs in, and asks for a new sign-in when a session ends, through a
+popup on a desktop and through a full-page redirect on a phone or tablet, whose
+browsers block popups by default. The redirect returns to the page the sign-in
+started from, and the sign-in page picks up the new session without asking
+again. A desktop browser that blocks the popup gets the redirect instead; a
+popup the person closes stays a cancelled sign-in. The desktop keeps the popup
+because a redirect reloads the page, and anything unsaved on it is lost.
+
+`enableExperimentalRedirectFlow: true` (a top-level frontend setting, upstream
+Backstage's) makes every device use the redirect. Both flows send Dex the same
+callback URL, `<backend>/api/auth/<provider>/handler/frame`, so the redirect
+needs nothing registered beyond what the popup already uses.
+
 ## Cluster details page resources
 
 The cluster details page allows you to configure resource links that will be displayed in place of the default links.
