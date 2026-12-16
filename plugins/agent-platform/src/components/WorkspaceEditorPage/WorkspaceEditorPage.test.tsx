@@ -1374,6 +1374,23 @@ describe('WorkspaceEditorPage blocked save', () => {
     await waitFor(() => expect(mockNavigate).toHaveBeenCalled());
   });
 
+  it('keeps the draft visible when the workspace disappears after a conflict', async () => {
+    const { fake, workspaces } = await openForEdit();
+    fake.onWrite('update_workspace', () => {
+      workspaces.pop();
+      throw new Error(
+        'update workspace: the workspace changed since it was read; read it again and retry',
+      );
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await screen.findByRole('alert');
+    await settlePreview();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'The workspace changed since you opened it',
+    );
+    expect(screen.getByTestId('workspace-source-0')).toBeInTheDocument();
+  });
+
   it('announces a refusal that names no field', async () => {
     const fake = createWorkspaceManagerFake({
       providers: [GITHUB],

@@ -761,7 +761,7 @@ function EditorBody({
   if (gate) {
     return <WorkspaceEditorGate gate={gate} installation={installation} />;
   }
-  if (loadError) {
+  if (loadError && !draft) {
     return (
       <Alert
         status="danger"
