@@ -21,6 +21,8 @@ import {
   musterInstallationsQueryKey,
   OWNER_FACET_ID,
   OWNER_LABEL,
+  organizationOwnerLabel,
+  OwnerCell,
   useLinkedOwners,
   useOwnerFilterAddress,
   useOwnersOfInstallation,
@@ -285,21 +287,17 @@ export function CustomizeNetworkPoliciesPanel({
   const linkedOwners = useLinkedOwners();
   const linkedOwnersKey = linkedOwners.key;
   const listRows = useMemo<Row[]>(() => {
-    // A public namespace always adds its namespace, so it never reads as
-    // its organization's own; the rest add theirs where two read alike.
     const labels = connectorOwnerLabels(
       new Map(
-        policies.rows
-          .filter(row => row.source.kind !== 'public')
-          .map(row => [row.source.owner, row.source.ownerName]),
+        policies.rows.map(({ source }) => [
+          source.owner,
+          organizationOwnerLabel(source.ownerName, source.kind === 'public'),
+        ]),
       ),
     );
     return policies.rows.map(row => ({
       ...row,
-      ownerLabel:
-        row.source.kind === 'public'
-          ? `${row.source.ownerName} (${row.source.namespace})`
-          : (labels.get(row.source.owner) ?? row.source.ownerName),
+      ownerLabel: labels.get(row.source.owner) ?? row.source.ownerName,
     }));
   }, [policies.rows]);
   const facets = useMemo<CatalogFacet<Row>[]>(() => {
@@ -410,11 +408,7 @@ export function CustomizeNetworkPoliciesPanel({
         isSortable: true,
         defaultWidth: '1.2fr',
         cell: row => (
-          <Cell>
-            <Text variant="body-medium" truncate title={row.ownerLabel}>
-              {row.ownerLabel}
-            </Text>
-          </Cell>
+          <OwnerCell label={row.ownerLabel} namespace={row.source.namespace} />
         ),
       },
       {

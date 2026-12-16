@@ -1729,6 +1729,10 @@ export class AgentManagerFixtureState {
       accepted: true,
       // kagent finds no key Secret for a model whose key is missing.
       resolvedRefs: !model.keyMissing,
+      ...(model.secret && {
+        credentialSecret: model.secret,
+        credentialKey: model.key,
+      }),
       default: model.default,
       ...(model.helmRelease && { managedBy: 'Helm' }),
       ...(model.displayName && { displayName: model.displayName }),
@@ -2030,16 +2034,33 @@ export class AgentManagerFixtureState {
     }
     const provider = (request.provider ?? 'OpenAI') as FixtureModel['provider'];
     const vertex = isVertexProvider(provider);
+    const credential = request.credentialSecret
+      ? this.modelsIn(installation, namespace).find(
+          other =>
+            other.secret === request.credentialSecret &&
+            other.key === request.credentialKey &&
+            other.provider === provider &&
+            !other.keyMissing,
+        )
+      : undefined;
+    if (request.credentialSecret && !credential) {
+      throw refusal(
+        'not_found',
+        'No model uses that credential reference in this namespace.',
+      );
+    }
     const model: FixtureModel = {
       namespace,
       name,
       provider,
       model: request.model ?? '',
       default: false,
-      secret: organization
-        ? `${name}-model-key`
-        : `${PLATFORM_CREDENTIAL_PREFIX}${name}`,
-      key: keyNameOf(provider),
+      secret:
+        credential?.secret ??
+        (organization
+          ? `${name}-model-key`
+          : `${PLATFORM_CREDENTIAL_PREFIX}${name}`),
+      key: credential?.key ?? keyNameOf(provider),
     };
     this.configureModel(model, request, true);
     if (request.noCredential) {

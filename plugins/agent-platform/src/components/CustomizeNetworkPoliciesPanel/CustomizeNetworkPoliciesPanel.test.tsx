@@ -225,7 +225,7 @@ describe('CustomizeNetworkPoliciesPanel', () => {
     // organization's own.
     const table = screen.getByRole('grid');
     expect(
-      within(table).getByText('Bramble Heather (public-agents-bramble)'),
+      within(table).getByText('Bramble Heather · Public'),
     ).toBeInTheDocument();
     expect(within(table).getByText('Platform')).toBeInTheDocument();
   });
@@ -345,7 +345,7 @@ describe('CustomizeNetworkPoliciesPanel', () => {
     ).toEqual([
       expect.stringMatching(/^Platform/),
       expect.stringMatching(/^Bramble Heather \d/),
-      expect.stringMatching(/^Bramble Heather \(public-agents-bramble\)/),
+      expect.stringMatching(/^Bramble Heather · Public/),
       expect.stringMatching(/^Juniper Sage/),
     ]);
     await userEvent.click(screen.getByRole('option', { name: /^Platform/ }));
@@ -518,9 +518,7 @@ describe('CustomizeNetworkPoliciesPanel', () => {
     await renderPanel();
 
     expect(
-      within(screen.getByRole('grid')).getByText(
-        'Bramble Heather (public-agents-bramble)',
-      ),
+      within(screen.getByRole('grid')).getByText('Bramble Heather · Public'),
     ).toBeInTheDocument();
   });
 
