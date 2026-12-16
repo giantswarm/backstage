@@ -76,7 +76,10 @@ export class UrlElicitationAnswers {
 
   constructor(
     private readonly consentApi: ExternalUrlConsentApi,
-    private readonly options: { waitForPage?: boolean } = {},
+    private readonly options: {
+      waitForPage?: boolean;
+      pagePurpose?: (url: string) => 'credential' | undefined;
+    } = {},
   ) {}
 
   /** The retry's answer to the elicitations of a call of `tool`. */
@@ -108,10 +111,12 @@ export class UrlElicitationAnswers {
       return 'cancel';
     }
     this.asked.add(key);
+    const purpose = this.options.pagePurpose?.(elicitation.url);
     return this.consentApi.open({
       url: elicitation.url,
       requester,
       message: elicitation.message,
+      ...(purpose ? { purpose } : {}),
       ...(this.options.waitForPage ? { target: 'popup' as const } : {}),
       ...(waiting ? { waiting } : {}),
     });

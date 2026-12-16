@@ -280,7 +280,11 @@ const notSaved = async () => ({
 });
 
 /** How the key writes are called: the key is entered on credential-api's page. */
-const KEY_PAGE = { urlElicitation: true, waitForPage: true };
+const KEY_PAGE = {
+  urlElicitation: true,
+  waitForPage: true,
+  pagePurpose: expect.any(Function),
+};
 
 beforeEach(() => {
   analyticsApi.captureEvent.mockClear();

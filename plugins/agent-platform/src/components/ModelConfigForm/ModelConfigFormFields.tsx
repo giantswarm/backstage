@@ -268,8 +268,8 @@ export function ModelConfigFormFields({
             ) : null}
             {!values.noCredential && mode === 'create' && (
               <Text>
-                After you save, a window opens where you enter the key. The
-                portal never sees it.
+                After you save, enter the key in the credential window. You may
+                need to sign in there.
               </Text>
             )}
             {!values.noCredential && mode === 'edit' && (

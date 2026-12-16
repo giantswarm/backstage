@@ -122,13 +122,14 @@ describe('ExternalUrlConsentDialogHost', () => {
       url: 'https://credentials.example.com/credentials/op-1',
       requester: 'agent-manager',
       target: 'popup',
+      purpose: 'credential',
     });
 
     expect(await screen.findByRole('dialog')).toHaveTextContent(
-      'agent-manager asks you to open this page in a new window.',
+      'This opens in a new window. You may be asked to sign in.',
     );
     await userEvent.click(
-      screen.getByRole('button', { name: 'Open page in new window' }),
+      screen.getByRole('button', { name: 'Open credential page' }),
     );
 
     await expect(answered).resolves.toBe('accept');
@@ -150,6 +151,7 @@ describe('ExternalUrlConsentDialogHost', () => {
         url: 'https://credentials.example.com/credentials/op-1',
         requester: 'agent-manager',
         target: 'popup',
+        purpose: 'credential',
         waiting: true,
       });
 
