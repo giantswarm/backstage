@@ -95,7 +95,11 @@ describe('AgentManagerClient URL elicitation writes', () => {
       'x_agent-manager_set_organization_model',
       expect.objectContaining({ organization: 'acme', name: 'model' }),
       'inst-1',
-      { urlElicitation: true, waitForPage: true },
+      {
+        urlElicitation: true,
+        waitForPage: true,
+        pagePurpose: expect.any(Function),
+      },
     );
   });
 
@@ -123,19 +127,29 @@ describe('AgentManagerClient URL elicitation writes', () => {
         requestId: 'req-1',
       },
       'inst-1',
-      { urlElicitation: true, waitForPage: true },
+      {
+        urlElicitation: true,
+        waitForPage: true,
+        pagePurpose: expect.any(Function),
+      },
     );
   });
 
   it.each([
     ['cancelled', new MusterInputNotAcceptedError('cancel')],
     [
+      'cancelled in the credential window',
+      new Error(
+        'conflict: entering credential model-key was cancelled; nothing was written. Call again with another requestId to start over',
+      ),
+    ],
+    [
       'still waited for',
       new MusterInputRequiredError('Enter the key', [], 's'),
     ],
   ])(
     'ends a write whose key page the person %s in KeyNotSavedError',
-    async (_, error) => {
+    async (outcome, error) => {
       const { api } = makeMusterApi(async () => {
         throw error;
       });
@@ -149,7 +163,13 @@ describe('AgentManagerClient URL elicitation writes', () => {
           key: 'apiKey',
           requestId: 'req-1',
         }),
-      ).rejects.toBeInstanceOf(KeyNotSavedError);
+      ).rejects.toMatchObject({
+        name: KeyNotSavedError.name,
+        message:
+          outcome === 'still waited for'
+            ? 'The key was not saved, so nothing was written.'
+            : 'Credential request cancelled. No changes were made.',
+      });
     },
   );
 

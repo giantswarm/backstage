@@ -161,6 +161,16 @@ const URL_ELICITATION_TOOLS: ReadonlySet<AgentManagerTool> = new Set([
   AGENT_MANAGER_TOOLS.replaceOrganizationCredential,
 ]);
 
+function credentialPagePurpose(href: string): 'credential' | undefined {
+  try {
+    return /^\/credentials\/[0-9a-f]{48}$/.test(new URL(href).pathname)
+      ? 'credential'
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * `erases` with every list present: agent-manager answers them `null` when
  * the organization has no namespace yet and only organization-operator's
@@ -354,20 +364,33 @@ export class AgentManagerClient {
         args,
         this.installation,
         ...(URL_ELICITATION_TOOLS.has(tool)
-          ? [{ urlElicitation: true, waitForPage: true }]
+          ? [
+              {
+                urlElicitation: true,
+                waitForPage: true,
+                pagePurpose: credentialPagePurpose,
+              },
+            ]
           : []),
       );
     } catch (error) {
-      // The person left the key's page (Cancel, decline, or more Continues
-      // than muster-react waits for): nothing was written.
-      if (
-        URL_ELICITATION_TOOLS.has(tool) &&
-        (error instanceof MusterInputNotAcceptedError ||
-          error instanceof MusterInputRequiredError)
-      ) {
-        throw new KeyNotSavedError({ cause: error });
+      const failure = classifyAgentManagerError(error);
+      if (URL_ELICITATION_TOOLS.has(tool)) {
+        if (
+          error instanceof MusterInputNotAcceptedError ||
+          (failure instanceof AgentManagerError &&
+            failure.code === 'conflict' &&
+            /^entering credential \S+ was cancelled; nothing was written\./.test(
+              failure.message,
+            ))
+        ) {
+          throw new KeyNotSavedError({ cause: error, cancelled: true });
+        }
+        if (error instanceof MusterInputRequiredError) {
+          throw new KeyNotSavedError({ cause: error });
+        }
       }
-      throw classifyAgentManagerError(error);
+      throw failure;
     }
     // The proxy parses a JSON text payload for us; a tool that answered a
     // bare string (an older aggregator, a plain-text answer) is parsed here.

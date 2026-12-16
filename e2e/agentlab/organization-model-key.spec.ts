@@ -46,7 +46,9 @@ async function organizationLabel(): Promise<string> {
 async function openConsented(page: Page): Promise<Page> {
   const consent = page.getByRole('dialog', { name: /^Open a page for / });
   const opened = page.context().waitForEvent('page');
-  await consent.getByRole('button', { name: /^Open page/ }).click();
+  await consent
+    .getByRole('button', { name: /^Open (?:credential )?page/ })
+    .click();
   const window = await opened;
   await window.waitForLoadState('domcontentloaded');
   return window;

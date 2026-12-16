@@ -106,7 +106,11 @@ it('sets the installation default through agent-manager without a credential val
       requestId: expect.any(String),
     },
     'gazelle',
-    { urlElicitation: true, waitForPage: true },
+    {
+      urlElicitation: true,
+      waitForPage: true,
+      pagePurpose: expect.any(Function),
+    },
   );
   expect(analyticsApi.captureEvent).toHaveBeenCalledTimes(1);
   expect(analyticsApi.captureEvent).toHaveBeenCalledWith(
@@ -153,7 +157,11 @@ it("moves the mark of an organization's public model by the organization's name 
       requestId: expect.any(String),
     },
     'gazelle',
-    { urlElicitation: true, waitForPage: true },
+    {
+      urlElicitation: true,
+      waitForPage: true,
+      pagePurpose: expect.any(Function),
+    },
   );
 });
 
@@ -295,7 +303,11 @@ describe('in an organization applied from git, where agent-manager opens pull re
       'x_agent-manager_set_organization_model',
       expect.objectContaining({ default: true, mode: 'commit' }),
       'gazelle',
-      { urlElicitation: true, waitForPage: true },
+      {
+        urlElicitation: true,
+        waitForPage: true,
+        pagePurpose: expect.any(Function),
+      },
     );
     expect(saved).toEqual({ commit: PULL_REQUEST });
     await waitFor(() =>

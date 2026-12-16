@@ -259,7 +259,7 @@ export function organizationModeUnknown(namespace: string): string {
 
 /** What a content write's pull request does once merged. */
 export const CONTENT_PULL_REQUEST_NEXT =
-  'The change applies once the pull request is merged.';
+  'The change takes effect after the pull request merges and Flux applies it.';
 
 /** Why a content write in mode commit opened no pull request. */
 export const CONTENT_PULL_REQUEST_UNCHANGED = 'git already holds this change.';
