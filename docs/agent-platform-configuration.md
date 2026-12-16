@@ -181,6 +181,10 @@ Platform Manager supplies these settings for the installations the portal lists.
 Omitting the flags keeps base-domain derivation. The public muster address is
 derived from `baseDomain` even when its backend traffic uses a tunnel. If
 browser pages use a custom address, set `muster.installations[].publicUrl`.
+Backend plugins can refer to these installations by name in their
+`muster.installation` settings. Keep any explicit OAuth provider mappings and
+other overrides under `muster.installations`. Entries for installations with
+a derived endpoint can omit `url`.
 
 ### `mimirEnabled` — the Usage metrics prerequisite
 

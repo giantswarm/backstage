@@ -1,12 +1,50 @@
+import { mockServices } from '@backstage/backend-test-utils';
 import { ConfigReader } from '@backstage/config';
 import { AuthLoginResult } from './authLogin';
 import { MusterAuthRequiredError } from './MusterMcpClient';
 import {
   asConnected,
+  MusterServerClient,
   MusterServerGateway,
   MusterServerNotConnectedError,
   readMusterServerRef,
 } from './serverGateway';
+
+describe('MusterServerClient.fromConfig', () => {
+  const logger = mockServices.logger.mock();
+  const plans = { muster: { installation: 'gazelle', server: 'github' } };
+
+  it('resolves a named fleet installation without an explicit muster list', () => {
+    const config = new ConfigReader({
+      plans,
+      gs: {
+        installations: {
+          gazelle: {
+            baseDomain: 'gazelle.example.test',
+            agentPlatform: { muster: { enabled: true } },
+          },
+        },
+      },
+    });
+
+    expect(MusterServerClient.fromConfig(config, logger, 'plans')?.server).toBe(
+      'github',
+    );
+  });
+
+  it('rejects a name without a resolved endpoint', () => {
+    const config = new ConfigReader({
+      plans,
+      gs: { installations: { other: { baseDomain: 'other.example.test' } } },
+    });
+
+    expect(() =>
+      MusterServerClient.fromConfig(config, logger, 'plans'),
+    ).toThrow(
+      "plans.muster.installation 'gazelle' has no resolved muster endpoint",
+    );
+  });
+});
 
 /** Muster's refusal to open a connection for a session without a grant. */
 const NOT_AUTHENTICATED =

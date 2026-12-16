@@ -11,8 +11,8 @@ import {
   McpContentItem,
   MusterAuthRequiredError,
   MusterMcpClient,
-  readMusterInstallationsFromConfig,
 } from './MusterMcpClient';
+import { resolveMusterInstallations } from './musterInstallations';
 
 /**
  * Where a backend plugin finds the MCP server it works with: a server
@@ -20,7 +20,7 @@ import {
  * `<plugin>.muster` by {@link readMusterServerRef}.
  */
 export interface MusterServerRef {
-  /** Name of the muster installation in `muster.installations`. */
+  /** Name of the muster installation. */
   installation: string;
   /** Name of the MCPServer in that muster (the `core_auth_login` target). */
   server: string;
@@ -106,12 +106,13 @@ export class MusterServerClient implements MusterServerGateway {
     if (!ref) {
       return undefined;
     }
-    const installation = readMusterInstallationsFromConfig(config, logger).get(
-      ref.installation,
-    );
+    const installation = resolveMusterInstallations(
+      config,
+      logger,
+    ).installations.get(ref.installation);
     if (!installation) {
       throw new Error(
-        `${key}.muster.installation '${ref.installation}' is not listed in muster.installations`,
+        `${key}.muster.installation '${ref.installation}' has no resolved muster endpoint`,
       );
     }
     return new MusterServerClient(
