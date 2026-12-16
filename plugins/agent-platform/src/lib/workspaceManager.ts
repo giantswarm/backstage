@@ -137,15 +137,20 @@ export type WorkspaceCondition = {
   message?: string;
 };
 
+export type WorkspaceVersion = {
+  /** Opaque version of the spec, unchanged by status updates. */
+  etag?: string;
+  /** Fallback for managers without etags. */
+  resourceVersion?: string;
+};
+
 /** A workspace as `list_workspaces` and the writes return it. */
-export type Workspace = {
+export type Workspace = WorkspaceVersion & {
   name: string;
   /** The Organization the workspace belongs to, for good. */
   organization: string;
   sources: WorkspaceSource[];
   sizing?: WorkspaceSizing;
-  /** What `update_workspace` refuses a stale write against. */
-  resourceVersion: string;
   createdAt: string;
   /** Being deleted: no new Session starts on it. */
   deleting?: boolean;
@@ -237,14 +242,12 @@ export type CreateWorkspaceInput = {
   sizing?: WorkspaceSizing;
 };
 
-export type UpdateWorkspaceInput = {
+export type UpdateWorkspaceInput = WorkspaceVersion & {
   name: string;
   /** Replace the current sources. */
   sources: WorkspaceSource[];
   /** Kept when omitted; `{}` clears the overrides. */
   sizing?: WorkspaceSizing;
-  /** From `get_workspace`: the update is refused when it changed since. */
-  resourceVersion?: string;
 };
 
 /** `delete_workspace`: the Sessions that still have a directory on it. */

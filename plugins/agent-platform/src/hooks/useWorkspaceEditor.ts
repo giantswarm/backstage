@@ -20,6 +20,7 @@ import {
   classifyWorkspaceManagerError,
   type ListRepositoriesInput,
   type Workspace,
+  type WorkspaceVersion,
   type WorkspacePreview,
 } from '../lib/workspaceManager';
 
@@ -281,8 +282,18 @@ export type SaveWorkspace = {
   draft: WorkspaceDraft;
   organization: string;
   /** Set when editing: the stored workspace's version. */
-  edit?: { resourceVersion?: string };
+  edit?: WorkspaceVersion;
 };
+
+function specChanged(before: WorkspaceVersion, after: Workspace) {
+  if (before.etag !== undefined && after.etag !== undefined) {
+    return before.etag !== after.etag;
+  }
+  return (
+    before.resourceVersion !== undefined &&
+    after.resourceVersion !== before.resourceVersion
+  );
+}
 
 /**
  * `create_workspace` or `update_workspace` as the person. The manager checks
@@ -291,7 +302,7 @@ export type SaveWorkspace = {
  * every change to its spec, so a save records that sync as awaited: the list
  * and the page say Synchronizing until it ends, behind a sync that already
  * ran. `update_workspace` writes only the spec, against the version the
- * editor read, so an answer with that same `resourceVersion` changed nothing
+ * editor read, so an answer with that same version changed nothing
  * and starts no sync; without a version read, none is expected either.
  */
 export function useSaveWorkspace(client: WorkspaceManagerClient | undefined) {
@@ -306,14 +317,11 @@ export function useSaveWorkspace(client: WorkspaceManagerClient | undefined) {
         throw new Error('The workspace-manager is not reachable.');
       }
       return edit
-        ? client.updateWorkspace(toUpdateInput(draft, edit.resourceVersion))
+        ? client.updateWorkspace(toUpdateInput(draft, edit))
         : client.createWorkspace(toCreateInput(draft, organization));
     },
     onSuccess: (workspace: Workspace, { edit }) => {
-      const changed = edit
-        ? edit.resourceVersion !== undefined &&
-          workspace.resourceVersion !== edit.resourceVersion
-        : true;
+      const changed = !edit || specChanged(edit, workspace);
       if (client && changed) {
         awaitSync(queryClient, client.installation, workspace.name, {
           cause: edit ? 'changed' : 'created',

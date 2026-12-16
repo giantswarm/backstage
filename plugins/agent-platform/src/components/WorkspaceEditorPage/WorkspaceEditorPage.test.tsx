@@ -848,6 +848,7 @@ function storedWorkspace(selection: Partial<WorkspaceSource>): Workspace {
     name: 'portal',
     organization: 'acme',
     sources: [{ provider: 'github', owner: 'acme', ...selection }],
+    etag: 'spec-1',
     resourceVersion: '7',
     createdAt: '2026-10-01T00:00:00Z',
     repositories: 0,
@@ -1327,6 +1328,39 @@ describe('WorkspaceEditorPage blocked save', () => {
       ),
     );
     await waitFor(() => expect(owner).toHaveFocus());
+  });
+
+  async function openForEdit() {
+    const workspaces = [storedWorkspace({ repositories: ['portal'] })];
+    const fake = createWorkspaceManagerFake({
+      providers: [GITHUB],
+      repositories: ACME,
+      workspaces,
+    });
+    await render(fake, { name: 'portal' });
+    await screen.findByTestId('workspace-source-0');
+    return { fake, workspaces };
+  }
+
+  it('saves with only the etag after a status update', async () => {
+    const { fake, workspaces } = await openForEdit();
+    workspaces[0] = { ...workspaces[0], resourceVersion: '8' };
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalled());
+    const [update] = fake.callsOf('update_workspace');
+    expect(update.etag).toBe('spec-1');
+    expect(update).not.toHaveProperty('resourceVersion');
+  });
+
+  it('asks to reopen the workspace when the etag is stale', async () => {
+    const { workspaces } = await openForEdit();
+    workspaces[0] = { ...workspaces[0], etag: 'spec-2', resourceVersion: '8' };
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The workspace changed since you opened it. Reopen it to see the change, then edit again.',
+    );
   });
 
   it('announces a refusal that names no field', async () => {
