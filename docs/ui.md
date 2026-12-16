@@ -306,6 +306,11 @@ filter, a drawer) and on Back or Forward, where the browser restores it. `McpSer
 `AgentsRouter` (agent-platform) use it; a new section router does the same
 rather than writing its own `window.scrollTo` effect.
 
+In the Agent Platform shell, `ShellMain` (`packages/app`) calls it too, once
+for every page in the shell, so a section router there that does not call it
+(Sessions, for one) still opens a linked page at its top. The routers keep
+their own call for the classic layout, where the shell is off.
+
 ## Full-height sidebars and scroll containment
 
 There is no bui `ScrollArea`, and the app shell gives a page nothing to inherit a

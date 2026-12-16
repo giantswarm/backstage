@@ -8,6 +8,7 @@ import {
 } from 'react';
 import { useSidebarPinState } from '@backstage/core-components';
 import { makeStyles } from '@material-ui/core/styles';
+import { useScrollToTopOnNavigation } from '@giantswarm/backstage-plugin-ui-react';
 import { useContentOffset, useRailWidth } from '../RailWidthProvider';
 import { useToastHeight } from './toastHeight';
 
@@ -60,7 +61,9 @@ function useEasesPinChange(): boolean {
  * core-components `Page` does), so every page has exactly one. A role rather
  * than a `<main>` element: switching the element would remount the page.
  * Mounted once per shell, it also publishes the toasts' height for the room
- * pages leave under them (`useToastHeight`).
+ * pages leave under them (`useToastHeight`), and opens every page a link
+ * leads to at its top (`useScrollToTopOnNavigation`), whichever section's
+ * router renders it.
  *
  * Its left edge is the rail's width, expanded (and resizable) or collapsed,
  * from `useRailInset`, the same value the rail is drawn at: SidebarPage pads
@@ -71,6 +74,7 @@ function useEasesPinChange(): boolean {
 export function ShellMain({ children }: { children: ReactNode }) {
   const classes = useStyles();
   useToastHeight();
+  useScrollToTopOnNavigation();
   const offset = useContentOffset();
   const easesPinChange = useEasesPinChange();
   const ref = useRef<HTMLDivElement>(null);

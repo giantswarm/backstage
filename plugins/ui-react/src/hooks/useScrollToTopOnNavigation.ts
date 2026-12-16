@@ -9,7 +9,9 @@ import { useLocation, useNavigationType } from 'react-router-dom';
  * the position, and so does Back or Forward: there the browser restores where
  * the person was.
  *
- * Call it once, in the router of a section whose pages link to each other.
+ * The Agent Platform shell calls it once for all its pages (`ShellMain`).
+ * Elsewhere, call it once, in the router of a section whose pages link to
+ * each other.
  */
 export function useScrollToTopOnNavigation() {
   const { pathname } = useLocation();
