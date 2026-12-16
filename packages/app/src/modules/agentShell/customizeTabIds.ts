@@ -8,6 +8,7 @@ export const CUSTOMIZE_TAB_IDS = [
   'workspaces',
   'toolchains',
   'netpolicies',
+  'credentials',
 ] as const;
 
 export type CustomizeTabId = (typeof CUSTOMIZE_TAB_IDS)[number];

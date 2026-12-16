@@ -950,6 +950,8 @@ export type AgentManagerModelConfig = {
   accepted: boolean | null;
   /** The ResolvedRefs condition (its key Secret found, say); null while unreported. */
   resolvedRefs?: boolean | null;
+  credentialSecret?: string;
+  credentialKey?: string;
   /** The Accepted condition's message. */
   message?: string;
   managedBy?: string;

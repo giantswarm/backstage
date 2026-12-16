@@ -565,6 +565,22 @@ export const AgentgatewayRequestsTotal = {
   source: 'agentgateway',
 } as const satisfies PrometheusMetric;
 
+/**
+ * The Substrate egress gateway's refusals (`atenet-egress` in `ate-system`):
+ * one series per gateway pod, actor and refused destination. Labels:
+ * `ate_atespace` (the agent's namespace), `ate_actor_name` (`session-<id>`
+ * for a kagent Session), `scheme`, `host` and `port`. Past the gateway's
+ * series bound the host or the actor reads `other`. Each pod counts on its
+ * own and from zero after a restart.
+ */
+export const AgentgatewayAtenetEgressRefusalsTotal = {
+  name: 'agentgateway_atenet_egress_refusals_total',
+  description:
+    "Requests the egress gateway refused because the actor's egress does not allow the destination, per pod, actor and destination. A series is born at its first refusal, so its first sample counts too.",
+  type: 'counter',
+  source: 'atenet-egress',
+} as const satisfies PrometheusMetric;
+
 export const AgentgatewayCostCatalogLookupsTotal = {
   name: 'agentgateway_cost_catalog_lookups_total',
   description:

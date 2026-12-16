@@ -61,6 +61,7 @@ describe('createRouter', () => {
   const listSessions = jest.fn();
   const getMe = jest.fn();
   const listAgentNamespaces = jest.fn();
+  const listSessionAgents = jest.fn();
   const getSession = jest.fn();
   const listSessionTasks = jest.fn();
 
@@ -81,6 +82,7 @@ describe('createRouter', () => {
     listSessions,
     getMe,
     listAgentNamespaces,
+    listSessionAgents,
     getSession,
     listSessionTasks,
     deleteSession,
@@ -127,6 +129,7 @@ describe('createRouter', () => {
     readSessionImageUsage.mockResolvedValue({ bytes: 0, count: 0 });
     getMe.mockReset();
     listAgentNamespaces.mockReset();
+    listSessionAgents.mockReset();
     getSession.mockReset();
     listSessionTasks.mockReset();
     deleteSession.mockReset();
@@ -2578,6 +2581,36 @@ describe('createRouter', () => {
 
       expect(response.status).toBe(401);
       expect(listAgentNamespaces).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('GET /kagent/session-agents', () => {
+    it('asks as the person, and is never cached', async () => {
+      listSessionAgents.mockResolvedValue({
+        available: true,
+        sessions: [{ id: 's-1', agent: { namespace: 'kagent', name: 'sre' } }],
+      });
+
+      const response = await request(app)
+        .get('/kagent/session-agents')
+        .query({ installation: 'gazelle' })
+        .set(KAGENT_AUTH_HEADER, 'user-token');
+
+      expect(response.status).toBe(200);
+      expect(response.headers['cache-control']).toBe('no-store');
+      expect(response.body.sessions).toHaveLength(1);
+      expect(listSessionAgents).toHaveBeenCalledWith(
+        expect.objectContaining({ userToken: 'user-token' }),
+      );
+    });
+
+    it('refuses a call without the person’s token', async () => {
+      const response = await request(app)
+        .get('/kagent/session-agents')
+        .query({ installation: 'gazelle' });
+
+      expect(response.status).toBe(401);
+      expect(listSessionAgents).not.toHaveBeenCalled();
     });
   });
 

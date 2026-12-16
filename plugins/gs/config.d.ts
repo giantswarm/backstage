@@ -260,7 +260,7 @@ export interface Config {
        * @visibility backend
        */
       muster: {
-        /** Name of the muster installation in `muster.installations`. */
+        /** Name of a Muster installation resolved from portal configuration. */
         installation: string;
         /** Name of the MCPServer in that muster, e.g. `github`. */
         server: string;

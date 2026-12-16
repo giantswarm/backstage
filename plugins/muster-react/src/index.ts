@@ -244,6 +244,7 @@ export {
   isOrganizationServerKey,
 } from './lib/connectorKey';
 export { connectorNames } from './lib/connectorName';
+export { OwnerCell } from './components/OwnerCell';
 export {
   CONNECTOR_OWNER_PARAM,
   connectorOwnerKey,
@@ -251,6 +252,7 @@ export {
   connectorOwnerName,
   OWNER_FACET_ID,
   OWNER_LABEL,
+  organizationOwnerLabel,
   PLATFORM_OWNER_LABEL,
   withConnectorOwnersSearch,
 } from './lib/connectorOwner';

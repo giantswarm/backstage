@@ -1,0 +1,1 @@
+export { NetworkPoliciesRouter } from './NetworkPoliciesRouter';

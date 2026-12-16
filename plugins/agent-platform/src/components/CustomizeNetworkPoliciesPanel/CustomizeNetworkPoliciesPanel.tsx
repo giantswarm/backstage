@@ -21,6 +21,8 @@ import {
   musterInstallationsQueryKey,
   OWNER_FACET_ID,
   OWNER_LABEL,
+  organizationOwnerLabel,
+  OwnerCell,
   useLinkedOwners,
   useOwnerFilterAddress,
   useOwnersOfInstallation,
@@ -47,7 +49,7 @@ import {
 import { useReplaceOrganizationCredential } from '../../hooks/useReplaceOrganizationCredential';
 import { useSortOnShownColumn } from '../../hooks/useSortOnShownColumn';
 import { listOf } from '../../lib/listOf';
-import type { OrganizationNamespace } from '../../lib/organizations';
+import { BlockedConnectionsNotice } from '../BlockedConnectionsNotice';
 import { useOrganizationDirectory } from '../OrganizationDirectoryProvider';
 import { areChangesOff } from '../OrganizationPage/OrganizationStatusAlert';
 import {
@@ -72,7 +74,7 @@ type Row = NetworkPolicyRow & {
 /** A Replace asked for, with the organization whose Secret it writes. */
 type Replacing = ReplaceCredentialTarget & {
   installation: string;
-  organization: OrganizationNamespace;
+  organization: NonNullable<NetworkPolicyRow['source']['organization']>;
 };
 
 const COLUMN_MIN_WIDTHS = {
@@ -130,15 +132,6 @@ function searchRows(rows: Row[], search: string): Row[] {
   );
 }
 
-/**
- * The Replace credential buttons of one policy of an organization's own
- * namespace: one per Secret and key, to a person who may replace the
- * organization's Secrets, as the organization page's Egress tab offered
- * them. A rotation writes that Secret only, for every object that reads it;
- * the policy is not sent. `managedBy` (Helm for one) does not say the
- * platform owns the policy: agent-manager refuses a copy the platform
- * curates, and the dialog says why.
- */
 function ReplaceButtons({
   row,
   onReplace,
@@ -294,21 +287,17 @@ export function CustomizeNetworkPoliciesPanel({
   const linkedOwners = useLinkedOwners();
   const linkedOwnersKey = linkedOwners.key;
   const listRows = useMemo<Row[]>(() => {
-    // A public namespace always adds its namespace, so it never reads as
-    // its organization's own; the rest add theirs where two read alike.
     const labels = connectorOwnerLabels(
       new Map(
-        policies.rows
-          .filter(row => row.source.kind !== 'public')
-          .map(row => [row.source.owner, row.source.ownerName]),
+        policies.rows.map(({ source }) => [
+          source.owner,
+          organizationOwnerLabel(source.ownerName, source.kind === 'public'),
+        ]),
       ),
     );
     return policies.rows.map(row => ({
       ...row,
-      ownerLabel:
-        row.source.kind === 'public'
-          ? `${row.source.ownerName} (${row.source.namespace})`
-          : (labels.get(row.source.owner) ?? row.source.ownerName),
+      ownerLabel: labels.get(row.source.owner) ?? row.source.ownerName,
     }));
   }, [policies.rows]);
   const facets = useMemo<CatalogFacet<Row>[]>(() => {
@@ -360,7 +349,8 @@ export function CustomizeNetworkPoliciesPanel({
       .organizationsOf(replacing.installation)
       ?.organizations.find(
         organization =>
-          organization.namespace === replacing.organization.namespace,
+          organization.namespace === replacing.organization.namespace ||
+          organization.publicNamespace === replacing.organization.namespace,
       );
     return listed ? areChangesOff(listed) : false;
   }, [directory, replacing]);
@@ -418,11 +408,7 @@ export function CustomizeNetworkPoliciesPanel({
         isSortable: true,
         defaultWidth: '1.2fr',
         cell: row => (
-          <Cell>
-            <Text variant="body-medium" truncate title={row.ownerLabel}>
-              {row.ownerLabel}
-            </Text>
-          </Cell>
+          <OwnerCell label={row.ownerLabel} namespace={row.source.namespace} />
         ),
       },
       {
@@ -591,6 +577,7 @@ export function CustomizeNetworkPoliciesPanel({
   const partial = !nothingRead;
   return (
     <Flex direction="column" gap="5">
+      <BlockedConnectionsNotice />
       <CatalogFilterBar
         dimensions={filters.dimensions}
         onSelect={onSelect}

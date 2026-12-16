@@ -14,7 +14,10 @@ import {
   MusterUnauthorizedError,
 } from '@giantswarm/backstage-plugin-muster-react';
 
-import { AgentManagerError } from '../lib/agentManager';
+import {
+  type AgentManagerModelConfig,
+  AgentManagerError,
+} from '../lib/agentManager';
 import { INITIAL_MODEL_CONFIG_FORM } from '../lib/modelConfigs';
 import { organizationsRouteRef, modelsRouteRef } from '../routes';
 import {
@@ -119,7 +122,7 @@ async function saveWith(
   /** What a write tool answers, by tool. */
   answer: (tool: string) => Promise<unknown>,
   /** The organization's models `list_model_configs` answers. */
-  existing: { name: string }[] = [],
+  existing: (Partial<AgentManagerModelConfig> & { name: string })[] = [],
   /**
    * Whether the installation's `set_organization_model` takes `create`;
    * agent-manager 2.24.0 and older do not.
@@ -286,6 +289,55 @@ beforeEach(() => {
 });
 
 describe('useSaveOrganizationModel', () => {
+  it('creates a model with the selected Secret reference', async () => {
+    const existingCredential = {
+      secret: 'tenant-credential-shared',
+      key: 'apiKey',
+    };
+    const callTool = await saveWith(
+      { organization: PAYMENTS, values: VALUES, existingCredential },
+      created,
+      [
+        {
+          name: 'haiku',
+          namespace: PAYMENTS.namespace,
+          provider: 'Anthropic',
+          accepted: true,
+          resolvedRefs: true,
+          credentialSecret: existingCredential.secret,
+          credentialKey: existingCredential.key,
+        },
+      ],
+    );
+    await screen.findByTestId('answer');
+    expect(setCalls(callTool)).toEqual([
+      expect.objectContaining({
+        organization: PAYMENTS.organization,
+        credentialSecret: existingCredential.secret,
+        credentialKey: existingCredential.key,
+        create: true,
+      }),
+    ]);
+  });
+
+  it('refuses to create when the selected Secret reference is no longer listed', async () => {
+    const callTool = await saveWith(
+      {
+        organization: PAYMENTS,
+        values: VALUES,
+        existingCredential: {
+          secret: 'tenant-credential-removed',
+          key: 'apiKey',
+        },
+      },
+      created,
+    );
+    expect(await screen.findByTestId('error')).toHaveTextContent(
+      'The selected key is no longer available',
+    );
+    expect(setCalls(callTool)).toHaveLength(0);
+  });
+
   it('keeps a supported custom endpoint and its noncredential query parameters', async () => {
     const endpoint = 'https://models.example/v1?api-version=2026-01-01';
     const callTool = await saveWith(

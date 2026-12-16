@@ -156,6 +156,7 @@ describe('getTelemetryPageViewPayload', () => {
       'connectors',
       'models',
       'netpolicies',
+      'credentials',
       'workflows',
       'workspaces',
     ])('reports the %s Customize tab as its view', tab => {
@@ -673,6 +674,16 @@ describe('getTelemetryPageViewPayload', () => {
       '/customize/toolchains/:installation/:name',
     ],
     [
+      '/customize/netpolicies/blocked',
+      { page: 'Blocked connections' },
+      '/customize/netpolicies/blocked',
+    ],
+    [
+      '/customize/netpolicies/blocked/gazelle/https/registry.npmjs.org/443',
+      { page: 'Blocked destination' },
+      '/customize/netpolicies/blocked/:installation/:scheme/:host/:port',
+    ],
+    [
       '/customize/models/new',
       { page: 'Models', view: 'new' },
       '/customize/models/new',
@@ -1003,6 +1014,9 @@ describe('getTelemetryPageViewPayload', () => {
       '/customize/connectors/internal',
       '/customize/models',
       '/customize/netpolicies',
+      '/customize/netpolicies/blocked',
+      '/customize/netpolicies/blocked/gazelle/https/registry.npmjs.org/443',
+      '/customize/credentials',
       '/customize/models/gazelle/agent-platform/gpt-4o',
       '/customize/models/gazelle/agent-platform/gpt-4o/usage',
       '/customize/models/gazelle/agent-platform/gpt-4o/used-by',

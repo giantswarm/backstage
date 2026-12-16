@@ -27,10 +27,9 @@ export type CredentialRequestState = Pick<
 >;
 
 /** What a Replace asks for: the object's name in the title, and the request. */
-export type ReplaceCredentialTarget = {
-  label: string;
-  request: CredentialReplacement;
-};
+export type ReplaceCredentialTarget = { request: CredentialReplacement } & (
+  { label: string } | { title: string }
+);
 
 /**
  * A credential request's refusal: the public path's missing kustomization
@@ -66,11 +65,15 @@ export function ReplaceCredentialDialog({
   request,
 }: ReplaceCredentialDialogProps) {
   const commit = request.data?.commit;
+  const explicitTitle = target && 'title' in target ? target.title : undefined;
+  const consumer = target && 'label' in target ? target.label : undefined;
+  const title =
+    explicitTitle ?? (consumer ? `Replace the credential of ${consumer}?` : '');
   return (
     <ConfirmDialog
       isOpen={target !== undefined}
       onOpenChange={open => !open && onClose()}
-      title={target ? `Replace the credential of ${target.label}?` : ''}
+      title={title}
       confirmLabel="Continue"
       busyLabel="Waiting for the new value…"
       isBusy={request.isPending}
@@ -90,8 +93,8 @@ export function ReplaceCredentialDialog({
       <Flex direction="column" gap="3">
         <Text>
           After you continue, a window opens where you enter the new value. The
-          portal never sees it. The current value stays in use until you save
-          the new one there.
+          portal never sees it. For GitOps-managed credentials, the new value
+          takes effect after the pull request merges and Flux applies it.
         </Text>
         {commit && (
           <PullRequestOutcome

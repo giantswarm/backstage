@@ -689,7 +689,7 @@ export function modelConfigObjectOf(
         return {
           type,
           status: unresolved ? 'False' : 'True',
-          reason: unresolved ? 'SecretNotFound' : type,
+          reason: unresolved ? 'APIKeySecretNotFound' : type,
           message: unresolved
             ? `Secret ${model.namespace}/${model.secret} not found`
             : '',

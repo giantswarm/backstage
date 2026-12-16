@@ -16,6 +16,7 @@ let mockState: NetworkPoliciesState;
 let mockScope = 'meadow';
 let mockMayReplace = true;
 const mockMutate = jest.fn();
+const mockReplacementScope = jest.fn();
 let mockListingError: string | undefined;
 let mockOrganizations: {
   namespace: string;
@@ -24,6 +25,10 @@ let mockOrganizations: {
 }[];
 const mockRefetchQueries = jest.fn();
 
+// The notice reads the egress gateway's refusals: its own test covers it.
+jest.mock('../BlockedConnectionsNotice', () => ({
+  BlockedConnectionsNotice: () => null,
+}));
 jest.mock('../../hooks/useNetworkPolicies', () => ({
   useNetworkPolicies: () => mockState,
 }));
@@ -39,13 +44,19 @@ jest.mock('../../hooks/useOrganizationAccess', () => ({
   }),
 }));
 jest.mock('../../hooks/useReplaceOrganizationCredential', () => ({
-  useReplaceOrganizationCredential: () => ({
-    mutate: mockMutate,
-    reset: jest.fn(),
-    isPending: false,
-    error: null,
-    data: undefined,
-  }),
+  useReplaceOrganizationCredential: (
+    installation: string,
+    organization: unknown,
+  ) => {
+    mockReplacementScope(installation, organization);
+    return {
+      mutate: mockMutate,
+      reset: jest.fn(),
+      isPending: false,
+      error: null,
+      data: undefined,
+    };
+  },
 }));
 jest.mock('../OrganizationDirectoryProvider', () => ({
   useOrganizationDirectory: () => ({
@@ -87,6 +98,11 @@ const BRAMBLE_PUBLIC: NetworkPolicySource = {
   kind: 'public',
   owner: 'public-agents-bramble',
   ownerName: 'Bramble Heather',
+  organization: {
+    namespace: 'public-agents-bramble',
+    organization: 'bramble',
+    public: true,
+  },
 };
 const JUNIPER: NetworkPolicySource = {
   ...BRAMBLE,
@@ -209,7 +225,7 @@ describe('CustomizeNetworkPoliciesPanel', () => {
     // organization's own.
     const table = screen.getByRole('grid');
     expect(
-      within(table).getByText('Bramble Heather (public-agents-bramble)'),
+      within(table).getByText('Bramble Heather · Public'),
     ).toBeInTheDocument();
     expect(within(table).getByText('Platform')).toBeInTheDocument();
   });
@@ -237,6 +253,26 @@ describe('CustomizeNetworkPoliciesPanel', () => {
       },
       expect.anything(),
     );
+  });
+
+  it('targets the public namespace and closes when its organization is erased', async () => {
+    mockState = state({ rows: [row(BRAMBLE_PUBLIC, REGISTRY)] });
+    await renderPanel();
+    await userEvent.click(
+      screen.getByRole('button', {
+        name: 'Replace the credential of package-registry',
+      }),
+    );
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(mockReplacementScope).toHaveBeenLastCalledWith('meadow', {
+      namespace: 'public-agents-bramble',
+      organization: 'bramble',
+      public: true,
+    });
+
+    mockOrganizations[0].deleting = true;
+    await act(async () => rerenderPanel());
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('offers one Replace per Secret and key, named by header', async () => {
@@ -309,7 +345,7 @@ describe('CustomizeNetworkPoliciesPanel', () => {
     ).toEqual([
       expect.stringMatching(/^Platform/),
       expect.stringMatching(/^Bramble Heather \d/),
-      expect.stringMatching(/^Bramble Heather \(public-agents-bramble\)/),
+      expect.stringMatching(/^Bramble Heather · Public/),
       expect.stringMatching(/^Juniper Sage/),
     ]);
     await userEvent.click(screen.getByRole('option', { name: /^Platform/ }));
@@ -482,9 +518,7 @@ describe('CustomizeNetworkPoliciesPanel', () => {
     await renderPanel();
 
     expect(
-      within(screen.getByRole('grid')).getByText(
-        'Bramble Heather (public-agents-bramble)',
-      ),
+      within(screen.getByRole('grid')).getByText('Bramble Heather · Public'),
     ).toBeInTheDocument();
   });
 

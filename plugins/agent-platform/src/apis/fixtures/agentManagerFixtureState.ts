@@ -6,6 +6,7 @@ import {
   INCOMPLETE_MODEL,
   INCOMPLETE_MODEL_INSTALLATION,
   INCOMPLETE_ORGANIZATION_MODEL,
+  SHARED_KEY_MODEL,
   UNUSED_VERTEX_MODEL,
   type FixtureModelConfig,
   FOREIGN_ORGANIZATION,
@@ -186,6 +187,7 @@ export {
   INCOMPLETE_MODEL,
   INCOMPLETE_MODEL_INSTALLATION,
   INCOMPLETE_ORGANIZATION_MODEL,
+  SHARED_KEY_MODEL,
   UNUSED_VERTEX_MODEL,
 };
 
@@ -1784,6 +1786,10 @@ export class AgentManagerFixtureState {
       accepted: true,
       // kagent finds no key Secret for a model whose key is missing.
       resolvedRefs: !model.keyMissing,
+      ...(model.secret && {
+        credentialSecret: model.secret,
+        credentialKey: model.key,
+      }),
       default: model.default,
       ...(model.helmRelease && { managedBy: 'Helm' }),
       ...(model.displayName && { displayName: model.displayName }),
@@ -2085,16 +2091,33 @@ export class AgentManagerFixtureState {
     }
     const provider = (request.provider ?? 'OpenAI') as FixtureModel['provider'];
     const vertex = isVertexProvider(provider);
+    const credential = request.credentialSecret
+      ? this.modelsIn(installation, namespace).find(
+          other =>
+            other.secret === request.credentialSecret &&
+            other.key === request.credentialKey &&
+            other.provider === provider &&
+            !other.keyMissing,
+        )
+      : undefined;
+    if (request.credentialSecret && !credential) {
+      throw refusal(
+        'not_found',
+        'No model uses that credential reference in this namespace.',
+      );
+    }
     const model: FixtureModel = {
       namespace,
       name,
       provider,
       model: request.model ?? '',
       default: false,
-      secret: organization
-        ? `${name}-model-key`
-        : `${PLATFORM_CREDENTIAL_PREFIX}${name}`,
-      key: keyNameOf(provider),
+      secret:
+        credential?.secret ??
+        (organization
+          ? `${name}-model-key`
+          : `${PLATFORM_CREDENTIAL_PREFIX}${name}`),
+      key: credential?.key ?? keyNameOf(provider),
     };
     this.configureModel(model, request, true);
     if (request.noCredential) {
@@ -2144,14 +2167,6 @@ export class AgentManagerFixtureState {
     }
     return [
       ...models,
-      ...connectorsOf()
-        .filter(connector =>
-          connector.credentials.some(
-            credential =>
-              credential.secret === secret && credential.key === key,
-          ),
-        )
-        .map(connector => ({ kind: 'RemoteMCPServer', name: connector.name })),
       ...this.egressPoliciesIn(installation, namespace)
         .filter(policy =>
           policy.destinations.some(
@@ -2176,6 +2191,19 @@ export class AgentManagerFixtureState {
       throw refusal(
         'invalid_request',
         `agent-manager writes only ${PLATFORM_CREDENTIAL_PREFIX}* Secrets in the installation namespace: replace the value of Secret ${request.secret} where it is managed`,
+      );
+    }
+    if (
+      organization &&
+      connectorsOf().some(connector =>
+        connector.credentials.some(
+          credential => credential.secret === request.secret,
+        ),
+      )
+    ) {
+      throw refusal(
+        'unsupported',
+        "a connector's credential cannot be entered yet; nothing was written",
       );
     }
     const readers = this.readersOf(
@@ -3673,6 +3701,15 @@ function fixtureModelOf(model: FixtureModelConfig): FixtureModel {
         secret: `${name}-model-key`,
         key: keyNameOf('Anthropic'),
         keyMissing: true,
+      };
+    case 'organizationSharedKey':
+      return {
+        ...named,
+        provider: 'OpenAI',
+        model: 'gpt-4.1-mini',
+        default: false,
+        secret: `${FIXTURE_MODEL_CONFIG}-model-key`,
+        key: keyNameOf('OpenAI'),
       };
     case 'platform':
       return {

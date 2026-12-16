@@ -10,6 +10,7 @@ import { PageHeaderActionsProvider } from '@giantswarm/backstage-plugin-ui-react
 
 import type { OrganizationListing } from '../../lib/organizations';
 import { customizeExternalRouteRef, modelsRouteRef } from '../../routes';
+import { QueryClientProvider } from '../QueryClientProvider';
 import { EditModelPage } from './EditModelPage';
 
 // How the organization's content is written: live, as without commit mode,
@@ -126,16 +127,18 @@ const fromGit = () =>
 function renderPage() {
   return renderInTestApp(
     <PageHeaderActionsProvider>
-      <Routes>
-        <Route
-          path="/customize/models/:installation/:namespace/:name/edit"
-          element={<EditModelPage />}
-        />
-        <Route
-          path="/customize/models/:installation/:namespace/:name"
-          element={<p>The model's page</p>}
-        />
-      </Routes>
+      <QueryClientProvider>
+        <Routes>
+          <Route
+            path="/customize/models/:installation/:namespace/:name/edit"
+            element={<EditModelPage />}
+          />
+          <Route
+            path="/customize/models/:installation/:namespace/:name"
+            element={<p>The model's page</p>}
+          />
+        </Routes>
+      </QueryClientProvider>
     </PageHeaderActionsProvider>,
     {
       initialRouteEntries: ['/customize/models/inst-1/kagent/sonnet/edit'],

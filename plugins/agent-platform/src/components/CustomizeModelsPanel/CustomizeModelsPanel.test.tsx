@@ -88,6 +88,10 @@ jest.mock('../OrganizationDirectoryProvider', () => ({
   useOrganizationDirectory: () => ({
     directory: mockDirectory,
     platformNamespaceOf: () => 'kagent',
+    publicOwnerOf: (_: string, namespace: string) =>
+      namespace === 'public-agents-lab'
+        ? { organization: 'lab', displayName: 'Lab', member: true }
+        : undefined,
     isLoadingOf: () => false,
   }),
 }));
@@ -351,6 +355,17 @@ describe('CustomizeModelsPanel', () => {
     expect(first).toHaveTextContent('claude-sonnet-4-5 (sonnet)');
     expect(second).toHaveTextContent('claude-sonnet-4-5 (sonnet-2)');
     expect(qwenRow).not.toHaveTextContent('(');
+  });
+
+  it('labels a public model with its organization even when it is the only model', async () => {
+    const namespace = 'public-agents-lab';
+    mockModelRows = [{ ...sonnet, id: `golem/${namespace}/sonnet`, namespace }];
+    await renderPanel();
+
+    expect(screen.getByText('Lab · Public')).toHaveAttribute(
+      'title',
+      `Lab · Public\nNamespace ${namespace}`,
+    );
   });
 
   it('tells apart owners that read alike by their namespace, in the cell, the filter and the sort', async () => {

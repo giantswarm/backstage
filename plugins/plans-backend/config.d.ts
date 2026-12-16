@@ -42,7 +42,7 @@ export interface Config {
      */
     muster?: {
       /**
-       * Name of the muster installation in `muster.installations`.
+       * Name of a Muster installation resolved from portal configuration.
        */
       installation: string;
       /**
