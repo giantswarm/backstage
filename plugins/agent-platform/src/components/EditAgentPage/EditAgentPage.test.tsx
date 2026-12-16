@@ -263,6 +263,7 @@ const INFO: Partial<AgentManagerInfo> = {
 };
 
 const PULL_REQUEST = 'https://github.com/giantswarm/agents/pull/42';
+const ACCESS_PULL_REQUEST = 'https://github.com/giantswarm/agents/pull/43';
 
 type Scenario = {
   agent?: AgentManagerAgent;
@@ -1922,6 +1923,12 @@ describe('EditAgentPage: tool approval saves', () => {
             'conflict: Operation cannot be fulfilled on helmreleases "pr-reviewer": the object has been modified; please apply your changes to the latest version and try again',
           );
         }
+        if (
+          name === 'x_agent-manager_update_agent_access' &&
+          args.mode === 'commit'
+        ) {
+          return committedTo(ACCESS_PULL_REQUEST);
+        }
         return original(name, args);
       },
     );
@@ -1936,8 +1943,10 @@ describe('EditAgentPage: tool approval saves', () => {
       screen.getByText(/^Someone saved .* while this change was proposed\./),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('link', { name: /Review pull request/ }),
-    ).toHaveAttribute('href', PULL_REQUEST);
+      screen
+        .getAllByRole('link', { name: /Review pull request/ })
+        .map(link => link.getAttribute('href')),
+    ).toEqual([PULL_REQUEST, ACCESS_PULL_REQUEST]);
     expect(screen.queryByText(/Part of your change was saved/)).toBeNull();
     expect(screen.queryByText(/^Saved:/)).toBeNull();
     expect(
