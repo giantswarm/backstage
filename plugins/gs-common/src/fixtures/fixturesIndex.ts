@@ -307,6 +307,44 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
     },
   },
   {
+    title: 'Credentials',
+    route: '/customize/credentials',
+    rows: data => {
+      const of = (state: string) =>
+        data.models.find(model => model.state === state);
+      const shared = of('organizationSharedKey');
+      const missing = of('organizationIncomplete');
+      return [
+        ...(shared
+          ? [
+              {
+                name: 'A key two models use',
+                shows:
+                  'One row for the Secret both models read, Used by both, References resolved, and Replace credential for the organization admin.',
+                path: `/customize/credentials?installation=${shared.installation}&owner=${shared.namespace}`,
+              },
+            ]
+          : []),
+        ...(missing
+          ? [
+              {
+                name: 'A key no model finds',
+                shows:
+                  'The Incomplete model references a missing Secret. The row points to model configuration.',
+                path: `/customize/credentials?installation=${missing.installation}&owner=${missing.namespace}`,
+              },
+            ]
+          : []),
+        {
+          name: 'empty',
+          shows:
+            'No model or network policy names a credential: No credentials yet, with Add a model.',
+          path: '/customize/credentials?fixtures=empty',
+        },
+      ];
+    },
+  },
+  {
     title: 'Workspace',
     route: '/customize/workspaces/:installation/:organization/:name',
     rows: data =>

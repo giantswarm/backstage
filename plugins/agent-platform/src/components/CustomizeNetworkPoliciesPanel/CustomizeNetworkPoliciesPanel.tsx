@@ -47,7 +47,6 @@ import {
 import { useReplaceOrganizationCredential } from '../../hooks/useReplaceOrganizationCredential';
 import { useSortOnShownColumn } from '../../hooks/useSortOnShownColumn';
 import { listOf } from '../../lib/listOf';
-import type { OrganizationNamespace } from '../../lib/organizations';
 import { BlockedConnectionsNotice } from '../BlockedConnectionsNotice';
 import { useOrganizationDirectory } from '../OrganizationDirectoryProvider';
 import { areChangesOff } from '../OrganizationPage/OrganizationStatusAlert';
@@ -73,7 +72,7 @@ type Row = NetworkPolicyRow & {
 /** A Replace asked for, with the organization whose Secret it writes. */
 type Replacing = ReplaceCredentialTarget & {
   installation: string;
-  organization: OrganizationNamespace;
+  organization: NonNullable<NetworkPolicyRow['source']['organization']>;
 };
 
 const COLUMN_MIN_WIDTHS = {
@@ -131,15 +130,6 @@ function searchRows(rows: Row[], search: string): Row[] {
   );
 }
 
-/**
- * The Replace credential buttons of one policy of an organization's own
- * namespace: one per Secret and key, to a person who may replace the
- * organization's Secrets, as the organization page's Egress tab offered
- * them. A rotation writes that Secret only, for every object that reads it;
- * the policy is not sent. `managedBy` (Helm for one) does not say the
- * platform owns the policy: agent-manager refuses a copy the platform
- * curates, and the dialog says why.
- */
 function ReplaceButtons({
   row,
   onReplace,
@@ -361,7 +351,8 @@ export function CustomizeNetworkPoliciesPanel({
       .organizationsOf(replacing.installation)
       ?.organizations.find(
         organization =>
-          organization.namespace === replacing.organization.namespace,
+          organization.namespace === replacing.organization.namespace ||
+          organization.publicNamespace === replacing.organization.namespace,
       );
     return listed ? areChangesOff(listed) : false;
   }, [directory, replacing]);

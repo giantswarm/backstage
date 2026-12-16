@@ -103,6 +103,7 @@ export {
   INCOMPLETE_ORGANIZATION_MODEL,
   MODEL_STATES,
   UNUSED_VERTEX_MODEL,
+  SHARED_KEY_MODEL,
   type FixtureModelConfig,
   type ModelState,
 } from './modelBuilders';

@@ -22,7 +22,8 @@ import { readModelKeyReference } from './modelKeyReference';
 /**
  * What is asked of agent-manager: a new key for a model (its Secret and key
  * read from the model first), or a new value for one key of a credential
- * Secret (a connector's, as `list_organization_connectors` names it).
+ * Secret named by a ModelConfig or EgressPolicy. The selected key identifies
+ * the replacement; agent-manager can require every key used in the Secret.
  */
 export type CredentialReplacement =
   | { kind: 'model-key'; name: string }
@@ -114,7 +115,7 @@ export function useReplaceOrganizationCredential(
       const result = finishedWrite(await send(request));
       return result.commit ? { result, commit: result.commit } : { result };
     },
-    onSuccess: ({ commit }, request) => {
+    onSuccess: ({ commit }) => {
       // Nothing is written live yet: the dialog shows the pull request.
       if (commit) {
         return undefined;
@@ -137,18 +138,13 @@ export function useReplaceOrganizationCredential(
             organization.organization,
           ),
         }),
-        // The model's own page reads it from the cluster.
-        ...(request.kind === 'model-key'
-          ? [
-              queryClient.invalidateQueries({
-                predicate: ({ queryKey }) =>
-                  queryKey[0] === 'cluster' &&
-                  queryKey[1] === installation &&
-                  queryKey.includes(ModelConfig.group) &&
-                  queryKey.includes(ModelConfig.plural),
-              }),
-            ]
-          : []),
+        queryClient.invalidateQueries({
+          predicate: ({ queryKey }) =>
+            queryKey[0] === 'cluster' &&
+            queryKey[1] === installation &&
+            queryKey.includes(ModelConfig.group) &&
+            queryKey.includes(ModelConfig.plural),
+        }),
       ]);
     },
   });

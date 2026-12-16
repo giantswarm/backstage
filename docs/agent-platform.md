@@ -66,7 +66,7 @@ always the person's own: kagent answers only for the caller.
 ## Customize
 
 `/customize` (`CustomizePage`) has the tabs Agents, Skills, Connectors, Models,
-Workflows, Workspaces, Toolchains and Network policies; Workspaces and Toolchains only where an
+Workflows, Workspaces, Toolchains, Network policies and Credentials. Workspaces and Toolchains appear only where an
 installation in scope runs their manager. An environment selector appears when there is more than one
 environment.
 
@@ -555,6 +555,23 @@ through agent-manager.
   say what landed; `sessionsUpdated: false` or `warnings` keeps the review open.
   With unknown schema support an agent with settings is not saved.
 
+### Credentials
+
+`/customize/credentials` shows one row per installation, namespace, Kubernetes
+Secret name and key name. It lists references from the platform and from the
+own and public namespaces of organizations where the signed-in person is a
+member. Models come from the existing Kubernetes ModelConfig reads. Network
+policies are kagent EgressPolicies read through agent-manager's
+`list_egress_policies` MCP tool. Connectors has a separate view for sign-in.
+Connector key inventory and replacement are tracked in issue #39284.
+
+The list reads resource references without fetching Secret values. Reference
+status comes from current ModelConfig `ResolvedRefs` conditions. Egress-only
+references are unconfirmed. Replace credential uses agent-manager's
+`replace_organization_credential` tool where the person can update Secrets,
+and opens credential-api using MCP URL-mode elicitation. The credential page
+shows the consumers and keys involved in the Secret replacement.
+
 ### Network policies
 
 `/customize/netpolicies` (`CustomizeNetworkPoliciesPanel`) lists the network
@@ -576,7 +593,7 @@ read alike add theirs, as the options of the Owner filter do), its
 **Origins**, each with "adds <header>" where the gateway adds a credential,
 the **Environment** when more than one installation answered, and **Replace
 credential**, one per credential Secret and key, on a policy of an
-organization's own namespace, to a person who may update its Secrets (the
+organization's own or public namespace, to a person who may update its Secrets (the
 SelfSubjectAccessReview `useModelKeyAccess` asks), except while the
 organization is Pending erase or Erasing. It asks for the new value as a
 model's Replace key does. The **Owner** filter works as the Connectors
