@@ -1,4 +1,5 @@
 import { ReactNode } from 'react';
+import { HomeInventoryRouting } from '@giantswarm/backstage-plugin-gs-react';
 import { QueryClientProvider } from '../QueryClientProvider';
 import { ShellSessionsProvider } from '../SessionsDataProvider';
 import { OrganizationDirectoryProvider } from '../OrganizationDirectoryProvider';
@@ -10,14 +11,18 @@ import { OrganizationDirectoryProvider } from '../OrganizationDirectoryProvider'
  */
 export function AgentPlatformShellProviders({
   children,
+  home = false,
 }: {
   children: ReactNode;
+  home?: boolean;
 }) {
   return (
     <QueryClientProvider>
-      <OrganizationDirectoryProvider>
-        <ShellSessionsProvider>{children}</ShellSessionsProvider>
-      </OrganizationDirectoryProvider>
+      <HomeInventoryRouting enabled={home}>
+        <OrganizationDirectoryProvider>
+          <ShellSessionsProvider>{children}</ShellSessionsProvider>
+        </OrganizationDirectoryProvider>
+      </HomeInventoryRouting>
     </QueryClientProvider>
   );
 }
