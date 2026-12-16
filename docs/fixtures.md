@@ -234,12 +234,14 @@ arguments and refuse each other's in muster's words before writing
   `core_mcpserver_list`: the first installation is trusted, the second
   governed. `filter_tools` with `agentTools` reports an agent's list as muster
   does.
-- connector-manager (`plugins/muster/src/apis/fixtures/connectorManagerFixtures.ts`,
-  0.4.0's schemas) runs behind every installation's muster but the second
+- connector-manager (`plugins/muster/src/apis/fixtures/connectorManagerFixtures.ts`)
+  runs behind every installation's muster but the second
   (`connectorManager` on the data set's installation): `get_connector` answers
   a connector with its etag and the guest's `permissions`, and
   `set_connector_approval` writes the same `spec.approval` as muster, refusing
-  a stale `ifMatch` (`precondition_failed`). The guest may update muster's own
+  a stale `etag` (`conflict`) or `ifMatch` (`precondition_failed`). The
+  `many` scenario advertises only the older `ifMatch` argument for this check.
+  The guest may update muster's own
   connectors; of an organization's `wiki`, as its admin yes, as a user no, as
   an editor not known (no `updateConnector`), which a save then refuses
   (`forbidden`). Quince's `handbook` is in none of the guest's organizations,

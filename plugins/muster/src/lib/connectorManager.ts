@@ -104,7 +104,7 @@ export type ManagedConnector = {
   name: string;
   namespace: string;
   spec?: { approval?: MCPServerApproval };
-  /** For `ifMatch`: a write refused when the connector changed since. */
+  /** Opaque version used to refuse writes after the connector changes. */
   etag?: string;
   /**
    * The person's rights, each a Kubernetes access review as them; one left
@@ -150,9 +150,11 @@ function refusedWith(error: unknown, code: string): boolean {
   return typeof message === 'string' && message.startsWith(`${code}: `);
 }
 
-/** A write whose `ifMatch` is not the connector's etag any more. */
+/** The connector changed after the read, with either version argument. */
 export function isPreconditionFailed(error: unknown): boolean {
-  return refusedWith(error, 'precondition_failed');
+  return (
+    refusedWith(error, 'conflict') || refusedWith(error, 'precondition_failed')
+  );
 }
 
 /** A write the person may not make (`you may not update connectors …`). */
