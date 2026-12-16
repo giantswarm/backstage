@@ -16,6 +16,10 @@ export {
   type SignInConnectorMemory,
 } from './apis/auth/signInConnectorMemory';
 export {
+  isPopupBlockedError,
+  PopupBlockedError,
+} from './apis/auth/loginFlow';
+export {
   asLoginRequestCaller,
   asLoginRequestCallerApi,
   LOGIN_REQUESTED_BY_ATTRIBUTE,

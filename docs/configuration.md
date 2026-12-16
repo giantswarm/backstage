@@ -284,10 +284,12 @@ gs:
 ## Login provider scopes
 
 Every Giant Swarm OIDC provider requests `openid profile email groups
-offline_access`. That base set is fixed and no configuration removes a scope
-from it. Every other scope comes from `gs.auth.extraScopes`, which has no
-default, because a scope beyond the base set is a property of the issuer and of
-the clients that must accept the token:
+offline_access`. `gs.auth.scopes` replaces that base set, for an issuer that
+rejects scopes it doesn't know; without `offline_access` the sign-in keeps the
+popup on every device (see "Sign-in: popup or redirect"). Every other scope
+comes from `gs.auth.extraScopes`, which has no default, because a scope beyond
+the base set is a property of the issuer and of the clients that must accept
+the token:
 
 ```yaml
 gs:
@@ -357,18 +359,37 @@ login fails with `invalid_scope` on the base set as well.
 
 ## Sign-in: popup or redirect
 
-The portal signs in, and asks for a new sign-in when a session ends, through a
-popup on a desktop and through a full-page redirect on a phone or tablet, whose
-browsers block popups by default. The redirect returns to the page the sign-in
-started from, and the sign-in page picks up the new session without asking
-again. A desktop browser that blocks the popup gets the redirect instead; a
-popup the person closes stays a cancelled sign-in. The desktop keeps the popup
-because a redirect reloads the page, and anything unsaved on it is lost.
+Signing in, from the sign-in page or from the Login Required dialog when a
+session ends, uses a popup on a desktop and a full-page redirect on a phone or
+tablet, whose browsers block popups by default. The redirect comes back to the
+page it started from, and the sign-in page picks up the new session without
+asking again.
+
+- The sign-in page leaves for Dex only after a click or tap: loading it, on any
+  device, never redirects. A desktop browser that blocks the popup after the
+  click gets the redirect instead.
+- In the Login Required dialog a session is under way, and the page may hold
+  unsaved work. When the browser blocks the popup there, the dialog says so and
+  offers **Try again** (after allowing pop-ups) or **Continue in this tab**,
+  which warns that the page reloads and unsaved changes are lost. A phone or
+  tablet redirects from the dialog's Log in button.
+- A popup the person closes is a cancelled sign-in, and so is a redirect the
+  person leaves with the browser's Back button.
+
+The redirect needs the issuer to return a refresh token. The page gets no
+session from the redirect itself: the backend sets a refresh cookie, which it
+does only when the issuer returns a refresh token, and the page then picks up
+the session through `/refresh`. A login whose scopes lack `offline_access`
+therefore keeps the popup everywhere: no device redirects, and a blocked popup
+stays an error. The default scopes include `offline_access`; a `gs.auth.scopes`
+that replaces them without it (for an issuer such as Google) turns the redirect
+off.
 
 `enableExperimentalRedirectFlow: true` (a top-level frontend setting, upstream
-Backstage's) makes every device use the redirect. Both flows send Dex the same
-callback URL, `<backend>/api/auth/<provider>/handler/frame`, so the redirect
-needs nothing registered beyond what the popup already uses.
+Backstage's) makes every sign-in use the redirect, whatever the device and the
+scopes. Both flows send Dex the same callback URL,
+`<backend>/api/auth/<provider>/handler/frame`, so the redirect needs nothing
+registered beyond what the popup already uses.
 
 ## Cluster details page resources
 

@@ -49,7 +49,14 @@ import {
   providerCookieQueue,
 } from './providerCookieQueue';
 import { sessionEndReasonOf } from './mainSessionEnd';
-import { isPopupBlocked, prefersRedirectLogin } from './loginFlow';
+import {
+  canLoginByRedirect,
+  isPopupBlocked,
+  loginCancelledError,
+  PopupBlockedError,
+  prefersRedirectLogin,
+} from './loginFlow';
+import { hasUserGesture as defaultHasUserGesture } from './userGesture';
 import type { MainSessionEndReason } from '@giantswarm/backstage-plugin-gs-react';
 
 let warned = false;
@@ -131,6 +138,12 @@ type Options<AuthSession> = {
   /** Sends the page to the login redirect; a test brings its own. */
   navigate?: (url: string) => void;
   /**
+   * Whether a click or tap started what runs now; the browser's user
+   * activation unless a test brings its own. A sign-in without one never
+   * leaves the page.
+   */
+  hasUserGesture?: () => boolean;
+  /**
    * Optional function used to silently mint a cluster token through the
    * token broker. When provided, refreshSession tries it before the
    * cookie-based refresh, so broker-covered clusters never trigger a login
@@ -200,6 +213,7 @@ export class DefaultAuthConnector<
   private readonly popupOptions: PopupOptions | undefined;
   private readonly prefersRedirect: () => boolean;
   private readonly navigate: (url: string) => void;
+  private readonly hasUserGesture: () => boolean;
   private readonly clusterTokenProvider?: (
     request?: ClusterTokenRequest,
   ) => Promise<ClusterToken | undefined>;
@@ -222,6 +236,7 @@ export class DefaultAuthConnector<
       navigate = url => {
         window.location.href = url;
       },
+      hasUserGesture = defaultHasUserGesture,
       clusterTokenProvider,
       isMainProvider = false,
       startParams = {},
@@ -245,7 +260,7 @@ export class DefaultAuthConnector<
 
     this.authRequester = oauthRequestApi.createAuthRequester({
       provider,
-      onAuthRequest: scopes => this.login(scopes),
+      onAuthRequest: scopes => this.login(scopes, 'dialog'),
     });
 
     this.discoveryApi = discoveryApi;
@@ -256,6 +271,7 @@ export class DefaultAuthConnector<
     this.popupOptions = popupOptions;
     this.prefersRedirect = prefersRedirect;
     this.navigate = navigate;
+    this.hasUserGesture = hasUserGesture;
     this.clusterTokenProvider = clusterTokenProvider;
     this.isMainProvider = isMainProvider;
     this.startParams = startParams;
@@ -281,7 +297,7 @@ export class DefaultAuthConnector<
       if (!this.pinnedConnectorId()) {
         this.signInConnectorMemory?.forget();
       }
-      return this.login(options.scopes);
+      return this.login(options.scopes, 'signInPage');
     }
     return this.authRequester(options.scopes);
   }
@@ -296,11 +312,20 @@ export class DefaultAuthConnector<
       });
     }
 
-    const authInfo = await this.cookieQueue.refresh(
-      this.provider.id,
-      options?.scopes,
-      () => this.fetchRefresh(options?.scopes),
-    );
+    let authInfo: unknown;
+    try {
+      authInfo = await this.cookieQueue.refresh(
+        this.provider.id,
+        options?.scopes,
+        () => this.fetchRefresh(options?.scopes),
+      );
+    } catch (error) {
+      // A redirect sign-in that comes back without a session did not
+      // complete: its connector is not remembered.
+      this.signInConnectorMemory?.dropPending();
+      throw error;
+    }
+    this.signInConnectorMemory?.commitPending();
     return await this.sessionTransform(authInfo);
   }
 
@@ -431,22 +456,47 @@ export class DefaultAuthConnector<
   }
 
   /**
-   * Logs in interactively: through a redirect when the config asks for it or
-   * the device is a phone or tablet, otherwise through a popup, falling back
-   * to the redirect when the browser blocks the popup. A popup the person
-   * closes stays a failed login.
+   * Logs in interactively, from the sign-in page (`signInPage`, nothing on
+   * the page to lose) or from the login dialog (`dialog`, a re-login
+   * mid-session):
+   *
+   * - `enableExperimentalRedirectFlow` redirects, always;
+   * - a phone or tablet redirects, when the scopes can come back from a
+   *   redirect signed in (see {@link canLoginByRedirect}); on the sign-in
+   *   page only after a click or tap, so loading the page never leaves it;
+   * - otherwise the popup opens. When the browser blocks it, the sign-in
+   *   page redirects (after a click or tap), and the dialog rejects with a
+   *   {@link PopupBlockedError} that lets the person choose the redirect.
+   *
+   * A popup the person closes stays a failed login.
    */
-  private async login(scopes: Set<string>): Promise<AuthSession> {
-    if (this.enableExperimentalRedirectFlow || this.prefersRedirect()) {
+  private async login(
+    scopes: Set<string>,
+    from: 'signInPage' | 'dialog',
+  ): Promise<AuthSession> {
+    if (this.enableExperimentalRedirectFlow) {
+      return this.executeRedirect(scopes);
+    }
+    const redirectable = canLoginByRedirect(scopes);
+    const tapped = from === 'dialog' || this.hasUserGesture();
+    if (redirectable && this.prefersRedirect()) {
+      if (!tapped) {
+        throw loginCancelledError(
+          'Signing in on this device starts with a tap on the sign-in button.',
+        );
+      }
       return this.executeRedirect(scopes);
     }
     try {
       return await this.showPopup(scopes);
     } catch (error) {
-      if (isPopupBlocked(error)) {
-        return this.executeRedirect(scopes);
+      if (!isPopupBlocked(error) || !redirectable || !tapped) {
+        throw error;
       }
-      throw error;
+      if (from === 'dialog') {
+        throw new PopupBlockedError(() => this.executeRedirect(scopes));
+      }
+      return this.executeRedirect(scopes);
     }
   }
 
@@ -484,12 +534,29 @@ export class DefaultAuthConnector<
     return await this.sessionTransform(payload);
   }
 
-  private async executeRedirect(scopes: Set<string>): Promise<AuthSession> {
+  private async executeRedirect(scopes: Set<string>): Promise<never> {
     const scope = this.joinScopesFunc(scopes);
     const startParams = this.loginStartParams();
-    // The redirect leaves the page, so its outcome cannot be observed here;
-    // the connector is remembered as the login starts.
-    this.rememberConnector(startParams);
+    // The redirect leaves the page, so its outcome cannot be observed here:
+    // the connector stays pending until the page comes back with a session.
+    const connectorId = startParams[CONNECTOR_ID_PARAM];
+    if (connectorId) {
+      this.signInConnectorMemory?.rememberPending(connectorId);
+    }
+    // Back from the login, the browser may restore this page from its
+    // back/forward cache, with this login still under way: end it there, so
+    // the sign-in buttons work again.
+    const cancelled = new Promise<never>((_, reject) => {
+      const onPageShow = (event: PageTransitionEvent) => {
+        if (!event.persisted) {
+          return;
+        }
+        window.removeEventListener('pageshow', onPageShow);
+        this.signInConnectorMemory?.dropPending();
+        reject(loginCancelledError('Sign-in was cancelled.'));
+      };
+      window.addEventListener('pageshow', onPageShow);
+    });
     // The auth backend sends the person back to this very page.
     this.navigate(
       await this.buildUrl('/start', {
@@ -500,8 +567,8 @@ export class DefaultAuthConnector<
         flow: 'redirect',
       }),
     );
-    // return a promise that never resolves
-    return new Promise(() => {});
+    // Settles only when the person comes back to this very page.
+    return cancelled;
   }
 
   /**

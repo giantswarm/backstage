@@ -5,6 +5,7 @@ import {
   DefaultAuthConnector,
 } from './DefaultAuthConnector';
 import { ProviderCookieQueue } from './providerCookieQueue';
+import { isPopupBlockedError, type PopupBlockedError } from './loginFlow';
 
 jest.mock('@backstage/core-app-api', () => ({
   ...jest.requireActual('@backstage/core-app-api'),
@@ -529,6 +530,7 @@ describe('DefaultAuthConnector', () => {
 
     function fakeMemory(initial?: string) {
       let value = initial;
+      let pending: string | undefined;
       return {
         get: jest.fn(() => value),
         remember: jest.fn((connectorId: string) => {
@@ -537,6 +539,19 @@ describe('DefaultAuthConnector', () => {
         forget: jest.fn(() => {
           value = undefined;
         }),
+        rememberPending: jest.fn((connectorId: string) => {
+          pending = connectorId;
+        }),
+        commitPending: jest.fn(() => {
+          if (pending) {
+            value = pending;
+          }
+          pending = undefined;
+        }),
+        dropPending: jest.fn(() => {
+          pending = undefined;
+        }),
+        pending: () => pending,
       };
     }
 
@@ -734,29 +749,96 @@ describe('DefaultAuthConnector', () => {
       expect(memory.forget).not.toHaveBeenCalled();
     });
 
-    it('records the pinned connector as a redirect-flow login starts', async () => {
-      const redirectConfigApi = {
-        getOptionalBoolean: jest.fn().mockReturnValue(true),
-      } as unknown as ConfigApi;
-      // jsdom reports the (unimplemented) navigation on the console.
-      jest.spyOn(console, 'error').mockImplementation(() => {});
-      const memory = fakeMemory();
-      const connector = createMainConnector({
-        memory,
-        configApi: redirectConfigApi,
-        startParams: { connector_id: 'giantswarm-ad' },
+    describe('through a redirect sign-in', () => {
+      function startRedirectSignIn(memory: ReturnType<typeof fakeMemory>) {
+        const navigate = jest.fn();
+        const connector = new DefaultAuthConnector({
+          cookieQueue: new ProviderCookieQueue(undefined),
+          configApi,
+          discoveryApi,
+          environment: 'production',
+          provider: {
+            id: 'oidc-gazelle',
+            title: 'gazelle',
+            icon: () => null,
+          },
+          oauthRequestApi,
+          isMainProvider: true,
+          startParams: { connector_id: 'giantswarm-ad' },
+          signInConnectorMemory: memory,
+          prefersRedirect: () => true,
+          hasUserGesture: () => true,
+          navigate,
+        });
+        const session = connector.createSession({
+          scopes: new Set(['openid', 'offline_access']),
+          instantPopup: true,
+        });
+        // A later test's pageshow ends this sign-in too.
+        session.catch(() => {});
+        return { connector, navigate, session };
+      }
+
+      it('holds the connector as pending, not remembered, as the sign-in starts', async () => {
+        const memory = fakeMemory();
+        const { navigate } = startRedirectSignIn(memory);
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        expect(navigate).toHaveBeenCalled();
+        expect(memory.pending()).toBe('giantswarm-ad');
+        expect(memory.remember).not.toHaveBeenCalled();
       });
 
-      // The redirect never resolves; wait for the navigation instead.
-      connector.createSession({ scopes: new Set(['openid']) });
-      await new Promise(resolve => setTimeout(resolve, 0));
+      it('remembers the connector once the page comes back with a session', async () => {
+        const memory = fakeMemory();
+        const { connector } = startRedirectSignIn(memory);
+        await new Promise(resolve => setTimeout(resolve, 0));
+        mockLegacyRefresh();
 
-      expect(openLoginPopup).not.toHaveBeenCalled();
-      expect(memory.remember).toHaveBeenCalledWith('giantswarm-ad');
+        await connector.refreshSession({ scopes: new Set(['openid']) });
+
+        expect(memory.get()).toBe('giantswarm-ad');
+        expect(memory.pending()).toBeUndefined();
+      });
+
+      it('forgets the connector when the person gives up at Dex', async () => {
+        const memory = fakeMemory();
+        const { connector } = startRedirectSignIn(memory);
+        await new Promise(resolve => setTimeout(resolve, 0));
+        // Back on the portal without a session: the refresh finds none.
+        jest
+          .spyOn(global, 'fetch')
+          .mockResolvedValue(new Response('', { status: 401 }));
+
+        await expect(
+          connector.refreshSession({ scopes: new Set(['openid']) }),
+        ).rejects.toThrow();
+
+        expect(memory.get()).toBeUndefined();
+        expect(memory.pending()).toBeUndefined();
+        // A later re-login goes to the default connector.
+        mockLegacyRefresh();
+        await connector.refreshSession({ scopes: new Set(['openid']) });
+        expect(memory.get()).toBeUndefined();
+      });
+
+      it('forgets the connector when the person comes back with the Back button', async () => {
+        const memory = fakeMemory();
+        const { session } = startRedirectSignIn(memory);
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        window.dispatchEvent(pageShow({ persisted: true }));
+
+        await expect(session).rejects.toThrow('Sign-in was cancelled.');
+        expect(memory.get()).toBeUndefined();
+        expect(memory.pending()).toBeUndefined();
+      });
     });
   });
+
   describe('login flow', () => {
     const popupResponse = { providerInfo: { idToken: 'id', scope: 'openid' } };
+    const scopes = new Set(['openid', 'offline_access']);
 
     function popupError(name: string, message: string): Error {
       const error = new Error(message);
@@ -766,9 +848,12 @@ describe('DefaultAuthConnector', () => {
 
     function createLoginConnector(options: {
       prefersRedirect: boolean;
+      hasUserGesture?: boolean;
       redirectFlowConfigured?: boolean;
     }) {
       const navigate = jest.fn();
+      let onAuthRequest: (s: Set<string>) => Promise<unknown> = () =>
+        Promise.resolve();
       const connector = new DefaultAuthConnector({
         cookieQueue: new ProviderCookieQueue(undefined),
         configApi: {
@@ -779,26 +864,36 @@ describe('DefaultAuthConnector', () => {
         discoveryApi,
         environment: 'production',
         provider: { id: 'oidc-gazelle', title: 'gazelle', icon: () => null },
-        oauthRequestApi,
+        oauthRequestApi: {
+          createAuthRequester: jest.fn(requesterOptions => {
+            onAuthRequest = requesterOptions.onAuthRequest;
+            return jest.fn();
+          }),
+          authRequest$: jest.fn(),
+        } as unknown as OAuthRequestApi,
         isMainProvider: true,
         prefersRedirect: () => options.prefersRedirect,
+        hasUserGesture: () => options.hasUserGesture ?? true,
         navigate,
       });
-      return { connector, navigate };
+      return {
+        connector,
+        navigate,
+        // The sign-in page's card, picked (or the page loading, without a
+        // user gesture).
+        signIn: (s = scopes) =>
+          handled(connector.createSession({ scopes: s, instantPopup: true })),
+        // The login dialog's Log in button, for a re-login mid-session.
+        dialogLogin: (s = scopes) => handled(onAuthRequest(s)),
+      };
     }
 
-    function signIn(connector: DefaultAuthConnector<unknown>) {
-      return connector.createSession({
-        scopes: new Set(['openid']),
-        instantPopup: true,
-      });
-    }
-
-    // A redirect never resolves: wait for the navigation instead.
-    async function redirectQuery(
-      navigate: jest.Mock,
-    ): Promise<URLSearchParams> {
+    // A redirect never resolves: let the navigation happen instead.
+    async function settle() {
       await new Promise(resolve => setTimeout(resolve, 0));
+    }
+
+    function redirectQuery(navigate: jest.Mock): URLSearchParams {
       expect(navigate).toHaveBeenCalledTimes(1);
       const [url] = navigate.mock.calls[0];
       expect(
@@ -811,105 +906,235 @@ describe('DefaultAuthConnector', () => {
       (openLoginPopup as jest.Mock).mockReset();
     });
 
-    it('opens the popup on a desktop', async () => {
-      (openLoginPopup as jest.Mock).mockResolvedValue(popupResponse);
-      const { connector, navigate } = createLoginConnector({
-        prefersRedirect: false,
+    describe('on the sign-in page', () => {
+      it('opens the popup on a desktop', async () => {
+        (openLoginPopup as jest.Mock).mockResolvedValue(popupResponse);
+        const { signIn, navigate } = createLoginConnector({
+          prefersRedirect: false,
+        });
+
+        await expect(signIn()).resolves.toEqual(popupResponse);
+
+        expect(openLoginPopup).toHaveBeenCalledTimes(1);
+        expect(navigate).not.toHaveBeenCalled();
       });
 
-      await expect(signIn(connector)).resolves.toEqual(popupResponse);
+      it('redirects on a phone or tablet after a tap, back to the page it started from', async () => {
+        const { signIn, navigate } = createLoginConnector({
+          prefersRedirect: true,
+        });
 
-      expect(openLoginPopup).toHaveBeenCalledTimes(1);
-      expect(navigate).not.toHaveBeenCalled();
+        signIn();
+        await settle();
+        const query = redirectQuery(navigate);
+
+        expect(openLoginPopup).not.toHaveBeenCalled();
+        expect(query.get('flow')).toBe('redirect');
+        expect(query.get('redirectUrl')).toBe(window.location.href);
+        expect(query.get('origin')).toBe(window.location.origin);
+        expect(query.get('scope')).toBe('openid offline_access');
+      });
+
+      it('never redirects a phone or tablet without a tap (the page loading)', async () => {
+        const { signIn, navigate } = createLoginConnector({
+          prefersRedirect: true,
+          hasUserGesture: false,
+        });
+
+        await expect(signIn()).rejects.toMatchObject({
+          name: 'PopupClosedError',
+        });
+
+        expect(navigate).not.toHaveBeenCalled();
+        expect(openLoginPopup).not.toHaveBeenCalled();
+      });
+
+      it('falls back to the redirect when the browser blocks the popup after a click', async () => {
+        (openLoginPopup as jest.Mock).mockRejectedValue(
+          popupError('PopupRejectedError', 'Failed to open auth popup.'),
+        );
+        const { signIn, navigate } = createLoginConnector({
+          prefersRedirect: false,
+        });
+
+        signIn();
+        await settle();
+        const query = redirectQuery(navigate);
+
+        expect(openLoginPopup).toHaveBeenCalledTimes(1);
+        expect(query.get('flow')).toBe('redirect');
+        expect(query.get('redirectUrl')).toBe(window.location.href);
+      });
+
+      it('keeps a blocked popup an error when no click started it (the page loading)', async () => {
+        (openLoginPopup as jest.Mock).mockRejectedValue(
+          popupError('PopupRejectedError', 'Failed to open auth popup.'),
+        );
+        const { signIn, navigate } = createLoginConnector({
+          prefersRedirect: false,
+          hasUserGesture: false,
+        });
+
+        await expect(signIn()).rejects.toMatchObject({
+          name: 'PopupRejectedError',
+        });
+
+        expect(navigate).not.toHaveBeenCalled();
+      });
+
+      it('does not redirect when the person closes the popup', async () => {
+        (openLoginPopup as jest.Mock).mockRejectedValue(
+          popupError('PopupClosedError', 'Login failed, popup was closed'),
+        );
+        const { signIn, navigate } = createLoginConnector({
+          prefersRedirect: false,
+        });
+
+        await expect(signIn()).rejects.toThrow('popup was closed');
+
+        expect(navigate).not.toHaveBeenCalled();
+      });
+
+      it('keeps the popup without offline_access, which a redirect needs to come back signed in', async () => {
+        (openLoginPopup as jest.Mock).mockRejectedValue(
+          popupError('PopupRejectedError', 'Failed to open auth popup.'),
+        );
+        const { signIn, navigate } = createLoginConnector({
+          prefersRedirect: true,
+        });
+
+        await expect(
+          signIn(new Set(['openid', 'profile', 'email'])),
+        ).rejects.toMatchObject({ name: 'PopupRejectedError' });
+
+        expect(openLoginPopup).toHaveBeenCalledTimes(1);
+        expect(navigate).not.toHaveBeenCalled();
+      });
+
+      it('redirects every device when the redirect flow is configured', async () => {
+        const { signIn, navigate } = createLoginConnector({
+          prefersRedirect: false,
+          redirectFlowConfigured: true,
+        });
+
+        signIn();
+        await settle();
+
+        expect(openLoginPopup).not.toHaveBeenCalled();
+        expect(redirectQuery(navigate).get('flow')).toBe('redirect');
+      });
+
+      it('ends the sign-in when the person comes back from Dex with the Back button', async () => {
+        const { signIn, navigate } = createLoginConnector({
+          prefersRedirect: true,
+        });
+
+        const session = signIn();
+        await settle();
+        expect(navigate).toHaveBeenCalledTimes(1);
+        // A page shown afresh is not a return to this one.
+        window.dispatchEvent(pageShow({ persisted: false }));
+        window.dispatchEvent(pageShow({ persisted: true }));
+
+        await expect(session).rejects.toMatchObject({
+          name: 'PopupClosedError',
+          message: 'Sign-in was cancelled.',
+        });
+      });
     });
 
-    it('redirects on a phone or tablet, back to the page it started from', async () => {
-      const { connector, navigate } = createLoginConnector({
-        prefersRedirect: true,
+    describe('in the login dialog', () => {
+      it('opens the popup on a desktop', async () => {
+        (openLoginPopup as jest.Mock).mockResolvedValue(popupResponse);
+        const { dialogLogin, navigate } = createLoginConnector({
+          prefersRedirect: false,
+        });
+
+        await expect(dialogLogin()).resolves.toEqual(popupResponse);
+
+        expect(navigate).not.toHaveBeenCalled();
       });
 
-      signIn(connector);
-      const query = await redirectQuery(navigate);
+      it('asks before leaving the page when the browser blocks the popup', async () => {
+        (openLoginPopup as jest.Mock).mockRejectedValue(
+          popupError('PopupRejectedError', 'Failed to open auth popup.'),
+        );
+        const { dialogLogin, navigate } = createLoginConnector({
+          prefersRedirect: false,
+        });
 
-      expect(openLoginPopup).not.toHaveBeenCalled();
-      expect(query.get('flow')).toBe('redirect');
-      expect(query.get('redirectUrl')).toBe(window.location.href);
-      expect(query.get('origin')).toBe(window.location.origin);
-      expect(query.get('scope')).toBe('openid');
+        const error = (await dialogLogin().catch(e => e)) as PopupBlockedError;
+        await settle();
+
+        expect(isPopupBlockedError(error)).toBe(true);
+        expect(navigate).not.toHaveBeenCalled();
+
+        // The person chooses to continue in this tab.
+        error.continueInThisTab();
+        await settle();
+        expect(redirectQuery(navigate).get('flow')).toBe('redirect');
+      });
+
+      it('offers no redirect without offline_access', async () => {
+        (openLoginPopup as jest.Mock).mockRejectedValue(
+          popupError('PopupRejectedError', 'Failed to open auth popup.'),
+        );
+        const { dialogLogin } = createLoginConnector({
+          prefersRedirect: false,
+        });
+
+        const error = (await dialogLogin(new Set(['openid'])).catch(
+          e => e,
+        )) as Error;
+
+        expect(error.name).toBe('PopupRejectedError');
+        expect(isPopupBlockedError(error)).toBe(false);
+      });
+
+      it('redirects on a phone or tablet', async () => {
+        const { dialogLogin, navigate } = createLoginConnector({
+          prefersRedirect: true,
+        });
+
+        dialogLogin();
+        await settle();
+
+        expect(openLoginPopup).not.toHaveBeenCalled();
+        expect(redirectQuery(navigate).get('flow')).toBe('redirect');
+      });
     });
 
-    it('redirects every device when the redirect flow is configured', async () => {
-      const { connector, navigate } = createLoginConnector({
-        prefersRedirect: false,
-        redirectFlowConfigured: true,
+    describe('back from a redirect', () => {
+      it('does not start another login when the page finds no session', async () => {
+        const { connector, navigate } = createLoginConnector({
+          prefersRedirect: true,
+        });
+        jest
+          .spyOn(global, 'fetch')
+          .mockResolvedValue(new Response('', { status: 401 }));
+
+        await expect(
+          connector.refreshSession({ scopes }),
+        ).rejects.toMatchObject({ status: 401 });
+
+        expect(navigate).not.toHaveBeenCalled();
+        expect(openLoginPopup).not.toHaveBeenCalled();
       });
-
-      signIn(connector);
-      const query = await redirectQuery(navigate);
-
-      expect(openLoginPopup).not.toHaveBeenCalled();
-      expect(query.get('flow')).toBe('redirect');
-    });
-
-    it('falls back to the redirect when the browser blocks the popup', async () => {
-      (openLoginPopup as jest.Mock).mockRejectedValue(
-        popupError('PopupRejectedError', 'Failed to open auth popup.'),
-      );
-      const { connector, navigate } = createLoginConnector({
-        prefersRedirect: false,
-      });
-
-      signIn(connector);
-      const query = await redirectQuery(navigate);
-
-      expect(openLoginPopup).toHaveBeenCalledTimes(1);
-      expect(query.get('flow')).toBe('redirect');
-      expect(query.get('redirectUrl')).toBe(window.location.href);
-    });
-
-    it('does not redirect when the person closes the popup', async () => {
-      (openLoginPopup as jest.Mock).mockRejectedValue(
-        popupError('PopupClosedError', 'Login failed, popup was closed'),
-      );
-      const { connector, navigate } = createLoginConnector({
-        prefersRedirect: false,
-      });
-
-      await expect(signIn(connector)).rejects.toThrow('popup was closed');
-
-      expect(navigate).not.toHaveBeenCalled();
-    });
-
-    it('chooses the flow the same way for a re-login the login dialog asks for', async () => {
-      (openLoginPopup as jest.Mock).mockRejectedValue(
-        popupError('PopupRejectedError', 'Failed to open auth popup.'),
-      );
-      let onAuthRequest: (scopes: Set<string>) => Promise<unknown> = () =>
-        Promise.resolve();
-      const navigate = jest.fn();
-      const connector = new DefaultAuthConnector({
-        cookieQueue: new ProviderCookieQueue(undefined),
-        configApi,
-        discoveryApi,
-        environment: 'production',
-        provider: { id: 'oidc-gazelle', title: 'gazelle', icon: () => null },
-        oauthRequestApi: {
-          createAuthRequester: jest.fn(options => {
-            onAuthRequest = options.onAuthRequest;
-            return jest.fn();
-          }),
-          authRequest$: jest.fn(),
-        } as unknown as OAuthRequestApi,
-        isMainProvider: true,
-        prefersRedirect: () => false,
-        navigate,
-      });
-      expect(connector).toBeDefined();
-
-      onAuthRequest(new Set(['openid']));
-      const query = await redirectQuery(navigate);
-
-      expect(query.get('flow')).toBe('redirect');
     });
   });
 });
+
+function pageShow({ persisted }: { persisted: boolean }): Event {
+  const event = new Event('pageshow');
+  Object.defineProperty(event, 'persisted', { value: persisted });
+  return event;
+}
+
+/**
+ * The promise, marked handled: a redirect a test leaves under way is ended
+ * by a later test's pageshow, which must not fail that test.
+ */
+function handled<T>(promise: Promise<T>): Promise<T> {
+  promise.catch(() => {});
+  return promise;
+}
