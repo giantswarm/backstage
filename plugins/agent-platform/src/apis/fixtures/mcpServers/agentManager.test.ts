@@ -1,6 +1,7 @@
 import {
   createFixtureDataSet,
   fixtureDataSet,
+  fixturePublicNamespaceOf,
   isUnreachableInstallation,
   setFixtureScenarioForTests,
   type FixtureOrganization,
@@ -1040,55 +1041,59 @@ describe('the fixture agent-manager', () => {
     );
   });
 
-  it('replaces a connector credential', async () => {
+  it('refuses to rotate a Secret a connector references', async () => {
     const { client, organizationWith } = setup();
     const { name, namespace } = organizationWith('admin');
-    const [connector] = (await client.listOrganizationConnectors(name)).filter(
-      candidate => candidate.credentials.length > 0,
-    );
-    const [credential] = connector.credentials;
+    const credential = (await client.listOrganizationConnectors(name))
+      .flatMap(connector => connector.credentials)
+      .find(reference => reference.secret.startsWith('tenant-credential-'))!;
 
-    await expect(
-      client.replaceOrganizationCredential({
-        namespace: namespace!,
-        secret: credential.secret,
-        key: credential.key,
-        requestId: 'request-1',
-      }),
-    ).resolves.toMatchObject({
-      kind: 'credential',
-      name: credential.secret,
-      credentials: [
-        { secret: credential.secret, key: credential.key, state: 'present' },
-      ],
-    });
+    for (const key of [credential.key, 'another-key']) {
+      await expect(
+        client.replaceOrganizationCredential({
+          namespace: namespace!,
+          secret: credential.secret,
+          key,
+          requestId: 'request-1',
+        }),
+      ).rejects.toMatchObject({ code: 'unsupported' });
+    }
   });
 
-  it('replaces an egress credential', async () => {
-    const { client, organizationWith } = setup();
-    const { namespace } = organizationWith('admin');
-    const [policy] = await client.listEgressPolicies(namespace!);
-    const [destination] = policy.destinations;
+  it.each(['own', 'public'])(
+    'replaces an egress credential in the %s namespace',
+    async space => {
+      const { client, organizationWith } = setup();
+      const organization = organizationWith('admin');
+      const isPublic = space === 'public';
+      const namespace = isPublic
+        ? fixturePublicNamespaceOf(organization.name)
+        : organization.namespace!;
+      const [policy] = await client.listEgressPolicies(namespace);
+      const [destination] = policy.destinations;
 
-    await expect(
-      client.replaceOrganizationCredential({
-        namespace: namespace!,
-        secret: destination.credentialSecret!,
-        key: destination.credentialKey!,
-        requestId: 'request-1',
-      }),
-    ).resolves.toMatchObject({
-      kind: 'credential',
-      name: destination.credentialSecret,
-      credentials: [
-        {
-          secret: destination.credentialSecret,
-          key: destination.credentialKey,
-          state: 'present',
-        },
-      ],
-    });
-  });
+      await expect(
+        client.replaceOrganizationCredential({
+          namespace,
+          organization: organization.name,
+          ...(isPublic && { public: true }),
+          secret: destination.credentialSecret!,
+          key: destination.credentialKey!,
+          requestId: 'request-1',
+        }),
+      ).resolves.toMatchObject({
+        kind: 'credential',
+        name: destination.credentialSecret,
+        credentials: [
+          {
+            secret: destination.credentialSecret,
+            key: destination.credentialKey,
+            state: 'present',
+          },
+        ],
+      });
+    },
+  );
 
   it('refuses a replacement no object reads', async () => {
     const { client, organizationWith } = setup();
