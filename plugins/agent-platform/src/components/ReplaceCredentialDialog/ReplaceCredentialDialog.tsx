@@ -27,10 +27,9 @@ export type CredentialRequestState = Pick<
 >;
 
 /** What a Replace asks for: the object's name in the title, and the request. */
-export type ReplaceCredentialTarget = {
-  label: string;
-  request: CredentialReplacement;
-};
+export type ReplaceCredentialTarget = { request: CredentialReplacement } & (
+  { label: string } | { title: string }
+);
 
 /**
  * A credential request's refusal: the public path's missing kustomization
@@ -70,7 +69,13 @@ export function ReplaceCredentialDialog({
     <ConfirmDialog
       isOpen={target !== undefined}
       onOpenChange={open => !open && onClose()}
-      title={target ? `Replace the credential of ${target.label}?` : ''}
+      title={
+        target
+          ? 'title' in target
+            ? target.title
+            : `Replace the credential of ${target.label}?`
+          : ''
+      }
       confirmLabel="Continue"
       busyLabel="Waiting for the new value…"
       isBusy={request.isPending}

@@ -109,6 +109,7 @@ export type NetworkPoliciesState = {
  */
 export function useNetworkPolicies(
   installations: readonly string[],
+  { membersOnly = false }: { membersOnly?: boolean } = {},
 ): NetworkPoliciesState {
   const musterApi = useMusterPluginApi();
   const clientOf = useAgentManagerClients();
@@ -171,6 +172,9 @@ export function useNetworkPolicies(
       return;
     }
     for (const organization of listing.organizations) {
+      if (membersOnly && !organization.permissions?.member) {
+        continue;
+      }
       const ownerName = organization.displayName || organization.name;
       if (organization.namespace) {
         sources.push({

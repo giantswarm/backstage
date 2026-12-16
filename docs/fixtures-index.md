@@ -116,6 +116,16 @@ Where fixture mode's base data set shows each state, by page: the item's name, w
 | https://pypi.org                     | Refused only to sessions the gateway did not name: no agent and no session is known.                                                                                                                                                                                        | `/customize/netpolicies/blocked/meadow/https/pypi.org/443`                      |
 | empty                                | No session, so no refusal: No blocked connections, and no notice on Network policies.                                                                                                                                                                                       | `/customize/netpolicies/blocked?fixtures=empty`                                 |
 
+## Credentials
+
+`/customize/credentials`
+
+| Name                 | Shows                                                                                                                          | Path                                                                            |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| A key two models use | One row for the Secret both models read, Used by both, References resolved, and Replace credential for the organization admin. | `/customize/credentials?installation=meadow&owner=agents-bramble-heather-c333b` |
+| A key no model finds | The Incomplete model references a missing Secret. The row points to model configuration.                                       | `/customize/credentials?installation=meadow&owner=agents-bramble-heather-c333b` |
+| empty                | No model or network policy names a credential: No credentials yet, with Add a model.                                           | `/customize/credentials?fixtures=empty`                                         |
+
 ## Workspace
 
 `/customize/workspaces/:installation/:organization/:name`
@@ -226,6 +236,7 @@ Where fixture mode's base data set shows each state, by page: the item's name, w
 | default             | An organization's default model, Configured and used by its agents, with spend per day on Usage.                                                                                                                      | `/customize/models/meadow/agents-bramble-heather-c333b/default`       |
 | Gemini on Vertex AI | A Configured Vertex AI model no agent uses: Set as default, Used by (0), and a note that Usage does not meter Vertex AI.                                                                                              | `/customize/models/meadow/agents-bramble-heather-c333b/gemini-vertex` |
 | Claude Haiku        | An Incomplete model of your organization, its key missing: Incomplete with its hint, and Replace key in the actions menu, which, once the new key is saved, turns it Configured.                                      | `/customize/models/meadow/agents-bramble-heather-c333b/claude-haiku`  |
+| GPT mini            | A second model of your organization that reads its default model's key: Customize › Credentials lists that key once, used by both models.                                                                             | `/customize/models/meadow/agents-bramble-heather-c333b/gpt-mini`      |
 | default             | An organization's model its agents use, which nobody marked as the default: Set as default, and its organization's page tells its admins No default model, with Models.                                               | `/customize/models/meadow/agents-sorrel-foxglove-3cd14/default`       |
 | default             | The default model of your organization's public namespace: Public, and Edit, saved through agent-manager.                                                                                                             | `/customize/models/meadow/public-agents-bramble-heather/default`      |
 | Claude Haiku        | An Incomplete model of your organization's public namespace, its key missing: Incomplete with its hint, the Public badge, and Replace key in the actions menu, which, once the new key is saved, turns it Configured. | `/customize/models/meadow/public-agents-bramble-heather/claude-haiku` |

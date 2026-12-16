@@ -34,6 +34,7 @@ import {
   SETTLE_MS,
   UNCONFIRMED_AGENT_INSTALLATION,
   UNUSED_VERTEX_MODEL,
+  SHARED_KEY_MODEL,
 } from '../agentManagerFixtureState';
 import {
   agentManagerFixtureServer,
@@ -724,6 +725,7 @@ describe('the fixture agent-manager', () => {
       'default',
       UNUSED_VERTEX_MODEL,
       INCOMPLETE_ORGANIZATION_MODEL,
+      SHARED_KEY_MODEL,
       'claude-sonnet',
     ]);
   });
@@ -920,6 +922,7 @@ describe('the fixture agent-manager', () => {
       'default',
       UNUSED_VERTEX_MODEL,
       INCOMPLETE_ORGANIZATION_MODEL,
+      SHARED_KEY_MODEL,
     ]);
     const result = await client.deleteOrganization({
       name: organization.name,

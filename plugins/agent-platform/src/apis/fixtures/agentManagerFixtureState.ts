@@ -6,6 +6,7 @@ import {
   INCOMPLETE_MODEL,
   INCOMPLETE_MODEL_INSTALLATION,
   INCOMPLETE_ORGANIZATION_MODEL,
+  SHARED_KEY_MODEL,
   UNUSED_VERTEX_MODEL,
   type FixtureModelConfig,
   FOREIGN_ORGANIZATION,
@@ -154,6 +155,7 @@ export {
   INCOMPLETE_MODEL,
   INCOMPLETE_MODEL_INSTALLATION,
   INCOMPLETE_ORGANIZATION_MODEL,
+  SHARED_KEY_MODEL,
   UNUSED_VERTEX_MODEL,
 };
 
@@ -3608,6 +3610,15 @@ function fixtureModelOf(model: FixtureModelConfig): FixtureModel {
         secret: `${name}-model-key`,
         key: keyNameOf('Anthropic'),
         keyMissing: true,
+      };
+    case 'organizationSharedKey':
+      return {
+        ...named,
+        provider: 'OpenAI',
+        model: 'gpt-4.1-mini',
+        default: false,
+        secret: `${FIXTURE_MODEL_CONFIG}-model-key`,
+        key: keyNameOf('OpenAI'),
       };
     case 'platform':
       return {

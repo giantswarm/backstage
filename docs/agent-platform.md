@@ -66,7 +66,7 @@ always the person's own: kagent answers only for the caller.
 ## Customize
 
 `/customize` (`CustomizePage`) has the tabs Agents, Skills, Connectors, Models,
-Workflows, Workspaces, Toolchains and Network policies; Workspaces and Toolchains only where an
+Workflows, Workspaces, Toolchains, Network policies and Credentials. Workspaces and Toolchains appear only where an
 installation in scope runs their manager. An environment selector appears when there is more than one
 environment.
 
@@ -554,6 +554,23 @@ through agent-manager.
   generation moved (agent-manager's `conflict` reads the same). Partial saves
   say what landed; `sessionsUpdated: false` or `warnings` keeps the review open.
   With unknown schema support an agent with settings is not saved.
+
+### Credentials
+
+`/customize/credentials` shows one row per installation, namespace, Kubernetes
+Secret name and key name. It lists references from the platform and from the
+own and public namespaces of organizations where the signed-in person is a
+member. Models come from the existing Kubernetes ModelConfig reads. Network
+policies are kagent EgressPolicies read through agent-manager's
+`list_egress_policies` MCP tool. Connector credentials are shown on their
+connector pages.
+
+The list reads resource references without fetching Secret values. Reference
+status comes from current ModelConfig `ResolvedRefs` conditions. Egress-only
+references are unconfirmed. Replace credential uses agent-manager's
+`replace_organization_credential` tool where the person can update Secrets,
+and opens credential-api using MCP URL-mode elicitation. The credential page
+shows the consumers and keys involved in the Secret replacement.
 
 ### Network policies
 
