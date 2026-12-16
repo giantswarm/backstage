@@ -68,6 +68,9 @@ export function ExternalUrlConsentDialog({
   const target = request.target ?? 'tab';
   const waiting = Boolean(request.waiting && described);
   const isCredential = request.purpose === 'credential';
+  const openingMessage = isCredential
+    ? `This opens${OPENS_IN[target]}. You may be asked to sign in.`
+    : `${request.requester} asks you to open this page${OPENS_IN[target]}.`;
 
   return (
     <BusyDialog
@@ -92,9 +95,7 @@ export function ExternalUrlConsentDialog({
               <Text variant="body-medium">
                 {waiting
                   ? `${request.requester} has not received what it asked for on this page yet. Finish there, then continue.`
-                  : isCredential
-                    ? `This opens${OPENS_IN[target]}. You may be asked to sign in.`
-                    : `${request.requester} asks you to open this page${OPENS_IN[target]}.`}
+                  : openingMessage}
               </Text>
               {request.message ? (
                 <Text variant="body-medium" color="secondary">
