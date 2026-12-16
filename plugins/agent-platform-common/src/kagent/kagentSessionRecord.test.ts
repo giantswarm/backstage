@@ -14,7 +14,8 @@ import { isListableSession, normalizeSessionList } from './kagentSessions';
 // Recorded (2026-09) on an earlier controller build, kagent-a8353a0, whose
 // sessions still had a `contextId` different from their `id`. Current controllers
 // (1.5.0 checked) enforce the two equal, and KagentClient addresses turns by the session id on that basis (T62);
-// this fixture is kept for the record's shape, not for that divergence.
+// this fixture is kept for the record's shape, not for that divergence. Its
+// `agent` is in the kagent.api.v1 shape, an AgentProvenance `{ref, uid}`.
 describe('Session records as sessions (kagent API v2, recorded on kagent-a8353a0)', () => {
   it('tells a ListSessionsResponse from a 0.10 envelope', () => {
     expect(isSessionRecordList(sessions)).toBe(true);
@@ -156,20 +157,6 @@ describe('Session records as sessions (kagent API v2, recorded on kagent-a8353a0
                 { subPath: 'sessions/${SESSION_ID}', mountPath: '/workspace' },
               ],
             },
-            providers: [
-              { hostname: 'github.com', scheme: 'Basic', provider: 'github' },
-              {
-                hostname: 'api.github.com',
-                scheme: 'Bearer',
-                provider: 'github',
-              },
-              // Stored before `provider` existed.
-              {
-                hostname: 'gitlab.example',
-                scheme: 'Basic',
-                audience: 'gitlab',
-              },
-            ],
             changed: ['giantswarm/devctl', 7],
             lastTurnTime: '2026-10-21T08:00:00Z',
           },
@@ -182,11 +169,38 @@ describe('Session records as sessions (kagent API v2, recorded on kagent-a8353a0
       volumeHandle: 'nfs-server#share#ws-docs',
       csiDriver: 'nfs.csi.k8s.io',
       fetched: ['giantswarm/devctl'],
-      providers: ['github', 'gitlab'],
     });
     // A session started without a workspace has none.
     expect(rows[1].workspace).toBeUndefined();
     expect('workspace' in rows[1]).toBe(false);
+  });
+
+  it('reads the Agent from the provenance reference, never from a bare reference', () => {
+    const { sessions: rows } = normalizeSessionList(
+      {
+        sessions: [
+          {
+            id: 'with-ref',
+            agent: {
+              ref: { namespace: 'team-a', name: 'reviewer' },
+              uid: '9f1c2d3e-0000-4000-8000-000000000001',
+            },
+          },
+          { id: 'without-ref', agent: { uid: '9f1c2d3e' } },
+          { id: 'bare-reference', agent: { namespace: 'team-a', name: 'x' } },
+        ],
+      },
+      'lab',
+    );
+    expect(rows.map(row => [row.sessionId, row.agent, row.agentId])).toEqual([
+      [
+        'with-ref',
+        { namespace: 'team-a', name: 'reviewer' },
+        encodeKagentAgentId('team-a', 'reviewer'),
+      ],
+      ['without-ref', undefined, undefined],
+      ['bare-reference', undefined, undefined],
+    ]);
   });
 
   it('spells runtime states as one lower-case word', () => {

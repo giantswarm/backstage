@@ -6,7 +6,7 @@ import { AddressInfo } from 'net';
 import { setTimeout as delay } from 'timers/promises';
 import { KagentClient, TURN_PENDING_ERROR_NAME } from './KagentClient';
 import { A2AService, TaskState } from './kagent/gen/a2a_pb';
-import { SessionService } from './kagent/gen/kagent/api/v1alpha1/sessions_pb';
+import { SessionService } from './kagent/gen/kagent/api/v1/sessions_pb';
 import { HITL_EXTENSION_URI } from './kagent/hitl';
 
 describe('stream startup over native gRPC', () => {
@@ -40,7 +40,11 @@ describe('stream startup over native gRPC', () => {
         routes(router) {
           router.service(SessionService, {
             getSession: () => ({
-              session: { id: 'session-1', contextId: 'session-1', agent },
+              session: {
+                id: 'session-1',
+                contextId: 'session-1',
+                agent: { ref: agent },
+              },
             }),
           });
           router.service(A2AService, {
