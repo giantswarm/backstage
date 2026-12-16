@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useMatch, useNavigate } from 'react-router-dom';
 import { useRouteRef } from '@backstage/frontend-plugin-api';
 import {
   AgentPlatformShellProviders,
@@ -489,6 +489,7 @@ export function NotificationInboxProvider({
 }: {
   children: ReactNode;
 }) {
+  const home = Boolean(useMatch('/'));
   if (
     !AgentPlatformShellProviders ||
     !useNotifiableSessions ||
@@ -498,7 +499,7 @@ export function NotificationInboxProvider({
   }
   const inbox = <Inbox>{children}</Inbox>;
   return (
-    <AgentPlatformShellProviders>
+    <AgentPlatformShellProviders home={home}>
       {McpSignInProvider ? (
         <McpSignInProvider>{inbox}</McpSignInProvider>
       ) : (

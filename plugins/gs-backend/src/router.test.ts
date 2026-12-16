@@ -1,4 +1,7 @@
-import { RootConfigService } from '@backstage/backend-plugin-api';
+import {
+  LoggerService,
+  RootConfigService,
+} from '@backstage/backend-plugin-api';
 import { mockServices } from '@backstage/backend-test-utils';
 import { GithubCredentialsProvider } from '@backstage/integration';
 import { JsonObject } from '@backstage/types';
@@ -91,7 +94,7 @@ function makeConfig(data: JsonObject): RootConfigService {
   return mockServices.rootConfig({ data });
 }
 
-async function buildApp(config: RootConfigService) {
+async function buildApp(config: RootConfigService, logger?: LoggerService) {
   const router = await createRouter({
     config,
     containerRegistry,
@@ -100,6 +103,7 @@ async function buildApp(config: RootConfigService) {
     httpAuth: mockServices.httpAuth(),
     managementClusterVersions,
     fleetAccess,
+    logger,
   });
   const app = express();
   app.use(router);
@@ -176,6 +180,46 @@ describe('GET /config', () => {
         installations: [{ name: 'golem', authProvider: 'mcp-muster' }],
       },
     });
+  });
+
+  it('projects resolved Home routing without endpoint URLs', async () => {
+    const config = makeConfig({
+      gs: {
+        installations: {
+          home: {
+            baseDomain: 'home.example.com',
+            agentPlatform: {
+              kagent: { enabled: false },
+              muster: { enabled: false },
+            },
+          },
+          derived: { baseDomain: 'derived.example.com' },
+          invalid: { baseDomain: 'invalid.example.com' },
+        },
+      },
+      agentPlatform: {
+        kagent: {
+          installations: {
+            home: { apiBaseUrl: 'https://kagent-override.example.com' },
+            invalid: { apiBaseUrl: 'relative' },
+          },
+        },
+      },
+      muster: {
+        installations: [
+          { name: 'home', url: 'https://muster-override.example.com/mcp' },
+        ],
+      },
+    });
+    const app = await buildApp(config, mockServices.logger.mock());
+    const response = await request(app).get('/config').expect(200);
+    expect(response.body.homeRouting).toEqual({
+      home: { kagent: true, muster: true },
+      derived: { kagent: false },
+      invalid: { kagent: false },
+    });
+    expect(response.body.gs.installations.home.agentPlatform).toBeUndefined();
+    expect(response.text).not.toContain('override.example.com');
   });
 
   it('serves an empty object when nothing of the signed-in config is set', async () => {
