@@ -142,7 +142,7 @@ function chainPrecondition(
   if (written) {
     return { ...withoutPrecondition(args), ...written };
   }
-  if (preconditionOf(update)) {
+  if (preconditionOf(update) || previous.conditioned) {
     throw new AgentManagerError('conflict', UNVERSIONED_WRITE);
   }
   return args;
@@ -537,10 +537,13 @@ export class AgentManagerClient {
         const args = merged
           ? chainPrecondition(write.args, merged, update)
           : write.args;
-        result = await this.call<UpdateAgentResult>(
-          write.tool,
-          await this.placed(args),
-        );
+        result = {
+          ...(await this.call<UpdateAgentResult>(
+            write.tool,
+            await this.placed(args),
+          )),
+          conditioned: preconditionOf(args) !== undefined,
+        };
       } catch (error) {
         throw merged ? partialWriteError(error, write.tool) : error;
       }

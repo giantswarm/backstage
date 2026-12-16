@@ -2,7 +2,7 @@ import { analyticsApiRef } from '@backstage/frontend-plugin-api';
 import { mockApis, renderInTestApp } from '@backstage/frontend-test-utils';
 import { TestApiProvider } from '@backstage/test-utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   musterApiRef,
@@ -19,9 +19,10 @@ jest.mock('@giantswarm/backstage-plugin-muster-react', () =>
     .requireActual('@giantswarm/backstage-plugin-muster-react/testUtils')
     .musterWithSignInLands(),
 );
-import type {
-  AgentManagerAgent,
-  AgentSkillEntry,
+import {
+  withoutPrecondition,
+  type AgentManagerAgent,
+  type AgentSkillEntry,
 } from '../../lib/agentManager';
 import { AgentUpdateSkillsDialog } from './AgentUpdateSkillsDialog';
 import {
@@ -78,6 +79,10 @@ type Scenario = {
   commit?: boolean;
   /** The version get_agent reports. */
   version?: Pick<AgentManagerAgent, 'etag' | 'generation'>;
+  /** get_agent's answers in turn, the last one repeated; else AGENT. */
+  reads?: AgentManagerAgent[];
+  /** Holds validate_agent's answer for the read with this etag. */
+  validateHeldFor?: { etag: string; held: Promise<void> };
 };
 
 // As agent-manager answers it over MCP: the code, then its wrapped error.
@@ -100,18 +105,27 @@ function makeMusterApi(scenario: Scenario = {}) {
     { name: 'incident', path: 'incident', git: { url: REPO, commit: HEAD } },
     { name: 'runbooks', oci: OCI },
   ];
+  let reads = 0;
   const callTool = jest.fn(
     async (name: string, args: Record<string, unknown>) => {
       switch (name) {
         case 'x_agent-manager_get_agent':
           await scenario.agentHeld;
+          reads += 1;
+          if (scenario.reads) {
+            return scenario.reads[Math.min(reads, scenario.reads.length) - 1];
+          }
           return { ...AGENT, ...scenario.version };
         case 'x_agent-manager_validate_agent':
           await scenario.validateHeld;
+          if (args.etag === scenario.validateHeldFor?.etag) {
+            await scenario.validateHeldFor?.held;
+          }
           if (scenario.validateError) {
             throw scenario.validateError;
           }
-          expect(args).toEqual({
+          // Of the version read, which the dialog's write carries too.
+          expect(withoutPrecondition(args)).toEqual({
             namespace: 'kagent',
             name: 'pr-reviewer',
             refreshSkills: true,
@@ -224,7 +238,7 @@ async function renderDialog(scenario: Scenario = {}) {
       </QueryClientProvider>
     </TestApiProvider>,
   );
-  return { callTool };
+  return { callTool, queryClient };
 }
 
 beforeEach(() => {
@@ -241,7 +255,10 @@ describe('AgentUpdateSkillsDialog', () => {
     expect(within(moving).getByTitle(PINNED)).toHaveTextContent(
       PINNED.slice(0, 7),
     );
-    expect(within(moving).getByTitle(HEAD)).toHaveTextContent(HEAD.slice(0, 7));
+    // The preview is of the version read, so it follows the read.
+    expect(await within(moving).findByTitle(HEAD)).toHaveTextContent(
+      HEAD.slice(0, 7),
+    );
     expect(moving).toHaveTextContent('Moves to the head');
 
     const current = screen.getByTestId('skill-refresh-incident');
@@ -405,6 +422,59 @@ describe('AgentUpdateSkillsDialog', () => {
       );
     },
   );
+
+  it('waits for the plan of a newer read before it confirms, and writes that version', async () => {
+    let release = () => {};
+    const held = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    const added: AgentSkillEntry = {
+      name: 'triage',
+      path: 'triage',
+      git: { url: REPO, commit: PINNED },
+    };
+    const { callTool, queryClient } = await renderDialog({
+      reads: [
+        { ...AGENT, etag: 'W/"1"' },
+        { ...AGENT, etag: 'W/"2"', skills: [...CURRENT, added] },
+      ],
+      validateHeldFor: { etag: 'W/"2"', held },
+    });
+    const confirm = await screen.findByRole('button', {
+      name: 'Update all skills',
+    });
+    await waitFor(() => expect(confirm).toBeEnabled());
+
+    // Someone adds a skill: the page reads the agent again.
+    await act(() => queryClient.invalidateQueries());
+    await screen.findByTestId('skill-refresh-triage');
+    expect(
+      screen.getByRole('button', { name: 'Update all skills' }),
+    ).toBeDisabled();
+
+    release();
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: 'Update all skills' }),
+      ).toBeEnabled(),
+    );
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Update all skills' }),
+    );
+    await waitFor(() =>
+      expect(
+        callTool.mock.calls.find(
+          ([tool, args]) =>
+            tool === 'x_agent-manager_update_agent' && !args.dryRun,
+        )?.[1],
+      ).toEqual({
+        namespace: 'kagent',
+        name: 'pr-reviewer',
+        refreshSkills: true,
+        etag: 'W/"2"',
+      }),
+    );
+  });
 
   // The write's refusal for want of the sign-in used to hide the dialog's
   // error and show no alert. Signed in, it is cleared; the person confirms

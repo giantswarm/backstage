@@ -13,6 +13,7 @@ import {
   AgentManagerError,
   hasReachedWrittenRevision,
   type AgentSpec,
+  type AgentToolEntry,
 } from '../../../lib/agentManager';
 import { hasModelOperations } from '../../../lib/organizations';
 import { DEFAULT_MODEL_ANNOTATION } from '../../../lib/defaultModel';
@@ -1673,13 +1674,58 @@ describe('the fixture agent-manager with tool approval', () => {
       client.validateUpdate({ ...at, description: 'Again.', etag: read.etag }),
     ).rejects.toMatchObject({ code: 'conflict' });
 
+    // The current etag is taken by each of the four.
+    await expect(
+      client.validateUpdate({
+        ...at,
+        description: 'Again.',
+        etag: saved.agent.etag,
+      }),
+    ).resolves.toMatchObject({ valid: true });
+    // What it can reach, less its last entry: update_agent_access alone.
+    const fewer = (read.toolSettings as AgentToolEntry[]).slice(0, -1);
+    const accessed = await client.updateAgent({
+      ...at,
+      tools: fewer,
+      etag: saved.agent.etag,
+    });
+    expect(accessed.agent.etag).not.toBe(saved.agent.etag);
+    expect((await client.getAgent(at.namespace, at.name)).toolSettings).toEqual(
+      fewer,
+    );
     await expect(
       client.setAgentApproval(at.namespace, at.name, {
         default: 'Ask',
-        etag: saved.agent.etag,
+        etag: accessed.agent.etag,
       }),
     ).resolves.toMatchObject({ defaultApproval: 'Ask' });
   });
+
+  it.each([
+    ['meadow', ['expectedGeneration', 'etag']],
+    [WITHOUT_AGENT_ETAG, ['expectedGeneration']],
+  ])(
+    'advertises the version arguments of the four write tools on %s',
+    async (installation, advertised) => {
+      const { server } = setup();
+      const api = musterApiOf(server);
+      for (const tool of [
+        AGENT_MANAGER_TOOLS.updateAgent,
+        AGENT_MANAGER_TOOLS.updateAgentAccess,
+        AGENT_MANAGER_TOOLS.setAgentApproval,
+        AGENT_MANAGER_TOOLS.validateAgent,
+      ]) {
+        const { inputSchema } = await api.describeTool(
+          `x_agent-manager_${tool}`,
+          installation,
+        );
+        const versions = Object.keys(inputSchema?.properties ?? {}).filter(
+          key => key === 'etag' || key === 'expectedGeneration',
+        );
+        expect([tool, versions.sort()]).toEqual([tool, [...advertised].sort()]);
+      }
+    },
+  );
 
   it('refuses the etag of a deleted agent for the one created again under its name', async () => {
     const { client, organizationWith } = setup();

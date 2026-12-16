@@ -21,6 +21,7 @@ import type {
   AgentSkillEntry,
   AgentUpdate,
 } from '../../lib/agentManager';
+import { STALE_AGENT_TITLE } from '../../lib/agentManager';
 import { committedTo } from '../../lib/__fixtures__/gitOpsCommit';
 import { signInLands } from '@giantswarm/backstage-plugin-muster-react/testUtils';
 import {
@@ -1822,6 +1823,40 @@ describe('EditAgentPage: tool approval saves', () => {
         'expectedGeneration',
       );
     }
+  });
+
+  it('writes no settings after a conditioned access write that named no version', async () => {
+    const user = userEvent.setup();
+    // Read with no version; the description write answers an etag, the
+    // access write conditioned on it answers none.
+    const read = { ...APPROVAL_AGENT, generation: undefined };
+    const { callTool } = await renderEdit(BASE, {
+      approval: true,
+      agent: read,
+    });
+    await changeAllAndReview(user);
+    const original = callTool.getMockImplementation()!;
+    callTool.mockImplementation(
+      async (name: string, args: Record<string, unknown>) => {
+        const answer = (await original(name, args)) as Record<string, unknown>;
+        if (name === 'x_agent-manager_update_agent') {
+          return { ...answer, agent: { ...read, etag: 'W/"described"' } };
+        }
+        if (name === 'x_agent-manager_update_agent_access') {
+          return { ...answer, agent: read };
+        }
+        return answer;
+      },
+    );
+    const save = screen.getByRole('button', { name: 'Save changes' });
+    await waitFor(() => expect(save).toBeEnabled());
+    await user.click(save);
+
+    expect(await screen.findByText(STALE_AGENT_TITLE)).toBeInTheDocument();
+    expect(
+      callsOf(callTool, 'x_agent-manager_update_agent_access').at(-1)?.[1],
+    ).toMatchObject({ etag: 'W/"described"' });
+    expect(callsOf(callTool, 'x_agent-manager_set_agent_approval')).toEqual([]);
   });
 
   it('writes what the agent is, what it reaches, then its settings, in that order', async () => {

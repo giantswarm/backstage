@@ -224,7 +224,7 @@ export function useUpdateAgent(
           // whose write names none leaves nothing to condition them on: a
           // read now could already be someone else's save, so they are not
           // written.
-          if (sent && !precondition) {
+          if ((sent || result?.conditioned) && !precondition) {
             throw new AgentManagerError('conflict', UNVERSIONED_WRITE);
           }
           const set = await agentManager.setAgentApproval(

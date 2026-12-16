@@ -1052,6 +1052,11 @@ export type UpdateAgentResult = {
   sessionsUpdated?: boolean;
   /** What agent-manager could not finish, in its words. */
   warnings?: string[];
+  /**
+   * Set by the portal's client, not agent-manager: the last write carried a
+   * precondition, so a write after it must carry one too.
+   */
+  conditioned?: boolean;
 };
 
 /**

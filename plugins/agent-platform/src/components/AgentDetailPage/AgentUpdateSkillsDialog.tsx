@@ -302,9 +302,20 @@ export function AgentUpdateSkillsDialog({
     failure: readFailure,
   } = useAgentManagerAgent(installation, namespace, name, { enabled: isOpen });
 
+  // One request for the previews and the write, of the version read: a newer
+  // read asks the previews again, and Confirm waits for them, so the write
+  // never re-pins a skill the plan shown did not mark.
   const refresh = useMemo<AgentUpdate | undefined>(
-    () => (isOpen ? { namespace, name, refreshSkills: true } : undefined),
-    [isOpen, namespace, name],
+    () =>
+      isOpen && agent
+        ? {
+            namespace,
+            name,
+            refreshSkills: true,
+            ...agentPreconditionOf(agent),
+          }
+        : undefined,
+    [isOpen, namespace, name, agent],
   );
   const validated = useValidateAgentUpdate(installation, refresh, mode);
   const viaPullRequest = mode === 'commit';
@@ -384,17 +395,12 @@ export function AgentUpdateSkillsDialog({
   const canConfirm = showsNote && changesAnything && !withdrawn;
 
   const onConfirm = async () => {
-    if (!canConfirm) {
+    if (!canConfirm || !refresh) {
       return;
     }
-    // Conditioned on the read the listed skills come from: a skill added
-    // since is not re-pinned unseen.
-    const write = {
-      namespace,
-      name,
-      refreshSkills: true,
-      ...agentPreconditionOf(agent),
-    };
+    // The request the plan shown was previewed with, so conditioned on the
+    // read the listed skills come from.
+    const write = refresh;
     if (viaPullRequest) {
       updating.reset();
       try {
