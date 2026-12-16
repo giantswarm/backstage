@@ -115,7 +115,7 @@ export type EgressBlockAttempts = {
   host?: string;
   port?: number;
   count: number;
-  /** Unix ms: the point that saw the newest refusal, never after the range's end. */
+  /** Unix ms: the newest refusal, to about a minute and never later. */
   lastAt: number;
 };
 
@@ -142,36 +142,158 @@ export type BaselineSample = {
   value: [number, string];
 };
 
+/** The range a read covers, in Unix seconds, and the step of its points. */
+export type BlockReadRange = { from: number; end: number; step: number };
+
+/**
+ * The step of the read that dates a series' newest rise: about a scrape
+ * interval, so Last seen is that close in every window.
+ */
+export const FINE_STEP_SECONDS = 60;
+
+/** Points a fine read holds at most, under Mimir's 11,000. */
+const FINE_MAX_POINTS = 10_000;
+
+/** One series' points in the window, after its count at the window's start. */
+function inWindow(
+  one: MatrixSeries,
+  range: BlockReadRange,
+  baselineOf: Map<string, string>,
+): MatrixSeries {
+  const before = baselineOf.get(seriesKey(one.metric));
+  const values = one.values.filter(([at]) => at > range.from);
+  return {
+    ...one,
+    values:
+      before === undefined
+        ? values
+        : [[range.from, before] as [number, string], ...values],
+  };
+}
+
+function baselineMap(baseline: readonly BaselineSample[]) {
+  return new Map(
+    baseline.map(sample => [seriesKey(sample.metric), sample.value[1]]),
+  );
+}
+
+/**
+ * The point (Unix seconds) at which each series last rose in the window:
+ * the newest refusal happened in the step before it.
+ */
+export function lastRisePoints(
+  series: readonly MatrixSeries[],
+  range: BlockReadRange,
+  baseline: readonly BaselineSample[] = [],
+): number[] {
+  const baselineOf = baselineMap(baseline);
+  const points = new Set<number>();
+  for (const one of series) {
+    let last: number | undefined;
+    for (const refusal of readEgressRefusals([
+      inWindow(one, range, baselineOf),
+    ])) {
+      const at = Date.parse(refusal.at) / 1000;
+      if (at > range.from && (last === undefined || at > last)) {
+        last = at;
+      }
+    }
+    if (last !== undefined) {
+      points.add(last);
+    }
+  }
+  return [...points];
+}
+
+/**
+ * The fine reads that date the rises seen at `points`: the step before each
+ * point, those that touch joined, none longer than a fine read may be.
+ */
+export function fineRanges(
+  points: readonly number[],
+  step: number,
+): { start: number; end: number }[] {
+  const ranges: { start: number; end: number }[] = [];
+  for (const point of [...points].sort((a, b) => a - b)) {
+    const start = point - step;
+    const last = ranges[ranges.length - 1];
+    if (
+      last &&
+      start <= last.end &&
+      point - last.start <= FINE_MAX_POINTS * FINE_STEP_SECONDS
+    ) {
+      last.end = point;
+    } else {
+      ranges.push({ start, end: point });
+    }
+  }
+  return ranges;
+}
+
+/**
+ * When a series last rose, from its fine points over the step before
+ * `point`, never later than the refusal. A point reads the newest sample of
+ * the step before it, so the refusal came after the sample the point before
+ * the rise read: no earlier than that point less its step. A series born
+ * in the step is dated by its first fine point. Without fine points, the
+ * same bound from the coarse points.
+ */
+function datedRise(
+  fine: MatrixSeries | undefined,
+  point: number,
+  step: number,
+): number {
+  const values = (fine?.values ?? []).filter(
+    ([at]) => at >= point - step && at <= point,
+  );
+  for (let index = values.length - 1; index > 0; index--) {
+    if (values[index][1] !== values[index - 1][1]) {
+      return values[index - 1][0] - FINE_STEP_SECONDS;
+    }
+  }
+  // Born in this step: its first refusal came at most a scrape before the
+  // sample the first fine point read.
+  if (values.length > 0 && values[0][0] > point - step) {
+    return values[0][0] - 2 * FINE_STEP_SECONDS;
+  }
+  return point - 2 * step;
+}
+
 /**
  * The refusals of each actor and destination in `(from, end]` (Unix
  * seconds), from the per-pod series of {@link egressBlocksQuery} and their
  * counts at `from`. A series with a baseline counts only what it rose by
- * after it; one without was born in the window and counts whole.
+ * after it; one without was born in the window and counts whole. Last seen
+ * is dated by the fine read of the step before a series' last rise
+ * ({@link fineRanges}), and is never later than the refusal.
  */
 export function readEgressBlocks(
   series: readonly MatrixSeries[],
-  range: { from: number; end: number },
+  range: BlockReadRange,
   baseline: readonly BaselineSample[] = [],
+  fine: readonly MatrixSeries[] = [],
 ): EgressBlockAttempts[] {
   const fromMs = range.from * 1000;
-  const endMs = range.end * 1000;
-  const baselineOf = new Map(
-    baseline.map(sample => [seriesKey(sample.metric), sample.value[1]]),
-  );
+  const baselineOf = baselineMap(baseline);
+  // A series may be in several fine reads: one series of all their points.
+  const fineOf = new Map<string, MatrixSeries>();
+  for (const one of fine) {
+    const key = seriesKey(one.metric);
+    const known = fineOf.get(key);
+    fineOf.set(key, {
+      metric: one.metric,
+      values: [...(known?.values ?? []), ...one.values].sort(
+        ([a], [b]) => a - b,
+      ),
+    });
+  }
   const byKey = new Map<string, EgressBlockAttempts>();
   for (const one of series) {
     const atespace = one.metric.ate_atespace ?? '';
     const actor = one.metric.ate_actor_name || FOLDED;
-    const before = baselineOf.get(seriesKey(one.metric));
-    const values = one.values.filter(([at]) => at * 1000 > fromMs);
-    const withBaseline: MatrixSeries = {
-      ...one,
-      values:
-        before === undefined
-          ? values
-          : [[range.from, before] as [number, string], ...values],
-    };
-    for (const refusal of readEgressRefusals([withBaseline])) {
+    for (const refusal of readEgressRefusals([
+      inWindow(one, range, baselineOf),
+    ])) {
       const at = Date.parse(refusal.at);
       if (at <= fromMs) {
         continue;
@@ -184,13 +306,17 @@ export function readEgressBlocks(
         port: refusal.port,
       };
       const key = attemptsKey(attempt);
-      const lastAt = Math.min(at, endMs);
+      const dated =
+        Math.min(
+          datedRise(fineOf.get(seriesKey(one.metric)), at / 1000, range.step),
+          range.end,
+        ) * 1000;
       const known = byKey.get(key);
       if (known) {
         known.count += refusal.count;
-        known.lastAt = Math.max(known.lastAt, lastAt);
+        known.lastAt = Math.max(known.lastAt, dated);
       } else {
-        byKey.set(key, { ...attempt, count: refusal.count, lastAt });
+        byKey.set(key, { ...attempt, count: refusal.count, lastAt: dated });
       }
     }
   }

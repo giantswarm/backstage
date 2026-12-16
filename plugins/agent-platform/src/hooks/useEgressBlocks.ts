@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useApi } from '@backstage/core-plugin-api';
-import { useQueries } from '@tanstack/react-query';
+import { useQueries, useQueryClient } from '@tanstack/react-query';
 import {
   applyInstallationScope,
   mimirQueryRetry,
@@ -24,17 +24,40 @@ import {
   destinationsOf,
   egressBaselineQuery,
   egressBlocksQuery,
+  FINE_STEP_SECONDS,
+  fineRanges,
+  lastRisePoints,
   type EgressBlockAttempts,
   type EgressDestination,
   readEgressBlocks,
   sessionIdOfActor,
 } from '../lib/egressBlocks';
+import { BLOCKED_CONNECTIONS_COPY as COPY } from '../lib/egressCopy';
 import {
   EGRESS_BLOCKS_WINDOW_INDEX,
   egressBlocksQueryKey,
+  kagentInstallationsQueryKey,
   sessionsQueryKey,
 } from '../lib/queryKeys';
 import { useKagentInstallations } from './useKagentInstallations';
+
+/** Fine reads of one installation in flight at once. */
+const FINE_READS_AT_ONCE = 4;
+
+/** `run` on every item, `size` at a time, the results in the items' order. */
+async function inBatches<T, R>(
+  items: readonly T[],
+  size: number,
+  run: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = [];
+  for (let index = 0; index < items.length; index += size) {
+    results.push(
+      ...(await Promise.all(items.slice(index, index + size).map(run))),
+    );
+  }
+  return results;
+}
 
 /** An agent, as a Session the person can read names it. */
 export type BlockedAgent = {
@@ -86,7 +109,12 @@ export type EgressBlocksView = {
   installations: string[];
   /** In scope, but without metrics (`mimirEnabled: false`). */
   withoutMetrics: string[];
+  /** Not read: a failed read, or an installation reported unreachable. */
   failures: { installation: string; message: string }[];
+  /** Read, with their refusals known: what a count may speak for. */
+  read: string[];
+  /** The list of installations that run agents could not be read. */
+  environmentsUnread: boolean;
   isLoading: boolean;
   /** The person's Sessions, to name them, are still being read. */
   isReadingSessions: boolean;
@@ -201,6 +229,7 @@ export function useEgressBlocks(options: {
   const kagentApi = useApi(kagentApiRef);
   const queryRange = useMimirRangeQueryFn();
   const query = useMimirQueryFn();
+  const queryClient = useQueryClient();
 
   const inScope = useMemo(
     () =>
@@ -208,6 +237,14 @@ export function useEgressBlocks(options: {
         ? applyInstallationScope(kagent.proxied, scope)
         : kagent.proxied.filter(installation => installation === only),
     [kagent.proxied, scope, only],
+  );
+  // Reported unreachable: not read, so never "nothing blocked" there.
+  const unreachable = useMemo(
+    () =>
+      only === undefined
+        ? applyInstallationScope(kagent.notReachable, scope)
+        : kagent.notReachable.filter(installation => installation === only),
+    [kagent.notReachable, scope, only],
   );
   const metricsOff = useMemo(
     () =>
@@ -223,7 +260,12 @@ export function useEgressBlocks(options: {
     : inScope.filter(installation => !metricsOff.has(installation));
   const withoutMetrics = config.isLoading
     ? []
-    : inScope.filter(installation => metricsOff.has(installation));
+    : [...inScope, ...unreachable].filter(installation =>
+        metricsOff.has(installation),
+      );
+  const notReachable = config.isLoading
+    ? []
+    : unreachable.filter(installation => !metricsOff.has(installation));
 
   const rangeKey = blockRangeKey(window, Date.now());
   const reads = useQueries({
@@ -231,7 +273,7 @@ export function useEgressBlocks(options: {
       queryKey: egressBlocksQueryKey(installation, window, rangeKey),
       queryFn: async (): Promise<EgressBlockAttempts[]> => {
         const range = blockRange(window, Date.now());
-        const [series, baseline] = await Promise.all([
+        const [read, baselineRead] = await Promise.all([
           queryRange({
             installationName: installation,
             query: egressBlocksQuery(range.step),
@@ -241,11 +283,24 @@ export function useEgressBlocks(options: {
           }),
           query(installation, egressBaselineQuery(range.from)),
         ]);
-        return readEgressBlocks(
-          series.data?.result ?? [],
-          range,
-          (baseline.data?.result ?? []) as BaselineSample[],
+        const series = read.data?.result ?? [];
+        const baseline = (baselineRead.data?.result ?? []) as BaselineSample[];
+        // Each series' newest rise, dated to about a minute.
+        const fine = await inBatches(
+          fineRanges(lastRisePoints(series, range, baseline), range.step),
+          FINE_READS_AT_ONCE,
+          async fineRange =>
+            (
+              await queryRange({
+                installationName: installation,
+                query: egressBlocksQuery(FINE_STEP_SECONDS),
+                start: String(fineRange.start),
+                end: String(fineRange.end),
+                step: String(FINE_STEP_SECONDS),
+              })
+            ).data?.result ?? [],
         );
+        return readEgressBlocks(series, range, baseline, fine.flat());
       },
       enabled,
       staleTime: 60_000,
@@ -300,12 +355,22 @@ export function useEgressBlocks(options: {
     [dataKey, sessionsKey, installations.join(',')],
   );
 
-  const failures = installations.flatMap((installation, index) => {
-    const read = reads[index];
-    return read?.error && (!read.data || read.isPlaceholderData)
-      ? [{ installation, message: (read.error as Error).message }]
-      : [];
-  });
+  const failures = [
+    ...notReachable.map(installation => ({
+      installation,
+      message: COPY.notReachable,
+    })),
+    ...installations.flatMap((installation, index) => {
+      const read = reads[index];
+      return read?.error && (!read.data || read.isPlaceholderData)
+        ? [{ installation, message: (read.error as Error).message }]
+        : [];
+    }),
+  ];
+  // The installations whose refusals are known: read, and not failed.
+  const readInstallations = installations.filter(
+    (_, index) => attemptsOf[index] !== undefined && !reads[index]?.error,
+  );
   const isLoading =
     kagent.isLoading ||
     config.isLoading ||
@@ -329,9 +394,14 @@ export function useEgressBlocks(options: {
     failures,
     isLoading,
     isReadingSessions,
+    read: readInstallations,
+    environmentsUnread: kagent.isError,
     recheck: () => {
-      reads.forEach(read => {
-        void read.refetch();
+      void queryClient.invalidateQueries({
+        queryKey: kagentInstallationsQueryKey(),
+      });
+      reads.forEach(one => {
+        void one.refetch();
       });
     },
   };

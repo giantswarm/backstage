@@ -92,6 +92,8 @@ export function view(overrides: Partial<EgressBlocksView>): EgressBlocksView {
     installations: ['lab'],
     withoutMetrics: [],
     failures: [],
+    read: ['lab'],
+    environmentsUnread: false,
     isLoading: false,
     isReadingSessions: false,
     recheck: jest.fn(),

@@ -431,6 +431,8 @@ export function BlockedDestinationPage(params: BlockedDestinationParams) {
       notRead = failure.message;
     } else if (blocks.withoutMetrics.includes(params.installation)) {
       notRead = COPY.withoutMetrics(params.installation);
+    } else if (blocks.environmentsUnread) {
+      notRead = `${COPY.environmentsUnread}. ${COPY.environmentsUnreadDetail}`;
     } else if (!blocks.installations.includes(params.installation)) {
       notRead = COPY.destination.unknownInstallation(params.installation);
     }

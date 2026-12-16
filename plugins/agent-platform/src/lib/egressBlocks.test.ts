@@ -8,6 +8,8 @@ import {
   destinationsOf,
   egressBaselineQuery,
   egressBlocksQuery,
+  fineRanges,
+  lastRisePoints,
   readEgressBlocks,
   sessionIdOfActor,
 } from './egressBlocks';
@@ -57,8 +59,17 @@ describe('blockRange', () => {
   });
 });
 
+describe('fineRanges', () => {
+  it('reads the step before each point, joining those that touch', () => {
+    expect(fineRanges([5000, 1200, 1300], 100)).toEqual([
+      { start: 1100, end: 1300 },
+      { start: 4900, end: 5000 },
+    ]);
+  });
+});
+
 describe('readEgressBlocks', () => {
-  const range = { from: 1000, end: 1200 };
+  const range = { from: 1000, end: 1200, step: 100 };
 
   it('counts only what a series added after its count at the start', () => {
     const [attempts] = readEgressBlocks(
@@ -74,7 +85,8 @@ describe('readEgressBlocks', () => {
       range,
       [{ metric: labels({}), value: [1000, '4'] }],
     );
-    expect(attempts).toMatchObject({ count: 2, lastAt: 1_200_000 });
+    // No fine read: no later than the coarse point before the rise allows.
+    expect(attempts).toMatchObject({ count: 2, lastAt: 1_000_000 });
   });
 
   it('takes the baseline, not the lifetime total, when the start has no sample', () => {
@@ -105,12 +117,64 @@ describe('readEgressBlocks', () => {
     expect(attempts.count).toBe(3);
   });
 
+  it('dates the newest rise from the fine read, never after the refusal', () => {
+    // Coarse points 100s apart saw the rise at 1200; the fine read of the
+    // step before it, a minute apart, saw it between 1140 and 1200.
+    const coarse = [
+      {
+        metric: labels({}),
+        values: [
+          [1100, '4'],
+          [1200, '6'],
+        ] as [number, string][],
+      },
+    ];
+    const baseline = [
+      { metric: labels({}), value: [1000, '4'] as [number, string] },
+    ];
+    expect(lastRisePoints(coarse, range, baseline)).toEqual([1200]);
+    const [attempts] = readEgressBlocks(coarse, range, baseline, [
+      {
+        metric: labels({}),
+        values: [
+          [1080, '4'],
+          [1140, '4'],
+          [1200, '6'],
+        ],
+      },
+    ]);
+    // The point before the rise read a sample of the minute before it.
+    expect(attempts.lastAt).toBe(1_080_000);
+    expect(attempts.lastAt).toBeLessThanOrEqual(1_200_000);
+  });
+
+  it('dates a series born in the step by its first fine point', () => {
+    const coarse = [
+      { metric: labels({}), values: [[1200, '2']] as [number, string][] },
+    ];
+    const [attempts] = readEgressBlocks(
+      coarse,
+      range,
+      [],
+      [
+        {
+          metric: labels({}),
+          values: [
+            [1140, '2'],
+            [1200, '2'],
+          ],
+        },
+      ],
+    );
+    expect(attempts.lastAt).toBe(1_020_000);
+  });
+
   it('never dates a refusal after the end of its range', () => {
     const [attempts] = readEgressBlocks(
       [{ metric: labels({}), values: [[1260, '3']] }],
-      range,
+      { ...range, end: 1050 },
     );
-    expect(attempts.lastAt).toBe(1_200_000);
+    expect(attempts.lastAt).toBeLessThanOrEqual(1_050_000);
   });
 
   it('adds the pods, each read on its own, so a restart is no fall of the sum', () => {

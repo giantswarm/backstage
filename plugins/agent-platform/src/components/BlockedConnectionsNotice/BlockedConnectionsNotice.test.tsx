@@ -48,4 +48,61 @@ describe('BlockedConnectionsNotice', () => {
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
     expect(screen.queryByText(/were refused/)).not.toBeInTheDocument();
   });
+
+  it('counts only what was read, and names what could not be checked', async () => {
+    mockBlocks.mockReturnValue(
+      view({
+        destinations: [NPM, TCP],
+        failures: [
+          {
+            installation: 'field',
+            message: 'Its agents are not reachable from this portal.',
+          },
+        ],
+      }),
+    );
+    await renderNotice();
+    expect(
+      screen.getByText(
+        'Agents were refused 2 destinations on lab in the last 30 days. Could not check field for blocked connections.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('says it could not check where the rest refused nothing', async () => {
+    mockBlocks.mockReturnValue(
+      view({
+        failures: [
+          {
+            installation: 'field',
+            message: 'Its agents are not reachable from this portal.',
+          },
+        ],
+      }),
+    );
+    await renderNotice();
+    expect(
+      screen.getByText('Could not check field for blocked connections.'),
+    ).toBeInTheDocument();
+  });
+
+  it('shows nothing when nothing could be read', async () => {
+    mockBlocks.mockReturnValue(
+      view({
+        installations: [],
+        read: [],
+        environmentsUnread: true,
+        failures: [
+          {
+            installation: 'field',
+            message: 'Its agents are not reachable from this portal.',
+          },
+        ],
+      }),
+    );
+    await renderNotice();
+    expect(
+      screen.queryByText(/refused|Could not check/),
+    ).not.toBeInTheDocument();
+  });
 });

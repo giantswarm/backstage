@@ -614,9 +614,11 @@ ending now, so every sample up to now is seen whatever Mimir's lookback; an
 instant query reads each series' count at the window's start
 (`last_over_time(…[1d] @ <start>)`), so only its rises after count even when
 the start has no sample. A series with no sample in the day before the window
-counts whole, as one born in it. Last seen is the point that saw the newest
-rise, never later than now: up to one step after the refusal (3 minutes in 24
-hours, 21 in 7 days, 87 in 30 days). The read is cached per window and step,
+counts whole, as one born in it. Last seen is dated by a second range query
+a minute a step over the coarse step before each series' newest rise
+(`lastRisePoints`, `fineRanges`, four at a time per installation): it is the
+fine point before the rise less a minute, so never later than the refusal and
+at most about two minutes earlier, in every window. The read is cached per window and step,
 and a new window shows loading until it answers; a read that fails is named
 with Check again. **Time range** is 24 hours, 7 days (the default, left out
 of the address) or 30 days (`?window=24h|7d|30d`); the gateway's series bound
@@ -641,6 +643,17 @@ alert gives (`useEgressRemedy`, read only here and only where
 person's are counted with their namespaces ("1 other session in … was refused
 it 4 times. It is not yours, so it is not named."), as are attempts from an
 actor the gateway folded (`ate_actor_name="other"`).
+
+The installations read are kagent's that the backend reports reachable, in
+scope, with metrics on; which ones run kagent is backend config the
+frontend only sees through that list. One it reports unreachable is named
+"Could not read the blocked connections on <installation>: Its agents are
+not reachable from this portal.", never counted as none, and a failed list
+says "Could not read which environments run agents" with Check again. The
+notice counts only what was read: "… on meadow and fennel in the last 30
+days. Could not check tarragon for blocked connections.", only the second
+sentence where the read ones refused nothing, and nothing where nothing
+could be read.
 
 Where no installation in scope has metrics, the list shows only the alert
 naming them; a destination's page on an installation without metrics, or one

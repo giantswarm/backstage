@@ -175,4 +175,26 @@ describe('BlockedDestinationPage', () => {
     ).toBeInTheDocument();
     expect(screen.queryByText('Nothing blocked here')).not.toBeInTheDocument();
   });
+
+  it('says an unreachable installation could not be read', async () => {
+    mockBlocks.mockReturnValue(
+      view({
+        installations: [],
+        failures: [
+          {
+            installation: 'lab',
+            message: 'Its agents are not reachable from this portal.',
+          },
+        ],
+      }),
+    );
+    await renderPage();
+    expect(
+      screen.getByText('Could not read the blocked connections on lab'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Its agents are not reachable from this portal.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Nothing blocked here')).not.toBeInTheDocument();
+  });
 });

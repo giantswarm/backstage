@@ -307,17 +307,20 @@ export function BlockedConnectionsPage() {
     body = <LoadingIndicator label={COPY.loading} />;
   } else if (blocks.installations.length === 0) {
     // Nothing was read: the alert above names what has no metrics.
-    body =
-      blocks.withoutMetrics.length > 0 ? null : (
-        <EmptyStateCard
-          title={COPY.emptyTitle}
-          description={COPY.noInstallation}
-        />
-      );
+    const saidAbove =
+      blocks.withoutMetrics.length > 0 ||
+      blocks.failures.length > 0 ||
+      blocks.environmentsUnread;
+    body = saidAbove ? null : (
+      <EmptyStateCard
+        title={COPY.emptyTitle}
+        description={COPY.noInstallation}
+      />
+    );
   } else if (blocks.destinations.length === 0) {
     // What could not be read says so above; never "none" for it.
     body =
-      blocks.failures.length > 0 ? null : (
+      blocks.failures.length > 0 || blocks.environmentsUnread ? null : (
         <EmptyStateCard
           title={COPY.emptyTitle}
           description={COPY.emptyDescription(windowName)}
@@ -365,6 +368,18 @@ export function BlockedConnectionsPage() {
       }
     >
       <Flex direction="column" gap="5">
+        {blocks.environmentsUnread && (
+          <Alert
+            status="warning"
+            title={COPY.environmentsUnread}
+            description={COPY.environmentsUnreadDetail}
+            customActions={
+              <Button variant="secondary" onPress={blocks.recheck}>
+                Check again
+              </Button>
+            }
+          />
+        )}
         {blocks.failures.length > 0 && (
           <Alert
             status="warning"

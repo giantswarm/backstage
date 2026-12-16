@@ -256,7 +256,7 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
         {
           name: 'Blocked outgoing connections',
           shows:
-            'One row per destination, most attempts first; Network policies shows the notice with the count of the last 30 days.',
+            'One row per destination, most attempts first, and tarragon (unreachable) named as not read; Network policies shows the notice with the count of the last 30 days and tarragon as not checked.',
           path: '/customize/netpolicies/blocked',
         },
         {

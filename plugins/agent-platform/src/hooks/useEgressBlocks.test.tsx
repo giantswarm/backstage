@@ -20,8 +20,14 @@ jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
   useMimirQueryFn: () => mockInstant,
   mimirQueryRetry: false,
 }));
+let mockKagent = {
+  proxied: ['lab'],
+  notReachable: [] as string[],
+  isLoading: false,
+  isError: false,
+};
 jest.mock('./useKagentInstallations', () => ({
-  useKagentInstallations: () => ({ proxied: ['lab'], isLoading: false }),
+  useKagentInstallations: () => mockKagent,
 }));
 jest.mock('@backstage/core-plugin-api', () => ({
   ...jest.requireActual('@backstage/core-plugin-api'),
@@ -56,9 +62,30 @@ function wrapper({ children }: { children: ReactNode }) {
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }
 
+const EMPTY = {
+  status: 'success',
+  data: { resultType: 'matrix', result: [] },
+};
+/** Coarse answers in turn; a fine read (a 60s step) answers nothing. */
+let coarse: Array<() => Promise<unknown>> = [];
+function coarseAnswers() {
+  mockRange.mockImplementation((options: { step: string }) =>
+    options.step === '60'
+      ? Promise.resolve(EMPTY)
+      : (coarse.shift() ?? (() => Promise.resolve(EMPTY)))(),
+  );
+}
+
 beforeEach(() => {
+  coarse = [];
   jest.spyOn(Date, 'now').mockReturnValue(NOW);
   mockMimirOff = [];
+  mockKagent = {
+    proxied: ['lab'],
+    notReachable: [],
+    isLoading: false,
+    isError: false,
+  };
   mockRange.mockReset();
   mockInstant.mockReset();
   mockInstant.mockResolvedValue({
@@ -86,7 +113,8 @@ describe('useEgressBlocks', () => {
   });
 
   it("is loading on another window, never showing the last window's rows", async () => {
-    mockRange.mockResolvedValueOnce(answer('a.example.com'));
+    coarseAnswers();
+    coarse.push(() => Promise.resolve(answer('a.example.com')));
     const { result, rerender } = renderHook(
       ({ window }: { window: BlockWindow }) =>
         useEgressBlocks({ window, withSessions: false }),
@@ -95,10 +123,11 @@ describe('useEgressBlocks', () => {
     await waitFor(() => expect(result.current.destinations).toHaveLength(1));
 
     let answerNext: (value: unknown) => void = () => {};
-    mockRange.mockReturnValueOnce(
-      new Promise(resolve => {
-        answerNext = resolve;
-      }),
+    coarse.push(
+      () =>
+        new Promise(resolve => {
+          answerNext = resolve;
+        }),
     );
     rerender({ window: '30d' });
     expect(result.current.isLoading).toBe(true);
@@ -111,7 +140,8 @@ describe('useEgressBlocks', () => {
   });
 
   it('reports a failed read of another window', async () => {
-    mockRange.mockResolvedValueOnce(answer('a.example.com'));
+    coarseAnswers();
+    coarse.push(() => Promise.resolve(answer('a.example.com')));
     const { result, rerender } = renderHook(
       ({ window }: { window: BlockWindow }) =>
         useEgressBlocks({ window, withSessions: false }),
@@ -119,7 +149,7 @@ describe('useEgressBlocks', () => {
     );
     await waitFor(() => expect(result.current.destinations).toHaveLength(1));
 
-    mockRange.mockRejectedValueOnce(new Error('Mimir is down.'));
+    coarse.push(() => Promise.reject(new Error('Mimir is down.')));
     rerender({ window: '24h' });
     await waitFor(() =>
       expect(result.current.failures).toEqual([
@@ -138,5 +168,61 @@ describe('useEgressBlocks', () => {
     expect(result.current.installations).toEqual([]);
     expect(result.current.withoutMetrics).toEqual(['lab']);
     expect(mockRange).not.toHaveBeenCalled();
+  });
+
+  it('names an installation reported unreachable as not read, never as none', async () => {
+    mockKagent = { ...mockKagent, notReachable: ['field'] };
+    mockRange.mockResolvedValue(answer('a.example.com'));
+    const { result } = renderHook(
+      () => useEgressBlocks({ window: '7d', withSessions: false }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.read).toEqual(['lab']));
+    expect(result.current.failures).toEqual([
+      {
+        installation: 'field',
+        message: 'Its agents are not reachable from this portal.',
+      },
+    ]);
+  });
+
+  it('says when the installations that run agents could not be read', async () => {
+    mockKagent = { ...mockKagent, proxied: [], isError: true };
+    const { result } = renderHook(
+      () => useEgressBlocks({ window: '7d', withSessions: false }),
+      { wrapper },
+    );
+    expect(result.current.environmentsUnread).toBe(true);
+    expect(result.current.read).toEqual([]);
+  });
+
+  it('dates the newest refusal from a fine read of the step before it', async () => {
+    // Coarse: born at the newest point. Fine: first seen at its last point.
+    mockRange.mockImplementation(async (options: { step: string }) =>
+      options.step === '60'
+        ? {
+            status: 'success',
+            data: {
+              resultType: 'matrix',
+              result: [
+                {
+                  metric: labels('a.example.com'),
+                  values: [[NOW / 1000 - 120, '2']],
+                },
+              ],
+            },
+          }
+        : answer('a.example.com'),
+    );
+    const { result } = renderHook(
+      () => useEgressBlocks({ window: '30d', withSessions: false }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.destinations).toHaveLength(1));
+    expect(mockRange).toHaveBeenCalledWith(
+      expect.objectContaining({ step: '60' }),
+    );
+    // No later than the refusal: up to two minutes before the sample.
+    expect(result.current.destinations[0].lastAt).toBe(NOW - 240_000);
   });
 });

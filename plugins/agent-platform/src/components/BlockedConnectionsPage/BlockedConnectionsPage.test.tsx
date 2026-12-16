@@ -179,6 +179,76 @@ describe('BlockedConnectionsPage', () => {
   });
 });
 
+describe('BlockedConnectionsPage, where something was not read', () => {
+  beforeEach(() => {
+    container = mockContainerWidth(1200);
+    mockBlocks.mockReset();
+  });
+  afterEach(() => container.restore());
+
+  it('names an unreachable installation as not read beside the rows of the rest', async () => {
+    mockBlocks.mockReturnValue(
+      view({
+        destinations: [NPM],
+        failures: [
+          {
+            installation: 'field',
+            message: 'Its agents are not reachable from this portal.',
+          },
+        ],
+      }),
+    );
+    await renderPage();
+    expect(
+      screen.getByText('Could not read the blocked connections on field'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'https://registry.npmjs.org' }),
+    ).toBeInTheDocument();
+  });
+
+  it('never says nothing was blocked where only some installations were read and the rest refused nothing', async () => {
+    mockBlocks.mockReturnValue(
+      view({
+        failures: [
+          {
+            installation: 'field',
+            message: 'Its agents are not reachable from this portal.',
+          },
+        ],
+      }),
+    );
+    await renderPage();
+    expect(
+      screen.queryByText('No blocked connections'),
+    ).not.toBeInTheDocument();
+  });
+
+  it('says the installations that run agents could not be read, with Check again', async () => {
+    const recheck = jest.fn();
+    mockBlocks.mockReturnValue(
+      view({
+        installations: [],
+        read: [],
+        environmentsUnread: true,
+        recheck,
+      }),
+    );
+    await renderPage();
+    expect(
+      screen.getByText('Could not read which environments run agents'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('No blocked connections'),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText('No environment in scope runs agents with metrics.'),
+    ).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    expect(recheck).toHaveBeenCalled();
+  });
+});
+
 describe('sortBlockedDestinations', () => {
   const at = (installation: string) => ({ ...NPM, installation });
 

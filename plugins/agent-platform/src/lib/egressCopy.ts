@@ -255,6 +255,17 @@ export const BLOCKED_CONNECTIONS_COPY = {
   withoutMetrics: (installations: string) =>
     `${installations} has no metrics, so its blocked connections cannot be read.`,
   noInstallation: 'No environment in scope runs agents with metrics.',
+  notReachable: 'Its agents are not reachable from this portal.',
+  environmentsUnread: 'Could not read which environments run agents',
+  environmentsUnreadDetail:
+    'Blocked connections are listed only where it is known that agents run.',
+  /** The notice where some installations could not be checked. */
+  noticeUnchecked: (installations: string) =>
+    `Could not check ${installations} for blocked connections.`,
+  noticeUncheckedEnvironments:
+    'Could not check every environment for blocked connections.',
+  noticeOn: (destinations: number, installations: string) =>
+    `Agents were refused ${countNoun(destinations, 'destination')} on ${installations} in the last 30 days.`,
   /** The Network policies tab's notice. */
   notice: (destinations: number) =>
     `Agents were refused ${countNoun(destinations, 'destination')} in the last 30 days.`,
