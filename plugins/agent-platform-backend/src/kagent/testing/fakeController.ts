@@ -24,16 +24,16 @@ import {
 import {
   RuntimeOperation,
   RuntimeState,
-} from '../gen/kagent/api/v1alpha1/runtime_pb';
+} from '../gen/kagent/api/v1/runtime_pb';
 import {
   SessionSchema,
   SessionService,
   type CreateSessionRequest,
   type ListSessionsRequest,
   type Session,
-} from '../gen/kagent/api/v1alpha1/sessions_pb';
-import { SystemService } from '../gen/kagent/api/v1alpha1/system_pb';
-import { AgentService } from '../gen/kagent/api/v1alpha1/agents_pb';
+} from '../gen/kagent/api/v1/sessions_pb';
+import { SystemService } from '../gen/kagent/api/v1/system_pb';
+import { AgentService } from '../gen/kagent/api/v1/agents_pb';
 import {
   A2A_EXTENSIONS_HEADER,
   HITL_EXTENSION_URI,
@@ -42,6 +42,7 @@ import {
   HITL_TYPE_TOOL_APPROVAL_REQUEST,
   HITL_TYPE_TOOL_APPROVAL_RESPONSE,
 } from '../hitl';
+import { turnActive } from './errorInfo';
 
 /**
  * An in-process stand-in for the kagent API v2 controller behind
@@ -269,8 +270,8 @@ export function createFakeController(
     agent: { namespace: string; name: string },
   ): boolean {
     return (
-      session.agent?.namespace === agent.namespace &&
-      session.agent?.name === agent.name
+      session.agent?.ref?.namespace === agent.namespace &&
+      session.agent?.ref?.name === agent.name
     );
   }
 
@@ -409,8 +410,8 @@ export function createFakeController(
     if (existingId) {
       const existing = sessions.get(existingId)!;
       const same =
-        existing.agent?.name === request.agent.name &&
-        existing.agent?.namespace === request.agent.namespace;
+        existing.agent?.ref?.name === request.agent.name &&
+        existing.agent?.ref?.namespace === request.agent.namespace;
       if (!same) {
         throw new ConnectError(
           'request_id was already used for a different Session',
@@ -429,7 +430,7 @@ export function createFakeController(
     const session = create(SessionSchema, {
       id: randomUUID(),
       creator,
-      agent: request.agent,
+      agent: { ref: request.agent, uid: randomUUID() },
       preparedRevision: 'rev-1',
       state: RuntimeState.READY,
       operation: RuntimeOperation.NONE,
@@ -459,8 +460,8 @@ export function createFakeController(
     if (request.agent) {
       mine = mine.filter(
         session =>
-          session.agent?.namespace === request.agent!.namespace &&
-          session.agent?.name === request.agent!.name,
+          session.agent?.ref?.namespace === request.agent!.namespace &&
+          session.agent?.ref?.name === request.agent!.name,
       );
     }
     const limit = request.page?.limit || 50;
@@ -597,21 +598,14 @@ export function createFakeController(
       return;
     }
 
-    if (list.some(entry => !terminal(entry.task) && !entry.cancelled)) {
-      // The gateway's one-active-task-per-session refusal, as a2a-go reports an
-      // unsupported operation over gRPC.
-      throw new ConnectError(
-        `Session ${session.id} already has an active task`,
-        Code.Unimplemented,
-      );
-    }
     if (
-      list.some(entry => entry.task.status?.state === TaskState.INPUT_REQUIRED)
+      list.some(
+        entry =>
+          (!terminal(entry.task) && !entry.cancelled) ||
+          entry.task.status?.state === TaskState.INPUT_REQUIRED,
+      )
     ) {
-      throw new ConnectError(
-        `Session ${session.id} already has an active task`,
-        Code.Unimplemented,
-      );
+      throw turnActive();
     }
 
     const user = clone(MessageSchema, message);

@@ -30,6 +30,7 @@ import {
   readUsageReport,
   readNestedTokenUsage,
   readPartText,
+  readTaskUsage,
   readTurnStatus,
   TokenUsage,
   TurnStatus,
@@ -256,7 +257,10 @@ export function withoutUnansweredEnding(
 
 export type SessionTimeline = {
   items: TimelineItem[];
-  /** Total usage across the session, message-level plus delegated agents. */
+  /**
+   * Total usage across the session: each task's usage extension total, else
+   * its message-level bags, plus delegated agents.
+   */
   tokens: TokenUsage;
   /**
    * The context indicator's reading: the largest model call of the newest turn
@@ -266,9 +270,9 @@ export type SessionTimeline = {
    * the same turn, or by a bag that counts no tokens. (A compaction mid-turn
    * is the exception: the figure stays at the pre-compaction size until the
    * next turn.) Calls are never summed: each re-sends the whole context.
-   * When any bag of the turn is a total over several calls (the claude
-   * Harness), the turn's reading is that bag, `perCall: false` — no call's
-   * context is known. Delegated agents' nested usage is excluded: it belongs
+   * When any bag of the turn is a total over several calls, or the turn
+   * reports only its task total (the claude and codex Harnesses), the turn's
+   * reading is that total, `perCall: false` — no call's context is known. Delegated agents' nested usage is excluded: it belongs
    * to their own context. Undefined when no turn reported any usage.
    */
   context?: ContextReading;
@@ -550,6 +554,9 @@ export function buildTimeline(
     // ended-turn claim only — a delegated agent's nested usage is another
     // session's context, so it counts toward the session total but not here.
     let taskContext: ContextReading | undefined;
+    // This turn's message-level bags, which `readTaskUsage` replaces when the
+    // task carries a total.
+    let messageTokens = EMPTY_USAGE;
 
     entries.forEach((entry, entryIndex) => {
       const parsed = parseHistoryEntry(entry);
@@ -606,7 +613,7 @@ export function buildTimeline(
       // (some do) would double count the same turn.
       if (!isUser) {
         const report = readUsageReport(message.metadata);
-        tokens = addTokenUsage(tokens, report?.usage);
+        messageTokens = addTokenUsage(messageTokens, report?.usage);
         taskContext = foldContext(taskContext, report?.context);
       }
 
@@ -952,8 +959,16 @@ export function buildTimeline(
     const endedReport = readUsageReport(
       claimEndedTurnMessage(status, seenMessageIds)?.metadata,
     );
-    tokens = addTokenUsage(tokens, endedReport?.usage);
+    messageTokens = addTokenUsage(messageTokens, endedReport?.usage);
     taskContext = foldContext(taskContext, endedReport?.context);
+
+    // A task total measures no call, so it is the turn's reading only when no
+    // message reported one.
+    const taskUsage = readTaskUsage(task.metadata);
+    tokens = addTokenUsage(tokens, taskUsage ?? messageTokens);
+    if (taskUsage && !taskContext) {
+      taskContext = { tokens: taskUsage.total, perCall: false };
+    }
 
     // The newest turn with a reading wins, as soon as its first call reports:
     // on the API v2 line ADK's per-call bags arrive on artifacts while the turn

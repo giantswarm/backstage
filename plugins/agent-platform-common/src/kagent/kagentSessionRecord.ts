@@ -22,6 +22,15 @@ const resourceReferenceWireSchema = z.looseObject({
 });
 
 /**
+ * The Agent a Session was started on (`AgentProvenance`): its reference, and
+ * the uid of the Agent object at the Session's pinned revision.
+ */
+const agentProvenanceWireSchema = z.looseObject({
+  ref: resourceReferenceWireSchema.nullish().catch(undefined),
+  uid: wireString,
+});
+
+/**
  * The workspace volume a Session works in (`volumeSource`), by the CSI handle
  * workspace-manager lists its workspaces' volumes under. The mounts are the
  * controller's business and not read.
@@ -31,13 +40,6 @@ const sessionVolumeSourceWireSchema = z.looseObject({
     .looseObject({ csiDriver: wireString, volumeHandle: wireString })
     .nullish()
     .catch(undefined),
-});
-
-/** A host whose credential the Session gets, by its provider instance. */
-const sessionProviderWireSchema = z.looseObject({
-  provider: wireString,
-  // Read as the provider on a Session stored before `provider` existed.
-  audience: wireString,
 });
 
 /** A list of strings, a malformed entry dropped rather than the list. */
@@ -58,7 +60,7 @@ const wireStringList = z
 export const sessionRecordWireSchema = z.looseObject({
   id: wireString,
   creator: wireString,
-  agent: resourceReferenceWireSchema.nullish().catch(undefined),
+  agent: agentProvenanceWireSchema.nullish().catch(undefined),
   preparedRevision: wireString,
   state: wireString,
   operation: wireString,
@@ -71,10 +73,6 @@ export const sessionRecordWireSchema = z.looseObject({
   name: wireString,
   contextId: wireString,
   volumeSource: sessionVolumeSourceWireSchema.nullish().catch(undefined),
-  providers: z
-    .array(sessionProviderWireSchema.catch({}))
-    .nullish()
-    .catch(undefined),
   changed: wireStringList,
 });
 
@@ -160,8 +158,8 @@ export function encodeKagentAgentId(namespace: string, name: string): string {
 }
 
 /**
- * The Session's workspace, from its volume source and what the admission
- * admitted with it; undefined for a Session started without one.
+ * The Session's workspace, from its volume source and the repositories the
+ * admission fetched with it; undefined for a Session started without one.
  */
 function readSessionWorkspace(
   wire: SessionRecordWire,
@@ -170,14 +168,10 @@ function readSessionWorkspace(
   if (!volume?.volumeHandle) {
     return undefined;
   }
-  const providers = (wire.providers ?? [])
-    .map(entry => entry.provider ?? entry.audience)
-    .filter((name): name is string => name !== undefined);
   return {
     volumeHandle: volume.volumeHandle,
     ...(volume.csiDriver && { csiDriver: volume.csiDriver }),
     fetched: wire.changed,
-    providers: Array.from(new Set(providers)).sort(),
   };
 }
 
@@ -201,9 +195,10 @@ export function normalizeSessionRecord(
   installation: string,
 ): KagentSession {
   const sessionId = wire.id ?? '';
+  const ref = wire.agent?.ref;
   const agent =
-    wire.agent?.namespace && wire.agent?.name
-      ? { namespace: wire.agent.namespace, name: wire.agent.name }
+    ref?.namespace && ref.name
+      ? { namespace: ref.namespace, name: ref.name }
       : undefined;
   const failure =
     wire.failure && (wire.failure.reason || wire.failure.message)

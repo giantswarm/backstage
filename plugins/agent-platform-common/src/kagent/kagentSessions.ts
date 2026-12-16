@@ -78,8 +78,8 @@ export type KagentSession = {
 
 /**
  * A Session's workspace as its record says it: the volume by its CSI handle,
- * which names the workspace only through workspace-manager's list, and what
- * the admission admitted when it started.
+ * which names the workspace only through workspace-manager's list, and the
+ * repositories the admission fetched when it started.
  */
 export type KagentSessionWorkspace = {
   /** The CSI handle of the workspace's volume. */
@@ -90,8 +90,6 @@ export type KagentSessionWorkspace = {
    * since the workspace's last sync: fetched fresh before the first turn.
    */
   fetched: string[];
-  /** The provider instances the session acts as the person on, sorted. */
-  providers: string[];
 };
 
 /** Map one parsed wire session onto the domain type. */

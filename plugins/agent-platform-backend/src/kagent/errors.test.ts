@@ -6,6 +6,7 @@ import {
   isSendNotAcceptedError,
   kagentFailureOf,
   mapConnectError,
+  isTurnActive,
   readSendNotAccepted,
   rpcName,
   sendNotAcceptedError,
@@ -14,9 +15,10 @@ import {
   errorInfoDetail,
   SEND_NOT_ACCEPTED_MESSAGE,
   sendNotAccepted,
+  turnActive,
   withDetails,
 } from './testing/errorInfo';
-import { SessionService } from './gen/kagent/api/v1alpha1/sessions_pb';
+import { SessionService } from './gen/kagent/api/v1/sessions_pb';
 
 const logger = mockServices.logger.mock();
 const context = {
@@ -221,6 +223,11 @@ describe('a send kagent did not take', () => {
     ).toBeUndefined();
   });
 
+  it('is not an open turn', () => {
+    expect(isTurnActive(sendNotAccepted())).toBe(false);
+    expect(readSendNotAccepted(turnActive())).toBeUndefined();
+  });
+
   it('passes the error to the call’s failedPrecondition', () => {
     const error = mapConnectError(
       sendNotAccepted(),
@@ -244,5 +251,33 @@ describe('a send kagent did not take', () => {
     expect(httpStatusOf(error)).toBe(503);
     // The serializer carries the delay to the browser.
     expect(serializeError(error)).toMatchObject({ retryAfterMs: 100 });
+  });
+});
+
+describe('an open turn', () => {
+  it('is read from the KAGENT_TURN_ACTIVE reason', () => {
+    expect(isTurnActive(turnActive())).toBe(true);
+  });
+
+  it('is never read from the message', () => {
+    expect(
+      isTurnActive(
+        new ConnectError(
+          'session s1 already has an active task',
+          Code.FailedPrecondition,
+        ),
+      ),
+    ).toBe(false);
+    expect(
+      isTurnActive(
+        withDetails(
+          new ConnectError('resource conflict', Code.FailedPrecondition),
+          errorInfoDetail({
+            reason: 'UNSUPPORTED_OPERATION',
+            metadata: { reason: 'SOMETHING_ELSE' },
+          }),
+        ),
+      ),
+    ).toBe(false);
   });
 });
