@@ -37,11 +37,7 @@ export type NetworkPolicySource = {
   owner: string;
   /** The owner as the person reads it: Platform, or the organization's name. */
   ownerName: string;
-  /**
-   * The organization whose own namespace this is: its admins replace the
-   * policies' credentials, as they did on its page's Egress tab.
-   */
-  organization?: OrganizationNamespace;
+  organization?: OrganizationNamespace & { public?: true };
   /**
    * The organization is Pending erase or Erasing: nothing of it is changed
    * any more.
@@ -197,6 +193,12 @@ export function useNetworkPolicies(
           kind: 'public',
           owner: organization.publicNamespace,
           ownerName,
+          organization: {
+            namespace: organization.publicNamespace,
+            organization: organization.name,
+            public: true,
+          },
+          changesOff: areChangesOff(organization),
         });
       }
     }

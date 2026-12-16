@@ -163,6 +163,14 @@ describe('useNetworkPolicies', () => {
       result.current.rows.find(row => row.name === 'registry')?.source
         .organization,
     ).toEqual({ namespace: 'agents-bramble', organization: 'bramble' });
+    expect(
+      result.current.rows.find(row => row.name === 'handbook')?.source
+        .organization,
+    ).toEqual({
+      namespace: 'public-agents-bramble',
+      organization: 'bramble',
+      public: true,
+    });
     expect(result.current.failures).toEqual([]);
     expect(result.current.supportedInstallations).toEqual(['meadow']);
   });

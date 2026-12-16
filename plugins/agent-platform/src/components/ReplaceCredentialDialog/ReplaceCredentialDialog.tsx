@@ -93,8 +93,8 @@ export function ReplaceCredentialDialog({
       <Flex direction="column" gap="3">
         <Text>
           After you continue, a window opens where you enter the new value. The
-          portal never sees it. The current value stays in use until you save
-          the new one there.
+          portal never sees it. For GitOps-managed credentials, the new value
+          takes effect after the pull request merges and Flux applies it.
         </Text>
         {commit && (
           <PullRequestOutcome

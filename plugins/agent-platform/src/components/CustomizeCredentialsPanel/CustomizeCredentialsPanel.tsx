@@ -567,7 +567,7 @@ export function CustomizeCredentialsPanel({
       policyFailures.length > 0 ? null : (
         <EmptyStateCard
           title="No credentials yet"
-          description="A credential is added with what uses it: add a model with its API key, and it is listed here. Connector credentials are shown on each connector."
+          description="A credential is added with what uses it: add a model with its API key, and it is listed here."
           actions={
             newModelLink && (
               <ButtonLink href={newModelLink()} variant="secondary">

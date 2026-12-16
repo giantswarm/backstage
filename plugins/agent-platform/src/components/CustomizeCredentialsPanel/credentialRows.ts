@@ -49,7 +49,7 @@ export type CredentialRow = {
   ownerLabel: string;
   /**
    * The organization whose admins replace it, with `public` for its public
-   * namespace. Absent for platform and public egress policy references.
+   * namespace. Absent for platform references.
    */
   organization?: OrganizationNamespace & { public?: boolean };
   /** Its organization is Pending erase or Erasing: nothing is changed. */

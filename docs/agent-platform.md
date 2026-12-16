@@ -562,8 +562,8 @@ Secret name and key name. It lists references from the platform and from the
 own and public namespaces of organizations where the signed-in person is a
 member. Models come from the existing Kubernetes ModelConfig reads. Network
 policies are kagent EgressPolicies read through agent-manager's
-`list_egress_policies` MCP tool. Connector credentials are shown on their
-connector pages.
+`list_egress_policies` MCP tool. Connectors has a separate view for sign-in.
+Connector key inventory and replacement are tracked in issue #39284.
 
 The list reads resource references without fetching Secret values. Reference
 status comes from current ModelConfig `ResolvedRefs` conditions. Egress-only
@@ -593,7 +593,7 @@ read alike add theirs, as the options of the Owner filter do), its
 **Origins**, each with "adds <header>" where the gateway adds a credential,
 the **Environment** when more than one installation answered, and **Replace
 credential**, one per credential Secret and key, on a policy of an
-organization's own namespace, to a person who may update its Secrets (the
+organization's own or public namespace, to a person who may update its Secrets (the
 SelfSubjectAccessReview `useModelKeyAccess` asks), except while the
 organization is Pending erase or Erasing. It asks for the new value as a
 model's Replace key does. The **Owner** filter works as the Connectors
