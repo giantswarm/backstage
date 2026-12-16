@@ -320,6 +320,19 @@ export function useSaveWorkspace(client: WorkspaceManagerClient | undefined) {
         ? client.updateWorkspace(toUpdateInput(draft, edit))
         : client.createWorkspace(toCreateInput(draft, organization));
     },
+    onError: (error, { draft, edit }) => {
+      if (
+        client &&
+        edit &&
+        classifyWorkspaceManagerError(error).kind === 'conflict'
+      ) {
+        // Keep the open draft, but never seed a reopened editor with the rejected version.
+        queryClient.removeQueries({
+          queryKey: editorKey(client.installation, 'workspace', draft.name),
+          exact: true,
+        });
+      }
+    },
     onSuccess: (workspace: Workspace, { edit }) => {
       const changed = !edit || specChanged(edit, workspace);
       if (client && changed) {

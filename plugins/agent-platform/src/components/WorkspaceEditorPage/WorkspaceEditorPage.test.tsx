@@ -92,6 +92,9 @@ const LAB = [repo('gitlab-lab', 'platform', 'charts', 'Go', ['helm'])];
 async function render(
   fake: WorkspaceManagerFake,
   props: { name?: string } = {},
+  queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  }),
 ) {
   const musterApi = {
     callTool: fake.callTool,
@@ -100,9 +103,6 @@ async function render(
     getAuthStatus: fake.getAuthStatus,
     signInServer: fake.signInServer,
   } as unknown as MusterApi;
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  });
   return renderInTestApp(
     <TestApiProvider
       apis={[
@@ -1337,9 +1337,10 @@ describe('WorkspaceEditorPage blocked save', () => {
       repositories: ACME,
       workspaces,
     });
-    await render(fake, { name: 'portal' });
+    const queryClient = new QueryClient();
+    const { unmount } = await render(fake, { name: 'portal' }, queryClient);
     await screen.findByTestId('workspace-source-0');
-    return { fake, workspaces };
+    return { fake, workspaces, queryClient, unmount };
   }
 
   it('saves with only the etag after a status update', async () => {
@@ -1354,13 +1355,23 @@ describe('WorkspaceEditorPage blocked save', () => {
   });
 
   it('asks to reopen the workspace when the etag is stale', async () => {
-    const { workspaces } = await openForEdit();
+    const { fake, workspaces, queryClient, unmount } = await openForEdit();
     workspaces[0] = { ...workspaces[0], etag: 'spec-2', resourceVersion: '8' };
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'The workspace changed since you opened it. Reopen it to see the change, then edit again.',
     );
+
+    unmount();
+    await render(fake, { name: 'portal' }, queryClient);
+    await screen.findByTestId('workspace-source-0');
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() =>
+      expect(fake.callsOf('update_workspace')).toHaveLength(2),
+    );
+    expect(fake.callsOf('update_workspace')[1].etag).toBe('spec-2');
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalled());
   });
 
   it('announces a refusal that names no field', async () => {
