@@ -496,10 +496,11 @@ settings; it decides nothing.
 - **Stale saves**: _Done_ re-reads the settings (`core_mcpserver_list`, or
   connector-manager's `get_connector`) first; if another admin changed them it
   writes nothing, shows the current settings under the person's changes and
-  asks to press _Done_ again. Where the write takes a precondition it carries
-  that read's (muster's `expectedGeneration`, connector-manager's `ifMatch`
-  etag), and the refusal (`conflict: …`, `precondition_failed: …`) shows the
-  same way.
+  asks to press _Done_ again. The save sends muster's `expectedGeneration`
+  where supported. For connector-manager it sends the etag from that read as
+  `etag` if the tool's input schema lists it, falling back to `ifMatch` only
+  if declared. Both
+  `conflict` and `precondition_failed` show the same warning.
 - **Degraded**: without a `core_mcpserver_set_approval` taking `approval` the
   step is read-only. With `source: unavailable` it says muster reports every
   tool as Ask and _Done_ saves nothing. With `approval.unavailable` (muster's

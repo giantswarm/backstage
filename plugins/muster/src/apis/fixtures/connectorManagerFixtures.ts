@@ -1,8 +1,6 @@
 import { CONNECTOR_MANAGER_SERVER } from '@giantswarm/backstage-plugin-gs-common';
-import type {
-  FixtureMcpServer,
-  JsonSchema,
-} from '@giantswarm/backstage-plugin-muster-react';
+import { fixtureScenario } from '@giantswarm/backstage-plugin-gs-common/fixtures';
+import type { FixtureMcpServer } from '@giantswarm/backstage-plugin-muster-react';
 import { musterFixtureState } from './musterFixtureState';
 
 /** A connector's place, as connector-manager's tools take it. */
@@ -25,14 +23,14 @@ const PLACE = {
 
 const SETTING = { type: 'string', enum: ['Allow', 'Ask', 'Block'] };
 
-/** The input schemas of connector-manager 0.4.0's tools the portal calls. */
-const INPUT_SCHEMAS: Record<string, JsonSchema> = {
+/** The many scenario keeps the older connector-manager without etag. */
+const INPUT_SCHEMAS: NonNullable<FixtureMcpServer['inputSchemas']> = {
   get_connector: {
     type: 'object',
     properties: PLACE,
     required: ['name'],
   },
-  set_connector_approval: {
+  set_connector_approval: () => ({
     type: 'object',
     properties: {
       ...PLACE,
@@ -47,6 +45,7 @@ const INPUT_SCHEMAS: Record<string, JsonSchema> = {
         type: 'string',
         enum: ['recommended', 'allow-all', 'ask-all'],
       },
+      ...(fixtureScenario() !== 'many' && { etag: { type: 'string' } }),
       ifMatch: {
         type: 'string',
         description:
@@ -54,7 +53,7 @@ const INPUT_SCHEMAS: Record<string, JsonSchema> = {
       },
     },
     required: ['name'],
-  },
+  }),
 };
 
 /**

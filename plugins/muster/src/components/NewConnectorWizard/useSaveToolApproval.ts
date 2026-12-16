@@ -28,10 +28,11 @@ export type ToolApprovalSave = {
    * refuses.
    */
   writer:
-    | { kind: 'muster' }
+    | { kind: 'muster'; takesExpectedGeneration: boolean }
     | {
         kind: 'connector-manager';
         place: ConnectorPlace;
+        versionArgument: 'etag' | 'ifMatch' | undefined;
         /** The connector's namespace, which `get_connector` must answer. */
         namespace: string;
       };
@@ -44,12 +45,6 @@ export type ToolApprovalSave = {
    * ({@link ToolApprovalConflictError}).
    */
   base: MCPServerApproval | undefined;
-  /**
-   * The writer takes a precondition (muster's `expectedGeneration`,
-   * connector-manager's `ifMatch`): the write then carries what that read
-   * returned, and is refused when the connector changed in between.
-   */
-  precondition: boolean;
 };
 
 /**
@@ -125,7 +120,6 @@ export function useSaveToolApproval() {
       writer,
       approval,
       base,
-      precondition,
     }: ToolApprovalSave) => {
       if (writer.kind === 'connector-manager') {
         const read = await queryClient.fetchQuery({
@@ -155,7 +149,8 @@ export function useSaveToolApproval() {
             {
               ...writer.place,
               approval,
-              ...(precondition && read.etag && { ifMatch: read.etag }),
+              ...(writer.versionArgument &&
+                read.etag && { [writer.versionArgument]: read.etag }),
             },
             installation,
           );
@@ -197,7 +192,7 @@ export function useSaveToolApproval() {
           {
             name,
             approval,
-            ...(precondition &&
+            ...(writer.takesExpectedGeneration &&
               typeof generation === 'number' && {
                 expectedGeneration: generation,
               }),

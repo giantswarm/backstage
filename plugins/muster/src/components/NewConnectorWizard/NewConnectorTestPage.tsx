@@ -461,14 +461,23 @@ export function NewConnectorTestPage() {
                   kind: 'connector-manager',
                   place: writer.place,
                   namespace,
+                  versionArgument: (['etag', 'ifMatch'] as const).find(
+                    argument =>
+                      takesArgument(
+                        setApprovalSchema.data?.inputSchema,
+                        argument,
+                      ),
+                  ),
                 }
-              : { kind: 'muster' },
+              : {
+                  kind: 'muster',
+                  takesExpectedGeneration: takesArgument(
+                    setApprovalSchema.data?.inputSchema,
+                    'expectedGeneration',
+                  ),
+                },
           approval: approvalOf(approval.draft),
           base: stored,
-          precondition: takesArgument(
-            setApprovalSchema.data?.inputSchema,
-            byConnectorManager ? 'ifMatch' : 'expectedGeneration',
-          ),
         });
       } catch {
         // Shown in place; the person stays on the step.
