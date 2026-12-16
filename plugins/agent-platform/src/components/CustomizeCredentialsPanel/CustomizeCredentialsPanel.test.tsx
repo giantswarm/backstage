@@ -150,7 +150,7 @@ describe('CustomizeCredentialsPanel', () => {
     );
     expect(within(row).getByRole('link', { name: 'GPT mini' })).toBeVisible();
     expect(within(row).getByText('Bramble Heather')).toBeVisible();
-    expect(within(row).getByText('References resolved')).toBeVisible();
+    expect(within(row).getByText('Model references found')).toBeVisible();
 
     await userEvent.click(
       within(row).getByRole('button', { name: /Replace the credential/ }),

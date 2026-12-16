@@ -25,6 +25,7 @@ import {
 import {
   OWNER_FACET_ID,
   OWNER_LABEL,
+  OwnerCell,
   PLATFORM_OWNER_LABEL,
   useLinkedOwners,
   useOwnerFilterAddress,
@@ -90,7 +91,7 @@ const COLUMN_MIN_WIDTHS = {
   credential: 200,
   uses: 220,
   owner: 140,
-  status: 110,
+  status: 155,
   installation: 150,
   replace: 170,
 } as const;
@@ -149,7 +150,7 @@ function UsesCell({ row }: { row: CredentialRow }) {
 function StatusText({ row }: { row: CredentialRow }) {
   const hint: Record<CredentialRow['status'], string> = {
     resolved:
-      'The controller resolved the references of the models that use this key.',
+      'The model controller found the referenced resources. The provider checks the key when the model is used.',
     secretMissing:
       'The model controller could not find this Secret. Reconfigure the model to supply a credential.',
     keyMissing: 'The model controller found the Secret without this key.',
@@ -209,7 +210,11 @@ function RowAction({
     );
   }
   if (isLoading) {
-    return null;
+    return (
+      <Text variant="body-medium" color="secondary">
+        Checking access…
+      </Text>
+    );
   }
   if (secretMissing) {
     return (
@@ -441,15 +446,7 @@ export function CustomizeCredentialsPanel({
         isSortable: true,
         defaultWidth: '1.2fr',
         cell: row => (
-          <Cell>
-            <Text
-              as="p"
-              variant="body-medium"
-              style={{ overflowWrap: 'anywhere' }}
-            >
-              {row.ownerLabel}
-            </Text>
-          </Cell>
+          <OwnerCell label={row.ownerLabel} namespace={row.namespace} />
         ),
       },
       {

@@ -10,6 +10,7 @@ import {
   useTable,
   VisuallyHidden,
 } from '@backstage/ui';
+import { OwnerCell } from '@giantswarm/backstage-plugin-muster-react';
 import {
   CatalogFilterBar,
   CatalogNoMatch,
@@ -153,44 +154,6 @@ function ModelCell({
 }
 
 /**
- * The owner: an organization or the platform as it reads, a namespace that
- * is no organization by its name, stepped back, and saying so on hover. An
- * owner that reads like another one shows its namespace under it.
- */
-function OwnerCell({ row }: { row: Row }) {
-  return (
-    <Cell>
-      <Flex direction="column" gap="0.5" style={{ minWidth: 0 }}>
-        <Text
-          as="p"
-          variant="body-medium"
-          color={row.ownerIsNamespace ? 'secondary' : 'primary'}
-          truncate
-          title={
-            row.ownerIsNamespace
-              ? `Namespace ${row.owner}, no organization`
-              : row.owner
-          }
-        >
-          {row.owner}
-        </Text>
-        {row.ownerIsAmbiguous && !row.ownerIsNamespace && (
-          <Text
-            as="p"
-            variant="body-medium"
-            color="secondary"
-            truncate
-            title={`Namespace ${row.namespace}`}
-          >
-            {row.namespace}
-          </Text>
-        )}
-      </Flex>
-    </Cell>
-  );
-}
-
-/**
  * "3 agents", or a dash for none, named for assistive technology too.
  * Where the agents are still read or could not be, the cell is empty and
  * says why on hover and to assistive technology.
@@ -275,7 +238,7 @@ export function CustomizeModelsPanel({ search }: CustomizeModelsPanelProps) {
     noAccessInstallations: agentsNoAccess,
   } = useAgents();
   const { modelDetail: modelDetailRoute } = useCustomizePaths();
-  const { directory, platformNamespaceOf, isLoadingOf } =
+  const { directory, platformNamespaceOf, publicOwnerOf, isLoadingOf } =
     useOrganizationDirectory();
 
   const usage = useMemo(() => agentsByModel(agents), [agents]);
@@ -301,6 +264,7 @@ export function CustomizeModelsPanel({ search }: CustomizeModelsPanelProps) {
           modelUseOf(row),
           platformNamespaceOf(row.installation),
           isLoadingOf(row.installation),
+          publicOwnerOf(row.installation, row.namespace),
         ),
       ),
     );
@@ -308,6 +272,7 @@ export function CustomizeModelsPanel({ search }: CustomizeModelsPanelProps) {
     modelRows,
     directory,
     platformNamespaceOf,
+    publicOwnerOf,
     isLoadingOf,
     usage,
     agentsRead,
@@ -362,7 +327,14 @@ export function CustomizeModelsPanel({ search }: CustomizeModelsPanelProps) {
         label: 'Owner',
         isSortable: true,
         defaultWidth: '1.9fr',
-        cell: row => <OwnerCell row={row} />,
+        cell: row => (
+          <OwnerCell
+            label={row.owner}
+            namespace={row.namespace}
+            namespaceOnly={row.ownerIsNamespace}
+            showNamespace={row.ownerIsAmbiguous}
+          />
+        ),
       },
       {
         id: 'provider',

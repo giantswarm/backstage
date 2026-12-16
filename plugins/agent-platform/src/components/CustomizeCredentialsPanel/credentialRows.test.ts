@@ -145,7 +145,7 @@ describe('credentialRowsOf', () => {
         ],
       }),
     );
-    expect(row.ownerLabel).toBe('Bramble Heather (public-agents-bramble)');
+    expect(row.ownerLabel).toBe('Bramble Heather · Public');
     expect(row.organization).toMatchObject({
       namespace: 'public-agents-bramble',
       organization: 'bramble',
