@@ -302,7 +302,7 @@ function ReadOrganizationDirectory({ children }: { children: ReactNode }) {
   // without an inventory (no `gs.installations`), the backend's list is all
   // there is. Only those are asked: one without muster cannot serve
   // organizations to the portal, and its server list would only fail.
-  const inventory = useInstallationInventory();
+  const inventory = useInstallationInventory('muster');
   const backendInstallations = musterInstallations.data?.installations ?? [];
   // No entries while the installations config loads is no answer yet, not
   // "no inventory": nothing is asked until it has loaded.

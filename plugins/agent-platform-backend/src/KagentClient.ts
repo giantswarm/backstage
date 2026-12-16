@@ -1,5 +1,4 @@
 import { LoggerService } from '@backstage/backend-plugin-api';
-import { Config } from '@backstage/config';
 import { ConflictError, InputError, NotFoundError } from '@backstage/errors';
 import {
   create,
@@ -8,7 +7,7 @@ import {
   type JsonObject,
 } from '@bufbuild/protobuf';
 import { MESSAGE_TEXT_MAX_LENGTH } from '@giantswarm/backstage-plugin-agent-platform-common';
-import { readInstallationAgentPlatform } from '@giantswarm/backstage-plugin-gs-node';
+import type { KagentInstallationConfig } from '@giantswarm/backstage-plugin-gs-node';
 import type { MessageImagePart } from './messageImages';
 import {
   Code,
@@ -66,12 +65,7 @@ import {
   type HitlAnswer,
 } from './kagent/hitl';
 import { A2A_PROTOCOL_VERSION, A2A_VERSION_HEADER } from './kagent/protocol';
-import {
-  createKagentTransport,
-  deriveKagentApiBaseUrl,
-  isAbsoluteHttpUrl,
-  type KagentInstallationConfig,
-} from './kagent/transport';
+import { createKagentTransport } from './kagent/transport';
 
 export {
   isTransportFailure,
@@ -80,8 +74,9 @@ export {
 } from './kagent/errors';
 export {
   deriveKagentApiBaseUrl,
+  readKagentInstallationsFromConfig,
   type KagentInstallationConfig,
-} from './kagent/transport';
+} from '@giantswarm/backstage-plugin-gs-node';
 
 /**
  * Header the agent-platform frontend uses to forward the user's
@@ -310,65 +305,6 @@ export interface ListSessionTasksOptions {
    * Defaults to true; the state summary turns it off.
    */
   includeArtifacts?: boolean;
-}
-
-/**
- * Resolve the installations this proxy can target, keyed by name.
- *
- * The explicit kagent allowlist controls membership when present. Otherwise
- * fleet entries are eligible unless kagent is disabled for them.
- * Installations that resolve to no URL are logged once at init and omitted.
- */
-export function readKagentInstallationsFromConfig(
-  config: Config,
-  logger: LoggerService,
-): Map<string, KagentInstallationConfig> {
-  const result = new Map<string, KagentInstallationConfig>();
-
-  const gsInstallations = config.getOptionalConfig('gs.installations');
-  const overrides = config.getOptionalConfig(
-    'agentPlatform.kagent.installations',
-  );
-  const names = overrides?.keys() ?? gsInstallations?.keys() ?? [];
-
-  for (const name of names) {
-    const platform = readInstallationAgentPlatform(gsInstallations, name);
-    if (!overrides && platform.kagentEnabled === false) {
-      continue;
-    }
-    const explicitUrl = overrides?.getOptionalString(`${name}.apiBaseUrl`);
-    const apiBaseUrl =
-      explicitUrl ??
-      platform.agentgatewayOrigin ??
-      deriveKagentApiBaseUrl(
-        gsInstallations?.getOptionalString(`${name}.baseDomain`),
-      );
-
-    if (!apiBaseUrl) {
-      logger.info(
-        `Skipping kagent proxy for installation '${name}': no apiBaseUrl configured and no baseDomain to derive one from.`,
-      );
-      continue;
-    }
-
-    // Reject a non-absolute URL here rather than letting it fail per request:
-    // an operator omitting the scheme would otherwise surface as an opaque
-    // transport failure on every call instead of one clear message at startup.
-    if (!isAbsoluteHttpUrl(apiBaseUrl)) {
-      logger.warn(
-        `Skipping kagent proxy for installation '${name}': apiBaseUrl must be an absolute http(s) URL.`,
-        { apiBaseUrl },
-      );
-      continue;
-    }
-
-    result.set(name, {
-      name,
-      apiBaseUrl: apiBaseUrl.replace(/\/+$/, ''),
-    });
-  }
-
-  return result;
 }
 
 /** A `Part` as `create(SendMessageRequestSchema, …)` accepts it. */

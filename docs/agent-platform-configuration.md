@@ -178,6 +178,11 @@ Platform Manager supplies these settings for the installations the portal lists.
 | `kagent.enabled`      | `false` skips the derived kagent route when the kagent allowlist is absent.                                                                            |
 | `agentgateway.origin` | HTTPS origin of the agentgateway tunnel. The backend uses `/mcp` for muster and gRPC service paths for kagent. Explicit endpoint URLs take precedence. |
 
+On New Home, explicit routing determines where the portal reads agents,
+sessions, and manager data. The resolved kagent allowlist and Muster overrides
+take precedence. Where routing is unspecified, Home uses Kubernetes API
+discovery. The reads still use the caller's access and permissions.
+
 Omitting the flags keeps base-domain derivation. The public muster address is
 derived from `baseDomain` even when its backend traffic uses a tunnel. If
 browser pages use a custom address, set `muster.installations[].publicUrl`.
