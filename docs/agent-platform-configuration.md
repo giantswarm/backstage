@@ -432,8 +432,8 @@ patterns matched case-insensitively against the ModelConfig's `spec.model` (`*`
 matches any run of characters; the most specific pattern wins); values are
 tokens. An unmatched model shows its raw token count instead of a percentage.
 
-`app-config.yaml` ships a table for the Claude models. Its values follow
-Anthropic's [context windows](https://platform.claude.com/docs/en/build-with-claude/context-windows)
+`app-config.yaml` ships a table for the Claude models and the codex GPT
+models. Claude values follow Anthropic's [context windows](https://platform.claude.com/docs/en/build-with-claude/context-windows)
 page: the models listed there with a 1M window (the 5.x families, Opus 4.6 to
 4.8, Sonnet 4.6) have it by default, without a beta header, on the Claude API,
 Bedrock and Vertex; the other Claude models have 200k. kagent and
@@ -442,6 +442,11 @@ Each family has its own pattern and there is no `claude-*` catch-all, so a
 model released after the table shows its raw count rather than a share of the
 wrong window. A leading `*` also matches Bedrock ids
 (`us.anthropic.claude-...`).
+
+It also names the GPT models the codex harness runs (`gpt-6.3-astra`,
+`gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6-luna`), with the context limit
+[models.dev](https://models.dev/) gives them for the `openai` provider. Each
+is named on its own, with no `gpt-*` catch-all.
 
 An installation's own entries merge into that table. A broader pattern there
 (say `claude-*`) only covers models the shipped table does not name, since the
