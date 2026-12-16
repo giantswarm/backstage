@@ -369,10 +369,13 @@ asking again.
   device, never redirects. A desktop browser that blocks the popup after the
   click gets the redirect instead.
 - In the Login Required dialog a session is under way, and the page may hold
-  unsaved work. When the browser blocks the popup there, the dialog says so and
-  offers **Try again** (after allowing pop-ups) or **Continue in this tab**,
-  which warns that the page reloads and unsaved changes are lost. A phone or
-  tablet redirects from the dialog's Log in button.
+  unsaved work. On a desktop, when the browser blocks the popup there, the
+  dialog says so and offers **Try again** (after allowing pop-ups) or
+  **Continue in this tab**, which warns that the page reloads and unsaved
+  changes are lost.
+- On a phone or tablet, the dialog's **Log in** redirects straight away, without
+  asking first: the page reloads, and unsaved changes on it are lost. A popup
+  cannot work there, so there is nothing else to offer.
 - A popup the person closes is a cancelled sign-in, and so is a redirect the
   person leaves with the browser's Back button.
 
