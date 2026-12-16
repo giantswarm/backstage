@@ -20,7 +20,10 @@ jest.mock('@giantswarm/backstage-plugin-muster-react', () =>
     .requireActual('@giantswarm/backstage-plugin-muster-react/testUtils')
     .musterWithSignInLands(),
 );
-import type { AgentManagerAgent } from '../../lib/agentManager';
+import type {
+  AgentManagerAgent,
+  AgentWritePrecondition,
+} from '../../lib/agentManager';
 import { AgentChangeHarnessDialog } from './AgentChangeHarnessDialog';
 import {
   ExternalUrlConsentManager,
@@ -78,6 +81,8 @@ type Scenario = {
   updateError?: Error;
   /** The dialog is open in commit mode: an agent applied from git. */
   commit?: boolean;
+  /** The version of the agent the page read. */
+  precondition?: AgentWritePrecondition;
 };
 
 function makeMusterApi(scenario: Scenario = {}) {
@@ -136,7 +141,13 @@ const analyticsApi = mockApis.analytics.mock();
 const onChanged = jest.fn();
 const onOpenChange = jest.fn();
 
-function Host({ mode }: { mode: 'apply' | 'commit' }) {
+function Host({
+  mode,
+  precondition,
+}: {
+  mode: 'apply' | 'commit';
+  precondition?: AgentWritePrecondition;
+}) {
   const updating = useUpdateAgent('gazelle');
   return (
     <AgentChangeHarnessDialog
@@ -149,6 +160,7 @@ function Host({ mode }: { mode: 'apply' | 'commit' }) {
       mode={mode}
       onOpenChange={onOpenChange}
       updating={updating}
+      precondition={precondition}
       editHref="/agents/gazelle/kagent/pr-reviewer/edit"
       onChanged={onChanged}
     />
@@ -169,7 +181,10 @@ async function renderDialog(scenario: Scenario = {}) {
       ]}
     >
       <QueryClientProvider client={queryClient}>
-        <Host mode={scenario.commit ? 'commit' : 'apply'} />
+        <Host
+          mode={scenario.commit ? 'commit' : 'apply'}
+          precondition={scenario.precondition}
+        />
       </QueryClientProvider>
     </TestApiProvider>,
   );
@@ -334,6 +349,56 @@ describe('AgentChangeHarnessDialog', () => {
     expect(calls(callTool, 'update_agent')).toEqual([
       { namespace: 'kagent', name: 'pr-reviewer', harness: 'claude' },
     ]);
+  });
+
+  it.each([
+    [{ etag: 'W/"pr-reviewer-7"' }],
+    [{ expectedGeneration: 7 }],
+  ] as const)(
+    'moves the agent conditioned on the version the page read: %j',
+    async precondition => {
+      const { callTool } = await renderDialog({ precondition });
+
+      await userEvent.click(
+        screen.getByRole('radio', { name: /Claude Code, Harness claude/ }),
+      );
+      await screen.findByText(/Every check passes/);
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Change Harness' }),
+      );
+
+      await waitFor(() => expect(onChanged).toHaveBeenCalled());
+      expect(calls(callTool, 'update_agent')).toEqual([
+        {
+          namespace: 'kagent',
+          name: 'pr-reviewer',
+          harness: 'claude',
+          ...precondition,
+        },
+      ]);
+    },
+  );
+
+  it('keeps the dialog open when the agent changed since the page read it', async () => {
+    await renderDialog({
+      precondition: { etag: 'W/"pr-reviewer-7"' },
+      updateError: new Error(
+        'conflict: Operation cannot be fulfilled on helmreleases.helm.toolkit.fluxcd.io "pr-reviewer": the object has been modified; please apply your changes to the latest version and try again',
+      ),
+    });
+
+    await userEvent.click(
+      screen.getByRole('radio', { name: /Claude Code, Harness claude/ }),
+    );
+    await screen.findByText(/Every check passes/);
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Change Harness' }),
+    );
+
+    expect(
+      await screen.findByText(/the object has been modified/),
+    ).toBeInTheDocument();
+    expect(onChanged).not.toHaveBeenCalled();
   });
 
   it('keeps the dialog open with the write refused in agent-manager’s words', async () => {

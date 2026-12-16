@@ -1681,6 +1681,28 @@ describe('the fixture agent-manager with tool approval', () => {
     ).resolves.toMatchObject({ defaultApproval: 'Ask' });
   });
 
+  it('refuses the etag of a deleted agent for the one created again under its name', async () => {
+    const { client, organizationWith } = setup();
+    const { namespace } = organizationWith('admin');
+    const spec = specIn(namespace!);
+    await client.createAgent(spec);
+    const first = await client.getAgent(namespace!, spec.name);
+    await client.deleteAgent(namespace!, spec.name);
+    await client.createAgent(spec);
+    const again = await client.getAgent(namespace!, spec.name);
+
+    expect(again.generation).toBe(first.generation);
+    expect(again.etag).not.toBe(first.etag);
+    await expect(
+      client.updateAgent({
+        namespace: namespace!,
+        name: spec.name,
+        description: 'Changed.',
+        etag: first.etag,
+      }),
+    ).rejects.toMatchObject({ code: 'conflict' });
+  });
+
   it('keeps an agent-manager that reports a generation and no etag', () => {
     const { state } = setup();
     const [ref] = state.agentRefs(WITHOUT_AGENT_ETAG);

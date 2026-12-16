@@ -148,15 +148,25 @@ export const WITHOUT_AGENT_ETAG = INCOMPLETE_MODEL_INSTALLATION;
 
 /**
  * The agent's etag as agent-manager builds it (`k8s.ETag` of its
- * HelmRelease): weak, from the release and its generation. Opaque to the
- * portal.
+ * HelmRelease): weak, from the release's uid and its generation, so a
+ * release deleted and created again under the same name has another.
+ * Opaque to the portal.
  */
 function etagOf(agent: {
   namespace: string;
   name: string;
+  uid?: string;
   generation?: number;
 }) {
-  return `W/"${agent.namespace}/${agent.name}-${agent.generation ?? 1}"`;
+  const uid = agent.uid ?? `${agent.namespace}/${agent.name}`;
+  return `W/"${uid}-${agent.generation ?? 1}"`;
+}
+
+/** A new release's uid: never one a release had before. */
+let releasesCreated = 0;
+function newReleaseUid(): string {
+  releasesCreated += 1;
+  return `release-${releasesCreated}`;
 }
 
 /** The stages of an erase the operator goes through, one per {@link SETTLE_MS}. */
@@ -246,6 +256,8 @@ export function refusal(code: string, message: string): Error {
 }
 
 type StoredAgent = FixtureAgentRecord & {
+  /** The release's uid when the fixture created it; the data set's agents go by name. */
+  uid?: string;
   /** When the agent was created; the data set's creation time if unset. */
   createdAt?: string;
   /** When the last write was made. */
@@ -2796,6 +2808,7 @@ export class AgentManagerFixtureState {
     }
     this.stateOf(installation).agents.set(keyOf(spec.namespace, spec.name), {
       ...record,
+      uid: newReleaseUid(),
       createdAt: new Date(this.now()).toISOString(),
       writtenAt: this.now(),
       settlesAt: this.now() + SETTLE_MS,
@@ -3252,6 +3265,8 @@ export class AgentManagerFixtureState {
     state.agents.delete(keyOf(from, request.name));
     state.agents.set(keyOf(to, request.name), {
       ...agent,
+      // A release of its own in the namespace it moved to.
+      uid: newReleaseUid(),
       namespace: to,
       ...moved,
       ...(recovers && {

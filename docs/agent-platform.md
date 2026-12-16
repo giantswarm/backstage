@@ -552,8 +552,11 @@ through agent-manager.
   (`agentPreconditionOf`), or `expectedGeneration` from an agent-manager that
   reports no `etag` (before giantswarm/agent-manager#705), never both; each
   chained write (`update_agent_access`, `set_agent_approval`) carries the one
-  the write before returned; in mode `commit` every proposal carries the
-  read's, as a pull request leaves the release as it was. The review re-reads first and writes nothing when
+  the write before returned, and is not sent when that answer names neither
+  (a read then could already be someone else's save); in mode `commit` every
+  proposal carries the read's, as a pull request leaves the release as it
+  was. _Change Harness_ carries the detail page's read too. The review
+  re-reads first and writes nothing when
   list, default, grants, generation or etag moved (agent-manager's `conflict`
   for a stale `etag` or `expectedGeneration` reads the same). Partial saves
   say what landed; `sessionsUpdated: false` or `warnings` keeps the review open.

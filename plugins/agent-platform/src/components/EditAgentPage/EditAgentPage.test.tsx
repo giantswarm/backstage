@@ -1779,6 +1779,51 @@ describe('EditAgentPage: tool approval saves', () => {
     await screen.findByRole('heading', { name: 'Check and save' });
   }
 
+  it('conditions each write on the etag the write before it returned', async () => {
+    const user = userEvent.setup();
+    const read = { ...APPROVAL_AGENT, etag: 'W/"as-read"' };
+    const { callTool } = await renderEdit(BASE, {
+      approval: true,
+      agent: read,
+    });
+    await changeAllAndReview(user);
+    const original = callTool.getMockImplementation()!;
+    const written: Record<string, string> = {
+      'x_agent-manager_update_agent': 'W/"after-description"',
+      'x_agent-manager_update_agent_access': 'W/"after-access"',
+    };
+    callTool.mockImplementation(
+      async (name: string, args: Record<string, unknown>) => {
+        const answer = (await original(name, args)) as Record<string, unknown>;
+        return name in written
+          ? { ...answer, agent: { ...read, etag: written[name] } }
+          : answer;
+      },
+    );
+    const save = screen.getByRole('button', { name: 'Save changes' });
+    await waitFor(() => expect(save).toBeEnabled());
+    await user.click(save);
+    await screen.findByText(/agent detail/);
+
+    const etagOf = (tool: string) => callsOf(callTool, tool).at(-1)?.[1].etag;
+    expect(etagOf('x_agent-manager_update_agent')).toBe('W/"as-read"');
+    expect(etagOf('x_agent-manager_update_agent_access')).toBe(
+      'W/"after-description"',
+    );
+    expect(etagOf('x_agent-manager_set_agent_approval')).toBe(
+      'W/"after-access"',
+    );
+    for (const tool of [
+      'x_agent-manager_update_agent',
+      'x_agent-manager_update_agent_access',
+      'x_agent-manager_set_agent_approval',
+    ]) {
+      expect(callsOf(callTool, tool).at(-1)?.[1]).not.toHaveProperty(
+        'expectedGeneration',
+      );
+    }
+  });
+
   it('writes what the agent is, what it reaches, then its settings, in that order', async () => {
     const user = userEvent.setup();
     const { callTool } = await renderEdit(BASE, { approval: true });

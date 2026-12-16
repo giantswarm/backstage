@@ -354,70 +354,55 @@ describe('useUpdateAgent', () => {
     },
   );
 
-  describe('when the update answers without an etag or generation', () => {
-    function answering(reread: Record<string, unknown>) {
-      callTool.mockImplementation(async (name: string) => {
-        switch (name) {
-          case 'x_agent-manager_get_agent_status':
-            return { agent: { exists: true, generation: 3 } };
-          case 'x_agent-manager_get_agent':
-            return { name: 'pr-reviewer', namespace: 'kagent', ...reread };
-          case 'x_agent-manager_set_agent_approval':
-            return { toolSettings: [], grants: [] };
-          default:
-            return {
-              agent: { name: 'pr-reviewer', namespace: 'kagent' },
-              before: {},
-              after: {},
-              changed: ['agent.description'],
-              manifests: { ociRepository: '', helmRelease: '', values: {} },
-            };
-        }
-      });
-    }
-    const save = {
-      namespace: 'kagent',
-      name: 'pr-reviewer',
-      description: 'new',
-      etag: 'W/"as-read"',
-      approval: { default: 'Ask' as const },
-    };
+  it('writes no settings after an update that names no version of the agent', async () => {
+    // A read now could already be someone else's save: nothing to condition
+    // the settings on.
+    callTool.mockImplementation(async (name: string) => {
+      switch (name) {
+        case 'x_agent-manager_get_agent_status':
+          return { agent: { exists: true, generation: 3 } };
+        case 'x_agent-manager_get_agent':
+          return {
+            name: 'pr-reviewer',
+            namespace: 'kagent',
+            generation: 9,
+            etag: 'W/"someone-else"',
+          };
+        case 'x_agent-manager_set_agent_approval':
+          return { toolSettings: [], grants: [] };
+        default:
+          return {
+            agent: { name: 'pr-reviewer', namespace: 'kagent' },
+            before: {},
+            after: {},
+            changed: ['agent.description'],
+            manifests: { ociRepository: '', helmRelease: '', values: {} },
+          };
+      }
+    });
+    const { result } = renderWith();
 
-    it('reads the agent again and writes the settings with its etag', async () => {
-      answering({ generation: 9, etag: 'W/"read-again"' });
-      const { result } = renderWith();
-
-      await act(async () => {
-        await result.current.update(save);
-      });
-
-      expect(
-        callTool.mock.calls.find(
-          ([name]) => name === 'x_agent-manager_set_agent_approval',
-        )?.[1],
-      ).toEqual({
-        namespace: 'kagent',
-        name: 'pr-reviewer',
-        default: 'Ask',
-        etag: 'W/"read-again"',
-      });
+    await act(async () => {
+      await result.current
+        .update({
+          namespace: 'kagent',
+          name: 'pr-reviewer',
+          description: 'new',
+          etag: 'W/"as-read"',
+          approval: { default: 'Ask' },
+        })
+        .catch(() => undefined);
     });
 
-    it('writes no settings when the read again carries neither', async () => {
-      answering({});
-      const { result } = renderWith();
-
-      await act(async () => {
-        await result.current.update(save).catch(() => undefined);
-      });
-
-      await waitFor(() => {
-        expect(result.current.failure?.code).toBe('conflict');
-      });
-      expect(callTool.mock.calls.map(([name]) => name)).not.toContain(
-        'x_agent-manager_set_agent_approval',
-      );
+    await waitFor(() => {
+      expect(result.current.failure?.code).toBe('conflict');
     });
+    expect(result.current.failure?.message).toMatch(
+      /^Saved: every other change, the tool list included\. Not saved \(set_agent_approval refused it\): default Ask\./,
+    );
+    expect(callTool.mock.calls.map(([name]) => name)).not.toContain(
+      'x_agent-manager_set_agent_approval',
+    );
   });
 
   it("surfaces agent-manager's refusal for a suspended release verbatim", async () => {

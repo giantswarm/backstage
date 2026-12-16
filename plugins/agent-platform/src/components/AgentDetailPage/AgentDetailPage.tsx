@@ -58,6 +58,7 @@ import {
 import { useAgentManagerAgent } from '../../hooks/useAgentManagerAgent';
 import { useUpdateAgent } from '../../hooks/useUpdateAgent';
 import {
+  agentPreconditionOf,
   awaitsDefaultModel,
   ownershipUncertainReason,
   type CommitAgentResult,
@@ -1130,6 +1131,7 @@ function AgentDetailPageContent() {
           mode={changeHarnessMode}
           readOnly={readOnly}
           updating={updating}
+          precondition={agentPreconditionOf(managerAgent)}
           editHref={agentEditRoute?.({ installation, namespace, name })}
           onChanged={onHarnessChanged}
         />

@@ -215,20 +215,18 @@ export function useUpdateAgent(
       if (approval) {
         try {
           const sent = preconditionOf(update);
-          let precondition = result ? agentPreconditionOf(result.agent) : sent;
-          // After a write whose answer carries no etag or generation, read it
-          // again: the settings must not go out unconditioned over a save by
-          // someone else in between.
-          if (result && sent && !precondition) {
-            precondition = agentPreconditionOf(
-              await agentManager.getAgent(update.namespace, update.name),
+          const precondition = result
+            ? agentPreconditionOf(result.agent)
+            : sent;
+          // The settings go out conditioned on the version the write before
+          // produced. A write whose answer names none leaves nothing to
+          // condition them on: a read now could already be someone else's
+          // save, so they are not written.
+          if (sent && !precondition) {
+            throw new AgentManagerError(
+              'conflict',
+              'agent-manager did not say which version of the agent the write produced, so the settings were not written over a possible change by someone else.',
             );
-            if (!precondition) {
-              throw new AgentManagerError(
-                'conflict',
-                "The agent's etag or generation could not be read after the write, so the settings were not written over a possible change by someone else.",
-              );
-            }
           }
           const set = await agentManager.setAgentApproval(
             update.namespace,

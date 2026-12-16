@@ -126,9 +126,9 @@ function partialWriteError(error: unknown, tool: AgentManagerTool): Error {
 
 /**
  * A write after another of the same update: its precondition is the etag (or,
- * from an older agent-manager, the generation) the one before wrote, when
- * agent-manager reported it; without one, none (the first write already
- * checked the read).
+ * from an older agent-manager, the generation) the one before wrote. When
+ * that answer names neither, the write is refused rather than sent
+ * unconditioned: someone else may have saved in between.
  */
 function chainPrecondition(
   args: AgentUpdate,
@@ -138,9 +138,14 @@ function chainPrecondition(
   if (!preconditionOf(update)) {
     return args;
   }
-  const rest = withoutPrecondition(args);
   const written = agentPreconditionOf(previous.agent);
-  return written ? { ...rest, ...written } : rest;
+  if (!written) {
+    throw new AgentManagerError(
+      'conflict',
+      'agent-manager did not say which version of the agent the write before produced, so the rest was not written over a possible change by someone else. Reload the agent and make the rest of the change again.',
+    );
+  }
+  return { ...withoutPrecondition(args), ...written };
 }
 
 /**
@@ -528,10 +533,10 @@ export class AgentManagerClient {
     let merged: UpdateAgentResult | undefined;
     for (const write of writes) {
       let result: UpdateAgentResult;
-      const args = merged
-        ? chainPrecondition(write.args, merged, update)
-        : write.args;
       try {
+        const args = merged
+          ? chainPrecondition(write.args, merged, update)
+          : write.args;
         result = await this.call<UpdateAgentResult>(
           write.tool,
           await this.placed(args),

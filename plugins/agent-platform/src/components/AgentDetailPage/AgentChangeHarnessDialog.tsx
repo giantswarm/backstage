@@ -14,6 +14,7 @@ import type { UpdateAgentState } from '../../hooks/useUpdateAgent';
 import {
   missingReleaseFile,
   type AgentUpdate,
+  type AgentWritePrecondition,
   type CommitAgentResult,
   type WriteMode,
 } from '../../lib/agentManager';
@@ -62,6 +63,11 @@ export type AgentChangeHarnessDialogProps = {
   readOnly?: { reason?: string };
   /** The page's `useUpdateAgent`, shared with Update skills and Edit. */
   updating: UpdateAgentState;
+  /**
+   * The version of the agent the page read (`agentPreconditionOf`): the
+   * change is refused with a `conflict` when the agent moved since.
+   */
+  precondition?: AgentWritePrecondition;
   /** The agent's edit page, where a refused check is fixed. */
   editHref?: string;
   /**
@@ -111,6 +117,7 @@ export function AgentChangeHarnessDialog({
   mode = 'apply',
   readOnly,
   updating,
+  precondition,
   editHref,
   onChanged,
 }: AgentChangeHarnessDialogProps) {
@@ -179,12 +186,11 @@ export function AgentChangeHarnessDialog({
     if (!canConfirm || !selected || !target) {
       return;
     }
+    const write = { namespace, name, harness: selected, ...precondition };
     if (viaPullRequest) {
       updating.reset();
       try {
-        setCommitResult(
-          await updating.commit({ namespace, name, harness: selected }),
-        );
+        setCommitResult(await updating.commit(write));
       } catch {
         // Left to the dialog, which stays open and shows agent-manager's message.
       }
@@ -192,7 +198,7 @@ export function AgentChangeHarnessDialog({
     }
     let result;
     try {
-      result = await updating.update({ namespace, name, harness: selected });
+      result = await updating.update(write);
     } catch {
       // Left to the dialog, which stays open and shows agent-manager's message.
       return;
