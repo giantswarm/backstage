@@ -287,6 +287,16 @@ describe('the connector writes in fixture mode', () => {
       ).rejects.toThrow(/^precondition_failed: /);
     });
 
+    it('offers etag in base and only ifMatch in many', async () => {
+      expect(
+        (await api.describeTool(SET, INSTALLATION)).inputSchema?.properties,
+      ).toHaveProperty('etag');
+      setFixtureScenarioForTests('many');
+      const schema = (await api.describeTool(SET, INSTALLATION)).inputSchema;
+      expect(schema?.properties).not.toHaveProperty('etag');
+      expect(schema?.properties).toHaveProperty('ifMatch');
+    });
+
     it('refuses a write where the person may not update the connector, or their right is not known', async () => {
       for (const role of ['user', 'editor']) {
         await expect(

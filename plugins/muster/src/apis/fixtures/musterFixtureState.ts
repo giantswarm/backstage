@@ -861,7 +861,7 @@ export class MusterFixtureState {
   /**
    * connector-manager's `set_connector_approval`: as `setApproval`, checked
    * as the person (refused where they may not update the connector, and
-   * where their right is not known) and against `ifMatch`.
+   * where their right is not known) and against `etag` or `ifMatch`.
    */
   setConnectorApproval(installation: string, args: Record<string, unknown>) {
     const { stored, namespace, organization } = this.placed(installation, args);
@@ -873,6 +873,13 @@ export class MusterFixtureState {
       );
     }
     const current = this.managedConnectorOf(stored, namespace, organization);
+    if (args.etag !== undefined && args.etag !== current.etag) {
+      throw connectorManagerError(
+        'conflict',
+        `connector ${namespace}/${stored.connector.name} has changed since you read it`,
+        409,
+      );
+    }
     if (args.ifMatch !== undefined && args.ifMatch !== current.etag) {
       throw connectorManagerError(
         'precondition_failed',
