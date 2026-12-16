@@ -1933,7 +1933,7 @@ describe('EditAgentPage: tool approval saves', () => {
       'conflict: Operation cannot be fulfilled on helmreleases.helm.toolkit.fluxcd.io "pr-reviewer": the object has been modified; please apply your changes to the latest version and try again: read it again with get_agent and apply the change to what it holds now',
     ],
   ])(
-    "shows agent-manager's stale %s refusal as the same conflict",
+    'shows a stale %s refusal as the same conflict',
     async (_precondition, agent, refusal) => {
       const user = userEvent.setup();
       const { callTool } = await renderEdit(BASE, { approval: true, agent });

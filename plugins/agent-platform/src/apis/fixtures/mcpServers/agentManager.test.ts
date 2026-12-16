@@ -1633,7 +1633,7 @@ describe('the fixture agent-manager with tool approval', () => {
     ).rejects.toThrow(/changed since it was read/);
   });
 
-  it('refuses a write with a stale etag, as agent-manager does, and takes the current one', async () => {
+  it('refuses a write with a stale etag and takes the current one', async () => {
     const { client, state } = setup();
     const seededAgent = seeded(state);
     const read = await client.getAgent(seededAgent.namespace, seededAgent.name);
