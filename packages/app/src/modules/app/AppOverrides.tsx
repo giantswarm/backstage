@@ -58,6 +58,7 @@ import {
   GrafanaIcon,
 } from '../../assets/icons/CustomIcons';
 import { BrandingFavicon } from '../branding';
+import { LoginRequestDialog } from './LoginRequestDialog';
 import { AgentationToolbar } from './AgentationToolbar';
 import { DarkThemeProvider, LightThemeProvider } from './customThemes';
 import { GSPageLayout } from './GSPageLayout';
@@ -257,6 +258,17 @@ export const appOverrides = createFrontendModule({
       name: 'external-url-consent-dialog',
       params: {
         element: <ExternalUrlConsentDialogHost />,
+      },
+    }),
+    /**
+     * Replaces upstream's `app-root-element:app/oauth-request-dialog`: the
+     * same Login Required dialog, which also lets the person continue a
+     * sign-in in this tab when the browser blocks its popup.
+     */
+    AppRootElementBlueprint.make({
+      name: 'oauth-request-dialog',
+      params: {
+        element: <LoginRequestDialog />,
       },
     }),
     AppRootElementBlueprint.make({
