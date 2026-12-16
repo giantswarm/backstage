@@ -402,6 +402,7 @@ export function UrlElicitationPanel({
     const consent = await consentApi.open({
       url: href,
       requester: elicitation.server,
+      requireNewConsent: true,
       ...(elicitation.message && { message: elicitation.message }),
     });
     if (consent !== 'accept' && record) {

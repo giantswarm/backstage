@@ -1381,6 +1381,7 @@ describe('MusterApiClient URL elicitations', () => {
     expect(consentApi.open).toHaveBeenCalledWith({
       url: SIGN_IN_URL,
       requester: 'github',
+      requireNewConsent: true,
       message: 'Sign in to github to continue.',
     });
     expect(callBodies(fetchMock)[0]).toEqual({
@@ -1502,6 +1503,7 @@ describe('MusterApiClient URL elicitations', () => {
         {
           url: SIGN_IN_URL,
           requester: 'github',
+          requireNewConsent: true,
           message: 'Sign in to github to continue.',
           target: 'popup',
         },
@@ -1510,6 +1512,7 @@ describe('MusterApiClient URL elicitations', () => {
         {
           url: SIGN_IN_URL,
           requester: 'github',
+          requireNewConsent: true,
           message: 'Sign in to github to continue.',
           target: 'popup',
           waiting: true,

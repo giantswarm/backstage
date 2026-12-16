@@ -46,6 +46,10 @@ export class ExternalUrlConsentManager implements ExternalUrlConsentApi {
   open(request: ExternalUrlConsentRequest): Promise<ExternalUrlConsentAnswer> {
     const same = this.queue.find(
       waiting =>
+        !request.requireNewConsent &&
+        !waiting.request.requireNewConsent &&
+        waiting.request.requester === request.requester &&
+        waiting.request.message === request.message &&
         waiting.request.url === request.url &&
         (waiting.request.target ?? 'tab') === (request.target ?? 'tab') &&
         Boolean(waiting.request.waiting) === Boolean(request.waiting),

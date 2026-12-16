@@ -63,8 +63,7 @@ export function notAcceptedAction(
  * opens the page). A page is put to them once per action: when muster asks
  * for it again (a sign-in they accepted and did not finish), it is answered
  * `cancel` without a dialog, and the call ends in muster's answer to that
- * until they act again. Concurrent actions asking for the same page share
- * one dialog ({@link ExternalUrlConsentApi.open}).
+ * until they act again. Each elicitation receives its own consent answer.
  *
  * With `waitForPage` the page opens in a window of its own, and a page asked
  * for again is not done yet (MCP 2026-07-28: the server answers the retry
@@ -112,6 +111,7 @@ export class UrlElicitationAnswers {
       url: elicitation.url,
       requester,
       message: elicitation.message,
+      requireNewConsent: true,
       ...(this.options.waitForPage ? { target: 'popup' as const } : {}),
       ...(waiting ? { waiting } : {}),
     });
