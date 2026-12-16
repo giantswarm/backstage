@@ -1247,13 +1247,18 @@ export const UNVERSIONED_WRITE =
  * Whether a refusal is agent-manager's stale-write `conflict`: the agent
  * changed since the form read it, by a stale `expectedGeneration` or a stale
  * `etag` (whose refusal is the Kubernetes "the object has been modified").
+ * Matched on the refusals' own sentences, never a bare word: an agent or
+ * release name such as `etag-reader` appears in other conflicts too (a
+ * release file missing from agent-manager's directory).
  */
 export function isStaleWriteConflict(
   failure: { code?: AgentManagerErrorCode; message: string } | undefined,
 ): boolean {
   return (
     failure?.code === 'conflict' &&
-    /generation|etag|changed since|has been modified/i.test(failure.message)
+    /changed since|expectedGeneration \d|the object has been modified/.test(
+      failure.message,
+    )
   );
 }
 

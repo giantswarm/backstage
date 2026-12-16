@@ -603,6 +603,25 @@ describe('AgentUpdateSkillsDialog', () => {
       expect(analyticsApi.captureEvent).not.toHaveBeenCalled();
     });
 
+    it('keeps the missing-file guidance for a release named etag-reader, not a stale-agent message', async () => {
+      await renderDialog({
+        commit: true,
+        commitDryRunError: new Error(
+          MISSING_RELEASE_FILE.message.replaceAll(
+            'pr-reviewer-agent',
+            'etag-reader',
+          ),
+        ),
+      });
+
+      expect(
+        await screen.findByText('Skills cannot be updated here'),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText(/^This agent changed since you opened it/),
+      ).toBeNull();
+    });
+
     it('says in plain words where the skills are updated instead, under the plan, and offers only Close, when the commit dry run finds no file for the release', async () => {
       const { callTool } = await renderDialog({
         commit: true,

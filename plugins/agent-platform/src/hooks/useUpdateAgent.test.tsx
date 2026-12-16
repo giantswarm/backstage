@@ -270,6 +270,59 @@ describe('useUpdateAgent', () => {
     ]);
   });
 
+  it('writes the approval settings with the generation the update left, on an agent-manager without etag', async () => {
+    callTool.mockImplementation(async (name: string) => {
+      if (name === 'x_agent-manager_get_agent_status') {
+        return { agent: { exists: true, generation: 3 } };
+      }
+      if (name === 'x_agent-manager_set_agent_approval') {
+        return { toolSettings: [], grants: [] };
+      }
+      return {
+        agent: { name: 'pr-reviewer', namespace: 'kagent', generation: 8 },
+        before: {},
+        after: {},
+        changed: ['agent.description'],
+        manifests: { ociRepository: '', helmRelease: '', values: {} },
+      };
+    });
+    const { result } = renderWith();
+
+    await act(async () => {
+      await result.current.update({
+        namespace: 'kagent',
+        name: 'pr-reviewer',
+        description: 'new',
+        expectedGeneration: 7,
+        approval: { default: 'Ask' },
+      });
+    });
+
+    const writes = callTool.mock.calls.filter(
+      ([name]) => name !== 'x_agent-manager_get_agent_status',
+    );
+    expect(writes.map(([name, args]) => [name, args])).toEqual([
+      [
+        'x_agent-manager_update_agent',
+        {
+          namespace: 'kagent',
+          name: 'pr-reviewer',
+          description: 'new',
+          expectedGeneration: 7,
+        },
+      ],
+      [
+        'x_agent-manager_set_agent_approval',
+        {
+          namespace: 'kagent',
+          name: 'pr-reviewer',
+          default: 'Ask',
+          expectedGeneration: 8,
+        },
+      ],
+    ]);
+  });
+
   it('in fixture mode saves with the current etag and is refused a stale one', async () => {
     const now = Date.parse('2026-11-14T12:00:00Z');
     const data = createFixtureDataSet({ now });

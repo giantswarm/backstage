@@ -1952,6 +1952,35 @@ describe('EditAgentPage: tool approval saves', () => {
     expect(
       callsOf(callTool, 'x_agent-manager_set_agent_approval').at(-1)?.[1],
     ).toMatchObject({ mode: 'commit', etag: 'W/"as-read"' });
+
+    // No second proposal of the part already open.
+    expect(screen.getByRole('button', { name: 'Proposed' })).toBeDisabled();
+    // The settings were never proposed: leaving still asks first.
+    await user.click(screen.getByRole('link', { name: 'Close' }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent(
+      'Discard your changes?',
+    );
+  });
+
+  it('leaves without asking once the whole change is proposed', async () => {
+    const user = userEvent.setup();
+    await renderEdit(BASE, {
+      agent: { ...GITOPS_AGENT, etag: 'W/"as-read"' },
+      info: { ...INFO, capabilities: { commit: true } },
+    });
+    await changeDescriptionAndReview(user);
+    const propose = await screen.findByRole('button', {
+      name: 'Propose changes as pull request',
+    });
+    await waitFor(() => expect(propose).toBeEnabled());
+    await user.click(propose);
+    expect(
+      await screen.findByRole('button', { name: 'Proposed' }),
+    ).toBeDisabled();
+
+    await user.click(screen.getByRole('link', { name: 'Close' }));
+    expect(await screen.findByText('agent detail')).toBeInTheDocument();
+    expect(screen.queryByText('Discard your changes?')).toBeNull();
   });
 
   it('writes what the agent is, what it reaches, then its settings, in that order', async () => {

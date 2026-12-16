@@ -565,8 +565,9 @@ through agent-manager.
   list, default, grants, generation or etag moved (agent-manager's `conflict`
   for a stale `etag` or `expectedGeneration` reads the same). Partial saves
   say what landed; a proposal refused after earlier pull requests of the same
-  change opened (`PartialProposalError`) keeps those pull requests in sight
-  and says nothing changed live. `sessionsUpdated: false` or `warnings` keeps
+  change opened (`PartialProposalError`) keeps those pull requests in sight,
+  locks the button against proposing them twice, says nothing changed live,
+  and still asks before Close or Cancel discards the unproposed rest. `sessionsUpdated: false` or `warnings` keeps
   the review open.
   With unknown schema support an agent with settings is not saved.
 

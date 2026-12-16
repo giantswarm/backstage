@@ -339,9 +339,13 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
   const [committed, setCommitted] = useState<{
     signature: string;
     result: CommitAgentResult;
+    /** Only part of the change was proposed: the rest is still unsent. */
+    partial?: boolean;
   }>();
   const isCommitted =
     committed?.signature === signature && committed.result.commit !== undefined;
+  // Leaving still asks first while part of the change was never proposed.
+  const isWhollyProposed = isCommitted && !committed?.partial;
 
   /**
    * Right before a write: whether the agent's list, default, grants or
@@ -436,6 +440,7 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
             ...opened[opened.length - 1],
             earlier: opened.slice(0, -1),
           },
+          partial: true,
         });
       }
     }
@@ -512,7 +517,11 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
   const pluginSummaries = editState.plugins.map(pluginSummary);
 
   return (
-    <AgentWizardFrame step="review" onBack={onBack} isProposed={isCommitted}>
+    <AgentWizardFrame
+      step="review"
+      onBack={onBack}
+      isProposed={isWhollyProposed}
+    >
       <Flex direction="column" gap="5">
         <WizardStepHeading title="Check and save">
           {viaPullRequest
