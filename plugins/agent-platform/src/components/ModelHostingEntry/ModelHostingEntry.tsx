@@ -1,20 +1,11 @@
 import { useRouteRef } from '@backstage/frontend-plugin-api';
-import { Card, Flex, Skeleton, Text } from '@backstage/ui';
-import ChevronRightIcon from '@material-ui/icons/ChevronRight';
+import { Skeleton } from '@backstage/ui';
 
 import { useModelHosting } from '../../hooks/useModelHosting';
 import { servingRouteRef } from '../../routes';
+import { ENTRY_CARD_HEIGHT, EntryCard } from '../EntryCard';
 import { ModelHostingHintText } from '../ModelHostingHint';
 import { useServing } from '../ServingProvider';
-
-/** A full-width row, bordered like a table's frame rather than a raised card. */
-const ENTRY_STYLE = {
-  border: '1px solid var(--bui-border-1)',
-  padding: 'var(--bui-space-3) var(--bui-space-4)',
-} as const;
-
-/** The row's height: a 16px heading and a line of 14px text, padded. */
-const ENTRY_HEIGHT = 72;
 
 /**
  * The way into Model hosting on Customize › Models, between the tabs and the
@@ -39,7 +30,7 @@ export function ModelHostingEntry() {
       <div aria-hidden data-testid="model-hosting-placeholder">
         <Skeleton
           width="100%"
-          height={ENTRY_HEIGHT}
+          height={ENTRY_CARD_HEIGHT}
           style={{ borderRadius: 'var(--bui-radius-3)' }}
         />
       </div>
@@ -49,19 +40,10 @@ export function ModelHostingEntry() {
     return <ModelHostingHintText />;
   }
   return (
-    <Card href={servingRoute()} label="Model hosting" style={ENTRY_STYLE}>
-      <Flex direction="column" gap="1">
-        <Flex align="center" gap="0.5">
-          <Text as="h2" variant="body-large" weight="bold">
-            Model hosting
-          </Text>
-          <ChevronRightIcon aria-hidden fontSize="small" />
-        </Flex>
-        <Text variant="body-medium" color="secondary">
-          Run models on your own cluster nodes, so data stays in your clusters
-          and cost is based on capacity, not tokens.
-        </Text>
-      </Flex>
-    </Card>
+    <EntryCard
+      href={servingRoute()}
+      title="Model hosting"
+      description="Run models on your own cluster nodes, so data stays in your clusters and cost is based on capacity, not tokens."
+    />
   );
 }

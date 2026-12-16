@@ -60,8 +60,8 @@ describe('MimirFixtureApi', () => {
     const npm = answer.data.result.filter(
       series => series.metric.host === 'registry.npmjs.org',
     );
-    // Two Sessions on two pods, and someone else's.
-    expect(npm.length).toBe(4);
+    // Two Sessions on two pods, and two of other people's.
+    expect(npm.length).toBe(5);
     expect(new Set(npm.map(series => series.metric.pod)).size).toBe(2);
 
     // The count at the window's start, from the day before it.

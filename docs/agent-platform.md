@@ -662,7 +662,9 @@ frontend only sees through that list. One it reports unreachable is named
 "Could not read the blocked connections on <installation>: Its agents are
 not reachable from this portal.", never counted as none, and a failed list
 says "Could not read which environments run agents" with Check again. The
-notice counts only what was read: "… on meadow and fennel in the last 30
+notice on Network policies (`BlockedConnectionsNotice`) is a neutral row
+linking to the list, the same `EntryCard` as Model hosting on Customize ›
+Models, not an alert. It counts only what was read: "… on meadow and fennel in the last 30
 days. Could not check tarragon for blocked connections.", only the second
 sentence where the read ones refused nothing, and nothing where nothing
 could be read.

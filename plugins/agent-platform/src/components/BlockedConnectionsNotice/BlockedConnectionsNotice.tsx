@@ -1,5 +1,4 @@
 import { useRouteRef } from '@backstage/frontend-plugin-api';
-import { Alert, Link } from '@backstage/ui';
 
 import { useEgressBlocks } from '../../hooks/useEgressBlocks';
 import { NOTICE_BLOCK_WINDOW } from '../../lib/egressBlocks';
@@ -7,12 +6,15 @@ import { BLOCKED_CONNECTIONS_COPY as COPY } from '../../lib/egressCopy';
 import { listOf } from '../../lib/listOf';
 import { blockedConnectionsRouteRef } from '../../routes';
 import { blockWindowSearch } from '../BlockWindowSelect';
+import { EntryCard } from '../EntryCard';
 
 /**
  * The Network policies tab's pointer to Blocked outgoing connections: how
  * many destinations the egress gateway refused on the installations in scope
  * in the last 30 days, shown only when it refused any or some installation
- * could not be checked. Counts only, so it reads no Session.
+ * could not be checked. Counts only, so it reads no Session. A neutral row
+ * linking to the list (`EntryCard`, as Model hosting on Customize › Models),
+ * not an alert.
  */
 export function BlockedConnectionsNotice() {
   const listRoute = useRouteRef(blockedConnectionsRouteRef);
@@ -37,23 +39,19 @@ export function BlockedConnectionsNotice() {
   } else if (blocks.environmentsUnread) {
     uncheckedText = COPY.noticeUncheckedEnvironments;
   }
-  let title: string;
+  let description: string;
   if (count === 0) {
-    title = uncheckedText ?? '';
+    description = uncheckedText ?? '';
   } else if (uncheckedText) {
-    title = `${COPY.noticeOn(count, listOf(blocks.read))} ${uncheckedText}`;
+    description = `${COPY.noticeOn(count, listOf(blocks.read))} ${uncheckedText}`;
   } else {
-    title = COPY.notice(count);
+    description = COPY.notice(count);
   }
   return (
-    <Alert
-      status={count === 0 ? 'warning' : 'info'}
-      title={title}
-      description={
-        <Link href={`${listRoute()}${blockWindowSearch(NOTICE_BLOCK_WINDOW)}`}>
-          {COPY.noticeLink}
-        </Link>
-      }
+    <EntryCard
+      href={`${listRoute()}${blockWindowSearch(NOTICE_BLOCK_WINDOW)}`}
+      title={COPY.noticeLink}
+      description={description}
     />
   );
 }

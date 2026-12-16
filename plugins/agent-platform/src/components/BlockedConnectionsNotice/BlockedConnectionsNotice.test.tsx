@@ -37,6 +37,9 @@ describe('BlockedConnectionsNotice', () => {
     expect(
       screen.getByRole('link', { name: 'Blocked outgoing connections' }),
     ).toHaveAttribute('href', '/customize/netpolicies/blocked?window=30d');
+    // A neutral row, not an alert.
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
   it.each([
