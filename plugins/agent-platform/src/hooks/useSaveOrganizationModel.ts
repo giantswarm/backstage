@@ -35,7 +35,7 @@ import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster-rea
 import { useOrganizationDirectory } from '../components/OrganizationDirectoryProvider';
 import { invalidateModelReads } from './defaultModelWrites';
 import { modelScopeRefusal, platformModelsUnknown } from './modelScope';
-import { modelKeyReference } from './modelKeyReference';
+import { modelKeyReference, type ModelKeyReference } from './modelKeyReference';
 import { useAgentManagerClient } from './useAgentManager';
 import { useEnsureModelOperations } from './useEnsureModelOperations';
 import { useOrganizationContentMode } from './useOrganizationContentMode';
@@ -53,6 +53,8 @@ export type SaveOrganizationModelInput = {
   original?: ModelConfig;
   /** Create only: move the organization's default mark to the new model. */
   makeDefault?: boolean;
+  /** Create only: a key already used by a model in the same organization namespace. */
+  existingCredential?: ModelKeyReference;
   /** Edit only: ask the person for a new key. */
   replaceKey?: boolean;
 };
@@ -82,8 +84,8 @@ export type SaveOrganizationModelResult = {
  * for it on credential-api's page, in a new window, and answers once it is
  * saved there. Each write is finished when its call answers.
  *
- * - A create is `set_organization_model`; its key is missing, so the person
- *   enters it before the call answers. It first reads the namespace's
+ * - A create is `set_organization_model`. A new key uses URL elicitation.
+ *   Reuse sends the selected Secret and key reference. It first reads the namespace's
  *   models, for a quick answer on a name that is taken. It sends `create`
  *   where the installation's tool takes it, so a model of that name made
  *   since that read is refused (`already_exists`), not changed; an older
@@ -139,6 +141,7 @@ export function useSaveOrganizationModel(installation: string | undefined) {
       original,
       makeDefault = false,
       replaceKey = false,
+      existingCredential,
     }) => {
       if (!client || !installation) {
         throw new Error(
@@ -228,6 +231,23 @@ export function useSaveOrganizationModel(installation: string | undefined) {
         if (existing.some(model => model.name === name)) {
           throw new Error(modelNameTakenMessage(namespace, name));
         }
+        if (
+          existingCredential &&
+          (!organization ||
+            !existing.some(
+              model =>
+                model.namespace === namespace &&
+                model.provider === values.provider &&
+                model.accepted === true &&
+                model.resolvedRefs === true &&
+                model.credentialSecret === existingCredential.secret &&
+                model.credentialKey === existingCredential.key,
+            ))
+        ) {
+          throw new Error(
+            'The selected key is no longer available for this provider in the organization namespace. Choose a key again.',
+          );
+        }
         const result = await setModel(
           {
             namespace,
@@ -237,6 +257,10 @@ export function useSaveOrganizationModel(installation: string | undefined) {
             noCredential: values.provider === 'Ollama' || values.noCredential,
             provider: values.provider,
             model: values.model.trim(),
+            ...(existingCredential && {
+              credentialSecret: existingCredential.secret,
+              credentialKey: existingCredential.key,
+            }),
             ...(makeDefault ? { default: true } : {}),
             requestId: crypto.randomUUID(),
           },

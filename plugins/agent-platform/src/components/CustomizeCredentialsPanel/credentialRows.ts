@@ -1,5 +1,6 @@
 import type { SortDescriptor } from '@backstage/ui';
 import { PLATFORM_OWNER_KEY } from '@giantswarm/backstage-plugin-gs-common';
+import { organizationOwnerLabel } from '@giantswarm/backstage-plugin-muster-react';
 
 import type { NetworkPolicyRow } from '../../hooks/useNetworkPolicies';
 import type {
@@ -125,9 +126,9 @@ export function credentialRowsOf(sources: CredentialSources): CredentialRow[] {
     const isPublic = organization?.publicNamespace === namespace;
     const owner = organization ? namespace : PLATFORM_OWNER_KEY;
     const organizationName = organization?.displayName || organization?.name;
-    const ownerLabel = isPublic
-      ? `${organizationName} (${namespace})`
-      : (organizationName ?? sources.platformLabel);
+    const ownerLabel = organizationName
+      ? organizationOwnerLabel(organizationName, isPublic)
+      : sources.platformLabel;
     const row = rowFor(installation, namespace, apiKeySecret, apiKeySecretKey, {
       owner,
       ownerLabel,
@@ -172,10 +173,10 @@ export function credentialRowsOf(sources: CredentialSources): CredentialRow[] {
         pair.key,
         {
           owner: source.owner,
-          ownerLabel:
-            source.kind === 'public'
-              ? `${source.ownerName} (${source.namespace})`
-              : source.ownerName,
+          ownerLabel: organizationOwnerLabel(
+            source.ownerName,
+            source.kind === 'public',
+          ),
           ...(source.organization && { organization: source.organization }),
           changesOff: Boolean(source.changesOff),
         },
@@ -233,7 +234,7 @@ export const CREDENTIAL_STATUS_LABELS: Record<
   CredentialReferenceStatus,
   string
 > = {
-  resolved: 'References resolved',
+  resolved: 'Model references found',
   secretMissing: 'Secret missing',
   keyMissing: 'Key missing',
   unknown: 'Unconfirmed',

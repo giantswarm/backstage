@@ -866,6 +866,8 @@ export type OrganizationModelRequest = {
   displayName?: string;
   insecureSkipTLSVerify?: boolean;
   noCredential?: boolean;
+  credentialSecret?: string;
+  credentialKey?: string;
   create?: boolean;
   /**
    * The model's namespace: the installation's models' or an organization's.

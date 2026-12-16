@@ -567,10 +567,16 @@ Connector key inventory and replacement are tracked in issue #39284.
 
 The list reads resource references without fetching Secret values. Reference
 status comes from current ModelConfig `ResolvedRefs` conditions. Egress-only
-references are unconfirmed. Replace credential uses agent-manager's
+references are unconfirmed. **Model references found** means the model
+controller found the referenced resources. The provider checks the key when
+the model is used. Replace credential uses agent-manager's
 `replace_organization_credential` tool where the person can update Secrets,
 and opens credential-api using MCP URL-mode elicitation. The credential page
 shows the consumers and keys involved in the Secret replacement.
+
+When adding an organization model, the **API key** picker offers a new key
+or a key used by a model with resolved references for the same provider in
+the selected namespace. A new key uses the credential page.
 
 ### Network policies
 
@@ -586,10 +592,8 @@ in scope whose agent-manager serves organizations and announces the
 the person in, its namespace and its public namespace. The reads share their
 cache with the New agent form's EgressPolicy picker.
 
-Each row has the policy's **Name**, its **Owner** (Platform, or the
-organization's display name; a public namespace always adds its namespace,
-whether its organization's own holds a policy, and two other owners that
-read alike add theirs, as the options of the Owner filter do), its
+Each row has the policy's **Name**, its **Owner** (Platform or the
+organization's display name, with **Public** for the public namespace), its
 **Origins**, each with "adds <header>" where the gateway adds a credential,
 the **Environment** when more than one installation answered, and **Replace
 credential**, one per credential Secret and key, on a policy of an

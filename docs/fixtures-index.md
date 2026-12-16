@@ -120,11 +120,11 @@ Where fixture mode's base data set shows each state, by page: the item's name, w
 
 `/customize/credentials`
 
-| Name                 | Shows                                                                                                                          | Path                                                                            |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
-| A key two models use | One row for the Secret both models read, Used by both, References resolved, and Replace credential for the organization admin. | `/customize/credentials?installation=meadow&owner=agents-bramble-heather-c333b` |
-| A key no model finds | The Incomplete model references a missing Secret. The row points to model configuration.                                       | `/customize/credentials?installation=meadow&owner=agents-bramble-heather-c333b` |
-| empty                | No model or network policy names a credential: No credentials yet, with Add a model.                                           | `/customize/credentials?fixtures=empty`                                         |
+| Name                 | Shows                                                                                                                             | Path                                                                            |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| A key two models use | One row for the Secret both models read, Used by both, Model references found, and Replace credential for the organization admin. | `/customize/credentials?installation=meadow&owner=agents-bramble-heather-c333b` |
+| A key no model finds | The Incomplete model references a missing Secret. The row points to model configuration.                                          | `/customize/credentials?installation=meadow&owner=agents-bramble-heather-c333b` |
+| empty                | No model or network policy names a credential: No credentials yet, with Add a model.                                              | `/customize/credentials?fixtures=empty`                                         |
 
 ## Workspace
 

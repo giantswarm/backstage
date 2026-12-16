@@ -320,7 +320,7 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
               {
                 name: 'A key two models use',
                 shows:
-                  'One row for the Secret both models read, Used by both, References resolved, and Replace credential for the organization admin.',
+                  'One row for the Secret both models read, Used by both, Model references found, and Replace credential for the organization admin.',
                 path: `/customize/credentials?installation=${shared.installation}&owner=${shared.namespace}`,
               },
             ]
