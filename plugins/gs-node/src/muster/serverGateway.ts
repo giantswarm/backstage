@@ -12,7 +12,7 @@ import {
   MusterAuthRequiredError,
   MusterMcpClient,
 } from './MusterMcpClient';
-import { resolveMusterInstallations } from './musterInstallations';
+import { resolveMusterInstallation } from './musterInstallations';
 
 /**
  * Where a backend plugin finds the MCP server it works with: a server
@@ -22,7 +22,7 @@ import { resolveMusterInstallations } from './musterInstallations';
 export interface MusterServerRef {
   /** Name of the muster installation. */
   installation: string;
-  /** Name of the MCPServer in that muster (the `core_auth_login` target). */
+  /** Name of the MCP server registered in Muster (the `core_auth_login` target). */
   server: string;
   /** Tool prefix muster exposes the server's tools under; default: the server name. */
   toolPrefix: string;
@@ -102,23 +102,24 @@ export class MusterServerClient implements MusterServerGateway {
     logger: LoggerService,
     key: string,
   ): MusterServerClient | undefined {
-    const ref = readMusterServerRef(config, key);
-    if (!ref) {
+    const serverRef = readMusterServerRef(config, key);
+    if (!serverRef) {
       return undefined;
     }
-    const installation = resolveMusterInstallations(
+    const installation = resolveMusterInstallation(
       config,
       logger,
-    ).installations.get(ref.installation);
+      serverRef.installation,
+    );
     if (!installation) {
       throw new Error(
-        `${key}.muster.installation '${ref.installation}' has no resolved muster endpoint`,
+        `${key}.muster.installation '${serverRef.installation}' has no resolved Muster endpoint`,
       );
     }
     return new MusterServerClient(
       new MusterMcpClient(installation, logger),
-      ref.server,
-      ref.toolPrefix,
+      serverRef.server,
+      serverRef.toolPrefix,
     );
   }
 

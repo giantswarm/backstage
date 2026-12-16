@@ -1,7 +1,7 @@
 import { mockServices } from '@backstage/backend-test-utils';
 import { ConfigReader } from '@backstage/config';
 import { AuthLoginResult } from './authLogin';
-import { MusterAuthRequiredError } from './MusterMcpClient';
+import { MusterAuthRequiredError, MusterMcpClient } from './MusterMcpClient';
 import {
   asConnected,
   MusterServerClient,
@@ -9,6 +9,11 @@ import {
   MusterServerNotConnectedError,
   readMusterServerRef,
 } from './serverGateway';
+
+jest.mock('./MusterMcpClient', () => ({
+  ...jest.requireActual('./MusterMcpClient'),
+  MusterMcpClient: jest.fn(),
+}));
 
 describe('MusterServerClient.fromConfig', () => {
   const logger = mockServices.logger.mock();
@@ -30,6 +35,84 @@ describe('MusterServerClient.fromConfig', () => {
     expect(MusterServerClient.fromConfig(config, logger, 'plans')?.server).toBe(
       'github',
     );
+    expect(MusterMcpClient).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        url: 'https://muster.gazelle.example.test/mcp',
+      }),
+      logger,
+    );
+  });
+
+  it('resolves a private tunnel with a credential provider override', () => {
+    const config = new ConfigReader({
+      plans,
+      gs: {
+        installations: {
+          gazelle: {
+            baseDomain: 'gazelle.example.test',
+            agentPlatform: {
+              agentgateway: { origin: 'https://tunnel.example.test:8443' },
+            },
+          },
+        },
+      },
+      muster: {
+        installations: [{ name: 'gazelle', authProvider: 'oidc-gazelle' }],
+      },
+    });
+
+    expect(
+      MusterServerClient.fromConfig(config, logger, 'plans'),
+    ).toBeDefined();
+    expect(MusterMcpClient).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        url: 'https://tunnel.example.test:8443/mcp',
+        authProvider: 'oidc-gazelle',
+        requiresUserToken: true,
+      }),
+      logger,
+    );
+  });
+
+  it('resolves the legacy name alongside derived endpoints', () => {
+    const config = new ConfigReader({
+      plans,
+      gs: { installations: { other: { baseDomain: 'other.example.test' } } },
+      muster: { serverName: 'gazelle' },
+      aiChat: {
+        mcp: [{ name: 'gazelle', url: 'https://legacy.example.test/mcp' }],
+      },
+    });
+
+    expect(
+      MusterServerClient.fromConfig(config, logger, 'plans'),
+    ).toBeDefined();
+    expect(MusterMcpClient).toHaveBeenLastCalledWith(
+      expect.objectContaining({ url: 'https://legacy.example.test/mcp' }),
+      logger,
+    );
+  });
+
+  it('respects disabled routing even when the legacy name matches', () => {
+    const config = new ConfigReader({
+      plans,
+      gs: {
+        installations: {
+          gazelle: {
+            baseDomain: 'gazelle.example.test',
+            agentPlatform: { muster: { enabled: false } },
+          },
+        },
+      },
+      muster: { serverName: 'gazelle' },
+      aiChat: {
+        mcp: [{ name: 'gazelle', url: 'https://legacy.example.test/mcp' }],
+      },
+    });
+
+    expect(() =>
+      MusterServerClient.fromConfig(config, logger, 'plans'),
+    ).toThrow('has no resolved Muster endpoint');
   });
 
   it('rejects a name without a resolved endpoint', () => {
@@ -41,7 +124,7 @@ describe('MusterServerClient.fromConfig', () => {
     expect(() =>
       MusterServerClient.fromConfig(config, logger, 'plans'),
     ).toThrow(
-      "plans.muster.installation 'gazelle' has no resolved muster endpoint",
+      "plans.muster.installation 'gazelle' has no resolved Muster endpoint",
     );
   });
 });

@@ -181,10 +181,15 @@ Platform Manager supplies these settings for the installations the portal lists.
 Omitting the flags keeps base-domain derivation. The public muster address is
 derived from `baseDomain` even when its backend traffic uses a tunnel. If
 browser pages use a custom address, set `muster.installations[].publicUrl`.
-Backend plugins can refer to these installations by name in their
-`muster.installation` settings. Keep any explicit OAuth provider mappings and
-other overrides under `muster.installations`. Entries for installations with
-a derived endpoint can omit `url`.
+Backend plugins select a named installation with `<plugin>.muster.installation`.
+Set endpoint and credential overrides in `muster.installations`. An entry that
+omits `url` inherits the registry's MCP endpoint and its per-user token
+requirement. An explicit `url` requires `authProvider` to enable per-user
+credentials on the Muster proxy.
+
+`authProvider` names the credential provider for the home installation. Without
+a dedicated provider, the portal uses the main sign-in ID token. For other
+installations, the portal obtains the token from the installation token broker.
 
 ### `mimirEnabled` — the Usage metrics prerequisite
 

@@ -598,8 +598,7 @@ export async function createRouter(
   };
 
   /**
-   * Whether calls to the installation carry the person's token: a configured
-   * entry with an `authProvider`, or any derived entry. MusterMcpClient keys
+   * Whether calls to the installation carry the person's token. MusterMcpClient keys
    * its session cache on that token, so without one every portal user shares
    * a single muster session under muster's own identity -- one user's
    * completed `core_auth_login` would connect a downstream server for
@@ -615,9 +614,8 @@ export async function createRouter(
   };
 
   /**
-   * When the target installation requires per-user auth (a configured entry
-   * with an `authProvider`, or any derived entry -- every muster gates), the
-   * frontend must forward the person's token; without it, or with one whose
+   * When the endpoint requires per-user auth, the frontend must forward
+   * the person's token. Without it, or with one whose
    * `exp` has passed, the muster server would reject the connection anyway,
    * so fail fast with a 401 whose reason the frontend can act on.
    */
