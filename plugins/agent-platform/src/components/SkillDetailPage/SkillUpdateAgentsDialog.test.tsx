@@ -80,6 +80,8 @@ type Scenario = {
    * calls without, and reports it in `auth://status`. Signed in by default.
    */
   signIn?: { done: boolean };
+  /** The version get_agent reports, per agent name. */
+  versions?: Record<string, Pick<AgentManagerAgent, 'etag' | 'generation'>>;
 };
 
 function makeMusterApi({
@@ -87,6 +89,7 @@ function makeMusterApi({
   canCommit = true,
   heldReads,
   signIn = { done: true },
+  versions = {},
 }: Scenario = {}) {
   const callTool = jest.fn(
     async (tool: string, args: Record<string, unknown>) => {
@@ -111,6 +114,7 @@ function makeMusterApi({
             ready: true,
             managed: gitops.includes(name) ? 'gitops' : 'helmrelease',
             helmRelease: { name, namespace: args.namespace, ready: true },
+            ...versions[name],
           } as AgentManagerAgent;
         }
         case 'x_agent-manager_get_agent_status':
@@ -196,6 +200,48 @@ beforeEach(() => {
 });
 
 describe('SkillUpdateAgentsDialog', () => {
+  it('conditions each refresh on the version of the agent it read', async () => {
+    const { callTool } = await renderDialog(
+      behind(row('triage-bot'), row('support-bot'), row('git-bot')),
+      {
+        gitops: ['git-bot'],
+        versions: {
+          'triage-bot': { etag: 'W/"triage-3"', generation: 3 },
+          'support-bot': { generation: 5 },
+          'git-bot': { etag: 'W/"git-2"', generation: 2 },
+        },
+      },
+    );
+
+    await userEvent.click(await confirmButton(/^Update 3 agents/));
+
+    await screen.findByText(/2 agents updated/);
+    expect(writes(callTool)).toEqual(
+      expect.arrayContaining([
+        {
+          namespace: 'kagent',
+          name: 'triage-bot',
+          refreshSkills: true,
+          etag: 'W/"triage-3"',
+        },
+        {
+          namespace: 'kagent',
+          name: 'support-bot',
+          refreshSkills: true,
+          expectedGeneration: 5,
+        },
+        {
+          namespace: 'kagent',
+          name: 'git-bot',
+          refreshSkills: true,
+          etag: 'W/"git-2"',
+          mode: 'commit',
+        },
+      ]),
+    );
+    expect(writes(callTool)).toHaveLength(3);
+  });
+
   it('lists every agent behind with old → new commits, all selected, and updates each with refreshSkills', async () => {
     const { callTool } = await renderDialog(
       behind(row('triage-bot'), row('support-bot')),

@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { act } from '@testing-library/react';
 import { analyticsApiRef } from '@backstage/frontend-plugin-api';
 import { mockApis, renderInTestApp } from '@backstage/frontend-test-utils';
 import { TestApiProvider } from '@backstage/test-utils';
@@ -141,14 +143,19 @@ const analyticsApi = mockApis.analytics.mock();
 const onChanged = jest.fn();
 const onOpenChange = jest.fn();
 
+/** Hands the page's read a newer version, as its query refreshing would. */
+let refreshRead: (precondition: AgentWritePrecondition) => void = () => {};
+
 function Host({
   mode,
-  precondition,
+  precondition: read,
 }: {
   mode: 'apply' | 'commit';
   precondition?: AgentWritePrecondition;
 }) {
   const updating = useUpdateAgent('gazelle');
+  const [precondition, setPrecondition] = useState(read);
+  refreshRead = setPrecondition;
   return (
     <AgentChangeHarnessDialog
       installation="gazelle"
@@ -379,26 +386,61 @@ describe('AgentChangeHarnessDialog', () => {
     },
   );
 
-  it('keeps the dialog open when the agent changed since the page read it', async () => {
-    await renderDialog({
-      precondition: { etag: 'W/"pr-reviewer-7"' },
-      updateError: new Error(
-        'conflict: Operation cannot be fulfilled on helmreleases.helm.toolkit.fluxcd.io "pr-reviewer": the object has been modified; please apply your changes to the latest version and try again',
-      ),
+  it.each([
+    [
+      { etag: 'W/"pr-reviewer-7"' },
+      'conflict: Operation cannot be fulfilled on helmreleases.helm.toolkit.fluxcd.io "pr-reviewer": the object has been modified; please apply your changes to the latest version and try again',
+    ],
+    [
+      { expectedGeneration: 7 },
+      'conflict: agent kagent/pr-reviewer changed since it was read (generation 8 now, expectedGeneration 7): read it again with get_agent and apply the change to what it holds now',
+    ],
+  ] as const)(
+    'says the agent changed since it was opened for a stale %j',
+    async (precondition, refusal) => {
+      await renderDialog({ precondition, updateError: new Error(refusal) });
+
+      await userEvent.click(
+        screen.getByRole('radio', { name: /Claude Code, Harness claude/ }),
+      );
+      await screen.findByText(/Every check passes/);
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Change Harness' }),
+      );
+
+      expect(
+        await screen.findByText(/^This agent changed since you opened it\./),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText(/has been modified|expectedGeneration 7/),
+      ).toBeNull();
+      expect(onChanged).not.toHaveBeenCalled();
+    },
+  );
+
+  it('writes with the version it opened on, not one the page read later', async () => {
+    const { callTool } = await renderDialog({
+      precondition: { etag: 'W/"opened-on"' },
     });
 
     await userEvent.click(
       screen.getByRole('radio', { name: /Claude Code, Harness claude/ }),
     );
     await screen.findByText(/Every check passes/);
+    act(() => refreshRead({ etag: 'W/"read-later"' }));
     await userEvent.click(
       screen.getByRole('button', { name: 'Change Harness' }),
     );
 
-    expect(
-      await screen.findByText(/the object has been modified/),
-    ).toBeInTheDocument();
-    expect(onChanged).not.toHaveBeenCalled();
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    expect(calls(callTool, 'update_agent')).toEqual([
+      {
+        namespace: 'kagent',
+        name: 'pr-reviewer',
+        harness: 'claude',
+        etag: 'W/"opened-on"',
+      },
+    ]);
   });
 
   it('keeps the dialog open with the write refused in agent-manager’s words', async () => {
@@ -503,7 +545,10 @@ describe('AgentChangeHarnessDialog', () => {
   });
 
   it('opens a pull request for an agent applied from git and shows it', async () => {
-    const { callTool } = await renderDialog({ commit: true });
+    const { callTool } = await renderDialog({
+      commit: true,
+      precondition: { etag: 'W/"pr-reviewer-7"' },
+    });
 
     expect(
       screen.getByText(/agent-manager opens a pull request as you/),
@@ -540,6 +585,7 @@ describe('AgentChangeHarnessDialog', () => {
         namespace: 'kagent',
         name: 'pr-reviewer',
         harness: 'claude',
+        etag: 'W/"pr-reviewer-7"',
         mode: 'commit',
       },
     ]);

@@ -1177,6 +1177,17 @@ export function withoutPrecondition<
   return rest;
 }
 
+/** How the pages head a stale-write conflict ({@link isStaleWriteConflict}). */
+export const STALE_AGENT_TITLE = 'This agent changed since you opened it';
+
+/**
+ * The refusal of a chained write whose predecessor named no version of the
+ * agent; worded so the pages read it as the stale-write conflict
+ * ({@link isStaleWriteConflict}).
+ */
+export const UNVERSIONED_WRITE =
+  'The agent may have changed since the write before, which named no version of it, so the rest was not written over a possible change by someone else. Reload the agent and make the rest of the change again.';
+
 /**
  * Whether a refusal is agent-manager's stale-write `conflict`: the agent
  * changed since the form read it, by a stale `expectedGeneration` or a stale

@@ -405,6 +405,77 @@ describe('useUpdateAgent', () => {
     );
   });
 
+  it('conditions the settings on the version the update returned even when the edit carried none', async () => {
+    callTool.mockImplementation(async (name: string) => {
+      if (name === 'x_agent-manager_get_agent_status') {
+        return { agent: { exists: true, generation: 3 } };
+      }
+      if (name === 'x_agent-manager_set_agent_approval') {
+        return { toolSettings: [], grants: [] };
+      }
+      return {
+        agent: { name: 'pr-reviewer', namespace: 'kagent', etag: 'W/"new"' },
+        before: {},
+        after: {},
+        changed: ['agent.description'],
+        manifests: { ociRepository: '', helmRelease: '', values: {} },
+      };
+    });
+    const { result } = renderWith();
+
+    await act(async () => {
+      await result.current.update({
+        namespace: 'kagent',
+        name: 'pr-reviewer',
+        description: 'new',
+        approval: { default: 'Ask' },
+      });
+    });
+
+    expect(
+      callTool.mock.calls.find(
+        ([name]) => name === 'x_agent-manager_set_agent_approval',
+      )?.[1],
+    ).toEqual({
+      namespace: 'kagent',
+      name: 'pr-reviewer',
+      default: 'Ask',
+      etag: 'W/"new"',
+    });
+  });
+
+  it.each([{ etag: 'W/"as-read"' }, { expectedGeneration: 7 }])(
+    'proposes the approval settings with the precondition it read: %j',
+    async precondition => {
+      callTool.mockImplementation(async () =>
+        committedTo('https://github.com/org/gitops/pull/5'),
+      );
+      const { result } = renderWith();
+
+      await act(async () => {
+        await result.current.commit({
+          namespace: 'kagent',
+          name: 'pr-reviewer',
+          description: 'new',
+          ...precondition,
+          approval: { default: 'Ask' },
+        });
+      });
+
+      expect(
+        callTool.mock.calls.find(
+          ([name]) => name === 'x_agent-manager_set_agent_approval',
+        )?.[1],
+      ).toEqual({
+        namespace: 'kagent',
+        name: 'pr-reviewer',
+        default: 'Ask',
+        ...precondition,
+        mode: 'commit',
+      });
+    },
+  );
+
   it("surfaces agent-manager's refusal for a suspended release verbatim", async () => {
     callTool.mockRejectedValue(
       new Error(

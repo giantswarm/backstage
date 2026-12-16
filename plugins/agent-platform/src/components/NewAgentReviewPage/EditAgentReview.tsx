@@ -21,6 +21,7 @@ import {
   isStaleWriteConflict,
   noApprovalChartRefusal,
   savedBeforeRefusal,
+  STALE_AGENT_TITLE,
   supportsTags,
 } from '../../lib/agentManager';
 import { classifyCommitFailure } from '../../hooks/useAgentCommitCheck';
@@ -582,7 +583,7 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
           <Flex direction="column" align="start" gap="1">
             <Alert
               status="warning"
-              title="This agent changed since you opened it"
+              title={STALE_AGENT_TITLE}
               description={
                 !stale && savedBeforeRefusal(updating.failure)
                   ? 'Someone saved its tools, settings or exceptions while this save ran. Part of your change was saved, as said below; the rest was not, so it does not write back what you started from. Reload the agent and make the rest of your change again.'

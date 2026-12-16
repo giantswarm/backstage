@@ -15,6 +15,7 @@ import { useCommitAgentUpdateDryRun } from '../../hooks/useCommitAgentUpdateDryR
 import { useValidateAgentUpdate } from '../../hooks/useValidateAgentUpdate';
 import type { UpdateAgentState } from '../../hooks/useUpdateAgent';
 import {
+  agentPreconditionOf,
   missingReleaseFile,
   type AgentSkillEntry,
   type AgentUpdate,
@@ -386,12 +387,18 @@ export function AgentUpdateSkillsDialog({
     if (!canConfirm) {
       return;
     }
+    // Conditioned on the read the listed skills come from: a skill added
+    // since is not re-pinned unseen.
+    const write = {
+      namespace,
+      name,
+      refreshSkills: true,
+      ...agentPreconditionOf(agent),
+    };
     if (viaPullRequest) {
       updating.reset();
       try {
-        setCommitResult(
-          await updating.commit({ namespace, name, refreshSkills: true }),
-        );
+        setCommitResult(await updating.commit(write));
       } catch {
         // Left to the dialog, which stays open and shows agent-manager's message.
       }
@@ -399,7 +406,7 @@ export function AgentUpdateSkillsDialog({
     }
     let result;
     try {
-      result = await updating.update({ namespace, name, refreshSkills: true });
+      result = await updating.update(write);
     } catch {
       // Left to the dialog, which stays open and shows agent-manager's message.
       return;

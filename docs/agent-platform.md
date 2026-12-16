@@ -555,7 +555,10 @@ through agent-manager.
   the write before returned, and is not sent when that answer names neither
   (a read then could already be someone else's save); in mode `commit` every
   proposal carries the read's, as a pull request leaves the release as it
-  was. _Change Harness_ carries the detail page's read too. The review
+  was. _Change Harness_ carries the version the detail page read when it
+  opened, and _Update skills_ (one agent or many from a skill) the version
+  of each agent it read; a stale one says the agent changed since it was
+  opened. The review
   re-reads first and writes nothing when
   list, default, grants, generation or etag moved (agent-manager's `conflict`
   for a stale `etag` or `expectedGeneration` reads the same). Partial saves

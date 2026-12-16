@@ -916,6 +916,66 @@ describe('AgentManagerClient split updates (tool approval)', () => {
     ]);
   });
 
+  describe('the access write after the description write', () => {
+    /** Runs a split save; `update_agent` answers `version` on its agent. */
+    async function save(
+      read: { etag?: string },
+      version: { etag?: string; generation?: number },
+    ) {
+      const { client, callTool } = splitting(
+        jest.fn(async () => ({})),
+        {
+          update_agent: () => ({
+            agent: { name: 'helper', namespace: 'kagent', ...version },
+            before: {},
+            after: {},
+            changed: ['agent.description'],
+            manifests: { ociRepository: '', helmRelease: '', values: {} },
+          }),
+        },
+      );
+      const write = client.updateAgent({
+        namespace: 'kagent',
+        name: 'helper',
+        description: 'New.',
+        skills: [],
+        ...read,
+      });
+      return { write, callTool };
+    }
+    const accessArgs = (callTool: jest.Mock) =>
+      callTool.mock.calls
+        .filter(([name]) => name === 'x_agent-manager_update_agent_access')
+        .map(([, args]) => args);
+
+    it.each([
+      [{}, { etag: 'W/"8"', generation: 8 }, { etag: 'W/"8"' }],
+      [{}, { generation: 8 }, { expectedGeneration: 8 }],
+      [{ etag: 'W/"7"' }, { generation: 8 }, { expectedGeneration: 8 }],
+    ])('read %j, written %j: carries %j', async (read, version, carried) => {
+      const { write, callTool } = await save(read, version);
+      await write;
+      expect(accessArgs(callTool)).toEqual([
+        { namespace: 'kagent', name: 'helper', skills: [], ...carried },
+      ]);
+    });
+
+    it('is refused when the save was conditioned and the write before named no version', async () => {
+      const { write, callTool } = await save({ etag: 'W/"7"' }, {});
+      await expect(write).rejects.toMatchObject({ code: 'conflict' });
+      await expect(write).rejects.toThrow(/^Saved: .*may have changed since/);
+      expect(accessArgs(callTool)).toEqual([]);
+    });
+
+    it('goes out as before when neither the read nor the write named a version', async () => {
+      const { write, callTool } = await save({}, {});
+      await write;
+      expect(accessArgs(callTool)).toEqual([
+        { namespace: 'kagent', name: 'helper', skills: [] },
+      ]);
+    });
+  });
+
   it.each([{ etag: 'W/"7"' }, { expectedGeneration: 7 }])(
     'proposes each pull request with the precondition it read: %j',
     async precondition => {

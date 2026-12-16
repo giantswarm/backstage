@@ -23,6 +23,7 @@ import {
   splitAgentUpdate,
   agentPreconditionOf,
   preconditionOf,
+  UNVERSIONED_WRITE,
   withoutPrecondition,
   type WriteMode,
   type CommitAgentResult,
@@ -126,26 +127,25 @@ function partialWriteError(error: unknown, tool: AgentManagerTool): Error {
 
 /**
  * A write after another of the same update: its precondition is the etag (or,
- * from an older agent-manager, the generation) the one before wrote. When
- * that answer names neither, the write is refused rather than sent
- * unconditioned: someone else may have saved in between.
+ * from an older agent-manager, the generation) the one before wrote, whether
+ * or not the first write carried one. When that answer names neither but the
+ * save was conditioned, the write is refused rather than sent unconditioned:
+ * someone else may have saved in between. An agent-manager that names a
+ * version nowhere (neither the read nor the write) is written as before.
  */
 function chainPrecondition(
   args: AgentUpdate,
   previous: UpdateAgentResult,
   update: AgentUpdate,
 ): AgentUpdate {
-  if (!preconditionOf(update)) {
-    return args;
-  }
   const written = agentPreconditionOf(previous.agent);
-  if (!written) {
-    throw new AgentManagerError(
-      'conflict',
-      'agent-manager did not say which version of the agent the write before produced, so the rest was not written over a possible change by someone else. Reload the agent and make the rest of the change again.',
-    );
+  if (written) {
+    return { ...withoutPrecondition(args), ...written };
   }
-  return { ...withoutPrecondition(args), ...written };
+  if (preconditionOf(update)) {
+    throw new AgentManagerError('conflict', UNVERSIONED_WRITE);
+  }
+  return args;
 }
 
 /**

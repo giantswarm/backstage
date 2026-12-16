@@ -8,6 +8,7 @@ import {
   AgentManagerNotConnectedError,
   agentPreconditionOf,
   preconditionOf,
+  UNVERSIONED_WRITE,
   withoutPrecondition,
   type AgentApprovalChange,
   type AgentWritePrecondition,
@@ -219,19 +220,17 @@ export function useUpdateAgent(
             ? agentPreconditionOf(result.agent)
             : sent;
           // The settings go out conditioned on the version the write before
-          // produced. A write whose answer names none leaves nothing to
-          // condition them on: a read now could already be someone else's
-          // save, so they are not written.
+          // produced, whether or not the edit carried one. A conditioned save
+          // whose write names none leaves nothing to condition them on: a
+          // read now could already be someone else's save, so they are not
+          // written.
           if (sent && !precondition) {
-            throw new AgentManagerError(
-              'conflict',
-              'agent-manager did not say which version of the agent the write produced, so the settings were not written over a possible change by someone else.',
-            );
+            throw new AgentManagerError('conflict', UNVERSIONED_WRITE);
           }
           const set = await agentManager.setAgentApproval(
             update.namespace,
             update.name,
-            withPrecondition(approval, sent && precondition),
+            withPrecondition(approval, precondition),
           );
           return {
             ...result,

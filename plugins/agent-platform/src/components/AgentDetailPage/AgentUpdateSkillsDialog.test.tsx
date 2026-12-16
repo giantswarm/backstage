@@ -76,6 +76,8 @@ type Scenario = {
   skillCount?: number;
   /** The dialog is open in commit mode: an agent applied from git. */
   commit?: boolean;
+  /** The version get_agent reports. */
+  version?: Pick<AgentManagerAgent, 'etag' | 'generation'>;
 };
 
 // As agent-manager answers it over MCP: the code, then its wrapped error.
@@ -103,7 +105,7 @@ function makeMusterApi(scenario: Scenario = {}) {
       switch (name) {
         case 'x_agent-manager_get_agent':
           await scenario.agentHeld;
-          return AGENT;
+          return { ...AGENT, ...scenario.version };
         case 'x_agent-manager_validate_agent':
           await scenario.validateHeld;
           if (scenario.validateError) {
@@ -370,6 +372,39 @@ describe('AgentUpdateSkillsDialog', () => {
       }),
     );
   });
+
+  it.each([
+    [false, { etag: 'W/"7"', generation: 7 }, { etag: 'W/"7"' }],
+    [false, { generation: 7 }, { expectedGeneration: 7 }],
+    [true, { etag: 'W/"7"', generation: 7 }, { etag: 'W/"7"' }],
+    [true, { generation: 7 }, { expectedGeneration: 7 }],
+  ])(
+    'conditions the refresh (commit mode: %s) on the version it read %j',
+    async (commit, version, sent) => {
+      const { callTool } = await renderDialog({ commit, version });
+      await screen.findByTestId('skill-refresh-pr-review');
+      const confirm = screen.getByRole('button', {
+        name: commit ? 'Open pull request' : 'Update all skills',
+      });
+      await waitFor(() => expect(confirm).toBeEnabled());
+      await userEvent.click(confirm);
+
+      await waitFor(() =>
+        expect(
+          callTool.mock.calls.find(
+            ([tool, args]) =>
+              tool === 'x_agent-manager_update_agent' && !args.dryRun,
+          )?.[1],
+        ).toEqual({
+          namespace: 'kagent',
+          name: 'pr-reviewer',
+          refreshSkills: true,
+          ...sent,
+          ...(commit ? { mode: 'commit' } : {}),
+        }),
+      );
+    },
+  );
 
   // The write's refusal for want of the sign-in used to hide the dialog's
   // error and show no alert. Signed in, it is cleared; the person confirms
