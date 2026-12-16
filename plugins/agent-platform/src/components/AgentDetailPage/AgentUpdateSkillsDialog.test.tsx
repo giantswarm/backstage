@@ -899,4 +899,36 @@ describe('AgentUpdateSkillsDialog', () => {
     expect(screen.queryByText(/expectedGeneration 7/)).toBeNull();
     expect(onUpdated).not.toHaveBeenCalled();
   });
+
+  async function proposalDryRunRefused(refusal: string) {
+    const { callTool } = await renderDialog({
+      commit: true,
+      version: { etag: 'W/"pr-reviewer-7"', generation: 7 },
+      commitDryRunError: new Error(refusal),
+    });
+    expect(await screen.findByText(STALE_REFRESH)).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Open pull request' }),
+    ).toBeDisabled();
+    expect(
+      callTool.mock.calls.filter(
+        ([tool, args]) =>
+          tool === 'x_agent-manager_update_agent' && !args.dryRun,
+      ),
+    ).toEqual([]);
+  }
+
+  it('offers no pull request when its dry run meets a stale etag', async () => {
+    await proposalDryRunRefused(
+      'conflict: Operation cannot be fulfilled on helmreleases.helm.toolkit.fluxcd.io "pr-reviewer": the object has been modified; please apply your changes to the latest version and try again',
+    );
+    expect(screen.queryByText(/has been modified/)).toBeNull();
+  });
+
+  it('offers no pull request when its dry run meets a stale generation, in the same words', async () => {
+    await proposalDryRunRefused(
+      'conflict: agent kagent/pr-reviewer changed since it was read (generation 8 now, expectedGeneration 7): read it again with get_agent and apply the change to what it holds now',
+    );
+    expect(screen.queryByText(/expectedGeneration 7/)).toBeNull();
+  });
 });

@@ -1903,6 +1903,48 @@ describe('EditAgentPage: tool approval saves', () => {
     expect(callsOf(callTool, 'x_agent-manager_set_agent_approval')).toEqual([]);
   });
 
+  it('keeps the pull requests it opened in sight when the settings proposal meets a stale etag', async () => {
+    const user = userEvent.setup();
+    const { callTool } = await renderEdit(BASE, {
+      approval: true,
+      agent: { ...APPROVAL_AGENT, managed: 'gitops', etag: 'W/"as-read"' },
+      info: { ...INFO, capabilities: { commit: true } },
+    });
+    await changeAllAndReview(user);
+    const original = callTool.getMockImplementation()!;
+    callTool.mockImplementation(
+      async (name: string, args: Record<string, unknown>) => {
+        if (
+          name === 'x_agent-manager_set_agent_approval' &&
+          args.mode === 'commit'
+        ) {
+          throw new Error(
+            'conflict: Operation cannot be fulfilled on helmreleases "pr-reviewer": the object has been modified; please apply your changes to the latest version and try again',
+          );
+        }
+        return original(name, args);
+      },
+    );
+    const propose = await screen.findByRole('button', {
+      name: 'Propose changes as pull request',
+    });
+    await waitFor(() => expect(propose).toBeEnabled());
+    await user.click(propose);
+
+    expect(await screen.findByText(STALE_AGENT_TITLE)).toBeInTheDocument();
+    expect(
+      screen.getByText(/^Someone saved .* while this change was proposed\./),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: /Review pull request/ }),
+    ).toHaveAttribute('href', PULL_REQUEST);
+    expect(screen.queryByText(/Part of your change was saved/)).toBeNull();
+    expect(screen.queryByText(/^Saved:/)).toBeNull();
+    expect(
+      callsOf(callTool, 'x_agent-manager_set_agent_approval').at(-1)?.[1],
+    ).toMatchObject({ mode: 'commit', etag: 'W/"as-read"' });
+  });
+
   it('writes what the agent is, what it reaches, then its settings, in that order', async () => {
     const user = userEvent.setup();
     const { callTool } = await renderEdit(BASE, { approval: true });

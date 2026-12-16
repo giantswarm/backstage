@@ -17,6 +17,7 @@ import type { UpdateAgentState } from '../../hooks/useUpdateAgent';
 import {
   agentPreconditionOf,
   agentWriteRefusalMessage,
+  isStaleWriteConflict,
   missingReleaseFile,
   type AgentSkillEntry,
   type AgentUpdate,
@@ -365,6 +366,11 @@ export function AgentUpdateSkillsDialog({
     candidate => missingReleaseFile(candidate) !== undefined,
   );
   const missing = missingReleaseFile(missingFailure);
+  // The pull request's dry run found the agent changed since it was read: a
+  // pull request now would be refused too, so nothing is offered.
+  const staleDryRun = isStaleWriteConflict(commitDryRun.failure)
+    ? commitDryRun.failure
+    : undefined;
 
   const gitSkills = plan.filter(entry => entry.kind === 'git');
   // The dry run's, else the write's.
@@ -390,6 +396,7 @@ export function AgentUpdateSkillsDialog({
     !isLoading &&
     !failure &&
     !missing &&
+    !staleDryRun &&
     violations.length === 0 &&
     !isCommitted &&
     !withdrawn?.reason;
@@ -491,6 +498,16 @@ export function AgentUpdateSkillsDialog({
                 : 'Could not reach agent-manager'
             }
             description={agentWriteRefusalMessage(failure, 'update its skills')}
+          />
+        )}
+        {!failure && staleDryRun && (
+          <Alert
+            status="danger"
+            title="agent-manager refuses to update the skills"
+            description={agentWriteRefusalMessage(
+              staleDryRun,
+              'update its skills',
+            )}
           />
         )}
         {violations.length > 0 && (
