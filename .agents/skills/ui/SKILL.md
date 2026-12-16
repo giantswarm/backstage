@@ -297,7 +297,8 @@ button. `docs/ui.md` has the rule.
 A section router (list → detail pages, wizard steps) calls
 `useScrollToTopOnNavigation()` from ui-react once; otherwise react-router keeps
 the scroll position and a link from far down a list opens the next page
-mid-way. Don't write another `window.scrollTo` effect. `docs/ui.md` has the
+mid-way. In the Agent Platform shell `ShellMain` already calls it for every
+page. Don't write another `window.scrollTo` effect. `docs/ui.md` has the
 rule.
 
 ### Tables: see the `tables` skill

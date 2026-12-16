@@ -3,6 +3,8 @@ import { analyticsApiRef, storageApiRef } from '@backstage/frontend-plugin-api';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState, type ReactNode } from 'react';
+import { Route, Routes } from 'react-router-dom';
+import { useScrollToTopOnNavigation } from '@giantswarm/backstage-plugin-ui-react';
 
 import {
   agentsRouteRef,
@@ -1184,6 +1186,83 @@ describe('SessionDetailPage', () => {
       );
 
       expect(scrollTop).toBe(120);
+    });
+
+    describe('in the shell, which opens a linked page at its top', () => {
+      // `ShellMain` scrolls the window to the top on every link; it is a
+      // parent of the page, so its effect runs after the page's own.
+      const { useNavigate: useRouterNavigate } =
+        jest.requireActual('react-router-dom');
+      let navigate: (to: string) => void;
+      let scrollTo: jest.SpyInstance;
+
+      function Shell() {
+        useScrollToTopOnNavigation();
+        navigate = useRouterNavigate();
+        return (
+          <Routes>
+            <Route path="/sessions" element={<h1>All sessions</h1>} />
+            <Route
+              path="/sessions/:installation/:sessionId"
+              element={<SessionDetailPage />}
+            />
+          </Routes>
+        );
+      }
+
+      beforeEach(() => {
+        scrollTo = jest.spyOn(window, 'scrollTo').mockImplementation(((
+          _x: number,
+          y: number,
+        ) => {
+          scrollTop = y;
+        }) as typeof window.scrollTo);
+      });
+      afterEach(() => scrollTo.mockRestore());
+
+      it('opens a session already loaded at its newest turn, by code too', async () => {
+        await renderInTestApp(<Shell />, {
+          initialRouteEntries: ['/sessions'],
+          mountedRoutes: {
+            '/sessions': sessionsRouteRef,
+            '/customize/agents': agentsRouteRef,
+          },
+        });
+        await screen.findByRole('heading', { name: 'All sessions' });
+
+        // Not a click: a navigation after an await, as a new session's
+        // handoff does.
+        await act(async () => {
+          await Promise.resolve();
+          navigate('/sessions/gazelle/abc');
+        });
+
+        await screen.findByTestId('session-dock');
+        expect(scrollTop).toBe(6148);
+        // The page places its own opening position; the shell leaves it,
+        // whichever effect runs first.
+        expect(scrollTo).not.toHaveBeenCalled();
+      });
+
+      it('still opens the list at its top', async () => {
+        await renderInTestApp(<Shell />, {
+          initialRouteEntries: ['/sessions/gazelle/abc'],
+          mountedRoutes: {
+            '/sessions': sessionsRouteRef,
+            '/customize/agents': agentsRouteRef,
+          },
+        });
+        await screen.findByTestId('session-dock');
+        expect(scrollTop).toBe(6148);
+
+        await act(async () => {
+          await Promise.resolve();
+          navigate('/sessions');
+        });
+
+        await screen.findByRole('heading', { name: 'All sessions' });
+        expect(scrollTop).toBe(0);
+      });
     });
   });
 
