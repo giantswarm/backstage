@@ -275,17 +275,6 @@ describe('the connector writes in fixture mode', () => {
       },
     );
 
-    it('accepts a current etag and rejects stale ones', async () => {
-      const name = named('Connected');
-      const { etag } = (await call(GET, { name })) as { etag: string };
-      const approval = { rule: 'Block', tools: {} };
-      await call(SET, { name, approval, etag });
-      await expect(
-        call(SET, { name, approval: { rule: 'Ask' }, etag }),
-      ).rejects.toThrow(/^conflict: /);
-      expect(objectOf(name)?.getApproval()).toEqual(approval);
-    });
-
     it("saves muster's own connector's settings by its name, refusing a stale etag", async () => {
       const name = named('Connected');
       const { etag } = (await call(GET, { name })) as { etag: string };
