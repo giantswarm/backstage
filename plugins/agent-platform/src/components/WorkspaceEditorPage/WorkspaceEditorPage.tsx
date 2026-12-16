@@ -420,13 +420,7 @@ function WorkspaceEditor({
       await save.mutateAsync({
         draft,
         organization,
-        ...(isEdit
-          ? {
-              edit: {
-                resourceVersion: edited.data?.workspace.resourceVersion,
-              },
-            }
-          : {}),
+        edit: draft.version,
       });
       navigate(closeHref);
     } catch (cause) {
@@ -450,8 +444,6 @@ function WorkspaceEditor({
     validation,
     save,
     organization,
-    isEdit,
-    edited.data,
     navigate,
     closeHref,
   ]);
@@ -769,7 +761,7 @@ function EditorBody({
   if (gate) {
     return <WorkspaceEditorGate gate={gate} installation={installation} />;
   }
-  if (loadError) {
+  if (loadError && !draft) {
     return (
       <Alert
         status="danger"

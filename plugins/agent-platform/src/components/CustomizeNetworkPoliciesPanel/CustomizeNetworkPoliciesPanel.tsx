@@ -44,7 +44,7 @@ import {
   type NetworkPolicyRow,
   useNetworkPolicies,
 } from '../../hooks/useNetworkPolicies';
-import { useOrganizationCredentialRequest } from '../../hooks/useOrganizationCredentialRequest';
+import { useReplaceOrganizationCredential } from '../../hooks/useReplaceOrganizationCredential';
 import { useSortOnShownColumn } from '../../hooks/useSortOnShownColumn';
 import { listOf } from '../../lib/listOf';
 import type { OrganizationNamespace } from '../../lib/organizations';
@@ -199,7 +199,7 @@ function ReplaceDialog({
   replacing: Replacing;
   onClose: () => void;
 }) {
-  const request = useOrganizationCredentialRequest(
+  const request = useReplaceOrganizationCredential(
     replacing.installation,
     replacing.organization,
   );

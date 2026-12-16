@@ -187,10 +187,11 @@ test('Add a model waits for the Owner choices, then offers the lab organization'
     await admin
       .getByRole('option', { name: lab.organization.name, exact: true })
       .click();
-    // An organization's model: its key goes on the credential form, so the
-    // page asks for none. Not sent: that would create the model.
+    // An organization's model: its key is entered in a window of its own
+    // after the save, so the page asks for none. Not sent: that would create
+    // the model.
     await expect(
-      admin.getByRole('button', { name: 'Continue to credential' }),
+      admin.getByRole('button', { name: 'Save and enter key' }),
     ).toBeVisible();
     await expect(admin.getByLabel(/^API key/)).toHaveCount(0);
   } finally {

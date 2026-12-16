@@ -1,6 +1,7 @@
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- agent-manager asks muster which connectors an Allow needs a grant of.
 import { musterAgentToolReportOf } from '@giantswarm/backstage-plugin-muster/fixtures';
 import { WITHOUT_TOOL_APPROVAL } from '@giantswarm/backstage-plugin-gs-common/fixtures';
+import { MUSTER_NAMESPACE } from '@giantswarm/backstage-plugin-muster-react';
 
 import type {
   AgentApprovalGrant,
@@ -21,8 +22,9 @@ import { FIXTURE_USER } from './fixtureIdentity';
  * tool list, the connector-admin check behind `set_agent_approval`, and the
  * grants a save keeps or drops. Which connectors an `Allow` lifts an `Ask`
  * of comes from muster's fixture, as agent-manager asks muster's
- * `filter_tools`; the guest is connector admin where muster's fixture says
- * so (muster's own namespace).
+ * `filter_tools`; whether the guest is their connector admin is this
+ * fixture's own answer ({@link guestAdministers}), as agent-manager asks the
+ * Kubernetes API rather than muster.
  */
 
 /**
@@ -146,6 +148,17 @@ export function toolListOf(raw: unknown): AgentToolEntry[] {
   });
 }
 
+/**
+ * Whether the guest may update a connector's MCPServer, the right
+ * agent-manager asks for before it grants an exception on it: in muster's
+ * own namespace only, never in an organization's (docs/fixtures.md). The
+ * data set's installation where the guest is no editor there either is
+ * {@link WITHOUT_TOOL_APPROVAL}, which grants nothing.
+ */
+function guestAdministers(connector: { namespace?: string }): boolean {
+  return connector.namespace === MUSTER_NAMESPACE;
+}
+
 type Connector = {
   server: string;
   uid?: string;
@@ -194,7 +207,7 @@ export function grantNeeds(
         known = {
           server: connector.server,
           uid: connector.uid,
-          admin: tool.connectorAdmin === true,
+          admin: guestAdministers(connector),
           tools: [],
         };
         list.push(known);

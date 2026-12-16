@@ -227,6 +227,102 @@ describe('resolveMusterInstallations', () => {
     expect(installations.size).toBe(3);
   });
 
+  it('keeps the Muster inventory empty when routing disables every installation', () => {
+    const { installations } = resolve({
+      gs: {
+        installations: {
+          golem: {
+            baseDomain: 'golem.example.test',
+            agentPlatform: { muster: { enabled: false } },
+          },
+        },
+      },
+      aiChat: {
+        mcp: [{ name: 'muster', url: 'https://muster.golem.example.test/mcp' }],
+      },
+    });
+
+    expect(installations.size).toBe(0);
+  });
+
+  it('derives nothing for an installation without the platform, and goes through its gateway where it has one', () => {
+    const { installations, counts } = resolve({
+      gs: {
+        installations: {
+          gazelle: { baseDomain: 'gazelle.example.test' },
+          golem: {
+            baseDomain: 'golem.example.test',
+            agentPlatform: {
+              muster: { enabled: true },
+              agentgateway: {
+                origin: 'https://agentgateway-golem.agent-platform.svc:8443/',
+              },
+            },
+          },
+          snail: {
+            baseDomain: 'snail.example.test',
+            agentPlatform: { muster: { enabled: false } },
+          },
+        },
+      },
+    });
+
+    expect([...installations.keys()]).toEqual(['gazelle', 'golem']);
+    expect(installations.get('golem')).toEqual({
+      name: 'golem',
+      url: 'https://agentgateway-golem.agent-platform.svc:8443/mcp',
+      publicUrl: 'https://muster.golem.example.test',
+      source: 'derived',
+    });
+    expect(counts).toEqual({ derived: 2, configured: 0, total: 2 });
+  });
+
+  it.each([
+    'http://agentgateway.example.test',
+    'https://agentgateway.example.test/mcp',
+    'https://agentgateway.example.test/?query=value',
+    'https://agentgateway.example.test/#fragment',
+    'https://user@agentgateway.example.test',
+  ])('rejects a tunnel address that is not an HTTPS origin (%s)', origin => {
+    expect(() =>
+      resolve({
+        gs: {
+          installations: {
+            golem: {
+              baseDomain: 'golem.example.test',
+              agentPlatform: { agentgateway: { origin } },
+            },
+          },
+        },
+      }),
+    ).toThrow('gs.installations.golem.agentPlatform.agentgateway.origin');
+  });
+
+  it('uses the explicit endpoint for browser links when it replaces a tunnel', () => {
+    const explicitEndpoint = 'https://custom-muster.example.test/mcp';
+    const { installations } = resolve({
+      gs: {
+        installations: {
+          golem: {
+            baseDomain: 'golem.example.test',
+            agentPlatform: {
+              agentgateway: {
+                origin: 'https://agentgateway-golem.example.test',
+              },
+            },
+          },
+        },
+      },
+      muster: {
+        installations: [{ name: 'golem', url: explicitEndpoint }],
+      },
+    });
+    expect(installations.get('golem')).toMatchObject({
+      url: explicitEndpoint,
+      publicUrl: undefined,
+    });
+  });
+
   it('returns an empty map without any configuration', () => {
     const { installations, counts } = resolve({});
 

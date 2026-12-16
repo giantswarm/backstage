@@ -12,6 +12,7 @@ import {
   type TagsFieldUpdaters,
 } from '@giantswarm/backstage-plugin-ui-react';
 import {
+  isOrganizationServer,
   type MCPServer,
   type MCPServerAuth,
 } from '@giantswarm/backstage-plugin-muster-react';
@@ -91,6 +92,12 @@ export type NewMcpServerFormContextValue = TagsFieldUpdaters & {
    * selector shows by now.
    */
   registeredInstallation: string | undefined;
+  /**
+   * The namespace of the registered server when it is an organization's,
+   * set together with {@link registeredName}: the run then changes its tool
+   * settings alone, at the Test & Tools step. Undefined for muster's own.
+   */
+  registeredNamespace: string | undefined;
   /**
    * How this run last wrote the server: `create` after registering it,
    * `update` after saving changes to it. Undefined until the first save.
@@ -273,6 +280,9 @@ export function NewMcpServerFormProvider({
   const [registeredInstallation, setRegisteredInstallation] = useState<
     string | undefined
   >();
+  const [registeredNamespace, setRegisteredNamespace] = useState<
+    string | undefined
+  >();
   const [lastSave, setLastSave] = useState<'create' | 'update'>();
   const [startedFromEdit, setStartedFromEdit] = useState(false);
   const [lastSaveAt, setLastSaveAt] = useState<number>();
@@ -318,6 +328,8 @@ export function NewMcpServerFormProvider({
       setLastSaveAt(Date.now());
       setRegisteredName(saved.name);
       setRegisteredInstallation(current.state.installation);
+      // The wizard saves muster's own connectors only.
+      setRegisteredNamespace(undefined);
       // A save without `displayName` left the annotation as it was: none after a
       // create, the stored one after an update.
       const displayName =
@@ -366,6 +378,9 @@ export function NewMcpServerFormProvider({
       setSlugEdited(true);
       setRegisteredName(server.getName());
       setRegisteredInstallation(server.cluster);
+      setRegisteredNamespace(
+        isOrganizationServer(server) ? server.getNamespace() : undefined,
+      );
       setStartedFromEdit(true);
       setLastSave(undefined);
       setLastSaveAt(undefined);
@@ -389,6 +404,7 @@ export function NewMcpServerFormProvider({
     setSlugEdited(restored?.slugEdited ?? false);
     setRegisteredName(undefined);
     setRegisteredInstallation(undefined);
+    setRegisteredNamespace(undefined);
     setStartedFromEdit(false);
     setLastSave(undefined);
     setLastSaveAt(undefined);
@@ -546,6 +562,7 @@ export function NewMcpServerFormProvider({
         })),
       registeredName,
       registeredInstallation,
+      registeredNamespace,
       lastSave,
       lastSaveAt,
       startedFromEdit,
@@ -575,6 +592,7 @@ export function NewMcpServerFormProvider({
     slugEdited,
     registeredName,
     registeredInstallation,
+    registeredNamespace,
     lastSave,
     lastSaveAt,
     startedFromEdit,

@@ -72,7 +72,6 @@ export type AgentApprovalSettingsProps = {
   onDefault: (setting: AgentApprovalSetting | undefined) => void;
   /** The agent is applied from Git: its pull request carries no exceptions. */
   viaGit?: boolean;
-  supportsApprovalPreview?: boolean;
   /** agent-manager says the settings are saved but not enforced. */
   notEnforced?: boolean;
   /** The agent's saved settings wait for its rollout. */
@@ -84,28 +83,20 @@ function ToolOptions({
   tool,
   draft,
   hintIds,
-  labelOf,
   viaGit,
-  supportsApprovalPreview,
   onSetting,
 }: {
   tool: ToolSummary;
   draft: AgentApprovalDraft;
   hintIds: Record<ApprovalSetting, string>;
-  labelOf: (server: string) => string;
   viaGit?: boolean;
-  supportsApprovalPreview?: boolean;
   onSetting: AgentApprovalSettingsProps['onSetting'];
 }) {
   const classes = useStyles();
   const reasonId = useId();
   const selector = selectorForTool(tool);
   const own = draft.settings[selector];
-  const blocker = allowBlocker(tool, {
-    connectorLabel: labelOf(tool.server ?? ''),
-    viaGit,
-    supportsApprovalPreview,
-  });
+  const blocker = allowBlocker(tool, { viaGit });
   // A built-in, governance or unreadable Ask holds whatever the agent says:
   // the options show what muster reports and never offer Allow, even where a
   // stored entry says Allow.
@@ -266,8 +257,9 @@ function liftsConnectorAsk(tools: readonly ToolSummary[]): boolean {
  * default on top, then each whole connector the agent has and each tool it
  * resolves to, with `Allow · Ask · Disable` options showing what applies now.
  * The words are muster's settings' everywhere; muster decides. *Allow* over
- * a connector's `Ask` is an exception only that connector's admins can give
- * (`connectorAdmin`), and nothing lifts a built-in or a governance `Ask`.
+ * a connector's `Ask` is an exception only that connector's admins can give,
+ * which agent-manager checks when the change is reviewed or saved, and
+ * nothing lifts a built-in or a governance `Ask`.
  */
 export function AgentApprovalSettings({
   selection,
@@ -278,7 +270,6 @@ export function AgentApprovalSettings({
   onSetting,
   onDefault,
   viaGit,
-  supportsApprovalPreview,
   notEnforced,
   pending,
 }: AgentApprovalSettingsProps) {
@@ -304,11 +295,7 @@ export function AgentApprovalSettings({
     }),
     [report.tools, report.truncated],
   );
-  const defaultBlocker = allowBlockerOfMany(report.tools, {
-    labelOf,
-    viaGit,
-    supportsApprovalPreview,
-  });
+  const defaultBlocker = allowBlockerOfMany(report.tools, { viaGit });
 
   let body;
   if (
@@ -343,7 +330,7 @@ export function AgentApprovalSettings({
           description="For every tool below without a setting of its own."
           value={draft.default}
           tools={report.tools}
-          blocker={defaultBlocker?.replace('can allow this', 'can allow it')}
+          blocker={defaultBlocker}
           hintIds={hintIds}
           onChange={onDefault}
         />
@@ -371,11 +358,7 @@ export function AgentApprovalSettings({
               }
               value={own}
               tools={tools}
-              blocker={allowBlockerOfMany(tools, {
-                labelOf,
-                viaGit,
-                supportsApprovalPreview,
-              })}
+              blocker={allowBlockerOfMany(tools, { viaGit })}
               hintIds={hintIds}
               onChange={setting => onSetting(selector, setting)}
             />
@@ -390,9 +373,7 @@ export function AgentApprovalSettings({
               tool={tool}
               draft={draft}
               hintIds={hintIds}
-              labelOf={labelOf}
               viaGit={viaGit}
-              supportsApprovalPreview={supportsApprovalPreview}
               onSetting={onSetting}
             />
           )}

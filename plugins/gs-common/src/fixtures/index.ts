@@ -11,6 +11,7 @@ export {
   DAY,
   FOREIGN_ORGANIZATION,
   FOREIGN_PUBLIC_AGENT,
+  FIXTURE_UPDATE_CONNECTOR,
   fixturePublicAgentsOf,
   fixturePublicNamespaceOf,
   organizationShows,

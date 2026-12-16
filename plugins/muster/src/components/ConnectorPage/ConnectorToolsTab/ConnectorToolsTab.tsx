@@ -18,7 +18,6 @@ import {
   toolEffect,
   toolMatchesQuery,
   approvalSourceLabel,
-  connectorAdminOf,
   approvalRefusalNote,
   approvalRefusalReason,
   isSettingsUnreadable,
@@ -175,6 +174,11 @@ export interface ConnectorToolsTabProps {
    * changes the settings; absent where the wizard cannot edit it.
    */
   settingsHref?: string;
+  /**
+   * Whether the person may change the settings, as connector-manager's
+   * review says: `false` hides the way to them; undefined is not known.
+   */
+  mayChangeSettings?: boolean;
   /** Its settings are changed in Git (a GitOps-managed connector). */
   settingsInGit?: boolean;
   /**
@@ -210,6 +214,7 @@ export function ConnectorToolsTab({
   searchState,
   blockedTools,
   settingsHref,
+  mayChangeSettings,
   settingsInGit,
   newToolsRule,
 }: ConnectorToolsTabProps) {
@@ -344,7 +349,7 @@ export function ConnectorToolsTab({
           ? unreviewedSetting(listedTools)
           : undefined
       }
-      admin={connectorAdminOf(listedTools)}
+      mayChange={mayChangeSettings}
       settingsHref={settingsHref}
       settingsInGit={settingsInGit}
       blocksNewTools={reviewed && newToolsRule === 'Block'}
@@ -546,7 +551,7 @@ function ApprovalNote({
   blocksNewTools?: boolean;
   /** What every tool does while nobody reviewed the settings. */
   unreviewed: ApprovalSetting | undefined;
-  admin: boolean | undefined;
+  mayChange: boolean | undefined;
   settingsHref?: string;
   settingsInGit?: boolean;
 }) {
@@ -576,18 +581,20 @@ function ApprovalNote({
 function SettingsNote({
   unavailable,
   unreviewed,
-  admin,
+  mayChange,
   settingsHref,
   settingsInGit,
 }: {
   unavailable: boolean;
   unreviewed: ApprovalSetting | undefined;
-  admin: boolean | undefined;
+  mayChange: boolean | undefined;
   settingsHref?: string;
   settingsInGit?: boolean;
 }) {
   const classes = useStyles();
-  const canChange = admin === true && Boolean(settingsHref);
+  // Offered unless the person is known not to have the right: where that is
+  // not known, a refused save says why.
+  const canChange = mayChange !== false && Boolean(settingsHref);
   if (unavailable) {
     return (
       <Alert

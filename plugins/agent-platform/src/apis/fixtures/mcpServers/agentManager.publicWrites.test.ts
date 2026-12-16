@@ -6,11 +6,8 @@ import {
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
 
 import { contentNotKustomized } from '../../../lib/publicNamespaces';
-import { preparedCredentialOperation } from '../../../lib/credentialOperations';
 import { musterApiOf } from '../../../lib/__testUtils__/musterApiOf';
-import { saveFixtureModel } from '../../../lib/__testUtils__/saveFixtureModel';
 import { AgentManagerClient } from '../../AgentManagerClient';
-import { AgentManagerCredentialsFixtureApi } from '../AgentManagerCredentialsFixtureApi';
 import {
   AgentManagerFixtureState,
   OWN_PUBLIC_AGENT,
@@ -65,7 +62,6 @@ async function setup(installation = 'meadow', now = () => NOW) {
     state,
     server,
     client,
-    credentials: new AgentManagerCredentialsFixtureApi(state),
     organizationWith,
     names,
     installation,
@@ -117,8 +113,7 @@ describe("the fixture agent-manager's public namespaces", () => {
   });
 
   it("writes the public namespace's model with public, for its organization's admins only", async () => {
-    const { client, credentials, organizationWith, installation } =
-      await setup();
+    const { client, organizationWith } = await setup();
     const admin = organizationWith('admin');
     const user = organizationWith('user');
     const model = (organization: { name: string; publicNamespace: string }) =>
@@ -132,16 +127,12 @@ describe("the fixture agent-manager's public namespaces", () => {
         requestId: `request-${organization.name}`,
       });
 
-    const operation = preparedCredentialOperation(await model(admin))!;
-    const read = await credentials.getOperation(installation, operation);
-    expect(read.operation.organization).toEqual({
+    await expect(model(admin)).resolves.toMatchObject({
       namespace: admin.publicNamespace,
-      organization: admin.name,
+      kind: 'model',
+      name: 'public-sonnet',
+      created: true,
     });
-    const [pair] = read.operation.result!.credentials!;
-    await credentials.saveOperation(installation, operation, read.etag, [
-      { secret: pair.secret, key: pair.key, value: 'a value' },
-    ]);
     expect(
       (await client.listModelConfigs(admin.publicNamespace)).map(
         listed => listed.name,
@@ -157,7 +148,7 @@ describe("the fixture agent-manager's public namespaces", () => {
   });
 
   it('creates an agent live in an empty public namespace once it has a model', async () => {
-    const { client, state, organizationWith, installation } = await setup();
+    const { client, organizationWith } = await setup();
     // Missing from git: still its admins'; its public namespace is empty,
     // so only list_organizations names it.
     const empty = organizationWith('admin', 'orphaned');
@@ -166,7 +157,7 @@ describe("the fixture agent-manager's public namespaces", () => {
         entry => entry.namespace,
       ),
     ).not.toContain(empty.publicNamespace);
-    await saveFixtureModel(client, state, installation, publicModel(empty));
+    await client.setOrganizationModel(publicModel(empty));
 
     await client.createAgent(spec(empty.publicNamespace, 'first-public'));
 
@@ -302,12 +293,7 @@ describe("the fixture agent-manager's public namespaces", () => {
     );
 
     // A public model the organization namespace lacks, back.
-    await saveFixtureModel(
-      client,
-      state,
-      installation,
-      publicModel(admin, 'public-sonnet'),
-    );
+    await client.setOrganizationModel(publicModel(admin, 'public-sonnet'));
     await client.createAgent(
       spec(admin.publicNamespace, 'public-helper', {
         modelConfig: 'public-sonnet',
@@ -460,7 +446,7 @@ describe("the fixture agent-manager's public namespaces", () => {
     // Applied from git: its content path has one. Its empty public
     // namespace gets a model first.
     const fromGit = organizationWith('admin', 'orphaned');
-    await saveFixtureModel(client, state, installation, publicModel(fromGit));
+    await client.setOrganizationModel(publicModel(fromGit));
     await expect(
       client.commitAgent(spec(fromGit.publicNamespace, 'committed-helper')),
     ).resolves.toMatchObject({

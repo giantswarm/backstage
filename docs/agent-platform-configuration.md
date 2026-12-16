@@ -28,26 +28,27 @@ A key works only in the channel it is meant for:
 
 ## Quick reference
 
-| Key                                                       | Default    | Required?                                      | Without it                                                               |
-| --------------------------------------------------------- | ---------- | ---------------------------------------------- | ------------------------------------------------------------------------ |
-| `app.portals.agentPlatform`                               | `false`    | Yes, to serve the shell to everyone            | Shell only for people who opt in with the `agent-platform-shell` flag    |
-| `app.portals.platformPortal`                              | `true`     | No                                             | —                                                                        |
-| `app.extensions: page:agent-platform`                     | enabled    | No                                             | —                                                                        |
-| `gs.features.platformSection.enabled`                     | `false`    | No                                             | No `/platform` route and no Platform item in the rail                    |
-| `gs.installations.<name>.baseDomain`                      | —          | Yes, per installation running the platform     | No kagent, muster, Mimir or avatar endpoint can be derived               |
-| `gs.installations.<name>.mimirEnabled`                    | `true`     | Set `false` on installations without Mimir     | Usage metrics are requested from a Mimir that does not exist             |
-| `gs.installations.<name>.mimir`                           | own Mimir  | Where the series are in another Mimir          | Usage metrics are read from `observability.<baseDomain>`, unfiltered     |
-| `gs.installations.<name>.currency`                        | USD        | No                                             | Costs shown in USD                                                       |
-| `agentPlatform.kagent.installations`                      | derived    | No                                             | Every installation with a `baseDomain` is tried                          |
-| `agentPlatform.kagent.*` timeouts and bounds              | see below  | No                                             | —                                                                        |
-| `agentPlatform.skills.repositories`                       | `[]`       | Yes, for skills                                | No Skills tab, no skills step in the agent flows                         |
-| `integrations.github` (Backstage integration)             | —          | Yes, in production with github.com skill repos | Anonymous GitHub API, 60 requests per hour shared by the backend         |
-| `gs.github` or `auth.providers.github`                    | —          | Yes, for the skill pull-request flows          | Adding or editing a skill cannot get a GitHub token                      |
-| `agentPlatform.metaAgents.<role>`                         | unset      | No                                             | The feature that role lights up stays hidden                             |
-| `agentPlatform.integrations.slack`                        | `false`    | No                                             | No Slack banner on the new-session home                                  |
-| `agentPlatform.integrations.slackDocsUrl`                 | GS docs    | No                                             | The Slack banner links to docs.giantswarm.io                             |
-| `agentPlatform.models.contextWindows`                     | `{}`       | No                                             | The context indicator shows raw token counts instead of a percentage     |
-| `@backstage/plugin-user-settings-backend` + persistent DB | registered | Yes, for roaming pins, favorites, dismissals   | State is lost on backend restart (in-memory SQLite) or stays per browser |
+| Key                                                       | Default    | Required?                                      | Without it                                                                   |
+| --------------------------------------------------------- | ---------- | ---------------------------------------------- | ---------------------------------------------------------------------------- |
+| `app.portals.agentPlatform`                               | `false`    | Yes, to serve the shell to everyone            | Shell only for people who opt in with the `agent-platform-shell` flag        |
+| `app.portals.platformPortal`                              | `true`     | No                                             | —                                                                            |
+| `app.extensions: page:agent-platform`                     | enabled    | No                                             | —                                                                            |
+| `gs.features.platformSection.enabled`                     | `false`    | No                                             | No `/platform` route and no Platform item in the rail                        |
+| `gs.installations.<name>.baseDomain`                      | —          | Yes, per installation running the platform     | No kagent, muster, Mimir or avatar endpoint can be derived                   |
+| `gs.installations.<name>.agentPlatform`                   | unset      | Rendered by giantswarm-platform-manager        | muster and kagent are derived from `baseDomain`, also where no platform runs |
+| `gs.installations.<name>.mimirEnabled`                    | `true`     | Set `false` on installations without Mimir     | Usage metrics are requested from a Mimir that does not exist                 |
+| `gs.installations.<name>.mimir`                           | own Mimir  | Where the series are in another Mimir          | Usage metrics are read from `observability.<baseDomain>`, unfiltered         |
+| `gs.installations.<name>.currency`                        | USD        | No                                             | Costs shown in USD                                                           |
+| `agentPlatform.kagent.installations`                      | derived    | No                                             | Every installation with a `baseDomain` is tried                              |
+| `agentPlatform.kagent.*` timeouts and bounds              | see below  | No                                             | —                                                                            |
+| `agentPlatform.skills.repositories`                       | `[]`       | Yes, for skills                                | No Skills tab, no skills step in the agent flows                             |
+| `integrations.github` (Backstage integration)             | —          | Yes, in production with github.com skill repos | Anonymous GitHub API, 60 requests per hour shared by the backend             |
+| `gs.github` or `auth.providers.github`                    | —          | Yes, for the skill pull-request flows          | Adding or editing a skill cannot get a GitHub token                          |
+| `agentPlatform.metaAgents.<role>`                         | unset      | No                                             | The feature that role lights up stays hidden                                 |
+| `agentPlatform.integrations.slack`                        | `false`    | No                                             | No Slack banner on the new-session home                                      |
+| `agentPlatform.integrations.slackDocsUrl`                 | GS docs    | No                                             | The Slack banner links to docs.giantswarm.io                                 |
+| `agentPlatform.models.contextWindows`                     | `{}`       | No                                             | The context indicator shows raw token counts instead of a percentage         |
+| `@backstage/plugin-user-settings-backend` + persistent DB | registered | Yes, for roaming pins, favorites, dismissals   | State is lost on backend restart (in-memory SQLite) or stays per browser     |
 
 ## Production requirements
 
@@ -165,7 +166,21 @@ Every per-installation endpoint is derived from it:
 | `https://observability.<baseDomain>/prometheus` | Usage metrics (Mimir)                                                 | `plugins/gs-node/src/mimir/MimirService.ts`          |
 
 Agent avatars need it too (`plugins/agent-platform-backend/src/installationDomain.ts`).
-An installation without `baseDomain` has none of the above.
+Installations need a `baseDomain` for these defaults.
+
+### `agentPlatform` — backend routing
+
+Platform Manager supplies these settings for the installations the portal lists.
+
+| Key                   | Meaning                                                                                                                                                |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `muster.enabled`      | `false` skips the derived muster route. An explicit `muster.installations` entry with its own URL still takes precedence.                              |
+| `kagent.enabled`      | `false` skips the derived kagent route when the kagent allowlist is absent.                                                                            |
+| `agentgateway.origin` | HTTPS origin of the agentgateway tunnel. The backend uses `/mcp` for muster and gRPC service paths for kagent. Explicit endpoint URLs take precedence. |
+
+Omitting the flags keeps base-domain derivation. The public muster address is
+derived from `baseDomain` even when its backend traffic uses a tunnel. If
+browser pages use a custom address, set `muster.installations[].publicUrl`.
 
 ### `mimirEnabled` — the Usage metrics prerequisite
 
@@ -234,7 +249,7 @@ Schema: `plugins/agent-platform-backend/config.d.ts`.
 
 | Key                               | Default                                                                    | Meaning                                                                                                                                                                                       |
 | --------------------------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `installations`                   | every `gs.installations` entry with a `baseDomain`                         | Which installations to reach kagent on; `{}` per entry means "derived origin". Restricts the fan-out.                                                                                         |
+| `installations`                   | Fleet routes enabled for kagent                                            | Explicit allowlist. An empty map disables the fan-out; an empty entry uses the tunnel or public origin.                                                                                       |
 | `installations.<name>.apiBaseUrl` | `https://agentgateway.<baseDomain>`                                        | gRPC origin `https://<host>[:port]`, **no path**. Must be a route that validates the forwarded token.                                                                                         |
 | `timeoutMs`                       | `10000`                                                                    | Per-request timeout toward a controller.                                                                                                                                                      |
 | `turnTimeoutMs`                   | `30000`                                                                    | How long a send (and a Stop) waits before answering "still running". Keep below the ingress timeout.                                                                                          |
@@ -242,9 +257,7 @@ Schema: `plugins/agent-platform-backend/config.d.ts`.
 | `sessionUsage.windowDays`         | `30`                                                                       | The kagent-derived Usage window. Check kagent's own retention before raising it.                                                                                                              |
 | `sessionUsage.*` (other bounds)   | 60 sessions, window + 1 day, 6 parallel, 5 s task / 20 s pass, 5 min cache | Bounds of the Usage summary. `budgetMs` must stay below the ingress timeout. An explicit `maxAgeMs` does not follow `windowDays`, and `maxSessions` never does: raise it with a wider window. |
 
-**Without it**, the derived default works wherever the connectivity chart's
-controller route exists. An installation without kagent reads as "not
-installed".
+An explicit `apiBaseUrl` takes precedence over the tunnel or public origin.
 
 ```yaml
 agentPlatform:

@@ -4,6 +4,7 @@ import {
   MusterInstallationConfig,
   readMusterServerFromConfig,
 } from './MusterMcpClient';
+import { readInstallationAgentPlatform } from '../installations';
 
 /**
  * Where a muster installation entry came from: `derived` from a
@@ -76,17 +77,15 @@ function readHeaders(
  * name: the union of the endpoints derived from the fleet configuration and
  * the entries configured for the plugin.
  *
- * 1. Every `gs.installations` entry with a `baseDomain` yields a derived entry
- *    at `https://muster.<baseDomain>/mcp`. Whether the installation actually
- *    runs muster is not this reader's question: the frontend lists only the
- *    installations whose inventory has the `muster.giantswarm.io` API group,
- *    and the reachability probe reports the endpoints this portal cannot reach.
+ * 1. Fleet entries with a base domain and muster enabled or unspecified use
+ *    the derived muster endpoint. A tunnel changes the connection address
+ *    while the base domain still supplies the browser address.
  * 2. Every `muster.installations` entry overrides the derived entry of the same
  *    name field by field (`url`, `headers`, `prometheusServer`, `authProvider`)
  *    or, for a name the fleet configuration does not know, adds one -- then
  *    `url` is required.
- * 3. When neither source yields anything, the legacy single `aiChat.mcp` entry
- *    selected by `muster.serverName` (default `muster`) is used, as before.
+ * 3. With legacy config only, an empty result falls back to the single
+ *    `aiChat.mcp` entry selected by `muster.serverName` (default `muster`).
  *
  * `source` on each entry says which of `derived` / `configured` it is; the
  * counts feed the one start-up log line.
@@ -98,16 +97,28 @@ export function resolveMusterInstallations(
   const installations = new Map<string, MusterInstallationConfig>();
   let derived = 0;
   let configured = 0;
+  let hasMusterRouting = false;
 
   const gsInstallations = config.getOptionalConfig('gs.installations');
   for (const name of gsInstallations?.keys() ?? []) {
-    const url = deriveMusterUrl(
-      gsInstallations?.getOptionalString(`${name}.baseDomain`),
-    );
-    if (!url) {
+    const platform = readInstallationAgentPlatform(gsInstallations, name);
+    hasMusterRouting ||= platform.musterEnabled !== undefined;
+    if (platform.musterEnabled === false) {
       continue;
     }
-    installations.set(name, { name, url, source: 'derived' });
+    const publicEndpoint = deriveMusterUrl(
+      gsInstallations?.getOptionalString(`${name}.baseDomain`),
+    );
+    if (!publicEndpoint) {
+      continue;
+    }
+    const origin = platform.agentgatewayOrigin;
+    installations.set(name, {
+      name,
+      url: origin ? `${origin}/mcp` : publicEndpoint,
+      ...(origin && { publicUrl: new URL(publicEndpoint).origin }),
+      source: 'derived',
+    });
     derived += 1;
   }
 
@@ -124,7 +135,8 @@ export function resolveMusterInstallations(
     seen.add(name);
 
     const base = installations.get(name);
-    const url = entry.getOptionalString('url') ?? base?.url;
+    const explicitUrl = entry.getOptionalString('url');
+    const url = explicitUrl ?? base?.url;
     if (!url) {
       logger.warn(
         `Skipping muster installation '${name}' from muster.installations: it has no url and no gs.installations entry with a baseDomain to derive one from.`,
@@ -140,7 +152,9 @@ export function resolveMusterInstallations(
       headers: readHeaders(entry.getOptionalConfig('headers')) ?? base?.headers,
       prometheusServer:
         entry.getOptionalString('prometheusServer') ?? base?.prometheusServer,
-      publicUrl: entry.getOptionalString('publicUrl') ?? base?.publicUrl,
+      publicUrl:
+        entry.getOptionalString('publicUrl') ??
+        (url === base?.url ? base.publicUrl : undefined),
       source: 'configured',
     });
     if (base) {
@@ -149,10 +163,10 @@ export function resolveMusterInstallations(
     configured += 1;
   }
 
-  if (installations.size === 0) {
+  if (installations.size === 0 && !hasMusterRouting) {
+    const name = config.getOptionalString('muster.serverName') ?? 'muster';
     const legacy = readMusterServerFromConfig(config, logger);
     if (legacy) {
-      const name = config.getOptionalString('muster.serverName') ?? 'muster';
       installations.set(name, { name, ...legacy, source: 'configured' });
       configured = 1;
     }

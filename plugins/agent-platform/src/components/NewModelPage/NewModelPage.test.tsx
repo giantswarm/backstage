@@ -173,10 +173,6 @@ function renderPage(edit?: ModelEdit) {
           path="/customize/models/inst-1/kagent/sonnet"
           element={<p>The model's page</p>}
         />
-        <Route
-          path="/organizations/golem/acme/credentials/:operation"
-          element={<p>The credential form</p>}
-        />
       </Routes>
     </PageHeaderActionsProvider>,
     {
@@ -204,10 +200,7 @@ beforeEach(() => {
   mockSave.mockReset();
   mockSave.mockResolvedValue({ isDefault: false });
   mockOrganizationSave.mockReset();
-  mockOrganizationSave.mockResolvedValue({
-    isDefault: false,
-    form: `/organizations/golem/acme/credentials/${'b2'.repeat(24)}`,
-  });
+  mockOrganizationSave.mockResolvedValue({ isDefault: false });
   mockOrganizationError = null;
   mockSettingsSupport = true;
 });
@@ -220,7 +213,7 @@ describe('NewModelPage', () => {
       screen.getByRole('heading', { level: 1, name: 'Add a model' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: 'Continue to credential' }),
+      screen.getByRole('button', { name: 'Save and enter key' }),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Add model/)).toBeNull();
   });
@@ -289,7 +282,7 @@ describe('NewModelPage', () => {
       'opus',
     );
     await userEvent.click(
-      screen.getByRole('button', { name: 'Continue to credential' }),
+      screen.getByRole('button', { name: 'Save and enter key' }),
     );
 
     await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1));
@@ -328,7 +321,7 @@ describe('NewModelPage', () => {
     await renderPage();
 
     const connect = screen.getByRole('button', {
-      name: 'Continue to credential',
+      name: 'Save and enter key',
     });
     expect(connect).toBeDisabled();
     expect(connect).toHaveAccessibleDescription(
@@ -349,7 +342,7 @@ describe('NewModelPage', () => {
       ),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: 'Continue to credential' }),
+      screen.getByRole('button', { name: 'Save and enter key' }),
     ).not.toHaveAccessibleDescription();
   });
 
@@ -360,7 +353,7 @@ describe('NewModelPage', () => {
     await renderPage();
 
     const connect = screen.getByRole('button', {
-      name: 'Continue to credential',
+      name: 'Save and enter key',
     });
     expect(connect).toBeDisabled();
     expect(connect).toHaveAccessibleDescription(
@@ -407,7 +400,7 @@ describe('NewModelPage', () => {
       'claude-opus',
     );
     await userEvent.click(
-      screen.getByRole('button', { name: 'Continue to credential' }),
+      screen.getByRole('button', { name: 'Save and enter key' }),
     );
 
     await waitFor(() => expect(mockOrganizationSave).toHaveBeenCalledTimes(1));
@@ -429,7 +422,7 @@ describe('NewModelPage', () => {
     );
     expect(screen.getByLabelText(/^Technical name/)).toHaveValue('claude-opus');
     await userEvent.click(
-      screen.getByRole('button', { name: 'Continue to credential' }),
+      screen.getByRole('button', { name: 'Save and enter key' }),
     );
 
     await waitFor(() => expect(mockOrganizationSave).toHaveBeenCalledTimes(1));
@@ -467,7 +460,7 @@ describe('NewModelPage', () => {
     await userEvent.clear(technicalName);
     await userEvent.type(technicalName, 'Not_Valid');
     await userEvent.click(
-      screen.getByRole('button', { name: 'Continue to credential' }),
+      screen.getByRole('button', { name: 'Save and enter key' }),
     );
 
     expect(moreOptions()).toHaveAttribute('open');
@@ -575,19 +568,24 @@ describe("NewModelPage · editing an organization's model", () => {
     detailHref: '/customize/models/inst-1/kagent/sonnet',
   });
 
-  it('continues to the credential form for a new key', async () => {
+  it('returns to the model once its new key is saved', async () => {
+    mockOrganizationSave.mockResolvedValue({
+      isDefault: false,
+      changed: false,
+      keyReplaced: true,
+    });
     await renderPage(editOf());
 
     const save = screen.getByRole('button', { name: 'Save changes' });
     expect(save).toBeDisabled();
     await userEvent.click(
-      screen.getByRole('switch', { name: 'Enter a new key on the next page' }),
+      screen.getByRole('switch', { name: 'Enter a new key after saving' }),
     );
     await userEvent.click(
-      screen.getByRole('button', { name: 'Continue to credential' }),
+      screen.getByRole('button', { name: 'Save and enter key' }),
     );
 
-    expect(await screen.findByText('The credential form')).toBeInTheDocument();
+    expect(await screen.findByText("The model's page")).toBeInTheDocument();
     expect(mockOrganizationSave).toHaveBeenCalledWith(
       expect.objectContaining({ replaceKey: true }),
     );
@@ -622,42 +620,6 @@ describe("NewModelPage · editing an organization's model", () => {
     ).toHaveAttribute('href', commit.pullRequest);
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
     expect(screen.queryByText("The model's page")).toBeNull();
-  });
-
-  it('keeps the pull request of the change in a toast on the way to the new key', async () => {
-    mockOrganizationSave.mockResolvedValue({
-      isDefault: false,
-      changed: false,
-      commit: {
-        pullRequest: 'https://github.com/giantswarm/golem-configs/pull/7',
-        number: 7,
-      },
-      form: `/organizations/golem/acme/credentials/${'b2'.repeat(24)}`,
-    });
-    await renderPage(editOf());
-
-    const model = screen.getByRole('textbox', { name: /^Model/ });
-    await userEvent.clear(model);
-    await userEvent.type(model, 'claude-sonnet-4-6');
-    await userEvent.click(
-      screen.getByRole('switch', { name: 'Enter a new key on the next page' }),
-    );
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Continue to credential' }),
-    );
-
-    expect(await screen.findByText('The credential form')).toBeInTheDocument();
-    expect(toasts.getToasts()).toEqual([
-      expect.objectContaining({
-        title: 'Pull request #7 opened',
-        links: [
-          {
-            label: 'Review pull request',
-            href: 'https://github.com/giantswarm/golem-configs/pull/7',
-          },
-        ],
-      }),
-    ]);
   });
 
   it("keeps the provider: its key is the provider's, and a new provider and its key cannot be saved in one step", async () => {
@@ -739,7 +701,7 @@ describe("NewModelPage · an organization's model settings", () => {
       '8192',
     );
     await userEvent.click(
-      screen.getByRole('button', { name: 'Continue to credential' }),
+      screen.getByRole('button', { name: 'Save and enter key' }),
     );
 
     await waitFor(() => expect(mockOrganizationSave).toHaveBeenCalledTimes(1));

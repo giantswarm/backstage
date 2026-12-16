@@ -21,7 +21,10 @@ import {
   MusterUnauthorizedError,
 } from './musterUnauthorized';
 import { MusterAnswerCutError, MusterAuthProvidersApi } from './types';
-import { MusterInputRequiredError } from './urlElicitations';
+import {
+  MusterInputNotAcceptedError,
+  MusterInputRequiredError,
+} from './urlElicitations';
 import type { ExternalUrlConsentApi } from '@giantswarm/backstage-plugin-ui-react';
 
 const HEADER = 'backstage-muster-authorization';
@@ -1477,6 +1480,99 @@ describe('MusterApiClient URL elicitations', () => {
     });
   });
 
+  it('with waitForPage, opens the page in a window and asks the person to continue while it is not done', async () => {
+    const consentApi = consent('accept', 'accept');
+    const { client, fetchMock } = setup({ consent: consentApi });
+    answerCalls(
+      fetchMock,
+      inputRequired(),
+      inputRequired(),
+      okResponse({ created: true }),
+    );
+
+    await expect(
+      client.callTool('x_github_get_me', {}, 'open', {
+        ...ELICIT,
+        waitForPage: true,
+      }),
+    ).resolves.toEqual({ created: true });
+
+    expect(consentApi.open.mock.calls).toEqual([
+      [
+        {
+          url: SIGN_IN_URL,
+          requester: 'github',
+          message: 'Sign in to github to continue.',
+          target: 'popup',
+        },
+      ],
+      [
+        {
+          url: SIGN_IN_URL,
+          requester: 'github',
+          message: 'Sign in to github to continue.',
+          target: 'popup',
+          waiting: true,
+        },
+      ],
+    ]);
+    expect(callBodies(fetchMock)[2].input.inputResponses).toEqual({
+      muster_sign_in: { action: 'accept' },
+    });
+  });
+
+  it('with waitForPage, answers cancel when the person cancels the wait', async () => {
+    const consentApi = consent('accept', 'cancel');
+    const { client, fetchMock } = setup({ consent: consentApi });
+    answerCalls(
+      fetchMock,
+      inputRequired(),
+      inputRequired(),
+      okResponse({ isError: true }),
+    );
+
+    await client.callTool('x_github_get_me', {}, 'open', {
+      ...ELICIT,
+      waitForPage: true,
+    });
+
+    expect(callBodies(fetchMock)[2].input.inputResponses).toEqual({
+      muster_sign_in: { action: 'cancel' },
+    });
+  });
+
+  it.each([
+    [['accept', 'cancel'], 'cancel'],
+    [['decline'], 'decline'],
+  ] as const)(
+    "with waitForPage, ends in MusterInputNotAcceptedError on the tool's answer to the person's %j",
+    async (answers, action) => {
+      const consentApi = consent(...answers);
+      const { client, fetchMock } = setup({ consent: consentApi });
+      answerCalls(
+        fetchMock,
+        ...answers.map(() => inputRequired()),
+        errorResponse(422, {
+          error: {
+            name: 'MusterToolError',
+            message: `Credential input was ${action}; no resource was written. Do not retry unless the person asks to.`,
+          },
+        }),
+      );
+
+      const error: unknown = await client
+        .callTool('x_agent-manager_set_organization_model', {}, 'open', {
+          ...ELICIT,
+          waitForPage: true,
+        })
+        .catch(e => e);
+
+      expect(error).toBeInstanceOf(MusterInputNotAcceptedError);
+      expect(error).toMatchObject({ action });
+      expect((error as Error).message).not.toContain('Do not retry');
+    },
+  );
+
   it("asks again on the person's next action, after a decline", async () => {
     const consentApi = consent('decline', 'accept');
     const { client, fetchMock } = setup({ consent: consentApi });
@@ -1566,17 +1662,17 @@ describe('MusterApiClient URL elicitations', () => {
   it('declares no URL elicitation when asked not to, and puts no page to the person', async () => {
     const consentApi = consent('accept');
     const { client, fetchMock } = setup({ consent: consentApi });
-    answerCalls(fetchMock, okResponse({ credentialOperation: 'op' }));
+    answerCalls(fetchMock, okResponse({ login: 'octocat' }));
 
     await expect(
-      client.callTool('x_agent-manager_set_organization_model', {}, 'open', {
+      client.callTool('x_github_get_me', {}, 'open', {
         urlElicitation: false,
       }),
-    ).resolves.toEqual({ credentialOperation: 'op' });
+    ).resolves.toEqual({ login: 'octocat' });
 
     expect(callBodies(fetchMock)).toEqual([
       {
-        name: 'x_agent-manager_set_organization_model',
+        name: 'x_github_get_me',
         arguments: {},
         urlElicitation: false,
       },

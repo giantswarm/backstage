@@ -40,6 +40,7 @@ import {
 import { agentSpecOf } from '../../lib/agentSpec';
 import { createApprovalSplit, reportSummary } from '../../lib/agentApproval';
 import { useWizardApproval } from '../../hooks/useWizardApproval';
+import { useAgentApprovalSupport } from '../../hooks/useAgentApprovalSupport';
 import { ORGANIZATION_CONNECTORS_LABEL } from '../../lib/organizationConnectors';
 import { PrivateSkillsNote } from '../PrivateSkillsNote';
 import {
@@ -232,6 +233,19 @@ function CreateAgentReview() {
     };
   }, [state, declared, buildIconUrl, tagsSupported, approvalSplit]);
   const followUp = approvalSplit?.followUp;
+  // agent-manager's preview of the follow-up (`validate_agent` with
+  // `approval`), which says before the create whether the person may grant
+  // its exceptions. Only a schema that surely has no `approval` skips it, and
+  // `set_agent_approval` then decides after the create; an unread schema
+  // still sends the follow-up, which agent-manager must confirm.
+  const approvalPreviewSupport = useAgentApprovalSupport(
+    approval.supported ? state.installation : undefined,
+    'approval',
+  );
+  const previewsFollowUp =
+    Boolean(followUp) && approvalPreviewSupport !== 'unsupported';
+  const previewSupportPending =
+    Boolean(followUp) && approvalPreviewSupport === 'reading';
   // The agent was created and its follow-up refused: what was not saved, and
   // agent-manager's words. The page then offers the agent, never a second
   // create of the same name.
@@ -277,14 +291,15 @@ function CreateAgentReview() {
   const formRuntime = useFormHarnessRuntime();
   // Not before the sign-in tool is decided, nor before agent-manager says
   // whether it takes tags: the spec would differ from what Create sends.
-  const proposal = followUp ? { ...spec, approval: followUp } : spec;
+  const proposal = previewsFollowUp ? { ...spec, approval: followUp } : spec;
   const validation = useValidateAgent(
     state.installation,
     isComplete &&
       isToolsetValid &&
       !signIn.isLoading &&
       !isInfoLoading &&
-      !approvalPending
+      !approvalPending &&
+      !previewSupportPending
       ? proposal
       : undefined,
   );
@@ -295,13 +310,14 @@ function CreateAgentReview() {
 
   const dryRun = validation.result;
   const approvalPreviewUnconfirmed = Boolean(
-    followUp && dryRun?.valid && !dryRun.approvalChecked,
+    previewsFollowUp && dryRun?.valid && !dryRun.approvalChecked,
   );
   const violations = dryRun?.errors ?? [];
   const notes = dryRun?.notes ?? [];
   const canWrite =
     !signIn.isLoading &&
     !approvalPending &&
+    !previewSupportPending &&
     !approvalUnknown &&
     !approvalFailure &&
     Boolean(dryRun?.valid) &&

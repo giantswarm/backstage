@@ -208,7 +208,14 @@ type Scenario = {
   approval?: Record<string, AgentApprovalSetting>;
   /** What set_agent_approval does after the create: succeed, or throw this. */
   approvalError?: Error;
-  approvalPreview?: 'refused' | 'unchecked';
+  /**
+   * agent-manager's preview of the approval follow-up (`validate_agent` with
+   * `approval`): it confirms by default; `unsupported`: an agent-manager
+   * older than 4.8.0, whose `validate_agent` takes no `approval`.
+   */
+  approvalPreview?: 'refused' | 'unchecked' | 'unsupported';
+  /** Whether validate_agent's schema can be read (`false`: it fails). */
+  previewSchemaReadable?: boolean;
   /** Whether create_agent's schema can be read (`false`: it fails). */
   schemaReadable?: boolean;
 };
@@ -282,6 +289,18 @@ function makeMusterApi(scenario: Scenario = {}) {
     }
     if (scenario.approvalReport && name === 'x_agent-manager_create_agent') {
       return { name, inputSchema: { properties: { tools: {}, default: {} } } };
+    }
+    if (scenario.approvalReport && name === 'x_agent-manager_validate_agent') {
+      if (scenario.previewSchemaReadable === false) {
+        throw new Error('muster answered 503');
+      }
+      return {
+        name,
+        inputSchema: {
+          properties:
+            scenario.approvalPreview === 'unsupported' ? {} : { approval: {} },
+        },
+      };
     }
     throw new Error(`Tool not found: ${name}`);
   });
@@ -592,7 +611,6 @@ describe('NewAgentReviewPage', () => {
           name: 'x_github_merge',
           server: 'github',
           kind: 'tool',
-          connectorAdmin: true,
           approval: {
             setting: 'ask',
             source: 'tool',
@@ -661,52 +679,55 @@ describe('NewAgentReviewPage', () => {
     },
   );
 
-  it('offers the created agent, never a second create, when its exceptions are refused after the create', async () => {
-    const user = userEvent.setup();
-    const { callTool } = await renderReview({
-      toolset: ['tool:x_github_merge'],
-      approval: { 'tool:x_github_merge': 'Allow' },
-      approvalError: new Error(
-        'forbidden: allowing tool:x_github_merge over the Ask of connector github needs a connector admin of it',
-      ),
-      approvalReport: [
-        {
-          name: 'x_github_merge',
-          server: 'github',
-          kind: 'tool',
-          connectorAdmin: true,
-          approval: {
-            setting: 'ask',
-            source: 'tool',
-            entry: 'tool:x_github_merge',
-            admin: { setting: 'ask', source: 'tool' },
+  it.each([undefined, 'unsupported'] as const)(
+    'offers the created agent, never a second create, when its exceptions are refused after the create (approval preview: %s)',
+    async approvalPreview => {
+      const user = userEvent.setup();
+      const { callTool } = await renderReview({
+        approvalPreview,
+        toolset: ['tool:x_github_merge'],
+        approval: { 'tool:x_github_merge': 'Allow' },
+        approvalError: new Error(
+          'forbidden: allowing tool:x_github_merge over the Ask of connector github needs a connector admin of it',
+        ),
+        approvalReport: [
+          {
+            name: 'x_github_merge',
+            server: 'github',
+            kind: 'tool',
+            approval: {
+              setting: 'ask',
+              source: 'tool',
+              entry: 'tool:x_github_merge',
+              admin: { setting: 'ask', source: 'tool' },
+            },
           },
-        },
-      ],
-    });
-    await waitFor(() => expect(deployButton()).toBeEnabled());
-    await user.click(deployButton());
+        ],
+      });
+      await waitFor(() => expect(deployButton()).toBeEnabled());
+      await user.click(deployButton());
 
-    expect(
-      await screen.findByText(
-        'The agent was created without some of its approval settings',
-      ),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/Not saved: x_github_merge Allow\./),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/agent-manager said: allowing/),
-    ).toBeInTheDocument();
-    expect(deployButton()).toBeDisabled();
-    await user.click(screen.getByRole('button', { name: 'Open the agent' }));
-    expect(mockNavigate).toHaveBeenCalled();
-    expect(
-      callTool.mock.calls.filter(
-        ([name]) => name === 'x_agent-manager_create_agent',
-      ),
-    ).toHaveLength(1);
-  });
+      expect(
+        await screen.findByText(
+          'The agent was created without some of its approval settings',
+        ),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(/Not saved: x_github_merge Allow\./),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(/agent-manager said: allowing/),
+      ).toBeInTheDocument();
+      expect(deployButton()).toBeDisabled();
+      await user.click(screen.getByRole('button', { name: 'Open the agent' }));
+      expect(mockNavigate).toHaveBeenCalled();
+      expect(
+        callTool.mock.calls.filter(
+          ([name]) => name === 'x_agent-manager_create_agent',
+        ),
+      ).toHaveLength(1);
+    },
+  );
 
   it('creates nothing while it cannot tell whether agent-manager takes the chosen settings', async () => {
     await renderReview({
@@ -723,47 +744,73 @@ describe('NewAgentReviewPage', () => {
     expect(deployButton()).toBeDisabled();
   });
 
-  it("leaves an Allow over a connector's Ask out of create_agent and grants it after", async () => {
-    const user = userEvent.setup();
-    const { callTool } = await renderReview({
-      toolset: ['tool:x_github_merge'],
-      approval: { 'tool:x_github_merge': 'Allow' },
-      approvalReport: [
-        {
-          name: 'x_github_merge',
-          server: 'github',
-          kind: 'tool',
-          connectorAdmin: true,
-          approval: {
-            setting: 'ask',
-            source: 'tool',
-            entry: 'tool:x_github_merge',
-            admin: { setting: 'ask', source: 'tool' },
+  it.each([
+    { preview: 'supported', scenario: {}, previewed: true },
+    {
+      preview: 'unsupported',
+      scenario: { approvalPreview: 'unsupported' as const },
+      previewed: false,
+    },
+    {
+      preview: 'schema unread',
+      scenario: { previewSchemaReadable: false },
+      previewed: true,
+    },
+  ])(
+    "leaves an Allow over a connector's Ask out of create_agent and grants it after (approval preview: $preview)",
+    async ({ scenario, previewed }) => {
+      const user = userEvent.setup();
+      const { callTool } = await renderReview({
+        ...scenario,
+        toolset: ['tool:x_github_merge'],
+        approval: { 'tool:x_github_merge': 'Allow' },
+        approvalReport: [
+          {
+            name: 'x_github_merge',
+            server: 'github',
+            kind: 'tool',
+            approval: {
+              setting: 'ask',
+              source: 'tool',
+              entry: 'tool:x_github_merge',
+              admin: { setting: 'ask', source: 'tool' },
+            },
           },
-        },
-      ],
-    });
-    await waitFor(() => expect(deployButton()).toBeEnabled());
-    await user.click(deployButton());
-    await waitFor(() =>
-      expect(callTool).toHaveBeenCalledWith(
-        'x_agent-manager_set_agent_approval',
-        {
-          namespace: 'kagent',
-          name: expect.any(String),
-          settings: { 'tool:x_github_merge': 'Allow' },
-        },
-        'example',
-      ),
-    );
-    expect(specSentTo(callTool, 'x_agent-manager_create_agent').tools).toEqual([
-      'tool:x_github_merge',
-    ]);
-    const order = callTool.mock.calls.map(([name]) => name);
-    expect(order.indexOf('x_agent-manager_create_agent')).toBeLessThan(
-      order.indexOf('x_agent-manager_set_agent_approval'),
-    );
-  });
+        ],
+      });
+      await waitFor(() => expect(deployButton()).toBeEnabled());
+      // Without the preview, the dry run carries no follow-up, and
+      // set_agent_approval decides after the create. An unread schema still
+      // sends it, and the dry run confirms it.
+      const dryRun = callTool.mock.calls
+        .filter(([name]) => name === 'x_agent-manager_validate_agent')
+        .at(-1)?.[1] as { approval?: unknown };
+      expect(dryRun.approval).toEqual(
+        previewed
+          ? { settings: { 'tool:x_github_merge': 'Allow' } }
+          : undefined,
+      );
+      await user.click(deployButton());
+      await waitFor(() =>
+        expect(callTool).toHaveBeenCalledWith(
+          'x_agent-manager_set_agent_approval',
+          {
+            namespace: 'kagent',
+            name: expect.any(String),
+            settings: { 'tool:x_github_merge': 'Allow' },
+          },
+          'example',
+        ),
+      );
+      expect(
+        specSentTo(callTool, 'x_agent-manager_create_agent').tools,
+      ).toEqual(['tool:x_github_merge']);
+      const order = callTool.mock.calls.map(([name]) => name);
+      expect(order.indexOf('x_agent-manager_create_agent')).toBeLessThan(
+        order.indexOf('x_agent-manager_set_agent_approval'),
+      );
+    },
+  );
 
   it('creates an agent with a connector that needs a sign-in able to start it', async () => {
     mockServerCrs = [grafanaCloud()];

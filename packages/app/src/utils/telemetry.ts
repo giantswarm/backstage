@@ -554,6 +554,22 @@ export function getTelemetryPageViewPayload(rawPathname: string): {
       break;
     }
 
+    // An organization's connector's tool settings, the same wizard's Test &
+    // Tools step under its own address (`…/-/<namespace>/<server>/edit/test`),
+    // its one step: the same page and view as any edit's.
+    case segments[0] === 'customize' &&
+      segments[1] === 'connectors' &&
+      segments[3] === ORGANIZATION_CONNECTOR_SEGMENT &&
+      segments.length === 8 &&
+      segments[6] === 'edit' &&
+      segments[7] === 'test':
+      payload = {
+        page: 'Connector registration',
+        view: CONNECTOR_WIZARD_STEP_VIEWS.test,
+      };
+      route = `/customize/connectors/:installation/${ORGANIZATION_CONNECTOR_SEGMENT}/:namespace/:server/edit/test`;
+      break;
+
     // A tool's page beneath its connector, in either address form
     // (`CONNECTOR_ADDRESSES`), with its tab as the view (never its name). Its
     // tabs are a closed set; any other address under it only redirects to
@@ -640,14 +656,6 @@ export function getTelemetryPageViewPayload(rawPathname: string): {
       }
       break;
     }
-
-    case /^\/customize\/models\/credentials\/[^/]+\/[^/]+\/[^/]+$/.test(
-      pathname,
-    ):
-      payload = { page: 'Models', view: 'credentials' };
-      route =
-        '/customize/models/credentials/:installation/:namespace/:operation';
-      break;
 
     // Editing one model, `…/models/<installation>/<namespace>/<name>/edit`.
     // One page, the model in no attribute. Above the model page, which
@@ -947,13 +955,6 @@ export function getTelemetryPageViewPayload(rawPathname: string): {
     case pathname === '/organizations':
       payload = { page: 'Organizations' };
       route = '/organizations';
-      break;
-
-    // The credential form of one organization's request; the request's id
-    // (agent-manager's operation) stays out of every attribute.
-    case /^\/organizations\/[^/]+\/[^/]+\/credentials\/[^/]+$/.test(pathname):
-      payload = { page: 'Organization credential form' };
-      route = '/organizations/:installation/:name/credentials/:operation';
       break;
 
     case /^\/organizations\/[^/]+\/[^/]+(\/.*)?$/.test(pathname): {
