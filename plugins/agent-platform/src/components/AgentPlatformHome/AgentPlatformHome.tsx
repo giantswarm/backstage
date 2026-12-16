@@ -27,6 +27,7 @@ import CloseIcon from '@material-ui/icons/Close';
 import {
   ALL_INSTALLATIONS,
   InventoryFailureGate,
+  HomeInventoryRouting,
   useInstallationInventory,
   useInstallations,
 } from '@giantswarm/backstage-plugin-gs-react';
@@ -552,25 +553,27 @@ export function AgentPlatformHome({
           page never keeps that page's title (live round 2, R5). */}
       <ShellDocumentTitle title="New session" />
       <QueryClientProvider>
-        <OrganizationDirectoryProvider>
-          <ModelConfigsProvider>
-            <ServingProvider>
-              <AgentsDataProvider>
-                <SessionsDataProvider>
-                  <AgentPlatformHomeContent
-                    manageAgentsHref={manageAgentsHref}
-                  />
-                </SessionsDataProvider>
-                {/* Reads the Usage screen's Cost tab ahead, after the
+        <HomeInventoryRouting>
+          <OrganizationDirectoryProvider>
+            <ModelConfigsProvider>
+              <ServingProvider>
+                <AgentsDataProvider>
+                  <SessionsDataProvider>
+                    <AgentPlatformHomeContent
+                      manageAgentsHref={manageAgentsHref}
+                    />
+                  </SessionsDataProvider>
+                  {/* Reads the Usage screen's Cost tab ahead, after the
                     home page's own reads, so its first view opens from
                     the cache. Renders nothing. */}
-                <Suspense fallback={null}>
-                  <UsagePrefetch />
-                </Suspense>
-              </AgentsDataProvider>
-            </ServingProvider>
-          </ModelConfigsProvider>
-        </OrganizationDirectoryProvider>
+                  <Suspense fallback={null}>
+                    <UsagePrefetch />
+                  </Suspense>
+                </AgentsDataProvider>
+              </ServingProvider>
+            </ModelConfigsProvider>
+          </OrganizationDirectoryProvider>
+        </HomeInventoryRouting>
       </QueryClientProvider>
     </AgentPlatformCookieAuth>
   );
