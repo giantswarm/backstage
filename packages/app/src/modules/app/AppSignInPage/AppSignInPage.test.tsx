@@ -287,4 +287,37 @@ describe('AppSignInPage', () => {
       ).toBeInTheDocument();
     },
   );
+
+  // Back from a redirect sign-in, the page finds the provider it started with
+  // remembered. Without a session (the refresh failed), it must wait for a
+  // click rather than start another sign-in, which would leave for Dex again.
+  it.each([
+    ['the classic', {}, 'Sign In'],
+    [
+      'the shell-style',
+      { portals: { agentPlatform: true } },
+      'Sign in with GitHub',
+    ],
+  ])(
+    'starts no sign-in on load on %s page, back from a redirect without a session',
+    async (_page, app, button) => {
+      authApi.getBackstageIdentity.mockClear();
+      localStorage.setItem(
+        '@backstage/core:SignInPage:provider',
+        'dex-auth-provider',
+      );
+
+      renderSignIn({ gs, app: { title: 'Giant Swarm Portal', ...app } });
+
+      expect(
+        await screen.findByRole('button', { name: button }),
+      ).toBeInTheDocument();
+      expect(authApi.getBackstageIdentity).toHaveBeenCalledWith({
+        optional: true,
+      });
+      expect(authApi.getBackstageIdentity).not.toHaveBeenCalledWith(
+        expect.objectContaining({ instantPopup: true }),
+      );
+    },
+  );
 });
