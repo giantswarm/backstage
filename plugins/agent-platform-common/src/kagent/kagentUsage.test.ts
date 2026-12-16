@@ -173,6 +173,96 @@ describe('reduceSessionUsage', () => {
     expect(usage.tally.inputTokens).toBeGreaterThan(0);
   });
 
+  describe('the usage extension on a task', () => {
+    const EXTENSION = 'https://kagent.dev/extensions/usage/v1';
+    const withTotal = (base: A2aTaskWire, payload: Record<string, number>) =>
+      ({ ...base, metadata: { [EXTENSION]: payload } }) as A2aTaskWire;
+
+    it('counts a Harness turn that reports only its task total', () => {
+      const usage = reduceSessionUsage(
+        [
+          withTotal(task('t1', '2026-07-23T10:00:00Z', []), {
+            inputTokens: 1_300,
+            outputTokens: 210,
+            reasoningTokens: 40,
+            totalTokens: 1_550,
+          }),
+        ],
+        WIDE,
+      );
+
+      expect(usage.tally).toMatchObject({
+        turns: 1,
+        inputTokens: 1_300,
+        outputTokens: 210,
+        totalTokens: 1_550,
+      });
+    });
+
+    it("replaces the turn's per-call bags rather than adding to them", () => {
+      const usage = reduceSessionUsage(
+        [
+          withTotal(
+            task('t1', '2026-07-23T10:00:00Z', [
+              agentUsage('m1', {
+                promptTokenCount: 1_000,
+                candidatesTokenCount: 100,
+              }),
+              agentUsage('m2', {
+                promptTokenCount: 1_200,
+                candidatesTokenCount: 50,
+              }),
+            ]),
+            { inputTokens: 2_200, outputTokens: 150, totalTokens: 2_350 },
+          ),
+        ],
+        WIDE,
+      );
+
+      expect(usage.tally).toMatchObject({
+        inputTokens: 2_200,
+        outputTokens: 150,
+        totalTokens: 2_350,
+      });
+    });
+
+    it('still adds a delegated agent reported in a tool response', () => {
+      const tasks = [
+        withTotal(
+          task('t1', '2026-07-23T10:00:00Z', [
+            callMessage('m1', 'ns__NS__child', 'call-1'),
+            {
+              kind: 'message',
+              role: 'agent',
+              messageId: 'm2',
+              parts: [
+                {
+                  kind: 'data',
+                  metadata: { kagent_type: 'function_response' },
+                  data: {
+                    id: 'call-1',
+                    name: 'ns__NS__child',
+                    response: {
+                      kagent_usage_metadata: {
+                        promptTokenCount: 40,
+                        candidatesTokenCount: 5,
+                      },
+                    },
+                  },
+                },
+              ],
+            },
+          ]),
+          { inputTokens: 100, outputTokens: 10, totalTokens: 110 },
+        ),
+      ];
+
+      const usage = reduceSessionUsage(tasks, WIDE);
+
+      expect(usage.tally.inputTokens).toBe(140);
+    });
+  });
+
   it('counts a repeated message once', () => {
     // kagent repeats the user's message verbatim every turn and can repeat an
     // agent message across an overlapping history window. Without the dedupe
