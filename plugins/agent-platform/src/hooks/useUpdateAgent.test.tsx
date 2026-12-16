@@ -8,9 +8,14 @@ import {
   type MusterApi,
 } from '@giantswarm/backstage-plugin-muster-react';
 
+import { createFixtureDataSet } from '@giantswarm/backstage-plugin-gs-common/fixtures';
+
 import { useUpdateAgent } from './useUpdateAgent';
 import { committedTo } from '../lib/__fixtures__/gitOpsCommit';
 import { answeringInfo } from '../lib/__testUtils__/answeringInfo';
+import { musterApiOf } from '../lib/__testUtils__/musterApiOf';
+import { AgentManagerFixtureState } from '../apis/fixtures/agentManagerFixtureState';
+import { agentManagerFixtureServer } from '../apis/fixtures/mcpServers/agentManager';
 
 const callTool = jest.fn();
 // An agent tool reads get_info first; `callTool` records only the others.
@@ -30,7 +35,10 @@ function expectAgentUpdated(
   );
 }
 
-function renderWith(installation: string | undefined = 'gazelle') {
+function renderWith(
+  installation: string | undefined = 'gazelle',
+  muster: MusterApi = musterApi,
+) {
   const queryClient = new QueryClient({
     defaultOptions: { mutations: { retry: false } },
   });
@@ -38,7 +46,7 @@ function renderWith(installation: string | undefined = 'gazelle') {
   const wrapper = ({ children }: PropsWithChildren<{}>) => (
     <TestApiProvider
       apis={[
-        [musterApiRef, musterApi],
+        [musterApiRef, muster],
         [analyticsApiRef, analyticsApi],
       ]}
     >
@@ -260,6 +268,58 @@ describe('useUpdateAgent', () => {
         },
       ],
     ]);
+  });
+
+  it('in fixture mode saves with the current etag and is refused a stale one', async () => {
+    const now = Date.parse('2026-11-14T12:00:00Z');
+    const data = createFixtureDataSet({ now });
+    const state = new AgentManagerFixtureState(data, () => now);
+    const installation = 'meadow';
+    // An agent the guest may write to: in a ready organization it administers.
+    const organization = data.organizations.find(
+      candidate =>
+        candidate.installation === installation &&
+        candidate.state === 'ready' &&
+        candidate.role === 'admin',
+    )!;
+    const ref = state
+      .agentRefs(installation)
+      .find(candidate => candidate.namespace === organization.namespace)!;
+    const read = state.getAgent(installation, ref.namespace, ref.name);
+    const { result } = renderWith(
+      installation,
+      musterApiOf(agentManagerFixtureServer(() => state)),
+    );
+    const at = { namespace: read.namespace, name: read.name };
+
+    let saved: Awaited<ReturnType<typeof result.current.update>> | undefined;
+    await act(async () => {
+      saved = await result.current.update({
+        ...at,
+        description: 'Changed.',
+        etag: read.etag,
+        approval: { default: 'Ask' },
+      });
+    });
+    expect(saved?.changed).toEqual(
+      expect.arrayContaining([expect.stringContaining('description')]),
+    );
+    expect(
+      state.getAgent(installation, at.namespace, at.name).defaultApproval,
+    ).toBe('Ask');
+
+    // The etag it read is stale now.
+    await act(async () => {
+      await result.current
+        .update({ ...at, description: 'Again.', etag: read.etag })
+        .catch(() => undefined);
+    });
+    await waitFor(() => {
+      expect(result.current.failure?.code).toBe('conflict');
+    });
+    expect(
+      state.getAgent(installation, at.namespace, at.name).description,
+    ).toBe('Changed.');
   });
 
   it("surfaces agent-manager's refusal for a suspended release verbatim", async () => {
