@@ -92,6 +92,9 @@ const LAB = [repo('gitlab-lab', 'platform', 'charts', 'Go', ['helm'])];
 async function render(
   fake: WorkspaceManagerFake,
   props: { name?: string } = {},
+  queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  }),
 ) {
   const musterApi = {
     callTool: fake.callTool,
@@ -100,9 +103,6 @@ async function render(
     getAuthStatus: fake.getAuthStatus,
     signInServer: fake.signInServer,
   } as unknown as MusterApi;
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  });
   return renderInTestApp(
     <TestApiProvider
       apis={[
@@ -848,6 +848,7 @@ function storedWorkspace(selection: Partial<WorkspaceSource>): Workspace {
     name: 'portal',
     organization: 'acme',
     sources: [{ provider: 'github', owner: 'acme', ...selection }],
+    etag: 'spec-1',
     resourceVersion: '7',
     createdAt: '2026-10-01T00:00:00Z',
     repositories: 0,
@@ -1329,6 +1330,67 @@ describe('WorkspaceEditorPage blocked save', () => {
     await waitFor(() => expect(owner).toHaveFocus());
   });
 
+  async function openForEdit() {
+    const workspaces = [storedWorkspace({ repositories: ['portal'] })];
+    const fake = createWorkspaceManagerFake({
+      providers: [GITHUB],
+      repositories: ACME,
+      workspaces,
+    });
+    const queryClient = new QueryClient();
+    const { unmount } = await render(fake, { name: 'portal' }, queryClient);
+    await screen.findByTestId('workspace-source-0');
+    return { fake, workspaces, queryClient, unmount };
+  }
+
+  it('saves with only the etag after a status update', async () => {
+    const { fake, workspaces } = await openForEdit();
+    workspaces[0] = { ...workspaces[0], resourceVersion: '8' };
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalled());
+    const [update] = fake.callsOf('update_workspace');
+    expect(update.etag).toBe('spec-1');
+    expect(update).not.toHaveProperty('resourceVersion');
+  });
+
+  it('asks to reopen the workspace when the etag is stale', async () => {
+    const { fake, workspaces, queryClient, unmount } = await openForEdit();
+    workspaces[0] = { ...workspaces[0], etag: 'spec-2', resourceVersion: '8' };
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The workspace changed since you opened it. Reopen it to see the change, then edit again.',
+    );
+
+    unmount();
+    await render(fake, { name: 'portal' }, queryClient);
+    await screen.findByTestId('workspace-source-0');
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() =>
+      expect(fake.callsOf('update_workspace')).toHaveLength(2),
+    );
+    expect(fake.callsOf('update_workspace')[1].etag).toBe('spec-2');
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalled());
+  });
+
+  it('keeps the draft visible when the workspace disappears after a conflict', async () => {
+    const { fake, workspaces } = await openForEdit();
+    fake.onWrite('update_workspace', () => {
+      workspaces.pop();
+      throw new Error(
+        'update workspace: the workspace changed since it was read; read it again and retry',
+      );
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await screen.findByRole('alert');
+    await settlePreview();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'The workspace changed since you opened it',
+    );
+    expect(screen.getByTestId('workspace-source-0')).toBeInTheDocument();
+  });
+
   it('announces a refusal that names no field', async () => {
     const fake = createWorkspaceManagerFake({
       providers: [GITHUB],
@@ -1668,14 +1730,16 @@ describe('WorkspaceEditorPage with a refused portal session', () => {
     refusing(fake, ['list_providers']);
     await render(fake);
 
-    expect(
-      await screen.findByText('Your portal session ended'),
-    ).toBeInTheDocument();
-    expect(signInButtons()).toHaveLength(1);
-    expect(
-      screen.queryByText('Could not read the providers'),
-    ).not.toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: /^Name/ })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(
+        screen.getByRole('textbox', { name: /^Name/ }),
+      ).toBeInTheDocument();
+      expect(screen.getByText('Your portal session ended')).toBeInTheDocument();
+      expect(signInButtons()).toHaveLength(1);
+      expect(
+        screen.queryByText('Could not read the providers'),
+      ).not.toBeInTheDocument();
+    });
   });
 
   it('says it once, keeping the form, when the portal refuses the repositories and the preview', async () => {

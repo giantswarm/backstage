@@ -336,7 +336,9 @@ export function NewConnectorSignInPage() {
     );
   };
 
-  const callbackUrl = musterOAuthCallbackUrl(activeInstallationInfo?.endpoint);
+  const callbackUrl = musterOAuthCallbackUrl(
+    activeInstallationInfo?.publicUrl ?? activeInstallationInfo?.endpoint,
+  );
   const authErrors = validationErrors.filter(
     error => !detailsErrors.includes(error),
   );

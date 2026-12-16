@@ -148,6 +148,38 @@ describe('useSaveWorkspace', () => {
     });
   });
 
+  it('expects synchronization when the etag changes without a resourceVersion', async () => {
+    callTool.mockResolvedValue({ name: draft.name, etag: 'new' });
+    const { result, queryClient } = renderSave();
+    await act(async () => {
+      await result.current.mutateAsync({
+        draft,
+        organization: 'acme',
+        edit: { etag: 'old' },
+      });
+    });
+    expect(awaitedSyncs(queryClient)['lab/platform-mcp']).toMatchObject({
+      cause: 'changed',
+    });
+  });
+
+  it('expects no synchronization when only the resourceVersion changed', async () => {
+    callTool.mockResolvedValue({
+      name: draft.name,
+      etag: 'same',
+      resourceVersion: '8',
+    });
+    const { result, queryClient } = renderSave();
+    await act(async () => {
+      await result.current.mutateAsync({
+        draft,
+        organization: 'acme',
+        edit: { etag: 'same', resourceVersion: '7' },
+      });
+    });
+    expect(awaitedSyncs(queryClient)).toEqual({});
+  });
+
   it('expects no synchronization from a save that changed nothing, or against no version read', async () => {
     callTool.mockImplementation(async (_tool: string, args: any) => ({
       ...args,

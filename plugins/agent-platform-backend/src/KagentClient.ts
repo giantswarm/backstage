@@ -8,6 +8,7 @@ import {
   type JsonObject,
 } from '@bufbuild/protobuf';
 import { MESSAGE_TEXT_MAX_LENGTH } from '@giantswarm/backstage-plugin-agent-platform-common';
+import { readInstallationAgentPlatform } from '@giantswarm/backstage-plugin-gs-node';
 import type { MessageImagePart } from './messageImages';
 import {
   Code,
@@ -314,12 +315,8 @@ export interface ListSessionTasksOptions {
 /**
  * Resolve the installations this proxy can target, keyed by name.
  *
- * `agentPlatform.kagent.installations`, when present, acts as the allowlist and
- * each entry's `apiBaseUrl` overrides the derived origin. When absent, every
- * `gs.installations` entry with a `baseDomain` is derived — kagent is only
- * deployed on some installations, and the ones without it simply fail per
- * request and are reported as "not installed".
- *
+ * The explicit kagent allowlist controls membership when present. Otherwise
+ * fleet entries are eligible unless kagent is disabled for them.
  * Installations that resolve to no URL are logged once at init and omitted.
  */
 export function readKagentInstallationsFromConfig(
@@ -329,25 +326,23 @@ export function readKagentInstallationsFromConfig(
   const result = new Map<string, KagentInstallationConfig>();
 
   const gsInstallations = config.getOptionalConfig('gs.installations');
-  const baseDomains = new Map<string, string | undefined>();
-  for (const name of gsInstallations?.keys() ?? []) {
-    baseDomains.set(
-      name,
-      gsInstallations?.getOptionalString(`${name}.baseDomain`),
-    );
-  }
-
   const overrides = config.getOptionalConfig(
     'agentPlatform.kagent.installations',
   );
-  // The explicit block is the allowlist when present; otherwise fan out to the
-  // whole configured fleet.
-  const names = overrides ? overrides.keys() : [...baseDomains.keys()];
+  const names = overrides?.keys() ?? gsInstallations?.keys() ?? [];
 
   for (const name of names) {
+    const platform = readInstallationAgentPlatform(gsInstallations, name);
+    if (!overrides && platform.kagentEnabled === false) {
+      continue;
+    }
     const explicitUrl = overrides?.getOptionalString(`${name}.apiBaseUrl`);
     const apiBaseUrl =
-      explicitUrl ?? deriveKagentApiBaseUrl(baseDomains.get(name));
+      explicitUrl ??
+      platform.agentgatewayOrigin ??
+      deriveKagentApiBaseUrl(
+        gsInstallations?.getOptionalString(`${name}.baseDomain`),
+      );
 
     if (!apiBaseUrl) {
       logger.info(
