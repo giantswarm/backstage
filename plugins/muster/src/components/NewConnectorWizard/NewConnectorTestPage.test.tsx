@@ -635,11 +635,13 @@ function withConnectorManager({
   organizations = [],
   answeredNamespace,
   getConnector,
+  takesEtag = false,
   setApproval = () => Promise.resolve({}),
 }: {
   permissions: { updateConnector?: boolean };
   organizations?: object[];
   answeredNamespace?: string;
+  takesEtag?: boolean;
   getConnector?: () => Promise<unknown>;
   setApproval?: () => Promise<unknown>;
 }) {
@@ -666,6 +668,7 @@ function withConnectorManager({
               },
             },
             ifMatch: { type: 'string' },
+            ...(takesEtag && { etag: { type: 'string' } }),
           },
         },
       });
@@ -1620,9 +1623,12 @@ describe('NewConnectorTestPage: Test & Tools', () => {
       },
     );
 
-    it("saves muster's own connector by its name alone", async () => {
+    it('sends only etag when the approval tool accepts both arguments', async () => {
       connectedWith(approvalTools());
-      withConnectorManager({ permissions: { updateConnector: true } });
+      withConnectorManager({
+        permissions: { updateConnector: true },
+        takesEtag: true,
+      });
       await renderEditTestStep(registered('jira'));
 
       await screen.findByText('Everything runs.');
@@ -1631,8 +1637,9 @@ describe('NewConnectorTestPage: Test & Tools', () => {
       await waitFor(() => expect(setConnectorApprovalCalls()).toHaveLength(1));
       expect(setConnectorApprovalCalls()[0][1]).toMatchObject({
         name: 'jira',
-        ifMatch: '"e1"',
+        etag: '"e1"',
       });
+      expect(setConnectorApprovalCalls()[0][1]).not.toHaveProperty('ifMatch');
       expect(setConnectorApprovalCalls()[0][1]).not.toHaveProperty(
         'organization',
       );
@@ -1664,27 +1671,31 @@ describe('NewConnectorTestPage: Test & Tools', () => {
       expect(setApprovalCalls()).toHaveLength(0);
     });
 
-    it('shows connector-manager refusing a stale etag as a change made meanwhile', async () => {
-      connectedWith(approvalTools());
-      withConnectorManager({
-        permissions: { updateConnector: true },
-        setApproval: () =>
-          Promise.reject(
-            new Error(
-              'precondition_failed: connector agent-platform/jira has changed since you read it (ifMatch is not its etag now): read it again with get_connector and make your change on what it holds now',
+    it.each(['conflict', 'precondition_failed'])(
+      'shows %s for a stale connector as a change made meanwhile',
+      async code => {
+        connectedWith(approvalTools());
+        withConnectorManager({
+          permissions: { updateConnector: true },
+          takesEtag: code === 'conflict',
+          setApproval: () =>
+            Promise.reject(
+              new Error(
+                `${code}: connector agent-platform/jira has changed since you read it`,
+              ),
             ),
-          ),
-      });
-      await renderEditTestStep(registered('jira'));
+        });
+        await renderEditTestStep(registered('jira'));
 
-      await screen.findByText('Everything runs.');
-      await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+        await screen.findByText('Everything runs.');
+        await userEvent.click(screen.getByRole('button', { name: 'Done' }));
 
-      expect(
-        await screen.findByText('The tool settings changed meanwhile'),
-      ).toBeInTheDocument();
-      expect(screen.getByText('Tool permissions')).toBeInTheDocument();
-    });
+        expect(
+          await screen.findByText('The tool settings changed meanwhile'),
+        ).toBeInTheDocument();
+        expect(screen.getByText('Tool permissions')).toBeInTheDocument();
+      },
+    );
 
     it.each([
       [

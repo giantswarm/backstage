@@ -275,6 +275,17 @@ describe('the connector writes in fixture mode', () => {
       },
     );
 
+    it('saves approval with the current etag and refuses a stale one with conflict', async () => {
+      const name = named('Connected');
+      const { etag } = (await call(GET, { name })) as { etag: string };
+      const approval = { rule: 'Block', tools: {} };
+      await call(SET, { name, approval, etag });
+      await expect(
+        call(SET, { name, approval: { rule: 'Ask' }, etag }),
+      ).rejects.toThrow(/^conflict: /);
+      expect(objectOf(name)?.getApproval()).toEqual(approval);
+    });
+
     it("saves muster's own connector's settings by its name, refusing a stale etag", async () => {
       const name = named('Connected');
       const { etag } = (await call(GET, { name })) as { etag: string };
@@ -285,6 +296,16 @@ describe('the connector writes in fixture mode', () => {
       await expect(
         call(SET, { name, approval, ifMatch: etag }),
       ).rejects.toThrow(/^precondition_failed: /);
+    });
+
+    it('offers etag in base and only ifMatch in many', async () => {
+      expect(
+        (await api.describeTool(SET, INSTALLATION)).inputSchema?.properties,
+      ).toHaveProperty('etag');
+      setFixtureScenarioForTests('many');
+      const schema = (await api.describeTool(SET, INSTALLATION)).inputSchema;
+      expect(schema?.properties).not.toHaveProperty('etag');
+      expect(schema?.properties).toHaveProperty('ifMatch');
     });
 
     it('refuses a write where the person may not update the connector, or their right is not known', async () => {
