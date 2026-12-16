@@ -311,6 +311,12 @@ for every page in the shell, so a section router there that does not call it
 (Sessions, for one) still opens a linked page at its top. The routers keep
 their own call for the classic layout, where the shell is off.
 
+A page that places its own opening position (the session page opens at its
+newest turn) spreads `ownScrollPositionProps` from ui-react on the element
+whose rendering triggers that scroll, and the hook leaves the page alone.
+The hook reads the committed page for it, so it doesn't depend on which
+effect runs first.
+
 ## Full-height sidebars and scroll containment
 
 There is no bui `ScrollArea`, and the app shell gives a page nothing to inherit a
