@@ -865,4 +865,38 @@ describe('AgentUpdateSkillsDialog', () => {
     expect(onUpdated).not.toHaveBeenCalled();
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
   });
+
+  const STALE_REFRESH =
+    'This agent changed since you opened it. Nothing was changed. Close this dialog, reload the agent and update its skills again.';
+
+  async function confirmRefused(refusal: string) {
+    await renderDialog({
+      version: { etag: 'W/"pr-reviewer-7"', generation: 7 },
+      updateError: new Error(refusal),
+    });
+    await screen.findByTestId('skill-refresh-pr-review');
+    const confirm = screen.getByRole('button', { name: 'Update all skills' });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    await userEvent.click(confirm);
+  }
+
+  it('says the agent changed since it was opened for a stale etag', async () => {
+    await confirmRefused(
+      'conflict: Operation cannot be fulfilled on helmreleases.helm.toolkit.fluxcd.io "pr-reviewer": the object has been modified; please apply your changes to the latest version and try again',
+    );
+
+    expect(await screen.findByText(STALE_REFRESH)).toBeInTheDocument();
+    expect(screen.queryByText(/has been modified/)).toBeNull();
+    expect(onUpdated).not.toHaveBeenCalled();
+  });
+
+  it('says the agent changed since it was opened for a stale generation, in the same words', async () => {
+    await confirmRefused(
+      'conflict: agent kagent/pr-reviewer changed since it was read (generation 8 now, expectedGeneration 7): read it again with get_agent and apply the change to what it holds now',
+    );
+
+    expect(await screen.findByText(STALE_REFRESH)).toBeInTheDocument();
+    expect(screen.queryByText(/expectedGeneration 7/)).toBeNull();
+    expect(onUpdated).not.toHaveBeenCalled();
+  });
 });

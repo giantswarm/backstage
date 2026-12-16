@@ -4,7 +4,7 @@ import {
   MusterInputRequiredError,
 } from '@giantswarm/backstage-plugin-muster-react';
 
-import { AgentManagerError } from '../lib/agentManager';
+import { AgentManagerError, PartialProposalError } from '../lib/agentManager';
 import { KeyNotSavedError } from '../lib/resourceResults';
 import { AgentManagerClient } from './AgentManagerClient';
 import { answeringInfo } from '../lib/__testUtils__/answeringInfo';
@@ -1024,6 +1024,55 @@ describe('AgentManagerClient split updates (tool approval)', () => {
     await expect(write).rejects.toBeInstanceOf(AgentManagerError);
     await expect(write).rejects.toThrow(
       /Saved: the agent's name, description, instructions and model\. Not saved \(update_agent_access refused it\).*skills: not pinned/,
+    );
+  });
+
+  it('hands back the pull request it opened when the second proposal is refused', async () => {
+    const { client } = splitting(
+      jest.fn(async () => ({})),
+      {
+        update_agent: () => ({
+          agent: { name: 'helper', namespace: 'kagent', generation: 7 },
+          before: {},
+          after: {},
+          changed: ['agent.description'],
+          manifests: { ociRepository: '', helmRelease: '', values: {} },
+          mode: 'commit',
+          commit: {
+            repository: 'acme/agents',
+            base: 'main',
+            branch: 'agent-manager/helper',
+            pullRequest: 'https://github.com/acme/agents/pull/41',
+            number: 41,
+          },
+        }),
+        update_agent_access: () => {
+          throw new Error(
+            'conflict: Operation cannot be fulfilled: the object has been modified',
+          );
+        },
+      },
+    );
+    const write = client.commitUpdateAgent({
+      namespace: 'kagent',
+      name: 'helper',
+      description: 'New.',
+      skills: [],
+      etag: 'W/"7"',
+    });
+    await expect(write).rejects.toBeInstanceOf(PartialProposalError);
+    await expect(write).rejects.toMatchObject({
+      code: 'conflict',
+      opened: [
+        {
+          commit: {
+            pullRequest: 'https://github.com/acme/agents/pull/41',
+          },
+        },
+      ],
+    });
+    await expect(write).rejects.toThrow(
+      /^Proposed: one pull request with part of the change.*nothing changed live\. Not proposed \(update_agent_access refused it\).*has been modified/,
     );
   });
 });

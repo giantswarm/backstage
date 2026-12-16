@@ -16,6 +16,7 @@ import { useValidateAgentUpdate } from '../../hooks/useValidateAgentUpdate';
 import type { UpdateAgentState } from '../../hooks/useUpdateAgent';
 import {
   agentPreconditionOf,
+  agentWriteRefusalMessage,
   missingReleaseFile,
   type AgentSkillEntry,
   type AgentUpdate,
@@ -447,7 +448,7 @@ export function AgentUpdateSkillsDialog({
       isConfirmDisabled={!canConfirm}
       error={
         updating.failure && !notConnected && !missing
-          ? updating.failure.message
+          ? agentWriteRefusalMessage(updating.failure, 'update its skills')
           : undefined
       }
       onConfirm={onConfirm}
@@ -489,7 +490,7 @@ export function AgentUpdateSkillsDialog({
                 ? 'agent-manager refuses to update the skills'
                 : 'Could not reach agent-manager'
             }
-            description={failure.message}
+            description={agentWriteRefusalMessage(failure, 'update its skills')}
           />
         )}
         {violations.length > 0 && (

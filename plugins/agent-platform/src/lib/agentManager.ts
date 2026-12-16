@@ -546,6 +546,40 @@ export class AgentManagerError extends Error {
   }
 }
 
+/** What a proposal refusal after earlier proposals of the same change begins with. */
+export const PROPOSED_BEFORE_REFUSAL_PREFIX = 'Proposed:';
+
+/**
+ * A refusal in mode `commit` after earlier writes of the same change opened
+ * their pull requests: nothing changed live, and those pull requests stay
+ * open (`opened`), so the page shows them beside the refusal.
+ */
+export class PartialProposalError extends AgentManagerError {
+  constructor(
+    code: AgentManagerErrorCode,
+    /** The tool that refused. */
+    failedTool: string,
+    /** agent-manager's refusal. */
+    reason: string,
+    /** What the earlier writes answered, each with its pull request. */
+    readonly opened: CommitAgentResult[],
+    options?: ErrorOptions,
+  ) {
+    super(
+      code,
+      `${PROPOSED_BEFORE_REFUSAL_PREFIX} ${opened.length === 1 ? 'one pull request' : `${opened.length} pull requests`} with part of the change, listed below; nothing changed live. Not proposed (${failedTool} refused it): the rest of the change. ${reason}`,
+      options,
+    );
+  }
+}
+
+/** Whether a refusal came after earlier pull requests of the same change opened. */
+export function proposedBeforeRefusal(
+  failure: { message: string } | undefined,
+): boolean {
+  return failure?.message.startsWith(PROPOSED_BEFORE_REFUSAL_PREFIX) ?? false;
+}
+
 /**
  * agent-manager's refusal to change a release applied from git through a pull
  * request: it edits a release only in its own file, `<directory>/<name>.yaml`,
@@ -1184,6 +1218,20 @@ export function withoutPrecondition<
 
 /** How the pages head a stale-write conflict ({@link isStaleWriteConflict}). */
 export const STALE_AGENT_TITLE = 'This agent changed since you opened it';
+
+/**
+ * A write's refusal as a dialog says it: a stale etag or generation in one
+ * sentence whatever its wording, with what to do again (`retry`); anything
+ * else in agent-manager's words.
+ */
+export function agentWriteRefusalMessage(
+  failure: { code?: AgentManagerErrorCode; message: string },
+  retry: string,
+): string {
+  return isStaleWriteConflict(failure)
+    ? `${STALE_AGENT_TITLE}. Nothing was changed. Close this dialog, reload the agent and ${retry} again.`
+    : failure.message;
+}
 
 /**
  * The refusal of a chained write whose predecessor named no version of the

@@ -37,6 +37,7 @@ import type { MusterServerPresence } from '@giantswarm/backstage-plugin-muster-r
 import {
   agentManagerBlocker,
   agentPreconditionOf,
+  agentWriteRefusalMessage,
   isOwnershipUncertain,
   ownershipUncertainReason,
   type AgentUpdate,
@@ -624,7 +625,10 @@ export function SkillUpdateAgentsDialog({
       } catch (error) {
         outcome = {
           kind: 'failed',
-          message: classifyCreateFailure(error).message,
+          message: agentWriteRefusalMessage(
+            classifyCreateFailure(error),
+            'update its skills',
+          ),
         };
       }
       setOutcomes(previous => ({ ...previous, [row.id]: outcome }));

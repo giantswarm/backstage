@@ -12,9 +12,8 @@ import { useHarnessChoices } from '../../hooks/useHarnessChoices';
 import { useValidateAgentUpdate } from '../../hooks/useValidateAgentUpdate';
 import type { UpdateAgentState } from '../../hooks/useUpdateAgent';
 import {
-  isStaleWriteConflict,
+  agentWriteRefusalMessage,
   missingReleaseFile,
-  STALE_AGENT_TITLE,
   type AgentUpdate,
   type AgentWritePrecondition,
   type CommitAgentResult,
@@ -96,9 +95,7 @@ function writeError(
   if (!failure || shownElsewhere) {
     return undefined;
   }
-  return isStaleWriteConflict(failure)
-    ? `${STALE_AGENT_TITLE}. Nothing was changed. Close this dialog, reload the agent and change its Harness again.`
-    : failure.message;
+  return agentWriteRefusalMessage(failure, 'change its Harness');
 }
 
 function choiceOrName(choices: HarnessChoice[], name: string): HarnessChoice {
