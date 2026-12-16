@@ -16,6 +16,7 @@ import {
   DateComponent,
   EmptyStateCard,
   LoadingIndicator,
+  ownScrollPositionProps,
   SHELL_PAGE_PADDING_BOTTOM_VAR,
   ShellPage,
   ShellPageBadgeSkeleton,
@@ -1905,8 +1906,12 @@ function SessionDetail() {
           confirmation.answer(answer).catch(() => {});
         }}
       >
+        {/* The column opens the page at its newest turn (`openAtEnd`, on the
+          render that brings it), so the shell's scroll to the top on a
+          link leaves it alone. */}
         <Flex
           ref={setColumnElement}
+          {...ownScrollPositionProps}
           direction="column"
           gap={COLUMN_GAP}
           className={classes.column}
