@@ -98,6 +98,14 @@ export interface KagentApi {
   listSessions(installation: string): Promise<KagentSession[]>;
 
   /**
+   * Which agent each session on one installation runs, everyone's included,
+   * by session id: only where kagent grants the person `get` on its
+   * `SessionAllCreators` pseudo-resource; `{available: false}` where it
+   * does not. Never a session's title, owner or state.
+   */
+  listSessionAgents(installation: string): Promise<KagentSessionAgents>;
+
+  /**
    * The signed-in user's sessions on one installation, but only when the
    * read is known to be complete: every row parsed, and the listing not cut
    * at the backend's page limit. Undefined otherwise. Throws as
@@ -375,3 +383,9 @@ export interface KagentApi {
    */
   listAgentNamespaces(installation: string): Promise<string[]>;
 }
+
+/** {@link KagentApi.listSessionAgents}' answer. */
+export type KagentSessionAgents = {
+  available: boolean;
+  sessions: { id: string; agent: { namespace: string; name: string } }[];
+};

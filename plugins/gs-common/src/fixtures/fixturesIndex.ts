@@ -240,6 +240,73 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
     ],
   },
   {
+    // The egress gateway's refusals of each installation's first Sessions
+    // (`egressRefusalSeries`); the list reads every installation in scope.
+    title: 'Blocked outgoing connections',
+    route: '/customize/netpolicies/blocked/:installation/:scheme/:host/:port',
+    rows: data => {
+      const installation = data.sessions.find(session =>
+        reachable(data).has(session.installation),
+      )?.installation;
+      if (!installation) {
+        return [];
+      }
+      const blocked = `/customize/netpolicies/blocked/${installation}`;
+      return [
+        {
+          name: 'Blocked outgoing connections',
+          shows:
+            'One row per destination, most attempts first, with its Environment column, and tarragon (unreachable) named as not read; Network policies shows the notice with the count of the last 30 days and tarragon as not checked.',
+          path: '/customize/netpolicies/blocked',
+        },
+        {
+          name: 'https://registry.npmjs.org',
+          shows:
+            "Refused to two of your sessions and two of other people's, on two gateway pods, one restarted: each agent by display name with what allows it, your sessions named, someone else's of an agent you can see by its id and agent, the one of an agent you cannot see counted.",
+          path: `${blocked}/https/registry.npmjs.org/443`,
+        },
+        ...data.sessions
+          .map(session => session.installation)
+          .filter(
+            (other, index, all) =>
+              other !== installation &&
+              reachable(data).has(other) &&
+              all.indexOf(other) === index,
+          )
+          .slice(0, 1)
+          .map(other => ({
+            name: `https://registry.npmjs.org on ${other}`,
+            shows:
+              "Where kagent does not tell the person which agent other people's sessions run: they are counted, with no alert.",
+            path: `/customize/netpolicies/blocked/${other}/https/registry.npmjs.org/443`,
+          })),
+        {
+          name: 'tcp://db.example.internal:5432',
+          shows:
+            'Raw TCP refused 12 days ago, so in the last 30 days only: no egress setting can allow it.',
+          path: `${blocked}/tcp/db.example.internal/5432?window=30d`,
+        },
+        {
+          name: 'Unnamed host',
+          shows: 'A host the gateway did not name (`host="other"`).',
+          path: `${blocked}/https/-/-`,
+        },
+        {
+          name: 'https://pypi.org',
+          shows:
+            'Refused only to sessions the gateway did not name: no agent and no session is known.',
+          path: `${blocked}/https/pypi.org/443`,
+        },
+        {
+          name: 'empty',
+          shows:
+            'No session, so no refusal: No blocked connections, and no notice on Network policies.',
+          path: '/customize/netpolicies/blocked?fixtures=empty',
+        },
+      ];
+    },
+  },
+  {
     title: 'Workspace',
     route: '/customize/workspaces/:installation/:organization/:name',
     rows: data =>

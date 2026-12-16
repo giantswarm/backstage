@@ -597,6 +597,95 @@ installation), "Could not read the network policies" says why, names the
 installations without the capability, and offers Check again. "No network
 policies" shows only when every read answered.
 
+#### Blocked outgoing connections
+
+`/customize/netpolicies/blocked` (`BlockedConnectionsPage`) lists the
+destinations the egress gateway refused to agents, to help decide what to
+allow. It reads `agentgateway_atenet_egress_refusals_total` from Mimir as the
+signed-in person (`useEgressBlocks`), one range query per kagent installation
+in scope whose Mimir is on, for everything that query can read there. The
+person's token is all Mimir checks, so the scope is every agent namespace on
+the installation, not only the person's own.
+
+The counter is read per gateway pod (`sum by (pod, …)`) and each series' rises
+are added up by `readEgressRefusals`, the reader the session page uses, so a
+pod that restarts (its counter starts again at zero) is not counted twice.
+The range query reads `last_over_time(…[<step>])` at points a step apart,
+ending now, so every sample up to now is seen whatever Mimir's lookback; an
+instant query reads each series' count at the window's start
+(`last_over_time(…[1d] @ <start>)`), so only its rises after count even when
+the start has no sample. A series with no sample in the day before the window
+counts whole, as one born in it. Last seen is dated by a second range query
+a minute a step over the coarse step before each series' newest rise
+(`lastRisePoints`, `fineRanges`, four at a time per installation): it is the
+fine point before the rise less a minute, so never later than the refusal and
+at most about two minutes earlier, in every window. The read is cached per window and step,
+and a new window shows loading until it answers; a read that fails is named
+with Check again. **Time range** is 24 hours, 7 days (the default, left out
+of the address) or 30 days (`?window=24h|7d|30d`); the gateway's series bound
+and Mimir's retention set what older data there is.
+
+One row per destination and installation, most attempts first: the
+**Destination** (the origin as an egress setting writes it, `scheme://host:port`
+for raw TCP, "Unnamed host" with its scheme where the gateway folded the host
+into `host="other"`), the **Environment**, **Attempts** in the window,
+**Agents** (named from the person's own sessions, "Not known" when none of
+theirs met it), **Sessions** (every session actor that met it), **Last
+seen** and **Can be allowed** ("Yes" for HTTP(S), "No, not HTTP" for raw
+TCP, "Host not named" for a folded host). Attempts, Sessions and Last seen
+sort high to low, newest first, on their first click; the other columns A
+to Z. A row links to its destination page; there is no expandable row.
+
+`/customize/netpolicies/blocked/:installation/:scheme/:host/:port`
+(`BlockedDestinationPage`, `-` for a folded host and its port) reads its one
+installation, kagent's sessions there that are the person's own, and, best
+effort, which agent every session there runs (`GET
+/kagent/session-agents`: `ListSessions` with `all_creators`, which kagent
+allows only to a person its authorizer grants `get` on the
+`SessionAllCreators` pseudo-resource, a SubjectAccessReview in
+`kubernetes` mode; the backend returns no more than each session's id and
+agent). It lists the agents of the sessions, by display name
+(`ui.giantswarm.io/display-name`, through `useSessionAgentIndex`), each with
+the remedy the session page's alert gives (`useEgressRemedy`, read only
+here and only where `remedyNeedsAgent`), and the sessions: the person's own
+by title, linked; someone else's, where its agent is one the person can
+list, by its session id, its agent and "Not yours", not linked. The rest are
+counted with their namespaces ("1 other session in … was refused it 4 times. It isn't yours, so it isn't
+named."; without "other", in that one sentence, where no session is named), as are
+attempts from an actor the gateway folded (`ate_actor_name="other"`). Where
+kagent refuses `all_creators`, the read fails or the installation does not
+answer, every session that is not the person's is counted that way, with no
+alert. "Not yours" and "isn't yours" are said only where the person's own list
+was read whole (`listSessionsIfComplete`); where it failed or was cut short,
+a session is shown by its id and agent without saying whose it is, and the
+rest are counted as "… and aren't named". A failed fine read for Last seen
+keeps the coarse date, a lower bound, and never marks the installation
+unread; an installation is either read (it has data of the window, even
+where a later refetch failed) or failed, never neither.
+
+The installations read are kagent's that the backend reports reachable, in
+scope, with metrics on; which ones run kagent is backend config the
+frontend only sees through that list. One it reports unreachable is named
+"Could not read the blocked connections on <installation>: Its agents are
+not reachable from this portal.", never counted as none, and a failed list
+says "Could not read which environments run agents" with Check again. The
+notice on Network policies (`BlockedConnectionsNotice`) is a neutral row
+linking to the list, the same `EntryCard` as Model hosting on Customize ›
+Models, not an alert. It counts only what was read: "… on meadow and fennel in the last 30
+days. Could not check tarragon for blocked connections.", only the second
+sentence where the read ones refused nothing, and nothing where nothing
+could be read.
+
+Where no installation in scope has metrics, the list shows only the alert
+naming them; a destination's page on an installation without metrics, or one
+whose agents the portal cannot reach, says it could not be read, never
+"Nothing blocked here".
+
+On `/customize/netpolicies`, `BlockedConnectionsNotice` reads the last 30
+days without sessions and, only when something was refused, says how many
+destinations and links to the list for 30 days. A read that fails is named
+with Check again on the list; on the notice it shows nothing.
+
 ### Models
 
 Models are kagent ModelConfigs. Customize › Models lists every one in scope,

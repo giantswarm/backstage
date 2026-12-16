@@ -48,6 +48,7 @@ import { useReplaceOrganizationCredential } from '../../hooks/useReplaceOrganiza
 import { useSortOnShownColumn } from '../../hooks/useSortOnShownColumn';
 import { listOf } from '../../lib/listOf';
 import type { OrganizationNamespace } from '../../lib/organizations';
+import { BlockedConnectionsNotice } from '../BlockedConnectionsNotice';
 import { useOrganizationDirectory } from '../OrganizationDirectoryProvider';
 import { areChangesOff } from '../OrganizationPage/OrganizationStatusAlert';
 import {
@@ -591,6 +592,7 @@ export function CustomizeNetworkPoliciesPanel({
   const partial = !nothingRead;
   return (
     <Flex direction="column" gap="5">
+      <BlockedConnectionsNotice />
       <CatalogFilterBar
         dimensions={filters.dimensions}
         onSelect={onSelect}

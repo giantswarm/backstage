@@ -50,6 +50,9 @@ import {
   modelEditRouteRef,
   installationsExternalRouteRef,
   modelsRouteRef,
+  networkPoliciesRouteRef,
+  blockedConnectionsRouteRef,
+  blockedDestinationRouteRef,
   musterServerExternalRouteRef,
   musterServersExternalRouteRef,
   musterServerToolExternalRouteRef,
@@ -199,6 +202,25 @@ const toolchainsSubPage = SubPageBlueprint.make({
       const { ToolchainsRouter } =
         await import('./components/ToolchainsRouter');
       return <ToolchainsRouter />;
+    },
+  },
+});
+
+// The Customize screen's Network policies tab: Blocked outgoing connections
+// (`/customize/netpolicies/blocked`) and one blocked destination's page
+// (`…/blocked/<installation>/<scheme>/<host>/<port>`), driven by
+// NetworkPoliciesRouter. The tab's list is the app's own.
+const networkPoliciesSubPage = SubPageBlueprint.make({
+  name: 'netpolicies',
+  attachTo: { id: CUSTOMIZE_PAGE, input: 'pages' },
+  params: {
+    path: 'netpolicies',
+    title: 'Network policies',
+    routeRef: networkPoliciesRouteRef,
+    loader: async () => {
+      const { NetworkPoliciesRouter } =
+        await import('./components/NetworkPoliciesRouter');
+      return <NetworkPoliciesRouter />;
     },
   },
 });
@@ -569,6 +591,7 @@ export const agentPlatformPlugin = createFrontendPlugin({
     modelsSubPage,
     workspacesSubPage,
     toolchainsSubPage,
+    networkPoliciesSubPage,
     connectorUsedBy,
     workflowEditAssist,
     kagentApi,
@@ -616,6 +639,9 @@ export const agentPlatformPlugin = createFrontendPlugin({
     toolchains: toolchainsRouteRef,
     newToolchain: newToolchainRouteRef,
     toolchainDetail: toolchainDetailRouteRef,
+    networkPolicies: networkPoliciesRouteRef,
+    blockedConnections: blockedConnectionsRouteRef,
+    blockedDestination: blockedDestinationRouteRef,
   },
   // All but `customize` and `newSession` carry a `defaultTarget`, so they
   // resolve without an app-config binding and are simply unbound when the

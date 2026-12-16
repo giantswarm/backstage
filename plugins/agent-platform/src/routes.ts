@@ -125,6 +125,26 @@ export const toolchainDetailRouteRef = createSubRouteRef({
   parent: toolchainsRouteRef,
 });
 
+// The Customize screen's Network policies tab (`/customize/netpolicies`): a
+// sub-page of the app's Customize page, whose bare path is the app's list of
+// network policies; the blocked outgoing connections live underneath.
+export const networkPoliciesRouteRef = createRouteRef();
+
+// Blocked outgoing connections (`/customize/netpolicies/blocked`): the egress
+// gateway's refusals on the installations in scope, one row per destination.
+export const blockedConnectionsRouteRef = createSubRouteRef({
+  path: '/blocked',
+  parent: networkPoliciesRouteRef,
+});
+
+// One blocked destination (`blocked/<installation>/<scheme>/<host>/<port>`,
+// `-` for a host the gateway did not name or a port it did not give): the
+// agents and Sessions it was refused to, and what to do about it.
+export const blockedDestinationRouteRef = createSubRouteRef({
+  path: '/blocked/:installation/:scheme/:host/:port',
+  parent: networkPoliciesRouteRef,
+});
+
 // The organizations the signed-in person belongs to (`/organizations`), one
 // list per installation whose agent-manager serves the organization tools,
 // and who can add them when they belong to none.

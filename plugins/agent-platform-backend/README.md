@@ -35,11 +35,11 @@ Generated Connect client (`src/kagent/gen`, protoc-gen-es from the line's protos
 pinned by commit — see the README there) over connect-node's HTTP/2 gRPC
 transport, one transport per installation. The RPCs in use:
 
-| Service          | RPCs                                                                                                                    |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `SessionService` | `ListSessions` (caller only, never `all_creators`), `CreateSession`, `GetSession`, `UpdateSessionName`, `DeleteSession` |
-| `SystemService`  | `GetCurrentUser` (the identity probe), `GetVersion` (the reachability probe)                                            |
-| `A2AService`     | `SendMessage`, `SendStreamingMessage`, `ListTasks`, `GetTask`, `CancelTask`                                             |
+| Service          | RPCs                                                                                                                                                                                                                                 |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `SessionService` | `ListSessions` (the caller's; with `all_creators` only for each session's id and agent, `GET /kagent/session-agents`, where kagent grants `SessionAllCreators`), `CreateSession`, `GetSession`, `UpdateSessionName`, `DeleteSession` |
+| `SystemService`  | `GetCurrentUser` (the identity probe), `GetVersion` (the reachability probe)                                                                                                                                                         |
+| `A2AService`     | `SendMessage`, `SendStreamingMessage`, `ListTasks`, `GetTask`, `CancelTask`                                                                                                                                                          |
 
 Every A2A call is addressed to the Agent as the request's `tenant`
 (`<namespace>/<name>`) with the session's A2A context (`contextId`, equal to the

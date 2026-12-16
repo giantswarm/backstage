@@ -889,6 +889,24 @@ export async function createRouter(
   });
 
   /**
+   * Each session's id and Agent on one installation, everyone's included,
+   * where kagent grants the person `SessionAllCreators`
+   * (`listSessionAgents`); `{available: false}` where it does not. Blocked
+   * outgoing connections names the agent of a session it cannot read.
+   */
+  router.get('/kagent/session-agents', async (req, res) => {
+    const requestId = randomUUID();
+    res.setHeader(REQUEST_ID_HEADER, requestId);
+    const { client } = resolveInstallation(req);
+    const result = await client.listSessionAgents({
+      userToken: readUserToken(req, { required: true }),
+      requestId,
+    });
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(result);
+  });
+
+  /**
    * One session's metadata and stored events. Express matches these paths
    * exactly, so this and the list route above do not shadow each other.
    *

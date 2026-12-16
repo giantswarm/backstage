@@ -67,6 +67,8 @@ export const AGENT_PLATFORM_CACHE_BUSTER = 'api.kagent.dev/v1alpha3';
  */
 const USER_SCOPED_RESOURCES = new Set([
   'sessions',
+  // Which agent everyone's sessions run: who ran what, as the person may see it.
+  'session-agents',
   'me',
   'session',
   'session-tasks',
@@ -82,6 +84,9 @@ const USER_SCOPED_RESOURCES = new Set([
   'model-cost',
   // The namespaces of the Agents one person may list: their tenants.
   'agent-namespaces',
+  // The destinations the sessions of an installation were refused, by
+  // session: what people's agents tried to reach.
+  'egress-blocks',
 ]);
 
 function isUserScopedQueryKey(queryKey: QueryKey): boolean {
