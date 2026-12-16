@@ -95,8 +95,12 @@ describe('resolveMusterInstallations', () => {
       authProvider: undefined,
       headers: undefined,
       prometheusServer: 'wombat-mimir',
+      requiresUserToken: true,
       source: 'configured',
     });
+    expect(musterInstallationRequiresAuth(installations.get('wombat')!)).toBe(
+      true,
+    );
   });
 
   it("keeps a configured entry's publicUrl, where muster serves its pages", () => {
@@ -115,6 +119,9 @@ describe('resolveMusterInstallations', () => {
 
     expect(installations.get('wombat')?.publicUrl).toBe(
       'https://muster.wombat.example.test',
+    );
+    expect(musterInstallationRequiresAuth(installations.get('wombat')!)).toBe(
+      false,
     );
   });
 

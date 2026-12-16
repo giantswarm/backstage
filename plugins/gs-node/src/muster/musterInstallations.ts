@@ -31,17 +31,17 @@ export function deriveMusterUrl(
 }
 
 /**
- * Whether requests to the installation must carry the person's token. A
- * configured entry gates when it declares an `authProvider`; a derived entry
- * always gates -- every muster does, and the frontend mints the right token
- * for the installation (the main-login token for the home installation, the
- * installation's brokered token otherwise) without a provider name.
+ * Whether the endpoint requires a per-user token.
  */
 export function musterInstallationRequiresAuth(
-  installation: Pick<MusterInstallationConfig, 'authProvider' | 'source'>,
+  installation: Pick<
+    MusterInstallationConfig,
+    'authProvider' | 'requiresUserToken' | 'source'
+  >,
 ): boolean {
   return (
-    Boolean(installation.authProvider) || installation.source === 'derived'
+    Boolean(installation.authProvider || installation.requiresUserToken) ||
+    installation.source === 'derived'
   );
 }
 
@@ -93,6 +93,27 @@ function readHeaders(
 export function resolveMusterInstallations(
   config: Config,
   logger: LoggerService,
+): ResolvedMusterInstallations {
+  return resolveInstallations(config, logger);
+}
+
+/** Resolves a named backend binding, including its legacy `muster.serverName` alias. */
+export function resolveMusterInstallation(
+  config: Config,
+  logger: LoggerService,
+  installationName: string,
+): MusterInstallationConfig | undefined {
+  return resolveInstallations(
+    config,
+    logger,
+    installationName,
+  ).installations.get(installationName);
+}
+
+function resolveInstallations(
+  config: Config,
+  logger: LoggerService,
+  requestedInstallationName?: string,
 ): ResolvedMusterInstallations {
   const installations = new Map<string, MusterInstallationConfig>();
   let derived = 0;
@@ -155,6 +176,9 @@ export function resolveMusterInstallations(
       publicUrl:
         entry.getOptionalString('publicUrl') ??
         (url === base?.url ? base.publicUrl : undefined),
+      ...(explicitUrl === undefined &&
+        base &&
+        musterInstallationRequiresAuth(base) && { requiresUserToken: true }),
       source: 'configured',
     });
     if (base) {
@@ -163,12 +187,20 @@ export function resolveMusterInstallations(
     configured += 1;
   }
 
-  if (installations.size === 0 && !hasMusterRouting) {
+  if (!hasMusterRouting) {
     const name = config.getOptionalString('muster.serverName') ?? 'muster';
-    const legacy = readMusterServerFromConfig(config, logger);
-    if (legacy) {
-      installations.set(name, { name, ...legacy, source: 'configured' });
-      configured = 1;
+    const usesLegacyEntry =
+      requestedInstallationName === undefined
+        ? installations.size === 0
+        : explicit.length === 0 &&
+          requestedInstallationName === name &&
+          !installations.has(name);
+    if (usesLegacyEntry) {
+      const legacy = readMusterServerFromConfig(config, logger);
+      if (legacy) {
+        installations.set(name, { name, ...legacy, source: 'configured' });
+        configured += 1;
+      }
     }
   }
 
