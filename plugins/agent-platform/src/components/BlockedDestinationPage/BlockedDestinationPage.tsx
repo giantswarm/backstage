@@ -270,7 +270,7 @@ function SessionsSection({
         cell: row => (
           <CellText
             title={sessionTitle(row)}
-            description={row.session ? undefined : COPY.destination.notYours}
+            description={row.notYours ? COPY.destination.notYours : undefined}
             href={hrefOf(row)}
           />
         ),
@@ -316,8 +316,10 @@ function SessionsSection({
       : undefined;
   const notes = [
     destination.sessionsUnread ? COPY.destination.sessionsUnread : noneNamed,
-    !destination.sessionsUnread && others.count > 0
-      ? COPY.destination.otherSessions(
+    others.count > 0
+      ? (destination.ownershipKnown
+          ? COPY.destination.otherSessions
+          : COPY.destination.unnamedSessions)(
           others.count,
           others.attempts,
           listInSentence(others.namespaces),
@@ -342,7 +344,7 @@ function SessionsSection({
             ...(href ? { href } : {}),
             facts: [
               row.agent?.displayName,
-              row.session ? undefined : COPY.destination.notYours,
+              row.notYours ? COPY.destination.notYours : undefined,
               COPY.destination.meta(row.attempts),
               lastSeen(row.lastAt, now),
             ],

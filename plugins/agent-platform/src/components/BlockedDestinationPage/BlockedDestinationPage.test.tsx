@@ -143,6 +143,44 @@ describe('BlockedDestinationPage', () => {
     },
   );
 
+  it('claims no session is not yours where your list was not read whole', async () => {
+    const theirs = '0f9e8d7c-6b5a-4f3e-9d2c-1b0a9f8e7d6c';
+    mockBlocks.mockReturnValue(
+      view({
+        destinations: [
+          {
+            ...NPM,
+            sessions: [
+              {
+                id: theirs,
+                notYours: false,
+                agent: {
+                  namespace: 'team-a',
+                  name: 'coder',
+                  displayName: 'Code Helper',
+                },
+                attempts: 4,
+                lastAt: NPM.lastAt,
+              },
+            ],
+            otherSessions: { count: 2, attempts: 5, namespaces: ['team-a'] },
+            ownershipKnown: false,
+          },
+        ],
+      }),
+    );
+    await renderPage();
+
+    expect(screen.getByText(theirs)).toBeInTheDocument();
+    expect(screen.queryByText('Not yours')).not.toBeInTheDocument();
+    expect(screen.queryByText(/yours/)).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        '2 other sessions in team-a were refused it 5 times and aren’t named.',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('says "other" below the sessions it names, in the plural too', async () => {
     mockBlocks.mockReturnValue(
       view({
@@ -174,6 +212,7 @@ describe('BlockedDestinationPage', () => {
               ...NPM.sessions,
               {
                 id: theirs,
+                notYours: true,
                 agent: {
                   namespace: 'team-a',
                   name: 'coder',

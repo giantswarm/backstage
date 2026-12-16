@@ -302,10 +302,25 @@ export const BLOCKED_CONNECTIONS_COPY = {
       } refused it ${countNoun(attempts, 'time')}. ${
         count === 1 ? 'It isn’t' : 'They aren’t'
       } yours, so ${count === 1 ? 'it isn’t' : 'they aren’t'} named.`,
+    /**
+     * The sessions that are not named, where it is not known whose they
+     * are; "other" only below named ones.
+     */
+    unnamedSessions: (
+      count: number,
+      attempts: number,
+      namespaces: string,
+      belowNamed: boolean,
+    ) =>
+      `${countNoun(count, belowNamed ? 'other session' : 'session')} in ${namespaces} ${
+        count === 1 ? 'was' : 'were'
+      } refused it ${countNoun(attempts, 'time')} and ${
+        count === 1 ? 'isn’t' : 'aren’t'
+      } named.`,
     unnamedActors: (attempts: number) =>
       `${countNoun(attempts, 'attempt')} came from sessions the gateway did not name.`,
     sessionsUnread:
-      'Your sessions could not be read, so no session or agent is named.',
+      'Your sessions could not be read, so no session is marked as yours.',
     readingSessions: 'Reading your sessions…',
   },
 } as const;

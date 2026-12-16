@@ -31,10 +31,19 @@ jest.mock('./useKagentInstallations', () => ({
   useKagentInstallations: () => mockKagent,
 }));
 const mockSessionAgents = jest.fn();
+/** The person's own list: whole by default, else cut short or failed. */
+let mockOwn: 'complete' | 'incomplete' | 'failed' = 'complete';
 jest.mock('@backstage/core-plugin-api', () => ({
   ...jest.requireActual('@backstage/core-plugin-api'),
   useApi: () => ({
-    listSessions: async () => [],
+    listSessions: async () => {
+      if (mockOwn === 'failed') throw new Error('kagent is down');
+      return [];
+    },
+    listSessionsIfComplete: async () => {
+      if (mockOwn === 'failed') throw new Error('kagent is down');
+      return mockOwn === 'complete' ? [] : undefined;
+    },
     listSessionAgents: (installation: string) =>
       mockSessionAgents(installation),
   }),
@@ -95,6 +104,7 @@ beforeEach(() => {
   mockRange.mockReset();
   mockInstant.mockReset();
   mockSessionAgents.mockReset();
+  mockOwn = 'complete';
   mockInstant.mockResolvedValue({
     status: 'success',
     data: { resultType: 'vector', result: [] },
@@ -164,6 +174,50 @@ describe('useEgressBlocks', () => {
       ]),
     );
     expect(result.current.destinations).toEqual([]);
+    expect(result.current.read).toEqual([]);
+  });
+
+  it('keeps an installation read, with its rows, when a refetch of the same window fails', async () => {
+    coarseAnswers();
+    coarse.push(() => Promise.resolve(answer('a.example.com')));
+    const { result } = renderHook(
+      () => useEgressBlocks({ window: '7d', withSessions: false }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.destinations).toHaveLength(1));
+
+    coarse.push(() => Promise.reject(new Error('Mimir is down.')));
+    act(() => result.current.recheck());
+    await waitFor(() =>
+      expect(
+        mockRange.mock.calls.filter(([o]) => o.step !== '60'),
+      ).toHaveLength(2),
+    );
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    // Either read or failed, never neither: here read, from its data.
+    expect(result.current.read).toEqual(['lab']);
+    expect(result.current.failures).toEqual([]);
+    expect(result.current.destinations).toHaveLength(1);
+  });
+
+  it('keeps the coarse Last seen where a fine read fails, never the installation unread', async () => {
+    mockRange.mockImplementation(async (options: { step: string }) => {
+      if (options.step === '60') {
+        throw new Error('Mimir is busy.');
+      }
+      return answer('a.example.com');
+    });
+    const { result } = renderHook(
+      () => useEgressBlocks({ window: '30d', withSessions: false }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.destinations).toHaveLength(1));
+    expect(result.current.failures).toEqual([]);
+    expect(result.current.read).toEqual(['lab']);
+    // A lower bound: no later than the sample it was first seen at.
+    expect(result.current.destinations[0].lastAt).toBeLessThanOrEqual(
+      NOW - 60_000,
+    );
   });
 
   it('reads nothing on an installation without metrics, and names it', async () => {
@@ -272,6 +326,8 @@ describe('useEgressBlocks', () => {
         agent: { name: 'coder', displayName: 'Code Helper' },
       });
       expect(destination.sessions[0].session).toBeUndefined();
+      expect(destination.sessions[0].notYours).toBe(true);
+      expect(destination.ownershipKnown).toBe(true);
       expect(destination.agents).toMatchObject([
         { name: 'coder', displayName: 'Code Helper', attempts: 2 },
       ]);
@@ -310,6 +366,36 @@ describe('useEgressBlocks', () => {
       );
       expect(result.current.failures).toEqual([]);
     });
+
+    it.each(['incomplete', 'failed'] as const)(
+      'is named by its agent, never as not yours, where the own list is %s',
+      async own => {
+        mockOwn = own;
+        coarse = [() => Promise.resolve(answer('a.example.com'))];
+        coarseAnswers();
+        mockSessionAgents.mockResolvedValue({
+          available: true,
+          sessions: [
+            { id: 'abc', agent: { namespace: 'team-a', name: 'coder' } },
+          ],
+        });
+        const agentIndex = visible();
+        const { result } = renderHook(
+          () => useEgressBlocks({ window: '7d', agentIndex }),
+          { wrapper },
+        );
+        await waitFor(() =>
+          expect(result.current.destinations[0]?.sessions).toHaveLength(1),
+        );
+        const [destination] = result.current.destinations;
+        expect(destination.sessions[0]).toMatchObject({
+          id: 'abc',
+          notYours: false,
+          agent: { displayName: 'Code Helper' },
+        });
+        expect(destination.ownershipKnown).toBe(false);
+      },
+    );
 
     it('stays counted where its agent is not one the person can list', async () => {
       coarse = [() => Promise.resolve(answer('a.example.com'))];

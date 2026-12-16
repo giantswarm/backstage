@@ -654,7 +654,13 @@ named."; without "other", in that one sentence, where no session is named), as a
 attempts from an actor the gateway folded (`ate_actor_name="other"`). Where
 kagent refuses `all_creators`, the read fails or the installation does not
 answer, every session that is not the person's is counted that way, with no
-alert.
+alert. "Not yours" and "isn't yours" are said only where the person's own list
+was read whole (`listSessionsIfComplete`); where it failed or was cut short,
+a session is shown by its id and agent without saying whose it is, and the
+rest are counted as "… and aren't named". A failed fine read for Last seen
+keeps the coarse date, a lower bound, and never marks the installation
+unread; an installation is either read (it has data of the window, even
+where a later refetch failed) or failed, never neither.
 
 The installations read are kagent's that the backend reports reachable, in
 scope, with metrics on; which ones run kagent is backend config the

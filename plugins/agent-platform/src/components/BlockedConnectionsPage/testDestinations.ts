@@ -44,6 +44,7 @@ export const NPM: BlockedDestination = {
     {
       id: 's-1',
       session: session('s-1', 'Fix the build'),
+      notYours: false,
       agent: { namespace: 'team-a', name: 'coder', displayName: 'Code Helper' },
       attempts: 15,
       lastAt: TEST_NOW - HOUR,
@@ -51,6 +52,7 @@ export const NPM: BlockedDestination = {
     {
       id: 's-2',
       session: session('s-2', 'Bump deps'),
+      notYours: false,
       agent: { namespace: 'team-a', name: 'coder', displayName: 'Code Helper' },
       attempts: 2,
       lastAt: TEST_NOW - 5 * HOUR,
@@ -60,6 +62,7 @@ export const NPM: BlockedDestination = {
   otherSessions: { count: 1, attempts: 4, namespaces: ['team-a'] },
   unnamedActorAttempts: 0,
   sessionsUnread: false,
+  ownershipKnown: true,
 };
 
 /** A host the gateway folded, met only by an actor it folded. */
@@ -77,6 +80,7 @@ export const FOLDED: BlockedDestination = {
   otherSessions: { count: 0, attempts: 0, namespaces: [] },
   unnamedActorAttempts: 3,
   sessionsUnread: false,
+  ownershipKnown: true,
 };
 
 /** Raw TCP: nothing allows it. */

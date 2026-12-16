@@ -81,14 +81,19 @@ export type BlockedAgent = {
 
 /**
  * A refused Session and its refusals of the destination: one of the
- * person's (`session`, linked), or someone else's of an agent the person can
- * list, by its id and agent only.
+ * person's (`session`, linked), or another of an agent the person can list,
+ * by its id and agent only.
  */
 export type BlockedSession = {
   /** The session id. */
   id: string;
-  /** The person's own Session; absent for someone else's. */
+  /** The person's own Session, where their list names it. */
   session?: KagentSession;
+  /**
+   * Known not to be the person's: their list was read whole and does not
+   * name it. False where that list failed or was cut short.
+   */
+  notYours: boolean;
   agent?: { namespace: string; name: string; displayName: string };
   attempts: number;
   /** Unix ms. */
@@ -105,10 +110,15 @@ export type BlockedDestination = EgressDestination & {
   /** Every Session that met it, readable or not. */
   sessionCount: number;
   /**
-   * Other people's Sessions whose agent is not known to the person, counted
-   * and never named; with their namespaces.
+   * Sessions neither the person's list nor the agents they can list name,
+   * counted; with their namespaces.
    */
   otherSessions: { count: number; attempts: number; namespaces: string[] };
+  /**
+   * Whether a Session left out of the person's list is known not to be
+   * theirs: their list was read whole.
+   */
+  ownershipKnown: boolean;
   /**
    * Refusals of actors that are no Session: folded past the gateway's
    * bound (`other`) or another kind of actor.
@@ -139,14 +149,28 @@ export type EgressBlocksView = {
   recheck: () => void;
 };
 
-/** The Sessions of the person on an installation, by their actor's id. */
-function sessionsById(
-  sessions: readonly KagentSession[] | undefined,
-): Map<string, KagentSession> | undefined {
-  return sessions
-    ? new Map(
-        sessions.map(session => [session.sessionId.toLowerCase(), session]),
-      )
+/**
+ * The person's Sessions on an installation, by their actor's id, and
+ * whether the list was read whole.
+ */
+type OwnSessions = {
+  sessions: Map<string, KagentSession>;
+  complete: boolean;
+};
+
+function ownSessionsOf(
+  read: { sessions: KagentSession[]; complete: boolean } | undefined,
+): OwnSessions | undefined {
+  return read
+    ? {
+        sessions: new Map(
+          read.sessions.map(session => [
+            session.sessionId.toLowerCase(),
+            session,
+          ]),
+        ),
+        complete: read.complete,
+      }
     : undefined;
 }
 
@@ -162,10 +186,11 @@ export type BlockedAgentNames = (agent: {
 
 function join(
   destination: EgressDestination,
-  sessions: Map<string, KagentSession> | undefined,
+  own: OwnSessions | undefined,
   sessionAgents: Map<string, { namespace: string; name: string }> | undefined,
   namesOf: BlockedAgentNames,
 ): BlockedDestination {
+  const sessions = own?.sessions;
   const agents = new Map<string, BlockedAgent>();
   const readable = new Map<string, BlockedSession>();
   const others = new Map<string, EgressBlockAttempts>();
@@ -203,6 +228,7 @@ function join(
     readable.set(id, {
       id: session?.sessionId ?? id,
       ...(session && { session }),
+      notYours: !session && own?.complete === true,
       ...(agent && { agent }),
       attempts: attempt.count,
       lastAt: attempt.lastAt,
@@ -241,6 +267,7 @@ function join(
     },
     unnamedActorAttempts,
     sessionsUnread: sessions === undefined,
+    ownershipKnown: own?.complete === true,
   };
 }
 
@@ -340,16 +367,19 @@ export function useEgressBlocks(options: {
         const fine = await inBatches(
           fineRanges(lastRisePoints(series, range, baseline), range.step),
           FINE_READS_AT_ONCE,
-          async fineRange =>
-            (
-              await queryRange({
-                installationName: installation,
-                query: egressBlocksQuery(FINE_STEP_SECONDS),
-                start: String(fineRange.start),
-                end: String(fineRange.end),
-                step: String(FINE_STEP_SECONDS),
-              })
-            ).data?.result ?? [],
+          // Only dates Last seen: a failed one leaves the coarse lower
+          // bound for its series, never the installation unread.
+          fineRange =>
+            queryRange({
+              installationName: installation,
+              query: egressBlocksQuery(FINE_STEP_SECONDS),
+              start: String(fineRange.start),
+              end: String(fineRange.end),
+              step: String(FINE_STEP_SECONDS),
+            }).then(
+              fineRead => fineRead.data?.result ?? [],
+              () => [],
+            ),
         );
         return readEgressBlocks(series, range, baseline, fine.flat());
       },
@@ -367,15 +397,32 @@ export function useEgressBlocks(options: {
     })),
   });
 
-  const attemptsOf = reads.map(read => read.data);
+  // One state per installation, so it is always either read or failed:
+  // failed where its read errs with no data of this window (a background
+  // refetch that fails keeps the window's data, and the installation read).
+  const failedAt = reads.map(
+    read => Boolean(read?.error) && (!read.data || read.isPlaceholderData),
+  );
+  const attemptsOf = reads.map((read, index) =>
+    failedAt[index] ? undefined : read.data,
+  );
   // The person's Sessions, only where a refusal needs naming.
   const needsSessions = withSessions
     ? installations.filter((_, index) => (attemptsOf[index]?.length ?? 0) > 0)
     : [];
   const sessionReads = useQueries({
     queries: needsSessions.map(installation => ({
-      queryKey: sessionsQueryKey(installation),
-      queryFn: () => kagentApi.listSessions(installation),
+      // Its own key: whether the list is whole decides "Not yours".
+      queryKey: [...sessionsQueryKey(installation), 'with-completeness'],
+      queryFn: async () => {
+        const complete = await kagentApi.listSessionsIfComplete(installation);
+        return complete
+          ? { sessions: complete, complete: true }
+          : {
+              sessions: await kagentApi.listSessions(installation),
+              complete: false,
+            };
+      },
       enabled,
     })),
   });
@@ -396,7 +443,9 @@ export function useEgressBlocks(options: {
       `${agent.installation}|${toAgentIdentifier(agent.namespace, agent.name)}`,
     )?.name;
 
-  const dataKey = reads.map(read => read.dataUpdatedAt).join(',');
+  const dataKey = reads
+    .map((read, index) => `${read.dataUpdatedAt}:${failedAt[index]}`)
+    .join(',');
   const agentsKey = agentReads
     .map(read => `${read.dataUpdatedAt}:${read.status}`)
     .join(',');
@@ -414,7 +463,7 @@ export function useEgressBlocks(options: {
         const sessions =
           sessionIndex < 0
             ? undefined
-            : sessionsById(sessionReads[sessionIndex]?.data);
+            : ownSessionsOf(sessionReads[sessionIndex]?.data);
         const answer =
           sessionIndex < 0 ? undefined : agentReads[sessionIndex]?.data;
         const sessionAgents = answer?.available
@@ -440,16 +489,15 @@ export function useEgressBlocks(options: {
       installation,
       message: COPY.notReachable,
     })),
-    ...installations.flatMap((installation, index) => {
-      const read = reads[index];
-      return read?.error && (!read.data || read.isPlaceholderData)
-        ? [{ installation, message: (read.error as Error).message }]
-        : [];
-    }),
+    ...installations.flatMap((installation, index) =>
+      failedAt[index]
+        ? [{ installation, message: (reads[index].error as Error).message }]
+        : [],
+    ),
   ];
   // The installations whose refusals are known: read, and not failed.
   const readInstallations = installations.filter(
-    (_, index) => attemptsOf[index] !== undefined && !reads[index]?.error,
+    (_, index) => attemptsOf[index] !== undefined,
   );
   const isLoading =
     kagent.isLoading ||
