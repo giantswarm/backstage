@@ -102,6 +102,19 @@ Where fixture mode's base data set shows each state, by page: the item's name, w
 | fennel                             | agent-manager there does not support network policies: the list says so, never that there are none.                                                 | `/customize/netpolicies?installation=fennel`                                     |
 | empty                              | Every read answered and no namespace has a network policy: No network policies.                                                                     | `/customize/netpolicies?fixtures=empty`                                          |
 
+## Blocked outgoing connections
+
+`/customize/netpolicies/blocked/:installation/:scheme/:host/:port`
+
+| Name                           | Shows                                                                                                                                                           | Path                                                                            |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Blocked outgoing connections   | One row per destination, most attempts first; Network policies shows the notice with the count of the last 30 days.                                             | `/customize/netpolicies/blocked`                                                |
+| https://registry.npmjs.org     | Refused to two of your sessions and someone else's, on two gateway pods, one restarted: each agent with what allows it, your sessions named, the other counted. | `/customize/netpolicies/blocked/meadow/https/registry.npmjs.org/443`            |
+| tcp://db.example.internal:5432 | Raw TCP refused 12 days ago, so in the last 30 days only: no egress setting can allow it.                                                                       | `/customize/netpolicies/blocked/meadow/tcp/db.example.internal/5432?window=30d` |
+| Unnamed host                   | A host the gateway did not name (`host="other"`).                                                                                                               | `/customize/netpolicies/blocked/meadow/https/-/-`                               |
+| https://pypi.org               | Refused only to sessions the gateway did not name: no agent and no session is known.                                                                            | `/customize/netpolicies/blocked/meadow/https/pypi.org/443`                      |
+| empty                          | No session, so no refusal: No blocked connections, and no notice on Network policies.                                                                           | `/customize/netpolicies/blocked?fixtures=empty`                                 |
+
 ## Workspace
 
 `/customize/workspaces/:installation/:organization/:name`

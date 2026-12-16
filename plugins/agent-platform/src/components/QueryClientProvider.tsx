@@ -82,6 +82,9 @@ const USER_SCOPED_RESOURCES = new Set([
   'model-cost',
   // The namespaces of the Agents one person may list: their tenants.
   'agent-namespaces',
+  // The destinations the sessions of an installation were refused, by
+  // session: what people's agents tried to reach.
+  'egress-blocks',
 ]);
 
 function isUserScopedQueryKey(queryKey: QueryKey): boolean {

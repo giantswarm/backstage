@@ -630,3 +630,23 @@ export function musterAgentApprovalReportQueryKey(
     agentTools,
   ] as const;
 }
+
+/**
+ * The egress gateway's refusals on one installation over one range
+ * (`useEgressBlocks`): user-scoped like the sessions they name, so never
+ * persisted.
+ */
+export function egressBlocksQueryKey(
+  installation: string,
+  range: { start: number; end: number; step: number },
+) {
+  return [
+    'agent-platform',
+    'kagent',
+    'egress-blocks',
+    installation,
+    range.start,
+    range.end,
+    range.step,
+  ] as const;
+}

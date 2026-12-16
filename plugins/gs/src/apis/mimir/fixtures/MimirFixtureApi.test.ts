@@ -46,6 +46,25 @@ describe('MimirFixtureApi', () => {
     }
   });
 
+  it('answers the egress refusals per pod, as Blocked outgoing connections reads them', async () => {
+    const end = NOW / 1000;
+    const answer = await mimir.queryRange({
+      installationName: 'fennel',
+      query:
+        'sum by (pod, ate_atespace, ate_actor_name, scheme, host, port) (agentgateway_atenet_egress_refusals_total)',
+      start: String(end - 7 * 86400),
+      end: String(end),
+      step: '1260',
+    });
+    const npm = answer.data.result.filter(
+      series => series.metric.host === 'registry.npmjs.org',
+    );
+    // Two Sessions on two pods, and someone else's.
+    expect(npm.length).toBe(4);
+    expect(new Set(npm.map(series => series.metric.pod)).size).toBe(2);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it('answers no series, without a warning, for a metric it has none of', async () => {
     const answer = await query(
       'max by (namespace, deployment) (kube_deployment_spec_replicas{namespace="fennel"})',

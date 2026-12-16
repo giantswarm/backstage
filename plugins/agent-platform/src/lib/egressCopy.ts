@@ -199,3 +199,89 @@ export const PLATFORM_EGRESS_COPY = {
     )} ${origins.length + policies.length === 1 ? 'was' : 'were'} removed.`;
   },
 } as const;
+
+/**
+ * Customize › Network policies › Blocked outgoing connections and one blocked
+ * destination's page, and the notice on the Network policies tab that leads
+ * there. A refusal's remedy for an agent is `EGRESS_ALERT_COPY.remedy`'s.
+ */
+export const BLOCKED_CONNECTIONS_COPY = {
+  title: 'Blocked outgoing connections',
+  description:
+    'Destinations the egress gateway refused to agents’ sessions. Allow the ones an agent needs in its network access; a blocked connection does not necessarily stop a task.',
+  windowLabel: 'Time range',
+  /** A destination the gateway did not name (`host="other"`). */
+  unnamedHost: 'Unnamed host',
+  /** `https`, its port where it gives one. */
+  unnamedHostDetail: (scheme: string, port: number | undefined) =>
+    port ? `${scheme}, port ${port}` : scheme,
+  unnamedHostReason:
+    'The gateway names a limited number of destinations and counts the rest together, so this host is not known.',
+  allowance: {
+    origin: 'Yes',
+    'not-http': 'No, not HTTP',
+    unnamed: 'Host not named',
+  },
+  allowanceHint: {
+    origin: 'An egress origin can allow it.',
+    'not-http':
+      'No egress setting can allow a connection that is not HTTP or HTTPS.',
+    unnamed: 'An egress origin can allow it once its host is known.',
+  },
+  columns: {
+    destination: 'Destination',
+    attempts: 'Attempts',
+    agents: 'Agents',
+    sessions: 'Sessions',
+    lastSeen: 'Last seen',
+    allowance: 'Can be allowed',
+    environment: 'Environment',
+    remedy: 'What you can do',
+    agent: 'Agent',
+    session: 'Session',
+  },
+  /** The Agents cell where no Session of the person met it. */
+  noAgentKnown: 'Not known',
+  agentsMore: (names: readonly string[]) =>
+    names.length > 2
+      ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`
+      : names.join(', '),
+  emptyTitle: 'No blocked connections',
+  emptyDescription: (window: string) =>
+    `The egress gateway refused no outgoing connection of an agent here in the ${window}.`,
+  loading: 'Reading the blocked connections…',
+  readFailure: (installations: string) =>
+    `Could not read the blocked connections on ${installations}`,
+  withoutMetrics: (installations: string) =>
+    `${installations} has no metrics, so its blocked connections cannot be read.`,
+  noInstallation: 'No environment in scope runs agents with metrics.',
+  /** The Network policies tab's notice. */
+  notice: (destinations: number) =>
+    `Agents were refused ${countNoun(destinations, 'destination')} in the last 30 days.`,
+  noticeLink: 'Blocked outgoing connections',
+
+  destination: {
+    notFoundTitle: 'Nothing blocked here',
+    notFound: (window: string) =>
+      `The egress gateway refused no connection to this destination in the ${window}.`,
+    back: 'Blocked outgoing connections',
+    meta: (attempts: number) => countNoun(attempts, 'attempt'),
+    agentsTitle: 'Agents',
+    agentsDescription:
+      'The agents of your sessions that were refused it, and what allows it for each.',
+    noAgents: 'None of your sessions was refused it, so no agent is named.',
+    sessionsTitle: 'Sessions',
+    noSessions: 'None of the sessions refused it is yours.',
+    otherSessions: (count: number, attempts: number, namespaces: string) =>
+      `${countNoun(count, 'other session')} in ${namespaces} ${
+        count === 1 ? 'was' : 'were'
+      } refused it ${countNoun(attempts, 'time')}. ${
+        count === 1 ? 'It is' : 'They are'
+      } not yours, so ${count === 1 ? 'it is' : 'they are'} not named.`,
+    unnamedActors: (attempts: number) =>
+      `${countNoun(attempts, 'attempt')} came from sessions the gateway did not name.`,
+    sessionsUnread:
+      'Your sessions could not be read, so no session or agent is named.',
+    readingSessions: 'Reading your sessions…',
+  },
+} as const;

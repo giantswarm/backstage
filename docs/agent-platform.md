@@ -596,6 +596,51 @@ installation), "Could not read the network policies" says why, names the
 installations without the capability, and offers Check again. "No network
 policies" shows only when every read answered.
 
+#### Blocked outgoing connections
+
+`/customize/netpolicies/blocked` (`BlockedConnectionsPage`) lists the
+destinations the egress gateway refused to agents, to help decide what to
+allow. It reads `agentgateway_atenet_egress_refusals_total` from Mimir as the
+signed-in person (`useEgressBlocks`), one range query per kagent installation
+in scope whose Mimir is on, for everything that query can read there. The
+person's token is all Mimir checks, so the scope is every agent namespace on
+the installation, not only the person's own.
+
+The counter is read per gateway pod (`sum by (pod, …)`) and each series' rises
+are added up by `readEgressRefusals`, the reader the session page uses, so a
+pod that restarts (its counter starts again at zero) is not counted twice.
+`increase()` would miss a series' first value, since a series is born at its
+first refusal. The range starts one step before the window, so a series that
+existed before it has a baseline and only its rises inside the window count.
+**Time range** is 24 hours, 7 days (the default, left out of the address) or
+30 days (`?window=24h|7d|30d`); the gateway's series bound and Mimir's
+retention set what older data there is.
+
+One row per destination and installation, most attempts first: the
+**Destination** (the origin as an egress setting writes it, `scheme://host:port`
+for raw TCP, "Unnamed host" with its scheme where the gateway folded the host
+into `host="other"`), **Attempts** in the window, **Agents** (named from the
+person's own sessions, "Not known" when none of theirs met it), **Sessions**
+(every session actor that met it), **Last seen**, **Can be allowed** ("Yes"
+for HTTP(S), "No, not HTTP" for raw TCP, "Host not named" for a folded host)
+and the **Environment** with more than one installation. A row links to its
+destination page; there is no expandable row.
+
+`/customize/netpolicies/blocked/:installation/:scheme/:host/:port`
+(`BlockedDestinationPage`, `-` for a folded host and its port) reads its one
+installation, and kagent's sessions there, which are the person's own. It
+lists the agents of those sessions, each with the remedy the session page's
+alert gives (`useEgressRemedy`, read only here and only where
+`remedyNeedsAgent`), and the sessions, each linked. Sessions that are not the
+person's are counted with their namespaces ("1 other session in … was refused
+it 4 times. It is not yours, so it is not named."), as are attempts from an
+actor the gateway folded (`ate_actor_name="other"`).
+
+On `/customize/netpolicies`, `BlockedConnectionsNotice` reads the last 30
+days without sessions and, only when something was refused, says how many
+destinations and links to the list for 30 days. A read that fails is named
+with Check again on the list; on the notice it shows nothing.
+
 ### Models
 
 Models are kagent ModelConfigs. Customize › Models lists every one in scope,

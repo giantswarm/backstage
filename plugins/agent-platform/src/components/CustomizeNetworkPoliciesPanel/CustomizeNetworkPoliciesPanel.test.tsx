@@ -24,6 +24,10 @@ let mockOrganizations: {
 }[];
 const mockRefetchQueries = jest.fn();
 
+// The notice reads the egress gateway's refusals: its own test covers it.
+jest.mock('../BlockedConnectionsNotice', () => ({
+  BlockedConnectionsNotice: () => null,
+}));
 jest.mock('../../hooks/useNetworkPolicies', () => ({
   useNetworkPolicies: () => mockState,
 }));

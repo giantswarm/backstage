@@ -743,6 +743,23 @@ export function getTelemetryPageViewPayload(rawPathname: string): {
       route = '/customize/toolchains/:installation/:name';
       break;
 
+    // Blocked outgoing connections (`/customize/netpolicies/blocked`) and one
+    // destination's page (`…/blocked/<installation>/<scheme>/<host>/<port>`),
+    // whose segments name a host and stay out of every attribute. Above the
+    // tab case, which would report them as the Network policies tab.
+    case pathname === '/customize/netpolicies/blocked':
+      payload = { page: 'Blocked connections' };
+      route = '/customize/netpolicies/blocked';
+      break;
+
+    case /^\/customize\/netpolicies\/blocked\/[^/]+\/[^/]+\/[^/]+\/[^/]+$/.test(
+      pathname,
+    ):
+      payload = { page: 'Blocked destination' };
+      route =
+        '/customize/netpolicies/blocked/:installation/:scheme/:host/:port';
+      break;
+
     // A Customize tab, with the tab as the view. Only the known tabs: the
     // segment comes from the URL, and an unknown one redirects to the Agents tab.
     // The Connectors tab's retired sub-tabs (`/customize/connectors/<group>`)
