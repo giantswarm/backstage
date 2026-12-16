@@ -498,7 +498,8 @@ settings; it decides nothing.
   writes nothing, shows the current settings under the person's changes and
   asks to press _Done_ again. The save sends muster's `expectedGeneration`
   where supported. For connector-manager it sends the etag from that read as
-  `etag` if the tool's input schema lists it, otherwise as `ifMatch`. Both
+  `etag` if the tool's input schema lists it, falling back to `ifMatch` only
+  if declared. Both
   `conflict` and `precondition_failed` show the same warning.
 - **Degraded**: without a `core_mcpserver_set_approval` taking `approval` the
   step is read-only. With `source: unavailable` it says muster reports every

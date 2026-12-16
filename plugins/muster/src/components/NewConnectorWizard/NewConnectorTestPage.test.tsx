@@ -636,12 +636,14 @@ function withConnectorManager({
   answeredNamespace,
   getConnector,
   takesEtag = false,
+  takesIfMatch = true,
   setApproval = () => Promise.resolve({}),
 }: {
   permissions: { updateConnector?: boolean };
   organizations?: object[];
   answeredNamespace?: string;
   takesEtag?: boolean;
+  takesIfMatch?: boolean;
   getConnector?: () => Promise<unknown>;
   setApproval?: () => Promise<unknown>;
 }) {
@@ -667,7 +669,7 @@ function withConnectorManager({
                 rule: { type: 'string', enum: ['Allow', 'Ask', 'Block'] },
               },
             },
-            ifMatch: { type: 'string' },
+            ...(takesIfMatch && { ifMatch: { type: 'string' } }),
             ...(takesEtag && { etag: { type: 'string' } }),
           },
         },
@@ -1624,25 +1626,51 @@ describe('NewConnectorTestPage: Test & Tools', () => {
 
     it('sends only etag when the approval tool accepts both arguments', async () => {
       connectedWith(approvalTools());
+      let etag = '"opened"';
+      const permissions = { updateConnector: true };
       withConnectorManager({
-        permissions: { updateConnector: true },
+        permissions,
         takesEtag: true,
+        getConnector: async () => ({
+          name: 'jira',
+          namespace: 'agent-platform',
+          spec: {},
+          permissions,
+          etag,
+        }),
       });
       await renderEditTestStep(registered('jira'));
 
       await screen.findByText('Everything runs.');
+      etag = '"changed-before-save"';
       await userEvent.click(screen.getByRole('button', { name: 'Done' }));
 
       await waitFor(() => expect(setConnectorApprovalCalls()).toHaveLength(1));
       expect(setConnectorApprovalCalls()[0][1]).toMatchObject({
         name: 'jira',
-        etag: '"e1"',
+        etag: '"changed-before-save"',
       });
       expect(setConnectorApprovalCalls()[0][1]).not.toHaveProperty('ifMatch');
       expect(setConnectorApprovalCalls()[0][1]).not.toHaveProperty(
         'organization',
       );
       expect(setApprovalCalls()).toHaveLength(0);
+    });
+
+    it('omits both version arguments when neither is declared', async () => {
+      connectedWith(approvalTools());
+      withConnectorManager({
+        permissions: { updateConnector: true },
+        takesIfMatch: false,
+      });
+      await renderEditTestStep(registered('jira'));
+      await screen.findByText('Everything runs.');
+      await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+
+      await waitFor(() => expect(setConnectorApprovalCalls()).toHaveLength(1));
+      const args = setConnectorApprovalCalls()[0][1];
+      expect(args).not.toHaveProperty('etag');
+      expect(args).not.toHaveProperty('ifMatch');
     });
 
     it("offers the settings where connector-manager does not know the person's rights, and says a refused save needs the right, sending it nowhere else", async () => {

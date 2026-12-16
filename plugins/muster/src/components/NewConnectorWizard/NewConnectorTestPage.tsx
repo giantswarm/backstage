@@ -461,12 +461,13 @@ export function NewConnectorTestPage() {
                   kind: 'connector-manager',
                   place: writer.place,
                   namespace,
-                  versionArgument: takesArgument(
-                    setApprovalSchema.data?.inputSchema,
-                    'etag',
-                  )
-                    ? 'etag'
-                    : 'ifMatch',
+                  versionArgument: (['etag', 'ifMatch'] as const).find(
+                    argument =>
+                      takesArgument(
+                        setApprovalSchema.data?.inputSchema,
+                        argument,
+                      ),
+                  ),
                 }
               : {
                   kind: 'muster',

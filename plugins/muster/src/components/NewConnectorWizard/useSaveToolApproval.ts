@@ -32,7 +32,7 @@ export type ToolApprovalSave = {
     | {
         kind: 'connector-manager';
         place: ConnectorPlace;
-        versionArgument: 'etag' | 'ifMatch';
+        versionArgument: 'etag' | 'ifMatch' | undefined;
         /** The connector's namespace, which `get_connector` must answer. */
         namespace: string;
       };
@@ -149,7 +149,8 @@ export function useSaveToolApproval() {
             {
               ...writer.place,
               approval,
-              ...(read.etag && { [writer.versionArgument]: read.etag }),
+              ...(writer.versionArgument &&
+                read.etag && { [writer.versionArgument]: read.etag }),
             },
             installation,
           );
