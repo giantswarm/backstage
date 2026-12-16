@@ -65,17 +65,15 @@ export function ReplaceCredentialDialog({
   request,
 }: ReplaceCredentialDialogProps) {
   const commit = request.data?.commit;
+  const explicitTitle = target && 'title' in target ? target.title : undefined;
+  const consumer = target && 'label' in target ? target.label : undefined;
+  const title =
+    explicitTitle ?? (consumer ? `Replace the credential of ${consumer}?` : '');
   return (
     <ConfirmDialog
       isOpen={target !== undefined}
       onOpenChange={open => !open && onClose()}
-      title={
-        target
-          ? 'title' in target
-            ? target.title
-            : `Replace the credential of ${target.label}?`
-          : ''
-      }
+      title={title}
       confirmLabel="Continue"
       busyLabel="Waiting for the new value…"
       isBusy={request.isPending}

@@ -125,11 +125,9 @@ export function credentialRowsOf(sources: CredentialSources): CredentialRow[] {
     const isPublic = organization?.publicNamespace === namespace;
     const owner = organization ? namespace : PLATFORM_OWNER_KEY;
     const organizationName = organization?.displayName || organization?.name;
-    const ownerLabel = organizationName
-      ? isPublic
-        ? `${organizationName} (${namespace})`
-        : organizationName
-      : sources.platformLabel;
+    const ownerLabel = isPublic
+      ? `${organizationName} (${namespace})`
+      : (organizationName ?? sources.platformLabel);
     const row = rowFor(installation, namespace, apiKeySecret, apiKeySecretKey, {
       owner,
       ownerLabel,

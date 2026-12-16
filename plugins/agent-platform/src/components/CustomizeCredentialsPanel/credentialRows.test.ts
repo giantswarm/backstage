@@ -235,7 +235,11 @@ describe('credentialRowsOf', () => {
         permissions: { member: false, manage: true },
       })),
     };
-    const [row] = credentialRowsOf(
+    const listings: Record<string, OrganizationListing> = {
+      meadow: listing,
+      cedar: manageOnly,
+    };
+    const rows = credentialRowsOf(
       sources({
         models: [
           model({ name: 'default' }),
@@ -245,15 +249,11 @@ describe('credentialRowsOf', () => {
         policies: [
           { ...policy('another-organization', 'other'), installation: 'cedar' },
         ],
-        organizationsOf: installation =>
-          installation === 'meadow'
-            ? listing
-            : installation === 'cedar'
-              ? manageOnly
-              : undefined,
+        organizationsOf: installation => listings[installation],
       }),
     );
-    expect(row.uses.map(use => use.name)).toEqual(['default']);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].uses.map(use => use.name)).toEqual(['default']);
     expect(
       credentialRowsOf(
         sources({
