@@ -1582,14 +1582,13 @@ describe('NewConnectorTestPage: Test & Tools', () => {
       });
     }
 
-    it.each([
+    describe.each([
       ['org-acme', { organization: 'acme' }],
       ['public-agents-acme', { organization: 'acme', public: true }],
       // One of the platform's Public connectors: by its name alone.
       ['public-agents', {}],
-    ])(
-      'saves the settings of a connector in %s at its place, with the etag it read, never through muster',
-      async (namespace, place) => {
+    ])('connector in %s', (namespace, place) => {
+      it('saves at its place with only ifMatch on older versions', async () => {
         wikiConnected(namespace);
         withConnectorManager({
           permissions: { updateConnector: true },
@@ -1620,8 +1619,8 @@ describe('NewConnectorTestPage: Test & Tools', () => {
           'example',
         ]);
         expect(setApprovalCalls()).toHaveLength(0);
-      },
-    );
+      });
+    });
 
     it('sends only etag when the approval tool accepts both arguments', async () => {
       connectedWith(approvalTools());
@@ -1671,9 +1670,8 @@ describe('NewConnectorTestPage: Test & Tools', () => {
       expect(setApprovalCalls()).toHaveLength(0);
     });
 
-    it.each(['conflict', 'precondition_failed'])(
-      'shows %s for a stale connector as a change made meanwhile',
-      async code => {
+    describe.each(['conflict', 'precondition_failed'])('on %s', code => {
+      it('shows the changed settings warning for a stale connector', async () => {
         connectedWith(approvalTools());
         withConnectorManager({
           permissions: { updateConnector: true },
@@ -1694,8 +1692,8 @@ describe('NewConnectorTestPage: Test & Tools', () => {
           await screen.findByText('The tool settings changed meanwhile'),
         ).toBeInTheDocument();
         expect(screen.getByText('Tool permissions')).toBeInTheDocument();
-      },
-    );
+      });
+    });
 
     it.each([
       [

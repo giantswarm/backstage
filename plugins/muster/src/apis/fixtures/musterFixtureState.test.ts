@@ -275,7 +275,7 @@ describe('the connector writes in fixture mode', () => {
       },
     );
 
-    it('saves approval with the current etag and refuses a stale one with conflict', async () => {
+    it('accepts a current etag and rejects stale ones', async () => {
       const name = named('Connected');
       const { etag } = (await call(GET, { name })) as { etag: string };
       const approval = { rule: 'Block', tools: {} };
