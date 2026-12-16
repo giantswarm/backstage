@@ -1624,38 +1624,48 @@ describe('NewConnectorTestPage: Test & Tools', () => {
       });
     });
 
-    it('sends only etag when the approval tool accepts both arguments', async () => {
-      connectedWith(approvalTools());
-      let etag = '"opened"';
-      const permissions = { updateConnector: true };
-      withConnectorManager({
-        permissions,
-        takesEtag: true,
-        getConnector: async () => ({
-          name: 'jira',
-          namespace: 'agent-platform',
-          spec: {},
-          permissions,
-          etag,
-        }),
-      });
-      await renderEditTestStep(registered('jira'));
+    describe.each([true, false])(
+      'with etag and ifMatch support set to %s',
+      takesIfMatch => {
+        it('sends only the fresh etag when supported', async () => {
+          connectedWith(approvalTools());
+          let etag = '"opened"';
+          const permissions = { updateConnector: true };
+          withConnectorManager({
+            permissions,
+            takesEtag: true,
+            takesIfMatch,
+            getConnector: async () => ({
+              name: 'jira',
+              namespace: 'agent-platform',
+              spec: {},
+              permissions,
+              etag,
+            }),
+          });
+          await renderEditTestStep(registered('jira'));
 
-      await screen.findByText('Everything runs.');
-      etag = '"changed-before-save"';
-      await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+          await screen.findByText('Everything runs.');
+          etag = '"changed-before-save"';
+          await userEvent.click(screen.getByRole('button', { name: 'Done' }));
 
-      await waitFor(() => expect(setConnectorApprovalCalls()).toHaveLength(1));
-      expect(setConnectorApprovalCalls()[0][1]).toMatchObject({
-        name: 'jira',
-        etag: '"changed-before-save"',
-      });
-      expect(setConnectorApprovalCalls()[0][1]).not.toHaveProperty('ifMatch');
-      expect(setConnectorApprovalCalls()[0][1]).not.toHaveProperty(
-        'organization',
-      );
-      expect(setApprovalCalls()).toHaveLength(0);
-    });
+          await waitFor(() =>
+            expect(setConnectorApprovalCalls()).toHaveLength(1),
+          );
+          expect(setConnectorApprovalCalls()[0][1]).toMatchObject({
+            name: 'jira',
+            etag: '"changed-before-save"',
+          });
+          expect(setConnectorApprovalCalls()[0][1]).not.toHaveProperty(
+            'ifMatch',
+          );
+          expect(setConnectorApprovalCalls()[0][1]).not.toHaveProperty(
+            'organization',
+          );
+          expect(setApprovalCalls()).toHaveLength(0);
+        });
+      },
+    );
 
     it('omits both version arguments when neither is declared', async () => {
       connectedWith(approvalTools());
