@@ -1631,6 +1631,14 @@ describe('the fixture agent-manager with tool approval', () => {
         expectedGeneration: 99,
       }),
     ).rejects.toThrow(/changed since it was read/);
+    await expect(
+      client.validateUpdate({
+        namespace: agent.namespace,
+        name: agent.name,
+        description: 'Changed.',
+        expectedGeneration: 99,
+      }),
+    ).rejects.toMatchObject({ code: 'conflict' });
   });
 
   it('refuses a write with a stale etag and takes the current one', async () => {

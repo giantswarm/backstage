@@ -322,6 +322,104 @@ describe('useUpdateAgent', () => {
     ).toBe('Changed.');
   });
 
+  it.each([{ etag: 'W/"as-read"' }, { expectedGeneration: 7 }])(
+    'writes an approval-only change with set_agent_approval alone: %j',
+    async precondition => {
+      callTool.mockResolvedValue({ toolSettings: [], grants: [] });
+      const { result } = renderWith();
+
+      await act(async () => {
+        await result.current.update({
+          namespace: 'kagent',
+          name: 'pr-reviewer',
+          ...precondition,
+          approval: { default: 'Ask' },
+        });
+      });
+
+      const writes = callTool.mock.calls.filter(
+        ([name]) => name !== 'x_agent-manager_get_agent_status',
+      );
+      expect(writes.map(([name, args]) => [name, args])).toEqual([
+        [
+          'x_agent-manager_set_agent_approval',
+          {
+            namespace: 'kagent',
+            name: 'pr-reviewer',
+            default: 'Ask',
+            ...precondition,
+          },
+        ],
+      ]);
+    },
+  );
+
+  describe('when the update answers without an etag or generation', () => {
+    function answering(reread: Record<string, unknown>) {
+      callTool.mockImplementation(async (name: string) => {
+        switch (name) {
+          case 'x_agent-manager_get_agent_status':
+            return { agent: { exists: true, generation: 3 } };
+          case 'x_agent-manager_get_agent':
+            return { name: 'pr-reviewer', namespace: 'kagent', ...reread };
+          case 'x_agent-manager_set_agent_approval':
+            return { toolSettings: [], grants: [] };
+          default:
+            return {
+              agent: { name: 'pr-reviewer', namespace: 'kagent' },
+              before: {},
+              after: {},
+              changed: ['agent.description'],
+              manifests: { ociRepository: '', helmRelease: '', values: {} },
+            };
+        }
+      });
+    }
+    const save = {
+      namespace: 'kagent',
+      name: 'pr-reviewer',
+      description: 'new',
+      etag: 'W/"as-read"',
+      approval: { default: 'Ask' as const },
+    };
+
+    it('reads the agent again and writes the settings with its etag', async () => {
+      answering({ generation: 9, etag: 'W/"read-again"' });
+      const { result } = renderWith();
+
+      await act(async () => {
+        await result.current.update(save);
+      });
+
+      expect(
+        callTool.mock.calls.find(
+          ([name]) => name === 'x_agent-manager_set_agent_approval',
+        )?.[1],
+      ).toEqual({
+        namespace: 'kagent',
+        name: 'pr-reviewer',
+        default: 'Ask',
+        etag: 'W/"read-again"',
+      });
+    });
+
+    it('writes no settings when the read again carries neither', async () => {
+      answering({});
+      const { result } = renderWith();
+
+      await act(async () => {
+        await result.current.update(save).catch(() => undefined);
+      });
+
+      await waitFor(() => {
+        expect(result.current.failure?.code).toBe('conflict');
+      });
+      expect(callTool.mock.calls.map(([name]) => name)).not.toContain(
+        'x_agent-manager_set_agent_approval',
+      );
+    });
+  });
+
   it("surfaces agent-manager's refusal for a suspended release verbatim", async () => {
     callTool.mockRejectedValue(
       new Error(

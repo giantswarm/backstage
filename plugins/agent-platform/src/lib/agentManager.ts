@@ -1225,3 +1225,14 @@ export function approvalRefusedAfterSave(
 ): boolean {
   return failure?.message.startsWith(APPROVAL_AFTER_SAVE_PREFIX) ?? false;
 }
+
+/**
+ * Whether a refusal came after an earlier write of the same save landed: the
+ * client's split update (`PartialAgentWriteError`) and the approval write
+ * after an update both begin with what was saved.
+ */
+export function savedBeforeRefusal(
+  failure: { message: string } | undefined,
+): boolean {
+  return failure?.message.startsWith('Saved:') ?? false;
+}

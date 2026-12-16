@@ -563,12 +563,15 @@ export class AgentManagerClient {
    */
   async commitUpdateAgent(update: AgentUpdate): Promise<CommitAgentResult> {
     const writes = await this.updateWrites(update);
+    // A pull request leaves the release as it was, so every proposal is
+    // composed from the same read and carries its precondition.
+    const precondition = preconditionOf(update);
     const results: CommitAgentResult[] = [];
     for (const write of writes) {
       try {
         results.push(
           await this.call<CommitAgentResult>(write.tool, {
-            ...(await this.placed(write.args)),
+            ...(await this.placed({ ...write.args, ...precondition })),
             mode: 'commit',
           }),
         );

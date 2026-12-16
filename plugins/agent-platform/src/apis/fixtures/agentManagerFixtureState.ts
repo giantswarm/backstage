@@ -2886,7 +2886,7 @@ export class AgentManagerFixtureState {
     commitsAgent(update.mode, installation);
     const agent = this.stored(installation, update.namespace, update.name);
     if (takesToolApproval(installation)) {
-      mustBeAt(installation, agent, { etag: update.etag });
+      mustBeAt(installation, agent, update);
     }
     this.checkAccessList(installation, agent, update);
     const next = this.merged(agent, update);

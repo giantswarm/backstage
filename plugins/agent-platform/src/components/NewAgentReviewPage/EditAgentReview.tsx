@@ -20,6 +20,7 @@ import {
   agentPreconditionOf,
   isStaleWriteConflict,
   noApprovalChartRefusal,
+  savedBeforeRefusal,
   supportsTags,
 } from '../../lib/agentManager';
 import { classifyCommitFailure } from '../../hooks/useAgentCommitCheck';
@@ -400,12 +401,14 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
       return;
     }
     try {
-      const result = await updating.commit(save);
+      const result = await updating.commit(
+        precondition ? { ...save, ...precondition } : save,
+      );
       setCommitted({ signature, result });
     } catch {
       // Left to `updating.failure`, rendered inline below.
     }
-  }, [updating, save, signature, changedMeanwhile]);
+  }, [updating, save, precondition, signature, changedMeanwhile]);
 
   const isBusy = updating.isUpdating || updating.isCommitting;
   const isPhone = usePhoneLayout();
@@ -580,7 +583,11 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
             <Alert
               status="warning"
               title="This agent changed since you opened it"
-              description="Someone saved its tools, settings or exceptions meanwhile. Saving now would write back what you started from, so nothing was saved. Reload the agent and make your change again."
+              description={
+                !stale && savedBeforeRefusal(updating.failure)
+                  ? 'Someone saved its tools, settings or exceptions while this save ran. Part of your change was saved, as said below; the rest was not, so it does not write back what you started from. Reload the agent and make the rest of your change again.'
+                  : 'Someone saved its tools, settings or exceptions meanwhile. Saving now would write back what you started from, so nothing was saved. Reload the agent and make your change again.'
+              }
             />
             <Button
               variant="secondary"

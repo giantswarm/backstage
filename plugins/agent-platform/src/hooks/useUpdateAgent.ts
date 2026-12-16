@@ -49,9 +49,17 @@ export type AgentUpdateOutcome = Partial<UpdateAgentResult> & {
  */
 export type AgentSave = AgentUpdate & { approval?: AgentApprovalChange };
 
-/** Whether an update carries a field beyond the agent's identity. */
+/** Fields of an update that only say which agent and which version of it. */
+const NOT_A_CHANGE = new Set([
+  'namespace',
+  'name',
+  'etag',
+  'expectedGeneration',
+]);
+
+/** Whether an update carries a field beyond the agent's identity and precondition. */
 function carriesFields(update: AgentUpdate): boolean {
-  return Object.keys(update).some(key => key !== 'namespace' && key !== 'name');
+  return Object.keys(update).some(key => !NOT_A_CHANGE.has(key));
 }
 
 /**

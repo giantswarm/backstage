@@ -916,6 +916,36 @@ describe('AgentManagerClient split updates (tool approval)', () => {
     ]);
   });
 
+  it.each([{ etag: 'W/"7"' }, { expectedGeneration: 7 }])(
+    'proposes each pull request with the precondition it read: %j',
+    async precondition => {
+      const { client, callTool } = splitting(jest.fn(async () => ({})));
+      await client.commitUpdateAgent({
+        namespace: 'kagent',
+        name: 'helper',
+        description: 'New.',
+        skills: [],
+        ...precondition,
+      });
+      expect(callTool.mock.calls.map(([, args]) => args)).toEqual([
+        {
+          namespace: 'kagent',
+          name: 'helper',
+          description: 'New.',
+          ...precondition,
+          mode: 'commit',
+        },
+        {
+          namespace: 'kagent',
+          name: 'helper',
+          skills: [],
+          ...precondition,
+          mode: 'commit',
+        },
+      ]);
+    },
+  );
+
   it('says what was saved when the second write is refused', async () => {
     const { client } = splitting(
       jest.fn(async () => ({})),

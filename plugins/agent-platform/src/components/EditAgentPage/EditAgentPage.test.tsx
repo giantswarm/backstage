@@ -1238,31 +1238,45 @@ describe('EditAgentPage', () => {
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
   });
 
-  it('proposes the change as a pull request for an agent applied from git', async () => {
-    const user = userEvent.setup();
-    const { callTool } = await renderEdit(BASE, {
-      agent: GITOPS_AGENT,
-      info: { ...INFO, capabilities: { commit: true } },
-    });
+  it.each([
+    [{}, {}],
+    [
+      { etag: 'W/"pr-reviewer-7"', generation: 7 },
+      { etag: 'W/"pr-reviewer-7"' },
+    ],
+    [{ generation: 7 }, { expectedGeneration: 7 }],
+  ])(
+    'proposes the change as a pull request with the precondition it read: %j',
+    async (read, sent) => {
+      const user = userEvent.setup();
+      const { callTool } = await renderEdit(BASE, {
+        agent: { ...GITOPS_AGENT, ...read },
+        info: { ...INFO, capabilities: { commit: true } },
+      });
 
-    await changeDescriptionAndReview(user);
-    const propose = await screen.findByRole('button', {
-      name: 'Propose changes as pull request',
-    });
-    await waitFor(() => expect(propose).toBeEnabled());
-    await user.click(propose);
+      await changeDescriptionAndReview(user);
+      const propose = await screen.findByRole('button', {
+        name: 'Propose changes as pull request',
+      });
+      await waitFor(() => expect(propose).toBeEnabled());
+      await user.click(propose);
 
-    expect(
-      await screen.findByRole('button', { name: 'Proposed' }),
-    ).toBeDisabled();
-    const [, written] = callsOf(callTool, 'x_agent-manager_update_agent').find(
-      ([, args]) => !args.dryRun,
-    )!;
-    expect(written).toMatchObject({
-      mode: 'commit',
-      description: 'Reviews every pull request.',
-    });
-  });
+      expect(
+        await screen.findByRole('button', { name: 'Proposed' }),
+      ).toBeDisabled();
+      const [, written] = callsOf(
+        callTool,
+        'x_agent-manager_update_agent',
+      ).find(([, args]) => !args.dryRun)!;
+      expect(written).toEqual({
+        namespace: 'kagent',
+        name: 'pr-reviewer',
+        mode: 'commit',
+        description: 'Reviews every pull request.',
+        ...sent,
+      });
+    },
+  );
 
   it('keeps the pull-request footer to one row at phone width', async () => {
     const layout = mockPhoneLayout();
@@ -1957,6 +1971,42 @@ describe('EditAgentPage: tool approval saves', () => {
     );
     expect(
       await screen.findByText('This agent changed since you opened it'),
+    ).toBeInTheDocument();
+  });
+
+  it('says what landed when a stale etag stops a later write of the save', async () => {
+    const user = userEvent.setup();
+    const { callTool } = await renderEdit(BASE, {
+      approval: true,
+      agent: { ...APPROVAL_AGENT, etag: 'W/"pr-reviewer-7"' },
+    });
+    await changeAllAndReview(user);
+    const original = callTool.getMockImplementation()!;
+    callTool.mockImplementation(
+      async (name: string, args: Record<string, unknown>) => {
+        if (name === 'x_agent-manager_update_agent_access') {
+          throw new Error(
+            'conflict: Operation cannot be fulfilled on helmreleases.helm.toolkit.fluxcd.io "pr-reviewer": the object has been modified; please apply your changes to the latest version and try again',
+          );
+        }
+        return original(name, args);
+      },
+    );
+    const save = screen.getByRole('button', { name: 'Save changes' });
+    await waitFor(() => expect(save).toBeEnabled());
+    await user.click(save);
+
+    expect(
+      await screen.findByText('This agent changed since you opened it'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Part of your change was saved, as said below/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/so nothing was saved/)).toBeNull();
+    expect(
+      screen.getByText(
+        /Saved: the agent's name, description, instructions and model\./,
+      ),
     ).toBeInTheDocument();
   });
 
