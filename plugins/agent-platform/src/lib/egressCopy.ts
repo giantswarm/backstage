@@ -262,6 +262,8 @@ export const BLOCKED_CONNECTIONS_COPY = {
 
   destination: {
     notFoundTitle: 'Nothing blocked here',
+    unknownInstallation: (installation: string) =>
+      `${installation} runs no agents the portal can reach, so its blocked connections cannot be read.`,
     notFound: (window: string) =>
       `The egress gateway refused no connection to this destination in the ${window}.`,
     back: 'Blocked outgoing connections',

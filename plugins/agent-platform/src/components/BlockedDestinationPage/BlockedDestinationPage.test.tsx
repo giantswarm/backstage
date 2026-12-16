@@ -148,4 +148,31 @@ describe('BlockedDestinationPage', () => {
       expect(link).toHaveAttribute('href', '/customize/netpolicies/blocked');
     }
   });
+
+  it('says an installation without metrics could not be read, not that nothing was blocked', async () => {
+    mockBlocks.mockReturnValue(
+      view({ installations: [], withoutMetrics: ['lab'] }),
+    );
+    await renderPage();
+    expect(
+      screen.getByText('Could not read the blocked connections on lab'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'lab has no metrics, so its blocked connections cannot be read.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Nothing blocked here')).not.toBeInTheDocument();
+  });
+
+  it('says an installation that runs no reachable agents could not be read', async () => {
+    mockBlocks.mockReturnValue(view({ installations: [] }));
+    await renderPage();
+    expect(
+      screen.getByText(
+        'lab runs no agents the portal can reach, so its blocked connections cannot be read.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Nothing blocked here')).not.toBeInTheDocument();
+  });
 });

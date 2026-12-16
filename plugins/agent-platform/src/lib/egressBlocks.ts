@@ -45,28 +45,63 @@ export function isBlockWindow(value: unknown): value is BlockWindow {
 const MAX_POINTS = 500;
 const MIN_STEP_SECONDS = 60;
 
-/** The labels a refusal is read by: the pod, the actor and the destination. */
-export const EGRESS_BLOCKS_QUERY = `sum by (pod, ate_atespace, ate_actor_name, scheme, host, port) (${EGRESS_REFUSALS_METRIC})`;
+const BY = 'pod, ate_atespace, ate_actor_name, scheme, host, port';
 
 /**
- * The range a window reads, in Unix seconds, snapped to its step so the
- * query key moves once a step. It starts a step before the window: a series
- * that was there before reads its count there, and only what it adds after
- * is the window's; a series born in the window has no sample before it, and
- * counts whole.
+ * How far before the window the baseline looks for a series' last sample:
+ * a scrape gap or a pod briefly down at the window's start shorter than this
+ * still gives the count the series had, so only its rises after count.
+ */
+const BASELINE_LOOKBACK = '1d';
+
+/**
+ * The refusals per pod, actor and destination at each step: the newest
+ * sample of the step before each point, so every sample up to the range's
+ * end is seen whatever Mimir's lookback.
+ */
+export function egressBlocksQuery(step: number): string {
+  return `sum by (${BY}) (last_over_time(${EGRESS_REFUSALS_METRIC}[${step}s]))`;
+}
+
+/**
+ * Each series' count at the window's start (`from`, Unix seconds): its
+ * newest sample in the day before.
+ */
+export function egressBaselineQuery(from: number): string {
+  return `sum by (${BY}) (last_over_time(${EGRESS_REFUSALS_METRIC}[${BASELINE_LOOKBACK}] @ ${from}))`;
+}
+
+/**
+ * The range a window reads, in Unix seconds. It ends now, and its points
+ * are a step apart back from there; the first point is a step after `from`,
+ * the window's start, where the baseline ({@link egressBaselineQuery}) is
+ * read.
  */
 export function blockRange(
   window: BlockWindow,
   nowMs: number,
 ): { from: number; start: number; end: number; step: number } {
   const seconds = BLOCK_WINDOW_SECONDS[window];
-  const step = Math.max(
+  const step = blockStep(window);
+  const end = Math.floor(nowMs / 1000);
+  const from = end - Math.ceil(seconds / step) * step;
+  return { from, start: from + step, end, step };
+}
+
+function blockStep(window: BlockWindow): number {
+  return Math.max(
     MIN_STEP_SECONDS,
-    Math.ceil(seconds / MAX_POINTS / 60) * 60,
+    Math.ceil(BLOCK_WINDOW_SECONDS[window] / MAX_POINTS / 60) * 60,
   );
-  const end = Math.ceil(nowMs / 1000 / step) * step;
-  const from = end - seconds;
-  return { from, start: from - step, end, step };
+}
+
+/**
+ * What a window's read is cached by: the window and the step it is in, so
+ * the read is redone once a step and never serves another window.
+ */
+export function blockRangeKey(window: BlockWindow, nowMs: number): number {
+  const step = blockStep(window);
+  return Math.floor(nowMs / 1000 / step);
 }
 
 /** One actor's refusals of one destination in the window, every pod summed. */
@@ -80,7 +115,7 @@ export type EgressBlockAttempts = {
   host?: string;
   port?: number;
   count: number;
-  /** Unix ms: the sample that saw the newest refusal. */
+  /** Unix ms: the point that saw the newest refusal, never after the range's end. */
   lastAt: number;
 };
 
@@ -94,21 +129,51 @@ function attemptsKey(a: {
   return [a.atespace, a.actor, a.scheme, a.host ?? '', a.port ?? ''].join('|');
 }
 
+/** A series' labels as one key, to find its baseline. */
+function seriesKey(metric: Record<string, string>): string {
+  return JSON.stringify(
+    Object.entries(metric).sort(([a], [b]) => a.localeCompare(b)),
+  );
+}
+
+/** A series' count at the window's start, from {@link egressBaselineQuery}. */
+export type BaselineSample = {
+  metric: Record<string, string>;
+  value: [number, string];
+};
+
 /**
- * The refusals of each actor and destination since `from` (Unix seconds),
- * from the per-pod series of {@link EGRESS_BLOCKS_QUERY}.
+ * The refusals of each actor and destination in `(from, end]` (Unix
+ * seconds), from the per-pod series of {@link egressBlocksQuery} and their
+ * counts at `from`. A series with a baseline counts only what it rose by
+ * after it; one without was born in the window and counts whole.
  */
 export function readEgressBlocks(
   series: readonly MatrixSeries[],
-  from: number,
+  range: { from: number; end: number },
+  baseline: readonly BaselineSample[] = [],
 ): EgressBlockAttempts[] {
+  const fromMs = range.from * 1000;
+  const endMs = range.end * 1000;
+  const baselineOf = new Map(
+    baseline.map(sample => [seriesKey(sample.metric), sample.value[1]]),
+  );
   const byKey = new Map<string, EgressBlockAttempts>();
   for (const one of series) {
     const atespace = one.metric.ate_atespace ?? '';
     const actor = one.metric.ate_actor_name || FOLDED;
-    for (const refusal of readEgressRefusals([one])) {
+    const before = baselineOf.get(seriesKey(one.metric));
+    const values = one.values.filter(([at]) => at * 1000 > fromMs);
+    const withBaseline: MatrixSeries = {
+      ...one,
+      values:
+        before === undefined
+          ? values
+          : [[range.from, before] as [number, string], ...values],
+    };
+    for (const refusal of readEgressRefusals([withBaseline])) {
       const at = Date.parse(refusal.at);
-      if (at < from * 1000) {
+      if (at <= fromMs) {
         continue;
       }
       const attempt = {
@@ -119,12 +184,13 @@ export function readEgressBlocks(
         port: refusal.port,
       };
       const key = attemptsKey(attempt);
+      const lastAt = Math.min(at, endMs);
       const known = byKey.get(key);
       if (known) {
         known.count += refusal.count;
-        known.lastAt = Math.max(known.lastAt, at);
+        known.lastAt = Math.max(known.lastAt, lastAt);
       } else {
-        byKey.set(key, { ...attempt, count: refusal.count, lastAt: at });
+        byKey.set(key, { ...attempt, count: refusal.count, lastAt });
       }
     }
   }

@@ -1,11 +1,12 @@
 import { useMemo } from 'react';
 import { useApi } from '@backstage/core-plugin-api';
-import { keepPreviousData, useQueries } from '@tanstack/react-query';
+import { useQueries } from '@tanstack/react-query';
 import {
   applyInstallationScope,
   mimirQueryRetry,
   useInstallations,
   useInstallationScope,
+  useMimirQueryFn,
   useMimirRangeQueryFn,
 } from '@giantswarm/backstage-plugin-gs-react';
 import type { KagentSession } from '@giantswarm/backstage-plugin-agent-platform-common';
@@ -15,17 +16,24 @@ import { kagentApiRef } from '../apis';
 import {
   allowanceOf,
   blockRange,
+  blockRangeKey,
+  type BaselineSample,
   type BlockAllowance,
   type BlockWindow,
   destinationName,
   destinationsOf,
-  EGRESS_BLOCKS_QUERY,
+  egressBaselineQuery,
+  egressBlocksQuery,
   type EgressBlockAttempts,
   type EgressDestination,
   readEgressBlocks,
   sessionIdOfActor,
 } from '../lib/egressBlocks';
-import { egressBlocksQueryKey, sessionsQueryKey } from '../lib/queryKeys';
+import {
+  EGRESS_BLOCKS_WINDOW_INDEX,
+  egressBlocksQueryKey,
+  sessionsQueryKey,
+} from '../lib/queryKeys';
 import { useKagentInstallations } from './useKagentInstallations';
 
 /** An agent, as a Session the person can read names it. */
@@ -82,8 +90,6 @@ export type EgressBlocksView = {
   isLoading: boolean;
   /** The person's Sessions, to name them, are still being read. */
   isReadingSessions: boolean;
-  /** Unix seconds: where the window starts. */
-  from: number;
   recheck: () => void;
 };
 
@@ -170,7 +176,7 @@ function join(
  * The blocked outgoing connections of the installations in the Customize
  * scope that run kagent and have metrics, over `window`: the egress
  * gateway's refusals, read from Mimir as the signed-in person, per pod
- * (`EGRESS_BLOCKS_QUERY`), grouped by destination. Everything the person's
+ * (`egressBlocksQuery`, from the count at the window's start), grouped by destination. Everything the person's
  * metrics read reaches is counted; a Session is named only where kagent lists
  * it for the person (the Sessions list's read, shared), the rest counted as
  * other Sessions. Nothing is read while `enabled` is false.
@@ -194,6 +200,7 @@ export function useEgressBlocks(options: {
   const config = useInstallations();
   const kagentApi = useApi(kagentApiRef);
   const queryRange = useMimirRangeQueryFn();
+  const query = useMimirQueryFn();
 
   const inScope = useMemo(
     () =>
@@ -218,30 +225,43 @@ export function useEgressBlocks(options: {
     ? []
     : inScope.filter(installation => metricsOff.has(installation));
 
-  const range = blockRange(window, Date.now());
+  const rangeKey = blockRangeKey(window, Date.now());
   const reads = useQueries({
     queries: installations.map(installation => ({
-      queryKey: egressBlocksQueryKey(installation, range),
-      queryFn: () =>
-        queryRange({
-          installationName: installation,
-          query: EGRESS_BLOCKS_QUERY,
-          start: String(range.start),
-          end: String(range.end),
-          step: String(range.step),
-        }),
+      queryKey: egressBlocksQueryKey(installation, window, rangeKey),
+      queryFn: async (): Promise<EgressBlockAttempts[]> => {
+        const range = blockRange(window, Date.now());
+        const [series, baseline] = await Promise.all([
+          queryRange({
+            installationName: installation,
+            query: egressBlocksQuery(range.step),
+            start: String(range.start),
+            end: String(range.end),
+            step: String(range.step),
+          }),
+          query(installation, egressBaselineQuery(range.from)),
+        ]);
+        return readEgressBlocks(
+          series.data?.result ?? [],
+          range,
+          (baseline.data?.result ?? []) as BaselineSample[],
+        );
+      },
       enabled,
       staleTime: 60_000,
       retry: mimirQueryRetry,
-      placeholderData: keepPreviousData,
+      // The last step's read while the next one loads, never another window's.
+      placeholderData: (
+        previous: EgressBlockAttempts[] | undefined,
+        previousQuery: { queryKey: readonly unknown[] } | undefined,
+      ) =>
+        previousQuery?.queryKey[EGRESS_BLOCKS_WINDOW_INDEX] === window
+          ? previous
+          : undefined,
     })),
   });
 
-  const attemptsOf = reads.map(read =>
-    read.data?.data?.result
-      ? readEgressBlocks(read.data.data.result, range.from)
-      : undefined,
-  );
+  const attemptsOf = reads.map(read => read.data);
   // The person's Sessions, only where a refusal needs naming.
   const needsSessions = withSessions
     ? installations.filter((_, index) => (attemptsOf[index]?.length ?? 0) > 0)
@@ -277,13 +297,13 @@ export function useEgressBlocks(options: {
     // `reads` and `sessionReads` are new arrays on every render; the keys
     // change with their data.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [dataKey, sessionsKey, installations.join(','), range.from],
+    [dataKey, sessionsKey, installations.join(',')],
   );
 
   const failures = installations.flatMap((installation, index) => {
-    const error = reads[index]?.error;
-    return error && !reads[index]?.data
-      ? [{ installation, message: (error as Error).message }]
+    const read = reads[index];
+    return read?.error && (!read.data || read.isPlaceholderData)
+      ? [{ installation, message: (read.error as Error).message }]
       : [];
   });
   const isLoading =
@@ -309,7 +329,6 @@ export function useEgressBlocks(options: {
     failures,
     isLoading,
     isReadingSessions,
-    from: range.from,
     recheck: () => {
       reads.forEach(read => {
         void read.refetch();

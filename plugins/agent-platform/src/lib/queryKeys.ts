@@ -631,22 +631,25 @@ export function musterAgentApprovalReportQueryKey(
   ] as const;
 }
 
+/** Where {@link egressBlocksQueryKey} holds its window. */
+export const EGRESS_BLOCKS_WINDOW_INDEX = 4;
+
 /**
- * The egress gateway's refusals on one installation over one range
+ * The egress gateway's refusals on one installation in one window, once a step
  * (`useEgressBlocks`): user-scoped like the sessions they name, so never
  * persisted.
  */
 export function egressBlocksQueryKey(
   installation: string,
-  range: { start: number; end: number; step: number },
+  window: string,
+  rangeKey: number,
 ) {
   return [
     'agent-platform',
     'kagent',
     'egress-blocks',
     installation,
-    range.start,
-    range.end,
-    range.step,
+    window,
+    rangeKey,
   ] as const;
 }

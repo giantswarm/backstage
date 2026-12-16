@@ -90,13 +90,13 @@ export function sortBlockedDestinations(
     switch (column) {
       case 'destination':
         // Ascending reads A to Z.
-        return -titleOf(a).localeCompare(titleOf(b));
+        return titleOf(a).localeCompare(titleOf(b));
       case 'sessions':
         return a.sessionCount - b.sessionCount;
       case 'lastSeen':
         return a.lastAt - b.lastAt;
       case 'installation':
-        return -a.installation.localeCompare(b.installation);
+        return a.installation.localeCompare(b.installation);
       default:
         return a.attempts - b.attempts;
     }
@@ -305,16 +305,15 @@ export function BlockedConnectionsPage() {
   let body;
   if (blocks.destinations.length === 0 && blocks.isLoading) {
     body = <LoadingIndicator label={COPY.loading} />;
-  } else if (
-    blocks.installations.length === 0 &&
-    blocks.withoutMetrics.length === 0
-  ) {
-    body = (
-      <EmptyStateCard
-        title={COPY.emptyTitle}
-        description={COPY.noInstallation}
-      />
-    );
+  } else if (blocks.installations.length === 0) {
+    // Nothing was read: the alert above names what has no metrics.
+    body =
+      blocks.withoutMetrics.length > 0 ? null : (
+        <EmptyStateCard
+          title={COPY.emptyTitle}
+          description={COPY.noInstallation}
+        />
+      );
   } else if (blocks.destinations.length === 0) {
     // What could not be read says so above; never "none" for it.
     body =

@@ -424,21 +424,27 @@ export function BlockedDestinationPage(params: BlockedDestinationParams) {
     );
   }
   if (!destination) {
+    // "Nothing blocked here" only where the installation was read.
     const failure = blocks.failures[0];
+    let notRead: string | undefined;
+    if (failure) {
+      notRead = failure.message;
+    } else if (blocks.withoutMetrics.includes(params.installation)) {
+      notRead = COPY.withoutMetrics(params.installation);
+    } else if (!blocks.installations.includes(params.installation)) {
+      notRead = COPY.destination.unknownInstallation(params.installation);
+    }
     return (
       <ShellPage title={named} {...frame}>
         <EmptyStateCard
           title={
-            failure
+            notRead
               ? COPY.readFailure(params.installation)
               : COPY.destination.notFoundTitle
           }
           description={
-            failure
-              ? failure.message
-              : COPY.destination.notFound(
-                  BLOCK_WINDOW_LABELS[window].toLowerCase(),
-                )
+            notRead ??
+            COPY.destination.notFound(BLOCK_WINDOW_LABELS[window].toLowerCase())
           }
           actions={
             listHref ? (

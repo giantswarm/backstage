@@ -8,7 +8,10 @@ import {
 
 import type { EgressBlocksView } from '../../hooks/useEgressBlocks';
 import { networkPoliciesRouteRef } from '../../routes';
-import { BlockedConnectionsPage } from './BlockedConnectionsPage';
+import {
+  BlockedConnectionsPage,
+  sortBlockedDestinations,
+} from './BlockedConnectionsPage';
 import { FOLDED, NPM, TCP, view } from './testDestinations';
 
 const mockBlocks = jest.fn<EgressBlocksView, [{ window: string }]>();
@@ -131,5 +134,76 @@ describe('BlockedConnectionsPage', () => {
       within(list).getByRole('link', { name: 'https://registry.npmjs.org' }),
     ).toBeInTheDocument();
     expect(within(list).getByText(/Can be allowed: Yes/)).toBeInTheDocument();
+  });
+
+  it('shows only that nothing in scope has metrics, never that nothing was blocked', async () => {
+    mockBlocks.mockReturnValue(
+      view({ installations: [], withoutMetrics: ['lab'] }),
+    );
+    await renderPage();
+    expect(
+      screen.getByText(
+        'lab has no metrics, so its blocked connections cannot be read.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('No blocked connections'),
+    ).not.toBeInTheDocument();
+  });
+
+  it('sorts by its header: a column ascending reads A to Z', async () => {
+    mockBlocks.mockReturnValue(view({ destinations: [TCP, NPM, FOLDED] }));
+    await renderPage();
+    const titles = () =>
+      within(screen.getByRole('grid'))
+        .getAllByRole('row')
+        .slice(1)
+        .map(row => within(row).getAllByRole('rowheader')[0].textContent);
+
+    await userEvent.click(
+      screen.getByRole('columnheader', { name: /Destination/ }),
+    );
+    expect(titles()).toEqual([
+      'https://registry.npmjs.org',
+      'tcp://db.example.internal:5432',
+      'Unnamed hosthttps',
+    ]);
+    await userEvent.click(
+      screen.getByRole('columnheader', { name: /Destination/ }),
+    );
+    expect(titles()).toEqual([
+      'Unnamed hosthttps',
+      'tcp://db.example.internal:5432',
+      'https://registry.npmjs.org',
+    ]);
+  });
+});
+
+describe('sortBlockedDestinations', () => {
+  const at = (installation: string) => ({ ...NPM, installation });
+
+  it('orders the environment A to Z ascending and Z to A descending', () => {
+    const rows = [at('beta'), at('alpha'), at('gamma')];
+    expect(
+      sortBlockedDestinations(rows, {
+        column: 'installation',
+        direction: 'ascending',
+      }).map(row => row.installation),
+    ).toEqual(['alpha', 'beta', 'gamma']);
+    expect(
+      sortBlockedDestinations(rows, {
+        column: 'installation',
+        direction: 'descending',
+      }).map(row => row.installation),
+    ).toEqual(['gamma', 'beta', 'alpha']);
+  });
+
+  it('orders the attempts fewest first ascending', () => {
+    expect(
+      sortBlockedDestinations([NPM, FOLDED, TCP], {
+        column: 'attempts',
+        direction: 'ascending',
+      }).map(row => row.attempts),
+    ).toEqual([3, 5, 21]);
   });
 });

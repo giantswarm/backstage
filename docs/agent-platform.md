@@ -609,12 +609,18 @@ the installation, not only the person's own.
 The counter is read per gateway pod (`sum by (pod, …)`) and each series' rises
 are added up by `readEgressRefusals`, the reader the session page uses, so a
 pod that restarts (its counter starts again at zero) is not counted twice.
-`increase()` would miss a series' first value, since a series is born at its
-first refusal. The range starts one step before the window, so a series that
-existed before it has a baseline and only its rises inside the window count.
-**Time range** is 24 hours, 7 days (the default, left out of the address) or
-30 days (`?window=24h|7d|30d`); the gateway's series bound and Mimir's
-retention set what older data there is.
+The range query reads `last_over_time(…[<step>])` at points a step apart,
+ending now, so every sample up to now is seen whatever Mimir's lookback; an
+instant query reads each series' count at the window's start
+(`last_over_time(…[1d] @ <start>)`), so only its rises after count even when
+the start has no sample. A series with no sample in the day before the window
+counts whole, as one born in it. Last seen is the point that saw the newest
+rise, never later than now: up to one step after the refusal (3 minutes in 24
+hours, 21 in 7 days, 87 in 30 days). The read is cached per window and step,
+and a new window shows loading until it answers; a read that fails is named
+with Check again. **Time range** is 24 hours, 7 days (the default, left out
+of the address) or 30 days (`?window=24h|7d|30d`); the gateway's series bound
+and Mimir's retention set what older data there is.
 
 One row per destination and installation, most attempts first: the
 **Destination** (the origin as an egress setting writes it, `scheme://host:port`
@@ -635,6 +641,11 @@ alert gives (`useEgressRemedy`, read only here and only where
 person's are counted with their namespaces ("1 other session in … was refused
 it 4 times. It is not yours, so it is not named."), as are attempts from an
 actor the gateway folded (`ate_actor_name="other"`).
+
+Where no installation in scope has metrics, the list shows only the alert
+naming them; a destination's page on an installation without metrics, or one
+whose agents the portal cannot reach, says it could not be read, never
+"Nothing blocked here".
 
 On `/customize/netpolicies`, `BlockedConnectionsNotice` reads the last 30
 days without sessions and, only when something was refused, says how many

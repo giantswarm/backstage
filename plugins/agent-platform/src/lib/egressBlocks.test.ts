@@ -1,10 +1,13 @@
 import {
   allowanceOf,
   blockRange,
+  blockRangeKey,
   destinationIdOf,
   destinationName,
   destinationParams,
   destinationsOf,
+  egressBaselineQuery,
+  egressBlocksQuery,
   readEgressBlocks,
   sessionIdOfActor,
 } from './egressBlocks';
@@ -20,42 +23,94 @@ const labels = (extra: Record<string, string>) => ({
 });
 
 describe('blockRange', () => {
-  it('snaps to its step and starts a step before the window', () => {
-    const range = blockRange('24h', 1_000_000_000_500);
-    expect(range.step).toBe(180);
-    expect(range.end % range.step).toBe(0);
-    expect(range.end - range.from).toBe(24 * 3600);
-    expect(range.from - range.start).toBe(range.step);
+  it.each(['24h', '7d', '30d'] as const)(
+    'ends now, its points a step apart back from there, in %s',
+    window => {
+      const nowMs = 1_000_000_000_500;
+      const range = blockRange(window, nowMs);
+      // The newest samples are read in every window: the last point is now.
+      expect(range.end).toBe(1_000_000_000);
+      expect((range.end - range.start) % range.step).toBe(0);
+      expect(range.start - range.from).toBe(range.step);
+      expect(range.end - range.from).toBeGreaterThanOrEqual(
+        { '24h': 24, '7d': 7 * 24, '30d': 30 * 24 }[window] * 3600,
+      );
+      expect(range.end - range.from).toBeLessThan(
+        { '24h': 24, '7d': 7 * 24, '30d': 30 * 24 }[window] * 3600 + range.step,
+      );
+    },
+  );
+
+  it('reads every sample of each step, not only the last five minutes', () => {
+    expect(egressBlocksQuery(1260)).toContain(
+      'last_over_time(agentgateway_atenet_egress_refusals_total[1260s])',
+    );
+    expect(egressBaselineQuery(1000)).toContain('[1d] @ 1000');
+  });
+
+  it('keys a read by its window and step', () => {
+    const nowMs = 1_000_000_000_500;
+    expect(blockRangeKey('7d', nowMs)).toBe(blockRangeKey('7d', nowMs + 1000));
+    expect(blockRangeKey('7d', nowMs)).not.toBe(
+      blockRangeKey('7d', nowMs + 1260_000),
+    );
   });
 });
 
 describe('readEgressBlocks', () => {
-  const from = 1000;
+  const range = { from: 1000, end: 1200 };
 
-  it('counts only what a series added in the window', () => {
+  it('counts only what a series added after its count at the start', () => {
     const [attempts] = readEgressBlocks(
       [
         {
           metric: labels({}),
-          // 4 before the window, then 2 more in it.
           values: [
-            [900, '4'],
-            [1000, '4'],
-            [1100, '6'],
+            [1100, '4'],
+            [1200, '6'],
           ],
         },
       ],
-      from,
+      range,
+      [{ metric: labels({}), value: [1000, '4'] }],
     );
-    expect(attempts).toMatchObject({ count: 2, lastAt: 1_100_000 });
+    expect(attempts).toMatchObject({ count: 2, lastAt: 1_200_000 });
+  });
+
+  it('takes the baseline, not the lifetime total, when the start has no sample', () => {
+    // A counter at 1000 from months back, its first sample in the window
+    // after a scrape gap: only the 3 it rose by count.
+    const attempts = readEgressBlocks(
+      [{ metric: labels({}), values: [[1200, '1003']] }],
+      range,
+      [{ metric: labels({}), value: [1000, '1000'] }],
+    );
+    expect(attempts[0].count).toBe(3);
+    // Unchanged since the baseline: nothing in the window.
+    expect(
+      readEgressBlocks(
+        [{ metric: labels({}), values: [[1200, '1000']] }],
+        range,
+        [{ metric: labels({}), value: [1000, '1000'] }],
+      ),
+    ).toEqual([]);
   });
 
   it('counts a series born in the window whole', () => {
     const [attempts] = readEgressBlocks(
-      [{ metric: labels({}), values: [[1060, '3']] }],
-      from,
+      [{ metric: labels({}), values: [[1100, '3']] }],
+      range,
+      [{ metric: labels({ pod: 'egress-9' }), value: [1000, '50'] }],
     );
     expect(attempts.count).toBe(3);
+  });
+
+  it('never dates a refusal after the end of its range', () => {
+    const [attempts] = readEgressBlocks(
+      [{ metric: labels({}), values: [[1260, '3']] }],
+      range,
+    );
+    expect(attempts.lastAt).toBe(1_200_000);
   });
 
   it('adds the pods, each read on its own, so a restart is no fall of the sum', () => {
@@ -63,23 +118,22 @@ describe('readEgressBlocks', () => {
       [
         {
           metric: labels({ pod: 'egress-1' }),
-          values: [
-            [900, '5'],
-            [1000, '5'],
-            [1100, '7'],
-          ],
+          values: [[1100, '7']],
         },
         {
           // Restarted: counts from zero again.
           metric: labels({ pod: 'egress-2' }),
           values: [
-            [900, '9'],
-            [1000, '1'],
-            [1100, '2'],
+            [1100, '1'],
+            [1200, '2'],
           ],
         },
       ],
-      from,
+      range,
+      [
+        { metric: labels({ pod: 'egress-1' }), value: [1000, '5'] },
+        { metric: labels({ pod: 'egress-2' }), value: [1000, '9'] },
+      ],
     );
     // 2 on the first pod; 1 after the restart and 1 more on the second.
     expect(attempts.count).toBe(4);
@@ -91,7 +145,7 @@ describe('readEgressBlocks', () => {
         { metric: labels({ host: 'other' }), values: [[1100, '1']] },
         { metric: labels({ ate_actor_name: 'other' }), values: [[1100, '2']] },
       ],
-      from,
+      range,
     );
     expect(attempts).toEqual(
       expect.arrayContaining([
