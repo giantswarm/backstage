@@ -9,8 +9,10 @@ import {
   readNestedTokenUsage,
   readMusterMetaCall,
   readProposedCall,
+  readTaskUsage,
   readTokenUsage,
   unwrapProxiedCall,
+  USAGE_EXTENSION_URI,
 } from './kagentParts';
 
 // The toolservers of an agent named meadow-agent: its carrier and muster.
@@ -333,6 +335,45 @@ describe('readUsageReport', () => {
   it('reads nothing from a bag that counts no tokens', () => {
     expect(readUsageReport({ 'kagent.dev/a2a/usage': {} })).toBeUndefined();
     expect(readUsageReport(undefined)).toBeUndefined();
+  });
+});
+
+describe('readTaskUsage', () => {
+  it('reads the usage extension payload kagent stores on a task', () => {
+    expect(USAGE_EXTENSION_URI).toBe('https://kagent.dev/extensions/usage/v1');
+    expect(
+      readTaskUsage({
+        [USAGE_EXTENSION_URI]: {
+          inputTokens: 1_300,
+          outputTokens: 210,
+          reasoningTokens: 40,
+          cachedInputTokens: 800,
+          totalTokens: 1_550,
+          models: [{ model: 'gpt-4o', inputTokens: 1_300, totalTokens: 1_550 }],
+        },
+      }),
+    ).toEqual({ total: 1_550, prompt: 1_300, completion: 210 });
+  });
+
+  it('derives a missing total from the parts, reasoning included', () => {
+    expect(
+      readTaskUsage({
+        [USAGE_EXTENSION_URI]: {
+          inputTokens: 100,
+          outputTokens: 20,
+          reasoningTokens: 5,
+        },
+      }),
+    ).toEqual({ total: 125, prompt: 100, completion: 20 });
+  });
+
+  it.each([
+    ['no metadata', undefined],
+    ['no payload', { 'kagent.dev/a2a/usage': { promptTokenCount: 10 } }],
+    ['a payload that is not an object', { [USAGE_EXTENSION_URI]: 'n/a' }],
+    ['a payload counting nothing', { [USAGE_EXTENSION_URI]: {} }],
+  ])('reads nothing from %s', (_, metadata) => {
+    expect(readTaskUsage(metadata)).toBeUndefined();
   });
 });
 

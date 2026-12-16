@@ -220,6 +220,77 @@ describe('buildTimeline', () => {
     expect(timelineFor(askUserPending).context).toBeUndefined();
   });
 
+  describe('usage extension', () => {
+    const EXTENSION = 'https://kagent.dev/extensions/usage/v1';
+
+    it('counts a Harness turn from its task total alone', () => {
+      // The claude and codex Harnesses write no per-message bag.
+      const turn = {
+        ...adkTurn('t', [{}]),
+        metadata: {
+          [EXTENSION]: {
+            inputTokens: 1_300,
+            outputTokens: 210,
+            reasoningTokens: 40,
+            cachedInputTokens: 800,
+            totalTokens: 1_550,
+          },
+        },
+      } as A2aTaskWire;
+
+      const timeline = buildTimeline([turn]);
+
+      expect(timeline.tokens).toEqual({
+        total: 1_550,
+        prompt: 1_300,
+        completion: 210,
+      });
+      expect(timeline.context).toEqual({ tokens: 1_550, perCall: false });
+    });
+
+    it("does not add an ADK turn's total to its per-call bags", () => {
+      // The Go ADK writes a bag per call and the task total for the same calls.
+      const turn = {
+        ...adkTurn('t', [
+          { promptTokenCount: 1_000, candidatesTokenCount: 100 },
+          { promptTokenCount: 1_200, candidatesTokenCount: 50 },
+        ]),
+        metadata: {
+          [EXTENSION]: {
+            inputTokens: 2_200,
+            outputTokens: 150,
+            reasoningTokens: 0,
+            cachedInputTokens: 0,
+            totalTokens: 2_350,
+          },
+        },
+      } as A2aTaskWire;
+
+      const timeline = buildTimeline([turn]);
+
+      expect(timeline.tokens).toEqual({
+        total: 2_350,
+        prompt: 2_200,
+        completion: 150,
+      });
+      expect(timeline.context).toEqual({ tokens: 1_250, perCall: true });
+    });
+
+    it('sums each task total across turns', () => {
+      const turn = (id: string, totalTokens: number) =>
+        ({
+          ...adkTurn(id, [{}]),
+          metadata: {
+            [EXTENSION]: { inputTokens: totalTokens, totalTokens },
+          },
+        }) as A2aTaskWire;
+
+      expect(buildTimeline([turn('a', 500), turn('b', 700)]).tokens.total).toBe(
+        1_200,
+      );
+    });
+  });
+
   it("marks a claude Harness turn's total as not one call's", () => {
     expect(timelineFor(claudeHarness).context).toEqual({
       tokens: 71338,
