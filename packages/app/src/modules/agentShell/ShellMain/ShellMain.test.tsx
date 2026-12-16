@@ -2,7 +2,8 @@ import {
   SidebarPinStateProvider,
   sidebarConfig,
 } from '@backstage/core-components';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
+import { MemoryRouter, useNavigate } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 import {
   RAIL_COLLAPSED_WIDTH,
@@ -53,7 +54,9 @@ function renderBesideRail({
   isPinned = true,
   isMobile = false,
 }: { isPinned?: boolean; isMobile?: boolean } = {}) {
-  const view = render(<BesideRail isPinned={isPinned} isMobile={isMobile} />);
+  const view = render(<BesideRail isPinned={isPinned} isMobile={isMobile} />, {
+    wrapper: MemoryRouter,
+  });
   return {
     content: document.getElementById('content') as HTMLElement,
     rerender: (next: { isPinned?: boolean; isMobile?: boolean }) =>
@@ -72,6 +75,7 @@ describe('ShellMain', () => {
       <ShellMain>
         <h1>Customize</h1>
       </ShellMain>,
+      { wrapper: MemoryRouter },
     );
 
     expect(screen.getAllByRole('main')).toHaveLength(1);
@@ -85,12 +89,55 @@ describe('ShellMain', () => {
           <h1>Catalog</h1>
         </main>
       </ShellMain>,
+      { wrapper: MemoryRouter },
     );
 
     const mains = screen.getAllByRole('main');
     expect(mains).toHaveLength(1);
     expect(mains[0].tagName).toBe('MAIN');
     expect(document.getElementById('content')).not.toHaveAttribute('role');
+  });
+
+  describe('on navigation', () => {
+    let navigate: ReturnType<typeof useNavigate>;
+    let scrollTo: jest.SpyInstance;
+
+    function Page() {
+      navigate = useNavigate();
+      return <h1>Sessions</h1>;
+    }
+
+    beforeEach(() => {
+      scrollTo = jest
+        .spyOn(window, 'scrollTo')
+        .mockImplementation(() => undefined);
+      // A session, the page a person leaves from the phone bar's Sessions
+      // entry. The section's own router does not scroll (SessionsRouter).
+      render(
+        <MemoryRouter initialEntries={['/sessions/meadow/1234']}>
+          <ShellMain>
+            <Page />
+          </ShellMain>
+        </MemoryRouter>,
+      );
+      scrollTo.mockClear();
+    });
+
+    afterEach(() => scrollTo.mockRestore());
+
+    it('opens the page a link leads to at its top', () => {
+      act(() => navigate('/sessions'));
+      expect(scrollTo).toHaveBeenCalledWith(0, 0);
+    });
+
+    it('leaves Back and Forward to the browser', () => {
+      act(() => navigate('/sessions'));
+      scrollTo.mockClear();
+
+      act(() => navigate(-1));
+      act(() => navigate(1));
+      expect(scrollTo).not.toHaveBeenCalled();
+    });
   });
 
   describe('beside the rail', () => {
@@ -156,6 +203,7 @@ describe('ShellMain', () => {
               </PhonePinState>
             </SidebarPinStateProvider>
           </RailWidthProvider>,
+          { wrapper: MemoryRouter },
         );
         const content = document.getElementById('content') as HTMLElement;
         expect(offset(content)).toBe(
