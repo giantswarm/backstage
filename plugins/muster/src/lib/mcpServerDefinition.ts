@@ -381,7 +381,9 @@ export function takesArgument(
     | 'requestMeta'
     | 'approval'
     | 'preset'
-    | 'expectedGeneration',
+    | 'expectedGeneration'
+    | 'organization'
+    | 'ifMatch',
 ): boolean {
   return Boolean(inputSchema?.properties?.[argument]);
 }

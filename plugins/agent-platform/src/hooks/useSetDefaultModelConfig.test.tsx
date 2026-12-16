@@ -58,10 +58,6 @@ jest.mock('../components/OrganizationDirectoryProvider', () => ({
     discoveryFailureOf: () => undefined,
   }),
 }));
-jest.mock('@backstage/frontend-plugin-api', () => ({
-  ...jest.requireActual('@backstage/frontend-plugin-api'),
-  useRouteRef: () => () => '/credential-form',
-}));
 
 function setup() {
   const wrapper = ({ children }: PropsWithChildren) => (
@@ -110,7 +106,7 @@ it('sets the installation default through agent-manager without a credential val
       requestId: expect.any(String),
     },
     'gazelle',
-    { urlElicitation: false },
+    { urlElicitation: true, waitForPage: true },
   );
   expect(analyticsApi.captureEvent).toHaveBeenCalledTimes(1);
   expect(analyticsApi.captureEvent).toHaveBeenCalledWith(
@@ -157,23 +153,23 @@ it("moves the mark of an organization's public model by the organization's name 
       requestId: expect.any(String),
     },
     'gazelle',
-    { urlElicitation: false },
+    { urlElicitation: true, waitForPage: true },
   );
 });
 
-it('opens the credential form when the default operation needs a missing credential', async () => {
+it('refuses a move whose missing key was not saved, saying nothing was written', async () => {
   mockCallTool.mockResolvedValue({
     pending: true,
-    credentialOperation: 'a1'.repeat(24),
+    credentials: [
+      { secret: 'tenant-credential-sonnet', key: 'apiKey', state: 'missing' },
+    ],
   });
   const { result } = setup();
-  let saved;
   await act(async () => {
-    saved = await result.current.setDefault({
-      modelConfig: model,
-    });
+    await expect(
+      result.current.setDefault({ modelConfig: model }),
+    ).rejects.toThrow('The key was not saved, so nothing was written.');
   });
-  expect(saved).toEqual({ form: '/credential-form' });
   expect(analyticsApi.captureEvent).not.toHaveBeenCalled();
 });
 
@@ -299,7 +295,7 @@ describe('in an organization applied from git, where agent-manager opens pull re
       'x_agent-manager_set_organization_model',
       expect.objectContaining({ default: true, mode: 'commit' }),
       'gazelle',
-      { urlElicitation: false },
+      { urlElicitation: true, waitForPage: true },
     );
     expect(saved).toEqual({ commit: PULL_REQUEST });
     await waitFor(() =>

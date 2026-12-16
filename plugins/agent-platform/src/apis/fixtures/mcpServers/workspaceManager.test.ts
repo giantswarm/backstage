@@ -213,6 +213,14 @@ describe('the fixture workspace-manager', () => {
       resourceVersion: workspace.resourceVersion,
     });
     expect(updated.resourceVersion).not.toBe(workspace.resourceVersion);
+    expect(updated.etag).not.toBe(workspace.etag);
+    expect(
+      (
+        await refusalOf(
+          client.updateWorkspace({ name, sources, etag: workspace.etag }),
+        )
+      ).kind,
+    ).toBe('conflict');
     expect(updated.sources).toEqual(sources);
     expect(updated.activeSync?.trigger).toBe('change');
     expect(

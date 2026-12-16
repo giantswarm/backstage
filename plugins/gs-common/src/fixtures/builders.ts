@@ -173,6 +173,12 @@ export type FixtureInstallation = FixtureShows & {
   name: string;
   state: InstallationState;
   governance: GovernanceMode;
+  /**
+   * Whether its muster serves connector-manager (0.3.0 or later), which the
+   * portal reads the person's rights on a connector from and writes its tool
+   * settings through.
+   */
+  connectorManager: boolean;
 };
 
 export type FixtureOrganization = FixtureShows & {
@@ -376,7 +382,8 @@ const INSTALLATION_SHOWS: Record<InstallationState, string> = {
  * Installations: {@link FIXTURE_INSTALLATIONS} first, the ones fixture mode
  * serves, whatever the name length; any beyond them have made-up names and
  * are not served. The base data set has two reachable and one unreachable.
- * The second one's muster is governed, every other trusted.
+ * The second one's muster is governed, every other trusted, and serves no
+ * connector-manager, which every other does.
  */
 export function buildInstallations(
   context: BuilderContext,
@@ -396,6 +403,7 @@ export function buildInstallations(
         name: FIXTURE_INSTALLATIONS[index] ?? name(nameLength).name,
         state,
         governance,
+        connectorManager: index !== 1,
         shows: INSTALLATION_SHOWS[state],
       };
     },
@@ -571,7 +579,7 @@ const AGENT_SEED_SHOWS: Record<AgentSeed, string> = {
   writesWithdrawn:
     'Not ready, its writes withdrawn by a fresh read: Update all skills to latest…, opened 15 seconds after the page loads, reads the agent again and says You can no longer change this agent.',
   approvalException:
-    "Ready, with an Allow someone else granted on a tool of its organization's wiki that asks first: the Tools tab lists the tool, and Edit's Tools step says only the wiki's admins can allow it.",
+    "Ready, with an Allow someone else granted on a tool of its organization's wiki that asks first: the Tools tab lists the tool.",
 };
 
 /** An agent's note, by its state, its release and its organization. */
@@ -797,18 +805,57 @@ export function buildConnectors(
 }
 
 /**
+ * What connector-manager's fixture answers for the person's right to change
+ * an organization's connector (`permissions.updateConnector`), by their role
+ * in the organization: so the three answers each show on a connector.
+ */
+export const FIXTURE_UPDATE_CONNECTOR: Record<
+  OrganizationRole,
+  boolean | undefined
+> = {
+  admin: true,
+  user: false,
+  editor: undefined,
+  none: false,
+};
+
+/** The note of an organization's own connector, by what changes it. */
+function organizationConnectorShows(
+  role: OrganizationRole,
+  connectorManager: boolean,
+): string {
+  if (!connectorManager) {
+    return "An organization's own connector, connected and reviewed: Edit is off, and no Change tool settings, as no connector-manager runs here to save them.";
+  }
+  const canUpdate = FIXTURE_UPDATE_CONNECTOR[role];
+  if (canUpdate === true) {
+    return "An organization's own connector, connected and reviewed: Change tool settings opens its Tool permissions, which connector-manager saves; Edit stays off.";
+  }
+  if (canUpdate === false) {
+    return "An organization's own connector, connected and reviewed: connector-manager says you may not change it, so Edit and Change tool settings are off, naming the right it needs.";
+  }
+  return "An organization's own connector, connected and reviewed: connector-manager does not know your rights on it, so Change tool settings is offered, and its Done is refused, naming the right it needs.";
+}
+
+/**
  * The connectors of the organizations' own namespaces: one MCPServer in each
  * ready organization's namespace, which muster serves to that organization's
  * agents. Drawn from no random number, so adding them left every other list
  * as it was.
  */
 export function buildOrganizationConnectors(
+  installations: readonly FixtureInstallation[],
   organizations: readonly FixtureOrganization[],
   settings: BuilderSettings<ConnectorState> = {},
 ): FixtureConnector[] {
   if (settings.count === 0) {
     return [];
   }
+  const withConnectorManager = new Set(
+    installations
+      .filter(installation => installation.connectorManager)
+      .map(installation => installation.name),
+  );
   return organizations.flatMap(organization =>
     organization.state === 'ready' && organization.namespace
       ? [
@@ -821,8 +868,10 @@ export function buildOrganizationConnectors(
             url: `https://wiki.${organization.name}.example.com/mcp`,
             state: 'Connected' as const,
             toolsCount: 6,
-            shows:
-              "An organization's own connector, connected and reviewed, which you have no rights to edit.",
+            shows: organizationConnectorShows(
+              organization.role,
+              withConnectorManager.has(organization.installation),
+            ),
           },
         ]
       : [],
@@ -936,8 +985,9 @@ export function buildPublicConnectors(
     url: `https://handbook.${name}.example.com/mcp`,
     state: 'Connected' as const,
     toolsCount: 4,
-    shows:
-      "Another organization's connector (Quince's), shared with everyone, which you have no rights to edit.",
+    shows: installation.connectorManager
+      ? "Another organization's connector (Quince's), shared with everyone: Change tool settings is off, as Quince is none of your organizations, and connector-manager finds a connector only by its organization."
+      : "Another organization's connector (Quince's), shared with everyone: Edit is off, and no Change tool settings, as no connector-manager runs here to save them.",
   }));
 }
 

@@ -34,6 +34,7 @@ change needs something the rules do not settle, it needs a decision first.
 /customize/connectors/<inst>/<server>/tools/<tool>[/run|/usage]
 /customize/connectors/<inst>/<server>/edit[/sign-in|/test]
 /customize/connectors/<inst>/-/<ns>/<server>[/<tab>|/tools/<tool>[/run|/usage]]   an organization's
+/customize/connectors/<inst>/-/<ns>/<server>/edit/test   an organization's tool settings (connector-manager)
 /customize/models[/new]
 /customize/models/<inst>/<ns>/<name>[/usage|/used-by]
 /customize/models/<inst>/<ns>/<name>/edit

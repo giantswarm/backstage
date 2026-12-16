@@ -384,20 +384,6 @@ export function approvalRefusalNote(reason: string): {
   };
 }
 
-/**
- * Whether the caller is a connector admin, as muster reports it on the
- * connector's tools: `false` when any tool says not, `true` when one says
- * so, undefined when none says (no tools, an older muster).
- */
-export function connectorAdminOf(
-  tools: readonly { connectorAdmin?: boolean }[],
-): boolean | undefined {
-  if (tools.some(tool => tool.connectorAdmin === false)) {
-    return false;
-  }
-  return tools.some(tool => tool.connectorAdmin === true) ? true : undefined;
-}
-
 /** The tool's own name: its exposed name without the connector's prefix. */
 export function approvalKeyOf(name: string, prefix: string): string {
   return name.startsWith(`${prefix}_`) ? name.slice(prefix.length + 1) : name;

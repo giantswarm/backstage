@@ -330,11 +330,6 @@ describe('getTelemetryPageViewPayload', () => {
       '/organizations/:installation/:name/*',
     ],
     [
-      `/organizations/acme-prod/payments/credentials/${'a1'.repeat(24)}`,
-      { page: 'Organization credential form' },
-      '/organizations/:installation/:name/credentials/:operation',
-    ],
-    [
       '/organizations/acme-prod/payments/whatever',
       { page: 'Organization detail', view: 'redirect' },
       '/organizations/:installation/:name/*',
@@ -558,6 +553,12 @@ describe('getTelemetryPageViewPayload', () => {
       '/customize/connectors/acme-prod/-/org-acme/wiki/edit',
       { page: 'Connector', view: 'redirect' },
       '/customize/connectors/:installation/-/:namespace/:server/*',
+    ],
+    // Its tool settings, the edit's one step it has.
+    [
+      '/customize/connectors/acme-prod/-/org-acme/wiki/edit/test',
+      { page: 'Connector registration', view: 'verify' },
+      '/customize/connectors/:installation/-/:namespace/:server/edit/test',
     ],
     [
       '/customize/connectors/acme-prod/-/org-acme/wiki/tools/x_org-acme_wiki_search',
@@ -1002,7 +1003,6 @@ describe('getTelemetryPageViewPayload', () => {
       '/customize/connectors/internal',
       '/customize/models',
       '/customize/netpolicies',
-      '/customize/models/credentials/gazelle/kagent/operation',
       '/customize/models/gazelle/agent-platform/gpt-4o',
       '/customize/models/gazelle/agent-platform/gpt-4o/usage',
       '/customize/models/gazelle/agent-platform/gpt-4o/used-by',
@@ -1050,6 +1050,7 @@ describe('getTelemetryPageViewPayload', () => {
       '/customize/connectors/gazelle/-/org-gazelle/wiki/usage',
       '/customize/connectors/gazelle/-/org-gazelle/wiki/tools/x_org-gazelle_wiki_search',
       '/customize/connectors/gazelle/-/org-gazelle/wiki/tools/x_org-gazelle_wiki_search/run',
+      '/customize/connectors/gazelle/-/org-gazelle/wiki/edit/test',
       '/customize/connectors/gazelle/jira/edit',
       '/customize/connectors/gazelle/jira/edit/sign-in',
       '/customize/connectors/gazelle/jira/edit/test',

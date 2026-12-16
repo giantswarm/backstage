@@ -114,6 +114,7 @@ export function createWorkspaceManagerFake({
 }: {
   providers: WorkspaceProvider[];
   repositories: FakeRepository[];
+  /** Seed without an etag to model a legacy manager. */
   workspaces?: Workspace[];
   /**
    * `list_owners`' answer, by provider instance; absent, the tool is refused
@@ -137,12 +138,36 @@ export function createWorkspaceManagerFake({
   const writes: Record<string, (args: any) => unknown> = {
     create_workspace: args => ({
       ...args,
+      etag: 'spec-1',
       resourceVersion: '1',
       createdAt: '2026-10-14T00:00:00Z',
       repositories: 0,
       sessions: 0,
     }),
-    update_workspace: args => ({ ...args, resourceVersion: '2' }),
+    update_workspace: args => {
+      const index = workspaces.findIndex(w => w.name === args.name);
+      const stored = workspaces[index];
+      if (!stored) {
+        throw new Error(`update workspace: not found: ${args.name}`);
+      }
+      if (
+        (args.etag !== undefined && args.etag !== stored.etag) ||
+        (args.resourceVersion !== undefined &&
+          args.resourceVersion !== stored.resourceVersion)
+      ) {
+        throw new Error(
+          'update workspace: the workspace changed since it was read; read it again and retry',
+        );
+      }
+      const updated = {
+        ...stored,
+        ...args,
+        resourceVersion: String(Number(stored.resourceVersion ?? 0) + 1),
+        ...(stored.etag !== undefined ? { etag: `${stored.etag}-next` } : {}),
+      };
+      workspaces[index] = updated;
+      return updated;
+    },
   };
 
   const tools: Record<string, (args: any) => unknown> = {

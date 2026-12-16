@@ -47,7 +47,7 @@ describe('the chart database config', () => {
     firstMessage = new Promise(received =>
       server.on('connection', socket =>
         socket.once('data', data => {
-          received(data);
+          received(Buffer.from(data));
           socket.end('N');
         }),
       ),

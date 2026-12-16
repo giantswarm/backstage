@@ -1,12 +1,15 @@
 import { TAGS_ANNOTATION } from '@giantswarm/backstage-plugin-gs-common';
 import {
+  FIXTURE_UPDATE_CONNECTOR,
   fixtureDataSet,
+  fixturePublicNamespaceOf,
   inInstallation,
   onFixtureScenarioReset,
   type ConnectorState,
   type FixtureConnector,
   type FixtureDataSet,
   type FixtureExecution,
+  type FixtureOrganization,
   type FixtureToolsetPreset,
   type GovernanceMode,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
@@ -23,6 +26,7 @@ import {
   mcpServerObjectOf,
   musterWorkflowObjectOf,
   FIXTURE_APPROVAL_UNAVAILABLE,
+  FIXTURE_MUSTER_NAMESPACE,
   fixtureNotEditorText,
   presetApprovalOf,
   reviewedApprovalOf,
@@ -230,6 +234,18 @@ export function connectorToolError(
     { status },
     status === 422 ? { kind: 'connector_refused' } : {},
   );
+}
+
+/**
+ * connector-manager's refusal, as its tools word it (`<code>: <text>`),
+ * with the status its REST API answers.
+ */
+function connectorManagerError(
+  code: string,
+  text: string,
+  status: number,
+): Error {
+  return Object.assign(new Error(`${code}: ${text}`), { status, kind: code });
 }
 
 /** muster's answer to a start or restart of a server waiting on OAuth. */
@@ -733,6 +749,153 @@ export class MusterFixtureState {
     stored.observedGeneration = stored.generation;
     this.changed(installation);
     return `Approval of MCP server '${stored.connector.name}' updated successfully`;
+  }
+
+  /**
+   * Whether the installation's muster serves connector-manager: the data
+   * set's (every installation but the second).
+   */
+  servesConnectorManager(installation: string): boolean {
+    return (
+      this.data.installations.find(i => i.name === installation)
+        ?.connectorManager ?? false
+    );
+  }
+
+  /**
+   * The connector connector-manager finds at the place `args` names: by its
+   * name alone in muster's namespace (the platform's Public connectors), or
+   * in an organization's namespace (`public`: its public namespace), the
+   * organization one of the person's in the data set. Refused in
+   * connector-manager's words otherwise.
+   */
+  private placed(
+    installation: string,
+    args: Record<string, unknown>,
+  ): {
+    stored: StoredConnector;
+    namespace: string;
+    organization?: FixtureOrganization;
+  } {
+    const name = stringOf(args.name);
+    if (!name) {
+      throw connectorManagerError('invalid_request', 'name is required', 400);
+    }
+    const organizationName = stringOf(args.organization);
+    let organization: FixtureOrganization | undefined;
+    let namespace: string | undefined;
+    if (organizationName) {
+      organization = this.data.organizations.find(
+        entry =>
+          entry.installation === installation &&
+          entry.name === organizationName &&
+          entry.namespace,
+      );
+      if (!organization || organization.role === 'none') {
+        throw connectorManagerError(
+          'forbidden',
+          `you may not list connectors (mcpservers.muster.giantswarm.io) of organization ${organizationName}`,
+          403,
+        );
+      }
+      namespace =
+        args.public === true
+          ? fixturePublicNamespaceOf(organization.name)
+          : organization.namespace;
+    }
+    const stored = this.storeOf(installation).connectors.get(
+      namespace ? `${namespace}/${name}` : name,
+    );
+    if (!stored) {
+      throw connectorManagerError(
+        'not_found',
+        `connector ${name} not found${namespace ? ` in namespace ${namespace}` : ''}`,
+        404,
+      );
+    }
+    return {
+      stored,
+      namespace: namespace ?? FIXTURE_MUSTER_NAMESPACE,
+      organization,
+    };
+  }
+
+  /**
+   * The person's right to update a connector, as connector-manager's access
+   * review answers: muster's own connectors yes; an organization's by their
+   * role in it (`FIXTURE_UPDATE_CONNECTOR`), not known for one.
+   */
+  private updateConnectorOf(
+    organization: FixtureOrganization | undefined,
+  ): boolean | undefined {
+    return organization ? FIXTURE_UPDATE_CONNECTOR[organization.role] : true;
+  }
+
+  /** A connector as connector-manager's `get_connector` answers it. */
+  private managedConnectorOf(
+    stored: StoredConnector,
+    namespace: string,
+    organization: FixtureOrganization | undefined,
+  ) {
+    const updateConnector = this.updateConnectorOf(organization);
+    return {
+      name: stored.connector.name,
+      namespace,
+      spec: stored.spec,
+      etag: `"${connectorKeyOf(stored.connector)}@${stored.generation}"`,
+      permissions: {
+        ...(updateConnector !== undefined && {
+          updateConnector,
+          deleteConnector: updateConnector,
+        }),
+      },
+    };
+  }
+
+  /** connector-manager's `get_connector`. */
+  getConnector(installation: string, args: Record<string, unknown>) {
+    const { stored, namespace, organization } = this.placed(installation, args);
+    return this.managedConnectorOf(stored, namespace, organization);
+  }
+
+  /**
+   * connector-manager's `set_connector_approval`: as `setApproval`, checked
+   * as the person (refused where they may not update the connector, and
+   * where their right is not known) and against `ifMatch`.
+   */
+  setConnectorApproval(installation: string, args: Record<string, unknown>) {
+    const { stored, namespace, organization } = this.placed(installation, args);
+    if (this.updateConnectorOf(organization) !== true) {
+      throw connectorManagerError(
+        'forbidden',
+        `you may not update connectors (mcpservers.muster.giantswarm.io) in namespace ${namespace}`,
+        403,
+      );
+    }
+    const current = this.managedConnectorOf(stored, namespace, organization);
+    if (args.ifMatch !== undefined && args.ifMatch !== current.etag) {
+      throw connectorManagerError(
+        'precondition_failed',
+        `connector ${namespace}/${stored.connector.name} has changed since you read it (ifMatch is not its etag now): read it again with get_connector and make your change on what it holds now`,
+        412,
+      );
+    }
+    const approval = approvalArgOf(
+      { preset: args.preset, approval: args.approval },
+      this.viewOf(stored, this.stateOf(stored, this.now())),
+    );
+    if (!approval) {
+      throw connectorManagerError(
+        'invalid_request',
+        'needs preset or approval',
+        400,
+      );
+    }
+    stored.spec = { ...stored.spec, approval };
+    this.written(stored);
+    stored.observedGeneration = stored.generation;
+    this.changed(installation);
+    return this.managedConnectorOf(stored, namespace, organization);
   }
 
   /**

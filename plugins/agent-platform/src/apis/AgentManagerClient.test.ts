@@ -1,14 +1,23 @@
-import type { MusterApi } from '@giantswarm/backstage-plugin-muster-react';
+import {
+  type MusterApi,
+  MusterInputNotAcceptedError,
+  MusterInputRequiredError,
+} from '@giantswarm/backstage-plugin-muster-react';
 
 import { AgentManagerError } from '../lib/agentManager';
+import { KeyNotSavedError } from '../lib/resourceResults';
 import { AgentManagerClient } from './AgentManagerClient';
 import { answeringInfo } from '../lib/__testUtils__/answeringInfo';
 
 /** muster with agent-manager; `callTool` records every tool but `get_info`. */
 function makeMusterApi(answer: () => Promise<unknown>) {
   const callTool = jest.fn(
-    async (_name: string, _args: Record<string, unknown>, _inst?: string) =>
-      answer(),
+    async (
+      _name: string,
+      _args: Record<string, unknown>,
+      _inst?: string,
+      _options?: unknown,
+    ) => answer(),
   );
   const api = { callTool: answeringInfo(callTool) };
   return { api: api as unknown as MusterApi, callTool };
@@ -63,6 +72,95 @@ describe('AgentManagerClient model endpoints', () => {
       expect(callTool).not.toHaveBeenCalled();
     },
   );
+});
+
+describe('AgentManagerClient URL elicitation writes', () => {
+  it('declares URL elicitation and waits for the page on a model write', async () => {
+    const { api, callTool } = makeMusterApi(async () => ({
+      kind: 'model',
+      name: 'model',
+    }));
+    const client = new AgentManagerClient(api, 'inst-1');
+
+    await client.setOrganizationModel({
+      namespace: 'org-acme',
+      organization: 'acme',
+      name: 'model',
+      provider: 'OpenAI',
+      model: 'test-model',
+      requestId: 'req-1',
+    });
+
+    expect(callTool).toHaveBeenCalledWith(
+      'x_agent-manager_set_organization_model',
+      expect.objectContaining({ organization: 'acme', name: 'model' }),
+      'inst-1',
+      { urlElicitation: true, waitForPage: true },
+    );
+  });
+
+  it('declares URL elicitation and waits for the page on a key replacement', async () => {
+    const { api, callTool } = makeMusterApi(async () => ({
+      kind: 'credential',
+      name: 'model-key',
+    }));
+    const client = new AgentManagerClient(api, 'inst-1');
+
+    await client.replaceOrganizationCredential({
+      namespace: 'org-acme',
+      organization: 'acme',
+      secret: 'model-key',
+      key: 'apiKey',
+      requestId: 'req-1',
+    });
+
+    expect(callTool).toHaveBeenCalledWith(
+      'x_agent-manager_replace_organization_credential',
+      {
+        organization: 'acme',
+        secret: 'model-key',
+        key: 'apiKey',
+        requestId: 'req-1',
+      },
+      'inst-1',
+      { urlElicitation: true, waitForPage: true },
+    );
+  });
+
+  it.each([
+    ['cancelled', new MusterInputNotAcceptedError('cancel')],
+    [
+      'still waited for',
+      new MusterInputRequiredError('Enter the key', [], 's'),
+    ],
+  ])(
+    'ends a write whose key page the person %s in KeyNotSavedError',
+    async (_, error) => {
+      const { api } = makeMusterApi(async () => {
+        throw error;
+      });
+      const client = new AgentManagerClient(api, 'inst-1');
+
+      await expect(
+        client.replaceOrganizationCredential({
+          namespace: 'org-acme',
+          organization: 'acme',
+          secret: 'model-key',
+          key: 'apiKey',
+          requestId: 'req-1',
+        }),
+      ).rejects.toBeInstanceOf(KeyNotSavedError);
+    },
+  );
+
+  it('declares nothing on other tools', async () => {
+    const { api, callTool } = makeMusterApi(async () => ({ deleted: true }));
+    const client = new AgentManagerClient(api, 'inst-1');
+
+    await client.deleteModel('org-acme', 'model', { organization: 'acme' });
+
+    expect(callTool.mock.calls[0]).toHaveLength(3);
+  });
 });
 
 describe('AgentManagerClient.startSession', () => {

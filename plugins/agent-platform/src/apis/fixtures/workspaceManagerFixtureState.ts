@@ -114,6 +114,10 @@ type StoredWorkspace = {
   sessionDirectories: SessionDirectory[];
 };
 
+// Only spec writes advance the fixture's resourceVersion.
+const workspaceEtag = (workspace: StoredWorkspace) =>
+  `spec-${workspace.resourceVersion}`;
+
 type InstallationState = {
   workspaces: Map<string, StoredWorkspace>;
   /** The organizations the person is a member of. */
@@ -529,6 +533,7 @@ export class WorkspaceManagerFixtureState {
       organization: workspace.organization,
       sources: workspace.sources,
       ...(workspace.sizing && { sizing: workspace.sizing }),
+      etag: workspaceEtag(workspace),
       resourceVersion: String(workspace.resourceVersion),
       createdAt: workspace.createdAt,
       ...(workspace.deletedAt !== undefined && { deleting: true }),
@@ -655,8 +660,9 @@ export class WorkspaceManagerFixtureState {
     const operation = 'update workspace';
     const workspace = this.stored(installation, operation, input.name);
     if (
-      input.resourceVersion &&
-      input.resourceVersion !== String(workspace.resourceVersion)
+      (input.etag !== undefined && input.etag !== workspaceEtag(workspace)) ||
+      (input.resourceVersion &&
+        input.resourceVersion !== String(workspace.resourceVersion))
     ) {
       throw refused(
         operation,

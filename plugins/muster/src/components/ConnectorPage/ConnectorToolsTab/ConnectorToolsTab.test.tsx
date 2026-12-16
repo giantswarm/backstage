@@ -356,7 +356,7 @@ describe('ConnectorToolsTab', () => {
 
 describe('ConnectorToolsTab: tool approval', () => {
   /** Ten tools as muster reports them on a reviewed connector. */
-  function reviewedTools(admin = true): ToolSummary[] {
+  function reviewedTools(): ToolSummary[] {
     return makeTools(10).map((tool, i) => {
       let approval: ToolSummary['approval'] = {
         setting: 'allow',
@@ -368,7 +368,7 @@ describe('ConnectorToolsTab: tool approval', () => {
       if (i === 9) {
         approval = { setting: 'ask', source: 'connector', new: true };
       }
-      return { ...tool, approval, connectorAdmin: admin };
+      return { ...tool, approval };
     });
   }
 
@@ -481,11 +481,10 @@ describe('ConnectorToolsTab: tool approval', () => {
     expect(screen.queryByText('tool_001')).toBeNull();
   });
 
-  it('says a connector nobody reviewed allows everything, and leads its admin to review it', async () => {
+  it('says a connector nobody reviewed allows everything, and leads to its review', async () => {
     const unreviewed = makeTools(4).map(tool => ({
       ...tool,
       approval: { setting: 'allow' as const, source: 'unreviewed' as const },
-      connectorAdmin: true,
     }));
     await renderApprovalTab(unreviewed);
 
@@ -506,7 +505,6 @@ describe('ConnectorToolsTab: tool approval', () => {
         source: 'connector' as const,
         new: true,
       },
-      connectorAdmin: true,
     }));
     await renderApprovalTab(created);
 
@@ -521,13 +519,12 @@ describe('ConnectorToolsTab: tool approval', () => {
     expect(screen.queryByText("Connector's rule")).toBeNull();
   });
 
-  it('offers no review to a person who is not a connector admin', async () => {
+  it('offers no review to a person who may not change the connector', async () => {
     const unreviewed = makeTools(4).map(tool => ({
       ...tool,
       approval: { setting: 'allow' as const, source: 'unreviewed' as const },
-      connectorAdmin: false,
     }));
-    await renderApprovalTab(unreviewed);
+    await renderApprovalTab(unreviewed, { mayChangeSettings: false });
 
     expect(screen.getByText('Allow — not reviewed')).toBeInTheDocument();
     expect(
@@ -540,7 +537,6 @@ describe('ConnectorToolsTab: tool approval', () => {
     const unreviewed = makeTools(2).map(tool => ({
       ...tool,
       approval: { setting: 'allow' as const, source: 'unreviewed' as const },
-      connectorAdmin: true,
     }));
     await renderApprovalTab(unreviewed, {
       settingsHref: undefined,

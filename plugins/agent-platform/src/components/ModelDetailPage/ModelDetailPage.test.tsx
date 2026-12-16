@@ -81,8 +81,8 @@ const mockKeyRequest = {
   error: null,
   data: undefined,
 };
-jest.mock('../../hooks/useOrganizationCredentialRequest', () => ({
-  useOrganizationCredentialRequest: () => mockKeyRequest,
+jest.mock('../../hooks/useReplaceOrganizationCredential', () => ({
+  useReplaceOrganizationCredential: () => mockKeyRequest,
 }));
 jest.mock('../../hooks/useOrganizationContentMode', () => ({
   useOrganizationContentModeOf: () => mockContentMode,

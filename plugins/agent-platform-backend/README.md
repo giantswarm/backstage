@@ -202,7 +202,7 @@ worth an alert.
 
 ## Configuration
 
-The origin is **derived**, not configured per installation:
+The default origin is derived per installation:
 `https://agentgateway.<baseDomain>`, where `baseDomain` comes from
 `gs.installations`. That is the `agent-platform-connectivity` chart's controller
 route hostname (`kagent.controllerRoute.hostname`, default
@@ -211,9 +211,12 @@ services through agentgateway — and the origin the chart itself writes as
 `apiBaseUrl` when it renders the Backstage app-config. It is the only route the
 portal uses to reach kagent. No path: gRPC is matched by service, not by prefix.
 
-`agentPlatform.kagent.installations` overrides this. When present it also acts
-as the **allowlist**, which is worth setting since kagent is only deployed on
-some installations:
+When the explicit `agentPlatform.kagent.installations` allowlist is absent,
+Backstage derives targets from the fleet, skipping installations with
+`gs.installations.<name>.agentPlatform.kagent.enabled: false`. When the allowlist
+is present, only its entries are used. An entry uses `apiBaseUrl` if set, then
+`gs.installations.<name>.agentPlatform.agentgateway.origin` if set, then the
+derived public origin:
 
 ```yaml
 agentPlatform:
@@ -221,7 +224,7 @@ agentPlatform:
     timeoutMs: 10000
     turnTimeoutMs: 30000
     installations:
-      lab: {} # enabled, use the derived origin
+      lab: {} # use the configured tunnel or derived public origin
       dev:
         # An in-cluster controller for local development: plaintext h2c, no
         # gateway and therefore no boundary — never a fleet shape.

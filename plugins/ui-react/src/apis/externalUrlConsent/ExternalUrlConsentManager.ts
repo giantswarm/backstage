@@ -1,6 +1,7 @@
 import type {
   ExternalUrlConsentAnswer,
   ExternalUrlConsentApi,
+  ExternalUrlConsentChoice,
   ExternalUrlConsentRequest,
   PendingExternalUrlConsent,
 } from './ExternalUrlConsentApi';
@@ -18,6 +19,12 @@ export type OpenExternalUrl = (
 export const openExternalUrl: OpenExternalUrl = (href, target) => {
   if (target === 'page') {
     window.location.assign(href);
+  } else if (target === 'popup') {
+    window.open(
+      href,
+      '_blank',
+      'popup,width=640,height=760,noopener,noreferrer',
+    );
   } else {
     window.open(href, '_blank', 'noopener,noreferrer');
   }
@@ -40,7 +47,8 @@ export class ExternalUrlConsentManager implements ExternalUrlConsentApi {
     const same = this.queue.find(
       waiting =>
         waiting.request.url === request.url &&
-        (waiting.request.target ?? 'tab') === (request.target ?? 'tab'),
+        (waiting.request.target ?? 'tab') === (request.target ?? 'tab') &&
+        Boolean(waiting.request.waiting) === Boolean(request.waiting),
     );
     if (same) {
       return same.answered;
@@ -69,14 +77,16 @@ export class ExternalUrlConsentManager implements ExternalUrlConsentApi {
     };
   }
 
-  answer(id: number, answer: ExternalUrlConsentAnswer): void {
+  answer(id: number, answer: ExternalUrlConsentChoice): void {
     const index = this.queue.findIndex(waiting => waiting.request.id === id);
     if (index < 0) {
       return;
     }
     const [waiting] = this.queue.splice(index, 1);
     const described = describeExternalUrl(waiting.request.url);
-    if (answer === 'accept' && described) {
+    if (answer === 'retry') {
+      waiting.resolve(waiting.request.waiting ? 'accept' : 'cancel');
+    } else if (answer === 'accept' && described) {
       this.openUrl(described.href, waiting.request.target ?? 'tab');
       waiting.resolve('accept');
     } else {

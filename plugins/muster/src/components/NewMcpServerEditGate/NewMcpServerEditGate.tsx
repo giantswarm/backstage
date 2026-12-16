@@ -9,20 +9,30 @@ import {
 } from '@giantswarm/backstage-plugin-ui-react';
 import {
   connectorDisplayNameOn,
+  isOrganizationServer,
+  type MCPServer,
+  mcpServerDisplayNames,
   organizationServersNamed,
   musterOwnServer,
+  serverRowDisplayName,
 } from '@giantswarm/backstage-plugin-muster-react';
 import {
   editMcpServerRouteRef,
   editMcpServerSignInRouteRef,
   editMcpServerTestRouteRef,
+  editOrganizationMcpServerTestRouteRef,
   newMcpServerRouteRef,
   newMcpServerSignInRouteRef,
   newMcpServerTestRouteRef,
 } from '../../routes';
 import { isGitOpsManaged } from '../../lib/gitops';
-import { connectorEditBlock } from '../ConnectorPage/connectorEdit';
-import { useMusterInstance } from '../MusterInstanceProvider';
+import { useConnectorWriter } from '../../hooks/useConnectorWriter';
+import {
+  connectorEditBlock,
+  SESSION_EDIT_REASON,
+  toolSettingsBlock,
+} from '../ConnectorPage/connectorEdit';
+import { useMusterInstance, useMusterSession } from '../MusterInstanceProvider';
 import { useNewMcpServerForm } from '../NewMcpServerFormProvider';
 import { useConnectorListPaths } from '../shared/hooks';
 
@@ -34,12 +44,70 @@ export type ConnectorWizardStep = 'connect' | 'sign-in' | 'test';
  * run that edits a registered connector, the edit's under the connector's
  * own address (`<installation>/<server>/edit[/<step>]`), so a reload, a
  * shared link or the browser's history lands in the same edit on the same
- * installation. Undefined while the routes are unbound.
+ * installation. An organization's connector (`namespace`) has the Test &
+ * Tools step alone (`<installation>/-/<namespace>/<server>/edit/test`), its
+ * other steps none. Undefined while the routes are unbound.
  */
 export type ConnectorWizardLinks = (
   step: ConnectorWizardStep,
-  edited?: { name?: string; installation?: string },
+  edited?: { name?: string; installation?: string; namespace?: string },
 ) => string | undefined;
+
+/**
+ * The organization's server `name` in `namespace` on `installation`, the
+ * one an organization connector's edit address names.
+ */
+function organizationServerAt(
+  servers: readonly MCPServer[],
+  installation: string | undefined,
+  namespace: string,
+  name: string | undefined,
+): MCPServer | undefined {
+  return servers.find(
+    server =>
+      server.cluster === installation &&
+      isOrganizationServer(server) &&
+      server.getNamespace() === namespace &&
+      server.getName() === name,
+  );
+}
+
+/**
+ * What people call the connector a wizard run edits: an organization's by
+ * its own server, as names may repeat across organizations; muster's own
+ * by its name on the installation.
+ */
+export function wizardServerDisplayName(
+  servers: readonly MCPServer[],
+  installation: string | undefined,
+  name: string,
+  namespace: string | undefined,
+): string {
+  if (!namespace) {
+    return connectorDisplayNameOn(servers, installation, name);
+  }
+  const server = organizationServerAt(servers, installation, namespace, name);
+  return server
+    ? serverRowDisplayName(
+        { kind: 'server', server },
+        mcpServerDisplayNames(
+          servers.filter(entry => entry.cluster === installation),
+        ),
+      )
+    : name;
+}
+
+/** The organization's server of the run's edit, by its namespace. */
+export function wizardOrganizationServer(
+  servers: readonly MCPServer[],
+  installation: string | undefined,
+  namespace: string | undefined,
+  name: string | undefined,
+): MCPServer | undefined {
+  return namespace
+    ? organizationServerAt(servers, installation, namespace, name)
+    : undefined;
+}
 
 /**
  * The Connectors tab's list, where leaving the wizard lands. The wizard is routed under the
@@ -60,6 +128,7 @@ export function useConnectorWizardLinks(): ConnectorWizardLinks {
   const editConnect = useRouteRef(editMcpServerRouteRef);
   const editSignIn = useRouteRef(editMcpServerSignInRouteRef);
   const editTest = useRouteRef(editMcpServerTestRouteRef);
+  const organizationTest = useRouteRef(editOrganizationMcpServerTestRouteRef);
   return useMemo(() => {
     const registration = {
       connect: newConnect,
@@ -72,6 +141,15 @@ export function useConnectorWizardLinks(): ConnectorWizardLinks {
       test: editTest,
     };
     return (step, edited) => {
+      if (edited?.name && edited.installation && edited.namespace) {
+        return step === 'test'
+          ? organizationTest?.({
+              installation: edited.installation,
+              namespace: edited.namespace,
+              server: edited.name,
+            })
+          : undefined;
+      }
       if (edited?.name && edited.installation) {
         return edit[step]?.({
           installation: edited.installation,
@@ -80,7 +158,15 @@ export function useConnectorWizardLinks(): ConnectorWizardLinks {
       }
       return registration[step]?.();
     };
-  }, [newConnect, newSignIn, newTest, editConnect, editSignIn, editTest]);
+  }, [
+    newConnect,
+    newSignIn,
+    newTest,
+    editConnect,
+    editSignIn,
+    editTest,
+    organizationTest,
+  ]);
 }
 
 /**
@@ -127,8 +213,14 @@ export function NewMcpServerEditGate({
   const navigate = useNavigate();
   const wizardLinks = useConnectorWizardLinks();
   const connectorsHref = useConnectorsListHref();
-  // Set on the edit addresses only.
-  const { server: editName, installation: editInstallation } = useParams();
+  // Set on the edit addresses only; `namespace` on an organization
+  // connector's.
+  const {
+    server: editName,
+    installation: editInstallation,
+    namespace: editNamespace,
+  } = useParams();
+  const { authenticated, pending: sessionPending } = useMusterSession();
   const {
     activeInstallation,
     mcpServers,
@@ -142,38 +234,76 @@ export function NewMcpServerEditGate({
     Boolean(editName) &&
     !isLoadingInstallations &&
     editInstallation !== activeInstallation;
-  const { registeredName, registeredInstallation, lastSave, startEdit, reset } =
-    useNewMcpServerForm();
+  const {
+    registeredName,
+    registeredInstallation,
+    registeredNamespace,
+    lastSave,
+    startEdit,
+    reset,
+  } = useNewMcpServerForm();
 
-  // muster's own server of that name (a family member included), which the
-  // wizard edits; else the one organization's of that name, which muster
-  // does not let it change, once muster's keys tell the two apart.
-  const organizations = editName
-    ? organizationServersNamed(
-        mcpServers.filter(s => s.cluster === editInstallation),
+  // An organization connector's address names its server. Else muster's own
+  // server of that name (a family member included), which the wizard edits;
+  // else the one organization's of that name, which muster does not let it
+  // change, once muster's keys tell the two apart.
+  const organizations =
+    editName && !editNamespace
+      ? organizationServersNamed(
+          mcpServers.filter(s => s.cluster === editInstallation),
+          editName,
+        )
+      : [];
+  const server = editNamespace
+    ? wizardOrganizationServer(
+        mcpServers,
+        editInstallation,
+        editNamespace,
         editName,
       )
-    : [];
-  const server =
-    musterOwnServer(mcpServers, editInstallation, editName) ??
-    (!isLoadingServerKeys && organizations.length === 1
-      ? organizations[0]
-      : undefined);
+    : (musterOwnServer(mcpServers, editInstallation, editName) ??
+      (!isLoadingServerKeys && organizations.length === 1
+        ? organizations[0]
+        : undefined));
   const gitOpsManaged = server ? isGitOpsManaged(server) : false;
+  // An organization's connector's tool settings are connector-manager's to
+  // write; asked only on its address.
+  const writer = useConnectorWriter(
+    editNamespace ? server : undefined,
+    editInstallation,
+    { enabled: authenticated },
+  );
   // What people call the connector; the URL keeps its resource name.
   const shownName = editName
-    ? connectorDisplayNameOn(mcpServers, editInstallation, editName)
+    ? wizardServerDisplayName(
+        mcpServers,
+        editInstallation,
+        editName,
+        editNamespace,
+      )
     : undefined;
   const inSync =
     !gitOpsManaged &&
     (editName
       ? registeredName === editName &&
-        registeredInstallation === editInstallation
+        registeredInstallation === editInstallation &&
+        registeredNamespace === editNamespace
       : !registeredName);
-  const blocker =
-    server && !gitOpsManaged
-      ? connectorEditBlock({ kind: 'server', server }, true)?.reason
-      : undefined;
+  let blocker: string | undefined;
+  let deciding = false;
+  if (server && !gitOpsManaged && editNamespace) {
+    // Its Test & Tools step alone, where connector-manager writes at its
+    // place; not without the session that asks it.
+    const block = toolSettingsBlock(
+      connectorEditBlock({ kind: 'server', server }, true),
+      writer,
+    );
+    // Not before the session is known, nor while the writer is asked.
+    deciding = sessionPending || (authenticated && writer.kind === 'pending');
+    blocker = authenticated ? block?.reason : SESSION_EDIT_REASON;
+  } else if (server && !gitOpsManaged) {
+    blocker = connectorEditBlock({ kind: 'server', server }, true)?.reason;
+  }
   // Saved by this run and the param lost (Back from Test after a create).
   const resumeSaved = !editName && Boolean(registeredName && lastSave);
 
@@ -203,7 +333,7 @@ export function NewMcpServerEditGate({
       }
     } else if (!editName) {
       reset();
-    } else if (server && !blocker && !gitOpsManaged) {
+    } else if (server && !blocker && !deciding && !gitOpsManaged) {
       startEdit(server);
     }
   }, [
@@ -216,6 +346,7 @@ export function NewMcpServerEditGate({
     server,
     gitOpsManaged,
     blocker,
+    deciding,
     reset,
     startEdit,
     connectorsHref,
@@ -263,10 +394,14 @@ export function NewMcpServerEditGate({
         actions={backToServers}
       />
     );
-  } else if (blocker) {
+  } else if (blocker && !deciding) {
     body = (
       <EmptyStateCard
-        title="This connector cannot be edited in the wizard"
+        title={
+          editNamespace
+            ? "This connector's tool settings can't be changed here"
+            : 'This connector cannot be edited in the wizard'
+        }
         description={blocker}
         actions={backToServers}
       />

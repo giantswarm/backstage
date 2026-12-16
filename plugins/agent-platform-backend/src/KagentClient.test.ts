@@ -77,6 +77,22 @@ describe('deriveKagentApiBaseUrl', () => {
 });
 
 describe('readKagentInstallationsFromConfig', () => {
+  it('preserves an empty allowlist when fleet entries enable kagent', () => {
+    const config = new ConfigReader({
+      gs: {
+        installations: {
+          gazelle: {
+            baseDomain: 'gazelle.example.io',
+            agentPlatform: { kagent: { enabled: true } },
+          },
+        },
+      },
+      agentPlatform: { kagent: { installations: {} } },
+    });
+
+    expect(readKagentInstallationsFromConfig(config, logger).size).toBe(0);
+  });
+
   it('derives one origin per installation with a baseDomain', () => {
     const config = new ConfigReader({
       gs: {
@@ -122,6 +138,77 @@ describe('readKagentInstallationsFromConfig', () => {
       expect.stringContaining("installation 'lab'"),
       expect.anything(),
     );
+  });
+  it('uses a tunnel for an allowlisted target and never adds targets to the allowlist', () => {
+    const config = new ConfigReader({
+      gs: {
+        installations: {
+          gazelle: {
+            baseDomain: 'gazelle.example.io',
+            agentPlatform: {
+              agentgateway: {
+                origin: 'https://agentgateway-gazelle.example.io',
+              },
+            },
+          },
+          golem: {
+            baseDomain: 'golem.example.io',
+            agentPlatform: { kagent: { enabled: true } },
+          },
+          wombat: {
+            baseDomain: 'wombat.example.io',
+            agentPlatform: {
+              kagent: { enabled: true },
+              agentgateway: {
+                origin: 'https://agentgateway-wombat.agent-platform.svc:8443/',
+              },
+            },
+          },
+          snail: {
+            baseDomain: 'snail.example.io',
+            agentPlatform: {
+              muster: { enabled: true },
+              kagent: { enabled: false },
+            },
+          },
+        },
+      },
+      agentPlatform: {
+        kagent: {
+          installations: {
+            wombat: {},
+            gazelle: { apiBaseUrl: 'https://explicit.gazelle.example.io' },
+          },
+        },
+      },
+    });
+    const result = readKagentInstallationsFromConfig(config, logger);
+    expect([...result.values()]).toEqual([
+      {
+        name: 'wombat',
+        apiBaseUrl: 'https://agentgateway-wombat.agent-platform.svc:8443',
+      },
+      {
+        name: 'gazelle',
+        apiBaseUrl: 'https://explicit.gazelle.example.io',
+      },
+    ]);
+  });
+
+  it('derives kagent routes only for fleet entries with kagent enabled or unspecified', () => {
+    const config = new ConfigReader({
+      gs: {
+        installations: {
+          gazelle: { baseDomain: 'gazelle.example.io' },
+          snail: {
+            baseDomain: 'snail.example.io',
+            agentPlatform: { kagent: { enabled: false } },
+          },
+        },
+      },
+    });
+    const result = readKagentInstallationsFromConfig(config, logger);
+    expect([...result.keys()]).toEqual(['gazelle']);
   });
 });
 

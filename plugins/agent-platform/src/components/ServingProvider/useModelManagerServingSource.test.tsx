@@ -58,9 +58,15 @@ const listInstallations = jest.fn(async () => ({
 const musterApi = { listServers, listInstallations } as unknown as MusterApi;
 
 /** The installations whose muster lists model-manager, as `listServers` answers it. */
-function modelManagerOn(installations: string[]) {
+function modelManagerOn(
+  installations: string[],
+  configuredInstallations = installations,
+) {
   listInstallations.mockImplementation(async () => ({
-    installations: installations.map(name => ({ name, requiresAuth: true })),
+    installations: configuredInstallations.map(name => ({
+      name,
+      requiresAuth: true,
+    })),
   }));
   listServers.mockImplementation(async (installation: string) => ({
     mcpServers: installations.includes(installation)
@@ -136,12 +142,14 @@ beforeEach(() => {
 
 describe('useModelManagerServingSource', () => {
   it('reads only the reachable installations whose muster lists model-manager', async () => {
-    const { result } = renderSource(['lab', 'plain']);
+    modelManagerOn(['lab'], ['lab', 'plain']);
+    const { result } = renderSource(['lab', 'plain', 'unconfigured']);
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     expect(listServers).toHaveBeenCalledWith('lab');
     expect(listServers).toHaveBeenCalledWith('plain');
+    expect(listServers).not.toHaveBeenCalledWith('unconfigured');
     expect(listBackends).toHaveBeenCalledTimes(1);
     expect(listBackends).toHaveBeenCalledWith('lab');
     expect(listModels).toHaveBeenCalledWith('lab');

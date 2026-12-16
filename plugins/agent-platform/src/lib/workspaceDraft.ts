@@ -11,6 +11,7 @@ import type {
   Workspace,
   WorkspaceSizing,
   WorkspaceSource,
+  WorkspaceVersion,
 } from './workspaceManager';
 import { slugify } from './slugify';
 
@@ -30,6 +31,8 @@ export type SourceDraft = {
 };
 
 export type WorkspaceDraft = {
+  /** Keep the version the draft came from even if the query refreshes. */
+  version?: WorkspaceVersion;
   name: string;
   sources: SourceDraft[];
   /** The disk's minimum size in GiB, as typed; empty or 0 is automatic only. */
@@ -126,6 +129,10 @@ export function emptyDraft(provider = ''): WorkspaceDraft {
 export function draftFromWorkspace(workspace: Workspace): WorkspaceDraft {
   return {
     name: workspace.name,
+    version: {
+      etag: workspace.etag,
+      resourceVersion: workspace.resourceVersion,
+    },
     sources: workspace.sources.map(source => ({
       ...emptySource(source.provider),
       owner: source.owner,
@@ -213,14 +220,19 @@ export function toCreateInput(
 
 export function toUpdateInput(
   draft: WorkspaceDraft,
-  resourceVersion: string | undefined,
+  { etag, resourceVersion }: WorkspaceVersion,
 ): UpdateWorkspaceInput {
-  return {
+  const input: UpdateWorkspaceInput = {
     name: draft.name,
     sources: draft.sources.map(toSource),
     sizing: toSizing(draft),
-    ...(resourceVersion ? { resourceVersion } : {}),
   };
+  if (etag !== undefined) {
+    input.etag = etag;
+  } else if (resourceVersion) {
+    input.resourceVersion = resourceVersion;
+  }
+  return input;
 }
 
 /**

@@ -96,9 +96,9 @@ const MODEL_SHOWS: Record<ModelState, string> = {
   incomplete:
     'An Incomplete model: Agents cannot use this model, as the API key it needs cannot be found; Usage shows no calls.',
   organizationIncomplete:
-    'An Incomplete model of your organization, its key missing: Incomplete with its hint, and Replace key in the actions menu, which, saved on the credential form, turns it Configured.',
+    'An Incomplete model of your organization, its key missing: Incomplete with its hint, and Replace key in the actions menu, which, once the new key is saved, turns it Configured.',
   ownPublicIncomplete:
-    "An Incomplete model of your organization's public namespace, its key missing: Incomplete with its hint, the Public badge, and Replace key in the actions menu, which, saved on the credential form, turns it Configured.",
+    "An Incomplete model of your organization's public namespace, its key missing: Incomplete with its hint, the Public badge, and Replace key in the actions menu, which, once the new key is saved, turns it Configured.",
   platform:
     "The installation's default model in its platform namespace, managed by Helm: no Edit, and a note that Helm would revert edits.",
   ownPublicDefault:

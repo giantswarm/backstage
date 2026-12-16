@@ -192,6 +192,31 @@ describe('MusterMcpClient tool errors', () => {
     expect(error).toMatchObject({ kind, status, server: 'model-manager' });
   });
 
+  it.each([
+    [
+      'forbidden: you may not update connectors (mcpservers.muster.giantswarm.io) in namespace org-acme',
+      'forbidden',
+      403,
+    ],
+    [
+      'precondition_failed: connector org-acme/wiki has changed since you read it (ifMatch is not its etag now): read it again with get_connector and make your change on what it holds now',
+      'precondition_failed',
+      412,
+    ],
+    [
+      'namespace_not_served: muster does not serve namespace org-acme of organization acme',
+      'namespace_not_served',
+      422,
+    ],
+  ])("answers connector-manager's %j as %s, %d", async (text, kind, status) => {
+    const { error } = await toolError(
+      text,
+      'x_connector-manager_set_connector_approval',
+    );
+
+    expect(error).toMatchObject({ kind, status, server: 'connector-manager' });
+  });
+
   it("leaves an MCP server's own capitalised muster wording unknown", async () => {
     const { error } = await toolError(
       'Interrupted: context canceled',

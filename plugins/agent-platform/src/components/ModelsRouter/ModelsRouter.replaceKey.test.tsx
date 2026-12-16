@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Route, Routes, useLocation } from 'react-router-dom';
+import { Route, Routes } from 'react-router-dom';
 import { analyticsApiRef } from '@backstage/frontend-plugin-api';
 import { mockApis, renderInTestApp } from '@backstage/frontend-test-utils';
 import { TestApiProvider } from '@backstage/test-utils';
@@ -18,7 +18,6 @@ import {
 } from '@giantswarm/backstage-plugin-ui-react';
 
 import {
-  CREDENTIAL_OPERATION,
   fakeOrganizationAccess,
   fakeOrganizationsMuster,
   toolCalls,
@@ -144,11 +143,6 @@ const ADMIN: OrganizationsScenario = {
   modelKeys: { 'claude-sonnet': KEY },
 };
 
-function LocationProbe() {
-  const { pathname } = useLocation();
-  return <div data-testid="location">{pathname}</div>;
-}
-
 function modelIn(namespace: string, withKey = true) {
   return new ModelConfig(
     {
@@ -196,10 +190,6 @@ async function renderModelPage(
       <DateTimeZoneProvider timeZone="local">
         <PageHeaderActionsProvider>
           <Routes>
-            <Route
-              path="/customize/models/credentials/*"
-              element={<LocationProbe />}
-            />
             <Route path="/customize/models/*" element={<ModelsRouter />} />
           </Routes>
         </PageHeaderActionsProvider>
@@ -253,7 +243,7 @@ beforeEach(() => {
 });
 
 describe("ModelsRouter · a model page's Replace key", () => {
-  it("asks for a new key of an organization's model on the credential form", async () => {
+  it("asks for a new key of an organization's model, and closes once it is saved", async () => {
     const user = userEvent.setup();
     const { callTool } = await renderModelPage(PAYMENTS.namespace);
 
@@ -273,9 +263,7 @@ describe("ModelsRouter · a model page's Replace key", () => {
       ]),
     );
     expect(toolCalls(callTool, 'set_organization_model')).toEqual([]);
-    expect(await screen.findByTestId('location')).toHaveTextContent(
-      `/customize/models/credentials/gazelle/${PAYMENTS.namespace}/${CREDENTIAL_OPERATION}`,
-    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('asks with public for a model of the organization’s public namespace', async () => {
@@ -295,9 +283,7 @@ describe("ModelsRouter · a model page's Replace key", () => {
         }),
       ]),
     );
-    expect(await screen.findByTestId('location')).toHaveTextContent(
-      `/customize/models/credentials/gazelle/${PAYMENTS.publicNamespace}/${CREDENTIAL_OPERATION}`,
-    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('says in plain words why a key cannot be replaced, and keeps the dialog open', async () => {
@@ -316,7 +302,6 @@ describe("ModelsRouter · a model page's Replace key", () => {
         /Another object reads a different key of the same Secret/,
       ),
     ).toBeInTheDocument();
-    expect(screen.queryByTestId('location')).not.toBeInTheDocument();
   });
 
   it.each([
