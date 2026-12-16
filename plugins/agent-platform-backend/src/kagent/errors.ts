@@ -252,8 +252,7 @@ export interface ErrorContext {
   failedPrecondition?: (reason: string, error: ConnectError) => Error;
   /**
    * What an `Unimplemented`/`Unknown` failure carrying an A2A *unsupported
-   * operation* means for this call. The A2A gateway reports "the session
-   * already has an active task" that way; only the send paths care.
+   * operation* means for this call: a subscription to a task already over.
    */
   unsupportedOperation?: (reason: string) => Error;
 }
@@ -436,11 +435,25 @@ function logDenial(
 
 /**
  * Whether an A2A failure message is an *unsupported operation*, as a2a-go
- * reports it: the gateway's "one active task per instance" refusal of a send,
- * or a subscription to a task already over.
+ * reports it: a subscription to a task already over.
  */
 export function isUnsupportedOperation(reason: string): boolean {
-  return /already has an active task|unsupported operation/i.test(reason);
+  return /unsupported operation/i.test(reason);
+}
+
+/** kagent's `ErrorInfo` metadata reason for a send refused during an open turn. */
+const TURN_ACTIVE_REASON = 'KAGENT_TURN_ACTIVE';
+
+/**
+ * Whether kagent refused a send because an earlier turn of the session is
+ * still open: `FailedPrecondition` with an A2A `ErrorInfo` whose metadata
+ * carries `reason: KAGENT_TURN_ACTIVE`. Decided by that reason alone; the
+ * message is a generic conflict.
+ */
+export function isTurnActive(error: ConnectError): boolean {
+  return errorInfosOf(error).some(
+    info => info.metadata.reason === TURN_ACTIVE_REASON,
+  );
 }
 
 /** kagent's `ErrorInfo` metadata reason for a send it did not take. */

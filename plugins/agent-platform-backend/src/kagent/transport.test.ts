@@ -3,7 +3,7 @@ import { connectNodeAdapter } from '@connectrpc/connect-node';
 import http2 from 'http2';
 import net from 'net';
 import { isSocketFailure } from './errors';
-import { SystemService } from './gen/kagent/api/v1alpha1/system_pb';
+import { SystemService } from './gen/kagent/api/v1/system_pb';
 import {
   createKagentTransport,
   KAGENT_PING_INTERVAL_MS,

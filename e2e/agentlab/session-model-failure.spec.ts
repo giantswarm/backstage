@@ -30,7 +30,9 @@ for (const { status, message } of [
               id: sessionId,
               creator: lab.users.admin.email,
               name: 'Model failure',
-              agent: { namespace: 'kagent', name: 'e2e-model-failure' },
+              agent: {
+                ref: { namespace: 'kagent', name: 'e2e-model-failure' },
+              },
               state: 'RUNTIME_STATE_READY',
               contextId: sessionId,
               createdAt: timestamp,

@@ -331,12 +331,6 @@ function SessionWorkspaceDetails({
           )}
         </Section>
       )}
-
-      {workspace.providers.length > 0 && (
-        <Section title="Acting as you on">
-          <Text variant="body-medium">{workspace.providers.join(', ')}</Text>
-        </Section>
-      )}
     </Flex>
   );
 }

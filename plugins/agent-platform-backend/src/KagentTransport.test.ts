@@ -136,9 +136,7 @@ describe('KagentClient over native gRPC (h2c)', () => {
       probeKagentGrpc(origin, { timeoutMs: 2_000 }),
     ).resolves.toEqual(expect.objectContaining({ reachable: true }));
     const probe = rawHeaders.at(-1)!;
-    expect(probe[':path']).toBe(
-      '/kagent.api.v1alpha1.SystemService/GetVersion',
-    );
+    expect(probe[':path']).toBe('/kagent.api.v1.SystemService/GetVersion');
     expect(probe.authorization).toBeUndefined();
   });
 
