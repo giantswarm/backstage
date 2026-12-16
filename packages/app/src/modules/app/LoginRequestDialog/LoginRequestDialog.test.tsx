@@ -1,7 +1,6 @@
 import { oauthRequestApiRef } from '@backstage/core-plugin-api';
 import { renderInTestApp } from '@backstage/frontend-test-utils';
-import { screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { PopupBlockedError } from '@giantswarm/backstage-plugin-gs';
 import { LoginRequestDialog } from './LoginRequestDialog';
 
@@ -77,9 +76,7 @@ describe('LoginRequestDialog', () => {
     const trigger = jest.fn().mockResolvedValue(undefined);
     await renderDialog([request(trigger)]);
 
-    await userEvent.click(
-      await screen.findByRole('button', { name: 'Log in' }),
-    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Log in' }));
 
     expect(trigger).toHaveBeenCalledTimes(1);
   });
@@ -90,9 +87,7 @@ describe('LoginRequestDialog', () => {
       .mockRejectedValue(new Error('Login failed, popup was closed'));
     await renderDialog([request(trigger)]);
 
-    await userEvent.click(
-      await screen.findByRole('button', { name: 'Log in' }),
-    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Log in' }));
 
     expect(
       await screen.findByText('Login failed, popup was closed'),
@@ -104,9 +99,7 @@ describe('LoginRequestDialog', () => {
     const first = request(jest.fn());
     await renderDialog([first]);
 
-    await userEvent.click(
-      await screen.findByRole('button', { name: 'Reject All' }),
-    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Reject All' }));
 
     expect(first.reject).toHaveBeenCalled();
   });
@@ -119,9 +112,7 @@ describe('LoginRequestDialog', () => {
         .mockRejectedValue(blockedError(continueInThisTab));
       await renderDialog([request(trigger)]);
 
-      await userEvent.click(
-        await screen.findByRole('button', { name: 'Log in' }),
-      );
+      fireEvent.click(await screen.findByRole('button', { name: 'Log in' }));
 
       expect(
         await screen.findByText('Your browser blocked the sign-in window.'),
@@ -145,12 +136,8 @@ describe('LoginRequestDialog', () => {
         .mockResolvedValueOnce(undefined);
       await renderDialog([request(trigger)]);
 
-      await userEvent.click(
-        await screen.findByRole('button', { name: 'Log in' }),
-      );
-      await userEvent.click(
-        await screen.findByRole('button', { name: 'Try again' }),
-      );
+      fireEvent.click(await screen.findByRole('button', { name: 'Log in' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
 
       expect(trigger).toHaveBeenCalledTimes(2);
     });
@@ -162,10 +149,8 @@ describe('LoginRequestDialog', () => {
         .mockRejectedValue(blockedError(continueInThisTab));
       await renderDialog([request(trigger)]);
 
-      await userEvent.click(
-        await screen.findByRole('button', { name: 'Log in' }),
-      );
-      await userEvent.click(
+      fireEvent.click(await screen.findByRole('button', { name: 'Log in' }));
+      fireEvent.click(
         await screen.findByRole('button', { name: 'Continue in this tab' }),
       );
 
@@ -190,10 +175,8 @@ describe('LoginRequestDialog', () => {
         .mockRejectedValue(blockedError(continueInThisTab));
       await renderDialog([request(trigger)]);
 
-      await userEvent.click(
-        await screen.findByRole('button', { name: 'Log in' }),
-      );
-      await userEvent.click(
+      fireEvent.click(await screen.findByRole('button', { name: 'Log in' }));
+      fireEvent.click(
         await screen.findByRole('button', { name: 'Continue in this tab' }),
       );
 
