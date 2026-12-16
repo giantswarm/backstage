@@ -67,6 +67,34 @@ describe('ExternalUrlConsentManager', () => {
     expect(manager.current()?.url).toBe('https://b.example');
   });
 
+  it.each([
+    { requester: 'another server' },
+    { message: 'A different purpose' },
+    { requireNewConsent: true },
+  ])('queues separate consent for %j at the same address', async other => {
+    const openUrl = jest.fn();
+    const manager = new ExternalUrlConsentManager(openUrl);
+    const request = {
+      url: 'https://a.example',
+      requester: 'first server',
+      message: 'First purpose',
+    };
+
+    const first = manager.open(request);
+    const firstId = manager.current()!.id;
+    const second = manager.open({ ...request, ...other });
+    expect(second).not.toBe(first);
+
+    manager.answer(firstId, 'accept');
+    await expect(first).resolves.toBe('accept');
+    expect(manager.current()).toMatchObject({ ...request, ...other });
+    expect(manager.current()!.id).not.toBe(firstId);
+
+    manager.answer(manager.current()!.id, 'decline');
+    await expect(second).resolves.toBe('decline');
+    expect(openUrl).toHaveBeenCalledTimes(1);
+  });
+
   it('answers retry on a waiting request with accept, opening nothing', async () => {
     const openUrl = jest.fn();
     const manager = new ExternalUrlConsentManager(openUrl);
