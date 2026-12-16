@@ -204,6 +204,64 @@ describe('useUpdateAgent', () => {
     );
   });
 
+  it('writes the approval settings with the etag the update left', async () => {
+    callTool.mockImplementation(async (name: string) => {
+      if (name === 'x_agent-manager_get_agent_status') {
+        return { agent: { exists: true, generation: 3 } };
+      }
+      if (name === 'x_agent-manager_set_agent_approval') {
+        return { toolSettings: [], grants: [] };
+      }
+      return {
+        agent: {
+          name: 'pr-reviewer',
+          namespace: 'kagent',
+          generation: 8,
+          etag: 'W/"after-update"',
+        },
+        before: {},
+        after: {},
+        changed: ['agent.description'],
+        manifests: { ociRepository: '', helmRelease: '', values: {} },
+      };
+    });
+    const { result } = renderWith();
+
+    await act(async () => {
+      await result.current.update({
+        namespace: 'kagent',
+        name: 'pr-reviewer',
+        description: 'new',
+        etag: 'W/"as-read"',
+        approval: { default: 'Ask' },
+      });
+    });
+
+    const writes = callTool.mock.calls.filter(
+      ([name]) => name !== 'x_agent-manager_get_agent_status',
+    );
+    expect(writes.map(([name, args]) => [name, args])).toEqual([
+      [
+        'x_agent-manager_update_agent',
+        {
+          namespace: 'kagent',
+          name: 'pr-reviewer',
+          description: 'new',
+          etag: 'W/"as-read"',
+        },
+      ],
+      [
+        'x_agent-manager_set_agent_approval',
+        {
+          namespace: 'kagent',
+          name: 'pr-reviewer',
+          default: 'Ask',
+          etag: 'W/"after-update"',
+        },
+      ],
+    ]);
+  });
+
   it("surfaces agent-manager's refusal for a suspended release verbatim", async () => {
     callTool.mockRejectedValue(
       new Error(

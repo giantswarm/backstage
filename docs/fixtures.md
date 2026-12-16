@@ -250,7 +250,11 @@ arguments and refuse each other's in muster's words before writing
   `update_agent` from `update_agent_access`, and refuses an `Allow` over a
   connector's `Ask` except through `set_agent_approval` for a connector the
   guest administers. Every save drops grants on connectors the guest does not
-  administer. Writes refuse a stale `expectedGeneration` with `conflict`.
+  administer. Agents carry an `etag`; `update_agent`, `update_agent_access`,
+  `set_agent_approval` and `validate_agent` refuse a stale `etag` or
+  `expectedGeneration` with `conflict` (an `etag` wins). `tarragon`'s
+  agent-manager (`WITHOUT_AGENT_ETAG`) reports `generation` but no `etag`, and
+  takes `expectedGeneration` alone.
   `approvalEnforcement` is `pending` until a write settled, then `enforced`;
   `tarragon`'s first organization serves an older chart (`unsupported`). The
   last ready agent of an organization starts with an exception on its `wiki`

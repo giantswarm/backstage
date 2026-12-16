@@ -21,7 +21,9 @@ import {
   type AgentApprovalGrant,
   type SetAgentApprovalResult,
   splitAgentUpdate,
-  agentGenerationOf,
+  agentPreconditionOf,
+  preconditionOf,
+  withoutPrecondition,
   type WriteMode,
   type CommitAgentResult,
   type CreateAgentResult,
@@ -123,23 +125,22 @@ function partialWriteError(error: unknown, tool: AgentManagerTool): Error {
 }
 
 /**
- * A write after another of the same update: its precondition is the
- * generation the one before wrote, when agent-manager reported it; without
- * one, none (the first write already checked the read).
+ * A write after another of the same update: its precondition is the etag (or,
+ * from an older agent-manager, the generation) the one before wrote, when
+ * agent-manager reported it; without one, none (the first write already
+ * checked the read).
  */
-function chainGeneration(
+function chainPrecondition(
   args: AgentUpdate,
   previous: UpdateAgentResult,
   update: AgentUpdate,
 ): AgentUpdate {
-  if (update.expectedGeneration === undefined) {
+  if (!preconditionOf(update)) {
     return args;
   }
-  const { expectedGeneration: _, ...rest } = args;
-  const written = agentGenerationOf(previous.agent);
-  return written === undefined
-    ? rest
-    : { ...rest, expectedGeneration: written };
+  const rest = withoutPrecondition(args);
+  const written = agentPreconditionOf(previous.agent);
+  return written ? { ...rest, ...written } : rest;
 }
 
 /**
@@ -495,12 +496,11 @@ export class AgentManagerClient {
     }
     const { describe, access } = splitAgentUpdate(update);
     // The precondition goes with the first write; each next one carries the
-    // generation the one before it wrote (`chainGeneration`).
-    if (update.expectedGeneration !== undefined) {
-      const first = describe ?? access;
-      if (first) {
-        first.expectedGeneration = update.expectedGeneration;
-      }
+    // one the write before it left (`chainPrecondition`).
+    const precondition = preconditionOf(update);
+    const first = describe ?? access;
+    if (precondition && first) {
+      Object.assign(first, precondition);
     }
     const writes: { tool: AgentManagerTool; args: AgentUpdate }[] = [];
     if (describe) {
@@ -529,7 +529,7 @@ export class AgentManagerClient {
     for (const write of writes) {
       let result: UpdateAgentResult;
       const args = merged
-        ? chainGeneration(write.args, merged, update)
+        ? chainPrecondition(write.args, merged, update)
         : write.args;
       try {
         result = await this.call<UpdateAgentResult>(

@@ -545,12 +545,16 @@ through agent-manager.
 - **`get_agent`**: `tools` stays the kagent bindings; settings come from
   `TOOL_LIST_FIELD` (`toolSettings`) beside `defaultApproval`, `grants` (with
   the `tools` they cover, forwarded to muster), `approvalSettings`,
-  `approvalEnforced` and `generation`. `approvalEnforcement: not-enforced`
+  `approvalEnforced`, `generation` and `etag`. `approvalEnforcement: not-enforced`
   warns, `pending` says settings apply after rollout, `unsupported` (older chart
   in the namespace) refuses settings.
-- **Stale and partial saves**: every write carries `expectedGeneration`; the
-  review re-reads first and writes nothing when list, default, grants or
-  generation moved (agent-manager's `conflict` reads the same). Partial saves
+- **Stale and partial saves**: every write carries the agent's `etag` as read
+  (`agentPreconditionOf`), or `expectedGeneration` from an agent-manager that
+  reports no `etag` (before giantswarm/agent-manager#705), never both; each
+  chained write (`update_agent_access`, `set_agent_approval`) carries the one
+  the write before returned. The review re-reads first and writes nothing when
+  list, default, grants, generation or etag moved (agent-manager's `conflict`
+  for a stale `etag` or `expectedGeneration` reads the same). Partial saves
   say what landed; `sessionsUpdated: false` or `warnings` keeps the review open.
   With unknown schema support an agent with settings is not saved.
 

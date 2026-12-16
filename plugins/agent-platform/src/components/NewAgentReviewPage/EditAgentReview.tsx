@@ -17,7 +17,7 @@ import {
   useAgentManagerInfo,
 } from '../../hooks/useAgentManager';
 import {
-  agentGenerationOf,
+  agentPreconditionOf,
   isStaleWriteConflict,
   noApprovalChartRefusal,
   supportsTags,
@@ -339,7 +339,8 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
       return false;
     }
   }, [client, approvalActive, agent]);
-  const generation = agentGenerationOf(agent);
+  // The etag the form was read at, else (an older agent-manager) its generation.
+  const precondition = useMemo(() => agentPreconditionOf(agent), [agent]);
 
   const onSave = useCallback(async () => {
     updating.reset();
@@ -350,9 +351,7 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
     let result;
     try {
       result = await updating.update(
-        generation === undefined
-          ? save
-          : { ...save, expectedGeneration: generation },
+        precondition ? { ...save, ...precondition } : save,
       );
     } catch {
       // Left to `updating.failure`, rendered inline below.
@@ -386,7 +385,7 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
   }, [
     updating,
     save,
-    generation,
+    precondition,
     changedMeanwhile,
     detailHref,
     navigate,

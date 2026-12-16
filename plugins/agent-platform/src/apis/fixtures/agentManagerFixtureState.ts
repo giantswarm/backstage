@@ -137,6 +137,28 @@ import type {
 /** How long the controller takes to reach a verdict on a written agent. */
 export const SETTLE_MS = 4000;
 
+/**
+ * The installation whose agent-manager reports an agent's `generation` but no
+ * `etag` (the 4.x line, before giantswarm/agent-manager#705): its writes take
+ * `expectedGeneration` alone. The other installations with tool approval
+ * report both and take either; the one without tool approval reports
+ * neither.
+ */
+export const WITHOUT_AGENT_ETAG = INCOMPLETE_MODEL_INSTALLATION;
+
+/**
+ * The agent's etag as agent-manager builds it (`k8s.ETag` of its
+ * HelmRelease): weak, from the release and its generation. Opaque to the
+ * portal.
+ */
+function etagOf(agent: {
+  namespace: string;
+  name: string;
+  generation?: number;
+}) {
+  return `W/"${agent.namespace}/${agent.name}-${agent.generation ?? 1}"`;
+}
+
 /** The stages of an erase the operator goes through, one per {@link SETTLE_MS}. */
 export const ERASURE_STEPS = ['sessions', 'agents', 'namespace'] as const;
 
@@ -252,6 +274,7 @@ const SET_APPROVAL_ARGS = new Set([
   'settings',
   'default',
   'expectedGeneration',
+  'etag',
   'mode',
   'dryRun',
   'force',
@@ -779,11 +802,33 @@ function mustConfirmFlux(agent: StoredAgent, commits: boolean): void {
 }
 
 /**
- * agent-manager's stale-write refusal: the release moved past the generation
- * the write was composed from.
+ * agent-manager's stale-write refusal: the release moved past the etag or
+ * generation the write was composed from. An `etag` wins over
+ * `expectedGeneration`; an agent-manager without etags refuses the argument,
+ * as it refuses any it does not declare.
  */
-function mustBeAt(agent: StoredAgent, expected: unknown): void {
+function mustBeAt(
+  installation: string,
+  agent: StoredAgent,
+  args: { etag?: unknown; expectedGeneration?: unknown },
+): void {
+  if (args.etag !== undefined) {
+    if (installation === WITHOUT_AGENT_ETAG) {
+      throw refusal('invalid_request', 'unknown argument etag');
+    }
+    const now = etagOf(agent);
+    if (args.etag !== now) {
+      throw refusal(
+        'conflict',
+        `Operation cannot be fulfilled on helmreleases.helm.toolkit.fluxcd.io "${agent.name}": the object has been modified (etag ${now} now, etag ${String(
+          args.etag,
+        )} sent): read it again with get_agent and apply the change to what it holds now`,
+      );
+    }
+    return;
+  }
   const now = agent.generation ?? 1;
+  const expected = args.expectedGeneration;
   if (typeof expected === 'number' && expected !== now) {
     throw refusal(
       'conflict',
@@ -2263,6 +2308,7 @@ export class AgentManagerFixtureState {
       ...(agent.defaultApproval && { defaultApproval: agent.defaultApproval }),
       ...(grants.length > 0 && { grants: grants.map(grant => ({ ...grant })) }),
       generation: agent.generation ?? 1,
+      ...(installation !== WITHOUT_AGENT_ETAG && { etag: etagOf(agent) }),
       approvalSettings: true,
       // Bound to Sessions once the release ran its current generation.
       ...(pending
@@ -2386,7 +2432,7 @@ export class AgentManagerFixtureState {
     }
     this.mustWriteAgentsIn(installation, args.namespace);
     const agent = this.stored(installation, args.namespace, args.name);
-    mustBeAt(agent, args.expectedGeneration);
+    mustBeAt(installation, agent, args);
     const { before, tools, fallback, granted, kept, dropped, generation } =
       this.prepareApprovalChange(installation, agent, args);
     agent.tools = tools;
@@ -2839,6 +2885,9 @@ export class AgentManagerFixtureState {
   ): ValidateAgentResult {
     commitsAgent(update.mode, installation);
     const agent = this.stored(installation, update.namespace, update.name);
+    if (takesToolApproval(installation)) {
+      mustBeAt(installation, agent, { etag: update.etag });
+    }
     this.checkAccessList(installation, agent, update);
     const next = this.merged(agent, update);
     const validation = this.validation(installation, next, 'update');
@@ -2847,6 +2896,7 @@ export class AgentManagerFixtureState {
       approval,
       mode: _mode,
       expectedGeneration: _generation,
+      etag: _etag,
       ...agentUpdate
     } = update;
     const previous = agent.grants ?? [];
@@ -2910,10 +2960,10 @@ export class AgentManagerFixtureState {
     const agent = this.stored(installation, update.namespace, update.name);
     mustConfirmFlux(agent, commits);
     if (takesToolApproval(installation)) {
-      mustBeAt(agent, update.expectedGeneration);
+      mustBeAt(installation, agent, update);
     }
     this.checkAccessList(installation, agent, update);
-    const { expectedGeneration: _expected, ...fields } = update;
+    const { expectedGeneration: _expected, etag: _etag, ...fields } = update;
     const next = this.merged(agent, fields);
     const validation = this.validation(installation, next, 'update');
     if (!validation.valid) {

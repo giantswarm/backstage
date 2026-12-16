@@ -316,6 +316,8 @@ export type AgentApprovalChange = {
   default?: AgentApprovalSetting | '';
   /** As {@link AgentUpdate.expectedGeneration}. */
   expectedGeneration?: number;
+  /** As {@link AgentUpdate.etag}. */
+  etag?: string;
 };
 
 /** `set_agent_approval`: the list after it, the grants that hold, the ones dropped. */
@@ -837,10 +839,17 @@ export type AgentManagerAgent = {
   /** The agent's grants that hold. */
   grants?: AgentApprovalGrant[];
   /**
-   * The HelmRelease's `metadata.generation` as read: what a write's `expectedGeneration` names. Read through
-   * `agentGenerationOf`.
+   * The HelmRelease's `metadata.generation` as read: what a write's
+   * `expectedGeneration` names on an agent-manager without `etag`. Read
+   * through `agentPreconditionOf`.
    */
   generation?: number;
+  /**
+   * The release's opaque etag as read (giantswarm/agent-manager#705): what a
+   * write's `etag` names, in place of `expectedGeneration`. Read through
+   * `agentPreconditionOf`.
+   */
+  etag?: string;
   /** True when the agent's chart takes approval settings (`tools`, `default`). */
   approvalSettings?: boolean;
   /**
@@ -995,9 +1004,15 @@ export type AgentUpdate = {
   tools?: AgentToolEntry[];
   /**
    * The release's generation the update was composed from: agent-manager
-   * refuses the write with a `conflict` when the release moved since.
+   * refuses the write with a `conflict` when the release moved since. Sent
+   * only to an agent-manager that reports no `etag`.
    */
   expectedGeneration?: number;
+  /**
+   * The release's etag the update was composed from: agent-manager refuses
+   * the write with a `conflict` when the release moved since.
+   */
+  etag?: string;
   /** Replaces the whole list; an empty list clears it. */
   egress?: string[];
   /** Replaces the whole list; an empty list clears it. */
@@ -1070,6 +1085,7 @@ export function splitAgentUpdate(update: AgentUpdate): {
       key === 'namespace' ||
       key === 'name' ||
       key === 'expectedGeneration' ||
+      key === 'etag' ||
       value === undefined
     ) {
       continue;
@@ -1114,26 +1130,64 @@ export type DeleteAgentResult = {
 };
 
 /**
- * The release generation `get_agent` reports, the precondition of a write;
- * undefined from an agent-manager that reports none (then no precondition
- * is sent). One place, so the field's final name is a one-line change.
+ * A write's precondition: the release's `etag` as read, or, from an
+ * agent-manager that reports none (before giantswarm/agent-manager#705), its
+ * generation as `expectedGeneration`. Never both.
  */
-export function agentGenerationOf(
-  agent: Pick<AgentManagerAgent, 'generation'> | undefined,
-): number | undefined {
-  return typeof agent?.generation === 'number' ? agent.generation : undefined;
+export type AgentWritePrecondition =
+  | { etag: string; expectedGeneration?: never }
+  | { expectedGeneration: number; etag?: never };
+
+/**
+ * The precondition of a write composed from what `get_agent` (or a write's
+ * answer) reports: its `etag`, else its generation; undefined from an
+ * agent-manager that reports neither (then no precondition is sent).
+ */
+export function agentPreconditionOf(
+  agent: Pick<AgentManagerAgent, 'generation' | 'etag'> | undefined,
+): AgentWritePrecondition | undefined {
+  if (typeof agent?.etag === 'string' && agent.etag !== '') {
+    return { etag: agent.etag };
+  }
+  if (typeof agent?.generation === 'number') {
+    return { expectedGeneration: agent.generation };
+  }
+  return undefined;
+}
+
+/** The precondition a write's arguments carry, if any. */
+export function preconditionOf(args: {
+  etag?: string;
+  expectedGeneration?: number;
+}): AgentWritePrecondition | undefined {
+  if (args.etag !== undefined) {
+    return { etag: args.etag };
+  }
+  if (args.expectedGeneration !== undefined) {
+    return { expectedGeneration: args.expectedGeneration };
+  }
+  return undefined;
+}
+
+/** A write's arguments without their precondition. */
+export function withoutPrecondition<
+  T extends { etag?: string; expectedGeneration?: number },
+>(args: T): Omit<T, 'etag' | 'expectedGeneration'> {
+  const { etag: _etag, expectedGeneration: _generation, ...rest } = args;
+  return rest;
 }
 
 /**
  * Whether a refusal is agent-manager's stale-write `conflict`: the agent
- * changed since the form read it.
+ * changed since the form read it, by a stale `expectedGeneration` or a stale
+ * `etag` (whose refusal is the Kubernetes "the object has been modified").
  */
 export function isStaleWriteConflict(
   failure: { code?: AgentManagerErrorCode; message: string } | undefined,
 ): boolean {
   return (
     failure?.code === 'conflict' &&
-    /generation|changed since/i.test(failure.message)
+    /generation|etag|changed since|has been modified/i.test(failure.message)
   );
 }
 

@@ -879,6 +879,43 @@ describe('AgentManagerClient split updates (tool approval)', () => {
     ]);
   });
 
+  it('chains the etag the write before left, never a generation', async () => {
+    const written = (args: Record<string, unknown>) => ({
+      agent: {
+        name: 'helper',
+        namespace: 'kagent',
+        generation: 8,
+        etag: 'W/"8"',
+      },
+      before: {},
+      after: {},
+      changed: [String(args.description ?? 'skills')],
+      manifests: { ociRepository: '', helmRelease: '', values: {} },
+    });
+    const { client, callTool } = splitting(
+      jest.fn(async () => ({})),
+      {
+        update_agent: written,
+      },
+    );
+    await client.updateAgent({
+      namespace: 'kagent',
+      name: 'helper',
+      description: 'New.',
+      skills: [],
+      etag: 'W/"7"',
+    });
+    expect(callTool.mock.calls.map(([, args]) => args)).toEqual([
+      {
+        namespace: 'kagent',
+        name: 'helper',
+        description: 'New.',
+        etag: 'W/"7"',
+      },
+      { namespace: 'kagent', name: 'helper', skills: [], etag: 'W/"8"' },
+    ]);
+  });
+
   it('says what was saved when the second write is refused', async () => {
     const { client } = splitting(
       jest.fn(async () => ({})),

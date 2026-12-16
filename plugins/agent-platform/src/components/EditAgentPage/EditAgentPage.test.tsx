@@ -1720,6 +1720,32 @@ describe('EditAgentPage: tool approval', () => {
     );
     expect(callsOf(callTool, 'x_agent-manager_set_agent_approval')).toEqual([]);
   });
+
+  it('sends the etag it read in place of expectedGeneration', async () => {
+    const user = userEvent.setup();
+    const { callTool } = await renderEdit(BASE, {
+      approval: true,
+      agent: { ...APPROVAL_AGENT, etag: 'W/"pr-reviewer-7"' },
+    });
+    await changeDescriptionAndReview(user);
+
+    const save = screen.getByRole('button', { name: 'Save changes' });
+    await waitFor(() => expect(save).toBeEnabled());
+    await user.click(save);
+    await screen.findByText(/agent detail/);
+    expect(callsOf(callTool, 'x_agent-manager_update_agent')).toEqual([
+      [
+        'x_agent-manager_update_agent',
+        {
+          namespace: 'kagent',
+          name: 'pr-reviewer',
+          description: 'Reviews every pull request.',
+          etag: 'W/"pr-reviewer-7"',
+        },
+        'example',
+      ],
+    ]);
+  });
 });
 
 describe('EditAgentPage: tool approval saves', () => {
@@ -1895,28 +1921,40 @@ describe('EditAgentPage: tool approval saves', () => {
     expect(save).toBeDisabled();
   });
 
-  it("shows agent-manager's stale-write refusal as the same conflict", async () => {
-    const user = userEvent.setup();
-    const { callTool } = await renderEdit(BASE, { approval: true });
-    await changeDescriptionAndReview(user);
-    const original = callTool.getMockImplementation()!;
-    callTool.mockImplementation(
-      async (name: string, args: Record<string, unknown>) => {
-        if (name === 'x_agent-manager_update_agent') {
-          throw new Error(
-            'conflict: agent kagent/pr-reviewer changed since it was read (generation 8 now, expectedGeneration 7): read it again with get_agent and apply the change to what it holds now',
-          );
-        }
-        return original(name, args);
-      },
-    );
-    const save = screen.getByRole('button', { name: 'Save changes' });
-    await waitFor(() => expect(save).toBeEnabled());
-    await user.click(save);
-    expect(
-      await screen.findByText('This agent changed since you opened it'),
-    ).toBeInTheDocument();
-  });
+  it.each([
+    [
+      'expectedGeneration',
+      APPROVAL_AGENT,
+      'conflict: agent kagent/pr-reviewer changed since it was read (generation 8 now, expectedGeneration 7): read it again with get_agent and apply the change to what it holds now',
+    ],
+    [
+      'etag',
+      { ...APPROVAL_AGENT, etag: 'W/"pr-reviewer-7"' },
+      'conflict: Operation cannot be fulfilled on helmreleases.helm.toolkit.fluxcd.io "pr-reviewer": the object has been modified; please apply your changes to the latest version and try again: read it again with get_agent and apply the change to what it holds now',
+    ],
+  ])(
+    "shows agent-manager's stale %s refusal as the same conflict",
+    async (_precondition, agent, refusal) => {
+      const user = userEvent.setup();
+      const { callTool } = await renderEdit(BASE, { approval: true, agent });
+      await changeDescriptionAndReview(user);
+      const original = callTool.getMockImplementation()!;
+      callTool.mockImplementation(
+        async (name: string, args: Record<string, unknown>) => {
+          if (name === 'x_agent-manager_update_agent') {
+            throw new Error(refusal);
+          }
+          return original(name, args);
+        },
+      );
+      const save = screen.getByRole('button', { name: 'Save changes' });
+      await waitFor(() => expect(save).toBeEnabled());
+      await user.click(save);
+      expect(
+        await screen.findByText('This agent changed since you opened it'),
+      ).toBeInTheDocument();
+    },
+  );
 
   it("saves nothing for an agent with settings while agent-manager's support cannot be told", async () => {
     const user = userEvent.setup();

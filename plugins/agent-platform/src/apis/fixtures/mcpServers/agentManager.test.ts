@@ -34,6 +34,7 @@ import {
   SETTLE_MS,
   UNCONFIRMED_AGENT_INSTALLATION,
   UNUSED_VERTEX_MODEL,
+  WITHOUT_AGENT_ETAG,
 } from '../agentManagerFixtureState';
 import {
   agentManagerFixtureServer,
@@ -1630,6 +1631,54 @@ describe('the fixture agent-manager with tool approval', () => {
         expectedGeneration: 99,
       }),
     ).rejects.toThrow(/changed since it was read/);
+  });
+
+  it('refuses a write with a stale etag, as agent-manager does, and takes the current one', async () => {
+    const { client, state } = setup();
+    const seededAgent = seeded(state);
+    const read = await client.getAgent(seededAgent.namespace, seededAgent.name);
+    expect(read.etag).toEqual(expect.any(String));
+    const at = { namespace: read.namespace, name: read.name };
+
+    const saved = await client.updateAgent({
+      ...at,
+      description: 'Changed.',
+      etag: read.etag,
+    });
+    expect(saved.agent.etag).toEqual(expect.any(String));
+    expect(saved.agent.etag).not.toBe(read.etag);
+
+    // The etag it read is stale now: every write tool refuses it.
+    await expect(
+      client.updateAgent({ ...at, description: 'Again.', etag: read.etag }),
+    ).rejects.toMatchObject({ code: 'conflict' });
+    await expect(
+      client.updateAgent({ ...at, skills: [], etag: read.etag }),
+    ).rejects.toMatchObject({ code: 'conflict' });
+    await expect(
+      client.setAgentApproval(at.namespace, at.name, {
+        default: 'Ask',
+        etag: read.etag,
+      }),
+    ).rejects.toMatchObject({ code: 'conflict' });
+    await expect(
+      client.validateUpdate({ ...at, description: 'Again.', etag: read.etag }),
+    ).rejects.toMatchObject({ code: 'conflict' });
+
+    await expect(
+      client.setAgentApproval(at.namespace, at.name, {
+        default: 'Ask',
+        etag: saved.agent.etag,
+      }),
+    ).resolves.toMatchObject({ defaultApproval: 'Ask' });
+  });
+
+  it('keeps an agent-manager that reports a generation and no etag', () => {
+    const { state } = setup();
+    const [ref] = state.agentRefs(WITHOUT_AGENT_ETAG);
+    const agent = state.getAgent(WITHOUT_AGENT_ETAG, ref.namespace, ref.name);
+    expect(agent.generation).toEqual(expect.any(Number));
+    expect(agent).not.toHaveProperty('etag');
   });
 
   it('lists grants with the tools they cover, every readable namespace at once, the others unreadable', async () => {
