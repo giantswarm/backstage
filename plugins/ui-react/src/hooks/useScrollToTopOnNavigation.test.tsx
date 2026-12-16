@@ -1,13 +1,24 @@
-import { MemoryRouter, useNavigate } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { act, render } from '@testing-library/react';
-import { useScrollToTopOnNavigation } from './useScrollToTopOnNavigation';
+import {
+  ownScrollPositionProps,
+  useScrollToTopOnNavigation,
+} from './useScrollToTopOnNavigation';
 
 let navigate: ReturnType<typeof useNavigate>;
 
 const Probe = () => {
   useScrollToTopOnNavigation();
   navigate = useNavigate();
-  return null;
+  return (
+    <Routes>
+      <Route
+        path="/sessions/:id"
+        element={<div {...ownScrollPositionProps} />}
+      />
+      <Route path="*" element={null} />
+    </Routes>
+  );
 };
 
 describe('useScrollToTopOnNavigation', () => {
@@ -42,5 +53,13 @@ describe('useScrollToTopOnNavigation', () => {
 
     act(() => navigate(-1));
     expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('leaves a page that places its own opening position', () => {
+    act(() => navigate('/sessions/abc'));
+    expect(scrollTo).not.toHaveBeenCalled();
+
+    act(() => navigate('/sessions'));
+    expect(scrollTo).toHaveBeenCalledWith(0, 0);
   });
 });

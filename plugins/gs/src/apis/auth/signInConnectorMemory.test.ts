@@ -1,11 +1,13 @@
 import {
   LocalStorageSignInConnectorMemory,
+  PENDING_SIGN_IN_CONNECTOR_STORAGE_KEY,
   SIGN_IN_CONNECTOR_STORAGE_KEY,
 } from './signInConnectorMemory';
 
 describe('LocalStorageSignInConnectorMemory', () => {
   beforeEach(() => {
     window.localStorage.clear();
+    window.sessionStorage.clear();
   });
 
   it('remembers nothing until a connector is recorded', () => {
@@ -48,5 +50,43 @@ describe('LocalStorageSignInConnectorMemory', () => {
     expect(() => memory.remember('giantswarm-ad')).not.toThrow();
     expect(memory.get()).toBeUndefined();
     expect(() => memory.forget()).not.toThrow();
+  });
+
+  it('keeps a pending connector in this tab until it is committed', () => {
+    const memory = new LocalStorageSignInConnectorMemory();
+
+    memory.rememberPending('giantswarm-ad');
+
+    expect(memory.get()).toBeUndefined();
+    expect(
+      window.sessionStorage.getItem(PENDING_SIGN_IN_CONNECTOR_STORAGE_KEY),
+    ).toBe('giantswarm-ad');
+
+    memory.commitPending();
+
+    expect(memory.get()).toBe('giantswarm-ad');
+    expect(
+      window.sessionStorage.getItem(PENDING_SIGN_IN_CONNECTOR_STORAGE_KEY),
+    ).toBeNull();
+  });
+
+  it('drops a pending connector without remembering it', () => {
+    const memory = new LocalStorageSignInConnectorMemory();
+    memory.remember('default-connector');
+
+    memory.rememberPending('giantswarm-ad');
+    memory.dropPending();
+    memory.commitPending();
+
+    expect(memory.get()).toBe('default-connector');
+  });
+
+  it('commits nothing when nothing is pending', () => {
+    const memory = new LocalStorageSignInConnectorMemory();
+    memory.remember('giantswarm-ad');
+
+    memory.commitPending();
+
+    expect(memory.get()).toBe('giantswarm-ad');
   });
 });

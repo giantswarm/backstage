@@ -383,7 +383,8 @@ export function takesArgument(
     | 'preset'
     | 'expectedGeneration'
     | 'organization'
-    | 'ifMatch',
+    | 'ifMatch'
+    | 'etag',
 ): boolean {
   return Boolean(inputSchema?.properties?.[argument]);
 }

@@ -635,11 +635,15 @@ function withConnectorManager({
   organizations = [],
   answeredNamespace,
   getConnector,
+  takesEtag = false,
+  takesIfMatch = true,
   setApproval = () => Promise.resolve({}),
 }: {
   permissions: { updateConnector?: boolean };
   organizations?: object[];
   answeredNamespace?: string;
+  takesEtag?: boolean;
+  takesIfMatch?: boolean;
   getConnector?: () => Promise<unknown>;
   setApproval?: () => Promise<unknown>;
 }) {
@@ -665,7 +669,8 @@ function withConnectorManager({
                 rule: { type: 'string', enum: ['Allow', 'Ask', 'Block'] },
               },
             },
-            ifMatch: { type: 'string' },
+            ...(takesIfMatch && { ifMatch: { type: 'string' } }),
+            ...(takesEtag && { etag: { type: 'string' } }),
           },
         },
       });
@@ -1579,14 +1584,13 @@ describe('NewConnectorTestPage: Test & Tools', () => {
       });
     }
 
-    it.each([
+    describe.each([
       ['org-acme', { organization: 'acme' }],
       ['public-agents-acme', { organization: 'acme', public: true }],
       // One of the platform's Public connectors: by its name alone.
       ['public-agents', {}],
-    ])(
-      'saves the settings of a connector in %s at its place, with the etag it read, never through muster',
-      async (namespace, place) => {
+    ])('connector in %s', (namespace, place) => {
+      it('saves at its place with only ifMatch on older versions', async () => {
         wikiConnected(namespace);
         withConnectorManager({
           permissions: { updateConnector: true },
@@ -1617,26 +1621,66 @@ describe('NewConnectorTestPage: Test & Tools', () => {
           'example',
         ]);
         expect(setApprovalCalls()).toHaveLength(0);
+      });
+    });
+
+    describe.each([true, false])(
+      'with etag and ifMatch support set to %s',
+      takesIfMatch => {
+        it('sends only the fresh etag when supported', async () => {
+          connectedWith(approvalTools());
+          let etag = '"opened"';
+          const permissions = { updateConnector: true };
+          withConnectorManager({
+            permissions,
+            takesEtag: true,
+            takesIfMatch,
+            getConnector: async () => ({
+              name: 'jira',
+              namespace: 'agent-platform',
+              spec: {},
+              permissions,
+              etag,
+            }),
+          });
+          await renderEditTestStep(registered('jira'));
+
+          await screen.findByText('Everything runs.');
+          etag = '"changed-before-save"';
+          await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+
+          await waitFor(() =>
+            expect(setConnectorApprovalCalls()).toHaveLength(1),
+          );
+          expect(setConnectorApprovalCalls()[0][1]).toMatchObject({
+            name: 'jira',
+            etag: '"changed-before-save"',
+          });
+          expect(setConnectorApprovalCalls()[0][1]).not.toHaveProperty(
+            'ifMatch',
+          );
+          expect(setConnectorApprovalCalls()[0][1]).not.toHaveProperty(
+            'organization',
+          );
+          expect(setApprovalCalls()).toHaveLength(0);
+        });
       },
     );
 
-    it("saves muster's own connector by its name alone", async () => {
+    it('omits both version arguments when neither is declared', async () => {
       connectedWith(approvalTools());
-      withConnectorManager({ permissions: { updateConnector: true } });
+      withConnectorManager({
+        permissions: { updateConnector: true },
+        takesIfMatch: false,
+      });
       await renderEditTestStep(registered('jira'));
-
       await screen.findByText('Everything runs.');
       await userEvent.click(screen.getByRole('button', { name: 'Done' }));
 
       await waitFor(() => expect(setConnectorApprovalCalls()).toHaveLength(1));
-      expect(setConnectorApprovalCalls()[0][1]).toMatchObject({
-        name: 'jira',
-        ifMatch: '"e1"',
-      });
-      expect(setConnectorApprovalCalls()[0][1]).not.toHaveProperty(
-        'organization',
-      );
-      expect(setApprovalCalls()).toHaveLength(0);
+      const args = setConnectorApprovalCalls()[0][1];
+      expect(args).not.toHaveProperty('etag');
+      expect(args).not.toHaveProperty('ifMatch');
     });
 
     it("offers the settings where connector-manager does not know the person's rights, and says a refused save needs the right, sending it nowhere else", async () => {
@@ -1664,26 +1708,29 @@ describe('NewConnectorTestPage: Test & Tools', () => {
       expect(setApprovalCalls()).toHaveLength(0);
     });
 
-    it('shows connector-manager refusing a stale etag as a change made meanwhile', async () => {
-      connectedWith(approvalTools());
-      withConnectorManager({
-        permissions: { updateConnector: true },
-        setApproval: () =>
-          Promise.reject(
-            new Error(
-              'precondition_failed: connector agent-platform/jira has changed since you read it (ifMatch is not its etag now): read it again with get_connector and make your change on what it holds now',
+    describe.each(['conflict', 'precondition_failed'])('on %s', code => {
+      it('shows the changed settings warning for a stale connector', async () => {
+        connectedWith(approvalTools());
+        withConnectorManager({
+          permissions: { updateConnector: true },
+          takesEtag: code === 'conflict',
+          setApproval: () =>
+            Promise.reject(
+              new Error(
+                `${code}: connector agent-platform/jira has changed since you read it`,
+              ),
             ),
-          ),
+        });
+        await renderEditTestStep(registered('jira'));
+
+        await screen.findByText('Everything runs.');
+        await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+
+        expect(
+          await screen.findByText('The tool settings changed meanwhile'),
+        ).toBeInTheDocument();
+        expect(screen.getByText('Tool permissions')).toBeInTheDocument();
       });
-      await renderEditTestStep(registered('jira'));
-
-      await screen.findByText('Everything runs.');
-      await userEvent.click(screen.getByRole('button', { name: 'Done' }));
-
-      expect(
-        await screen.findByText('The tool settings changed meanwhile'),
-      ).toBeInTheDocument();
-      expect(screen.getByText('Tool permissions')).toBeInTheDocument();
     });
 
     it.each([
