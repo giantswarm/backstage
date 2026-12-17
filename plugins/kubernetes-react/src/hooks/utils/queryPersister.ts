@@ -1,5 +1,6 @@
-import type { DehydratedState } from '@tanstack/react-query';
+import type { DehydratedState, QueryKey } from '@tanstack/react-query';
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
+import { isMusterQueryKey } from './queryPersistence';
 
 /**
  * The library default key. Until the plugins got keys of their own, the gs, flux
@@ -102,6 +103,13 @@ export interface PluginQueryPersisterOptions {
   throttleTime?: number;
   /** Size guard, see {@link trimPersistedClient}. */
   maxChars?: number;
+  /**
+   * The plugin's own rule for what it keeps off the disk, applied on restore
+   * as well: a stored entry it rejects is dropped instead of rehydrated, so
+   * the next write leaves it out. What every client keeps off the disk is
+   * dropped without it ({@link deserializePersistedClient}).
+   */
+  shouldRestoreQueryKey?: (queryKey: QueryKey) => boolean;
 }
 
 export interface TrimResult {
@@ -208,6 +216,18 @@ const EMPTY_EXPIRED_CLIENT: PersistedQueryClient = {
 };
 
 /**
+ * Whether a stored entry is one no client writes any more: a read through
+ * muster or a query tagged not to be persisted. Browsers that a release
+ * before the rule wrote them to keep them until they are dropped on restore.
+ */
+function isNeverPersisted(query: PersistedQuery): boolean {
+  return (
+    isMusterQueryKey(query.queryKey) ||
+    (isRecord(query.meta) && query.meta.persist === false)
+  );
+}
+
+/**
  * Parses a stored blob defensively. Anything that is not a persisted-client
  * envelope — a different plugin's format under a reused key, a truncated write,
  * a hand-edited value — reads as nothing persisted, and malformed query entries
@@ -218,8 +238,16 @@ const EMPTY_EXPIRED_CLIENT: PersistedQueryClient = {
  * release wrote differently under a key this release still uses. That stays
  * the rule from backstage#2264: a new data shape gets a new query key, and
  * consumers guard what they iterate.
+ *
+ * Entries no client writes any more (reads through muster, queries tagged
+ * `persist: false`) are dropped too, and so is what `shouldRestoreQueryKey`
+ * rejects: an earlier release may have written them, and the write after
+ * this restore leaves them out, which removes them from the storage.
  */
-export function deserializePersistedClient(raw: string): PersistedQueryClient {
+export function deserializePersistedClient(
+  raw: string,
+  shouldRestoreQueryKey: (queryKey: QueryKey) => boolean = () => true,
+): PersistedQueryClient {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
@@ -241,7 +269,12 @@ export function deserializePersistedClient(raw: string): PersistedQueryClient {
     timestamp: parsed.timestamp,
     buster: typeof parsed.buster === 'string' ? parsed.buster : '',
     clientState: {
-      queries: queries.filter(isHydratableQuery),
+      queries: queries.filter(
+        (query): query is PersistedQuery =>
+          isHydratableQuery(query) &&
+          !isNeverPersisted(query) &&
+          shouldRestoreQueryKey(query.queryKey),
+      ),
       mutations: Array.isArray(mutations)
         ? (mutations as DehydratedState['mutations'])
         : [],
@@ -260,7 +293,8 @@ export function deserializePersistedClient(raw: string): PersistedQueryClient {
  *   left out of the persisted copy ({@link trimPersistedClient}).
  * - **Quota errors** are retried with the client halved (oldest first) a few
  *   times before the write is abandoned — the in-memory cache is unaffected.
- * - **Restore tolerates garbage** ({@link deserializePersistedClient}).
+ * - **Restore tolerates garbage** ({@link deserializePersistedClient}), and
+ *   drops stored entries that are no longer persisted.
  */
 export function createPluginQueryPersister({
   key,
@@ -268,6 +302,7 @@ export function createPluginQueryPersister({
   storage,
   throttleTime,
   maxChars = DEFAULT_PERSISTED_CACHE_MAX_CHARS,
+  shouldRestoreQueryKey,
 }: PluginQueryPersisterOptions) {
   if (key === LEGACY_SHARED_PERSISTER_KEY) {
     throw new Error(
@@ -321,7 +356,8 @@ export function createPluginQueryPersister({
     throttleTime,
     serialize: (client: PersistedQueryClient) =>
       trimPersistedClient(client, maxChars).serialized,
-    deserialize: deserializePersistedClient,
+    deserialize: (raw: string) =>
+      deserializePersistedClient(raw, shouldRestoreQueryKey),
     retry: ({ persistedClient, errorCount }) => {
       if (errorCount > MAX_RETRIES_ON_STORAGE_ERROR) {
         return undefined;

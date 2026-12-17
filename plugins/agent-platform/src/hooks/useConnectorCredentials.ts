@@ -11,7 +11,17 @@ export type CredentialConnectorRow = CredentialConnector & {
   installation: string;
 };
 
-export const CONNECTOR_CREDENTIALS_QUERY_KEY = ['connector-credentials'];
+/**
+ * The prefix of every installation's and organization's connector
+ * credentials: the connectors of the organizations the person is a member
+ * of, with the secret each one reads, listed through muster as them. Under
+ * `muster`, so no persisted client writes it to the browser's storage.
+ */
+export const CONNECTOR_CREDENTIALS_QUERY_KEY = [
+  'muster',
+  'agent-platform',
+  'connector-credentials',
+];
 
 export function useConnectorCredentials(installations: readonly string[]) {
   const api = useMusterPluginApi();

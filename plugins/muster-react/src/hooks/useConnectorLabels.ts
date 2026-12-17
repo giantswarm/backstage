@@ -28,8 +28,10 @@ class ConnectorNamesUnavailableError extends Error {
  * The query of an installation's connector names, shared by every prompt.
  * Outside the `['muster', …]` prefix on purpose: a sign-in reads every query
  * under it again, and a sign-in changes no display name. The person's view
- * all the same (muster lists what they may see), so never persisted
- * (`NON_PERSISTED_QUERY_META`), whichever client holds it.
+ * all the same (muster lists what they may see), so never persisted,
+ * whichever client holds it: its root starts `muster-`, which
+ * `isMusterQueryKey` counts as a read through muster, and its meta says so
+ * again (`NON_PERSISTED_QUERY_META`).
  */
 export function connectorNamesQueryKey(installation: string) {
   return ['muster-connector-names', installation] as const;
