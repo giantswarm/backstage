@@ -290,7 +290,13 @@ export type AgentWizardEdit = {
 export type AgentWizardProposal = {
   /** The change it answered for. */
   signature: string;
-  result: CommitAgentResult;
+  /** What it opened; none yet while it runs. */
+  result?: CommitAgentResult;
+  /**
+   * It is still running: taken before its first request, so a step away and
+   * back cannot propose the same change again meanwhile.
+   */
+  pending?: boolean;
   /** Only part of the change was proposed: the rest is still unsent. */
   partial?: boolean;
 };
@@ -301,7 +307,7 @@ export type NewAgentFormContextValue = TagsFieldUpdaters & {
   edit: AgentWizardEdit | undefined;
   /** What the edit's last proposal opened, if any. */
   proposal: AgentWizardProposal | undefined;
-  setProposal: (proposal: AgentWizardProposal) => void;
+  setProposal: (proposal: AgentWizardProposal | undefined) => void;
   setName: (name: string) => void;
   setSlug: (slug: string) => void;
   setDescription: (description: string) => void;

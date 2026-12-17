@@ -345,9 +345,11 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
   // locked whatever the form says: every proposal from this reading would
   // open the part already proposed again, so only a reload proposes the rest.
   const isShown =
-    committed !== undefined &&
+    committed?.result !== undefined &&
     (committed.partial || committed.signature === signature);
-  const isCommitted = isShown && committed?.result.commit !== undefined;
+  const isCommitted = isShown && committed?.result?.commit !== undefined;
+  // A proposal still running, from this visit to Review or an earlier one.
+  const isProposing = Boolean(committed?.pending);
   // Leaving still asks first while part of the change was never proposed.
   const isWhollyProposed = isCommitted && !committed?.partial;
 
@@ -423,8 +425,15 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
   ]);
 
   const onCommit = useCallback(async () => {
+    if (isProposing || isCommitted) {
+      return;
+    }
+    // Taken before the first request, and held by the wizard: Review left
+    // and opened again while this runs cannot propose it a second time.
+    setCommitted({ signature, pending: true });
     updating.reset();
     if (await changedMeanwhile()) {
+      setCommitted(undefined);
       setStale(true);
       return;
     }
@@ -437,20 +446,31 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
       // The failure is left to `updating.failure`, rendered inline below; the
       // pull requests opened before it stay open, so they are shown too.
       const opened = openedBefore(error);
-      if (opened && opened.length > 0) {
-        setCommitted({
-          signature,
-          result: {
-            ...opened[opened.length - 1],
-            earlier: opened.slice(0, -1),
-          },
-          partial: true,
-        });
-      }
+      setCommitted(
+        opened && opened.length > 0
+          ? {
+              signature,
+              result: {
+                ...opened[opened.length - 1],
+                earlier: opened.slice(0, -1),
+              },
+              partial: true,
+            }
+          : undefined,
+      );
     }
-  }, [updating, save, precondition, signature, changedMeanwhile, setCommitted]);
+  }, [
+    updating,
+    save,
+    precondition,
+    signature,
+    changedMeanwhile,
+    setCommitted,
+    isProposing,
+    isCommitted,
+  ]);
 
-  const isBusy = updating.isUpdating || updating.isCommitting;
+  const isBusy = updating.isUpdating || updating.isCommitting || isProposing;
   const isPhone = usePhoneLayout();
   let writeLabel = updating.isUpdating ? 'Saving…' : 'Save changes';
   if (viaPullRequest) {
@@ -459,7 +479,8 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
     const proposeLabel = isPhone
       ? 'Propose as pull request'
       : 'Propose changes as pull request';
-    writeLabel = updating.isCommitting ? 'Proposing…' : proposeLabel;
+    writeLabel =
+      updating.isCommitting || isProposing ? 'Proposing…' : proposeLabel;
     if (isCommitted) {
       writeLabel = 'Proposed';
     }
@@ -732,7 +753,7 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
             description="Part of it is proposed in the pull requests below; the rest was not, and nothing changed live. Reload the agent and propose the rest of your change again."
           />
         )}
-        {committed &&
+        {committed?.result &&
           isShown &&
           !committed.partial &&
           (committed.result.earlier?.length ?? 0) > 0 && (
@@ -741,7 +762,7 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
               requests, one per kind of change: merge them in the order below.
             </Text>
           )}
-        {committed &&
+        {committed?.result &&
           isShown &&
           [...(committed.result.earlier ?? []), committed.result].map(
             (result, index) => <CommitOutcome key={index} result={result} />,
