@@ -31,6 +31,7 @@ export const TOOLCHAIN_MANAGER_TOOLS = {
   addPackages: 'add_packages',
   createToolchain: 'create_toolchain',
   buildStatus: 'toolchain_build_status',
+  deprecateToolchain: 'deprecate_toolchain',
 } as const;
 
 export type ToolchainManagerTool =
@@ -131,6 +132,18 @@ export type ToolchainDescription = Toolchain & {
 
 export type ToolchainDescribeResult = ToolchainAnswer & {
   toolchain?: ToolchainDescription;
+};
+
+export type DeprecateToolchainInput = {
+  source: string;
+  name: string;
+  version?: string;
+  reason?: string;
+};
+
+export type DeprecateToolchainResult = ToolchainAnswer & {
+  deprecated: boolean;
+  changed: boolean;
 };
 
 /** A toolchain source: configured, or added by a person. */

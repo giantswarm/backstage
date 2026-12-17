@@ -2,6 +2,8 @@ import type { FixtureMcpServer } from '@giantswarm/backstage-plugin-muster-react
 import {
   OLDER_AGENT_MANAGER_INSTALLATION,
   WITHOUT_EGRESS_POLICIES,
+  fixtureDataSet,
+  inInstallation,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
 
 import {
@@ -309,6 +311,23 @@ export function agentManagerFixtureServer(
   const tools: FixtureMcpServer['tools'] = {
     [AGENT_MANAGER_TOOLS.getInfo]: (_, { installation }) =>
       infoOf(installation, state().managedNamespaces(installation)),
+    [AGENT_MANAGER_TOOLS.getToolchainUsage]: (args, { installation }) => {
+      const name = text(args, 'name');
+      const version = text(args, 'version').replace(/^v/, '');
+      return {
+        agents: inInstallation(fixtureDataSet().agents, installation).flatMap(
+          agent =>
+            (agent.defaultToolchains ?? []).flatMap(toolchain => {
+              const [selected, pinned] = toolchain.split('@');
+              return selected === name &&
+                (!version || pinned?.replace(/^v/, '') === version)
+                ? [{ namespace: agent.namespace, name: agent.name, toolchain }]
+                : [];
+            }),
+        ),
+        sessions: [],
+      };
+    },
     [AGENT_MANAGER_TOOLS.listOrganizations]: (_, { installation }) =>
       state().listOrganizations(installation),
     [AGENT_MANAGER_TOOLS.getOrganization]: (args, { installation }) => {

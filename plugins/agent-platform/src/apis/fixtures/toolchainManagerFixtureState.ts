@@ -14,6 +14,8 @@ import {
   type BuildStatusResult,
   type CreateToolchainResult,
   type CreatedToolchain,
+  type DeprecateToolchainInput,
+  type DeprecateToolchainResult,
   type PackageSearch,
   type Toolchain,
   type ToolchainBuildState,
@@ -104,6 +106,7 @@ type InstallationState = {
   sources: FixtureToolchainSource[];
   added: Map<string, AddedSource>;
   toolchains: FixtureToolchain[];
+  deprecated: Set<string>;
   pulls: StoredPull[];
 };
 
@@ -122,6 +125,7 @@ export class ToolchainManagerFixtureState {
       state = {
         sources: inInstallation(this.data.toolchainSources, installation),
         toolchains: inInstallation(this.data.toolchains, installation),
+        deprecated: new Set(),
         added: new Map(),
         pulls: [],
       };
@@ -189,7 +193,17 @@ export class ToolchainManagerFixtureState {
     const state = this.stateOf(installation);
     const unreachable = state.sources.filter(s => s.state === 'unreachable');
     return {
-      toolchains: state.toolchains.map(t => this.toolchainOf(t)),
+      toolchains: state.toolchains.flatMap(toolchain => {
+        const key = (version: string) =>
+          JSON.stringify([toolchain.source, toolchain.name, version]);
+        if (state.deprecated.has(key(''))) return [];
+        const versions = toolchain.versions.filter(
+          version => !state.deprecated.has(key(version)),
+        );
+        return versions.length
+          ? [this.toolchainOf({ ...toolchain, versions })]
+          : [];
+      }),
       ...(unreachable.length > 0 && {
         unreachable: unreachable.map(s => ({
           source: s.name,
@@ -197,6 +211,27 @@ export class ToolchainManagerFixtureState {
           reason: s.reason ?? '',
         })),
       }),
+    };
+  }
+
+  deprecateToolchain(
+    installation: string,
+    input: DeprecateToolchainInput,
+    confirm: boolean,
+  ): DeprecateToolchainResult {
+    const { toolchain } = this.describeToolchain(installation, input);
+    if (!toolchain) throw new Error('Toolchain was not found');
+    const state = this.stateOf(installation);
+    const key = JSON.stringify([
+      toolchain.source,
+      toolchain.name,
+      input.version ? toolchain.version : '',
+    ]);
+    const wasDeprecated = state.deprecated.has(key);
+    if (confirm) state.deprecated.add(key);
+    return {
+      deprecated: wasDeprecated || confirm,
+      changed: confirm && !wasDeprecated,
     };
   }
 

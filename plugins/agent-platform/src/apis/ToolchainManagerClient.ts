@@ -9,6 +9,8 @@ import {
   type AddSourceResult,
   type BuildStatusResult,
   type CreateToolchainResult,
+  type DeprecateToolchainInput,
+  type DeprecateToolchainResult,
   type PackageSearch,
   type ToolchainDescribeResult,
   type ToolchainList,
@@ -99,6 +101,15 @@ export class ToolchainManagerClient {
     return this.call<ToolchainDescribeResult>(
       TOOLCHAIN_MANAGER_TOOLS.describeToolchain,
       { ...input },
+    );
+  }
+
+  deprecateToolchain(
+    input: DeprecateToolchainInput,
+  ): Promise<DeprecateToolchainResult> {
+    return this.call<DeprecateToolchainResult>(
+      TOOLCHAIN_MANAGER_TOOLS.deprecateToolchain,
+      { ...input, confirm: true },
     );
   }
 

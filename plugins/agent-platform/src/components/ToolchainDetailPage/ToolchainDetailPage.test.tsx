@@ -1,13 +1,20 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderInTestApp } from '@backstage/frontend-test-utils';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 import type { ToolchainDescribeResult } from '../../lib/toolchainManager';
 import { toolchainsRouteRef } from '../../routes';
 import { ToolchainDetailPage } from './ToolchainDetailPage';
 
 const mockDescribe = jest.fn();
+const mockUsage = jest.fn();
+const mockDeprecate = jest.fn();
+jest.mock('../../hooks/useAgentManager', () => ({
+  useAgentManagerClient: () => ({ getToolchainUsage: mockUsage }),
+}));
 jest.mock('../../hooks/useToolchainManager', () => ({
+  useToolchainManagerClient: () => ({ deprecateToolchain: mockDeprecate }),
   useToolchainManagerAvailability: () => ({
     isAvailable: true,
     isLoading: false,
@@ -58,6 +65,8 @@ function described(version: string): ToolchainDescribeResult {
 }
 
 beforeEach(() => {
+  mockUsage.mockReset();
+  mockDeprecate.mockReset();
   mockDescribe.mockReset();
   mockDescribe.mockImplementation((version?: string) => ({
     isPending: false,
@@ -68,7 +77,9 @@ beforeEach(() => {
 
 function renderPage(path?: string) {
   return renderInTestApp(
-    <ToolchainDetailPage installation="gazelle" name="go" />,
+    <QueryClientProvider client={new QueryClient()}>
+      <ToolchainDetailPage installation="gazelle" name="go" />
+    </QueryClientProvider>,
     {
       mountedRoutes: { '/customize/toolchains': toolchainsRouteRef },
       ...(path ? { initialRouteEntries: [path] } : {}),
@@ -77,6 +88,54 @@ function renderPage(path?: string) {
 }
 
 describe('ToolchainDetailPage', () => {
+  it('previews usage and only deprecates the selected version after confirmation', async () => {
+    mockUsage.mockResolvedValue({
+      agents: [
+        { namespace: 'org-example', name: 'reviewer', toolchain: 'go@v0.2.0' },
+      ],
+      sessions: [
+        { id: 'existing-session', namespace: 'org-example', agent: 'reviewer' },
+      ],
+    });
+    mockDeprecate.mockResolvedValue({ deprecated: true, changed: true });
+
+    await renderPage();
+    await userEvent.click(screen.getByRole('button', { name: 'Deprecate' }));
+    const dialog = screen.getByRole('dialog');
+    expect(
+      await within(dialog).findByText(/existing-session/),
+    ).toBeInTheDocument();
+    expect(mockUsage).toHaveBeenCalledWith('go', 'v0.2.0');
+    expect(mockDeprecate).not.toHaveBeenCalled();
+
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Deprecate version' }),
+    );
+    expect(
+      await within(dialog).findByText('v0.2.0 deprecated'),
+    ).toBeInTheDocument();
+    expect(mockDeprecate).toHaveBeenCalledWith({
+      name: 'go',
+      source: 'giantswarm/agent-toolchains',
+      version: 'v0.2.0',
+      reason: undefined,
+    });
+  });
+
+  it('blocks confirmation when the usage preview fails', async () => {
+    mockUsage.mockRejectedValue(new Error('Usage is unavailable'));
+    await renderPage();
+    await userEvent.click(screen.getByRole('button', { name: 'Deprecate' }));
+    const dialog = screen.getByRole('dialog');
+    expect(
+      await within(dialog).findByText('Usage is unavailable'),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole('button', { name: 'Deprecate version' }),
+    ).toBeDisabled();
+    expect(mockDeprecate).not.toHaveBeenCalled();
+  });
+
   it("shows the newest version's tools, Harnesses, pins and egress", async () => {
     await renderPage();
 
