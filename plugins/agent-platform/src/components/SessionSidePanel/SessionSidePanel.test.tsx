@@ -1,6 +1,10 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
+  resetSidePanelWidth,
+  SIDE_PANEL_WIDTH_STORAGE_KEY,
+} from './useSidePanelWidth';
+import {
   SessionSidePanel,
   type SessionSidePanelProps,
 } from './SessionSidePanel';
@@ -99,5 +103,50 @@ describe('SessionSidePanel', () => {
     renderPanel({ isOpen: false });
     expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
     expect(screen.getByText('Body', { selector: 'p' })).not.toBeVisible();
+  });
+
+  it('shows a chosen width clamped to what the page allows, and keeps it', () => {
+    window.localStorage.setItem(SIDE_PANEL_WIDTH_STORAGE_KEY, '900');
+    resetSidePanelWidth();
+    renderPanel({ maxWidth: 480 });
+    expect(
+      screen.getByRole('complementary', { name: 'Helper chat' }),
+    ).toHaveStyle({ width: '480px' });
+    const edge = screen.getByRole('separator', { name: 'Resize panel' });
+    expect(edge).toHaveAttribute('aria-valuenow', '480');
+    expect(edge).toHaveAttribute('aria-valuemax', '480');
+    expect(window.localStorage.getItem(SIDE_PANEL_WIDTH_STORAGE_KEY)).toBe(
+      '900',
+    );
+    window.localStorage.clear();
+    resetSidePanelWidth();
+  });
+
+  it('has no edge to drag as a modal', () => {
+    renderPanel({ docked: false });
+    expect(screen.queryByRole('separator')).not.toBeInTheDocument();
+  });
+
+  it('marks the page while it is a modal, so a dialog it opens shows over it', () => {
+    const { unmount } = render(
+      <SessionSidePanel
+        isOpen
+        onClose={() => {}}
+        docked={false}
+        label="Helper chat"
+        agentName="Helper"
+        closeLabel="Close helper"
+      >
+        <p>Body</p>
+      </SessionSidePanel>,
+    );
+    expect(document.body).toHaveAttribute('data-session-side-panel-modal');
+    unmount();
+    expect(document.body).not.toHaveAttribute('data-session-side-panel-modal');
+  });
+
+  it('does not mark the page while docked', () => {
+    renderPanel();
+    expect(document.body).not.toHaveAttribute('data-session-side-panel-modal');
   });
 });

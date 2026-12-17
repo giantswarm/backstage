@@ -115,8 +115,14 @@ half the window, at most 960px; the page's inset follows the width live. The
 width is one for both panels and kept per browser (`useSidePanelWidth`,
 `localStorage` key `agentPlatform.sidePanelWidth`); a window too narrow for
 it shows the widest it allows, and the chosen width returns once the window
-is wide enough again. The docked panel sits under bui's dialog overlay
-(z-index 990 against 1000), so a dialog opens over it.
+is wide enough again. The width never decides whether a panel docks: the
+window does, and for the create-agent assist the wizard's frame (room for
+420px beside the step's 400px column); docked, the assist shows the width
+clamped to what the frame gives, never under 320px. The docked panel sits
+under bui's dialog overlay (z-index 990 against 1000), so a dialog opens over
+it; while a panel covers the screen as a modal, a bui dialog it opens (the
+public-agent notice) is raised above it (`data-session-side-panel-modal` on
+`<body>`).
 
 ## Customize
 

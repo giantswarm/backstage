@@ -14,6 +14,8 @@ import { useNewAgentForm } from '../NewAgentFormProvider';
 import { NewSessionComposer } from '../NewSessionComposer';
 import { SessionPanelConversation } from '../SessionPanelConversation';
 import {
+  SESSION_SIDE_PANEL_WIDTH,
+  SIDE_PANEL_MIN_WIDTH,
   useSidePanelWidth,
   SessionSidePanel,
   useSidePanelSlot,
@@ -81,8 +83,15 @@ export function AssistPanel({
   // back.
   const isShown = useSidePanelSlot(isOpen, openCount);
   const isPhone = usePhoneLayout();
-  const { width: panelWidth } = useSidePanelWidth();
-  const { docked } = useWizardFrameAside(panelWidth, isShown && !isPhone);
+  // Whether it docks depends on the frame alone, never on the width a
+  // person chose by dragging its edge: docked, the shared width is clamped to
+  // what the frame can give beside the step's column.
+  const { width: chosenWidth } = useSidePanelWidth();
+  const aside = useWizardFrameAside(chosenWidth, isShown && !isPhone, {
+    dockWidth: SESSION_SIDE_PANEL_WIDTH,
+    minWidth: SIDE_PANEL_MIN_WIDTH,
+  });
+  const docked = aside.docked;
 
   const { createSession } = creation;
   const handleStart = useCallback(
@@ -108,6 +117,7 @@ export function AssistPanel({
       isOpen={isShown}
       onClose={onClose}
       docked={!isPhone && docked}
+      maxWidth={aside.maxWidth}
       label={`${assistant.name} assist`}
       agentName={assistant.name}
       agentAvatarUrl={avatarUrl}

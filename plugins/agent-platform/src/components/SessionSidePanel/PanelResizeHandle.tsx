@@ -78,15 +78,24 @@ const useStyles = makeStyles({
  */
 export function PanelResizeHandle({
   controls,
+  width,
+  maxWidth,
   label = 'Resize panel',
 }: {
   /** The panel's id. */
   controls: string;
+  /** The panel's width as shown, where the page clamps the shared one. */
+  width?: number;
+  /** The widest the page lets it go, where that is less than the window's. */
+  maxWidth?: number;
   label?: string;
 }) {
   const classes = useStyles();
-  const { width, minWidth, maxWidth, previewWidth, setWidth, resetWidth } =
-    useSidePanelWidth();
+  const shared = useSidePanelWidth();
+  const { minWidth, previewWidth, setWidth, resetWidth } = shared;
+  const shown = width ?? shared.width;
+  const max = maxWidth ?? shared.maxWidth;
+  const clampToPage = (next: number) => Math.min(next, max);
   const drag = useRef<{
     startX: number;
     startWidth: number;
@@ -128,7 +137,7 @@ export function PanelResizeHandle({
     }
     event.preventDefault();
     event.currentTarget.setPointerCapture?.(event.pointerId);
-    drag.current = { startX: event.clientX, startWidth: width };
+    drag.current = { startX: event.clientX, startWidth: shown };
     setDragging(true);
   };
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
@@ -141,7 +150,9 @@ export function PanelResizeHandle({
     if (current.frame === undefined) {
       current.frame = requestAnimationFrame(() => {
         current.frame = undefined;
-        previewWidth(current.next);
+        previewWidth(
+          current.next === undefined ? undefined : clampToPage(current.next),
+        );
       });
     }
   };
@@ -160,7 +171,7 @@ export function PanelResizeHandle({
     if (current.next === undefined) {
       previewWidth(undefined);
     } else {
-      setWidth(current.next);
+      setWidth(clampToPage(current.next));
     }
   };
 
@@ -169,10 +180,10 @@ export function PanelResizeHandle({
       ? SIDE_PANEL_RESIZE_STEP * 4
       : SIDE_PANEL_RESIZE_STEP;
     const next: Record<string, number> = {
-      ArrowLeft: width + step,
-      ArrowRight: width - step,
+      ArrowLeft: clampToPage(shown + step),
+      ArrowRight: shown - step,
       Home: minWidth,
-      End: maxWidth,
+      End: max,
     };
     if (event.key in next) {
       event.preventDefault();
@@ -189,9 +200,9 @@ export function PanelResizeHandle({
       aria-orientation="vertical"
       aria-label={label}
       aria-controls={controls}
-      aria-valuenow={width}
+      aria-valuenow={shown}
       aria-valuemin={minWidth}
-      aria-valuemax={maxWidth}
+      aria-valuemax={max}
       tabIndex={0}
       className={`${classes.handle} ${dragging ? classes.dragging : ''}`}
       onPointerDown={onPointerDown}
