@@ -171,11 +171,7 @@ export function PanelResizeHandle({
     if (current.next === undefined) {
       previewWidth(undefined);
     } else {
-<<<<<<< HEAD
       setWidth(clampToPage(current.next), current.startWidth);
-=======
-      setWidth(clampToPage(current.next));
->>>>>>> origin/main
     }
   };
 
@@ -191,11 +187,7 @@ export function PanelResizeHandle({
     };
     if (event.key in next) {
       event.preventDefault();
-<<<<<<< HEAD
       setWidth(next[event.key], shown);
-=======
-      setWidth(next[event.key]);
->>>>>>> origin/main
     }
   };
 

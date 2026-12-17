@@ -16,6 +16,9 @@ import { AGENT_SHELL_FLAG } from './predicates';
 import { homeRouteRef } from './routes';
 import { agentShellModule } from './index';
 
+// How often the session panel's stand-in mounted.
+const mockSessionPanelMounts = { count: 0 };
+
 jest.mock('@giantswarm/backstage-plugin-agent-platform', () => {
   const { createRouteRef } = jest.requireActual(
     '@backstage/frontend-plugin-api',
@@ -44,23 +47,24 @@ jest.mock('@giantswarm/backstage-plugin-agent-platform', () => {
     SessionPanelGate: function MockSessionPanelGate() {
       const { useContext, useEffect } = jest.requireActual('react');
       const ui = jest.requireActual('@giantswarm/backstage-plugin-ui-react');
-      const { useNavigate } = jest.requireActual('react-router-dom');
-      const navigate = useNavigate();
+      const router = jest.requireActual('react-router-dom');
+      const navigate = router.useNavigate();
+      const inShell = ui.useShellScope();
+      const timeZone = ui.useDateTimeZone();
+      const vocabulary = useContext(ui.TagVocabularyContext);
       useEffect(() => {
         mockSessionPanelMounts.count += 1;
       }, []);
       // As the real one, nothing in the DOM off the shell.
-      if (!ui.useShellScope()) {
+      if (!inShell) {
         return null;
       }
       return (
         <div
           data-testid="session-panel"
-          data-in-shell={String(ui.useShellScope())}
-          data-time-zone={ui.useDateTimeZone()}
-          data-tag-vocabulary={String(
-            useContext(ui.TagVocabularyContext) !== undefined,
-          )}
+          data-in-shell={String(inShell)}
+          data-time-zone={timeZone}
+          data-tag-vocabulary={String(vocabulary !== undefined)}
         >
           <button onClick={() => navigate('/')}>Go home</button>
           <button onClick={() => navigate('/stub')}>Go classic</button>
@@ -69,8 +73,6 @@ jest.mock('@giantswarm/backstage-plugin-agent-platform', () => {
     },
   };
 });
-
-const mockSessionPanelMounts = { count: 0 };
 
 jest.mock('@giantswarm/backstage-plugin-muster', () => {
   const { createRouteRef } = jest.requireActual(
