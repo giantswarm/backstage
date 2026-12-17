@@ -18,7 +18,7 @@ import {
  * being produced.
  *
  * A pure extraction of the session detail page's `timelineWithLive` merge for
- * the assist panel, minus the page's stall and turn-failure special cases: the
+ * the side panel's conversation, minus the page's stall and turn-failure special cases: the
  * stand-in and every streamed item retire by **recognition** — once a poll
  * returns a copy carrying the same `messageId`, the real one is on screen —
  * and a polled copy that lags its streamed one is advanced in place

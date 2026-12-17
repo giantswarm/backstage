@@ -1,0 +1,88 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {
+  SessionSidePanel,
+  type SessionSidePanelProps,
+} from './SessionSidePanel';
+
+function renderPanel(props: Partial<SessionSidePanelProps> = {}) {
+  const onClose = jest.fn();
+  render(
+    <SessionSidePanel
+      isOpen
+      onClose={onClose}
+      docked
+      label="Helper chat"
+      agentName="Helper"
+      description="Answers questions about this page."
+      closeLabel="Close helper"
+      {...props}
+    >
+      <p>Body</p>
+    </SessionSidePanel>,
+  );
+  return { onClose };
+}
+
+describe('SessionSidePanel', () => {
+  it('docked, is a complementary region with the description and an icon close button', async () => {
+    const { onClose } = renderPanel();
+    const region = screen.getByRole('complementary', { name: 'Helper chat' });
+    expect(region).toHaveTextContent('Answers questions about this page.');
+    expect(region).toHaveTextContent('Body');
+    await userEvent.click(screen.getByRole('button', { name: 'Close helper' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('undocked, is a modal dialog with a labelled close button, closed by Escape', async () => {
+    const { onClose } = renderPanel({
+      docked: false,
+      modalCloseLabel: 'Back to page',
+    });
+    const dialog = screen.getByRole('dialog', { name: 'Helper chat' });
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(dialog).not.toHaveTextContent('Answers questions about this page.');
+    await userEvent.click(screen.getByRole('button', { name: 'Back to page' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(screen.getByText('Body'), { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it('makes the rest of the page inert while a modal is open, and undoes it on close', () => {
+    const outside = document.createElement('div');
+    document.body.appendChild(outside);
+    const { rerender } = render(
+      <SessionSidePanel
+        isOpen
+        onClose={jest.fn()}
+        docked={false}
+        label="Helper chat"
+        agentName="Helper"
+        closeLabel="Close helper"
+      >
+        <p>Body</p>
+      </SessionSidePanel>,
+    );
+    expect(outside).toHaveAttribute('inert');
+    rerender(
+      <SessionSidePanel
+        isOpen={false}
+        onClose={jest.fn()}
+        docked={false}
+        label="Helper chat"
+        agentName="Helper"
+        closeLabel="Close helper"
+      >
+        <p>Body</p>
+      </SessionSidePanel>,
+    );
+    expect(outside).not.toHaveAttribute('inert');
+    outside.remove();
+  });
+
+  it('closed, stays mounted but hidden', () => {
+    renderPanel({ isOpen: false });
+    expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+    expect(screen.getByText('Body', { selector: 'p' })).not.toBeVisible();
+  });
+});
