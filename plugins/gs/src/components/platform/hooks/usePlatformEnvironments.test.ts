@@ -1,5 +1,9 @@
 import type { InstallationInventoryEntry } from '@giantswarm/backstage-plugin-gs-react';
-import type { MusterServerAvailability } from '@giantswarm/backstage-plugin-muster-react';
+import {
+  type MusterServerAvailability,
+  MusterTokenMintError,
+  PortalSessionEndedError,
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
   agentPlatformStatusOf,
   grafanaUrlOf,
@@ -104,6 +108,15 @@ describe('readFailureReason', () => {
     [undefined, 'Not reachable from this portal'],
     [Object.assign(new Error('x'), { name: 'RejectedError' }), 'Not signed in'],
     [httpError(401), 'Not signed in'],
+    [new PortalSessionEndedError(), 'Not signed in'],
+    [
+      new MusterTokenMintError('meadow', 'session-expired', 'session gone'),
+      'Not signed in',
+    ],
+    [
+      new MusterTokenMintError('meadow', 'mint-failed', 'broker unreachable'),
+      'Read failed',
+    ],
     [httpError(403), 'Access forbidden'],
     [new Error('the request timed out'), 'Timed out'],
     [httpError(500), 'Read failed'],

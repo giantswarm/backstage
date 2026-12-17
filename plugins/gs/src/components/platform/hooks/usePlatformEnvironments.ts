@@ -7,6 +7,8 @@ import {
   useInstallations,
 } from '@giantswarm/backstage-plugin-gs-react';
 import {
+  isMusterTokenMintError,
+  isPortalSessionRefusal,
   type MusterServerAvailability,
   useMusterServerAvailability,
 } from '@giantswarm/backstage-plugin-muster-react';
@@ -71,10 +73,18 @@ export function readFailureReason(error: Error | undefined): string {
     return 'Not reachable from this portal';
   }
   const status = (error as { status?: unknown }).status;
+  // The gs plugin's names for a lapsed sign-in, and muster-react's: the
+  // portal refused the session (`PortalSessionEndedError` and the backends'
+  // refusals it stands for), or the installation's token could not be minted
+  // because the portal session is gone. A mint that failed for any other
+  // reason (the broker unreachable) is no sign-in matter, as muster-react's
+  // sign-in prompts read it, and stays a failed read.
   if (
     error.name === 'RejectedError' ||
     error.name === 'PortalSessionExpiredError' ||
     error.name === 'AuthenticationError' ||
+    isPortalSessionRefusal(error) ||
+    (isMusterTokenMintError(error) && error.reason === 'session-expired') ||
     status === 401
   ) {
     return 'Not signed in';

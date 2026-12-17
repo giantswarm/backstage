@@ -308,6 +308,25 @@ describe('PlatformClustersPanel', () => {
     }
   });
 
+  it('shows all of the environment’s clusters from its link, whatever the list was left with', async () => {
+    mockInitialView = {
+      search: 'cedar',
+      selection: { status: ['creating'] },
+      sort: { column: 'name', direction: 'ascending' },
+    };
+    await renderInTestApp(panel(), {
+      initialRouteEntries: ['/platform/clusters?environment=meadow'],
+    });
+    expect(names()).toEqual([
+      'cedar-elm',
+      'dock-fern',
+      'meadowManagement cluster',
+    ]);
+    expect(
+      screen.getByRole('searchbox', { name: 'Search clusters' }),
+    ).toHaveValue('');
+  });
+
   it('narrows the list to the environment the address names, and takes it off the address', async () => {
     function Search() {
       return <output data-testid="search">{useLocation().search}</output>;

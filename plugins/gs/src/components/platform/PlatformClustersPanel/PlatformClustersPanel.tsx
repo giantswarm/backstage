@@ -2,6 +2,7 @@ import {
   type MouseEvent,
   type ReactNode,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
 } from 'react';
@@ -75,7 +76,10 @@ import {
   sortPlatformClusterRows,
   statusLabel,
 } from './platformClusterColumns';
-import { usePlatformClustersState } from '../PlatformClustersProvider';
+import {
+  type PlatformClustersView,
+  usePlatformClustersState,
+} from '../PlatformClustersProvider';
 import { PlatformClusterStatusDot } from '../PlatformClusterStatusDot';
 import { type PlatformLinks, usePlatformLinks } from '../PlatformLinks';
 
@@ -563,21 +567,25 @@ function UnlistedEnvironments({ everything }: { everything: boolean }) {
 export const ENVIRONMENT_PARAM = 'environment';
 
 /**
- * The picks the list starts with: the view's, with the environment the
- * address names (`?environment=<installation>`, an environment's page's
- * link) picked instead of the view's environments. The parameter is taken
- * off the address once read, so the filter bar owns the pick from then on.
+ * The picks the list starts with: the view's, or, where the address names an
+ * environment (`?environment=<installation>`, an environment's page's link),
+ * that environment alone: the link promises the environment's clusters, so
+ * the view's other picks and its search are dropped (before the first paint)
+ * rather than narrowing the list further. The parameter is taken off the
+ * address once read, so the filter bar owns the pick from then on.
  */
 function useEnvironmentFromAddress(
   selection: CatalogFilterSelection,
+  updateView: (change: Partial<PlatformClustersView>) => void,
 ): CatalogFilterSelection {
   const [searchParams, setSearchParams] = useSearchParams();
   const environment = searchParams.get(ENVIRONMENT_PARAM);
-  const [initial] = useState(() =>
-    environment ? { ...selection, environment: [environment] } : selection,
+  const [initial] = useState<CatalogFilterSelection>(() =>
+    environment ? { environment: [environment] } : selection,
   );
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (environment !== null) {
+      updateView({ search: '' });
       setSearchParams(
         current => {
           const next = new URLSearchParams(current);
@@ -587,7 +595,7 @@ function useEnvironmentFromAddress(
         { replace: true },
       );
     }
-  }, [environment, setSearchParams]);
+  }, [environment, setSearchParams, updateView]);
   return initial;
 }
 
@@ -637,7 +645,10 @@ export function PlatformClustersPanel({
     () => rows.filter(row => matchesQuery(search, searchText(row))),
     [rows, search],
   );
-  const initialSelection = useEnvironmentFromAddress(view.selection);
+  const initialSelection = useEnvironmentFromAddress(
+    view.selection,
+    updateView,
+  );
   const filters = useCatalogFilters({
     items: rows,
     searched,
