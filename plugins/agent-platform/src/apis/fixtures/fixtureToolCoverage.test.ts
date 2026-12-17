@@ -22,8 +22,11 @@ import { agentPlatformFixtureMcpServers } from './mcpServers';
  */
 const NOT_SERVED = new Set<string>();
 
-/** The calls whose tool name is only known at runtime: none. */
-const UNRESOLVED = new Set<string>();
+const UNRESOLVED = new Set([
+  // The client uses these aliases only when the advertised catalogue has
+  // the old registration and the fixture's current tool is absent.
+  'apis/ModelManagerToolsClient.ts: MODEL_MANAGER_LEGACY_TOOLS[tool as ModelManagerTool]',
+]);
 
 describe('fixture mode’s tool handlers', () => {
   const report = fixtureToolCoverage({

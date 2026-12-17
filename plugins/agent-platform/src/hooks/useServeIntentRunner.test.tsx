@@ -259,13 +259,13 @@ describe('isPoolStackReady', () => {
 });
 
 describe('useServeIntentRunner', () => {
-  it('waits for the pool’s stack, then asks check_fit and load_model once as the person and keeps the object composed', async () => {
+  it('waits for the pool’s stack, then asks check_model_fit and serve_model once as the person and keeps the object composed', async () => {
     const { store, writes } = makeStore({
       [ID]: newServeIntent(POOL, CHOICE, T0),
     });
     const { callTool, rerender } = await render(store, [CREATING_ROW], [], {
-      check_fit: FIT_OK,
-      load_model: LOADED,
+      check_model_fit: FIT_OK,
+      serve_model: LOADED,
     });
     expect(callTool).not.toHaveBeenCalled();
 
@@ -286,8 +286,8 @@ describe('useServeIntentRunner', () => {
       ),
     );
     expect(toolNames(callTool)).toEqual([
-      'x_model-manager_check_fit',
-      'x_model-manager_load_model',
+      'x_model-manager_check_model_fit',
+      'x_model-manager_serve_model',
     ]);
     expect(callTool.mock.calls[0][1]).toEqual({
       model: 'qwen3-8b-fp8',
@@ -317,11 +317,11 @@ describe('useServeIntentRunner', () => {
     expect(writes).toHaveLength(1);
   });
 
-  it('re-reads the installation’s backends and inventory once load_model was accepted, so the served model’s steps follow with that read', async () => {
+  it('re-reads the installation’s backends and inventory once serve_model was accepted, so the served model’s steps follow with that read', async () => {
     const { store } = makeStore({ [ID]: newServeIntent(POOL, CHOICE, T0) });
     const { invalidateQueries } = await render(store, [row()], [], {
-      check_fit: FIT_OK,
-      load_model: LOADED,
+      check_model_fit: FIT_OK,
+      serve_model: LOADED,
     });
     await waitFor(() =>
       expect(store.setOutcome).toHaveBeenCalledWith(
@@ -340,11 +340,11 @@ describe('useServeIntentRunner', () => {
     );
   });
 
-  it('keeps check_fit’s refusal with its reason and never calls load_model, nor re-reads anything', async () => {
+  it('keeps check_model_fit’s refusal with its reason and never calls serve_model, nor re-reads anything', async () => {
     const { store } = makeStore({ [ID]: newServeIntent(POOL, CHOICE, T0) });
     const { callTool, invalidateQueries } = await render(store, [row()], [], {
-      check_fit: FIT_NO,
-      load_model: LOADED,
+      check_model_fit: FIT_NO,
+      serve_model: LOADED,
     });
     await waitFor(() =>
       expect(store.setOutcome).toHaveBeenCalledWith(ID, {
@@ -354,18 +354,18 @@ describe('useServeIntentRunner', () => {
         at: expect.any(String),
       }),
     );
-    expect(toolNames(callTool)).toEqual(['x_model-manager_check_fit']);
+    expect(toolNames(callTool)).toEqual(['x_model-manager_check_model_fit']);
     await waitFor(() =>
       expect(screen.getByTestId('serving')).toHaveTextContent('false'),
     );
     expect(invalidateQueries).not.toHaveBeenCalled();
   });
 
-  it('keeps what load_model threw, and re-reads the inventory all the same — a load that timed out may well have completed', async () => {
+  it('keeps what serve_model threw, and re-reads the inventory all the same — a load that timed out may well have completed', async () => {
     const { store } = makeStore({ [ID]: newServeIntent(POOL, CHOICE, T0) });
     const { invalidateQueries } = await render(store, [row()], [], {
-      check_fit: FIT_OK,
-      load_model: new Error('backend_error: kserve backend unreachable'),
+      check_model_fit: FIT_OK,
+      serve_model: new Error('backend_error: kserve backend unreachable'),
     });
     await waitFor(() =>
       expect(store.setOutcome).toHaveBeenCalledWith(ID, {
@@ -387,7 +387,7 @@ describe('useServeIntentRunner', () => {
       store,
       [row()],
       [servedModel({ name: 'qwen3-8b-fp8-by-hand' })],
-      { check_fit: FIT_OK, load_model: LOADED },
+      { check_model_fit: FIT_OK, serve_model: LOADED },
     );
     await waitFor(() =>
       expect(store.setOutcome).toHaveBeenCalledWith(
