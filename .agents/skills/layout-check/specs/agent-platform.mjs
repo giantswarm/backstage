@@ -917,6 +917,20 @@ export default [
     states: [everyClusterColumn],
   },
   {
+    name: 'Platform · Environments',
+    path: '/platform/environments',
+  },
+  {
+    // A reachable environment with every field; `tarragon` names no region
+    // or base domain and its muster is not reachable.
+    name: 'Platform environment',
+    path: '/platform/environments/meadow',
+  },
+  {
+    name: 'Platform environment · unreachable',
+    path: '/platform/environments/tarragon',
+  },
+  {
     // Details filled in, the review with its technical details closed and
     // open, then a review that both modes refuse (values the chart's schema
     // does not take). The footer's buttons are pressed with Enter: the dev

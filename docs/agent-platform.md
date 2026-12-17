@@ -1046,8 +1046,8 @@ only when the records reach back before it.
 `/platform` (`PlatformPage` in the app's `agentShell` module) lists what the
 portal reads of the platform, behind `gs.features.platformSection.enabled`
 (off by default; see [Agent Platform configuration](agent-platform-configuration.md#the-platform-section-gsfeaturesplatformsection)).
-Without it there is no route and no rail item. Its one tab so far, Clusters
-(`/platform/clusters`, the bare path redirects there), is
+Without it there is no route and no rail item. It has two tabs, Clusters
+and Environments. Clusters (`/platform/clusters`, the bare path redirects there), is
 `PlatformClustersPanel` from the gs plugin: every Cluster API cluster of every
 environment the person can read and has not switched off, read by the classic
 list's `ClustersDataProvider`. Search, then Environment, Organization, Status
@@ -1069,8 +1069,49 @@ its cluster's page: its name is the link (one tab stop per row), and a click
 anywhere else on the row opens it too. Back from a cluster's page, by the
 browser or a link, the list is as it was left (search, filters, sort, and
 paged to the row opened) without reading the clusters again. At phone width the list stacks: name and state, then
-environment, organization and release. The classic `/clusters` and
+environment, organization and release. An address with
+`?environment=<installation>` (an environment's page links there) opens the
+list with that environment picked in the Environment dropdown, and the
+parameter is taken off the address. The classic `/clusters` and
 `/installations` pages are unchanged.
+
+Environments (`/platform/environments`, `PlatformEnvironmentsPanel` from the
+gs plugin) lists every installation of `gs.installations`, in its order, as
+one `EntryCard` each (the shared entry row of ui-react): its name, then a line
+with its provider in customer words (`capa` is AWS, `capz` Azure, `capv`
+vSphere, `cloud-director` Cloud Director), its region, the management cluster's
+Kubernetes version and whether the Agent Platform is available there. It
+never reads the catalog: the catalog's installations list every customer.
+An installation the person cannot reach is listed too, its failed reads
+named in the Installations page's short words ("Timed out", "Access
+forbidden", "Not signed in", …), the error's text on hover. The row opens the
+environment's page, `/platform/environments/<installation>`
+(`PlatformEnvironmentPage`, at the app's `platformEnvironmentRouteRef`): one
+`FactList` of Provider, Region, Base domain, Kubernetes version, Agent
+Platform, Grafana (`https://grafana.<installation>.<baseDomain>`, where a base
+domain is configured) and Clusters (the Clusters tab narrowed to the
+environment). A value the configuration does not give is a dash saying "Not
+configured in this portal"; an installation the portal does not know says
+"Environment not found", with a way back.
+
+- The Kubernetes version is the Installations page's read
+  (`useManagementClusterVersions`, `GET /api/gs/installations/versions` with
+  the browser as fallback), as the person, without the release: customers
+  cannot read the management cluster's `Cluster` in `org-giantswarm`, so the
+  browser does not list it (`withRelease: false`).
+- The Agent Platform's status is agent-manager's presence in the
+  installation's muster, as the person (`useMusterServerAvailability`, the
+  read the agent pages decide by): Available where muster lists it, Not
+  available where it answered without it or where the installation inventory
+  says the installation runs no muster, Not available from this portal where
+  the portal reaches muster only under a shared identity or has no muster
+  plugin, and Couldn't check with the reason where the read failed. It does
+  not read giantswarm-platform-manager, which needs the person's GitHub access
+  to Giant Swarm's repositories.
+- Left out on purpose: the pipeline (Giant Swarm's rollout order, which means
+  nothing a customer can act on), the release, the customer, the contact
+  team, the custom CA, the escalation matrix, the staff-only links and every
+  capability action of the classic installation page.
 
 **Create cluster** sits in the list's header, by the classic Clusters page's
 rule: where an environment's muster registers a cluster-manager that offers

@@ -224,6 +224,26 @@ describe('useManagementClusterVersionColumns', () => {
     ).not.toContain('alpha');
   });
 
+  it('reads no release in the browser when asked not to', async () => {
+    const proxy = browserProxy({ own: 'v1.33.4' });
+    setInstallationsConfig([{ name: 'own' }]);
+    const { result } = renderHook(
+      () => useManagementClusterVersions({ withRelease: false }),
+      {
+        wrapper: wrapper(versionsFetch({}, ['own']), { proxy }),
+      },
+    );
+
+    await waitFor(() =>
+      expect(result.current.own?.kubernetes).toEqual({
+        state: 'known',
+        version: 'v1.33.4',
+      }),
+    );
+    expect(result.current.own.release.state).toBe('absent');
+    expect(proxy.mock.calls.map(([{ path }]) => path)).toEqual(['/version']);
+  });
+
   it('shows a skeleton in every row while the versions load', async () => {
     await renderProbe(['alpha', 'beta'], 'pending');
 

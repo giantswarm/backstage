@@ -30,8 +30,8 @@ gs:
   features:
     platformSection:
       enabled: true
-  # A cluster page's tool links, at made-up addresses: the installations have
-  # no base domain here, so the default dashboard link has nothing to go to.
+  # A cluster page's tool links, at made-up addresses rather than the default
+  # dashboard link, which would point at the base domain's Grafana.
   clusterDetails:
     resources:
       - label: Dashboards
@@ -56,16 +56,29 @@ gs:
   # (FIXTURE_INSTALLATIONS in gs-common). Their Mimir is the fixture one,
   # which answers the agent gateway's metrics from the data set.
   installations:
+    # Provider, region and base domain show on the Platform section's
+    # Environments; tarragon names no region or base domain, as an
+    # installation configured with less.
     meadow:
       pipeline: testing
+      providers:
+        - capa
+      region: eu-central-1
+      baseDomain: example.com
       authProvider: serviceAccount
       mimirEnabled: true
     fennel:
       pipeline: testing
+      providers:
+        - capz
+      region: westeurope
+      baseDomain: example.com
       authProvider: serviceAccount
       mimirEnabled: true
     tarragon:
       pipeline: testing
+      providers:
+        - capv
       authProvider: serviceAccount
       mimirEnabled: true
 

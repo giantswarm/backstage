@@ -6,7 +6,7 @@ import { BLOCKED_CONNECTIONS_COPY as COPY } from '../../lib/egressCopy';
 import { listOf } from '../../lib/listOf';
 import { blockedConnectionsRouteRef } from '../../routes';
 import { blockWindowSearch } from '../BlockWindowSelect';
-import { EntryCard } from '../EntryCard';
+import { EntryCard } from '@giantswarm/backstage-plugin-ui-react';
 
 /**
  * The Network policies tab's pointer to Blocked outgoing connections: how

@@ -8841,6 +8841,7 @@ __metadata:
     "@giantswarm/backstage-plugin-gs-common": "npm:^0.23.0"
     "@giantswarm/backstage-plugin-gs-react": "workspace:^"
     "@giantswarm/backstage-plugin-kubernetes-react": "workspace:^"
+    "@giantswarm/backstage-plugin-muster-react": "workspace:^"
     "@giantswarm/backstage-plugin-ui-react": "workspace:^"
     "@giantswarm/semver-ts": "github:giantswarm/semver-ts#v0.2.15"
     "@material-ui/core": "npm:^4.12.2"

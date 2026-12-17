@@ -139,7 +139,7 @@ gs:
 ```
 
 Turns on `/platform` with its rail item, after Usage (in the Profile menu on a
-phone): the clusters list (see
+phone): the clusters list and the environments list (see
 [agent-platform.md](agent-platform.md#platform)). Off by default; without it
 neither the route nor the rail item exists and `/platform` renders as before.
 The key is public (`@visibility frontend`), because the app decides which pages
@@ -148,7 +148,8 @@ it mounts as it starts, before sign-in. `PortalFeatureFlags` reports it as the
 registered, so no browser can turn it on. It needs the shell
 (`app.portals.agentPlatform`) and the clusters the person reads through
 `gs.installations`; the list reads `gs.kubernetesVersions` for the end-of-life
-mark.
+mark. Environments shows each installation's `providers`, `region` and
+`baseDomain` (and the Grafana link built from it) from `gs.installations`.
 
 ## Installations: `gs.installations.<name>`
 
