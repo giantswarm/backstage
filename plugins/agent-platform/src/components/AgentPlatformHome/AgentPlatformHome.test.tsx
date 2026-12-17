@@ -780,9 +780,8 @@ describe('AgentPlatformHome', () => {
       expect(chips[0]).toHaveAccessibleName('Research Agent');
       expect(chips[1]).toHaveAccessibleName('SRE Agent');
       expect(
-        screen.getByText('Choose an agent, then say what you need.'),
+        screen.getByText('Start a session with an agent.'),
       ).toBeInTheDocument();
-      expect(screen.getByText('Required to start')).toBeInTheDocument();
     });
 
     // giantswarm/giantswarm#39043: a sign-in from the inbox, a reload or a
@@ -883,22 +882,24 @@ describe('AgentPlatformHome', () => {
       );
     });
 
-    it('keeps the prompt and Start disabled until an agent is chosen', async () => {
+    it('keeps the draft editable and waits for an agent before starting', async () => {
       await render();
 
       const prompt = screen.getByRole('textbox', { name: 'Prompt' });
-      expect(prompt).toBeDisabled();
+      expect(prompt).toBeEnabled();
       expect(prompt).toHaveAttribute(
         'placeholder',
-        'Then type your message here.',
+        'What should the agent do?',
       );
+      await userEvent.type(prompt, 'Review the runbook');
       expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
 
       await userEvent.click(
         screen.getByRole('button', { name: 'Research Agent' }),
       );
 
-      expect(screen.getByRole('textbox', { name: 'Prompt' })).toBeEnabled();
+      expect(prompt).toHaveValue('Review the runbook');
+      expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled();
     });
 
     it('groups the picker by namespace behind the recent agents', async () => {
@@ -1507,7 +1508,7 @@ describe('AgentPlatformHome', () => {
           rerenderable: true,
         });
         await userEvent.click(
-          screen.getByText('Choose an agent, then say what you need.'),
+          screen.getByText('Start a session with an agent.'),
         );
 
         mockUseAgents.mockReturnValue({
@@ -1575,7 +1576,8 @@ describe('AgentPlatformHome', () => {
       await render({ url: `/?agent=${encodeURIComponent(research.id)}` });
 
       expect(agentPicker()).toHaveTextContent('Choose an agent');
-      expect(screen.getByRole('textbox', { name: 'Prompt' })).toBeDisabled();
+      expect(screen.getByRole('textbox', { name: 'Prompt' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
       expect(document.body).toHaveTextContent(
         'Research Agent cannot start sessions right now. Choose an agent to start.',
       );

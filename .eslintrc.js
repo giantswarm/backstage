@@ -228,7 +228,7 @@ module.exports = {
       files: ['**/*.ts?(x)'],
       rules: {
         // A different rule id from the `no-restricted-imports` that
-        // @backstage/cli's eslint-factory configures per package, so this adds
+        // the @backstage/cli-module-eslint factory configures per package, so this adds
         // to it rather than replacing it. Warn, not error: the MUI imports
         // already in the tree are migration debt, and `yarn lint` only covers
         // the packages you changed.

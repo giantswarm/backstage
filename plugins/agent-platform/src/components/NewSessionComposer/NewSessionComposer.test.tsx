@@ -1685,19 +1685,40 @@ describe('NewSessionComposer installation labels', () => {
 });
 
 describe('NewSessionComposer agent-first', () => {
-  it('disables the prompt and Start until an agent is chosen, then releases both', async () => {
+  it('allows multiline drafts while Start waits for an agent', async () => {
     renderComposer({ agents: [sre, issues], agentFirst: true });
 
-    expect(field()).toBeDisabled();
+    expect(field()).toBeEnabled();
+    await userEvent.type(field(), 'Check the cluster{Enter}and list the nodes');
+    expect(field()).toHaveValue('Check the cluster\nand list the nodes');
+    expect(onStart).not.toHaveBeenCalled();
     expect(startButton()).toBeDisabled();
-    expect(screen.getByText('Choose an agent first.')).toBeInTheDocument();
+    expect(screen.getByText('Choose an agent to start.')).toBeInTheDocument();
 
     await userEvent.click(agentPicker());
     await userEvent.click(screen.getByRole('option', { name: /SRE Agent/ }));
 
     expect(field()).toBeEnabled();
-    await userEvent.type(field(), 'Check the cluster');
     expect(startButton()).toBeEnabled();
+  });
+
+  it('reserves the workspace and toolchain slots while agents load', () => {
+    renderComposer({
+      agents: [],
+      agentFirst: true,
+      isLoadingAgents: true,
+      offersWorkspaces: true,
+      pickerPlacement: 'top',
+    });
+
+    expect(field()).toBeEnabled();
+    expect(startButton()).toBeDisabled();
+    expect(
+      screen.getByRole('status', { name: 'Loading workspace options' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('status', { name: 'Loading toolchain options' }),
+    ).toBeInTheDocument();
   });
 
   it('marks the picker as the step to take while nothing is chosen', async () => {

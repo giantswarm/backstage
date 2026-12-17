@@ -36,6 +36,7 @@ import type {
   AgentManagerAgent,
   AgentToolEntry,
   AgentManagerEgressPolicy,
+  OrganizationEgressPolicyRequest,
   AgentManagerModelConfig,
   AgentManifests,
   AgentSpec,
@@ -76,6 +77,8 @@ import {
   type OrganizationUpdateResult,
 } from '../../lib/organizations';
 import {
+  FIXTURE_CODING_HARNESS,
+  FIXTURE_CODING_HARNESS_EGRESS,
   FIXTURE_HARNESS,
   FIXTURE_MODEL_CONFIG,
   FIXTURE_TOOLSET,
@@ -83,6 +86,7 @@ import {
   agentObjectOf,
   carrierObjectOf,
   fixtureAdminsOf,
+  codingHarnessObjectOf,
   harnessObjectOf,
   isGitOpsUnconfirmed,
   isVertexProvider,
@@ -201,6 +205,7 @@ const ORGANIZATION_GROUP = 'security.giantswarm.io';
 const ADMIN_WRITES = new Set([
   'rbac.authorization.k8s.io/rolebindings',
   '/secrets',
+  'api.kagent.dev/egresspolicies',
 ]);
 
 /** The Secrets agent-manager owns, and writes, in the installation namespace. */
@@ -739,6 +744,31 @@ function seedUnconfirmed(agents: Map<string, StoredAgent>): void {
   }
 }
 
+/**
+ * The agent the data set marks `codingHarness` runs on
+ * {@link FIXTURE_CODING_HARNESS}, so agent-manager wrote the platform's
+ * origins for it as its egress.
+ */
+function seedCodingHarness(agents: Map<string, StoredAgent>): void {
+  for (const agent of agents.values()) {
+    if (agent.seeded?.includes('codingHarness')) {
+      agent.harness = FIXTURE_CODING_HARNESS;
+      agent.egress = [...FIXTURE_CODING_HARNESS_EGRESS];
+    }
+  }
+}
+
+/** The namespaces that hold {@link FIXTURE_CODING_HARNESS}: its agent's. */
+function codingHarnessNamespaces(
+  agents: Map<string, StoredAgent>,
+): Set<string> {
+  return new Set(
+    [...agents.values()]
+      .filter(agent => agent.seeded?.includes('codingHarness'))
+      .map(agent => agent.namespace),
+  );
+}
+
 /** The release's Flux labels name {@link GONE_KUSTOMIZATION}: unconfirmed. */
 function labelUnconfirmed(agent: StoredAgent): void {
   agent.managed = 'unconfirmed';
@@ -823,6 +853,10 @@ function selectorsOf(tools: readonly AgentToolEntry[]): string[] {
 
 export class AgentManagerFixtureState {
   private readonly installations = new Map<string, InstallationState>();
+  private readonly editedEgressPolicies = new Map<
+    string,
+    AgentManagerEgressPolicy
+  >();
   /** The answers of the writes that take an idempotency key, by key. */
   private readonly answered = new Map<string, unknown>();
   private revision = 0;
@@ -941,6 +975,7 @@ export class AgentManagerFixtureState {
       if (installation === UNCONFIRMED_AGENT_INSTALLATION) {
         seedUnconfirmed(agents);
       }
+      seedCodingHarness(agents);
       state = {
         organizations,
         publicNamespaces,
@@ -1700,13 +1735,87 @@ export class AgentManagerFixtureState {
     installation: string,
     namespace: string,
   ): AgentManagerEgressPolicy[] {
-    return this.data.egressPolicies
+    const seeded = this.data.egressPolicies
       .filter(
         policy =>
           policy.installation === installation &&
           policy.namespace === namespace,
       )
       .map(({ name, destinations }) => ({ name, namespace, destinations }));
+    const prefix = `${installation}/${namespace}/`;
+    const policies = new Map(seeded.map(policy => [policy.name, policy]));
+    for (const [id, policy] of this.editedEgressPolicies) {
+      if (id.startsWith(prefix)) policies.set(policy.name, policy);
+    }
+    return [...policies.values()];
+  }
+
+  setOrganizationEgressPolicy(
+    installation: string,
+    namespace: string,
+    request: OrganizationEgressPolicyRequest,
+  ): ResourceResult {
+    const organization = this.writableNamed(installation, request.organization);
+    this.mustManage(organization);
+    return this.once(
+      installation,
+      'set_organization_egress_policy',
+      request.requestId,
+      () => {
+        const { name, mode, create, expectedDestinations } = request;
+        const current = this.egressPoliciesIn(installation, namespace).find(
+          policy => policy.name === name,
+        );
+        if (current && create) {
+          throw refusal(
+            'already_exists',
+            `EgressPolicy ${namespace}/${name} exists already.`,
+          );
+        }
+        if (
+          expectedDestinations &&
+          (!current ||
+            JSON.stringify(current.destinations) !==
+              JSON.stringify(expectedDestinations))
+        ) {
+          throw refusal(
+            'conflict',
+            `EgressPolicy ${namespace}/${name} changed. Reload before editing it again.`,
+          );
+        }
+        const result: ResourceResult = {
+          namespace,
+          name,
+          kind: 'egressPolicy',
+          created: !current,
+        };
+        if (mode === 'commit') {
+          mustCommitOrganization(installation, organization);
+          const { commit } = committedCredential(result);
+          return { ...result, commit };
+        }
+        const destinations = request.destinations.map(destination => {
+          if (!destination.credentialHeader) return destination;
+          const previous = current?.destinations.find(
+            entry => entry.origin === destination.origin,
+          );
+          return {
+            ...destination,
+            credentialSecret:
+              destination.credentialSecret ??
+              previous?.credentialSecret ??
+              `tenant-credential-egresspolicy-${name}`,
+            credentialKey: destination.credentialKey ?? 'token',
+          };
+        });
+        this.editedEgressPolicies.set(`${installation}/${namespace}/${name}`, {
+          namespace,
+          name,
+          destinations,
+        });
+        return result;
+      },
+    );
   }
 
   // Models and their keys
@@ -2595,10 +2704,27 @@ export class AgentManagerFixtureState {
         `modelConfig: ModelConfig "${model}" not found in namespace ${agent.namespace}`,
       );
     }
-    if ((agent.harness ?? FIXTURE_HARNESS) !== FIXTURE_HARNESS) {
+    const harness = agent.harness ?? FIXTURE_HARNESS;
+    const coding =
+      harness === FIXTURE_CODING_HARNESS &&
+      codingHarnessNamespaces(this.stateOf(installation).agents).has(
+        agent.namespace,
+      );
+    if (harness !== FIXTURE_HARNESS && !coding) {
       errors.push(
         `harness: Harness "${agent.harness}" not found in namespace ${agent.namespace}`,
       );
+    }
+    // As agent-manager words it (`guardCoding`): a coding agent reaches its
+    // Harness's origins only.
+    for (const origin of coding ? (agent.egress ?? []) : []) {
+      if (!FIXTURE_CODING_HARNESS_EGRESS.includes(origin)) {
+        errors.push(
+          `egress origin "${origin}" is not one of Harness ${harness}'s origins (${FIXTURE_CODING_HARNESS_EGRESS.join(
+            ', ',
+          )}): a coding agent reaches its Harness's origins only, which the platform sets`,
+        );
+      }
     }
     for (const ref of agent.egressPolicyRefs ?? []) {
       if (
@@ -3504,6 +3630,9 @@ export class AgentManagerFixtureState {
             .filter(namespace => state.publicNamespaces.has(namespace)),
         ),
       ].map(namespace => harnessObjectOf(namespace, at)),
+      ...[...codingHarnessNamespaces(state.agents)].map(namespace =>
+        codingHarnessObjectOf(namespace, at),
+      ),
       ...[...state.models.values()].map(model =>
         modelConfigObjectOf(model, at),
       ),

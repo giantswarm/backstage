@@ -2,6 +2,8 @@ import type { FixtureMcpServer } from '@giantswarm/backstage-plugin-muster-react
 import {
   OLDER_AGENT_MANAGER_INSTALLATION,
   WITHOUT_EGRESS_POLICIES,
+  fixtureDataSet,
+  inInstallation,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
 
 import {
@@ -10,6 +12,7 @@ import {
   EGRESS_POLICIES_CAPABILITY,
   TAGS_CAPABILITY,
   type AgentManagerInfo,
+  type OrganizationEgressPolicyRequest,
   type AgentSpec,
   type AgentUpdate,
   type StartSessionRequest,
@@ -309,6 +312,40 @@ export function agentManagerFixtureServer(
   const tools: FixtureMcpServer['tools'] = {
     [AGENT_MANAGER_TOOLS.getInfo]: (_, { installation }) =>
       infoOf(installation, state().managedNamespaces(installation)),
+    [AGENT_MANAGER_TOOLS.getToolchainUsage]: (args, { installation }) => {
+      const name = text(args, 'name');
+      const version = text(args, 'version').replace(/^v/, '');
+      return {
+        agents: inInstallation(fixtureDataSet().agents, installation).flatMap(
+          agent =>
+            (agent.defaultToolchains ?? []).flatMap(toolchain => {
+              const [selected, pinned] = toolchain.split('@');
+              return selected === name &&
+                (!version || pinned?.replace(/^v/, '') === version)
+                ? [{ namespace: agent.namespace, name: agent.name, toolchain }]
+                : [];
+            }),
+        ),
+        sessions: inInstallation(
+          fixtureDataSet().sessions,
+          installation,
+        ).flatMap(session =>
+          (session.toolchains ?? []).flatMap(toolchain =>
+            toolchain.name === name &&
+            (!version || toolchain.version.replace(/^v/, '') === version)
+              ? [
+                  {
+                    id: session.id,
+                    namespace: session.agent.namespace,
+                    agent: session.agent.name,
+                    image: toolchain.image,
+                  },
+                ]
+              : [],
+          ),
+        ),
+      };
+    },
     [AGENT_MANAGER_TOOLS.listOrganizations]: (_, { installation }) =>
       state().listOrganizations(installation),
     [AGENT_MANAGER_TOOLS.getOrganization]: (args, { installation }) => {
@@ -451,6 +488,20 @@ export function agentManagerFixtureServer(
             at.namespace,
           ),
         },
+        at.organization,
+        at.public,
+      );
+    },
+    [AGENT_MANAGER_TOOLS.setOrganizationEgressPolicy]: (
+      args,
+      { installation },
+    ) => {
+      const at = organizationPlace(state(), installation, args);
+      return naming(
+        state().setOrganizationEgressPolicy(installation, at.namespace, {
+          ...at.rest,
+          organization: at.organization,
+        } as OrganizationEgressPolicyRequest),
         at.organization,
         at.public,
       );
@@ -614,6 +665,21 @@ export function agentManagerFixtureServer(
     unservedTools: installation =>
       takesToolApproval(installation) ? [] : APPROVAL_TOOLS,
     inputSchemas: {
+      [AGENT_MANAGER_TOOLS.setOrganizationEgressPolicy]: {
+        type: 'object',
+        properties: Object.fromEntries(
+          [
+            'organization',
+            'public',
+            'name',
+            'destinations',
+            'expectedDestinations',
+            'create',
+            'mode',
+            'requestId',
+          ].map(field => [field, {}]),
+        ),
+      },
       [AGENT_MANAGER_TOOLS.createAgent]: agentWriteSchema,
       [AGENT_MANAGER_TOOLS.validateAgent]: installation => ({
         type: 'object',

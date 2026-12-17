@@ -130,29 +130,10 @@ function useDisplayName(): string | undefined {
   return displayName;
 }
 
-/**
- * The field's placeholder: once an agent is chosen it names it; before that
- * the artboard's "Then …" says the field is step two of the sequence the
- * picker starts.
- */
 function promptPlaceholder(agent: AgentRow | undefined): string {
   return agent
     ? `What can ${agent.name} help you with?`
-    : 'Then type your message here.';
-}
-
-/**
- * Beside the picker: only the reminder that the agent is required. The model
- * chip that used to stand here is deliberately gone from this surface — the
- * model is the agent detail page's information, not a decision made while
- * starting a session.
- */
-function pickerAccessory(agent: AgentRow | undefined) {
-  return agent ? null : (
-    <Text variant="body-small" color="secondary">
-      Required to start
-    </Text>
-  );
+    : 'What should the agent do?';
 }
 
 /**
@@ -430,7 +411,7 @@ function AgentPlatformHomeContent({
             <Text as="p" variant="body-medium" color="secondary">
               {startingWith
                 ? `You're starting a session with ${startingWith.name}.`
-                : 'Choose an agent, then say what you need.'}
+                : 'Start a session with an agent.'}
             </Text>
           </Flex>
           {linkedNotice && (
@@ -473,8 +454,6 @@ function AgentPlatformHomeContent({
             // ends in.
             titleMaxLength={SESSION_NAME_MAX_LENGTH - 1}
             composerProps={{
-              // The agent is unmistakably the first step: the picker carries
-              // the accent ring and the prompt field waits, per the artboard.
               agentFirst: true,
               // Picker-first, as the Main artboard draws it: the agent row
               // heads the box and the message follows under it.
@@ -490,7 +469,6 @@ function AgentPlatformHomeContent({
               pickerPlaceholder: 'Choose an agent',
               pickerFooterAction: manageAgents,
               promptPlaceholder,
-              renderPickerAccessory: pickerAccessory,
               renderFooter,
               onSelectedAgentChange,
             }}

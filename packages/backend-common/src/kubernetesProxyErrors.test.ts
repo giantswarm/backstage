@@ -2,7 +2,7 @@ import { createServer, Server } from 'node:http';
 import { AddressInfo } from 'node:net';
 import express from 'express';
 import { mockServices } from '@backstage/backend-test-utils';
-import { WinstonLogger } from '@backstage/backend-defaults/rootLogger';
+import { DefaultRootLoggerService } from '@backstage/backend-defaults/rootLogger';
 import { KubernetesProxy } from '@backstage/plugin-kubernetes-backend';
 import Sentry from 'winston-sentry-log';
 import { sendToSentry, sentryOptions } from './sentryTestUtils';
@@ -67,7 +67,7 @@ describe('a Kubernetes proxy request to a cluster that refuses it', () => {
   beforeEach(async () => {
     const capture = sentryCapture();
     events = capture.events;
-    const logger = WinstonLogger.create({
+    const logger = DefaultRootLoggerService.create({
       level: 'info',
       transports: [capture.transport],
     });
