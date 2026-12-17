@@ -1,3 +1,5 @@
+const { execFileSync } = require('node:child_process');
+
 const start = jest.fn();
 const NodeSDK = jest.fn(() => ({ start }));
 const getNodeAutoInstrumentations = jest.fn(() => []);
@@ -66,5 +68,26 @@ describe('instrumentation', () => {
     expect(start).toHaveBeenCalledTimes(1);
     expect(result.OTEL_TRACES_EXPORTER).toBe('none');
     expect(result.OTEL_METRICS_EXPORTER).toBe('prometheus');
+  });
+
+  it('preloads the installed SDK and instrumentations with Prometheus enabled', () => {
+    const output = execFileSync(
+      process.execPath,
+      [
+        '--require',
+        require.resolve('./instrumentation'),
+        '--eval',
+        'process.stdout.write("started")',
+      ],
+      {
+        encoding: 'utf8',
+        env: {
+          OTEL_METRICS_EXPORTER: 'prometheus',
+          OTEL_EXPORTER_PROMETHEUS_HOST: '127.0.0.1',
+        },
+        timeout: 5000,
+      },
+    );
+    expect(output).toBe('started');
   });
 });
