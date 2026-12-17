@@ -573,6 +573,54 @@ export class PartialProposalError extends AgentManagerError {
   }
 }
 
+const OPENED_BEFORE = Symbol('openedBefore');
+
+/**
+ * A failure in mode `commit` after earlier writes of the same change opened
+ * their pull requests, whatever it is: an agent-manager refusal becomes a
+ * {@link PartialProposalError}; anything else (muster not connected, the
+ * portal session ended, the network) stays what it is, so the page still
+ * offers the sign-in, and carries the pull requests ({@link openedBefore}).
+ */
+export function proposalFailure(
+  error: unknown,
+  failedTool: string,
+  opened: CommitAgentResult[],
+): unknown {
+  if (opened.length === 0) {
+    return error;
+  }
+  if (error instanceof PartialProposalError) {
+    return error;
+  }
+  if (error instanceof AgentManagerError) {
+    return new PartialProposalError(
+      error.code,
+      failedTool,
+      error.message,
+      opened,
+      { cause: error },
+    );
+  }
+  if (error instanceof Error) {
+    Object.defineProperty(error, OPENED_BEFORE, { value: opened });
+  }
+  return error;
+}
+
+/** The pull requests a proposal opened before it failed, if any. */
+export function openedBefore(error: unknown): CommitAgentResult[] | undefined {
+  if (error instanceof PartialProposalError) {
+    return error.opened;
+  }
+  if (error instanceof Error) {
+    return (error as Error & { [OPENED_BEFORE]?: CommitAgentResult[] })[
+      OPENED_BEFORE
+    ];
+  }
+  return undefined;
+}
+
 /** Whether a refusal came after earlier pull requests of the same change opened. */
 export function proposedBeforeRefusal(
   failure: { message: string } | undefined,

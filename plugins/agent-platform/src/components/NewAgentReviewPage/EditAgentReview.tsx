@@ -20,7 +20,7 @@ import {
   agentPreconditionOf,
   isStaleWriteConflict,
   noApprovalChartRefusal,
-  PartialProposalError,
+  openedBefore,
   proposedBeforeRefusal,
   savedBeforeRefusal,
   STALE_AGENT_TITLE,
@@ -45,7 +45,6 @@ import {
   hasChanges,
   updateOf,
 } from '../../lib/agentEdit';
-import type { CommitAgentResult } from '../../lib/agentManager';
 import { parseEgressText } from '../../lib/egress';
 import { PickedEgressPolicies } from '../PickedEgressPolicies';
 import { MissingReleaseFileAlert } from '../MissingReleaseFileAlert';
@@ -180,7 +179,13 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
   const classes = useReviewStyles();
   const navigate = useNavigate();
   const { details: detailsLink, tools: toolsLink } = useAgentWizardLinks();
-  const { state, isComplete, isToolsetValid } = useNewAgentForm();
+  const {
+    state,
+    isComplete,
+    isToolsetValid,
+    proposal: committed,
+    setProposal: setCommitted,
+  } = useNewAgentForm();
   const { hasRepositories } = useSkillCatalog(edit.installation);
   const { agent, installation, writeMode, detailHref } = edit;
   const { info, isLoading: isInfoLoading } = useAgentManagerInfo(installation);
@@ -333,17 +338,16 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
     [...violations, dryRun.failure?.message, updating.failure?.message],
     Boolean(dryRun.result),
   );
-  // The change a commit answered for. Its pull request stays the one for that
-  // change: the button is locked until the wizard says something else, so a
-  // second press never opens a second pull request.
-  const [committed, setCommitted] = useState<{
-    signature: string;
-    result: CommitAgentResult;
-    /** Only part of the change was proposed: the rest is still unsent. */
-    partial?: boolean;
-  }>();
-  const isCommitted =
-    committed?.signature === signature && committed.result.commit !== undefined;
+  // The change a commit answered for, kept by the wizard so a step away and
+  // back still shows it. Its pull request stays the one for that change: the
+  // button is locked until the wizard says something else, so a second press
+  // never opens a second pull request. After a partial proposal it stays
+  // locked whatever the form says: every proposal from this reading would
+  // open the part already proposed again, so only a reload proposes the rest.
+  const isShown =
+    committed !== undefined &&
+    (committed.partial || committed.signature === signature);
+  const isCommitted = isShown && committed?.result.commit !== undefined;
   // Leaving still asks first while part of the change was never proposed.
   const isWhollyProposed = isCommitted && !committed?.partial;
 
@@ -430,10 +434,10 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
       );
       setCommitted({ signature, result });
     } catch (error) {
-      // The refusal is left to `updating.failure`, rendered inline below; the
+      // The failure is left to `updating.failure`, rendered inline below; the
       // pull requests opened before it stay open, so they are shown too.
-      if (error instanceof PartialProposalError) {
-        const opened = error.opened;
+      const opened = openedBefore(error);
+      if (opened && opened.length > 0) {
         setCommitted({
           signature,
           result: {
@@ -444,7 +448,7 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
         });
       }
     }
-  }, [updating, save, precondition, signature, changedMeanwhile]);
+  }, [updating, save, precondition, signature, changedMeanwhile, setCommitted]);
 
   const isBusy = updating.isUpdating || updating.isCommitting;
   const isPhone = usePhoneLayout();
@@ -719,10 +723,18 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
             }
           />
         )}
+        {/* A partial proposal is not the whole change. A stale refusal says
+            so above; any other failure, or a step away and back, here. */}
+        {committed?.partial && !proposedBeforeRefusal(updating.failure) && (
+          <Alert
+            status="warning"
+            title="Only part of this change is proposed"
+            description="Part of it is proposed in the pull requests below; the rest was not, and nothing changed live. Reload the agent and propose the rest of your change again."
+          />
+        )}
         {committed &&
-          committed.signature === signature &&
-          // A partial proposal is not the whole change: its refusal says so.
-          !proposedBeforeRefusal(updating.failure) &&
+          isShown &&
+          !committed.partial &&
           (committed.result.earlier?.length ?? 0) > 0 && (
             <Text variant="body-small">
               This change is {(committed.result.earlier?.length ?? 0) + 1} pull
@@ -730,7 +742,7 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
             </Text>
           )}
         {committed &&
-          committed.signature === signature &&
+          isShown &&
           [...(committed.result.earlier ?? []), committed.result].map(
             (result, index) => <CommitOutcome key={index} result={result} />,
           )}

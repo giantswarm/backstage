@@ -4,7 +4,13 @@ import {
   MusterInputRequiredError,
 } from '@giantswarm/backstage-plugin-muster-react';
 
-import { AgentManagerError, PartialProposalError } from '../lib/agentManager';
+import {
+  AgentManagerError,
+  AgentManagerNotConnectedError,
+  openedBefore,
+  PartialProposalError,
+} from '../lib/agentManager';
+import { committedTo } from '../lib/__fixtures__/gitOpsCommit';
 import { KeyNotSavedError } from '../lib/resourceResults';
 import { AgentManagerClient } from './AgentManagerClient';
 import { answeringInfo } from '../lib/__testUtils__/answeringInfo';
@@ -1045,6 +1051,41 @@ describe('AgentManagerClient split updates (tool approval)', () => {
     await expect(write).rejects.toThrow(
       /Saved: the agent's name, description, instructions and model\. Not saved \(update_agent_access refused it\).*skills: not pinned/,
     );
+  });
+
+  it('hands back the pull request it opened when the second proposal finds agent-manager not connected', async () => {
+    const { client } = splitting(
+      jest.fn(async () => ({})),
+      {
+        update_agent: () => ({
+          ...committedTo('https://github.com/acme/agents/pull/41'),
+          agent: { name: 'helper', namespace: 'kagent', generation: 7 },
+        }),
+        update_agent_access: () => {
+          throw new Error(
+            'failed to connect to server agent-manager: user not authenticated to server agent-manager',
+          );
+        },
+      },
+    );
+    const write = client.commitUpdateAgent({
+      namespace: 'kagent',
+      name: 'helper',
+      description: 'New.',
+      skills: [],
+      etag: 'W/"7"',
+    });
+    const error = await write.catch(e => e);
+    // Still what it is, so the page offers the sign-in…
+    expect(error).toBeInstanceOf(AgentManagerNotConnectedError);
+    // …with the pull request already open.
+    expect(openedBefore(error)).toEqual([
+      expect.objectContaining({
+        commit: expect.objectContaining({
+          pullRequest: 'https://github.com/acme/agents/pull/41',
+        }),
+      }),
+    ]);
   });
 
   it('hands back the pull request it opened when the second proposal is refused', async () => {

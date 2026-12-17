@@ -1962,6 +1962,90 @@ describe('EditAgentPage: tool approval saves', () => {
     );
   });
 
+  /** A GitOps agent whose access proposal opens #42, then `fails`. */
+  async function proposeSplitThen(
+    user: ReturnType<typeof userEvent.setup>,
+    fails: () => never,
+  ) {
+    const { callTool } = await renderEdit(BASE, {
+      approval: true,
+      agent: { ...APPROVAL_AGENT, managed: 'gitops', etag: 'W/"as-read"' },
+      info: { ...INFO, capabilities: { commit: true } },
+    });
+    await changeAllAndReview(user);
+    const original = callTool.getMockImplementation()!;
+    callTool.mockImplementation(
+      async (name: string, args: Record<string, unknown>) => {
+        if (
+          name === 'x_agent-manager_update_agent_access' &&
+          args.mode === 'commit'
+        ) {
+          fails();
+        }
+        return original(name, args);
+      },
+    );
+    const propose = await screen.findByRole('button', {
+      name: 'Propose changes as pull request',
+    });
+    await waitFor(() => expect(propose).toBeEnabled());
+    await user.click(propose);
+    return callTool;
+  }
+
+  const proposals = (callTool: jest.Mock) =>
+    callTool.mock.calls.filter(
+      ([name, args]) =>
+        /update_agent|set_agent_approval/.test(name) &&
+        args.mode === 'commit' &&
+        !args.dryRun,
+    );
+
+  it('keeps the opened pull request and the lock after going back to Tools and returning', async () => {
+    const user = userEvent.setup();
+    const callTool = await proposeSplitThen(user, () => {
+      throw new Error(
+        'conflict: Operation cannot be fulfilled on helmreleases "pr-reviewer": the object has been modified; please apply your changes to the latest version and try again',
+      );
+    });
+    await screen.findByText(STALE_AGENT_TITLE);
+    const sent = proposals(callTool).length;
+
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    await user.click(await screen.findByRole('button', { name: 'To review' }));
+    await screen.findByRole('heading', { name: 'Check and save' });
+
+    expect(
+      screen.getByRole('link', { name: /Review pull request/ }),
+    ).toHaveAttribute('href', PULL_REQUEST);
+    expect(
+      screen.getByText('Only part of this change is proposed'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Proposed' })).toBeDisabled();
+    expect(proposals(callTool)).toHaveLength(sent);
+  });
+
+  it('keeps the opened pull request and asks for the sign-in when a later proposal finds agent-manager not connected', async () => {
+    const user = userEvent.setup();
+    await proposeSplitThen(user, () => {
+      throw new MusterUnauthorizedError(
+        "auth_required: server 'agent-manager' requires authentication; sign in to it to use its tools.",
+        'server_sign_in_required',
+        'agent-manager',
+        'example',
+      );
+    });
+
+    expect(
+      await screen.findByText('Only part of this change is proposed'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: /Review pull request/ }),
+    ).toHaveAttribute('href', PULL_REQUEST);
+    expect(screen.getByRole('button', { name: 'Proposed' })).toBeDisabled();
+    expect(screen.getByText('Sign in to agent-manager')).toBeInTheDocument();
+  });
+
   it('leaves without asking once the whole change is proposed', async () => {
     const user = userEvent.setup();
     await renderEdit(BASE, {

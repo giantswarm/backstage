@@ -7,7 +7,7 @@ import {
   AgentManagerError,
   AgentManagerNotConnectedError,
   agentPreconditionOf,
-  PartialProposalError,
+  proposalFailure,
   preconditionOf,
   UNVERSIONED_WRITE,
   withoutPrecondition,
@@ -278,18 +278,15 @@ export function useUpdateAgent(
           'commit',
         );
       } catch (error) {
-        // The pull requests before it stay open: handed back, never said
-        // to be saved.
-        if (result && error instanceof AgentManagerError) {
-          throw new PartialProposalError(
-            error.code,
-            'set_agent_approval',
-            error.message,
-            [...(result.earlier ?? []), { ...result, earlier: undefined }],
-            { cause: error },
-          );
-        }
-        throw error;
+        // The pull requests before it stay open: handed back with any
+        // failure, never said to be saved.
+        throw proposalFailure(
+          error,
+          'set_agent_approval',
+          result
+            ? [...(result.earlier ?? []), { ...result, earlier: undefined }]
+            : [],
+        );
       }
       return result
         ? {

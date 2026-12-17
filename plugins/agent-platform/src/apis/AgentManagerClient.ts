@@ -22,7 +22,7 @@ import {
   type SetAgentApprovalResult,
   splitAgentUpdate,
   agentPreconditionOf,
-  PartialProposalError,
+  proposalFailure,
   preconditionOf,
   UNVERSIONED_WRITE,
   withoutPrecondition,
@@ -608,18 +608,9 @@ export class AgentManagerClient {
           }),
         );
       } catch (error) {
-        // The pull requests opened before stay open: handed back with the
-        // refusal, never said to be saved.
-        if (results.length > 0 && error instanceof AgentManagerError) {
-          throw new PartialProposalError(
-            error.code,
-            write.tool,
-            error.message,
-            results,
-            { cause: error },
-          );
-        }
-        throw error;
+        // The pull requests opened before stay open: handed back with any
+        // failure, never said to be saved.
+        throw proposalFailure(error, write.tool, results);
       }
     }
     const last = results[results.length - 1];
