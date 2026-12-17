@@ -15,6 +15,7 @@ import { CustomizeNetworkPoliciesPanel } from './CustomizeNetworkPoliciesPanel';
 let mockState: NetworkPoliciesState;
 let mockScope = 'meadow';
 let mockMayReplace = true;
+let mockEditablePolicies: NetworkPolicySource[] = [];
 const mockMutate = jest.fn();
 const mockReplacementScope = jest.fn();
 let mockListingError: string | undefined;
@@ -31,6 +32,18 @@ jest.mock('../BlockedConnectionsNotice', () => ({
 }));
 jest.mock('../../hooks/useNetworkPolicies', () => ({
   useNetworkPolicies: () => mockState,
+}));
+jest.mock('../../hooks/useEgressPolicyAccess', () => ({
+  egressPolicyTargetKey: (source: NetworkPolicySource) =>
+    `${source.installation}/${source.namespace}`,
+  useEgressPolicyAccess: () => ({
+    createTargets: mockEditablePolicies,
+    editTargets: new Set(
+      mockEditablePolicies.map(
+        source => `${source.installation}/${source.namespace}`,
+      ),
+    ),
+  }),
 }));
 jest.mock('../../hooks/useOrganizationAccess', () => ({
   useModelKeyAccess: (
@@ -158,6 +171,7 @@ function state(over: Partial<NetworkPoliciesState> = {}): NetworkPoliciesState {
       }),
     ],
     isLoading: false,
+    sources: [PLATFORM, BRAMBLE, BRAMBLE_PUBLIC, JUNIPER],
     failures: [],
     installationFailures: [],
     unsupportedInstallations: [],
@@ -193,10 +207,32 @@ function renderPanel(path = '/customize/netpolicies') {
 const bodyRows = () => screen.getAllByRole('row').slice(1);
 
 describe('CustomizeNetworkPoliciesPanel', () => {
+  it('only offers create and edit in writable organization namespaces', async () => {
+    mockEditablePolicies = [BRAMBLE];
+    mockState = state();
+    await renderPanel();
+    expect(
+      screen.getByRole('button', { name: 'Add network policy' }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole('button', {
+        name: 'Edit network policy package-registry',
+      }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole('button', {
+        name: 'Edit network policy model-providers',
+      }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Edit network policy shared-docs' }),
+    ).toBeNull();
+  });
   beforeEach(() => {
     mockState = state();
     mockScope = 'meadow';
     mockMayReplace = true;
+    mockEditablePolicies = [];
     mockMutate.mockReset();
     mockListingError = undefined;
     mockOrganizations = [
