@@ -77,10 +77,15 @@ Today the shell's cluster page has the button, in its header, with the prompt
 of the classic cluster page (`clusterAiPrompt` in the gs plugin). The other
 legacy buttons stay as they are until their pages get shell versions.
 
-The panel (`PortalSessionPanel`) is mounted once at the app's root
-(`app-root-element:agent-platform/session-panel`, behind `SessionPanelGate`),
-outside the routes, so it stays open, with its session, while the person moves
-around the portal; it hides on classic pages and comes back in the shell.
+The panel (`PortalSessionPanel`, behind `SessionPanelGate`) is mounted once by
+the app's layout (`AgentShellLayout`), beside the routes rather than in one, so
+it stays open, with its session, while the person moves around the portal; it
+hides on classic pages and comes back in the shell. It sits inside the shell's
+providers, so its times are local and shared components (`InfoHint`,
+`FactList`, a `TagsField`) behave as on the shell's pages. `SessionPanelGate`
+holds an error boundary: a panel that throws, or whose code fails to load (a
+chunk gone after a deploy), is reported as a notice and renders nothing,
+leaving the page and the rail as they are.
 Neither its code nor the agents load until a button is on screen. It reaches
 the buttons through `api:agent-platform/session-panel`: the buttons subscribe
 to its availability and render nothing until the panel has an agent.
@@ -102,9 +107,16 @@ comes back when the assist closes, and the other way round, so the page never
 loses more than one panel's width. A session that is running stays, with the
 agent it started with, while the agent is briefly unavailable; the panel never
 starts a session again on its own. The agent is offered only once nothing
-ahead of it can still turn up (the configured agent's check, the home
-installation's default, every installation ahead of the first default that
-has yet to answer). Cancel on the public-agent notice closes the panel. The
+that could change the choice can still turn up, and no longer than that
+(`usePortalAssistant`, with `pendingInstallations` from `useAgents`): an
+`<installation>/<namespace>/<name>` waits for that installation alone; a
+`<namespace>/<name>` for every installation, since one answering later may
+run it too and make it ambiguous; a default for the installations listed
+ahead of it (the home installation's default for none) and for its
+agent-manager to name it. An installation whose read failed counts as
+answered, with no agent; one that has not answered 10 seconds after it
+started loading (timed again each time it does, after a new sign-in for
+one) is left out of the decision. Cancel on the public-agent notice closes the panel. The
 frame and the conversation are the create-agent assist's (`SessionSidePanel`,
 `SessionPanelConversation`).
 
@@ -125,7 +137,11 @@ it shows the widest it allows, and the chosen width returns once the window
 is wide enough again. The width never decides whether a panel docks: the
 window does, and for the create-agent assist the wizard's frame (room for
 420px beside the step's 400px column); docked, the assist shows the width
-clamped to what the frame gives, never under 320px. The docked panel sits
+clamped to what the frame gives, never under 320px. A resize that ends at
+the width already shown (End, Left at the limit, a drag past it, where the
+window or the wizard's frame clamps the width) is not remembered, so the
+wider chosen width returns where there is room; only a width within the
+panel's range is a choice. The docked panel sits
 under bui's dialog overlay (z-index 990 against 1000), so a dialog opens over
 it; while a panel covers the screen as a modal, a bui dialog it opens (the
 public-agent notice) is raised above it (`data-session-side-panel-modal` on

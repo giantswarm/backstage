@@ -8,12 +8,16 @@ import {
   ShellDocumentTitle,
   useShellScope,
 } from '@giantswarm/backstage-plugin-ui-react';
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { useNavigate } from 'react-router-dom';
 import { agentPlatformPlugin } from '@giantswarm/backstage-plugin-agent-platform';
 import { navModule } from '../nav';
 import { AGENT_SHELL_FLAG } from './predicates';
 import { homeRouteRef } from './routes';
 import { agentShellModule } from './index';
+
+// How often the session panel's stand-in mounted.
+const mockSessionPanelMounts = { count: 0 };
 
 jest.mock('@giantswarm/backstage-plugin-agent-platform', () => {
   const { createRouteRef } = jest.requireActual(
@@ -38,6 +42,35 @@ jest.mock('@giantswarm/backstage-plugin-agent-platform', () => {
     },
     RecentSessions: () => null,
     useOrganizationsAvailable: () => false,
+    // The session panel: reports what it sees of the shell's providers, and
+    // counts its mounts, so a test can tell it stays across navigation.
+    SessionPanelGate: function MockSessionPanelGate() {
+      const { useContext, useEffect } = jest.requireActual('react');
+      const ui = jest.requireActual('@giantswarm/backstage-plugin-ui-react');
+      const router = jest.requireActual('react-router-dom');
+      const navigate = router.useNavigate();
+      const inShell = ui.useShellScope();
+      const timeZone = ui.useDateTimeZone();
+      const vocabulary = useContext(ui.TagVocabularyContext);
+      useEffect(() => {
+        mockSessionPanelMounts.count += 1;
+      }, []);
+      // As the real one, nothing in the DOM off the shell.
+      if (!inShell) {
+        return null;
+      }
+      return (
+        <div
+          data-testid="session-panel"
+          data-in-shell={String(inShell)}
+          data-time-zone={timeZone}
+          data-tag-vocabulary={String(vocabulary !== undefined)}
+        >
+          <button onClick={() => navigate('/')}>Go home</button>
+          <button onClick={() => navigate('/stub')}>Go classic</button>
+        </div>
+      );
+    },
   };
 });
 
@@ -75,8 +108,10 @@ jest.mock('@backstage/plugin-user-settings', () => ({
  * titles the document as a shell page does.
  */
 function StubPage({ testId, children }: { testId: string; children: string }) {
+  const navigate = useNavigate();
   return (
     <div data-testid={testId} data-in-shell={String(useShellScope())}>
+      <button onClick={() => navigate('/usage')}>Back to usage</button>
       <ShellDocumentTitle title={children} />
       {children}
     </div>
@@ -199,6 +234,34 @@ describe('the app layout', () => {
     ).toBeInTheDocument();
     expect(screen.queryByTestId('cluster-access-item')).not.toBeInTheDocument();
     expect(document.documentElement).toHaveAttribute('data-agent-shell', '');
+  });
+
+  it('mounts the session panel inside the shell’s providers, once, across pages', async () => {
+    mockSessionPanelMounts.count = 0;
+    renderApp(FeatureFlagState.Active, { route: '/usage' });
+
+    await screen.findByTestId('agent-stub-page');
+    const panel = screen.getByTestId('session-panel');
+    // Outside the main region, beside the routes.
+    expect(screen.getByRole('main')).not.toContainElement(panel);
+    expect(panel).toHaveAttribute('data-in-shell', 'true');
+    expect(panel).toHaveAttribute('data-time-zone', 'local');
+    expect(panel).toHaveAttribute('data-tag-vocabulary', 'true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Go home' }));
+    await screen.findByTestId('home-stub-page');
+    fireEvent.click(screen.getByRole('button', { name: 'Go classic' }));
+    await screen.findByTestId('stub-page');
+    // On a classic page it sees the classic scope, and hides itself there,
+    // still mounted.
+    expect(screen.queryByTestId('session-panel')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to usage' }));
+    await screen.findByTestId('agent-stub-page');
+    expect(screen.getByTestId('session-panel')).toHaveAttribute(
+      'data-time-zone',
+      'local',
+    );
+    expect(mockSessionPanelMounts.count).toBe(1);
   });
 
   it('ends a shell page’s document title with the product', async () => {
