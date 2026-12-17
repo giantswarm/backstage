@@ -152,6 +152,7 @@ describe('usePortalAssistant', () => {
     });
   });
 
+<<<<<<< HEAD
   it("waits for every installation before offering a default, since one still loading may sort ahead and name its own", () => {
     // The home installation names no default; beta has answered with one,
     // and alpha, which sorts ahead of beta, is still loading.
@@ -213,6 +214,8 @@ describe('usePortalAssistant', () => {
     });
   });
 
+=======
+>>>>>>> origin/main
   it("waits for the configured agent's session check, rather than offer the default", () => {
     configured = 'kagent/helper';
     rows = [

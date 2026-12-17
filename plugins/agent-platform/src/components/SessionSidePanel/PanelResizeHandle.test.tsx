@@ -128,6 +128,7 @@ describe('side panel width', () => {
     setItem.mockRestore();
   });
 
+<<<<<<< HEAD
   it("keeps a wider chosen width when a resize ends at the page's own cap", () => {
     jest.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => {
       callback(0);
@@ -164,6 +165,8 @@ describe('side panel width', () => {
     jest.mocked(window.requestAnimationFrame).mockRestore();
   });
 
+=======
+>>>>>>> origin/main
   it('previews a drag and remembers it on release', () => {
     jest.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => {
       callback(0);

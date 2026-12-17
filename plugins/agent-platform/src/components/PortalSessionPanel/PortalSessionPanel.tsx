@@ -80,10 +80,16 @@ function useShellDocument(): boolean {
  * The session panel the shell's "Inspect with AI" and "Troubleshoot with AI"
  * buttons open (`AgentPromptButton`, through `agentSessionPanelApiRef`).
  *
+<<<<<<< HEAD
  * Mounted once, by the app's layout (through `SessionPanelGate`), inside the
  * shell's providers, so its times are local and shared components behave as
  * on the shell's pages, and outside the routes, so moving to another page
  * leaves it, and its session, where they are. It loads nothing until a button that can open it is on
+=======
+ * Mounted once, at the app's root (`app-root-element:agent-platform/session-panel`,
+ * through `SessionPanelGate`), outside the routes, so moving to another page leaves it, and its session,
+ * where they are. It loads nothing until a button that can open it is on
+>>>>>>> origin/main
  * screen; from then it works out its agent (`usePortalAssistant`) and tells
  * the buttons whether to show. A click starts a new session with the page's
  * prompt and shows it here, as the create-agent assist does; a later click
