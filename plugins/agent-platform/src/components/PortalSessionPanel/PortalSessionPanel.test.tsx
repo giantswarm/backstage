@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderInTestApp } from '@backstage/frontend-test-utils';
 import type { AgentSessionPanelAvailability } from '@giantswarm/backstage-plugin-agent-platform-react';
@@ -6,6 +6,7 @@ import type { AgentSessionPanelAvailability } from '@giantswarm/backstage-plugin
 import { AgentSessionPanel } from '../../apis/AgentSessionPanel';
 import type { AgentRow } from '../AgentsDataProvider';
 import { resetSidePanelSlot } from '../SessionSidePanel/useSidePanelSlot';
+import { resetSidePanelWidth } from '../SessionSidePanel/useSidePanelWidth';
 import { PortalSessionPanel } from './PortalSessionPanel';
 
 function mockPassThrough({ children }: { children: React.ReactNode }) {
@@ -64,6 +65,7 @@ const createSession = jest.fn();
 let creationError: Error | null = null;
 let capturedEntryPoint: string | undefined;
 jest.mock('../../hooks/useCreateSession', () => ({
+  SessionStartCancelledError: class SessionStartCancelledError extends Error {},
   useCreateSession: (entryPoint: string) => {
     capturedEntryPoint = entryPoint;
     return {
@@ -116,6 +118,8 @@ describe('PortalSessionPanel', () => {
     mockAssistant.value = { agent: laurel, availability: 'available' };
     mockCookieReady = true;
     resetSidePanelSlot();
+    resetSidePanelWidth();
+    window.localStorage.clear();
     creationError = null;
     createSession.mockReset();
   });
@@ -288,5 +292,41 @@ describe('PortalSessionPanel', () => {
     expect(screen.getByText('agent-manager refused')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(createSession).toHaveBeenCalledTimes(2);
+  });
+
+  it('closes when the start is cancelled on the public-agent notice, and offers it again', async () => {
+    const { SessionStartCancelledError } = jest.requireMock(
+      '../../hooks/useCreateSession',
+    );
+    createSession.mockRejectedValueOnce(new SessionStartCancelledError());
+    const panel = renderPanel();
+    act(() => panel.open({ prompt: 'first' }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole('complementary')).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByText(/Starting a session/)).not.toBeInTheDocument();
+    expect(screen.getByText('The session was not started.')).not.toBeVisible();
+    expect(
+      document.documentElement.style.getPropertyValue(
+        '--agent-shell-side-panel-inset',
+      ),
+    ).toBe('');
+  });
+
+  it("keeps the page clear of the panel as its edge changes the panel's width", async () => {
+    createSession.mockResolvedValue('s-1');
+    const panel = renderPanel();
+    act(() => panel.open({ prompt: 'first' }));
+    await screen.findByTestId('conversation');
+
+    const edge = screen.getByRole('separator', { name: 'Resize panel' });
+    fireEvent.keyDown(edge, { key: 'ArrowLeft' });
+    expect(
+      document.documentElement.style.getPropertyValue(
+        '--agent-shell-side-panel-inset',
+      ),
+    ).toBe('436px');
+    expect(screen.getByRole('complementary')).toHaveStyle({ width: '436px' });
   });
 });

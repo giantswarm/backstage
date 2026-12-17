@@ -14,7 +14,7 @@ import { useNewAgentForm } from '../NewAgentFormProvider';
 import { NewSessionComposer } from '../NewSessionComposer';
 import { SessionPanelConversation } from '../SessionPanelConversation';
 import {
-  SESSION_SIDE_PANEL_WIDTH,
+  useSidePanelWidth,
   SessionSidePanel,
   useSidePanelSlot,
 } from '../SessionSidePanel';
@@ -81,10 +81,8 @@ export function AssistPanel({
   // back.
   const isShown = useSidePanelSlot(isOpen, openCount);
   const isPhone = usePhoneLayout();
-  const { docked } = useWizardFrameAside(
-    SESSION_SIDE_PANEL_WIDTH,
-    isShown && !isPhone,
-  );
+  const { width: panelWidth } = useSidePanelWidth();
+  const { docked } = useWizardFrameAside(panelWidth, isShown && !isPhone);
 
   const { createSession } = creation;
   const handleStart = useCallback(

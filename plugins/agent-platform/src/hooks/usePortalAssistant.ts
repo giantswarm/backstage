@@ -9,7 +9,7 @@ import {
   isAwaitingSessionCheck,
   isStartableAgent,
 } from '../lib/startableAgent';
-import { useDefaultAgentIds } from './useAgentManager';
+import { useDefaultAgents } from './useAgentManager';
 import { resolveMetaAgent } from './useMetaAgent';
 
 type PortalAssistant = {
@@ -30,7 +30,8 @@ const UNKNOWN: PortalAssistant = { agent: undefined, availability: 'unknown' };
  * `unknown` while the config loads, while a configured role could still
  * resolve (the agents still loading, or the configured one's session check
  * still out), and while the first installation's default is still being
- * checked. A click then never starts a session with an agent that a moment
+ * checked, or an installation's agent-manager has yet to say which agent
+ * is its default. A click then never starts a session with an agent that a moment
  * later would not have been chosen. `unavailable` once all has loaded
  * without one.
  *
@@ -40,7 +41,7 @@ export function usePortalAssistant(): PortalAssistant {
   const { config, isLoading: isLoadingConfig } = useSignedInConfig();
   const { rows, isLoading, isLoadingMore } = useAgents();
   const installations = useMemo(() => defaultAgentInstallations(rows), [rows]);
-  const defaultAgentIds = useDefaultAgentIds(installations);
+  const defaults = useDefaultAgents(installations);
 
   if (isLoadingConfig) {
     return UNKNOWN;
@@ -60,7 +61,11 @@ export function usePortalAssistant(): PortalAssistant {
 
   // The defaults in installation order, the home installation's first: the
   // first one found decides, and one still being checked is waited for.
-  for (const id of defaultAgentIds) {
+  // An installation ahead that has not answered could name the one to use.
+  if (defaults.isLoading) {
+    return UNKNOWN;
+  }
+  for (const id of defaults.ids) {
     const row = rows.find(candidate => candidate.id === id);
     if (row && isStartableAgent(row)) {
       return { agent: row, availability: 'available' };

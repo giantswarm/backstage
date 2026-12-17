@@ -9,7 +9,11 @@ import {
 
 import type { ListedOrganization } from '../lib/organizations';
 import { musterOrganizationsQueryKey } from '../lib/queryKeys';
-import { useCreatesAgentsNowhere, useDefaultAgentIds } from './useAgentManager';
+import {
+  useCreatesAgentsNowhere,
+  useDefaultAgentIds,
+  useDefaultAgents,
+} from './useAgentManager';
 
 /**
  * What agent-manager answers on an installation: `get_info`'s namespaces the
@@ -256,5 +260,69 @@ describe('useDefaultAgentIds', () => {
         'lab/kagent/lab-default',
       ]),
     );
+  });
+});
+
+describe('useDefaultAgents', () => {
+  function renderDefaults(
+    defaults: Record<string, string>,
+    held: Record<string, Promise<void>> = {},
+  ) {
+    const api = {
+      listInstallations: async () => ({
+        installations: Object.keys(defaults).map(name => ({
+          name,
+          requiresAuth: true,
+        })),
+      }),
+      listServers: async () => ({ mcpServers: [{ name: 'agent-manager' }] }),
+      callTool: async (_name: string, _args: unknown, installation: string) => {
+        await held[installation];
+        return { namespaces: {}, defaultAgent: defaults[installation] };
+      },
+    } as unknown as MusterApi;
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const wrapper = ({ children }: PropsWithChildren<{}>) => (
+      <TestApiProvider apis={[[musterApiRef, api]]}>
+        <QueryClientProvider client={queryClient}>
+          {children}
+        </QueryClientProvider>
+      </TestApiProvider>
+    );
+    return renderHook(() => useDefaultAgents(Object.keys(defaults)), {
+      wrapper,
+    });
+  }
+
+  it('is loading until the home installation has answered', async () => {
+    const { result } = renderDefaults({ golem: 'kagent/default-agent' });
+    expect(result.current.isLoading).toBe(true);
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect([...result.current.ids]).toEqual(['golem/kagent/default-agent']);
+  });
+
+  it('stays loading while an earlier installation has not answered, though a later one has', async () => {
+    let release = () => {};
+    const slow = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    const { result } = renderDefaults(
+      { golem: '', lab: 'kagent/lab-default', yard: 'kagent/yard-default' },
+      { lab: slow },
+    );
+
+    await waitFor(() =>
+      expect([...result.current.ids]).toEqual(['yard/kagent/yard-default']),
+    );
+    expect(result.current.isLoading).toBe(true);
+
+    release();
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect([...result.current.ids]).toEqual([
+      'lab/kagent/lab-default',
+      'yard/kagent/yard-default',
+    ]);
   });
 });

@@ -16,7 +16,10 @@ import {
 
 import type { AgentSessionPanel } from '../../apis/AgentSessionPanel';
 import { useAgentAvatarUrl } from '../../hooks/useAgentAvatarUrl';
-import { useCreateSession } from '../../hooks/useCreateSession';
+import {
+  useCreateSession,
+  SessionStartCancelledError,
+} from '../../hooks/useCreateSession';
 import { usePortalAssistant } from '../../hooks/usePortalAssistant';
 import { AgentPlatformCookieAuth } from '../AgentPlatformCookieAuth';
 import type { AgentRow } from '../AgentsDataProvider';
@@ -26,7 +29,7 @@ import { OrganizationDirectoryProvider } from '../OrganizationDirectoryProvider'
 import { QueryClientProvider } from '../QueryClientProvider';
 import { SessionPanelConversation } from '../SessionPanelConversation';
 import {
-  SESSION_SIDE_PANEL_WIDTH,
+  useSidePanelWidth,
   SessionSidePanel,
   useSidePanelSlot,
 } from '../SessionSidePanel';
@@ -193,14 +196,23 @@ function PanelSession({
   const classes = useStyles();
   const creation = useCreateSession('sessionPanel');
   const [sessionId, setSessionId] = useState<string>();
+  // Cancel on the public-agent notice: nothing to wait for, so the panel
+  // closes, and offers the start again should it show.
+  const [cancelled, setCancelled] = useState(false);
 
   const { createSession } = creation;
   const start = useCallback(() => {
+    setCancelled(false);
     createSession({ agent, prompt: request.prompt, title: request.title })
       .then(setSessionId)
-      // Shown from the hook's `error`, with Try again.
-      .catch(() => {});
-  }, [createSession, agent, request.prompt, request.title]);
+      .catch(error => {
+        if (error instanceof SessionStartCancelledError) {
+          setCancelled(true);
+          onClose();
+        }
+        // Any other failure is shown from the hook's `error`, with Try again.
+      });
+  }, [createSession, agent, request.prompt, request.title, onClose]);
 
   // Once per request: the panel was opened in order to start it.
   const started = useRef(false);
@@ -219,20 +231,28 @@ function PanelSession({
   // hides, keeping its session, while a later one is open.
   const isShown = useSidePanelSlot(isOpen && inShell, request.key);
 
-  // The shell's content region keeps clear of the docked panel.
+  // The shell's content region keeps clear of the docked panel, following
+  // its width live while its edge is dragged.
+  const { width: panelWidth } = useSidePanelWidth();
+  const insetShown = isShown && docked;
   useEffect(() => {
-    if (!isShown || !docked) {
+    if (!insetShown) {
       return undefined;
     }
-    const root = document.documentElement;
-    root.style.setProperty(
+    document.documentElement.style.setProperty(
       SHELL_SIDE_PANEL_INSET,
-      `${SESSION_SIDE_PANEL_WIDTH}px`,
+      `${panelWidth}px`,
     );
+    return undefined;
+  }, [insetShown, panelWidth]);
+  useEffect(() => {
+    if (!insetShown) {
+      return undefined;
+    }
     return () => {
-      root.style.removeProperty(SHELL_SIDE_PANEL_INSET);
+      document.documentElement.style.removeProperty(SHELL_SIDE_PANEL_INSET);
     };
-  }, [isShown, docked]);
+  }, [insetShown]);
 
   const buildAvatarUrl = useAgentAvatarUrl();
   const avatarUrl = buildAvatarUrl(agent.installation, agent.technicalName, {
@@ -250,6 +270,17 @@ function PanelSession({
         agentAvatarUrl={avatarUrl}
         firstMessage={request.prompt}
       />
+    );
+  } else if (cancelled) {
+    body = (
+      <Flex direction="column" gap="3" className={classes.status}>
+        <Text variant="body-medium">The session was not started.</Text>
+        <div>
+          <Button variant="secondary" onPress={start}>
+            Start session
+          </Button>
+        </div>
+      </Flex>
     );
   } else if (creation.error) {
     body = (

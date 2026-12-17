@@ -28,11 +28,12 @@ jest.mock('../components/AgentsDataProvider', () => ({
 }));
 
 let defaultIds = new Set<string>();
+let defaultsLoading = false;
 const askedInstallations: string[][] = [];
 jest.mock('./useAgentManager', () => ({
-  useDefaultAgentIds: (installations: string[]) => {
+  useDefaultAgents: (installations: string[]) => {
     askedInstallations.push(installations);
-    return defaultIds;
+    return { ids: defaultIds, isLoading: defaultsLoading };
   },
 }));
 
@@ -64,7 +65,30 @@ describe('usePortalAssistant', () => {
     agentsLoadingMore = false;
     rows = [helper, fallback];
     defaultIds = new Set([fallback.id]);
+    defaultsLoading = false;
     askedInstallations.length = 0;
+  });
+
+  it('waits while an installation has yet to name its default, rather than saying unavailable', () => {
+    defaultIds = new Set();
+    defaultsLoading = true;
+    const { result, rerender } = renderHook(() => usePortalAssistant());
+    expect(result.current.availability).toBe('unknown');
+
+    defaultIds = new Set([fallback.id]);
+    defaultsLoading = false;
+    rerender();
+    expect(result.current).toEqual({
+      agent: fallback,
+      availability: 'available',
+    });
+  });
+
+  it('takes a configured agent without waiting for the defaults', () => {
+    configured = 'kagent/helper';
+    defaultsLoading = true;
+    const { result } = renderHook(() => usePortalAssistant());
+    expect(result.current.agent).toBe(helper);
   });
 
   it('uses the agent configured as portalAssistant', () => {

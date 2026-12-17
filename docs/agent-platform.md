@@ -103,8 +103,20 @@ loses more than one panel's width. A session that is running stays, with the
 agent it started with, while the agent is briefly unavailable; the panel never
 starts a session again on its own. The agent is offered only once nothing
 ahead of it can still turn up (the configured agent's check, the home
-installation's default). The frame and the conversation are the create-agent assist's
-(`SessionSidePanel`, `SessionPanelConversation`).
+installation's default, every installation ahead of the first default that
+has yet to answer). Cancel on the public-agent notice closes the panel. The
+frame and the conversation are the create-agent assist's (`SessionSidePanel`,
+`SessionPanelConversation`).
+
+Docked, a side panel's left edge resizes it (`PanelResizeHandle`, a focusable
+`separator`): drag it, or focus it and press Left or Right (16px, with Shift
+64px), Home or End; a double click returns 420px. It keeps between 320px and
+half the window, at most 960px; the page's inset follows the width live. The
+width is one for both panels and kept per browser (`useSidePanelWidth`,
+`localStorage` key `agentPlatform.sidePanelWidth`); a window too narrow for
+it shows the widest it allows, and the chosen width returns once the window
+is wide enough again. The docked panel sits under bui's dialog overlay
+(z-index 990 against 1000), so a dialog opens over it.
 
 ## Customize
 

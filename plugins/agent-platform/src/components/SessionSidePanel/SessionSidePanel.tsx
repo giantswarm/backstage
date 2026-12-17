@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useId,
   useRef,
   useState,
   type KeyboardEvent,
@@ -11,9 +12,20 @@ import { makeStyles, Portal } from '@material-ui/core';
 import CloseIcon from '@material-ui/icons/Close';
 
 import { AgentAvatar } from '../AgentAvatar';
+import { PanelResizeHandle } from './PanelResizeHandle';
+import {
+  SIDE_PANEL_DEFAULT_WIDTH,
+  useSidePanelWidth,
+} from './useSidePanelWidth';
 
-/** The docked panel's width; a page that keeps room beside it reserves as much. */
-export const SESSION_SIDE_PANEL_WIDTH = 420;
+/**
+ * The docked panel's default width. People change it by dragging the panel's
+ * edge: a page that keeps room beside it reads the width from
+ * `useSidePanelWidth`.
+ */
+export const SESSION_SIDE_PANEL_WIDTH = SIDE_PANEL_DEFAULT_WIDTH;
+
+const DOCKED_Z_INDEX = 990;
 
 const useStyles = makeStyles(theme => ({
   // A side panel over the page's right edge, so the page stays in reach
@@ -25,7 +37,10 @@ const useStyles = makeStyles(theme => ({
     bottom: 0,
     width: SESSION_SIDE_PANEL_WIDTH,
     maxWidth: '100vw',
-    zIndex: theme.zIndex.drawer,
+    // Docked, under bui's dialog overlay (1000), so a dialog opened from the
+    // page or the panel shows over it; the repo has no z-index tokens.
+    // React-aria's popovers position themselves far above both.
+    zIndex: DOCKED_Z_INDEX,
     display: 'flex',
     flexDirection: 'column',
     backgroundColor: `var(--bui-bg-surface-1, ${theme.palette.background.paper})`,
@@ -37,6 +52,8 @@ const useStyles = makeStyles(theme => ({
   // narrower than the panel and a usable page — it is the screen, as a modal:
   // a drawer over a 375px page helps nobody. Over the shell's bottom bar too.
   covering: {
+    // Over the shell's bottom bar (the rail, at 1000) on a phone.
+    zIndex: theme.zIndex.drawer,
     left: 0,
     width: 'auto',
     maxWidth: 'none',
@@ -150,6 +167,8 @@ export function SessionSidePanel({
 
   const [panel, setPanel] = useState<HTMLDivElement | null>(null);
   useModalBackground(panel, isOpen && isModal);
+  const panelId = useId();
+  const { width } = useSidePanelWidth();
 
   // Focus goes into the panel when it opens, unless something in it took it
   // already (a composer's autofocus, on a first opening): the panel itself,
@@ -199,7 +218,9 @@ export function SessionSidePanel({
           window resized, a tablet rotated) keeps the conversation mounted. */}
       <div
         ref={setPanel}
+        id={panelId}
         className={className}
+        style={isModal ? undefined : { width }}
         role={isModal ? 'dialog' : 'complementary'}
         aria-modal={isModal ? true : undefined}
         aria-label={label}
@@ -207,6 +228,7 @@ export function SessionSidePanel({
         tabIndex={-1}
         onKeyDownCapture={handleKeyDownCapture}
       >
+        {!isModal && isOpen && <PanelResizeHandle controls={panelId} />}
         <div
           className={`${classes.header} ${isModal ? classes.headerCompact : ''}`}
         >
