@@ -44719,10 +44719,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"tar@npm:8.1.0":
-  version: 8.1.0
-  resolution: "tar@npm:8.1.0"
-  checksum: 10c0/aae3ccadce895a36eace9250b788b2b8c2ca577b2e26f5a0852ac2a4ee2fed59ce54f70f44611b5ceae8ac213bd2c863384792f4cdc0305a79f6ec07c66b42cb
+"tar@npm:8.1.2":
+  version: 8.1.2
+  resolution: "tar@npm:8.1.2"
+  checksum: 10c0/3091bf74117e90f9336188cee038cd6c692118c97311bc692edd8ad3d6b8ebd838c14b7ebd462724483a1d089d3c5e979df988c38c2a2ca207f452b98841df3e
   languageName: node
   linkType: hard
 
