@@ -12,8 +12,8 @@ function makeQuery(
   id: string,
   dataUpdatedAt: number,
   payloadChars = 10,
+  queryKey: unknown[] = ['cluster', id],
 ): PersistedQuery {
-  const queryKey = ['cluster', id];
   return {
     queryKey,
     queryHash: JSON.stringify(queryKey),
@@ -168,7 +168,62 @@ describe('deserializePersistedClient', () => {
   });
 });
 
+describe('deserializePersistedClient and entries no longer persisted', () => {
+  const kept = makeQuery('kept', 1);
+  const musterRead = makeQuery('servers', 1, 10, ['muster', 'servers']);
+  const connectorNames = makeQuery('names', 1, 10, [
+    'muster-connector-names',
+    'x',
+  ]);
+  const tagged = {
+    ...makeQuery('tagged', 1),
+    meta: { persist: false },
+  } as PersistedQuery;
+  const pluginOwn = makeQuery('own', 1, 10, ['plugin', 'own']);
+  const raw = JSON.stringify(
+    makeClient([kept, musterRead, connectorNames, tagged, pluginOwn]),
+  );
+
+  it('drops reads through muster and entries tagged not to be persisted', () => {
+    // What a release before the rule wrote: restored, they would be written
+    // back on every save for as long as the blob lives.
+    expect(ids(deserializePersistedClient(raw))).toEqual(['kept', 'own']);
+  });
+
+  it("drops what the plugin's own rule rejects", () => {
+    const client = deserializePersistedClient(
+      raw,
+      queryKey => queryKey[0] !== 'plugin',
+    );
+    expect(ids(client)).toEqual(['kept']);
+  });
+});
+
 describe('createPluginQueryPersister', () => {
+  it('removes stored entries no longer persisted with the write after a restore', async () => {
+    const storage = new MemoryStorage();
+    const musterRead = makeQuery('servers', 1, 10, ['muster', 'servers']);
+    const pluginOwn = makeQuery('own', 1, 10, ['plugin', 'own']);
+    storage.setItem(
+      ALICE_KEY,
+      JSON.stringify(makeClient([makeQuery('kept', 1), musterRead, pluginOwn])),
+    );
+    const persister = createPluginQueryPersister({
+      key: 'test-react-query-cache',
+      getUserEntityRef: alice,
+      storage,
+      throttleTime: 0,
+      shouldRestoreQueryKey: queryKey => queryKey[0] !== 'plugin',
+    });
+
+    const restored = await persister.restoreClient();
+    expect(ids(restored!)).toEqual(['kept']);
+    await persister.persistClient(restored!);
+
+    const stored = JSON.parse(storage.getItem(ALICE_KEY)!);
+    expect(ids(stored)).toEqual(['kept']);
+  });
+
   it('disables persistence when the browser denies localStorage access', async () => {
     const storage = jest
       .spyOn(window, 'localStorage', 'get')

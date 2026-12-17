@@ -40,7 +40,11 @@ jest.mock('../../hooks/useConnectorCredentials', () => ({
     isLoading: false,
     hasError: false,
   }),
-  CONNECTOR_CREDENTIALS_QUERY_KEY: ['connector-credentials'],
+  CONNECTOR_CREDENTIALS_QUERY_KEY: [
+    'muster',
+    'agent-platform',
+    'connector-credentials',
+  ],
 }));
 jest.mock('../CustomizeDataProvider', () => ({
   useCustomizeData: () => ({ modelRows: mockModels }),

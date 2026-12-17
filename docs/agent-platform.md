@@ -2594,9 +2594,24 @@ Session rows, the identity probe's subject (an email) and a session's tasks
 on a shared workstation and rehydrate for the next user (with
 `staleTime: 60_000`, without even a refetch). `session-tasks` is also too big:
 a 4-turn session was about 500 KB against the 2 MB persisted budget. The
-exclusions also cover `session-states`, `session-usage` and every `muster` key.
-The filter composes with `kubernetes-react`'s `shouldPersistQuery`, so only
-successful queries persist.
+exclusions also cover `session-states`, `session-usage` and the other keys of
+`USER_SCOPED_RESOURCES`. The filter composes with `kubernetes-react`'s
+`shouldPersistQuery`, so only successful queries persist.
+
+**No client persists a read through muster.** muster answers as the person, so
+`shouldPersistQuery`, which the gs, flux and agent-platform clients all apply,
+drops every query whose key starts with `muster` (`['muster', …]`, or a root
+such as `muster-connector-names`: `isMusterQueryKey`). The rule goes by the
+key, not by a `meta` flag: every query has a key, a flag can be forgotten, and
+an entry seeded with `setQueryData` has no `meta`. A new read through muster
+keys itself `['muster', …]` like every other one; a test in muster-react and
+one in agent-platform check that every `muster*QueryKey` helper does. On
+restore, the persister drops stored entries no client writes any more (muster
+reads, `persist: false` entries, and what the plugin's own rule rejects:
+`shouldRestoreQueryKey`), so the next write removes them from a browser that
+an earlier release wrote them to. The model-manager reads
+(`['agent-platform', 'model-manager', …]`) go through muster too but describe
+the installation, the same for everyone, and stay persisted.
 
 **The blob belongs to one person.** The gs, flux and agent-platform providers
 persist through `usePluginQueryPersister`, which stores each user's cache
