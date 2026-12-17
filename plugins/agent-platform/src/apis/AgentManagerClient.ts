@@ -356,7 +356,7 @@ export class AgentManagerClient {
         agentManagerToolName(tool),
         args,
         this.installation,
-        ...(URL_ELICITATION_TOOLS.has(tool)
+        ...(URL_ELICITATION_TOOLS.has(tool) && args.dryRun !== true
           ? [
               {
                 urlElicitation: true,

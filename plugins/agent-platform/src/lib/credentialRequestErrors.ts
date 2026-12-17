@@ -9,6 +9,21 @@ import { AgentManagerError } from './agentManager';
  */
 const OTHER_KEY = /reads key \S* of Secret \S+, which a write of key/;
 
+export class ModelGitOpsNameError extends Error {
+  constructor(
+    readonly installation: string,
+    readonly namespace: string,
+    readonly modelName: string,
+    cause: AgentManagerError,
+  ) {
+    super(
+      'This repository treats the generated model file as a Secret. Choose another name.',
+      { cause },
+    );
+    this.name = 'ModelGitOpsNameError';
+  }
+}
+
 /**
  * Why agent-manager refused to prepare a credential request, in words that
  * say what to do, followed by its own answer. Its codes decide; anything

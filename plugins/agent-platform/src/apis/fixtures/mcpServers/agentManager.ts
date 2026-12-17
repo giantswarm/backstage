@@ -638,6 +638,7 @@ export function agentManagerFixtureServer(
             'default',
             'requestId',
             'insecureSkipTLSVerify',
+            'dryRun',
             ...(installation === WITHOUT_MODEL_OPERATIONS
               ? []
               : [...MODEL_OPERATION_FIELDS, ...MODEL_SETTINGS_FIELDS]),

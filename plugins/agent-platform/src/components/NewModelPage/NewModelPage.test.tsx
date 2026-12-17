@@ -10,6 +10,7 @@ import {
 import { PageHeaderActionsProvider } from '@giantswarm/backstage-plugin-ui-react';
 
 import { AgentManagerError } from '../../lib/agentManager';
+import { ModelGitOpsNameError } from '../../lib/credentialRequestErrors';
 import { modelsRouteRef, organizationsRouteRef } from '../../routes';
 import { NewModelPage, type ModelEdit } from './NewModelPage';
 
@@ -464,6 +465,37 @@ describe('NewModelPage', () => {
     expect(
       screen.getByText(/Only an admin of the organization acme/),
     ).toBeInTheDocument();
+  });
+
+  it('reveals the refused technical name and clears its error when renamed', async () => {
+    mockNamespaces = ['kagent', 'org-acme'];
+    const error = new ModelGitOpsNameError(
+      'golem',
+      'org-acme',
+      'model-secret',
+      new AgentManagerError('invalid_request', 'reserved path'),
+    );
+    mockOrganizationSave.mockImplementation(async () => {
+      mockOrganizationError = error;
+      throw error;
+    });
+    await renderPage();
+    await userEvent.click(screen.getByRole('button', { name: /Owner/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'acme' }));
+    await userEvent.type(screen.getByLabelText(/^Name/), 'Model Secret');
+    await userEvent.type(
+      screen.getByRole('textbox', { name: /^Model/ }),
+      'claude-sonnet-4-6',
+    );
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Save and enter key' }),
+    );
+    expect(await screen.findByText(error.message)).toBeInTheDocument();
+    const technicalName = screen.getByLabelText(/^Technical name/);
+    expect(technicalName).toHaveAttribute('aria-invalid', 'true');
+    await userEvent.clear(technicalName);
+    await userEvent.type(technicalName, 'model-key');
+    expect(screen.queryByText(error.message)).not.toBeInTheDocument();
   });
 
   it('opens More options when the technical name blocks the submit', async () => {
