@@ -1,4 +1,5 @@
 import { PropsWithChildren } from 'react';
+import { ConfigReader } from '@backstage/config';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { mockApis, TestApiProvider } from '@backstage/frontend-test-utils';
 import { configApiRef } from '@backstage/core-plugin-api';
@@ -20,6 +21,8 @@ import { mutedInstallationsApiRef } from '../mutedInstallations/types';
 import { INVENTORY_PROBE_PATH } from './probeInstallationInventory';
 import { installationInventoryQueryKey } from './queryKey';
 import { useInstallationInventory } from './useInstallationInventory';
+import { setSignedInConfig } from '../../signedInConfig';
+import { HomeInventoryRouting } from './HomeInventoryRouting';
 
 /** Per-installation canned `/apis` answers. */
 type Answer =
@@ -83,6 +86,8 @@ type SetupOptions = {
   /** Installations switched off in the sidebar Cluster access widget. */
   muted?: string[];
   queryClient?: QueryClient;
+  homeRouting?: Record<string, { kagent?: boolean; muster?: boolean }>;
+  homeComponent?: 'kagent' | 'muster' | 'kserve';
 };
 
 function record(
@@ -114,18 +119,32 @@ function setup({
   },
   mainProvider = 'oidc-golem',
   states,
+  homeRouting,
+  homeComponent,
   muted = [],
   queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   }),
 }: SetupOptions = {}) {
-  setInstallationsConfig(
-    installations.map(name => ({
-      name,
-      pipeline: name === 'snail' ? 'testing' : 'stable',
-      oidcTokenProvider: `oidc-${name}`,
-    })),
-  );
+  const installed = installations.map(name => ({
+    name,
+    pipeline: name === 'snail' ? 'testing' : 'stable',
+    oidcTokenProvider: `oidc-${name}`,
+  }));
+  if (homeRouting) {
+    setSignedInConfig(
+      new ConfigReader({
+        homeRouting,
+        gs: {
+          installations: Object.fromEntries(
+            installed.map(({ name, ...installation }) => [name, installation]),
+          ),
+        },
+      }),
+    );
+  } else {
+    setInstallationsConfig(installed);
+  }
   const statusApi = fakeClusterAccessStatusApi();
   for (const [installation, state] of Object.entries(states ?? {})) {
     record(statusApi, installation, state);
@@ -147,15 +166,20 @@ function setup({
         [mutedInstallationsApiRef, mutedApi],
       ]}
     >
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      <QueryClientProvider client={queryClient}>
+        <HomeInventoryRouting enabled={homeRouting !== undefined}>
+          {children}
+        </HomeInventoryRouting>
+      </QueryClientProvider>
     </TestApiProvider>
   );
   return {
     statusApi,
     mutedApi,
     proxy: kubernetesApi.proxy,
+    wrapper,
     queryClient,
-    ...renderHook(() => useInstallationInventory(), { wrapper }),
+    ...renderHook(() => useInstallationInventory(homeComponent), { wrapper }),
   };
 }
 
@@ -764,6 +788,102 @@ describe('useInstallationInventory while access probes settle', () => {
     ]);
     // The cached answer is fresh: no probe went to snail.
     expect(proxy.mock.calls.map(call => call[0].clusterName)).toEqual([
+      'golem',
+    ]);
+  });
+});
+
+describe('Home inventory routing', () => {
+  it('uses explicit kagent routes while discovery runs for unspecified installations', async () => {
+    const { result, proxy, statusApi, queryClient } = setup({
+      homeRouting: { golem: { kagent: true }, wombat: { kagent: false } },
+      states: { ...allHealthy, golem: 'connecting' },
+    });
+
+    await waitFor(() =>
+      expect(result.current.installationsWith('kagent')).toEqual(['snail']),
+    );
+    statusApi.recordHealthy('golem');
+
+    await waitFor(() =>
+      expect(result.current.installationsWith('kagent')).toEqual([
+        'golem',
+        'snail',
+      ]),
+    );
+    expect(proxy.mock.calls.map(([{ clusterName }]) => clusterName)).toEqual([
+      'snail',
+    ]);
+    expect(
+      queryClient.getQueryData(installationInventoryQueryKey('golem')),
+    ).toBeUndefined();
+  });
+
+  it('applies Muster routing independently and respects muted and degraded access', async () => {
+    const { result, proxy } = setup({
+      homeRouting: {
+        golem: { kagent: true, muster: false },
+        wombat: { muster: true },
+        snail: { muster: true },
+      },
+      homeComponent: 'muster',
+      states: { ...allHealthy, snail: 'degraded' },
+      muted: ['wombat'],
+    });
+
+    await waitFor(() => expect(result.current.isProbing).toBe(false));
+    expect(result.current.installationsWith('muster')).toEqual([]);
+    expect(proxy).not.toHaveBeenCalled();
+  });
+
+  it('shares discovery across Home readers and skips installations with no routes', async () => {
+    const { proxy, wrapper } = setup({
+      homeRouting: {
+        golem: { kagent: true, muster: true },
+        wombat: { kagent: false, muster: false },
+      },
+      states: allHealthy,
+    });
+    const { result } = renderHook(
+      () => ({
+        kagent: useInstallationInventory(),
+        muster: useInstallationInventory('muster'),
+        kserve: useInstallationInventory('kserve'),
+      }),
+      { wrapper },
+    );
+    await waitFor(() => {
+      expect(result.current.kagent.installationsWith('kagent')).toEqual([
+        'golem',
+        'snail',
+      ]);
+      expect(result.current.muster.installationsWith('muster')).toEqual([
+        'golem',
+      ]);
+      expect(result.current.kserve.installationsWith('kserve')).toEqual([
+        'golem',
+      ]);
+    });
+    expect(
+      proxy.mock.calls.map(([{ clusterName }]) => clusterName).sort(),
+    ).toEqual(['golem', 'snail']);
+  });
+
+  it('discovers KServe where kagent is eligible for the model warning', async () => {
+    const { result, proxy } = setup({
+      homeRouting: {
+        golem: { kagent: true },
+        wombat: { kagent: false },
+        snail: { kagent: false },
+      },
+      homeComponent: 'kserve',
+      states: allHealthy,
+    });
+
+    await waitFor(() =>
+      expect(result.current.installationsWith('kserve')).toEqual(['golem']),
+    );
+    expect(proxy.mock.calls.map(([{ clusterName }]) => clusterName)).toEqual([
       'golem',
     ]);
   });

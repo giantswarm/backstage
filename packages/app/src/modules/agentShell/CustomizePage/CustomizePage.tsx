@@ -34,6 +34,7 @@ import {
   CustomizeAgentsPanel,
   CustomizeDataProvider,
   CustomizeModelsPanel,
+  CustomizeCredentialsPanel,
   CustomizeNetworkPoliciesPanel,
   CustomizeSkillsPanel,
   CustomizeToolchainsPanel,
@@ -144,11 +145,15 @@ export const CUSTOMIZE_TABS: CustomizeTab[] = [
     },
   },
   {
-    // Last. The network policies (kagent EgressPolicies) of the platform and of
-    // the person's organizations, read through agent-manager.
     id: 'netpolicies',
     title: 'Network policies',
     searchLabel: 'Search network policies',
+    component: 'kagent',
+  },
+  {
+    id: 'credentials',
+    title: 'Credentials',
+    searchLabel: 'Search credentials',
     component: 'kagent',
   },
 ];
@@ -224,6 +229,8 @@ function TabPanel({ tab, search }: { tab: CustomizeTabId; search: string }) {
       return <CustomizeModelsPanel search={search} />;
     case 'netpolicies':
       return <CustomizeNetworkPoliciesPanel search={search} />;
+    case 'credentials':
+      return <CustomizeCredentialsPanel search={search} />;
     default:
       // Workflows are read-only here (D11): the way to a new one is the
       // workflow agent's hand-off, which agent-platform draws.
@@ -348,7 +355,7 @@ function CustomizeTabContent({ tab }: { tab: CustomizeTab }) {
       description={
         isPhone
           ? CUSTOMIZE_SECTION_DESCRIPTIONS[tab.id]
-          : 'Manage the agents, skills, connectors, models, network policies, workspaces and toolchains behind your sessions.'
+          : 'Manage the agents, skills, connectors, models, network policies, credentials, workspaces and toolchains behind your sessions.'
       }
       actions={
         tab.id === 'workspaces' ? (

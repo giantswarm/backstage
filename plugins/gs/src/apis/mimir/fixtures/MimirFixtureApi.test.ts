@@ -46,6 +46,37 @@ describe('MimirFixtureApi', () => {
     }
   });
 
+  it('answers the egress refusals per pod, as Blocked outgoing connections reads them', async () => {
+    const end = NOW / 1000;
+    const by = 'pod, ate_atespace, ate_actor_name, scheme, host, port';
+    const metric = 'agentgateway_atenet_egress_refusals_total';
+    const answer = await mimir.queryRange({
+      installationName: 'fennel',
+      query: `sum by (${by}) (last_over_time(${metric}[1260s]))`,
+      start: String(end - 7 * 86400),
+      end: String(end),
+      step: '1260',
+    });
+    const npm = answer.data.result.filter(
+      series => series.metric.host === 'registry.npmjs.org',
+    );
+    // Two Sessions on two pods, and two of other people's.
+    expect(npm.length).toBe(5);
+    expect(new Set(npm.map(series => series.metric.pod)).size).toBe(2);
+
+    // The count at the window's start, from the day before it.
+    const from = end - 7 * 86400;
+    const baseline = await mimir.query({
+      installationName: 'fennel',
+      query: `sum by (${by}) (last_over_time(${metric}[1d] @ ${from}))`,
+    });
+    const before = baseline.data.result.filter(
+      series => series.metric.host === 'downloads.example.net',
+    );
+    expect(before.map(series => series.value[1])).toEqual(['2']);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it('answers no series, without a warning, for a metric it has none of', async () => {
     const answer = await query(
       'max by (namespace, deployment) (kube_deployment_spec_replicas{namespace="fennel"})',

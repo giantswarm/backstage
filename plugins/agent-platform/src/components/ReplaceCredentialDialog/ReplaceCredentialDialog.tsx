@@ -1,4 +1,4 @@
-import { Flex, Text } from '@backstage/ui';
+import { Alert, Flex, Text } from '@backstage/ui';
 import { ConfirmDialog } from '@giantswarm/backstage-plugin-ui-react';
 
 import type {
@@ -7,6 +7,7 @@ import type {
 } from '../../hooks/useReplaceOrganizationCredential';
 import type { AgentManagerError } from '../../lib/agentManager';
 import { credentialRequestErrorMessage } from '../../lib/credentialRequestErrors';
+import { KeyNotSavedError } from '../../lib/resourceResults';
 import {
   CONTENT_PULL_REQUEST_NEXT,
   CONTENT_PULL_REQUEST_UNCHANGED,
@@ -27,10 +28,9 @@ export type CredentialRequestState = Pick<
 >;
 
 /** What a Replace asks for: the object's name in the title, and the request. */
-export type ReplaceCredentialTarget = {
-  label: string;
-  request: CredentialReplacement;
-};
+export type ReplaceCredentialTarget = { request: CredentialReplacement } & (
+  { label: string } | { title: string }
+);
 
 /**
  * A credential request's refusal: the public path's missing kustomization
@@ -66,17 +66,27 @@ export function ReplaceCredentialDialog({
   request,
 }: ReplaceCredentialDialogProps) {
   const commit = request.data?.commit;
+  const notice =
+    request.error instanceof KeyNotSavedError
+      ? request.error.message
+      : undefined;
+  const explicitTitle = target && 'title' in target ? target.title : undefined;
+  const consumer = target && 'label' in target ? target.label : undefined;
+  const title =
+    explicitTitle ?? (consumer ? `Replace the credential of ${consumer}?` : '');
   return (
     <ConfirmDialog
       isOpen={target !== undefined}
       onOpenChange={open => !open && onClose()}
-      title={target ? `Replace the credential of ${target.label}?` : ''}
+      title={title}
       confirmLabel="Continue"
       busyLabel="Waiting for the new value…"
       isBusy={request.isPending}
       isDone={Boolean(commit)}
       error={
-        request.error ? credentialRefusalMessage(request.error) : undefined
+        request.error && !notice
+          ? credentialRefusalMessage(request.error)
+          : undefined
       }
       onConfirm={() =>
         target &&
@@ -88,11 +98,14 @@ export function ReplaceCredentialDialog({
       }
     >
       <Flex direction="column" gap="3">
-        <Text>
-          After you continue, a window opens where you enter the new value. The
-          portal never sees it. The current value stays in use until you save
-          the new one there.
-        </Text>
+        {!commit && (
+          <Text>
+            Enter the new value in the credential window. You may need to sign
+            in there. For GitOps-managed credentials, the new value takes effect
+            after the pull request merges and Flux applies it.
+          </Text>
+        )}
+        {notice && <Alert status="info" description={notice} />}
         {commit && (
           <PullRequestOutcome
             commit={commit}

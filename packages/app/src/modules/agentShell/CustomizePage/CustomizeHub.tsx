@@ -18,6 +18,7 @@ export const CUSTOMIZE_SECTION_DESCRIPTIONS: Record<CustomizeTabId, string> = {
   workspaces: 'The code agents work in.',
   toolchains: 'The CLIs agents have at hand.',
   netpolicies: 'Where agents may connect.',
+  credentials: 'The keys models and network policies use.',
 };
 
 const useStyles = makeStyles({

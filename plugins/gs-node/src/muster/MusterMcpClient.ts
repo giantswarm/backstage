@@ -101,8 +101,8 @@ export interface MusterServerConfig {
   url: string;
   headers?: Record<string, string>;
   /**
-   * When set, requests to the muster server must carry a per-user OAuth
-   * token for this auth provider (forwarded by the frontend).
+   * Requires a per-user bearer token. For the home installation this names
+   * the frontend credential provider.
    */
   authProvider?: string;
 }
@@ -130,6 +130,8 @@ export interface MusterInstallationConfig extends MusterServerConfig {
    * (otherwise by `url`'s origin).
    */
   publicUrl?: string;
+  /** Per-user authentication inherited with the derived endpoint. */
+  requiresUserToken?: boolean;
   /**
    * Where the entry came from: `derived` from a `gs.installations` entry's
    * `baseDomain`, `configured` in `muster.installations` (or the legacy

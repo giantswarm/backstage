@@ -89,14 +89,16 @@ function listing(
   } as OrganizationListing;
 }
 
-function render(installations: string[]) {
+function render(installations: string[], membersOnly = false) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
-  return renderHook(() => useNetworkPolicies(installations), { wrapper });
+  return renderHook(() => useNetworkPolicies(installations, { membersOnly }), {
+    wrapper,
+  });
 }
 
 describe('useNetworkPolicies', () => {
@@ -161,8 +163,35 @@ describe('useNetworkPolicies', () => {
       result.current.rows.find(row => row.name === 'registry')?.source
         .organization,
     ).toEqual({ namespace: 'agents-bramble', organization: 'bramble' });
+    expect(
+      result.current.rows.find(row => row.name === 'handbook')?.source
+        .organization,
+    ).toEqual({
+      namespace: 'public-agents-bramble',
+      organization: 'bramble',
+      public: true,
+    });
     expect(result.current.failures).toEqual([]);
     expect(result.current.supportedInstallations).toEqual(['meadow']);
+  });
+
+  it('skips the namespaces of an organization the caller only manages in member scope', async () => {
+    const meadow = mockListings.meadow!;
+    meadow.organizations[0].permissions = {
+      manage: true,
+      member: false,
+    };
+    const { result } = render(['meadow'], true);
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(mockListEgressPolicies.mock.calls.sort()).toEqual([
+      ['meadow', 'agents-juniper'],
+      ['meadow', 'kagent'],
+    ]);
+    expect(result.current.rows.map(row => row.name)).toEqual([
+      'docs',
+      'models',
+    ]);
   });
 
   it('lists the rest and names an organization whose read failed', async () => {

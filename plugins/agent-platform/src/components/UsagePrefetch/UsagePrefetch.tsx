@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   SharedInstallationScope,
+  useHomeRouting,
   type UsageWindowDays,
 } from '@giantswarm/backstage-plugin-gs-react';
 import { useMcpUsagePrefetch } from '@giantswarm/backstage-plugin-muster-react';
@@ -69,11 +70,14 @@ function UsageWindowPrefetch({
   });
   // The Connectors section's installation-wide usage too: its first read of
   // a long window is Mimir computing it, tens of seconds.
+  const homeRouting = useHomeRouting();
   const connectors = useMcpUsagePrefetch({
     installation: view.installation,
     hours: days * 24,
     // Beside the Cost reads, not after them.
-    enabled: true,
+    enabled:
+      view.installation !== undefined &&
+      homeRouting?.[view.installation]?.muster !== false,
   });
   const settled =
     view.state !== 'loading' &&

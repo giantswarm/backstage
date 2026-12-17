@@ -47,6 +47,7 @@ import {
   RawSessionBodies,
   REQUEST_ID_HEADER,
   StreamEnd,
+  KagentSessionAgents,
 } from './types';
 
 export const kagentApiRef = createApiRef<KagentApi>({
@@ -437,6 +438,14 @@ export class KagentApiClient implements KagentApi {
   async listSessions(installation: string): Promise<KagentSession[]> {
     const { sessions } = await this.readSessionList(installation);
     return sessions;
+  }
+
+  async listSessionAgents(installation: string): Promise<KagentSessionAgents> {
+    const body = await this.get<unknown>(
+      '/kagent/session-agents',
+      installation,
+    );
+    return parseSessionAgents(body);
   }
 
   async listSessionsIfComplete(
@@ -1186,4 +1195,24 @@ export class KagentApiClient implements KagentApi {
       throw portalSessionError(Object.assign(error, { errorName: name }));
     }
   }
+}
+
+/** The backend's session agents, keeping only well-formed entries. */
+export function parseSessionAgents(body: unknown): KagentSessionAgents {
+  const raw = (body ?? {}) as { available?: unknown; sessions?: unknown };
+  if (raw.available !== true || !Array.isArray(raw.sessions)) {
+    return { available: false, sessions: [] };
+  }
+  const sessions = raw.sessions.flatMap(entry => {
+    const { id, agent } = (entry ?? {}) as {
+      id?: unknown;
+      agent?: { namespace?: unknown; name?: unknown };
+    };
+    return typeof id === 'string' &&
+      typeof agent?.namespace === 'string' &&
+      typeof agent?.name === 'string'
+      ? [{ id, agent: { namespace: agent.namespace, name: agent.name } }]
+      : [];
+  });
+  return { available: true, sessions };
 }

@@ -1,5 +1,4 @@
-import type { ReactNode } from 'react';
-import { Flex, Link, Text } from '@backstage/ui';
+import { Flex, Text } from '@backstage/ui';
 import { makeStyles } from '@material-ui/core';
 import {
   formatLocalTime,
@@ -14,9 +13,9 @@ import {
 import { EGRESS_ALERT_COPY } from '../../lib/egressCopy';
 import {
   unknownAgentRemedy,
-  type EgressRemedy,
   type EgressRemedyFor,
 } from '../../lib/egressRemedy';
+import { EgressRemedyText } from '../EgressRemedy';
 
 const useStyles = makeStyles({
   // A host or origin is one long word: it wraps anywhere at phone width
@@ -55,86 +54,6 @@ function timeOf(at: string | undefined): string | undefined {
   return formatLocalTime(at);
 }
 
-/** A sentence, then its links in one line after it. */
-function Remedy({
-  text,
-  links = [],
-}: {
-  text: string;
-  links?: { href?: string; label: string }[];
-}) {
-  const shown = links.filter((link): link is { href: string; label: string } =>
-    Boolean(link.href),
-  );
-  return (
-    <Text variant="body-small">
-      {text}
-      {shown.map((link, index) => (
-        <span key={link.href}>
-          {index === 0 ? ' ' : ' · '}
-          <Link href={link.href}>{link.label}</Link>
-        </span>
-      ))}
-    </Text>
-  );
-}
-
-/**
- * The remedy that applies to the destination and the agent
- * (`egressRemedyKind`), in plain words (`EGRESS_ALERT_COPY`). Nothing while
- * the agent is being read: no remedy rather than a wrong one.
- */
-function remedyOf(
-  item: EgressRefusedItem,
-  { agent, subject }: { agent: string; subject: string },
-  remedy: EgressRemedy,
-): ReactNode {
-  const { remedy: says, links } = EGRESS_ALERT_COPY;
-  const origin = egressOriginFor(item);
-  const host = item.host ?? EGRESS_ALERT_COPY.addressStandIn;
-  switch (remedy.kind) {
-    case 'pending':
-      return null;
-    case 'tcp':
-      // A folded host cannot be named, so neither can its HTTPS.
-      return <Remedy text={says.tcp(agent, item.host)} />;
-    case 'toolchains':
-      // A toolchain declares http(s) origins: a folded destination is the
-      // platform team's alone.
-      return origin ? (
-        <Remedy
-          text={says.toolchains(subject, remedy.runtime, host)}
-          links={[
-            { href: remedy.toolchainsHref, label: links.toolchains },
-            { href: remedy.newSessionHref, label: links.newSession },
-          ]}
-        />
-      ) : (
-        <Remedy text={says.platform(subject, remedy.runtime, host)} />
-      );
-    case 'platform':
-      return <Remedy text={says.platform(subject, remedy.runtime, host)} />;
-    case 'git':
-      return <Remedy text={says.git(subject)} />;
-    case 'ask-editor':
-      return (
-        <Remedy
-          text={says.askEditor(agent, host)}
-          links={[{ href: remedy.agentHref, label: links.agentPage(subject) }]}
-        />
-      );
-    case 'edit':
-      return (
-        <Remedy
-          text={origin ? says.edit(agent, origin) : says.editUnnamed(agent)}
-          links={[{ href: remedy.editHref, label: links.edit(agent) }]}
-        />
-      );
-    default:
-      return <Remedy text={says.neutral(agent, host)} />;
-  }
-}
-
 /**
  * Connections of this turn the agent's egress policy refused, to one
  * destination: which host, when, how often, and what the person can do about
@@ -168,7 +87,13 @@ export function EgressRefusedEntry({
     .filter(Boolean)
     .join(' · ');
   const remedyFor = egressSettings?.remedyFor ?? unknownAgentRemedy;
-  const remedy = remedyOf(item, names, remedyFor(item.scheme));
+  const remedy = (
+    <EgressRemedyText
+      destination={item}
+      names={names}
+      remedy={remedyFor(item.scheme)}
+    />
+  );
 
   return (
     <div

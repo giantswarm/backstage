@@ -213,6 +213,33 @@ describe('readKagentInstallationsFromConfig', () => {
 });
 
 describe('KagentClient against a fake controller', () => {
+  describe('listSessionAgents', () => {
+    it("lists everyone's sessions by id and Agent where all_creators is granted", async () => {
+      const { fake, client } = build({ allCreators: ['dev@lab.local'] });
+      const mine = created(fake, 'req-1', USER);
+      const theirs = created(fake, 'req-2', OTHER);
+      const result = await client.listSessionAgents(USER);
+      expect(result.available).toBe(true);
+      expect(result.sessions).toEqual(
+        expect.arrayContaining([
+          { id: mine, agent: AGENT },
+          { id: theirs, agent: AGENT },
+        ]),
+      );
+      // Nothing but the id and the Agent.
+      expect(Object.keys(result.sessions[0]).sort()).toEqual(['agent', 'id']);
+    });
+
+    it('answers not available, without failing, where it is refused', async () => {
+      const { fake, client } = build();
+      created(fake, 'req-2', OTHER);
+      await expect(client.listSessionAgents(USER)).resolves.toEqual({
+        available: false,
+        sessions: [],
+      });
+    });
+  });
+
   describe('identity', () => {
     it('sends the bearer and never an identity header, on every RPC', async () => {
       const { fake, client } = build();

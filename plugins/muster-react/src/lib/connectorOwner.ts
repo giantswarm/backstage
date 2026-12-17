@@ -19,6 +19,13 @@ export const OWNER_LABEL = 'Owner';
 /** The platform as an owner, as on the Agents and Models tabs. */
 export const PLATFORM_OWNER_LABEL = 'Platform';
 
+export function organizationOwnerLabel(
+  name: string,
+  isPublic: boolean,
+): string {
+  return isPublic ? `${name} · Public` : name;
+}
+
 /** The platform's key among the owners (gs-common's, shared with its fixtures). */
 export { PLATFORM_OWNER_KEY };
 

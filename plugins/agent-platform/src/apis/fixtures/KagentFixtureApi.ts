@@ -7,7 +7,10 @@ import type {
   SessionUsageResponse,
 } from '@giantswarm/backstage-plugin-agent-platform-common';
 
-import { withFixtureScenario } from '@giantswarm/backstage-plugin-gs-common/fixtures';
+import {
+  egressSessionAgentsOf,
+  withFixtureScenario,
+} from '@giantswarm/backstage-plugin-gs-common/fixtures';
 
 import type {
   ConfirmationAnswerRequest,
@@ -17,6 +20,7 @@ import type {
   OutboundMessage,
   RawSessionBodies,
   StreamEnd,
+  KagentSessionAgents,
 } from '../types';
 
 // eslint-disable-next-line @backstage/no-mixed-plugin-imports -- the fixture Mimir is the gs plugin's.
@@ -48,6 +52,13 @@ export class KagentFixtureApi implements KagentApi {
 
   async listInstallations(): Promise<KagentInstallation[]> {
     return this.state().listInstallations();
+  }
+
+  async listSessionAgents(installation: string): Promise<KagentSessionAgents> {
+    served(installation);
+    return JSON.parse(
+      JSON.stringify(egressSessionAgentsOf(this.state().data, installation)),
+    );
   }
 
   async listSessions(installation: string): Promise<KagentSession[]> {

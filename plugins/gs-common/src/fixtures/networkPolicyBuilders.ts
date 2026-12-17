@@ -61,7 +61,7 @@ const CHANGES_OFF_SHOWS =
 const SEVERAL_ORIGINS_SHOWS =
   'Several origins, none with a credential: no Replace credential.';
 const PUBLIC_SHOWS =
-  "Of your organization's public namespace: its owner names the namespace, as the organization's own reads alike.";
+  'A public namespace policy with a credential an organization admin can replace.';
 const PLATFORM_SHOWS =
   "The platform's: Platform under Owner, first in the Owner filter.";
 const READ_FAILURE_SHOWS =
@@ -187,7 +187,14 @@ export function buildEgressPolicies(
                 organization: admin.name,
                 ownerName: admin.displayName,
                 name: 'shared-docs',
-                destinations: [{ origin: 'https://handbook.example.com:443' }],
+                destinations: [
+                  {
+                    origin: 'https://handbook.example.com:443',
+                    credentialHeader: 'Authorization',
+                    credentialSecret: 'tenant-credential-shared-docs',
+                    credentialKey: 'token',
+                  },
+                ],
                 shows: PUBLIC_SHOWS,
               },
             ]

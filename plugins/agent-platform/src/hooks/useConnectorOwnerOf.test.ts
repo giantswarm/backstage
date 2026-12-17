@@ -35,7 +35,9 @@ describe('useConnectorOwnerOf', () => {
   it('names an organization, its public namespace, and another namespace', () => {
     const { result } = renderHook(() => useConnectorOwnerOf());
     expect(result.current('gazelle', 'agents-payments-x7k2q')).toBe('Payments');
-    expect(result.current('gazelle', 'public-payments')).toBe('Payments');
+    expect(result.current('gazelle', 'public-payments')).toBe(
+      'Payments · Public',
+    );
     expect(result.current('gazelle', 'team-x')).toBe('team-x');
   });
 

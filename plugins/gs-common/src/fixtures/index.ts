@@ -103,6 +103,7 @@ export {
   INCOMPLETE_ORGANIZATION_MODEL,
   MODEL_STATES,
   UNUSED_VERTEX_MODEL,
+  SHARED_KEY_MODEL,
   type FixtureModelConfig,
   type ModelState,
 } from './modelBuilders';
@@ -122,6 +123,14 @@ export {
   type FixtureRemovedNamespace,
 } from './gatewayUsage';
 export { namespaceSeries, namespaceSeriesOf } from './namespaceSeries';
+export {
+  egressRefusalSeries,
+  egressRefusalSeriesOf,
+  egressSessionAgentsOf,
+  FOREIGN_SESSION_ID,
+  RESTRICTED_AGENT,
+  RESTRICTED_SESSION_ID,
+} from './egressRefusalSeries';
 export {
   CLUSTER_STATES,
   MANAGEMENT_ORGANIZATION,

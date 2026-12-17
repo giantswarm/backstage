@@ -2,6 +2,7 @@ import {
   A2aTaskWire,
   taskActivityAt,
 } from '@giantswarm/backstage-plugin-agent-platform-common';
+import { AgentgatewayAtenetEgressRefusalsTotal } from '@giantswarm/backstage-plugin-gs-common';
 import type { TimelineItem } from './kagentTimeline';
 
 /**
@@ -11,13 +12,13 @@ import type { TimelineItem } from './kagentTimeline';
  * so the actor's series are the Session's refusals and nobody else's.
  */
 export const EGRESS_REFUSALS_METRIC =
-  'agentgateway_atenet_egress_refusals_total';
+  AgentgatewayAtenetEgressRefusalsTotal.name;
 
-/** What the gateway writes for a destination it does not name (see the metric's bounds). */
-const FOLDED = 'other';
+/** What the gateway writes for a destination or an actor past its series bounds. */
+export const FOLDED = 'other';
 
 /** One series of a range query, as Mimir answers it. */
-type MatrixSeries = {
+export type MatrixSeries = {
   metric: Record<string, string>;
   values: [number, string][];
 };

@@ -28,6 +28,13 @@ export const FIXTURE_MODEL_CONFIG = 'default';
 /** The Vertex AI model each organization has and no agent uses. */
 export const UNUSED_VERTEX_MODEL = 'gemini-vertex';
 
+/**
+ * A second OpenAI model of the organization the person administers on
+ * {@link FIXTURE_INSTALLATION}, which reads the key of its default model:
+ * one credential that two models use.
+ */
+export const SHARED_KEY_MODEL = 'gpt-mini';
+
 /** The installation's default model, which its Helm release renders. */
 export const HELM_PLATFORM_MODEL = 'platform-default';
 
@@ -72,6 +79,7 @@ export const MODEL_STATES = [
   'ownPublicDefault',
   'foreignPublicDefault',
   'subscription',
+  'organizationSharedKey',
 ] as const;
 export type ModelState = (typeof MODEL_STATES)[number];
 
@@ -105,6 +113,8 @@ const MODEL_SHOWS: Record<ModelState, string> = {
     "The default model of your organization's public namespace: Public, and Edit, saved through agent-manager.",
   foreignPublicDefault:
     "The default model of another organization's public namespace: no Edit, and a note that agent-manager would revert edits.",
+  organizationSharedKey:
+    "A second model of your organization that reads its default model's key: Customize › Credentials lists that key once, used by both models.",
   subscription:
     "A person's own ChatGPT login, named ChatGPT (your subscription), which an agent of the namespace runs on: its sessions show no cost.",
 };
@@ -183,6 +193,12 @@ export function buildModels(
         model(namespace, UNUSED_VERTEX_MODEL, 'unused', 'Gemini on Vertex AI');
         if (name === keyless) {
           keylessModel(namespace, 'organizationIncomplete');
+          model(
+            namespace,
+            SHARED_KEY_MODEL,
+            'organizationSharedKey',
+            'GPT mini',
+          );
         }
       }
     }

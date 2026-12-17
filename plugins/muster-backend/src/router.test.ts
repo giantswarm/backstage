@@ -1098,23 +1098,41 @@ describe('createRouter', () => {
       );
     });
 
-    it("requires the person's token for a derived installation", async () => {
-      const { fleetApp } = await buildFleetApp(FLEET);
-      listTools.mockResolvedValue({ tools: [], servers_requiring_auth: [] });
+    it.each([
+      ['without an override', FLEET],
+      [
+        'with only a public URL override',
+        {
+          ...FLEET,
+          muster: {
+            installations: [
+              { name: 'golem', publicUrl: 'https://muster.example.test' },
+            ],
+          },
+        },
+      ],
+    ])(
+      "requires the person's token for a derived endpoint %s",
+      async (_description, config) => {
+        const { fleetApp } = await buildFleetApp(config);
+        listTools.mockResolvedValue({ tools: [], servers_requiring_auth: [] });
 
-      const without = await request(fleetApp).get('/tools?installation=golem');
-      expect(without.status).toBe(401);
-      expect(without.body.error.message).toContain(
-        "installation 'golem' requires a user token",
-      );
-      expect(listTools).not.toHaveBeenCalled();
+        const without = await request(fleetApp).get(
+          '/tools?installation=golem',
+        );
+        expect(without.status).toBe(401);
+        expect(without.body.error.message).toContain(
+          "installation 'golem' requires a user token",
+        );
+        expect(listTools).not.toHaveBeenCalled();
 
-      const withToken = await request(fleetApp)
-        .get('/tools?installation=golem')
-        .set(MUSTER_AUTH_HEADER, 'user-token');
-      expect(withToken.status).toBe(200);
-      expect(listTools).toHaveBeenCalledWith({ authToken: 'user-token' });
-    });
+        const withToken = await request(fleetApp)
+          .get('/tools?installation=golem')
+          .set(MUSTER_AUTH_HEADER, 'user-token');
+        expect(withToken.status).toBe(200);
+        expect(listTools).toHaveBeenCalledWith({ authToken: 'user-token' });
+      },
+    );
 
     it('does not target an installation without a base domain', async () => {
       const { fleetApp } = await buildFleetApp(FLEET);

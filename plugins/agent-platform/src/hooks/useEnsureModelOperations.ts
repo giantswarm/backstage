@@ -25,6 +25,7 @@ export type ModelOperations = {
    * the forms send them only then.
    */
   settings: boolean;
+  dryRun: boolean;
 };
 
 /**
@@ -63,6 +64,7 @@ export function useEnsureModelOperations(): (
       return {
         createOnly: takesCreateOnly(detail.inputSchema),
         settings: takesModelSettings(detail.inputSchema),
+        dryRun: Object.hasOwn(detail.inputSchema?.properties ?? {}, 'dryRun'),
       };
     },
     [musterApi, queryClient],

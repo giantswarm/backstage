@@ -1,5 +1,4 @@
 import { LoggerService } from '@backstage/backend-plugin-api';
-import { Config } from '@backstage/config';
 import { ConflictError, InputError, NotFoundError } from '@backstage/errors';
 import {
   create,
@@ -8,7 +7,7 @@ import {
   type JsonObject,
 } from '@bufbuild/protobuf';
 import { MESSAGE_TEXT_MAX_LENGTH } from '@giantswarm/backstage-plugin-agent-platform-common';
-import { readInstallationAgentPlatform } from '@giantswarm/backstage-plugin-gs-node';
+import type { KagentInstallationConfig } from '@giantswarm/backstage-plugin-gs-node';
 import type { MessageImagePart } from './messageImages';
 import {
   Code,
@@ -66,12 +65,7 @@ import {
   type HitlAnswer,
 } from './kagent/hitl';
 import { A2A_PROTOCOL_VERSION, A2A_VERSION_HEADER } from './kagent/protocol';
-import {
-  createKagentTransport,
-  deriveKagentApiBaseUrl,
-  isAbsoluteHttpUrl,
-  type KagentInstallationConfig,
-} from './kagent/transport';
+import { createKagentTransport } from './kagent/transport';
 
 export {
   isTransportFailure,
@@ -80,8 +74,9 @@ export {
 } from './kagent/errors';
 export {
   deriveKagentApiBaseUrl,
+  readKagentInstallationsFromConfig,
   type KagentInstallationConfig,
-} from './kagent/transport';
+} from '@giantswarm/backstage-plugin-gs-node';
 
 /**
  * Header the agent-platform frontend uses to forward the user's
@@ -312,65 +307,6 @@ export interface ListSessionTasksOptions {
   includeArtifacts?: boolean;
 }
 
-/**
- * Resolve the installations this proxy can target, keyed by name.
- *
- * The explicit kagent allowlist controls membership when present. Otherwise
- * fleet entries are eligible unless kagent is disabled for them.
- * Installations that resolve to no URL are logged once at init and omitted.
- */
-export function readKagentInstallationsFromConfig(
-  config: Config,
-  logger: LoggerService,
-): Map<string, KagentInstallationConfig> {
-  const result = new Map<string, KagentInstallationConfig>();
-
-  const gsInstallations = config.getOptionalConfig('gs.installations');
-  const overrides = config.getOptionalConfig(
-    'agentPlatform.kagent.installations',
-  );
-  const names = overrides?.keys() ?? gsInstallations?.keys() ?? [];
-
-  for (const name of names) {
-    const platform = readInstallationAgentPlatform(gsInstallations, name);
-    if (!overrides && platform.kagentEnabled === false) {
-      continue;
-    }
-    const explicitUrl = overrides?.getOptionalString(`${name}.apiBaseUrl`);
-    const apiBaseUrl =
-      explicitUrl ??
-      platform.agentgatewayOrigin ??
-      deriveKagentApiBaseUrl(
-        gsInstallations?.getOptionalString(`${name}.baseDomain`),
-      );
-
-    if (!apiBaseUrl) {
-      logger.info(
-        `Skipping kagent proxy for installation '${name}': no apiBaseUrl configured and no baseDomain to derive one from.`,
-      );
-      continue;
-    }
-
-    // Reject a non-absolute URL here rather than letting it fail per request:
-    // an operator omitting the scheme would otherwise surface as an opaque
-    // transport failure on every call instead of one clear message at startup.
-    if (!isAbsoluteHttpUrl(apiBaseUrl)) {
-      logger.warn(
-        `Skipping kagent proxy for installation '${name}': apiBaseUrl must be an absolute http(s) URL.`,
-        { apiBaseUrl },
-      );
-      continue;
-    }
-
-    result.set(name, {
-      name,
-      apiBaseUrl: apiBaseUrl.replace(/\/+$/, ''),
-    });
-  }
-
-  return result;
-}
-
 /** A `Part` as `create(SendMessageRequestSchema, …)` accepts it. */
 type PartInit = Pick<Part, 'content'> &
   Partial<Pick<Part, 'mediaType' | 'filename'>>;
@@ -494,8 +430,9 @@ export class KagentClient {
    * sessions it leaves out still exist.
    *
    * **For the caller only, never `all_creators`.** The controller scopes the
-   * list to the identity agentgateway derived from the bearer; the cross-user
-   * flag needs a separate authorization this plugin has no business asking for.
+   * list to the identity agentgateway derived from the bearer. The one
+   * cross-user read is {@link listSessionAgents}, which returns no more than
+   * each session's id and Agent.
    *
    * `agent` narrows the listing to one agent's sessions server-side — what an
    * agent page's "Recent sessions" asks.
@@ -542,6 +479,63 @@ export class KagentClient {
       create(ListSessionsResponseSchema, { sessions }),
     ) as Record<string, unknown>;
     return pageToken ? { ...listing, truncated: true } : listing;
+  }
+
+  /**
+   * Which Agent each session on the installation runs, everyone's included:
+   * `SessionService/ListSessions` with `all_creators`, which the controller
+   * allows only to a caller its authorizer grants `get` on the
+   * `SessionAllCreators` pseudo-resource. Only each session's id and Agent
+   * leave this method, never a title, an owner or a state: Blocked outgoing
+   * connections names the agent of a session the gateway refused, and the
+   * session by its id.
+   *
+   * A refusal is an answer, not a failure: `{available: false}`, so the page
+   * counts those sessions instead.
+   */
+  async listSessionAgents(options: KagentRequestOptions): Promise<{
+    available: boolean;
+    sessions: { id: string; agent: AgentRef }[];
+    truncated?: boolean;
+  }> {
+    const context: ErrorContext = {
+      call: rpcName(SessionService.method.listSessions),
+      endpoint: 'session agents',
+      missingResource: `The kagent API for installation '${this.installation.name}' has no sessions.`,
+    };
+    const sessions: { id: string; agent: AgentRef }[] = [];
+    let pageToken = '';
+    try {
+      for (let page = 0; page < MAX_SESSION_PAGES; page += 1) {
+        const token = pageToken;
+        const response = await this.sessionService.listSessions(
+          { allCreators: true, page: { limit: PAGE_SIZE, pageToken: token } },
+          this.callOptions(options),
+        );
+        for (const session of response.sessions) {
+          const agent = session.agent;
+          if (session.id && agent?.namespace && agent.name) {
+            sessions.push({
+              id: session.id,
+              agent: { namespace: agent.namespace, name: agent.name },
+            });
+          }
+        }
+        pageToken = response.page?.nextPageToken ?? '';
+        if (!pageToken) {
+          break;
+        }
+      }
+    } catch (error) {
+      const code = ConnectError.from(error).code;
+      if (code === Code.PermissionDenied || code === Code.Unauthenticated) {
+        return { available: false, sessions: [] };
+      }
+      throw this.mapError(error, context, options);
+    }
+    return pageToken
+      ? { available: true, sessions, truncated: true }
+      : { available: true, sessions };
   }
 
   /**

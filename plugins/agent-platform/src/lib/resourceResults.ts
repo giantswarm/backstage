@@ -62,8 +62,13 @@ export type ResourceResult = {
  * or the answer is still `pending`. Nothing was written.
  */
 export class KeyNotSavedError extends Error {
-  constructor(options?: { cause?: unknown }) {
-    super('The key was not saved, so nothing was written.', options);
+  constructor(options?: { cause?: unknown; cancelled?: boolean }) {
+    super(
+      options?.cancelled
+        ? 'Credential request cancelled. No changes were made.'
+        : 'The key was not saved, so nothing was written.',
+      options,
+    );
     this.name = 'KeyNotSavedError';
   }
 }

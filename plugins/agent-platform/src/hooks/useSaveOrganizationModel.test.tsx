@@ -14,7 +14,10 @@ import {
   MusterUnauthorizedError,
 } from '@giantswarm/backstage-plugin-muster-react';
 
-import { AgentManagerError } from '../lib/agentManager';
+import {
+  type AgentManagerModelConfig,
+  AgentManagerError,
+} from '../lib/agentManager';
 import { INITIAL_MODEL_CONFIG_FORM } from '../lib/modelConfigs';
 import { organizationsRouteRef, modelsRouteRef } from '../routes';
 import {
@@ -117,9 +120,9 @@ function Harness({ input }: { input: SaveOrganizationModelInput }) {
 async function saveWith(
   input: SaveOrganizationModelInput,
   /** What a write tool answers, by tool. */
-  answer: (tool: string) => Promise<unknown>,
+  answer: (tool: string, args?: Record<string, unknown>) => Promise<unknown>,
   /** The organization's models `list_model_configs` answers. */
-  existing: { name: string }[] = [],
+  existing: (Partial<AgentManagerModelConfig> & { name: string })[] = [],
   /**
    * Whether the installation's `set_organization_model` takes `create`;
    * agent-manager 2.24.0 and older do not.
@@ -130,6 +133,7 @@ async function saveWith(
    * `cacheTTL`); agent-manager before 3.1.0 does not.
    */
   settings = false,
+  dryRun = false,
 ) {
   const callTool = jest.fn(
     async (
@@ -153,7 +157,7 @@ async function saveWith(
             ...(info as object),
           }));
       }
-      return answer(tool);
+      return answer(tool, _args);
     },
   );
   await renderInTestApp(
@@ -173,6 +177,7 @@ async function saveWith(
                     'displayName',
                     'noCredential',
                     ...(createOnly ? ['create'] : []),
+                    ...(dryRun ? ['dryRun'] : []),
                     ...(settings
                       ? ['maxTokens', 'promptCaching', 'cacheTTL']
                       : []),
@@ -277,7 +282,11 @@ const notSaved = async () => ({
 });
 
 /** How the key writes are called: the key is entered on credential-api's page. */
-const KEY_PAGE = { urlElicitation: true, waitForPage: true };
+const KEY_PAGE = {
+  urlElicitation: true,
+  waitForPage: true,
+  pagePurpose: expect.any(Function),
+};
 
 beforeEach(() => {
   analyticsApi.captureEvent.mockClear();
@@ -286,6 +295,55 @@ beforeEach(() => {
 });
 
 describe('useSaveOrganizationModel', () => {
+  it('creates a model with the selected Secret reference', async () => {
+    const existingCredential = {
+      secret: 'tenant-credential-shared',
+      key: 'apiKey',
+    };
+    const callTool = await saveWith(
+      { organization: PAYMENTS, values: VALUES, existingCredential },
+      created,
+      [
+        {
+          name: 'haiku',
+          namespace: PAYMENTS.namespace,
+          provider: 'Anthropic',
+          accepted: true,
+          resolvedRefs: true,
+          credentialSecret: existingCredential.secret,
+          credentialKey: existingCredential.key,
+        },
+      ],
+    );
+    await screen.findByTestId('answer');
+    expect(setCalls(callTool)).toEqual([
+      expect.objectContaining({
+        organization: PAYMENTS.organization,
+        credentialSecret: existingCredential.secret,
+        credentialKey: existingCredential.key,
+        create: true,
+      }),
+    ]);
+  });
+
+  it('refuses to create when the selected Secret reference is no longer listed', async () => {
+    const callTool = await saveWith(
+      {
+        organization: PAYMENTS,
+        values: VALUES,
+        existingCredential: {
+          secret: 'tenant-credential-removed',
+          key: 'apiKey',
+        },
+      },
+      created,
+    );
+    expect(await screen.findByTestId('error')).toHaveTextContent(
+      'The selected key is no longer available',
+    );
+    expect(setCalls(callTool)).toHaveLength(0);
+  });
+
   it('keeps a supported custom endpoint and its noncredential query parameters', async () => {
     const endpoint = 'https://models.example/v1?api-version=2026-01-01';
     const callTool = await saveWith(
@@ -642,16 +700,53 @@ describe('useSaveOrganizationModel', () => {
     it('adds a model by pull request', async () => {
       const callTool = await saveWith(
         { organization: PAYMENTS, values: VALUES },
-        answers({ status: 'False', reason: 'InInventory' }),
+        async (tool, args) =>
+          args?.dryRun
+            ? { dryRun: true }
+            : answers({ status: 'False', reason: 'InInventory' })(tool),
+        [],
+        true,
+        false,
+        true,
       );
 
       expect(await screen.findByTestId('answer')).toHaveTextContent(
         JSON.stringify({ isDefault: false, commit: PULL_REQUEST }),
       );
-      expect(setCalls(callTool)).toEqual([
-        expect.objectContaining({ create: true, mode: 'commit' }),
-      ]);
+      const [preflight, write] = setCalls(callTool);
+      expect(write).toMatchObject({ create: true, mode: 'commit' });
+      expect(preflight).toEqual({ ...write, dryRun: true });
+      const modelCalls = callTool.mock.calls.filter(
+        ([tool]) => tool === 'x_agent-manager_set_organization_model',
+      );
+      expect(modelCalls[0]).toHaveLength(3);
+      expect(modelCalls[1][3]).toEqual(KEY_PAGE);
       expect(analyticsApi.captureEvent).not.toHaveBeenCalled();
+    });
+
+    it('stops at a rejected model name in the GitOps dry run', async () => {
+      const callTool = await saveWith(
+        { organization: PAYMENTS, values: { ...VALUES, name: 'model-secret' } },
+        async (tool, args) => {
+          if (args?.dryRun) {
+            throw new AgentManagerError(
+              'invalid_request',
+              'layout: content/payments/modelconfig-model-secret.yaml is a secret file by its name or .sops.yaml',
+            );
+          }
+          return answers({ status: 'False', reason: 'InInventory' })(tool);
+        },
+        [],
+        true,
+        false,
+        true,
+      );
+      expect(await screen.findByTestId('error')).toHaveTextContent(
+        'ModelGitOpsNameError: This repository treats the generated model file as a Secret. Choose another name.',
+      );
+      expect(setCalls(callTool)).toEqual([
+        expect.objectContaining({ dryRun: true, mode: 'commit' }),
+      ]);
     });
 
     it('keeps the pull request of the change when it goes on to the new key', async () => {

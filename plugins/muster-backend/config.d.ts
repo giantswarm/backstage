@@ -53,8 +53,8 @@ export interface Config {
       name: string;
       /**
        * Muster MCP aggregator endpoint, e.g. https://muster.<mc>.<domain>/mcp.
-       * Defaults to the endpoint derived from the installation's `baseDomain`;
-       * required for a name the fleet configuration does not know.
+       * Omitting it inherits the derived endpoint and its per-user token
+       * requirement. Required when the registry supplies no endpoint.
        */
       url?: string;
       /**
@@ -72,9 +72,8 @@ export interface Config {
        * cluster token broker mints for that installation (issued by its own
        * Dex, `aud: [dex-k8s-authenticator, …]`), which that muster trusts and
        * the kagent/model-manager proxies already send. The frontend reads it
-       * from the signed-in config (a provider name, not a secret). A derived
-       * installation always requires the person's token (every muster gates),
-       * with no provider name needed.
+       * from the signed-in config. A derived endpoint always requires the
+       * person's token, including when an override omits `url`.
        */
       authProvider?: string;
       /**
