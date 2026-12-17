@@ -3,12 +3,14 @@ import userEvent from '@testing-library/user-event';
 import { renderInTestApp } from '@backstage/frontend-test-utils';
 
 import type { NetworkPoliciesState } from '../../hooks/useNetworkPolicies';
+import type { CredentialConnectorRow } from '../../hooks/useConnectorCredentials';
 import type { ModelRow } from '../ModelsTable';
 import { CustomizeCredentialsPanel } from './CustomizeCredentialsPanel';
 
 const BRAMBLE = { namespace: 'agents-bramble', organization: 'bramble' };
 
 let mockModels: ModelRow[];
+let mockConnectorRows: CredentialConnectorRow[];
 let mockMayReplace: boolean;
 let mockOrganizations: {
   name: string;
@@ -31,6 +33,14 @@ const NO_POLICIES: NetworkPoliciesState = {
 
 jest.mock('../../hooks/useNetworkPolicies', () => ({
   useNetworkPolicies: () => NO_POLICIES,
+}));
+jest.mock('../../hooks/useConnectorCredentials', () => ({
+  useConnectorCredentials: () => ({
+    rows: mockConnectorRows,
+    isLoading: false,
+    hasError: false,
+  }),
+  CONNECTOR_CREDENTIALS_QUERY_KEY: ['connector-credentials'],
 }));
 jest.mock('../CustomizeDataProvider', () => ({
   useCustomizeData: () => ({ modelRows: mockModels }),
@@ -120,6 +130,7 @@ const PLATFORM_MODEL = model({
 });
 
 beforeEach(() => {
+  mockConnectorRows = [];
   mockMayReplace = true;
   mockMutate.mockReset();
   mockOrganizations = [
@@ -141,6 +152,54 @@ const rowOf = (secret: string) =>
   screen.getByRole('rowheader', { name: new RegExp(secret) }).closest('tr')!;
 
 describe('CustomizeCredentialsPanel', () => {
+  it('lets an admin replace the shared credential for both connectors', async () => {
+    const secret = 'tenant-credential-connector-wiki-example';
+    mockConnectorRows = ['wiki', 'wiki-search'].map(name => ({
+      name,
+      installation: 'meadow',
+      namespace: BRAMBLE.namespace,
+      permissions: { updateConnector: true },
+      credentialReferences: [
+        { secret, key: 'token', status: 'applied', rotatable: true },
+      ],
+    }));
+    await renderInTestApp(<CustomizeCredentialsPanel search="" />);
+
+    const row = rowOf(secret);
+    expect(within(row).getByText(/wiki-search/)).toBeVisible();
+    expect(within(row).getByText('Applied by Flux')).toBeVisible();
+    await userEvent.click(
+      within(row).getByRole('button', { name: /Replace the credential/ }),
+    );
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Continue' }),
+    );
+    expect(mockMutate).toHaveBeenCalledWith(
+      { kind: 'connector-credential', secret },
+      expect.anything(),
+    );
+  });
+
+  it('shows a connector credential only to organization members and offers no action to an editor', async () => {
+    const secret = 'tenant-credential-connector-wiki-example';
+    mockConnectorRows = ['wiki', 'foreign'].map(name => ({
+      name,
+      installation: 'meadow',
+      namespace: name === 'wiki' ? BRAMBLE.namespace : 'agents-foreign',
+      permissions: { updateConnector: false },
+      credentialReferences: [
+        { secret, key: 'token', status: 'unconfirmed', rotatable: true },
+      ],
+    }));
+    await renderInTestApp(<CustomizeCredentialsPanel search="" />);
+
+    const row = rowOf(secret);
+    expect(within(row).getByText('Unconfirmed')).toBeVisible();
+    expect(within(row).queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.queryByText('foreign')).not.toBeInTheDocument();
+  });
+
   it('lists a key two models read once, and lets an admin replace it', async () => {
     await renderInTestApp(<CustomizeCredentialsPanel search="" />);
     const row = rowOf('tenant-credential-modelconfig-default');

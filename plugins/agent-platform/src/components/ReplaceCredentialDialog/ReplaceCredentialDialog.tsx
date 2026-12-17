@@ -74,6 +74,7 @@ export function ReplaceCredentialDialog({
   const consumer = target && 'label' in target ? target.label : undefined;
   const title =
     explicitTitle ?? (consumer ? `Replace the credential of ${consumer}?` : '');
+  const connectorCredential = target?.request.kind === 'connector-credential';
   return (
     <ConfirmDialog
       isOpen={target !== undefined}
@@ -103,6 +104,11 @@ export function ReplaceCredentialDialog({
             Enter the new value in the credential window. You may need to sign
             in there. For GitOps-managed credentials, the new value takes effect
             after the pull request merges and Flux applies it.
+          </Text>
+        )}
+        {connectorCredential && (
+          <Text>
+            Connected servers use the new credential after they reconnect.
           </Text>
         )}
         {notice && <Alert status="info" description={notice} />}
