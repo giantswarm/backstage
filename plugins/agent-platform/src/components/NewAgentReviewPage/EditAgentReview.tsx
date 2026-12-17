@@ -471,7 +471,11 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
         ? harnessTitle(state.harness)
         : undefined;
   }
-  const egressOrigins = parseEgressText(state.egressText);
+  // On a coding Harness the agent's origins are the platform's, which the
+  // form neither shows nor sends: not its Extra egress.
+  const egressOrigins = state.egressSetByPlatform
+    ? []
+    : parseEgressText(state.egressText);
   const valuesYaml = dryRun.result
     ? dump(dryRun.result.manifests.values, YAML_OPTS)
     : '';

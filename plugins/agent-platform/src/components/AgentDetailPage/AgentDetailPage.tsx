@@ -72,6 +72,7 @@ import type { ComposerImage } from '../../lib/messageImages';
 import { AvatarSize } from '../../lib/agentAvatar';
 import { clientLookupOf } from '../../lib/serving';
 import { toolsetHasTools } from '../../lib/toolset';
+import { platformEgressRuntimeOf } from '../../lib/harnesses';
 import {
   agentDetailRouteRef,
   agentEditRouteRef,
@@ -1214,6 +1215,11 @@ function AgentDetailPageContent() {
                 onAddSkills={canEditAgent ? openEdit : undefined}
                 isGitOpsOwned={agentManagerGate.isGitOpsOwned}
                 isPlatformOwned={isPlatformOwned}
+                platformEgressRuntime={platformEgressRuntimeOf(
+                  agent,
+                  harness,
+                  Boolean(harnessName) && isReadingHarness,
+                )}
                 releaseDetailsUnavailable={
                   managerAgent?.managed === 'unknown' ||
                   Boolean(managerAgent?.releaseWithheld)

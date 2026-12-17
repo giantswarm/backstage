@@ -59,6 +59,20 @@ import { runtimeLostFailure } from './kagentConversations';
 export const FIXTURE_HARNESS = 'kagent';
 
 /**
+ * The coding Harness of the agent the data set marks `codingHarness`, in its
+ * namespace only, and the origins agent-manager writes for every agent on it
+ * (its chart's `harness.egress.claude`, GitHub's by default) and holds a
+ * requested origin to (`guardCoding`).
+ */
+export const FIXTURE_CODING_HARNESS = 'claude';
+export const FIXTURE_CODING_HARNESS_EGRESS = [
+  'https://github.com',
+  'https://api.github.com',
+  'https://codeload.github.com',
+  'https://*.githubusercontent.com',
+];
+
+/**
  * The platform's namespace the fixture agent-manager's `get_info` names
  * (`namespaces.default`), where it keeps the installation's models, and the
  * ModelConfig every fixture agent reads: the data set's. The portal reads
@@ -698,6 +712,33 @@ export function modelConfigObjectOf(
       }),
     },
   } as ModelConfigInterface;
+}
+
+/** {@link FIXTURE_CODING_HARNESS} in a namespace, which runs Claude Code. */
+export function codingHarnessObjectOf(
+  namespace: string,
+  at: string,
+): HarnessInterface {
+  return {
+    apiVersion: 'api.kagent.dev/v1alpha3',
+    kind: 'Harness',
+    metadata: {
+      name: FIXTURE_CODING_HARNESS,
+      namespace,
+      creationTimestamp: at,
+      annotations: { 'ui.giantswarm.io/display-name': 'Claude Code' },
+    },
+    spec: {
+      claude: {},
+      workload: {
+        image: `registry.example.com/harnesses/${FIXTURE_CODING_HARNESS}@sha256:${'1'.repeat(64)}`,
+      },
+      substrate: {
+        workerPoolRef: { name: 'default' },
+        snapshotPolicy: { location: 's3://snapshots.example.com/harnesses' },
+      },
+    },
+  } as HarnessInterface;
 }
 
 /** The platform Harness of an organization namespace, which runs kagent. */

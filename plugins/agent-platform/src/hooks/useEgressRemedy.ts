@@ -229,7 +229,11 @@ export function useEgressRemedy(options: {
           kind,
           runtime: runtimeName,
           toolchainsHref: toolchainsRoute?.(),
-          newSessionHref: row ? newSessionHref?.({ id: row.id }) : undefined,
+          // The fleet's row id is the agent's identity; a page without the
+          // row (one blocked destination's) composes it the same way.
+          newSessionHref: newSessionHref?.({
+            id: row?.id ?? `${installation}/${namespace}/${name}`,
+          }),
         };
       case 'platform':
         return { kind, runtime: runtimeName };
