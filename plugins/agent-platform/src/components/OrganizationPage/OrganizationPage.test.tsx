@@ -2222,7 +2222,7 @@ describe('OrganizationPage', () => {
       );
       expect(outcome).toHaveTextContent('Pull request #7 opened');
       expect(outcome).toHaveTextContent(
-        'The change applies once the pull request is merged.',
+        'The change takes effect after the pull request merges and Flux applies it.',
       );
       expect(
         within(outcome).getByRole('link', { name: /Review pull request/ }),

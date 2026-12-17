@@ -4,6 +4,7 @@ import {
 } from '@giantswarm/backstage-plugin-gs-common';
 import {
   clusterNodeSeries,
+  egressRefusalSeries,
   fixtureDataSet,
   gatewayApiSeries,
   gatewaySeries,
@@ -40,7 +41,8 @@ const PARSED_LIMIT = 500;
  * agent gateway series (`gatewaySeries` in gs-common) and the series of its
  * clusters' nodes and Karpenter pools (`clusterNodeSeries`), their Gateway
  * API and Envoy Gateway series (`gatewayApiSeries`), and kube-state-metrics'
- * series of the namespaces it has (`namespaceSeries`), built from the data
+ * series of the namespaces it has (`namespaceSeries`) and the egress
+ * gateway's refusals of its Sessions (`egressRefusalSeries`), built from the data
  * set of the page's scenario, which the other fixture APIs read, so the usage pages count the agents,
  * people and model the rest of the portal shows. The queries are evaluated
  * (`promql.ts`), and need no token. A metric the data set has no series of
@@ -180,6 +182,7 @@ export class MimirFixtureApi implements MimirApi {
         ...clusterNodeSeries(data, installation),
         ...gatewayApiSeries(data, installation),
         ...namespaceSeries(data, installation),
+        ...egressRefusalSeries(data, installation),
       ];
       byInstallation.set(installation, series);
     }

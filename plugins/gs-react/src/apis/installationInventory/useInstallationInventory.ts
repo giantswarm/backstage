@@ -35,6 +35,7 @@ import type {
 } from './types';
 import { installationsWithComponent } from '../installationScope/scopeSelection';
 import { findHomeInstallation } from './useHomeInstallation';
+import { useHomeRouting } from './HomeInventoryRouting';
 
 type AccessState = ClusterAccessState | 'unknown';
 
@@ -125,7 +126,10 @@ function orderInstallations(
  * Runs under whichever react-query client is in context (agent-platform's,
  * muster's or gs's own) and creates none of its own.
  */
-export function useInstallationInventory(): InstallationInventory {
+export function useInstallationInventory(
+  homeComponent: 'kagent' | 'muster' | 'kserve' = 'kagent',
+): InstallationInventory {
+  const routing = useHomeRouting();
   const kubernetesApi = useApi(kubernetesApiRef);
   const statusApi = useApi(clusterAccessStatusApiRef);
   const configApi = useApi(configApiRef);
@@ -210,6 +214,17 @@ export function useInstallationInventory(): InstallationInventory {
     [configuredKey, home, statusEntries],
   );
 
+  const configuredComponent = useCallback(
+    (name: string): boolean | undefined => {
+      const target = routing?.[name];
+      if (homeComponent === 'kserve') {
+        return target?.kagent === false ? false : undefined;
+      }
+      return target?.[homeComponent];
+    },
+    [routing, homeComponent],
+  );
+
   const combine = useCallback(
     (
       results: QueryObserverResult<PlatformComponents, Error>[],
@@ -232,6 +247,7 @@ export function useInstallationInventory(): InstallationInventory {
             background: installation !== home,
           }),
         enabled:
+          configuredComponent(installation) === undefined &&
           accessStates.get(installation) === 'healthy' &&
           !mutedSet.has(installation),
         // A rehydrated entry of another shape is stale at once, so it is
@@ -266,7 +282,12 @@ export function useInstallationInventory(): InstallationInventory {
     const entries: InstallationInventoryEntry[] = ordered.map(
       (installation, index) => {
         const probe = probes[index];
-        const answered = isPlatformComponents(probe?.data);
+        const configured = configuredComponent(installation);
+        const discovered = isPlatformComponents(probe?.data)
+          ? probe.data
+          : NO_PLATFORM_COMPONENTS;
+        const answered =
+          configured !== undefined || isPlatformComponents(probe?.data);
         let state: InstallationProbeState = 'pending';
         if (answered) {
           state = 'answered';
@@ -280,10 +301,12 @@ export function useInstallationInventory(): InstallationInventory {
           accessState: accessStates.get(installation) ?? 'unknown',
           muted: mutedSet.has(installation),
           probe: state,
-          components: answered
-            ? (probe.data as PlatformComponents)
-            : NO_PLATFORM_COMPONENTS,
-          error: probe?.error ?? undefined,
+          components:
+            configured === undefined
+              ? discovered
+              : { ...discovered, [homeComponent]: configured },
+          error:
+            configured === undefined ? (probe?.error ?? undefined) : undefined,
         };
       },
     );
@@ -301,7 +324,9 @@ export function useInstallationInventory(): InstallationInventory {
     // Never asked, so never settling: a `connecting` left behind for one would
     // otherwise keep `isProbing` true for good.
     const accessSettling = (entry: InstallationInventoryEntry) =>
-      !entry.muted && entry.accessState === 'connecting';
+      !entry.muted &&
+      entry.accessState === 'connecting' &&
+      configuredComponent(entry.installation) !== false;
     const homeEntry = entries.find(entry => entry.home);
     // Until the status set has any entry at all (the cluster-access connector
     // seeds it right after the auth providers initialise, but a page can mount
@@ -309,7 +334,12 @@ export function useInstallationInventory(): InstallationInventory {
     // Switching every installation off empties that set for good, though -- the
     // connector removes each muted one and then has nothing left to seed -- and
     // an empty scope is an answer, not a pending one.
-    const nothingKnownYet = entries.some(entry => !entry.muted) && !statusKnown;
+    const nothingKnownYet =
+      !statusKnown &&
+      entries.some(
+        entry =>
+          !entry.muted && configuredComponent(entry.installation) !== false,
+      );
 
     const installationsWith = (component: PlatformComponent) =>
       installationsWithComponent(entries, component);
@@ -339,6 +369,8 @@ export function useInstallationInventory(): InstallationInventory {
   }, [
     ordered,
     probes,
+    configuredComponent,
+    homeComponent,
     accessStates,
     mutedSet,
     statusKnown,

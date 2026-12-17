@@ -69,6 +69,7 @@ import {
   type SkillSource,
 } from './agentSkills/skillManagerSources';
 import { readSignedInConfig } from './signedInConfig';
+import { resolveHomeRouting } from './homeRouting';
 import {
   MUSTER_AUTH_HEADER,
   isValidTag,
@@ -171,8 +172,9 @@ export async function createRouter({
    * muster and MCP server lists -- comes from this route once, after the main
    * sign-in. Authenticated by default in the new backend system.
    */
+  const homeRouting = logger ? resolveHomeRouting(config, logger) : undefined;
   router.get('/config', async (_req, res) => {
-    res.json(readSignedInConfig(config));
+    res.json({ ...readSignedInConfig(config), homeRouting });
   });
 
   /**

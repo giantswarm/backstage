@@ -116,7 +116,7 @@ describe('useReplaceOrganizationCredential', () => {
     );
   });
 
-  it('says nothing was written when the key was not saved', async () => {
+  it('reports cancellation without recording a save', async () => {
     const user = userEvent.setup();
     const analyticsApi = mockApis.analytics.mock();
     renderReplace(
@@ -126,7 +126,9 @@ describe('useReplaceOrganizationCredential', () => {
 
     await user.click(screen.getByRole('button', { name: 'Replace' }));
     expect(
-      await screen.findByText('The key was not saved, so nothing was written.'),
+      await screen.findByText(
+        'Credential request cancelled. No changes were made.',
+      ),
     ).toBeInTheDocument();
     expect(analyticsApi.captureEvent).not.toHaveBeenCalled();
   });

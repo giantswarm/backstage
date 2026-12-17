@@ -557,10 +557,10 @@ export class MusterApiClient implements MusterApi {
     name: string,
     installation: string | undefined,
     call: (input: MusterInputAnswer | undefined) => Promise<T>,
-    { signal, waitForPage }: MusterCallOptions,
+    { signal, waitForPage, pagePurpose }: MusterCallOptions,
   ): Promise<T> {
     const answers = this.consentApi
-      ? new UrlElicitationAnswers(this.consentApi, { waitForPage })
+      ? new UrlElicitationAnswers(this.consentApi, { waitForPage, pagePurpose })
       : undefined;
     const maxRounds = waitForPage ? MAX_WAITING_ROUNDS : MAX_ELICITATION_ROUNDS;
     let input: MusterInputAnswer | undefined;

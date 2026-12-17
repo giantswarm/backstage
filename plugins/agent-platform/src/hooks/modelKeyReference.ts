@@ -24,9 +24,10 @@ export function modelKeyReference(modelConfig: ModelConfig): ModelKeyReference {
 
 /**
  * Reads, as the person, which Secret and key a model of `namespace` reads
- * its key from: agent-manager's `list_model_configs` does not report it, and
- * `replace_organization_credential` takes the Secret and key. Only the
- * ModelConfig is read, never the Secret.
+ * its key from, for `replace_organization_credential`, which takes the
+ * Secret and key. The model's page reads the ModelConfig from the cluster,
+ * so the replacement names what that read shows. Only the ModelConfig is
+ * read, never the Secret.
  */
 export async function readModelKeyReference({
   kubernetesApi,

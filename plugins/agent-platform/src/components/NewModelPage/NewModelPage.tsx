@@ -40,6 +40,7 @@ import { hasServingLayer, useOptionalServing } from '../ServingProvider';
 import {
   INITIAL_MODEL_CONFIG_FORM,
   isListenerRouted,
+  isVertexAIProvider,
   modelConfigFieldErrors,
   modelConfigFormChanged,
   modelConfigFormValues,
@@ -61,9 +62,11 @@ import { modelOwnerChoices } from '../../lib/modelOwners';
 import { namespaceOfOwner, type Visibility } from '../../lib/owners';
 import { ModelOwnerField, ModelOwnerSummary } from './ModelOwnerField';
 import { platformModelsUnknown } from '../../hooks/modelScope';
+import { useAgentManagerModelConfigs } from '../../hooks/useAgentManagerModelConfigs';
 import { useSaveOrganizationModel } from '../../hooks/useSaveOrganizationModel';
 import { useModelSettingsSupport } from '../../hooks/useModelSettingsSupport';
 import { refusedSettingErrors } from '../../lib/modelSettings';
+import { ModelGitOpsNameError } from '../../lib/credentialRequestErrors';
 import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
 import { OrganizationWriteError } from '../OrganizationWriteError';
 import { PullRequestOutcome } from '../PullRequestOutcome';
@@ -273,6 +276,46 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
     organization ? installation : undefined,
   );
   const showSettings = Boolean(organization) && settingsSupported === true;
+  const canReuseCredential =
+    !edit && Boolean(organization) && values.provider !== 'Ollama';
+  const { modelConfigs: credentialConsumers } = useAgentManagerModelConfigs(
+    canReuseCredential ? installation : undefined,
+    canReuseCredential ? namespace : '',
+  );
+  const [selectedCredential, setSelectedCredential] = useState<string>();
+  const credentialChoices = new Map<
+    string,
+    { secret: string; key: string; label: string }
+  >();
+  for (const model of credentialConsumers) {
+    if (
+      model.namespace !== namespace ||
+      model.provider !== values.provider ||
+      model.accepted !== true ||
+      model.resolvedRefs !== true ||
+      !model.credentialSecret ||
+      !model.credentialKey
+    ) {
+      continue;
+    }
+    const value = JSON.stringify([
+      installation,
+      namespace,
+      values.provider,
+      model.credentialSecret,
+      model.credentialKey,
+    ]);
+    if (!credentialChoices.has(value)) {
+      credentialChoices.set(value, {
+        secret: model.credentialSecret,
+        key: model.credentialKey,
+        label: `${model.displayName || model.name} (${model.credentialSecret}/${model.credentialKey})`,
+      });
+    }
+  }
+  const existingCredential = selectedCredential
+    ? credentialChoices.get(selectedCredential)
+    : undefined;
   const { isSaving, error } = organizationSave;
   // agent-manager's refusal of a setting the form shows goes under it (the
   // `forms` skill), and leaves once that setting changes.
@@ -350,6 +393,9 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
   const [nameEdited, setNameEdited] = useState(false);
   const onChange = useCallback(
     (patch: Partial<ModelConfigFormValues>) => {
+      if (patch.provider !== undefined) {
+        setSelectedCredential(undefined);
+      }
       if (patch.name !== undefined) {
         setNameEdited(true);
       }
@@ -390,6 +436,12 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
   if (!edit && !nameEdited && fieldErrors.displayName && !values.name) {
     delete fieldErrors.name;
   }
+  const nameError =
+    error instanceof ModelGitOpsNameError &&
+    error.installation === installation &&
+    error.namespace === namespace &&
+    error.modelName === values.name.trim();
+  if (nameError) fieldErrors.name = error.message;
   const errorCount =
     (installationError ? 1 : 0) + Object.keys(fieldErrors).length;
   const installationSelectError = useSelectFieldError(
@@ -407,6 +459,7 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
   const continuesToKey =
     values.provider !== 'Ollama' &&
     !values.noCredential &&
+    !existingCredential &&
     (!edit || replaceKey);
 
   // Where Close and Cancel leave to: the model itself when editing; else the
@@ -439,9 +492,18 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
         original: edit?.modelConfig,
         makeDefault,
         replaceKey: Boolean(edit) && replaceKey,
+        ...(existingCredential && {
+          existingCredential: {
+            secret: existingCredential.secret,
+            key: existingCredential.key,
+          },
+        }),
       });
-    } catch {
-      // Left on the page: the mutation error renders in the alert below.
+    } catch (saveError) {
+      if (saveError instanceof ModelGitOpsNameError) {
+        setMoreOptionsOpen(true);
+        reveal();
+      }
       return;
     }
     if (saved.keyCommit?.pullRequest) {
@@ -492,6 +554,7 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
     replaceKey,
     makeDefault,
     saveOrganization,
+    existingCredential,
     resetOrganization,
     toastApi,
     modelsLink,
@@ -633,9 +696,10 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
                   label: name,
                 }))}
                 selectedKey={installation ?? null}
-                onSelectionChange={key =>
-                  setInstallation(key ? String(key) : undefined)
-                }
+                onSelectionChange={key => {
+                  setSelectedCredential(undefined);
+                  setInstallation(key ? String(key) : undefined);
+                }}
                 {...installationSelectError.selectProps}
               />
               {installationSelectError.message}
@@ -682,10 +746,12 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
             visibility={chosenVisibility}
             onOwnerChange={id => {
               setChosenOwner(id);
+              setSelectedCredential(undefined);
               setMakeDefault(false);
             }}
             onVisibilityChange={visibility => {
               setChosenVisibility(visibility);
+              setSelectedCredential(undefined);
               setMakeDefault(false);
             }}
           />
@@ -707,6 +773,29 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
         settingErrors={settingErrors}
       />
 
+      {canReuseCredential && credentialChoices.size > 0 && (
+        <Select
+          label={
+            isVertexAIProvider(values.provider)
+              ? 'Service account key'
+              : 'API key'
+          }
+          selectedKey={existingCredential ? selectedCredential : 'new'}
+          onSelectionChange={key =>
+            setSelectedCredential(
+              key === 'new' || !key ? undefined : String(key),
+            )
+          }
+          options={[
+            { value: 'new', label: 'Enter a new key' },
+            ...Array.from(credentialChoices, ([value, credential]) => ({
+              value,
+              label: credential.label,
+            })),
+          ]}
+        />
+      )}
+
       {!edit && installation && target && (
         <DefaultModelChoice
           where={
@@ -727,19 +816,21 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
         />
       )}
 
-      {error && Object.keys(settingErrors).length === 0 && (
-        <OrganizationWriteError
-          error={error}
-          installation={installation ?? ''}
-          organization={organization?.organization}
-          signInAction="An organization's models are saved"
-          adminAction="adds or changes its models"
-          title={
-            edit ? 'Could not save the model' : 'Could not connect the model'
-          }
-          onSignedIn={resetOrganization}
-        />
-      )}
+      {error &&
+        !(error instanceof ModelGitOpsNameError) &&
+        Object.keys(settingErrors).length === 0 && (
+          <OrganizationWriteError
+            error={error}
+            installation={installation ?? ''}
+            organization={organization?.organization}
+            signInAction="An organization's models are saved"
+            adminAction="adds or changes its models"
+            title={
+              edit ? 'Could not save the model' : 'Could not connect the model'
+            }
+            onSignedIn={resetOrganization}
+          />
+        )}
 
       {pullRequest && (
         <PullRequestOutcome

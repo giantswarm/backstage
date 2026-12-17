@@ -630,3 +630,34 @@ export function musterAgentApprovalReportQueryKey(
     agentTools,
   ] as const;
 }
+
+/** Where {@link egressBlocksQueryKey} holds its window. */
+export const EGRESS_BLOCKS_WINDOW_INDEX = 4;
+
+/**
+ * The egress gateway's refusals on one installation in one window, once a step
+ * (`useEgressBlocks`): user-scoped like the sessions they name, so never
+ * persisted.
+ */
+export function egressBlocksQueryKey(
+  installation: string,
+  window: string,
+  rangeKey: number,
+) {
+  return [
+    'agent-platform',
+    'kagent',
+    'egress-blocks',
+    installation,
+    window,
+    rangeKey,
+  ] as const;
+}
+
+/**
+ * Which agent each session on one installation runs, everyone's included
+ * (`listSessionAgents`): user-scoped, so never persisted.
+ */
+export function sessionAgentsQueryKey(installation: string) {
+  return ['agent-platform', 'kagent', 'session-agents', installation] as const;
+}

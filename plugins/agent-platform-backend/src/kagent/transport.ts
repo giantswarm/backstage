@@ -1,3 +1,4 @@
+import type { KagentInstallationConfig } from '@giantswarm/backstage-plugin-gs-node';
 import type { Transport } from '@connectrpc/connect';
 import {
   createGrpcTransport,
@@ -7,50 +8,6 @@ import {
   kagentCallDurationInterceptor,
   type KagentCallHistogram,
 } from './metrics';
-
-/** One installation's kagent controller. */
-export interface KagentInstallationConfig {
-  /** Installation name, as in `gs.installations`. */
-  name: string;
-  /**
-   * The gRPC origin of the kagent controller route — `https://<host>[:port]`,
-   * no path. The service paths (`/kagent.api.v1alpha1.SessionService/…`,
-   * `/lf.a2a.v1.A2AService/…`) are what the transport appends.
-   */
-  apiBaseUrl: string;
-}
-
-/**
- * Derive the controller's gRPC origin for an installation from its base domain.
- *
- * The hostname matches the `agent-platform-connectivity` chart's controller
- * route hostname (`agent-platform.kagent.controllerHostname`, which defaults to
- * `agentgateway.<codename>.<base>`, exactly `agentgateway.<baseDomain>`), on
- * which the chart's `GRPCRoute` serves the controller's services through
- * agentgateway. It is the same origin the chart writes into the Backstage
- * app-config as `apiBaseUrl` when it renders that file itself. No path: gRPC is
- * matched by service, not by prefix.
- *
- * Returns undefined when the installation has no `baseDomain`.
- */
-export function deriveKagentApiBaseUrl(
-  baseDomain: string | undefined,
-): string | undefined {
-  if (!baseDomain) {
-    return undefined;
-  }
-  return `https://agentgateway.${baseDomain}`;
-}
-
-/** Whether a configured URL is absolute and http(s), so a transport can use it. */
-export function isAbsoluteHttpUrl(url: string): boolean {
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-  } catch {
-    return false;
-  }
-}
 
 /**
  * How often an HTTP/2 connection to a controller is pinged, open or idle,
