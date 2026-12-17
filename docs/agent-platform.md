@@ -63,6 +63,38 @@ The sessions list (`/sessions`) offers search once a list has
 more than eight entries, the rule every list in the shell follows. Sessions are
 always the person's own: kagent answers only for the caller.
 
+### The session panel
+
+Pages of other plugins ask an agent about what they show with
+`AgentPromptButton` (`agent-platform-react`): "Inspect with AI", or
+"Troubleshoot with AI" when something is wrong. In the shell (`useShellScope`)
+a click starts an ordinary session with the page's prompt (`useCreateSession`,
+entry point `sessionPanel`, titled by the page) and shows it in the session
+panel beside the page; a later click starts another session. On classic pages
+the button is the legacy AI chat button and opens the AI Assistant's drawer.
+
+The panel (`PortalSessionPanel`) is mounted once at the app's root
+(`app-root-element:agent-platform/session-panel`, behind `SessionPanelGate`),
+outside the routes, so it stays open, with its session, while the person moves
+around the portal; it hides on classic pages and comes back in the shell.
+Neither its code nor the agents load until a button is on screen. It reaches
+the buttons through `api:agent-platform/session-panel`: the buttons subscribe
+to its availability and render nothing until the panel has an agent.
+
+The agent is `agentPlatform.metaAgents.portalAssistant`, or, where that is
+unset or names no agent a session can start with, the installation's default
+agent (agent-manager's `defaultAgent`, the home installation's first): see
+"Meta-agents" in
+[`agent-platform-configuration.md`](agent-platform-configuration.md). Without
+either, the buttons hide in the shell.
+
+From 1280px the panel docks at the window's right edge, 420px wide, and the
+shell's content region keeps clear of it (`SHELL_SIDE_PANEL_INSET`); narrower,
+it covers the screen as a modal dialog, closed by Escape or Close. Closing only
+hides it; focus goes back to the button that opened it while that is still on
+the page. The frame and the conversation are the create-agent assist's
+(`SessionSidePanel`, `SessionPanelConversation`).
+
 ## Customize
 
 `/customize` (`CustomizePage`) has the tabs Agents, Skills, Connectors, Models,

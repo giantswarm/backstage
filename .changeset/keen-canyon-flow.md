@@ -1,0 +1,11 @@
+---
+'@giantswarm/backstage-plugin-agent-platform-react': minor
+'@giantswarm/backstage-plugin-agent-platform': minor
+'@giantswarm/backstage-plugin-agent-platform-common': minor
+'@giantswarm/backstage-plugin-ui-react': minor
+'@giantswarm/backstage-plugin-analytics-react': minor
+'@giantswarm/backstage-plugin-gs': patch
+'app': patch
+---
+
+Add the Agent Platform's session panel: in the shell, "Inspect with AI" and "Troubleshoot with AI" buttons start an agent platform session with the page's prompt and show it in a side panel that stays open while you move around the portal. The new `agent-platform-react` library holds the panel's API ref and `AgentPromptButton`, which on classic pages stays the legacy AI chat button. The agent is `agentPlatform.metaAgents.portalAssistant`, or the installation's default agent. The cluster page's button now uses `AgentPromptButton`.

@@ -174,6 +174,22 @@ describe('PortalSessionPanel', () => {
     ).toBe('');
   });
 
+  it('gives focus back to the button that opened it', async () => {
+    createSession.mockResolvedValue('s-1');
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    opener.focus();
+    const panel = renderPanel();
+    act(() => panel.open({ prompt: 'first' }));
+    await screen.findByTestId('conversation');
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Close session panel' }),
+    );
+    expect(opener).toHaveFocus();
+    opener.remove();
+  });
+
   it('is not shown on a classic page, and comes back in the shell', async () => {
     createSession.mockResolvedValue('s-1');
     const panel = renderPanel();

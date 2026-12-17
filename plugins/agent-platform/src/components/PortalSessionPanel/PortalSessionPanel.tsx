@@ -101,12 +101,17 @@ export function PortalSessionPanel({ panel }: { panel: AgentSessionPanel }) {
     [panel],
   );
 
-  const handleClose = useCallback(() => {
-    setOpen(false);
-    if (opener.current?.isConnected) {
+  const handleClose = useCallback(() => setOpen(false), []);
+
+  // In an effect, after the panel's own effects have lifted a modal's `inert`
+  // off the page, which would otherwise refuse the focus.
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (wasOpen.current && !isOpen && opener.current?.isConnected) {
       opener.current.focus();
     }
-  }, []);
+    wasOpen.current = isOpen;
+  }, [isOpen]);
 
   if (!interested && !request) {
     return null;
