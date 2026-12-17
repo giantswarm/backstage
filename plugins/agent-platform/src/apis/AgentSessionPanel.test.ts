@@ -39,7 +39,10 @@ describe('AgentSessionPanel', () => {
     expect(opener).toHaveBeenCalledWith({ prompt: 'early' });
 
     panel.open({ prompt: 'later', title: 'Later' });
-    expect(opener).toHaveBeenLastCalledWith({ prompt: 'later', title: 'Later' });
+    expect(opener).toHaveBeenLastCalledWith({
+      prompt: 'later',
+      title: 'Later',
+    });
   });
 
   it('forgets an opener once it unregisters', () => {
