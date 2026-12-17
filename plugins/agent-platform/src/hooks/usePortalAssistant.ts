@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { readMetaAgents } from '@giantswarm/backstage-plugin-agent-platform-common';
 import type { AgentSessionPanelAvailability } from '@giantswarm/backstage-plugin-agent-platform-react';
 import {
@@ -41,14 +41,50 @@ function sortsBefore(a: string, b: string, home: string | undefined): boolean {
   return a.localeCompare(b) < 0;
 }
 
-/** False until `ms` after the first render, then true. */
-function useWaited(ms: number): boolean {
-  const [waited, setWaited] = useState(false);
+/**
+ * Stands for "no installation has answered yet" among the installations
+ * waited for: which ones are out is not known until one has.
+ */
+const NOTHING_YET = '\u0000nothing-yet';
+
+/**
+ * The installations of `pending` still worth waiting for: each until it has
+ * been pending for `ms`, timed from when it last started pending, so one
+ * that goes pending again later (signed in again, switched back on) gets
+ * its own wait. Re-renders when the next one runs out.
+ */
+function useStillWaitedFor(pending: string[], ms: number): string[] {
+  const since = useRef(new Map<string, number>());
+  const [, setTick] = useState(0);
+  const now = Date.now();
+  const current = new Set(pending);
+  for (const installation of [...since.current.keys()]) {
+    if (!current.has(installation)) {
+      since.current.delete(installation);
+    }
+  }
+  for (const installation of pending) {
+    if (!since.current.has(installation)) {
+      since.current.set(installation, now);
+    }
+  }
+  const waitedFor = pending.filter(
+    installation => now - since.current.get(installation)! < ms,
+  );
+  const nextDeadline = Math.min(
+    ...waitedFor.map(installation => since.current.get(installation)! + ms),
+  );
   useEffect(() => {
-    const timer = setTimeout(() => setWaited(true), ms);
+    if (!Number.isFinite(nextDeadline)) {
+      return undefined;
+    }
+    const timer = setTimeout(
+      () => setTick(tick => tick + 1),
+      Math.max(0, nextDeadline - Date.now()),
+    );
     return () => clearTimeout(timer);
-  }, [ms]);
-  return waited;
+  }, [nextDeadline]);
+  return waitedFor;
 }
 
 /**
@@ -67,7 +103,8 @@ function useWaited(ms: number): boolean {
  * default waits for nothing more), and its agent-manager has named its
  * default; and while the chosen agent's session check is out. An
  * installation whose read failed has answered, with no agent; one that has
- * not answered after {@link PORTAL_ASSISTANT_WAIT_MS} is decided without. A
+ * not answered {@link PORTAL_ASSISTANT_WAIT_MS} after it started loading
+ * (each time it does) is decided without. A
  * click then never starts a session with an agent that a moment later would
  * not have been chosen. `unavailable` once all has loaded without one.
  *
@@ -79,17 +116,20 @@ export function usePortalAssistant(): PortalAssistant {
   const { rows, isLoading, pendingInstallations } = useAgents();
   const installations = useMemo(() => defaultAgentInstallations(rows), [rows]);
   const defaults = useDefaultAgents(installations);
-  const waited = useWaited(PORTAL_ASSISTANT_WAIT_MS);
+  const waitedFor = useStillWaitedFor(
+    isLoading ? [NOTHING_YET, ...pendingInstallations] : pendingInstallations,
+    PORTAL_ASSISTANT_WAIT_MS,
+  );
 
   if (isLoadingConfig) {
     return UNKNOWN;
   }
   // No agent from anywhere yet, so which installations are still out is not
   // known either.
-  if (isLoading && !waited) {
+  if (waitedFor.includes(NOTHING_YET)) {
     return UNKNOWN;
   }
-  const pending = waited ? [] : pendingInstallations;
+  const pending = waitedFor;
 
   const roleName = readMetaAgents(config).portalAssistant;
   if (roleName) {

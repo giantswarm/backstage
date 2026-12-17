@@ -114,8 +114,9 @@ that could change the choice can still turn up, and no longer than that
 run it too and make it ambiguous; a default for the installations listed
 ahead of it (the home installation's default for none) and for its
 agent-manager to name it. An installation whose read failed counts as
-answered, with no agent; one that has not answered after 10 seconds is left
-out of the decision. Cancel on the public-agent notice closes the panel. The
+answered, with no agent; one that has not answered 10 seconds after it
+started loading (timed again each time it does, after a new sign-in for
+one) is left out of the decision. Cancel on the public-agent notice closes the panel. The
 frame and the conversation are the create-agent assist's (`SessionSidePanel`,
 `SessionPanelConversation`).
 

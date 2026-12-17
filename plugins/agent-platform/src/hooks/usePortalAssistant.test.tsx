@@ -260,6 +260,43 @@ describe('usePortalAssistant', () => {
     }
   });
 
+  it('gives an installation that goes pending again later a wait of its own', () => {
+    jest.useFakeTimers();
+    try {
+      // The home's default and a later one elsewhere; home is out at first.
+      const betaDefault = agent('beta', 'kagent', 'beta-default');
+      rows = [fallback, betaDefault];
+      defaultIds = new Set([fallback.id, betaDefault.id]);
+      const { result, rerender } = renderHook(() => usePortalAssistant());
+      expect(result.current.agent).toBe(fallback);
+
+      // Well past the first 10 s, the home's session expires: its rows go,
+      // and it is pending again while it reconnects.
+      act(() => {
+        jest.advanceTimersByTime(3 * PORTAL_ASSISTANT_WAIT_MS);
+      });
+      rows = [betaDefault];
+      defaultIds = new Set([betaDefault.id]);
+      pending = ['meadow'];
+      rerender();
+      // beta's default is not offered while home, which lists ahead, may
+      // still name its own.
+      expect(result.current.availability).toBe('unknown');
+      act(() => {
+        jest.advanceTimersByTime(PORTAL_ASSISTANT_WAIT_MS - 1);
+      });
+      expect(result.current.availability).toBe('unknown');
+
+      // Home never comes back: after its own wait, beta's default serves.
+      act(() => {
+        jest.advanceTimersByTime(1);
+      });
+      expect(result.current.agent).toBe(betaDefault);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it("waits for the configured agent's session check, rather than offer the default", () => {
     configured = 'kagent/helper';
     rows = [
