@@ -262,7 +262,7 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
         {
           name: 'https://registry.npmjs.org',
           shows:
-            "Refused to two of your sessions and two of other people's, on two gateway pods, one restarted: each agent by display name with what allows it, your sessions named, someone else's of an agent you can see by its id and agent, the one of an agent you cannot see counted.",
+            "Refused to three of your sessions and two of other people's, on two gateway pods, one restarted: each agent by display name with what allows it, an edit for the one on the platform Harness and a toolchain for the one on Claude Code, your sessions named, someone else's of an agent you can see by its id and agent, the one of an agent you cannot see counted.",
           path: `${blocked}/https/registry.npmjs.org/443`,
         },
         ...data.sessions

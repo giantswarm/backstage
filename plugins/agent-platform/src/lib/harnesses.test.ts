@@ -3,6 +3,7 @@ import {
   harnessChoicesOf,
   harnessTitle,
   imageNameOf,
+  platformEgressRuntimeOf,
   runtimeLabel,
 } from './harnesses';
 
@@ -102,5 +103,50 @@ describe('harnessTitle', () => {
       }),
     ).toBe('Claude Code with Go');
     expect(harnessTitle({ name: 'go', runtime: 'claude' })).toBe('Claude Code');
+  });
+});
+
+describe('platformEgressRuntimeOf', () => {
+  const naming = (name?: string, inline?: 'kagent' | 'claude') => ({
+    getHarnessName: () => name,
+    getInlineHarnessRuntime: () => inline,
+  });
+
+  it('names the coding Harness the agent runs on, by its title', () => {
+    expect(
+      platformEgressRuntimeOf(
+        naming('claude'),
+        harness('claude', { claude: {} }),
+        false,
+      ),
+    ).toBe('Claude Code');
+  });
+
+  it('is null for the kagent runtime, and for a Harness that could not be read', () => {
+    expect(
+      platformEgressRuntimeOf(
+        naming('kagent'),
+        harness('kagent', { kagent: {} }),
+        false,
+      ),
+    ).toBeNull();
+    expect(platformEgressRuntimeOf(naming('claude'), undefined, false)).toBe(
+      null,
+    );
+  });
+
+  it('is not known while the Harness is read', () => {
+    expect(
+      platformEgressRuntimeOf(naming('claude'), undefined, true),
+    ).toBeUndefined();
+  });
+
+  it('reads an inline Harness’s runtime', () => {
+    expect(
+      platformEgressRuntimeOf(naming(undefined, 'claude'), undefined, false),
+    ).toBe('Claude Code');
+    expect(
+      platformEgressRuntimeOf(naming(undefined, 'kagent'), undefined, false),
+    ).toBeNull();
   });
 });

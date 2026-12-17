@@ -33,6 +33,7 @@ import {
   type SessionState,
   type SessionTurn,
   type WorkflowState,
+  seedCodingHarness,
 } from './builders';
 import {
   buildRepositories,
@@ -316,6 +317,7 @@ export function createFixtureDataSet(
     ...usageSessions,
     ...laterTurnSessions,
   ]);
+  seedCodingHarness(agents, allSessions);
   for (const installation of installations) {
     const first = toolchains.find(
       toolchain => toolchain.installation === installation.name,
