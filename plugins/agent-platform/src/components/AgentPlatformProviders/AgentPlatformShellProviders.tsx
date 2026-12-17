@@ -11,18 +11,23 @@ import { OrganizationDirectoryProvider } from '../OrganizationDirectoryProvider'
  */
 export function AgentPlatformShellProviders({
   children,
-  home = false,
+  home,
 }: {
   children: ReactNode;
   home?: boolean;
 }) {
+  const providers = (
+    <OrganizationDirectoryProvider>
+      <ShellSessionsProvider>{children}</ShellSessionsProvider>
+    </OrganizationDirectoryProvider>
+  );
   return (
     <QueryClientProvider>
-      <HomeInventoryRouting enabled={home}>
-        <OrganizationDirectoryProvider>
-          <ShellSessionsProvider>{children}</ShellSessionsProvider>
-        </OrganizationDirectoryProvider>
-      </HomeInventoryRouting>
+      {home === undefined ? (
+        providers
+      ) : (
+        <HomeInventoryRouting enabled={home}>{providers}</HomeInventoryRouting>
+      )}
     </QueryClientProvider>
   );
 }
