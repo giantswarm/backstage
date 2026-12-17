@@ -9,12 +9,17 @@ import { DefaultRootLoggerService } from '@backstage/backend-defaults/rootLogger
 import { createConfigSecretEnumerator } from '@backstage/backend-defaults/rootConfig';
 import { normalizeSentryEvent, SentryEvent } from './normalizeSentryEvent';
 import { isStartupPollFailure, STARTUP_REQUEST_FAILURE } from './startupRace';
+import { createSecretRedacter, SecretRedacter } from './secretRedacter';
 
 /**
  * The options of the Sentry transport, passed to `Sentry.init` as they are;
- * `undefined` when backend Sentry is not configured.
+ * `undefined` when backend Sentry is not configured. `redacter` holds the
+ * config secrets, which `beforeSend` replaces in the whole event.
  */
-export function getSentryTransportConfig(config: RootConfigService) {
+export function getSentryTransportConfig(
+  config: RootConfigService,
+  redacter: SecretRedacter,
+) {
   const sentryConfig = config.getOptionalConfig('backend.errorReporter.sentry');
   if (!sentryConfig) {
     return undefined;
@@ -62,9 +67,15 @@ export function getSentryTransportConfig(config: RootConfigService) {
       /^\[HPM\] Error occurred while proxying request \S+ to undefined /,
     ],
     // The events poll loop's startup failures need the event's cause, which
-    // `ignoreErrors` cannot see.
+    // `ignoreErrors` cannot see. The root logger redacts config secrets only
+    // in its formatted line, which the transport does not read: the message,
+    // the exception, the extras (the stack and an error's cause among them)
+    // and the breadcrumbs are redacted here, before normalizing, so that the
+    // original message kept in extra data is redacted too.
     beforeSend: <T extends SentryEvent>(event: T) =>
-      isStartupPollFailure(event) ? null : normalizeSentryEvent(event),
+      isStartupPollFailure(event)
+        ? null
+        : normalizeSentryEvent(redacter.redact(event)),
   };
 }
 
@@ -86,7 +97,8 @@ export const rootLogger = createServiceFactory({
   },
   async factory({ config }) {
     const trasporters: any[] = [new transports.Console()];
-    const sentryConfig = getSentryTransportConfig(config);
+    const sentryRedacter = createSecretRedacter();
+    const sentryConfig = getSentryTransportConfig(config, sentryRedacter);
     if (sentryConfig) {
       trasporters.push(new Sentry({ config: sentryConfig, level: 'warn' }));
     }
@@ -103,8 +115,15 @@ export const rootLogger = createServiceFactory({
     const secretEnumerator = await createConfigSecretEnumerator({
       logger,
     });
-    logger.addRedactions(secretEnumerator(config));
-    config.subscribe?.(() => logger.addRedactions(secretEnumerator(config)));
+    // One set of secrets for both: the logger's formatted line and what
+    // reaches Sentry.
+    const addRedactions = () => {
+      const secrets = Array.from(secretEnumerator(config));
+      logger.addRedactions(secrets);
+      sentryRedacter.add(secrets);
+    };
+    addRedactions();
+    config.subscribe?.(addRedactions);
 
     return logger;
   },
