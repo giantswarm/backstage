@@ -840,6 +840,77 @@ describe('AgentDetailPage', () => {
     expect(screen.getByText('tls://db.example.com:5432')).toBeInTheDocument();
   });
 
+  it('shows the egress of an agent on a coding Harness as the platform’s, not as Extra egress', async () => {
+    const base = makeAgent();
+    const coding = new Agent(
+      {
+        ...base.jsonData,
+        spec: {
+          ...base.jsonData.spec,
+          harnessRef: { name: 'claude' },
+          egress: ['https://github.com', 'https://api.github.com'],
+        },
+      },
+      'gazelle',
+    );
+    stubResources(
+      { resource: coding },
+      { resource: makeModelConfig() },
+      {
+        harness: {
+          resource: makeHarness({
+            name: 'claude',
+            runtime: 'claude',
+            displayName: 'Claude Code',
+          }),
+        },
+      },
+    );
+
+    await renderPage();
+    await openTechnicalDetails();
+
+    const terms = Array.from(document.querySelectorAll('dt')).map(
+      term => term.textContent,
+    );
+    expect(terms).not.toContain('Extra egress');
+    expect(terms).toContain('Network access');
+    expect(
+      screen.getByText(
+        'Set by the platform for Claude Code: https://github.com, https://api.github.com. Extra origins cannot be added.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('shows no egress while the Harness the agent names is read', async () => {
+    const base = makeAgent();
+    const withEgress = new Agent(
+      {
+        ...base.jsonData,
+        spec: {
+          ...base.jsonData.spec,
+          harnessRef: { name: 'claude' },
+          egress: ['https://github.com'],
+        },
+      },
+      'gazelle',
+    );
+    stubResources(
+      { resource: withEgress },
+      { resource: makeModelConfig() },
+      { harness: { isLoading: true } },
+    );
+
+    await renderPage();
+    await openTechnicalDetails();
+
+    const terms = Array.from(document.querySelectorAll('dt')).map(
+      term => term.textContent,
+    );
+    expect(terms).not.toContain('Extra egress');
+    expect(terms).not.toContain('Network access');
+  });
+
   it('reports how many skills and tools the agent has, once per opening', async () => {
     stubResources({ resource: makeAgent() }, { resource: makeModelConfig() });
     const analyticsApi = mockApis.analytics.mock();

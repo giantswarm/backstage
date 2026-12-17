@@ -11,6 +11,7 @@ import {
   classifyAgentManagerError,
   type AgentManagerAgent,
   type AgentManagerEgressPolicy,
+  type OrganizationEgressPolicyRequest,
   type AgentManagerInfo,
   type AgentManagerModelConfig,
   type AgentManagerTool,
@@ -29,6 +30,7 @@ import {
   type UpdateAgentCommitDryRun,
   type StartSessionRequest,
   type StartSessionResult,
+  type ToolchainUsage,
   type UpdateAgentResult,
   type ValidateAgentResult,
 } from '../lib/agentManager';
@@ -151,6 +153,7 @@ function chainGeneration(
  */
 const URL_ELICITATION_TOOLS: ReadonlySet<AgentManagerTool> = new Set([
   AGENT_MANAGER_TOOLS.setOrganizationModel,
+  AGENT_MANAGER_TOOLS.setOrganizationEgressPolicy,
   AGENT_MANAGER_TOOLS.replaceOrganizationCredential,
 ]);
 
@@ -404,6 +407,13 @@ export class AgentManagerClient {
     return this.call<AgentManagerInfo>(AGENT_MANAGER_TOOLS.getInfo, {});
   }
 
+  getToolchainUsage(name: string, version?: string): Promise<ToolchainUsage> {
+    return this.call<ToolchainUsage>(AGENT_MANAGER_TOOLS.getToolchainUsage, {
+      name,
+      version,
+    });
+  }
+
   /** The dry run: the manifests a create would apply, and every violation. */
   async validateAgent(
     spec: AgentSpec & { approval?: AgentApprovalChange },
@@ -484,6 +494,15 @@ export class AgentManagerClient {
       await this.agentPlace(namespace),
     );
     return result.egressPolicies ?? [];
+  }
+
+  setOrganizationEgressPolicy(
+    request: OrganizationEgressPolicyRequest,
+  ): Promise<ResourceResult> {
+    return this.call<ResourceResult>(
+      AGENT_MANAGER_TOOLS.setOrganizationEgressPolicy,
+      request,
+    );
   }
 
   /**

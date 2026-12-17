@@ -135,6 +135,39 @@ describe('AgentManagerClient URL elicitation writes', () => {
     );
   });
 
+  it('sends the original origins and asks for URL elicitation on a GitOps egress edit', async () => {
+    const commit = { pullRequest: 'https://github.com/example/proof/pull/42' };
+    const { api, callTool } = makeMusterApi(async () => ({
+      kind: 'egressPolicy',
+      commit,
+    }));
+    const client = new AgentManagerClient(api, 'inst-1');
+    const retained = { origin: 'tls://db.example.com:5432' };
+    const request = {
+      organization: 'acme',
+      public: true,
+      name: 'outbound',
+      mode: 'commit' as const,
+      requestId: 'req-1',
+      destinations: [retained, { origin: 'https://new.example.com' }],
+      expectedDestinations: [retained, { origin: 'https://old.example.com' }],
+    };
+
+    await expect(
+      client.setOrganizationEgressPolicy(request),
+    ).resolves.toMatchObject({ commit });
+    expect(callTool).toHaveBeenCalledWith(
+      'x_agent-manager_set_organization_egress_policy',
+      request,
+      'inst-1',
+      {
+        urlElicitation: true,
+        waitForPage: true,
+        pagePurpose: expect.any(Function),
+      },
+    );
+  });
+
   it.each([
     ['cancelled', new MusterInputNotAcceptedError('cancel')],
     [

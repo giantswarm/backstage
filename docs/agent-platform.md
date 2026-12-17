@@ -651,6 +651,14 @@ installation keeps those that are there. The Environment control describes
 kagent's installations, as on Models. A Replace open when the organization
 turns Pending erase or Erasing closes.
 
+Organization admins can add and edit policies in private and public
+organization namespaces. The form sends the entire origin list and keeps
+each existing header, prefix, Secret name and key unless the admin changes
+them. Editing is available on installations where agent-manager checks the
+original list against the target and refuses stale edits. A new credential
+is entered on the credential-api page. Changes to a GitOps-managed
+organization open a pull request, and the form shows its link.
+
 A namespace whose read failed is named in a warning with Check again, and
 the rest is listed. An installation whose agent-manager lacks the
 `egressPolicies` capability says it does not support network policies; one

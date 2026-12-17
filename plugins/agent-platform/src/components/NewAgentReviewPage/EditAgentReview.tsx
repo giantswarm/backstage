@@ -471,7 +471,12 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
         ? harnessTitle(state.harness)
         : undefined;
   }
-  const egressOrigins = parseEgressText(state.egressText);
+  // On a coding Harness the agent's origins are the platform's, which the
+  // form neither shows nor sends: not its Extra egress. Read here, not from
+  // the details step, so a reload of this step or a Continue before the
+  // Harnesses are read says the same; nothing is listed until it is known.
+  const egressOrigins =
+    formRuntime.isCoding === false ? parseEgressText(state.egressText) : [];
   const valuesYaml = dryRun.result
     ? dump(dryRun.result.manifests.values, YAML_OPTS)
     : '';

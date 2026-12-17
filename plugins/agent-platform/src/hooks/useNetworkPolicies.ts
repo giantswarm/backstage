@@ -72,6 +72,7 @@ export type NetworkPolicyInstallationFailure = {
 export type NetworkPoliciesState = {
   /** Every policy read so far, by owner and name. */
   rows: NetworkPolicyRow[];
+  sources: NetworkPolicySource[];
   /** A read is still out: its installation's or namespace's rows may follow. */
   isLoading: boolean;
   /** The namespaces whose read failed: the rest are listed. */
@@ -273,6 +274,7 @@ export function useNetworkPolicies(
 
   return {
     rows,
+    sources,
     isLoading,
     failures,
     installationFailures,

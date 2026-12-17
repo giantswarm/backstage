@@ -33,6 +33,7 @@ import {
   type SessionState,
   type SessionTurn,
   type WorkflowState,
+  seedCodingHarness,
 } from './builders';
 import {
   buildRepositories,
@@ -309,6 +310,31 @@ export function createFixtureDataSet(
     settings.laterTurnSessions,
     SESSION_LATER_TURNS,
   );
+  const allSessions = numberRepeatedTitles([
+    ...sessions,
+    ...turnSessions,
+    ...messageSessions,
+    ...usageSessions,
+    ...laterTurnSessions,
+  ]);
+  seedCodingHarness(agents, allSessions);
+  for (const installation of installations) {
+    const first = toolchains.find(
+      toolchain => toolchain.installation === installation.name,
+    );
+    const session = allSessions.find(
+      candidate => candidate.installation === installation.name,
+    );
+    if (first && session) {
+      session.toolchains = [
+        {
+          name: first.name,
+          version: first.versions[0],
+          image: `registry.example.com/fixture-toolchains/${first.name}@sha256:${'a'.repeat(64)}`,
+        },
+      ];
+    }
+  }
   return {
     now: context.now,
     installations,
@@ -323,13 +349,7 @@ export function createFixtureDataSet(
       ),
       ...buildPublicConnectors(installations, settings.connectors),
     ],
-    sessions: numberRepeatedTitles([
-      ...sessions,
-      ...turnSessions,
-      ...messageSessions,
-      ...usageSessions,
-      ...laterTurnSessions,
-    ]),
+    sessions: allSessions,
     workflows,
     executions,
     toolsetPresets: buildToolsetPresets(installations, connectors, workflows),

@@ -28,6 +28,16 @@ export function toolchainManagerFixtureServer(
         ...(args.source !== undefined && { source: text(args, 'source') }),
         ...(args.version !== undefined && { version: text(args, 'version') }),
       }),
+    [TOOLCHAIN_MANAGER_TOOLS.deprecateToolchain]: (args, { installation }) =>
+      state().deprecateToolchain(
+        installation,
+        {
+          name: text(args, 'name'),
+          source: text(args, 'source'),
+          ...(args.version !== undefined && { version: text(args, 'version') }),
+        },
+        args.confirm === true,
+      ),
     [TOOLCHAIN_MANAGER_TOOLS.listSources]: (_, { installation }) =>
       state().listSources(installation),
     [TOOLCHAIN_MANAGER_TOOLS.addSource]: (args, { installation }) =>

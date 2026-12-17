@@ -1,4 +1,5 @@
 import type {
+  Agent,
   Harness,
   HarnessRuntime,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
@@ -139,4 +140,26 @@ export function platformEgressOf(
   _harness: string | undefined,
 ): string[] | undefined {
   return undefined;
+}
+
+/**
+ * The runtime of an agent whose egress the platform sets, as a person names
+ * it, for its page: its Harness's title where that runs a coding runtime (or
+ * the runtime of its inline Harness), `null` where it does not or its runtime
+ * is not known, `undefined` while the Harness it names is read.
+ */
+export function platformEgressRuntimeOf(
+  agent: Pick<Agent, 'getHarnessName' | 'getInlineHarnessRuntime'>,
+  harness: Harness | undefined,
+  isReadingHarness: boolean,
+): string | null | undefined {
+  if (harness) {
+    const choice = harnessChoiceOf(harness);
+    return isCodingRuntime(choice.runtime) ? harnessTitle(choice) : null;
+  }
+  if (agent.getHarnessName()) {
+    return isReadingHarness ? undefined : null;
+  }
+  const inline = agent.getInlineHarnessRuntime();
+  return isCodingRuntime(inline) ? runtimeLabel(inline) : null;
 }

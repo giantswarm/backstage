@@ -162,6 +162,11 @@ export const portalEvents = defineEvents({
       'A toolchain, tools a coding agent session mounts, was opened as a pull request in a toolchain source, as the signed-in person.',
     attributes: {},
   },
+  'AgentPlatform.toolchainDeprecated': {
+    description:
+      'A toolchain release or source-scoped set of releases was deprecated.',
+    attributes: {},
+  },
   'AgentPlatform.toolchainSourceAdded': {
     description:
       'A repository was added as a toolchain source, offered at once (an owner of the installation added it) or waiting for an owner to approve it.',
@@ -204,6 +209,11 @@ export const portalEvents = defineEvents({
     description:
       "A new value of an Agent Platform organization's credential (a model key, a connector or an egress credential) was saved, as the signed-in person, in the window the portal opened for it: live, or as a pull request. Never the value.",
     attributes: { mode: ['apply', 'commit'] },
+  },
+  'AgentPlatform.organizationEgressPolicySaved': {
+    description:
+      'An organization network policy was saved by the signed-in person.',
+    attributes: { operation: ['create', 'edit'], mode: ['apply', 'commit'] },
   },
   'AgentPlatform.organizationDeleteRequested': {
     description:
