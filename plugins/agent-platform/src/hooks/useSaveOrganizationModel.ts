@@ -30,7 +30,10 @@ import {
   AgentManagerError,
   AgentManagerNotConnectedError,
 } from '../lib/agentManager';
-import { credentialRequestErrorMessage } from '../lib/credentialRequestErrors';
+import {
+  credentialRequestErrorMessage,
+  ModelGitOpsNameError,
+} from '../lib/credentialRequestErrors';
 import { PortalSessionEndedError } from '@giantswarm/backstage-plugin-muster-react';
 import { useOrganizationDirectory } from '../components/OrganizationDirectoryProvider';
 import { invalidateModelReads } from './defaultModelWrites';
@@ -186,28 +189,52 @@ export function useSaveOrganizationModel(installation: string | undefined) {
           modelSettings = {},
         }: { create?: boolean; modelSettings?: ModelSettingsArguments } = {},
       ) => {
-        const { createOnly, settings } =
+        const { createOnly, settings, dryRun } =
           await ensureModelOperations(installation);
         const writeMode = await modeOf();
-        return client
-          .setOrganizationModel({
-            ...request,
-            ...place,
-            // Only a new model's write, and only where the tool takes it: an
-            // older agent-manager refuses an argument it does not know.
-            ...(create && createOnly ? { create: true } : {}),
-            // The same holds for the settings.
-            ...(settings ? modelSettings : {}),
-            ...writeMode,
-          })
-          .then(finishedWrite)
-          .catch(error => {
-            // A refused setting, in the form's words and not the API
-            // server's.
-            const refusal = modelSettingRefusal(error, request.provider);
-            if (refusal) throw refusal;
-            throw error;
-          });
+        const argumentsForWrite = {
+          ...request,
+          ...place,
+          ...(create && createOnly ? { create: true } : {}),
+          ...(settings ? modelSettings : {}),
+          ...writeMode,
+        };
+        try {
+          if (
+            dryRun &&
+            writeMode.mode === 'commit' &&
+            create &&
+            !request.noCredential &&
+            !request.credentialSecret
+          ) {
+            finishedWrite(
+              await client.setOrganizationModel({
+                ...argumentsForWrite,
+                dryRun: true,
+              }),
+            );
+          }
+          return finishedWrite(
+            await client.setOrganizationModel(argumentsForWrite),
+          );
+        } catch (error) {
+          if (
+            create &&
+            error instanceof AgentManagerError &&
+            error.code === 'invalid_request' &&
+            error.message.includes(
+              `/modelconfig-${request.name}.yaml is a secret file`,
+            )
+          ) {
+            throw new ModelGitOpsNameError(
+              installation,
+              namespace,
+              request.name,
+              error,
+            );
+          }
+          throw modelSettingRefusal(error, request.provider) ?? error;
+        }
       };
       const configuration = {
         ...(isVertexAIProvider(values.provider)

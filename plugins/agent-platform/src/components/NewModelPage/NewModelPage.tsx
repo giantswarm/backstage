@@ -66,6 +66,7 @@ import { useAgentManagerModelConfigs } from '../../hooks/useAgentManagerModelCon
 import { useSaveOrganizationModel } from '../../hooks/useSaveOrganizationModel';
 import { useModelSettingsSupport } from '../../hooks/useModelSettingsSupport';
 import { refusedSettingErrors } from '../../lib/modelSettings';
+import { ModelGitOpsNameError } from '../../lib/credentialRequestErrors';
 import { ConnectAgentManagerAlert } from '../ConnectAgentManagerAlert';
 import { OrganizationWriteError } from '../OrganizationWriteError';
 import { PullRequestOutcome } from '../PullRequestOutcome';
@@ -435,6 +436,12 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
   if (!edit && !nameEdited && fieldErrors.displayName && !values.name) {
     delete fieldErrors.name;
   }
+  const nameError =
+    error instanceof ModelGitOpsNameError &&
+    error.installation === installation &&
+    error.namespace === namespace &&
+    error.modelName === values.name.trim();
+  if (nameError) fieldErrors.name = error.message;
   const errorCount =
     (installationError ? 1 : 0) + Object.keys(fieldErrors).length;
   const installationSelectError = useSelectFieldError(
@@ -492,8 +499,11 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
           },
         }),
       });
-    } catch {
-      // Left on the page: the mutation error renders in the alert below.
+    } catch (saveError) {
+      if (saveError instanceof ModelGitOpsNameError) {
+        setMoreOptionsOpen(true);
+        reveal();
+      }
       return;
     }
     if (saved.keyCommit?.pullRequest) {
@@ -806,19 +816,21 @@ export function NewModelPage({ edit }: { edit?: ModelEdit } = {}) {
         />
       )}
 
-      {error && Object.keys(settingErrors).length === 0 && (
-        <OrganizationWriteError
-          error={error}
-          installation={installation ?? ''}
-          organization={organization?.organization}
-          signInAction="An organization's models are saved"
-          adminAction="adds or changes its models"
-          title={
-            edit ? 'Could not save the model' : 'Could not connect the model'
-          }
-          onSignedIn={resetOrganization}
-        />
-      )}
+      {error &&
+        !(error instanceof ModelGitOpsNameError) &&
+        Object.keys(settingErrors).length === 0 && (
+          <OrganizationWriteError
+            error={error}
+            installation={installation ?? ''}
+            organization={organization?.organization}
+            signInAction="An organization's models are saved"
+            adminAction="adds or changes its models"
+            title={
+              edit ? 'Could not save the model' : 'Could not connect the model'
+            }
+            onSignedIn={resetOrganization}
+          />
+        )}
 
       {pullRequest && (
         <PullRequestOutcome
