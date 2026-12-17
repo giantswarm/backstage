@@ -5,7 +5,7 @@ import {
 } from '@backstage/backend-plugin-api';
 import { format, transports } from 'winston';
 import Sentry from 'winston-sentry-log';
-import { WinstonLogger } from '@backstage/backend-defaults/rootLogger';
+import { DefaultRootLoggerService } from '@backstage/backend-defaults/rootLogger';
 import { createConfigSecretEnumerator } from '@backstage/backend-defaults/rootConfig';
 import { normalizeSentryEvent, SentryEvent } from './normalizeSentryEvent';
 import { isStartupPollFailure, STARTUP_REQUEST_FAILURE } from './startupRace';
@@ -76,7 +76,7 @@ export function getSentryTransportConfig(config: RootConfigService) {
 export function getLogFormat(nodeEnv = process.env.NODE_ENV) {
   return nodeEnv === 'production'
     ? format.combine(format.timestamp(), format.json())
-    : WinstonLogger.colorFormat();
+    : DefaultRootLoggerService.colorFormat();
 }
 
 export const rootLogger = createServiceFactory({
@@ -91,7 +91,7 @@ export const rootLogger = createServiceFactory({
       trasporters.push(new Sentry({ config: sentryConfig, level: 'warn' }));
     }
 
-    const logger = WinstonLogger.create({
+    const logger = DefaultRootLoggerService.create({
       level: process.env.LOG_LEVEL || 'info',
       format: getLogFormat(),
       transports: trasporters,
