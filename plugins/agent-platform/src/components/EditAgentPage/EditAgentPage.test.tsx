@@ -2025,6 +2025,33 @@ describe('EditAgentPage: tool approval saves', () => {
     expect(proposals(callTool)).toHaveLength(sent);
   });
 
+  it('stays locked after a refused settings proposal whose access write named no pull request', async () => {
+    const user = userEvent.setup();
+    const { callTool } = await renderEdit(BASE, {
+      approval: true,
+      agent: { ...APPROVAL_AGENT, managed: 'gitops', etag: 'W/"as-read"' },
+      info: { ...INFO, capabilities: { commit: true } },
+      // update_agent opens #42; update_agent_access answers no commit.
+      approvalError:
+        'conflict: Operation cannot be fulfilled on helmreleases "pr-reviewer": the object has been modified; please apply your changes to the latest version and try again',
+    });
+    await changeAllAndReview(user);
+    const propose = await screen.findByRole('button', {
+      name: 'Propose changes as pull request',
+    });
+    await waitFor(() => expect(propose).toBeEnabled());
+    await user.click(propose);
+
+    expect(
+      await screen.findByRole('link', { name: /Review pull request/ }),
+    ).toHaveAttribute('href', PULL_REQUEST);
+    const sent = proposals(callTool).length;
+    const proposed = screen.getByRole('button', { name: 'Proposed' });
+    expect(proposed).toBeDisabled();
+    await user.click(proposed);
+    expect(proposals(callTool)).toHaveLength(sent);
+  });
+
   it('proposes nothing again when Review is left and opened again while a split proposal runs', async () => {
     const user = userEvent.setup();
     let refuse: () => void = () => {};
@@ -2337,13 +2364,28 @@ describe('EditAgentPage: tool approval saves', () => {
     await user.click(save);
   }
 
+  /** What a stale refusal shows, whatever its wording: only the shared alert. */
+  async function expectOnlyTheStaleAlert(raw: RegExp) {
+    expect(
+      await screen.findByText('This agent changed since you opened it'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Someone saved its tools, settings or exceptions meanwhile. Saving now would write back what you started from, so nothing was saved. Reload the agent and make your change again.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Could not save the change')).toBeNull();
+    expect(screen.queryByText(raw)).toBeNull();
+  }
+
   it('shows a stale expectedGeneration refusal as a conflict', async () => {
     await saveRefusedWith(
       APPROVAL_AGENT,
       'conflict: agent kagent/pr-reviewer changed since it was read (generation 8 now, expectedGeneration 7): read it again with get_agent and apply the change to what it holds now',
     );
+    await expectOnlyTheStaleAlert(/expectedGeneration 7/);
     expect(
-      await screen.findByText('This agent changed since you opened it'),
+      screen.getByRole('button', { name: 'Reload the agent' }),
     ).toBeInTheDocument();
   });
 
@@ -2352,9 +2394,41 @@ describe('EditAgentPage: tool approval saves', () => {
       { ...APPROVAL_AGENT, etag: 'W/"pr-reviewer-7"' },
       'conflict: Operation cannot be fulfilled on helmreleases.helm.toolkit.fluxcd.io "pr-reviewer": the object has been modified; please apply your changes to the latest version and try again: read it again with get_agent and apply the change to what it holds now',
     );
+    await expectOnlyTheStaleAlert(/has been modified/);
     expect(
-      await screen.findByText('This agent changed since you opened it'),
+      screen.getByRole('button', { name: 'Reload the agent' }),
     ).toBeInTheDocument();
+  });
+
+  it('previews the version it read, and offers no save when that one is stale', async () => {
+    const user = userEvent.setup();
+    const { callTool } = await renderEdit(BASE, {
+      agent: { ...AGENT, etag: 'W/"as-read"' },
+    });
+    const original = callTool.getMockImplementation()!;
+    callTool.mockImplementation(
+      async (name: string, args: Record<string, unknown>) => {
+        if (name === 'x_agent-manager_validate_agent') {
+          throw new Error(
+            'conflict: Operation cannot be fulfilled on helmreleases.helm.toolkit.fluxcd.io "pr-reviewer": the object has been modified; please apply your changes to the latest version and try again',
+          );
+        }
+        return original(name, args);
+      },
+    );
+    await changeDescriptionAndReview(user);
+
+    await expectOnlyTheStaleAlert(/has been modified/);
+    expect(screen.queryByText('Could not check the change')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+    expect(
+      callsOf(callTool, 'x_agent-manager_validate_agent').at(-1)?.[1],
+    ).toMatchObject({ etag: 'W/"as-read"' });
+    expect(
+      callsOf(callTool, 'x_agent-manager_update_agent').filter(
+        ([, args]) => !args.dryRun,
+      ),
+    ).toEqual([]);
   });
 
   it('says what landed when a stale etag stops a later write of the save', async () => {

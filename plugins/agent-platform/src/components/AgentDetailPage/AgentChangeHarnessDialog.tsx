@@ -164,10 +164,15 @@ export function AgentChangeHarnessDialog({
   // request it already opened stays as it is shown.
   const withdrawn = isCommitted ? undefined : readOnly;
 
+  // The preview, the pull request's dry run and the write all carry the
+  // version the dialog opened on: a preview of a newer version would pass a
+  // change the write is then refused.
   const change = useMemo<AgentUpdate | undefined>(
     () =>
-      isOpen && selected ? { namespace, name, harness: selected } : undefined,
-    [isOpen, selected, namespace, name],
+      isOpen && selected
+        ? { namespace, name, harness: selected, ...openedOn?.precondition }
+        : undefined,
+    [isOpen, selected, namespace, name, openedOn],
   );
   const validated = useValidateAgentUpdate(installation, change, mode);
   const violations = validated.result?.errors ?? [];
@@ -210,15 +215,10 @@ export function AgentChangeHarnessDialog({
     !withdrawn;
 
   const onConfirm = async () => {
-    if (!canConfirm || !selected || !target) {
+    if (!canConfirm || !change || !target) {
       return;
     }
-    const write = {
-      namespace,
-      name,
-      harness: selected,
-      ...openedOn?.precondition,
-    };
+    const write = change;
     if (viaPullRequest) {
       updating.reset();
       try {
@@ -354,7 +354,10 @@ export function AgentChangeHarnessDialog({
                 ? 'agent-manager refuses the change'
                 : 'Could not reach agent-manager'
             }
-            description={failure.message}
+            description={agentWriteRefusalMessage(
+              failure,
+              'change its Harness',
+            )}
           />
         )}
         {violations.length > 0 && target && (

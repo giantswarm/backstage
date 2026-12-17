@@ -544,6 +544,33 @@ describe('AgentChangeHarnessDialog', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('previews the version it opened on and offers no change when that one is stale', async () => {
+    const { callTool } = await renderDialog({
+      precondition: { etag: 'W/"pr-reviewer-7"' },
+      validateError: new Error(
+        'conflict: Operation cannot be fulfilled on helmreleases.helm.toolkit.fluxcd.io "pr-reviewer": the object has been modified; please apply your changes to the latest version and try again',
+      ),
+    });
+
+    await userEvent.click(
+      screen.getByRole('radio', { name: /Claude Code, Harness claude/ }),
+    );
+
+    expect(
+      await screen.findByText(/^This agent changed since you opened it\./),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/has been modified/)).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Change Harness' }),
+    ).toBeDisabled();
+    expect(calls(callTool, 'validate_agent')[0]).toMatchObject({
+      etag: 'W/"pr-reviewer-7"',
+    });
+    expect(
+      calls(callTool, 'update_agent').filter(args => !args.dryRun),
+    ).toEqual([]);
+  });
+
   it('opens a pull request for an agent applied from git and shows it', async () => {
     const { callTool } = await renderDialog({
       commit: true,
@@ -574,6 +601,8 @@ describe('AgentChangeHarnessDialog', () => {
         namespace: 'kagent',
         name: 'pr-reviewer',
         harness: 'claude',
+        // The preview is of the version the write carries.
+        etag: 'W/"pr-reviewer-7"',
         update: true,
         mode: 'commit',
       },

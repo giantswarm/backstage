@@ -287,9 +287,14 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
     updates || (supportsApprovalPreview && Boolean(plan.approval));
   const isReady = isComplete && isToolsetValid;
 
-  // agent-manager's dry run of exactly the update Save sends; nothing is
-  // requested while nothing changed.
-  const proposal = supportsApprovalPreview ? save : update;
+  // The etag the form was read at, else (an older agent-manager) its generation.
+  const precondition = useMemo(() => agentPreconditionOf(agent), [agent]);
+  // agent-manager's dry run of exactly the update Save sends, of the version
+  // read, as the save is; nothing is requested while nothing changed.
+  const proposal = useMemo(
+    () => ({ ...(supportsApprovalPreview ? save : update), ...precondition }),
+    [supportsApprovalPreview, save, update, precondition],
+  );
   const dryRun = useValidateAgentUpdate(
     installation,
     // Not before the sign-in tool is decided, nor before agent-manager says
@@ -347,7 +352,11 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
   const isShown =
     committed?.result !== undefined &&
     (committed.partial || committed.signature === signature);
-  const isCommitted = isShown && committed?.result?.commit !== undefined;
+  // A partial proposal locks whatever its last answer named: an earlier
+  // write may have opened the pull request.
+  const isCommitted =
+    isShown &&
+    (Boolean(committed?.partial) || committed?.result?.commit !== undefined);
   // A proposal still running, from this visit to Review or an earlier one.
   const isProposing = Boolean(committed?.pending);
   // Leaving still asks first while part of the change was never proposed.
@@ -370,9 +379,6 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
       return false;
     }
   }, [client, approvalActive, agent]);
-  // The etag the form was read at, else (an older agent-manager) its generation.
-  const precondition = useMemo(() => agentPreconditionOf(agent), [agent]);
-
   const onSave = useCallback(async () => {
     updating.reset();
     if (await changedMeanwhile()) {
@@ -643,7 +649,9 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
             )}
           </Flex>
         )}
-        {(stale || isStaleWriteConflict(updating.failure)) && (
+        {(stale ||
+          isStaleWriteConflict(updating.failure) ||
+          isStaleWriteConflict(dryRun.failure)) && (
           <Flex direction="column" align="start" gap="1">
             <Alert
               status="warning"
@@ -715,7 +723,9 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
             description="Agent-manager did not confirm the approval preview. Retry the review before saving."
           />
         )}
-        {dryRun.failure && (
+        {/* A stale version is said once, above, in the same words for a
+            stale etag and a stale generation. */}
+        {dryRun.failure && !isStaleWriteConflict(dryRun.failure) && (
           <WriteFailure
             installation={installation}
             failure={dryRun.failure}
@@ -730,20 +740,24 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
           />
         )}
         {notes.length > 0 && <Notes notes={notes} />}
-        {updating.failure && (
-          <WriteFailure
-            installation={installation}
-            failure={updating.failure}
-            // The save's refusal is kept until the next write: cleared once
-            // signed in, so the person saves again on the re-read dry run.
-            onSignedIn={updating.reset}
-            title={
-              viaPullRequest
-                ? 'Could not propose the change'
-                : 'Could not save the change'
-            }
-          />
-        )}
+        {/* What part of a save landed is still said here: the alert above
+            points to it. */}
+        {updating.failure &&
+          (!isStaleWriteConflict(updating.failure) ||
+            savedBeforeRefusal(updating.failure)) && (
+            <WriteFailure
+              installation={installation}
+              failure={updating.failure}
+              // The save's refusal is kept until the next write: cleared once
+              // signed in, so the person saves again on the re-read dry run.
+              onSignedIn={updating.reset}
+              title={
+                viaPullRequest
+                  ? 'Could not propose the change'
+                  : 'Could not save the change'
+              }
+            />
+          )}
         {/* A partial proposal is not the whole change. A stale refusal says
             so above; any other failure, or a step away and back, here. */}
         {committed?.partial && !proposedBeforeRefusal(updating.failure) && (
