@@ -214,9 +214,14 @@ export function useSendMessage(
   const { mutateAsync, reset } = mutation;
 
   const sendMessage = useCallback(
-    async (text: string, images?: ComposerImage[]) => {
+    async (
+      text: string,
+      images?: ComposerImage[],
+      /** A message made before the send (a session's first): its own id. */
+      messageId?: string,
+    ) => {
       const message: PendingMessage = {
-        messageId: crypto.randomUUID(),
+        messageId: messageId ?? crypto.randomUUID(),
         text,
         ...(images?.length ? { images } : {}),
       };

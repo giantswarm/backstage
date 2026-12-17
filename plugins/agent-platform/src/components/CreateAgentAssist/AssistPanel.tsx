@@ -12,6 +12,7 @@ import { useCreateSession } from '../../hooks/useCreateSession';
 import type { AgentRow } from '../AgentsDataProvider';
 import { useNewAgentForm } from '../NewAgentFormProvider';
 import { NewSessionComposer } from '../NewSessionComposer';
+import { newFirstMessage, type FirstMessage } from '../../lib/firstMessages';
 import { SessionPanelConversation } from '../SessionPanelConversation';
 import {
   SESSION_SIDE_PANEL_WIDTH,
@@ -75,7 +76,7 @@ export function AssistPanel({
   const creation = useCreateSession('createAgentAssist');
   const [started, setStarted] = useState<{
     sessionId: string;
-    firstMessage: string;
+    firstMessage: FirstMessage;
   } | null>(null);
 
   // One side panel at a time: while the session panel is open over this one,
@@ -97,7 +98,9 @@ export function AssistPanel({
   const handleStart = useCallback(
     (agent: AgentRow, prompt: string) => {
       createSession({ agent, prompt })
-        .then(sessionId => setStarted({ sessionId, firstMessage: prompt }))
+        .then(sessionId =>
+          setStarted({ sessionId, firstMessage: newFirstMessage(prompt) }),
+        )
         // Left to the composer, which renders the hook's `error` and keeps
         // the prompt.
         .catch(() => {});

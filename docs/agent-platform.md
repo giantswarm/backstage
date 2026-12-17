@@ -108,6 +108,13 @@ has yet to answer). Cancel on the public-agent notice closes the panel. The
 frame and the conversation are the create-agent assist's (`SessionSidePanel`,
 `SessionPanelConversation`).
 
+A click makes the session's first message once, with its own id
+(`lib/firstMessages.ts`), which is the A2A `messageId` it is sent with. The
+conversation sends it the first time it mounts and never again in that page,
+however often it mounts later (a remount above it, a refreshed module), and
+kagent takes a repeated `messageId` as the same turn. The create-agent assist
+does the same.
+
 Docked, a side panel's left edge resizes it (`PanelResizeHandle`, a focusable
 `separator`): drag it, or focus it and press Left or Right (16px, with Shift
 64px), Home or End; a double click returns 420px. It keeps between 320px and

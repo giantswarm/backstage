@@ -85,10 +85,10 @@ jest.mock('../SessionPanelConversation', () => ({
     firstMessage,
   }: {
     sessionId: string;
-    firstMessage: string;
+    firstMessage: { id: string; text: string };
   }) => (
-    <div data-testid="conversation">
-      {sessionId}: {firstMessage}
+    <div data-testid="conversation" data-message-id={firstMessage.id}>
+      {sessionId}: {firstMessage.text}
     </div>
   ),
 }));
@@ -185,6 +185,47 @@ describe('PortalSessionPanel', () => {
     act(() => mockAssistant.set({ agent: laurel, availability: 'available' }));
     expect(screen.getByTestId('conversation')).toHaveTextContent('s-1: first');
     expect(createSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives each click one first message, kept while the buttons come and go and the conversation mounts again', async () => {
+    createSession.mockResolvedValue('s-1');
+    const panel = renderPanel();
+    act(() => panel.open({ prompt: 'first' }));
+    const messageId = (await screen.findByTestId('conversation')).getAttribute(
+      'data-message-id',
+    );
+    expect(messageId).toBeTruthy();
+
+    // The button leaves the page and comes back.
+    let unsubscribe = () => {};
+    act(() => {
+      unsubscribe = panel.subscribe(() => {});
+    });
+    act(() => unsubscribe());
+    act(() => {
+      panel.subscribe(() => {});
+    });
+    // The conversation goes and mounts again (the cookie check, for one).
+    mockCookieReady = false;
+    act(() => mockAssistant.set({ agent: laurel, availability: 'available' }));
+    expect(screen.queryByTestId('conversation')).not.toBeInTheDocument();
+    mockCookieReady = true;
+    act(() => mockAssistant.set({ agent: laurel, availability: 'available' }));
+
+    expect(screen.getByTestId('conversation')).toHaveAttribute(
+      'data-message-id',
+      messageId,
+    );
+    expect(createSession).toHaveBeenCalledTimes(1);
+
+    createSession.mockResolvedValue('s-2');
+    act(() => panel.open({ prompt: 'first' }));
+    await waitFor(() =>
+      expect(screen.getByTestId('conversation')).toHaveTextContent('s-2'),
+    );
+    expect(
+      screen.getByTestId('conversation').getAttribute('data-message-id'),
+    ).not.toBe(messageId);
   });
 
   it('keeps the agent a session started with when another one resolves later', async () => {

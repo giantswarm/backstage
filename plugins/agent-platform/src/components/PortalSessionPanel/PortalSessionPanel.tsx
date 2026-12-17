@@ -27,6 +27,7 @@ import { AgentsDataProvider } from '../AgentsDataProvider';
 import { ModelConfigsProvider } from '../ModelConfigsProvider';
 import { OrganizationDirectoryProvider } from '../OrganizationDirectoryProvider';
 import { QueryClientProvider } from '../QueryClientProvider';
+import { newFirstMessage, type FirstMessage } from '../../lib/firstMessages';
 import { SessionPanelConversation } from '../SessionPanelConversation';
 import {
   useSidePanelWidth,
@@ -46,8 +47,14 @@ const useStyles = makeStyles(theme => ({
   },
 }));
 
-/** A request the panel was opened with, numbered so each one starts afresh. */
-type OpenRequest = AgentSessionPanelRequest & { key: number };
+/**
+ * A request the panel was opened with, numbered so each one starts afresh,
+ * with the first message its session gets, made once per click.
+ */
+type OpenRequest = AgentSessionPanelRequest & {
+  key: number;
+  firstMessage: FirstMessage;
+};
 
 /**
  * Whether the document is on a page of the Agent Platform shell: the app's
@@ -99,7 +106,12 @@ export function PortalSessionPanel({ panel }: { panel: AgentSessionPanel }) {
           document.activeElement instanceof HTMLElement
             ? document.activeElement
             : null;
-        setRequest(previous => ({ ...next, key: (previous?.key ?? 0) + 1 }));
+        const firstMessage = newFirstMessage(next.prompt);
+        setRequest(previous => ({
+          ...next,
+          key: (previous?.key ?? 0) + 1,
+          firstMessage,
+        }));
         setOpen(true);
       }),
     [panel],
@@ -268,7 +280,7 @@ function PanelSession({
         agent={{ namespace: agent.namespace, name: agent.technicalName }}
         agentName={agent.name}
         agentAvatarUrl={avatarUrl}
-        firstMessage={request.prompt}
+        firstMessage={request.firstMessage}
       />
     );
   } else if (cancelled) {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Progress } from '@backstage/core-components';
 import { useRouteRef } from '@backstage/frontend-plugin-api';
 import { Alert, Flex, Text } from '@backstage/ui';
@@ -12,6 +12,7 @@ import { useKagentCapabilities } from '../../hooks/useKagentCapabilities';
 import { useSendMessage } from '../../hooks/useSendMessage';
 import { useSessionDetail } from '../../hooks/useSessionDetail';
 import { useStickToEnd } from '../../hooks/useStickToEnd';
+import { claimFirstMessage, type FirstMessage } from '../../lib/firstMessages';
 import type { SessionTimeline as Timeline } from '../../lib/kagentTimeline';
 import { sessionDetailRouteRef } from '../../routes';
 import { PendingConfirmationPanel } from '../PendingConfirmationPanel';
@@ -60,9 +61,10 @@ export type SessionPanelConversationProps = {
    * The prompt the session was started with. The create and the send are two
    * kagent calls and only the create happened before this mounted (see
    * "Starting a session" in docs/agent-platform.md) — this component
-   * dispatches it, once, exactly as the session detail page does on a handoff.
+   * dispatches it, once per message however often it mounts, with the
+   * message's own id.
    */
-  firstMessage: string;
+  firstMessage: FirstMessage;
   /**
    * What the panel shows below the conversation, from the timeline as it is
    * on screen (the polled one with the live turn merged in): the create-agent
@@ -100,15 +102,13 @@ export function SessionPanelConversation({
   // Dispatch the session's first message, once — the composer that created the
   // session could not send it, since `message/send` blocks for the whole turn.
   const { sendMessage } = send;
-  const dispatched = useRef(false);
   useEffect(() => {
-    if (dispatched.current) {
+    if (!claimFirstMessage(firstMessage)) {
       return;
     }
-    dispatched.current = true;
     // Errors surface through `send.error` and `send.failed`, exactly as for a
     // reply typed into the composer — which also hands the text back.
-    sendMessage(firstMessage).catch(() => {});
+    sendMessage(firstMessage.text, undefined, firstMessage.id).catch(() => {});
   }, [firstMessage, sendMessage]);
 
   // At most one of the two streams is in flight: the answer panel replaces the
