@@ -1,6 +1,9 @@
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import type { AgentRow } from '../components/AgentsDataProvider';
-import { usePortalAssistant } from './usePortalAssistant';
+import {
+  PORTAL_ASSISTANT_WAIT_MS,
+  usePortalAssistant,
+} from './usePortalAssistant';
 
 let configured: string | undefined;
 let configLoading = false;
@@ -14,16 +17,18 @@ jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
     },
     isLoading: configLoading,
   }),
+  useInstallationScope: () => ({ home: 'meadow' }),
 }));
 
 let rows: AgentRow[] = [];
 let agentsLoading = false;
-let agentsLoadingMore = false;
+let pending: string[] = [];
 jest.mock('../components/AgentsDataProvider', () => ({
   useAgents: () => ({
     rows,
     isLoading: agentsLoading,
-    isLoadingMore: agentsLoadingMore,
+    isLoadingMore: pending.length > 0,
+    pendingInstallations: pending,
   }),
 }));
 
@@ -62,7 +67,7 @@ describe('usePortalAssistant', () => {
     configured = undefined;
     configLoading = false;
     agentsLoading = false;
-    agentsLoadingMore = false;
+    pending = [];
     rows = [helper, fallback];
     defaultIds = new Set([fallback.id]);
     defaultsLoading = false;
@@ -144,7 +149,7 @@ describe('usePortalAssistant', () => {
   it('waits for the configured agent while more agents are still coming, rather than offer the default', () => {
     configured = 'kagent/helper';
     rows = [fallback];
-    agentsLoadingMore = true;
+    pending = ['fennel'];
     const { result } = renderHook(() => usePortalAssistant());
     expect(result.current).toEqual({
       agent: undefined,
@@ -152,13 +157,13 @@ describe('usePortalAssistant', () => {
     });
   });
 
-  it('waits for every installation before offering a default, since one still loading may sort ahead and name its own', () => {
+  it('waits for an installation that lists ahead of the default found, since it may name its own', () => {
     // The home installation names no default; beta has answered with one,
-    // and alpha, which sorts ahead of beta, is still loading.
+    // and alpha, which lists ahead of beta, is still loading.
     const betaDefault = agent('beta', 'kagent', 'beta-default');
     rows = [betaDefault];
     defaultIds = new Set([betaDefault.id]);
-    agentsLoadingMore = true;
+    pending = ['alpha'];
     const { result, rerender } = renderHook(() => usePortalAssistant());
     expect(result.current).toEqual({
       agent: undefined,
@@ -168,10 +173,28 @@ describe('usePortalAssistant', () => {
     const alphaDefault = agent('alpha', 'kagent', 'alpha-default');
     rows = [alphaDefault, betaDefault];
     defaultIds = new Set([alphaDefault.id, betaDefault.id]);
-    agentsLoadingMore = false;
+    pending = [];
     rerender();
     expect(result.current).toEqual({
       agent: alphaDefault,
+      availability: 'available',
+    });
+  });
+
+  it('offers a default without waiting for installations that list behind it', () => {
+    const betaDefault = agent('beta', 'kagent', 'beta-default');
+    rows = [betaDefault];
+    defaultIds = new Set([betaDefault.id]);
+    pending = ['gamma'];
+    const { result } = renderHook(() => usePortalAssistant());
+    expect(result.current.agent).toBe(betaDefault);
+  });
+
+  it("offers the home installation's default while other installations are still loading", () => {
+    pending = ['alpha', 'fennel'];
+    const { result } = renderHook(() => usePortalAssistant());
+    expect(result.current).toEqual({
+      agent: fallback,
       availability: 'available',
     });
   });
@@ -181,7 +204,7 @@ describe('usePortalAssistant', () => {
     // loading; once it answers with the same agent, the name is ambiguous.
     configured = 'kagent/helper';
     rows = [helper, fallback];
-    agentsLoadingMore = true;
+    pending = ['fennel'];
     const { result, rerender } = renderHook(() => usePortalAssistant());
     expect(result.current).toEqual({
       agent: undefined,
@@ -189,7 +212,7 @@ describe('usePortalAssistant', () => {
     });
 
     rows = [helper, fallback, agent('fennel', 'kagent', 'helper')];
-    agentsLoadingMore = false;
+    pending = [];
     rerender();
     // Ambiguous, so it resolves to nothing, as every role does, and the
     // default serves.
@@ -199,18 +222,42 @@ describe('usePortalAssistant', () => {
     });
   });
 
-  it('offers a configured agent once every installation has answered', () => {
+  it('offers an installation-qualified portalAssistant as soon as its installation has answered', () => {
     configured = 'meadow/kagent/helper';
-    agentsLoadingMore = true;
-    const { result, rerender } = renderHook(() => usePortalAssistant());
-    expect(result.current.availability).toBe('unknown');
-
-    agentsLoadingMore = false;
-    rerender();
+    pending = ['fennel'];
+    const { result } = renderHook(() => usePortalAssistant());
     expect(result.current).toEqual({
       agent: helper,
       availability: 'available',
     });
+  });
+
+  it('waits for the installation an installation-qualified portalAssistant names', () => {
+    configured = 'fennel/kagent/helper';
+    pending = ['fennel'];
+    const { result } = renderHook(() => usePortalAssistant());
+    expect(result.current.availability).toBe('unknown');
+  });
+
+  it(`decides without an installation that has not answered after ${PORTAL_ASSISTANT_WAIT_MS}ms`, () => {
+    jest.useFakeTimers();
+    try {
+      // alpha never answers (unreachable, its access probe stuck).
+      configured = 'kagent/helper';
+      pending = ['alpha'];
+      const { result } = renderHook(() => usePortalAssistant());
+      expect(result.current.availability).toBe('unknown');
+
+      act(() => {
+        jest.advanceTimersByTime(PORTAL_ASSISTANT_WAIT_MS);
+      });
+      expect(result.current).toEqual({
+        agent: helper,
+        availability: 'available',
+      });
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("waits for the configured agent's session check, rather than offer the default", () => {
