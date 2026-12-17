@@ -1,4 +1,5 @@
-import { createSecretRedacter } from './secretRedacter';
+import { format } from 'winston';
+import { createSecretRedacter, redactingFormat } from './secretRedacter';
 
 describe('createSecretRedacter', () => {
   it('leaves values untouched while it knows no secret', () => {
@@ -51,5 +52,62 @@ describe('createSecretRedacter', () => {
     const redacter = createSecretRedacter();
     redacter.add(['a', ' ']);
     expect(redacter.redact('a b')).toBe('a b');
+  });
+
+  it.each([
+    ['the shorter first', ['abc123', 'abc123-xyz']],
+    ['the longer first', ['abc123-xyz', 'abc123']],
+  ])('redacts the whole of overlapping secrets added %s', (_, secrets) => {
+    const redacter = createSecretRedacter();
+    redacter.add(secrets);
+    expect(redacter.redactString('a abc123-xyz b abc123 c')).toBe(
+      'a *** b *** c',
+    );
+  });
+
+  it('redacts the whole of a longer secret a config change adds later', () => {
+    const redacter = createSecretRedacter();
+    redacter.add(['abc123']);
+    redacter.add(['abc123-xyz']);
+    expect(redacter.redactString('abc123-xyz')).toBe('***');
+  });
+
+  it('redacts secrets in object keys', () => {
+    const redacter = createSecretRedacter();
+    redacter.add(['s3cr3t-token']);
+    expect(
+      redacter.redact({
+        'https://example.com/?token=s3cr3t-token': 'failed',
+        headers: { 's3cr3t-token': true },
+      }),
+    ).toEqual({
+      'https://example.com/?token=***': 'failed',
+      headers: { '***': true },
+    });
+  });
+
+  it('redacts secrets with regular expression characters as text', () => {
+    const redacter = createSecretRedacter();
+    redacter.add(['a.b*c', '(x|y)']);
+    expect(redacter.redactString('a.b*c axbbc (x|y) x')).toBe(
+      '*** axbbc *** x',
+    );
+  });
+});
+
+describe('redactingFormat', () => {
+  it('redacts the formatted line with the same secrets', () => {
+    const redacter = createSecretRedacter();
+    const logFormat = redactingFormat(format.json(), redacter);
+    redacter.add(['abc123', 'abc123-xyz']);
+
+    const info = logFormat.transform({
+      level: 'warn',
+      message: 'token abc123-xyz',
+      [Symbol.for('level')]: 'warn',
+    });
+    expect(info[Symbol.for('message')]).toBe(
+      '{"level":"warn","message":"token ***"}',
+    );
   });
 });

@@ -1,38 +1,41 @@
-import { DefaultRootLoggerService } from '@backstage/backend-defaults/rootLogger';
-
 const MESSAGE = Symbol.for('message');
 
 /**
- * Replaces config secrets with `***` in any value, the way the root logger
- * does in its formatted line.
+ * Replaces config secrets with `***`, in the root logger's line and in what
+ * reaches Sentry alike.
  */
 export type SecretRedacter = {
   /** Adds secrets to redact; the ones already known stay. */
   add(secrets: Iterable<string>): void;
+  /** The string with every secret in it replaced. */
+  redactString(value: string): string;
   /**
-   * A copy of the value with every secret in its strings replaced. Objects and
-   * arrays are copied, never changed in place: a log call's metadata may be
-   * the caller's own objects. An error becomes a plain object with its name,
-   * message, stack and cause, as Sentry would send it.
+   * A copy of the value with every secret in its strings and its object keys
+   * replaced. Objects and arrays are copied, never changed in place: a log
+   * call's metadata may be the caller's own objects. An error becomes a plain
+   * object with its name, message, stack and cause, as Sentry would send it.
    */
   redact<T>(value: T): T;
 };
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 /**
- * The root logger redacts only the formatted line (`info[MESSAGE]`), which
- * the Sentry transport does not read: it sends the message, the stack and the
- * metadata as they were logged. This redacter applies the same rules (the
- * upstream redacter's own: values trimmed, those of one character skipped) to
- * a whole Sentry event.
+ * The root logger's own redaction (`DefaultRootLoggerService.redacter()`)
+ * covers only the formatted line, which the Sentry transport does not read,
+ * and builds its pattern in the order the secrets were added: a secret that
+ * is the start of a longer one then leaves the rest of the longer one in
+ * clear (`***-rest`). This one keeps upstream's rules (values trimmed, those
+ * of one character skipped) and tries the longest secret first.
  */
 export function createSecretRedacter(): SecretRedacter {
-  const upstream = DefaultRootLoggerService.redacter();
-  let empty = true;
+  const secrets = new Set<string>();
+  let pattern: RegExp | undefined;
 
   function redactString(value: string): string {
-    const info = { [MESSAGE]: value };
-    upstream.format.transform(info as any);
-    return info[MESSAGE];
+    return pattern ? value.replace(pattern, '***') : value;
   }
 
   function redactValue(
@@ -67,21 +70,57 @@ export function createSecretRedacter(): SecretRedacter {
       }
     }
     for (const [key, item] of Object.entries(value)) {
-      copy[key] = redactValue(item, seen);
+      copy[redactString(key)] = redactValue(item, seen);
     }
     return copy;
   }
 
   return {
-    add(secrets) {
-      const list = Array.from(secrets);
-      upstream.add(list);
-      if (list.some(secret => secret?.trim().length > 1)) {
-        empty = false;
+    add(added) {
+      let changed = false;
+      for (const untrimmed of added) {
+        const secret = untrimmed?.trim();
+        if (secret && secret.length > 1 && !secrets.has(secret)) {
+          secrets.add(secret);
+          changed = true;
+        }
+      }
+      if (changed) {
+        const alternatives = Array.from(secrets)
+          .sort((a, b) => b.length - a.length)
+          .map(escapeRegExp);
+        pattern = new RegExp(alternatives.join('|'), 'g');
       }
     },
+    redactString,
     redact<T>(value: T): T {
-      return empty ? value : (redactValue(value, new WeakMap()) as T);
+      return pattern ? (redactValue(value, new WeakMap()) as T) : value;
+    },
+  };
+}
+
+/** A logger format: what winston's formats and Backstage's have in common. */
+type LogFormat = {
+  transform(info: any, options?: any): any;
+  options?: any;
+};
+
+/**
+ * The format with the secrets redacted from the line it writes, the same way
+ * as in Sentry events.
+ */
+export function redactingFormat(
+  base: LogFormat,
+  redacter: SecretRedacter,
+): LogFormat {
+  return {
+    options: base.options,
+    transform(info, options) {
+      const formatted = base.transform(info, options ?? base.options);
+      if (formatted && typeof formatted[MESSAGE] === 'string') {
+        formatted[MESSAGE] = redacter.redactString(formatted[MESSAGE]);
+      }
+      return formatted;
     },
   };
 }

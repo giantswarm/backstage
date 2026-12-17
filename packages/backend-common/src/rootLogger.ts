@@ -9,7 +9,42 @@ import { DefaultRootLoggerService } from '@backstage/backend-defaults/rootLogger
 import { createConfigSecretEnumerator } from '@backstage/backend-defaults/rootConfig';
 import { normalizeSentryEvent, SentryEvent } from './normalizeSentryEvent';
 import { isStartupPollFailure, STARTUP_REQUEST_FAILURE } from './startupRace';
-import { createSecretRedacter, SecretRedacter } from './secretRedacter';
+import {
+  createSecretRedacter,
+  redactingFormat,
+  SecretRedacter,
+} from './secretRedacter';
+
+/**
+ * How many characters of the message, the exception's value and the request
+ * URL Sentry keeps: its default `maxValueLength`.
+ */
+const SENTRY_MAX_VALUE_LENGTH = 250;
+
+/** Shortens a string the way Sentry's `maxValueLength` does. */
+function truncate(value: string): string {
+  return value.length <= SENTRY_MAX_VALUE_LENGTH
+    ? value
+    : `${value.slice(0, SENTRY_MAX_VALUE_LENGTH)}...`;
+}
+
+/**
+ * What Sentry cuts to `maxValueLength` in `_applyClientOptions`, cut after the
+ * secrets are redacted.
+ */
+function truncateEvent<T extends SentryEvent>(event: T): T {
+  if (typeof event.message === 'string') {
+    event.message = truncate(event.message);
+  }
+  const exception = event.exception?.values?.[0];
+  if (typeof exception?.value === 'string') {
+    exception.value = truncate(exception.value);
+  }
+  if (typeof event.request?.url === 'string') {
+    event.request.url = truncate(event.request.url);
+  }
+  return event;
+}
 
 /**
  * The options of the Sentry transport, passed to `Sentry.init` as they are;
@@ -75,7 +110,11 @@ export function getSentryTransportConfig(
     beforeSend: <T extends SentryEvent>(event: T) =>
       isStartupPollFailure(event)
         ? null
-        : normalizeSentryEvent(redacter.redact(event)),
+        : normalizeSentryEvent(truncateEvent(redacter.redact(event))),
+    // Sentry would cut the message, the exception's value and the request URL
+    // before `beforeSend`, and a secret across the cut would leave its start
+    // in clear. `beforeSend` cuts them instead, after redacting.
+    maxValueLength: Number.MAX_SAFE_INTEGER,
   };
 }
 
@@ -97,15 +136,17 @@ export const rootLogger = createServiceFactory({
   },
   async factory({ config }) {
     const trasporters: any[] = [new transports.Console()];
-    const sentryRedacter = createSecretRedacter();
-    const sentryConfig = getSentryTransportConfig(config, sentryRedacter);
+    // One set of secrets and one pattern for both: the logger's line and what
+    // reaches Sentry.
+    const redacter = createSecretRedacter();
+    const sentryConfig = getSentryTransportConfig(config, redacter);
     if (sentryConfig) {
       trasporters.push(new Sentry({ config: sentryConfig, level: 'warn' }));
     }
 
     const logger = DefaultRootLoggerService.create({
       level: process.env.LOG_LEVEL || 'info',
-      format: getLogFormat(),
+      format: redactingFormat(getLogFormat(), redacter),
       transports: trasporters,
       meta: {
         service: 'backstage',
@@ -115,13 +156,9 @@ export const rootLogger = createServiceFactory({
     const secretEnumerator = await createConfigSecretEnumerator({
       logger,
     });
-    // One set of secrets for both: the logger's formatted line and what
-    // reaches Sentry.
-    const addRedactions = () => {
-      const secrets = Array.from(secretEnumerator(config));
-      logger.addRedactions(secrets);
-      sentryRedacter.add(secrets);
-    };
+    // Not `logger.addRedactions`: upstream's pattern tries the secrets in the
+    // order they were added (see `createSecretRedacter`).
+    const addRedactions = () => redacter.add(secretEnumerator(config));
     addRedactions();
     config.subscribe?.(addRedactions);
 
