@@ -257,6 +257,7 @@ export type FixtureConnector = FixtureShows & {
 
 export type FixtureSession = FixtureShows & {
   installation: string;
+  toolchains?: { name: string; version: string; image: string }[];
   /** kagent's session id: opaque, here a UUID. */
   id: string;
   /** Says what the session shows (`shows`), in the base data set. */
