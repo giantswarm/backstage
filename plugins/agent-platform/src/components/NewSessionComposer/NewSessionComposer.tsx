@@ -13,6 +13,7 @@ import {
   ButtonIcon,
   Flex,
   Select,
+  Skeleton,
   Text,
   TextAreaField,
 } from '@backstage/ui';
@@ -92,6 +93,7 @@ const FOOTER_ACTION_ID = 'action:picker-footer';
  * leaves out its caret.
  */
 const CONTROLS_MIN_WIDTH = 460;
+const TOP_PICKER_MIN_WIDTH = 620;
 
 const useStyles = makeStyles(theme => ({
   // bui sets a leading icon flush against the label, which suits a line icon but
@@ -170,6 +172,30 @@ const useStyles = makeStyles(theme => ({
     paddingBottom: 'var(--bui-space-2)',
     borderBottom: '1px solid var(--bui-border-1)',
   },
+  pickerGrid: {
+    display: 'grid',
+    gridTemplateColumns: 'minmax(0, 20rem) minmax(0, 14rem) 4.5rem',
+    gridTemplateAreas: '"agent workspace toolchains"',
+    alignItems: 'center',
+    gap: 'var(--bui-space-2)',
+    paddingBottom: 'var(--bui-space-2)',
+    borderBottom: '1px solid var(--bui-border-1)',
+    '& > div': { minWidth: 0, minHeight: '2rem' },
+    '& > div > .bui-Button': { width: '100%' },
+  },
+  compactPickerGrid: {
+    gridTemplateColumns: 'minmax(0, 1fr) 4.5rem',
+    gridTemplateAreas: '"agent agent" "workspace toolchains"',
+  },
+  pickerAgentSlot: {
+    gridArea: 'agent',
+    display: 'flex',
+    alignItems: 'center',
+    gap: 'var(--bui-space-2)',
+    '& > .bui-Select, & > $agentFixed': { flex: 1 },
+  },
+  pickerWorkspaceSlot: { gridArea: 'workspace' },
+  pickerToolchainSlot: { gridArea: 'toolchains' },
   // The pickers in the box's one-line controls row: each as wide as its name
   // needs, and short of room the agent and workspace share it equally, so
   // both stay readable (giantswarm/giantswarm#39204). The toolchains button
@@ -197,6 +223,14 @@ const useStyles = makeStyles(theme => ({
     },
   },
 }));
+
+function PickerLoading({ label }: { label: string }) {
+  return (
+    <div role="status" aria-label={label}>
+      <Skeleton width="100%" height={32} rounded />
+    </div>
+  );
+}
 
 /**
  * The model state worth warning about before a session starts: the serving
@@ -330,15 +364,7 @@ export type NewSessionComposerProps = {
   onPromptChange?: (prompt: string) => void;
   /** Some installations are still being queried, so more agents may appear. */
   isLoadingAgents?: boolean;
-  /**
-   * Makes choosing the agent unmistakably the first step, per the prototype's
-   * new-session artboard: until one is chosen the picker carries an accent
-   * ring, and the prompt field and Start are disabled rather than merely
-   * refusing on submit. For surfaces without a preselected agent — the home
-   * screen. The preselected paths (a `defaultAgent`, a sole agent) are
-   * unaffected: with an agent in hand the composer behaves exactly as without
-   * this flag.
-   */
+  /** Highlights the agent picker and disables Start while no agent is chosen. */
   agentFirst?: boolean;
   /**
    * Preselected agent. The sessions list passes the last one used; the agent
@@ -596,7 +622,11 @@ export function NewSessionComposer({
 }: NewSessionComposerProps) {
   const classes = useStyles();
   const touch = useTouchInput();
-  const [formRef, isCompact] = useCompactLayout(CONTROLS_MIN_WIDTH);
+  const pickerOnTop = pickerPlacement === 'top';
+  const stablePickerRow = pickerOnTop && offersWorkspaces;
+  const [formRef, isCompact] = useCompactLayout(
+    stablePickerRow ? TOP_PICKER_MIN_WIDTH : CONTROLS_MIN_WIDTH,
+  );
   const buildAvatarUrl = useAgentAvatarUrl();
   const [ownPrompt, setOwnPrompt] = useState(initialPrompt ?? '');
   const prompt = controlledPrompt ?? ownPrompt;
@@ -977,8 +1007,6 @@ export function NewSessionComposer({
     setPickCount(count => count + 1);
   }, []);
 
-  // Agent-first and nothing chosen yet: the prompt field and Start wait,
-  // visibly, for the picker.
   const awaitingAgent = agentFirst && !selectedAgent;
 
   const promptFocusSettled = useRef(false);
@@ -1082,7 +1110,7 @@ export function NewSessionComposer({
   // Shift+Enter breaks the line — on touch input Enter breaks it and the button
   // starts the session; see `isSendKey`.
   const handleKeyDown = (event: KeyboardEvent) => {
-    if (isSendKey(event, touch)) {
+    if (!awaitingAgent && isSendKey(event, touch)) {
       event.preventDefault();
       submit();
     }
@@ -1094,7 +1122,7 @@ export function NewSessionComposer({
   } else if (checkingSessions) {
     caption = 'Loading…';
   } else if (awaitingAgent) {
-    caption = 'Choose an agent first.';
+    caption = 'Choose an agent to start.';
   } else if (isTooLong) {
     caption = `That prompt is ${text.length} characters; the limit is ${MESSAGE_TEXT_MAX_LENGTH}.`;
   } else if (attached.isPreparing) {
@@ -1112,8 +1140,6 @@ export function NewSessionComposer({
   // A preselected agent whose model is gone is exactly what to know before
   // typing a prompt at it.
   const modelWarning = modelWarningFor(selectedAgent);
-
-  const pickerOnTop = pickerPlacement === 'top';
 
   const notice = selectedAgent
     ? toolchainNotice(carried, selectedAgent.installation)
@@ -1155,10 +1181,6 @@ export function NewSessionComposer({
       onKeyDown={handleKeyDown}
       onPaste={attached.onPaste}
       enterKeyHint={sendEnterKeyHint(touch)}
-      // Disabled, not just refused on submit: agent-first surfaces say
-      // "this is step two" by the field itself. react-aria announces
-      // the disabled state, and the caption under the box says why.
-      isDisabled={awaitingAgent}
       // The rule guards against stealing focus on page load, which is why the
       // inline placement leaves this off. It is opt-in for the dialog, where
       // the user has just deliberately opened a box in order to type — and
@@ -1176,107 +1198,149 @@ export function NewSessionComposer({
   // while more may come, it stays a disabled picker.
   const fixedAgent = noChoice && !isLoadingAgents ? selectedAgent : undefined;
 
+  const agentPicker = fixedAgent ? (
+    <div className={classes.agentFixed} role="group" aria-label="Agent">
+      <div className={classes.agentFixedContent} title={fixedAgent.name}>
+        {renderAvatar(fixedAgent)}
+        <span className={classes.agentFixedName}>{fixedAgent.name}</span>
+      </div>
+    </div>
+  ) : (
+    <Select
+      ref={agentSelectRef}
+      aria-label="Agent"
+      className={
+        awaitingAgent
+          ? `${classes.agentSelect} ${classes.agentSelectAttention}`
+          : classes.agentSelect
+      }
+      isInvalid={showAgentMissing}
+      // `leadingIcon` only reaches the options; the trigger has its own
+      // slot, and without this the chosen agent loses the avatar it had
+      // in the list.
+      icon={selectedAgent ? renderAvatar(selectedAgent) : undefined}
+      options={pickerOptions}
+      selectedKey={selectedKey}
+      onSelectionChange={key => {
+        setSearchText('');
+        const id = key ? String(key) : undefined;
+        if (id === FOOTER_ACTION_ID) {
+          pickerFooterAction?.onAction();
+          return;
+        }
+        touched.current = true;
+        setSelectedId(id && agentIdOfOption(id));
+        setPickedOptionId(id);
+        setPickCount(count => count + 1);
+      }}
+      onOpenChange={isOpen => {
+        setOpenedWith(
+          isOpen
+            ? { recent: recentAgentIds, favorites: favoriteAgentIds }
+            : undefined,
+        );
+        if (!isOpen) {
+          setSearchText('');
+        }
+      }}
+      placeholder={readingAgents ? 'Reading your agents…' : pickerPlaceholder}
+      // The search text is held here so the options can be the matches,
+      // agents found by name first, and so the Recent and Favorites groups
+      // can step aside while a search is typed. Without `groupByNamespace`
+      // the box keeps bui's own placeholder.
+      {...(isSearchable && {
+        search: {
+          inputValue: searchText,
+          onInputChange: setSearchText,
+          placeholder: groupByNamespace
+            ? `Search ${listed.length} agents`
+            : undefined,
+          // `matched` already is the search's result.
+          filter: () => true,
+        },
+      })}
+      isDisabled={isStarting || noChoice || readingAgents}
+    />
+  );
+  const workspaceLoading = stablePickerRow ? (
+    <PickerLoading label="Loading workspace options" />
+  ) : undefined;
+  const toolchainLoading = stablePickerRow ? (
+    <PickerLoading label="Loading toolchain options" />
+  ) : undefined;
+  const workspacePicker =
+    offersWorkspaces && selectedAgent ? (
+      <WorkspacePicker
+        key={selectedAgent.id}
+        agent={selectedAgent}
+        value={workspace}
+        onChange={next => chooseWorkspace(selectedAgent.id, next)}
+        isDisabled={isStarting}
+        loadingPlaceholder={workspaceLoading}
+      />
+    ) : (
+      readingAgents && workspaceLoading
+    );
+  const toolchainPicker =
+    offersWorkspaces && selectedAgent ? (
+      <ToolchainPicker
+        key={`toolchains:${selectedAgent.id}`}
+        agent={selectedAgent}
+        value={toolchains}
+        onChange={picks =>
+          setToolchainChoice(
+            picks &&
+              mergeToolchainChoice(
+                toolchainChoice,
+                toolchainOffer?.installation === selectedAgent.installation
+                  ? toolchainOffer.toolchains
+                  : [],
+                picks,
+              ),
+          )
+        }
+        onOffer={setToolchainOffer}
+        isDisabled={isStarting}
+        isCompact={isCompact}
+        loadingPlaceholder={toolchainLoading}
+      />
+    ) : (
+      readingAgents && toolchainLoading
+    );
   const picker = (
     <>
-      {fixedAgent ? (
-        <div className={classes.agentFixed} role="group" aria-label="Agent">
-          <div className={classes.agentFixedContent} title={fixedAgent.name}>
-            {renderAvatar(fixedAgent)}
-            <span className={classes.agentFixedName}>{fixedAgent.name}</span>
-          </div>
-        </div>
-      ) : (
-        <Select
-          ref={agentSelectRef}
-          aria-label="Agent"
-          className={
-            awaitingAgent
-              ? `${classes.agentSelect} ${classes.agentSelectAttention}`
-              : classes.agentSelect
-          }
-          isInvalid={showAgentMissing}
-          // `leadingIcon` only reaches the options; the trigger has its own
-          // slot, and without this the chosen agent loses the avatar it had
-          // in the list.
-          icon={selectedAgent ? renderAvatar(selectedAgent) : undefined}
-          options={pickerOptions}
-          selectedKey={selectedKey}
-          onSelectionChange={key => {
-            setSearchText('');
-            const id = key ? String(key) : undefined;
-            if (id === FOOTER_ACTION_ID) {
-              pickerFooterAction?.onAction();
-              return;
-            }
-            touched.current = true;
-            setSelectedId(id && agentIdOfOption(id));
-            setPickedOptionId(id);
-            setPickCount(count => count + 1);
-          }}
-          onOpenChange={isOpen => {
-            setOpenedWith(
-              isOpen
-                ? { recent: recentAgentIds, favorites: favoriteAgentIds }
-                : undefined,
-            );
-            if (!isOpen) {
-              setSearchText('');
-            }
-          }}
-          placeholder={
-            readingAgents ? 'Reading your agents…' : pickerPlaceholder
-          }
-          // The search text is held here so the options can be the matches,
-          // agents found by name first, and so the Recent and Favorites groups
-          // can step aside while a search is typed. Without `groupByNamespace`
-          // the box keeps bui's own placeholder.
-          {...(isSearchable && {
-            search: {
-              inputValue: searchText,
-              onInputChange: setSearchText,
-              placeholder: groupByNamespace
-                ? `Search ${listed.length} agents`
-                : undefined,
-              // `matched` already is the search's result.
-              filter: () => true,
-            },
-          })}
-          isDisabled={isStarting || noChoice || readingAgents}
-        />
-      )}
-      {offersWorkspaces && selectedAgent && (
-        <WorkspacePicker
-          key={selectedAgent.id}
-          agent={selectedAgent}
-          value={workspace}
-          onChange={next => chooseWorkspace(selectedAgent.id, next)}
-          isDisabled={isStarting}
-        />
-      )}
-      {offersWorkspaces && selectedAgent && (
-        <ToolchainPicker
-          key={`toolchains:${selectedAgent.id}`}
-          agent={selectedAgent}
-          value={toolchains}
-          onChange={picks =>
-            setToolchainChoice(
-              picks &&
-                mergeToolchainChoice(
-                  toolchainChoice,
-                  toolchainOffer?.installation === selectedAgent.installation
-                    ? toolchainOffer.toolchains
-                    : [],
-                  picks,
-                ),
-            )
-          }
-          onOffer={setToolchainOffer}
-          isDisabled={isStarting}
-          isCompact={isCompact}
-        />
-      )}
+      {agentPicker}
+      {workspacePicker}
+      {toolchainPicker}
       {renderPickerAccessory?.(selectedAgent)}
     </>
+  );
+  const pickerHeading = pickerLabel && (
+    <Text as="span" variant="body-small" className={classes.pickerLabel}>
+      {pickerLabel(selectedAgent)}
+    </Text>
+  );
+  const topPicker = stablePickerRow ? (
+    <div
+      className={
+        isCompact
+          ? `${classes.pickerGrid} ${classes.compactPickerGrid}`
+          : classes.pickerGrid
+      }
+    >
+      <div className={classes.pickerAgentSlot}>
+        {pickerHeading}
+        {agentPicker}
+      </div>
+      <div className={classes.pickerWorkspaceSlot}>{workspacePicker}</div>
+      <div className={classes.pickerToolchainSlot}>{toolchainPicker}</div>
+      {renderPickerAccessory?.(selectedAgent)}
+    </div>
+  ) : (
+    <div className={classes.pickerRow}>
+      {pickerHeading}
+      {picker}
+    </div>
   );
 
   // A start in a workspace says its access check, its sign-ins and its
@@ -1370,18 +1434,7 @@ export function NewSessionComposer({
             input={
               pickerOnTop ? (
                 <>
-                  <div className={classes.pickerRow}>
-                    {pickerLabel && (
-                      <Text
-                        as="span"
-                        variant="body-small"
-                        className={classes.pickerLabel}
-                      >
-                        {pickerLabel(selectedAgent)}
-                      </Text>
-                    )}
-                    {picker}
-                  </div>
+                  {topPicker}
                   {imageList}
                   {field}
                 </>

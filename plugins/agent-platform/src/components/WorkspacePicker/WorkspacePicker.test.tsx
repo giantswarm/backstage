@@ -5,10 +5,11 @@ import type { AgentRow } from '../AgentsDataProvider';
 import { WorkspacePicker } from './WorkspacePicker';
 
 let mockWorkspaces: Workspace[] = [];
+let mockLoading = false;
 jest.mock('../../hooks/useSessionWorkspaces', () => ({
   useSessionWorkspaces: () => ({
     workspaces: mockWorkspaces,
-    isLoading: false,
+    isLoading: mockLoading,
   }),
   useLastWorkspace: () => ({
     lastWorkspaceOf: () => undefined,
@@ -36,6 +37,24 @@ async function openPicker(count: number) {
 }
 
 describe('WorkspacePicker', () => {
+  it('shows the placeholder during loading and clears it for an empty list', () => {
+    mockWorkspaces = [];
+    mockLoading = true;
+    const props = {
+      agent,
+      value: undefined,
+      onChange: jest.fn(),
+      loadingPlaceholder: <span>Loading workspaces</span>,
+    };
+    const { rerender } = render(<WorkspacePicker {...props} />);
+    expect(screen.getByText('Loading workspaces')).toBeInTheDocument();
+
+    mockLoading = false;
+    rerender(<WorkspacePicker {...props} />);
+    expect(screen.queryByText('Loading workspaces')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
   it('offers no search over one workspace and "No workspace"', async () => {
     await openPicker(1);
     expect(screen.queryByRole('searchbox')).toBeNull();
