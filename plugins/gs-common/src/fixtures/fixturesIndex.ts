@@ -323,6 +323,12 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
                   'One row for the Secret both models read, Used by both, Model references found, and Replace credential for the organization admin.',
                 path: `/customize/credentials?installation=${shared.installation}&owner=${shared.namespace}`,
               },
+              {
+                name: 'Wiki connector credential',
+                shows:
+                  'The Wiki connector’s authorization key reference, resolved by Muster, with Replace credential for the organization admin.',
+                path: `/customize/credentials?installation=${shared.installation}&owner=${shared.namespace}`,
+              },
             ]
           : []),
         ...(missing
@@ -338,7 +344,7 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
         {
           name: 'empty',
           shows:
-            'No model or network policy names a credential: No credentials yet, with Add a model.',
+            'No model, network policy or connector names a credential: No credentials yet, with Add a model.',
           path: '/customize/credentials?fixtures=empty',
         },
       ];

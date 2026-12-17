@@ -35,6 +35,7 @@ import {
   type ValidateAgentResult,
 } from '../lib/agentManager';
 import { KeyNotSavedError, type ResourceResult } from '../lib/resourceResults';
+import { credentialPagePurpose, isToolNotFound } from '../lib/musterTools';
 import { modelEndpointProblem } from '../lib/modelEndpoint';
 import { isPlatformNamespace } from '../lib/tenants';
 import {
@@ -84,16 +85,6 @@ import type {
 function toolchainArgs(toolchains: StartSessionRequest['toolchains']) {
   if (!toolchains) return {};
   return toolchains.length > 0 ? { toolchains } : { noToolchains: true };
-}
-
-/** muster's answer for a tool it does not serve. */
-function isToolNotFound(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error);
-  return (
-    /tool not found|unknown tool|no tool/i.test(message) ||
-    (error instanceof Error && error.name === 'NotFoundError') ||
-    (error as { status?: number })?.status === 404
-  );
 }
 
 /**
@@ -156,16 +147,6 @@ const URL_ELICITATION_TOOLS: ReadonlySet<AgentManagerTool> = new Set([
   AGENT_MANAGER_TOOLS.setOrganizationEgressPolicy,
   AGENT_MANAGER_TOOLS.replaceOrganizationCredential,
 ]);
-
-function credentialPagePurpose(href: string): 'credential' | undefined {
-  try {
-    return /^\/credentials\/[0-9a-f]{48}$/.test(new URL(href).pathname)
-      ? 'credential'
-      : undefined;
-  } catch {
-    return undefined;
-  }
-}
 
 /**
  * `erases` with every list present: agent-manager answers them `null` when

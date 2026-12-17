@@ -83,14 +83,14 @@ export const SERVED_MODEL_TRY_PATH = '/served-models/try';
  * cross-origin — with the person's installation token in its own header.
  */
 export class ModelManagerApiClient implements ModelManagerApi {
-  private readonly musterApi: Pick<MusterApi, 'callTool'>;
+  private readonly musterApi: Pick<MusterApi, 'callTool' | 'listTools'>;
   private readonly discoveryApi: DiscoveryApi;
   private readonly fetchApi: FetchApi;
   private readonly kubernetesApi: KubernetesApi;
   private readonly kubernetesAuthProvidersApi: KubernetesAuthProvidersApi;
 
   constructor(options: {
-    musterApi: Pick<MusterApi, 'callTool'>;
+    musterApi: Pick<MusterApi, 'callTool' | 'listTools'>;
     discoveryApi: DiscoveryApi;
     fetchApi: FetchApi;
     kubernetesApi: KubernetesApi;
@@ -107,8 +107,15 @@ export class ModelManagerApiClient implements ModelManagerApi {
     installation: string,
     tool: ModelManagerTool,
     args: Record<string, unknown> = {},
+    legacyArgs?: Record<string, unknown>,
   ): Promise<T> {
-    return callModelManagerTool<T>(this.musterApi, installation, tool, args);
+    return callModelManagerTool<T>(
+      this.musterApi,
+      installation,
+      tool,
+      args,
+      legacyArgs,
+    );
   }
 
   async getBackend(installation: string): Promise<ModelManagerBackend> {
@@ -149,7 +156,47 @@ export class ModelManagerApiClient implements ModelManagerApi {
       MODEL_MANAGER_TOOLS.listModels,
       scopeArgs(scope),
     );
-    return parseModelManagerList(body, 'models', modelManagerModelSchema);
+    const downloads = parseModelManagerList(
+      body,
+      'models',
+      modelManagerModelSchema,
+    );
+    if (scope?.backend && !/^kserve(?:-|$)/.test(scope.backend)) {
+      return downloads;
+    }
+
+    // KServe can start an inference service before its weights reach the cache.
+    const served = await this.listLoaded(installation, scope);
+    const servingWithoutDownloads = served.flatMap(running => {
+      if (running.kind !== 'LLMInferenceService' || !running.resource) {
+        return [];
+      }
+      const cached = downloads.some(
+        model =>
+          model.backend === running.backend &&
+          model.path === running.resource &&
+          (!running.node || running.node === model.node),
+      );
+      if (cached) {
+        return [];
+      }
+      return [
+        modelManagerModelSchema.parse({
+          name: running.name,
+          backend: running.backend,
+          path: running.resource,
+          preset: running.preset,
+          node: running.node,
+          sizeBytes: running.sizeBytes,
+          contextLength: running.contextLength,
+          downloaded: false,
+          loaded: true,
+          running,
+          modelConfig: running.modelConfig,
+        }),
+      ];
+    });
+    return [...downloads, ...servingWithoutDownloads];
   }
 
   async listLoaded(
@@ -173,9 +220,11 @@ export class ModelManagerApiClient implements ModelManagerApi {
       node?: string;
     } & BackendScope,
   ): Promise<{ job: ModelManagerJob; created: boolean }> {
+    const { wire, ...scope } = request;
     const body = await this.call<{ job?: unknown; created?: unknown }>(
       installation,
       MODEL_MANAGER_TOOLS.pullModel,
+      compact({ ...scope, createModelConfig: wire }),
       compact(request),
     );
     const job = modelManagerJobSchema.safeParse(body?.job);
@@ -336,11 +385,16 @@ export class ModelManagerApiClient implements ModelManagerApi {
     model: string,
     options: { unwire?: boolean } & BackendScope = {},
   ): Promise<void> {
-    await this.call(installation, MODEL_MANAGER_TOOLS.deleteModel, {
-      model,
-      ...(options.unwire === false && { unwire: false }),
-      ...scopeArgs(options),
-    });
+    const args = { model, ...scopeArgs(options) };
+    await this.call(
+      installation,
+      MODEL_MANAGER_TOOLS.deleteModel,
+      {
+        ...args,
+        ...(options.unwire === false && { deleteModelConfig: false }),
+      },
+      { ...args, ...(options.unwire === false && { unwire: false }) },
+    );
   }
 
   async wireModel(

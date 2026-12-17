@@ -4,7 +4,9 @@ import { toastApiRef } from '@backstage/frontend-plugin-api';
 import { kubernetesApiRef } from '@backstage/plugin-kubernetes-react';
 import { useTrackedMutation } from '@giantswarm/backstage-plugin-analytics-react';
 import { ModelConfig } from '@giantswarm/backstage-plugin-kubernetes-react';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster-react';
 
+import { replaceConnectorCredential } from '../lib/connectorCredentials';
 import {
   type CommitResult,
   type ResourceResult,
@@ -18,6 +20,7 @@ import {
 import { useAgentManagerClient } from './useAgentManager';
 import { useOrganizationContentMode } from './useOrganizationContentMode';
 import { readModelKeyReference } from './modelKeyReference';
+import { CONNECTOR_CREDENTIALS_QUERY_KEY } from './useConnectorCredentials';
 
 /**
  * What is asked of agent-manager: a new key for a model (its Secret and key
@@ -27,7 +30,8 @@ import { readModelKeyReference } from './modelKeyReference';
  */
 export type CredentialReplacement =
   | { kind: 'model-key'; name: string }
-  | { kind: 'credential'; secret: string; key: string };
+  | { kind: 'credential'; secret: string; key: string }
+  | { kind: 'connector-credential'; secret: string };
 
 /**
  * Asks agent-manager, as the person, for a new key or credential value for
@@ -51,21 +55,36 @@ export function useReplaceOrganizationCredential(
   organization: OrganizationNamespace & { public?: boolean },
 ) {
   const client = useAgentManagerClient(installation);
+  const musterApi = useMusterPluginApi();
   const contentMode = useOrganizationContentMode();
   const kubernetesApi = useApi(kubernetesApiRef);
   const queryClient = useQueryClient();
   const toastApi = useApi(toastApiRef);
 
   const send = async (request: CredentialReplacement) => {
-    if (!client) {
-      throw new Error('agent-manager is not reachable on this installation.');
-    }
     const { namespace } = organization;
     // The public namespace goes out with `public: true`, by its
     // organization's name, as every organization tool takes it.
     const place = organization.public ? { public: true } : {};
     const requestId = crypto.randomUUID();
     const mode = modeArgument(await contentMode(installation, namespace));
+    if (request.kind === 'connector-credential') {
+      if (!musterApi) {
+        throw new Error(
+          'connector-manager is not reachable on this installation.',
+        );
+      }
+      return replaceConnectorCredential(musterApi, installation, {
+        name: request.secret,
+        organization: organization.organization,
+        ...place,
+        requestId,
+        ...mode,
+      });
+    }
+    if (!client) {
+      throw new Error('agent-manager is not reachable on this installation.');
+    }
     switch (request.kind) {
       case 'model-key': {
         // A rotation writes the Secret only: the model is not sent again.
@@ -126,6 +145,9 @@ export function useReplaceOrganizationCredential(
         timeout: 5000,
       });
       return Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: CONNECTOR_CREDENTIALS_QUERY_KEY,
+        }),
         queryClient.invalidateQueries({
           queryKey: musterAgentManagerModelConfigsQueryKey(
             installation,
