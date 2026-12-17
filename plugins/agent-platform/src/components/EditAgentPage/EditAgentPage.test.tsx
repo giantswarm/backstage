@@ -30,6 +30,7 @@ import {
 import type { PublicOwner } from '../../lib/publicNamespaces';
 import { agentsRouteRef } from '../../routes';
 import { EditAgentPage } from './EditAgentPage';
+import { Harness } from '@giantswarm/backstage-plugin-kubernetes-react';
 import {
   ExternalUrlConsentManager,
   externalUrlConsentApiRef,
@@ -193,20 +194,34 @@ jest.mock('../../hooks/useToolsetResolution', () => ({
 let mockDeniedVerbs = new Set<string>();
 /** The installation's MCPServer CRs; none unless a test says otherwise. */
 let mockServerCrs: unknown[] = [];
+// The namespace's Harnesses, which say the edited agent's runtime.
+let mockHarnesses: unknown[] = [];
+let mockHarnessesLoading = false;
 /** Whether the MCPServer CRs are still being read. */
 let mockServersLoading = false;
 afterEach(() => {
   mockDeniedVerbs = new Set();
   mockServerCrs = [];
   mockServersLoading = false;
+  mockHarnesses = [];
+  mockHarnessesLoading = false;
 });
 jest.mock('@giantswarm/backstage-plugin-kubernetes-react', () => ({
   ...jest.requireActual('@giantswarm/backstage-plugin-kubernetes-react'),
-  useResources: (_clusters: string[], resourceClass: { kind?: string }) => ({
-    resources: resourceClass?.kind === 'MCPServer' ? mockServerCrs : [],
-    isLoading: resourceClass?.kind === 'MCPServer' && mockServersLoading,
-    errors: [],
-  }),
+  useResources: (_clusters: string[], resourceClass: { kind?: string }) => {
+    if (resourceClass?.kind === 'Harness') {
+      return {
+        resources: mockHarnesses,
+        isLoading: mockHarnessesLoading,
+        errors: [],
+      };
+    }
+    return {
+      resources: resourceClass?.kind === 'MCPServer' ? mockServerCrs : [],
+      isLoading: resourceClass?.kind === 'MCPServer' && mockServersLoading,
+      errors: [],
+    };
+  },
   useSelfSubjectAccessReview: (
     _cluster: string,
     attributes: { verb: string },
@@ -680,6 +695,63 @@ describe('EditAgentPage', () => {
     ).toHaveAttribute('aria-checked', 'false');
     const kept = screen.getByRole('list', { name: 'Skills from elsewhere' });
     expect(within(kept).getByText('runbooks')).toBeInTheDocument();
+  });
+
+  describe('the egress of an agent on a coding Harness', () => {
+    // agent-manager wrote the platform's origins as the agent's egress.
+    const PLATFORM_ORIGINS = ['https://github.com', 'https://api.github.com'];
+    const CODING_AGENT: AgentManagerAgent = {
+      ...AGENT,
+      egress: PLATFORM_ORIGINS,
+    };
+    const harnessOf = (runtime: string) =>
+      new Harness(
+        {
+          apiVersion: 'api.kagent.dev/v1alpha3',
+          kind: 'Harness',
+          metadata: { name: 'claude-code', namespace: 'kagent' },
+          spec: {
+            [runtime]: {},
+            workload: { image: 'registry.example/claude@sha256:0123' },
+          },
+        } as never,
+        'example',
+      );
+    // Technical details, folded: its terms are in the document all the same.
+    const technical = () =>
+      screen.getByText('Technical details').closest('details')!;
+    const hasItem = (label: string) =>
+      within(technical()).queryByText(label, { exact: true }) !== null;
+
+    it('lists no Extra egress on a review opened directly, as after a reload', async () => {
+      mockHarnesses = [harnessOf('claude')];
+      await renderEdit(`${BASE}/review`, { agent: CODING_AGENT });
+      await screen.findByText('Nothing changed yet.');
+
+      expect(hasItem('Harness')).toBe(true);
+      expect(hasItem('Extra egress')).toBe(false);
+      expect(technical()).not.toHaveTextContent('https://github.com');
+    });
+
+    it('lists no Extra egress while the Harnesses are read', async () => {
+      mockHarnessesLoading = true;
+      await renderEdit(`${BASE}/review`, { agent: CODING_AGENT });
+      await screen.findByText('Nothing changed yet.');
+
+      expect(hasItem('Harness')).toBe(true);
+      expect(hasItem('Extra egress')).toBe(false);
+    });
+
+    it('lists the Extra egress of an agent on the kagent runtime', async () => {
+      mockHarnesses = [harnessOf('kagent')];
+      await renderEdit(`${BASE}/review`, { agent: CODING_AGENT });
+      await screen.findByText('Nothing changed yet.');
+
+      expect(hasItem('Extra egress')).toBe(true);
+      expect(technical()).toHaveTextContent(
+        'https://github.com, https://api.github.com',
+      );
+    });
   });
 
   it('reviews an untouched agent as no change, with Save changes locked', async () => {

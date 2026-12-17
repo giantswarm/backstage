@@ -529,6 +529,8 @@ export type AgentPlainOverviewProps = {
   isGitOpsOwned: boolean;
   /** The platform's own agent (`managed: 'platform'`): read-only. */
   isPlatformOwned?: boolean;
+  /** See {@link AgentConfigurationCardProps.platformEgressRuntime}. */
+  platformEgressRuntime?: string | null;
   releaseDetailsUnavailable?: boolean;
 };
 
@@ -553,6 +555,7 @@ export function AgentPlainOverview({
   onAddSkills,
   isGitOpsOwned,
   isPlatformOwned,
+  platformEgressRuntime,
   releaseDetailsUnavailable,
 }: AgentPlainOverviewProps) {
   const classes = useStyles();
@@ -609,6 +612,7 @@ export function AgentPlainOverview({
           modelServing={modelServing}
           failure={failure}
           toolsHref={toolsHref}
+          platformEgressRuntime={platformEgressRuntime}
           releaseDetailsUnavailable={releaseDetailsUnavailable}
         />
       </TechnicalDetailsFoldOut>

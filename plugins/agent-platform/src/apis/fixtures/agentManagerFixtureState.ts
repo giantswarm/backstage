@@ -77,6 +77,8 @@ import {
   type OrganizationUpdateResult,
 } from '../../lib/organizations';
 import {
+  FIXTURE_CODING_HARNESS,
+  FIXTURE_CODING_HARNESS_EGRESS,
   FIXTURE_HARNESS,
   FIXTURE_MODEL_CONFIG,
   FIXTURE_TOOLSET,
@@ -84,6 +86,7 @@ import {
   agentObjectOf,
   carrierObjectOf,
   fixtureAdminsOf,
+  codingHarnessObjectOf,
   harnessObjectOf,
   isGitOpsUnconfirmed,
   isVertexProvider,
@@ -741,6 +744,31 @@ function seedUnconfirmed(agents: Map<string, StoredAgent>): void {
   }
 }
 
+/**
+ * The agent the data set marks `codingHarness` runs on
+ * {@link FIXTURE_CODING_HARNESS}, so agent-manager wrote the platform's
+ * origins for it as its egress.
+ */
+function seedCodingHarness(agents: Map<string, StoredAgent>): void {
+  for (const agent of agents.values()) {
+    if (agent.seeded?.includes('codingHarness')) {
+      agent.harness = FIXTURE_CODING_HARNESS;
+      agent.egress = [...FIXTURE_CODING_HARNESS_EGRESS];
+    }
+  }
+}
+
+/** The namespaces that hold {@link FIXTURE_CODING_HARNESS}: its agent's. */
+function codingHarnessNamespaces(
+  agents: Map<string, StoredAgent>,
+): Set<string> {
+  return new Set(
+    [...agents.values()]
+      .filter(agent => agent.seeded?.includes('codingHarness'))
+      .map(agent => agent.namespace),
+  );
+}
+
 /** The release's Flux labels name {@link GONE_KUSTOMIZATION}: unconfirmed. */
 function labelUnconfirmed(agent: StoredAgent): void {
   agent.managed = 'unconfirmed';
@@ -947,6 +975,7 @@ export class AgentManagerFixtureState {
       if (installation === UNCONFIRMED_AGENT_INSTALLATION) {
         seedUnconfirmed(agents);
       }
+      seedCodingHarness(agents);
       state = {
         organizations,
         publicNamespaces,
@@ -2675,10 +2704,27 @@ export class AgentManagerFixtureState {
         `modelConfig: ModelConfig "${model}" not found in namespace ${agent.namespace}`,
       );
     }
-    if ((agent.harness ?? FIXTURE_HARNESS) !== FIXTURE_HARNESS) {
+    const harness = agent.harness ?? FIXTURE_HARNESS;
+    const coding =
+      harness === FIXTURE_CODING_HARNESS &&
+      codingHarnessNamespaces(this.stateOf(installation).agents).has(
+        agent.namespace,
+      );
+    if (harness !== FIXTURE_HARNESS && !coding) {
       errors.push(
         `harness: Harness "${agent.harness}" not found in namespace ${agent.namespace}`,
       );
+    }
+    // As agent-manager words it (`guardCoding`): a coding agent reaches its
+    // Harness's origins only.
+    for (const origin of coding ? (agent.egress ?? []) : []) {
+      if (!FIXTURE_CODING_HARNESS_EGRESS.includes(origin)) {
+        errors.push(
+          `egress origin "${origin}" is not one of Harness ${harness}'s origins (${FIXTURE_CODING_HARNESS_EGRESS.join(
+            ', ',
+          )}): a coding agent reaches its Harness's origins only, which the platform sets`,
+        );
+      }
     }
     for (const ref of agent.egressPolicyRefs ?? []) {
       if (
@@ -3584,6 +3630,9 @@ export class AgentManagerFixtureState {
             .filter(namespace => state.publicNamespaces.has(namespace)),
         ),
       ].map(namespace => harnessObjectOf(namespace, at)),
+      ...[...codingHarnessNamespaces(state.agents)].map(namespace =>
+        codingHarnessObjectOf(namespace, at),
+      ),
       ...[...state.models.values()].map(model =>
         modelConfigObjectOf(model, at),
       ),

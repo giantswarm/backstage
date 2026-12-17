@@ -204,11 +204,14 @@ export type OrganizationSeed = 'gitOpsUnconfirmed';
  * What agent-manager's fixture seeds on one agent besides its state: Flux
  * labels it cannot confirm, so the agent is read-only; the same labels from
  * a while after its first read on, so a write dialog open then has its
- * writes withdrawn; or an approval exception someone else granted on its
- * Tools tab.
+ * writes withdrawn; an approval exception someone else granted on its
+ * Tools tab; or a coding Harness, whose egress the platform sets.
  */
 export type AgentSeed =
-  'gitOpsUnconfirmed' | 'writesWithdrawn' | 'approvalException';
+  | 'gitOpsUnconfirmed'
+  | 'writesWithdrawn'
+  | 'approvalException'
+  | 'codingHarness';
 
 export type FixtureAgent = FixtureShows & {
   installation: string;
@@ -581,6 +584,8 @@ const AGENT_SEED_SHOWS: Record<AgentSeed, string> = {
     'Not ready, its writes withdrawn by a fresh read: Update all skills to latest…, opened 15 seconds after the page loads, reads the agent again and says You can no longer change this agent.',
   approvalException:
     "Ready, with an Allow someone else granted on a tool of its organization's wiki that asks first: the Tools tab lists the tool.",
+  codingHarness:
+    'Ready, on a Claude Code Harness, whose egress the platform sets: its form shows Network access in place of Extra egress origins, and a connection refused to its sessions offers a toolchain, not an edit.',
 };
 
 /** An agent's note, by its state, its release and its organization. */
@@ -746,6 +751,49 @@ function seedAgents(
         'approvalException',
       );
     }
+  }
+}
+
+/**
+ * Marks the agent agent-manager's fixture runs on a coding Harness
+ * (`codingHarness`), and gives it its note: on {@link FIXTURE_INSTALLATION},
+ * the ready agent of the first of its sessions whose agent is not the first
+ * session's and carries no other seed (its note replaces one of default
+ * toolchains, which other agents show), so the egress gateway's refusals of
+ * its sessions sit beside those of an agent on the platform Harness. Marked
+ * after the sessions are built, so no item's name or state moves.
+ */
+export function seedCodingHarness(
+  agents: FixtureAgent[],
+  sessions: readonly FixtureSession[],
+): void {
+  const own = sessions.filter(
+    session => session.installation === FIXTURE_INSTALLATION,
+  );
+  const first = own[0]?.agent;
+  const agentOf = (session: FixtureSession) =>
+    agents.find(
+      agent =>
+        agent.installation === FIXTURE_INSTALLATION &&
+        agent.namespace === session.agent.namespace &&
+        agent.name === session.agent.name,
+    );
+  const agent = own
+    .filter(
+      session =>
+        session.agent.namespace !== first?.namespace ||
+        session.agent.name !== first?.name,
+    )
+    .map(agentOf)
+    .find(
+      candidate =>
+        candidate?.state === 'ready' &&
+        candidate.release === 'ready' &&
+        !candidate.seeded,
+    );
+  if (agent) {
+    agent.seeded = ['codingHarness'];
+    agent.shows = AGENT_SEED_SHOWS.codingHarness;
   }
 }
 

@@ -208,7 +208,7 @@ export const PLATFORM_EGRESS_COPY = {
 export const BLOCKED_CONNECTIONS_COPY = {
   title: 'Blocked outgoing connections',
   description:
-    'Destinations the egress gateway refused to agents’ sessions. Allow the ones an agent needs in its network access; a blocked connection does not necessarily stop a task.',
+    'Destinations the egress gateway refused to agents’ sessions. Open one to see what allows it for each agent; a blocked connection does not necessarily stop a task.',
   windowLabel: 'Time range',
   /** A destination the gateway did not name (`host="other"`). */
   unnamedHost: 'Unnamed host',
@@ -223,7 +223,8 @@ export const BLOCKED_CONNECTIONS_COPY = {
     unnamed: 'Host not named',
   },
   allowanceHint: {
-    origin: 'An egress origin can allow it.',
+    origin:
+      'An egress origin can allow it. Who can add one depends on the agent.',
     'not-http':
       'No egress setting can allow a connection that is not HTTP or HTTPS.',
     unnamed: 'An egress origin can allow it once its host is known.',

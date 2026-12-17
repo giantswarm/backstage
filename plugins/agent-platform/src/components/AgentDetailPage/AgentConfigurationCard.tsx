@@ -18,6 +18,7 @@ import {
 
 import { useAgentToolset } from '../../hooks/useAgentToolset';
 import { useCustomizePaths } from '../../hooks/useCustomizePaths';
+import { PLATFORM_EGRESS_COPY } from '../../lib/egressCopy';
 import type { ClientServingSummary } from '../../lib/serving';
 import { bindsGateway, describeToolset } from '../../lib/toolset';
 import { deploymentDetailsExternalRouteRef } from '../../routes';
@@ -314,6 +315,14 @@ export type AgentConfigurationCardProps = {
   failure?: AgentFailure;
   /** The Tools tab, which resolves the toolset this card summarises. */
   toolsHref?: string;
+  /**
+   * The runtime of a coding Harness, as a person names it, whose egress the
+   * platform sets (`platformEgressRuntimeOf`): its origins are not the
+   * agent's own Extra egress, so they show as the platform's. `null` for any
+   * other runtime; `undefined` while the Harness is read, when no egress
+   * shows rather than the wrong label.
+   */
+  platformEgressRuntime?: string | null;
   releaseDetailsUnavailable?: boolean;
 };
 
@@ -332,6 +341,7 @@ export function AgentConfigurationCard({
   modelServing,
   failure,
   toolsHref,
+  platformEgressRuntime,
   releaseDetailsUnavailable,
 }: AgentConfigurationCardProps) {
   const namespace = agent.getNamespace();
@@ -366,17 +376,27 @@ export function AgentConfigurationCard({
         />
       ),
     }),
-    ...(egress.length > 0 && {
-      'Extra egress': (
-        <Flex direction="column" gap="1">
-          {egress.map(origin => (
-            <Text key={origin} variant="body-medium" style={MONO}>
-              {origin}
-            </Text>
-          ))}
-        </Flex>
+    ...(platformEgressRuntime && {
+      [PLATFORM_EGRESS_COPY.label]: (
+        <Text variant="body-medium">
+          {egress.length > 0
+            ? PLATFORM_EGRESS_COPY.listed(platformEgressRuntime, egress)
+            : PLATFORM_EGRESS_COPY.unlisted(platformEgressRuntime)}
+        </Text>
       ),
     }),
+    ...(platformEgressRuntime === null &&
+      egress.length > 0 && {
+        'Extra egress': (
+          <Flex direction="column" gap="1">
+            {egress.map(origin => (
+              <Text key={origin} variant="body-medium" style={MONO}>
+                {origin}
+              </Text>
+            ))}
+          </Flex>
+        ),
+      }),
     ...(!releaseDetailsUnavailable && {
       'Deployed by': <DeployedByValue agent={agent} />,
     }),
