@@ -27,13 +27,15 @@ const UNKNOWN: PortalAssistant = { agent: undefined, availability: 'unknown' };
  * `defaultAgent`, the home installation's first, chosen as on the home page).
  *
  * An agent is offered only once nothing ahead of it can still turn up:
- * `unknown` while the config loads, while a configured role could still
- * resolve (the agents still loading, or the configured one's session check
- * still out), and while the first installation's default is still being
- * checked, or an installation's agent-manager has yet to say which agent
- * is its default. A click then never starts a session with an agent that a moment
- * later would not have been chosen. `unavailable` once all has loaded
- * without one.
+ * `unknown` while the config loads, while any installation's agents are
+ * still loading (one that answers later may sort ahead of the default found
+ * so far, or run the configured `<namespace>/<name>` too, which makes it
+ * ambiguous, so the match is decided only once every installation has
+ * answered), while the configured agent's session check is still out, while
+ * the first installation's default is still being checked, and while an
+ * installation's agent-manager has yet to say which agent is its default. A
+ * click then never starts a session with an agent that a moment later would
+ * not have been chosen. `unavailable` once all has loaded without one.
  *
  * Reads `useAgents`, so it must be called under an `AgentsDataProvider`.
  */
@@ -43,10 +45,12 @@ export function usePortalAssistant(): PortalAssistant {
   const installations = useMemo(() => defaultAgentInstallations(rows), [rows]);
   const defaults = useDefaultAgents(installations);
 
-  if (isLoadingConfig) {
+  // Every installation's agents first: one still loading could sort ahead
+  // of a default found so far, or name the configured agent again and so
+  // make a two-part reference ambiguous.
+  if (isLoadingConfig || isLoading || isLoadingMore) {
     return UNKNOWN;
   }
-  const rowsSettled = !isLoading && !isLoadingMore;
 
   const roleName = readMetaAgents(config).portalAssistant;
   if (roleName) {
@@ -54,7 +58,7 @@ export function usePortalAssistant(): PortalAssistant {
     if (configured && isStartableAgent(configured)) {
       return { agent: configured, availability: 'available' };
     }
-    if (!rowsSettled || (configured && isAwaitingSessionCheck(configured))) {
+    if (configured && isAwaitingSessionCheck(configured)) {
       return UNKNOWN;
     }
   }
@@ -74,7 +78,5 @@ export function usePortalAssistant(): PortalAssistant {
       return UNKNOWN;
     }
   }
-  return rowsSettled
-    ? { agent: undefined, availability: 'unavailable' }
-    : UNKNOWN;
+  return { agent: undefined, availability: 'unavailable' };
 }

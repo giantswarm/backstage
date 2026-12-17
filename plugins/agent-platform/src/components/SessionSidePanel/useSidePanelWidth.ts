@@ -113,12 +113,17 @@ function previewWidth(width: number | undefined) {
 /**
  * Sets and remembers the width, within the window's bounds, and ends a
  * preview. A width that leaves the panel as it was shown is not remembered,
- * so a press on the edge in a narrow window keeps a wider chosen width.
+ * so a press on the edge where the window or the page clamps it (End, or a
+ * drag past the limit, in a narrow window or a wizard's frame) keeps a wider
+ * chosen width. `wasShown` is that width, as the page showed it before the
+ * press or the drag; without it, the shared width as the window clamps it.
  */
-function setWidth(width: number) {
+function setWidth(width: number, wasShown?: number) {
   const next = clampSidePanelWidth(width, window.innerWidth);
   preview = undefined;
-  if (next !== clampSidePanelWidth(chosenWidth(), window.innerWidth)) {
+  const before =
+    wasShown ?? clampSidePanelWidth(chosenWidth(), window.innerWidth);
+  if (next !== before) {
     preferred = next;
     storeWidth(next);
   }
@@ -141,7 +146,11 @@ export type SidePanelWidth = {
   maxWidth: number;
   /** Shows a width without remembering it, for a drag; `undefined` ends it. */
   previewWidth: (width: number | undefined) => void;
-  setWidth: (width: number) => void;
+  /**
+   * Sets and remembers a width; `wasShown`, the width the page showed before,
+   * where it clamps the shared one further than the window does.
+   */
+  setWidth: (width: number, wasShown?: number) => void;
   resetWidth: () => void;
 };
 

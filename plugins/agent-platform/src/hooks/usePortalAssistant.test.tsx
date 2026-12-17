@@ -152,6 +152,67 @@ describe('usePortalAssistant', () => {
     });
   });
 
+  it("waits for every installation before offering a default, since one still loading may sort ahead and name its own", () => {
+    // The home installation names no default; beta has answered with one,
+    // and alpha, which sorts ahead of beta, is still loading.
+    const betaDefault = agent('beta', 'kagent', 'beta-default');
+    rows = [betaDefault];
+    defaultIds = new Set([betaDefault.id]);
+    agentsLoadingMore = true;
+    const { result, rerender } = renderHook(() => usePortalAssistant());
+    expect(result.current).toEqual({
+      agent: undefined,
+      availability: 'unknown',
+    });
+
+    const alphaDefault = agent('alpha', 'kagent', 'alpha-default');
+    rows = [alphaDefault, betaDefault];
+    defaultIds = new Set([alphaDefault.id, betaDefault.id]);
+    agentsLoadingMore = false;
+    rerender();
+    expect(result.current).toEqual({
+      agent: alphaDefault,
+      availability: 'available',
+    });
+  });
+
+  it('decides a two-part portalAssistant only once every installation has answered', () => {
+    // kagent/helper matches one row while another installation is still
+    // loading; once it answers with the same agent, the name is ambiguous.
+    configured = 'kagent/helper';
+    rows = [helper, fallback];
+    agentsLoadingMore = true;
+    const { result, rerender } = renderHook(() => usePortalAssistant());
+    expect(result.current).toEqual({
+      agent: undefined,
+      availability: 'unknown',
+    });
+
+    rows = [helper, fallback, agent('fennel', 'kagent', 'helper')];
+    agentsLoadingMore = false;
+    rerender();
+    // Ambiguous, so it resolves to nothing, as every role does, and the
+    // default serves.
+    expect(result.current).toEqual({
+      agent: fallback,
+      availability: 'available',
+    });
+  });
+
+  it('offers a configured agent once every installation has answered', () => {
+    configured = 'meadow/kagent/helper';
+    agentsLoadingMore = true;
+    const { result, rerender } = renderHook(() => usePortalAssistant());
+    expect(result.current.availability).toBe('unknown');
+
+    agentsLoadingMore = false;
+    rerender();
+    expect(result.current).toEqual({
+      agent: helper,
+      availability: 'available',
+    });
+  });
+
   it("waits for the configured agent's session check, rather than offer the default", () => {
     configured = 'kagent/helper';
     rows = [
