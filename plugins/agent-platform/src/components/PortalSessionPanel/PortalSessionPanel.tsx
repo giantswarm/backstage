@@ -1,0 +1,282 @@
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import { Alert, Button, Flex, Text } from '@backstage/ui';
+import { makeStyles, useMediaQuery } from '@material-ui/core';
+import { Progress } from '@backstage/core-components';
+import type { AgentSessionPanelRequest } from '@giantswarm/backstage-plugin-agent-platform-react';
+import {
+  SHELL_SIDE_PANEL_INSET,
+  usePhoneLayout,
+} from '@giantswarm/backstage-plugin-ui-react';
+
+import type { AgentSessionPanel } from '../../apis/AgentSessionPanel';
+import { useAgentAvatarUrl } from '../../hooks/useAgentAvatarUrl';
+import { useCreateSession } from '../../hooks/useCreateSession';
+import { usePortalAssistant } from '../../hooks/usePortalAssistant';
+import { AgentPlatformCookieAuth } from '../AgentPlatformCookieAuth';
+import type { AgentRow } from '../AgentsDataProvider';
+import { AgentsDataProvider } from '../AgentsDataProvider';
+import { ModelConfigsProvider } from '../ModelConfigsProvider';
+import { OrganizationDirectoryProvider } from '../OrganizationDirectoryProvider';
+import { QueryClientProvider } from '../QueryClientProvider';
+import { SessionPanelConversation } from '../SessionPanelConversation';
+import {
+  SESSION_SIDE_PANEL_WIDTH,
+  SessionSidePanel,
+} from '../SessionSidePanel';
+
+/**
+ * From this window width the panel docks beside the page: the rail and the
+ * panel leave the page about 640px. Narrower, it covers the screen.
+ */
+const DOCKED_QUERY = '(min-width: 1280px)';
+
+const useStyles = makeStyles(theme => ({
+  status: {
+    padding: theme.spacing(2),
+  },
+}));
+
+/** A request the panel was opened with, numbered so each one starts afresh. */
+type OpenRequest = AgentSessionPanelRequest & { key: number };
+
+/**
+ * Whether the document is on a page of the Agent Platform shell: the app's
+ * `AgentShellThemeRoot` marks the document's root with `data-agent-shell`
+ * there, and only there.
+ */
+function useShellDocument(): boolean {
+  const read = () => document.documentElement.hasAttribute('data-agent-shell');
+  const [inShell, setInShell] = useState(read);
+  useEffect(() => {
+    const observer = new MutationObserver(() => setInShell(read()));
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-agent-shell'],
+    });
+    setInShell(read());
+    return () => observer.disconnect();
+  }, []);
+  return inShell;
+}
+
+/**
+ * The session panel the shell's "Inspect with AI" and "Troubleshoot with AI"
+ * buttons open (`AgentPromptButton`, through `agentSessionPanelApiRef`).
+ *
+ * Mounted once, at the app's root (`app-root-element:agent-platform/session-panel`,
+ * through `SessionPanelGate`), outside the routes, so moving to another page leaves it, and its session,
+ * where they are. It loads nothing until a button that can open it is on
+ * screen; from then it works out its agent (`usePortalAssistant`) and tells
+ * the buttons whether to show. A click starts a new session with the page's
+ * prompt and shows it here, as the create-agent assist does; a later click
+ * starts another. Closing only hides it. On a classic page it is not shown.
+ */
+export function PortalSessionPanel({ panel }: { panel: AgentSessionPanel }) {
+  const interested = useSyncExternalStore(
+    panel.subscribeInterest,
+    panel.hasInterest,
+  );
+  const [request, setRequest] = useState<OpenRequest>();
+  const [isOpen, setOpen] = useState(false);
+  // Where focus goes back to on closing: the button that opened the panel,
+  // while it is still on the page.
+  const opener = useRef<HTMLElement | null>(null);
+
+  useEffect(
+    () =>
+      panel.registerOpener(next => {
+        opener.current =
+          document.activeElement instanceof HTMLElement
+            ? document.activeElement
+            : null;
+        setRequest(previous => ({ ...next, key: (previous?.key ?? 0) + 1 }));
+        setOpen(true);
+      }),
+    [panel],
+  );
+
+  const handleClose = useCallback(() => {
+    setOpen(false);
+    if (opener.current?.isConnected) {
+      opener.current.focus();
+    }
+  }, []);
+
+  if (!interested && !request) {
+    return null;
+  }
+  return (
+    <QueryClientProvider>
+      <OrganizationDirectoryProvider>
+        <ModelConfigsProvider>
+          <AgentsDataProvider>
+            <PanelController
+              panel={panel}
+              request={request}
+              isOpen={isOpen}
+              onClose={handleClose}
+            />
+          </AgentsDataProvider>
+        </ModelConfigsProvider>
+      </OrganizationDirectoryProvider>
+    </QueryClientProvider>
+  );
+}
+
+function PanelController({
+  panel,
+  request,
+  isOpen,
+  onClose,
+}: {
+  panel: AgentSessionPanel;
+  request: OpenRequest | undefined;
+  isOpen: boolean;
+  onClose: () => void;
+}) {
+  const { agent, availability } = usePortalAssistant();
+  useEffect(() => {
+    panel.setAvailability(availability);
+  }, [panel, availability]);
+  // Back to not known when the panel stops working it out, so a button that
+  // comes later waits for the answer instead of reading a stale one.
+  useEffect(() => () => panel.setAvailability('unknown'), [panel]);
+
+  if (!request || !agent) {
+    return null;
+  }
+  return (
+    <PanelSession
+      key={request.key}
+      agent={agent}
+      request={request}
+      isOpen={isOpen}
+      onClose={onClose}
+    />
+  );
+}
+
+function PanelSession({
+  agent: agentAtOpening,
+  request,
+  isOpen,
+  onClose,
+}: {
+  agent: AgentRow;
+  request: OpenRequest;
+  isOpen: boolean;
+  onClose: () => void;
+}) {
+  const classes = useStyles();
+  // The agent the session was started with, whatever the resolution says
+  // later (a refreshed list, a changed config).
+  const [agent] = useState(agentAtOpening);
+  const creation = useCreateSession('sessionPanel');
+  const [sessionId, setSessionId] = useState<string>();
+
+  const { createSession } = creation;
+  const start = useCallback(() => {
+    createSession({ agent, prompt: request.prompt, title: request.title })
+      .then(setSessionId)
+      // Shown from the hook's `error`, with Try again.
+      .catch(() => {});
+  }, [createSession, agent, request.prompt, request.title]);
+
+  // Once per request: the panel was opened in order to start it.
+  const started = useRef(false);
+  useEffect(() => {
+    if (!started.current) {
+      started.current = true;
+      start();
+    }
+  }, [start]);
+
+  const inShell = useShellDocument();
+  const isPhone = usePhoneLayout();
+  const wide = useMediaQuery(DOCKED_QUERY, { noSsr: true });
+  const docked = wide && !isPhone;
+  const isShown = isOpen && inShell;
+
+  // The shell's content region keeps clear of the docked panel.
+  useEffect(() => {
+    if (!isShown || !docked) {
+      return undefined;
+    }
+    const root = document.documentElement;
+    root.style.setProperty(
+      SHELL_SIDE_PANEL_INSET,
+      `${SESSION_SIDE_PANEL_WIDTH}px`,
+    );
+    return () => {
+      root.style.removeProperty(SHELL_SIDE_PANEL_INSET);
+    };
+  }, [isShown, docked]);
+
+  const buildAvatarUrl = useAgentAvatarUrl();
+  const avatarUrl = buildAvatarUrl(agent.installation, agent.technicalName, {
+    size: 48,
+  });
+
+  let body;
+  if (sessionId) {
+    body = (
+      <SessionPanelConversation
+        installation={agent.installation}
+        sessionId={sessionId}
+        agent={{ namespace: agent.namespace, name: agent.technicalName }}
+        agentName={agent.name}
+        agentAvatarUrl={avatarUrl}
+        firstMessage={request.prompt}
+      />
+    );
+  } else if (creation.error) {
+    body = (
+      <Flex direction="column" gap="3" className={classes.status}>
+        <Alert
+          status="danger"
+          title="The session could not be started"
+          description={creation.error.message}
+        />
+        <div>
+          <Button
+            variant="secondary"
+            onPress={start}
+            loading={creation.isCreating}
+          >
+            Try again
+          </Button>
+        </div>
+      </Flex>
+    );
+  } else {
+    body = (
+      <Flex direction="column" gap="2" className={classes.status}>
+        <Text variant="body-medium">Starting a session with {agent.name}…</Text>
+        <Progress aria-label={`Starting a session with ${agent.name}`} />
+      </Flex>
+    );
+  }
+
+  return (
+    <AgentPlatformCookieAuth>
+      <SessionSidePanel
+        isOpen={isShown}
+        onClose={onClose}
+        docked={docked}
+        label={`Session with ${agent.name}`}
+        agentName={agent.name}
+        agentAvatarUrl={avatarUrl}
+        description="Stays open while you move around the portal."
+        closeLabel="Close session panel"
+      >
+        {body}
+      </SessionSidePanel>
+    </AgentPlatformCookieAuth>
+  );
+}

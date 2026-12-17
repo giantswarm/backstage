@@ -20,7 +20,7 @@ import {
   Cluster,
   HelmRelease,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
-import { AIChatButtonBui } from '@giantswarm/backstage-plugin-ai-chat-react';
+import { AgentPromptButton } from '@giantswarm/backstage-plugin-agent-platform-react';
 import { calculateClusterStatus } from '../utils';
 import { ClusterStatuses } from '../ClusterStatus';
 
@@ -215,7 +215,7 @@ export const ClusterLayout = ({
           <Flex gap="2" align="center">
             {actions}
             {cluster ? (
-              <AIChatButtonBui
+              <AgentPromptButton
                 troubleshoot={
                   calculateClusterStatus(cluster) !== ClusterStatuses.Ready
                 }
@@ -223,6 +223,7 @@ export const ClusterLayout = ({
                   {
                     label: 'AI Chat',
                     message: getAIChatMessage(cluster, installationName),
+                    title: `Cluster ${cluster.getName()}`,
                   },
                 ]}
               />

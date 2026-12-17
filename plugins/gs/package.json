@@ -66,6 +66,7 @@
     "@backstage/theme": "backstage:^",
     "@backstage/types": "backstage:^",
     "@backstage/ui": "backstage:^",
+    "@giantswarm/backstage-plugin-agent-platform-react": "workspace:^",
     "@giantswarm/backstage-plugin-ai-chat-react": "workspace:^",
     "@giantswarm/backstage-plugin-analytics-react": "workspace:^",
     "@giantswarm/backstage-plugin-flux-react": "^0.15.1",

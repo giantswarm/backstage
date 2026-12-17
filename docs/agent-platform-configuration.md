@@ -394,14 +394,17 @@ matched only against the agents each viewer can currently see, so an agent with
 the same namespace and name on another installation can win for a viewer who
 sees that installation but not the intended one.
 
-| Role                 | Lights up                                                                                | Consumer                                     |
-| -------------------- | ---------------------------------------------------------------------------------------- | -------------------------------------------- |
-| `generalInformation` | The Agents tab's helper banner                                                           | `AgentsHelperBanner`                         |
-| `agentManagement`    | The create flow's helper, which drafts the agent's instructions in a side chat           | `CreateAgentAssist`                          |
-| `skillEvaluation`    | A skill's **Evaluate with <agent>**, a session with this agent about the skill           | `SkillDetailPage`                            |
-| `skillCreation`      | Add and Edit skill: a hand-off into a session with this agent for complex, nested skills | `SkillCreationAssist`                        |
-| `workflowManagement` | Creating and editing workflows through a session with this agent                         | `WorkflowCreateAssist`, `WorkflowEditAssist` |
-| `platformOperations` | **Nothing yet.** No UI reads it.                                                         | —                                            |
+| Role                 | Lights up                                                                                                                 | Consumer                                     |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| `generalInformation` | The Agents tab's helper banner                                                                                            | `AgentsHelperBanner`                         |
+| `agentManagement`    | The create flow's helper, which drafts the agent's instructions in a side chat                                            | `CreateAgentAssist`                          |
+| `skillEvaluation`    | A skill's **Evaluate with <agent>**, a session with this agent about the skill                                            | `SkillDetailPage`                            |
+| `skillCreation`      | Add and Edit skill: a hand-off into a session with this agent for complex, nested skills                                  | `SkillCreationAssist`                        |
+| `workflowManagement` | Creating and editing workflows through a session with this agent                                                          | `WorkflowCreateAssist`, `WorkflowEditAssist` |
+| `platformOperations` | **Nothing yet.** No UI reads it.                                                                                          | —                                            |
+| `portalAssistant`    | The **Inspect with AI** and **Troubleshoot with AI** buttons in the shell: a session with this agent in the session panel | `PortalSessionPanel`                         |
+
+`portalAssistant` is the one role with a fallback: unset, or naming no agent a session can start with, the buttons use the installation's default agent (agent-manager's `defaultAgent`, the home installation's first), and hide only when there is none. See "The session panel" in [`agent-platform.md`](agent-platform.md).
 
 ```yaml
 agentPlatform:
@@ -410,6 +413,7 @@ agentPlatform:
     agentManagement: kagent/swarm-operator
     skillEvaluation: kagent/skill-evaluator
     skillCreation: gazelle/kagent/skill-creator
+    portalAssistant: kagent/swarmgeist
 ```
 
 Meta-agents are ordinary agents; the lab's example set is in

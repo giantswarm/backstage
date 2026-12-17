@@ -88,6 +88,13 @@ roadmap:
 
 agentPlatform:
   fixtures: true
+  # Meta-agent roles on seeded agents (docs/agent-platform-configuration.md),
+  # so the features they light up show: the create flow's assist
+  # (agentManagement) and the session panel the shell's "Inspect with AI" and
+  # "Troubleshoot with AI" buttons open (portalAssistant).
+  metaAgents:
+    agentManagement: meadow/agents-bramble-heather-c333b/yarrow-chicory
+    portalAssistant: meadow/agents-juniper-sage-20107/laurel-foxglove
   # The context window of the model the seeded agents run on
   # (FIXTURE_AGENT_MODEL), so a session's context chip shows its ring and share.
   # Merged into app-config.yaml's table, which names only Claude models.

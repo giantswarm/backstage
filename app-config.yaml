@@ -505,6 +505,7 @@ agentPlatform:
   #   platformOperations: kagent/platform-manager
   #   skillEvaluation: kagent/skill-evaluator
   #   skillCreation: kagent/skill-creator
+  #   portalAssistant: kagent/swarmgeist
   # Integrations living outside the portal that it points people at. `slack`
   # shows the dismissible "Use your agents right in Slack" banner on the
   # new-session home; leave it off until the installation's Slack integration
