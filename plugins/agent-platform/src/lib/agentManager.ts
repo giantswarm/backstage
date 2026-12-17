@@ -72,6 +72,7 @@ export const AGENT_MANAGER_TOOLS = {
   listModelConfigs: 'list_model_configs',
   listEgressPolicies: 'list_egress_policies',
   startSession: 'start_session',
+  getToolchainUsage: 'toolchain_users',
   listAgents: 'list_agents',
   moveAgent: 'move_agent',
   listOrganizations: 'list_organizations',
@@ -87,6 +88,12 @@ export const AGENT_MANAGER_TOOLS = {
   deleteOrganizationObject: 'delete_organization_object',
   replaceOrganizationCredential: 'replace_organization_credential',
 } as const;
+
+export type ToolchainUsage = {
+  agents: { namespace: string; name: string; toolchain: string }[];
+  sessions: { id: string; namespace: string; agent: string; image: string }[];
+  unreadable?: string[];
+};
 
 export type AgentManagerTool =
   (typeof AGENT_MANAGER_TOOLS)[keyof typeof AGENT_MANAGER_TOOLS];

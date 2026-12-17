@@ -34,6 +34,7 @@ import {
   type UpdateAgentCommitDryRun,
   type StartSessionRequest,
   type StartSessionResult,
+  type ToolchainUsage,
   type UpdateAgentResult,
   type ValidateAgentResult,
 } from '../lib/agentManager';
@@ -410,6 +411,13 @@ export class AgentManagerClient {
   /** What this installation's agent-manager composes and can do. */
   getInfo(): Promise<AgentManagerInfo> {
     return this.call<AgentManagerInfo>(AGENT_MANAGER_TOOLS.getInfo, {});
+  }
+
+  getToolchainUsage(name: string, version?: string): Promise<ToolchainUsage> {
+    return this.call<ToolchainUsage>(AGENT_MANAGER_TOOLS.getToolchainUsage, {
+      name,
+      version,
+    });
   }
 
   /** The dry run: the manifests a create would apply, and every violation. */
