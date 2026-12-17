@@ -38,6 +38,7 @@ import {
 import { toolchainsRouteRef } from '../../routes';
 import { ToolchainGrantPrompt } from '../ToolchainGrantPrompt';
 import { ToolchainReadFailure } from '../ToolchainReadFailure';
+import { DeprecateToolchainButton } from './DeprecateToolchainButton';
 
 /** The address's version: `?version=0.1.0`; absent, the newest. */
 export const VERSION_SEARCH_PARAM = 'version';
@@ -266,31 +267,46 @@ export function ToolchainDetailPage({
         </>
       }
       actions={
-        <Select
-          label="Version"
-          size="small"
-          options={toolchain.versions.map((candidate, index) => ({
-            id: imageTag(candidate),
-            label:
-              index === 0
-                ? `${imageTag(candidate)} (latest)`
-                : imageTag(candidate),
-          }))}
-          selectedKey={imageTag(toolchain.version)}
-          onSelectionChange={key =>
-            setSearchParams(
-              params => {
-                if (!key || key === imageTag(toolchain.versions[0])) {
-                  params.delete(VERSION_SEARCH_PARAM);
-                } else {
-                  params.set(VERSION_SEARCH_PARAM, String(key));
-                }
-                return params;
-              },
-              { replace: true },
-            )
-          }
-        />
+        <Flex gap="2">
+          <Select
+            label="Version"
+            size="small"
+            options={toolchain.versions.map(candidate => ({
+              id: imageTag(candidate),
+              label:
+                toolchain.published?.some(
+                  release =>
+                    release.version === candidate && release.deprecated,
+                ) || toolchain.deprecated
+                  ? `${imageTag(candidate)} (deprecated)`
+                  : imageTag(candidate),
+            }))}
+            selectedKey={imageTag(toolchain.version)}
+            onSelectionChange={key =>
+              setSearchParams(
+                params => {
+                  if (!key) {
+                    params.delete(VERSION_SEARCH_PARAM);
+                  } else {
+                    params.set(VERSION_SEARCH_PARAM, String(key));
+                  }
+                  return params;
+                },
+                { replace: true },
+              )
+            }
+          />
+          <DeprecateToolchainButton
+            key={JSON.stringify([
+              installation,
+              toolchain.repository,
+              name,
+              toolchain.version,
+            ])}
+            installation={installation}
+            toolchain={toolchain}
+          />
+        </Flex>
       }
     >
       <Flex direction="column" gap="2">

@@ -161,6 +161,11 @@ export const portalEvents = defineEvents({
       'A toolchain, tools a coding agent session mounts, was opened as a pull request in a toolchain source, as the signed-in person.',
     attributes: {},
   },
+  'AgentPlatform.toolchainDeprecated': {
+    description:
+      'A toolchain release or source-scoped set of releases was deprecated.',
+    attributes: {},
+  },
   'AgentPlatform.toolchainSourceAdded': {
     description:
       'A repository was added as a toolchain source, offered at once (an owner of the installation added it) or waiting for an owner to approve it.',
