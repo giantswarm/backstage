@@ -21,8 +21,7 @@ import {
   HelmRelease,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
 import { AgentPromptButton } from '@giantswarm/backstage-plugin-agent-platform-react';
-import { calculateClusterStatus } from '../utils';
-import { ClusterStatuses } from '../ClusterStatus';
+import { clusterAiPrompt } from '../utils';
 
 export type ClusterLayoutRouteProps = {
   path: string;
@@ -118,15 +117,23 @@ const PageContent = ({
   );
 };
 
-function getAIChatMessage(cluster: Cluster, installationName: string): string {
-  const name = cluster.getName();
-  const namespace = cluster.getNamespace();
-  const isTroubleshoot =
-    calculateClusterStatus(cluster) !== ClusterStatuses.Ready;
-
-  return isTroubleshoot
-    ? `Please read the cluster resource named '${name}' in namespace '${namespace}' on management cluster '${installationName}' and help me troubleshoot it.`
-    : `Please read the cluster resource named '${name}' in namespace '${namespace}' on management cluster '${installationName}', and show me basic details, so that I can ask further questions about it.`;
+function ClusterAiButton({
+  cluster,
+  installationName,
+}: {
+  cluster: Cluster;
+  installationName: string;
+}) {
+  const { troubleshoot, message, title } = clusterAiPrompt(
+    cluster,
+    installationName,
+  );
+  return (
+    <AgentPromptButton
+      troubleshoot={troubleshoot}
+      items={[{ label: 'AI Chat', message, title }]}
+    />
+  );
 }
 
 export interface ClusterLayoutProps {
@@ -215,17 +222,9 @@ export const ClusterLayout = ({
           <Flex gap="2" align="center">
             {actions}
             {cluster ? (
-              <AgentPromptButton
-                troubleshoot={
-                  calculateClusterStatus(cluster) !== ClusterStatuses.Ready
-                }
-                items={[
-                  {
-                    label: 'AI Chat',
-                    message: getAIChatMessage(cluster, installationName),
-                    title: `Cluster ${cluster.getName()}`,
-                  },
-                ]}
+              <ClusterAiButton
+                cluster={cluster}
+                installationName={installationName}
               />
             ) : null}
           </Flex>

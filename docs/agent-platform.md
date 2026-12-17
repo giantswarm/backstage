@@ -73,6 +73,10 @@ entry point `sessionPanel`, titled by the page) and shows it in the session
 panel beside the page; a later click starts another session. On classic pages
 the button is the legacy AI chat button and opens the AI Assistant's drawer.
 
+Today the shell's cluster page has the button, in its header, with the prompt
+of the classic cluster page (`clusterAiPrompt` in the gs plugin). The other
+legacy buttons stay as they are until their pages get shell versions.
+
 The panel (`PortalSessionPanel`) is mounted once at the app's root
 (`app-root-element:agent-platform/session-panel`, behind `SessionPanelGate`),
 outside the routes, so it stays open, with its session, while the person moves
