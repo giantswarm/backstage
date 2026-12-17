@@ -1,8 +1,8 @@
 import { useMemo } from 'react';
 import { useQueries } from '@tanstack/react-query';
 
-import { musterAgentManagerModelConfigsQueryKey } from '../lib/queryKeys';
 import { useAgentManagerClient } from './useAgentManager';
+import { modelConfigsQuery } from './useAgentManagerModelConfigs';
 
 /**
  * A namespace's models as agent-manager lists them: some (`ready`), none
@@ -22,22 +22,15 @@ export function useNamespaceModelStates(
 ): ReadonlyMap<string, NamespaceModelState> {
   const client = useAgentManagerClient(installation);
   const reads = useQueries({
-    queries: namespaces.map(namespace => ({
-      queryKey: musterAgentManagerModelConfigsQueryKey(
-        installation ?? '',
-        namespace,
-      ),
-      enabled: Boolean(client),
-      queryFn: () => client!.listModelConfigs(namespace),
-      retry: false,
-      staleTime: 60_000,
-    })),
+    queries: namespaces.map(namespace =>
+      modelConfigsQuery(client, installation ?? '', namespace, true),
+    ),
   });
   const states = namespaces.map((namespace, index): string => {
     const read = reads[index];
     let state: NamespaceModelState = 'reading';
     if (read?.data) {
-      state = read.data.length > 0 ? 'ready' : 'none';
+      state = read.data.modelConfigs.length > 0 ? 'ready' : 'none';
     } else if (read?.isError) {
       state = 'failed';
     }

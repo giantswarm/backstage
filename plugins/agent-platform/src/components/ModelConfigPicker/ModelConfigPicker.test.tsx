@@ -3,6 +3,7 @@ import { renderInTestApp } from '@backstage/frontend-test-utils';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import type { AgentManagerModelConfig } from '../../lib/agentManager';
 import {
   NewAgentFormProvider,
   useNewAgentForm,
@@ -90,17 +91,21 @@ jest.mock('../../hooks/useAgentManager', () => ({
 
 let mockDefaults: Record<string, string> = {};
 let mockUnresolved: string[] = [];
+let mockManagerModels: AgentManagerModelConfig[] | undefined;
 jest.mock('../../hooks/useAgentManagerModelConfigs', () => ({
   useAgentManagerModelConfigs: (_installation: string, namespace: string) => ({
-    modelConfigs: mockModelConfigs
-      .filter(mc => mc.getNamespace() === namespace)
-      .map(mc => ({
-        name: mc.getName(),
-        namespace,
-        accepted: true,
-        resolvedRefs: !mockUnresolved.includes(mc.getName()),
-        default: mockDefaults[namespace] === mc.getName(),
-      })),
+    fromModelManager: mockManagerModels !== undefined,
+    modelConfigs:
+      mockManagerModels ??
+      mockModelConfigs
+        .filter(mc => mc.getNamespace() === namespace)
+        .map(mc => ({
+          name: mc.getName(),
+          namespace,
+          accepted: true,
+          resolvedRefs: !mockUnresolved.includes(mc.getName()),
+          default: mockDefaults[namespace] === mc.getName(),
+        })),
     isLoading: false,
   }),
 }));
@@ -133,6 +138,45 @@ describe('ModelConfigPicker', () => {
     mockManaged = ['kagent'];
     mockDefaults = {};
     mockUnresolved = [];
+    mockManagerModels = undefined;
+  });
+
+  it('offers models returned by model-manager without a fleet-wide Kubernetes list', async () => {
+    mockModelConfigs = [modelConfig('legacy', 'Legacy model')];
+    mockManagerModels = [
+      {
+        name: 'subscription',
+        namespace: 'kagent',
+        model: 'gpt-test',
+        provider: 'OpenAI',
+        subscription: true,
+        accepted: true,
+        default: true,
+      },
+    ];
+
+    await renderPicker();
+
+    expect(
+      await screen.findByRole('radio', {
+        name: 'Select model ChatGPT (your subscription), default',
+      }),
+    ).toBeChecked();
+    expect(
+      screen.queryByRole('radio', { name: /Legacy model/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('uses an empty model-manager list even when the legacy inventory has models', async () => {
+    mockModelConfigs = [modelConfig('legacy', 'Legacy model')];
+    mockManagerModels = [];
+
+    await renderPicker();
+
+    expect(await screen.findByText('No models found')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('radio', { name: /Legacy model/i }),
+    ).not.toBeInTheDocument();
   });
 
   it('preselects the default agent-manager reports for the owner picked, Platform', async () => {
