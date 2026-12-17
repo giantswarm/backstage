@@ -20,11 +20,12 @@ import {
 
 describe('ModelManagerApiClient', () => {
   const callTool = jest.fn();
+  const listTools = jest.fn();
   const fetchMock = jest.fn();
   const getCluster = jest.fn();
   const getCredentials = jest.fn();
 
-  const musterApi = { callTool } as unknown as MusterApi;
+  const musterApi = { callTool, listTools } as unknown as MusterApi;
   const discoveryApi: DiscoveryApi = {
     getBaseUrl: async () => 'http://backend/api/agent-platform',
   };
@@ -55,6 +56,7 @@ describe('ModelManagerApiClient', () => {
 
   beforeEach(() => {
     callTool.mockReset();
+    listTools.mockReset().mockResolvedValue({ tools: [] });
     fetchMock.mockReset();
     getCluster.mockReset();
     getCredentials.mockReset();
@@ -74,7 +76,11 @@ describe('ModelManagerApiClient', () => {
     expect(backends[0].backend).toBe('ollama');
     expect(backends[0].capabilities.pull).toBe(true);
     expect(calls()).toEqual([
-      { name: 'x_model-manager_list_backends', args: {}, installation: 'lab' },
+      {
+        name: 'x_model-manager_list_serving_backends',
+        args: {},
+        installation: 'lab',
+      },
     ]);
     // No REST, no token of its own: the muster client carries the person.
     expect(fetchMock).not.toHaveBeenCalled();
@@ -87,7 +93,7 @@ describe('ModelManagerApiClient', () => {
     const backend = await buildClient().getBackend('lab');
 
     expect(backend.backend).toBe('ollama');
-    expect(calls()[0].name).toBe('x_model-manager_get_backend');
+    expect(calls()[0].name).toBe('x_model-manager_get_serving_backend');
   });
 
   it('answers an empty list for a model-manager with no backend registered yet, and refuses an answer without one', async () => {
@@ -113,6 +119,42 @@ describe('ModelManagerApiClient', () => {
     );
   });
 
+  it('includes KServe rollouts before their weights are downloaded', async () => {
+    callTool
+      .mockResolvedValueOnce({
+        models: [{ name: 'cached', backend: 'kserve', path: 'cached' }],
+      })
+      .mockResolvedValueOnce({
+        loaded: [
+          {
+            name: 'cached',
+            backend: 'kserve',
+            resource: 'cached',
+            kind: 'LLMInferenceService',
+          },
+          {
+            name: 'hf/model',
+            backend: 'kserve',
+            resource: 'starting',
+            kind: 'LLMInferenceService',
+            phase: 'downloadingWeights',
+            modelConfig: { name: 'starting', namespace: 'kagent' },
+          },
+        ],
+      });
+
+    expect(await buildClient().listModels('lab')).toEqual([
+      expect.objectContaining({ name: 'cached' }),
+      expect.objectContaining({
+        name: 'hf/model',
+        path: 'starting',
+        downloaded: false,
+        running: expect.objectContaining({ phase: 'downloadingWeights' }),
+        modelConfig: expect.objectContaining({ name: 'starting' }),
+      }),
+    ]);
+  });
+
   it('scopes reads and mutations to a backend only when asked', async () => {
     callTool.mockResolvedValue({ models: [] });
     const client = buildClient();
@@ -125,25 +167,38 @@ describe('ModelManagerApiClient', () => {
     await client.unloadModel('lab', 'qwen3:0.6b', { backend: 'ollama' });
 
     expect(calls()).toEqual([
-      { name: 'x_model-manager_list_models', args: {}, installation: 'lab' },
       {
-        name: 'x_model-manager_list_models',
+        name: 'x_model-manager_list_downloaded_models',
+        args: {},
+        installation: 'lab',
+      },
+      {
+        name: 'x_model-manager_list_served_models',
+        args: {},
+        installation: 'lab',
+      },
+      {
+        name: 'x_model-manager_list_downloaded_models',
         args: { backend: 'lemonade' },
         installation: 'lab',
       },
       {
-        name: 'x_model-manager_list_presets',
+        name: 'x_model-manager_list_serving_presets',
         args: { backend: 'kserve' },
         installation: 'lab',
       },
-      { name: 'x_model-manager_list_nodes', args: {}, installation: 'lab' },
       {
-        name: 'x_model-manager_list_loaded_models',
+        name: 'x_model-manager_list_serving_nodes',
+        args: {},
+        installation: 'lab',
+      },
+      {
+        name: 'x_model-manager_list_served_models',
         args: { backend: 'ollama' },
         installation: 'lab',
       },
       {
-        name: 'x_model-manager_unload_model',
+        name: 'x_model-manager_stop_serving_model',
         args: { model: 'qwen3:0.6b', backend: 'ollama' },
         installation: 'lab',
       },
@@ -164,11 +219,11 @@ describe('ModelManagerApiClient', () => {
     expect(pulled.job.id).toBe('910aff50c27e666b');
     expect(calls()).toEqual([
       {
-        name: 'x_model-manager_pull_model',
+        name: 'x_model-manager_download_model',
         // Fields the caller left out are not sent as null.
         args: {
           model: 'qwen2.5:0.5b',
-          wire: false,
+          createModelConfig: false,
           preset: 'qwen3-4b-instruct',
         },
         installation: 'lab',
@@ -184,7 +239,7 @@ describe('ModelManagerApiClient', () => {
     ).rejects.toMatchObject({ name: 'UpstreamError' });
   });
 
-  it('deletes with the model reference, and only sends unwire=false', async () => {
+  it('preserves the ModelConfig when asked to delete just the download', async () => {
     callTool.mockResolvedValue({ deleted: true });
     const client = buildClient();
 
@@ -197,12 +252,41 @@ describe('ModelManagerApiClient', () => {
 
     expect(calls().map(call => call.args)).toEqual([
       { model: 'hf.co/org/repo:Q4_K_M' },
-      { model: 'smollm2:135m', unwire: false },
+      { model: 'smollm2:135m', deleteModelConfig: false },
       { model: 'smollm2:135m', backend: 'ollama' },
     ]);
     expect(
-      calls().every(call => call.name === 'x_model-manager_delete_model'),
+      calls().every(
+        call => call.name === 'x_model-manager_delete_downloaded_model',
+      ),
     ).toBe(true);
+  });
+
+  it('uses the legacy delete arguments only when Muster advertises the alias', async () => {
+    callTool
+      .mockRejectedValueOnce(
+        new Error('tool not found: x_model-manager_delete_downloaded_model'),
+      )
+      .mockResolvedValueOnce({ deleted: true });
+    listTools.mockResolvedValueOnce({
+      tools: [{ name: 'x_model-manager_delete_model' }],
+    });
+
+    await buildClient().deleteModel('lab', 'smollm2:135m', { unwire: false });
+
+    expect(listTools).toHaveBeenCalledWith('lab');
+    expect(calls()).toEqual([
+      {
+        name: 'x_model-manager_delete_downloaded_model',
+        args: { model: 'smollm2:135m', deleteModelConfig: false },
+        installation: 'lab',
+      },
+      {
+        name: 'x_model-manager_delete_model',
+        args: { model: 'smollm2:135m', unwire: false },
+        installation: 'lab',
+      },
+    ]);
   });
 
   it('loads, wires and unwires with the model reference, by preset where given', async () => {
@@ -231,12 +315,12 @@ describe('ModelManagerApiClient', () => {
     expect(wired).toMatchObject({ name: 'qwen3-0-6b', namespace: 'kagent' });
     expect(calls()).toEqual([
       {
-        name: 'x_model-manager_load_model',
+        name: 'x_model-manager_serve_model',
         args: { model: 'qwen3:0.6b', keepAlive: '10m' },
         installation: 'lab',
       },
       {
-        name: 'x_model-manager_load_model',
+        name: 'x_model-manager_serve_model',
         args: { preset: 'qwen3-4b-instruct', backend: 'kserve' },
         installation: 'gpu',
       },
@@ -307,7 +391,7 @@ describe('ModelManagerApiClient', () => {
     expect(hits.map(hit => hit.id)).toEqual(['Qwen/Qwen3-4B']);
     expect(calls()).toEqual([
       {
-        name: 'x_model-manager_check_fit',
+        name: 'x_model-manager_check_model_fit',
         args: {
           model: 'Qwen/Qwen3-4B',
           preset: 'qwen3-4b-instruct',
@@ -317,7 +401,7 @@ describe('ModelManagerApiClient', () => {
         installation: 'gpu',
       },
       {
-        name: 'x_model-manager_search_models',
+        name: 'x_model-manager_search_model_catalog',
         args: { query: 'qwen', limit: 5 },
         installation: 'gpu',
       },
@@ -378,7 +462,7 @@ describe('ModelManagerApiClient', () => {
 
     it('keeps muster’s own answers: not connected, and its HTTP names', async () => {
       callTool.mockRejectedValueOnce(
-        new Error('tool not found: x_model-manager_list_models'),
+        new Error('tool not found: x_model-manager_list_downloaded_models'),
       );
       await expect(buildClient().listModels('lab')).rejects.toBeInstanceOf(
         ModelManagerNotConnectedError,

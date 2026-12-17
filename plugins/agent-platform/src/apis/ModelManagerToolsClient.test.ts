@@ -41,8 +41,12 @@ describe('ModelManagerToolsClient', () => {
       { dryRun: true },
     );
     expect(callTool).toHaveBeenCalledWith(
-      'x_model-manager_add_backend',
-      { kind: 'ollama', endpoint: 'http://ollama.lab:11434', dryRun: true },
+      'x_model-manager_add_serving_backend',
+      {
+        kind: 'ollama',
+        host: { endpoint: 'http://ollama.lab:11434' },
+        dryRun: true,
+      },
       'inst-1',
     );
     expect(result.document).toMatch(/^apiVersion/);
@@ -76,7 +80,7 @@ describe('ModelManagerToolsClient', () => {
     const plan = await client.removeBackend('ollama', { dryRun: true });
     await client.removeBackend('ollama', { mode: 'apply' });
     expect(callTool.mock.calls[0]).toEqual([
-      'x_model-manager_remove_backend',
+      'x_model-manager_remove_serving_backend',
       { kind: 'ollama', dryRun: true },
       'inst-1',
     ]);
@@ -111,7 +115,7 @@ describe('ModelManagerToolsClient', () => {
         backend: 'kserve',
       });
       expect(callTool).toHaveBeenCalledWith(
-        'x_model-manager_load_model',
+        'x_model-manager_serve_model',
         { model: 'qwen3-8b-fp8', backend: 'kserve' },
         'inst-1',
       );
@@ -149,8 +153,11 @@ describe('ModelManagerToolsClient', () => {
     ).resolves.toEqual({ dryRun: true });
     const gone = new ModelManagerToolsClient(
       {
+        listTools: async () => ({ tools: [] }),
         callTool: async () => {
-          throw new Error('tool not found: x_model-manager_remove_backend');
+          throw new Error(
+            'tool not found: x_model-manager_remove_serving_backend',
+          );
         },
       } as unknown as MusterApi,
       'inst-1',
