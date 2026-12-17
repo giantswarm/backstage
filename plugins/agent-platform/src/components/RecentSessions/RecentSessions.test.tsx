@@ -1,10 +1,15 @@
 import type { ReactNode } from 'react';
 import { mockApis, renderInTestApp } from '@backstage/frontend-test-utils';
 import { StorageApi, storageApiRef } from '@backstage/core-plugin-api';
+import { ConfigReader } from '@backstage/config';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { KagentSession } from '@giantswarm/backstage-plugin-agent-platform-common';
+import {
+  __resetSignedInConfigForTests,
+  setSignedInConfig,
+} from '@giantswarm/backstage-plugin-gs-react';
 import { TOUCH_QUERY } from '@giantswarm/backstage-plugin-ui-react';
 import { declaredStyle } from '@giantswarm/backstage-plugin-ui-react/testUtils';
 import { Agent } from '@giantswarm/backstage-plugin-kubernetes-react';
@@ -25,31 +30,38 @@ import {
 import type { SessionRow } from '../SessionsDataProvider';
 
 let mockSessionEnd: 'signed-in-elsewhere' | undefined;
+const mockInventoryRouting = jest.fn();
 
-jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
-  ...jest.requireActual('@giantswarm/backstage-plugin-gs-react'),
-  useMainSessionEnd: () => mockSessionEnd,
-  applyInstallationScope: (installations: string[]) => installations,
-  useInstallations: () => ({
-    installations: [{ name: 'gazelle' }],
-    isLoading: false,
-  }),
-  useInstallationInventory: () => ({
-    entries: [],
-    isLoading: false,
-    isProbing: false,
-    installationsWith: (component: string) =>
-      component === 'kagent' ? ['gazelle'] : [],
-    refresh: () => {},
-  }),
-  useInstallationScope: () => ({
-    scope: 'all',
-    setScope: () => {},
-    installations: [],
-    isSingleInstallation: false,
-    isLoading: false,
-  }),
-}));
+jest.mock('@giantswarm/backstage-plugin-gs-react', () => {
+  const actual = jest.requireActual('@giantswarm/backstage-plugin-gs-react');
+  return {
+    ...actual,
+    useMainSessionEnd: () => mockSessionEnd,
+    applyInstallationScope: (installations: string[]) => installations,
+    useInstallations: () => ({
+      installations: [{ name: 'gazelle' }],
+      isLoading: false,
+    }),
+    useInstallationInventory() {
+      mockInventoryRouting(actual.useHomeRouting());
+      return {
+        entries: [],
+        isLoading: false,
+        isProbing: false,
+        installationsWith: (component: string) =>
+          component === 'kagent' ? ['gazelle'] : [],
+        refresh: () => {},
+      };
+    },
+    useInstallationScope: () => ({
+      scope: 'all',
+      setScope: () => {},
+      installations: [],
+      isSingleInstallation: false,
+      isLoading: false,
+    }),
+  };
+});
 
 let mockQueryClient: QueryClient;
 
@@ -190,6 +202,7 @@ beforeEach(() => {
   listSessions.mockReset();
   listSessionStates.mockReset();
   listInstallations.mockClear();
+  mockInventoryRouting.mockClear();
   mockOrganizationDirectoryRead.mockClear();
   mockPublicAgents = [];
   mockUseResources.mockReset();
@@ -211,6 +224,30 @@ beforeEach(() => {
 });
 
 describe('RecentSessions', () => {
+  it('inherits Home routing when the rail mounts its own session providers', async () => {
+    const homeRouting = { gazelle: { kagent: true, muster: true } };
+    setSignedInConfig(new ConfigReader({ homeRouting }));
+    try {
+      await renderInTestApp(
+        <AgentPlatformShellProviders home>
+          <RecentSessions shellRail />
+        </AgentPlatformShellProviders>,
+        {
+          apis: [
+            [kagentApiRef, kagentApi],
+            [storageApiRef, mockApis.storage()],
+          ],
+          mountedRoutes: { '/sessions': sessionsRouteRef },
+        },
+      );
+      await screen.findByText('Newest');
+      expect(mockInventoryRouting).toHaveBeenCalledWith(homeRouting);
+      expect(mockInventoryRouting).not.toHaveBeenCalledWith(undefined);
+    } finally {
+      __resetSignedInConfigForTests();
+    }
+  });
+
   it('lists the most recently started sessions, newest first, linked to their detail page', async () => {
     await renderRecent();
 
