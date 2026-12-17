@@ -14,6 +14,7 @@ import {
 } from '@giantswarm/backstage-plugin-ui-react';
 import {
   AgentTagSource,
+  SessionPanelGate,
   SkillTagSource,
 } from '@giantswarm/backstage-plugin-agent-platform';
 import {
@@ -49,6 +50,12 @@ const TAG_SOURCES: readonly TagSource[] = [
  * classic sidebar. The rail's width, which the person can change, is shared
  * by the rail and the content region beside it (`RailWidthProvider`); off the
  * shell the provider does no work.
+ *
+ * The session panel the shell's AI buttons open (agent-platform's
+ * `SessionPanelGate`) is mounted here, once, beside the pages rather than in
+ * a route, so it keeps its session while the person moves around, and inside
+ * the shell's providers, so it tells time and behaves as the shell's pages
+ * do. It renders into `<body>` and hides itself on classic pages.
  */
 function AgentShellLayout({
   nav,
@@ -84,6 +91,9 @@ function AgentShellLayout({
               </PhonePinState>
             </SidebarPage>
           </RailWidthProvider>
+          <TagVocabularyProvider sources={TAG_SOURCES}>
+            <SessionPanelGate />
+          </TagVocabularyProvider>
         </ShellDocumentTitleProvider>
       </ShellScopeProvider>
     </DateTimeZoneProvider>

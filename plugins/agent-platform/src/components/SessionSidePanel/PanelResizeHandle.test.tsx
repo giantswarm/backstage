@@ -128,6 +128,42 @@ describe('side panel width', () => {
     setItem.mockRestore();
   });
 
+  it("keeps a wider chosen width when a resize ends at the page's own cap", () => {
+    jest.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => {
+      callback(0);
+      return 1;
+    });
+    // Chosen 900; the window holds 800; the page (the wizard frame) caps it
+    // at 700, so 700 is shown.
+    window.localStorage.setItem(SIDE_PANEL_WIDTH_STORAGE_KEY, '900');
+    render(
+      <>
+        <PanelResizeHandle controls="panel" width={700} maxWidth={700} />
+        <Width />
+      </>,
+    );
+    const edge = screen.getByRole('separator', { name: 'Resize panel' });
+    const stored = () =>
+      window.localStorage.getItem(SIDE_PANEL_WIDTH_STORAGE_KEY);
+
+    fireEvent.keyDown(edge, { key: 'End' });
+    expect(stored()).toBe('900');
+    fireEvent.keyDown(edge, { key: 'ArrowLeft' });
+    expect(stored()).toBe('900');
+    fireEvent.pointerDown(edge, { button: 0, clientX: 1000, pointerId: 1 });
+    fireEvent.pointerMove(edge, { clientX: 700, pointerId: 1 });
+    fireEvent.pointerUp(edge, { pointerId: 1 });
+    expect(stored()).toBe('900');
+    // Elsewhere, the session panel still opens at the chosen width as the
+    // window holds it.
+    expect(shown()).toBe(800);
+
+    // A width within the page's range is a choice, and is remembered.
+    fireEvent.keyDown(edge, { key: 'ArrowRight' });
+    expect(stored()).toBe('684');
+    jest.mocked(window.requestAnimationFrame).mockRestore();
+  });
+
   it('previews a drag and remembers it on release', () => {
     jest.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => {
       callback(0);
