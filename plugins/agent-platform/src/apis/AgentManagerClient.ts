@@ -23,6 +23,7 @@ import {
   splitAgentUpdate,
   agentPreconditionOf,
   proposalFailure,
+  refusalReason,
   preconditionOf,
   UNVERSIONED_WRITE,
   withoutPrecondition,
@@ -118,7 +119,7 @@ function partialWriteError(error: unknown, tool: AgentManagerTool): Error {
   if (error instanceof AgentManagerError) {
     return new PartialAgentWriteError(
       error.code,
-      `Saved: the agent's name, description, instructions and model. Not saved (${tool} refused it): what it can reach and its approval settings. ${error.message}`,
+      `Saved: the agent's name, description, instructions and model. Not saved (${tool} refused it): what it can reach and its approval settings. ${refusalReason(error)}`,
       tool,
       { cause: error },
     );

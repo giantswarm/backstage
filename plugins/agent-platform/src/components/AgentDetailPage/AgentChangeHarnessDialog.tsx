@@ -13,6 +13,7 @@ import { useValidateAgentUpdate } from '../../hooks/useValidateAgentUpdate';
 import type { UpdateAgentState } from '../../hooks/useUpdateAgent';
 import {
   agentWriteRefusalMessage,
+  isStaleWriteConflict,
   missingReleaseFile,
   type AgentUpdate,
   type AgentWritePrecondition,
@@ -192,6 +193,11 @@ export function AgentChangeHarnessDialog({
     candidate => missingReleaseFile(candidate) !== undefined,
   );
   const missing = missingReleaseFile(missingFailure);
+  // The pull request's dry run found the agent changed since it was read: a
+  // pull request now would be refused too, so nothing is offered.
+  const staleDryRun = isStaleWriteConflict(commitDryRun.failure)
+    ? commitDryRun.failure
+    : undefined;
 
   // The dry run's, else the write's.
   const notConnectedFailure = [failure, updating.failure].find(
@@ -199,7 +205,8 @@ export function AgentChangeHarnessDialog({
   );
   const notConnected = Boolean(notConnectedFailure);
   const isChecking = validated.isLoading || commitDryRun.isLoading;
-  const isRefused = Boolean(failure) || violations.length > 0;
+  const isRefused =
+    Boolean(failure) || Boolean(staleDryRun) || violations.length > 0;
 
   const current = choiceOrName(choices, currentName);
   const target = selected ? choiceOrName(choices, selected) : undefined;
@@ -356,6 +363,16 @@ export function AgentChangeHarnessDialog({
             }
             description={agentWriteRefusalMessage(
               failure,
+              'change its Harness',
+            )}
+          />
+        )}
+        {!failure && staleDryRun && (
+          <Alert
+            status="danger"
+            title="agent-manager refuses the change"
+            description={agentWriteRefusalMessage(
+              staleDryRun,
               'change its Harness',
             )}
           />

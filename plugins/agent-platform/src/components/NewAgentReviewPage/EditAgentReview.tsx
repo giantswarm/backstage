@@ -354,9 +354,13 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
     (committed.partial || committed.signature === signature);
   // A partial proposal locks whatever its last answer named: an earlier
   // write may have opened the pull request.
+  // A whole one locks once any of its writes named a pull request.
   const isCommitted =
     isShown &&
-    (Boolean(committed?.partial) || committed?.result?.commit !== undefined);
+    (Boolean(committed?.partial) ||
+      [...(committed?.result?.earlier ?? []), committed?.result].some(
+        answer => answer?.commit !== undefined,
+      ));
   // A proposal still running, from this visit to Review or an earlier one.
   const isProposing = Boolean(committed?.pending);
   // Leaving still asks first while part of the change was never proposed.

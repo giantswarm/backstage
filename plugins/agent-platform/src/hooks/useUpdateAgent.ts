@@ -8,6 +8,7 @@ import {
   AgentManagerNotConnectedError,
   agentPreconditionOf,
   proposalFailure,
+  refusalReason,
   preconditionOf,
   UNVERSIONED_WRITE,
   withoutPrecondition,
@@ -103,7 +104,7 @@ function approvalAfterSaveError(
       error.code,
       `${APPROVAL_AFTER_SAVE_PREFIX} Not saved (set_agent_approval refused it): ${approvalChangeLine(
         approval,
-      )}. ${error.message} Reload the agent before trying again.`,
+      )}. ${refusalReason(error)} Reload the agent before trying again.`,
       { cause: error },
     );
   }

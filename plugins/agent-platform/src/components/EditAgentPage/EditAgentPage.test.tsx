@@ -2025,6 +2025,32 @@ describe('EditAgentPage: tool approval saves', () => {
     expect(proposals(callTool)).toHaveLength(sent);
   });
 
+  it('stays locked after a whole split proposal whose last write named no pull request', async () => {
+    const user = userEvent.setup();
+    // update_agent opens #42; update_agent_access and set_agent_approval
+    // answer with no commit.
+    const { callTool } = await renderEdit(BASE, {
+      approval: true,
+      agent: { ...APPROVAL_AGENT, managed: 'gitops', etag: 'W/"as-read"' },
+      info: { ...INFO, capabilities: { commit: true } },
+    });
+    await changeAllAndReview(user);
+    const propose = await screen.findByRole('button', {
+      name: 'Propose changes as pull request',
+    });
+    await waitFor(() => expect(propose).toBeEnabled());
+    await user.click(propose);
+
+    expect(
+      await screen.findByRole('link', { name: /Review pull request/ }),
+    ).toHaveAttribute('href', PULL_REQUEST);
+    const sent = proposals(callTool).length;
+    const proposed = screen.getByRole('button', { name: 'Proposed' });
+    expect(proposed).toBeDisabled();
+    await user.click(proposed);
+    expect(proposals(callTool)).toHaveLength(sent);
+  });
+
   it('stays locked after a refused settings proposal whose access write named no pull request', async () => {
     const user = userEvent.setup();
     const { callTool } = await renderEdit(BASE, {
@@ -2431,20 +2457,19 @@ describe('EditAgentPage: tool approval saves', () => {
     ).toEqual([]);
   });
 
-  it('says what landed when a stale etag stops a later write of the save', async () => {
+  /** A save whose access write, after the first landed, is refused stale. */
+  async function partlySavedThenRefused(
+    agent: AgentManagerAgent,
+    refusal: string,
+  ) {
     const user = userEvent.setup();
-    const { callTool } = await renderEdit(BASE, {
-      approval: true,
-      agent: { ...APPROVAL_AGENT, etag: 'W/"pr-reviewer-7"' },
-    });
+    const { callTool } = await renderEdit(BASE, { approval: true, agent });
     await changeAllAndReview(user);
     const original = callTool.getMockImplementation()!;
     callTool.mockImplementation(
       async (name: string, args: Record<string, unknown>) => {
         if (name === 'x_agent-manager_update_agent_access') {
-          throw new Error(
-            'conflict: Operation cannot be fulfilled on helmreleases.helm.toolkit.fluxcd.io "pr-reviewer": the object has been modified; please apply your changes to the latest version and try again',
-          );
+          throw new Error(refusal);
         }
         return original(name, args);
       },
@@ -2460,11 +2485,28 @@ describe('EditAgentPage: tool approval saves', () => {
       screen.getByText(/Part of your change was saved, as said below/),
     ).toBeInTheDocument();
     expect(screen.queryByText(/so nothing was saved/)).toBeNull();
+    // What landed and what not, with the stale refusal in the shared words.
     expect(
       screen.getByText(
-        /Saved: the agent's name, description, instructions and model\./,
+        "Saved: the agent's name, description, instructions and model. Not saved (update_agent_access refused it): what it can reach and its approval settings. This agent changed since you opened it: someone changed it since it was read.",
       ),
     ).toBeInTheDocument();
+  }
+
+  it('says what landed when a stale etag stops a later write of the save', async () => {
+    await partlySavedThenRefused(
+      { ...APPROVAL_AGENT, etag: 'W/"pr-reviewer-7"' },
+      'conflict: Operation cannot be fulfilled on helmreleases.helm.toolkit.fluxcd.io "pr-reviewer": the object has been modified; please apply your changes to the latest version and try again',
+    );
+    expect(screen.queryByText(/has been modified/)).toBeNull();
+  });
+
+  it('says what landed in the same words when a stale generation stops a later write of the save', async () => {
+    await partlySavedThenRefused(
+      APPROVAL_AGENT,
+      'conflict: agent kagent/pr-reviewer changed since it was read (generation 8 now, expectedGeneration 7): read it again with get_agent and apply the change to what it holds now',
+    );
+    expect(screen.queryByText(/expectedGeneration 7/)).toBeNull();
   });
 
   it("saves nothing for an agent with settings while agent-manager's support cannot be told", async () => {

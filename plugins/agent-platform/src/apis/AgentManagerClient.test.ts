@@ -1133,7 +1133,7 @@ describe('AgentManagerClient split updates (tool approval)', () => {
       ],
     });
     await expect(write).rejects.toThrow(
-      /^Proposed: one pull request with part of the change.*nothing changed live\. Not proposed \(update_agent_access refused it\).*has been modified/,
+      /^Proposed: one pull request with part of the change.*nothing changed live\. Not proposed \(update_agent_access refused it\): the rest of the change\. This agent changed since you opened it: someone changed it since it was read\.$/,
     );
   });
 });

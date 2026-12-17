@@ -81,6 +81,8 @@ type Scenario = {
   violations?: Record<string, string[]>;
   validateError?: Error;
   updateError?: Error;
+  /** What the pull request's dry run throws (validate_agent passes). */
+  commitDryRunError?: Error;
   /** The dialog is open in commit mode: an agent applied from git. */
   commit?: boolean;
   /** The version of the agent the page read. */
@@ -110,6 +112,9 @@ function makeMusterApi(scenario: Scenario = {}) {
             throw scenario.updateError;
           }
           if (args.mode === 'commit' && args.dryRun) {
+            if (scenario.commitDryRunError) {
+              throw scenario.commitDryRunError;
+            }
             return {
               ...committedTo(),
               dryRun: true,
@@ -570,6 +575,45 @@ describe('AgentChangeHarnessDialog', () => {
       calls(callTool, 'update_agent').filter(args => !args.dryRun),
     ).toEqual([]);
   });
+
+  it.each([
+    [
+      'etag',
+      'conflict: Operation cannot be fulfilled on helmreleases.helm.toolkit.fluxcd.io "pr-reviewer": the object has been modified; please apply your changes to the latest version and try again',
+    ],
+    [
+      'generation',
+      'conflict: agent kagent/pr-reviewer changed since it was read (generation 8 now, expectedGeneration 7): read it again with get_agent and apply the change to what it holds now',
+    ],
+  ])(
+    'offers no pull request when its dry run meets a stale %s',
+    async (_kind, refusal) => {
+      const { callTool } = await renderDialog({
+        commit: true,
+        precondition: { etag: 'W/"pr-reviewer-7"' },
+        commitDryRunError: new Error(refusal),
+      });
+
+      await userEvent.click(
+        screen.getByRole('radio', { name: /Claude Code, Harness claude/ }),
+      );
+
+      expect(
+        await screen.findByText(
+          'This agent changed since you opened it. Nothing was changed. Close this dialog, reload the agent and change its Harness again.',
+        ),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText(/has been modified|expectedGeneration 7/),
+      ).toBeNull();
+      expect(
+        screen.getByRole('button', { name: 'Open pull request' }),
+      ).toBeDisabled();
+      expect(
+        calls(callTool, 'update_agent').filter(args => !args.dryRun),
+      ).toEqual([]);
+    },
+  );
 
   it('opens a pull request for an agent applied from git and shows it', async () => {
     const { callTool } = await renderDialog({

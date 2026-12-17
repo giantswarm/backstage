@@ -597,7 +597,7 @@ export function proposalFailure(
     return new PartialProposalError(
       error.code,
       failedTool,
-      error.message,
+      refusalReason(error),
       opened,
       { cause: error },
     );
@@ -1290,6 +1290,21 @@ export function agentWriteRefusalMessage(
  */
 export const UNVERSIONED_WRITE =
   'The agent may have changed since the write before, which named no version of it, so the rest was not written over a possible change by someone else. Reload the agent and make the rest of the change again.';
+
+/**
+ * The reason a message about part of a change quotes for the part refused: a
+ * stale etag or generation in one sentence whatever its wording (still read
+ * as stale by {@link isStaleWriteConflict}); anything else in
+ * agent-manager's words.
+ */
+export function refusalReason(failure: {
+  code?: AgentManagerErrorCode;
+  message: string;
+}): string {
+  return isStaleWriteConflict(failure) && failure.message !== UNVERSIONED_WRITE
+    ? `${STALE_AGENT_TITLE}: someone changed it since it was read.`
+    : failure.message;
+}
 
 /**
  * Whether a refusal is agent-manager's stale-write `conflict`: the agent
