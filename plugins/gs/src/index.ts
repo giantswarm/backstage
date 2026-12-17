@@ -38,6 +38,8 @@ export {
   PlatformClusterRoute,
   PlatformClustersPanel,
   PlatformClustersProvider,
+  PlatformEnvironmentRoute,
+  PlatformEnvironmentsPanel,
   PlatformLinksProvider,
   usePlatformClustersCount,
 } from './components/platform';

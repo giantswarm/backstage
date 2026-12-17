@@ -11,6 +11,8 @@ import {
   PlatformClusterRoute,
   PlatformClustersPanel,
   PlatformClustersProvider,
+  PlatformEnvironmentRoute,
+  PlatformEnvironmentsPanel,
   type PlatformLinks,
   PlatformLinksProvider,
   usePlatformClustersCount,
@@ -32,6 +34,8 @@ import {
 import {
   platformClusterRouteRef,
   platformClustersRouteRef,
+  platformEnvironmentRouteRef,
+  platformEnvironmentsRouteRef,
   platformNewClusterReviewRouteRef,
   platformNewClusterRouteRef,
   platformRouteRef,
@@ -40,6 +44,7 @@ import { PLATFORM_TAB_IDS, type PlatformTabId } from '../platformTabIds';
 
 const PLATFORM_TAB_TITLES: Record<PlatformTabId, string> = {
   clusters: 'Clusters',
+  environments: 'Environments',
 };
 
 const DEFAULT_TAB: PlatformTabId = PLATFORM_TAB_IDS[0];
@@ -65,16 +70,25 @@ function usePlatformLinks(): PlatformLinks {
   const platform = usePlatformPath();
   const clustersLink = useRouteRef(platformClustersRouteRef);
   const clusterLink = useRouteRef(platformClusterRouteRef);
+  const environmentsLink = useRouteRef(platformEnvironmentsRouteRef);
+  const environmentLink = useRouteRef(platformEnvironmentRouteRef);
   return useMemo(() => {
-    if (!clustersLink || !clusterLink) {
+    if (
+      !clustersLink ||
+      !clusterLink ||
+      !environmentsLink ||
+      !environmentLink
+    ) {
       throw new Error('The Platform page is not mounted at platformRouteRef');
     }
     return {
       platform,
       clusters: clustersLink(),
       cluster: params => clusterLink(params),
+      environments: environmentsLink(),
+      environment: name => environmentLink({ name }),
     };
-  }, [platform, clustersLink, clusterLink]);
+  }, [platform, clustersLink, clusterLink, environmentsLink, environmentLink]);
 }
 
 /** The create-cluster page's addresses, through this page's route refs. */
@@ -153,7 +167,11 @@ function PlatformTab({ tab }: { tab: PlatformTabId }) {
         count: sessionEnd || id !== 'clusters' ? undefined : clustersCount,
       }))}
     >
-      <PlatformClustersPanel createAction={createAction} />
+      {tab === 'environments' ? (
+        <PlatformEnvironmentsPanel />
+      ) : (
+        <PlatformClustersPanel createAction={createAction} />
+      )}
     </ShellPage>
   );
 }
@@ -162,8 +180,9 @@ function PlatformTab({ tab }: { tab: PlatformTabId }) {
  * The shell's Platform section, where the deployment turned it on: a tab per
  * area at `/platform/<tab>`, `/platform` opening the first, and a cluster's
  * page at `/platform/clusters/<installation>/<namespace>/<name>[/<tab>]`,
- * and creating one at `/platform/clusters/new[/review]`. Only Clusters exists
- * so far. Any other address goes to the first tab.
+ * and creating one at `/platform/clusters/new[/review]`; an environment's
+ * page at `/platform/environments/<installation>`. Any other address goes to
+ * the first tab.
  */
 export function PlatformPage() {
   return (
@@ -187,6 +206,10 @@ export function PlatformPage() {
             <Route
               path="clusters/:installationName/:namespace/:name/*"
               element={<PlatformClusterPageWithActions />}
+            />
+            <Route
+              path="environments/:name"
+              element={<PlatformEnvironmentRoute />}
             />
             <Route path="*" element={<DefaultTabRedirect />} />
           </Routes>

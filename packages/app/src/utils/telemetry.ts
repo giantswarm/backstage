@@ -950,6 +950,22 @@ export function getTelemetryPageViewPayload(rawPathname: string): {
       break;
     }
 
+    // An environment's page in the Platform section
+    // (`/platform/environments/<installation>`), the installation in no
+    // attribute. Anything below it only redirects.
+    case /^\/platform\/environments\/[^/]+(\/.*)?$/.test(pathname): {
+      const rest = segments.slice(3).join('/');
+      payload =
+        rest === ''
+          ? { page: 'Platform environment' }
+          : { page: 'Platform environment', view: 'redirect' };
+      route =
+        rest === ''
+          ? '/platform/environments/:installation'
+          : '/platform/environments/:installation/*';
+      break;
+    }
+
     // The shell's Platform section, where a deployment turned it on: the
     // bare path redirects to its first tab, Clusters. Any other address
     // only redirects to it.

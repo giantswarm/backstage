@@ -5,7 +5,7 @@ import {
   useMemo,
   useState,
 } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { makeStyles } from '@material-ui/core';
 import {
   Alert,
@@ -23,6 +23,7 @@ import {
 import {
   type CatalogFacet,
   CatalogFilterBar,
+  type CatalogFilterSelection,
   CatalogNoMatch,
   ColumnPicker,
   EmptyStateCard,
@@ -558,6 +559,38 @@ function UnlistedEnvironments({ everything }: { everything: boolean }) {
   );
 }
 
+/** The query parameter an environment's page narrows the list with. */
+export const ENVIRONMENT_PARAM = 'environment';
+
+/**
+ * The picks the list starts with: the view's, with the environment the
+ * address names (`?environment=<installation>`, an environment's page's
+ * link) picked instead of the view's environments. The parameter is taken
+ * off the address once read, so the filter bar owns the pick from then on.
+ */
+function useEnvironmentFromAddress(
+  selection: CatalogFilterSelection,
+): CatalogFilterSelection {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const environment = searchParams.get(ENVIRONMENT_PARAM);
+  const [initial] = useState(() =>
+    environment ? { ...selection, environment: [environment] } : selection,
+  );
+  useEffect(() => {
+    if (environment !== null) {
+      setSearchParams(
+        current => {
+          const next = new URLSearchParams(current);
+          next.delete(ENVIRONMENT_PARAM);
+          return next;
+        },
+        { replace: true },
+      );
+    }
+  }, [environment, setSearchParams]);
+  return initial;
+}
+
 /**
  * The Platform page's Clusters tab: every cluster the person can read, across
  * environments, searchable, filtered by environment, organization, status
@@ -604,11 +637,12 @@ export function PlatformClustersPanel({
     () => rows.filter(row => matchesQuery(search, searchText(row))),
     [rows, search],
   );
+  const initialSelection = useEnvironmentFromAddress(view.selection);
   const filters = useCatalogFilters({
     items: rows,
     searched,
     facets: CLUSTER_FACETS,
-    initialSelection: view.selection,
+    initialSelection,
   });
   const { selection } = filters;
   useEffect(() => updateView({ selection }), [selection, updateView]);

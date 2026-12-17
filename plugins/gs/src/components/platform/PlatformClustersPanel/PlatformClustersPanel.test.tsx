@@ -107,6 +107,8 @@ const LINKS: PlatformLinks = {
   clusters: '/platform/clusters',
   cluster: ({ installationName, namespace, name }) =>
     `/platform/clusters/${installationName}/${namespace}/${name}`,
+  environments: '/platform/environments',
+  environment: name => `/platform/environments/${name}`,
 };
 
 /** The panel under the view state, with the section's links or without. */
@@ -304,6 +306,24 @@ describe('PlatformClustersPanel', () => {
         screen.getByRole('button', { name: new RegExp(`Filter by ${field}`) }),
       ).toBeInTheDocument();
     }
+  });
+
+  it('narrows the list to the environment the address names, and takes it off the address', async () => {
+    function Search() {
+      return <output data-testid="search">{useLocation().search}</output>;
+    }
+    await renderInTestApp(
+      <>
+        {panel()}
+        <Search />
+      </>,
+      { initialRouteEntries: ['/platform/clusters?environment=fennel'] },
+    );
+    expect(names()).toEqual(['alder-birch']);
+    expect(
+      screen.getByRole('button', { name: /Filter by environment/ }),
+    ).toHaveTextContent('fennel');
+    expect(screen.getByTestId('search')).toHaveTextContent(/^$/);
   });
 
   it('searches by the start of words, as the shell’s other lists do', async () => {

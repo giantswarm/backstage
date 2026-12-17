@@ -15,6 +15,8 @@ const MockLinks = createContext<
         namespace: string;
         name: string;
       }) => string;
+      environments: string;
+      environment: (name: string) => string;
     }
   | undefined
 >(undefined);
@@ -43,6 +45,20 @@ jest.mock('@giantswarm/backstage-plugin-gs', () => ({
       >
         alder-birch
       </a>
+    );
+  },
+  PlatformEnvironmentsPanel: () => {
+    const links = useContext(MockLinks)!;
+    return <a href={links.environment('meadow')}>meadow</a>;
+  },
+  PlatformEnvironmentRoute: () => {
+    const { name } = useParams();
+    const links = useContext(MockLinks)!;
+    return (
+      <div data-testid="environment-page">
+        {name}
+        <a href={links.environments}>Environments</a>
+      </div>
     );
   },
   PlatformClusterRoute: () => {
@@ -120,5 +136,28 @@ describe('PlatformPage', () => {
       await screen.findByRole('link', { name: 'alder-birch' }),
     ).toBeInTheDocument();
     expect(screen.queryByTestId('cluster-page')).not.toBeInTheDocument();
+  });
+
+  it('links the environments list to each environment’s page', async () => {
+    await renderAt('/platform/environments');
+
+    expect(screen.getByRole('tab', { name: /Environments/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(screen.getByRole('link', { name: 'meadow' })).toHaveAttribute(
+      'href',
+      '/platform/environments/meadow',
+    );
+  });
+
+  it('opens an environment’s page at its address', async () => {
+    await renderAt('/platform/environments/meadow');
+
+    expect(screen.getByTestId('environment-page')).toHaveTextContent('meadow');
+    expect(screen.getByRole('link', { name: 'Environments' })).toHaveAttribute(
+      'href',
+      '/platform/environments',
+    );
   });
 });

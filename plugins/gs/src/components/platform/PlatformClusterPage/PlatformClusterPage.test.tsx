@@ -210,6 +210,8 @@ const LINKS: PlatformLinks = {
   clusters: '/platform/clusters',
   cluster: ({ installationName, namespace, name }) =>
     `/platform/clusters/${installationName}/${namespace}/${name}`,
+  environments: '/platform/environments',
+  environment: name => `/platform/environments/${name}`,
 };
 
 function clusterOf(

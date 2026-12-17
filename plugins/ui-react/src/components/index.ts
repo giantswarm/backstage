@@ -32,6 +32,7 @@ export * from './DisabledAction';
 export * from './DraftRestoredAlert';
 export * from './EffectBadge';
 export * from './EmptyStateCard';
+export * from './EntryCard';
 export * from './ErrorStatus';
 export * from './ExternalButtonLink';
 export * from './ExternalCellText';

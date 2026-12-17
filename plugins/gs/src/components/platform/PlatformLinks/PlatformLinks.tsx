@@ -12,6 +12,10 @@ export type PlatformLinks = {
   clusters: string;
   /** A cluster's page, `/platform/clusters/<installation>/<namespace>/<name>`. */
   cluster: (address: ClusterAddress) => string;
+  /** The environments list, `/platform/environments`. */
+  environments: string;
+  /** An environment's page, `/platform/environments/<installation>`. */
+  environment: (name: string) => string;
 };
 
 const PlatformLinksContext = createContext<PlatformLinks | undefined>(
