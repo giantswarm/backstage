@@ -1,6 +1,8 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderInTestApp } from '@backstage/frontend-test-utils';
+import { analyticsApiRef } from '@backstage/frontend-plugin-api';
+import { mockApis } from '@backstage/test-utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 import type { ToolchainDescribeResult } from '../../lib/toolchainManager';
@@ -11,6 +13,7 @@ const mockDescribe = jest.fn();
 const mockUsage = jest.fn();
 const mockDeprecate = jest.fn();
 const mockDescribeTool = jest.fn();
+const analyticsApi = mockApis.analytics.mock();
 jest.mock('@giantswarm/backstage-plugin-muster-react', () => ({
   ...jest.requireActual('@giantswarm/backstage-plugin-muster-react'),
   useMusterPluginApi: () => ({ describeTool: mockDescribeTool }),
@@ -70,6 +73,7 @@ function described(version: string): ToolchainDescribeResult {
 }
 
 beforeEach(() => {
+  jest.mocked(analyticsApi.captureEvent).mockClear();
   mockUsage.mockReset();
   mockDeprecate.mockReset();
   mockDescribeTool.mockReset().mockResolvedValue({});
@@ -87,6 +91,7 @@ function renderPage(path?: string) {
       <ToolchainDetailPage installation="gazelle" name="go" />
     </QueryClientProvider>,
     {
+      apis: [[analyticsApiRef, analyticsApi]],
       mountedRoutes: { '/customize/toolchains': toolchainsRouteRef },
       ...(path ? { initialRouteEntries: [path] } : {}),
     },
@@ -115,6 +120,9 @@ describe('ToolchainDetailPage', () => {
     ).toBeInTheDocument();
     expect(mockUsage).toHaveBeenCalledWith('go');
     expect(mockDeprecate).not.toHaveBeenCalled();
+    expect(analyticsApi.captureEvent).not.toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'AgentPlatform.toolchainDeprecated' }),
+    );
 
     await userEvent.click(
       within(dialog).getByRole('button', { name: 'Deprecate version' }),
@@ -128,6 +136,12 @@ describe('ToolchainDetailPage', () => {
       version: 'v0.2.0',
       reason: undefined,
     });
+    expect(analyticsApi.captureEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'AgentPlatform.toolchainDeprecated',
+        attributes: {},
+      }),
+    );
   });
 
   it('blocks confirmation when the usage preview fails', async () => {
