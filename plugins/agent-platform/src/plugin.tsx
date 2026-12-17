@@ -1,5 +1,6 @@
 import {
   ApiBlueprint,
+  AppRootElementBlueprint,
   type ConfigApi,
   configApiRef,
   coreExtensionData,
@@ -21,6 +22,9 @@ import {
 import { musterApiRef } from '@giantswarm/backstage-plugin-muster-react';
 import type { FixtureMcpServersLoader } from '@giantswarm/backstage-plugin-muster-react';
 import { lazyApi } from '@giantswarm/backstage-plugin-ui-react';
+import { agentSessionPanelApiRef } from '@giantswarm/backstage-plugin-agent-platform-react';
+import { AgentSessionPanel } from './apis/AgentSessionPanel';
+import { SessionPanelGate } from './components/PortalSessionPanel';
 import { FIXTURE_MCP_SERVERS } from '@giantswarm/backstage-plugin-gs-common';
 import {
   AGENT_SHELL_ON,
@@ -571,6 +575,29 @@ const workflowEditAssist = createExtension({
   },
 });
 
+// The session panel the shell's "Inspect with AI" and "Troubleshoot with AI"
+// buttons open (`AgentPromptButton` of agent-platform-react): the API the
+// buttons reach it through, and the panel itself, mounted once at the app's
+// root, outside the routes, so it stays open, with its session, while the
+// person moves around the portal. It renders nothing until such a button is
+// on screen.
+const sessionPanelApi = ApiBlueprint.make({
+  name: 'session-panel',
+  params: defineParams =>
+    defineParams({
+      api: agentSessionPanelApiRef,
+      deps: {},
+      factory: () => new AgentSessionPanel(),
+    }),
+});
+
+const sessionPanelElement = AppRootElementBlueprint.make({
+  name: 'session-panel',
+  params: {
+    element: <SessionPanelGate />,
+  },
+});
+
 export const agentPlatformPlugin = createFrontendPlugin({
   pluginId: 'agent-platform',
   featureFlags: [
@@ -598,6 +625,8 @@ export const agentPlatformPlugin = createFrontendPlugin({
     modelManagerApi,
     skillDiscoveryApi,
     fixtureMcpServers,
+    sessionPanelApi,
+    sessionPanelElement,
   ],
   routes: {
     root: rootRouteRef,

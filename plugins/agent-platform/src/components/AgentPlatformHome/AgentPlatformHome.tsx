@@ -66,6 +66,7 @@ import {
   type NewSessionComposerPickerAction,
 } from '../NewSessionComposer';
 import { RecentAgentChips } from '../RecentAgentChips';
+import { defaultAgentInstallations } from '../../lib/startableAgent';
 import { QueryClientProvider } from '../QueryClientProvider';
 import { ServingProvider } from '../ServingProvider';
 import { SessionsDataProvider, useSessions } from '../SessionsDataProvider';
@@ -286,17 +287,7 @@ function AgentPlatformHomeContent({
   // its default is not preceded by another one's that the check then replaces
   // in front of the person.
   const startableInstallations = useMemo(
-    () => [
-      ...new Set(
-        agents
-          .filter(
-            agent =>
-              isStartableAgent(agent) ||
-              (agent.readiness === 'ready' && agent.isSessionPending),
-          )
-          .map(agent => agent.installation),
-      ),
-    ],
+    () => defaultAgentInstallations(agents),
     [agents],
   );
   const defaultAgentIds = useDefaultAgentIds(startableInstallations);

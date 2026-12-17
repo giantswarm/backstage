@@ -66,6 +66,7 @@ export const portalEvents = defineEvents({
         'skillCreationAssist',
         'workflowEdit',
         'workflowCreateAssist',
+        'sessionPanel',
       ],
       workspace: ['picked', 'none'],
     },

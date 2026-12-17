@@ -21,6 +21,11 @@ export const META_AGENT_ROLES = [
    * forms' hand-off; the forms themselves stay SKILL.md-only).
    */
   'skillCreation',
+  /**
+   * Answers the portal's "Inspect with AI" and "Troubleshoot with AI" buttons
+   * in the session panel; the installation's default agent where unset.
+   */
+  'portalAssistant',
 ] as const;
 
 export type MetaAgentRole = (typeof META_AGENT_ROLES)[number];

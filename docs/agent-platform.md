@@ -63,6 +63,74 @@ The sessions list (`/sessions`) offers search once a list has
 more than eight entries, the rule every list in the shell follows. Sessions are
 always the person's own: kagent answers only for the caller.
 
+### The session panel
+
+Pages of other plugins ask an agent about what they show with
+`AgentPromptButton` (`agent-platform-react`): "Inspect with AI", or
+"Troubleshoot with AI" when something is wrong. In the shell (`useShellScope`)
+a click starts an ordinary session with the page's prompt (`useCreateSession`,
+entry point `sessionPanel`, titled by the page) and shows it in the session
+panel beside the page; a later click starts another session. On classic pages
+the button is the legacy AI chat button and opens the AI Assistant's drawer.
+
+Today the shell's cluster page has the button, in its header, with the prompt
+of the classic cluster page (`clusterAiPrompt` in the gs plugin). The other
+legacy buttons stay as they are until their pages get shell versions.
+
+The panel (`PortalSessionPanel`) is mounted once at the app's root
+(`app-root-element:agent-platform/session-panel`, behind `SessionPanelGate`),
+outside the routes, so it stays open, with its session, while the person moves
+around the portal; it hides on classic pages and comes back in the shell.
+Neither its code nor the agents load until a button is on screen. It reaches
+the buttons through `api:agent-platform/session-panel`: the buttons subscribe
+to its availability and render nothing until the panel has an agent.
+
+The agent is `agentPlatform.metaAgents.portalAssistant`, or, where that is
+unset or names no agent a session can start with, the installation's default
+agent (agent-manager's `defaultAgent`, the home installation's first): see
+"Meta-agents" in
+[`agent-platform-configuration.md`](agent-platform-configuration.md). Without
+either, the buttons hide in the shell.
+
+From 1280px the panel docks at the window's right edge, 420px wide, and the
+shell's content region keeps clear of it (`SHELL_SIDE_PANEL_INSET`); narrower,
+it covers the screen as a modal dialog, closed by Escape or Close. Closing only
+hides it; focus goes back to the button that opened it while that is still on
+the page. Only one side panel shows at a time (`useSidePanelSlot`): opening the
+create-agent assist hides the session panel, which keeps its session and
+comes back when the assist closes, and the other way round, so the page never
+loses more than one panel's width. A session that is running stays, with the
+agent it started with, while the agent is briefly unavailable; the panel never
+starts a session again on its own. The agent is offered only once nothing
+ahead of it can still turn up (the configured agent's check, the home
+installation's default, every installation ahead of the first default that
+has yet to answer). Cancel on the public-agent notice closes the panel. The
+frame and the conversation are the create-agent assist's (`SessionSidePanel`,
+`SessionPanelConversation`).
+
+A click makes the session's first message once, with its own id
+(`lib/firstMessages.ts`), which is the A2A `messageId` it is sent with. The
+conversation sends it the first time it mounts and never again in that page,
+however often it mounts later (a remount above it, a refreshed module), and
+kagent takes a repeated `messageId` as the same turn. The create-agent assist
+does the same.
+
+Docked, a side panel's left edge resizes it (`PanelResizeHandle`, a focusable
+`separator`): drag it, or focus it and press Left or Right (16px, with Shift
+64px), Home or End; a double click returns 420px. It keeps between 320px and
+half the window, at most 960px; the page's inset follows the width live. The
+width is one for both panels and kept per browser (`useSidePanelWidth`,
+`localStorage` key `agentPlatform.sidePanelWidth`); a window too narrow for
+it shows the widest it allows, and the chosen width returns once the window
+is wide enough again. The width never decides whether a panel docks: the
+window does, and for the create-agent assist the wizard's frame (room for
+420px beside the step's 400px column); docked, the assist shows the width
+clamped to what the frame gives, never under 320px. The docked panel sits
+under bui's dialog overlay (z-index 990 against 1000), so a dialog opens over
+it; while a panel covers the screen as a modal, a bui dialog it opens (the
+public-agent notice) is raised above it (`data-session-side-panel-modal` on
+`<body>`).
+
 ## Customize
 
 `/customize` (`CustomizePage`) has the tabs Agents, Skills, Connectors, Models,

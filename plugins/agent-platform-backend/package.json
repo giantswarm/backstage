@@ -16,7 +16,8 @@
     "pluginPackages": [
       "@giantswarm/backstage-plugin-agent-platform",
       "@giantswarm/backstage-plugin-agent-platform-backend",
-      "@giantswarm/backstage-plugin-agent-platform-common"
+      "@giantswarm/backstage-plugin-agent-platform-common",
+      "@giantswarm/backstage-plugin-agent-platform-react"
     ]
   },
   "scripts": {

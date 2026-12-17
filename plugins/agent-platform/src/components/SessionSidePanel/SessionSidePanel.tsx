@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useId,
   useRef,
   useState,
   type KeyboardEvent,
@@ -11,11 +12,34 @@ import { makeStyles, Portal } from '@material-ui/core';
 import CloseIcon from '@material-ui/icons/Close';
 
 import { AgentAvatar } from '../AgentAvatar';
+import { PanelResizeHandle } from './PanelResizeHandle';
+import {
+  SIDE_PANEL_DEFAULT_WIDTH,
+  SIDE_PANEL_MIN_WIDTH,
+  useSidePanelWidth,
+} from './useSidePanelWidth';
 
-/** The docked panel's width; a page that keeps room beside it reserves as much. */
-export const SESSION_SIDE_PANEL_WIDTH = 420;
+/**
+ * The docked panel's default width. People change it by dragging the panel's
+ * edge: a page that keeps room beside it reads the width from
+ * `useSidePanelWidth`.
+ */
+export const SESSION_SIDE_PANEL_WIDTH = SIDE_PANEL_DEFAULT_WIDTH;
+
+const DOCKED_Z_INDEX = 990;
+
+/** On `<body>` while a modal side panel is open. */
+const MODAL_OPEN_ATTRIBUTE = 'data-session-side-panel-modal';
 
 const useStyles = makeStyles(theme => ({
+  // While the panel covers the screen as a modal, the rest of the page is
+  // inert, so a bui dialog that opens is the panel's own (the public-agent
+  // notice): it shows over the panel, focus with it, instead of under it.
+  '@global': {
+    [`body[${MODAL_OPEN_ATTRIBUTE}] .bui-DialogOverlay`]: {
+      zIndex: theme.zIndex.modal,
+    },
+  },
   // A side panel over the page's right edge, so the page stays in reach
   // beside the chat. The page keeps its content clear of it where it can.
   panel: {
@@ -25,7 +49,10 @@ const useStyles = makeStyles(theme => ({
     bottom: 0,
     width: SESSION_SIDE_PANEL_WIDTH,
     maxWidth: '100vw',
-    zIndex: theme.zIndex.drawer,
+    // Docked, under bui's dialog overlay (1000), so a dialog opened from the
+    // page or the panel shows over it; the repo has no z-index tokens.
+    // React-aria's popovers position themselves far above both.
+    zIndex: DOCKED_Z_INDEX,
     display: 'flex',
     flexDirection: 'column',
     backgroundColor: `var(--bui-bg-surface-1, ${theme.palette.background.paper})`,
@@ -37,6 +64,8 @@ const useStyles = makeStyles(theme => ({
   // narrower than the panel and a usable page — it is the screen, as a modal:
   // a drawer over a 375px page helps nobody. Over the shell's bottom bar too.
   covering: {
+    // Over the shell's bottom bar (the rail, at 1000) on a phone.
+    zIndex: theme.zIndex.drawer,
     left: 0,
     width: 'auto',
     maxWidth: 'none',
@@ -72,6 +101,12 @@ const useStyles = makeStyles(theme => ({
   },
 }));
 
+function boundedWidth(width: number, maxWidth: number | undefined): number {
+  return maxWidth === undefined
+    ? width
+    : Math.max(SIDE_PANEL_MIN_WIDTH, Math.min(width, maxWidth));
+}
+
 /**
  * Makes everything but `panel` unreachable while a modal panel is open: the
  * other children of `<body>` (the app, and whatever else sits there) get
@@ -89,9 +124,11 @@ function useModalBackground(panel: HTMLElement | null, active: boolean) {
     others.forEach(element => element.setAttribute('inert', ''));
     const overflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+    document.body.setAttribute(MODAL_OPEN_ATTRIBUTE, '');
     return () => {
       others.forEach(element => element.removeAttribute('inert'));
       document.body.style.overflow = overflow;
+      document.body.removeAttribute(MODAL_OPEN_ATTRIBUTE);
     };
   }, [panel, active]);
 }
@@ -122,6 +159,12 @@ export type SessionSidePanelProps = {
   /** The modal's close button, which says where closing goes. */
   modalCloseLabel?: string;
   modalCloseIcon?: ReactElement;
+  /**
+   * The widest the page lets the docked panel go (a wizard keeping its
+   * step's column), below the window's own bound. The shared width people
+   * choose by dragging the edge is shown clamped to it, and kept.
+   */
+  maxWidth?: number;
   /** The panel's body below the header: a start form, or the conversation. */
   children: ReactNode;
 };
@@ -143,6 +186,7 @@ export function SessionSidePanel({
   closeLabel,
   modalCloseLabel = 'Close',
   modalCloseIcon = <CloseIcon />,
+  maxWidth,
   children,
 }: SessionSidePanelProps) {
   const classes = useStyles();
@@ -150,20 +194,30 @@ export function SessionSidePanel({
 
   const [panel, setPanel] = useState<HTMLDivElement | null>(null);
   useModalBackground(panel, isOpen && isModal);
+  const panelId = useId();
+  const shared = useSidePanelWidth();
+  const width = boundedWidth(shared.width, maxWidth);
+  const handleMax = boundedWidth(shared.maxWidth, maxWidth);
 
-  // The first opening focuses whatever the body autofocuses (a composer); a
-  // reopening focuses the panel itself, without pulling up a phone's keyboard
-  // over the conversation the person came back to read.
+  // Focus goes into the panel when it opens, unless something in it took it
+  // already (a composer's autofocus, on a first opening): the panel itself,
+  // without pulling up a phone's keyboard over the conversation the person
+  // came to read. Docked, the first opening leaves focus where it is (the
+  // page stays usable beside it); a modal always takes it, since the page
+  // behind is inert and Escape needs focus inside.
   const openedBefore = useRef(false);
   useEffect(() => {
     if (!isOpen || !panel) {
       return;
     }
-    if (openedBefore.current && !panel.contains(document.activeElement)) {
+    if (
+      (openedBefore.current || isModal) &&
+      !panel.contains(document.activeElement)
+    ) {
       panel.focus();
     }
     openedBefore.current = true;
-  }, [isOpen, panel]);
+  }, [isOpen, panel, isModal]);
 
   // In the capture phase: react-aria fields stop the key events they handle
   // from bubbling, the composer's among them. A key from a popover the panel
@@ -193,7 +247,9 @@ export function SessionSidePanel({
           window resized, a tablet rotated) keeps the conversation mounted. */}
       <div
         ref={setPanel}
+        id={panelId}
         className={className}
+        style={isModal ? undefined : { width }}
         role={isModal ? 'dialog' : 'complementary'}
         aria-modal={isModal ? true : undefined}
         aria-label={label}
@@ -201,6 +257,13 @@ export function SessionSidePanel({
         tabIndex={-1}
         onKeyDownCapture={handleKeyDownCapture}
       >
+        {!isModal && isOpen && (
+          <PanelResizeHandle
+            controls={panelId}
+            width={width}
+            maxWidth={handleMax}
+          />
+        )}
         <div
           className={`${classes.header} ${isModal ? classes.headerCompact : ''}`}
         >

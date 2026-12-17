@@ -1,3 +1,4 @@
+import { AgentPromptButton } from '@giantswarm/backstage-plugin-agent-platform-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Navigate,
@@ -16,6 +17,7 @@ import {
   AWSCluster,
   AzureASOManagedCluster,
   AzureCluster,
+  type Cluster,
   ErrorsProvider,
   HelmRelease,
   toKubectlYaml,
@@ -79,6 +81,7 @@ import {
 import {
   calculateClusterProvider,
   calculateClusterStatus,
+  clusterAiPrompt,
   DELETING_CLUSTER_REFRESH_MS,
   formatClusterProvider,
   getClusterCreationTimestamp,
@@ -547,6 +550,30 @@ const renderOwnMenu: RenderClusterMenu = items => (
 );
 
 /** The page of a cluster that has been read, with the app's items in its ⋮ menu. */
+/**
+ * Asks an agent about the cluster, as the classic cluster page does: in the
+ * shell, a session in the session panel beside the page (`AgentPromptButton`),
+ * "Troubleshoot with AI" while the cluster is not ready.
+ */
+function ClusterAiButton({
+  cluster,
+  installationName,
+}: {
+  cluster: Cluster;
+  installationName: string;
+}) {
+  const { troubleshoot, message, title } = clusterAiPrompt(
+    cluster,
+    installationName,
+  );
+  return (
+    <AgentPromptButton
+      troubleshoot={troubleshoot}
+      items={[{ message, title }]}
+    />
+  );
+}
+
 function ClusterPage({
   renderMenu = renderOwnMenu,
 }: {
@@ -603,6 +630,12 @@ function ClusterPage({
         <PlatformClusterStatusDot status={calculateClusterStatus(cluster)} />
       }
       description={summaryOf(cluster, installationName)}
+      actions={
+        <ClusterAiButton
+          cluster={cluster}
+          installationName={installationName}
+        />
+      }
       menu={renderMenu([
         // Left out where no command can be built: a menu item cannot
         // say why it is missing.

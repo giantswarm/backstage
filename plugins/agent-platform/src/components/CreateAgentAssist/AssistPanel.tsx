@@ -12,10 +12,14 @@ import { useCreateSession } from '../../hooks/useCreateSession';
 import type { AgentRow } from '../AgentsDataProvider';
 import { useNewAgentForm } from '../NewAgentFormProvider';
 import { NewSessionComposer } from '../NewSessionComposer';
+import { newFirstMessage, type FirstMessage } from '../../lib/firstMessages';
 import { SessionPanelConversation } from '../SessionPanelConversation';
 import {
   SESSION_SIDE_PANEL_WIDTH,
+  SIDE_PANEL_MIN_WIDTH,
+  useSidePanelWidth,
   SessionSidePanel,
+  useSidePanelSlot,
 } from '../SessionSidePanel';
 import { AssistSuggestionStrip } from './AssistSuggestionStrip';
 import { assistOpeningPrompt } from './assistPrompt';
@@ -42,6 +46,8 @@ export type AssistPanelProps = {
    */
   isOpen: boolean;
   onClose: () => void;
+  /** Counts the presses that open the panel: each takes the side-panel slot back. */
+  openCount?: number;
 };
 
 /**
@@ -59,26 +65,42 @@ export type AssistPanelProps = {
  * of it); elsewhere — a phone, a narrow window — a full-screen modal, closed
  * by Escape or "Back to form" (`SessionSidePanel`).
  */
-export function AssistPanel({ assistant, isOpen, onClose }: AssistPanelProps) {
+export function AssistPanel({
+  assistant,
+  isOpen,
+  onClose,
+  openCount,
+}: AssistPanelProps) {
   const classes = useStyles();
   const { state } = useNewAgentForm();
   const creation = useCreateSession('createAgentAssist');
   const [started, setStarted] = useState<{
     sessionId: string;
-    firstMessage: string;
+    firstMessage: FirstMessage;
   } | null>(null);
 
+  // One side panel at a time: while the session panel is open over this one,
+  // this one is hidden (keeping its conversation) and the form gets its room
+  // back.
+  const isShown = useSidePanelSlot(isOpen, openCount);
   const isPhone = usePhoneLayout();
-  const { docked } = useWizardFrameAside(
-    SESSION_SIDE_PANEL_WIDTH,
-    isOpen && !isPhone,
-  );
+  // Whether it docks depends on the frame alone, never on the width a
+  // person chose by dragging its edge: docked, the shared width is clamped to
+  // what the frame can give beside the step's column.
+  const { width: chosenWidth } = useSidePanelWidth();
+  const aside = useWizardFrameAside(chosenWidth, isShown && !isPhone, {
+    dockWidth: SESSION_SIDE_PANEL_WIDTH,
+    minWidth: SIDE_PANEL_MIN_WIDTH,
+  });
+  const docked = aside.docked;
 
   const { createSession } = creation;
   const handleStart = useCallback(
     (agent: AgentRow, prompt: string) => {
       createSession({ agent, prompt })
-        .then(sessionId => setStarted({ sessionId, firstMessage: prompt }))
+        .then(sessionId =>
+          setStarted({ sessionId, firstMessage: newFirstMessage(prompt) }),
+        )
         // Left to the composer, which renders the hook's `error` and keeps
         // the prompt.
         .catch(() => {});
@@ -95,9 +117,10 @@ export function AssistPanel({ assistant, isOpen, onClose }: AssistPanelProps) {
 
   return (
     <SessionSidePanel
-      isOpen={isOpen}
+      isOpen={isShown}
       onClose={onClose}
       docked={!isPhone && docked}
+      maxWidth={aside.maxWidth}
       label={`${assistant.name} assist`}
       agentName={assistant.name}
       agentAvatarUrl={avatarUrl}
