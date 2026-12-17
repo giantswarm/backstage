@@ -158,7 +158,6 @@ describe('Session records as sessions (kagent API v2, recorded on kagent-a8353a0
               ],
             },
             changed: ['giantswarm/devctl', 7],
-            lastTurnTime: '2026-10-21T08:00:00Z',
           },
           sessions.sessions[0],
         ],
