@@ -13,6 +13,7 @@ export function usePluginQueryPersister({
   storage,
   throttleTime,
   maxChars,
+  shouldRestoreQueryKey,
 }: Omit<PluginQueryPersisterOptions, 'getUserEntityRef'>) {
   const identityApi = useApiHolder().get(identityApiRef);
   return useMemo(
@@ -22,9 +23,10 @@ export function usePluginQueryPersister({
         storage,
         throttleTime,
         maxChars,
+        shouldRestoreQueryKey,
         getUserEntityRef: async () =>
           (await identityApi?.getBackstageIdentity())?.userEntityRef,
       }),
-    [identityApi, key, storage, throttleTime, maxChars],
+    [identityApi, key, storage, throttleTime, maxChars, shouldRestoreQueryKey],
   );
 }

@@ -26,15 +26,13 @@ export const GS_PERSISTER_KEY = 'gs-react-query-cache';
 
 /**
  * What this client writes to the browser's storage: what `shouldPersistQuery`
- * keeps, less every read through the muster gateway (keys starting `muster`,
- * muster-react's prefix). Those are one person's view -- the servers their
- * session lists, the installations muster-backend offers them -- and the
- * agent-platform client keeps them out of storage for the same reason; under
- * this client they are read by the Platform section's clusters and
- * environments.
+ * keeps. That leaves out every read through the muster gateway (keys starting
+ * `muster`), one person's view -- the servers their session lists, the
+ * installations muster-backend offers them -- which under this client the
+ * Platform section's clusters and environments read.
  */
 export function shouldPersistGsQuery(query: Query): boolean {
-  return shouldPersistQuery(query) && query.queryKey[0] !== 'muster';
+  return shouldPersistQuery(query);
 }
 
 export const QueryClientProvider = ({ children }: { children: ReactNode }) => {
@@ -92,7 +90,8 @@ export const QueryClientProvider = ({ children }: { children: ReactNode }) => {
         buster: fixtureScenarioCacheBuster(),
         // Keeps the library default (successful queries only) and additionally
         // drops anything tagged NON_PERSISTED_QUERY_META, e.g. permission probes
-        // whose answer is tied to the signed-in identity, and muster's reads.
+        // whose answer is tied to the signed-in identity, and every read
+        // through muster.
         dehydrateOptions: { shouldDehydrateQuery: shouldPersistGsQuery },
       }}
     >
