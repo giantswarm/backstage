@@ -40,16 +40,21 @@ export const agentShellCustomizePage = PageBlueprint.makeWithOverrides({
           )}, so it is not routed. A Customize sub-page's path must be one of: ${CUSTOMIZE_TAB_IDS.join(', ')}.`,
       );
     }
-    return originalFactory({
-      noHeader: true,
-      // eslint-disable-next-line giantswarm/no-restricted-syntax -- the Customize page's route definition
-      path: '/customize',
-      routeRef: customizeRouteRef,
-      loader: async () => {
-        const { CustomizePage } = await import('./CustomizePage');
+    // The sub-pages are routed by CustomizePage, not by the blueprint: given
+    // them, PageBlueprint renders a matching sub-page in place of the loader.
+    return originalFactory(
+      {
+        noHeader: true,
+        // eslint-disable-next-line giantswarm/no-restricted-syntax -- the Customize page's route definition
+        path: '/customize',
+        routeRef: customizeRouteRef,
+        loader: async () => {
+          const { CustomizePage } = await import('./CustomizePage');
 
-        return <CustomizePage pages={pages} />;
+          return <CustomizePage pages={pages} />;
+        },
       },
-    });
+      { inputs: { pages: [] } },
+    );
   },
 });

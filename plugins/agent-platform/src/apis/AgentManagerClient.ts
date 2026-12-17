@@ -11,6 +11,7 @@ import {
   classifyAgentManagerError,
   type AgentManagerAgent,
   type AgentManagerEgressPolicy,
+  type OrganizationEgressPolicyRequest,
   type AgentManagerInfo,
   type AgentManagerModelConfig,
   type AgentManagerTool,
@@ -152,6 +153,7 @@ function chainGeneration(
  */
 const URL_ELICITATION_TOOLS: ReadonlySet<AgentManagerTool> = new Set([
   AGENT_MANAGER_TOOLS.setOrganizationModel,
+  AGENT_MANAGER_TOOLS.setOrganizationEgressPolicy,
   AGENT_MANAGER_TOOLS.replaceOrganizationCredential,
 ]);
 
@@ -492,6 +494,15 @@ export class AgentManagerClient {
       await this.agentPlace(namespace),
     );
     return result.egressPolicies ?? [];
+  }
+
+  setOrganizationEgressPolicy(
+    request: OrganizationEgressPolicyRequest,
+  ): Promise<ResourceResult> {
+    return this.call<ResourceResult>(
+      AGENT_MANAGER_TOOLS.setOrganizationEgressPolicy,
+      request,
+    );
   }
 
   /**

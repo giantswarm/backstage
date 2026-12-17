@@ -36,6 +36,7 @@ import type {
   AgentManagerAgent,
   AgentToolEntry,
   AgentManagerEgressPolicy,
+  OrganizationEgressPolicyRequest,
   AgentManagerModelConfig,
   AgentManifests,
   AgentSpec,
@@ -204,6 +205,7 @@ const ORGANIZATION_GROUP = 'security.giantswarm.io';
 const ADMIN_WRITES = new Set([
   'rbac.authorization.k8s.io/rolebindings',
   '/secrets',
+  'api.kagent.dev/egresspolicies',
 ]);
 
 /** The Secrets agent-manager owns, and writes, in the installation namespace. */
@@ -851,6 +853,10 @@ function selectorsOf(tools: readonly AgentToolEntry[]): string[] {
 
 export class AgentManagerFixtureState {
   private readonly installations = new Map<string, InstallationState>();
+  private readonly editedEgressPolicies = new Map<
+    string,
+    AgentManagerEgressPolicy
+  >();
   /** The answers of the writes that take an idempotency key, by key. */
   private readonly answered = new Map<string, unknown>();
   private revision = 0;
@@ -1729,13 +1735,87 @@ export class AgentManagerFixtureState {
     installation: string,
     namespace: string,
   ): AgentManagerEgressPolicy[] {
-    return this.data.egressPolicies
+    const seeded = this.data.egressPolicies
       .filter(
         policy =>
           policy.installation === installation &&
           policy.namespace === namespace,
       )
       .map(({ name, destinations }) => ({ name, namespace, destinations }));
+    const prefix = `${installation}/${namespace}/`;
+    const policies = new Map(seeded.map(policy => [policy.name, policy]));
+    for (const [id, policy] of this.editedEgressPolicies) {
+      if (id.startsWith(prefix)) policies.set(policy.name, policy);
+    }
+    return [...policies.values()];
+  }
+
+  setOrganizationEgressPolicy(
+    installation: string,
+    namespace: string,
+    request: OrganizationEgressPolicyRequest,
+  ): ResourceResult {
+    const organization = this.writableNamed(installation, request.organization);
+    this.mustManage(organization);
+    return this.once(
+      installation,
+      'set_organization_egress_policy',
+      request.requestId,
+      () => {
+        const { name, mode, create, expectedDestinations } = request;
+        const current = this.egressPoliciesIn(installation, namespace).find(
+          policy => policy.name === name,
+        );
+        if (current && create) {
+          throw refusal(
+            'already_exists',
+            `EgressPolicy ${namespace}/${name} exists already.`,
+          );
+        }
+        if (
+          expectedDestinations &&
+          (!current ||
+            JSON.stringify(current.destinations) !==
+              JSON.stringify(expectedDestinations))
+        ) {
+          throw refusal(
+            'conflict',
+            `EgressPolicy ${namespace}/${name} changed. Reload before editing it again.`,
+          );
+        }
+        const result: ResourceResult = {
+          namespace,
+          name,
+          kind: 'egressPolicy',
+          created: !current,
+        };
+        if (mode === 'commit') {
+          mustCommitOrganization(installation, organization);
+          const { commit } = committedCredential(result);
+          return { ...result, commit };
+        }
+        const destinations = request.destinations.map(destination => {
+          if (!destination.credentialHeader) return destination;
+          const previous = current?.destinations.find(
+            entry => entry.origin === destination.origin,
+          );
+          return {
+            ...destination,
+            credentialSecret:
+              destination.credentialSecret ??
+              previous?.credentialSecret ??
+              `tenant-credential-egresspolicy-${name}`,
+            credentialKey: destination.credentialKey ?? 'token',
+          };
+        });
+        this.editedEgressPolicies.set(`${installation}/${namespace}/${name}`, {
+          namespace,
+          name,
+          destinations,
+        });
+        return result;
+      },
+    );
   }
 
   // Models and their keys
