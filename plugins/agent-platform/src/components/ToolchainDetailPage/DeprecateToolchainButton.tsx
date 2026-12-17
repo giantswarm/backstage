@@ -12,13 +12,25 @@ import {
 } from '@backstage/ui';
 import { BusyDialog } from '@giantswarm/backstage-plugin-ui-react';
 import { useTrackedMutation } from '@giantswarm/backstage-plugin-analytics-react';
+import { useMusterPluginApi } from '@giantswarm/backstage-plugin-muster-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import type { AgentManagerClient } from '../../apis/AgentManagerClient';
 import type { ToolchainManagerClient } from '../../apis/ToolchainManagerClient';
 import { useAgentManagerClient } from '../../hooks/useAgentManager';
 import { useToolchainManagerClient } from '../../hooks/useToolchainManager';
-import { musterToolchainsQueryKey } from '../../lib/queryKeys';
+import {
+  AGENT_MANAGER_TOOLS,
+  agentManagerToolName,
+} from '../../lib/agentManager';
+import {
+  musterToolSchemaQueryKey,
+  musterToolchainsQueryKey,
+} from '../../lib/queryKeys';
+import {
+  TOOLCHAIN_MANAGER_TOOLS,
+  toolchainManagerToolName,
+} from '../../lib/toolchainManager';
 import type { ToolchainDescription } from '../../lib/toolchainManager';
 import { ToolchainGrantPrompt } from '../ToolchainGrantPrompt';
 
@@ -30,8 +42,34 @@ type Props = {
 export function DeprecateToolchainButton(props: Props) {
   const agents = useAgentManagerClient(props.installation);
   const catalog = useToolchainManagerClient(props.installation);
+  const muster = useMusterPluginApi();
+  const { installation } = props;
+  const usageTool = agentManagerToolName(AGENT_MANAGER_TOOLS.getToolchainUsage);
+  const deprecationTool = toolchainManagerToolName(
+    TOOLCHAIN_MANAGER_TOOLS.deprecateToolchain,
+  );
+  const usageCapability = useQuery({
+    queryKey: musterToolSchemaQueryKey(installation, usageTool),
+    queryFn: () => muster!.describeTool(usageTool, installation),
+    enabled: Boolean(muster),
+    staleTime: 60_000,
+    retry: false,
+  });
+  const deprecationCapability = useQuery({
+    queryKey: musterToolSchemaQueryKey(installation, deprecationTool),
+    queryFn: () => muster!.describeTool(deprecationTool, installation),
+    enabled: Boolean(muster),
+    staleTime: 60_000,
+    retry: false,
+  });
   const [open, setOpen] = useState(false);
-  if (!agents || !catalog) return null;
+  if (
+    !agents ||
+    !catalog ||
+    !usageCapability.data ||
+    !deprecationCapability.data
+  )
+    return null;
 
   return (
     <>
@@ -67,16 +105,20 @@ function DeprecationDialog({
   const version = wholeToolchain ? undefined : toolchain.version;
   const queryClient = useQueryClient();
   const usage = useQuery({
-    queryKey: ['toolchain-deprecation-usage', installation, name, version],
-    queryFn: () => agents.getToolchainUsage(name, version),
+    queryKey: ['toolchain-deprecation-usage', installation, name],
+    queryFn: () => agents.getToolchainUsage(name),
     staleTime: 0,
     gcTime: 0,
     meta: { persist: false },
     retry: false,
   });
   const deprecation = useTrackedMutation({
-    event: null,
-    untrackedReason: 'Toolchain-manager records the authenticated deprecation.',
+    event: (
+      result: Awaited<ReturnType<ToolchainManagerClient['deprecateToolchain']>>,
+    ) =>
+      result.changed
+        ? { name: 'AgentPlatform.toolchainDeprecated', attributes: {} }
+        : null,
     mutationFn: () =>
       catalog.deprecateToolchain({
         source: repository,
@@ -125,14 +167,14 @@ function DeprecationDialog({
               ) : (
                 <>
                   <Text>
-                    New sessions will stop using this release. Existing sessions
-                    keep their image.
+                    New sessions will stop selecting the deprecated releases
+                    from {repository}. Existing sessions keep their image.
                   </Text>
                   <Select
                     label="Scope"
                     options={[
                       { id: 'version', label: toolchain.version },
-                      { id: 'all', label: 'All versions' },
+                      { id: 'all', label: 'All versions from this source' },
                     ]}
                     selectedKey={wholeToolchain ? 'all' : 'version'}
                     onSelectionChange={key => {
@@ -166,9 +208,9 @@ function DeprecationDialog({
                   {usage.data && (
                     <>
                       <Text>
-                        {usage.data.agents.length} matching agent defaults and{' '}
-                        {usage.data.sessions.length} sessions. Usage can include
-                        sources other than {repository}.
+                        Usage visible to you across versions and sources:{' '}
+                        {usage.data.agents.length} agent defaults and{' '}
+                        {usage.data.sessions.length} sessions.
                       </Text>
                       {usage.data.agents.length > 0 && (
                         <ul aria-label="Agent defaults">

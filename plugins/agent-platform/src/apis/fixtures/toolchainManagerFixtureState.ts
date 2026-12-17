@@ -269,6 +269,10 @@ export class ToolchainManagerFixtureState {
       );
     }
     const [toolchain] = published;
+    const state = this.stateOf(installation);
+    const isDeprecated = (candidate: string) =>
+      state.deprecated.has(JSON.stringify([toolchain.source, name, candidate]));
+    const deprecation = { by: 'Fixture operator' };
     const version = input.version ? tagged(input.version) : undefined;
     if (version && !toolchain.versions.includes(version)) {
       throw new Error(
@@ -281,7 +285,18 @@ export class ToolchainManagerFixtureState {
     });
     return {
       toolchain: {
-        ...this.toolchainOf(toolchain, version),
+        ...this.toolchainOf(
+          toolchain,
+          version ??
+            (!isDeprecated('')
+              ? toolchain.versions.find(candidate => !isDeprecated(candidate))
+              : undefined),
+        ),
+        ...(isDeprecated('') && { deprecated: deprecation }),
+        published: toolchain.versions.map(candidate => ({
+          version: candidate,
+          ...(isDeprecated(candidate) && { deprecated: deprecation }),
+        })),
         harnesses: [FIXTURE_HARNESS],
         tools: toolchain.tools.map(tool => ({
           name: tool,

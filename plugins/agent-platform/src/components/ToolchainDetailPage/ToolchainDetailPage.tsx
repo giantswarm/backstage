@@ -271,18 +271,21 @@ export function ToolchainDetailPage({
           <Select
             label="Version"
             size="small"
-            options={toolchain.versions.map((candidate, index) => ({
+            options={toolchain.versions.map(candidate => ({
               id: imageTag(candidate),
               label:
-                index === 0
-                  ? `${imageTag(candidate)} (latest)`
+                toolchain.published?.some(
+                  release =>
+                    release.version === candidate && release.deprecated,
+                ) || toolchain.deprecated
+                  ? `${imageTag(candidate)} (deprecated)`
                   : imageTag(candidate),
             }))}
             selectedKey={imageTag(toolchain.version)}
             onSelectionChange={key =>
               setSearchParams(
                 params => {
-                  if (!key || key === imageTag(toolchain.versions[0])) {
+                  if (!key) {
                     params.delete(VERSION_SEARCH_PARAM);
                   } else {
                     params.set(VERSION_SEARCH_PARAM, String(key));

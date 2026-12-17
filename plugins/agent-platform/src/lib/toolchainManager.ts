@@ -66,6 +66,8 @@ export type ToolchainAnswer = {
 };
 
 /** A published toolchain of an offered source, at its newest version. */
+type ToolchainDeprecation = { by: string; at?: string; reason?: string };
+
 export type Toolchain = {
   name: string;
   source: string;
@@ -78,6 +80,8 @@ export type Toolchain = {
   releaseURL?: string;
   /** Every published version, newest first. */
   versions: string[];
+  published?: { version: string; deprecated?: ToolchainDeprecation }[];
+  deprecated?: ToolchainDeprecation;
 };
 
 /**

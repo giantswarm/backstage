@@ -10,6 +10,11 @@ import { ToolchainDetailPage } from './ToolchainDetailPage';
 const mockDescribe = jest.fn();
 const mockUsage = jest.fn();
 const mockDeprecate = jest.fn();
+const mockDescribeTool = jest.fn();
+jest.mock('@giantswarm/backstage-plugin-muster-react', () => ({
+  ...jest.requireActual('@giantswarm/backstage-plugin-muster-react'),
+  useMusterPluginApi: () => ({ describeTool: mockDescribeTool }),
+}));
 jest.mock('../../hooks/useAgentManager', () => ({
   useAgentManagerClient: () => ({ getToolchainUsage: mockUsage }),
 }));
@@ -67,6 +72,7 @@ function described(version: string): ToolchainDescribeResult {
 beforeEach(() => {
   mockUsage.mockReset();
   mockDeprecate.mockReset();
+  mockDescribeTool.mockReset().mockResolvedValue({});
   mockDescribe.mockReset();
   mockDescribe.mockImplementation((version?: string) => ({
     isPending: false,
@@ -100,12 +106,14 @@ describe('ToolchainDetailPage', () => {
     mockDeprecate.mockResolvedValue({ deprecated: true, changed: true });
 
     await renderPage();
-    await userEvent.click(screen.getByRole('button', { name: 'Deprecate' }));
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Deprecate' }),
+    );
     const dialog = screen.getByRole('dialog');
     expect(
       await within(dialog).findByText(/existing-session/),
     ).toBeInTheDocument();
-    expect(mockUsage).toHaveBeenCalledWith('go', 'v0.2.0');
+    expect(mockUsage).toHaveBeenCalledWith('go');
     expect(mockDeprecate).not.toHaveBeenCalled();
 
     await userEvent.click(
@@ -125,7 +133,9 @@ describe('ToolchainDetailPage', () => {
   it('blocks confirmation when the usage preview fails', async () => {
     mockUsage.mockRejectedValue(new Error('Usage is unavailable'));
     await renderPage();
-    await userEvent.click(screen.getByRole('button', { name: 'Deprecate' }));
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Deprecate' }),
+    );
     const dialog = screen.getByRole('dialog');
     expect(
       await within(dialog).findByText('Usage is unavailable'),
@@ -134,6 +144,20 @@ describe('ToolchainDetailPage', () => {
       within(dialog).getByRole('button', { name: 'Deprecate version' }),
     ).toBeDisabled();
     expect(mockDeprecate).not.toHaveBeenCalled();
+  });
+
+  it('hides deprecation when the server does not expose the write', async () => {
+    mockDescribeTool.mockImplementation((name: string) =>
+      name.endsWith('_deprecate_toolchain')
+        ? Promise.reject(new Error('Tool not found'))
+        : Promise.resolve({}),
+    );
+    await renderPage();
+    expect(mockDescribeTool).toHaveBeenCalledWith(
+      'x_toolchain-manager_deprecate_toolchain',
+      'gazelle',
+    );
+    expect(screen.queryByRole('button', { name: 'Deprecate' })).toBeNull();
   });
 
   it("shows the newest version's tools, Harnesses, pins and egress", async () => {

@@ -325,7 +325,24 @@ export function agentManagerFixtureServer(
                 : [];
             }),
         ),
-        sessions: [],
+        sessions: inInstallation(
+          fixtureDataSet().sessions,
+          installation,
+        ).flatMap(session =>
+          (session.toolchains ?? []).flatMap(toolchain =>
+            toolchain.name === name &&
+            (!version || toolchain.version.replace(/^v/, '') === version)
+              ? [
+                  {
+                    id: session.id,
+                    namespace: session.agent.namespace,
+                    agent: session.agent.name,
+                    image: toolchain.image,
+                  },
+                ]
+              : [],
+          ),
+        ),
       };
     },
     [AGENT_MANAGER_TOOLS.listOrganizations]: (_, { installation }) =>
