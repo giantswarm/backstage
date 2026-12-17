@@ -17,7 +17,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file kagent/api/v1/sessions.proto.
  */
 export const file_kagent_api_v1_sessions: GenFile = /*@__PURE__*/
-  fileDesc("ChxrYWdlbnQvYXBpL3YxL3Nlc3Npb25zLnByb3RvEg1rYWdlbnQuYXBpLnYxIioKB0ZhaWx1cmUSDgoGcmVhc29uGAEgASgJEg8KB21lc3NhZ2UYAiABKAkiiwUKB1Nlc3Npb24SCgoCaWQYASABKAkSDwoHY3JlYXRvchgCIAEoCRItCgVhZ2VudBgPIAEoCzIeLmthZ2VudC5hcGkudjEuQWdlbnRQcm92ZW5hbmNlEhkKEXByZXBhcmVkX3JldmlzaW9uGAUgASgJEhUKDWEyYV9hdXRob3JpdHkYBiABKAkSKgoFc3RhdGUYByABKA4yGy5rYWdlbnQuYXBpLnYxLlJ1bnRpbWVTdGF0ZRIyCglvcGVyYXRpb24YCCABKA4yHy5rYWdlbnQuYXBpLnYxLlJ1bnRpbWVPcGVyYXRpb24SJwoHZmFpbHVyZRgJIAEoCzIWLmthZ2VudC5hcGkudjEuRmFpbHVyZRIuCgpjcmVhdGVkX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIMCgRuYW1lGA0gASgJEhIKCmNvbnRleHRfaWQYDiABKAkSQQoXbGFzdF9xdWllc2NlbmNlX2ZhaWx1cmUYECABKAsyIC5rYWdlbnQuYXBpLnYxLlF1aWVzY2VuY2VGYWlsdXJlEjkKDXZvbHVtZV9zb3VyY2UYESABKAsyIi5rYWdlbnQuYXBpLnYxLlNlc3Npb25Wb2x1bWVTb3VyY2USDwoHY2hhbmdlZBgTIAMoCRIyCg5sYXN0X3R1cm5fdGltZRgUIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASNAoLdG9vbF9pbWFnZXMYFSADKAsyHy5rYWdlbnQuYXBpLnYxLlNlc3Npb25Ub29sSW1hZ2UisgEKEFNlc3Npb25Ub29sSW1hZ2USOAoEbmFtZRgBIAEoCUIqukgnciUQARg6Mh9eW2EtejAtOV0oWy1hLXowLTldKlthLXowLTldKT8kEjQKA29jaRgCIAEoCUInukgkciIYgAQyHV5bXlxzQF0rQHNoYTI1NjpbYS1mMC05XXs2NH0kEi4KE2VncmVzc19kZXN0aW5hdGlvbnMYAyADKAlCEbpIDpIBCxAgIgdyBRABGIAQInQKEVF1aWVzY2VuY2VGYWlsdXJlEg8KB3Rhc2tfaWQYASABKAkSDgoGcmVhc29uGAIgASgJEg8KB21lc3NhZ2UYAyABKAkSLQoJZmFpbGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCKTAwoTU2Vzc2lvblZvbHVtZVNvdXJjZRI0CgZ2b2x1bWUYASABKAsyHC5rYWdlbnQuYXBpLnYxLlNlc3Npb25Wb2x1bWVCBrpIA8gBARI9CgZtb3VudHMYAiADKAsyIS5rYWdlbnQuYXBpLnYxLlNlc3Npb25Wb2x1bWVNb3VudEIKukgHkgEECAEQCDqGArpIggIaggEKKnNlc3Npb25fdm9sdW1lX3NvdXJjZS5vbmVfcmVhZF93cml0ZV9tb3VudBIjYXQgbW9zdCBvbmUgbW91bnQgbWF5IGJlIHJlYWQtd3JpdGUaL3RoaXMubW91bnRzLmZpbHRlcihtLCAhbS5yZWFkX29ubHkpLnNpemUoKSA8PSAxGnsKKHNlc3Npb25fdm9sdW1lX3NvdXJjZS51bmlxdWVfbW91bnRfcGF0aHMSJGV2ZXJ5IG1vdW50IG5lZWRzIGl0cyBvd24gbW91bnRfcGF0aBopdGhpcy5tb3VudHMubWFwKG0sIG0ubW91bnRfcGF0aCkudW5pcXVlKCkiqAEKDVNlc3Npb25Wb2x1bWUSYQoKY3NpX2RyaXZlchgBIAEoCUJNukhKckgQARg/MkJeW2EtejAtOV0oWy1hLXowLTldKlthLXowLTldKT8oWy5dW2EtejAtOV0oWy1hLXowLTldKlthLXowLTldKT8pKiQSNAoNdm9sdW1lX2hhbmRsZRgCIAEoCUIdukgachgQARiACDIRXlteXHB7Wn1ccHtDY31dKyQi1AMKElNlc3Npb25Wb2x1bWVNb3VudBLKAQoIc3ViX3BhdGgYASABKAlCtwG6SLMBcrABEAEY/QEyqAFeKD86W0EtWmEtejAtOV8tXVtBLVphLXowLTkuXy1dKnxcLltBLVphLXowLTlfLV1bQS1aYS16MC05Ll8tXSp8XCRce1NFU1NJT05fSURcfSkoPzovKD86W0EtWmEtejAtOV8tXVtBLVphLXowLTkuXy1dKnxcLltBLVphLXowLTlfLV1bQS1aYS16MC05Ll8tXSp8XCRce1NFU1NJT05fSURcfSkpKiQS3QEKCm1vdW50X3BhdGgYAiABKAlCyAG6SMQBugF0CiFzZXNzaW9uX3ZvbHVtZV9tb3VudC5vdXRzaWRlX2RhdGESIG1vdW50X3BhdGggbXVzdCBiZSBvdXRzaWRlIC9kYXRhGi10aGlzICE9ICcvZGF0YScgJiYgIXRoaXMuc3RhcnRzV2l0aCgnL2RhdGEvJylySxACGP0BMkReKD86L1tBLVphLXowLTlfLV1bQS1aYS16MC05Ll8tXSp8L1wuW0EtWmEtejAtOV8tXVtBLVphLXowLTkuXy1dKikrJBIRCglyZWFkX29ubHkYAyABKAgiTQoPQWdlbnRQcm92ZW5hbmNlEi0KA3JlZhgBIAEoCzIgLmthZ2VudC5hcGkudjEuUmVzb3VyY2VSZWZlcmVuY2USCwoDdWlkGAIgASgJItMDChRDcmVhdGVTZXNzaW9uUmVxdWVzdBI3CgVhZ2VudBgFIAEoCzIgLmthZ2VudC5hcGkudjEuUmVzb3VyY2VSZWZlcmVuY2VCBrpIA8gBARIeCgpyZXF1ZXN0X2lkGAMgASgJQgq6SAdyBRABGIABEksKBG5hbWUYBCABKAlCPbpIOnI4GMgBMjNeKD86JHxbXlxwe1p9XHB7Q2N9XSg/OlteXHB7Q2N9XSpbXlxwe1p9XHB7Q2N9XSk/KSQSOQoNdm9sdW1lX3NvdXJjZRgGIAEoCzIiLmthZ2VudC5hcGkudjEuU2Vzc2lvblZvbHVtZVNvdXJjZRI1Cg9hZG1pc3Npb25fdG9rZW4YByABKAlCHLpIGXIXGICAATIRXlteXHB7Wn1ccHtDY31dKiQSogEKC3Rvb2xfaW1hZ2VzGJFOIAMoCzIfLmthZ2VudC5hcGkudjEuU2Vzc2lvblRvb2xJbWFnZUJrukhougFgCh9zZXNzaW9uLnRvb2xfaW1hZ2VfbmFtZXNfdW5pcXVlEh90b29sIGltYWdlIG5hbWVzIG11c3QgYmUgdW5pcXVlGhx0aGlzLm1hcCh0LCB0Lm5hbWUpLnVuaXF1ZSgpkgECEBAiQAoVQ3JlYXRlU2Vzc2lvblJlc3BvbnNlEicKB3Nlc3Npb24YASABKAsyFi5rYWdlbnQuYXBpLnYxLlNlc3Npb24iMQoRR2V0U2Vzc2lvblJlcXVlc3QSHAoKc2Vzc2lvbl9pZBgBIAEoCUIIukgFcgOwAQEiPQoSR2V0U2Vzc2lvblJlc3BvbnNlEicKB3Nlc3Npb24YASABKAsyFi5rYWdlbnQuYXBpLnYxLlNlc3Npb24ihgEKE0xpc3RTZXNzaW9uc1JlcXVlc3QSFAoMYWxsX2NyZWF0b3JzGAIgASgIEigKBHBhZ2UYAyABKAsyGi5rYWdlbnQuYXBpLnYxLlBhZ2VSZXF1ZXN0Ei8KBWFnZW50GAYgASgLMiAua2FnZW50LmFwaS52MS5SZXNvdXJjZVJlZmVyZW5jZSJrChRMaXN0U2Vzc2lvbnNSZXNwb25zZRIoCghzZXNzaW9ucxgBIAMoCzIWLmthZ2VudC5hcGkudjEuU2Vzc2lvbhIpCgRwYWdlGAIgASgLMhsua2FnZW50LmFwaS52MS5QYWdlUmVzcG9uc2UihQEKGFVwZGF0ZVNlc3Npb25OYW1lUmVxdWVzdBIcCgpzZXNzaW9uX2lkGAEgASgJQgi6SAVyA7ABARJLCgRuYW1lGAIgASgJQj26SDpyOBjIATIzXig/OiR8W15ccHtafVxwe0NjfV0oPzpbXlxwe0NjfV0qW15ccHtafVxwe0NjfV0pPykkIkQKGVVwZGF0ZVNlc3Npb25OYW1lUmVzcG9uc2USJwoHc2Vzc2lvbhgBIAEoCzIWLmthZ2VudC5hcGkudjEuU2Vzc2lvbiI0ChRSZXZlcnRTZXNzaW9uUmVxdWVzdBIcCgpzZXNzaW9uX2lkGAEgASgJQgi6SAVyA7ABASJAChVSZXZlcnRTZXNzaW9uUmVzcG9uc2USJwoHc2Vzc2lvbhgBIAEoCzIWLmthZ2VudC5hcGkudjEuU2Vzc2lvbiJDChREZWxldGVTZXNzaW9uUmVxdWVzdBIcCgpzZXNzaW9uX2lkGAEgASgJQgi6SAVyA7ABARINCgVmb3JjZRgCIAEoCCJAChVEZWxldGVTZXNzaW9uUmVzcG9uc2USJwoHc2Vzc2lvbhgBIAEoCzIWLmthZ2VudC5hcGkudjEuU2Vzc2lvbiLKAQoMU2Vzc2lvblNoYXJlEgoKAmlkGAEgASgJEhIKCnNlc3Npb25faWQYAiABKAkSLgoKY3JlYXRlZF9hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKZXhwaXJlc19hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASOgoKcGVybWlzc2lvbhiRTiABKA4yJS5rYWdlbnQuYXBpLnYxLlNlc3Npb25TaGFyZVBlcm1pc3Npb24isQEKGUNyZWF0ZVNlc3Npb25TaGFyZVJlcXVlc3QSHAoKc2Vzc2lvbl9pZBgBIAEoCUIIukgFcgOwAQESMAoDdHRsGAIgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uQgi6SAWqAQIqABJECgpwZXJtaXNzaW9uGJFOIAEoDjIlLmthZ2VudC5hcGkudjEuU2Vzc2lvblNoYXJlUGVybWlzc2lvbkIIukgFggECEAEiVwoaQ3JlYXRlU2Vzc2lvblNoYXJlUmVzcG9uc2USKgoFc2hhcmUYASABKAsyGy5rYWdlbnQuYXBpLnYxLlNlc3Npb25TaGFyZRINCgV0b2tlbhgCIAEoCSJiChhMaXN0U2Vzc2lvblNoYXJlc1JlcXVlc3QSHAoKc2Vzc2lvbl9pZBgBIAEoCUIIukgFcgOwAQESKAoEcGFnZRgCIAEoCzIaLmthZ2VudC5hcGkudjEuUGFnZVJlcXVlc3QicwoZTGlzdFNlc3Npb25TaGFyZXNSZXNwb25zZRIrCgZzaGFyZXMYASADKAsyGy5rYWdlbnQuYXBpLnYxLlNlc3Npb25TaGFyZRIpCgRwYWdlGAIgASgLMhsua2FnZW50LmFwaS52MS5QYWdlUmVzcG9uc2UiNwoZUmV2b2tlU2Vzc2lvblNoYXJlUmVxdWVzdBIaCghzaGFyZV9pZBgBIAEoCUIIukgFcgOwAQEiHAoaUmV2b2tlU2Vzc2lvblNoYXJlUmVzcG9uc2UqkwEKFlNlc3Npb25TaGFyZVBlcm1pc3Npb24SKAokU0VTU0lPTl9TSEFSRV9QRVJNSVNTSU9OX1VOU1BFQ0lGSUVEEAASJgoiU0VTU0lPTl9TSEFSRV9QRVJNSVNTSU9OX1JFQURfT05MWRABEicKI1NFU1NJT05fU0hBUkVfUEVSTUlTU0lPTl9SRUFEX1dSSVRFEAIy9gYKDlNlc3Npb25TZXJ2aWNlEloKDUNyZWF0ZVNlc3Npb24SIy5rYWdlbnQuYXBpLnYxLkNyZWF0ZVNlc3Npb25SZXF1ZXN0GiQua2FnZW50LmFwaS52MS5DcmVhdGVTZXNzaW9uUmVzcG9uc2USUQoKR2V0U2Vzc2lvbhIgLmthZ2VudC5hcGkudjEuR2V0U2Vzc2lvblJlcXVlc3QaIS5rYWdlbnQuYXBpLnYxLkdldFNlc3Npb25SZXNwb25zZRJXCgxMaXN0U2Vzc2lvbnMSIi5rYWdlbnQuYXBpLnYxLkxpc3RTZXNzaW9uc1JlcXVlc3QaIy5rYWdlbnQuYXBpLnYxLkxpc3RTZXNzaW9uc1Jlc3BvbnNlEmYKEVVwZGF0ZVNlc3Npb25OYW1lEicua2FnZW50LmFwaS52MS5VcGRhdGVTZXNzaW9uTmFtZVJlcXVlc3QaKC5rYWdlbnQuYXBpLnYxLlVwZGF0ZVNlc3Npb25OYW1lUmVzcG9uc2USWgoNUmV2ZXJ0U2Vzc2lvbhIjLmthZ2VudC5hcGkudjEuUmV2ZXJ0U2Vzc2lvblJlcXVlc3QaJC5rYWdlbnQuYXBpLnYxLlJldmVydFNlc3Npb25SZXNwb25zZRJaCg1EZWxldGVTZXNzaW9uEiMua2FnZW50LmFwaS52MS5EZWxldGVTZXNzaW9uUmVxdWVzdBokLmthZ2VudC5hcGkudjEuRGVsZXRlU2Vzc2lvblJlc3BvbnNlEmkKEkNyZWF0ZVNlc3Npb25TaGFyZRIoLmthZ2VudC5hcGkudjEuQ3JlYXRlU2Vzc2lvblNoYXJlUmVxdWVzdBopLmthZ2VudC5hcGkudjEuQ3JlYXRlU2Vzc2lvblNoYXJlUmVzcG9uc2USZgoRTGlzdFNlc3Npb25TaGFyZXMSJy5rYWdlbnQuYXBpLnYxLkxpc3RTZXNzaW9uU2hhcmVzUmVxdWVzdBooLmthZ2VudC5hcGkudjEuTGlzdFNlc3Npb25TaGFyZXNSZXNwb25zZRJpChJSZXZva2VTZXNzaW9uU2hhcmUSKC5rYWdlbnQuYXBpLnYxLlJldm9rZVNlc3Npb25TaGFyZVJlcXVlc3QaKS5rYWdlbnQuYXBpLnYxLlJldm9rZVNlc3Npb25TaGFyZVJlc3BvbnNlQj1aO2dpdGh1Yi5jb20va2FnZW50LWRldi9rYWdlbnQvZ28vYXBpL2dlbi9rYWdlbnQvYXBpL3YxO2FwaXYxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_duration, file_google_protobuf_timestamp, file_kagent_api_v1_common, file_kagent_api_v1_runtime]);
+  fileDesc("ChxrYWdlbnQvYXBpL3YxL3Nlc3Npb25zLnByb3RvEg1rYWdlbnQuYXBpLnYxIioKB0ZhaWx1cmUSDgoGcmVhc29uGAEgASgJEg8KB21lc3NhZ2UYAiABKAkisAQKB1Nlc3Npb24SCgoCaWQYASABKAkSDwoHY3JlYXRvchgCIAEoCRItCgVhZ2VudBgPIAEoCzIeLmthZ2VudC5hcGkudjEuQWdlbnRQcm92ZW5hbmNlEhkKEXByZXBhcmVkX3JldmlzaW9uGAUgASgJEhUKDWEyYV9hdXRob3JpdHkYBiABKAkSKgoFc3RhdGUYByABKA4yGy5rYWdlbnQuYXBpLnYxLlJ1bnRpbWVTdGF0ZRIyCglvcGVyYXRpb24YCCABKA4yHy5rYWdlbnQuYXBpLnYxLlJ1bnRpbWVPcGVyYXRpb24SJwoHZmFpbHVyZRgJIAEoCzIWLmthZ2VudC5hcGkudjEuRmFpbHVyZRIuCgpjcmVhdGVkX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIMCgRuYW1lGA0gASgJEhIKCmNvbnRleHRfaWQYDiABKAkSOgoNdm9sdW1lX3NvdXJjZRiRTiABKAsyIi5rYWdlbnQuYXBpLnYxLlNlc3Npb25Wb2x1bWVTb3VyY2USEAoHY2hhbmdlZBiSTiADKAkSNQoLdG9vbF9pbWFnZXMYk04gAygLMh8ua2FnZW50LmFwaS52MS5TZXNzaW9uVG9vbEltYWdlUhdsYXN0X3F1aWVzY2VuY2VfZmFpbHVyZSKyAQoQU2Vzc2lvblRvb2xJbWFnZRI4CgRuYW1lGAEgASgJQiq6SCdyJRABGDoyH15bYS16MC05XShbLWEtejAtOV0qW2EtejAtOV0pPyQSNAoDb2NpGAIgASgJQie6SCRyIhiABDIdXlteXHNAXStAc2hhMjU2OlthLWYwLTldezY0fSQSLgoTZWdyZXNzX2Rlc3RpbmF0aW9ucxgDIAMoCUIRukgOkgELECAiB3IFEAEYgBAikwMKE1Nlc3Npb25Wb2x1bWVTb3VyY2USNAoGdm9sdW1lGAEgASgLMhwua2FnZW50LmFwaS52MS5TZXNzaW9uVm9sdW1lQga6SAPIAQESPQoGbW91bnRzGAIgAygLMiEua2FnZW50LmFwaS52MS5TZXNzaW9uVm9sdW1lTW91bnRCCrpIB5IBBAgBEAg6hgK6SIICGoIBCipzZXNzaW9uX3ZvbHVtZV9zb3VyY2Uub25lX3JlYWRfd3JpdGVfbW91bnQSI2F0IG1vc3Qgb25lIG1vdW50IG1heSBiZSByZWFkLXdyaXRlGi90aGlzLm1vdW50cy5maWx0ZXIobSwgIW0ucmVhZF9vbmx5KS5zaXplKCkgPD0gMRp7CihzZXNzaW9uX3ZvbHVtZV9zb3VyY2UudW5pcXVlX21vdW50X3BhdGhzEiRldmVyeSBtb3VudCBuZWVkcyBpdHMgb3duIG1vdW50X3BhdGgaKXRoaXMubW91bnRzLm1hcChtLCBtLm1vdW50X3BhdGgpLnVuaXF1ZSgpIqgBCg1TZXNzaW9uVm9sdW1lEmEKCmNzaV9kcml2ZXIYASABKAlCTbpISnJIEAEYPzJCXlthLXowLTldKFstYS16MC05XSpbYS16MC05XSk/KFsuXVthLXowLTldKFstYS16MC05XSpbYS16MC05XSk/KSokEjQKDXZvbHVtZV9oYW5kbGUYAiABKAlCHbpIGnIYEAEYgAgyEV5bXlxwe1p9XHB7Q2N9XSskItQDChJTZXNzaW9uVm9sdW1lTW91bnQSygEKCHN1Yl9wYXRoGAEgASgJQrcBukizAXKwARABGP0BMqgBXig/OltBLVphLXowLTlfLV1bQS1aYS16MC05Ll8tXSp8XC5bQS1aYS16MC05Xy1dW0EtWmEtejAtOS5fLV0qfFwkXHtTRVNTSU9OX0lEXH0pKD86Lyg/OltBLVphLXowLTlfLV1bQS1aYS16MC05Ll8tXSp8XC5bQS1aYS16MC05Xy1dW0EtWmEtejAtOS5fLV0qfFwkXHtTRVNTSU9OX0lEXH0pKSokEt0BCgptb3VudF9wYXRoGAIgASgJQsgBukjEAboBdAohc2Vzc2lvbl92b2x1bWVfbW91bnQub3V0c2lkZV9kYXRhEiBtb3VudF9wYXRoIG11c3QgYmUgb3V0c2lkZSAvZGF0YRotdGhpcyAhPSAnL2RhdGEnICYmICF0aGlzLnN0YXJ0c1dpdGgoJy9kYXRhLycpcksQAhj9ATJEXig/Oi9bQS1aYS16MC05Xy1dW0EtWmEtejAtOS5fLV0qfC9cLltBLVphLXowLTlfLV1bQS1aYS16MC05Ll8tXSopKyQSEQoJcmVhZF9vbmx5GAMgASgIIk0KD0FnZW50UHJvdmVuYW5jZRItCgNyZWYYASABKAsyIC5rYWdlbnQuYXBpLnYxLlJlc291cmNlUmVmZXJlbmNlEgsKA3VpZBgCIAEoCSLVAwoUQ3JlYXRlU2Vzc2lvblJlcXVlc3QSNwoFYWdlbnQYBSABKAsyIC5rYWdlbnQuYXBpLnYxLlJlc291cmNlUmVmZXJlbmNlQga6SAPIAQESHgoKcmVxdWVzdF9pZBgDIAEoCUIKukgHcgUQARiAARJLCgRuYW1lGAQgASgJQj26SDpyOBjIATIzXig/OiR8W15ccHtafVxwe0NjfV0oPzpbXlxwe0NjfV0qW15ccHtafVxwe0NjfV0pPykkEjoKDXZvbHVtZV9zb3VyY2UYkk4gASgLMiIua2FnZW50LmFwaS52MS5TZXNzaW9uVm9sdW1lU291cmNlEjYKD2FkbWlzc2lvbl90b2tlbhiTTiABKAlCHLpIGXIXGICAATIRXlteXHB7Wn1ccHtDY31dKiQSogEKC3Rvb2xfaW1hZ2VzGJFOIAMoCzIfLmthZ2VudC5hcGkudjEuU2Vzc2lvblRvb2xJbWFnZUJrukhougFgCh9zZXNzaW9uLnRvb2xfaW1hZ2VfbmFtZXNfdW5pcXVlEh90b29sIGltYWdlIG5hbWVzIG11c3QgYmUgdW5pcXVlGhx0aGlzLm1hcCh0LCB0Lm5hbWUpLnVuaXF1ZSgpkgECEBAiQAoVQ3JlYXRlU2Vzc2lvblJlc3BvbnNlEicKB3Nlc3Npb24YASABKAsyFi5rYWdlbnQuYXBpLnYxLlNlc3Npb24iMQoRR2V0U2Vzc2lvblJlcXVlc3QSHAoKc2Vzc2lvbl9pZBgBIAEoCUIIukgFcgOwAQEiPQoSR2V0U2Vzc2lvblJlc3BvbnNlEicKB3Nlc3Npb24YASABKAsyFi5rYWdlbnQuYXBpLnYxLlNlc3Npb24ihgEKE0xpc3RTZXNzaW9uc1JlcXVlc3QSFAoMYWxsX2NyZWF0b3JzGAIgASgIEigKBHBhZ2UYAyABKAsyGi5rYWdlbnQuYXBpLnYxLlBhZ2VSZXF1ZXN0Ei8KBWFnZW50GAYgASgLMiAua2FnZW50LmFwaS52MS5SZXNvdXJjZVJlZmVyZW5jZSJrChRMaXN0U2Vzc2lvbnNSZXNwb25zZRIoCghzZXNzaW9ucxgBIAMoCzIWLmthZ2VudC5hcGkudjEuU2Vzc2lvbhIpCgRwYWdlGAIgASgLMhsua2FnZW50LmFwaS52MS5QYWdlUmVzcG9uc2UihQEKGFVwZGF0ZVNlc3Npb25OYW1lUmVxdWVzdBIcCgpzZXNzaW9uX2lkGAEgASgJQgi6SAVyA7ABARJLCgRuYW1lGAIgASgJQj26SDpyOBjIATIzXig/OiR8W15ccHtafVxwe0NjfV0oPzpbXlxwe0NjfV0qW15ccHtafVxwe0NjfV0pPykkIkQKGVVwZGF0ZVNlc3Npb25OYW1lUmVzcG9uc2USJwoHc2Vzc2lvbhgBIAEoCzIWLmthZ2VudC5hcGkudjEuU2Vzc2lvbiI0ChRSZXZlcnRTZXNzaW9uUmVxdWVzdBIcCgpzZXNzaW9uX2lkGAEgASgJQgi6SAVyA7ABASJAChVSZXZlcnRTZXNzaW9uUmVzcG9uc2USJwoHc2Vzc2lvbhgBIAEoCzIWLmthZ2VudC5hcGkudjEuU2Vzc2lvbiJDChREZWxldGVTZXNzaW9uUmVxdWVzdBIcCgpzZXNzaW9uX2lkGAEgASgJQgi6SAVyA7ABARINCgVmb3JjZRgCIAEoCCJAChVEZWxldGVTZXNzaW9uUmVzcG9uc2USJwoHc2Vzc2lvbhgBIAEoCzIWLmthZ2VudC5hcGkudjEuU2Vzc2lvbiLKAQoMU2Vzc2lvblNoYXJlEgoKAmlkGAEgASgJEhIKCnNlc3Npb25faWQYAiABKAkSLgoKY3JlYXRlZF9hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKZXhwaXJlc19hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASOgoKcGVybWlzc2lvbhiRTiABKA4yJS5rYWdlbnQuYXBpLnYxLlNlc3Npb25TaGFyZVBlcm1pc3Npb24isQEKGUNyZWF0ZVNlc3Npb25TaGFyZVJlcXVlc3QSHAoKc2Vzc2lvbl9pZBgBIAEoCUIIukgFcgOwAQESMAoDdHRsGAIgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uQgi6SAWqAQIqABJECgpwZXJtaXNzaW9uGJFOIAEoDjIlLmthZ2VudC5hcGkudjEuU2Vzc2lvblNoYXJlUGVybWlzc2lvbkIIukgFggECEAEiVwoaQ3JlYXRlU2Vzc2lvblNoYXJlUmVzcG9uc2USKgoFc2hhcmUYASABKAsyGy5rYWdlbnQuYXBpLnYxLlNlc3Npb25TaGFyZRINCgV0b2tlbhgCIAEoCSJiChhMaXN0U2Vzc2lvblNoYXJlc1JlcXVlc3QSHAoKc2Vzc2lvbl9pZBgBIAEoCUIIukgFcgOwAQESKAoEcGFnZRgCIAEoCzIaLmthZ2VudC5hcGkudjEuUGFnZVJlcXVlc3QicwoZTGlzdFNlc3Npb25TaGFyZXNSZXNwb25zZRIrCgZzaGFyZXMYASADKAsyGy5rYWdlbnQuYXBpLnYxLlNlc3Npb25TaGFyZRIpCgRwYWdlGAIgASgLMhsua2FnZW50LmFwaS52MS5QYWdlUmVzcG9uc2UiNwoZUmV2b2tlU2Vzc2lvblNoYXJlUmVxdWVzdBIaCghzaGFyZV9pZBgBIAEoCUIIukgFcgOwAQEiHAoaUmV2b2tlU2Vzc2lvblNoYXJlUmVzcG9uc2UqkwEKFlNlc3Npb25TaGFyZVBlcm1pc3Npb24SKAokU0VTU0lPTl9TSEFSRV9QRVJNSVNTSU9OX1VOU1BFQ0lGSUVEEAASJgoiU0VTU0lPTl9TSEFSRV9QRVJNSVNTSU9OX1JFQURfT05MWRABEicKI1NFU1NJT05fU0hBUkVfUEVSTUlTU0lPTl9SRUFEX1dSSVRFEAIy9gYKDlNlc3Npb25TZXJ2aWNlEloKDUNyZWF0ZVNlc3Npb24SIy5rYWdlbnQuYXBpLnYxLkNyZWF0ZVNlc3Npb25SZXF1ZXN0GiQua2FnZW50LmFwaS52MS5DcmVhdGVTZXNzaW9uUmVzcG9uc2USUQoKR2V0U2Vzc2lvbhIgLmthZ2VudC5hcGkudjEuR2V0U2Vzc2lvblJlcXVlc3QaIS5rYWdlbnQuYXBpLnYxLkdldFNlc3Npb25SZXNwb25zZRJXCgxMaXN0U2Vzc2lvbnMSIi5rYWdlbnQuYXBpLnYxLkxpc3RTZXNzaW9uc1JlcXVlc3QaIy5rYWdlbnQuYXBpLnYxLkxpc3RTZXNzaW9uc1Jlc3BvbnNlEmYKEVVwZGF0ZVNlc3Npb25OYW1lEicua2FnZW50LmFwaS52MS5VcGRhdGVTZXNzaW9uTmFtZVJlcXVlc3QaKC5rYWdlbnQuYXBpLnYxLlVwZGF0ZVNlc3Npb25OYW1lUmVzcG9uc2USWgoNUmV2ZXJ0U2Vzc2lvbhIjLmthZ2VudC5hcGkudjEuUmV2ZXJ0U2Vzc2lvblJlcXVlc3QaJC5rYWdlbnQuYXBpLnYxLlJldmVydFNlc3Npb25SZXNwb25zZRJaCg1EZWxldGVTZXNzaW9uEiMua2FnZW50LmFwaS52MS5EZWxldGVTZXNzaW9uUmVxdWVzdBokLmthZ2VudC5hcGkudjEuRGVsZXRlU2Vzc2lvblJlc3BvbnNlEmkKEkNyZWF0ZVNlc3Npb25TaGFyZRIoLmthZ2VudC5hcGkudjEuQ3JlYXRlU2Vzc2lvblNoYXJlUmVxdWVzdBopLmthZ2VudC5hcGkudjEuQ3JlYXRlU2Vzc2lvblNoYXJlUmVzcG9uc2USZgoRTGlzdFNlc3Npb25TaGFyZXMSJy5rYWdlbnQuYXBpLnYxLkxpc3RTZXNzaW9uU2hhcmVzUmVxdWVzdBooLmthZ2VudC5hcGkudjEuTGlzdFNlc3Npb25TaGFyZXNSZXNwb25zZRJpChJSZXZva2VTZXNzaW9uU2hhcmUSKC5rYWdlbnQuYXBpLnYxLlJldm9rZVNlc3Npb25TaGFyZVJlcXVlc3QaKS5rYWdlbnQuYXBpLnYxLlJldm9rZVNlc3Npb25TaGFyZVJlc3BvbnNlQj1aO2dpdGh1Yi5jb20va2FnZW50LWRldi9rYWdlbnQvZ28vYXBpL2dlbi9rYWdlbnQvYXBpL3YxO2FwaXYxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_duration, file_google_protobuf_timestamp, file_kagent_api_v1_common, file_kagent_api_v1_runtime]);
 
 /**
  * @generated from message kagent.api.v1.Failure
@@ -117,20 +117,10 @@ export type Session = Message<"kagent.api.v1.Session"> & {
   contextId: string;
 
   /**
-   * Output only, a Giant Swarm line field (numbers 16 to 21 are the line's,
-   * kept from its 1.x schema). Why the latest suspend of the runtime after a
-   * turn failed; the boundary stays claimed and is suspended again. A boundary
-   * that records a snapshot clears it.
-   *
-   * @generated from field: kagent.api.v1.QuiescenceFailure last_quiescence_failure = 16;
-   */
-  lastQuiescenceFailure?: QuiescenceFailure | undefined;
-
-  /**
    * Giant Swarm line field: the workspace volume this session works in and how its
    * actor mounts it, as given on create. Unset for a session created without one.
    *
-   * @generated from field: kagent.api.v1.SessionVolumeSource volume_source = 17;
+   * @generated from field: kagent.api.v1.SessionVolumeSource volume_source = 10001;
    */
   volumeSource?: SessionVolumeSource | undefined;
 
@@ -140,24 +130,15 @@ export type Session = Message<"kagent.api.v1.Session"> & {
    * session's admission grant named them; the runtime fetches them into the
    * session's directory.
    *
-   * @generated from field: repeated string changed = 19;
+   * @generated from field: repeated string changed = 10002;
    */
   changed: string[];
-
-  /**
-   * Output only, a Giant Swarm line field. When the session's latest turn was
-   * dispatched: the owner of a volume source cleans up the directories of the
-   * sessions nobody returned to by it.
-   *
-   * @generated from field: google.protobuf.Timestamp last_turn_time = 20;
-   */
-  lastTurnTime?: Timestamp | undefined;
 
   /**
    * Output only, a Giant Swarm line field. The tool images the session was
    * created with, mounted after its Harness's.
    *
-   * @generated from field: repeated kagent.api.v1.SessionToolImage tool_images = 21;
+   * @generated from field: repeated kagent.api.v1.SessionToolImage tool_images = 10003;
    */
   toolImages: SessionToolImage[];
 };
@@ -205,46 +186,6 @@ export const SessionToolImageSchema: GenMessage<SessionToolImage> = /*@__PURE__*
   messageDesc(file_kagent_api_v1_sessions, 2);
 
 /**
- * QuiescenceFailure explains a turn whose runtime could not be suspended after
- * it settled. The turn is stored; until a suspend records its snapshot it
- * cannot be checkpointed.
- *
- * @generated from message kagent.api.v1.QuiescenceFailure
- */
-export type QuiescenceFailure = Message<"kagent.api.v1.QuiescenceFailure"> & {
-  /**
-   * The turn whose boundary failed.
-   *
-   * @generated from field: string task_id = 1;
-   */
-  taskId: string;
-
-  /**
-   * SuspendFailed.
-   *
-   * @generated from field: string reason = 2;
-   */
-  reason: string;
-
-  /**
-   * @generated from field: string message = 3;
-   */
-  message: string;
-
-  /**
-   * @generated from field: google.protobuf.Timestamp failed_at = 4;
-   */
-  failedAt?: Timestamp | undefined;
-};
-
-/**
- * Describes the message kagent.api.v1.QuiescenceFailure.
- * Use `create(QuiescenceFailureSchema)` to create a new message.
- */
-export const QuiescenceFailureSchema: GenMessage<QuiescenceFailure> = /*@__PURE__*/
-  messageDesc(file_kagent_api_v1_sessions, 3);
-
-/**
  * SessionVolumeSource names an existing read-write-many volume and how the
  * session's actor mounts it: the session's own directory read-write, the rest
  * read-only. kagent never creates or deletes the volume.
@@ -270,7 +211,7 @@ export type SessionVolumeSource = Message<"kagent.api.v1.SessionVolumeSource"> &
  * Use `create(SessionVolumeSourceSchema)` to create a new message.
  */
 export const SessionVolumeSourceSchema: GenMessage<SessionVolumeSource> = /*@__PURE__*/
-  messageDesc(file_kagent_api_v1_sessions, 4);
+  messageDesc(file_kagent_api_v1_sessions, 3);
 
 /**
  * SessionVolume is an existing CSI volume by its driver and the driver's own
@@ -299,7 +240,7 @@ export type SessionVolume = Message<"kagent.api.v1.SessionVolume"> & {
  * Use `create(SessionVolumeSchema)` to create a new message.
  */
 export const SessionVolumeSchema: GenMessage<SessionVolume> = /*@__PURE__*/
-  messageDesc(file_kagent_api_v1_sessions, 5);
+  messageDesc(file_kagent_api_v1_sessions, 4);
 
 /**
  * SessionVolumeMount mounts one directory of the volume into the session's
@@ -339,7 +280,7 @@ export type SessionVolumeMount = Message<"kagent.api.v1.SessionVolumeMount"> & {
  * Use `create(SessionVolumeMountSchema)` to create a new message.
  */
 export const SessionVolumeMountSchema: GenMessage<SessionVolumeMount> = /*@__PURE__*/
-  messageDesc(file_kagent_api_v1_sessions, 6);
+  messageDesc(file_kagent_api_v1_sessions, 5);
 
 /**
  * @generated from message kagent.api.v1.AgentProvenance
@@ -361,7 +302,7 @@ export type AgentProvenance = Message<"kagent.api.v1.AgentProvenance"> & {
  * Use `create(AgentProvenanceSchema)` to create a new message.
  */
 export const AgentProvenanceSchema: GenMessage<AgentProvenance> = /*@__PURE__*/
-  messageDesc(file_kagent_api_v1_sessions, 7);
+  messageDesc(file_kagent_api_v1_sessions, 6);
 
 /**
  * @generated from message kagent.api.v1.CreateSessionRequest
@@ -390,7 +331,7 @@ export type CreateSessionRequest = Message<"kagent.api.v1.CreateSessionRequest">
    * admission must admit it; without an admission every request that names
    * one is refused FailedPrecondition. Shown on the session.
    *
-   * @generated from field: kagent.api.v1.SessionVolumeSource volume_source = 6;
+   * @generated from field: kagent.api.v1.SessionVolumeSource volume_source = 10002;
    */
   volumeSource?: SessionVolumeSource | undefined;
 
@@ -398,7 +339,7 @@ export type CreateSessionRequest = Message<"kagent.api.v1.CreateSessionRequest">
    * Optional, a Giant Swarm line field. The proof the admission verifies for
    * volume_source, opaque to kagent. Never stored and never shown.
    *
-   * @generated from field: string admission_token = 7;
+   * @generated from field: string admission_token = 10003;
    */
   admissionToken: string;
 
@@ -418,7 +359,7 @@ export type CreateSessionRequest = Message<"kagent.api.v1.CreateSessionRequest">
  * Use `create(CreateSessionRequestSchema)` to create a new message.
  */
 export const CreateSessionRequestSchema: GenMessage<CreateSessionRequest> = /*@__PURE__*/
-  messageDesc(file_kagent_api_v1_sessions, 8);
+  messageDesc(file_kagent_api_v1_sessions, 7);
 
 /**
  * @generated from message kagent.api.v1.CreateSessionResponse
@@ -435,7 +376,7 @@ export type CreateSessionResponse = Message<"kagent.api.v1.CreateSessionResponse
  * Use `create(CreateSessionResponseSchema)` to create a new message.
  */
 export const CreateSessionResponseSchema: GenMessage<CreateSessionResponse> = /*@__PURE__*/
-  messageDesc(file_kagent_api_v1_sessions, 9);
+  messageDesc(file_kagent_api_v1_sessions, 8);
 
 /**
  * @generated from message kagent.api.v1.GetSessionRequest
@@ -452,7 +393,7 @@ export type GetSessionRequest = Message<"kagent.api.v1.GetSessionRequest"> & {
  * Use `create(GetSessionRequestSchema)` to create a new message.
  */
 export const GetSessionRequestSchema: GenMessage<GetSessionRequest> = /*@__PURE__*/
-  messageDesc(file_kagent_api_v1_sessions, 10);
+  messageDesc(file_kagent_api_v1_sessions, 9);
 
 /**
  * @generated from message kagent.api.v1.GetSessionResponse
@@ -469,7 +410,7 @@ export type GetSessionResponse = Message<"kagent.api.v1.GetSessionResponse"> & {
  * Use `create(GetSessionResponseSchema)` to create a new message.
  */
 export const GetSessionResponseSchema: GenMessage<GetSessionResponse> = /*@__PURE__*/
-  messageDesc(file_kagent_api_v1_sessions, 11);
+  messageDesc(file_kagent_api_v1_sessions, 10);
 
 /**
  * @generated from message kagent.api.v1.ListSessionsRequest
@@ -500,7 +441,7 @@ export type ListSessionsRequest = Message<"kagent.api.v1.ListSessionsRequest"> &
  * Use `create(ListSessionsRequestSchema)` to create a new message.
  */
 export const ListSessionsRequestSchema: GenMessage<ListSessionsRequest> = /*@__PURE__*/
-  messageDesc(file_kagent_api_v1_sessions, 12);
+  messageDesc(file_kagent_api_v1_sessions, 11);
 
 /**
  * @generated from message kagent.api.v1.ListSessionsResponse
@@ -522,7 +463,7 @@ export type ListSessionsResponse = Message<"kagent.api.v1.ListSessionsResponse">
  * Use `create(ListSessionsResponseSchema)` to create a new message.
  */
 export const ListSessionsResponseSchema: GenMessage<ListSessionsResponse> = /*@__PURE__*/
-  messageDesc(file_kagent_api_v1_sessions, 13);
+  messageDesc(file_kagent_api_v1_sessions, 12);
 
 /**
  * @generated from message kagent.api.v1.UpdateSessionNameRequest
@@ -547,7 +488,7 @@ export type UpdateSessionNameRequest = Message<"kagent.api.v1.UpdateSessionNameR
  * Use `create(UpdateSessionNameRequestSchema)` to create a new message.
  */
 export const UpdateSessionNameRequestSchema: GenMessage<UpdateSessionNameRequest> = /*@__PURE__*/
-  messageDesc(file_kagent_api_v1_sessions, 14);
+  messageDesc(file_kagent_api_v1_sessions, 13);
 
 /**
  * @generated from message kagent.api.v1.UpdateSessionNameResponse
@@ -564,7 +505,7 @@ export type UpdateSessionNameResponse = Message<"kagent.api.v1.UpdateSessionName
  * Use `create(UpdateSessionNameResponseSchema)` to create a new message.
  */
 export const UpdateSessionNameResponseSchema: GenMessage<UpdateSessionNameResponse> = /*@__PURE__*/
-  messageDesc(file_kagent_api_v1_sessions, 15);
+  messageDesc(file_kagent_api_v1_sessions, 14);
 
 /**
  * @generated from message kagent.api.v1.RevertSessionRequest
@@ -581,7 +522,7 @@ export type RevertSessionRequest = Message<"kagent.api.v1.RevertSessionRequest">
  * Use `create(RevertSessionRequestSchema)` to create a new message.
  */
 export const RevertSessionRequestSchema: GenMessage<RevertSessionRequest> = /*@__PURE__*/
-  messageDesc(file_kagent_api_v1_sessions, 16);
+  messageDesc(file_kagent_api_v1_sessions, 15);
 
 /**
  * @generated from message kagent.api.v1.RevertSessionResponse
@@ -598,7 +539,7 @@ export type RevertSessionResponse = Message<"kagent.api.v1.RevertSessionResponse
  * Use `create(RevertSessionResponseSchema)` to create a new message.
  */
 export const RevertSessionResponseSchema: GenMessage<RevertSessionResponse> = /*@__PURE__*/
-  messageDesc(file_kagent_api_v1_sessions, 17);
+  messageDesc(file_kagent_api_v1_sessions, 16);
 
 /**
  * @generated from message kagent.api.v1.DeleteSessionRequest
@@ -623,7 +564,7 @@ export type DeleteSessionRequest = Message<"kagent.api.v1.DeleteSessionRequest">
  * Use `create(DeleteSessionRequestSchema)` to create a new message.
  */
 export const DeleteSessionRequestSchema: GenMessage<DeleteSessionRequest> = /*@__PURE__*/
-  messageDesc(file_kagent_api_v1_sessions, 18);
+  messageDesc(file_kagent_api_v1_sessions, 17);
 
 /**
  * @generated from message kagent.api.v1.DeleteSessionResponse
@@ -640,7 +581,7 @@ export type DeleteSessionResponse = Message<"kagent.api.v1.DeleteSessionResponse
  * Use `create(DeleteSessionResponseSchema)` to create a new message.
  */
 export const DeleteSessionResponseSchema: GenMessage<DeleteSessionResponse> = /*@__PURE__*/
-  messageDesc(file_kagent_api_v1_sessions, 19);
+  messageDesc(file_kagent_api_v1_sessions, 18);
 
 /**
  * Grants access to a session, including A2A get, list, and subscribe; a
@@ -682,7 +623,7 @@ export type SessionShare = Message<"kagent.api.v1.SessionShare"> & {
  * Use `create(SessionShareSchema)` to create a new message.
  */
 export const SessionShareSchema: GenMessage<SessionShare> = /*@__PURE__*/
-  messageDesc(file_kagent_api_v1_sessions, 20);
+  messageDesc(file_kagent_api_v1_sessions, 19);
 
 /**
  * @generated from message kagent.api.v1.CreateSessionShareRequest
@@ -715,7 +656,7 @@ export type CreateSessionShareRequest = Message<"kagent.api.v1.CreateSessionShar
  * Use `create(CreateSessionShareRequestSchema)` to create a new message.
  */
 export const CreateSessionShareRequestSchema: GenMessage<CreateSessionShareRequest> = /*@__PURE__*/
-  messageDesc(file_kagent_api_v1_sessions, 21);
+  messageDesc(file_kagent_api_v1_sessions, 20);
 
 /**
  * @generated from message kagent.api.v1.CreateSessionShareResponse
@@ -739,7 +680,7 @@ export type CreateSessionShareResponse = Message<"kagent.api.v1.CreateSessionSha
  * Use `create(CreateSessionShareResponseSchema)` to create a new message.
  */
 export const CreateSessionShareResponseSchema: GenMessage<CreateSessionShareResponse> = /*@__PURE__*/
-  messageDesc(file_kagent_api_v1_sessions, 22);
+  messageDesc(file_kagent_api_v1_sessions, 21);
 
 /**
  * @generated from message kagent.api.v1.ListSessionSharesRequest
@@ -761,7 +702,7 @@ export type ListSessionSharesRequest = Message<"kagent.api.v1.ListSessionSharesR
  * Use `create(ListSessionSharesRequestSchema)` to create a new message.
  */
 export const ListSessionSharesRequestSchema: GenMessage<ListSessionSharesRequest> = /*@__PURE__*/
-  messageDesc(file_kagent_api_v1_sessions, 23);
+  messageDesc(file_kagent_api_v1_sessions, 22);
 
 /**
  * @generated from message kagent.api.v1.ListSessionSharesResponse
@@ -783,7 +724,7 @@ export type ListSessionSharesResponse = Message<"kagent.api.v1.ListSessionShares
  * Use `create(ListSessionSharesResponseSchema)` to create a new message.
  */
 export const ListSessionSharesResponseSchema: GenMessage<ListSessionSharesResponse> = /*@__PURE__*/
-  messageDesc(file_kagent_api_v1_sessions, 24);
+  messageDesc(file_kagent_api_v1_sessions, 23);
 
 /**
  * @generated from message kagent.api.v1.RevokeSessionShareRequest
@@ -800,7 +741,7 @@ export type RevokeSessionShareRequest = Message<"kagent.api.v1.RevokeSessionShar
  * Use `create(RevokeSessionShareRequestSchema)` to create a new message.
  */
 export const RevokeSessionShareRequestSchema: GenMessage<RevokeSessionShareRequest> = /*@__PURE__*/
-  messageDesc(file_kagent_api_v1_sessions, 25);
+  messageDesc(file_kagent_api_v1_sessions, 24);
 
 /**
  * @generated from message kagent.api.v1.RevokeSessionShareResponse
@@ -813,7 +754,7 @@ export type RevokeSessionShareResponse = Message<"kagent.api.v1.RevokeSessionSha
  * Use `create(RevokeSessionShareResponseSchema)` to create a new message.
  */
 export const RevokeSessionShareResponseSchema: GenMessage<RevokeSessionShareResponse> = /*@__PURE__*/
-  messageDesc(file_kagent_api_v1_sessions, 26);
+  messageDesc(file_kagent_api_v1_sessions, 25);
 
 /**
  * What a share's token lets its holder do in the shared session.
