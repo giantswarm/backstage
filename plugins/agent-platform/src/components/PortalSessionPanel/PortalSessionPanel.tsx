@@ -28,6 +28,7 @@ import { SessionPanelConversation } from '../SessionPanelConversation';
 import {
   SESSION_SIDE_PANEL_WIDTH,
   SessionSidePanel,
+  useSidePanelSlot,
 } from '../SessionSidePanel';
 
 /**
@@ -153,14 +154,25 @@ function PanelController({
   // comes later waits for the answer instead of reading a stale one.
   useEffect(() => () => panel.setAvailability('unknown'), [panel]);
 
-  if (!request || !agent) {
+  // Each request with the agent it was made under, taken once: a session
+  // that is running stays, with its agent, whatever the resolution says
+  // later (the agent redeploying, a refetch, a changed config), and is never
+  // started again on its own.
+  const [run, setRun] = useState<{ request: OpenRequest; agent: AgentRow }>();
+  useEffect(() => {
+    if (request && agent && request.key !== run?.request.key) {
+      setRun({ request, agent });
+    }
+  }, [request, agent, run]);
+
+  if (!run) {
     return null;
   }
   return (
     <PanelSession
-      key={request.key}
-      agent={agent}
-      request={request}
+      key={run.request.key}
+      agent={run.agent}
+      request={run.request}
       isOpen={isOpen}
       onClose={onClose}
     />
@@ -168,7 +180,7 @@ function PanelController({
 }
 
 function PanelSession({
-  agent: agentAtOpening,
+  agent,
   request,
   isOpen,
   onClose,
@@ -179,9 +191,6 @@ function PanelSession({
   onClose: () => void;
 }) {
   const classes = useStyles();
-  // The agent the session was started with, whatever the resolution says
-  // later (a refreshed list, a changed config).
-  const [agent] = useState(agentAtOpening);
   const creation = useCreateSession('sessionPanel');
   const [sessionId, setSessionId] = useState<string>();
 
@@ -206,7 +215,9 @@ function PanelSession({
   const isPhone = usePhoneLayout();
   const wide = useMediaQuery(DOCKED_QUERY, { noSsr: true });
   const docked = wide && !isPhone;
-  const isShown = isOpen && inShell;
+  // One side panel at a time (the create-agent assist is another): this one
+  // hides, keeping its session, while a later one is open.
+  const isShown = useSidePanelSlot(isOpen && inShell, request.key);
 
   // The shell's content region keeps clear of the docked panel.
   useEffect(() => {
@@ -269,19 +280,19 @@ function PanelSession({
   }
 
   return (
-    <AgentPlatformCookieAuth>
-      <SessionSidePanel
-        isOpen={isShown}
-        onClose={onClose}
-        docked={docked}
-        label={`Session with ${agent.name}`}
-        agentName={agent.name}
-        agentAvatarUrl={avatarUrl}
-        description="Stays open while you move around the portal."
-        closeLabel="Close session panel"
-      >
-        {body}
-      </SessionSidePanel>
-    </AgentPlatformCookieAuth>
+    <SessionSidePanel
+      isOpen={isShown}
+      onClose={onClose}
+      docked={docked}
+      label={`Session with ${agent.name}`}
+      agentName={agent.name}
+      agentAvatarUrl={avatarUrl}
+      description="Stays open while you move around the portal."
+      closeLabel="Close session panel"
+    >
+      {/* The cookie the avatars load with: its wait and its failure show in
+          the panel, where the session is. */}
+      <AgentPlatformCookieAuth>{body}</AgentPlatformCookieAuth>
+    </SessionSidePanel>
   );
 }

@@ -151,19 +151,25 @@ export function SessionSidePanel({
   const [panel, setPanel] = useState<HTMLDivElement | null>(null);
   useModalBackground(panel, isOpen && isModal);
 
-  // The first opening focuses whatever the body autofocuses (a composer); a
-  // reopening focuses the panel itself, without pulling up a phone's keyboard
-  // over the conversation the person came back to read.
+  // Focus goes into the panel when it opens, unless something in it took it
+  // already (a composer's autofocus, on a first opening): the panel itself,
+  // without pulling up a phone's keyboard over the conversation the person
+  // came to read. Docked, the first opening leaves focus where it is (the
+  // page stays usable beside it); a modal always takes it, since the page
+  // behind is inert and Escape needs focus inside.
   const openedBefore = useRef(false);
   useEffect(() => {
     if (!isOpen || !panel) {
       return;
     }
-    if (openedBefore.current && !panel.contains(document.activeElement)) {
+    if (
+      (openedBefore.current || isModal) &&
+      !panel.contains(document.activeElement)
+    ) {
       panel.focus();
     }
     openedBefore.current = true;
-  }, [isOpen, panel]);
+  }, [isOpen, panel, isModal]);
 
   // In the capture phase: react-aria fields stop the key events they handle
   // from bubbling, the composer's among them. A key from a popover the panel

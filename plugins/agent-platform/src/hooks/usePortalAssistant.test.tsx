@@ -18,8 +18,13 @@ jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
 
 let rows: AgentRow[] = [];
 let agentsLoading = false;
+let agentsLoadingMore = false;
 jest.mock('../components/AgentsDataProvider', () => ({
-  useAgents: () => ({ rows, isLoading: agentsLoading, isLoadingMore: false }),
+  useAgents: () => ({
+    rows,
+    isLoading: agentsLoading,
+    isLoadingMore: agentsLoadingMore,
+  }),
 }));
 
 let defaultIds = new Set<string>();
@@ -56,6 +61,7 @@ describe('usePortalAssistant', () => {
     configured = undefined;
     configLoading = false;
     agentsLoading = false;
+    agentsLoadingMore = false;
     rows = [helper, fallback];
     defaultIds = new Set([fallback.id]);
     askedInstallations.length = 0;
@@ -109,5 +115,52 @@ describe('usePortalAssistant', () => {
       agent: undefined,
       availability: 'unavailable',
     });
+  });
+
+  it('waits for the configured agent while more agents are still coming, rather than offer the default', () => {
+    configured = 'kagent/helper';
+    rows = [fallback];
+    agentsLoadingMore = true;
+    const { result } = renderHook(() => usePortalAssistant());
+    expect(result.current).toEqual({
+      agent: undefined,
+      availability: 'unknown',
+    });
+  });
+
+  it("waits for the configured agent's session check, rather than offer the default", () => {
+    configured = 'kagent/helper';
+    rows = [
+      agent('meadow', 'kagent', 'helper', { isSessionPending: true }),
+      fallback,
+    ];
+    const { result } = renderHook(() => usePortalAssistant());
+    expect(result.current.availability).toBe('unknown');
+  });
+
+  it('waits while the config loads', () => {
+    configLoading = true;
+    const { result } = renderHook(() => usePortalAssistant());
+    expect(result.current.availability).toBe('unknown');
+  });
+
+  it("waits for the home installation's default while it is being checked, rather than offer another's", () => {
+    const homeDefault = agent('meadow', 'kagent', 'home-default', {
+      isSessionPending: true,
+    });
+    const otherDefault = agent('fennel', 'kagent', 'other-default');
+    rows = [homeDefault, otherDefault];
+    defaultIds = new Set([homeDefault.id, otherDefault.id]);
+    const { result } = renderHook(() => usePortalAssistant());
+    expect(result.current.availability).toBe('unknown');
+  });
+
+  it('counts installations whose agents are still being checked, as the home page does', () => {
+    rows = [
+      agent('meadow', 'kagent', 'checking', { isSessionPending: true }),
+      agent('fennel', 'kagent', 'ready-one'),
+    ];
+    renderHook(() => usePortalAssistant());
+    expect(askedInstallations.at(-1)).toEqual(['meadow', 'fennel']);
   });
 });

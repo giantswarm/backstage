@@ -5,6 +5,7 @@ import type { AgentSessionPanelAvailability } from '@giantswarm/backstage-plugin
 
 import { AgentSessionPanel } from '../../apis/AgentSessionPanel';
 import type { AgentRow } from '../AgentsDataProvider';
+import { resetSidePanelSlot } from '../SessionSidePanel/useSidePanelSlot';
 import { PortalSessionPanel } from './PortalSessionPanel';
 
 function mockPassThrough({ children }: { children: React.ReactNode }) {
@@ -22,17 +23,38 @@ jest.mock('../ModelConfigsProvider', () => ({
 jest.mock('../AgentsDataProvider', () => ({
   AgentsDataProvider: mockPassThrough,
 }));
+let mockCookieReady = true;
 jest.mock('../AgentPlatformCookieAuth', () => ({
-  AgentPlatformCookieAuth: mockPassThrough,
+  AgentPlatformCookieAuth: ({ children }: { children: React.ReactNode }) =>
+    mockCookieReady ? <>{children}</> : <div>Issuing the cookie</div>,
 }));
 
-let assistant: {
+type Assistant = {
   agent: AgentRow | undefined;
   availability: AgentSessionPanelAvailability;
 };
-jest.mock('../../hooks/usePortalAssistant', () => ({
-  usePortalAssistant: () => assistant,
-}));
+/** What `usePortalAssistant` answers; `set` re-renders its readers. */
+const mockAssistant = {
+  value: undefined as unknown as Assistant,
+  listeners: new Set<() => void>(),
+  set(next: Assistant) {
+    this.value = next;
+    this.listeners.forEach(notify => notify());
+  },
+};
+jest.mock('../../hooks/usePortalAssistant', () => {
+  const { useSyncExternalStore } = jest.requireActual('react');
+  return {
+    usePortalAssistant: () =>
+      useSyncExternalStore(
+        (listener: () => void) => {
+          mockAssistant.listeners.add(listener);
+          return () => mockAssistant.listeners.delete(listener);
+        },
+        () => mockAssistant.value,
+      ),
+  };
+});
 
 jest.mock('../../hooks/useAgentAvatarUrl', () => ({
   useAgentAvatarUrl: () => () => undefined,
@@ -91,7 +113,9 @@ function renderPanel(panel = new AgentSessionPanel()) {
 describe('PortalSessionPanel', () => {
   beforeEach(() => {
     document.documentElement.setAttribute('data-agent-shell', '');
-    assistant = { agent: laurel, availability: 'available' };
+    mockAssistant.value = { agent: laurel, availability: 'available' };
+    mockCookieReady = true;
+    resetSidePanelSlot();
     creationError = null;
     createSession.mockReset();
   });
@@ -138,6 +162,54 @@ describe('PortalSessionPanel', () => {
         '--agent-shell-side-panel-inset',
       ),
     ).toBe('420px');
+  });
+
+  it('keeps a running session while the agent is unavailable, and never starts it again', async () => {
+    createSession.mockResolvedValue('s-1');
+    const panel = renderPanel();
+    act(() => panel.open({ prompt: 'first' }));
+    expect(await screen.findByTestId('conversation')).toHaveTextContent(
+      's-1: first',
+    );
+
+    act(() =>
+      mockAssistant.set({ agent: undefined, availability: 'unavailable' }),
+    );
+    expect(screen.getByRole('complementary')).toBeInTheDocument();
+    expect(screen.getByTestId('conversation')).toHaveTextContent('s-1: first');
+
+    act(() => mockAssistant.set({ agent: laurel, availability: 'available' }));
+    expect(screen.getByTestId('conversation')).toHaveTextContent('s-1: first');
+    expect(createSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the agent a session started with when another one resolves later', async () => {
+    createSession.mockResolvedValue('s-1');
+    const panel = renderPanel();
+    act(() => panel.open({ prompt: 'first' }));
+    await screen.findByTestId('conversation');
+    act(() =>
+      mockAssistant.set({
+        agent: { ...laurel, id: 'meadow/kagent/other', name: 'Other' },
+        availability: 'available',
+      }),
+    );
+    expect(
+      screen.getByRole('complementary', { name: 'Session with Laurel' }),
+    ).toBeInTheDocument();
+    expect(createSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the wait for the avatar cookie inside the panel', async () => {
+    mockCookieReady = false;
+    createSession.mockResolvedValue('s-1');
+    const panel = renderPanel();
+    act(() => panel.open({ prompt: 'first' }));
+
+    const region = await screen.findByRole('complementary', {
+      name: 'Session with Laurel',
+    });
+    expect(region).toHaveTextContent('Issuing the cookie');
   });
 
   it('starts another session on the next click', async () => {

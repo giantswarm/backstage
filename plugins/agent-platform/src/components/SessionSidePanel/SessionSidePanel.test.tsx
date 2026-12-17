@@ -48,6 +48,21 @@ describe('SessionSidePanel', () => {
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 
+  it('undocked, takes focus on its first opening, so Escape works at once', () => {
+    const { onClose } = renderPanel({ docked: false });
+    const dialog = screen.getByRole('dialog', { name: 'Helper chat' });
+    expect(dialog).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('docked, leaves focus on the page on its first opening', () => {
+    renderPanel();
+    expect(
+      screen.getByRole('complementary', { name: 'Helper chat' }),
+    ).not.toHaveFocus();
+  });
+
   it('makes the rest of the page inert while a modal is open, and undoes it on close', () => {
     const outside = document.createElement('div');
     document.body.appendChild(outside);

@@ -16,6 +16,7 @@ import { SessionPanelConversation } from '../SessionPanelConversation';
 import {
   SESSION_SIDE_PANEL_WIDTH,
   SessionSidePanel,
+  useSidePanelSlot,
 } from '../SessionSidePanel';
 import { AssistSuggestionStrip } from './AssistSuggestionStrip';
 import { assistOpeningPrompt } from './assistPrompt';
@@ -42,6 +43,8 @@ export type AssistPanelProps = {
    */
   isOpen: boolean;
   onClose: () => void;
+  /** Counts the presses that open the panel: each takes the side-panel slot back. */
+  openCount?: number;
 };
 
 /**
@@ -59,7 +62,12 @@ export type AssistPanelProps = {
  * of it); elsewhere — a phone, a narrow window — a full-screen modal, closed
  * by Escape or "Back to form" (`SessionSidePanel`).
  */
-export function AssistPanel({ assistant, isOpen, onClose }: AssistPanelProps) {
+export function AssistPanel({
+  assistant,
+  isOpen,
+  onClose,
+  openCount,
+}: AssistPanelProps) {
   const classes = useStyles();
   const { state } = useNewAgentForm();
   const creation = useCreateSession('createAgentAssist');
@@ -68,10 +76,14 @@ export function AssistPanel({ assistant, isOpen, onClose }: AssistPanelProps) {
     firstMessage: string;
   } | null>(null);
 
+  // One side panel at a time: while the session panel is open over this one,
+  // this one is hidden (keeping its conversation) and the form gets its room
+  // back.
+  const isShown = useSidePanelSlot(isOpen, openCount);
   const isPhone = usePhoneLayout();
   const { docked } = useWizardFrameAside(
     SESSION_SIDE_PANEL_WIDTH,
-    isOpen && !isPhone,
+    isShown && !isPhone,
   );
 
   const { createSession } = creation;
@@ -95,7 +107,7 @@ export function AssistPanel({ assistant, isOpen, onClose }: AssistPanelProps) {
 
   return (
     <SessionSidePanel
-      isOpen={isOpen}
+      isOpen={isShown}
       onClose={onClose}
       docked={!isPhone && docked}
       label={`${assistant.name} assist`}

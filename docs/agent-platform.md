@@ -92,7 +92,14 @@ From 1280px the panel docks at the window's right edge, 420px wide, and the
 shell's content region keeps clear of it (`SHELL_SIDE_PANEL_INSET`); narrower,
 it covers the screen as a modal dialog, closed by Escape or Close. Closing only
 hides it; focus goes back to the button that opened it while that is still on
-the page. The frame and the conversation are the create-agent assist's
+the page. Only one side panel shows at a time (`useSidePanelSlot`): opening the
+create-agent assist hides the session panel, which keeps its session and
+comes back when the assist closes, and the other way round, so the page never
+loses more than one panel's width. A session that is running stays, with the
+agent it started with, while the agent is briefly unavailable; the panel never
+starts a session again on its own. The agent is offered only once nothing
+ahead of it can still turn up (the configured agent's check, the home
+installation's default). The frame and the conversation are the create-agent assist's
 (`SessionSidePanel`, `SessionPanelConversation`).
 
 ## Customize

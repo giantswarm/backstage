@@ -4,53 +4,72 @@ import type { AgentSessionPanelAvailability } from '@giantswarm/backstage-plugin
 import { useSignedInConfig } from '@giantswarm/backstage-plugin-gs-react';
 import type { AgentRow } from '../components/AgentsDataProvider';
 import { useAgents } from '../components/AgentsDataProvider';
-import { isStartableAgent } from '../lib/startableAgent';
+import {
+  defaultAgentInstallations,
+  isAwaitingSessionCheck,
+  isStartableAgent,
+} from '../lib/startableAgent';
 import { useDefaultAgentIds } from './useAgentManager';
 import { resolveMetaAgent } from './useMetaAgent';
+
+type PortalAssistant = {
+  agent: AgentRow | undefined;
+  availability: AgentSessionPanelAvailability;
+};
+
+const UNKNOWN: PortalAssistant = { agent: undefined, availability: 'unknown' };
 
 /**
  * The agent the session panel starts its sessions with: the one configured as
  * `agentPlatform.metaAgents.portalAssistant` (resolved as every meta-agent
  * role is, `resolveMetaAgent`), or, where that is unset or names no agent a
  * session can start with, the installation's default agent (agent-manager's
- * `defaultAgent`, the home installation's first, as on the home page).
+ * `defaultAgent`, the home installation's first, chosen as on the home page).
  *
- * `unknown` while the config or the agents are still loading and neither has
- * been found yet; `unavailable` once both have loaded without one.
+ * An agent is offered only once nothing ahead of it can still turn up:
+ * `unknown` while the config loads, while a configured role could still
+ * resolve (the agents still loading, or the configured one's session check
+ * still out), and while the first installation's default is still being
+ * checked. A click then never starts a session with an agent that a moment
+ * later would not have been chosen. `unavailable` once all has loaded
+ * without one.
  *
  * Reads `useAgents`, so it must be called under an `AgentsDataProvider`.
  */
-export function usePortalAssistant(): {
-  agent: AgentRow | undefined;
-  availability: AgentSessionPanelAvailability;
-} {
+export function usePortalAssistant(): PortalAssistant {
   const { config, isLoading: isLoadingConfig } = useSignedInConfig();
   const { rows, isLoading, isLoadingMore } = useAgents();
+  const installations = useMemo(() => defaultAgentInstallations(rows), [rows]);
+  const defaultAgentIds = useDefaultAgentIds(installations);
 
-  const configured = resolveMetaAgent(
-    rows,
-    readMetaAgents(config).portalAssistant,
-  );
-  const startableInstallations = useMemo(
-    () => [
-      ...new Set(rows.filter(isStartableAgent).map(row => row.installation)),
-    ],
-    [rows],
-  );
-  const defaultAgentIds = useDefaultAgentIds(startableInstallations);
+  if (isLoadingConfig) {
+    return UNKNOWN;
+  }
+  const rowsSettled = !isLoading && !isLoadingMore;
 
-  let agent: AgentRow | undefined;
-  if (configured && isStartableAgent(configured)) {
-    agent = configured;
-  } else {
-    agent = rows.find(
-      row => defaultAgentIds.has(row.id) && isStartableAgent(row),
-    );
+  const roleName = readMetaAgents(config).portalAssistant;
+  if (roleName) {
+    const configured = resolveMetaAgent(rows, roleName);
+    if (configured && isStartableAgent(configured)) {
+      return { agent: configured, availability: 'available' };
+    }
+    if (!rowsSettled || (configured && isAwaitingSessionCheck(configured))) {
+      return UNKNOWN;
+    }
   }
 
-  if (agent) {
-    return { agent, availability: 'available' };
+  // The defaults in installation order, the home installation's first: the
+  // first one found decides, and one still being checked is waited for.
+  for (const id of defaultAgentIds) {
+    const row = rows.find(candidate => candidate.id === id);
+    if (row && isStartableAgent(row)) {
+      return { agent: row, availability: 'available' };
+    }
+    if (row && isAwaitingSessionCheck(row)) {
+      return UNKNOWN;
+    }
   }
-  const isBusy = isLoadingConfig || isLoading || isLoadingMore;
-  return { agent: undefined, availability: isBusy ? 'unknown' : 'unavailable' };
+  return rowsSettled
+    ? { agent: undefined, availability: 'unavailable' }
+    : UNKNOWN;
 }
