@@ -120,7 +120,7 @@ function Harness({ input }: { input: SaveOrganizationModelInput }) {
 async function saveWith(
   input: SaveOrganizationModelInput,
   /** What a write tool answers, by tool. */
-  answer: (tool: string) => Promise<unknown>,
+  answer: (tool: string, args?: Record<string, unknown>) => Promise<unknown>,
   /** The organization's models `list_model_configs` answers. */
   existing: (Partial<AgentManagerModelConfig> & { name: string })[] = [],
   /**
@@ -133,6 +133,7 @@ async function saveWith(
    * `cacheTTL`); agent-manager before 3.1.0 does not.
    */
   settings = false,
+  dryRun = false,
 ) {
   const callTool = jest.fn(
     async (
@@ -156,7 +157,7 @@ async function saveWith(
             ...(info as object),
           }));
       }
-      return answer(tool);
+      return answer(tool, _args);
     },
   );
   await renderInTestApp(
@@ -176,6 +177,7 @@ async function saveWith(
                     'displayName',
                     'noCredential',
                     ...(createOnly ? ['create'] : []),
+                    ...(dryRun ? ['dryRun'] : []),
                     ...(settings
                       ? ['maxTokens', 'promptCaching', 'cacheTTL']
                       : []),
@@ -698,16 +700,53 @@ describe('useSaveOrganizationModel', () => {
     it('adds a model by pull request', async () => {
       const callTool = await saveWith(
         { organization: PAYMENTS, values: VALUES },
-        answers({ status: 'False', reason: 'InInventory' }),
+        async (tool, args) =>
+          args?.dryRun
+            ? { dryRun: true }
+            : answers({ status: 'False', reason: 'InInventory' })(tool),
+        [],
+        true,
+        false,
+        true,
       );
 
       expect(await screen.findByTestId('answer')).toHaveTextContent(
         JSON.stringify({ isDefault: false, commit: PULL_REQUEST }),
       );
-      expect(setCalls(callTool)).toEqual([
-        expect.objectContaining({ create: true, mode: 'commit' }),
-      ]);
+      const [preflight, write] = setCalls(callTool);
+      expect(write).toMatchObject({ create: true, mode: 'commit' });
+      expect(preflight).toEqual({ ...write, dryRun: true });
+      const modelCalls = callTool.mock.calls.filter(
+        ([tool]) => tool === 'x_agent-manager_set_organization_model',
+      );
+      expect(modelCalls[0]).toHaveLength(3);
+      expect(modelCalls[1][3]).toEqual(KEY_PAGE);
       expect(analyticsApi.captureEvent).not.toHaveBeenCalled();
+    });
+
+    it('stops at a rejected model name in the GitOps dry run', async () => {
+      const callTool = await saveWith(
+        { organization: PAYMENTS, values: { ...VALUES, name: 'model-secret' } },
+        async (tool, args) => {
+          if (args?.dryRun) {
+            throw new AgentManagerError(
+              'invalid_request',
+              'layout: content/payments/modelconfig-model-secret.yaml is a secret file by its name or .sops.yaml',
+            );
+          }
+          return answers({ status: 'False', reason: 'InInventory' })(tool);
+        },
+        [],
+        true,
+        false,
+        true,
+      );
+      expect(await screen.findByTestId('error')).toHaveTextContent(
+        'ModelGitOpsNameError: This repository treats the generated model file as a Secret. Choose another name.',
+      );
+      expect(setCalls(callTool)).toEqual([
+        expect.objectContaining({ dryRun: true, mode: 'commit' }),
+      ]);
     });
 
     it('keeps the pull request of the change when it goes on to the new key', async () => {

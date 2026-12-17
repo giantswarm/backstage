@@ -869,6 +869,7 @@ export type OrganizationModelRequest = {
   credentialSecret?: string;
   credentialKey?: string;
   create?: boolean;
+  dryRun?: boolean;
   /**
    * The model's namespace: the installation's models' or an organization's.
    * The client sends the organization by its name, or none for the

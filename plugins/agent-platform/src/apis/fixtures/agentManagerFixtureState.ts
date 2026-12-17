@@ -1812,6 +1812,9 @@ export class AgentManagerFixtureState {
     request: OrganizationModelRequest,
   ): ResourceResult {
     const organization = this.modelTarget(installation, request.namespace);
+    if (request.dryRun) {
+      return this.writeModel(installation, organization, request);
+    }
     return this.once(
       installation,
       'set_organization_model',
@@ -1985,6 +1988,16 @@ export class AgentManagerFixtureState {
       );
     }
     if (
+      installation === ORGANIZATION_PULL_REQUEST_INSTALLATION &&
+      request.mode === 'commit' &&
+      /secret|credential/.test(name)
+    ) {
+      throw refusal(
+        'invalid_request',
+        `layout: content/${namespace}/modelconfig-${name}.yaml is a secret file by its name or .sops.yaml: only v1 Secrets may be written to a secret file`,
+      );
+    }
+    if (
       organization &&
       (request.endpoint ||
         request.insecureSkipTLSVerify ||
@@ -2016,6 +2029,9 @@ export class AgentManagerFixtureState {
       // changes nothing, as the API server's dry run refuses it whole.
       const draft = { ...existing };
       const changed = this.configureModel(draft, request);
+      if (request.dryRun) {
+        return { namespace, kind: 'model', name, dryRun: true };
+      }
       Object.assign(existing, draft);
       const makeDefault = Boolean(request.default) && !existing.default;
       if (makeDefault) {
@@ -2072,6 +2088,9 @@ export class AgentManagerFixtureState {
       }
       model.secret = '';
       model.key = '';
+    }
+    if (request.dryRun) {
+      return { namespace, kind: 'model', name, dryRun: true };
     }
     // The key is entered on credential-api's page before the write
     // answers.
