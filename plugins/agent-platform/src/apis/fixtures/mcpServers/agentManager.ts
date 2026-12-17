@@ -12,6 +12,7 @@ import {
   EGRESS_POLICIES_CAPABILITY,
   TAGS_CAPABILITY,
   type AgentManagerInfo,
+  type OrganizationEgressPolicyRequest,
   type AgentSpec,
   type AgentUpdate,
   type StartSessionRequest,
@@ -491,6 +492,20 @@ export function agentManagerFixtureServer(
         at.public,
       );
     },
+    [AGENT_MANAGER_TOOLS.setOrganizationEgressPolicy]: (
+      args,
+      { installation },
+    ) => {
+      const at = organizationPlace(state(), installation, args);
+      return naming(
+        state().setOrganizationEgressPolicy(installation, at.namespace, {
+          ...at.rest,
+          organization: at.organization,
+        } as OrganizationEgressPolicyRequest),
+        at.organization,
+        at.public,
+      );
+    },
     [AGENT_MANAGER_TOOLS.validateAgent]: (args, { installation }) => {
       const at = agentPlace(state(), installation, args);
       const placed = { ...at.rest, namespace: at.namespace };
@@ -650,6 +665,21 @@ export function agentManagerFixtureServer(
     unservedTools: installation =>
       takesToolApproval(installation) ? [] : APPROVAL_TOOLS,
     inputSchemas: {
+      [AGENT_MANAGER_TOOLS.setOrganizationEgressPolicy]: {
+        type: 'object',
+        properties: Object.fromEntries(
+          [
+            'organization',
+            'public',
+            'name',
+            'destinations',
+            'expectedDestinations',
+            'create',
+            'mode',
+            'requestId',
+          ].map(field => [field, {}]),
+        ),
+      },
       [AGENT_MANAGER_TOOLS.createAgent]: agentWriteSchema,
       [AGENT_MANAGER_TOOLS.validateAgent]: installation => ({
         type: 'object',
