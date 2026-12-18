@@ -68,19 +68,50 @@ describe('sortSoftwareAppRows', () => {
     ).toEqual(['b', 'c', 'a']);
   });
 
-  it('sorts states in their order: successful, pending, failed, suspended', () => {
+  describe('by status', () => {
     const rows = [
-      row('a', { status: 'failed' }),
-      row('b', { status: 'suspended' }),
-      row('c', { status: 'successful' }),
-      row('d', { status: 'pending' }),
+      row('kyverno', { status: 'successful' }),
+      row('zot', { status: 'failed' }),
+      row('grafana', { status: 'pending' }),
+      row('none-yet', { status: undefined }),
+      row('orders-db', { status: 'suspended' }),
+      row('beta', { status: 'mystery' }),
+      row('alpha', { status: 'failed' }),
+      row('cert-manager', { status: 'successful' }),
+      row('alder', { status: 'mystery' }),
     ];
-    expect(
-      sortSoftwareAppRows(rows, {
-        column: 'status',
-        direction: 'ascending',
-      }).map(r => r.name),
-    ).toEqual(['c', 'd', 'a', 'b']);
+    const sorted = (direction: 'ascending' | 'descending') =>
+      sortSoftwareAppRows(rows, { column: 'status', direction }).map(
+        r => r.name,
+      );
+
+    it('puts what needs a look first: failed, pending, suspended, successful, then any other state, ties by name', () => {
+      expect(sorted('ascending')).toEqual([
+        'alpha',
+        'zot',
+        'grafana',
+        'orders-db',
+        'cert-manager',
+        'kyverno',
+        'alder',
+        'beta',
+        'none-yet',
+      ]);
+    });
+
+    it('reverses the order descending, ties still by name, a row without a state still last', () => {
+      expect(sorted('descending')).toEqual([
+        'alder',
+        'beta',
+        'cert-manager',
+        'kyverno',
+        'orders-db',
+        'grafana',
+        'alpha',
+        'zot',
+        'none-yet',
+      ]);
+    });
   });
 });
 

@@ -89,6 +89,25 @@ export const APP_STATUS_ORDER: readonly string[] = [
   'suspended',
 ];
 
+/**
+ * How Status sorts, ascending: what needs a look first. Failed, Pending,
+ * Suspended, then Successful; descending reverses it. These are every state a
+ * row can have: `getAggregatedStatus` gives an App or a HelmRelease
+ * successful, pending or failed, and a workload Mimir reports is suspended
+ * when scaled to zero. Any other value sorts after Successful, its ties by
+ * name; a row without a state (an App or a HelmRelease that reports none
+ * yet) goes last either way, as an empty cell does in every column.
+ */
+export const APP_STATUS_SORT_RANK: Readonly<Record<string, number>> = {
+  failed: 0,
+  pending: 1,
+  suspended: 2,
+  successful: 3,
+};
+
+/** Where a state no rank names sorts: after Successful. */
+const UNRANKED_STATUS = Object.keys(APP_STATUS_SORT_RANK).length;
+
 /** How an app's state reads: "Successful", "Pending", "Failed", "Suspended". */
 export function appStatusLabel(status: string): string {
   return toSentenceCase(status.replace(/-/g, ' '));
@@ -151,10 +170,10 @@ function compareText(a: string, b: string): number {
 
 const SORT_KEYS: Record<SoftwareAppColumn, SortKey> = {
   name: row => row.name,
-  status: row => {
-    const index = row.status ? APP_STATUS_ORDER.indexOf(row.status) : -1;
-    return index === -1 ? undefined : index;
-  },
+  status: row =>
+    row.status
+      ? (APP_STATUS_SORT_RANK[row.status] ?? UNRANKED_STATUS)
+      : undefined,
   environment: row => row.installationName,
   cluster: row => row.clusterName,
   clusterType: row =>

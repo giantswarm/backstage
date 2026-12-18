@@ -173,15 +173,23 @@ describe('SoftwareAppsPanel', () => {
   it('sorts by a header and reverses on a second press', async () => {
     await renderInTestApp(<SoftwareAppsPanel />);
     await userEvent.click(screen.getByRole('columnheader', { name: /Status/ }));
+    // Failed, Pending, Suspended, Successful; ties by name.
+    expect(names().slice(0, 5)).toEqual([
+      'ingress-nginx',
+      'grafana-agent',
+      'zot',
+      'payments-api',
+      'cert-manager',
+    ]);
+    await userEvent.click(screen.getByRole('columnheader', { name: /Status/ }));
     expect(names().slice(0, 5)).toEqual([
       'cert-manager',
       'external-dns',
       'kyverno',
       'loki',
-      'grafana-agent',
+      'payments-api',
     ]);
-    await userEvent.click(screen.getByRole('columnheader', { name: /Status/ }));
-    expect(names()[0]).toBe('payments-api');
+    expect(names()[names().length - 1]).toBe('ingress-nginx');
   });
 
   it('sorts versions as versions, rows without one last', async () => {
