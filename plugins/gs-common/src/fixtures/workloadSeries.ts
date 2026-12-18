@@ -61,7 +61,7 @@ function podNameOf(kind: FixtureWorkloadKind, name: string, index: number) {
   if (kind === 'statefulset') {
     return `${name}-${index}`;
   }
-  const suffix = ['x7k2p', 'q9m4d', 'b3n8w', 'h6t1z'][index % 4];
+  const suffix = ['x7k2p', 'q9m4d', 'b2n8w', 'h6t4z'][index % 4];
   return kind === 'deployment'
     ? `${name}-7d9f8c6b5-${suffix}`
     : `${name}-${suffix}`;
@@ -193,7 +193,9 @@ export function workloadSeriesOf(
     const { kind, desired, ready } = app.workload;
     const metrics = METRICS[kind];
     const isAlone = app.source === 'workload';
-    const name = isAlone ? app.name : app.chart;
+    // A release's workload is named after the release, as its chart's
+    // templates name it.
+    const name = isAlone ? app.name : app.releaseName;
     const namespace = isAlone ? app.namespace : app.targetNamespace;
     const labels = { cluster_id: app.cluster, namespace, [kind]: name };
     const created = Math.floor(Date.parse(app.updatedAt) / 1000);
@@ -212,6 +214,8 @@ export function workloadSeriesOf(
       flat(metrics.labels, 1, {
         label_app_kubernetes_io_name: app.chart,
         ...(app.version && { label_app_kubernetes_io_version: app.version }),
+        // Helm's label for the release that installed it.
+        ...(!isAlone && { label_app_kubernetes_io_instance: app.releaseName }),
       }),
       ...podSeriesOf(
         { cluster_id: app.cluster, namespace },

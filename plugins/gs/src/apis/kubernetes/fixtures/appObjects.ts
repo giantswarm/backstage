@@ -130,8 +130,8 @@ function helmReleaseObjectsOf(app: FixtureApp): KubeObjectInterface[] {
       interval: '10m',
       targetNamespace: app.targetNamespace,
       // Named after its chart, so its workloads and pods are, as Mimir
-      // reports them.
-      releaseName: app.chart,
+      // reports them; without one, Flux names it `<targetNamespace>-<name>`.
+      ...(!app.noReleaseName && { releaseName: app.chart }),
       ...(!app.onManagementCluster && {
         kubeConfig: { secretRef: { name: `${app.cluster}-kubeconfig` } },
       }),
@@ -157,7 +157,7 @@ function helmReleaseObjectsOf(app: FixtureApp): KubeObjectInterface[] {
           status: 'deployed',
           firstDeployed: app.updatedAt,
           lastDeployed: app.updatedAt,
-          name: app.chart,
+          name: app.releaseName,
           namespace: app.targetNamespace,
           version: 1,
         },

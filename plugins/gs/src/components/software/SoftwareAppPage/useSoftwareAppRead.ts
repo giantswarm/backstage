@@ -28,7 +28,11 @@ export const APP_REFRESH_MS = 30_000;
  *   the cluster's metrics;
  * - `no-metrics`: a workload's address in an environment without Mimir,
  *   where no workload alone can be read;
- * - `failed`: the read failed, with why;
+ * - `unsupported`: the environment serves the App or HelmRelease API only in
+ *   versions the portal does not read, so it cannot say whether the app is
+ *   there;
+ * - `failed`: the read (or the discovery of the API's versions) failed, with
+ *   why;
  * - `read`: the App or HelmRelease, or the workload as Mimir reports it,
  *   with the error of a re-read that failed since.
  */
@@ -36,6 +40,13 @@ export type SoftwareAppRead =
   | { state: 'loading' }
   | { state: 'not-found' }
   | { state: 'no-metrics' }
+  | {
+      state: 'unsupported';
+      /** The versions the environment serves. */
+      serverVersions: readonly string[];
+      /** The versions the portal reads. */
+      clientVersions: readonly string[];
+    }
   | { state: 'failed'; error: Error }
   | {
       state: 'read';
@@ -69,6 +80,13 @@ function useResourceRead(
   const read = address?.kind === 'app' ? app : release;
   const resource = read.resource as App | HelmRelease | undefined;
   const error = read.error as Error | null;
+  const incompatibility = read.incompatibilities[0];
+  // A 404 of the API group means the environment does not serve it: no such
+  // app there, as for a missing resource. Any other failure of discovery
+  // leaves the read undecided.
+  const discoveryError = read.discoveryErrors.find(
+    info => !isNotFound(info.error),
+  )?.error;
 
   return useMemo<SoftwareAppRead>(() => {
     // Gone since it was read: not found, as a link to it would be.
@@ -78,14 +96,23 @@ function useResourceRead(
     if (resource) {
       return { state: 'read', resource, refreshError: error };
     }
-    if (error) {
-      return { state: 'failed', error };
+    // Without a version the portal reads, nothing is asked: the app may well
+    // be there, so it is not "not found".
+    if (incompatibility) {
+      return {
+        state: 'unsupported',
+        serverVersions: incompatibility.serverVersions,
+        clientVersions: incompatibility.clientVersions,
+      };
+    }
+    if (error ?? discoveryError) {
+      return { state: 'failed', error: (error ?? discoveryError)! };
     }
     if (read.isLoading) {
       return { state: 'loading' };
     }
     return { state: 'not-found' };
-  }, [resource, error, read.isLoading]);
+  }, [resource, error, incompatibility, discoveryError, read.isLoading]);
 }
 
 function useWorkloadRead(
@@ -100,8 +127,11 @@ function useWorkloadRead(
         : undefined,
     [address, mimirAvailable],
   );
+  // Read again as often as an App or a HelmRelease is, while the tab is
+  // visible, and when it is shown again.
   const { workloads, isLoading, errors } = useMimirWorkloads({
     clustersByInstallation,
+    refetchInterval: APP_REFRESH_MS,
   });
   const workload = useMemo(
     () =>
@@ -137,8 +167,8 @@ function useWorkloadRead(
 
 /**
  * Reads the app an address names: an App or a HelmRelease from its
- * installation, re-read every {@link APP_REFRESH_MS}; a workload alone from
- * the metrics of its cluster.
+ * installation, a workload alone from the metrics of its cluster, either
+ * read again every {@link APP_REFRESH_MS} while the tab is visible.
  */
 export function useSoftwareAppRead(
   address: SoftwareAppAddress,

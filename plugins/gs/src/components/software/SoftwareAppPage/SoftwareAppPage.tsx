@@ -26,7 +26,7 @@ import {
   useSplatBasePath,
 } from '@giantswarm/backstage-plugin-ui-react';
 import { useDisabledInstallations } from '../../hooks/useDisabledInstallations';
-import { useMimirWorkloadStatus } from '../../hooks/useMimirWorkloadStatus';
+import { useSoftwareAppWorkloads } from '../useSoftwareAppWorkloads';
 import { appKindLabel } from '../SoftwareAppsPanel/softwareAppColumns';
 import { SoftwareAppOverview } from '../SoftwareAppOverview';
 import { SoftwareAppStatusDot } from '../SoftwareAppStatusDot';
@@ -50,11 +50,7 @@ import {
   useCurrentSoftwareApp,
 } from '../useCurrentSoftwareApp';
 import { SoftwareAppFacts } from './SoftwareAppFacts';
-import {
-  APP_REFRESH_MS,
-  useRereadSoftwareApp,
-  useSoftwareAppRead,
-} from './useSoftwareAppRead';
+import { useRereadSoftwareApp, useSoftwareAppRead } from './useSoftwareAppRead';
 
 /**
  * The app page's routed tabs, in strip order; Overview is the page's own
@@ -161,27 +157,32 @@ function ReadFailed({
 }
 
 /**
+ * Why an environment's App or HelmRelease cannot be read: the API versions
+ * it serves and the ones the portal reads.
+ */
+export function unsupportedDescription(
+  kind: string,
+  {
+    serverVersions,
+    clientVersions,
+  }: { serverVersions: readonly string[]; clientVersions: readonly string[] },
+): string {
+  const served =
+    serverVersions.length > 0 ? ` (${serverVersions.join(', ')})` : '';
+  return `This environment serves an unsupported version of the ${kind} API${served}. The portal reads ${clientVersions.join(', ')}, so it cannot tell whether the app is there.`;
+}
+
+/**
  * Asks an agent about the app, as the cluster page does: a session in the
  * session panel beside the page (`AgentPromptButton`), "Troubleshoot with
  * AI" where the app failed or its replicas are not all ready.
  */
 function AppAiButton({ view }: { view: SoftwareAppView }) {
-  // An App's or a HelmRelease's replicas, as the Status panel reads them (the
-  // same query, so one read); a workload alone has its own.
-  const { workloads } = useMimirWorkloadStatus({
-    installationName: view.data.installationName,
-    clusterName: view.resource ? view.data.clusterName : undefined,
-    namespace: view.workloadNamespace,
-    podPrefix: view.podPrefix,
-    refetchInterval: APP_REFRESH_MS,
-  });
+  // The app's workloads, as the Status panel reads them (the same query, so
+  // one read): a workload alone itself, an App's or a HelmRelease's own.
+  const { workloads } = useSoftwareAppWorkloads(view);
   let replicas: { desired: number; ready: number } | undefined;
-  if (view.workload) {
-    replicas = {
-      desired: view.workload.desiredReplicas,
-      ready: view.workload.readyReplicas,
-    };
-  } else if (workloads.length > 0) {
+  if (workloads.length > 0) {
     replicas = {
       desired: workloads.reduce((sum, w) => sum + w.desiredReplicas, 0),
       ready: workloads.reduce((sum, w) => sum + w.readyReplicas, 0),
@@ -333,6 +334,15 @@ function AppRead({ address }: { address: SoftwareAppAddress }) {
         name={name}
         title={`No metrics in ${address.installationName}`}
         description={`A ${kind} that no App or HelmRelease installs is known from metrics only, and ${address.installationName} has none.`}
+      />
+    );
+  }
+  if (read.state === 'unsupported') {
+    return (
+      <ReadFailed
+        name={name}
+        title={`Could not read ${name}`}
+        description={unsupportedDescription(kind, read)}
       />
     );
   }

@@ -1029,7 +1029,7 @@ modules and tests import (`giantswarm/no-fixture-imports` fails on any other imp
   the clusters run and an Organization per organization with a namespace (`gsKubernetesObjectsOf` in
   `@giantswarm/backstage-plugin-gs/fixtures`), which the Clusters pages and the
   Platform section's list and cluster pages read. Each installation with a
-  management cluster has ten apps (`appBuilders.ts`, made from the clusters
+  management cluster has eleven apps (`appBuilders.ts`, made from the clusters
   alone), on its management cluster and its first ready workload cluster
   outside model hosting: Apps deployed (with a friendly Service priority
   label), with a pending upgrade and failed; HelmReleases from a
@@ -1038,7 +1038,10 @@ modules and tests import (`giantswarm/no-fixture-imports` fails on any other imp
   an OCIRepository (failed, its upgrade attempted; and one whose
   OCIRepository is not served, `sourceMissing`); and Deployments and a
   StatefulSet only Mimir reports, ready, scaled to zero and with no replica
-  ready. gs maps them onto App, HelmRelease, HelmRepository and
+  ready, and a Deployment named like the failing one's pods
+  (`checkout-worker` beside `checkout`). The reconciling HelmRelease sets no
+  `releaseName`, so its release and StatefulSet are named
+  `<targetNamespace>-<name>`. gs maps them onto App, HelmRelease, HelmRepository and
   OCIRepository objects (`appObjectsOf`), and the fixture Mimir serves their
   workloads' kube-state-metrics series and their pods' (`workloadSeries`):
   CPU and memory use, requests and limits, phases, and for a pod past the

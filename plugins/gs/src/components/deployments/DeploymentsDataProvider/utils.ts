@@ -19,6 +19,7 @@ import { getUpdatedTimestamp } from '../utils/getUpdatedTimestamp';
 import { getSourceKind, getSourceName } from '../utils/getSource';
 import { getAttemptedVersion, getVersion } from '../utils/getVersion';
 import { findHelmChartName } from '../utils/findHelmChartName';
+import { getWorkloadPodPrefix } from '../utils/getWorkloadIdentifiers';
 import {
   ClustersByInstallation,
   MimirWorkloadMetric,
@@ -64,6 +65,8 @@ export type DeploymentData = {
   sourceKind?: string;
   sourceName?: string;
   chartName?: string;
+  /** The Helm release's name, which its workloads are named after. */
+  releaseName?: string;
   apiVersion: string;
   labels?: string[];
   entity?: Entity;
@@ -105,6 +108,7 @@ export function collectDeploymentData({
     sourceKind: getSourceKind(deployment),
     sourceName: getSourceName(deployment),
     chartName,
+    releaseName: getWorkloadPodPrefix(deployment),
     apiVersion: deployment.getApiVersion(),
     labels: calculateDeploymentLabels(deployment),
     entity,

@@ -55,8 +55,10 @@ export function resourceUsageQueries(
   clusterName: string | undefined,
   namespace: string,
   deploymentName: string,
+  /** A regex for the pods' names; any pod named `<deploymentName>-…` by default. */
+  podPattern?: string,
 ) {
-  const labelSelector = `cluster_id="${clusterName}",namespace="${namespace}",pod=~"${deploymentName}-.*",container!=""`;
+  const labelSelector = `cluster_id="${clusterName}",namespace="${namespace}",pod=~"${podPattern ?? `${deploymentName}-.*`}",container!=""`;
   return {
     cpuUsageQuery: `sum(rate(${ContainerCpuUsageSecondsTotal.name}{${labelSelector}}[5m]))`,
     memoryUsageQuery: `sum(avg_over_time(${ContainerMemoryWorkingSetBytes.name}{${labelSelector}}[5m]))`,
@@ -70,19 +72,26 @@ export function useMimirResourceUsage(options: {
   clusterName: string | undefined;
   namespace: string;
   deploymentName: string;
+  /** A regex for the pods' names; any pod named `<deploymentName>-…` by default. */
+  podPattern?: string;
   refetchInterval?: number | false;
+  enabled?: boolean;
 }): MimirResourceUsage {
   const {
     installationName,
     clusterName,
     namespace,
     deploymentName,
+    podPattern,
     refetchInterval,
+    enabled = true,
   } = options;
 
-  const isEnabled = Boolean(clusterName && namespace && deploymentName);
+  const isEnabled = Boolean(
+    enabled && clusterName && namespace && deploymentName,
+  );
   const { cpuUsageQuery, memoryUsageQuery, requestsQuery, limitsQuery } =
-    resourceUsageQueries(clusterName, namespace, deploymentName);
+    resourceUsageQueries(clusterName, namespace, deploymentName, podPattern);
 
   const {
     data: cpuUsageData,

@@ -34,7 +34,7 @@ import {
 } from '../../hooks';
 import { useMimirResourceUsage } from '../../hooks/useMimirResourceUsage';
 import { useMimirWorkloadDiagnostics } from '../../hooks/useMimirWorkloadDiagnostics';
-import { useMimirWorkloadStatus } from '../../hooks/useMimirWorkloadStatus';
+import { useSoftwareAppWorkloads } from '../useSoftwareAppWorkloads';
 import { useLabelsWithDisplayInfo } from '../../LabelsCard/Labels/useLabelsWithDisplayInfo';
 import {
   deriveAutoUpgradeSettings,
@@ -150,17 +150,11 @@ function replicasText(ready: number, desired: number): string {
 
 /**
  * The replicas of the workloads an App or a HelmRelease installs, as Mimir
- * reports them, by the prefix of their pods' names.
+ * reports them ({@link useSoftwareAppWorkloads}).
  */
 function ResourceReplicasValue() {
   const { view } = useCurrentSoftwareApp();
-  const { workloads, isLoading, error } = useMimirWorkloadStatus({
-    installationName: view.data.installationName,
-    clusterName: view.data.clusterName,
-    namespace: view.workloadNamespace,
-    podPrefix: view.podPrefix,
-    refetchInterval: APP_REFRESH_MS,
-  });
+  const { workloads, isLoading, error } = useSoftwareAppWorkloads(view);
   if (isLoading || error || workloads.length === 0) {
     return (
       <AsyncValue
@@ -177,7 +171,7 @@ function ResourceReplicasValue() {
         <span key={`${workload.kind}/${workload.name}`}>
           {workloads.length > 1 || workload.name !== view.podPrefix ? (
             <>
-              {workload.kind} <Mono>{workload.name}</Mono>:{' '}
+              {appKindLabel(workload.kind)} <Mono>{workload.name}</Mono>:{' '}
             </>
           ) : null}
           {replicasText(workload.readyReplicas, workload.desiredReplicas)}
@@ -194,12 +188,18 @@ function ResourceReplicasValue() {
  */
 function useDiagnosticsFacts(): Fact[] {
   const { view } = useCurrentSoftwareApp();
+  const { workloads, podPattern } = useSoftwareAppWorkloads(view);
+  // A Deployment's conditions only where the app is one Deployment.
+  const only = workloads.length === 1 ? workloads[0] : undefined;
   const diagnostics = useMimirWorkloadDiagnostics({
     installationName: view.data.installationName,
     clusterName: view.data.clusterName,
     namespace: view.workloadNamespace,
-    name: view.podPrefix,
-    kind: view.workload?.kind ?? 'deployment',
+    name: only?.name ?? view.podPrefix,
+    kind: only?.kind ?? '',
+    podPattern,
+    enabled: Boolean(podPattern),
+    refetchInterval: APP_REFRESH_MS,
   });
   const severe = [
     ...diagnostics.waitingReasons,
@@ -433,20 +433,28 @@ function usageText(
  */
 function ResourcesPanel() {
   const { view } = useCurrentSoftwareApp();
+  const { podPattern, isLoading: workloadsLoading } =
+    useSoftwareAppWorkloads(view);
   const usage = useMimirResourceUsage({
     installationName: view.data.installationName,
     clusterName: view.data.clusterName,
     namespace: view.workloadNamespace,
     deploymentName: view.podPrefix,
+    podPattern,
+    enabled: Boolean(podPattern),
     refetchInterval: APP_REFRESH_MS,
   });
+  // Without pods to ask about, nothing is read: Not reported, once the
+  // workloads are known.
+  const usageLoading =
+    workloadsLoading || (Boolean(podPattern) && usage.isLoading);
   const notReported = <Absent>Not reported</Absent>;
   const facts: Fact[] = [
     {
       label: 'CPU',
       value: (
         <AsyncValue
-          isLoading={usage.isLoading}
+          isLoading={usageLoading}
           errorMessage={usage.error?.message}
           value={usageText(usage.cpuUsage, usage.cpuRequests, formatCpu)}
           renderNotAvailable={notReported}
@@ -457,7 +465,7 @@ function ResourcesPanel() {
       label: 'Memory',
       value: (
         <AsyncValue
-          isLoading={usage.isLoading}
+          isLoading={usageLoading}
           errorMessage={usage.error?.message}
           value={usageText(
             usage.memoryUsage,

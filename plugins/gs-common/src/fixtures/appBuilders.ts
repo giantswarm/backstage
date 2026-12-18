@@ -65,6 +65,14 @@ export type FixtureApp = FixtureShows & {
    */
   gitOps?: string;
   /**
+   * Its Helm release's name, which its workload is named after: the chart's
+   * for an App and most HelmReleases; for a HelmRelease that sets no
+   * `releaseName`, `<targetNamespace>-<name>`, as Flux names it.
+   */
+  releaseName: string;
+  /** A HelmRelease without `spec.releaseName`. */
+  noReleaseName?: boolean;
+  /**
    * Its chart's OCIRepository is not served, as when it was deleted: the
    * page cannot read the chart or its auto-upgrade.
    */
@@ -74,7 +82,7 @@ export type FixtureApp = FixtureShows & {
 export type FixtureAppSettings = {
   /**
    * Per installation with a management cluster: how many apps, the base
-   * set's ten repeated with a number where there are more.
+   * set's eleven repeated with a number where there are more.
    */
   apps?: { count?: number; nameLength?: number };
 };
@@ -89,6 +97,7 @@ type Template = Omit<
   | 'updatedAt'
   | 'onManagementCluster'
   | 'gitOps'
+  | 'releaseName'
 > & {
   where: 'management' | 'workload';
   /** Applied by the management cluster's Flux Kustomization. */
@@ -215,8 +224,10 @@ const TEMPLATES: Template[] = [
     state: 'reconciling',
     labels: { [TEAM]: 'honeybadger' },
     workload: { kind: 'statefulset', desired: 3, ready: 2 },
+    noReleaseName: true,
     daysAgo: 0.02,
-    shows: 'A HelmRelease being reconciled, its StatefulSet not all ready.',
+    shows:
+      'A HelmRelease being reconciled, its StatefulSet not all ready; without a release name, so Flux names its release <target namespace>-<name>.',
   },
   {
     where: 'workload',
@@ -267,6 +278,23 @@ const TEMPLATES: Template[] = [
     shows:
       'A Deployment with no replica ready: Failed, its containers in CrashLoopBackOff, restarting.',
   },
+  {
+    where: 'workload',
+    name: 'checkout-worker',
+    source: 'workload',
+    namespace: 'shop',
+    targetNamespace: 'shop',
+    chart: 'checkout-worker',
+    sourceName: '',
+    version: '2.3.0',
+    attemptedVersion: '2.3.0',
+    state: 'deployed',
+    labels: {},
+    workload: { kind: 'deployment', desired: 1, ready: 1 },
+    daysAgo: 6,
+    shows:
+      "A Deployment named like checkout's pods, all ready: neither page counts the other's pods.",
+  },
 ];
 
 /**
@@ -279,6 +307,21 @@ export function fixtureAppPath(app: FixtureApp): string {
   }
   const kind = app.source === 'app' ? 'app' : 'helmrelease';
   return `/software/apps/${app.installation}/${kind}/${app.namespace}/${app.name}`;
+}
+
+/**
+ * The name of an app's Helm release: a HelmRelease without `releaseName` is
+ * released as `<targetNamespace>-<name>`, as Flux names it; the others after
+ * their chart. A workload alone is its own.
+ */
+function releaseNameOf(template: Template, resourceName: string): string {
+  if (template.source === 'workload') {
+    return resourceName;
+  }
+  if (template.noReleaseName) {
+    return `${template.targetNamespace}-${resourceName}`;
+  }
+  return template.chart;
 }
 
 /** The base set's apps per installation. */
@@ -373,6 +416,8 @@ export function buildApps(
             gitOps: management.gitOpsRepository,
           }),
         ...(template.sourceMissing && { sourceMissing: true }),
+        ...(template.noReleaseName && { noReleaseName: true }),
+        releaseName: releaseNameOf(template, resourceName),
         updatedAt: new Date(
           context.now - Math.round(template.daysAgo * DAY),
         ).toISOString(),

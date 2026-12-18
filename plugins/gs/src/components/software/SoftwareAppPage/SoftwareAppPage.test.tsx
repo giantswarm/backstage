@@ -37,9 +37,12 @@ jest.mock('./useSoftwareAppRead', () => ({
   useSoftwareAppRead: () => mockRead,
   useRereadSoftwareApp: () => mockReread,
 }));
-jest.mock('../../hooks/useMimirWorkloadStatus', () => ({
-  useMimirWorkloadStatus: () => ({
-    workloads: [],
+// A workload alone is its own workload; an App's or a HelmRelease's are
+// not reported here.
+jest.mock('../useSoftwareAppWorkloads', () => ({
+  useSoftwareAppWorkloads: (view: { workload?: unknown }) => ({
+    workloads: view.workload ? [view.workload] : [],
+    podPattern: undefined,
     isLoading: false,
     error: null,
   }),
@@ -300,6 +303,22 @@ describe('SoftwareAppPage', () => {
     );
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(mockReread).toHaveBeenCalled();
+  });
+
+  it('says an environment serves an API version the portal does not read, not that the app is gone', async () => {
+    mockRead = {
+      state: 'unsupported',
+      serverVersions: ['application.giantswarm.io/v1alpha2'],
+      clientVersions: ['application.giantswarm.io/v1alpha1'],
+    };
+    await renderPage('/software/apps/meadow/app/giantswarm/kyverno');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'This environment serves an unsupported version of the App API (application.giantswarm.io/v1alpha2). The portal reads application.giantswarm.io/v1alpha1, so it cannot tell whether the app is there.',
+    );
+    expect(screen.queryByText(/No App kyverno/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Try again' }),
+    ).not.toBeInTheDocument();
   });
 
   it('says an environment the portal does not know', async () => {

@@ -61,12 +61,19 @@ export function mergeWorkloads(
       ? `${crd.clusterName}/${crd.targetNamespace}/${crd.chartName}`
       : undefined;
 
+    // Then by the Helm release's name, which a chart names its workload
+    // after (a HelmRelease with a target namespace and no release name is
+    // released as "<targetNamespace>-<name>").
+    const releaseKey = crd.releaseName
+      ? `${crd.clusterName}/${crd.targetNamespace}/${crd.releaseName}`
+      : undefined;
+
     // Fallback: match by CRD name
     const nameKey = `${crd.clusterName}/${crd.targetNamespace}/${crd.name}`;
 
-    const matchKey =
-      (chartKey && mimirByKey.has(chartKey) ? chartKey : undefined) ??
-      (mimirByKey.has(nameKey) ? nameKey : undefined);
+    const matchKey = [chartKey, releaseKey, nameKey].find(
+      (key): key is string => key !== undefined && mimirByKey.has(key),
+    );
 
     if (matchKey) {
       const mimirEntry = mimirByKey.get(matchKey)!;

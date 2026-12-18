@@ -15,6 +15,8 @@ import { buildWorkloadQuery } from '../../../components/hooks/useMimirWorkloads'
 import { resourceUsageQueries } from '../../../components/hooks/useMimirResourceUsage';
 import { workloadDiagnosticsQueries } from '../../../components/hooks/useMimirWorkloadDiagnostics';
 import { MimirFixtureApi } from '../../mimir/fixtures/MimirFixtureApi';
+import { podPatternOf } from '../../../components/software/softwareAppWorkloads';
+import { helmReleaseName } from '../../../components/deployments/utils/getWorkloadIdentifiers';
 import { appObjectsOf } from './appObjects';
 import { gsKubernetesObjectsOf } from './clusterObjects';
 
@@ -128,6 +130,7 @@ describe('appObjectsOf', () => {
       'cert-manager': 2,
       'payments-api': 2,
       checkout: 2,
+      'checkout-worker': 1,
     });
     const statefulsets = await mimir.query({
       installationName: 'meadow',
@@ -135,7 +138,7 @@ describe('appObjectsOf', () => {
     });
     expect(
       statefulsets.data.result.map(sample => sample.metric.statefulset).sort(),
-    ).toEqual(['orders-db', 'redis']);
+    ).toEqual(['cache-thyme-juniper-redis', 'orders-db']);
   });
 
   it('serves the pods of an app’s workload, for its page’s usage and diagnostics', async () => {
@@ -146,7 +149,14 @@ describe('appObjectsOf', () => {
     const checkout = data.apps.find(
       app => app.installation === 'meadow' && app.name === 'checkout',
     )!;
-    const usage = resourceUsageQueries(checkout.cluster, 'shop', 'checkout');
+    // Its own pods only, not those of `checkout-worker` beside it.
+    const pods = podPatternOf([{ kind: 'deployment', name: 'checkout' }]);
+    const usage = resourceUsageQueries(
+      checkout.cluster,
+      'shop',
+      'checkout',
+      pods,
+    );
     const requests = await mimir.query({
       installationName: 'meadow',
       query: usage.requestsQuery,
@@ -169,6 +179,7 @@ describe('appObjectsOf', () => {
       checkout.cluster,
       'shop',
       'checkout',
+      pods,
     );
     const waiting = await mimir.query({
       installationName: 'meadow',
@@ -183,6 +194,23 @@ describe('appObjectsOf', () => {
       query: diagnostics.restartsQuery,
     });
     expect(Number(restarts.data.result[0].value[1])).toBe(15);
+  });
+
+  it('serves a HelmRelease without a release name, its workload named as Flux names the release', () => {
+    const object = appObjectsOf(data.apps, 'meadow').find(
+      candidate =>
+        candidate.kind === 'HelmRelease' &&
+        Boolean(candidate.metadata.name?.endsWith('-redis')),
+    )!;
+    const redis = new HelmRelease(object as any, 'meadow');
+    expect(redis.getReleaseName()).toBeUndefined();
+    // As Flux recorded it, and as derived without that record.
+    expect(helmReleaseName(redis)).toBe('cache-thyme-juniper-redis');
+    expect(
+      helmReleaseName(
+        new HelmRelease({ ...object, status: undefined } as any, 'meadow'),
+      ),
+    ).toBe('cache-thyme-juniper-redis');
   });
 
   it('serves no OCIRepository for an app whose source is gone, and Flux’s labels on one it applies', () => {
