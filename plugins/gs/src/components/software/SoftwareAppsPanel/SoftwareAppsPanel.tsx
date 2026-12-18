@@ -1,4 +1,6 @@
-import { useMemo, useState } from 'react';
+import { type MouseEvent, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { makeStyles } from '@material-ui/core';
 import {
   Alert,
   Button,
@@ -6,6 +8,7 @@ import {
   CellText,
   type ColumnConfig,
   Flex,
+  Link,
   SearchField,
   type SortDescriptor,
   Table,
@@ -23,8 +26,6 @@ import {
   LoadingIndicator,
   matchesQuery,
   StackedRowList,
-  StatusDot,
-  type StatusDotTone,
   UnreachableInstallationsAlert,
   useCatalogFilters,
   Pager,
@@ -38,11 +39,14 @@ import {
 } from '@giantswarm/backstage-plugin-gs-react';
 import { useDeploymentsData } from '../../deployments/DeploymentsDataProvider';
 import { useSoftwareAppsState } from '../SoftwareAppsProvider';
+import { SoftwareAppStatusDot } from '../SoftwareAppStatusDot';
+import { type SoftwareLinks, useSoftwareLinks } from '../SoftwareLinks';
+import { appAddressOf } from '../softwareAppAddress';
 import {
   APP_STATUS_ORDER,
+  appStatusLabel,
   appKindLabel,
   appRowKey,
-  appStatusLabel,
   clusterTypeLabel,
   componentLabel,
   replicasLabel,
@@ -58,23 +62,6 @@ import {
 /** Why a list that needs the portal session shows nothing while it is gone. */
 const SESSION_ENDED_DESCRIPTION =
   'Your session in this browser ended. Sign in again to see them.';
-
-const STATUS_TONES: Record<string, StatusDotTone> = {
-  successful: 'success',
-  pending: 'warning',
-  failed: 'danger',
-  suspended: 'neutral',
-};
-
-/** An app's state, as the list says it: a dot and its label. */
-function AppStatusDot({ status }: { status: string }) {
-  return (
-    <StatusDot
-      tone={STATUS_TONES[status] ?? 'danger'}
-      label={appStatusLabel(status)}
-    />
-  );
-}
 
 /**
  * The list's dropdowns: the legacy Deployments list's filters, the
@@ -248,19 +235,65 @@ const SEARCH_MAX_WIDTH = 480;
 /** One short unit on one line: a date, a count. */
 const NO_WRAP = { whiteSpace: 'nowrap' } as const;
 
+const useStyles = makeStyles({
+  // The whole row opens its app for the mouse (see `openRowOnClick`).
+  rows: {
+    // Only a row with an app's link opens on a click.
+    '& tbody [role=row]:has(a[href])': {
+      cursor: 'pointer',
+    },
+  },
+});
+
+/** The app's page, where the list has the Software section's links. */
+function appHref(
+  links: SoftwareLinks | undefined,
+  row: SoftwareAppRow,
+): string | undefined {
+  const address = appAddressOf(row);
+  return links && address ? links.app(address) : undefined;
+}
+
+/** The name, a link to the app's page where it has one. */
+function nameCell(row: SoftwareAppRow, href: string | undefined) {
+  if (!href) {
+    return <CellText title={row.name} />;
+  }
+  return (
+    <Cell>
+      {/* A flex row, so the link is a flex item its ellipsis can apply to. */}
+      <span style={{ display: 'flex', minWidth: 0 }}>
+        <Link
+          href={href}
+          data-app-id={row.id}
+          variant="body-medium"
+          truncate
+          title={row.name}
+          style={{ minWidth: 0 }}
+        >
+          {row.name}
+        </Link>
+      </span>
+    </Cell>
+  );
+}
+
 type ColumnSpec = Omit<ColumnConfig<SoftwareAppRow>, 'id' | 'label'>;
 
 /**
  * Every column of the list, built once per clock, so the table keeps its
  * column identities between renders.
  */
-function buildColumnSpecs(now: Date): Record<SoftwareAppColumn, ColumnSpec> {
+function buildColumnSpecs(
+  now: Date,
+  links: SoftwareLinks | undefined,
+): Record<SoftwareAppColumn, ColumnSpec> {
   return {
     name: {
       isRowHeader: true,
       defaultWidth: '2fr',
       minWidth: MIN_WIDTHS.name,
-      cell: row => <CellText title={row.name} />,
+      cell: row => nameCell(row, appHref(links, row)),
     },
     status: {
       defaultWidth: '1fr',
@@ -268,7 +301,7 @@ function buildColumnSpecs(now: Date): Record<SoftwareAppColumn, ColumnSpec> {
       cell: row =>
         row.status ? (
           <Cell>
-            <AppStatusDot status={row.status} />
+            <SoftwareAppStatusDot status={row.status} />
           </Cell>
         ) : (
           <Cell>
@@ -355,14 +388,23 @@ function buildColumnSpecs(now: Date): Record<SoftwareAppColumn, ColumnSpec> {
  * At phone width, one row per app: its name and state, then where it runs
  * and its version.
  */
-function AppStackedList({ rows }: { rows: SoftwareAppRow[] }) {
+function AppStackedList({
+  rows,
+  links,
+}: {
+  rows: SoftwareAppRow[];
+  links: SoftwareLinks | undefined;
+}) {
   return (
     <StackedRowList
       aria-label="Apps"
       rows={rows.map(row => ({
         id: row.id,
+        href: appHref(links, row),
         title: row.name,
-        status: row.status ? <AppStatusDot status={row.status} /> : undefined,
+        status: row.status ? (
+          <SoftwareAppStatusDot status={row.status} />
+        ) : undefined,
         facts: [row.installationName, row.clusterName, row.version],
       }))}
     />
@@ -467,8 +509,9 @@ function rowsOf(
 /**
  * The Software page's Apps tab: every workload the legacy Deployments list
  * shows, across environments, searchable, filtered by its filters, with a
- * column picker at the end of the filter bar and headers that sort. Rows do
- * not open a page yet. Mounted inside a `SoftwareAppsProvider`.
+ * column picker at the end of the filter bar and headers that sort. Each row
+ * opens its app's page. Mounted inside a `SoftwareAppsProvider`, and a
+ * `SoftwareLinksProvider` for the links.
  */
 export function SoftwareAppsPanel() {
   const { data } = useDeploymentsData();
@@ -480,6 +523,9 @@ export function SoftwareAppsPanel() {
     setVisibleColumns,
   } = useSoftwareAppsState();
   const isPhone = usePhoneLayout();
+  const classes = useStyles();
+  const links = useSoftwareLinks();
+  const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<SortDescriptor>(SOFTWARE_APPS_DEFAULT_SORT);
 
@@ -508,7 +554,37 @@ export function SoftwareAppsPanel() {
 
   // One clock per read of the list, so every Updated cell agrees.
   const now = useMemo(() => new Date(), [data]); // eslint-disable-line react-hooks/exhaustive-deps
-  const columnSpecs = useMemo(() => buildColumnSpecs(now), [now]);
+  const columnSpecs = useMemo(() => buildColumnSpecs(now, links), [now, links]);
+
+  // A click anywhere else on a table row opens it too, for the mouse only:
+  // the name is the row's one link and its one tab stop (the tables skill),
+  // as on the clusters list. A click on a control in the row, a selection of
+  // its text, or a click with a modifier is left alone. By the row's id on
+  // its name, not by the rendered href, which carries the app's base path.
+  const openRowOnClick = (event: MouseEvent<HTMLElement>) => {
+    const element = event.target as Element;
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey ||
+      element.closest('a, button, input, [role=checkbox]') ||
+      !element.closest('tbody [role=row]') ||
+      window.getSelection()?.toString()
+    ) {
+      return;
+    }
+    const id = element
+      .closest('tbody [role=row]')
+      ?.querySelector<HTMLElement>('[data-app-id]')?.dataset.appId;
+    const row = id ? shown.find(candidate => candidate.id === id) : undefined;
+    const href = row ? appHref(links, row) : undefined;
+    if (href) {
+      navigate(href);
+    }
+  };
   const columns = useMemo<ColumnConfig<SoftwareAppRow>[]>(
     () =>
       (['name', ...visibleColumns] as SoftwareAppColumn[]).map(id => ({
@@ -619,14 +695,17 @@ export function SoftwareAppsPanel() {
       ) : (
         <Flex direction="column" gap="3">
           {isPhone ? (
-            <AppStackedList rows={shown} />
+            <AppStackedList rows={shown} links={links} />
           ) : (
-            <Table<SoftwareAppRow>
-              columnConfig={columns}
-              data={shown}
-              pagination={{ type: 'none' }}
-              sort={{ descriptor: sort, onSortChange: setSort }}
-            />
+            // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- the mouse's shortcut to the name's link, which the keyboard reaches
+            <div className={classes.rows} onClick={openRowOnClick}>
+              <Table<SoftwareAppRow>
+                columnConfig={columns}
+                data={shown}
+                pagination={{ type: 'none' }}
+                sort={{ descriptor: sort, onSortChange: setSort }}
+              />
+            </div>
           )}
           <Pager page={page} total={sorted.length} onPageChange={setPage} />
         </Flex>

@@ -1,5 +1,6 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Route, Routes } from 'react-router-dom';
 import { renderInTestApp } from '@backstage/frontend-test-utils';
 import {
   type MockedLayout,
@@ -9,6 +10,7 @@ import {
 import type { DeploymentData } from '../../deployments/DeploymentsDataProvider';
 import type { UnlistedInstallation } from '../../clusters/ClustersDataProvider';
 import type { SoftwareAppsStatus } from '../SoftwareAppsProvider';
+import { type SoftwareLinks, SoftwareLinksProvider } from '../SoftwareLinks';
 import { SoftwareAppsPanel } from './SoftwareAppsPanel';
 import {
   DEFAULT_SOFTWARE_APP_COLUMNS,
@@ -152,11 +154,84 @@ describe('SoftwareAppsPanel', () => {
     ]);
   });
 
-  it('draws no link: rows do not open a page yet', async () => {
+  it('draws no link without the section’s links', async () => {
     await renderInTestApp(<SoftwareAppsPanel />);
     expect(
       within(screen.getByRole('grid')).queryAllByRole('link'),
     ).toHaveLength(0);
+  });
+
+  describe('with the section’s links', () => {
+    const links: SoftwareLinks = {
+      software: '/software',
+      apps: '/software/apps',
+      app: address =>
+        'cluster' in address
+          ? `/software/apps/${address.installationName}/${address.kind}/${address.cluster}/${address.namespace}/${address.name}`
+          : `/software/apps/${address.installationName}/${address.kind}/${address.namespace}/${address.name}`,
+    };
+    const render = () =>
+      renderInTestApp(
+        <SoftwareLinksProvider links={links}>
+          <SoftwareAppsPanel />
+        </SoftwareLinksProvider>,
+      );
+
+    it('links each name to its app’s page, by its resource or its workload’s cluster', async () => {
+      await render();
+      expect(
+        screen.getByRole('link', { name: 'grafana-agent' }),
+      ).toHaveAttribute(
+        'href',
+        '/software/apps/meadow/helmrelease/org-fern/grafana-agent',
+      );
+      expect(
+        screen.getByRole('link', { name: 'payments-api' }),
+      ).toHaveAttribute(
+        'href',
+        '/software/apps/meadow/deployment/alder-birch/org-fern/payments-api',
+      );
+      // The name is each row's one link.
+      expect(
+        within(screen.getByRole('grid')).getAllByRole('link'),
+      ).toHaveLength(apps.length);
+    });
+
+    it('opens a row’s app on a click elsewhere in the row', async () => {
+      await renderInTestApp(
+        <Routes>
+          <Route
+            path="/"
+            element={
+              <SoftwareLinksProvider links={links}>
+                <SoftwareAppsPanel />
+              </SoftwareLinksProvider>
+            }
+          />
+          <Route
+            path="/software/apps/meadow/app/kube-system/external-dns"
+            element={<p>The page of external-dns</p>}
+          />
+        </Routes>,
+      );
+      const row = screen
+        .getByRole('rowheader', { name: 'external-dns' })
+        .closest('[role=row]') as HTMLElement;
+      await userEvent.click(within(row).getByText('kube-system'));
+      expect(
+        await screen.findByText('The page of external-dns'),
+      ).toBeInTheDocument();
+    });
+
+    it('links each stacked row at phone width', async () => {
+      layout.restore();
+      layout = mockPhoneLayout();
+      await render();
+      expect(screen.getByRole('link', { name: /zot/ })).toHaveAttribute(
+        'href',
+        '/software/apps/meadow/statefulset/alder-birch/org-fern/zot',
+      );
+    });
   });
 
   it('says each state and kind in words', async () => {

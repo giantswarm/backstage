@@ -1,4 +1,4 @@
-import { repositoryOf } from './PlatformClusterOverview';
+import { repositoryOf } from './PlatformGitOpsPanel';
 
 describe('repositoryOf', () => {
   it.each([

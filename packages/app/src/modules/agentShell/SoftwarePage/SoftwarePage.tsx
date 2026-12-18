@@ -1,8 +1,12 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { useMemo } from 'react';
 import { useRouteRef } from '@backstage/frontend-plugin-api';
 import {
+  SoftwareAppRoute,
   SoftwareAppsPanel,
   SoftwareAppsProvider,
+  type SoftwareLinks,
+  SoftwareLinksProvider,
   useSoftwareAppsCount,
 } from '@giantswarm/backstage-plugin-gs';
 import { useMainSessionEnd } from '@giantswarm/backstage-plugin-gs-react';
@@ -11,7 +15,13 @@ import {
   ShellDocumentTitle,
   ShellPage,
 } from '@giantswarm/backstage-plugin-ui-react';
-import { softwareRouteRef } from '../routes';
+import {
+  platformClusterRouteRef,
+  softwareAppRouteRef,
+  softwareAppsRouteRef,
+  softwareRouteRef,
+  softwareWorkloadRouteRef,
+} from '../routes';
 import { SOFTWARE_TAB_IDS, type SoftwareTabId } from '../softwareTabIds';
 
 const SOFTWARE_TAB_TITLES: Record<SoftwareTabId, string> = {
@@ -31,6 +41,44 @@ function useSoftwarePath(): string {
     throw new Error('The Software page is not mounted at softwareRouteRef');
   }
   return softwareLink();
+}
+
+/**
+ * The section's addresses for its pages in the gs plugin, through this
+ * page's route refs; a cluster's page where the Platform section is mounted.
+ */
+function useSoftwareLinks(): SoftwareLinks {
+  const software = useSoftwarePath();
+  const appsLink = useRouteRef(softwareAppsRouteRef);
+  const appLink = useRouteRef(softwareAppRouteRef);
+  const workloadLink = useRouteRef(softwareWorkloadRouteRef);
+  // Undefined where the deployment did not turn the Platform section on.
+  const clusterLink = useRouteRef(platformClusterRouteRef);
+  return useMemo(() => {
+    if (!appsLink || !appLink || !workloadLink) {
+      throw new Error('The Software page is not mounted at softwareRouteRef');
+    }
+    return {
+      software,
+      apps: appsLink(),
+      app: address =>
+        'cluster' in address
+          ? workloadLink({
+              installationName: address.installationName,
+              kind: address.kind,
+              cluster: address.cluster,
+              namespace: address.namespace,
+              name: address.name,
+            })
+          : appLink({
+              installationName: address.installationName,
+              kind: address.kind,
+              namespace: address.namespace,
+              name: address.name,
+            }),
+      cluster: clusterLink ? params => clusterLink(params) : undefined,
+    };
+  }, [software, appsLink, appLink, workloadLink, clusterLink]);
 }
 
 /** Opens the first tab, keeping the query string. */
@@ -68,24 +116,36 @@ function SoftwareTab({ tab }: { tab: SoftwareTabId }) {
 
 /**
  * The shell's Software section, where the deployment turned it on: a tab per
- * area at `/software/<tab>`, `/software` opening the first, Apps. Any other
- * address goes to the first tab.
+ * area at `/software/<tab>`, `/software` opening the first, Apps, and an
+ * app's page at `/software/apps/<installation>/<kind>/<namespace>/<name>`
+ * (an App or a HelmRelease) or
+ * `/software/apps/<installation>/<kind>/<cluster>/<namespace>/<name>` (a
+ * workload only Mimir reports), with its tabs under it. Any other address
+ * goes to the first tab.
  */
 export function SoftwarePage() {
   return (
     <PageHeaderActionsProvider>
       {/* Until a tab names itself. */}
       <ShellDocumentTitle title="Software" />
-      {/* Above every route, so the Apps tab's count and its list read once. */}
-      <SoftwareAppsProvider>
-        <Routes>
-          <Route index element={<DefaultTabRedirect />} />
-          {SOFTWARE_TAB_IDS.map(tab => (
-            <Route key={tab} path={tab} element={<SoftwareTab tab={tab} />} />
-          ))}
-          <Route path="*" element={<DefaultTabRedirect />} />
-        </Routes>
-      </SoftwareAppsProvider>
+      <SoftwareLinksProvider links={useSoftwareLinks()}>
+        {/* Above every route, so the Apps tab's count and its list read
+            once, and an app's page reads through the same query client. */}
+        <SoftwareAppsProvider>
+          <Routes>
+            <Route index element={<DefaultTabRedirect />} />
+            {SOFTWARE_TAB_IDS.map(tab => (
+              <Route key={tab} path={tab} element={<SoftwareTab tab={tab} />} />
+            ))}
+            {/* The kind says which shape the rest of the address has. */}
+            <Route
+              path="apps/:installationName/:kind/*"
+              element={<SoftwareAppRoute />}
+            />
+            <Route path="*" element={<DefaultTabRedirect />} />
+          </Routes>
+        </SoftwareAppsProvider>
+      </SoftwareLinksProvider>
     </PageHeaderActionsProvider>
   );
 }

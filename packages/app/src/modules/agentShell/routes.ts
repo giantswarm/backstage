@@ -58,6 +58,26 @@ export const softwareAppsRouteRef = createSubRouteRef({
 });
 
 /**
+ * An App's or a HelmRelease's page in the Software section,
+ * `/software/apps/<installation>/<kind>/<namespace>/<name>`: where its
+ * resource lives, on the installation's management cluster.
+ */
+export const softwareAppRouteRef = createSubRouteRef({
+  parent: softwareRouteRef,
+  path: '/apps/:installationName/:kind/:namespace/:name',
+});
+
+/**
+ * The page of a workload only Mimir reports, with no App or HelmRelease,
+ * `/software/apps/<installation>/<kind>/<cluster>/<namespace>/<name>`: the
+ * cluster it runs on, as its metrics name it.
+ */
+export const softwareWorkloadRouteRef = createSubRouteRef({
+  parent: softwareRouteRef,
+  path: '/apps/:installationName/:kind/:cluster/:namespace/:name',
+});
+
+/**
  * The shell's home (`/`), the new-session screen. The home plugin's own root
  * route, which the shell's home page takes over (`AgentShellHomePage`) as the
  * classic home page does (`HomePageOverride`), so links to it resolve to `/`

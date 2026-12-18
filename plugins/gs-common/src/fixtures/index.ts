@@ -160,6 +160,7 @@ export { workloadSeries, workloadSeriesOf } from './workloadSeries';
 export {
   buildApps,
   FIXTURE_APPS_PER_INSTALLATION,
+  fixtureAppPath,
   type FixtureApp,
   type FixtureAppSource,
   type FixtureAppState,

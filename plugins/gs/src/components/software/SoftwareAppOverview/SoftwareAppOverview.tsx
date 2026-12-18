@@ -1,0 +1,650 @@
+import type { ReactNode } from 'react';
+import { Alert, Flex, Text } from '@backstage/ui';
+import DonutLargeIcon from '@material-ui/icons/DonutLarge';
+import LocalOfferOutlinedIcon from '@material-ui/icons/LocalOfferOutlined';
+import MemoryIcon from '@material-ui/icons/Memory';
+import {
+  FluxBlockedByCard,
+  isManagedByFlux,
+} from '@giantswarm/backstage-plugin-flux-react';
+import {
+  App,
+  HelmRelease,
+  OCIRepository,
+  useResource,
+} from '@giantswarm/backstage-plugin-kubernetes-react';
+import { useMimirAvailable } from '@giantswarm/backstage-plugin-gs-react';
+import {
+  AsyncValue,
+  DateComponent,
+  type Fact,
+  FactList,
+  Mono,
+  namespacedNameFacts,
+  StatusDot,
+  type StatusDotTone,
+  TechnicalDetailsFoldOut,
+} from '@giantswarm/backstage-plugin-ui-react';
+import { ReleasePackageIcon } from '../../../assets/icons/CustomIcons';
+import { fluxOverviewExternalRouteRef } from '../../../routes';
+import {
+  defaultFriendlyLabelsConfiguration,
+  useFriendlyItemsConfiguration,
+  useHelmChartNameForDeployment,
+} from '../../hooks';
+import { useMimirResourceUsage } from '../../hooks/useMimirResourceUsage';
+import { useMimirWorkloadDiagnostics } from '../../hooks/useMimirWorkloadDiagnostics';
+import { useMimirWorkloadStatus } from '../../hooks/useMimirWorkloadStatus';
+import { useLabelsWithDisplayInfo } from '../../LabelsCard/Labels/useLabelsWithDisplayInfo';
+import {
+  deriveAutoUpgradeSettings,
+  describeAutoUpgrades,
+  versionFromRevision,
+} from '../../deployments/utils/getAutoUpgradeSettings';
+import { getStatus } from '../../deployments/utils/getStatus';
+import { PlatformGitOpsPanel } from '../../platform/PlatformGitOpsPanel';
+import { PlatformLabelChips } from '../../platform/PlatformLabelChips';
+import { PlatformPanel } from '../../platform/PlatformPanel';
+import { PlatformRawChips } from '../../platform/PlatformRawChips';
+import { appKindLabel } from '../SoftwareAppsPanel/softwareAppColumns';
+import { SoftwareAppStatusDot } from '../SoftwareAppStatusDot';
+import { useCurrentSoftwareApp } from '../useCurrentSoftwareApp';
+import { APP_REFRESH_MS } from '../SoftwareAppPage/useSoftwareAppRead';
+
+/** The label column's width in this tab's fact lists, as on the cluster page. */
+const LABEL_WIDTH = 170;
+
+/** A value the app does not have: "No version label" and the like. */
+function Absent({ children }: { children: string }) {
+  return (
+    <Text variant="body-medium" color="secondary">
+      {children}
+    </Text>
+  );
+}
+
+/** The reasons a container is in trouble, rather than starting or done. */
+const SEVERE_REASONS = new Set([
+  'CrashLoopBackOff',
+  'ImagePullBackOff',
+  'ErrImagePull',
+  'CreateContainerConfigError',
+  'InvalidImageName',
+  'OOMKilled',
+  'Error',
+]);
+
+const CONDITION_TONES: Record<string, StatusDotTone> = {
+  True: 'success',
+  False: 'danger',
+};
+
+/**
+ * The state the resource reports: an App's release status and its reason, a
+ * HelmRelease's conditions with their messages.
+ */
+function resourceStateFacts(resource: App | HelmRelease): Fact[] {
+  if (resource instanceof App) {
+    const release = resource.getStatus()?.release;
+    const status = getStatus(resource);
+    const facts: Fact[] = [
+      {
+        label: 'Release status',
+        value: status ? (
+          <span>
+            <Mono>{status}</Mono>
+            {release?.lastDeployed && (
+              <>
+                {', '}
+                <DateComponent value={release.lastDeployed} relative />
+              </>
+            )}
+          </span>
+        ) : (
+          <Absent>Not reported yet</Absent>
+        ),
+      },
+    ];
+    if (release?.reason) {
+      facts.push({ label: 'Reason', value: <Mono>{release.reason}</Mono> });
+    }
+    return facts;
+  }
+  const conditions = resource.getStatusConditions() ?? [];
+  if (conditions.length === 0) {
+    return [{ label: 'Conditions', value: <Absent>Not reported yet</Absent> }];
+  }
+  return conditions.map(condition => ({
+    label: condition.type,
+    value: (
+      <Flex direction="column" gap="1">
+        <Flex align="center" gap="2" style={{ flexWrap: 'wrap' }}>
+          <StatusDot
+            tone={CONDITION_TONES[condition.status] ?? 'info'}
+            label={condition.reason ?? condition.status}
+          />
+          {condition.lastTransitionTime && (
+            <Text variant="body-medium" color="secondary">
+              <DateComponent value={condition.lastTransitionTime} relative />
+            </Text>
+          )}
+        </Flex>
+        {condition.message && (
+          <Text
+            variant="body-medium"
+            color="secondary"
+            style={{ overflowWrap: 'anywhere' }}
+          >
+            {condition.message}
+          </Text>
+        )}
+      </Flex>
+    ),
+  }));
+}
+
+/** "3 of 3 ready", or the replicas of each of several workloads. */
+function replicasText(ready: number, desired: number): string {
+  return `${ready} of ${desired} ready`;
+}
+
+/**
+ * The replicas of the workloads an App or a HelmRelease installs, as Mimir
+ * reports them, by the prefix of their pods' names.
+ */
+function ResourceReplicasValue() {
+  const { view } = useCurrentSoftwareApp();
+  const { workloads, isLoading, error } = useMimirWorkloadStatus({
+    installationName: view.data.installationName,
+    clusterName: view.data.clusterName,
+    namespace: view.workloadNamespace,
+    podPrefix: view.podPrefix,
+    refetchInterval: APP_REFRESH_MS,
+  });
+  if (isLoading || error || workloads.length === 0) {
+    return (
+      <AsyncValue
+        isLoading={isLoading}
+        errorMessage={error?.message}
+        value={undefined}
+        renderNotAvailable={<Absent>No workload reported</Absent>}
+      />
+    );
+  }
+  return (
+    <Flex direction="column" gap="1">
+      {workloads.map(workload => (
+        <span key={`${workload.kind}/${workload.name}`}>
+          {workloads.length > 1 || workload.name !== view.podPrefix ? (
+            <>
+              {workload.kind} <Mono>{workload.name}</Mono>:{' '}
+            </>
+          ) : null}
+          {replicasText(workload.readyReplicas, workload.desiredReplicas)}
+        </span>
+      ))}
+    </Flex>
+  );
+}
+
+/**
+ * What the metrics say is wrong with the app's pods: containers waiting or
+ * terminated for a severe reason, and restarts. Left out where there is
+ * nothing to say.
+ */
+function useDiagnosticsFacts(): Fact[] {
+  const { view } = useCurrentSoftwareApp();
+  const diagnostics = useMimirWorkloadDiagnostics({
+    installationName: view.data.installationName,
+    clusterName: view.data.clusterName,
+    namespace: view.workloadNamespace,
+    name: view.podPrefix,
+    kind: view.workload?.kind ?? 'deployment',
+  });
+  const severe = [
+    ...diagnostics.waitingReasons,
+    ...diagnostics.terminatedReasons,
+  ].filter(item => SEVERE_REASONS.has(item.reason));
+  const restarts = diagnostics.restarts.filter(item => item.count > 0);
+  const facts: Fact[] = [];
+  if (severe.length > 0) {
+    facts.push({
+      label: 'Containers',
+      value: (
+        <Flex direction="column" gap="1">
+          {severe.map(item => (
+            <span key={`${item.pod}/${item.container}/${item.reason}`}>
+              <Mono>{item.container || item.pod}</Mono>: {item.reason}
+            </span>
+          ))}
+        </Flex>
+      ),
+    });
+  }
+  if (restarts.length > 0) {
+    facts.push({
+      label: 'Restarts',
+      value: restarts
+        .map(item => `${item.container}: ${item.count}`)
+        .join(', '),
+    });
+  }
+  return facts;
+}
+
+/**
+ * The app's state: what its App or HelmRelease reports and its workloads'
+ * replicas, or a workload's replicas alone, with what its pods' metrics say
+ * is wrong.
+ */
+function StatusPanel() {
+  const { view } = useCurrentSoftwareApp();
+  const { resource, workload, data } = view;
+  const mimirAvailable = useMimirAvailable(data.installationName);
+  const diagnostics = useDiagnosticsFacts();
+  const facts: Fact[] = [];
+  if (data.status) {
+    facts.push({
+      label: 'State',
+      value: <SoftwareAppStatusDot status={data.status} />,
+    });
+  }
+  if (resource) {
+    facts.push(...resourceStateFacts(resource));
+  }
+  if (workload) {
+    facts.push({
+      label: 'Replicas',
+      value: replicasText(workload.readyReplicas, workload.desiredReplicas),
+    });
+  } else {
+    facts.push({
+      label: 'Replicas',
+      value:
+        mimirAvailable === false ? (
+          <Absent>No metrics in this environment</Absent>
+        ) : (
+          <ResourceReplicasValue />
+        ),
+    });
+  }
+  facts.push(...diagnostics);
+  return (
+    <PlatformPanel title="Status" icon={<DonutLargeIcon fontSize="inherit" />}>
+      <FactList facts={facts} labelWidth={LABEL_WIDTH} size="medium" />
+    </PlatformPanel>
+  );
+}
+
+/** The chart, from the HelmRelease's OCIRepository where it is from one. */
+function ChartValue({ resource }: { resource: App | HelmRelease }) {
+  const { chartName, isLoading, errorMessage } =
+    useHelmChartNameForDeployment(resource);
+  return (
+    <AsyncValue
+      isLoading={isLoading}
+      value={chartName}
+      errorMessage={errorMessage}
+      renderNotAvailable={<Absent>Not known</Absent>}
+    >
+      {name => <Mono>{name}</Mono>}
+    </AsyncValue>
+  );
+}
+
+/** Which versions the OCIRepository moves to by itself, from its reference. */
+function AutoUpgradeValue({
+  release,
+  installationName,
+}: {
+  release: HelmRelease;
+  installationName: string;
+}) {
+  const chartRef = release.getChartRef();
+  const { resource, isLoading, error } = useResource(
+    installationName,
+    OCIRepository,
+    { name: chartRef?.name ?? '', namespace: chartRef?.namespace ?? '' },
+  );
+  const autoUpgrades = resource
+    ? describeAutoUpgrades(
+        deriveAutoUpgradeSettings(
+          resource.getReference(),
+          versionFromRevision(resource.getRevision()),
+        ),
+      )
+    : undefined;
+  return (
+    <AsyncValue
+      isLoading={isLoading}
+      value={autoUpgrades?.label}
+      errorMessage={error?.message}
+    >
+      {label => (
+        <span>
+          {label}
+          {autoUpgrades?.filter && (
+            <>
+              {' '}
+              <Mono>{autoUpgrades.filter}</Mono>
+            </>
+          )}
+        </span>
+      )}
+    </AsyncValue>
+  );
+}
+
+/**
+ * The version the app runs, the one last tried where an upgrade did not go
+ * through, and where its chart is from. A workload alone has only the
+ * version its labels name.
+ */
+function VersionPanel() {
+  const { view } = useCurrentSoftwareApp();
+  const { resource, data } = view;
+  const facts: Fact[] = [
+    {
+      label: 'Version',
+      value: data.version ? (
+        <Mono>{data.version}</Mono>
+      ) : (
+        <Absent>
+          {resource ? 'Not deployed yet' : 'No version label on the workload'}
+        </Absent>
+      ),
+    },
+  ];
+  if (data.attemptedVersion && data.attemptedVersion !== data.version) {
+    facts.push({
+      label: 'Last attempted',
+      value: <Mono>{data.attemptedVersion}</Mono>,
+    });
+  }
+  if (resource) {
+    facts.push({ label: 'Chart', value: <ChartValue resource={resource} /> });
+    if (data.sourceKind && data.sourceName) {
+      facts.push({
+        label: 'Source',
+        value: (
+          <span>
+            {data.sourceKind === 'AppCatalog' ? 'Catalog' : data.sourceKind}{' '}
+            <Mono>{data.sourceName}</Mono>
+          </span>
+        ),
+      });
+    }
+    if (
+      resource instanceof HelmRelease &&
+      resource.getChartRef()?.kind === 'OCIRepository'
+    ) {
+      facts.push({
+        label: 'Auto-upgrade',
+        value: (
+          <AutoUpgradeValue
+            release={resource}
+            installationName={data.installationName}
+          />
+        ),
+      });
+    }
+  }
+  return (
+    <PlatformPanel
+      title="Version and source"
+      icon={<ReleasePackageIcon fontSize="inherit" />}
+    >
+      <FactList facts={facts} labelWidth={LABEL_WIDTH} size="medium" />
+    </PlatformPanel>
+  );
+}
+
+function formatCpu(cores: number): string {
+  return cores < 1 ? `${Math.round(cores * 1000)}m` : `${cores.toFixed(2)}`;
+}
+
+function formatMemory(bytes: number): string {
+  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GiB`;
+  if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(1)} MiB`;
+  return `${(bytes / 1024).toFixed(1)} KiB`;
+}
+
+/** "120m of 500m requested (24%)"; the usage alone without a request. */
+function usageText(
+  used: number | undefined,
+  requested: number | undefined,
+  format: (value: number) => string,
+): string | undefined {
+  if (used === undefined) {
+    return undefined;
+  }
+  if (!requested) {
+    return `${format(used)}, no request`;
+  }
+  return `${format(used)} of ${format(requested)} requested (${Math.round(
+    (used / requested) * 100,
+  )}%)`;
+}
+
+/**
+ * What the app's pods use of the CPU and memory they request, averaged over
+ * the last five minutes, as the classic page's resource usage card shows it.
+ * Left out where the environment has no metrics.
+ */
+function ResourcesPanel() {
+  const { view } = useCurrentSoftwareApp();
+  const usage = useMimirResourceUsage({
+    installationName: view.data.installationName,
+    clusterName: view.data.clusterName,
+    namespace: view.workloadNamespace,
+    deploymentName: view.podPrefix,
+    refetchInterval: APP_REFRESH_MS,
+  });
+  const notReported = <Absent>Not reported</Absent>;
+  const facts: Fact[] = [
+    {
+      label: 'CPU',
+      value: (
+        <AsyncValue
+          isLoading={usage.isLoading}
+          errorMessage={usage.error?.message}
+          value={usageText(usage.cpuUsage, usage.cpuRequests, formatCpu)}
+          renderNotAvailable={notReported}
+        />
+      ),
+    },
+    {
+      label: 'Memory',
+      value: (
+        <AsyncValue
+          isLoading={usage.isLoading}
+          errorMessage={usage.error?.message}
+          value={usageText(
+            usage.memoryUsage,
+            usage.memoryRequests,
+            formatMemory,
+          )}
+          renderNotAvailable={notReported}
+        />
+      ),
+    },
+  ];
+  return (
+    <PlatformPanel
+      title="Resources"
+      icon={<MemoryIcon fontSize="inherit" />}
+      footnote="Used by its pods over the last five minutes."
+    >
+      <FactList facts={facts} labelWidth={LABEL_WIDTH} size="medium" />
+    </PlatformPanel>
+  );
+}
+
+/**
+ * The labels and annotations `gs.friendlyLabels` and `gs.friendlyAnnotations`
+ * name, as chips, as on the cluster page. Left out when there is none; every
+ * label and annotation is in Technical details.
+ */
+function LabelsPanel({ resource }: { resource: App | HelmRelease }) {
+  const labelsConfig =
+    useFriendlyItemsConfiguration('gs.friendlyLabels') ??
+    defaultFriendlyLabelsConfiguration;
+  const annotationsConfig =
+    useFriendlyItemsConfiguration('gs.friendlyAnnotations') ?? [];
+  const labels = useLabelsWithDisplayInfo(
+    resource.getLabels() ?? {},
+    true,
+    labelsConfig,
+  );
+  const annotations = useLabelsWithDisplayInfo(
+    resource.getAnnotations() ?? {},
+    true,
+    annotationsConfig,
+  );
+  const chips = [...labels, ...annotations].map(item => ({
+    key: item.formattedKey,
+    value: item.formattedValue ?? '',
+    variant: item.variant,
+  }));
+  if (chips.length === 0) {
+    return null;
+  }
+  return (
+    <PlatformPanel
+      title="Labels and annotations"
+      icon={<LocalOfferOutlinedIcon fontSize="inherit" />}
+    >
+      <PlatformLabelChips items={chips} aria-label="Labels and annotations" />
+    </PlatformPanel>
+  );
+}
+
+/** A caption over a row of raw chips, as the cluster page draws them. */
+function RawEntries({
+  title,
+  entries,
+}: {
+  title: string;
+  entries: Record<string, string>;
+}) {
+  return (
+    <Flex direction="column" gap="2">
+      <Text as="p" variant="body-medium">
+        {title}
+      </Text>
+      {Object.keys(entries).length > 0 ? (
+        <PlatformRawChips entries={entries} aria-label={title} />
+      ) : (
+        <Absent>None</Absent>
+      )}
+    </Flex>
+  );
+}
+
+/**
+ * The app as Kubernetes has it: its resource's namespace, name and API
+ * version, where it installs to, and every label and annotation; for a
+ * workload alone, its kind, namespace and name, and the labels its metrics
+ * carry.
+ */
+function TechnicalDetails() {
+  const { view } = useCurrentSoftwareApp();
+  const { resource, workload, data } = view;
+  if (resource) {
+    const facts: Fact[] = [
+      ...namespacedNameFacts({
+        namespace: resource.getNamespace(),
+        name: resource.getName(),
+      }),
+      {
+        label: 'API version',
+        value: (
+          <Mono>{`${resource.getApiVersion()} ${resource.getKind()}`}</Mono>
+        ),
+      },
+      {
+        label: 'Installs to',
+        value: <Mono>{view.workloadNamespace}</Mono>,
+      },
+      { label: 'Release name', value: <Mono>{view.podPrefix}</Mono> },
+    ];
+    return (
+      <Flex direction="column" gap="4">
+        <FactList facts={facts} labelWidth={LABEL_WIDTH} size="medium" />
+        <RawEntries title="Labels" entries={resource.getLabels() ?? {}} />
+        <RawEntries
+          title="Annotations"
+          entries={resource.getAnnotations() ?? {}}
+        />
+      </Flex>
+    );
+  }
+  const facts: Fact[] = [
+    { label: 'Kind', value: appKindLabel(data.kind) },
+    ...namespacedNameFacts({ namespace: data.namespace, name: data.name }),
+    { label: 'Cluster ID', value: <Mono>{data.clusterName ?? ''}</Mono> },
+  ];
+  return (
+    <Flex direction="column" gap="4">
+      <FactList facts={facts} labelWidth={LABEL_WIDTH} size="medium" />
+      <RawEntries title="Labels" entries={workload?.kubeLabels ?? {}} />
+    </Flex>
+  );
+}
+
+/** Says a workload alone is known from metrics only, and what that leaves out. */
+function MetricsOnlyNote() {
+  const { view } = useCurrentSoftwareApp();
+  return (
+    <Alert
+      status="info"
+      icon
+      title="Known from metrics only"
+      description={`No App or HelmRelease installs ${view.data.name}: the portal knows it from the metrics of its cluster. Its chart, its source and how it is delivered are not known.`}
+    />
+  );
+}
+
+/**
+ * An app's page's Overview tab, as the cluster page's: a warning where Flux
+ * does not apply changes to it, panels for its state, its version and
+ * source, what it uses, its labels and annotations, and how it is delivered
+ * from Git, then the technical details in a fold-out. A workload alone says
+ * it is known from metrics only, and has the panels metrics fill.
+ */
+export function SoftwareAppOverview() {
+  const { view } = useCurrentSoftwareApp();
+  const { resource, data } = view;
+  const mimirAvailable = useMimirAvailable(data.installationName);
+  let gitOps: ReactNode = null;
+  if (resource && isManagedByFlux(resource)) {
+    gitOps = (
+      <PlatformGitOpsPanel
+        resource={resource}
+        installationName={data.installationName}
+        footnote="Changes to this app go through this repository."
+      />
+    );
+  }
+  return (
+    <Flex direction="column" gap="4">
+      {resource ? (
+        <FluxBlockedByCard
+          deployment={resource}
+          installationName={data.installationName}
+          fluxOverviewRouteRef={fluxOverviewExternalRouteRef}
+        />
+      ) : (
+        <MetricsOnlyNote />
+      )}
+      <StatusPanel />
+      <VersionPanel />
+      {mimirAvailable && <ResourcesPanel />}
+      {resource && <LabelsPanel resource={resource} />}
+      {gitOps}
+      <TechnicalDetailsFoldOut defaultExpanded={false}>
+        <TechnicalDetails />
+      </TechnicalDetailsFoldOut>
+    </Flex>
+  );
+}

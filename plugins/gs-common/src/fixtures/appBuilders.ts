@@ -59,12 +59,22 @@ export type FixtureApp = FixtureShows & {
   labels: Record<string, string>;
   /** Its workload as Mimir reports it. */
   workload?: { kind: FixtureWorkloadKind; desired: number; ready: number };
+  /**
+   * The Flux Kustomization that applies its App or HelmRelease: the
+   * management cluster's own, so its page shows GitOps delivery.
+   */
+  gitOps?: string;
+  /**
+   * Its chart's OCIRepository is not served, as when it was deleted: the
+   * page cannot read the chart or its auto-upgrade.
+   */
+  sourceMissing?: boolean;
 };
 
 export type FixtureAppSettings = {
   /**
    * Per installation with a management cluster: how many apps, the base
-   * set's nine repeated with a number where there are more.
+   * set's ten repeated with a number where there are more.
    */
   apps?: { count?: number; nameLength?: number };
 };
@@ -78,8 +88,11 @@ type Template = Omit<
   | 'targetNamespace'
   | 'updatedAt'
   | 'onManagementCluster'
+  | 'gitOps'
 > & {
   where: 'management' | 'workload';
+  /** Applied by the management cluster's Flux Kustomization. */
+  gitOps?: boolean;
   /** The namespace, on the management cluster or in the cluster's organization. */
   namespace?: string;
   targetNamespace: string;
@@ -87,6 +100,7 @@ type Template = Omit<
 };
 
 const TEAM = 'application.giantswarm.io/team';
+const SERVICE_PRIORITY = 'giantswarm.io/service-priority';
 
 /** One app of each source and state the Apps list tells apart. */
 const TEMPLATES: Template[] = [
@@ -103,11 +117,11 @@ const TEMPLATES: Template[] = [
     version: '3.4.2',
     attemptedVersion: '3.4.2',
     state: 'deployed',
-    labels: { [TEAM]: 'shield' },
+    labels: { [TEAM]: 'shield', [SERVICE_PRIORITY]: 'highest' },
     workload: { kind: 'deployment', desired: 3, ready: 3 },
     daysAgo: 12,
     shows:
-      'An App on the management cluster, deployed, with its replicas from Mimir.',
+      'An App on the management cluster, deployed, with its replicas and resource usage from Mimir and a Service priority chip.',
   },
   {
     where: 'workload',
@@ -151,9 +165,28 @@ const TEMPLATES: Template[] = [
     state: 'deployed',
     labels: { [TEAM]: 'atlas' },
     workload: { kind: 'daemonset', desired: 4, ready: 4 },
+    gitOps: true,
     daysAgo: 30,
     shows:
-      'A HelmRelease from a HelmRepository, reconciled, with its DaemonSet from Mimir.',
+      'A HelmRelease from a HelmRepository, reconciled, with its DaemonSet from Mimir and its GitOps delivery.',
+  },
+  {
+    where: 'management',
+    name: 'cert-manager',
+    source: 'ociRepository',
+    namespace: 'cert-manager',
+    targetNamespace: 'cert-manager',
+    chart: 'cert-manager',
+    sourceName: 'cert-manager',
+    version: '1.16.2',
+    attemptedVersion: '1.16.2',
+    state: 'deployed',
+    labels: {},
+    workload: { kind: 'deployment', desired: 2, ready: 2 },
+    sourceMissing: true,
+    daysAgo: 20,
+    shows:
+      'A HelmRelease whose OCIRepository is gone: its page says the chart and auto-upgrade could not be read, and shows the rest.',
   },
   {
     where: 'workload',
@@ -231,9 +264,22 @@ const TEMPLATES: Template[] = [
     labels: {},
     workload: { kind: 'deployment', desired: 2, ready: 0 },
     daysAgo: 6,
-    shows: 'A Deployment with no replica ready: Failed.',
+    shows:
+      'A Deployment with no replica ready: Failed, its containers in CrashLoopBackOff, restarting.',
   },
 ];
+
+/**
+ * An app's page in the Software section: an App's or a HelmRelease's by its
+ * resource, a workload alone's by the cluster it runs on.
+ */
+export function fixtureAppPath(app: FixtureApp): string {
+  if (app.source === 'workload' && app.workload) {
+    return `/software/apps/${app.installation}/${app.workload.kind}/${app.cluster}/${app.namespace}/${app.name}`;
+  }
+  const kind = app.source === 'app' ? 'app' : 'helmrelease';
+  return `/software/apps/${app.installation}/${kind}/${app.namespace}/${app.name}`;
+}
 
 /** The base set's apps per installation. */
 export const FIXTURE_APPS_PER_INSTALLATION = TEMPLATES.length;
@@ -322,6 +368,11 @@ export function buildApps(
         state: template.state,
         labels: template.labels,
         workload: template.workload,
+        ...(template.gitOps &&
+          management.gitOpsRepository && {
+            gitOps: management.gitOpsRepository,
+          }),
+        ...(template.sourceMissing && { sourceMissing: true }),
         updatedAt: new Date(
           context.now - Math.round(template.daysAgo * DAY),
         ).toISOString(),

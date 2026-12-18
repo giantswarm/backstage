@@ -1,4 +1,6 @@
 import {
+  ContainerCpuUsageSecondsTotal,
+  ContainerMemoryWorkingSetBytes,
   KubeDaemonsetCreated,
   KubeDaemonsetLabels,
   KubeDaemonsetStatusDesiredNumberScheduled,
@@ -10,6 +12,11 @@ import {
   KubeStatefulsetCreated,
   KubeStatefulsetLabels,
   KubeStatefulsetReplicas,
+  KubePodContainerResourceLimits,
+  KubePodContainerResourceRequests,
+  KubePodContainerStatusRestartsTotal,
+  KubePodContainerStatusWaitingReason,
+  KubePodStatusPhase,
   KubeStatefulsetStatusReplicasReady,
 } from '../mimirMetrics';
 import type { FixtureWorkloadKind } from './appBuilders';
@@ -41,11 +48,136 @@ const METRICS: Record<
   },
 };
 
+const MI = 1024 ** 2;
+
+/** What each pod of an app requests, and its limits at twice that. */
+const REQUESTS = { cpu: 0.1, memory: 128 * MI };
+
+/**
+ * A pod's name, as its workload's controller names it: a ReplicaSet's
+ * hash and a suffix for a Deployment's, an ordinal for a StatefulSet's.
+ */
+function podNameOf(kind: FixtureWorkloadKind, name: string, index: number) {
+  if (kind === 'statefulset') {
+    return `${name}-${index}`;
+  }
+  const suffix = ['x7k2p', 'q9m4d', 'b3n8w', 'h6t1z'][index % 4];
+  return kind === 'deployment'
+    ? `${name}-7d9f8c6b5-${suffix}`
+    : `${name}-${suffix}`;
+}
+
+/**
+ * The series of an app's pods, as cAdvisor and kube-state-metrics report
+ * them: one pod per desired replica, each running one container named after
+ * the chart, with its CPU and memory use, its requests and limits, and its
+ * phase. A pod past the ready ones is Pending, its container waiting in
+ * CrashLoopBackOff and restarting, so the page has diagnostics to show.
+ */
+function podSeriesOf(
+  base: Record<string, string>,
+  kind: FixtureWorkloadKind,
+  name: string,
+  container: string,
+  replicas: { desired: number; ready: number },
+  since: number,
+  now: number,
+): FixtureCounterSeries[] {
+  const series: FixtureCounterSeries[] = [];
+  const flat = (labels: Record<string, string>, value: number) => ({
+    labels: { ...base, ...labels },
+    points: [
+      [since, value],
+      [now, value],
+    ] as const,
+  });
+  for (let index = 0; index < replicas.desired; index++) {
+    const pod = podNameOf(kind, name, index);
+    const ready = index < replicas.ready;
+    const own = { pod, container };
+    // A ready pod uses a third of its CPU request and about half its
+    // memory, a little more for each next pod; a crashing one next to none.
+    const cores = ready ? 0.03 + 0.005 * index : 0.001;
+    const memory = ready ? (60 + 4 * index) * MI : 8 * MI;
+    series.push(
+      {
+        labels: {
+          __name__: ContainerCpuUsageSecondsTotal.name,
+          ...base,
+          ...own,
+        },
+        points: [
+          [since, 0],
+          [now, (cores * (now - since)) / 1000],
+        ],
+      },
+      flat({ __name__: ContainerMemoryWorkingSetBytes.name, ...own }, memory),
+      flat(
+        {
+          __name__: KubePodContainerResourceRequests.name,
+          ...own,
+          resource: 'cpu',
+        },
+        REQUESTS.cpu,
+      ),
+      flat(
+        {
+          __name__: KubePodContainerResourceRequests.name,
+          ...own,
+          resource: 'memory',
+        },
+        REQUESTS.memory,
+      ),
+      flat(
+        {
+          __name__: KubePodContainerResourceLimits.name,
+          ...own,
+          resource: 'cpu',
+        },
+        REQUESTS.cpu * 2,
+      ),
+      flat(
+        {
+          __name__: KubePodContainerResourceLimits.name,
+          ...own,
+          resource: 'memory',
+        },
+        REQUESTS.memory * 2,
+      ),
+      flat(
+        {
+          __name__: KubePodStatusPhase.name,
+          pod,
+          phase: ready ? 'Running' : 'Pending',
+        },
+        1,
+      ),
+      flat(
+        { __name__: KubePodContainerStatusRestartsTotal.name, ...own },
+        ready ? 0 : 7 + index,
+      ),
+    );
+    if (!ready) {
+      series.push(
+        flat(
+          {
+            __name__: KubePodContainerStatusWaitingReason.name,
+            ...own,
+            reason: 'CrashLoopBackOff',
+          },
+          1,
+        ),
+      );
+    }
+  }
+  return series;
+}
+
 /**
  * kube-state-metrics' series of the workloads of one installation's apps, as
  * Mimir holds them: per app with a workload, its desired and ready replicas,
  * its labels (the app's name and version) and its creation time, on the
- * cluster it runs on. An App's or a HelmRelease's workload is named after its
+ * cluster it runs on, and the series of its pods (`podSeriesOf`). An App's or a HelmRelease's workload is named after its
  * chart in its target namespace, so the list matches it to its app; a
  * workload alone carries the app's own name.
  */
@@ -81,6 +213,15 @@ export function workloadSeriesOf(
         label_app_kubernetes_io_name: app.chart,
         ...(app.version && { label_app_kubernetes_io_version: app.version }),
       }),
+      ...podSeriesOf(
+        { cluster_id: app.cluster, namespace },
+        kind,
+        name,
+        app.chart,
+        { desired, ready },
+        since,
+        data.now,
+      ),
     );
   }
   return series;

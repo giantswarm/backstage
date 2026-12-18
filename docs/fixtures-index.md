@@ -195,21 +195,25 @@ Where fixture mode's base data set shows each state, by page: the item's name, w
 | bramble-moss     | A workload cluster of GPU nodes, which model hosting serves from, created with create_cluster and deployed directly, so Delete deletes it directly.                                                                         | `/platform/clusters/fennel/org-nettle-ivy/bramble-moss`       |
 | hazel-chicory    | A workload cluster on Azure, its node pools Azure machine pools; a Gateways tab without route conditions or policy status (older bundles).                                                                                  | `/platform/clusters/meadow/org-bramble-heather/hazel-chicory` |
 
-## Software apps
+## Software app
 
-`/software/apps`
+`/software/apps/:installation/:kind/[:cluster/]:namespace/:name`
 
-| Name                        | Shows                                                                                      | Path             |
-| --------------------------- | ------------------------------------------------------------------------------------------ | ---------------- |
-| kyverno                     | An App on the management cluster, deployed, with its replicas from Mimir.                  | `/software/apps` |
-| thyme-juniper-ingress-nginx | An App on a workload cluster whose upgrade is pending, with the version it last attempted. | `/software/apps` |
-| thyme-juniper-external-dns  | An App whose release failed.                                                               | `/software/apps` |
-| grafana-agent               | A HelmRelease from a HelmRepository, reconciled, with its DaemonSet from Mimir.            | `/software/apps` |
-| thyme-juniper-podinfo       | A HelmRelease of an OCIRepository chart that failed, with the version it last attempted.   | `/software/apps` |
-| thyme-juniper-redis         | A HelmRelease being reconciled, its StatefulSet not all ready.                             | `/software/apps` |
-| payments-api                | A Deployment only Mimir reports, every replica ready.                                      | `/software/apps` |
-| orders-db                   | A StatefulSet scaled to zero, without a version: Suspended.                                | `/software/apps` |
-| checkout                    | A Deployment with no replica ready: Failed.                                                | `/software/apps` |
+| Name                        | Shows                                                                                                                      | Path                                                                          |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| kyverno                     | An App on the management cluster, deployed, with its replicas and resource usage from Mimir and a Service priority chip.   | `/software/apps/meadow/app/giantswarm/kyverno`                                |
+| thyme-juniper-ingress-nginx | An App on a workload cluster whose upgrade is pending, with the version it last attempted.                                 | `/software/apps/meadow/app/org-bramble-heather/thyme-juniper-ingress-nginx`   |
+| thyme-juniper-external-dns  | An App whose release failed.                                                                                               | `/software/apps/meadow/app/org-bramble-heather/thyme-juniper-external-dns`    |
+| grafana-agent               | A HelmRelease from a HelmRepository, reconciled, with its DaemonSet from Mimir and its GitOps delivery.                    | `/software/apps/meadow/helmrelease/monitoring/grafana-agent`                  |
+| cert-manager                | A HelmRelease whose OCIRepository is gone: its page says the chart and auto-upgrade could not be read, and shows the rest. | `/software/apps/meadow/helmrelease/cert-manager/cert-manager`                 |
+| thyme-juniper-podinfo       | A HelmRelease of an OCIRepository chart that failed, with the version it last attempted.                                   | `/software/apps/meadow/helmrelease/org-bramble-heather/thyme-juniper-podinfo` |
+| thyme-juniper-redis         | A HelmRelease being reconciled, its StatefulSet not all ready.                                                             | `/software/apps/meadow/helmrelease/org-bramble-heather/thyme-juniper-redis`   |
+| payments-api                | A Deployment only Mimir reports, every replica ready.                                                                      | `/software/apps/meadow/deployment/thyme-juniper/payments/payments-api`        |
+| orders-db                   | A StatefulSet scaled to zero, without a version: Suspended.                                                                | `/software/apps/meadow/statefulset/thyme-juniper/orders/orders-db`            |
+| checkout                    | A Deployment with no replica ready: Failed, its containers in CrashLoopBackOff, restarting.                                | `/software/apps/meadow/deployment/thyme-juniper/shop/checkout`                |
+| gone                        | An address that names no App: No App gone in meadow, with Back to apps.                                                    | `/software/apps/meadow/app/giantswarm/gone`                                   |
+| nowhere                     | An environment the portal does not know: No environment, with Back to apps.                                                | `/software/apps/nowhere/app/giantswarm/kyverno`                               |
+| error                       | Every read fails: Could not read kyverno, with Try again and Back to apps.                                                 | `/software/apps/meadow/app/giantswarm/kyverno?fixtures=error`                 |
 
 ## Organizations
 

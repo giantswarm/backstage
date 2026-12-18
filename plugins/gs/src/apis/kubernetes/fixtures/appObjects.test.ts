@@ -12,6 +12,8 @@ import {
 import { collectDeploymentData } from '../../../components/deployments/DeploymentsDataProvider/utils';
 import { findResourceByRef } from '../../../components/utils/findResourceByRef';
 import { buildWorkloadQuery } from '../../../components/hooks/useMimirWorkloads';
+import { resourceUsageQueries } from '../../../components/hooks/useMimirResourceUsage';
+import { workloadDiagnosticsQueries } from '../../../components/hooks/useMimirWorkloadDiagnostics';
 import { MimirFixtureApi } from '../../mimir/fixtures/MimirFixtureApi';
 import { appObjectsOf } from './appObjects';
 import { gsKubernetesObjectsOf } from './clusterObjects';
@@ -121,7 +123,12 @@ describe('appObjectsOf', () => {
         Number(sample.value[1]),
       ]),
     );
-    expect(desired).toEqual({ kyverno: 3, 'payments-api': 2, checkout: 2 });
+    expect(desired).toEqual({
+      kyverno: 3,
+      'cert-manager': 2,
+      'payments-api': 2,
+      checkout: 2,
+    });
     const statefulsets = await mimir.query({
       installationName: 'meadow',
       query: buildWorkloadQuery('kube_statefulset_replicas', clusters),
@@ -129,6 +136,69 @@ describe('appObjectsOf', () => {
     expect(
       statefulsets.data.result.map(sample => sample.metric.statefulset).sort(),
     ).toEqual(['orders-db', 'redis']);
+  });
+
+  it('serves the pods of an app’s workload, for its page’s usage and diagnostics', async () => {
+    const mimir = new MimirFixtureApi(
+      () => data,
+      () => NOW,
+    );
+    const checkout = data.apps.find(
+      app => app.installation === 'meadow' && app.name === 'checkout',
+    )!;
+    const usage = resourceUsageQueries(checkout.cluster, 'shop', 'checkout');
+    const requests = await mimir.query({
+      installationName: 'meadow',
+      query: usage.requestsQuery,
+    });
+    expect(
+      Object.fromEntries(
+        requests.data.result.map(sample => [
+          sample.metric.resource,
+          Number(sample.value[1]),
+        ]),
+      ),
+    ).toEqual({ cpu: 0.2, memory: 2 * 128 * 1024 ** 2 });
+    const cpu = await mimir.query({
+      installationName: 'meadow',
+      query: usage.cpuUsageQuery,
+    });
+    expect(Number(cpu.data.result[0].value[1])).toBeGreaterThan(0);
+
+    const diagnostics = workloadDiagnosticsQueries(
+      checkout.cluster,
+      'shop',
+      'checkout',
+    );
+    const waiting = await mimir.query({
+      installationName: 'meadow',
+      query: diagnostics.waitingQuery,
+    });
+    expect(waiting.data.result.map(sample => sample.metric.reason)).toEqual([
+      'CrashLoopBackOff',
+      'CrashLoopBackOff',
+    ]);
+    const restarts = await mimir.query({
+      installationName: 'meadow',
+      query: diagnostics.restartsQuery,
+    });
+    expect(Number(restarts.data.result[0].value[1])).toBe(15);
+  });
+
+  it('serves no OCIRepository for an app whose source is gone, and Flux’s labels on one it applies', () => {
+    const objects = appObjectsOf(data.apps, 'meadow');
+    const find = (kind: string, name: string) =>
+      objects.find(
+        object => object.kind === kind && object.metadata.name === name,
+      );
+    expect(find('HelmRelease', 'cert-manager')).toBeDefined();
+    expect(find('OCIRepository', 'cert-manager')).toBeUndefined();
+    expect(find('HelmRelease', 'grafana-agent')?.metadata.labels).toMatchObject(
+      {
+        'kustomize.toolkit.fluxcd.io/name': 'meadow-management-clusters',
+        'kustomize.toolkit.fluxcd.io/namespace': 'flux-giantswarm',
+      },
+    );
   });
 
   it('serves no app in a data set without clusters, and longer names where asked', () => {
