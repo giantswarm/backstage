@@ -6,12 +6,15 @@ import {
 import {
   createFixtureDataSet,
   FIXTURE_APPS_PER_INSTALLATION,
+  scenarioDataSet,
+  setFixtureScenarioForTests,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
 import { collectDeploymentData } from '../../../components/deployments/DeploymentsDataProvider/utils';
 import { findResourceByRef } from '../../../components/utils/findResourceByRef';
 import { buildWorkloadQuery } from '../../../components/hooks/useMimirWorkloads';
 import { MimirFixtureApi } from '../../mimir/fixtures/MimirFixtureApi';
 import { appObjectsOf } from './appObjects';
+import { gsKubernetesObjectsOf } from './clusterObjects';
 
 const NOW = Date.UTC(2026, 10, 16, 12);
 const data = createFixtureDataSet({ now: NOW });
@@ -143,4 +146,40 @@ describe('appObjectsOf', () => {
     expect(long.every(app => app.name.length <= 63)).toBe(true);
     expect(long.some(app => app.name.length > 50)).toBe(true);
   });
+
+  describe.each(['base', 'many', 'long-names'] as const)(
+    'in the %s scenario',
+    scenario => {
+      afterEach(() => setFixtureScenarioForTests(undefined));
+
+      it('serves every app as objects of their own, none sharing a uid or a name', () => {
+        setFixtureScenarioForTests(scenario);
+        const scenarioData = scenarioDataSet(scenario);
+        for (const { name: installation } of scenarioData.installations) {
+          const objects = gsKubernetesObjectsOf(installation);
+          const uids = objects.map(o => o.metadata.uid);
+          expect(new Set(uids).size).toBe(uids.length);
+          const names = objects.map(
+            o => `${o.kind}/${o.metadata.namespace}/${o.metadata.name}`,
+          );
+          expect(new Set(names).size).toBe(names.length);
+
+          const apps = scenarioData.apps.filter(
+            app =>
+              app.installation === installation && app.source !== 'workload',
+          );
+          const served = new Set(
+            appObjectsOf(scenarioData.apps, installation)
+              .filter(o => o.kind === 'App' || o.kind === 'HelmRelease')
+              .map(o => o.metadata.uid),
+          );
+          // Not one app deduplicated away, by another app or the cluster's.
+          expect(served.size).toBe(apps.length);
+          for (const app of apps) {
+            expect(app.name.length).toBeLessThanOrEqual(63);
+          }
+        }
+      });
+    },
+  );
 });

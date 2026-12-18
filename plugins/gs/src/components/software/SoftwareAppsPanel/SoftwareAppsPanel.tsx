@@ -19,16 +19,17 @@ import {
   EmptyStateCard,
   formatLocalDateFull,
   getRelativeDate,
-  INITIAL_ROWS,
   isSearchableList,
   LoadingIndicator,
   matchesQuery,
-  ShowMore,
   StackedRowList,
   StatusDot,
   type StatusDotTone,
   UnreachableInstallationsAlert,
   useCatalogFilters,
+  Pager,
+  pageOf,
+  usePageParam,
   usePhoneLayout,
 } from '@giantswarm/backstage-plugin-ui-react';
 import {
@@ -214,26 +215,26 @@ function versionCell(row: SoftwareAppRow) {
 /**
  * Each column's least width, in px, measured in fixture mode: the larger of
  * its header (the label plus 44px of sort arrow and padding) and its usual
- * content on one line — a status, "HelmRelease", "about 1 month ago". The
- * default columns add up to 956px, within a 1280px window's 960px of content
+ * content on one line — "Suspended", "HelmRelease", "about 2 months ago".
+ * The default columns add up to 960px, within a 1280px window's 960px of content
  * beside the rail; past that the table scrolls sideways. Free text (the
  * name, a cluster, a namespace, a component) gets less and ends in an
  * ellipsis, the whole value on hover.
  */
 const MIN_WIDTHS: Record<SoftwareAppColumn, number> = {
   name: 140,
-  status: 108,
+  status: 112,
   environment: 128,
   cluster: 112,
   clusterType: 160,
-  namespace: 120,
+  namespace: 112,
   kind: 104,
   component: 128,
   chart: 100,
   source: 140,
   version: 100,
   replicas: 104,
-  updated: 144,
+  updated: 152,
 };
 
 /** One short unit on one line: a date, a count. */
@@ -410,6 +411,38 @@ function UnlistedEnvironments({ everything }: { everything: boolean }) {
   );
 }
 
+/**
+ * The environments whose OCIRepositories could not be read: their apps are
+ * listed, but a HelmRelease of an OCI chart without its chart's name, and so
+ * without its replicas and component. A warning of its own, as the classic
+ * Deployments list names the failed read in its error box.
+ */
+function IncompleteEnvironments() {
+  const { incompleteInstallations, isLoading, retry } = useDeploymentsData();
+  const failures = useMemo(
+    () =>
+      Object.fromEntries(
+        incompleteInstallations.map(({ installation, reason }) => [
+          installation,
+          { reason },
+        ]),
+      ),
+    [incompleteInstallations],
+  );
+  return (
+    <UnreachableInstallationsAlert
+      installations={incompleteInstallations.map(
+        ({ installation }) => installation,
+      )}
+      failures={failures}
+      resourceName="OCI repositories"
+      consequence="Apps installed from an OCI chart are listed without their chart, replicas and component."
+      isLoading={isLoading}
+      onRetry={retry}
+    />
+  );
+}
+
 /** The rows, each with a key of its own. */
 function rowsOf(
   data: ReturnType<typeof useDeploymentsData>['data'],
@@ -460,6 +493,10 @@ export function SoftwareAppsPanel() {
       ),
     [filters.filtered, sort, isPhone],
   );
+  // A new search, filter or sort goes back to the first page.
+  const listKey = `${search.trim()}|${filters.key}|${sort.column}|${sort.direction}`;
+  const [page, setPage] = usePageParam({ resetKey: listKey });
+  const shown = useMemo(() => pageOf(sorted, page), [sorted, page]);
 
   // One clock per read of the list, so every Updated cell agrees.
   const now = useMemo(() => new Date(), [data]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -525,7 +562,6 @@ export function SoftwareAppsPanel() {
 
   const narrowed = search.trim() !== '' || filters.isFiltered;
   const showChrome = isSearchableList(rows.length, narrowed);
-  const listKey = `${search.trim()}|${filters.key}|${sort.column}|${sort.direction}`;
 
   return (
     <Flex direction="column" gap="4">
@@ -564,6 +600,7 @@ export function SoftwareAppsPanel() {
         </Flex>
       )}
       <UnlistedEnvironments everything={false} />
+      <IncompleteEnvironments />
       {sorted.length === 0 ? (
         <CatalogNoMatch
           plural="apps"
@@ -572,25 +609,19 @@ export function SoftwareAppsPanel() {
           onClearFilters={filters.clear}
         />
       ) : (
-        <ShowMore
-          key={listKey}
-          items={sorted}
-          initial={INITIAL_ROWS}
-          noun="app"
-        >
-          {page =>
-            isPhone ? (
-              <AppStackedList rows={page} />
-            ) : (
-              <Table<SoftwareAppRow>
-                columnConfig={columns}
-                data={page}
-                pagination={{ type: 'none' }}
-                sort={{ descriptor: sort, onSortChange: setSort }}
-              />
-            )
-          }
-        </ShowMore>
+        <Flex direction="column" gap="3">
+          {isPhone ? (
+            <AppStackedList rows={shown} />
+          ) : (
+            <Table<SoftwareAppRow>
+              columnConfig={columns}
+              data={shown}
+              pagination={{ type: 'none' }}
+              sort={{ descriptor: sort, onSortChange: setSort }}
+            />
+          )}
+          <Pager page={page} total={sorted.length} onPageChange={setPage} />
+        </Flex>
       )}
     </Flex>
   );

@@ -99,7 +99,9 @@ How it is mounted:
   gs's `SoftwareAppsPanel`). Only where `gs.features.softwareSection.enabled`
   is on: its `if` reads the `software-section` flag `PortalFeatureFlags`
   reports from that key, and `isAgentArea` counts `/software` in the shell
-  only then (`useIsAgentArea`). Rows do not open a page yet. Item 1 of
+  only then (`useIsAgentArea`). The list's page is a view, kept in the query
+  (`?page=<n>`, ui-react's `usePageParam`), as a filter is. Rows do not open
+  a page yet. Item 1 of
   giantswarm/giantswarm#40048; the planned tree adds an app's page under
   `/software/apps/…` and `/software/catalog`.
 - `/agent-platform` (`page:agent-platform`) and `/agents` are the app's

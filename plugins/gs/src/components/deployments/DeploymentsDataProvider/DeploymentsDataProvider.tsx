@@ -25,6 +25,7 @@ import {
   collectDeploymentData,
   DeploymentData,
   findShownClusters,
+  incompleteInstallationsOf,
 } from './utils';
 import { mergeWorkloads, workloadToDeploymentData } from './mimirUtils';
 import {
@@ -64,6 +65,13 @@ export type DeploymentsData = FiltersData<DefaultDeploymentFilters> & {
    * among them.
    */
   unlistedInstallations: UnlistedInstallation[];
+  /**
+   * The installations whose OCIRepositories could not be read, with why,
+   * leaving out those already unlisted: their HelmReleases of OCI charts are
+   * listed without the chart's name, and so without the workloads matched by
+   * it (replicas) and the catalog's component.
+   */
+  incompleteInstallations: UnlistedInstallation[];
 };
 
 const DeploymentsDataContext = createContext<DeploymentsData | undefined>(
@@ -188,6 +196,10 @@ export const DeploymentsDataProvider = ({
     () => unlistedInstallationsOf([...appErrors, ...helmReleaseErrors]),
     [appErrors, helmReleaseErrors],
   );
+  const incompleteInstallations = useMemo(
+    () => incompleteInstallationsOf(ociRepositoryErrors, unlistedInstallations),
+    [ociRepositoryErrors, unlistedInstallations],
+  );
 
   const retry = useCallback(() => {
     retryApps();
@@ -284,6 +296,7 @@ export const DeploymentsDataProvider = ({
       retry,
       setActiveInstallations,
       unlistedInstallations,
+      incompleteInstallations,
 
       filters,
       queryParameters,
@@ -292,6 +305,7 @@ export const DeploymentsDataProvider = ({
   }, [
     deploymentsData,
     filters,
+    incompleteInstallations,
     isLoading,
     queryParameters,
     retry,

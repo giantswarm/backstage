@@ -238,6 +238,21 @@ const TEMPLATES: Template[] = [
 /** The base set's apps per installation. */
 export const FIXTURE_APPS_PER_INSTALLATION = TEMPLATES.length;
 
+/**
+ * The name of an App or a HelmRelease for a workload cluster: the cluster's
+ * name, then the app's. Past {@link MAX_NAME_LENGTH} the cluster's part is
+ * cut, never the app's, which tells a cluster's apps apart (and from the
+ * cluster's own App, named after it); with no room left, the app's name
+ * alone.
+ */
+export function onClusterName(cluster: string, name: string): string {
+  const prefix = fitName(
+    cluster,
+    Math.max(0, MAX_NAME_LENGTH - name.length - 1),
+  );
+  return prefix ? `${prefix}-${name}` : fitName(name, MAX_NAME_LENGTH);
+}
+
 /** A name made longer, to `length`, from the words of the name itself. */
 function longName(name: string, length: number): string {
   let long = name;
@@ -290,7 +305,7 @@ export function buildApps(
       const resourceName =
         template.source === 'workload' || onManagementCluster
           ? name
-          : fitName(`${cluster.name}-${name}`, MAX_NAME_LENGTH);
+          : onClusterName(cluster.name, name);
       apps.push({
         installation: management.installation,
         name: resourceName,

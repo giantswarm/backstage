@@ -37,6 +37,7 @@ function app(name: string, data: Partial<DeploymentData> = {}): DeploymentData {
 
 let mockData: DeploymentData[];
 let mockUnlisted: UnlistedInstallation[];
+let mockIncomplete: UnlistedInstallation[];
 let mockStatus: SoftwareAppsStatus;
 let mockVisible: SoftwareAppColumn[];
 const mockSetVisible = jest.fn();
@@ -47,6 +48,7 @@ jest.mock('../../deployments/DeploymentsDataProvider', () => ({
   useDeploymentsData: () => ({
     data: mockData,
     unlistedInstallations: mockUnlisted,
+    incompleteInstallations: mockIncomplete,
     isLoading: false,
     retry: mockRetry,
   }),
@@ -118,6 +120,7 @@ describe('SoftwareAppsPanel', () => {
     layout = mockDesktopLayout();
     mockData = apps;
     mockUnlisted = [];
+    mockIncomplete = [];
     mockStatus = 'ready';
     mockVisible = [...DEFAULT_SOFTWARE_APP_COLUMNS];
     jest.clearAllMocks();
@@ -264,6 +267,20 @@ describe('SoftwareAppsPanel', () => {
     expect(names()).toHaveLength(apps.length);
   });
 
+  it('names the environments whose OCI repositories it could not read, and what that leaves out', async () => {
+    mockIncomplete = [{ installation: 'fennel', reason: 'Access forbidden' }];
+    await renderInTestApp(<SoftwareAppsPanel />);
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent(
+      'The OCI repositories could not be read on fennel',
+    );
+    expect(alert).toHaveTextContent('Access forbidden');
+    expect(alert).toHaveTextContent(
+      'listed without their chart, replicas and component',
+    );
+    expect(names()).toHaveLength(apps.length);
+  });
+
   it('answers with the failure when nothing could be read', async () => {
     mockStatus = 'failed';
     mockData = [];
@@ -300,5 +317,58 @@ describe('SoftwareAppsPanel', () => {
     expect(
       screen.queryByRole('button', { name: 'Columns' }),
     ).not.toBeInTheDocument();
+  });
+
+  describe('with more apps than one page', () => {
+    const many = Array.from({ length: 120 }, (_, i) =>
+      app(`app-${String(i + 1).padStart(3, '0')}`, {
+        status: i < 5 ? 'failed' : 'successful',
+      }),
+    );
+
+    it('shows 50 a page, with the range and first, previous, next and last', async () => {
+      mockData = many;
+      await renderInTestApp(<SoftwareAppsPanel />);
+      expect(names()).toHaveLength(50);
+      expect(names()[0]).toBe('app-001');
+      expect(screen.getByText('1–50 of 120')).toBeInTheDocument();
+      expect(screen.getByText('Page 1 of 3')).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Next page' }));
+      expect(names()[0]).toBe('app-051');
+      expect(screen.getByText('51–100 of 120')).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Last page' }));
+      expect(names()).toHaveLength(20);
+      expect(screen.getByText('101–120 of 120')).toBeInTheDocument();
+    });
+
+    it('opens the page the address names, and goes back to the first on a sort or search', async () => {
+      mockData = many;
+      await renderInTestApp(<SoftwareAppsPanel />, {
+        initialRouteEntries: ['/?page=2'],
+      });
+      expect(names()[0]).toBe('app-051');
+
+      await userEvent.click(
+        screen.getByRole('columnheader', { name: /Status/ }),
+      );
+      expect(screen.getByText('Page 1 of 3')).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Next page' }));
+      expect(screen.getByText('Page 2 of 3')).toBeInTheDocument();
+      await userEvent.type(
+        screen.getByRole('searchbox', { name: 'Search apps' }),
+        'app-0',
+      );
+      expect(screen.getByText('Page 1 of 2')).toBeInTheDocument();
+    });
+
+    it('shows no pager while the apps fit one page', async () => {
+      await renderInTestApp(<SoftwareAppsPanel />);
+      expect(
+        screen.queryByRole('navigation', { name: 'Pages' }),
+      ).not.toBeInTheDocument();
+    });
   });
 });
