@@ -105,6 +105,22 @@ export const ListPage: Story = {
 };
 
 /**
+ * A data-heavy list at the full width (`width="full"`): no maximum, the
+ * gutters kept, so the header, the tabs, the filter bar and the table span
+ * the view and stay aligned. For such lists only; text and forms keep the
+ * content width.
+ */
+export const FullWidth: Story = {
+  args: {
+    ...ListPage.args,
+    title: 'Software',
+    description: 'The apps that run in your environments.',
+    actions: undefined,
+    width: 'full',
+  },
+};
+
+/**
  * A title too long for one line, with icon actions (the session page's pin
  * and menu): the title wraps, and the actions stay at the top right beside
  * its first line, on a phone too.

@@ -144,6 +144,14 @@ const MARKERS = [
     marker: 'GPU nodes for model hosting',
   },
   {
+    source: 'plugins/gs/src/apis/kubernetes/fixtures/appObjects.ts',
+    marker: 'oci://registry.example/charts',
+  },
+  {
+    source: 'plugins/gs-common/src/fixtures/appBuilders.ts',
+    marker: 'A StatefulSet scaled to zero, without a version',
+  },
+  {
     source: 'plugins/gs-common/src/fixtures/rbacBuilders.ts',
     marker: 'system::leader-locking-kube-scheduler',
   },

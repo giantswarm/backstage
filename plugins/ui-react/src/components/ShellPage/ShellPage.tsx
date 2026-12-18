@@ -97,6 +97,10 @@ const useStyles = makeStyles({
       padding: `20px ${PHONE_GUTTER}px var(${SHELL_PAGE_PADDING_BOTTOM_VAR})`,
     },
   },
+  // A data-heavy list's page: the gutters stay, the maximum goes.
+  fullWidth: {
+    maxWidth: 'none',
+  },
   // Top-aligned: the leading avatar and the actions sit beside the title's
   // first line, however many lines the title and the rows under it take.
   // `leading`, the titles and the actions are one row of items, so the
@@ -400,8 +404,20 @@ export interface ShellPageProps {
    * compact row leaves out (where, since when) in `ShellPageExpandedOnly`.
    */
   compactHeader?: boolean;
+  /**
+   * How wide the page may grow. `content`, the default, stops at the shell's
+   * content width (`SHELL_CONTENT_MAX_WIDTH`) and centres in a wider view, as
+   * text and forms read best. `full` drops the maximum and keeps the gutters,
+   * so the header, the tabs, the filter bar and the content span the view and
+   * stay aligned: for data-heavy lists only, whose columns use the room on a
+   * wide screen (the Software section's Apps list).
+   */
+  width?: ShellPageWidth;
   children?: ReactNode;
 }
+
+/** How wide a {@link ShellPage} may grow: see {@link ShellPageProps.width}. */
+export type ShellPageWidth = 'content' | 'full';
 
 /**
  * A part of the header's badge row that the compact header leaves out — at
@@ -634,6 +650,7 @@ export function ShellPage({
   asideLabel = 'Details',
   footer,
   compactHeader = false,
+  width = 'content',
   children,
 }: ShellPageProps) {
   const classes = useStyles();
@@ -672,7 +689,8 @@ export function ShellPage({
     <div
       className={`${classes.root} ${
         compactHeader ? classes.compactHeaderContent : ''
-      }`}
+      } ${width === 'full' ? classes.fullWidth : ''}`}
+      data-width={width}
     >
       {titleParts && <ShellDocumentTitle title={titleParts} />}
       {hasBreadcrumbs && <Breadcrumbs items={breadcrumbs} />}

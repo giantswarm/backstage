@@ -35,6 +35,16 @@ export interface Config {
         /** @visibility frontend */
         enabled?: boolean;
       };
+      /**
+       * The Software section of the Agent Platform shell (`/software`, the
+       * apps list) with its rail item. Off by default: without it, neither
+       * the route nor the rail item exists. Public because the app decides
+       * which pages to mount as it starts, before sign-in.
+       */
+      softwareSection?: {
+        /** @visibility frontend */
+        enabled?: boolean;
+      };
     };
     /**
      * Groups whose members the portal treats as Giant Swarm staff (the

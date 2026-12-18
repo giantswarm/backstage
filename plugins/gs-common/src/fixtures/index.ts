@@ -156,6 +156,15 @@ export {
 } from './rbacBuilders';
 export { clusterNodeSeries, clusterNodeSeriesOf } from './clusterNodeSeries';
 export { gatewayApiSeries, gatewayApiSeriesOf } from './gatewayApiSeries';
+export { workloadSeries, workloadSeriesOf } from './workloadSeries';
+export {
+  buildApps,
+  FIXTURE_APPS_PER_INSTALLATION,
+  type FixtureApp,
+  type FixtureAppSource,
+  type FixtureAppState,
+  type FixtureWorkloadKind,
+} from './appBuilders';
 export {
   FIXTURE_INDEX_PAGES,
   type FixtureIndexPage,
