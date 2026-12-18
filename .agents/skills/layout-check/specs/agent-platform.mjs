@@ -948,6 +948,14 @@ export default [
     states: [everyColumn('apps'), failedApps],
   },
   {
+    // Full width as Apps. Every kind, so the Kind column shows and the
+    // column picker's every column is a header.
+    name: 'Software · Catalog',
+    path: '/software/catalog?kind=all',
+    widths: [375, 768, 1024, 1160, 1280, 1600, 1920],
+    states: [everyColumn('entities')],
+  },
+  {
     // A reachable environment with every field; `tarragon` names no region
     // or base domain and its muster is not reachable.
     name: 'Platform environment',

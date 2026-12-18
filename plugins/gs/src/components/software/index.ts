@@ -3,3 +3,4 @@ export {
   SoftwareAppsProvider,
   useSoftwareAppsCount,
 } from './SoftwareAppsProvider';
+export { SoftwareCatalogPanel } from './SoftwareCatalogPanel';

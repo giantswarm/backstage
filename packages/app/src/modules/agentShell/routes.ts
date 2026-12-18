@@ -57,6 +57,12 @@ export const softwareAppsRouteRef = createSubRouteRef({
   path: '/apps',
 });
 
+/** The Software section's software catalog, `/software/catalog`. */
+export const softwareCatalogRouteRef = createSubRouteRef({
+  parent: softwareRouteRef,
+  path: '/catalog',
+});
+
 /**
  * The shell's home (`/`), the new-session screen. The home plugin's own root
  * route, which the shell's home page takes over (`AgentShellHomePage`) as the

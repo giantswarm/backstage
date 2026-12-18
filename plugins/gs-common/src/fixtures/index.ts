@@ -166,6 +166,11 @@ export {
   type FixtureWorkloadKind,
 } from './appBuilders';
 export {
+  buildCatalogEntities,
+  type FixtureCatalogEntity,
+  type FixtureCatalogSettings,
+} from './catalogBuilders';
+export {
   FIXTURE_INDEX_PAGES,
   type FixtureIndexPage,
   type FixtureIndexRow,

@@ -84,6 +84,11 @@ import {
   type FixtureApp,
   type FixtureAppSettings,
 } from './appBuilders';
+import {
+  buildCatalogEntities,
+  type FixtureCatalogEntity,
+  type FixtureCatalogSettings,
+} from './catalogBuilders';
 import { createRandom } from './random';
 
 /**
@@ -130,6 +135,12 @@ export type FixtureDataSet = {
    * from the clusters alone (`buildApps`).
    */
   apps: FixtureApp[];
+  /**
+   * The software catalog's entities, the same for every installation: the
+   * catalog is the portal's own. Made from fixed templates
+   * (`buildCatalogEntities`).
+   */
+  catalogEntities: FixtureCatalogEntity[];
   /**
    * The models (ModelConfigs) of each installation's namespaces. Made from
    * the organizations alone (`buildModels`), as agent-manager's fixture
@@ -208,7 +219,8 @@ export type FixtureDataSetSettings = {
 } & FixtureHostingSettings &
   FixtureClusterSettings &
   FixtureRbacSettings &
-  FixtureAppSettings;
+  FixtureAppSettings &
+  FixtureCatalogSettings;
 
 /** The seed of the base data set. */
 export const BASE_SEED = 20261114;
@@ -376,6 +388,8 @@ export function createFixtureDataSet(
     rbacBindings: buildRbacBindings(context, installations, clusters, settings),
     // Made from the clusters alone: they draw nothing here.
     apps: buildApps(context, clusters, settings),
+    // Fixed templates: they draw nothing here.
+    catalogEntities: buildCatalogEntities(settings),
     models: buildModels(installations, organizations, agents),
     removedNamespaces: buildRemovedNamespaces(installations, organizations),
     egressPolicies: buildEgressPolicies(installations, organizations),

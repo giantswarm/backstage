@@ -47,6 +47,7 @@ export type { PlatformLinks } from './components/platform';
 export {
   SoftwareAppsPanel,
   SoftwareAppsProvider,
+  SoftwareCatalogPanel,
   useSoftwareAppsCount,
 } from './components/software';
 // Helm chart OCI resolution (tags + default values from the values-schema

@@ -55,8 +55,12 @@ export type CatalogFilterOption = {
   label: string;
   /** How the option is drawn in the list, when not as its label. */
   content?: ReactNode;
-  /** How many items this option keeps, under the search and other picks. */
-  count: number;
+  /**
+   * How many items this option keeps, under the search and other picks;
+   * left out where it cannot be counted (a catalog searched on its server,
+   * whose counts do not take the search).
+   */
+  count?: number;
 };
 
 /** One facet as a filter bar draws it. */

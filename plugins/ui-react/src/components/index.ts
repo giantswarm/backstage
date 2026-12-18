@@ -49,6 +49,7 @@ export * from './HintTooltip';
 export * from './InfoCard';
 export * from './InfoHint';
 export * from './JsonHighlight';
+export * from './ListToolbar';
 export * from './LoadingIndicator';
 export * from './ManifestDialog';
 export * from './MarkerBadge';

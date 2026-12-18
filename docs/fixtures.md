@@ -5,13 +5,13 @@ so its pages render made-up data without their backends: for local
 development, design reviews and layout checks. Fixture code never ships in a
 production build.
 
-| Flag                           | Plugin                                                                                                        | Fixture implementation                                                                                                            |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `plans.fixtures: true`         | plans (Hive, the plan list)                                                                                   | `plugins/plans/src/apis/PlansFixtureApi.ts`, `plugins/plans/src/lib/hiveFixtures.ts`, `plugins/plans/src/lib/scenarioFixtures.ts` |
-| `roadmap.fixtures: true`       | roadmap (Hive's Roadmap tab)                                                                                  | `plugins/roadmap/src/apis/RoadmapFixtureApi.ts`                                                                                   |
-| `muster.fixtures: true`        | muster (`MusterApi`), and every tool call through it                                                          | `plugins/muster/src/apis/fixtures/`, plus the fixture MCP servers of other plugins                                                |
-| `agentPlatform.fixtures: true` | agent-platform (`KagentApi`, `ModelManagerApi`)                                                               | `plugins/agent-platform/src/apis/fixtures/`                                                                                       |
-| `gs.fixtures: true`            | the Kubernetes API of the installations (`kubernetesApiRef`), their cluster access, and Mimir (`mimirApiRef`) | `packages/app/src/modules/kubernetes/fixtures/`, `plugins/gs/src/apis/mimir/fixtures/`                                            |
+| Flag                           | Plugin                                                                                                                                                | Fixture implementation                                                                                                            |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `plans.fixtures: true`         | plans (Hive, the plan list)                                                                                                                           | `plugins/plans/src/apis/PlansFixtureApi.ts`, `plugins/plans/src/lib/hiveFixtures.ts`, `plugins/plans/src/lib/scenarioFixtures.ts` |
+| `roadmap.fixtures: true`       | roadmap (Hive's Roadmap tab)                                                                                                                          | `plugins/roadmap/src/apis/RoadmapFixtureApi.ts`                                                                                   |
+| `muster.fixtures: true`        | muster (`MusterApi`), and every tool call through it                                                                                                  | `plugins/muster/src/apis/fixtures/`, plus the fixture MCP servers of other plugins                                                |
+| `agentPlatform.fixtures: true` | agent-platform (`KagentApi`, `ModelManagerApi`)                                                                                                       | `plugins/agent-platform/src/apis/fixtures/`                                                                                       |
+| `gs.fixtures: true`            | the Kubernetes API of the installations (`kubernetesApiRef`), their cluster access, Mimir (`mimirApiRef`), and the software catalog (`catalogApiRef`) | `packages/app/src/modules/kubernetes/fixtures/`, `plugins/gs/src/apis/mimir/fixtures/`                                            |
 
 Set the flags in `app-config.local.yaml` and run `yarn start`. In a production
 build (`NODE_ENV=production`, what `backstage-cli package build` and the image
@@ -1039,7 +1039,17 @@ modules and tests import (`giantswarm/no-fixture-imports` fails on any other imp
   HelmRelease, HelmRepository and OCIRepository objects (`appObjectsOf`), and
   the fixture Mimir serves their workloads' kube-state-metrics series
   (`workloadSeries`), which the Software section's Apps list and the classic
-  Deployments list read; `many` has 120 per installation and `empty` none. Each management cluster has
+  Deployments list read; `many` has 120 per installation and `empty` none. The
+  software catalog (`catalogBuilders.ts`, fixed templates, the portal's own
+  rather than an installation's) has groups and users that own things,
+  domains, systems, resources and templates, and components and APIs of
+  several types, owners, lifecycles, namespaces and tags; gs's
+  `catalogFixtureApi` serves it as the catalog's `CatalogApi` (the app's
+  `CatalogApiOverride`), so the Software section's Catalog list and the
+  classic `/catalog` show it. `many` has 150 components and APIs, `long-names`
+  names of 63 characters, `empty` no entity at all, and `error` fails the
+  Catalog list's calls (`queryEntities`, `getEntityFacets`) while the other
+  pages' catalog reads answer. Each management cluster has
   RBAC bindings (`rbacBuilders.ts`, from a seed of each installation's own),
   which gs maps onto RoleBinding and ClusterRoleBinding objects for the
   cluster pages' RBAC tabs: in every installation the system ones Kubernetes
