@@ -8,9 +8,10 @@ import {
   readPortals,
   type Portals,
 } from '@giantswarm/backstage-plugin-agent-platform-common';
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 import { usePlatformSectionConfigured } from './platformSection';
+import { useSoftwareSectionConfigured } from './softwareSection';
 
 /**
  * The routes the agent shell owns while the Agent Platform is available: the
@@ -37,36 +38,61 @@ const AGENT_AREA_PREFIXES = [
  * the address renders as it did before the section existed.
  */
 const PLATFORM_SECTION_PREFIX = '/platform';
+
+/**
+ * The Software section's root, in the agent area only where the deployment
+ * turned the section on (`gs.features.softwareSection.enabled`): elsewhere
+ * the address renders as it did before the section existed.
+ */
+const SOFTWARE_SECTION_PREFIX = '/software';
 /* eslint-enable giantswarm/no-restricted-syntax */
 
 function isUnder(pathname: string, prefix: string): boolean {
   return pathname === prefix || pathname.startsWith(`${prefix}/`);
 }
 
+/** The sections a deployment turns on, which add their roots to the area. */
+export type AgentAreaSections = {
+  platformSection?: boolean;
+  softwareSection?: boolean;
+};
+
 /**
  * Whether a pathname lies in the agent area (`/` or under one of its roots),
- * `/platform` among them when `platformSection` is on.
+ * `/platform` among them when `platformSection` is on and `/software` when
+ * `softwareSection` is.
  */
 export function isAgentArea(
   pathname: string,
-  { platformSection = false }: { platformSection?: boolean } = {},
+  { platformSection = false, softwareSection = false }: AgentAreaSections = {},
 ): boolean {
   return (
     pathname === '/' ||
     AGENT_AREA_PREFIXES.some(prefix => isUnder(pathname, prefix)) ||
-    (platformSection && isUnder(pathname, PLATFORM_SECTION_PREFIX))
+    (platformSection && isUnder(pathname, PLATFORM_SECTION_PREFIX)) ||
+    (softwareSection && isUnder(pathname, SOFTWARE_SECTION_PREFIX))
+  );
+}
+
+/** The deployment's section settings {@link isAgentArea} reads. */
+export function useAgentAreaSections(): AgentAreaSections {
+  const platformSection = usePlatformSectionConfigured();
+  const softwareSection = useSoftwareSectionConfigured();
+  return useMemo(
+    () => ({ platformSection, softwareSection }),
+    [platformSection, softwareSection],
   );
 }
 
 /**
- * {@link isAgentArea} with the deployment's Platform section setting, for
- * code inside the app.
+ * {@link isAgentArea} with the deployment's Platform and Software section
+ * settings, for code inside the app.
  */
 export function useIsAgentArea(): (pathname: string) => boolean {
-  const platformSection = usePlatformSectionConfigured();
+  const sections = useAgentAreaSections();
   return useCallback(
-    (pathname: string) => isAgentArea(pathname, { platformSection }),
-    [platformSection],
+    (pathname: string) => isAgentArea(pathname, sections),
+    [sections],
   );
 }
 

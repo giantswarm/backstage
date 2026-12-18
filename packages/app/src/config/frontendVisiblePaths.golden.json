@@ -118,6 +118,7 @@
   "gs.auth.scopes",
   "gs.authProvider",
   "gs.features.platformSection.enabled",
+  "gs.features.softwareSection.enabled",
   "gs.fixtures",
   "gs.github.brokerAudience",
   "gs.signInFallbackProvider.connectorId",

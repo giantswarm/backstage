@@ -31,4 +31,19 @@ describe('classicLogoTarget', () => {
       newTab: false,
     });
   });
+
+  it('counts the Software section as the shell where it is on', () => {
+    expect(
+      classicLogoTarget(bothPortals, '/software/apps', {
+        softwareSection: true,
+      }),
+    ).toEqual({ to: '/', newTab: true });
+  });
+
+  it('keeps /software a classic address where the section is off', () => {
+    expect(classicLogoTarget(bothPortals, '/software/apps')).toEqual({
+      to: '/software/apps',
+      newTab: false,
+    });
+  });
 });

@@ -12,6 +12,7 @@ import {
 import { ORGANIZATION_CONNECTOR_SEGMENT } from '@giantswarm/backstage-plugin-muster-react';
 import { CUSTOMIZE_TAB_IDS } from '../modules/agentShell/customizeTabIds';
 import { PLATFORM_TAB_IDS } from '../modules/agentShell/platformTabIds';
+import { SOFTWARE_TAB_IDS } from '../modules/agentShell/softwareTabIds';
 import { PLATFORM_CLUSTER_PAGE_TABS } from '@giantswarm/backstage-plugin-gs';
 
 /** The `/customize/:tab` tabs, a fixed set safe to report as a view. */
@@ -19,6 +20,9 @@ const CUSTOMIZE_TABS: ReadonlySet<string> = new Set(CUSTOMIZE_TAB_IDS);
 
 /** The `/platform/:tab` tabs, a fixed set safe to report as a view. */
 const PLATFORM_TABS: ReadonlySet<string> = new Set(PLATFORM_TAB_IDS);
+
+/** The `/software/:tab` tabs, a fixed set safe to report as a view. */
+const SOFTWARE_TABS: ReadonlySet<string> = new Set(SOFTWARE_TAB_IDS);
 
 /**
  * A Platform cluster page's tabs below its own address (Overview, the index,
@@ -976,6 +980,19 @@ export function getTelemetryPageViewPayload(rawPathname: string): {
         view: PLATFORM_TABS.has(tab) ? tab : 'redirect',
       };
       route = tabRoute('/platform', tab, PLATFORM_TABS);
+      break;
+    }
+
+    // The shell's Software section, where a deployment turned it on: the
+    // bare path redirects to its first tab, Apps. Any other address only
+    // redirects to it.
+    case pathname === '/software' || pathname.startsWith('/software/'): {
+      const tab = segments.slice(1).join('/');
+      payload = {
+        page: 'Software',
+        view: SOFTWARE_TABS.has(tab) ? tab : 'redirect',
+      };
+      route = tabRoute('/software', tab, SOFTWARE_TABS);
       break;
     }
 

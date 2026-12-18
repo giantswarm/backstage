@@ -607,6 +607,7 @@ describe('builder settings', () => {
       hostedModels: [],
       clusters: [],
       rbacBindings: [],
+      apps: [],
       removedNamespaces: [],
       egressPolicies: [],
       egressReadFailures: [],
