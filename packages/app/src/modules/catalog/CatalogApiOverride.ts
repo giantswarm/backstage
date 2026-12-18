@@ -11,11 +11,16 @@ import { lazyApi } from '@giantswarm/backstage-plugin-ui-react';
 /**
  * A `CatalogApi` that loads on its first call (`lazyApi`), its `stream…`
  * methods, which answer an async iterable rather than a promise, included.
+ * A load that fails is not kept: the next call loads again, as `lazyApi`'s
+ * own do.
  */
-function lazyCatalogApi(load: () => Promise<CatalogApi>): CatalogApi {
+export function lazyCatalogApi(load: () => Promise<CatalogApi>): CatalogApi {
   let loading: Promise<CatalogApi> | undefined;
   const loaded = () => {
-    loading ??= load();
+    loading ??= load().catch(error => {
+      loading = undefined;
+      throw error;
+    });
     return loading;
   };
   const lazy = lazyApi(loaded as () => Promise<any>);
