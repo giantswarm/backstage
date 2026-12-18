@@ -376,13 +376,24 @@ export function fixtureAppPath(app: FixtureApp): string {
 }
 
 /**
- * The name of an app's Helm release: a HelmRelease without `releaseName` is
- * released as `<targetNamespace>-<name>`, as Flux names it; the others after
- * their chart. A workload alone is its own.
+ * The name of an app's Helm release: an App's is its name, less the
+ * workload cluster's name before it, as app-operator names it; a
+ * HelmRelease without `releaseName` is released as
+ * `<targetNamespace>-<name>`, as Flux names it; the others after their
+ * chart. A workload alone is its own.
  */
-function releaseNameOf(template: Template, resourceName: string): string {
+function releaseNameOf(
+  template: Template,
+  resourceName: string,
+  clusterPrefix: string | undefined,
+): string {
   if (template.source === 'workload') {
     return resourceName;
+  }
+  if (template.source === 'app') {
+    return clusterPrefix && resourceName.startsWith(clusterPrefix)
+      ? resourceName.slice(clusterPrefix.length)
+      : resourceName;
   }
   if (template.noReleaseName) {
     return `${template.targetNamespace}-${resourceName}`;
@@ -484,7 +495,11 @@ export function buildApps(
         ...(template.sourceMissing && { sourceMissing: true }),
         ...(template.noReleaseName && { noReleaseName: true }),
         ...(template.usage && { usage: template.usage }),
-        releaseName: releaseNameOf(template, resourceName),
+        releaseName: releaseNameOf(
+          template,
+          resourceName,
+          onManagementCluster ? undefined : `${cluster.name}-`,
+        ),
         updatedAt: new Date(
           context.now - Math.round(template.daysAgo * DAY),
         ).toISOString(),

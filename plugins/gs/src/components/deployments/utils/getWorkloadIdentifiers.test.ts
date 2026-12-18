@@ -1,5 +1,9 @@
-import { HelmRelease } from '@giantswarm/backstage-plugin-kubernetes-react';
 import {
+  App,
+  HelmRelease,
+} from '@giantswarm/backstage-plugin-kubernetes-react';
+import {
+  appReleaseName,
   getWorkloadPodPrefix,
   helmReleaseName,
   shortenReleaseName,
@@ -67,5 +71,36 @@ describe('shortenReleaseName', () => {
     ],
   ])('shortens %s as helm-controller does', (name, shortened) => {
     expect(shortenReleaseName(name)).toBe(shortened);
+  });
+});
+
+describe('appReleaseName', () => {
+  const app = (name: string, inCluster: boolean) =>
+    new App(
+      {
+        apiVersion: 'application.giantswarm.io/v1alpha1',
+        kind: 'App',
+        metadata: { name, namespace: 'org-shop' },
+        spec: { name: 'ingress-nginx', kubeConfig: { inCluster } },
+      } as any,
+      'meadow',
+    );
+
+  it('is the App’s name where it installs in its own cluster', () => {
+    expect(
+      appReleaseName(app('thyme-juniper-ingress', true), 'thyme-juniper'),
+    ).toBe('thyme-juniper-ingress');
+  });
+
+  it('drops the workload cluster’s ID as a prefix or a suffix, as app-operator does', () => {
+    expect(
+      appReleaseName(app('thyme-juniper-ingress', false), 'thyme-juniper'),
+    ).toBe('ingress');
+    expect(
+      appReleaseName(app('ingress-thyme-juniper', false), 'thyme-juniper'),
+    ).toBe('ingress');
+    expect(appReleaseName(app('ingress', false), 'thyme-juniper')).toBe(
+      'ingress',
+    );
   });
 });

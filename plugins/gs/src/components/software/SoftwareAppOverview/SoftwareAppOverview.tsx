@@ -343,6 +343,15 @@ function StatusPanel() {
             message={message}
           />
         ))}
+        {workloads.releasesErrors.length > 0 && (
+          <CopyableErrorAlert
+            title={`Could not read the other apps of ${data.installationName}`}
+            message={[
+              'Its workloads may be incomplete: only those labelled for it or named exactly after its release or chart are counted.',
+              ...workloads.releasesErrors.map(error => error.message),
+            ].join('\n')}
+          />
+        )}
         <FactList facts={facts} labelWidth={LABEL_WIDTH} size="medium" />
       </Flex>
     </PlatformPanel>

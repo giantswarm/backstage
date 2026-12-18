@@ -26,6 +26,13 @@ export type SoftwareAppWorkloads = {
    * kube-state-metrics reports no label that says.
    */
   byName: boolean;
+  /**
+   * Why the other Apps and HelmReleases of its environment could not be
+   * listed: then only workloads certainly its own are, the ones labelled
+   * for it or named exactly after its release or chart, and some of its
+   * own may be missing.
+   */
+  releasesErrors: Error[];
   isLoading: boolean;
   error: Error | null;
 };
@@ -35,7 +42,9 @@ export type SoftwareAppWorkloads = {
  * is its own; an App's or a HelmRelease's are the ones
  * {@link attributeWorkloads} gives it among its installation's Apps and
  * HelmReleases, the Apps list's rule, read again every
- * {@link APP_REFRESH_MS}. Their pods are selected by their owners where
+ * {@link APP_REFRESH_MS}. Where those could not all be listed, a release
+ * takes only the workloads named exactly after it, not `<release>-…`,
+ * which another release it does not know of may have installed. Their pods are selected by their owners where
  * kube-state-metrics reports them, else by their names
  * ({@link podSelectionOf}).
  */
@@ -80,6 +89,7 @@ export function useSoftwareAppWorkloads(
     const { byRelease, claimedBy } = attributeWorkloads(
       [self, ...others],
       read.workloads,
+      { byPrefix: installation.errors.length === 0 },
     );
     return {
       workloads: byRelease.get(self.key) ?? [],
@@ -91,6 +101,7 @@ export function useSoftwareAppWorkloads(
     resource,
     clusterName,
     installation.releases,
+    installation.errors.length,
     read.workloads,
   ]);
 
@@ -136,6 +147,7 @@ export function useSoftwareAppWorkloads(
     workloads: selected.workloads,
     pods,
     byName: selected.byName,
+    releasesErrors: view.workload ? [] : installation.errors,
     isLoading: releaseLoading || ownersLoading,
     error: view.workload ? null : (read.errors[0] ?? null),
   };

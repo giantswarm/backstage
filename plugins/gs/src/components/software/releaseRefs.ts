@@ -8,7 +8,10 @@ import {
   collectDeploymentData,
   type DeploymentData,
 } from '../deployments/DeploymentsDataProvider/utils';
-import { getWorkloadNamespace } from '../deployments/utils/getWorkloadIdentifiers';
+import {
+  appReleaseName,
+  getWorkloadNamespace,
+} from '../deployments/utils/getWorkloadIdentifiers';
 import { releaseKey, type ReleaseRef } from './workloadAttribution';
 
 /** A HelmRelease's OCIRepository among those given, where its chart comes from one. */
@@ -40,12 +43,16 @@ export function releaseRefOf(
       namespace: resource.getNamespace() ?? '',
       name: resource.getName(),
     }),
+    installationName: resource.cluster,
     kind: resource.getKind(),
     name: resource.getName(),
     namespace: resource.getNamespace() ?? '',
     clusterName: data.clusterName,
     workloadNamespace: getWorkloadNamespace(resource),
-    releaseName: data.releaseName ?? '',
+    releaseName:
+      resource instanceof App
+        ? appReleaseName(resource, data.clusterName)
+        : (data.releaseName ?? ''),
     chartName: data.chartName,
   };
 }

@@ -1,4 +1,6 @@
+import { App } from '@giantswarm/backstage-plugin-kubernetes-react';
 import type { MimirWorkload } from '../hooks/useMimirWorkloads';
+import { releaseRefOfResource } from './releaseRefs';
 import { attributeWorkloads, type ReleaseRef } from './workloadAttribution';
 
 const workload = (
@@ -23,6 +25,7 @@ const release = (
   extra: Partial<ReleaseRef> = {},
 ): ReleaseRef => ({
   key: `meadow/helmrelease/org-shop/${releaseName}`,
+  installationName: 'meadow',
   kind: 'HelmRelease',
   name: releaseName,
   namespace: 'org-shop',
@@ -136,5 +139,108 @@ describe('attributeWorkloads', () => {
         [workload('checkout')],
       ).unclaimed,
     ).toEqual(['checkout']);
+  });
+
+  it('keeps each environment’s workloads to its own releases, where both have a cluster of the same name', () => {
+    const ops = { clusterName: 'ops', workloadNamespace: 'kube-system' };
+    const inMeadow = release('coredns', { ...ops });
+    const inGlade = release('coredns', {
+      ...ops,
+      key: 'glade/helmrelease/org-shop/coredns',
+      installationName: 'glade',
+    });
+    const at = (installationName: string) =>
+      workload('coredns-workers', {
+        installationName,
+        clusterName: 'ops',
+        namespace: 'kube-system',
+      });
+    const { byRelease, unclaimed } = attributeWorkloads(
+      [inMeadow, inGlade],
+      [at('meadow'), at('glade')],
+    );
+    expect(byRelease.get(inMeadow.key)?.map(w => w.installationName)).toEqual([
+      'meadow',
+    ]);
+    expect(byRelease.get(inGlade.key)?.map(w => w.installationName)).toEqual([
+      'glade',
+    ]);
+    expect(unclaimed).toEqual([]);
+  });
+
+  it('falls through to the name where its instance label names none of the releases', () => {
+    const labelled = workload('checkout-cron', {
+      kubeLabels: { 'app.kubernetes.io/instance': 'shop-checkout' },
+    });
+    expect(attribute([release('checkout')], [labelled])).toEqual({
+      own: { checkout: ['checkout-cron'] },
+      by: { checkout: 'name' },
+      unclaimed: [],
+    });
+  });
+
+  it('claims by an exact name only, without `byPrefix`, where some releases could not be read', () => {
+    const { byRelease, unclaimed } = attributeWorkloads(
+      [release('checkout', { chartName: 'checkout-chart' })],
+      [
+        workload('checkout'),
+        workload('checkout-chart'),
+        workload('checkout-worker'),
+      ],
+      { byPrefix: false },
+    );
+    expect(
+      byRelease.get('meadow/helmrelease/org-shop/checkout')?.map(w => w.name),
+    ).toEqual(['checkout', 'checkout-chart']);
+    expect(unclaimed.map(w => w.name)).toEqual(['checkout-worker']);
+  });
+
+  it('knows an App’s release by the name app-operator gives it, not by `spec.name`', () => {
+    // An App for workload cluster thyme-juniper, named after the cluster,
+    // installing chart ingress-nginx: app-operator names its Chart, and so
+    // the release, `ingress-internal`, and its chart names the Deployment
+    // `<release>-ingress-nginx-controller`.
+    const app = new App(
+      {
+        apiVersion: 'application.giantswarm.io/v1alpha1',
+        kind: 'App',
+        metadata: {
+          name: 'thyme-juniper-ingress-internal',
+          namespace: 'org-shop',
+          labels: { 'giantswarm.io/cluster': 'thyme-juniper' },
+        },
+        spec: {
+          name: 'ingress-nginx',
+          namespace: 'ingress',
+          catalog: 'giantswarm',
+          version: '4.11.0',
+          kubeConfig: { inCluster: false },
+        },
+      } as any,
+      'meadow',
+    );
+    const ref = releaseRefOfResource(app, []);
+    expect(ref).toMatchObject({
+      releaseName: 'ingress-internal',
+      chartName: 'ingress-nginx',
+      clusterName: 'thyme-juniper',
+      workloadNamespace: 'ingress',
+    });
+    const at = { namespace: 'ingress' };
+    const { byRelease, unclaimed } = attributeWorkloads(
+      [ref],
+      [
+        workload('ingress-internal-ingress-nginx-controller', {
+          ...at,
+          kubeLabels: { 'app.kubernetes.io/instance': 'ingress-internal' },
+        }),
+        workload('ingress-internal-ingress-nginx-defaultbackend', at),
+      ],
+    );
+    expect(byRelease.get(ref.key)?.map(w => w.name)).toEqual([
+      'ingress-internal-ingress-nginx-controller',
+      'ingress-internal-ingress-nginx-defaultbackend',
+    ]);
+    expect(unclaimed).toEqual([]);
   });
 });

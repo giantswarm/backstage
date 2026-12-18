@@ -37,6 +37,7 @@ const app: DeploymentData = {
 };
 const ref: ReleaseRef = {
   key: 'meadow/app/org-ingress/ingress-nginx',
+  installationName: 'meadow',
   kind: 'App',
   name: 'ingress-nginx',
   namespace: 'org-ingress',

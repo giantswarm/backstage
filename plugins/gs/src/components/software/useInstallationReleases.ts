@@ -1,7 +1,9 @@
 import { useMemo } from 'react';
 import {
   App,
+  type ErrorInfoUnion,
   HelmRelease,
+  isNotFoundError,
   OCIRepository,
   useResources,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
@@ -12,9 +14,27 @@ export type InstallationReleases = {
   /** The installation's Apps and HelmReleases, as the Apps list reads them. */
   releases: ReleaseRef[];
   isLoading: boolean;
-  /** Whether its Apps or HelmReleases could not be read. */
-  failed: boolean;
+  /**
+   * Why its Apps or HelmReleases could not be listed, as a 403 for a
+   * person who may read one release but not list them: then `releases` may
+   * not be all of them. Empty where they were, or where the environment
+   * does not serve the API (it has none).
+   */
+  errors: Error[];
 };
+
+/** A failure to list a kind, as a person reads it; none for an API not served. */
+function listErrorsOf(kind: string, errors: ErrorInfoUnion[]): Error[] {
+  return errors
+    .filter(info => info.type === 'incompatibility' || !isNotFoundError(info))
+    .map(info =>
+      info.type === 'incompatibility'
+        ? new Error(
+            `${kind}: the environment serves ${info.incompatibility.serverVersions.join(', ')}, which the portal does not read`,
+          )
+        : new Error(`${kind}: ${info.error.message}`),
+    );
+}
 
 /**
  * An installation's Apps and HelmReleases, with their OCIRepositories for
@@ -37,11 +57,18 @@ export function useInstallationReleases(
       ),
     [apps.resources, helmReleases.resources, ociRepositories.resources],
   );
+  const errors = useMemo(
+    () => [
+      ...listErrorsOf('Apps', apps.errors),
+      ...listErrorsOf('HelmReleases', helmReleases.errors),
+    ],
+    [apps.errors, helmReleases.errors],
+  );
   return {
     releases,
     isLoading:
       enabled &&
       (apps.isLoading || helmReleases.isLoading || ociRepositories.isLoading),
-    failed: apps.errors.length > 0 || helmReleases.errors.length > 0,
+    errors,
   };
 }

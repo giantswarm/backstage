@@ -27,6 +27,7 @@ let mockDiagnosticsError: Error | null;
 let mockWaitingReasons: { pod: string; container: string; reason: string }[];
 let mockWorkloadsError: Error | null;
 let mockByName: boolean;
+let mockReleasesErrors: Error[];
 let mockSource: { resource: unknown; isLoading: boolean; error: Error | null };
 
 jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
@@ -56,6 +57,7 @@ jest.mock('../useSoftwareAppWorkloads', () => ({
     workloads: view.workload ? [view.workload] : [],
     pods: { named: 'pods' },
     byName: mockByName,
+    releasesErrors: mockReleasesErrors,
     isLoading: false,
     error: mockWorkloadsError,
   }),
@@ -144,6 +146,7 @@ describe('SoftwareAppOverview', () => {
     mockWaitingReasons = [];
     mockWorkloadsError = null;
     mockByName = false;
+    mockReleasesErrors = [];
     mockSource = { resource: undefined, isLoading: false, error: null };
   });
 
@@ -353,5 +356,25 @@ describe('SoftwareAppOverview', () => {
       screen.getByRole('button', { name: /Technical details/ }),
     );
     expect(screen.getByText(/Told by name/)).toBeInTheDocument();
+  });
+
+  it('warns that its workloads may be incomplete where the other apps could not be listed', async () => {
+    mockReleasesErrors = [
+      new Error(
+        'HelmReleases: helmreleases.helm.toolkit.fluxcd.io is forbidden: User "jane" cannot list resource "helmreleases" in API group "helm.toolkit.fluxcd.io" at the cluster scope',
+      ),
+    ];
+    await renderOverview(
+      viewOfResource(
+        helmRelease([{ type: 'Ready', status: 'True', reason: 'Succeeded' }]),
+      ),
+    );
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent(/Could not read the other apps of meadow/);
+    expect(alert).toHaveTextContent(/may be incomplete/);
+    expect(alert).toHaveTextContent(/cannot list resource "helmreleases"/);
+    expect(
+      screen.getByRole('button', { name: 'Copy error' }),
+    ).toBeInTheDocument();
   });
 });

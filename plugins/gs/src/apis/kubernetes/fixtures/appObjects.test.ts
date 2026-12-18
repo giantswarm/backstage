@@ -20,6 +20,7 @@ import {
   podSelectionOf,
 } from '../../../components/software/softwareAppWorkloads';
 import { helmReleaseName } from '../../../components/deployments/utils/getWorkloadIdentifiers';
+import { releaseRefOfResource } from '../../../components/software/releaseRefs';
 import { appObjectsOf } from './appObjects';
 import { gsKubernetesObjectsOf } from './clusterObjects';
 
@@ -73,6 +74,29 @@ function rowsOf(installation: string) {
 }
 
 describe('appObjectsOf', () => {
+  it('names each App’s release as app-operator does, which its workloads are labelled and named for', () => {
+    const objects = appObjectsOf(data.apps, 'meadow');
+    const apps = data.apps.filter(
+      app => app.installation === 'meadow' && app.source === 'app',
+    );
+    const refs = objects
+      .filter(o => o.kind === 'App')
+      .map(o => releaseRefOfResource(new App(o as any, 'meadow'), []));
+    // On a workload cluster, the App is named after the cluster and its
+    // `spec.name` is its chart's: neither is the release's name.
+    const ingress = refs.find(
+      ref =>
+        ref.name.endsWith('-ingress-nginx') && ref.name !== 'ingress-nginx',
+    )!;
+    expect(ingress).toMatchObject({
+      releaseName: 'ingress-nginx',
+      chartName: 'ingress-nginx',
+    });
+    expect(refs.map(ref => [ref.name, ref.releaseName])).toEqual(
+      apps.map(app => [app.name, app.releaseName]),
+    );
+  });
+
   it('gives each installation with a management cluster one app of each source and state', () => {
     for (const installation of data.installations) {
       expect(

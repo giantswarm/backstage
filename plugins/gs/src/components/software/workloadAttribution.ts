@@ -7,6 +7,8 @@ export const INSTANCE_LABEL = 'app.kubernetes.io/instance';
 export type ReleaseRef = {
   /** Its identity: `<installation>/<kind>/<namespace>/<name>`. */
   key: string;
+  /** The environment it is in. */
+  installationName: string;
   kind: string;
   name: string;
   namespace: string;
@@ -14,7 +16,10 @@ export type ReleaseRef = {
   clusterName: string | undefined;
   /** The namespace its workloads run in. */
   workloadNamespace: string;
-  /** Its Helm release's name. */
+  /**
+   * Its Helm release's name: a HelmRelease's as Flux gives it, an App's as
+   * app-operator does ({@link appReleaseName}).
+   */
   releaseName: string;
   /** Its chart's name, which a chart may name its workload after. */
   chartName?: string;
@@ -47,21 +52,33 @@ export type WorkloadAttribution = {
   unclaimed: MimirWorkload[];
 };
 
-const where = (clusterName: string | undefined, namespace: string) =>
-  `${clusterName}/${namespace}`;
+/**
+ * Where a release installs and a workload runs: two environments may each
+ * have a cluster of the same name.
+ */
+const where = (
+  installationName: string,
+  clusterName: string | undefined,
+  namespace: string,
+) => `${installationName}/${clusterName}/${namespace}`;
 
 /**
  * The names a release claims a workload by, without labels: its release's
- * name, as `<release>` or `<release>-…`, and its chart's, exactly, as
- * charts that name their workload after `.Chart.Name` do. The length of the
- * name it matched, or 0.
+ * name, as `<release>` or, `byPrefix`, `<release>-…`, and its chart's,
+ * exactly, as charts that name their workload after `.Chart.Name` do. The
+ * length of the name it matched, or 0.
  */
-function nameMatch(workload: string, release: ReleaseRef): number {
+function nameMatch(
+  workload: string,
+  release: ReleaseRef,
+  byPrefix: boolean,
+): number {
   let best = 0;
   const { releaseName, chartName } = release;
   if (
     releaseName &&
-    (workload === releaseName || workload.startsWith(`${releaseName}-`))
+    (workload === releaseName ||
+      (byPrefix && workload.startsWith(`${releaseName}-`)))
   ) {
     best = releaseName.length;
   }
@@ -80,23 +97,32 @@ function nameMatch(workload: string, release: ReleaseRef): number {
  *    (`helm.toolkit.fluxcd.io/name` and `/namespace`, read into
  *    `fluxOwner`), where kube-state-metrics reports them.
  * 2. The instance label Helm sets, `app.kubernetes.io/instance`: the
- *    release of that name. A workload labelled for a release none of them
- *    is stays unclaimed.
- * 3. Without either label (kube-state-metrics reports none by default,
- *    without `--metric-labels-allowlist`), its name: `<release>`,
- *    `<release>-…` or exactly the chart's name. The longest name it
- *    matches claims it, so release `checkout` does not take the Deployment
- *    of a release `checkout-worker`.
+ *    release of that name.
+ * 3. Without either, or with an instance label that names none of them,
+ *    its name (kube-state-metrics reports no labels by default, without
+ *    `--metric-labels-allowlist`): `<release>`, `<release>-…` or exactly
+ *    the chart's name. The longest name it matches claims it, so release
+ *    `checkout` does not take the Deployment of a release
+ *    `checkout-worker`.
+ *
+ * Where the releases given may not be all of them (some could not be
+ * read), `byPrefix: false` claims by an exact name only: a release then
+ * takes no workload a release it does not know of would.
  *
  * A workload is claimed by one release at most, or none.
  */
 export function attributeWorkloads(
   releases: readonly ReleaseRef[],
   workloads: readonly MimirWorkload[],
+  { byPrefix = true }: { byPrefix?: boolean } = {},
 ): WorkloadAttribution {
   const releasesWhere = new Map<string, ReleaseRef[]>();
   for (const release of releases) {
-    const at = where(release.clusterName, release.workloadNamespace);
+    const at = where(
+      release.installationName,
+      release.clusterName,
+      release.workloadNamespace,
+    );
     releasesWhere.set(at, [...(releasesWhere.get(at) ?? []), release]);
   }
   const byRelease = new Map<string, MimirWorkload[]>();
@@ -119,7 +145,13 @@ export function attributeWorkloads(
   };
   for (const workload of workloads) {
     const candidates =
-      releasesWhere.get(where(workload.clusterName, workload.namespace)) ?? [];
+      releasesWhere.get(
+        where(
+          workload.installationName,
+          workload.clusterName,
+          workload.namespace,
+        ),
+      ) ?? [];
     const labels = workload.kubeLabels;
     const { fluxOwner } = workload;
     if (fluxOwner) {
@@ -139,15 +171,13 @@ export function attributeWorkloads(
       const release = candidates.find(r => r.releaseName === instance);
       if (release) {
         claim(release, workload, 'instance');
-      } else {
-        unclaimed.push(workload);
+        continue;
       }
-      continue;
     }
     let best: ReleaseRef | undefined;
     let bestLength = 0;
     for (const release of candidates) {
-      const length = nameMatch(workload.name, release);
+      const length = nameMatch(workload.name, release, byPrefix);
       if (length > bestLength) {
         best = release;
         bestLength = length;

@@ -45,6 +45,30 @@ export function helmReleaseName(release: HelmRelease): string {
 }
 
 /**
+ * The name of an App's Helm release, as app-operator gives it to its Chart
+ * (`key.ChartName` in giantswarm/app) and chart-operator installs it
+ * (`spec.name` of the Chart): the App's name, where it installs in its own
+ * cluster (`spec.kubeConfig.inCluster`); else its name without the
+ * workload cluster's ID as a `<id>-` prefix or a `-<id>` suffix. Not
+ * `spec.name`, which is its chart's name.
+ */
+export function appReleaseName(
+  app: App,
+  clusterId: string | undefined,
+): string {
+  const name = app.getName();
+  if (app.getKubeConfig()?.inCluster || !clusterId) {
+    return name;
+  }
+  const prefix = `${clusterId}-`;
+  const suffix = `-${clusterId}`;
+  const trimmed = name.startsWith(prefix) ? name.slice(prefix.length) : name;
+  return trimmed.endsWith(suffix)
+    ? trimmed.slice(0, trimmed.length - suffix.length)
+    : trimmed;
+}
+
+/**
  * Derives the namespace where the workload pods actually run.
  * - For HelmRelease CRs: `spec.targetNamespace` (falls back to the CR namespace).
  * - For App CRs: `spec.namespace` is the target deployment namespace.

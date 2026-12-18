@@ -1044,7 +1044,9 @@ modules and tests import (`giantswarm/no-fixture-imports` fails on any other imp
   (`checkout-worker` beside `checkout`), and a Deployment with a 50-character
   name, whose pods' names Kubernetes cuts within the template hash. The reconciling HelmRelease sets no
   `releaseName`, so its release and StatefulSet are named
-  `<targetNamespace>-<name>`. gs maps them onto App, HelmRelease, HelmRepository and
+  `<targetNamespace>-<name>`. An App for a workload cluster is named
+  `<cluster>-<name>` with its chart as `spec.name`, and its release is
+  `<name>`, as app-operator names it. gs maps them onto App, HelmRelease, HelmRepository and
   OCIRepository objects (`appObjectsOf`), and the fixture Mimir serves their
   workloads' kube-state-metrics series and their pods' (`workloadSeries`):
   CPU and memory use, requests and limits, phases, their owners

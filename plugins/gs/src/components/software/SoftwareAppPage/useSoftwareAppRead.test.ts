@@ -150,6 +150,7 @@ describe('useSoftwareAppRead', () => {
     };
     const checkoutRelease: ReleaseRef = {
       key: 'meadow/helmrelease/org-shop/checkout',
+      installationName: 'meadow',
       kind: 'HelmRelease',
       name: 'checkout',
       namespace: 'org-shop',
