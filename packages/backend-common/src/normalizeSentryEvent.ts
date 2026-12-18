@@ -12,6 +12,7 @@ export type SentryEvent = {
   fingerprint?: string[];
   extra?: Record<string, unknown>;
   tags?: Record<string, unknown>;
+  request?: { url?: string };
 };
 
 const KUBERNETES_PROXY_ERROR = 'Kubernetes proxy error: cluster request error';

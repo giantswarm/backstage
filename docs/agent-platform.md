@@ -63,6 +63,90 @@ The sessions list (`/sessions`) offers search once a list has
 more than eight entries, the rule every list in the shell follows. Sessions are
 always the person's own: kagent answers only for the caller.
 
+### The session panel
+
+Pages of other plugins ask an agent about what they show with
+`AgentPromptButton` (`agent-platform-react`): "Inspect with AI", or
+"Troubleshoot with AI" when something is wrong. In the shell (`useShellScope`)
+a click starts an ordinary session with the page's prompt (`useCreateSession`,
+entry point `sessionPanel`, titled by the page) and shows it in the session
+panel beside the page; a later click starts another session. On classic pages
+the button is the legacy AI chat button and opens the AI Assistant's drawer.
+
+Today the shell's cluster page has the button, in its header, with the prompt
+of the classic cluster page (`clusterAiPrompt` in the gs plugin). The other
+legacy buttons stay as they are until their pages get shell versions.
+
+The panel (`PortalSessionPanel`, behind `SessionPanelGate`) is mounted once by
+the app's layout (`AgentShellLayout`), beside the routes rather than in one, so
+it stays open, with its session, while the person moves around the portal; it
+hides on classic pages and comes back in the shell. It sits inside the shell's
+providers, so its times are local and shared components (`InfoHint`,
+`FactList`, a `TagsField`) behave as on the shell's pages. `SessionPanelGate`
+holds an error boundary: a panel that throws, or whose code fails to load (a
+chunk gone after a deploy), is reported as a notice and renders nothing,
+leaving the page and the rail as they are.
+Neither its code nor the agents load until a button is on screen. It reaches
+the buttons through `api:agent-platform/session-panel`: the buttons subscribe
+to its availability and render nothing until the panel has an agent.
+
+The agent is `agentPlatform.metaAgents.portalAssistant`, or, where that is
+unset or names no agent a session can start with, the installation's default
+agent (agent-manager's `defaultAgent`, the home installation's first): see
+"Meta-agents" in
+[`agent-platform-configuration.md`](agent-platform-configuration.md). Without
+either, the buttons hide in the shell.
+
+From 1280px the panel docks at the window's right edge, 420px wide, and the
+shell's content region keeps clear of it (`SHELL_SIDE_PANEL_INSET`); narrower,
+it covers the screen as a modal dialog, closed by Escape or Close. Closing only
+hides it; focus goes back to the button that opened it while that is still on
+the page. Only one side panel shows at a time (`useSidePanelSlot`): opening the
+create-agent assist hides the session panel, which keeps its session and
+comes back when the assist closes, and the other way round, so the page never
+loses more than one panel's width. A session that is running stays, with the
+agent it started with, while the agent is briefly unavailable; the panel never
+starts a session again on its own. The agent is offered only once nothing
+that could change the choice can still turn up, and no longer than that
+(`usePortalAssistant`, with `pendingInstallations` from `useAgents`): an
+`<installation>/<namespace>/<name>` waits for that installation alone; a
+`<namespace>/<name>` for every installation, since one answering later may
+run it too and make it ambiguous; a default for the installations listed
+ahead of it (the home installation's default for none) and for its
+agent-manager to name it. An installation whose read failed counts as
+answered, with no agent; one that has not answered 10 seconds after it
+started loading (timed again each time it does, after a new sign-in for
+one) is left out of the decision. Cancel on the public-agent notice closes the panel. The
+frame and the conversation are the create-agent assist's (`SessionSidePanel`,
+`SessionPanelConversation`).
+
+A click makes the session's first message once, with its own id
+(`lib/firstMessages.ts`), which is the A2A `messageId` it is sent with. The
+conversation sends it the first time it mounts and never again in that page,
+however often it mounts later (a remount above it, a refreshed module), and
+kagent takes a repeated `messageId` as the same turn. The create-agent assist
+does the same.
+
+Docked, a side panel's left edge resizes it (`PanelResizeHandle`, a focusable
+`separator`): drag it, or focus it and press Left or Right (16px, with Shift
+64px), Home or End; a double click returns 420px. It keeps between 320px and
+half the window, at most 960px; the page's inset follows the width live. The
+width is one for both panels and kept per browser (`useSidePanelWidth`,
+`localStorage` key `agentPlatform.sidePanelWidth`); a window too narrow for
+it shows the widest it allows, and the chosen width returns once the window
+is wide enough again. The width never decides whether a panel docks: the
+window does, and for the create-agent assist the wizard's frame (room for
+420px beside the step's 400px column); docked, the assist shows the width
+clamped to what the frame gives, never under 320px. A resize that ends at
+the width already shown (End, Left at the limit, a drag past it, where the
+window or the wizard's frame clamps the width) is not remembered, so the
+wider chosen width returns where there is room; only a width within the
+panel's range is a choice. The docked panel sits
+under bui's dialog overlay (z-index 990 against 1000), so a dialog opens over
+it; while a panel covers the screen as a modal, a bui dialog it opens (the
+public-agent notice) is raised above it (`data-session-side-panel-modal` on
+`<body>`).
+
 ## Customize
 
 `/customize` (`CustomizePage`) has the tabs Agents, Skills, Connectors, Models,
@@ -608,6 +692,14 @@ installation keeps those that are there. The Environment control describes
 kagent's installations, as on Models. A Replace open when the organization
 turns Pending erase or Erasing closes.
 
+Organization admins can add and edit policies in private and public
+organization namespaces. The form sends the entire origin list and keeps
+each existing header, prefix, Secret name and key unless the admin changes
+them. Editing is available on installations where agent-manager checks the
+original list against the target and refuses stale edits. A new credential
+is entered on the credential-api page. Changes to a GitOps-managed
+organization open a pull request, and the form shows its link.
+
 A namespace whose read failed is named in a warning with Check again, and
 the rest is listed. An installation whose agent-manager lacks the
 `egressPolicies` capability says it does not support network policies; one
@@ -954,8 +1046,8 @@ only when the records reach back before it.
 `/platform` (`PlatformPage` in the app's `agentShell` module) lists what the
 portal reads of the platform, behind `gs.features.platformSection.enabled`
 (off by default; see [Agent Platform configuration](agent-platform-configuration.md#the-platform-section-gsfeaturesplatformsection)).
-Without it there is no route and no rail item. Its one tab so far, Clusters
-(`/platform/clusters`, the bare path redirects there), is
+Without it there is no route and no rail item. It has two tabs, Clusters
+and Environments. Clusters (`/platform/clusters`, the bare path redirects there), is
 `PlatformClustersPanel` from the gs plugin: every Cluster API cluster of every
 environment the person can read and has not switched off, read by the classic
 list's `ClustersDataProvider`. Search, then Environment, Organization, Status
@@ -977,8 +1069,49 @@ its cluster's page: its name is the link (one tab stop per row), and a click
 anywhere else on the row opens it too. Back from a cluster's page, by the
 browser or a link, the list is as it was left (search, filters, sort, and
 paged to the row opened) without reading the clusters again. At phone width the list stacks: name and state, then
-environment, organization and release. The classic `/clusters` and
+environment, organization and release. An address with
+`?environment=<installation>` (an environment's page links there) opens the
+list with that environment picked in the Environment dropdown, and the
+parameter is taken off the address. The classic `/clusters` and
 `/installations` pages are unchanged.
+
+Environments (`/platform/environments`, `PlatformEnvironmentsPanel` from the
+gs plugin) lists every installation of `gs.installations`, in its order, as
+one `EntryCard` each (the shared entry row of ui-react): its name, then a line
+with its provider in customer words (`capa` is AWS, `capz` Azure, `capv`
+vSphere, `cloud-director` Cloud Director), its region, the management cluster's
+Kubernetes version and whether the Agent Platform is available there. It
+never reads the catalog: the catalog's installations list every customer.
+An installation the person cannot reach is listed too, its failed reads
+named in the Installations page's short words ("Timed out", "Access
+forbidden", "Not signed in", …), the error's text on hover. The row opens the
+environment's page, `/platform/environments/<installation>`
+(`PlatformEnvironmentPage`, at the app's `platformEnvironmentRouteRef`): one
+`FactList` of Provider, Region, Base domain, Kubernetes version, Agent
+Platform, Grafana (`https://grafana.<installation>.<baseDomain>`, where a base
+domain is configured) and Clusters (the Clusters tab narrowed to the
+environment). A value the configuration does not give is a dash saying "Not
+configured in this portal"; an installation the portal does not know says
+"Environment not found", with a way back.
+
+- The Kubernetes version is the Installations page's read
+  (`useManagementClusterVersions`, `GET /api/gs/installations/versions` with
+  the browser as fallback), as the person, without the release: customers
+  cannot read the management cluster's `Cluster` in `org-giantswarm`, so the
+  browser does not list it (`withRelease: false`).
+- The Agent Platform's status is agent-manager's presence in the
+  installation's muster, as the person (`useMusterServerAvailability`, the
+  read the agent pages decide by): Available where muster lists it, Not
+  available where it answered without it or where the installation inventory
+  says the installation runs no muster, Not available from this portal where
+  the portal reaches muster only under a shared identity or has no muster
+  plugin, and Couldn't check with the reason where the read failed. It does
+  not read giantswarm-platform-manager, which needs the person's GitHub access
+  to Giant Swarm's repositories.
+- Left out on purpose: the pipeline (Giant Swarm's rollout order, which means
+  nothing a customer can act on), the release, the customer, the contact
+  team, the custom CA, the escalation matrix, the staff-only links and every
+  capability action of the classic installation page.
 
 **Create cluster** sits in the list's header, by the classic Clusters page's
 rule: where an environment's muster registers a cluster-manager that offers
@@ -2461,9 +2594,24 @@ Session rows, the identity probe's subject (an email) and a session's tasks
 on a shared workstation and rehydrate for the next user (with
 `staleTime: 60_000`, without even a refetch). `session-tasks` is also too big:
 a 4-turn session was about 500 KB against the 2 MB persisted budget. The
-exclusions also cover `session-states`, `session-usage` and every `muster` key.
-The filter composes with `kubernetes-react`'s `shouldPersistQuery`, so only
-successful queries persist.
+exclusions also cover `session-states`, `session-usage` and the other keys of
+`USER_SCOPED_RESOURCES`. The filter composes with `kubernetes-react`'s
+`shouldPersistQuery`, so only successful queries persist.
+
+**No client persists a read through muster.** muster answers as the person, so
+`shouldPersistQuery`, which the gs, flux and agent-platform clients all apply,
+drops every query whose key starts with `muster` (`['muster', …]`, or a root
+such as `muster-connector-names`: `isMusterQueryKey`). The rule goes by the
+key, not by a `meta` flag: every query has a key, a flag can be forgotten, and
+an entry seeded with `setQueryData` has no `meta`. A new read through muster
+keys itself `['muster', …]` like every other one; a test in muster-react and
+one in agent-platform check that every `muster*QueryKey` helper does. On
+restore, the persister drops stored entries no client writes any more (muster
+reads, `persist: false` entries, and what the plugin's own rule rejects:
+`shouldRestoreQueryKey`), so the next write removes them from a browser that
+an earlier release wrote them to. The model-manager reads
+(`['agent-platform', 'model-manager', …]`) go through muster too but describe
+the installation, the same for everyone, and stay persisted.
 
 **The blob belongs to one person.** The gs, flux and agent-platform providers
 persist through `usePluginQueryPersister`, which stores each user's cache

@@ -14,12 +14,14 @@ describe('readMetaAgents', () => {
           'agentPlatform.metaAgents.skillEvaluation': 'kagent/skill-evaluator',
           'agentPlatform.metaAgents.agentManagement': 'kagent/swarm-operator',
           'agentPlatform.metaAgents.skillCreation': 'kagent/skill-creator',
+          'agentPlatform.metaAgents.portalAssistant': 'kagent/swarmgeist',
         }),
       ),
     ).toEqual({
       skillEvaluation: 'kagent/skill-evaluator',
       agentManagement: 'kagent/swarm-operator',
       skillCreation: 'kagent/skill-creator',
+      portalAssistant: 'kagent/swarmgeist',
     });
   });
 

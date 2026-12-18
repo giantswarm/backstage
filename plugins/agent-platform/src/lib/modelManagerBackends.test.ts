@@ -11,8 +11,8 @@ import {
 
 describe('modelManagerBackends', () => {
   it('names the tools as muster exposes them', () => {
-    expect(modelManagerToolName('add_backend')).toBe(
-      'x_model-manager_add_backend',
+    expect(modelManagerToolName('add_serving_backend')).toBe(
+      'x_model-manager_add_serving_backend',
     );
   });
 
@@ -24,15 +24,12 @@ describe('modelManagerBackends', () => {
           endpoint: ' http://ollama.lab:11434 ',
           agentEndpoint: '',
           servingNamespace: 'left over from switching the kind',
-          credentialsSecret: 'hf-token',
-          credentialsKey: '',
         },
         { dryRun: true },
       ),
     ).toEqual({
       kind: 'ollama',
-      endpoint: 'http://ollama.lab:11434',
-      credentialsSecret: 'hf-token',
+      host: { endpoint: 'http://ollama.lab:11434' },
       dryRun: true,
     });
   });
@@ -43,12 +40,20 @@ describe('modelManagerBackends', () => {
         kind: 'kserve',
         endpoint: 'http://not-for-kserve',
         cluster: 'local',
+        organization: ' serving-org ',
         servingNamespace: 'model-serving',
+        discoveryName: 'model-discovery',
+        credentialsSecret: 'hf-token',
       }),
     ).toEqual({
       kind: 'kserve',
-      cluster: 'local',
-      servingNamespace: 'model-serving',
+      kserve: {
+        cluster: 'local',
+        clusterOrganization: 'serving-org',
+        servingNamespace: 'model-serving',
+        discovery: { name: 'model-discovery' },
+        huggingFaceTokenSecretRef: { name: 'hf-token' },
+      },
       mode: 'apply',
     });
     expect(
@@ -105,7 +110,7 @@ describe('modelManagerBackends', () => {
 
     expect(
       classifyModelManagerToolError(
-        new Error('tool not found: x_model-manager_add_backend'),
+        new Error('tool not found: x_model-manager_add_serving_backend'),
       ),
     ).toBeInstanceOf(ModelManagerNotConnectedError);
   });

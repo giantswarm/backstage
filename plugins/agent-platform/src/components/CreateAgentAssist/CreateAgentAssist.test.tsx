@@ -295,7 +295,11 @@ describe('CreateAgentAssist', () => {
     // The conversation mounts in the panel and sends the first message itself —
     // the create said nothing to the agent.
     await waitFor(() => {
-      expect(sendMessage).toHaveBeenCalledWith(prompt);
+      expect(sendMessage).toHaveBeenCalledWith(
+        prompt,
+        undefined,
+        expect.any(String),
+      );
     });
     expect(screen.getByTestId('timeline')).toHaveTextContent(
       'Here is a draft:',

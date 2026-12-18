@@ -858,6 +858,66 @@ export class MusterFixtureState {
     return this.managedConnectorOf(stored, namespace, organization);
   }
 
+  listCredentialConnectors(
+    installation: string,
+    args: Record<string, unknown>,
+  ) {
+    const organization = this.data.organizations.find(
+      entry =>
+        entry.installation === installation && entry.name === args.organization,
+    );
+    if (!organization?.namespace || organization.role === 'none') {
+      return { connectors: [] };
+    }
+    const namespace =
+      args.public === true
+        ? fixturePublicNamespaceOf(organization.name)
+        : organization.namespace;
+    return {
+      connectors: [...this.storeOf(installation).connectors.values()]
+        .filter(stored => stored.connector.namespace === namespace)
+        .map(stored => ({
+          ...this.managedConnectorOf(stored, namespace, organization),
+          ...(stored.connector.name === 'wiki' && {
+            credentialReferences: [
+              {
+                secret: 'tenant-credential-connector-wiki-example',
+                key: 'authorization',
+                status: 'connected',
+                rotatable: true,
+              },
+            ],
+          }),
+        })),
+    };
+  }
+
+  replaceConnectorCredential(
+    installation: string,
+    args: Record<string, unknown>,
+  ) {
+    const { connectors } = this.listCredentialConnectors(installation, args);
+    const connector = connectors.find(item =>
+      item.credentialReferences?.some(ref => ref.secret === args.name),
+    );
+    if (connector?.permissions.updateConnector !== true) {
+      throw connectorManagerError(
+        'forbidden',
+        'Only an organization admin can replace this credential',
+        403,
+      );
+    }
+    return args.mode === 'commit'
+      ? {
+          commit: {
+            pullRequest:
+              'https://github.com/example/organization-config/pull/42',
+            number: 42,
+          },
+        }
+      : { mode: 'apply' };
+  }
+
   /**
    * connector-manager's `set_connector_approval`: as `setApproval`, checked
    * as the person (refused where they may not update the connector, and

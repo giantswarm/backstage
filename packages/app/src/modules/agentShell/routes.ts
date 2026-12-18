@@ -15,6 +15,18 @@ export const platformClustersRouteRef = createSubRouteRef({
   path: '/clusters',
 });
 
+/** The Platform section's environments list, `/platform/environments`. */
+export const platformEnvironmentsRouteRef = createSubRouteRef({
+  parent: platformRouteRef,
+  path: '/environments',
+});
+
+/** An environment's page in the Platform section, `/platform/environments/<installation>`. */
+export const platformEnvironmentRouteRef = createSubRouteRef({
+  parent: platformRouteRef,
+  path: '/environments/:name',
+});
+
 /** The first step of creating a cluster, `/platform/clusters/new`. */
 export const platformNewClusterRouteRef = createSubRouteRef({
   parent: platformRouteRef,

@@ -125,6 +125,15 @@ export interface Config {
        * more complex, nested skills"), which starts a session with it.
        */
       skillCreation?: string;
+      /**
+       * Answers the portal's "Inspect with AI", "Troubleshoot with AI" and
+       * similar buttons in the Agent Platform shell: a click starts a session
+       * with this agent, with the page's prompt, in the session panel beside
+       * the page. Unset, or naming no agent a session can start with, the
+       * buttons use the installation's default agent (agent-manager's
+       * `defaultAgent`), and without one they hide.
+       */
+      portalAssistant?: string;
     };
     /**
      * Integrations of the platform that live outside the portal, which the

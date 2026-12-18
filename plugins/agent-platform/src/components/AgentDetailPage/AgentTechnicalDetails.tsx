@@ -129,6 +129,7 @@ export function AgentTechnicalDetails({
   modelServing,
   failure,
   toolsHref,
+  platformEgressRuntime,
   releaseDetailsUnavailable,
 }: {
   agent: Agent;
@@ -137,6 +138,7 @@ export function AgentTechnicalDetails({
   modelServing: ClientServingSummary | undefined;
   failure: AgentFailure | undefined;
   toolsHref?: string;
+  platformEgressRuntime?: string | null;
   releaseDetailsUnavailable?: boolean;
 }) {
   return (
@@ -156,6 +158,7 @@ export function AgentTechnicalDetails({
         modelServing={modelServing}
         failure={failure}
         toolsHref={toolsHref}
+        platformEgressRuntime={platformEgressRuntime}
         releaseDetailsUnavailable={releaseDetailsUnavailable}
       />
       <AgentStatusCard agent={agent} />

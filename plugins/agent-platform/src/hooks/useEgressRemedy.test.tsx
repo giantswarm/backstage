@@ -323,6 +323,28 @@ describe('useEgressRemedy', () => {
     expect(result.current('https').kind).toBe('edit');
   });
 
+  it('links a new session with the agent for a coding agent without a row, as one blocked destination’s page has it', () => {
+    mockInfo.mockReturnValue(info({ toolchains: true }));
+    mockAgentRead.mockReturnValue({
+      agent: { ...editableAgent, harness: 'claude' },
+      isLoading: false,
+    });
+    mockChoices.mockReturnValue({
+      choices: [
+        { name: 'claude', runtime: 'claude', displayName: 'Claude Code' },
+      ],
+      platformHarness: 'kagent',
+      isLoading: false,
+    });
+    const { result } = renderHook(() => useEgressRemedy(options));
+    expect(result.current('https')).toEqual({
+      kind: 'toolchains',
+      runtime: 'Claude Code',
+      toolchainsHref: '/customize/toolchains',
+      newSessionHref: '/?agent=lab%2Fteam%2Fotter',
+    });
+  });
+
   it('promises nothing, and reads nothing more, where agent-manager is not on the installation', () => {
     mockAvailability.mockReturnValue({
       presenceOf: () => 'absent',

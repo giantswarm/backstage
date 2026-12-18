@@ -7,9 +7,9 @@
  * KServe cluster — is registered at runtime as a **backend document**: a
  * ConfigMap in model-manager's namespace found by label, validated when it is
  * read (`docs/backends.md` of giantswarm/model-manager). The portal writes
- * nothing itself: `add_backend` renders the document (`dryRun`) and writes it
+ * nothing itself: `add_serving_backend` renders the document (`dryRun`) and writes it
  * (`mode: apply`) as the signed-in person, reached through the installation's
- * muster where the tools appear as `x_model-manager_<tool>`; `remove_backend`
+ * muster where the tools appear as `x_model-manager_<tool>`; `remove_serving_backend`
  * unwires the ModelConfigs of the backend and deletes the document. The
  * inventory reads and the per-model operations go the same way
  * (`ModelManagerApiClient`): the portal knows model-manager only as the
@@ -36,33 +36,53 @@ export { MODEL_MANAGER_SERVER };
  * of giantswarm/model-manager; every tool answers the JSON its REST route does).
  */
 export const MODEL_MANAGER_TOOLS = {
-  getBackend: 'get_backend',
-  listBackends: 'list_backends',
-  listModels: 'list_models',
-  getModel: 'get_model',
-  listLoadedModels: 'list_loaded_models',
-  pullModel: 'pull_model',
-  loadModel: 'load_model',
-  unloadModel: 'unload_model',
-  deleteModel: 'delete_model',
+  getBackend: 'get_serving_backend',
+  listBackends: 'list_serving_backends',
+  listModels: 'list_downloaded_models',
+  getModel: 'get_downloaded_model',
+  listLoadedModels: 'list_served_models',
+  pullModel: 'download_model',
+  loadModel: 'serve_model',
+  unloadModel: 'stop_serving_model',
+  deleteModel: 'delete_downloaded_model',
   wireModel: 'wire_model',
   unwireModel: 'unwire_model',
   listJobs: 'list_jobs',
   getJob: 'get_job',
   cancelJob: 'cancel_job',
-  listPresets: 'list_presets',
-  searchModels: 'search_models',
-  checkFit: 'check_fit',
-  listNodes: 'list_nodes',
-  addBackend: 'add_backend',
-  removeBackend: 'remove_backend',
+  listPresets: 'list_serving_presets',
+  searchModels: 'search_model_catalog',
+  checkFit: 'check_model_fit',
+  listNodes: 'list_serving_nodes',
+  addBackend: 'add_serving_backend',
+  removeBackend: 'remove_serving_backend',
 } as const;
 
 export type ModelManagerTool =
   (typeof MODEL_MANAGER_TOOLS)[keyof typeof MODEL_MANAGER_TOOLS];
 
+export const MODEL_MANAGER_LEGACY_TOOLS: Partial<
+  Record<ModelManagerTool, string>
+> = {
+  get_serving_backend: 'get_backend',
+  list_serving_backends: 'list_backends',
+  list_downloaded_models: 'list_models',
+  get_downloaded_model: 'get_model',
+  list_served_models: 'list_loaded_models',
+  download_model: 'pull_model',
+  serve_model: 'load_model',
+  stop_serving_model: 'unload_model',
+  delete_downloaded_model: 'delete_model',
+  list_serving_presets: 'list_presets',
+  search_model_catalog: 'search_models',
+  check_model_fit: 'check_fit',
+  list_serving_nodes: 'list_nodes',
+  add_serving_backend: 'add_backend',
+  remove_serving_backend: 'remove_backend',
+};
+
 /** `x_<server>_<tool>`: how muster exposes an aggregated server's tool. */
-export function modelManagerToolName(tool: ModelManagerTool): string {
+export function modelManagerToolName(tool: string): string {
   return `x_${MODEL_MANAGER_SERVER}_${tool}`;
 }
 
@@ -139,7 +159,7 @@ export function describeBackendSource(source: string | undefined): string {
 /** A write's mode: land the ConfigMap live, or open a pull request. */
 export type WriteMode = 'apply' | 'commit';
 
-/** What the dialog sends to `add_backend`; the tool fills every default. */
+/** What the dialog sends to `add_serving_backend`; the tool fills every default. */
 export type AddBackendInput = {
   kind: BackendKind;
   /** Host kinds: the base URL as model-manager reaches it. */
@@ -174,19 +194,23 @@ const HOST_ONLY_FIELDS = ['endpoint', 'agentEndpoint'] as const;
 export type BackendWriteOptions = { dryRun?: boolean; mode?: WriteMode };
 
 /**
- * The arguments of an `add_backend` call: the fields the person set, trimmed,
+ * The arguments of an `add_serving_backend` call: the fields the person set, trimmed,
  * empty ones dropped, and the fields the kind does not accept dropped too —
  * model-manager refuses `endpoint` on kserve and `kserve.*` on a host kind, so
  * a value left over from switching the kind in the form never reaches it.
  */
-export function addBackendArgs(
+export function legacyAddBackendArgs(
   input: AddBackendInput,
   options: BackendWriteOptions = {},
 ): Record<string, unknown> {
+  return { ...backendStringArgs(input), ...writeArgs(options) };
+}
+
+function backendStringArgs(input: AddBackendInput): Record<string, string> {
   const dropped: readonly string[] = isHostBackendKind(input.kind)
     ? KSERVE_ONLY_FIELDS
     : HOST_ONLY_FIELDS;
-  const args: Record<string, unknown> = {};
+  const args: Record<string, string> = {};
   for (const [key, value] of Object.entries(input)) {
     if (dropped.includes(key) || typeof value !== 'string') {
       continue;
@@ -196,7 +220,54 @@ export function addBackendArgs(
       args[key] = trimmed;
     }
   }
-  return { ...args, ...writeArgs(options) };
+  return args;
+}
+
+export function addBackendArgs(
+  input: AddBackendInput,
+  options: BackendWriteOptions = {},
+): Record<string, unknown> {
+  const {
+    kind,
+    endpoint,
+    agentEndpoint,
+    organization,
+    discoveryNamespace,
+    discoveryName,
+    credentialsSecret,
+    credentialsKey,
+    cluster,
+    apiServer,
+    caBundle,
+    servingNamespace,
+  } = backendStringArgs(input);
+  if (isHostBackendKind(input.kind)) {
+    return {
+      kind,
+      host: { endpoint, ...(agentEndpoint && { agentEndpoint }) },
+      ...writeArgs(options),
+    };
+  }
+  return {
+    kind,
+    kserve: {
+      ...(cluster && { cluster }),
+      ...(organization && { clusterOrganization: organization }),
+      ...(apiServer && { apiServer }),
+      ...(caBundle && { caBundle }),
+      servingNamespace,
+      ...((discoveryNamespace || discoveryName) && {
+        discovery: { namespace: discoveryNamespace, name: discoveryName },
+      }),
+      ...(credentialsSecret && {
+        huggingFaceTokenSecretRef: {
+          name: credentialsSecret,
+          key: credentialsKey,
+        },
+      }),
+    },
+    ...writeArgs(options),
+  };
 }
 
 /** `dryRun` only when asked; `mode` on a real write. */
@@ -216,7 +287,7 @@ export type BackendConfigMapRef = {
   labels?: Record<string, string>;
 };
 
-/** `add_backend`: the rendered document, and what an apply did. */
+/** `add_serving_backend`: the rendered document, and what an apply did. */
 export type AddBackendResult = {
   dryRun: boolean;
   /** The backend document (`kind: ModelBackend`), YAML. */
@@ -226,11 +297,11 @@ export type AddBackendResult = {
   created?: boolean;
   /** An apply: whether model-manager's watch delivered it in time. */
   registered?: boolean;
-  /** An apply: the backend as `list_backends` reports it. */
+  /** An apply: the backend as `list_serving_backends` reports it. */
   backend?: { backend?: string; endpoint?: string; healthy?: boolean };
 } & CommitAgentResult;
 
-/** `remove_backend`: what would go, or went. */
+/** `remove_serving_backend`: what would go, or went. */
 export type RemoveBackendResult = {
   dryRun: boolean;
   configMap: BackendConfigMapRef;

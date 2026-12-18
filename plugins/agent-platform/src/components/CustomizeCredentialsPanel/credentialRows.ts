@@ -3,6 +3,7 @@ import { PLATFORM_OWNER_KEY } from '@giantswarm/backstage-plugin-gs-common';
 import { organizationOwnerLabel } from '@giantswarm/backstage-plugin-muster-react';
 
 import type { NetworkPolicyRow } from '../../hooks/useNetworkPolicies';
+import type { CredentialConnectorRow } from '../../hooks/useConnectorCredentials';
 import type {
   ListedOrganization,
   OrganizationListing,
@@ -11,7 +12,7 @@ import type {
 import type { ModelRow } from '../ModelsTable';
 import { credentialPairsOf } from '../CustomizeNetworkPoliciesPanel/networkPolicyCredentials';
 
-export type CredentialUseKind = 'model' | 'egressPolicy';
+export type CredentialUseKind = 'model' | 'egressPolicy' | 'connector';
 
 export function credentialOrganizationOf(
   listing: OrganizationListing | undefined,
@@ -31,10 +32,16 @@ export type CredentialUse = {
   name: string;
   label: string;
   referenceStatus?: CredentialReferenceStatus;
+  rotatable?: boolean;
 };
 
 export type CredentialReferenceStatus =
-  'resolved' | 'secretMissing' | 'keyMissing' | 'unknown';
+  | 'resolved'
+  | 'connected'
+  | 'applied'
+  | 'secretMissing'
+  | 'keyMissing'
+  | 'unknown';
 
 /** One Secret and key of one namespace, with every object that sends it. */
 export type CredentialRow = {
@@ -62,6 +69,7 @@ export type CredentialRow = {
 export type CredentialSources = {
   models: readonly ModelRow[];
   policies: readonly NetworkPolicyRow[];
+  connectors?: readonly CredentialConnectorRow[];
   organizationsOf: (installation: string) => OrganizationListing | undefined;
   platformNamespaceOf: (installation: string) => string | undefined;
   /** An organization Pending erase or Erasing, by installation and namespace. */
@@ -189,6 +197,58 @@ export function credentialRowsOf(sources: CredentialSources): CredentialRow[] {
     }
   }
 
+  for (const connector of sources.connectors ?? []) {
+    const { installation, namespace } = connector;
+    const organization = credentialOrganizationOf(
+      sources.organizationsOf(installation),
+      namespace,
+    );
+    if (!organization) {
+      continue;
+    }
+    const isPublic = namespace === organization.publicNamespace;
+    for (const reference of connector.credentialReferences ?? []) {
+      const row = rowFor(
+        installation,
+        namespace,
+        reference.secret,
+        reference.key,
+        {
+          owner: namespace,
+          ownerLabel: organizationOwnerLabel(
+            organization.displayName || organization.name,
+            isPublic,
+          ),
+          organization: {
+            namespace,
+            organization: organization.name,
+            ...(organization.displayName && {
+              displayName: organization.displayName,
+            }),
+            ...(isPublic && { public: true }),
+          },
+          changesOff: sources.changesOffOf(installation, namespace),
+        },
+      );
+      if (
+        !row.uses.some(
+          use => use.kind === 'connector' && use.name === connector.name,
+        )
+      ) {
+        row.uses.push({
+          kind: 'connector',
+          name: connector.name,
+          label: connector.name,
+          referenceStatus:
+            reference.status === 'unconfirmed' ? 'unknown' : reference.status,
+          rotatable:
+            reference.rotatable &&
+            connector.permissions?.updateConnector === true,
+        });
+      }
+    }
+  }
+
   return [...rows.values()].map(row => ({
     ...row,
     status: statusOf(row.uses),
@@ -224,6 +284,14 @@ function statusOf(uses: readonly CredentialUse[]): CredentialReferenceStatus {
   if (models.some(use => use.referenceStatus === 'keyMissing')) {
     return 'keyMissing';
   }
+  if (!models.length) {
+    if (uses.some(use => use.referenceStatus === 'connected')) {
+      return 'connected';
+    }
+    if (uses.some(use => use.referenceStatus === 'applied')) {
+      return 'applied';
+    }
+  }
   return models.length > 0 &&
     models.every(use => use.referenceStatus === 'resolved')
     ? 'resolved'
@@ -235,6 +303,8 @@ export const CREDENTIAL_STATUS_LABELS: Record<
   string
 > = {
   resolved: 'Model references found',
+  connected: 'Resolved by Muster',
+  applied: 'Applied by Flux',
   secretMissing: 'Secret missing',
   keyMissing: 'Key missing',
   unknown: 'Unconfirmed',
@@ -244,6 +314,7 @@ export const CREDENTIAL_STATUS_LABELS: Record<
 export const CREDENTIAL_USE_LABELS: Record<CredentialUseKind, string> = {
   model: 'Models',
   egressPolicy: 'Network policies',
+  connector: 'Connectors',
 };
 
 /** The objects that send it, in a line: "claude-sonnet, claude-haiku". */

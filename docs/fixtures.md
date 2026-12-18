@@ -104,7 +104,9 @@ serves no `muster.giantswarm.io` API group (its `/apis` leaves it out, and its
 reads answer 404), and `tarragon`'s `GET /apis` answers a 503. muster-backend
 still lists all three installations, as it derives a muster address for every
 installation it knows. So the installation inventory says `fennel` runs no
-muster and cannot read `tarragon`: the state of the Organizations page, whose
+muster and cannot read `tarragon`, and the Platform section's Environments say
+the Agent Platform is not available on `fennel` and that `tarragon`'s
+Kubernetes version timed out (the fixture versions API reports its read so): the state of the Organizations page, whose
 "could not be checked" line leaves `fennel` out and names `tarragon` with the
 inventory's reason, and of every page that reads which installations run
 kagent or muster.
@@ -151,7 +153,14 @@ Fixture mode serves three made-up installations, `meadow`, `fennel` and
 `@giantswarm/backstage-plugin-gs-common`, which every fixture API reads; a
 test checks that `gs.installations` in `app-config.fixtures.yaml` names them
 and no other). muster and kagent report `tarragon` as not reachable from the
-portal, as the base data set says. A call for any other installation fails
+portal, as the base data set says. The config gives `meadow` (AWS,
+`eu-central-1`) and `fennel` (Azure, `westeurope`) a region and the base
+domain `example.com`, and `tarragon` (vSphere) neither, for the Platform
+section's Environments (`/platform/environments`): there `meadow` and `fennel`
+have the Agent Platform and `tarragon` says it couldn't check, its muster not
+being reachable. The management clusters' versions
+(`ManagementClustersFixtureApi`) are read in the browser through the fixture
+Kubernetes API (`v1.33.0`), except in `mixed-fleet`. A call for any other installation fails
 with a console error, in every fixture API. With `gs.fixtures` the fixture
 Kubernetes API answers for each without a cluster: `/version` answers, `/apis`
 lists the API groups of the portal's resource classes (kagent's, muster's and

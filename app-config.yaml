@@ -453,6 +453,10 @@ agentPlatform:
   # share. The leading '*' also matches Bedrock ids
   # (`[us.]anthropic.claude-...`); a trailing '*' matches dated or versioned
   # ids (`-20251001`, `@20251001`, `-v1:0`).
+  #
+  # GPT values follow models.dev's `openai` provider (https://models.dev/,
+  # `limit.context`). Each model is named on its own, with no 'gpt-*'
+  # catch-all, for the same reason as the Claude families.
   models:
     contextWindows:
       '*claude-fable-5*': 1000000
@@ -467,6 +471,10 @@ agentPlatform:
       '*claude-opus-4-5*': 200000
       '*claude-sonnet-4-5*': 200000
       '*claude-haiku-4-5*': 200000
+      'gpt-6.3-astra': 1050000
+      'gpt-6.2-sol': 1050000
+      'gpt-6.1-terra': 1050000
+      'gpt-6-luna': 1050000
   skills:
     # Git repositories to discover agent skills from. Every SKILL.md file
     # defines one skill (its directory is the skill root); a selected skill
@@ -497,6 +505,7 @@ agentPlatform:
   #   platformOperations: kagent/platform-manager
   #   skillEvaluation: kagent/skill-evaluator
   #   skillCreation: kagent/skill-creator
+  #   portalAssistant: kagent/swarmgeist
   # Integrations living outside the portal that it points people at. `slack`
   # shows the dismissible "Use your agents right in Slack" banner on the
   # new-session home; leave it off until the installation's Slack integration

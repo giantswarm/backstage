@@ -8,7 +8,10 @@ import {
 } from 'react';
 import { useSidebarPinState } from '@backstage/core-components';
 import { makeStyles } from '@material-ui/core/styles';
-import { useScrollToTopOnNavigation } from '@giantswarm/backstage-plugin-ui-react';
+import {
+  SHELL_SIDE_PANEL_INSET,
+  useScrollToTopOnNavigation,
+} from '@giantswarm/backstage-plugin-ui-react';
 import { useContentOffset, useRailWidth } from '../RailWidthProvider';
 import { useToastHeight } from './toastHeight';
 
@@ -19,11 +22,15 @@ const useStyles = makeStyles({
   // offset (`useContentOffset`). Print drops both.
   root: {
     marginLeft: 'var(--agent-shell-content-offset, 0px)',
+    // Clear of a panel docked at the window's right edge (agent-platform's
+    // session panel), which sets the property on the document's root.
+    marginRight: `var(${SHELL_SIDE_PANEL_INSET}, 0px)`,
     '&:focus': {
       outline: 'none',
     },
     '@media print': {
       marginLeft: 0,
+      marginRight: 0,
     },
   },
   // Collapsing or expanding the rail eases the offset as SidebarPage eases

@@ -789,8 +789,38 @@ export default [
     path: '/customize/netpolicies',
     states: [
       {
-        name: 'one owner picked',
+        name: 'add a policy with a credential',
         run: async ({ page, skip }) => {
+          const add = page.getByRole('button', { name: 'Add network policy' });
+          if (!(await add.isVisible())) {
+            skip('no writable organization');
+            return;
+          }
+          await add.click();
+          const dialog = page.getByRole('dialog', { name: 'Add network policy' });
+          await dialog.getByText('Send a credential to this origin').click();
+          await dialog.getByRole('button', { name: 'Add origin' }).click();
+        },
+      },
+      {
+        name: 'edit a policy',
+        run: async ({ page, skip }) => {
+          await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+          const edit = page.getByRole('button', { name: /^Edit network policy / }).first();
+          if (!(await edit.isVisible())) {
+            skip('no editable policy');
+            return;
+          }
+          await edit.click();
+          await page.getByRole('dialog', { name: /^Edit network policy / }).waitFor();
+        },
+      },
+      {
+        name: 'one owner picked',
+        // Closing a modal restores the page scrollbar.
+        shift: false,
+        run: async ({ page, skip }) => {
+          await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
           const filter = page.getByRole('button', { name: /Filter by owner/ });
           if ((await filter.count()) === 0) {
             skip('fewer than two owners');
@@ -885,6 +915,20 @@ export default [
     name: 'Platform · Clusters',
     path: '/platform/clusters',
     states: [everyClusterColumn],
+  },
+  {
+    name: 'Platform · Environments',
+    path: '/platform/environments',
+  },
+  {
+    // A reachable environment with every field; `tarragon` names no region
+    // or base domain and its muster is not reachable.
+    name: 'Platform environment',
+    path: '/platform/environments/meadow',
+  },
+  {
+    name: 'Platform environment · unreachable',
+    path: '/platform/environments/tarragon',
   },
   {
     // Details filled in, the review with its technical details closed and

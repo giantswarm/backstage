@@ -664,6 +664,21 @@ describe('getTelemetryPageViewPayload', () => {
       '/platform/*',
     ],
     [
+      '/platform/environments',
+      { page: 'Platform', view: 'environments' },
+      '/platform/environments',
+    ],
+    [
+      '/platform/environments/meadow',
+      { page: 'Platform environment' },
+      '/platform/environments/:installation',
+    ],
+    [
+      '/platform/environments/meadow/x',
+      { page: 'Platform environment', view: 'redirect' },
+      '/platform/environments/:installation/*',
+    ],
+    [
       '/customize/toolchains/new',
       { page: 'Create toolchain' },
       '/customize/toolchains/new',
@@ -999,6 +1014,8 @@ describe('getTelemetryPageViewPayload', () => {
       '/customize',
       '/platform',
       '/platform/clusters',
+      '/platform/environments',
+      '/platform/environments/meadow',
       '/platform/clusters/new',
       '/platform/clusters/new/review',
       '/platform/clusters/meadow/org-fern/alder-birch',

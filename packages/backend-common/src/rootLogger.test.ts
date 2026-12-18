@@ -1,6 +1,7 @@
 import { ConfigReader } from '@backstage/config';
 import { getLogFormat, getSentryTransportConfig } from './rootLogger';
-import { isIgnored, sendToSentry } from './sentryTestUtils';
+import { createSecretRedacter } from './secretRedacter';
+import { isIgnored, sendToSentry, sentryRedacter } from './sentryTestUtils';
 
 const sentry = {
   dsn: 'https://key@sentry.example.com/1',
@@ -9,7 +10,10 @@ const sentry = {
 };
 
 function transportConfig(data: object) {
-  return getSentryTransportConfig(new ConfigReader(data as any));
+  return getSentryTransportConfig(
+    new ConfigReader(data as any),
+    createSecretRedacter(),
+  );
 }
 
 describe('getSentryTransportConfig', () => {
@@ -144,5 +148,95 @@ describe('getLogFormat', () => {
     const line = JSON.parse(info[Symbol.for('message')]);
     expect(line).toMatchObject({ level: 'info' });
     expect(new Date(line.timestamp).toISOString()).toBe(line.timestamp);
+  });
+});
+
+describe('config secrets in Sentry events', () => {
+  const secret = 'ghp_example-secret-1234';
+
+  beforeAll(() => {
+    sentryRedacter.add([secret]);
+  });
+
+  it('redacts a secret in the message of a warning', () => {
+    expect(
+      sendToSentry({ message: `Upstream refused token ${secret}` }),
+    ).toMatchObject({ message: 'Upstream refused token ***' });
+  });
+
+  it('redacts a secret in the exception of an error', () => {
+    const event = sendToSentry({
+      exception: { values: [{ value: `Request with ${secret} failed` }] },
+    });
+    expect(event?.exception?.values?.[0]?.value).toBe(
+      'Request with *** failed',
+    );
+  });
+
+  it('redacts a secret in the stack, the extras and a nested cause', () => {
+    const event = sendToSentry({
+      message: 'Something failed',
+      extra: {
+        stack: `Error: auth ${secret}\n    at fn (file.js:1:1)`,
+        token: secret,
+        cause: {
+          name: 'Error',
+          message: 'outer',
+          cause: { name: 'Error', message: `inner ${secret}` },
+        },
+      },
+    });
+
+    expect(JSON.stringify(event)).not.toContain(secret);
+    expect(event?.extra).toMatchObject({
+      stack: 'Error: auth ***\n    at fn (file.js:1:1)',
+      token: '***',
+      cause: { message: 'outer', cause: { message: 'inner ***' } },
+    });
+  });
+
+  it('redacts breadcrumbs, contexts, tags and request data', () => {
+    const event = sendToSentry({
+      message: 'Something failed',
+      tags: { header: secret },
+      breadcrumbs: [{ message: `GET /?token=${secret}` }],
+      contexts: { upstream: { body: secret } },
+      request: { url: `https://example.com/?token=${secret}` },
+    } as any);
+
+    expect(JSON.stringify(event)).not.toContain(secret);
+  });
+
+  it('redacts the original message kept when normalizing', () => {
+    const event = sendToSentry({
+      message: `Processing of component:default/x failed: ${secret}`,
+    });
+    expect(event?.message).toBe('Processing of an entity failed: ***');
+    expect(event?.extra?.original_message).toBe(
+      'Processing of component:default/x failed: ***',
+    );
+  });
+
+  it('redacts a secret that a config change adds later', () => {
+    const later = 'added-later-secret-5678';
+    expect(sendToSentry({ message: `uses ${later}` })).toMatchObject({
+      message: `uses ${later}`,
+    });
+
+    sentryRedacter.add([later]);
+    expect(sendToSentry({ message: `uses ${later}` })).toMatchObject({
+      message: 'uses ***',
+    });
+  });
+
+  it('leaves text without secrets untouched', () => {
+    const event = {
+      message: 'Something failed',
+      extra: { cluster: 'mc-one', count: 3 },
+    };
+    expect(sendToSentry(event)).toEqual({
+      ...event,
+      tags: { cluster: 'mc-one' },
+    });
   });
 });

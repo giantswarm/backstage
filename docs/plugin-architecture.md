@@ -118,9 +118,16 @@ The libraries and their domains:
 - `error-reporter-react`: the error reporter's API ref.
 - `agent-platform-common`: types and logic of agents, sessions and usage that
   `agent-platform` and `agent-platform-backend` share.
+- `agent-platform-react`: the session panel's API ref (`agentSessionPanelApiRef`,
+  the contract other plugins open an agent session beside their page through)
+  and `AgentPromptButton`, the "Inspect with AI" button that uses it. Kept
+  thin: the panel, the conversation and the session hooks stay in
+  `agent-platform`, which registers the implementation.
 - `gs-common`: everything else frontend and backend share.
 - `gs-node`: everything backend plugins and modules share.
-- `ai-chat-react`: deprecated with `ai-chat`. Nothing new goes in or imports it.
+- `ai-chat-react`: deprecated with `ai-chat`. Nothing new goes in or imports it,
+  except `agent-platform-react`'s `AgentPromptButton`, which is the legacy AI
+  chat button on classic pages until the legacy chat is removed.
 
 An API ref and its client type go into the `-react` library with the hooks that
 read it. The plugin keeps the `ApiBlueprint` that registers the implementation.
