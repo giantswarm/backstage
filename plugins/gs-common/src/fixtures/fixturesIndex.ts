@@ -406,6 +406,17 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
       })),
   },
   {
+    // Rows do not open a page yet: each state is a row of the list, found
+    // by its name in the search.
+    title: 'Software apps',
+    route: '/software/apps',
+    rows: data =>
+      firstOfEachNote(data, data.apps, app => ({
+        name: app.name,
+        path: '/software/apps',
+      })),
+  },
+  {
     // What the person may do on the list, by scenario: Create organization
     // follows their right to create an `Organization`.
     title: 'Organizations',

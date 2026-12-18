@@ -7,20 +7,17 @@ import {
   useState,
 } from 'react';
 import type { SortDescriptor } from '@backstage/ui';
-import {
-  ErrorsProvider,
-  useClustersInfo,
-} from '@giantswarm/backstage-plugin-kubernetes-react';
+import { ErrorsProvider } from '@giantswarm/backstage-plugin-kubernetes-react';
 import {
   type CatalogFilterSelection,
   type RouteTabCount,
   useTableColumns,
 } from '@giantswarm/backstage-plugin-ui-react';
+import { useMainSessionEnd } from '@giantswarm/backstage-plugin-gs-react';
 import {
-  useMainSessionEnd,
-  useMutedInstallations,
-} from '@giantswarm/backstage-plugin-gs-react';
-import { useDisabledInstallations } from '../../hooks/useDisabledInstallations';
+  type InstallationScope,
+  useInstallationScope,
+} from '../../hooks/useInstallationScope';
 import {
   ClustersDataProvider,
   useClustersData,
@@ -106,37 +103,7 @@ export function usePlatformClustersState(): PlatformClustersState {
   return value;
 }
 
-type Scope = {
-  installations: string[];
-  isResolving: boolean;
-  error?: Error;
-  retry: () => void;
-};
-
-/**
- * Every installation the person can reach, as the classic list reads with
- * all of them picked: the ones whose backend is down and the ones the person
- * switched off app-wide are left out.
- */
-function useInstallationScope(): Scope {
-  const { clusters, isLoading, error, retry } = useClustersInfo();
-  const { disabledInstallations, isLoading: isLoadingDisabled } =
-    useDisabledInstallations();
-  const muted = useMutedInstallations();
-  const installations = useMemo(() => {
-    const skipped = new Set([...disabledInstallations, ...muted]);
-    return clusters.filter(cluster => !skipped.has(cluster));
-  }, [clusters, disabledInstallations, muted]);
-  const retryInstallations = useCallback(() => {
-    retry();
-  }, [retry]);
-  return {
-    installations,
-    isResolving: isLoading || isLoadingDisabled,
-    error: error ?? undefined,
-    retry: retryInstallations,
-  };
-}
+type Scope = InstallationScope;
 
 function PlatformClustersStatusProvider({
   scope,

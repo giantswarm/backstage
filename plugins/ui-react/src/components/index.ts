@@ -65,6 +65,7 @@ export * from './NewTabLabel';
 export * from './NotAvailable';
 export * from './PageHeaderActions';
 export * from './PageSection';
+export * from './Pager';
 export * from './PinIcon';
 export * from './RouteTabs';
 export * from './SectionHeader';

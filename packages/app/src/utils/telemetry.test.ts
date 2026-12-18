@@ -668,6 +668,14 @@ describe('getTelemetryPageViewPayload', () => {
       { page: 'Platform', view: 'environments' },
       '/platform/environments',
     ],
+    ['/software', { page: 'Software', view: 'redirect' }, '/software'],
+    ['/software/apps', { page: 'Software', view: 'apps' }, '/software/apps'],
+    ['/software/x', { page: 'Software', view: 'redirect' }, '/software/*'],
+    [
+      '/software/apps/meadow',
+      { page: 'Software', view: 'redirect' },
+      '/software/*',
+    ],
     [
       '/platform/environments/meadow',
       { page: 'Platform environment' },
@@ -1023,6 +1031,8 @@ describe('getTelemetryPageViewPayload', () => {
       '/platform/clusters/meadow/org-fern/alder-birch/gateways',
       '/platform/clusters/meadow/org-giantswarm/meadow/rbac',
       '/platform/clusters/meadow/org-fern/alder-birch/ssh-access',
+      '/software',
+      '/software/apps',
       '/customize/agents',
       '/customize/skills',
       '/customize/connectors',

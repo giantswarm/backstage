@@ -3,13 +3,19 @@ import { agentPlatformPlugin } from '@giantswarm/backstage-plugin-agent-platform
 import AddCircleOutlineIcon from '@material-ui/icons/AddCircleOutline';
 import BarChartIcon from '@material-ui/icons/BarChart';
 import ChatBubbleOutlineIcon from '@material-ui/icons/ChatBubbleOutline';
+import CodeIcon from '@material-ui/icons/Code';
 import SearchIcon from '@material-ui/icons/Search';
 import GroupIcon from '@material-ui/icons/Group';
 import LaunchIcon from '@material-ui/icons/Launch';
 import SettingsIcon from '@material-ui/icons/Settings';
 import StorageIcon from '@material-ui/icons/Storage';
 import TuneIcon from '@material-ui/icons/Tune';
-import { customizeRouteRef, homeRouteRef, platformRouteRef } from './routes';
+import {
+  customizeRouteRef,
+  homeRouteRef,
+  platformRouteRef,
+  softwareRouteRef,
+} from './routes';
 
 type AgentShellNavItemBase = {
   id: string;
@@ -98,6 +104,19 @@ export const agentShellNavItems: AgentShellNavItem[] = [
     title: 'Platform',
     icon: <StorageIcon fontSize="small" />,
     routeRef: platformRouteRef,
+    position: 'top',
+    // The phone's bar holds five items (T22 D1).
+    phone: 'profileMenu',
+  },
+  {
+    // The apps the portal reads. Its route exists only where the deployment
+    // turned the section on (`gs.features.softwareSection.enabled`);
+    // elsewhere the item is left out, as every item whose route is not
+    // bound.
+    id: 'software',
+    title: 'Software',
+    icon: <CodeIcon fontSize="small" />,
+    routeRef: softwareRouteRef,
     position: 'top',
     // The phone's bar holds five items (T22 D1).
     phone: 'profileMenu',

@@ -550,11 +550,16 @@ gs:
   features:
     platformSection:
       enabled: true
+    softwareSection:
+      enabled: true
 ```
 
 - `platformSection`: the Platform section of the Agent Platform shell
   (`/platform`, the clusters list) with its rail item. See
   [Agent Platform configuration](agent-platform-configuration.md#the-platform-section-gsfeaturesplatformsection).
+- `softwareSection`: the Software section of the Agent Platform shell
+  (`/software`, the apps list) with its rail item. See
+  [Agent Platform configuration](agent-platform-configuration.md#the-software-section-gsfeaturessoftwaresection).
 
 ## Egress through an HTTP proxy
 

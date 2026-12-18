@@ -195,6 +195,22 @@ Where fixture mode's base data set shows each state, by page: the item's name, w
 | bramble-moss     | A workload cluster of GPU nodes, which model hosting serves from, created with create_cluster and deployed directly, so Delete deletes it directly.                                                                         | `/platform/clusters/fennel/org-nettle-ivy/bramble-moss`       |
 | hazel-chicory    | A workload cluster on Azure, its node pools Azure machine pools; a Gateways tab without route conditions or policy status (older bundles).                                                                                  | `/platform/clusters/meadow/org-bramble-heather/hazel-chicory` |
 
+## Software apps
+
+`/software/apps`
+
+| Name                        | Shows                                                                                      | Path             |
+| --------------------------- | ------------------------------------------------------------------------------------------ | ---------------- |
+| kyverno                     | An App on the management cluster, deployed, with its replicas from Mimir.                  | `/software/apps` |
+| thyme-juniper-ingress-nginx | An App on a workload cluster whose upgrade is pending, with the version it last attempted. | `/software/apps` |
+| thyme-juniper-external-dns  | An App whose release failed.                                                               | `/software/apps` |
+| grafana-agent               | A HelmRelease from a HelmRepository, reconciled, with its DaemonSet from Mimir.            | `/software/apps` |
+| thyme-juniper-podinfo       | A HelmRelease of an OCIRepository chart that failed, with the version it last attempted.   | `/software/apps` |
+| thyme-juniper-redis         | A HelmRelease being reconciled, its StatefulSet not all ready.                             | `/software/apps` |
+| payments-api                | A Deployment only Mimir reports, every replica ready.                                      | `/software/apps` |
+| orders-db                   | A StatefulSet scaled to zero, without a version: Suspended.                                | `/software/apps` |
+| checkout                    | A Deployment with no replica ready: Failed.                                                | `/software/apps` |
+
 ## Organizations
 
 `/organizations`
