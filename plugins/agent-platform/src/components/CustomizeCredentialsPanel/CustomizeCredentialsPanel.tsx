@@ -654,6 +654,11 @@ export function CustomizeCredentialsPanel({
         <Alert
           status="warning"
           title="Some connector credentials could not be listed"
+          description={
+            connectorCredentials.hasStaleRows
+              ? 'Those shown from an earlier load may be out of date.'
+              : undefined
+          }
         />
       )}
       {policyFailures.length > 0 && (
