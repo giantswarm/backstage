@@ -31,20 +31,20 @@ on classic (non-NFS) pages, route-ref `Link`/`LinkButton`, and `Progress` /
 Everything below has a bui equivalent, and these are the ones that most often
 get rebuilt in MUI by mistake:
 
-| Instead of `@material-ui/core`                       | Use `@backstage/ui`                                                                             |
-| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `Typography`                                         | `Text`                                                                                          |
-| `Tabs`, `Tab`                                        | `Tabs` + `TabList` + `Tab` + `TabPanel`                                                         |
-| `Chip`                                               | `Tag` (`Badge` for a count/state pill)                                                          |
-| `Dialog`, `DialogTitle/Content/Actions`              | `DialogTrigger` + `Dialog` + `DialogHeader`/`DialogBody`/`DialogFooter`                         |
-| `FormControl` + `InputLabel` + `Select` + `MenuItem` | `Select` + `SelectItem`, or `Combobox`                                                          |
-| `TextField`, `InputBase`                             | `TextField`, `TextAreaField`, `NumberField`, `PasswordField`, `SearchField`                     |
-| `Checkbox`, `Radio`, `Switch`, `Slider`              | same names, from bui                                                                            |
-| `Accordion` / `ExpansionPanel`                       | `AccordionGroup` + `Accordion` + `AccordionTrigger` + `AccordionPanel`                          |
-| `Paper`, `Card*`                                     | the `InfoCard` from `@giantswarm/backstage-plugin-ui-react`                                     |
-| `CircularProgress` as a placeholder                  | `Skeleton`, or `isPending` on `Table`/`Alert`                                                   |
-| MUI-lab `Alert`, `Snackbar`                          | `Alert` (`status`: `info`/`success`/`warning`/`danger`)                                         |
-| `LinearProgress` for used against requested          | `UsageMeter` from ui-react: a `meter`, a tick at the request, the limit as its scale            |
+| Instead of `@material-ui/core`                       | Use `@backstage/ui`                                                                                 |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `Typography`                                         | `Text`                                                                                              |
+| `Tabs`, `Tab`                                        | `Tabs` + `TabList` + `Tab` + `TabPanel`                                                             |
+| `Chip`                                               | `Tag` (`Badge` for a count/state pill)                                                              |
+| `Dialog`, `DialogTitle/Content/Actions`              | `DialogTrigger` + `Dialog` + `DialogHeader`/`DialogBody`/`DialogFooter`                             |
+| `FormControl` + `InputLabel` + `Select` + `MenuItem` | `Select` + `SelectItem`, or `Combobox`                                                              |
+| `TextField`, `InputBase`                             | `TextField`, `TextAreaField`, `NumberField`, `PasswordField`, `SearchField`                         |
+| `Checkbox`, `Radio`, `Switch`, `Slider`              | same names, from bui                                                                                |
+| `Accordion` / `ExpansionPanel`                       | `AccordionGroup` + `Accordion` + `AccordionTrigger` + `AccordionPanel`                              |
+| `Paper`, `Card*`                                     | the `InfoCard` from `@giantswarm/backstage-plugin-ui-react`                                         |
+| `CircularProgress` as a placeholder                  | `Skeleton`, or `isPending` on `Table`/`Alert`                                                       |
+| MUI-lab `Alert`, `Snackbar`                          | `Alert` (`status`: `info`/`success`/`warning`/`danger`)                                             |
+| `LinearProgress` for used against requested          | `UsageMeter` from ui-react: a `meter`, a tick at the request, the limit as its scale                |
 | a read's error behind "n/a" (`ErrorStatus`)          | `CopyableErrorAlert` from ui-react in the part that failed (with Copy error), a dash for its values |
 
 bui moves fast and this table will lag it. The installed package is the
