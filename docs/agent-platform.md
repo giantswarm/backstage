@@ -1279,6 +1279,14 @@ status, as the classic page does: being created, failed to install, or being
 deleted with the installer still finalizing. Only a failed install offers
 Try again; the other two follow by themselves.
 
+## Software
+
+`/software` (`SoftwarePage` in the app's `agentShell` module) lists the apps the portal reads, behind `gs.features.softwareSection.enabled` (off by default; see [Agent Platform configuration](agent-platform-configuration.md#the-software-section-gsfeaturessoftwaresection)). Without it there is no route and no rail item; the item sits right below Platform (in the Profile menu on a phone). It has one tab, Apps (`/software/apps`, the bare path redirects there).
+
+Apps is `SoftwareAppsPanel` from the gs plugin: the workloads the classic Deployments list (`/deployments`) shows, from the same sources, read by its `DeploymentsDataProvider` over every environment the person can read and has not switched off: Apps (`application.giantswarm.io`), Flux HelmReleases with the OCIRepositories their charts come from, the Deployments, StatefulSets and DaemonSets Mimir reports (merged into their App or HelmRelease where one installs them), and the catalog's components for the Component column. Search, then the classic list's filters as dropdowns: Environment (the classic installation picker), Cluster, Cluster type, Namespace, Kind, Status, Version, Component and Label. A column picker at the end of the filter bar (Name always; Status, Environment, Cluster, Namespace, Kind, Version and Updated by default, the classic list's but Component, so they fit a laptop's width; Component, Cluster type, Chart, Source and Replicas on request, kept per browser), and headers that sort. Status is the classic list's: Successful, Pending, Failed, and Suspended for a workload scaled to zero. Version names the version last attempted where an upgrade did not go through. Rows do not open a page yet.
+
+Environments whose Apps or HelmReleases could not be read are named in the shared `UnreachableInstallationsAlert` once every environment has answered, with Try again, and Sign in again where a sign-in expired. With no app to show, a failure is the list's answer, as are a failed read of the environments themselves and an ended session: the page says "No apps yet" only once every environment answered without a failure. At phone width the list stacks: name and state, then environment, cluster and version. The classic `/deployments` page is unchanged.
+
 ## Profile and settings
 
 `/profile` shows who is signed in and the environments the portal

@@ -38,6 +38,8 @@ import {
 import { findHelmChartName } from '../utils/findHelmChartName';
 import { findTargetClusterName } from '../utils/findTargetCluster';
 import { findResourceByRef } from '../../utils/findResourceByRef';
+import type { UnlistedInstallation } from '../../clusters/ClustersDataProvider';
+import { unlistedInstallationsOf } from '../../clusters/ClustersDataProvider/utils';
 
 export type DefaultDeploymentFilters = {
   app?: AppFilter;
@@ -56,6 +58,12 @@ export type DeploymentsData = FiltersData<DefaultDeploymentFilters> & {
   isLoading: boolean;
   retry: () => void;
   setActiveInstallations: (installations: string[]) => void;
+  /**
+   * The installations whose Apps or HelmReleases could not be read, with
+   * why: an installation that does not serve one of the API groups is not
+   * among them.
+   */
+  unlistedInstallations: UnlistedInstallation[];
 };
 
 const DeploymentsDataContext = createContext<DeploymentsData | undefined>(
@@ -75,6 +83,13 @@ export function useDeploymentsData(): DeploymentsData {
 type DeploymentsDataProviderProps = {
   deploymentNames?: string[];
   initialInstallations?: string[];
+  /**
+   * The installations to read. Given, it replaces the installation picker's
+   * `setActiveInstallations`, so the list reads them from its first render,
+   * and the filters stay out of the address: the list that passes them
+   * filters on its own.
+   */
+  installations?: string[];
   clusterName?: string;
   children: ReactNode;
 };
@@ -82,16 +97,19 @@ type DeploymentsDataProviderProps = {
 export const DeploymentsDataProvider = ({
   deploymentNames,
   initialInstallations,
+  installations,
   clusterName,
   children,
 }: DeploymentsDataProviderProps) => {
-  const [activeInstallations, setActiveInstallations] = useState<string[]>(
+  const [pickedInstallations, setActiveInstallations] = useState<string[]>(
     initialInstallations ?? [],
   );
+  const activeInstallations = installations ?? pickedInstallations;
 
   const { filters, queryParameters, updateFilters } =
     useFilters<DefaultDeploymentFilters>({
-      persistToURL: deploymentNames || clusterName ? false : true,
+      persistToURL:
+        deploymentNames || clusterName || installations ? false : true,
     });
 
   const { catalogEntitiesMap } = useCatalogEntitiesForDeployments();
@@ -165,6 +183,11 @@ export const DeploymentsDataProvider = ({
     );
   }, [appErrors, helmReleaseErrors, ociRepositoryErrors]);
   useShowErrors(errors);
+
+  const unlistedInstallations = useMemo(
+    () => unlistedInstallationsOf([...appErrors, ...helmReleaseErrors]),
+    [appErrors, helmReleaseErrors],
+  );
 
   const retry = useCallback(() => {
     retryApps();
@@ -260,6 +283,7 @@ export const DeploymentsDataProvider = ({
       isLoading,
       retry,
       setActiveInstallations,
+      unlistedInstallations,
 
       filters,
       queryParameters,
@@ -271,6 +295,7 @@ export const DeploymentsDataProvider = ({
     isLoading,
     queryParameters,
     retry,
+    unlistedInstallations,
     updateFilters,
   ]);
 

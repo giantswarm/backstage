@@ -26,14 +26,9 @@ import { DeploymentStatus } from '../DeploymentStatus';
 import { stringifyEntityRef } from '@backstage/catalog-model';
 import { useDetailsPane } from '@giantswarm/backstage-plugin-ui-react';
 import { WORKLOAD_DETAILS_PANE_ID } from '../WorkloadDetailsPane';
+import { DEPLOYMENT_KIND_LABELS } from '../utils/kindLabels';
 
-const KIND_LABELS: Record<string, string> = {
-  app: 'App',
-  helmrelease: 'HelmRelease',
-  deployment: 'Deployment',
-  statefulset: 'StatefulSet',
-  daemonset: 'DaemonSet',
-};
+const KIND_LABELS = DEPLOYMENT_KIND_LABELS;
 
 const NATIVE_WORKLOAD_KINDS = new Set([
   'deployment',

@@ -204,11 +204,11 @@ const openUpdateSkills = async ({ page, skip }) => {
 };
 
 /** Turns on every column of the Platform section's clusters list. */
-const everyClusterColumn = {
+const everyColumn = noun => ({
   name: 'every column',
   run: async ({ page, skip }) => {
     const button = page.locator('button[aria-label="Columns"]');
-    if (!(await shows(button))) skip('no column picker: no clusters listed, or phone width');
+    if (!(await shows(button))) skip(`no column picker: no ${noun} listed, or phone width`);
     await button.click();
     const group = page.getByRole('group', { name: 'Columns' });
     await group.waitFor();
@@ -223,6 +223,25 @@ const everyClusterColumn = {
     if ((await headers.count()) !== (await group.getByRole('checkbox').count())) {
       throw new Error('the column picker did not show every column');
     }
+  },
+});
+
+const everyClusterColumn = everyColumn('clusters');
+
+/**
+ * The Apps list narrowed by its Status dropdown to the failed apps, then the
+ * dropdown left open: the filter bar's widest state.
+ */
+const failedApps = {
+  name: 'filtered: failed',
+  // The dropdowns narrow to the values left, so the filter bar reflows.
+  shift: false,
+  run: async ({ page, skip }) => {
+    const trigger = page.getByRole('button', { name: /Filter by status$/ });
+    if (!(await shows(trigger))) skip('no filter bar: too few apps listed');
+    await trigger.click();
+    await page.getByRole('option', { name: /^Failed/ }).click();
+    await page.keyboard.press('Escape');
   },
 };
 
@@ -919,6 +938,11 @@ export default [
   {
     name: 'Platform · Environments',
     path: '/platform/environments',
+  },
+  {
+    name: 'Software · Apps',
+    path: '/software/apps',
+    states: [everyColumn('apps'), failedApps],
   },
   {
     // A reachable environment with every field; `tarragon` names no region

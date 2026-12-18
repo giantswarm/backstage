@@ -7,9 +7,10 @@ description: Rules for building UI in the agent-platform shell — patterns to r
 
 Load this skill before you touch anything that renders in the agent-platform
 shell: `/`, `/sessions/**`, `/usage/**`, `/profile`, `/customize/**` and,
-where configured, `/platform/**`, built from `plugins/agent-platform`,
-`plugins/muster`, the shell components in `plugins/ui-react`,
-`plugins/gs/src/components/platform` and `packages/app/src/modules/agentShell`. The old
+where configured, `/platform/**` and `/software/**`, built from
+`plugins/agent-platform`, `plugins/muster`, the shell components in
+`plugins/ui-react`, `plugins/gs/src/components/platform`,
+`plugins/gs/src/components/software` and `packages/app/src/modules/agentShell`. The old
 `/agent-platform/**` addresses only redirect. Where a page lives, how it is
 addressed and linked, and what adding or moving one takes are the
 [`urls`](../urls/SKILL.md) skill's rules.
@@ -106,7 +107,7 @@ A page built from a mockup or design canvas also follows the
 - A list whose columns a person chooses puts `ColumnPicker` (`ui-react`) at
   the end of its filter bar, keeps the choice with `useTableColumns`, and
   leaves it out at phone width, where the list stacks. The Platform section's
-  clusters list is the precedent.
+  clusters list is the precedent; the Software section's Apps list follows it.
 - Card and row grids follow the existing presentation: avatar or tile plus
   bold name where the resource has an identity mark, stock `CellText`
   otherwise.

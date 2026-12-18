@@ -6,8 +6,11 @@ import {
 import { configApiRef, useApi } from '@backstage/core-plugin-api';
 import { makeStyles } from '@material-ui/core';
 import type { Portals } from '@giantswarm/backstage-plugin-agent-platform-common';
-import { isAgentArea } from '../agentShell/agentArea';
-import { usePlatformSectionConfigured } from '../agentShell/platformSection';
+import {
+  type AgentAreaSections,
+  isAgentArea,
+  useAgentAreaSections,
+} from '../agentShell/agentArea';
 import { LogoFull } from './LogoFull';
 import { LogoIcon } from './LogoIcon';
 
@@ -37,7 +40,7 @@ const useSidebarLogoStyles = makeStyles({
 export function classicLogoTarget(
   portals: Portals,
   rootRedirect: string | undefined,
-  { platformSection = false }: { platformSection?: boolean } = {},
+  sections: AgentAreaSections = {},
 ): { to: string; newTab: boolean } {
   if (!portals.agentPlatform || !portals.platformPortal) {
     return { to: '/', newTab: false };
@@ -47,7 +50,7 @@ export function classicLogoTarget(
     rootRedirect &&
     redirectPath?.startsWith('/') &&
     redirectPath !== '/' &&
-    !isAgentArea(redirectPath, { platformSection })
+    !isAgentArea(redirectPath, sections)
   ) {
     return { to: rootRedirect, newTab: false };
   }
@@ -59,10 +62,8 @@ export const SidebarLogo = ({ portals }: { portals: Portals }) => {
   const { isOpen } = useSidebarOpenState();
   const rootRedirect =
     useApi(configApiRef).getOptionalString('app.rootRedirect');
-  const platformSection = usePlatformSectionConfigured();
-  const { to, newTab } = classicLogoTarget(portals, rootRedirect, {
-    platformSection,
-  });
+  const sections = useAgentAreaSections();
+  const { to, newTab } = classicLogoTarget(portals, rootRedirect, sections);
 
   return (
     <div className={classes.root}>

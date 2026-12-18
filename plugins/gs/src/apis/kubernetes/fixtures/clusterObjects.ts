@@ -14,6 +14,7 @@ import {
   type FixtureClusterDeletion,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
 import { rbacObjectsOf } from './rbacObjects';
+import { appObjectsOf } from './appObjects';
 
 const CAPI = 'cluster.x-k8s.io';
 const INFRASTRUCTURE = 'infrastructure.cluster.x-k8s.io';
@@ -623,8 +624,9 @@ const cache = new WeakMap<
  * pages and the Platform section's list and cluster pages read them. A
  * cluster `create_cluster` made has its HelmRelease, OCIRepository and values
  * ConfigMap in place of the App, and one deleted in this session is served
- * as being deleted, then not at all. The same array while the data set and
- * the deletions stay the same.
+ * as being deleted, then not at all. Then the objects of the installation's
+ * apps (`appObjectsOf`), as the Software section's Apps list reads them.
+ * The same array while the data set and the deletions stay the same.
  */
 export function gsKubernetesObjectsOf(
   installation: string,
@@ -654,6 +656,7 @@ export function gsKubernetesObjectsOf(
         ...releasesOf(installation, clusters),
         ...organizationsOf(installation, data.organizations),
         ...rbacObjectsOf(data.rbacBindings, installation),
+        ...appObjectsOf(data.apps, installation),
       ],
     };
     byInstallation.set(installation, objects);
