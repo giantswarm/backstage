@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useApi } from '@backstage/core-plugin-api';
 import { catalogApiRef } from '@backstage/plugin-catalog-react';
 import type { GetEntityFacetsResponse } from '@backstage/catalog-client';
-import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import {
   type CatalogFilterDimension,
   isAwaitingData,
@@ -76,6 +76,12 @@ export function useCatalogListView() {
     () => write(current => ({ ...current, selection: {} })),
     [write],
   );
+  // The search too, at once: the way back from a view the catalog failed on.
+  const clearAll = useCallback(() => {
+    written.current = '';
+    setSearchInput('');
+    write(current => ({ ...current, search: '', selection: {} }));
+  }, [write]);
   const setSort = useCallback(
     (sort: SortDescriptor) => write(current => ({ ...current, sort })),
     [write],
@@ -94,6 +100,7 @@ export function useCatalogListView() {
     setSearchInput,
     select,
     clear,
+    clearAll,
     setSort,
     page,
     setPage,
@@ -102,6 +109,8 @@ export function useCatalogListView() {
 
 /** The catalog list's queries are not kept in the browser: one per page and search. */
 const NOT_PERSISTED = { persist: false } as const;
+
+const NO_FACETS: GetEntityFacetsResponse['facets'] = {};
 
 export type SoftwareCatalogData = {
   /** The rows of the page shown. */
@@ -150,32 +159,37 @@ export function useSoftwareCatalog(
     () => facetRequestsOf(view.selection),
     [view.selection],
   );
-  const facetQueries = useQueries({
-    queries: facetRequests.map(facetRequest => ({
-      queryKey: ['software-catalog', 'facets', facetRequest],
-      queryFn: () => catalogApi.getEntityFacets(facetRequest),
-      placeholderData: keepPreviousData,
-      meta: NOT_PERSISTED,
-    })),
+  // One query for every facet request, so `keepPreviousData` carries the
+  // last answer across a pick: per-request queries (`useQueries`) start each
+  // new key empty, and the dropdowns that had no pick would vanish until
+  // their counts came back.
+  const facetQuery = useQuery({
+    queryKey: ['software-catalog', 'facets', facetRequests],
+    queryFn: async () => {
+      const answers = await Promise.all(
+        facetRequests.map(facetRequest =>
+          catalogApi.getEntityFacets(facetRequest),
+        ),
+      );
+      const merged: GetEntityFacetsResponse['facets'] = {};
+      for (const answer of answers) {
+        Object.assign(merged, answer.facets);
+      }
+      return merged;
+    },
+    placeholderData: keepPreviousData,
+    meta: NOT_PERSISTED,
   });
-  const facetsError = facetQueries.find(query => query.error)?.error as
-    Error | undefined;
-  const facetData = facetQueries.map(query => query.data);
-  // The answers change only with a request's data: their update times key
-  // them, a list whose length follows the picks.
-  const facetsKey = facetQueries
-    .map(query => `${query.dataUpdatedAt}`)
-    .join('|');
-  const facets = useMemo(() => {
-    const merged: GetEntityFacetsResponse['facets'] = {};
-    for (const data of facetData) {
-      Object.assign(merged, data?.facets ?? {});
-    }
-    return merged;
-    // facetData is a new array on every render; facetsKey says when it changed.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [facetsKey]);
-  const facetsRead = facetData.every(Boolean);
+  // The last facets read, for while a read fails: the bar keeps its shape.
+  const lastFacets = useRef<GetEntityFacetsResponse['facets']>();
+  if (facetQuery.data) {
+    lastFacets.current = facetQuery.data;
+  }
+  const facets = facetQuery.data ?? lastFacets.current ?? NO_FACETS;
+  const facetsError = facetQuery.data
+    ? undefined
+    : ((facetQuery.error as Error | null) ?? undefined);
+  const facetsRead = Boolean(facetQuery.data) && !facetQuery.isPlaceholderData;
   const isSearched = view.search.trim() !== '';
   const dimensions = useMemo(
     () => catalogDimensionsOf(facets, view.selection, isSearched),
@@ -185,13 +199,10 @@ export function useSoftwareCatalog(
     ? (facets.kind ?? []).reduce((sum, { count }) => sum + count, 0)
     : undefined;
 
+  const { refetch: refetchFacets } = facetQuery;
   const retryFacets = useCallback(() => {
-    facetQueries.forEach(query => {
-      if (query.error) {
-        query.refetch();
-      }
-    });
-  }, [facetQueries]);
+    refetchFacets();
+  }, [refetchFacets]);
 
   const rows = useMemo(
     () => (list.data?.items ?? []).map(catalogRowOf),
@@ -206,7 +217,7 @@ export function useSoftwareCatalog(
     isFetching: list.isFetching,
     retry: list.refetch,
     dimensions,
-    facetsError: facetsError ?? undefined,
+    facetsError,
     retryFacets,
     kindTotal,
   };
