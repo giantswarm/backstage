@@ -72,6 +72,7 @@ Where fixture mode's base data set shows each state, by page: the item's name, w
 | Rush Laurel      | Deactivated: no tools, and Turn on in the connector’s menu.                                                             | `/customize/connectors/meadow/rush-laurel`      |
 | Foxglove Campion | Disconnected: its tools cannot be shown.                                                                                | `/customize/connectors/meadow/foxglove-campion` |
 | Sedge Linden     | Failed: no tools, as the server did not answer within the timeout.                                                      | `/customize/connectors/meadow/sedge-linden`     |
+| Hedgerow         | A connector of 6 instances, 5 of them connected: Partly connected above the Tools tab's search, with View instances.    | `/customize/connectors/meadow/hedgerow`         |
 
 ## An organization's connector
 

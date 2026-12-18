@@ -307,6 +307,8 @@ export class MusterFixtureState {
       const served = [
         ...connectors,
         ...inInstallation(this.data.organizationConnectors ?? [], installation),
+        // A family's instances, which the pages list as one connector.
+        ...inInstallation(this.data.connectorFamilies ?? [], installation),
       ];
       // One connector starts reviewed, so the Tools tab and the edit's Test &
       // Tools step show settings, a blocked tool and a New one.

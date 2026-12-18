@@ -1,6 +1,7 @@
 import {
   buildAgents,
   buildConnectors,
+  buildConnectorFamilies,
   buildOrganizationConnectors,
   buildPublicConnectors,
   buildExecutions,
@@ -100,6 +101,11 @@ export type FixtureDataSet = {
    * public namespaces.
    */
   organizationConnectors: FixtureConnector[];
+  /**
+   * The instances of the connector families, in muster's namespace: listed
+   * apart from `connectors`, as the portal lists each family as one.
+   */
+  connectorFamilies: FixtureConnector[];
   sessions: FixtureSession[];
   workflows: FixtureWorkflow[];
   executions: FixtureExecution[];
@@ -349,6 +355,10 @@ export function createFixtureDataSet(
       ),
       ...buildPublicConnectors(installations, settings.connectors),
     ],
+    connectorFamilies: buildConnectorFamilies(
+      installations,
+      settings.connectors,
+    ),
     sessions: allSessions,
     workflows,
     executions,
