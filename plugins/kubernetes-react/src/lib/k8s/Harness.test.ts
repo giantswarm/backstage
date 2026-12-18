@@ -78,4 +78,10 @@ describe('Harness', () => {
       'gsoci.azurecr.io/giantswarm/kagent/claude-harness@sha256:85230e58',
     );
   });
+
+  it('reads no image from a Harness without a workload', () => {
+    expect(
+      makeHarness({ claude: {}, workload: undefined }).getImage(),
+    ).toBeUndefined();
+  });
 });
