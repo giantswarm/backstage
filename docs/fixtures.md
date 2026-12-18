@@ -361,7 +361,7 @@ kustomization file; an organization applied from git (Missing from git,
 Pending erase) has one and gets the pull request.
 Each namespace's default model carries the
 `agent-platform.giantswarm.io/is-default-model-config` annotation, as
-`list_model_configs` reports it (`default`), and the mark moves with
+`list_models` and `list_model_configs` report it (`default`), and the mark moves with
 `set_organization_model`'s `default`. Its settings (`maxTokens`,
 `promptCaching`, `cacheTTL`) are written and listed as agent-manager does: a
 new Anthropic model caches for `5m`, an omitted setting keeps its value, and a

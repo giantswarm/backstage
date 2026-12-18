@@ -31,6 +31,103 @@ const REQUEST = {
   sessionName: 'Summarise the open incidents',
 };
 
+describe('models for agents', () => {
+  const tool = 'x_model-manager_list_models';
+  const properties = { organization: {}, public: {} };
+
+  it('uses the organization’s public namespace and the model-manager result', async () => {
+    const namespace = 'public-agents-payments';
+    const { api, callTool } = makeMusterApi(async () => ({
+      namespace,
+      models: [
+        { name: 'gpt', namespace, accepted: true, keyState: 'unresolved' },
+      ],
+    }));
+    const describeTool = jest.fn(async () => ({ inputSchema: { properties } }));
+    Object.assign(api, { describeTool });
+    const client = new AgentManagerClient(api, 'inst-1');
+    const findPlace = jest.spyOn(client, 'findPlace').mockResolvedValue({
+      place: { organization: 'payments', public: true },
+    });
+
+    await expect(client.listModelsForAgents(namespace)).resolves.toEqual({
+      fromModelManager: true,
+      modelConfigs: [
+        expect.objectContaining({ name: 'gpt', resolvedRefs: false }),
+      ],
+    });
+    expect(findPlace).toHaveBeenCalledWith(namespace);
+    expect(describeTool).toHaveBeenCalledWith(tool, 'inst-1');
+    expect(callTool.mock.calls).toEqual([
+      [tool, { organization: 'payments', public: true }, 'inst-1'],
+    ]);
+  });
+
+  it('reads from agent-manager when list_models still includes downloads', async () => {
+    const { api, callTool } = makeMusterApi(async () => ({ modelConfigs: [] }));
+    Object.assign(api, {
+      describeTool: jest.fn(async () => ({
+        inputSchema: { properties: { ...properties, backend: {} } },
+      })),
+    });
+    const client = new AgentManagerClient(api, 'inst-1');
+
+    await expect(client.listModelsForAgents('kagent')).resolves.toEqual({
+      fromModelManager: false,
+      modelConfigs: [],
+    });
+    expect(callTool.mock.calls).toEqual([
+      ['x_agent-manager_list_model_configs', { namespace: 'kagent' }, 'inst-1'],
+    ]);
+  });
+
+  it('does not retry a refused model-manager read through agent-manager', async () => {
+    const { api, callTool } = makeMusterApi(async () => {
+      throw new Error('forbidden: cannot list models');
+    });
+    Object.assign(api, {
+      describeTool: jest.fn(async () => ({ inputSchema: { properties } })),
+    });
+    const client = new AgentManagerClient(api, 'inst-1');
+
+    await expect(client.listModelsForAgents('kagent')).rejects.toThrow(
+      'forbidden: cannot list models',
+    );
+    expect(callTool.mock.calls).toEqual([[tool, {}, 'inst-1']]);
+  });
+
+  it('rejects a response for a different namespace', async () => {
+    const { api } = makeMusterApi(async () => ({
+      namespace: 'agents-payments',
+      models: [],
+    }));
+    Object.assign(api, {
+      describeTool: jest.fn(async () => ({ inputSchema: { properties } })),
+    });
+    const client = new AgentManagerClient(api, 'inst-1');
+
+    await expect(client.listModelsForAgents('kagent')).rejects.toThrow(
+      'invalid model list for kagent',
+    );
+  });
+
+  it('uses the legacy read for namespaces outside the installation and its organizations', async () => {
+    const { api, callTool } = makeMusterApi(async () => ({ modelConfigs: [] }));
+    Object.assign(api, {
+      describeTool: jest.fn(async () => ({ inputSchema: { properties } })),
+    });
+    const client = new AgentManagerClient(api, 'inst-1');
+
+    await expect(client.listModelsForAgents('team-a')).resolves.toEqual({
+      fromModelManager: false,
+      modelConfigs: [],
+    });
+    expect(callTool.mock.calls).toEqual([
+      ['x_agent-manager_list_model_configs', { namespace: 'team-a' }, 'inst-1'],
+    ]);
+  });
+});
+
 describe('AgentManagerClient model endpoints', () => {
   it.each([
     'https://user:synthetic-value@models.example/v1',

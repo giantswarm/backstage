@@ -917,6 +917,7 @@ export type AgentManagerModelConfig = {
   resolvedRefs?: boolean | null;
   credentialSecret?: string;
   credentialKey?: string;
+  subscription?: boolean;
   /** The Accepted condition's message. */
   message?: string;
   managedBy?: string;

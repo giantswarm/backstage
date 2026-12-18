@@ -32,6 +32,7 @@ export function OrganizationModelsAlert({
   const models = useAgentManagerModelConfigs(
     installation,
     access.models ? namespace : '',
+    true,
   );
   const newModelRoute = useRouteRef(newModelRouteRef);
   const { models: modelsPath } = useCustomizePaths();

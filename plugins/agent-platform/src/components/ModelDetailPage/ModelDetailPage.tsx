@@ -567,7 +567,8 @@ function ModelDetailPageContent() {
     !defaultState?.isDefault &&
     mayUpdate &&
     !isCheckingPermission &&
-    !ownerPending;
+    !ownerPending &&
+    owner !== 'Helm';
   const onSetDefault = useCallback(async () => {
     if (!modelConfig || !defaultState) {
       return;
