@@ -167,7 +167,11 @@ describe('SoftwareAppsPanel', () => {
     expect(row('payments-api')).toHaveTextContent('Suspended');
     expect(row('payments-api')).toHaveTextContent('Deployment');
     expect(row('grafana-agent')).toHaveTextContent('HelmRelease');
-    expect(row('grafana-agent')).toHaveTextContent('Last attempted 0.5.0');
+    expect(row('grafana-agent')).toHaveTextContent('Attempted 0.5.0');
+    expect(row('grafana-agent')).not.toHaveTextContent('Last attempted');
+    expect(
+      within(row('grafana-agent')).getByTitle('Attempted version: 0.5.0'),
+    ).toBeInTheDocument();
   });
 
   it('sorts by a header and reverses on a second press', async () => {

@@ -202,9 +202,9 @@ function versionCell(row: SoftwareAppRow) {
             variant="body-small"
             color="warning"
             truncate
-            title={`Last attempted version: ${attempted}`}
+            title={`Attempted version: ${attempted}`}
           >
-            Last attempted {attempted}
+            Attempted {attempted}
           </Text>
         )}
       </div>
