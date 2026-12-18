@@ -1048,7 +1048,7 @@ modules and tests import (`giantswarm/no-fixture-imports` fails on any other imp
   OCIRepository objects (`appObjectsOf`), and the fixture Mimir serves their
   workloads' kube-state-metrics series and their pods' (`workloadSeries`):
   CPU and memory use, requests and limits, phases, their owners
-  (`kube_pod_owner`, `kube_replicaset_owner`), and for a pod past the
+  (`kube_pod_owner`), and for a pod past the
   ready ones CrashLoopBackOff and restarts. The Software section's Apps list
   and app pages and the classic Deployments list read them; `many` has 120 per installation and `empty` none. Each management cluster has
   RBAC bindings (`rbacBuilders.ts`, from a seed of each installation's own),

@@ -10,6 +10,8 @@ import {
   type MimirWorkload,
   useMimirWorkloads,
 } from '../../hooks/useMimirWorkloads';
+import { useInstallationReleases } from '../useInstallationReleases';
+import { attributeWorkloads } from '../workloadAttribution';
 import { isClusterReadQuery } from '../../clusters/ClusterDetailsPage/useClusterFromUrl';
 import {
   isWorkloadAppAddress,
@@ -147,10 +149,30 @@ function useWorkloadRead(
     [address, workloads],
   );
   const error = errors[0] ?? null;
+  // A workload an App or a HelmRelease installs is that app's, on the
+  // app's page, as the Apps list shows it: its own address names nothing.
+  const installation = useInstallationReleases(
+    installationName,
+    Boolean(address),
+  );
+  const claimed = useMemo(
+    () =>
+      workload
+        ? attributeWorkloads(installation.releases, [workload]).unclaimed
+            .length === 0
+        : false,
+    [workload, installation.releases],
+  );
 
   return useMemo<SoftwareAppRead>(() => {
     if (mimirAvailable === false) {
       return { state: 'no-metrics' };
+    }
+    if (workload && installation.isLoading) {
+      return { state: 'loading' };
+    }
+    if (workload && claimed) {
+      return { state: 'not-found' };
     }
     if (workload) {
       return { state: 'read', workload, refreshError: error };
@@ -162,7 +184,14 @@ function useWorkloadRead(
       return { state: 'loading' };
     }
     return { state: 'not-found' };
-  }, [mimirAvailable, workload, error, isLoading]);
+  }, [
+    mimirAvailable,
+    workload,
+    installation.isLoading,
+    claimed,
+    error,
+    isLoading,
+  ]);
 }
 
 /**

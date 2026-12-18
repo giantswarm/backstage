@@ -42,7 +42,7 @@ jest.mock('./useSoftwareAppRead', () => ({
 jest.mock('../useSoftwareAppWorkloads', () => ({
   useSoftwareAppWorkloads: (view: { workload?: unknown }) => ({
     workloads: view.workload ? [view.workload] : [],
-    podPattern: undefined,
+    pods: undefined,
     isLoading: false,
     error: null,
   }),

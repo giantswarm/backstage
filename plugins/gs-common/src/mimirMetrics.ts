@@ -167,14 +167,6 @@ export const KubePodOwner = {
   source: 'kube-state-metrics',
 } as const satisfies PrometheusMetric;
 
-export const KubeReplicasetOwner = {
-  name: 'kube_replicaset_owner',
-  description:
-    'Which object owns a ReplicaSet. Labels include `replicaset`, `owner_kind` (Deployment) and `owner_name`.',
-  type: 'gauge',
-  source: 'kube-state-metrics',
-} as const satisfies PrometheusMetric;
-
 export const KubeDeploymentStatusCondition = {
   name: 'kube_deployment_status_condition',
   description:
@@ -629,7 +621,6 @@ export const MetricsRegistry: readonly PrometheusMetric[] = [
   KubePodContainerStatusRestartsTotal,
   KubePodStatusPhase,
   KubePodOwner,
-  KubeReplicasetOwner,
   KubeDeploymentStatusCondition,
   KubeDeploymentCreated,
   KubeStatefulsetCreated,

@@ -1,3 +1,4 @@
+import { type PodSelection, podsNamedAfter, selectPods } from './podSelection';
 import { useMemo } from 'react';
 import {
   useMimirQuery,
@@ -55,15 +56,16 @@ export function resourceUsageQueries(
   clusterName: string | undefined,
   namespace: string,
   deploymentName: string,
-  /** A regex for the pods' names; any pod named `<deploymentName>-…` by default. */
-  podPattern?: string,
+  /** The pods to ask about; any pod named `<deploymentName>-…` by default. */
+  pods: PodSelection = podsNamedAfter(deploymentName),
 ) {
-  const labelSelector = `cluster_id="${clusterName}",namespace="${namespace}",pod=~"${podPattern ?? `${deploymentName}-.*`}",container!=""`;
+  const labelSelector = `cluster_id="${clusterName}",namespace="${namespace}",container!=""`;
+  const of = (select: (extra: string) => string) => selectPods(pods, select);
   return {
-    cpuUsageQuery: `sum(rate(${ContainerCpuUsageSecondsTotal.name}{${labelSelector}}[5m]))`,
-    memoryUsageQuery: `sum(avg_over_time(${ContainerMemoryWorkingSetBytes.name}{${labelSelector}}[5m]))`,
-    requestsQuery: `sum by (resource)(${KubePodContainerResourceRequests.name}{${labelSelector},resource=~"cpu|memory"})`,
-    limitsQuery: `sum by (resource)(${KubePodContainerResourceLimits.name}{${labelSelector},resource=~"cpu|memory"})`,
+    cpuUsageQuery: `sum(${of(extra => `rate(${ContainerCpuUsageSecondsTotal.name}{${labelSelector}${extra}}[5m])`)})`,
+    memoryUsageQuery: `sum(${of(extra => `avg_over_time(${ContainerMemoryWorkingSetBytes.name}{${labelSelector}${extra}}[5m])`)})`,
+    requestsQuery: `sum by (resource)(${of(extra => `${KubePodContainerResourceRequests.name}{${labelSelector},resource=~"cpu|memory"${extra}}`)})`,
+    limitsQuery: `sum by (resource)(${of(extra => `${KubePodContainerResourceLimits.name}{${labelSelector},resource=~"cpu|memory"${extra}}`)})`,
   };
 }
 
@@ -72,8 +74,8 @@ export function useMimirResourceUsage(options: {
   clusterName: string | undefined;
   namespace: string;
   deploymentName: string;
-  /** A regex for the pods' names; any pod named `<deploymentName>-…` by default. */
-  podPattern?: string;
+  /** The pods to ask about; any pod named `<deploymentName>-…` by default. */
+  pods?: PodSelection;
   refetchInterval?: number | false;
   enabled?: boolean;
 }): MimirResourceUsage {
@@ -82,7 +84,7 @@ export function useMimirResourceUsage(options: {
     clusterName,
     namespace,
     deploymentName,
-    podPattern,
+    pods,
     refetchInterval,
     enabled = true,
   } = options;
@@ -91,7 +93,7 @@ export function useMimirResourceUsage(options: {
     enabled && clusterName && namespace && deploymentName,
   );
   const { cpuUsageQuery, memoryUsageQuery, requestsQuery, limitsQuery } =
-    resourceUsageQueries(clusterName, namespace, deploymentName, podPattern);
+    resourceUsageQueries(clusterName, namespace, deploymentName, pods);
 
   const {
     data: cpuUsageData,

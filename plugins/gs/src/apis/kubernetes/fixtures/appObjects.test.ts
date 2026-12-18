@@ -15,13 +15,32 @@ import { buildWorkloadQuery } from '../../../components/hooks/useMimirWorkloads'
 import { resourceUsageQueries } from '../../../components/hooks/useMimirResourceUsage';
 import { workloadDiagnosticsQueries } from '../../../components/hooks/useMimirWorkloadDiagnostics';
 import { MimirFixtureApi } from '../../mimir/fixtures/MimirFixtureApi';
-import { podPatternOf } from '../../../components/software/softwareAppWorkloads';
+import {
+  podOwnersQuery,
+  podSelectionOf,
+} from '../../../components/software/softwareAppWorkloads';
 import { helmReleaseName } from '../../../components/deployments/utils/getWorkloadIdentifiers';
 import { appObjectsOf } from './appObjects';
 import { gsKubernetesObjectsOf } from './clusterObjects';
 
 const NOW = Date.UTC(2026, 10, 16, 12);
 const data = createFixtureDataSet({ now: NOW });
+
+/** The pod owners of a namespace, as the app page reads them. */
+async function podOwnersOf(
+  mimir: MimirFixtureApi,
+  clusterName: string,
+  namespace: string,
+) {
+  const owners = await mimir.query({
+    installationName: 'meadow',
+    query: podOwnersQuery(clusterName, namespace),
+  });
+  return owners.data.result.map(({ metric }) => ({
+    ownerKind: metric.owner_kind,
+    ownerName: metric.owner_name,
+  }));
+}
 
 /** The rows the Apps list makes of an installation's App and HelmReleases. */
 function rowsOf(installation: string) {
@@ -150,8 +169,14 @@ describe('appObjectsOf', () => {
     const checkout = data.apps.find(
       app => app.installation === 'meadow' && app.name === 'checkout',
     )!;
-    // Its own pods only, not those of `checkout-worker` beside it.
-    const pods = podPatternOf([{ kind: 'deployment', name: 'checkout' }]);
+    // Its own pods only, not those of `checkout-worker` beside it, by
+    // their owners, joined in the query.
+    const pods = podSelectionOf([{ kind: 'deployment', name: 'checkout' }], {
+      clusterName: checkout.cluster,
+      namespace: 'shop',
+      owners: await podOwnersOf(mimir, checkout.cluster, 'shop'),
+    });
+    expect(pods?.named).toBeUndefined();
     const usage = resourceUsageQueries(
       checkout.cluster,
       'shop',
@@ -207,49 +232,33 @@ describe('appObjectsOf', () => {
         a.installation === 'meadow' &&
         a.name === 'shipping-label-renderer-batch-processor-primary-eu',
     )!;
-    const scope = `cluster_id="${app.cluster}",namespace="shipping"`;
-    const [pods, replicaSets] = await Promise.all([
-      mimir.query({
-        installationName: 'meadow',
-        query: `kube_pod_owner{${scope}}`,
-      }),
-      mimir.query({
-        installationName: 'meadow',
-        query: `kube_replicaset_owner{${scope},owner_kind="Deployment"}`,
-      }),
-    ]);
-    const owners = {
-      pods: pods.data.result.map(({ metric }) => ({
-        pod: metric.pod,
-        ownerKind: metric.owner_kind,
-        ownerName: metric.owner_name,
-      })),
-      replicaSets: replicaSets.data.result.map(({ metric }) => ({
-        replicaSet: metric.replicaset,
-        ownerKind: metric.owner_kind,
-        ownerName: metric.owner_name,
-      })),
-    };
     const workload = { kind: 'deployment' as const, name: app.name };
-    // Kubernetes cuts `<name>-<hash>-` to 58 characters, within the hash.
-    expect(podPatternOf([workload], owners)).toBe(
-      'shipping-label-renderer-batch-processor-primary-eu-7d9f8c6q9m4d|shipping-label-renderer-batch-processor-primary-eu-7d9f8c6x7k2p',
-    );
-    for (const pattern of [
-      podPatternOf([workload], owners),
-      podPatternOf([workload]),
-    ]) {
-      const usage = resourceUsageQueries(
+    const owners = await podOwnersOf(mimir, app.cluster, 'shipping');
+    expect(owners).toEqual([
+      {
+        ownerKind: 'ReplicaSet',
+        ownerName: `${app.name}-7d9f8c6b5`,
+      },
+    ]);
+    // By their owners, and by their names (Kubernetes cuts `<name>-<hash>-`
+    // to 58 characters, within the hash), the same two pods.
+    for (const selected of [owners, undefined]) {
+      const pods = podSelectionOf([workload], {
+        clusterName: app.cluster,
+        namespace: 'shipping',
+        owners: selected,
+      });
+      const usage = workloadDiagnosticsQueries(
         app.cluster,
         'shipping',
         app.name,
-        pattern,
+        pods,
       );
-      const requests = await mimir.query({
+      const phases = await mimir.query({
         installationName: 'meadow',
-        query: usage.requestsQuery,
+        query: usage.phasesQuery,
       });
-      expect(requests.data.result).toHaveLength(2);
+      expect(phases.data.result.map(sample => sample.value[1])).toEqual(['2']);
     }
   });
 

@@ -27,7 +27,12 @@ import {
   findShownClusters,
   incompleteInstallationsOf,
 } from './utils';
-import { mergeWorkloads, workloadToDeploymentData } from './mimirUtils';
+import {
+  mergeReleaseWorkloads,
+  mergeWorkloads,
+  workloadToDeploymentData,
+} from './mimirUtils';
+import { releaseRefOf } from '../../software/releaseRefs';
 import {
   App,
   HelmRelease,
@@ -99,6 +104,13 @@ type DeploymentsDataProviderProps = {
    */
   installations?: string[];
   clusterName?: string;
+  /**
+   * How workloads are matched to Apps and HelmReleases: `release`, the
+   * Software section's rule, shared with an app's page
+   * (`attributeWorkloads`); by default the Deployments list's own
+   * (`mergeWorkloads`).
+   */
+  workloadMatching?: 'release';
   children: ReactNode;
 };
 
@@ -107,6 +119,7 @@ export const DeploymentsDataProvider = ({
   initialInstallations,
   installations,
   clusterName,
+  workloadMatching,
   children,
 }: DeploymentsDataProviderProps) => {
   const [pickedInstallations, setActiveInstallations] = useState<string[]>(
@@ -229,6 +242,8 @@ export const DeploymentsDataProvider = ({
       return null;
     };
 
+    // The resource of each entry of k8sData, in its order.
+    const k8sResources: (App | HelmRelease)[] = [];
     const k8sData = resources.reduce<DeploymentData[]>((acc, resource) => {
       const ociRepository = findOciRepository(resource);
 
@@ -248,6 +263,7 @@ export const DeploymentsDataProvider = ({
         }
       }
 
+      k8sResources.push(resource);
       acc.push(
         collectDeploymentData({
           deployment: resource,
@@ -268,8 +284,19 @@ export const DeploymentsDataProvider = ({
     // Merge Mimir workloads: enrich CRD entries with metrics, keep unmatched as standalone
     const mimirData = filteredMimirWorkloads.map(workloadToDeploymentData);
 
+    if (workloadMatching === 'release') {
+      return mergeReleaseWorkloads(
+        k8sData.map((data, index) => ({
+          data,
+          ref: releaseRefOf(k8sResources[index], data),
+        })),
+        filteredMimirWorkloads,
+        catalogEntitiesMap,
+      );
+    }
     return mergeWorkloads(k8sData, mimirData, catalogEntitiesMap);
   }, [
+    workloadMatching,
     isLoading,
     appResources,
     helmReleaseResources,

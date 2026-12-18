@@ -54,7 +54,7 @@ jest.mock('../../hooks', () => ({
 jest.mock('../useSoftwareAppWorkloads', () => ({
   useSoftwareAppWorkloads: (view: { workload?: MimirWorkload }) => ({
     workloads: view.workload ? [view.workload] : [],
-    podPattern: 'pods',
+    pods: { named: 'pods' },
     byName: mockByName,
     isLoading: false,
     error: mockWorkloadsError,

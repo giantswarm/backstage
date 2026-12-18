@@ -241,7 +241,7 @@ function ResourceReplicasValue() {
  */
 function useDiagnosticsFacts(): { facts: Fact[]; error: Error | null } {
   const { view } = useCurrentSoftwareApp();
-  const { workloads, podPattern } = useSoftwareAppWorkloads(view);
+  const { workloads, pods } = useSoftwareAppWorkloads(view);
   // A Deployment's conditions only where the app is one Deployment.
   const only = workloads.length === 1 ? workloads[0] : undefined;
   const diagnostics = useMimirWorkloadDiagnostics({
@@ -250,8 +250,8 @@ function useDiagnosticsFacts(): { facts: Fact[]; error: Error | null } {
     namespace: view.workloadNamespace,
     name: only?.name ?? view.podPrefix,
     kind: only?.kind ?? '',
-    podPattern,
-    enabled: Boolean(podPattern),
+    pods,
+    enabled: Boolean(pods),
     refetchInterval: APP_REFRESH_MS,
   });
   const severe = [
@@ -522,21 +522,19 @@ function formatMemory(bytes: number): string {
  */
 function ResourcesPanel() {
   const { view } = useCurrentSoftwareApp();
-  const { podPattern, isLoading: workloadsLoading } =
-    useSoftwareAppWorkloads(view);
+  const { pods, isLoading: workloadsLoading } = useSoftwareAppWorkloads(view);
   const usage = useMimirResourceUsage({
     installationName: view.data.installationName,
     clusterName: view.data.clusterName,
     namespace: view.workloadNamespace,
     deploymentName: view.podPrefix,
-    podPattern,
-    enabled: Boolean(podPattern),
+    pods,
+    enabled: Boolean(pods),
     refetchInterval: APP_REFRESH_MS,
   });
   // Without pods to ask about, nothing is read: Not reported, once the
   // workloads are known.
-  const usageLoading =
-    workloadsLoading || (Boolean(podPattern) && usage.isLoading);
+  const usageLoading = workloadsLoading || (Boolean(pods) && usage.isLoading);
   const meter = (
     label: string,
     used: number | undefined,

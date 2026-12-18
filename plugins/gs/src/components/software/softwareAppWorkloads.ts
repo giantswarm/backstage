@@ -1,7 +1,6 @@
+import { KubePodOwner } from '@giantswarm/backstage-plugin-gs-common';
 import type { MimirWorkload } from '../hooks/useMimirWorkloads';
-
-/** The label Helm sets on what a release installs: the release's name. */
-const INSTANCE_LABEL = 'app.kubernetes.io/instance';
+import type { PodSelection } from '../hooks/podSelection';
 
 /** A workload by its kind and name, as Mimir names them. */
 export type WorkloadRef = Pick<MimirWorkload, 'kind' | 'name'>;
@@ -72,142 +71,96 @@ export function podNamePattern({ kind, name }: WorkloadRef): string {
   return `${own}-(?:${alternatives.join('|')})${random}`;
 }
 
-/**
- * Which pod or ReplicaSet owns which, as kube-state-metrics reports it
- * (`kube_pod_owner`, `kube_replicaset_owner`), in one namespace.
- */
-export type WorkloadOwners = {
-  pods: { pod: string; ownerKind: string; ownerName: string }[];
-  replicaSets: { replicaSet: string; ownerKind: string; ownerName: string }[];
-};
+/** A pod owner kube-state-metrics reports (`kube_pod_owner`), with its pods. */
+export type PodOwner = { ownerKind: string; ownerName: string };
 
 const OWNER_KINDS: Record<string, string> = {
+  deployment: 'ReplicaSet',
   statefulset: 'StatefulSet',
   daemonset: 'DaemonSet',
 };
 
 /**
- * The names of a workload's pods by its owner relation: a Deployment's
- * through the ReplicaSets it owns, a StatefulSet's or a DaemonSet's
- * directly. Undefined where the series do not say: no ReplicaSet owned by
- * the Deployment, no pod owned by the StatefulSet or the DaemonSet.
+ * The name of the owner of a workload's pods, as a regex: a StatefulSet or
+ * a DaemonSet owns its pods, a Deployment's ReplicaSets do, each named
+ * `<deployment>-<pod template hash>` (the deployment controller's name,
+ * never cut), the hash in the safe alphabet and without a `-`, so a
+ * sibling's ReplicaSets (`checkout-worker-…`) do not match.
  */
-function ownedPods(
-  { kind, name }: WorkloadRef,
-  owners: WorkloadOwners,
-): string[] | undefined {
-  if (kind === 'deployment') {
-    const replicaSets = new Set(
-      owners.replicaSets
-        .filter(rs => rs.ownerKind === 'Deployment' && rs.ownerName === name)
-        .map(rs => rs.replicaSet),
-    );
-    if (replicaSets.size === 0) {
-      return undefined;
-    }
-    return owners.pods
-      .filter(
-        pod => pod.ownerKind === 'ReplicaSet' && replicaSets.has(pod.ownerName),
-      )
-      .map(pod => pod.pod);
-  }
-  const pods = owners.pods
-    .filter(
-      pod => pod.ownerKind === OWNER_KINDS[kind] && pod.ownerName === name,
-    )
-    .map(pod => pod.pod);
-  return pods.length > 0 ? pods : undefined;
+function ownerNamePattern({ kind, name }: WorkloadRef): string {
+  const own = promqlRegexName(name);
+  return kind === 'deployment' ? `${own}-${SAFE}{1,${MAX_HASH_LENGTH}}` : own;
 }
 
-/**
- * A PromQL regex for the pods of these workloads, or undefined where there
- * are none to ask about: the pods their owner series name, else those
- * their names say ({@link podNamePattern}).
- */
-export function podPatternOf(
-  workloads: readonly WorkloadRef[],
-  owners?: WorkloadOwners,
-): string | undefined {
-  const alternatives = new Set<string>();
-  for (const workload of workloads) {
-    const pods = owners ? ownedPods(workload, owners) : undefined;
-    if (pods) {
-      pods.forEach(pod => alternatives.add(promqlRegexName(pod)));
-    } else {
-      alternatives.add(podNamePattern(workload));
-    }
-  }
-  if (alternatives.size === 0) {
-    return undefined;
-  }
-  return [...alternatives].sort().join('|');
-}
-
-/** A workload a release claims by its name: `<release>` or `<release>-…`. */
-function namedAfter(workloadName: string, releaseName: string): boolean {
-  return (
-    workloadName === releaseName || workloadName.startsWith(`${releaseName}-`)
+/** Whether the owners reported own pods of the workload. */
+function hasOwnedPods(workload: WorkloadRef, owners: readonly PodOwner[]) {
+  const ownerKind = OWNER_KINDS[workload.kind];
+  // As PromQL reads the pattern: the string's escapes undone, anchored.
+  const pattern = new RegExp(
+    `^(?:${ownerNamePattern(workload).replace(/\\\\/g, '\\')})$`,
+  );
+  return owners.some(
+    owner => owner.ownerKind === ownerKind && pattern.test(owner.ownerName),
   );
 }
 
-/** The workloads a release installed, and how they were told apart. */
-export type ReleaseWorkloads = {
-  workloads: MimirWorkload[];
-  /**
-   * Whether a workload in the release's namespace has no instance label,
-   * so its release was told by its name ({@link releaseWorkloadsOf}).
-   */
-  byName: boolean;
-};
-
 /**
- * The workloads a Helm release installed, among those Mimir reports on its
- * cluster, in the release's namespace: those labelled with the release as
- * their instance. Where kube-state-metrics does not report that label (it
- * reports none by default, without `--metric-labels-allowlist`), a
- * workload named after the release (`<release>` or `<release>-…`), unless
- * another release in that cluster and namespace claims it by a longer
- * name: `checkout` does not take `checkout-worker` where a
- * `checkout-worker` release exists.
+ * The pods of these workloads for a query ({@link PodSelection}), or
+ * undefined for no workloads. A workload whose pods' owners
+ * kube-state-metrics reports (`kube_pod_owner`) has its pods selected by
+ * that relation, a join in the query; one without, as where
+ * `kube_pod_owner` is not collected or dropped, by their names
+ * ({@link podNamePattern}). The query grows with the workloads, not their
+ * pods.
  */
-export function releaseWorkloadsOf(
-  workloads: readonly MimirWorkload[],
+export function podSelectionOf(
+  workloads: readonly WorkloadRef[],
   {
     clusterName,
     namespace,
-    releaseName,
-    otherReleaseNames = [],
+    owners,
   }: {
     clusterName: string;
     namespace: string;
-    releaseName: string;
-    /** The other Apps' and HelmReleases' releases in that cluster and namespace. */
-    otherReleaseNames?: readonly string[];
+    /** The pod owners in that namespace; undefined where they could not be read. */
+    owners: readonly PodOwner[] | undefined;
   },
-): ReleaseWorkloads {
-  let byName = false;
-  const own = workloads.filter(workload => {
-    if (
-      workload.clusterName !== clusterName ||
-      workload.namespace !== namespace
-    ) {
-      return false;
+): PodSelection | undefined {
+  if (workloads.length === 0) {
+    return undefined;
+  }
+  const byOwner = new Map<string, Set<string>>();
+  const named = new Set<string>();
+  for (const workload of workloads) {
+    if (owners && hasOwnedPods(workload, owners)) {
+      const ownerKind = OWNER_KINDS[workload.kind];
+      byOwner.set(
+        ownerKind,
+        (byOwner.get(ownerKind) ?? new Set()).add(ownerNamePattern(workload)),
+      );
+    } else {
+      named.add(podNamePattern(workload));
     }
-    const instance = workload.kubeLabels[INSTANCE_LABEL];
-    if (instance) {
-      return instance === releaseName;
-    }
-    byName = true;
-    if (!namedAfter(workload.name, releaseName)) {
-      return false;
-    }
-    // The longest release name it is named after claims it.
-    return !otherReleaseNames.some(
-      other =>
-        other.length >= releaseName.length &&
-        other !== releaseName &&
-        namedAfter(workload.name, other),
+  }
+  const scope = `cluster_id="${clusterName}",namespace="${namespace}"`;
+  const ownedBy = [...byOwner.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(
+      ([ownerKind, names]) =>
+        `${KubePodOwner.name}{${scope},owner_kind="${ownerKind}",owner_name=~"${[...names].sort().join('|')}"}`,
     );
-  });
-  return { workloads: own, byName };
+  return {
+    ...(ownedBy.length > 0 && {
+      owned: `max by (namespace, pod) (${ownedBy.join(' or ')})`,
+    }),
+    ...(named.size > 0 && { named: [...named].sort().join('|') }),
+  };
+}
+
+/**
+ * The query for the pod owners of a namespace, one sample per owner: as
+ * many as it has ReplicaSets, StatefulSets and DaemonSets, not pods.
+ */
+export function podOwnersQuery(clusterName: string, namespace: string) {
+  return `count by (owner_kind, owner_name) (${KubePodOwner.name}{cluster_id="${clusterName}",namespace="${namespace}",owner_kind=~"ReplicaSet|StatefulSet|DaemonSet"})`;
 }

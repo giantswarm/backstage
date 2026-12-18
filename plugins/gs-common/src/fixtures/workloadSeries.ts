@@ -2,7 +2,6 @@ import type { FixtureAppUsage } from './appBuilders';
 import {
   ContainerCpuUsageSecondsTotal,
   KubePodOwner,
-  KubeReplicasetOwner,
   ContainerMemoryWorkingSetBytes,
   KubeDaemonsetCreated,
   KubeDaemonsetLabels,
@@ -206,19 +205,6 @@ function podSeriesOf(
         ),
       );
     }
-  }
-  if (kind === 'deployment') {
-    series.push(
-      flat(
-        {
-          __name__: KubeReplicasetOwner.name,
-          replicaset: replicaSetNameOf(name),
-          owner_kind: 'Deployment',
-          owner_name: name,
-        },
-        1,
-      ),
-    );
   }
   return series;
 }

@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { type PodSelection, podsNamedAfter, selectPods } from './podSelection';
 import {
   useMimirQuery,
   MimirQueryResponse,
@@ -80,15 +81,22 @@ export function workloadDiagnosticsQueries(
   clusterName: string | undefined,
   namespace: string | undefined,
   name: string,
-  /** A regex for the pods' names; any pod named `<name>-…` by default. */
-  podPattern?: string,
+  /** The pods to ask about; any pod named `<name>-…` by default. */
+  pods: PodSelection = podsNamedAfter(name),
 ) {
-  const podSelector = `cluster_id="${clusterName}",namespace="${namespace}",pod=~"${podPattern ?? `${name}-.*`}"`;
+  const scope = `cluster_id="${clusterName}",namespace="${namespace}"`;
+  const of = (select: (extra: string) => string) => selectPods(pods, select);
   return {
-    waitingQuery: `${KubePodContainerStatusWaitingReason.name}{${podSelector}} == 1`,
-    terminatedQuery: `${KubePodContainerStatusTerminatedReason.name}{${podSelector}} == 1`,
-    restartsQuery: `sum by (container) (${KubePodContainerStatusRestartsTotal.name}{${podSelector}})`,
-    phasesQuery: `count by (phase) (${KubePodStatusPhase.name}{${podSelector}} == 1)`,
+    waitingQuery: of(
+      extra =>
+        `${KubePodContainerStatusWaitingReason.name}{${scope}${extra}} == 1`,
+    ),
+    terminatedQuery: of(
+      extra =>
+        `${KubePodContainerStatusTerminatedReason.name}{${scope}${extra}} == 1`,
+    ),
+    restartsQuery: `sum by (container) (${of(extra => `${KubePodContainerStatusRestartsTotal.name}{${scope}${extra}}`)})`,
+    phasesQuery: `count by (phase) (${of(extra => `${KubePodStatusPhase.name}{${scope}${extra}} == 1`)})`,
     conditionsQuery: `${KubeDeploymentStatusCondition.name}{cluster_id="${clusterName}",namespace="${namespace}",deployment="${name}"} == 1`,
   };
 }
@@ -100,8 +108,8 @@ export function useMimirWorkloadDiagnostics(options: {
   name: string;
   kind: string;
   enabled?: boolean;
-  /** A regex for the pods' names; any pod named `<name>-…` by default. */
-  podPattern?: string;
+  /** The pods to ask about; any pod named `<name>-…` by default. */
+  pods?: PodSelection;
   /** Read again this often, while the tab is visible; not by default. */
   refetchInterval?: number | false;
 }): WorkloadDiagnostics {
@@ -112,7 +120,7 @@ export function useMimirWorkloadDiagnostics(options: {
     name,
     kind,
     enabled = true,
-    podPattern,
+    pods,
     refetchInterval,
   } = options;
 
@@ -123,7 +131,7 @@ export function useMimirWorkloadDiagnostics(options: {
     restartsQuery,
     phasesQuery,
     conditionsQuery,
-  } = workloadDiagnosticsQueries(clusterName, namespace, name, podPattern);
+  } = workloadDiagnosticsQueries(clusterName, namespace, name, pods);
 
   const {
     data: waitingData,

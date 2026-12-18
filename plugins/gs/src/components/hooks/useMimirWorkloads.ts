@@ -42,6 +42,12 @@ export interface MimirWorkload {
   readyReplicas: number;
   createdTimestamp: number | undefined;
   kubeLabels: Record<string, string>;
+  /**
+   * The HelmRelease helm-controller's labels name as having installed it
+   * (`helm.toolkit.fluxcd.io/name` and `/namespace`), where
+   * kube-state-metrics reports them.
+   */
+  fluxOwner?: { name: string; namespace?: string };
   rawMetrics: MimirWorkloadMetric[];
 }
 
@@ -217,6 +223,13 @@ function mergeResults(
           if (k8sLabel) {
             entry.kubeLabels[k8sLabel] = labelValue;
           }
+        }
+        const fluxName = sample.metric.label_helm_toolkit_fluxcd_io_name;
+        if (fluxName) {
+          entry.fluxOwner = {
+            name: fluxName,
+            namespace: sample.metric.label_helm_toolkit_fluxcd_io_namespace,
+          };
         }
       } else if (!isNaN(value)) {
         if (def.role === 'desired') {

@@ -1,9 +1,9 @@
 import type { MimirWorkload } from '../hooks/useMimirWorkloads';
 import {
   podNamePattern,
-  podPatternOf,
+  podOwnersQuery,
+  podSelectionOf,
   promqlRegexName,
-  releaseWorkloadsOf,
 } from './softwareAppWorkloads';
 
 const anchored = (pattern: string) =>
@@ -27,9 +27,11 @@ const workload = (
   ...extra,
 });
 
-describe('podPatternOf', () => {
+describe('podNamePattern, without owner series', () => {
   it('takes a Deployment’s own pods, not a sibling’s named after it', () => {
-    const pattern = anchored(podPatternOf([workload('checkout')])!);
+    const pattern = anchored(
+      podNamePattern({ kind: 'deployment', name: 'checkout' }),
+    );
     expect(pattern.test('checkout-7d9f8c6b5-x7k2p')).toBe(true);
     expect(pattern.test('checkout-worker-7d9f8c6b5-x7k2p')).toBe(false);
     expect(pattern.test('checkout-worker-x7k2p')).toBe(false);
@@ -37,107 +39,28 @@ describe('podPatternOf', () => {
 
   it('takes a StatefulSet’s pods by ordinal and a DaemonSet’s by suffix', () => {
     const statefulSet = anchored(
-      podPatternOf([workload('redis', { kind: 'statefulset' })])!,
+      podNamePattern({ kind: 'statefulset', name: 'redis' }),
     );
     expect(statefulSet.test('redis-0')).toBe(true);
     expect(statefulSet.test('redis-replicas-0')).toBe(false);
     const daemonSet = anchored(
-      podPatternOf([workload('agent', { kind: 'daemonset' })])!,
+      podNamePattern({ kind: 'daemonset', name: 'agent' }),
     );
     expect(daemonSet.test('agent-q9m4d')).toBe(true);
     expect(daemonSet.test('agent-exporter-q9m4d')).toBe(false);
   });
 
-  it('is undefined without workloads, and escapes dots', () => {
-    expect(podPatternOf([])).toBeUndefined();
+  it('escapes dots', () => {
     expect(promqlRegexName('a.b')).toBe('a\\\\.b');
-    expect(anchored(podPatternOf([workload('a.b')])!).test('aXb-1-abcde')).toBe(
-      false,
-    );
-  });
-});
-
-describe('releaseWorkloadsOf', () => {
-  const where = {
-    clusterName: 'thyme-juniper',
-    namespace: 'shop',
-    releaseName: 'kyverno',
-  };
-
-  it('takes the workloads labelled with the release as their instance', () => {
-    const ours = workload('kyverno-admission-controller', {
-      kubeLabels: { 'app.kubernetes.io/instance': 'kyverno' },
-    });
-    const theirs = workload('kyverno-policies-reporter', {
-      kubeLabels: { 'app.kubernetes.io/instance': 'kyverno-policies' },
-    });
-    expect(releaseWorkloadsOf([ours, theirs], where)).toEqual({
-      workloads: [ours],
-      byName: false,
-    });
-  });
-
-  it('falls back to the release’s name without that label', () => {
-    const named = [
-      workload('kyverno'),
-      workload('kyverno-cleanup'),
-      workload('kyvernoish'),
-      workload('kyverno', { namespace: 'other' }),
-      workload('kyverno', { clusterName: 'other' }),
-    ];
     expect(
-      releaseWorkloadsOf(named, where).workloads.map(
-        w => `${w.name}/${w.namespace}`,
+      anchored(podNamePattern({ kind: 'daemonset', name: 'a.b' })).test(
+        'aXb-bcdfg',
       ),
-    ).toEqual(['kyverno/shop', 'kyverno-cleanup/shop']);
-    expect(releaseWorkloadsOf(named, where).byName).toBe(true);
-  });
-
-  it('leaves a workload to another release with a longer name it is named after', () => {
-    const shop = [
-      workload('checkout'),
-      workload('checkout-worker'),
-      workload('checkout-worker-metrics'),
-      workload('checkout-cron'),
-    ];
-    const names = (releaseName: string, otherReleaseNames: string[]) =>
-      releaseWorkloadsOf(shop, {
-        ...where,
-        releaseName,
-        otherReleaseNames,
-      }).workloads.map(w => w.name);
-    expect(names('checkout', ['checkout-worker'])).toEqual([
-      'checkout',
-      'checkout-cron',
-    ]);
-    expect(names('checkout-worker', ['checkout'])).toEqual([
-      'checkout-worker',
-      'checkout-worker-metrics',
-    ]);
-    // Without a checkout-worker release, checkout takes it.
-    expect(names('checkout', [])).toEqual([
-      'checkout',
-      'checkout-worker',
-      'checkout-worker-metrics',
-      'checkout-cron',
-    ]);
-  });
-
-  it('keeps to the instance label where a workload has one, whatever its name', () => {
-    const labelled = workload('checkout-worker', {
-      kubeLabels: { 'app.kubernetes.io/instance': 'checkout' },
-    });
-    expect(
-      releaseWorkloadsOf([labelled], {
-        ...where,
-        releaseName: 'checkout',
-        otherReleaseNames: ['checkout-worker'],
-      }),
-    ).toEqual({ workloads: [labelled], byName: false });
+    ).toBe(false);
   });
 });
 
-describe('podNamePattern', () => {
+describe('podNamePattern of long names', () => {
   // The pod names Kubernetes generates: `generateName` cut to 58
   // characters, then 5 random ones.
   const generated = (base: string, random = 'x7k2p') =>
@@ -178,53 +101,83 @@ describe('podNamePattern', () => {
   );
 });
 
-describe('podPatternOf with owner series', () => {
-  const owners = {
-    replicaSets: [
-      {
-        replicaSet: 'checkout-7d9f8c6b5',
-        ownerKind: 'Deployment',
-        ownerName: 'checkout',
-      },
-      {
-        replicaSet: 'checkout-worker-5c4b6d7f9',
-        ownerKind: 'Deployment',
-        ownerName: 'checkout-worker',
-      },
-    ],
-    pods: [
-      {
-        pod: 'checkout-7d9f8c6b5-x7k2p',
-        ownerKind: 'ReplicaSet',
-        ownerName: 'checkout-7d9f8c6b5',
-      },
-      {
-        pod: 'checkout-worker-5c4b6d7f9-q9m4d',
-        ownerKind: 'ReplicaSet',
-        ownerName: 'checkout-worker-5c4b6d7f9',
-      },
-      { pod: 'redis-0', ownerKind: 'StatefulSet', ownerName: 'redis' },
-    ],
-  };
+describe('podSelectionOf', () => {
+  const where = { clusterName: 'thyme-juniper', namespace: 'shop' };
 
-  it('takes the pods their owners name, exactly', () => {
-    expect(podPatternOf([workload('checkout')], owners)).toBe(
-      'checkout-7d9f8c6b5-x7k2p',
-    );
-    expect(
-      podPatternOf([workload('redis', { kind: 'statefulset' })], owners),
-    ).toBe('redis-0');
+  it('is undefined without workloads', () => {
+    expect(podSelectionOf([], { ...where, owners: [] })).toBeUndefined();
   });
 
-  it('falls back to the name pattern where a workload has no owner series', () => {
-    expect(podPatternOf([workload('orders')], owners)).toBe(
-      podNamePattern({ kind: 'deployment', name: 'orders' }),
+  it('joins on the pods’ owners where kube_pod_owner reports them', () => {
+    const selection = podSelectionOf(
+      [workload('checkout'), workload('redis', { kind: 'statefulset' })],
+      {
+        ...where,
+        owners: [
+          { ownerKind: 'ReplicaSet', ownerName: 'checkout-7d9f8c6b5' },
+          { ownerKind: 'ReplicaSet', ownerName: 'checkout-worker-5c4b6d7f9' },
+          { ownerKind: 'StatefulSet', ownerName: 'redis' },
+        ],
+      },
+    );
+    expect(selection).toEqual({
+      owned:
+        'max by (namespace, pod) (kube_pod_owner{cluster_id="thyme-juniper",namespace="shop",owner_kind="ReplicaSet",owner_name=~"checkout-[bcdfghjklmnpqrstvwxz2456789]{1,10}"} or kube_pod_owner{cluster_id="thyme-juniper",namespace="shop",owner_kind="StatefulSet",owner_name=~"redis"})',
+    });
+    // A sibling's ReplicaSet is not the Deployment's.
+    const replicaSets = anchored(
+      'checkout-[bcdfghjklmnpqrstvwxz2456789]{1,10}',
+    );
+    expect(replicaSets.test('checkout-7d9f8c6b5')).toBe(true);
+    expect(replicaSets.test('checkout-worker-5c4b6d7f9')).toBe(false);
+  });
+
+  it('asks about a DaemonSet of 300 pods in a query that does not name them', () => {
+    const pods = Array.from(
+      { length: 300 },
+      (_, i) => `node-exporter-${String(i).padStart(5, 'b')}`,
+    );
+    const selection = podSelectionOf(
+      [workload('node-exporter', { kind: 'daemonset' })],
+      {
+        ...where,
+        // kube_pod_owner counted by owner: one sample for its 300 pods.
+        owners: [{ ownerKind: 'DaemonSet', ownerName: 'node-exporter' }],
+      },
+    )!;
+    expect(selection.named).toBeUndefined();
+    expect(selection.owned).not.toContain(pods[0]);
+    expect(selection.owned!.length).toBeLessThan(200);
+    expect(podOwnersQuery('thyme-juniper', 'shop')).toBe(
+      'count by (owner_kind, owner_name) (kube_pod_owner{cluster_id="thyme-juniper",namespace="shop",owner_kind=~"ReplicaSet|StatefulSet|DaemonSet"})',
     );
   });
 
-  it('asks about no pod for a Deployment whose ReplicaSets have none', () => {
+  it('falls back to the names where kube_pod_owner says nothing of a workload, as where only kube_replicaset_owner is collected', () => {
+    // No pod owners at all: kube_pod_owner is not collected or dropped,
+    // whatever kube_replicaset_owner says of the Deployment's ReplicaSets.
     expect(
-      podPatternOf([workload('checkout')], { ...owners, pods: [] }),
-    ).toBeUndefined();
+      podSelectionOf([workload('checkout')], { ...where, owners: [] }),
+    ).toEqual({
+      named: podNamePattern({ kind: 'deployment', name: 'checkout' }),
+    });
+    // Owners that could not be read.
+    expect(
+      podSelectionOf([workload('checkout')], { ...where, owners: undefined }),
+    ).toEqual({
+      named: podNamePattern({ kind: 'deployment', name: 'checkout' }),
+    });
+    // One workload with owners, one without: both, either side of `or`.
+    const both = podSelectionOf(
+      [workload('checkout'), workload('orders', { kind: 'daemonset' })],
+      {
+        ...where,
+        owners: [{ ownerKind: 'ReplicaSet', ownerName: 'checkout-7d9f8c6b5' }],
+      },
+    )!;
+    expect(both.owned).toContain('owner_name=~"checkout-');
+    expect(both.named).toBe(
+      podNamePattern({ kind: 'daemonset', name: 'orders' }),
+    );
   });
 });
