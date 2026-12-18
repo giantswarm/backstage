@@ -170,7 +170,9 @@ describe('SoftwareAppsPanel', () => {
     expect(row('grafana-agent')).toHaveTextContent('Attempted 0.5.0');
     expect(row('grafana-agent')).not.toHaveTextContent('Last attempted');
     expect(
-      within(row('grafana-agent')).getByTitle('Attempted version: 0.5.0'),
+      within(row('grafana-agent') as HTMLElement).getByTitle(
+        'Attempted version: 0.5.0',
+      ),
     ).toBeInTheDocument();
   });
 
