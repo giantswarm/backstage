@@ -5,7 +5,7 @@ import {
   DEFAULT_SOFTWARE_CATALOG_COLUMNS,
   facetRequestsOf,
   filterOf,
-  ownerLabel,
+  ownerRefOf,
   pageRequestOf,
   SOFTWARE_CATALOG_DEFAULT_SORT,
   viewOf,
@@ -75,7 +75,7 @@ describe('the catalog requests', () => {
     params('kind=component&owner=group:default/team-a&q=%20pay%20&sort=type'),
   );
 
-  it('asks the catalog for one page, filtered, searched and sorted, ties by name', () => {
+  it('asks the catalog for one page, filtered, searched and sorted by one field', () => {
     expect(pageRequestOf(view, 3)).toEqual(
       expect.objectContaining({
         filter: {
@@ -90,10 +90,7 @@ describe('the catalog requests', () => {
             'spec.profile.displayName',
           ],
         },
-        orderFields: [
-          { field: 'spec.type', order: 'asc' },
-          { field: 'metadata.name', order: 'asc' },
-        ],
+        orderFields: [{ field: 'spec.type', order: 'asc' }],
         limit: 50,
         offset: 100,
       }),
@@ -160,8 +157,8 @@ describe('catalogDimensionsOf', () => {
       selected: ['component'],
     });
     expect(dimensions[1].options.map(o => o.label)).toEqual([
-      'team-a',
-      'user:fern',
+      'group:default/team-a',
+      'user:default/fern',
     ]);
   });
 
@@ -204,7 +201,7 @@ describe('catalogRowOf', () => {
       kind: 'Component',
       namespace: 'default',
       type: 'service',
-      owner: 'team-a',
+      owner: 'group:default/team-a',
       lifecycle: 'production',
       description: 'Takes payments.',
       tags: ['go'],
@@ -229,11 +226,23 @@ describe('catalogRowOf', () => {
   });
 });
 
-describe('ownerLabel', () => {
-  it('names a group in default by its name, anything else with its kind', () => {
-    expect(ownerLabel('group:default/team-a')).toBe('team-a');
-    expect(ownerLabel('user:default/fern')).toBe('user:fern');
-    expect(ownerLabel('group:platform/ops')).toBe('group:platform/ops');
+describe('ownerRefOf', () => {
+  it('writes an owner whole, a bare name as a group in the namespace given', () => {
+    expect(ownerRefOf('team-a')).toBe('group:default/team-a');
+    expect(ownerRefOf('default/team-hazel', 'platform')).toBe(
+      'group:default/team-hazel',
+    );
+    expect(ownerRefOf('team-a', 'platform')).toBe('group:platform/team-a');
+    expect(ownerRefOf('user:Fern')).toBe('user:default/fern');
+  });
+});
+
+describe('the Owner sort', () => {
+  it('sorts by the resolved owner, which the cell shows', () => {
+    const view = viewOf(new URLSearchParams('sort=owner'));
+    expect(pageRequestOf(view, 1).orderFields).toEqual([
+      { field: 'relations.ownedBy', order: 'asc' },
+    ]);
   });
 });
 

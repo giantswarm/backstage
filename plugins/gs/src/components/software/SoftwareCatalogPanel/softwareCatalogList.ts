@@ -26,7 +26,10 @@ export type SoftwareCatalogRow = {
   kind: string;
   namespace: string;
   type?: string;
-  /** Its owner as the list names it: a group's name, `user:<name>` else. */
+  /**
+   * Its owner's whole reference (`group:default/team-a`), the value the
+   * Owner column sorts by on the server, so the order reads alphabetically.
+   */
   owner?: string;
   lifecycle?: string;
   description?: string;
@@ -83,7 +86,13 @@ export function visibleCatalogColumnsOf(
 /**
  * The field the catalog sorts each sortable column by, on its server. The
  * description and the tags do not sort: a sentence and a list have no order
- * worth reading. Name sorts by the entity's name, the cell's first line.
+ * worth reading. Name sorts by the entity's name, the cell's first line;
+ * Owner by the resolved owner's reference (`relations.ownedBy`), which the
+ * cell shows whole: `spec.owner` holds what the YAML wrote (`team-a`,
+ * `default/team-a`, `group:team-a` for one owner), which sorts apart from
+ * what the cell shows.
+ *
+ * The catalog sorts by one field and keeps its own order among equal values.
  */
 export const CATALOG_SORT_FIELDS: Partial<
   Record<SoftwareCatalogColumn, string>
@@ -91,7 +100,7 @@ export const CATALOG_SORT_FIELDS: Partial<
   name: 'metadata.name',
   kind: 'kind',
   type: 'spec.type',
-  owner: 'spec.owner',
+  owner: `relations.${RELATION_OWNED_BY}`,
   lifecycle: 'spec.lifecycle',
   namespace: 'metadata.namespace',
 };
@@ -144,18 +153,18 @@ const KIND_ORDER = [
 ];
 
 /**
- * An owner's reference as the list names it: a group in `default` by its
- * name alone, as `spec.owner` usually writes it; anything else whole.
+ * An owner's reference whole, as the catalog sorts it: `kind:namespace/name`,
+ * a bare name read as a group in `namespace`. Shortening it (`team-a` for a
+ * group in `default`) would show the Owner column out of its order.
  */
-export function ownerLabel(ref: string): string {
+export function ownerRefOf(ref: string, namespace = 'default'): string {
   try {
-    const { kind, namespace, name } = parseEntityRef(ref);
-    if (kind.toLowerCase() === 'group' && namespace === 'default') {
-      return name;
-    }
-    return namespace === 'default'
-      ? `${kind.toLowerCase()}:${name}`
-      : `${kind.toLowerCase()}:${namespace}/${name}`;
+    return stringifyEntityRef(
+      parseEntityRef(ref, {
+        defaultKind: 'group',
+        defaultNamespace: namespace,
+      }),
+    ).toLocaleLowerCase('en-US');
   } catch {
     return ref;
   }
@@ -177,7 +186,7 @@ export const CATALOG_FACETS: readonly CatalogListFacet[] = [
     id: 'owner',
     label: 'Owner',
     field: `relations.${RELATION_OWNED_BY}`,
-    optionLabel: ownerLabel,
+    optionLabel: ref => ownerRefOf(ref),
   },
   { id: 'lifecycle', label: 'Lifecycle', field: 'spec.lifecycle' },
   { id: 'tags', label: 'Tags', field: 'metadata.tags' },
@@ -318,14 +327,9 @@ export function pageRequestOf(
     CATALOG_SORT_FIELDS[view.sort.column as SoftwareCatalogColumn] ??
     CATALOG_SORT_FIELDS.name!;
   const order = view.sort.direction === 'descending' ? 'desc' : 'asc';
-  const orderFields: EntityOrderQuery =
-    field === 'metadata.name'
-      ? [{ field, order }]
-      : // Ties by name, so a page holds the same entities on every read.
-        [
-          { field, order },
-          { field: 'metadata.name', order: 'asc' },
-        ];
+  // One field: the catalog sorts by no more, and logs a warning (a Sentry
+  // event) for every read that sends a second.
+  const orderFields: EntityOrderQuery = [{ field, order }];
   const term = view.search.trim();
   return {
     filter: filterOf(view.selection),
@@ -433,12 +437,7 @@ export function catalogRowOf(entity: Entity): SoftwareCatalogRow {
     relation => relation.type === RELATION_OWNED_BY,
   )?.targetRef;
   const specOwner = text(spec.owner);
-  let owner: string | undefined;
-  if (ownerRef) {
-    owner = ownerLabel(ownerRef);
-  } else if (specOwner) {
-    owner = specOwner;
-  }
+  const owner = ownerRef ?? specOwner;
   return {
     id: stringifyEntityRef({
       kind: entity.kind,
@@ -450,7 +449,7 @@ export function catalogRowOf(entity: Entity): SoftwareCatalogRow {
     kind: entity.kind,
     namespace,
     type: text(spec.type),
-    owner,
+    owner: owner ? ownerRefOf(owner, namespace) : undefined,
     lifecycle: text(spec.lifecycle),
     description: text(entity.metadata.description),
     tags: entity.metadata.tags ?? [],

@@ -187,15 +187,40 @@ describe('SoftwareCatalogPanel', () => {
     expect(rowNames()).toEqual(['checkout-web', 'payments-api']);
     expect(queryEntities).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        orderFields: [
-          { field: 'spec.type', order: 'desc' },
-          { field: 'metadata.name', order: 'asc' },
-        ],
+        orderFields: [{ field: 'spec.type', order: 'desc' }],
       }),
     );
     expect(
       screen.queryByRole('columnheader', { name: /Description/ }),
     ).not.toHaveAttribute('aria-sort');
+  });
+
+  it('sorts by owner in the order the Owner column reads', async () => {
+    // spec.owner as written: `default/team-hazel` sorts before `team-alder`,
+    // but both resolve to groups in default, alder first.
+    const hazel = entity('Component', 'alert-router', {
+      owner: 'default/team-hazel',
+    });
+    hazel.metadata.namespace = 'platform';
+    hazel.relations = [
+      { type: 'ownedBy', targetRef: 'group:default/team-hazel' },
+    ];
+    const alder = entity('Component', 'payments-api', { owner: 'team-alder' });
+    await renderPanel(
+      new FixtureCatalogClient({ entities: [hazel, alder] }),
+      '/software/catalog?sort=owner',
+    );
+
+    await screen.findByText('alert-router');
+    expect(rowNames()).toEqual(['payments-api', 'alert-router']);
+    const owners = screen
+      .getAllByRole('row')
+      .slice(1)
+      .map(row => within(row).getByText(/^group:/).textContent);
+    expect(owners).toEqual([
+      'group:default/team-alder',
+      'group:default/team-hazel',
+    ]);
   });
 
   it('pages 50 entities at a time on the server, the page in the address', async () => {
