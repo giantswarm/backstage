@@ -164,6 +164,7 @@ export {
   type FixtureApp,
   type FixtureAppSource,
   type FixtureAppState,
+  type FixtureAppUsage,
   type FixtureWorkloadKind,
 } from './appBuilders';
 export {

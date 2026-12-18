@@ -1,5 +1,5 @@
 import { makeStyles } from '@material-ui/core';
-import { Flex, Link } from '@backstage/ui';
+import { Flex, Link, Text } from '@backstage/ui';
 import { stringifyEntityRef } from '@backstage/catalog-model';
 import { EntityRefLink } from '@backstage/plugin-catalog-react';
 import { Constants } from '@giantswarm/backstage-plugin-gs-common';
@@ -15,6 +15,7 @@ import {
   formatLocalDateFull,
   formatLocalDay,
   Mono,
+  ReadErrorAlert,
 } from '@giantswarm/backstage-plugin-ui-react';
 import {
   useCatalogEntitiesForDeployments,
@@ -81,14 +82,29 @@ function ToolLinks({
   );
 }
 
+/**
+ * A value that could not be read: an alert says why (the catalog's here,
+ * the chart source's in Version and source), so it has no tooltip.
+ */
+function Dash() {
+  return (
+    <Text variant="body-medium" color="secondary">
+      —
+    </Text>
+  );
+}
+
 /** The catalog component an App or a HelmRelease is of, by its chart. */
 function ResourceComponentValue({ resource }: { resource: App | HelmRelease }) {
   const { catalogEntity, isLoading, errorMessage } =
     useCatalogEntityForDeployment(resource);
+  const { error } = useCatalogEntitiesForDeployments();
+  if (errorMessage || error) {
+    return <Dash />;
+  }
   return (
     <AsyncValue
       isLoading={isLoading}
-      errorMessage={errorMessage}
       value={catalogEntity ? stringifyEntityRef(catalogEntity) : undefined}
       renderNotAvailable="None"
     >
@@ -108,7 +124,11 @@ function WorkloadComponentValue({
   name: string;
   labels: Record<string, string>;
 }) {
-  const { catalogEntitiesMap, isLoading } = useCatalogEntitiesForDeployments();
+  const { catalogEntitiesMap, isLoading, error } =
+    useCatalogEntitiesForDeployments();
+  if (error) {
+    return <Dash />;
+  }
   const labelName = labels['app.kubernetes.io/name'];
   const entity =
     catalogEntitiesMap[name] ??
@@ -143,6 +163,7 @@ export function SoftwareAppFacts() {
   const links = useSoftwareLinks();
   const { data, resource, workload } = view;
   const { installationName, clusterName } = data;
+  const { error: catalogError } = useCatalogEntitiesForDeployments();
 
   const managementHref = links?.cluster?.({
     installationName,
@@ -208,6 +229,12 @@ export function SoftwareAppFacts() {
     <Flex direction="column" gap="0">
       {resource && (
         <ToolLinks resource={resource} installationName={installationName} />
+      )}
+      {catalogError && (
+        <ReadErrorAlert
+          title="Could not read the software catalog"
+          message={catalogError.message}
+        />
       )}
       <FactsColumn facts={facts} />
     </Flex>

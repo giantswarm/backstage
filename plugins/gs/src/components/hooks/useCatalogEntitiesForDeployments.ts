@@ -13,6 +13,7 @@ export function useCatalogEntitiesForDeployments() {
     data: catalogEntities,
     isPending,
     fetchStatus,
+    error,
   } = useQuery({
     queryKey: ['catalog-entities', 'kind', 'component'],
     queryFn: () =>
@@ -28,6 +29,8 @@ export function useCatalogEntitiesForDeployments() {
       return {
         catalogEntities: [],
         catalogEntitiesMap: {} as Record<string, Entity>,
+        isLoading,
+        error,
       };
     }
 
@@ -51,6 +54,7 @@ export function useCatalogEntitiesForDeployments() {
       catalogEntities,
       catalogEntitiesMap,
       isLoading,
+      error,
     };
-  }, [catalogEntities, isLoading]);
+  }, [catalogEntities, isLoading, error]);
 }

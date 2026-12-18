@@ -1,4 +1,4 @@
-import { Flex } from '@backstage/ui';
+import { Flex, Text } from '@backstage/ui';
 import { useGitOpsSource } from '@giantswarm/backstage-plugin-flux-react';
 import {
   App,
@@ -13,6 +13,7 @@ import {
   type Fact,
   FactList,
   GitOpsIcon,
+  ReadErrorAlert,
   StatusDot,
   type StatusDotTone,
 } from '@giantswarm/backstage-plugin-ui-react';
@@ -113,12 +114,13 @@ export function PlatformGitOpsPanel({
   }
   facts.push({
     label: 'Source',
-    value: (
-      <AsyncValue
-        isLoading={source.isLoading}
-        value={source.url}
-        errorMessage={source.errorMessage}
-      >
+    value: source.errorMessage ? (
+      // The panel's alert says why.
+      <Text variant="body-medium" color="secondary">
+        —
+      </Text>
+    ) : (
+      <AsyncValue isLoading={source.isLoading} value={source.url}>
         {url => (
           <span>
             <ExternalLink href={url} display="inline">
@@ -136,7 +138,15 @@ export function PlatformGitOpsPanel({
       icon={<GitOpsIcon fontSize="inherit" />}
       footnote={footnote}
     >
-      <FactList facts={facts} labelWidth={LABEL_WIDTH} size="medium" />
+      <Flex direction="column" gap="3">
+        {source.errorMessage && (
+          <ReadErrorAlert
+            title={`Could not read the GitOps source in ${installationName}`}
+            message={source.errorMessage}
+          />
+        )}
+        <FactList facts={facts} labelWidth={LABEL_WIDTH} size="medium" />
+      </Flex>
     </PlatformPanel>
   );
 }

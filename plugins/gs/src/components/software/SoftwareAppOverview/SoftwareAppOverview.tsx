@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Alert, Flex, Text } from '@backstage/ui';
+import { Flex, Text } from '@backstage/ui';
 import DonutLargeIcon from '@material-ui/icons/DonutLarge';
 import LocalOfferOutlinedIcon from '@material-ui/icons/LocalOfferOutlined';
 import MemoryIcon from '@material-ui/icons/Memory';
@@ -21,9 +21,11 @@ import {
   FactList,
   Mono,
   namespacedNameFacts,
+  ReadErrorAlert,
   StatusDot,
   type StatusDotTone,
   TechnicalDetailsFoldOut,
+  UsageMeter,
 } from '@giantswarm/backstage-plugin-ui-react';
 import { ReleasePackageIcon } from '../../../assets/icons/CustomIcons';
 import { fluxOverviewExternalRouteRef } from '../../../routes';
@@ -61,6 +63,29 @@ function Absent({ children }: { children: string }) {
       {children}
     </Text>
   );
+}
+
+/**
+ * A value that could not be read: the panel's alert says why, so it has no
+ * tooltip of its own.
+ */
+function Dash() {
+  return (
+    <Text variant="body-medium" color="secondary">
+      —
+    </Text>
+  );
+}
+
+/** The distinct messages of the errors given, in order. */
+function messagesOf(...errors: (Error | null | undefined)[]): string[] {
+  return [
+    ...new Set(
+      errors
+        .filter((error): error is Error => Boolean(error))
+        .map(error => error.message),
+    ),
+  ];
 }
 
 /** The reasons a container is in trouble, rather than starting or done. */
@@ -155,11 +180,13 @@ function replicasText(ready: number, desired: number): string {
 function ResourceReplicasValue() {
   const { view } = useCurrentSoftwareApp();
   const { workloads, isLoading, error } = useSoftwareAppWorkloads(view);
-  if (isLoading || error || workloads.length === 0) {
+  if (error) {
+    return <Dash />;
+  }
+  if (isLoading || workloads.length === 0) {
     return (
       <AsyncValue
         isLoading={isLoading}
-        errorMessage={error?.message}
         value={undefined}
         renderNotAvailable={<Absent>No workload reported</Absent>}
       />
@@ -186,7 +213,7 @@ function ResourceReplicasValue() {
  * terminated for a severe reason, and restarts. Left out where there is
  * nothing to say.
  */
-function useDiagnosticsFacts(): Fact[] {
+function useDiagnosticsFacts(): { facts: Fact[]; error: Error | null } {
   const { view } = useCurrentSoftwareApp();
   const { workloads, podPattern } = useSoftwareAppWorkloads(view);
   // A Deployment's conditions only where the app is one Deployment.
@@ -229,7 +256,7 @@ function useDiagnosticsFacts(): Fact[] {
         .join(', '),
     });
   }
-  return facts;
+  return { facts, error: diagnostics.error ?? null };
 }
 
 /**
@@ -242,6 +269,13 @@ function StatusPanel() {
   const { resource, workload, data } = view;
   const mimirAvailable = useMimirAvailable(data.installationName);
   const diagnostics = useDiagnosticsFacts();
+  const workloads = useSoftwareAppWorkloads(view);
+  // A workload alone was read with the page; an App's or a HelmRelease's
+  // workloads, and every app's diagnostics, are read here.
+  const metricsErrors = messagesOf(
+    resource ? workloads.error : null,
+    diagnostics.error,
+  );
   const facts: Fact[] = [];
   if (data.status) {
     facts.push({
@@ -268,10 +302,19 @@ function StatusPanel() {
         ),
     });
   }
-  facts.push(...diagnostics);
+  facts.push(...diagnostics.facts);
   return (
     <PlatformPanel title="Status" icon={<DonutLargeIcon fontSize="inherit" />}>
-      <FactList facts={facts} labelWidth={LABEL_WIDTH} size="medium" />
+      <Flex direction="column" gap="3">
+        {metricsErrors.map(message => (
+          <ReadErrorAlert
+            key={message}
+            title={`Could not read the metrics of ${data.installationName}`}
+            message={message}
+          />
+        ))}
+        <FactList facts={facts} labelWidth={LABEL_WIDTH} size="medium" />
+      </Flex>
     </PlatformPanel>
   );
 }
@@ -280,11 +323,14 @@ function StatusPanel() {
 function ChartValue({ resource }: { resource: App | HelmRelease }) {
   const { chartName, isLoading, errorMessage } =
     useHelmChartNameForDeployment(resource);
+  // Its OCIRepository could not be read: the panel says why.
+  if (errorMessage) {
+    return <Dash />;
+  }
   return (
     <AsyncValue
       isLoading={isLoading}
       value={chartName}
-      errorMessage={errorMessage}
       renderNotAvailable={<Absent>Not known</Absent>}
     >
       {name => <Mono>{name}</Mono>}
@@ -292,20 +338,53 @@ function ChartValue({ resource }: { resource: App | HelmRelease }) {
   );
 }
 
+type ChartSourceRead = {
+  resource: OCIRepository | undefined;
+  isLoading: boolean;
+  error: Error | null;
+};
+
+/**
+ * The OCIRepository a HelmRelease's chart comes from, where it comes from
+ * one: read once for the panel, its chart and its auto-upgrade.
+ */
+function useChartSource(resource: App | HelmRelease | undefined): {
+  ref: { name: string; namespace: string } | undefined;
+  read: ChartSourceRead;
+} {
+  const chartRef =
+    resource instanceof HelmRelease &&
+    resource.getChartRef()?.kind === 'OCIRepository'
+      ? resource.getChartRef()
+      : undefined;
+  const ref = chartRef
+    ? { name: chartRef.name, namespace: chartRef.namespace ?? '' }
+    : undefined;
+  const read = useResource(
+    resource?.cluster ?? '',
+    OCIRepository,
+    { name: ref?.name ?? '', namespace: ref?.namespace ?? '' },
+    { enabled: Boolean(ref) },
+  );
+  return {
+    ref,
+    read: {
+      resource: read.resource as OCIRepository | undefined,
+      isLoading: Boolean(ref) && read.isLoading,
+      error: ref ? ((read.error as Error | null) ?? null) : null,
+    },
+  };
+}
+
 /** Which versions the OCIRepository moves to by itself, from its reference. */
 function AutoUpgradeValue({
-  release,
-  installationName,
+  source: { resource, isLoading, error },
 }: {
-  release: HelmRelease;
-  installationName: string;
+  source: ChartSourceRead;
 }) {
-  const chartRef = release.getChartRef();
-  const { resource, isLoading, error } = useResource(
-    installationName,
-    OCIRepository,
-    { name: chartRef?.name ?? '', namespace: chartRef?.namespace ?? '' },
-  );
+  if (error) {
+    return <Dash />;
+  }
   const autoUpgrades = resource
     ? describeAutoUpgrades(
         deriveAutoUpgradeSettings(
@@ -315,11 +394,7 @@ function AutoUpgradeValue({
       )
     : undefined;
   return (
-    <AsyncValue
-      isLoading={isLoading}
-      value={autoUpgrades?.label}
-      errorMessage={error?.message}
-    >
+    <AsyncValue isLoading={isLoading} value={autoUpgrades?.label}>
       {label => (
         <span>
           {label}
@@ -343,6 +418,7 @@ function AutoUpgradeValue({
 function VersionPanel() {
   const { view } = useCurrentSoftwareApp();
   const { resource, data } = view;
+  const source = useChartSource(resource);
   const facts: Fact[] = [
     {
       label: 'Version',
@@ -374,18 +450,10 @@ function VersionPanel() {
         ),
       });
     }
-    if (
-      resource instanceof HelmRelease &&
-      resource.getChartRef()?.kind === 'OCIRepository'
-    ) {
+    if (source.ref) {
       facts.push({
         label: 'Auto-upgrade',
-        value: (
-          <AutoUpgradeValue
-            release={resource}
-            installationName={data.installationName}
-          />
-        ),
+        value: <AutoUpgradeValue source={source.read} />,
       });
     }
   }
@@ -394,7 +462,15 @@ function VersionPanel() {
       title="Version and source"
       icon={<ReleasePackageIcon fontSize="inherit" />}
     >
-      <FactList facts={facts} labelWidth={LABEL_WIDTH} size="medium" />
+      <Flex direction="column" gap="3">
+        {source.ref && source.read.error && (
+          <ReadErrorAlert
+            title={`Could not read OCIRepository ${source.ref.name} in ${data.installationName}`}
+            message={source.read.error.message}
+          />
+        )}
+        <FactList facts={facts} labelWidth={LABEL_WIDTH} size="medium" />
+      </Flex>
     </PlatformPanel>
   );
 }
@@ -407,23 +483,6 @@ function formatMemory(bytes: number): string {
   if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GiB`;
   if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(1)} MiB`;
   return `${(bytes / 1024).toFixed(1)} KiB`;
-}
-
-/** "120m of 500m requested (24%)"; the usage alone without a request. */
-function usageText(
-  used: number | undefined,
-  requested: number | undefined,
-  format: (value: number) => string,
-): string | undefined {
-  if (used === undefined) {
-    return undefined;
-  }
-  if (!requested) {
-    return `${format(used)}, no request`;
-  }
-  return `${format(used)} of ${format(requested)} requested (${Math.round(
-    (used / requested) * 100,
-  )}%)`;
 }
 
 /**
@@ -448,32 +507,53 @@ function ResourcesPanel() {
   // workloads are known.
   const usageLoading =
     workloadsLoading || (Boolean(podPattern) && usage.isLoading);
-  const notReported = <Absent>Not reported</Absent>;
+  const meter = (
+    label: string,
+    used: number | undefined,
+    requested: number | undefined,
+    limit: number | undefined,
+    format: (value: number) => string,
+  ) => {
+    if (usage.error) {
+      return <Dash />;
+    }
+    return (
+      <AsyncValue
+        isLoading={usageLoading}
+        value={used}
+        renderNotAvailable={<Absent>Not reported</Absent>}
+      >
+        {value => (
+          <UsageMeter
+            label={label}
+            used={value}
+            requested={requested}
+            limit={limit}
+            format={format}
+          />
+        )}
+      </AsyncValue>
+    );
+  };
   const facts: Fact[] = [
     {
       label: 'CPU',
-      value: (
-        <AsyncValue
-          isLoading={usageLoading}
-          errorMessage={usage.error?.message}
-          value={usageText(usage.cpuUsage, usage.cpuRequests, formatCpu)}
-          renderNotAvailable={notReported}
-        />
+      value: meter(
+        'CPU',
+        usage.cpuUsage,
+        usage.cpuRequests,
+        usage.cpuLimits,
+        formatCpu,
       ),
     },
     {
       label: 'Memory',
-      value: (
-        <AsyncValue
-          isLoading={usageLoading}
-          errorMessage={usage.error?.message}
-          value={usageText(
-            usage.memoryUsage,
-            usage.memoryRequests,
-            formatMemory,
-          )}
-          renderNotAvailable={notReported}
-        />
+      value: meter(
+        'Memory',
+        usage.memoryUsage,
+        usage.memoryRequests,
+        usage.memoryLimits,
+        formatMemory,
       ),
     },
   ];
@@ -481,9 +561,17 @@ function ResourcesPanel() {
     <PlatformPanel
       title="Resources"
       icon={<MemoryIcon fontSize="inherit" />}
-      footnote="Used by its pods over the last five minutes."
+      footnote="Used by its pods over the last five minutes; the tick marks what they request."
     >
-      <FactList facts={facts} labelWidth={LABEL_WIDTH} size="medium" />
+      <Flex direction="column" gap="3">
+        {usage.error && (
+          <ReadErrorAlert
+            title={`Could not read the metrics of ${view.data.installationName}`}
+            message={usage.error.message}
+          />
+        )}
+        <FactList facts={facts} labelWidth={LABEL_WIDTH} size="medium" />
+      </Flex>
     </PlatformPanel>
   );
 }
@@ -600,25 +688,14 @@ function TechnicalDetails() {
   );
 }
 
-/** Says a workload alone is known from metrics only, and what that leaves out. */
-function MetricsOnlyNote() {
-  const { view } = useCurrentSoftwareApp();
-  return (
-    <Alert
-      status="info"
-      icon
-      title="Known from metrics only"
-      description={`No App or HelmRelease installs ${view.data.name}: the portal knows it from the metrics of its cluster. Its chart, its source and how it is delivered are not known.`}
-    />
-  );
-}
-
 /**
  * An app's page's Overview tab, as the cluster page's: a warning where Flux
  * does not apply changes to it, panels for its state, its version and
  * source, what it uses, its labels and annotations, and how it is delivered
- * from Git, then the technical details in a fold-out. A workload alone says
- * it is known from metrics only, and has the panels metrics fill.
+ * from Git, then the technical details in a fold-out. A workload alone has
+ * the panels metrics fill; what is not known of it is left out. A part that
+ * could not be read says so in its panel ({@link ReadErrorAlert}), its
+ * values a dash.
  */
 export function SoftwareAppOverview() {
   const { view } = useCurrentSoftwareApp();
@@ -636,14 +713,12 @@ export function SoftwareAppOverview() {
   }
   return (
     <Flex direction="column" gap="4">
-      {resource ? (
+      {resource && (
         <FluxBlockedByCard
           deployment={resource}
           installationName={data.installationName}
           fluxOverviewRouteRef={fluxOverviewExternalRouteRef}
         />
-      ) : (
-        <MetricsOnlyNote />
       )}
       <StatusPanel />
       <VersionPanel />

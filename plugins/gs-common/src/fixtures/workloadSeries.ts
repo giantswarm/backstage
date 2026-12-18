@@ -1,3 +1,4 @@
+import type { FixtureAppUsage } from './appBuilders';
 import {
   ContainerCpuUsageSecondsTotal,
   ContainerMemoryWorkingSetBytes,
@@ -82,6 +83,7 @@ function podSeriesOf(
   replicas: { desired: number; ready: number },
   since: number,
   now: number,
+  usage: FixtureAppUsage = 'within-request',
 ): FixtureCounterSeries[] {
   const series: FixtureCounterSeries[] = [];
   const flat = (labels: Record<string, string>, value: number) => ({
@@ -97,8 +99,12 @@ function podSeriesOf(
     const own = { pod, container };
     // A ready pod uses a third of its CPU request and about half its
     // memory, a little more for each next pod; a crashing one next to none.
-    const cores = ready ? 0.03 + 0.005 * index : 0.001;
-    const memory = ready ? (60 + 4 * index) * MI : 8 * MI;
+    // Past its request, half as much again of each.
+    const over = usage === 'over-request';
+    const cores = ready ? (over ? 0.15 : 0.03) + 0.005 * index : 0.001;
+    const memory = ready ? ((over ? 180 : 60) + 4 * index) * MI : 8 * MI;
+    // Without requests or limits, its containers have no such series.
+    const sized = usage !== 'no-request';
     series.push(
       {
         labels: {
@@ -114,38 +120,6 @@ function podSeriesOf(
       flat({ __name__: ContainerMemoryWorkingSetBytes.name, ...own }, memory),
       flat(
         {
-          __name__: KubePodContainerResourceRequests.name,
-          ...own,
-          resource: 'cpu',
-        },
-        REQUESTS.cpu,
-      ),
-      flat(
-        {
-          __name__: KubePodContainerResourceRequests.name,
-          ...own,
-          resource: 'memory',
-        },
-        REQUESTS.memory,
-      ),
-      flat(
-        {
-          __name__: KubePodContainerResourceLimits.name,
-          ...own,
-          resource: 'cpu',
-        },
-        REQUESTS.cpu * 2,
-      ),
-      flat(
-        {
-          __name__: KubePodContainerResourceLimits.name,
-          ...own,
-          resource: 'memory',
-        },
-        REQUESTS.memory * 2,
-      ),
-      flat(
-        {
           __name__: KubePodStatusPhase.name,
           pod,
           phase: ready ? 'Running' : 'Pending',
@@ -157,6 +131,42 @@ function podSeriesOf(
         ready ? 0 : 7 + index,
       ),
     );
+    if (sized) {
+      series.push(
+        flat(
+          {
+            __name__: KubePodContainerResourceRequests.name,
+            ...own,
+            resource: 'cpu',
+          },
+          REQUESTS.cpu,
+        ),
+        flat(
+          {
+            __name__: KubePodContainerResourceRequests.name,
+            ...own,
+            resource: 'memory',
+          },
+          REQUESTS.memory,
+        ),
+        flat(
+          {
+            __name__: KubePodContainerResourceLimits.name,
+            ...own,
+            resource: 'cpu',
+          },
+          REQUESTS.cpu * 2,
+        ),
+        flat(
+          {
+            __name__: KubePodContainerResourceLimits.name,
+            ...own,
+            resource: 'memory',
+          },
+          REQUESTS.memory * 2,
+        ),
+      );
+    }
     if (!ready) {
       series.push(
         flat(
@@ -225,6 +235,7 @@ export function workloadSeriesOf(
         { desired, ready },
         since,
         data.now,
+        app.usage,
       ),
     );
   }

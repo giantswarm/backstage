@@ -29,6 +29,12 @@ export type FixtureAppState =
 export type FixtureWorkloadKind = 'deployment' | 'statefulset' | 'daemonset';
 
 /**
+ * What an app's pods use against what they request: within it (the
+ * default), past it, or with no request or limit set at all.
+ */
+export type FixtureAppUsage = 'within-request' | 'over-request' | 'no-request';
+
+/**
  * One app of an installation: an App, a HelmRelease (with its chart's
  * source) or a workload alone, on the management cluster or a workload
  * cluster. An App or HelmRelease with a `workload` has it in Mimir too, so
@@ -70,6 +76,8 @@ export type FixtureApp = FixtureShows & {
    * `releaseName`, `<targetNamespace>-<name>`, as Flux names it.
    */
   releaseName: string;
+  /** What its pods use against their requests. */
+  usage?: FixtureAppUsage;
   /** A HelmRelease without `spec.releaseName`. */
   noReleaseName?: boolean;
   /**
@@ -174,10 +182,11 @@ const TEMPLATES: Template[] = [
     state: 'deployed',
     labels: { [TEAM]: 'atlas' },
     workload: { kind: 'daemonset', desired: 4, ready: 4 },
+    usage: 'no-request',
     gitOps: true,
     daysAgo: 30,
     shows:
-      'A HelmRelease from a HelmRepository, reconciled, with its DaemonSet from Mimir and its GitOps delivery.',
+      'A HelmRelease from a HelmRepository, reconciled, with its DaemonSet from Mimir, its GitOps delivery, and no resource requests set.',
   },
   {
     where: 'management',
@@ -242,8 +251,10 @@ const TEMPLATES: Template[] = [
     state: 'deployed',
     labels: {},
     workload: { kind: 'deployment', desired: 2, ready: 2 },
+    usage: 'over-request',
     daysAgo: 45,
-    shows: 'A Deployment only Mimir reports, every replica ready.',
+    shows:
+      'A Deployment only Mimir reports, every replica ready, using more CPU and memory than it requests.',
   },
   {
     where: 'workload',
@@ -417,6 +428,7 @@ export function buildApps(
           }),
         ...(template.sourceMissing && { sourceMissing: true }),
         ...(template.noReleaseName && { noReleaseName: true }),
+        ...(template.usage && { usage: template.usage }),
         releaseName: releaseNameOf(template, resourceName),
         updatedAt: new Date(
           context.now - Math.round(template.daysAgo * DAY),

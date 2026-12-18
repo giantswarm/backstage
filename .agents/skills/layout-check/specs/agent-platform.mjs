@@ -973,14 +973,14 @@ export default [
     path: indexedPath('its GitOps delivery'),
   },
   {
-    // A HelmRelease whose OCIRepository is not served: values that could
-    // not be read, beside the ones that could.
+    // A HelmRelease whose OCIRepository is not served: the panel's read
+    // error with its copy button, dashes beside the values that were read.
     name: 'Software app · source missing',
     path: indexedPath('whose OCIRepository is gone'),
   },
   {
-    // A workload only Mimir reports, failing: the metrics-only note and
-    // the diagnostics' long container lines.
+    // A workload only Mimir reports, failing: the diagnostics' long
+    // container lines, and the resource meters.
     name: 'Software app · workload',
     path: indexedPath('CrashLoopBackOff'),
   },
