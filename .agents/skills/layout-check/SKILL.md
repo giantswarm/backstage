@@ -215,8 +215,10 @@ finding is right as it is.
   styled as a card counts), boxes in a group of controls meant to join (a
   `role=group` whose children are controls or control-sized boxes holding
   one; `role` radiogroup, toolbar, tablist or menubar; a button group,
-  input group or segmented control by its class), and a field's own box
-  (an input with its attached button), which its form spaces. Any other
+  input group or segmented control by its class), and two fields' own
+  boxes (an input with its attached button), which their form spaces. A
+  field's box against any other box (an alert above a search field) is
+  checked. Any other
   `role=group`, such as an accordion's open panel, is checked. Boxes that
   overlap on purpose (a negative margin, an avatar stack: see `overlap`)
   are no finding either. Where boxes

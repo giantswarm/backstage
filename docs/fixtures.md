@@ -198,7 +198,10 @@ person's sign-in status (`auth://status`), and one connector, `wiki`, in each
 ready organization's namespace, which muster names `<namespace>/<name>` and
 whose tools it names `x_<namespace>_wiki_<tool>`, and one, `handbook`, in the
 public namespace of `quince` (agent-manager's fixture below), which the Tools
-step offers every agent with the Public badge; the catalogue, with the tools,
+step offers every agent with the Public badge, and on the first installation
+one connector family, `hedgerow`: six instances sharing `spec.family` and its
+tool prefix, all but the last connected, which the portal lists as one
+_Partly connected_ connector with a searchable Tools tab; the catalogue, with the tools,
 resources and prompts of the connectors that serve the session (Connected and
 Running), the available workflows' `workflow_<name>` tools (an unavailable
 workflow has none, as muster lists no invalid one) and muster's own `core_*`

@@ -1,7 +1,6 @@
 import { MouseEvent, ReactNode, useCallback, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Alert, ButtonLink, Flex, Text } from '@backstage/ui';
-import { makeStyles } from '@material-ui/core';
 import {
   type CatalogFacet,
   type CatalogFilterSelection,
@@ -45,12 +44,6 @@ import {
 } from '../../shared';
 import type { NoToolsExplanation } from '../../McpServersPage/serverDetail';
 import { ServerTools } from '../../ServerPage/useServerPageData';
-
-const useStyles = makeStyles({
-  note: {
-    marginBottom: 8,
-  },
-});
 
 /**
  * The "What it does" dropdown, shared with the tool settings. A blocked
@@ -218,7 +211,6 @@ export function ConnectorToolsTab({
   settingsInGit,
   newToolsRule,
 }: ConnectorToolsTabProps) {
-  const classes = useStyles();
   const ownSearch = useToolSearchState();
   const { query, setQuery, openedSearched, initialSelection, opened } =
     searchState ?? ownSearch;
@@ -379,8 +371,10 @@ export function ConnectorToolsTab({
     openedSearched || query.trim() !== '' || filters.isFiltered,
   );
 
+  // The notes, the search and the list sit 8px apart, whichever of them
+  // show: the stack spaces them, so no note brings its own margin.
   return (
-    <Flex direction="column" gap="0">
+    <Flex direction="column" gap="2">
       <ConnectingServersNotice names={tools.connecting ?? []} />
       {signInGate}
       {approvalNote}
@@ -388,7 +382,6 @@ export function ConnectorToolsTab({
         (grantsReading.status === 'error' ||
           grantsReading.status === 'partial') && (
           <Alert
-            className={classes.note}
             status="warning"
             title="Could not read which agents are allowed"
             description={
@@ -407,7 +400,7 @@ export function ConnectorToolsTab({
           />
         )}
       {broadGrants.length > 0 && (
-        <Text variant="body-small" color="secondary" className={classes.note}>
+        <Text variant="body-small" color="secondary">
           Allowed by a broader exception:{' '}
           {broadGrants
             .map(grant => `${grantLabel(grant)}, for ${entryKind(grant.entry)}`)
@@ -555,19 +548,13 @@ function ApprovalNote({
   settingsHref?: string;
   settingsInGit?: boolean;
 }) {
-  const classes = useStyles();
   return (
     <>
       {refusalReason && (
-        <Alert
-          className={classes.note}
-          status="warning"
-          {...approvalRefusalNote(refusalReason)}
-        />
+        <Alert status="warning" {...approvalRefusalNote(refusalReason)} />
       )}
       {blocksNewTools && (
         <Alert
-          className={classes.note}
           status="info"
           title="Disabled for new tools"
           description="Tools this connector adds later are disabled and can't be used until a connector admin sets them, so they are not listed here."
@@ -591,14 +578,12 @@ function SettingsNote({
   settingsHref?: string;
   settingsInGit?: boolean;
 }) {
-  const classes = useStyles();
   // Offered unless the person is known not to have the right: where that is
   // not known, a refused save says why.
   const canChange = mayChange !== false && Boolean(settingsHref);
   if (unavailable) {
     return (
       <Alert
-        className={classes.note}
         status="warning"
         title="The tool settings can't be read"
         description="Muster could not read this connector's tool approval settings. It reports every tool as Ask and does not run them until it can read the settings."
@@ -614,7 +599,6 @@ function SettingsNote({
     }
     return (
       <Alert
-        className={classes.note}
         status="info"
         title={`${unreviewed} — not reviewed`}
         description={`${

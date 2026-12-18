@@ -256,8 +256,22 @@ test('touching: not table rows and cells, joined groups of controls, or fields s
   <div class="field" style="flex: 1"><input aria-label="Namespace"></div>
 </div>`;
   const layout = await measure(boxesPage(html));
-  assert.deepEqual(layout.surfaces, []);
+  // Only the fields' own boxes, marked as such: two of them are no pair.
+  assert.deepEqual(
+    layout.surfaces.map(s => s.field),
+    [true, true, true],
+  );
   assert.deepEqual(touchingRule(layout), []);
+});
+
+test('touching: an alert on a search field, siblings in one stack, is reported', options, async () => {
+  const html =
+    '<div class="alert" role="alert">Partly connected</div><div class="field" style="width: 360px"><input aria-label="Search tools"></div>';
+  const touching = touchingRule(await measure(boxesPage(html)));
+  assert.equal(touching.length, 1);
+  assert.match(touching[0].message, /^sits 0px above div "":/);
+  assert.equal(touching[0].elements[0].name, 'Partly connected');
+  assert.deepEqual(touchingRule(await measure(boxesPage(html, 8))), []);
 });
 
 test('overlap and touching: an avatar stack overlaps on purpose', options, async () => {

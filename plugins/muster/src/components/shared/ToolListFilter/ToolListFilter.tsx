@@ -20,11 +20,11 @@ import {
 } from '@giantswarm/backstage-plugin-ui-react';
 
 const useStyles = makeStyles({
+  // No margin of its own: the stack it sits in spaces it from the list.
   toolbar: {
     display: 'flex',
     flexDirection: 'column',
     gap: 8,
-    marginBottom: 8,
   },
   // A width cap, as the Resources and Prompts tabs' search has. The toolbar
   // is a column, so a flex basis here set the field's height: a tall empty

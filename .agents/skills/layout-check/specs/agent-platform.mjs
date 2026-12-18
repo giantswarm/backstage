@@ -738,6 +738,25 @@ export default [
     '/instances',
     '/details',
   ]),
+  // A connector family some of whose instances connect: its Partly connected
+  // alert stands above the Tools tab's search (#3691's touching boxes).
+  {
+    name: 'Connector, partly connected',
+    path: '/customize/connectors',
+    setup: async ({ page, skip }) => {
+      // A table row, or a stacked row at narrow widths (the state filter's
+      // hidden option has the label too).
+      const row = page.locator('tr, [role=row], li').filter({ hasText: 'Partly connected' });
+      if (!(await shows(row, 10000))) skip('no connector is partly connected');
+      const href = await row
+        .first()
+        .locator('a[href^="/customize/connectors/"]')
+        .first()
+        .getAttribute('href');
+      await page.goto(new URL(href, page.url()).href);
+      await page.getByRole('searchbox', { name: 'Search tools' }).waitFor();
+    },
+  },
   // An organization's connector, at `<inst>/-/<namespace>/<name>`.
   ...record(
     'Organization connector',

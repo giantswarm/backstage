@@ -64,6 +64,7 @@ function customizeItems(
     ),
     connectors: data.connectors,
     organizationConnectors: data.organizationConnectors,
+    connectorFamilies: data.connectorFamilies,
     workspaces: data.workspaces,
     toolchains: data.toolchains,
     toolchainSources: data.toolchainSources,

@@ -157,8 +157,17 @@ export function fixtureNotEditorText(name: string): string {
  * `MCPServer.getToolNamePrefix` reads it).
  */
 function toolSegmentOf(connector: MusterFixtureConnector): string {
-  const segment = connector.toolPrefix || connector.name;
+  const segment = connector.toolPrefix || toolPrefixOf(connector);
   return connector.namespace ? `${connector.namespace}_${segment}` : segment;
+}
+
+/**
+ * The tool prefix a connector's definition sets: its family's name for an
+ * instance of one, so muster serves the instances' tools once under it;
+ * else its own name.
+ */
+function toolPrefixOf(connector: FixtureConnector): string {
+  return connector.family ?? connector.name;
 }
 
 /**
@@ -235,10 +244,13 @@ export function mcpServerObjectOf(
     },
     spec: {
       type: 'streamable-http',
-      toolPrefix: connector.name,
+      toolPrefix: toolPrefixOf(connector),
       description: connector.description,
       url: connector.url,
       ...(auth && { auth }),
+      ...(connector.family && {
+        family: { name: connector.family, instanceArg: 'instance' },
+      }),
     },
     status: {
       state: connector.state,
@@ -266,7 +278,10 @@ export function mcpServerRuntimeOf(
     ...(connector.namespace && { key: connectorKeyOf(connector) }),
     namespace: connector.namespace ?? FIXTURE_MUSTER_NAMESPACE,
     displayName: connector.displayName,
-    toolPrefix: connector.name,
+    toolPrefix: toolPrefixOf(connector),
+    ...(connector.family && {
+      family: { name: connector.family, instanceArg: 'instance' },
+    }),
     type: 'streamable-http',
     state: connector.state,
     ...(CONNECTED.has(connector.state) && {
