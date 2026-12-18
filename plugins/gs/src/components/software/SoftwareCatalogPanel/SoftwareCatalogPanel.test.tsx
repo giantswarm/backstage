@@ -280,6 +280,84 @@ describe('SoftwareCatalogPanel', () => {
     expect(queryEntities).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps the toolbar on a failed read, so the search that broke it can be cleared', async () => {
+    const catalogApi = new FixtureCatalogClient({ entities: ENTITIES });
+    await renderPanel({
+      queryEntities: async request => {
+        if (JSON.stringify(request).includes('boom')) {
+          throw new Error('the catalog answered 500');
+        }
+        return catalogApi.queryEntities(request);
+      },
+      getEntityFacets: request => catalogApi.getEntityFacets(request),
+    });
+    await screen.findByText('payments-api');
+
+    await userEvent.type(
+      screen.getByRole('searchbox', { name: 'Search the catalog' }),
+      'boom',
+    );
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Could not read the catalog');
+    expect(
+      screen.getByRole('searchbox', { name: 'Search the catalog' }),
+    ).toHaveValue('boom');
+    expect(
+      screen.getByRole('button', { name: /Filter by kind/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Choose columns|Columns/ }),
+    ).toBeInTheDocument();
+
+    await userEvent.click(
+      within(alert).getByRole('button', {
+        name: 'Clear search and filters',
+      }),
+    );
+    expect(await screen.findByText('payments-api')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('searchbox', { name: 'Search the catalog' }),
+    ).toHaveValue('');
+  });
+
+  it('keeps the filter bar’s shape while the counts of a new pick are read', async () => {
+    const catalogApi = new FixtureCatalogClient({ entities: ENTITIES });
+    // Facet reads wait on `gate.hold` once it is set.
+    const gate: { hold?: Promise<void>; release: () => void } = {
+      release: () => {},
+    };
+    await renderPanel({
+      queryEntities: request => catalogApi.queryEntities(request),
+      getEntityFacets: async request => {
+        await gate.hold;
+        return catalogApi.getEntityFacets(request);
+      },
+    });
+    await screen.findByText('payments-api');
+    const filters = () =>
+      screen
+        .getAllByRole('button', { name: /Filter by/ })
+        .map(button => button.getAttribute('aria-label') ?? button.textContent);
+    await waitFor(() => expect(filters().length).toBeGreaterThan(2));
+    const before = filters();
+
+    gate.hold = new Promise(resolve => {
+      gate.release = resolve;
+    });
+    await userEvent.click(
+      screen.getByRole('button', { name: /Filter by owner/ }),
+    );
+    await userEvent.click(
+      await screen.findByRole('option', { name: /team-b/ }),
+    );
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(rowNames()).toEqual(['checkout-web']));
+
+    expect(filters()).toEqual(before);
+    gate.release();
+  });
+
   it('shows the list with a warning when the filters’ values could not be read', async () => {
     const catalogApi = new FixtureCatalogClient({ entities: ENTITIES });
     await renderPanel({

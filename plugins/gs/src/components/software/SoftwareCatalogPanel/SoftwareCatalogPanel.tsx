@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react';
 import {
   Alert,
   Button,
@@ -193,6 +193,7 @@ export function SoftwareCatalogPanel() {
     setSearchInput,
     select,
     clear,
+    clearAll,
     setSort,
     page,
     setPage,
@@ -202,6 +203,12 @@ export function SoftwareCatalogPanel() {
     isPhone ? { ...view, sort: SOFTWARE_CATALOG_DEFAULT_SORT } : view,
     page,
   );
+  // Whether the catalog has answered once, or failed to: from then on the
+  // toolbar stays.
+  const hasAnswered = useRef(false);
+  if (!data.isLoading) {
+    hasAnswered.current = true;
+  }
 
   const { visibleColumns: saved, saveVisibleColumns } = useTableColumns(
     SOFTWARE_CATALOG_TABLE_ID,
@@ -235,40 +242,38 @@ export function SoftwareCatalogPanel() {
     }
   }, [data.isFetching, data.total, page, pageCount, setPage]);
 
-  if (data.isLoading) {
-    return <LoadingIndicator label="Reading the catalog…" />;
-  }
-  if (data.error) {
-    if (sessionEnd) {
-      return (
-        <EmptyStateCard
-          title="Could not read the catalog"
-          description="Your session in this browser ended. Sign in again to see it."
-        />
-      );
-    }
-    return (
-      <Alert
-        role="alert"
-        status="danger"
-        title="Could not read the catalog"
-        description={data.error.message}
-        customActions={
-          <Button size="small" variant="secondary" onPress={data.retry}>
-            Try again
-          </Button>
-        }
-      />
-    );
-  }
-
   const isSearched = view.search.trim() !== '';
+  const isFiltered = Object.values(view.selection).some(
+    values => values && values.length > 0,
+  );
   const otherPicks = Object.entries(view.selection).some(
     ([id, values]) => id !== 'kind' && values && values.length > 0,
   );
+
+  // Until the catalog first answers there is nothing to filter: one
+  // indicator for the page. After that the toolbar stays, whatever a read
+  // brings, so a search or a pick that failed can be changed in place.
+  if (data.isLoading && !hasAnswered.current) {
+    return <LoadingIndicator label="Reading the catalog…" />;
+  }
+  if (data.error && sessionEnd) {
+    return (
+      <EmptyStateCard
+        title="Could not read the catalog"
+        description="Your session in this browser ended. Sign in again to see it."
+      />
+    );
+  }
   // The kind's counts are taken under every other pick: with none, they
   // add up to the whole catalog.
-  if (data.total === 0 && !isSearched && !otherPicks && data.kindTotal === 0) {
+  if (
+    !data.error &&
+    !data.isLoading &&
+    data.total === 0 &&
+    !isSearched &&
+    !otherPicks &&
+    data.kindTotal === 0
+  ) {
     return (
       <EmptyStateCard
         title="The catalog is empty"
@@ -277,9 +282,62 @@ export function SoftwareCatalogPanel() {
     );
   }
 
-  const isFiltered = Object.values(view.selection).some(
-    values => values && values.length > 0,
-  );
+  let list: ReactNode;
+  if (data.error) {
+    list = (
+      <Alert
+        role="alert"
+        status="danger"
+        title="Could not read the catalog"
+        description={data.error.message}
+        customActions={
+          <Flex gap="2">
+            <Button size="small" variant="secondary" onPress={data.retry}>
+              Try again
+            </Button>
+            {(isSearched || isFiltered) && (
+              <Button size="small" variant="secondary" onPress={clearAll}>
+                {isSearched ? 'Clear search and filters' : 'Clear filters'}
+              </Button>
+            )}
+          </Flex>
+        }
+      />
+    );
+  } else if (data.isLoading) {
+    list = <LoadingIndicator label="Reading the catalog…" />;
+  } else if (data.total === 0) {
+    list = (
+      <CatalogNoMatch
+        plural="entities"
+        search={view.search}
+        isFiltered={isFiltered}
+        onClearFilters={clear}
+      />
+    );
+  } else {
+    list = (
+      <Flex
+        direction="column"
+        gap="3"
+        // Dimmed while the next page or view is read over this one.
+        style={{ opacity: data.isFetching ? 0.6 : undefined }}
+        aria-busy={data.isFetching || undefined}
+      >
+        {isPhone ? (
+          <CatalogStackedList rows={data.rows} />
+        ) : (
+          <Table<SoftwareCatalogRow>
+            columnConfig={columns}
+            data={data.rows}
+            pagination={{ type: 'none' }}
+            sort={{ descriptor: sort, onSortChange: setSort }}
+          />
+        )}
+        <Pager page={page} total={data.total} onPageChange={setPage} />
+      </Flex>
+    );
+  }
 
   return (
     <Flex direction="column" gap="4">
@@ -312,34 +370,7 @@ export function SoftwareCatalogPanel() {
           }
         />
       )}
-      {data.total === 0 ? (
-        <CatalogNoMatch
-          plural="entities"
-          search={view.search}
-          isFiltered={isFiltered}
-          onClearFilters={clear}
-        />
-      ) : (
-        <Flex
-          direction="column"
-          gap="3"
-          // Dimmed while the next page or view is read over this one.
-          style={{ opacity: data.isFetching ? 0.6 : undefined }}
-          aria-busy={data.isFetching || undefined}
-        >
-          {isPhone ? (
-            <CatalogStackedList rows={data.rows} />
-          ) : (
-            <Table<SoftwareCatalogRow>
-              columnConfig={columns}
-              data={data.rows}
-              pagination={{ type: 'none' }}
-              sort={{ descriptor: sort, onSortChange: setSort }}
-            />
-          )}
-          <Pager page={page} total={data.total} onPageChange={setPage} />
-        </Flex>
-      )}
+      {list}
     </Flex>
   );
 }
