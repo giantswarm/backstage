@@ -237,6 +237,14 @@ const MIN_WIDTHS: Record<SoftwareAppColumn, number> = {
   updated: 152,
 };
 
+/**
+ * The widest the search grows. The page is full width (`ShellPage`'s
+ * `width="full"`), so the field grows past the clusters list's 360px with the
+ * row, but stops at about 60 characters: a query is a few words, and a field
+ * across a wide screen reads as a banner, not a search.
+ */
+const SEARCH_MAX_WIDTH = 480;
+
 /** One short unit on one line: a date, a count. */
 const NO_WRAP = { whiteSpace: 'nowrap' } as const;
 
@@ -568,7 +576,7 @@ export function SoftwareAppsPanel() {
       {showChrome && (
         // The search on a row of its own, as on the clusters list: beside
         // the dropdowns it pushed them onto a second row at laptop width.
-        <div style={{ maxWidth: isPhone ? undefined : 360 }}>
+        <div style={{ maxWidth: isPhone ? undefined : SEARCH_MAX_WIDTH }}>
           <SearchField
             aria-label="Search apps"
             placeholder="Search apps"

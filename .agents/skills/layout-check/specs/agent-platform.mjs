@@ -940,8 +940,11 @@ export default [
     path: '/platform/environments',
   },
   {
+    // A full-width page (ShellPage's width="full"): the wide screens too,
+    // where the filter bar and the table grow past the content width.
     name: 'Software · Apps',
     path: '/software/apps',
+    widths: [375, 768, 1024, 1160, 1280, 1600, 1920],
     states: [everyColumn('apps'), failedApps],
   },
   {

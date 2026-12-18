@@ -50,6 +50,7 @@ function SoftwareTab({ tab }: { tab: SoftwareTabId }) {
   const title = SOFTWARE_TAB_TITLES[tab];
   return (
     <ShellPage
+      width="full"
       title="Software"
       documentTitle={[title, 'Software']}
       description="The apps that run in your environments."
