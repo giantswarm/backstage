@@ -1285,4 +1285,4221 @@ Try again; the other two follow by themselves.
 
 Apps is `SoftwareAppsPanel` from the gs plugin: the workloads the classic Deployments list (`/deployments`) shows, from the same sources, read by its `DeploymentsDataProvider` over every environment the person can read and has not switched off: Apps (`application.giantswarm.io`), Flux HelmReleases with the OCIRepositories their charts come from, the Deployments, StatefulSets and DaemonSets Mimir reports (merged into their App or HelmRelease where one installs them), and the catalog's components for the Component column. Search, then the classic list's filters as dropdowns: Environment (the classic installation picker), Cluster, Cluster type, Namespace, Kind, Status, Version, Component and Label. A column picker at the end of the filter bar (Name always; Status, Environment, Cluster, Namespace, Kind, Version and Updated by default, the classic list's but Component, so they fit a laptop's width; Component, Cluster type, Chart, Source and Replicas on request, kept per browser), and headers that sort. Status is the classic list's: Successful, Pending, Failed, and Suspended for a workload scaled to zero. Sorted by Status, what needs a look comes first: Failed, Pending, Suspended, then Successful (descending reverses it), ties by name, a row without a state last. Where an upgrade did not go through, Version adds the version tried under the current one ("Attempted 3.10.0"). The page is full width (`ShellPage`'s `width="full"`): no maximum, the gutters kept, so on a wide screen the filter bar and the table use the room (the dropdowns share the row, the search grows to 480px). Past 50 apps the list has pages, under it: the range and total ("51–100 of 412"), the page of how many, and first, previous, next and last page buttons (ui-react's `Pager`). The page is kept in the address as `?page=<n>`, so a reload or a shared link opens it, and a new search, filter or sort goes back to the first page. Rows do not open a page yet.
 
-Catalog is `SoftwareCatalogPanel` from the gs plugin: the software catalog the classic `/catalog` shows, read through the catalog API as the signed-in person. The catalog backend filters, searches, sorts and pages it (`queryEntities` with an offset, 50 entities a page), so a catalog of thousands of entities never comes to the browser whole. It opens on Components, as the classic page does. Search matches the name, the title and a user's display name, as the classic search does. The classic page's filters are dropdowns: Kind, Type, Owner, Lifecycle, Tags and Namespace. Each dropdown's values and counts come from `getEntityFacets`, counted under the other dropdowns' picks. The counts are left out while a search is typed, because the catalog cannot count under a search. Columns: Name (the entity's name, its title under it) always; Kind (left out while one kind is picked), Type, Owner, Lifecycle and Description by default; Tags and Namespace on request, kept per browser. Every column but Description and Tags sorts, on the server, ties by name. The whole view is kept in the address, so a reload or a shared link opens it: `?q=` the search, a parameter per dropdown (`?tags=go&tags=helm`; `?kind=all` for every kind, no `kind` for Components), `?sort=<column>` with `&order=desc`, and `?page=`. A new search, filter or sort goes back to the first page. A failed read is an error with Try again; dropdown values that could not be read are a warning above the list, which is still shown; an empty catalog says so. The starred and "owned by me" filters of the classic page are not there yet. Rows do not open a page yet.
+Catalog is `SoftwareCatalogPanel` from the gs plugin: the software catalog the classic `/catalog` shows, read through the catalog API as the signed-in person. The catalog backend filters, searches, sorts and pages it (`queryEntities` with an offset, 50 entities a page), so a catalog of thousands of entities never comes to the browser whole. It opens on Components, as the classic page does. Search matches the name, the title and a user's display name, as the classic search does. The classic page's filters are dropdowns: Kind, Type, Owner, Lifecycle, Tags and Namespace. Each dropdown's values and counts come from `getEntityFacets`, counted under the other dropdowns' picks. The counts are left out while a search is typed, because the catalog cannot count under a search. Columns: Name (the entity's name, its title under it) always; Kind (left out while one kind is picked), Type, Owner, Lifecycle and Description by default; Tags and Namespace on request, kept per browser. Owner names the owner whole (`group:default/team-a`), the reference the catalog resolved, which is what it sorts by. Tags are badges on one line, as many as fit and then "+N", whose tooltip names the rest. Every column but Description and Tags sorts, on the server, by that one field. The catalog keeps its own order among equal values, and leaves an entity without a value for that field out of the sorted list (Users and Groups have no owner). The whole view is kept in the address, so a reload or a shared link opens it: `?q=` the search, a parameter per dropdown (`?tags=go&tags=helm`; `?kind=all` for every kind, no `kind` for Components), `?sort=<column>` with `&order=desc`, and `?page=`. A new search, filter or sort goes back to the first page. A failed read is an error with Try again; dropdown values that could not be read are a warning above the list, which is still shown; an empty catalog says so. The starred and "owned by me" filters of the classic page are not there yet. Rows do not open a page yet.
+
+Environments whose Apps or HelmReleases could not be read are named in the shared `UnreachableInstallationsAlert` once every environment has answered, with Try again, and Sign in again where a sign-in expired. Environments whose OCIRepositories could not be read are named in a warning of their own: their apps are listed, but those installed from an OCI chart without their chart, replicas and component. With no app to show, a failure is the list's answer, as are a failed read of the environments themselves and an ended session: the page says "No apps yet" only once every environment answered without a failure. At phone width the list stacks: name and state, then environment, cluster and version. The classic `/deployments` page is unchanged.
+
+## Profile and settings
+
+`/profile` shows who is signed in and the environments the portal
+talks to. Other settings stay in the classic settings.
+
+Its Environments section lists every configured installation as a toggle
+chip, all at once, named with its pipeline in the chip's accessible name and
+tooltip. A chip that is off switches the environment off app-wide: the access
+probe skips it and no page reads from it. **All on** and **All off** set every
+chip, and the notice after **All off** offers **Undo** until an environment is
+turned on again, here or elsewhere. The dot on a chip that is on shows the
+access probe's state, with the same labels and colours as the classic
+sidebar's Cluster access widget: Healthy, Degraded, Session expired (with
+**Sign in again**) or Connecting…, plus Not checked for an installation without
+the token broker that the person is not signed in to. Degraded and expired
+environments are listed under the chips with the probe's reason. A chip that
+is off shows a grey dot, since it is not checked, and the summary counts
+states among the chips that are on. The section shares its state with the
+classic widget: the switched-off set in the browser's `localStorage`
+(`gs-muted-installations`) and the probe's results, so both always agree.
+
+---
+
+## Overview of the create flow
+
+A wizard (`AgentWizardFrame`, bui). The portal composes nothing: the review is
+agent-manager's dry run and the deploy is agent-manager's `create_agent`, both
+called through the installation's muster as the signed-in person.
+
+1. **Details** — `/customize/agents/new` (`NewAgentPage`). Environment and
+   Owner sit together, Environment first: in the main form when either is a
+   choice, else both are lines under **More options**. A
+   single-installation portal names its environment in a line first under
+   More options, whatever Owner does; with several usable, its dropdown preselects the home installation
+   (`gs.authProvider`'s), else the first usable one; a sole usable
+   environment is a line. **More options** holds the model, the runtime, the
+   technical name and extra egress origins.
+   `CreateAgentAssist` appears when an `agentManagement` meta-agent resolves.
+2. **Skills** — `/customize/agents/new/skills` (`NewAgentSkillsPage`); see
+   "Skill discovery".
+3. **Tools** — `/customize/agents/new/tools` (`NewAgentToolsPage`): the
+   selectors that bound which gateway tools the agent can use. See "The
+   sign-in tool".
+4. **Review** — `/customize/agents/new/review` (`NewAgentReviewPage`):
+   `validate_agent`, **Create agent** through `create_agent`, a pull-request
+   variant where agent-manager reports the `commit` capability, and an "Install
+   manually instead" fallback from the same values.
+
+Only step 1 validates (name, slug, installation, model); later steps redirect
+back to it when those are missing, so a deep link cannot strand the person.
+
+Without skill repositories the Skills step is skipped, and a deep link to it
+redirects onward. Where skill-manager answers, `hasRepositories` is whether its
+`list_skills` lists any source, and stays true until it has answered;
+elsewhere it comes from `agentPlatform.skills.repositories` alone.
+
+Editing (`/customize/agents/<installation>/<namespace>/<name>/edit`) is the
+same wizard, prefilled, ending in an `update_agent` dry run (see "Editing an
+agent").
+
+Form state lives in `NewAgentFormProvider`; the Agents router mounts it with
+`persistDraft`, which keeps the create flow's state as a draft through
+`useSessionDraft` (ui-react): `sessionStorage` under
+`gs-draft:agent-platform-new-agent:<userEntityRef>`, written on every change
+while the form is dirty and removed once it is not (compared serialized, so an
+unchanged value is not written again). The create steps render inside
+`NewAgentStep`, which shows a loading indicator until the draft has been looked
+for (`isDraftLoaded`), so a reload on a later step stays there instead of being
+redirected to step 1 by an empty form. The draft leaves out `tenantChoices`
+(agent-manager's answer); `NewAgentStep` reads them again on every step and
+waits for them when a restored draft names a tenant, so the tenant check holds
+after a reload on Skills, Tools or Review too. `AgentWizardFrame` shows
+`DraftRestoredAlert` on the step the form reopens on and closes it on another
+step, and passes `discardDraft` to `WizardFrame`'s `onDiscard`. Bump `DRAFT_VERSION`
+when the kept shape changes, and an older draft is dropped instead of
+restored. The edit wizard's own provider keeps none. Installations and their models load
+once in `ModelConfigsProvider`; `useAgentManagerAvailability` decides which
+installations offer creation (see "Feature detection").
+
+### The sign-in tool
+
+An agent starts a connector's sign-in only through muster's `core_auth_login`,
+and muster refuses that tool when the toolset does not name it. A toolset with a
+connector that needs a sign-in but without that tool leaves the agent unable to
+ask (giantswarm/giantswarm#38774). So the Tools step adds
+`tool:core_auth_login` whenever the selection holds a `server:` selector, or a
+tool, of a connector muster signs in to per session or per person
+(`lib/signInTool.ts`, `useSignInTool`). That is a CR with `spec.auth.type: oauth`
+and neither `forwardToken` nor `tokenExchange` (`ServerInfo.signInTool`). An
+SSO connector muster connects with the caller's own token gets nothing, because
+muster refuses `core_auth_login` for it. A sigv4 connector gets nothing either,
+because it signs as muster.
+
+- The tool is not added when the selection names it already, or holds
+  `preset:read-only` or `preset:full`, which include it (muster annotates it
+  read-only). For an installation's own preset, muster decides: `filter_tools`
+  within that preset for `core_auth_login` alone.
+- The Selected rail and the summary bar list it under "Added for sign-in",
+  with the reason ("Lets the agent start the sign-in to Grafana Cloud"). It goes
+  again with the last connector that needed it.
+- Taking it out by hand (its entry, or the selector itself) is kept for the
+  draft (`signInToolDeclined`). Replacing the selection otherwise (a copied
+  toolset, an access level, the grid) is not a removal. While a connector
+  still needs it, a warning says the agent won't be able to sign in, with a way
+  to add it back. The removal lapses once no connector needs the tool. At the
+  inline cap there is no room for it, and the step says so.
+- The selection in the form stays the person's own. The review, the dry run
+  and the write use the selection plus the added tool, and Create, Propose and
+  Save wait until the connectors' sign-in modes (and a preset's coverage) are
+  read.
+- An edited agent's selection starts without the tool (`formStateOfAgent`), so
+  the step decides afresh: an agent that lacks it gets it, and one whose last
+  connector needing it is gone loses it. The review lists Tools among the
+  changes with the reason ("Adds …", "Removes …: no connector in the toolset
+  needs it any more"). Where the tool stands in the saved list does not count
+  as a change, and opening the editor alone is not one: Close and Cancel do not
+  ask.
+
+### Model selection
+
+The wizard and agent overview name a model by its display name when set,
+otherwise by its model ID, falling back to the resource name. A person's own
+ChatGPT login keeps the label "ChatGPT (your subscription)". Provider
+information remains in the model details even when the model ID is already
+the label. Picker choices with duplicate labels also show their
+configuration names.
+
+`ModelConfigPicker` lists the selected installation's kagent `ModelConfig`s.
+The preselection is the only model, else the installation's default, else the
+first. `useEnvironmentField` offers only installations known to have at least
+one `ModelConfig`, resolved incrementally.
+
+`ModelConfigsProvider` keeps the fleet-wide query cheap:
+
+- **Only kagent installations are queried**
+  (`useInstallationInventory().installationsWith('kagent')`, narrowed by the
+  installation scope). The home installation is queried first, the others once
+  it has answered; the query waits while the inventory probes.
+- **API-version discovery is skipped** (`enableDiscovery: false`): the code
+  types against `v1alpha3` (the kagent API v2 line) only, so discovery would add
+  two round-trips per cluster.
+- **Failures are surfaced.** Installations that fail (unreachable, or `403`:
+  listing across all namespaces is admin-only) become
+  `unreachableInstallations` and a warning, so an empty result is told apart
+  from a failed one.
+- **A refused cluster-wide list is read namespace by namespace**
+  (`useNamespacedFallback`, which the agents list's reads use too):
+  `get_info`'s `namespaces.default`, the platform's namespace (where
+  `get_info` names none, the kagent components' namespace `kagent` instead,
+  which is never taken for the platform's), and `namespaces.managed`, the
+  namespaces of the Agents the controller lists for the person, and the
+  namespaces of the person's organizations as `list_organizations` names them.
+  The last source is the one that names a new organization, or one the person
+  was just added to: agent-manager keeps its `managed` list for a few seconds
+  and the portal its `get_info` for a minute, and the organization holds no
+  Agent yet. A namespace that refuses the list is skipped.
+
+### Model management (the Models tab)
+
+The Models list (`CustomizeModelsPanel`, Customize → Models at
+`/customize/models`) lists the fleet's ModelConfigs through
+`ModelConfigsProvider` and lets an admin create, edit and delete them. Status
+combines the `Accepted` and `ResolvedRefs` conditions, named by the one that
+failed: Not accepted (`Accepted` is False: kagent rejects the settings),
+Incomplete (`ResolvedRefs` is False: it accepts them but cannot find what they
+refer to, such as the key Secret) or Pending; a ModelConfig has no workload,
+so accepted settings with resolved references read as Configured. Both the
+Models table and Customize use that label. The status hint for a model with
+a key Secret says: "Settings accepted and the key Secret was found. The key
+itself has not been tested." Models without a key Secret instead say:
+"Settings accepted. Provider access has not been tested." A linked served
+model keeps its own serving readiness, including Ready.
+
+[kagent v1.0.0](https://github.com/kagent-dev/kagent/blob/v1.0.0/go/core/internal/translator/modelconfig.go#L88)
+checks whether the Secret and its named key entry exist. It does not check
+whether the value is non-empty, valid or authorized by the provider. A future
+access check for static keys would make a real provider request and could
+not verify credentials supplied per session.
+
+Installations on kagent 0.10.4 do not report `ResolvedRefs`. Missing-reference
+diagnostics, including Incomplete and the model picker's not-ready warning
+for a missing key, require the kagent upgrade; changing the label does not
+add that diagnostic capability.
+
+One model's page (`ModelDetailPage`) is at
+`/customize/models/<installation>/<namespace>/<name>`, routed by the Models
+tab's router (`ModelsRouter`); the old
+`/agent-platform/models/<installation>/<namespace>/<name>` redirects there. It
+splits into Overview (the serving status, the facts, then
+a Technical details fold-out with the owning Helm release, the resource and
+the conditions with their reason and message), Usage (`…/usage`: the gateway's
+30-day figures and spend per day) and Used by (`…/used-by`, counted in the
+tab: the agents that use it with their spend on it). The former `…/details`
+address lands on Overview. The facts include the model's context window from
+`agentPlatform.models.contextWindows`, the window a session's context
+indicator uses; when the table names no window for the model, or only one
+whose value is not a number of tokens, an info note under the facts says so
+and whom to ask to set it. The note waits for the signed-in config, and a
+model without a model id gets none. A model agents cannot use
+yet says why at the top of Overview in plain words (`modelProblem`): what is
+wrong and what to do, from the reason kagent gives on the failed condition (a
+missing or incomplete key, an endpoint address it cannot find, settings it
+rejects, an unsupported provider, with a fallback per condition), offering
+Edit where the person may edit and naming whom to ask otherwise. Reasons,
+condition names and the controller's messages stay in Technical details,
+which open on arrival; the alert's Show conditions reopens them and scrolls
+them into view.
+
+**Replace key** sits in the page's actions menu, above Delete, for an
+organization's model that names a key Secret, in its organization namespace
+or its public namespace (`modelOrganizationOf`). It shows where the person's
+SelfSubjectAccessReviews in that namespace allow creating ModelConfigs and
+updating Secrets (`useModelKeyAccess`): the organization's admins. On
+Pending erase and while Erasing it stays in the menu, disabled, with the
+reason. Its
+dialog (`ReplaceCredentialDialog`) asks agent-manager for a new key with
+`replace_organization_credential` (with `public: true` for the public
+namespace), which writes the model's key Secret only; the person enters the
+key on credential-api's page, in a new window, and the dialog closes once it
+is saved. In mode commit the dialog shows the pull request instead. Edit
+model's "Enter a new key after saving" switch asks for the same key, after
+saving the model's changes. The
+organization page has no Models tab: an organization's models are on
+Customize › Models, filtered by Owner, and its former address
+(`/organizations/<installation>/<name>/models`) lands on Members. Above its
+tabs, the organization's admins see an alert when it has no model yet (with
+New model) or none marked as the default (with Customize › Models)
+(`OrganizationModelsAlert`); it says nothing while the organization's
+changes are off.
+
+New model offers, under Owner, the platform and each organization whose
+namespace agent-manager manages and where the cluster lets the person create
+ModelConfigs (`useModelNamespaces`), by display name, and apart from it
+**Visibility** (`ModelOwnerField`, `modelOwnerChoices`): **Organization**,
+the organization's own agents (its organization namespace), or **Public**,
+its public agents, which everyone on the environment uses (its public
+namespace, as `list_organizations` names it, under the same review). The
+field is New agent's too (`VisibilityField`), in each form's words.
+Visibility shows where some owner offers Public, disabled with "Only an
+organization’s model can be public." for the platform; where an
+organization offers the person only one, the other radio is disabled and the field says why. A public model
+goes out with `organization` and `public: true`, and its key, the
+organization's own, is entered on credential-api's page. Edit model shows
+the owner and visibility read-only (`ModelOwnerSummary`): a model does not
+move between owners or namespaces; a new one is added there instead.
+
+The model form (`NewModelPage`, `ModelConfigFormFields`, `EditModelPage`) collects only model metadata. OpenAI, Anthropic, Gemini, Ollama and the native AnthropicVertexAI and GeminiVertexAI providers are editable. Vertex models take a Google project and location; LLM gateway metering, rate limits and spend reporting are unavailable for their direct Google calls. Other unsupported providers remain read-only.
+
+**An organization's model has its settings.** New model and Edit model show a Settings section for an organization's model: the token limit of an answer (providers whose ModelConfig block has `maxTokens`: Anthropic, AnthropicVertexAI, AzureOpenAI, Mistral, OpenAI) and prompt caching with its cache time, 5 minutes or 1 hour (Anthropic, Bedrock), as agent-manager's `internal/agents/model_settings.go` lists them. A new Anthropic model starts with caching on for 5 minutes, agent-manager's default. A create sends the settings of its provider; an edit sends only the settings and the display name that changed, so an omitted one keeps its stored value, and a cleared token limit or display name is sent as `0` or `""`, which removes it. The portal shows and sends them only where the `set_organization_model` schema lists `maxTokens`, `promptCaching` and `cacheTTL` (agent-manager 3.1.0 and later); elsewhere the fields stay hidden and no argument is added. A refusal that names a setting (`invalid_request`, from the API server's strict dry run) shows under that setting, or, for a setting the provider lacks, in the page's alert.
+
+**Every model write goes through agent-manager.** Installation and organization models use `set_organization_model`, `replace_organization_credential` and `delete_organization_object` as the person. The portal checks the manager tool schema and refuses an incompatible version. It never creates, patches or deletes model credential Secrets through its Kubernetes client. A new model's write (New model) sends `create: true`, so a model of that name made since the form's list read is refused with `already_exists` instead of changed; the page then says the name is taken. Every agent-manager release with the model fields the schema check requires (3.1.0 and later) takes `create`; the portal still sends it only where the tool schema lists it, so a release without it is never sent an argument it would refuse. Installation writes require cluster-admin authorization; organization writes require the organization admin role. Helm and Flux ownership guards still apply. Deleting a model retains its credential Secret.
+
+**Keys are entered on credential-api's page.** A new model, Replace key on a model's page, Edit model's new key, Set as default on a model without its key, and Replace credential on Customize › Network policies call `set_organization_model` or `replace_organization_credential` with MCP URL elicitation declared and `waitForPage` (`MusterCallOptions`). agent-manager answers a write that needs a key with a URL elicitation for credential-api's page (through muster); after the person consents, the portal opens the page in a new window and waits. The credential service may ask the person to sign in. When agent-manager asks for the same page again because the key is not saved yet, the portal offers to continue, open the page again, or cancel. The call answers once the key is saved, with the finished write (`ResourceResult`): the portal never sees a value, and keys never enter the model form, MCP arguments, browser storage or analytics. When the person cancels or declines the page, the portal still sends that answer (agent-manager then writes nothing) and ends the write with `MusterInputNotAcceptedError`, which the portal shows as an informational cancellation. An unfinished write that still answers `pending` also gets an informational notice. In GitOps mode the portal shows the pull request once it opens, and the change takes effect after merge and Flux reconciliation. A replacement writes only the referenced Secret.
+
+When a new GitOps model needs a key, Backstage asks agent-manager to check the proposed write before opening the credential window. If the repository treats the model filename as a Secret, the error appears under the technical name.
+
+The provider is fixed during editing. Changing the model ID preserves its credential. Keyless OpenAI-compatible endpoints and Ollama do not receive placeholder Secrets. Set as default uses the same manager tool in either scope and preserves keyless models. The Models routes read the organization directory to resolve ownership and target the correct scope.
+
+**A refused portal session** (`PortalSessionEndedError`, `lib/portalSession.ts`).
+The portal's backend refuses a session token it cannot verify, for example
+after a restart of a portal without a database, whose signing keys live in
+memory: a 401 whose body names Backstage's `AuthenticationError`, before any
+plugin route runs. `AgentManagerClient` (through muster-backend, where muster's
+`MusterUnauthorizedError` keeps the body's `errorName`) turns it into an
+error that says, in plain words, that the session ended and to reload the
+page to sign in again; nothing was sent. New and Edit model and the model
+page show it with a Sign in again button (`PortalSessionEndedAlert`); the
+organization page's dialogs say it in words only
+(giantswarm/backstage#3492). The kagent routes (`KagentApiClient`), the model-manager,
+cluster-manager, toolchain-manager and workspace-manager clients, the served
+model try and the tool catalogue reads through muster do the same
+(giantswarm/backstage#3506). The Sessions page and rail, the session chat (a
+read, a send, an answer, a Stop), the agent's sessions, toolchains, workspaces,
+served models, GPU node pools, the Tools step, Serve model and Pull model, the
+workspace editor and the Toolchains tab show `PortalSessionEndedAlert`; a page
+that gathers reads of many sources asks the query cache whether one of them was
+refused that way (`usePortalSessionEnded`) and shows the alert one time (the
+workspace editor above its form, which it keeps). Such a read is not retried.
+A refused load or pull says it in words only (giantswarm/backstage#3565). The
+agent-platform backend never answers Backstage's `AuthenticationError` itself:
+an installation's refusal of the person's token (kagent, its gateway, Mimir)
+and a missing installation token, on the kagent, try and credential routes,
+are `InstallationAuthenticationError`, a 401 that keeps its own message. The status and the error's name decide, never the text.
+
+For a Helm-rendered model, Technical details name the release from the
+CR's `helm.toolkit.fluxcd.io/*` labels and `meta.helm.sh/*` annotations. Where
+a Flux HelmRelease rendered it, the page reads that HelmRelease with the
+person's token and shows its chart, applied version and Ready state, linked to
+the gs deployment page (`deploymentDetailsExternalRouteRef`) when gs is
+enabled. A release Helm installed without Flux has no resource to read, so
+only its name shows.
+
+**Delete refuses while referenced.** The mutation lists the namespace's
+`Agent`s fresh and refuses while any references the model. A failed read also
+refuses, because deleting a referenced model breaks every agent on it.
+
+### Organizations
+
+An organization is one `Organization` (`security.giantswarm.io`,
+cluster-scoped) with the Agent Platform on, identified by its name alone:
+its page is `/organizations/<installation>/<name>`. The Organizations page
+lists what agent-manager's `list_organizations` answers, each organization
+one time. agent-platform-operator keeps the organization's namespace and
+reports it in the object's status; the portal reads it from agent-manager's
+answers and never computes it.
+
+The page has one tab, Members (the index, `ORGANIZATION_PAGE_TABS`). The
+organization's muster connectors are on the Connectors list, filtered by
+their owner, where `…/connectors` leads; its network policies are on
+Customize › Network policies, filtered by owner. The former `…/egress`
+address lands on Members, as any unknown tab does.
+
+**Create organization** (in the page header, where the person may create an
+`Organization` on an installation) asks for the name, a display name and
+the admins: identity provider groups and people, one per line, both
+optional. agent-manager writes the object with its admins in `spec.admins`
+and does not wait for the operator, so the new organization's page opens at
+once and says that it is not ready until the operator reports its
+namespace. The list marks such an organization "not ready yet"; its page
+reads it again every 10 seconds, for five minutes at most, until it is.
+
+Where the installation's agent-manager opens pull requests for organizations
+(`get_info` reports `commit` and `organizations`), the dialog also asks how
+to create it: **with a pull request** in the installation's repository
+(`create_organization` with `mode: commit`), or **directly**. The pull
+request is shown first and selected (`ORGANIZATION_CREATE_MODES` in
+`lib/organizations.ts` holds the order). The choice stays, and the dialog
+says so: agent-manager changes an organization created with a pull request
+with pull requests from then on, also its models, members and connectors,
+and one created directly directly. After a pull request the dialog shows it
+and opens no page: the organization is created once the pull request is
+merged and Flux applies it, and only then does the Organizations page list
+it. Until `get_info` answers, the dialog creates nothing. A refusal, also the one of an
+installation where agent-manager has no organizations repository, shows in
+agent-manager's words.
+
+**Admins.** The admins are the `Organization`'s `spec.admins`; the operator
+binds them to `agent-platform:admin` in `organization-admins`. The Members
+tab lists the other members first, by role (Agent platform editor, Agent
+platform user), without the admins that come from `spec.admins`, and
+shows those in an Admins section at the bottom, to everyone who reads the
+organization (from the member list where the person does not manage it).
+The person who manages it edits them in place: Add group and Add person
+open a field for one admin, which Cancel, Escape and a successful add
+close. Each add, and each Remove
+once confirmed (with a warning for their own entry and for the last
+admin), sends both kinds whole to `update_organization` (`adminGroups` and
+`adminUsers`). For an organization applied from git that opens a pull
+request, and the section takes no other change until the admins
+agent-manager reports differ, so a second pull request cannot undo the
+first. An organization whose Flux labels agent-manager cannot confirm
+(`gitOpsUnconfirmed`: the Kustomization they name is gone, has no inventory
+yet, nobody may read it, or the read failed; agent-manager 4.3 and later)
+is changed the same way, since Flux may apply it and agent-manager refuses
+a live write: its admins, and its content (models, connectors, egress
+policies, members, credentials), go by pull request
+(`isAppliedFromGit`). The note above the admins says so in plain words,
+with agent-manager's reason open under "What agent-manager reports". An
+older agent-manager sends no such field, and nothing changes there. Add
+member, under the table,
+opens a form that offers the editor and user roles only: admins change in
+the Admins section alone. Every field that takes a group or a person
+explains that it starts with the Dex connector's name and a colon; the
+portal does not check it.
+
+**Delete** asks for the organization's name, and lists what the delete
+erases as `get_organization` answers it, the organization namespace and
+organization-operator's `org-<name>` namespace included where it runs. An
+organization applied from git (`gitops`), or one whose labels
+agent-manager cannot confirm (`gitOpsUnconfirmed`), is deleted by a pull
+request instead (`organizationDeleteMode`), without the typed name; for the
+second the dialog says why, with agent-manager's reason.
+
+**The tools take the organization's name.** agent-manager's tools address
+an organization by its name (`organization`), never by its namespace:
+the member tools and `list_organization_connectors` take it alone, the
+model tools (`set_organization_model`, `replace_organization_credential`,
+`delete_organization_object`) take it or none for the installation's
+models, and the agent tools (`get_agent`, `create_agent`, `start_session`
+and the others) take it for an organization's agent and `namespace` for the
+installation's own platform namespace. `AgentManagerClient` sends it: the
+organization page passes the name it shows, and a call that starts from a
+namespace (an agent or a model read from the cluster) finds the
+organization in the cached `list_organizations`. A model write in a
+namespace that is neither the installation's models' nor a listed
+organization's is refused before the call. The answers carry
+`organization`; the namespace is a detail. agent-manager answers an
+organization it cannot use in its own words: not found, the Agent Platform
+not enabled for it, or not ready yet. A new organization's page asks for
+none of its content until the operator reports its namespace. The
+Kubernetes proxy still takes the namespace.
+
+### Public agents
+
+Every organization has a public namespace beside its organization namespace,
+where its admins share agents with every person on the installation
+(giantswarm/giantswarm#39343). The portal names a public namespace's
+organization only from agent-manager's answers, never from the namespace's
+name: `publicNamespace` of `list_organizations` for the person's own
+organizations, and `list_agents` with `public: true` and no `organization`
+for every other one. That listing names only the public namespaces that hold
+an agent or an MCP server, so an empty one shows nowhere. The organization
+directory (`OrganizationDirectoryProvider`) reads both and answers
+`publicOwnerOf` and `publicAgentsOf`, apart from its `directory` of
+organization namespaces: a tool that takes an organization from `directory`
+acts on the organization namespace.
+
+- **The agent lists.** The namespaced read of Agents also reads the public
+  namespaces `list_agents` names, and the public agents join the rows
+  (`withPublicAgents`): one row for each agent, from the read, and from
+  `list_agents`' summary only where the read cannot speak for the agent
+  (`publicAgentsToJoin`): the installation's read has not answered or
+  failed, it did not answer in the agent's namespace (a namespace that
+  refused the person's list), or agent-manager says the agent's release has
+  rendered no Agent (`exists: false`: a first install still running, or one
+  that failed, which the row shows as Not ready with the release's message).
+  A release being uninstalled makes no row, and an agent the read held and
+  then lost while the list is open makes none from the listing it was lost
+  under: the list reads the listing again at once, and only a listing that
+  answered after the loss names it again. So a cached summary never brings
+  back an agent deleted while the list is open. The list also reads the
+  listing again every minute while it names public agents, as it reads the
+  Agents, so a row from a summary follows a failed install or a deletion
+  made elsewhere. Such a row names its
+  organization as its owner ("Owner: <organization>", also where the list
+  has one owner) and carries the **Public** badge. What the badge means,
+  that the organization shares the agent with everyone and that it may use
+  the organization's credentials, is the name's tooltip and the link's
+  description. The agent's page names the organization with the badge and
+  an info icon that says the same; the name links to the organization's
+  page only where the person's organizations list it. Where the person may
+  not change a public agent, the page's alert (and the edit page's) names
+  that organization's admins as the ones who do, never the platform team:
+  only they write in its public namespace.
+- **The tools.** `AgentManagerClient` sends every agent tool on a public
+  namespace, `start_session` included, with `organization` and
+  `public: true`, never with `namespace`, which agent-manager refuses. Where
+  `list_agents` cannot be read, no namespace is public: the call goes with
+  the namespace, and agent-manager refuses it with the organization's name.
+- **The notice.** Before a person's first session on a public agent of an
+  organization they are not a member of, `useCreateSession` asks first
+  (`PublicAgentNotice`, which the organization directory hosts): the
+  organization, the agent's tools as they resolve for the person (its
+  toolset as its row carries it, else as `get_agent` answers it), and that
+  the agent acts as them, with their rights. **Start session** starts it;
+  **Cancel** starts nothing and keeps the prompt. A member
+  (`list_organizations`' `member`) and a person with a session of the agent
+  on the installation get no notice. The decision reads the answers that
+  place the start, not a page's snapshot, and the start goes where it was
+  decided. Where the agent's place or the person's membership cannot be
+  read, nothing starts and the reason shows; where the sessions cannot be
+  read, the notice shows; where the page cannot show it, nothing starts.
+  While this is decided the start counts as under way, and a second press of
+  the same submission answers the first.
+- **The toolset picker.** The Tools step offers muster's own servers, the
+  servers of the agent's own namespace, and the servers of every public
+  namespace `list_agents` names (`connectorsForTenant`), the agent's own
+  organization's among them. A toolset names such a server as
+  `server:<public namespace>/<name>`. Its card names its organization
+  ("Owner: <organization>") with the Public badge, whose info icon says
+  that the organization shares the connector with everyone and that it may
+  use the organization's credentials; it is not marked as the
+  organization's own, which stays for the agent's own organization
+  namespace. A change of the agent's owner keeps it, with the tools picked
+  one by one from it (`tool:x_<public namespace>_…`, its Read-only), and so
+  does a change between the **Organization** and **Public** visibilities on
+  the same environment; another environment drops both (`selectionForTenant`). The
+  form records the public namespaces of the tools picked one by one once the
+  organization directory names them (`publicToolNamespaces`, kept in the
+  draft), so another environment drops them also where the directory cannot
+  say at that moment that their namespace is public: it still reads the
+  environment left, that read failed, or the installation inventory cannot
+  read it. Where
+  the person may not list MCPServers cluster-wide, `useMusterServers` lists
+  them in each public namespace the listing names; a namespace whose list is
+  refused or fails adds nothing and shows no error. The agent page's
+  Toolset names the organization and the badge beside such a selector.
+- **Tool names in rows.** Under a connector, the Tools step's catalogue and
+  every resolved list (`ToolsetResolutionList`: the step's resolved list and
+  _How it asks_, the review, the agent's Tools tab) name a tool within its
+  connector, without the `x_<server>_` prefix (`localToolName`): by the
+  prefixes of the connector's MCPServers, or for a server no MCPServer
+  describes by muster's key for it, never by guessing where a name's server
+  part ends. The full name is in a tooltip on the row's checkbox, link or
+  name, on hover and on keyboard focus, and is its accessible description;
+  the search matches it. Two tools of one connector that would read the same
+  keep their full names (`shownToolNames`). The rows sort by the name they
+  show. Selectors (`tool:x_…`) and the platform tools keep the full name.
+- **The New agent form.** Under Owner, **Visibility** offers
+  **Organization** (preselected) and **Public**, as New model does
+  (`VisibilityField`), where some organization offers the person its public
+  namespace: one `list_organizations` names as a member, with a
+  `publicNamespace` that `get_info` lists among the person's `managed`
+  namespaces (an access review as the person), and whose changes are not
+  off (Pending erase, Erasing). Today these are the organization's admins.
+  For an organization that does not, Public is disabled with "You may not
+  create public agents for <organization>."; for the platform the field is
+  disabled with "Only an organization’s agent can be public.". Public is
+  picked only where the public namespace is known to hold a model
+  (`list_model_configs`): with none yet it is disabled with that reason and
+  a link to New model to add a public model first; while the models are
+  read, or where the read failed, it is disabled with that reason. A
+  visibility chosen stays over a change of owner where the new owner offers
+  it. The form holds the pick (`publicAgent`, kept in the draft) and offers
+  that place alone; Organization offers the person's organizations again.
+  A draft that holds a public place the person may no longer create in
+  says so, with **Choose another owner**. Moving between Organization and
+  Public keeps the Owner and Visibility fields and the focus where they are.
+  Review names the Owner, and the Visibility where Details asked for it. The create goes out with `organization` and `public: true`,
+  live or by pull request.
+- **The agent's page.** Its actions menu offers **Make public…** on an
+  agent of an organization namespace and **Limit to <organization>…**
+  (its display name) on a public one (`useAgentMoveOffer`, the words from
+  `agentMoveWords`), where the person's
+  SelfSubjectAccessReviews allow creating HelmReleases in the target and
+  deleting them in the source (`usePublicNamespaceAccess`, today the
+  organization's admins), the agent's other writes are offered, and the
+  organization's changes are not off. Not for an agent being removed, nor
+  while `get_agent` has not said who owns it. The move calls `move_agent` (`to:
+public` or `private`). Its dialog (`MoveAgentDialog`) shows the move's dry
+  run first: one sentence on who can use the agent then (everyone on the
+  installation, or only the organization's members), that its page moves
+  to a new address, the person's own sessions that end, that every other
+  person's end too (counted where kagent lets the person list them, a
+  platform admin), the connectors the tool list names outside the public
+  namespaces, and agent-manager's notes. Its title and confirm use the
+  menu's words (**Make public**, **Limit to <organization>**); the confirm
+  moves it and opens the agent's page at its new address, since its
+  namespace changed; **Cancel** moves nothing. An agent applied from git
+  moves by pull request, which the dialog shows. A refused dry run offers
+  no confirm.
+  - **The model of a moved agent.** The two namespaces of an organization
+    have models of their own, often named differently. Where the target has
+    no model of the agent's name, agent-manager 4.2.0-rc.28 and later
+    (giantswarm/agent-manager#569) switch the agent to the target's default
+    model and name the switch in the dry run's `modelChange` (`from`, `to`,
+    `reason`). The dialog shows it before the person confirms ("Its model
+    changes from claude-sonnet to claude-haiku", and why, in plain words)
+    and leaves agent-manager's note that repeats it out of the notes. After
+    a live move the toast names the model the agent now runs on; after a
+    move by pull request the dialog says it runs on that model once the
+    pull request is merged. A target with no default model (none, or
+    several marked as the default, or no model at all) refuses the move:
+    the dialog says so in plain words with the agent's model and what to do
+    under Customize › Models (`moveModelRefusal`, pinned to agent-manager's
+    wording; any other wording shows as agent-manager says it), and offers
+    no confirm. An older agent-manager sends no `modelChange` and
+    refuses a model the target lacks in its own words: the dialog shows
+    those, as before.
+- **The organization's page.** Its agents are on Customize › Agents and
+  its models on Customize › Models, each with the Owner filter; the page
+  has no Agents or Models tab, and their former addresses
+  (`/organizations/<installation>/<organization>/agents` and `/models`)
+  open Members.
+  - **Public models.** They are on Customize › Models. New model offers
+    the public namespace as an Owner to whom the cluster lets create
+    ModelConfigs there, and the model's page offers Replace key in its
+    actions menu where they may also update Secrets there (see "Model
+    management"): the organization's model and credential flow with
+    `public: true` on `set_organization_model` and
+    `replace_organization_credential`; the key is entered on the credential
+    form. The client also finds a public namespace's organization in
+    `list_organizations` for a model write that names the namespace alone.
+    The model's page shows the Public badge and offers **Edit**, **Set as
+    default** and **Delete** where the person's access review and agent-manager's dry run
+    allow them, as for a model of the organization namespace: the page's
+    checks (`modelOrganizationOf`, which `modelConfigEditOwner`,
+    `isListenerRouted` and `isEditOwnerUndecided` read) take a namespace for
+    a public one only where `list_organizations` names it as the
+    `publicNamespace` of one of the person's organizations, never by its
+    name, and every write goes out with `organization` and `public: true`
+    (`modelPlaceArguments`).
+  - A public write in mode commit that agent-manager refuses because the
+    organization's content path has no kustomization file (an organization
+    created directly has none) shows that in plain words, with the folder
+    and the repository (`contentNotKustomized`), on the create, the model
+    and the move alike.
+- **Usage.** The organization is the cost centre of its public namespace
+  too: its spend has a private and a public line, each by person in a
+  calendar month (see "Usage"). The Usage page charges a public namespace to
+  its organization only where the installation's `list_organizations` names
+  it as the organization's `publicNamespace` (`publicNamespacesOf` in
+  `lib/usageOrganization.ts`): the By organization row and the Organization
+  select fold it into the organization, and the organization's narrowed
+  queries match both namespaces
+  (`agent_namespace=~"<namespace>|<public namespace>"`). Overview and Cost,
+  narrowed or not, and the select's
+  options wait for that listing, so an organization's figures never show
+  first without its public line and then change. Any
+  other public namespace, one of an organization the person is not a
+  member of (`list_agents` names its organization, but not its organization
+  namespace) or one no listing names, stays a namespace of its own, by its
+  name. Who sees what does not change: the page shows every organization's
+  spend to everyone who can read the environment's metrics, as before.
+
+### The serving layer (Model hosting)
+
+**Model hosting** (Customize → Models → Model hosting) shows what is served, or
+downloaded and ready to serve, on installations with a serving layer. It merges
+_serving sources_ in `ServingProvider` (`lib/serving.ts`: `ServedModel`,
+`ServingCapabilities`, `ServingSourceSnapshot`, `findServedModel`,
+`mergeServingSnapshots`):
+
+- **KServe CRs** (`useKServeServingSource`): `LLMInferenceService`s
+  (`serving.kserve.io/v1alpha2`), nodes and workload pods
+  (`app.kubernetes.io/part-of=llminferenceservice`,
+  `app.kubernetes.io/name=<object>`), read with the person's RBAC on
+  installations serving `serving.kserve.io`. Read-only, plus the GPU capacity
+  panel. The installation's model-serving discovery ConfigMap supplies the
+  accelerator resource name and the models Gateway.
+- **model-manager** (`useModelManagerServingSource`): on installations whose
+  muster lists [model-manager](https://github.com/giantswarm/model-manager),
+  read through its `x_model-manager_*` tools as the person
+  (`ModelManagerApiClient`). model-manager fronts a serving backend (Ollama on a
+  laptop agentlab, KServe on a GPU install) and reports **capability flags**
+  (`list_backends`).
+
+**Everything beyond the table follows the capability flags, never the backend
+name.** `pull` adds _Pull model_ and the downloads list (with `search`, _Import
+from Hugging Face_ instead); `load`, `unload`, `delete` and `wire` fill the row
+menu; `nodeInventory` renders the GPU capacity panel. An Ollama backend without
+a GPU panel, presets or fit check is therefore ordinary state. Optional columns
+(Size, Memory, Features, Node, GPUs) appear only when rows carry the data.
+Header actions are in `ModelHostingActions`, headline figures in
+`ModelHostingKpis`. Each create flow is a page of its own
+(`HostingFlowRoutes`): `serve`, `import`, `pull`, `add-backend` and
+`capacity/add-pool` under `/customize/models/hosting`.
+Serve model reads its seed (`installation`, `backend`, `cluster`, `pool`,
+`model`) from the query.
+
+**One actions menu per row** (`ServedModelActions`), following the
+capabilities and the row's state. **Stop serving** goes through model-manager
+where it operates the row (which also removes the ModelConfig it created), and
+otherwise deletes the CR with the person's RBAC (ModelConfigs stay). _Remove
+model config_ is withheld for a ModelConfig model-manager only recognises
+(`modelConfig.managed: false`): it never deletes what it did not create.
+
+**KServe through model-manager** (`backend: kserve`): the inventory is the
+per-node download cache plus the LLMInferenceServices. A cached model nobody
+serves is an `available` row named after its Hugging Face repository. A served
+one is named after its LLMInferenceService and takes its readiness and serve
+timeline. Where the person can also read the CR, the two rows are folded into
+one (`mergeServingSnapshots`, by namespace and name, never by host, since every
+routed model answers on the models Gateway's one host). The GPU panel adds each
+node's memory budget and model cache (`list_nodes`).
+
+**Import from Hugging Face** (`search` + `pull`; `ImportModelPage`) searches
+the hub (`search_models`) and checks fit for a preset and node (`check_fit`:
+weights from the hub's file tree plus the preset's overhead against the node's
+memory budget). A model that does not fit cannot be submitted; a gated one
+needs the installation's hub token. The download is a pre-warm `pull` with
+`preset` and `node`. Serving it afterwards uses the same preset, whose name is
+the LLMInferenceService's and the cache directory's, so the weights are found.
+
+**Readiness** is backend-neutral: `ready`, `available` (downloaded, not in
+memory; Ollama loads it on the first request), `notReady`, `pending`. A model
+without the `tools` feature is flagged, because agents cannot use it.
+
+**APIs a served model answers** (KServe, model-manager 1.1.0 or newer): a Ready
+model reports the interfaces its server registered (Chat completions,
+Responses, Messages, count_tokens, Embeddings, from vLLM's route list) and the
+runtime version. With the platform's LLM endpoint (model-manager 1.2.0 or
+newer) a model also reports its **public name**, the `model` a client sends,
+and the endpoint URL; the ModelConfig reaches the model there. At Ready the
+timeline offers one `curl` per interface with the right auth: the person's Dex
+token on the models Gateway, an LLM-endpoint API key outside the cluster, none
+in-cluster (`lib/servedModelApi.ts`).
+
+**Pulling** starts a job (`pull_model`) that the downloads panel polls every
+2 s (`list_jobs`) until it reports the outcome and the ModelConfig it wired.
+Jobs live in model-manager's memory. A second pull of the same reference joins
+the running job.
+
+**ModelConfig linkage** uses one matcher (`findServedModel`), most exact first:
+
+1. the ModelConfig the backend created for the model (`modelConfig`);
+2. the endpoint hostname plus the ModelConfig's `model` id (an Ollama host
+   serves every tag on one hostname; agentlab's `qwen35-local` resolves to
+   `qwen3.5:9b` this way);
+3. the endpoint path (`/<namespace>/<name>` on the models Gateway);
+4. the single served model on that host.
+
+A Gateway path naming no listed object, or a workload hostname nobody serves,
+reads as a missing LLMInferenceService (`resolveClientServing`).
+
+**Mixed installations.** Sources are merged: a model both list is one row,
+capabilities are OR-ed per flag, GPU nodes are one row per node, and
+model-manager decides the backend label. agentlab, with KServe CRDs next to a
+model-manager, is exactly this case.
+
+**How the portal reaches model-manager.** There is no model-manager URL, REST
+client or proxy route. Every call is one `x_model-manager_<tool>` call through
+`musterApi.callTool()` with the person's token for the installation's muster;
+model-manager forwards the Dex token, so writes land as the person. An
+installation has model-manager when its muster lists the `model-manager`
+MCPServer (`core_mcpserver_list`, `useModelManagerInstallations`); no portal
+config names it. Serving is `load_model` as the person: model-manager composes
+the `LLMInferenceService` from the preset onto the platform's
+`LLMInferenceServiceConfig`s and wires the ModelConfig. Refusals arrive as
+`"<code>: <message>"` and map in `lib/modelManagerBackends.ts`:
+
+| Code            | Error                     | Meaning                          |
+| --------------- | ------------------------- | -------------------------------- |
+| `not_found`     | `NotFoundError`           | —                                |
+| `unsupported`   | `ForbiddenError`          | The capability was never offered |
+| `conflict`      | `ConflictError`           | Name the backend                 |
+| `does_not_fit`  | `PreconditionFailedError` | A verdict, not a fault           |
+| `backend_error` | `ServiceUnavailableError` | —                                |
+
+muster's "not connected" answers become `ModelManagerNotConnectedError`, shown
+as an error rather than a connect flow.
+
+**A read that needs the person's sign-in to a connector.** GPU node pools and
+the model cache are read through cluster-manager with the person's own grant.
+When muster-backend answers such a read `401` with the reason
+`server_sign_in_required` (see the muster-backend README), the card says
+"Sign in to cluster-manager to see GPU node pools" (or "… the model cache";
+the Add GPU node pool page's cluster list "… to list the clusters on
+<environment>") with the connector's Sign in, per environment, instead of an
+error. The sign-in is muster's usual flow (`ServerSignIn`); once it lands every
+`['muster', …]` query is read again, so the card fills in without a reload.
+Other pages that read through a connector use the same pieces from the muster
+plugin: `splitConnectorSignIns` on their per-installation failures and
+`ConnectorSignInAlert` for each connector it returns (`onSignedIn` re-reads
+queries outside the `muster` prefix).
+
+A connector that comes with the portal sign-in (SSO) has nothing to sign in
+to: the alert then reads "Could not connect to <connector>" and fills in once
+muster connects it.
+
+The muster client refreshes the forwarded installation token once less than a
+quarter of its lifetime is left and sends the refreshed token with every call
+to that installation while it lasts (a refresh that came back no better is not
+asked again for 30 s). It never sends a token past its `exp`. A `401` for a
+missing, expired or rejected token is refreshed and sent once more. No query
+retries a muster `401` or a gone portal session with backoff
+(`shouldRetryMusterQuery`, which agent-platform's query client builds on, reads
+through the `cause` the cluster-manager, model-manager, agent-manager and
+workspace-manager errors keep); a token mint that failed otherwise is retried.
+The Workspaces tab offers the workspace-manager sign-in from the same `401`
+reason.
+
+**Try it** is the one model call the portal's backend makes itself
+(`POST /served-models/try`, `tryRouter.ts`), because the browser cannot post to
+the models Gateway cross-origin. It sends two chat completions to the endpoint
+model-manager reports, for the ModelConfig's `spec.model`: one without a token
+and one with the person's installation token
+(`backstage-served-model-authorization`). The route accepts only endpoints
+under the installation's `gs.installations.<name>.baseDomain` and sends the
+token nowhere else.
+
+### Skill discovery
+
+Where the installation's muster lists skill-manager, the portal lists and
+reads skills only through it, as the signed-in person: `x_skill-manager_list_skills`
+(skills and plugins, with each plugin's `format`), `get_skill` and
+`get_skill_file` (`SkillManagerClient`, `useSkillSource`). skill-manager's
+sources are then the only skill list; a private repository the person's GitHub
+login cannot read lists nothing and carries the reason, which the skills step
+shows. The wizard and the agent pages read the agent's installation, the other
+pages the home installation.
+
+Where skill-manager is not deployed (deprecated): skills come from
+`agentPlatform.skills.repositories`: github.com through the
+REST API, any other http(s) host through a depth-1 git clone
+(`discoverAgentSkillsFromGit.ts`). A skill is any directory containing a
+`SKILL.md`; its frontmatter `name` and `description` drive the picker. Listings
+come from an in-memory cache (`SkillDiscoveryCache`), served stale when the
+upstream fails, and carry `readAt`, `stale` and `truncated`.
+
+Discovery runs in gs-backend (`GET /agent-skills?repoUrl=…`,
+`src/agentSkills/discoverAgentSkills.ts`), authenticated with the GitHub
+integration (public repositories also work anonymously). `useSkillCatalog`
+aggregates all repositories, and one failing repository does not fail the rest.
+
+The read routes (`/agent-skills`, `/agent-skills/content`,
+`/agent-skills/content/file`) answer only for configured repositories and
+return 400 for any other, because they read with the portal's own GitHub
+token. On a cache miss, a read at a commit goes through `UpstreamReadGuard`
+(`src/agentSkills/upstreamReadGuard.ts`): it remembers a 404, 409 or 422 for
+five minutes, shares concurrent reads of one key, and runs at most two clones
+and four GitHub reads at once. Up to 32 more wait per pool; past that the route
+answers 503.
+
+Skill selection is its own step because repositories get large (one internal
+repository holds 100+ skills):
+
+- **Grouped by repository, then subfolder** (`src/lib/skillGrouping.ts`): the
+  skill's own directory and structural `skills` segments are dropped, so
+  `plugins/gs-base/skills/registries` groups under `gs-base`. Root-level skills
+  render without subgroups. No per-repository configuration.
+- **Search keeps the grouping** (`matchesQuery` from `ui-react`, token-boundary
+  prefix matching, AND semantics). Expansion is controlled and re-seeded when
+  the query or the matching set changes: a search opens every matching
+  repository; without a query only a catalogue up to `AUTO_EXPAND_MAX` opens.
+  bui's `defaultExpandedKeys` applies only on mount, so without this a collapsed
+  repository would hide its matches.
+- **A selected count and the review summary** name the selection, because a
+  query can hide every selected card.
+
+`NewAgentPage` calls `useSkillCatalog()` to start discovery during step 1 and to
+decide whether step 2 exists.
+
+**Skills are pinned at discovery time.** The route resolves the ref to its head
+commit (`GET /repos/{owner}/{repo}/commits/{ref}`, `sha` media type) and reads
+the tree and every `SKILL.md` at that commit, so the listing is one snapshot
+and every skill carries its `commit`.
+
+A selected skill becomes a chart 1.x `skills[]` entry,
+`{ name, path: <skill dir>, git: { url: repo, commit } }` (`lib/agentSpec.ts`,
+`skillEntryOf`). The portal sends the commit, never a branch, so what the
+person picked runs until they update it. Root-level skills omit `path`; agents
+without skills omit `skills`. There is no per-skill credential.
+
+**Plugins.** The Skills step lists the plugins of the same repositories below
+the skills (`PluginCards`), Claude Code plugins and Agent Plugins packages as
+two groups, one row per plugin, with a search over the plugins' names and
+their skills' names and descriptions that opens every plugin with a matching
+skill. A plugin becomes a `plugins[]` entry pinned like a skill,
+`{ path, git: { url, commit }, skills? }` (`lib/plugins.ts`, `pluginEntryOf`).
+
+- A Claude Code plugin (`.claude-plugin/plugin.json` only) has one checkbox and
+  no selection: it loads whole, with its commands, hooks and subagents, on the
+  `claude` Harness only. Its row folds out its skills without checkboxes, read
+  from the skill catalogue.
+- An Agent Plugins package (a root `plugin.json`) loads only the skills named in
+  `skills`, on every Harness. A directory with both manifests is one, `claude`
+  included, because kagent reads the root manifest first. Its row folds out its
+  skills as cards to pick, and its checkbox picks every skill it lists at the
+  commit shown (mixed while only some are), pinning the package to that
+  commit, an edited agent's too. agent-manager takes no marker for the whole
+  package (giantswarm/giantswarm#39190), so the entry names each skill, and a
+  skill added to the package later is not included until it is picked.
+- An edited agent's entry without `skills` for a package pinned to an older
+  commit (picked while the directory was a Claude Code plugin there, where it
+  loads whole) shows the package checked and its skills checked and disabled.
+  Clearing the checkbox removes the entry; skills picked afterwards are pinned
+  to the latest commit. The same entry at the commit shown loads nothing, and
+  its row says so. Picked names the package no longer lists are named under
+  the row and left out of its count. A Claude Code row whose pinned entry
+  names skills says the agent loads only those.
+
+**Private skill repositories.** Discovery reads GitHub's `private` flag of
+each repository (`GET /agent-skills` answers `private`), and the Skills step
+marks a private repository and its skills. agent-manager gives every agent
+with a git skill the installation's credential Secret (key `token`, in the
+agent's namespace; `get_info.skillsGitAuthSecretName`, kept filled with a
+GitHub App token when `get_info.skillsGitAuthMint` reports it) unless the agent
+names its own `gitAuthSecretName`, so the wizard asks for nothing: with a
+private skill picked, the Skills step and the review name the credential the
+agent fetches it with, and warn without blocking when the installation has
+none or its token failed to refresh (`PrivateSkillsNote`, `lib/privateSkills.ts`).
+Edit and Update skills send no `gitAuthSecretName`, so the agent keeps its
+credential. On the agent's page, a `ResolvedRefs=False` naming a Secret of the
+agent's skill `credentialRef`s reads as the credential Secret missing (the
+agent recovers once it exists; `Agent.getFailure().missingSecret`), apart from
+`Ready=False ActorTemplatePending`, the boot not finished, which points at the
+worker's boot log (where a wrong token's refusal shows).
+
+### Adding, editing and evaluating a skill
+
+Skills change only through pull requests. `AddSkillPage`
+(`/customize/skills/new`) and `EditSkillPage`
+(`/customize/skills/<owner>/<repo>[/<dir>]/edit`) call gs-backend's
+`POST /agent-skills/pull-request` with the person's GitHub token
+(`useProposeSkill`). The route accepts github.com repositories only, and
+`canProposeSkillTo` (`lib/skills.ts`) mirrors that check in the UI.
+
+- **Add** creates the branch `add-skill/<name>` and puts `<name>/SKILL.md`. The
+  commit and the pull request are both `feat: add skill <name>`, so a squash
+  merge follows conventional commits either way. It answers 409 when the skill
+  name exists.
+- **Edit** (`kind: 'update'`) creates `update-skill/<directory as a slug>` (the
+  repository name for a root-level skill) and rewrites `<dir>/SKILL.md` with the
+  file's blob sha, keeping frontmatter keys the form does not show. The commit
+  and the pull request are both `fix: update skill <name>`. It answers 409 when
+  the default branch's file changed since the pinned commit, 404 when the file
+  is gone, and 422 when nothing changed.
+
+Either way, 409 also means the branch exists. The edit form is prefilled from
+`GET /agent-skills/content` at the pinned commit: through the contents API for
+github.com, and from discovery's clone otherwise, which answers 409 once the
+branch has moved on.
+
+**Evaluate with <agent>** starts a session with
+`metaAgents.skillEvaluation` (`useMetaAgentHandoff('skillEvaluation',
+'skillDetail')`) and opens it (see "Starting a session"). The first message names the skill, repository, path, commit and branch, and
+asks for a report and a pull request with improvements.
+
+### The runtime is a Harness
+
+The runtime picker (`HarnessPicker`, `lib/harnesses.ts`) lists the
+`harnesses.api.kagent.dev` of the chosen model's namespace, read with the
+person's RBAC. A card's title is the Harness's `ui.giantswarm.io/display-name`,
+else its runtime family (`spec.kagent`, `spec.claude`, `spec.codex` or
+`spec.byo`), with name and image beneath. The pick is the Harness name, which
+an Agent sets as `spec.harnessRef.name` and agent-manager takes as `harness`.
+
+The platform Harness (`get_info`'s `harness.name`) is listed first and is the
+default; picking it leaves `harness` out of the request. Any other pick is sent
+to `validate_agent` and `create_agent`. A single Harness shows read-only, none
+shows no section, and a failed read shows a warning. Changing the installation,
+or picking a model in another namespace, drops the pick. The Harness is fixed
+at create; the edit page shows it read-only. The field's words (`RUNTIME_LABEL`,
+`PLATFORM_DEFAULT_LABEL`, `harnessTitle`) live in `lib/harnesses.ts`, and its
+card (`HarnessSummary`) is the one Change Harness and the agent page's facts
+show. The review steps and the Details step's More options summary name the
+platform Harness by the same title and mark (`platformRuntimeLine`), or by the
+mark alone until its Harness is read.
+
+### Extra egress origins
+
+An agent reaches its model, MCP servers, skill and plugin sources and telemetry
+without configuration; everything else is closed. **Extra egress origins** (on
+create and edit) lists further HTTP(S) origins, one per line, carried by
+agent-manager as `egress` and rendered as `Agent.spec.egress`
+(kagent-dev/kagent#3019). Examples: `https://github.com:443`,
+`https://*.githubusercontent.com`. `*` matches exactly one host label and needs
+two labels under it; nothing opens every host. `lib/egress.ts` applies the
+CRD's rules client-side: an http(s) origin with a lowercase host and optional
+port, no path, at most 270 characters each, at most 64 entries, no duplicates.
+
+**Not on a coding Harness.** An agent on one (every runtime but `kagent`)
+reaches the platform's list for its Harness only, and agent-manager refuses any
+other origin (`guardCoding`), so the form shows a read-only Network access line
+in place of the field, as the EgressPolicy picker is hidden there.
+`useFormHarnessRuntime` decides both, reading the runtime where the runtime
+field does (`useRuntimeChoices`), the platform Harness included. While the
+runtime is unknown the field stays, and is checked and sent; once it is known
+to be a coding one the form stops checking it (`egressSetByPlatform`) and, on
+create, drops typed origins and picked EgressPolicies and says once what it
+removed (never kept in the draft). The platform's list itself is not shown
+yet: agent-manager does not report it (proposed as `get_info.harnessEgress`);
+`platformEgressOf` in `lib/harnesses.ts` is where it goes, and the line lists
+what it returns.
+
+### The review page is agent-manager's dry run
+
+The review page turns the form into agent-manager's create contract
+(`lib/agentSpec.ts` → `AgentSpec`: `namespace` = the ModelConfig's, `name` =
+the slug, `displayName`, `description`, `systemMessage`, `modelConfig`,
+`harness` when not the platform Harness, `iconUrl` from the avatar rule,
+`skills` pinned to commits, `toolset` from the Tools step — `tools` and
+`default` instead where agent-manager takes approval settings —, `egress` when set)
+and validates it (`useValidateAgent` → `x_agent-manager_validate_agent`). The
+answer is rendered verbatim:
+
+- **`manifests.helmRelease`** and **`manifests.ociRepository`** — the Flux
+  objects a create applies. The `OCIRepository` tracks the chart's **`1.x`**
+  range (`DefaultChartSemver`), so an agent never moves to 2.0.
+- **`errors[]`** — schema violations and failed preconditions (an unknown
+  ModelConfig, an unpinnable skill, a malformed selector). **Create agent** is
+  withheld while any is present; `notes` are shown as information. The
+  refusal (`ValidationRefusal`: "This agent cannot be created", "This change
+  cannot be saved" on edit, "This agent cannot be moved to {runtime}" in
+  Change Harness) leads with what to do and folds agent-manager's words under
+  Technical details. An egress origin refused on a coding Harness is
+  recognised by its wording (`codingEgressRefusal`) and named ("Claude Code
+  agents can only reach addresses the platform allows. Remove …"); any other
+  refusal gets a generic lead, until violations carry codes
+  (giantswarm/agent-manager#144).
+- **`manifests.values`** — the composed values, offered as the manual
+  fallback's `values.yaml` with a `helm install` command from `get_info`'s chart
+  (`ociUrl`, `latestVersion`).
+
+A full toolset adds a "Full gateway access" warning.
+
+The Tools step allows Continue while Muster checks the selection. Local
+validation errors and an explicit toolset refusal block Continue. The preview
+request times out after five seconds; a failed check offers a retry and allows
+Continue. Agent-manager validates the toolset again on save.
+
+`get_info` (`useAgentManagerInfo`) supplies the chart's OCI URL and range, the
+newest version, the platform Harness's name, the muster MCP URL (`muster.url`),
+the Flux ServiceAccount and the capability flags. The portal has no chart
+knowledge of its own; an empty system prompt is sent as absent, so the chart's
+default applies.
+
+### The seam: agent-manager over muster, as the person
+
+agent-manager speaks MCP only. muster registers it as the MCPServer
+`agent-manager` and exposes its tools as `x_agent-manager_<tool>`; the portal
+calls them with `musterApi.callTool(name, args, installation)`
+(`apis/AgentManagerClient.ts`), sending the person's token for that muster (the
+main-login token at home, the brokered one elsewhere). agent-manager therefore
+writes with the person's credentials: `managedFields` name the person, and
+their RBAC decides. There is no agent-manager URL or REST client in the portal.
+
+`classifyAgentManagerError` (`lib/agentManager.ts`) tells two failures apart:
+agent-manager's refusals (`<code>: <message>`, such as `forbidden`, `conflict`,
+`invalid_request`) become an `AgentManagerError` in its words; muster's "not
+connected" answers become `AgentManagerNotConnectedError`, and the page offers
+`ServerSignIn` for `agent-manager`. Reads use `['muster', 'agent-platform', …]`
+keys (`lib/queryKeys.ts`): never persisted, and re-read after sign-in.
+
+### Feature detection
+
+Only installations whose muster lists agent-manager (`core_mcpserver_list`
+through `musterApi.listServers`) are offered for creation
+(`useAgentManagerAvailability`, `useEnvironmentField`). One with models but no
+agent-manager is named with the reason. There is no fallback write path.
+
+### Deploy through agent-manager
+
+**Create agent** calls `create_agent` with the validated spec
+(`useCreateAgent`). agent-manager composes the `HelmRelease` (and the
+namespace's shared `OCIRepository` when missing), pins the skills, validates the
+values against the chart's `values.schema.json` and applies both as the person.
+No scaffolder task, `kube:apply` or portal-minted token is involved.
+
+On success the agent's page takes over (`useAgentCreatedHandoff`), and
+`AgentCreationProgress` polls `get_agent_status` every 3 s until the agent's
+Harness (`status.agent.harness`) has a verdict. The status card derives the
+same verdict from `status.harnesses[]`. A `not_found` right after the create is
+polled through. `ready` ends the poll. A `failed` verdict is shown but still
+re-read every 5 s, the pace the page reads a converging Agent at, because right
+after a create kagent can briefly report the agent's own tool server as an
+unresolved reference, and that clears to Ready without a reload. A read error
+ends the poll as before, and so does a `not_found` after a `failed` verdict:
+the agent is gone. agent-manager reporting the transient state as `progressing`
+is the proper fix (giantswarm/agent-manager#145). The installation's cached
+`kagent.dev` lists are invalidated after the write.
+
+A refused write stays on the review page with agent-manager's message:
+`forbidden` (RBAC), `conflict` (existing name, or a GitOps-owned namespace),
+`invalid_request`. The portal never passes `force`.
+
+**Commit** (a pull request to the owning GitOps repository instead of an apply)
+is `create_agent` with `mode: commit`, offered only when
+`get_info.capabilities.commit` is `true`. The result is the pull request URL,
+or `auth_required` with a link to connect the repository.
+
+### Shared OCIRepository per namespace
+
+agent-manager names the `OCIRepository` after the chart (`agent`): one
+`OCIRepository/agent` per namespace, one `HelmRelease` per agent (named after
+the slug). `create_agent` reuses an existing source
+(`created.ociRepository: false`), and delete keeps it while another release
+references it. Sharing is sound because every agent tracks `1.x`.
+
+### Namespace
+
+The `HelmRelease`, `OCIRepository` and rendered objects land in **the selected
+`ModelConfig`'s namespace** (for example the platform's, `get_info`'s
+`namespaces.default`): it exists, the platform
+Harness watches it, and the agent sits next to its model. agent-manager accepts
+only the namespaces it manages (`get_info.namespaces.managed`).
+
+### Flux multi-tenancy ServiceAccount
+
+Giant Swarm management clusters require a `HelmRelease` in a tenant namespace
+to name its ServiceAccount. agent-manager takes it from
+`flux.helmReleaseServiceAccount` (set by the Agent Platform chart, default
+`kagent-flux`) and reports it as `get_info.flux.serviceAccountName`. The portal
+keeps no copy.
+
+### What is gone
+
+Before 1.0 the portal composed manifests itself (`composeManifests.ts`,
+`useAgentChart`) and applied them through the `agent-deployment` scaffolder
+template (`useDeployAgent`). That code and the keys `agentPlatform.chart.*`,
+`agentPlatform.fluxServiceAccountName` and `agentPlatform.deployTemplateRef` are
+gone. `kube:apply` and `scaffolder-backend-module-gs` remain for other
+templates; `agent-deployment` no longer exists in
+`giantswarm/backstage-catalogs` main.
+
+## The installation scope
+
+Each view with an Environment selector has an **installation scope**:
+`'all'` (the default) or one pinned installation. There are two, siblings that
+never read each other's choice: **Customize** (`customize`: every tab and page
+under `/customize`, Models included) and **Usage** (`usage`). Each is a module
+store in the `gs-react` library (`useInstallationScope`,
+`plugins/gs-react/src/apis/installationScope/`) rather than a React context of
+one plugin, because the muster views are a different plugin with their own
+providers.
+
+- **Opt-in.** A view reads a pin only below a `SharedInstallationScope`,
+  which `CustomizePage`, `ModelsRouter` and the legacy-address redirect mount
+  for `customize`, and `UsageRouter` for `usage` (a nested mount of the same
+  scope shares the outer one). It holds the `?installation=` value, the store
+  snapshot and the URL writer. Everywhere
+  else `useInstallationScope` answers `'all'`, reads neither the URL nor the
+  store (so a pin or a query-string change does not re-render it), and its
+  `setScope` does nothing: the shell rail's recent sessions, the notification
+  inbox and the command palette (`AgentPlatformProviders`), the Sessions page,
+  the start screen and the Bot PRs page read every environment, whatever was
+  chosen on Customize or Usage. A new page follows the pin only when it mounts a
+  selector and opts in. The cost: with a pin set, the rail still reads agents,
+  model configs and sessions from every kagent environment, a token per
+  environment, as it does with no pin.
+
+The scope is set by `EnvironmentSelect` (and `UsageScopeBar` on Usage), shown
+only with more than one environment. It offers every
+installation whose inventory has kagent, muster or KServe, home first, with
+its state; a portal with one installation renders no selector. "Not reachable
+from this portal" comes from the kagent backend's probe on kagent-backed lists
+and from the muster backend's probe on Connectors and Workflows.
+
+- **Sources, in order** (below `SharedInstallationScope`). `?installation=`
+  wins while present: the same parameter on both scopes' pages, each read
+  only by its own. Otherwise the scope's store, mirrored to localStorage as
+  `muster-installation` for Customize (the muster picker's old key) and
+  `usage-installation` for Usage. A stored value naming the _home_ installation reads as `'all'`,
+  because the old picker wrote its default there for everyone.
+  `useInstallationScopeUrlSync` reconciles URL and store; `setScope` writes
+  store, localStorage and URL at once. A stale restored pin, and a pin on an
+  environment switched off in Cluster access, are forgotten where the shared
+  scope is read, the first time a view with a selector renders.
+- **Usage reads one installation, never the fleet.** Under `'all'` it reports
+  on the home installation and says so; see
+  [One installation at a time](#one-installation-at-a-time).
+- **Home first.** Under `'all'`, `AgentsDataProvider`, `SessionsDataProvider`
+  and `ModelConfigsProvider` query the home installation alone and the others
+  once it has answered, so the person's own rows appear before any other token
+  is minted. Every list is one flat table; failed installations are named in a
+  warning below it. Tables drop their Installation column when rows can come
+  from one installation only (`isSoleInstallation`,
+  `lib/soleInstallation.ts`) and then sort by name (`useVisibleSort`).
+  `sortAgentRows` and `sortSessionRows` put home rows first.
+- **Pinning** narrows every tab (`applyInstallationScope`, `ServingProvider`
+  included). Connectors and Workflows show the home muster under `'all'` and
+  the pinned installation's muster otherwise; `MusterInstanceProvider` reads the
+  scope and writes no default back.
+- **Naming.** Detail pages carry an `InstallationChip`; the new-session picker
+  names installations once agents span more than one (`agentOptionLabel`).
+- **Sessions narrow on their own.** The Sessions page has its own
+  Environment filter instead (see [The Sessions tab](#the-sessions-tab)).
+
+The tabs share one react-query client, so the inventory is read once per page
+load.
+
+## The Sessions tab
+
+`/sessions` lists the person's kagent sessions across the fleet
+(`SessionsTable`); a session starts on the shell's start screen (see "Starting
+a session"). Renaming and deleting are described below.
+
+The list reads every environment, whatever a Customize page pinned (see
+[The installation scope](#the-installation-scope)). Its filter bar
+(`sessionFacets`, `SessionsTable/filters.ts`) narrows it by State, Environment,
+Organization, Agent and Pinned; Environment is offered once the sessions come
+from more than one environment, and stays while it has a pick, so a pick can
+be undone after the list drops its Environment column. Like the other filters
+it starts at all and is not stored or written to the URL.
+
+### The first-run state
+
+Neither Sessions nor Agents renders an empty table. Sessions shows
+`ShellSessionsEmpty` only when the empty answer is final:
+
+- **Nothing could be read** is not an empty history. When no installation
+  answered (`useSessions().nothingRead`), the failure is the page's answer: a
+  danger card "Could not read your sessions" that names each environment's
+  reason, offers Try again and cannot be closed. The shell rail then says
+  "Could not read your sessions." with Try again in place of "No sessions
+  yet". When another installation answered, even with no sessions, it is the
+  closable warning with the same Try again. Try again (`useSessions().retry`)
+  reads each reported failure once, without the client's automatic retries,
+  and never an installation without kagent. An agent's Sessions tab shows the
+  danger card for a failure kagent answered, and a quiet line when kagent is
+  not deployed there. This is why the branch tests `unreachableInstallations`,
+  not only `rows.length`.
+- **Something must have been queried.** At least one scoped installation must
+  be outside `notReachableInstallations`. Every installation need not be
+  reachable, since a local portal almost always has unreachable ones.
+- **Only a person who may create is invited.** The first-run card of an empty
+  fleet (`FirstAgentCard`, on Agents and Sessions) offers **Create your first
+  agent** unless agent-manager lets the person create on none of the
+  environments; then it says who grants access (`useCreatesAgentsNowhere`).
+  Where agent-manager serves organizations, that is the organizations the
+  person belongs to (`list_organizations`), as the New agent form offers
+  them: one where they may create agents is enough. An answer from before the
+  card showed is read again, and the card waits for it, so an organization
+  the person was just added to counts. Elsewhere it is `get_info`'s
+  `namespaces.managed`. An environment whose answer failed, or names no
+  `managed` list, says nothing either way and counts as one the person may
+  create on.
+
+### Why it needs a backend
+
+kagent **sessions are not Kubernetes resources**. On the kagent API v2 line a
+`Session` (one person's conversation with one `Agent`, which names its
+`Harness`) lives in the controller's database and is served over **gRPC**:
+`SessionService`, the A2A v1 `A2AService` for turns, and `SystemService` for the
+caller's identity. Neither the Kubernetes proxy nor the browser can reach that
+(gRPC needs a server-side client, and the host is cross-origin).
+
+`agent-platform-backend` speaks native gRPC (connect-node, HTTP/2) to each
+controller route and serves JSON and SSE. Identity is **the bearer only**: the
+person's per-installation Dex ID token arrives in
+`backstage-kagent-authorization` (`Authorization` carries the Backstage
+identity, as in `muster-backend`) and becomes the gRPC `authorization`
+metadata. The backend never sends an identity header: agentgateway derives the
+caller from the token's `email` claim and drops inbound identity headers (plan
+decision D4), so such a header would be useless through the gateway and
+impersonation without it.
+
+The origin is `https://agentgateway.<baseDomain>`, the connectivity chart's
+controller route (`kagent.controllerRoute.hostname`, default
+`agentgateway.<domain>`), whose `GRPCRoute` serves the controller's services and
+which the chart itself writes as `apiBaseUrl`. It has no path (gRPC matches by
+service) and is overridable in
+`agentPlatform.kagent.installations`. It is the only route the portal uses to
+reach kagent. An `http://` origin is plaintext h2c, for
+in-cluster Service URLs only.
+
+### Prerequisite: the connectivity chart's controller route
+
+The backend requires a **kagent API v2 controller behind agentgateway's gRPC
+controller route** with its JWT policy on (agent-platform 4.0's connectivity
+chart, `kagent.controllerRoute.enabled`). That route is the whole
+authentication: a refused token answers 401, and an `apiBaseUrl` that bypasses
+it attributes every call to the controller's default user, which the identity
+probe reports (see "User scoping").
+
+### Earlier conversations are not here
+
+Conversations were **not migrated** to the API v2 line (plan decision D9), and
+the Sessions tab does not say so: a person whose sessions predate the migration
+sees only newer ones, or the empty state.
+
+### What the list can and cannot show
+
+A kagent API v2 `Session` carries `id`, `creator`, `agent` (namespace and name),
+`state`, `operation`, `failure`, `created_at`, `updated_at`, `name`,
+`context_id` and runtime fields, and nothing about cost or outcome. The columns
+are therefore Session, Agent, State, Environment and Last active; the
+prototype's other columns and its summary band have no data. Environment is
+dropped when rows come from one installation.
+
+**Last active** is not `Session.updated_at`, which moves only at creation and on
+`CREATING` → `READY`, never on a message. It is the later of the start and the
+newest state change from the states summary, so a session the summary does not
+evaluate shows its start. The detail page shows only the start, and no
+Duration. Read the newest task's time from `ListSessions` once
+kagent-dev/kagent#2397 exposes it.
+
+- **Only the caller's sessions exist.** kagent lists with the caller as creator
+  and has no cross-user endpoint.
+- **Titles are ours.** The controller does not auto-title (see "Titles are ours
+  to derive"); a session started elsewhere may have none.
+
+#### Session ids come in two shapes, and neither is ours
+
+The controller assigns ids when agent-manager's `start_session` creates the
+Session; sessions started from Slack by klaus-gateway have another shape. An id
+is **opaque**: never parse it or assume hex or a UUID. The code only
+`encodeURIComponent`s it.
+
+Creates carry a browser `request_id`, and the controller is idempotent on
+(creator, request id), so a lost create answer returns the existing session on
+retry (see "Create, navigate, then send"). An answer without an id fails
+loudly and says to check the list.
+
+### Fleet behaviour
+
+Each installation is an independent kagent, so reachability and auth vary:
+
+1. Candidates are the inventory's kagent installations
+   (`inventory.installationsWith('kagent')`) within the scope, home first.
+2. `GET /kagent/installations` says which have an endpoint and whether it is
+   **reachable from the portal** (`reachable: true | false | 'unknown'`, from a
+   cached unauthenticated probe; see the backend README). Session queries wait
+   for it, because each doomed request would mint a Dex token first. A `false`
+   installation is never queried and is listed as not reachable. If the
+   allowlist fails, the inventory's kagent installations are used. It is cached
+   under `kagentInstallationsQueryKey()`
+   (`['agent-platform', 'kagent', 'installations', 'v2']`, versioned because the
+   persisted shape changed, backstage#2264).
+3. One react-query per installation; rows are merged and tagged.
+4. `isLoading` is true only while no rows exist; later loading shows as a thin
+   progress bar.
+
+Failures are classified as **absent** or **unwell**:
+
+- **Silent** — `404`, which the backend returns for every "no kagent here":
+  kagent's own 404, an unknown-installation `400`, and connection failures (DNS,
+  TLS, refused).
+- **Reported** in `UnreachableInstallationsAlert` (`ui-react`) — everything else: kagent
+  `5xx` or `429`, timeouts, unreadable bodies. Otherwise a degraded
+  installation's sessions would vanish silently.
+
+kagent down for a moment (its gateway answers gRPC `Unavailable`, as while the
+controller restarts) reaches the browser as a `500` with
+`reason: "unavailable"`. It stays a `5xx`, because the frontend reads a `503` as
+"no kagent here" and stays silent. The reason reads "temporarily unavailable" in
+the read-failure card, and a write or a send that meets it says "The Agent
+Platform is temporarily unavailable. Try again in a moment."
+(`isKagentUnavailable` in `lib/readFailure.ts`); the backend's own message,
+with the installation and the gateway's words, stays on the error as its
+`cause`. A message that could not be sent goes back into the composer, to be
+sent again with one press.
+
+An in-band `{error: true}` on a `200`, or a `data` that is not an array, also
+throws. A partial read keeps the readable rows and logs a console warning.
+
+**Why `404`, not `5xx`.** `MiddlewareFactory.error()` logs `>= 500` at `error`,
+and the root logger forwards `warn` and `error` to Sentry. With kagent on two of
+fifteen installations, a `5xx` for "no kagent here" would raise about 26 Sentry
+events per page view per user, one issue per installation. `500` is reserved
+for the actionable case; logging at `debug` in the client does not help,
+because the middleware logs the throw.
+
+### Caching: user-scoped data is never persisted
+
+The plugin persists its query cache to `localStorage` for an hour, which suits
+installation state such as Agents and ModelConfigs.
+
+Session rows, the identity probe's subject (an email) and a session's tasks
+(the whole conversation) are excluded via
+`dehydrateOptions.shouldDehydrateQuery`; otherwise they would outlive sign-out
+on a shared workstation and rehydrate for the next user (with
+`staleTime: 60_000`, without even a refetch). `session-tasks` is also too big:
+a 4-turn session was about 500 KB against the 2 MB persisted budget. The
+exclusions also cover `session-states`, `session-usage` and the other keys of
+`USER_SCOPED_RESOURCES`. The filter composes with `kubernetes-react`'s
+`shouldPersistQuery`, so only successful queries persist.
+
+**No client persists a read through muster.** muster answers as the person, so
+`shouldPersistQuery`, which the gs, flux and agent-platform clients all apply,
+drops every query whose key starts with `muster` (`['muster', …]`, or a root
+such as `muster-connector-names`: `isMusterQueryKey`). The rule goes by the
+key, not by a `meta` flag: every query has a key, a flag can be forgotten, and
+an entry seeded with `setQueryData` has no `meta`. A new read through muster
+keys itself `['muster', …]` like every other one; a test in muster-react and
+one in agent-platform check that every `muster*QueryKey` helper does. On
+restore, the persister drops stored entries no client writes any more (muster
+reads, `persist: false` entries, and what the plugin's own rule rejects:
+`shouldRestoreQueryKey`), so the next write removes them from a browser that
+an earlier release wrote them to. The model-manager reads
+(`['agent-platform', 'model-manager', …]`) go through muster too but describe
+the installation, the same for everyone, and stay persisted.
+
+**The blob belongs to one person.** The gs, flux and agent-platform providers
+persist through `usePluginQueryPersister`, which stores each user's cache
+under `<plugin>-react-query-cache:<user entity ref>`. No identity means no
+restore or write. Signing out removes every plugin's persisted cache and
+stops further writes from the page (`removePersistedQueryClients`, called by
+the identity `AppSignInPage` hands the app). Browser storage failures disable
+persistence without preventing sign-out.
+
+**The blob is versioned.** `PersistQueryClientProvider` gets
+`buster: AGENT_PLATFORM_CACHE_BUSTER` (`api.kagent.dev/v1alpha3`) and discards a
+blob with another buster, so a CR schema change (`kagent.dev/v1alpha3
+AgentTemplate` to `api.kagent.dev/v1alpha3 Agent`) starts from an empty cache.
+Query keys carry group, version and plural
+(`['cluster', <installation>, 'list', 'api.kagent.dev', 'v1alpha3', 'agents']`),
+so an old entry is never read as the new shape; the buster stops it being kept.
+Shape checks on unversioned entries (`isKagentInstallationList`) stay. Bump the
+buster with the next schema change; a change to one query's contents needs a
+new query key.
+
+### User scoping
+
+A controller reached without identity in front attributes every caller to
+`admin@kagent.dev`, presenting a shared list as the person's own. The
+`/kagent/me` probe (`SystemService/GetCurrentUser`, answering
+`{sub: <the email agentgateway set>}`) detects this per installation, and the
+UI warns. The flag is **tri-state**: `undefined` means unknown, and the UI warns
+only on an explicit `false`.
+
+### Version tolerance
+
+kagent ships no OpenAPI spec and the fleet runs mixed versions, so tolerance
+lives in the parsing layer (`agent-platform-common`), not in version detection.
+**Two wires are read**: the API v2 line's proto3 JSON (`{sessions: […]}`,
+`{tasks: […]}` with `TASK_STATE_*` states and oneof parts, `StreamResponse`
+frames) and the 0.10 REST envelope. The v1 shapes are parsed by their own
+schemas (`kagentA2aV1.ts`, `kagentSessionRecord.ts`) and **normalised into one
+internal shape**: `kind`-discriminated parts and events, lower-case hyphenated
+states, agent artifacts merged into the history, and the HITL extension's
+request rendered as the confirmation call the panel reads. Fixtures were
+recorded on the pinned line (`__fixtures__/*.kagent-4a91c273.json`). Rules for
+both:
+
+- Permissive zod schemas: unknown fields pass, any field may be absent or
+  retyped, and rows validate one at a time.
+- Envelope tolerance: `data` absent (Go's `omitempty`, meaning no sessions),
+  `data: null` or a bare array. An in-band `{error: true}` on a 200 is
+  reported.
+- Go zero time (`0001-01-01T00:00:00Z`) and unparseable timestamps are dropped
+  and shown as a dash.
+
+Version-matrix fixtures in `agent-platform-common`'s `__fixtures__/` (including
+a live v0.9.9 capture and the API v2 recordings) assert identical
+normalisation.
+
+`source === 'agent'` (A2A subagent) sessions are excluded, though on API v2
+`normalizeSessionRecord` always sets `source: 'user'`.
+
+## The session detail page
+
+`/sessions/<installation>/<id>` shows one session. The
+installation is in the path because kagent ids are unique only within one.
+
+### Two reads
+
+| Route                  | RPC                                | Used for                                                        |
+| ---------------------- | ---------------------------------- | --------------------------------------------------------------- |
+| `…/sessions/:id`       | `SessionService/GetSession`        | the session: title, agent, runtime state, timestamps, existence |
+| `…/sessions/:id/tasks` | `A2AService/ListTasks` (all pages) | the conversation, its state, and token usage                    |
+
+Every A2A call is addressed the way the gateway routes: the Agent as `tenant`
+(`<namespace>/<name>`) and the session as `contextId` (the controller keeps the
+context equal to the session id; `ListTasks` filters by it). No metadata
+routes anything. The backend learns a session's Agent from the preceding list,
+create or read, and otherwise reads the Session once. User messages are in each
+task's `history` and agent output in its `artifacts`; the common package merges
+them by the controller's `kagent.dev/timeline-position`.
+
+Timestamps exist per task, so the timeline shows them per turn, not per item.
+
+### Refreshing
+
+Both reads poll (`lib/kagentSessionPolling.ts`):
+
+| Read             | Interval                                                                            |
+| ---------------- | ----------------------------------------------------------------------------------- |
+| the session      | a flat 60 s                                                                         |
+| the conversation | **10 s** while the newest task is in an active A2A state and recent, 60 s otherwise |
+
+The session object does not move while an agent works; it polls only so a
+rename or delete elsewhere shows. The conversation's tier is decided from the
+data in hand, as `getAgentRefetchInterval` does for agents.
+
+- **There is nothing cheaper to poll.** No conditional read exists, and
+  `updated_at` does not move on turns.
+- **10 s, not the agents' 5 s**, because a poll moves the whole conversation
+  (about 500 KB for four turns), re-parsed through `a2aTaskWireSchema` and
+  deep-compared on the main thread.
+- **The age bound is 5 minutes, not the agents' 3.** It stops an agent that
+  died mid-turn from pinning the fast tier, and it tracks an agent turn, which
+  can run minutes.
+- **Past the bound the turn is stalled, not idle.** `readTurnProgress`
+  (`agent-platform-common`) reports `working` while the newest task's timestamp
+  moved inside the bound and `stalled` after; terminal, human-waiting and
+  never-run sessions are neither. Stalled renders as its own row (see "Stopping
+  a turn") because kagent still holds the task active and refuses a second
+  message. The 2026-09-13 incident was this case: a turn cancelled at the
+  caller's 30 s deadline left the task `submitted`, and the composer accepted a
+  send that would 409.
+- `input-required` and `auth-required` start on the fast tier, relax after the
+  bound, and re-engage when the newest task's timestamp advances.
+- **A terminal session relaxes to 60 s rather than stopping**, because a kagent
+  session can still be continued, renamed or deleted elsewhere. 60 s equals the
+  query client's `staleTime`.
+- Polls fire only while the tab is **visible** (`refetchIntervalInBackground`
+  is `false`; the focus manager keys off `document.visibilityState`). Offline,
+  `networkMode: 'online'` pauses the queries without errors until the
+  connection returns. Both were verified on an internal installation.
+- Structural sharing keeps unchanged responses from re-rendering.
+
+**A failed refresh does not replace the page.** react-query keeps `data` and
+sets `error` on a failed refetch, and the client does not retry
+`ServiceUnavailable`, `Unauthorized` or `Forbidden`. The fatal branch requires
+having no session; otherwise a local `Alert` warns (the sessions router mounts
+no `ErrorsProvider`). Three cases needed their own answer:
+
+- **The conversation never loaded.** `hasConversation`
+  (`tasksQuery.data !== undefined`) keeps the fatal branch while false, so a
+  failed first read never claims "no activity". A session that never ran reads
+  as `[]` and renders as such.
+- **A 200 with no readable session.** `getSessionDetail` resolves `undefined`,
+  which react-query rejects, so the query function coerces it to `null`. An
+  empty read means "no such session" only before one was read; afterwards it
+  means unreadable (for example a proxy or gateway in front answering HTML with
+  a 200). A genuine 404 counts at any time.
+- **A delete in flight.** An interval tick could 404 between kagent accepting
+  the delete and navigation, so the page passes
+  `enabled: !isDeleting && !isDeleted` and stops both reads.
+
+### Session states, and why the backend derives them
+
+`GET /api/agent-platform/kagent/session-states?installation=<name>` answers each
+of the caller's sessions' state for the rail and the sessions list.
+
+**This is one of two backend routes that interpret kagent rather than forward
+it.** A `Session` reports its runtime state (ready, suspended, creating, failed,
+deleting) but not what its newest turn is doing (working, waiting for a human,
+finished). The backend therefore reads each candidate's tasks, **status only**,
+and takes the newest task's state; where the runtime state already answers
+(failed, creating, deleting), no task is read. It derives through the same
+parser and state map the UI badges from (`agent-platform-common`), so the rail
+and the page cannot disagree.
+
+**There is no cross-session endpoint**: `ListTasks` is addressed to one session,
+so there is one read per candidate, bounded and cached as below.
+
+The response keeps apart:
+
+- an entry with a `state`;
+- an entry with `state: null` (tasks exist, none reported a state: created,
+  never run);
+- an id in `unreadable` (the read failed, so the state is unknown, not
+  terminal);
+- a `skipped` count for sessions past the cap or the pass budget. The activity
+  window is a scope decision and is not counted, or "cannot tell" would be
+  permanent on any account older than a week.
+
+Terminal states come back unfiltered, so "terminal" stays distinct from "not
+evaluated".
+
+#### Bounding the fan-out
+
+Before any conversation is read, subagent sessions are dropped
+(`isListableSession`), then sessions with `updated_at` older than **7 days**;
+the rest is sorted by last activity and capped at **20**. Everything dropped
+counts into `skipped`. The window is generous because a session in
+`input-required` can wait for days, which is what the WAITING group surfaces;
+the cap is the real bound. A session without a usable `updated_at` is kept and
+sorted last.
+
+Reads run in a **sliding** pool of 4 (payloads range from 1.6 KB to 481 KB).
+Each read gets 5 s (below the client's 10 s) and the pass 8 s (below the
+frontend's 10 s poll). A complete pass measured about 500 ms. Each read is
+caught individually; the failure count is logged at `debug` with the
+installation as metadata, and the route answers **200 even when every read
+fails**, to keep expected partial reads out of Sentry.
+
+All bounds are configurable under `agentPlatform.kagent.sessionStates`, never as
+query parameters: the fan-out is a cost lever the browser must not widen.
+
+#### Caching
+
+An in-process cache of 15 s, keyed by a **hash of the caller's token**. The TTL
+exceeds the frontend's 10 s fast poll, so the fan-out runs at most four times a
+minute per user and installation. The entry holds the in-flight promise, so two
+tabs share one pass, and a failed pass is evicted. kagent scopes by the token's
+subject, so the token is the right key; a rotation or sign-out makes the entry
+unaddressable.
+
+**Not `cacheService`**: it is pluggable, and pointed at Redis it would put
+per-user chat-derived data in a shared store that outlives sign-out. Entries
+hold only a session id, a state and a timestamp.
+
+#### The State column on the sessions list
+
+The Sessions tab and an agent's sessions card show the same summary as a
+**State** column, through the `describeSessionState` map the rail and the page
+use.
+
+- **Fetched per installation that has a visible row**, under one query key
+  per installation, so the lists and the shell's rail share one entry.
+- **Polls on the baseline tier (60 s)**, because the list spans the fleet and
+  is not read for progress.
+- **Four outcomes, never a blank:** a state; `No activity yet`; `Unknown`
+  (unreadable, or the installation's summary failed); `Not loaded` (past the
+  window or cap, with a tooltip pointing to the session page). Merging the last
+  three would let "we could not tell" read as "nothing is waiting".
+
+### What the timeline shows
+
+`lib/kagentTimeline.ts` builds the timeline from task history. Messages render
+in full; the agent's internal work folds into work summaries; older turns page
+behind "Show earlier activity".
+
+User messages take the fill Send carries, `--bui-bg-solid` with
+`--bui-fg-solid` (the shell's primary colour), and are **not** markdown,
+because prompts quote logs and `#` lines verbatim. The solid tokens are
+deprecated for `--bui-accent-*`, but the installed bui's primary Button still
+paints them, and the shell's accent (`#009fff`) fails contrast under white
+text; move the bubble when Send moves. Agent prose is GFM
+markdown. JSON inside result strings is inlined.
+
+**The reading position is the reader's** (`SessionDetailPage`'s
+`hooks/useJumpToBottom`): content from the agent never scrolls the session page —
+not a streamed token, a second message in the same turn, tool activity, a new
+turn, and not while the reader is at the end either, because a reader at the
+end is often still reading the reply above it. Only the person's own actions
+scroll:
+
+- **Opening** the session lands at its end, and keeps landing there as late
+  layout settles (the dock's measured height, a font, an image decoding)
+  until the reader does anything or the conversation changes; what arrives
+  after that is the agent's.
+- **Sending** a message from the composer scrolls only as far as it takes to
+  show the message whole with 100px under it (`REPLY_ROOM_PX`), where the
+  Working row and the start of the reply appear, so the conversation before
+  stays in view above it. A message taller than the view shows from its start,
+  below the compact header. It goes by the message's `messageId`, so a message
+  sent again after a failed send is shown too. The sent turn holds that room
+  under the message (`SessionTimeline`'s `reservedMessageId`), so the page can
+  scroll that far; a reply longer than the room grows below the visible part
+  and brings up Jump to bottom. For three seconds after the send
+  (`REVEAL_HOLD_MS`), or until the reader scrolls, presses a key or clicks,
+  the page keeps the message and its room in view as the layout settles: an
+  attached image loading, the composer emptying (it scrolls back, no further
+  than where it was), a phone's composer and bottom bar coming back. Only the
+  person's side of the turn counts (`PERSON_ITEM_ATTRIBUTE`): the reply never
+  moves the page. The reserve goes when a later turn (sent from
+  elsewhere) is the newest.
+- **The docked composer growing** (a multi-line message, a question card)
+  while the end is in view keeps the end in view: the visible part shrank, no
+  content arrived. A phone's address bar coming back shrinks it too, and is
+  not new content either.
+
+Once content lands below the visible part, **Jump to bottom** appears just
+above the composer (`JumpToBottom`): a small round arrow in the shell's
+primary colour at the column's right edge, with a dot in the accent blue
+that marks something new, the way chat apps offer "back to the latest". It
+floats over the conversation's bottom edge without taking room, so showing
+it moves nothing. It is the tab stop before the composer, and a
+polite live region says "New content below" when it appears. Pressing it
+scrolls to the very bottom, smoothly unless `prefers-reduced-motion` is set,
+and finishes there if more streamed in meanwhile (only scrolling input — a
+wheel, a touch, the scrollbar, a scroll key — stops it on the way); pressed
+from the keyboard, the focus moves on to the composer's box, or to the dock's
+first control (a question card's answers) while the box is disabled. Reaching the end any way (scrolling,
+End, the button) takes the button away; content that arrives after that shows
+it again. Content counts as new only when it grows below the visible part by
+more than 8px, including what streams in during the reader's own scroll and
+what grows inside the sent turn's room, and not when the reader changed it:
+disclosures in the conversation (`aria-expanded` — _Show more_, the tool activity rows — and
+markdown `<summary>` folds) as they are pressed, and the window getting
+narrower or wider. Status rows are not content: the conversation's end is
+measured above the Working row, a lost stream's row and a stall
+(`SessionTimeline`'s `STATUS_ROW_ATTRIBUTE`), so the button waits for reply
+text, a tool call or another item, not for a spinner appearing, changing or
+moving. Label,
+size, colours and position are constants at the top of
+`JumpToBottom/JumpToBottom.tsx`.
+
+The Create agent assist panel's scroll box still sticks to the end
+(`hooks/useStickToEnd`, for a scroll box only): while the reader is there it follows the streamed
+reply; any scroll up leaves the end and keeps the place, and scrolling back to
+within 48px of it, End or sending follows again.
+
+**A long user message is cut to 10 lines** of its own text (`10lh`, so the cut
+follows the reader's font size) behind a fade, with _Show more_ centred in the
+bubble under the fade, and _Show less_ in the same place at the end of the opened
+text, in a row of its own so it never covers a line. It is a button with
+`aria-expanded`, tied to the message by `aria-controls`, drawn in the bubble's
+foreground (`CollapsibleToggle`'s `onSolid`: the bubble's `--bui-fg-solid` for
+the label and focus ring, a wash of it on hover). A continuation's opener
+carries the whole earlier conversation, and a pasted log or file can run to
+thousands of lines; either would bury the answer under it. A message that fits, or would hide no more than
+two lines (a fifth of the cut, `collapseSlack`, the rule `ShowMore` pages by),
+is shown whole with no control. The cut is visual only: the whole text stays in
+the page for screen readers, selection and copying, and keyboard focus or find
+in page reaching past the cut opens the message where the match is. _Show less_
+on a message read to its end brings it back into view rather than leaving the
+reader in a later turn.
+
+`SessionTimeline` holds which messages are open, keyed by kagent's
+`messageId`, so a message stays open when kagent's copy replaces the optimistic
+one after sending and when its turn leaves the turn window and comes back with
+"Show earlier activity". A reload starts every message cut again. The agent's
+messages, tool output and the composer are never cut. The same applies in the
+create-agent assist panel, which renders its conversation with
+`SessionTimeline`: its opener quotes the system prompt drafted so far, which
+can be long.
+
+The pieces (`useCollapsible`, `CollapsibleViewport`, `CollapsibleToggle`) live
+in `ui-react` and are the same ones `CollapsibleMarkdown` uses for an agent's
+instructions, whose toggle likewise sits centred in its own row under the cut;
+the bubble sets `--bui-bg-inherit` to its own fill so the fade
+matches it. Tests lay them out with `mockCollapsibleLayout` from
+`@giantswarm/backstage-plugin-ui-react/testUtils`.
+
+| Entry                | Where it comes from                                                        |
+| -------------------- | -------------------------------------------------------------------------- |
+| User / agent message | `role` plus text parts, rendered as markdown                               |
+| Reasoning            | a text part flagged `{adk,kagent}_thought` (history before harness 1.1)    |
+| Tool call            | a `function_call` data part, with its `function_response` folded in        |
+| Delegation           | a `function_call` whose name contains `__NS__`, plus the child's own usage |
+| Approval             | ADK's `adk_request_confirmation`, with the user's verdict                  |
+| Failed turn          | a task in state `failed`/`rejected`, with the reason from `status.message` |
+| Attachment           | a file part, previewed only when its own bytes say it is an allowed image  |
+
+**Calls through Muster are unwrapped** (`unwrapProxiedCall`,
+[klaus-gateway#163](https://github.com/giantswarm/klaus-gateway/issues/163)), so
+a row names the real tool. A call counts as one of Muster's meta tools
+(`readMusterMetaCall`) only when it is known to be Muster's:
+
+- With a kagent toolserver prefix (`<toolserver>.call_tool`), the toolserver
+  must be Muster's for the session's agent: `muster`, or the agent's own name,
+  which the agent chart gives the RemoteMCPServer that carries Muster (the
+  Tools tab's `isGatewayBinding` rule; `musterToolserversOf`). The toolserver
+  wraps the payload in one extra `{ arguments: {…} }` level, which comes off
+  only when it is the payload's one key.
+- Without a prefix, the name alone proves nothing, so the arguments must fit
+  Muster's schema for that tool: every key one Muster knows, with its type, and
+  the required ones (`name`, `uri`) non-empty.
+
+Another server's `*.call_tool`, or a bare `list_tools` whose arguments don't
+fit, keeps the ordinary row, without "via Muster". The same rule counts a
+`call_tool` as the tool it called on the Usage page (`reduceSessionUsage`).
+Their rows say what the agent did in words and never show the prefix or raw
+JSON (`musterCallLine`):
+
+| Meta tool                            | Row                                                            |
+| ------------------------------------ | -------------------------------------------------------------- |
+| `call_tool`                          | Tool call: connector logo and name, the tool called            |
+| `describe_tool`                      | Get tool info: connector logo and name, the tool (`name`)      |
+| `filter_tools`                       | Find tools: `pattern`, else `query`, else `description_filter` |
+| `list_tools` / `list_core_tools`     | List tools / List core tools                                   |
+| `filter_resources`                   | Find resources: `pattern` · `server`                           |
+| `get_resource` / `describe_resource` | Get resource / Get resource info: `uri`                        |
+| `list_resources`                     | List resources                                                 |
+| `filter_prompts`                     | Find prompts: `pattern`                                        |
+| `get_prompt` / `describe_prompt`     | Get prompt / Get prompt info: `name`                           |
+| `list_prompts`                       | List prompts                                                   |
+
+The connector is named as Customize names it (from the installation's
+`MCPServer` CRs, the family for a family member), with its `.status.icon`
+through muster-react's `ConnectorLogo`, or its letter. Opening the row shows the
+exact tool, the wrapper it ran in (`through muster.call_tool`), the unwrapped
+arguments and the result. A `call_tool` payload must be only the wrapper: a
+non-empty `name` and no key besides `name` and `arguments`; `describe_tool`,
+`get_prompt` and `describe_prompt` need a `name`, the resource reads a `uri`.
+Anything else shows the call intact (its name, prefix included, and its raw
+arguments) rather than losing arguments. `{ name }` without `arguments` still
+unwraps. Tool rows render only in the technical register, inside work
+summaries, so they read as in the table, with the tool's exact name less the
+`x_<server>_` prefix of the connector the row names beside it ("Tool call:
+Cluster Manager create_cluster" for `x_cluster-manager_create_cluster`); a tool
+no connector's prefix matches keeps its whole name; the hover title keeps the
+whole name, so two servers of one connector family can be told apart. An
+approval row is plain:
+a meta call reads the same way, with the tool's name in words and without the
+connector's prefix ("Tool call: Kubernetes Logs"). The
+approval card names a proposed meta call as its row does ("wants to run “Find
+tools” for x_github_*") and shows the arguments as Allow sends them, wrapper
+included.
+
+The harness's built-ins read the same way, by what they acted on
+(`builtinCallLine`); the names and arguments are kagent's ADK's:
+
+| Built-in     | Row                                          |
+| ------------ | -------------------------------------------- |
+| `load_skill` | Use skill: `name` (or `skill_name`, `skill`) |
+| `read_file`  | Read file: `file_path` (or `path`)           |
+| `write_file` | Write file: `file_path` (or `path`)          |
+| `edit_file`  | Edit file: `file_path` (or `path`)           |
+
+An approval row of a built-in reads the same way ("Approval requested Write
+file: notes/records.md"), and the approval card names its target ("wants to
+run “Write file” for notes/records.md"), so the person sees which file a write
+would change; opening the row or the card still shows every argument. A
+built-in call whose arguments name no skill or file, or a proxied tool of the
+same name, keeps the ordinary row. The other built-ins (`bash`,
+`list_files`, `grep_file`) keep it too.
+
+A collapsed row reads in the text's own font, an ordinary tool's exact name
+included, as the meta tools' labels do; only its short argument summary is in
+monospace. Opening any tool row leads with the exact tool name in monospace,
+above the arguments and the result.
+
+Approvals never fold into work summaries, because they record the user's own
+decision. kagent repeats each user message under the **same `messageId`** every
+turn, so session-wide dedupe is required; one message can carry prose and
+several tool calls, text first.
+
+#### Attachments
+
+A file part renders beside its message and never folds into a work summary.
+
+**The bytes are untrusted and rendered in our origin**, so the declared
+`mimeType` is ignored. `readAttachmentPreview` rejects, in order: no payload, a
+location instead of bytes, over 8 MB by length, invalid base64. Only then does
+it decode the first 30 bytes to sniff the type and dimensions. Images over 50
+megapixels are not previewed. Unpadded, URL-safe and line-wrapped base64 are
+normalised. The allowlist is PNG, JPEG, GIF and WebP, and the `data:` URL uses
+the **sniffed** type. Decisions are cached on the part object.
+
+**SVG is never previewed**, as defence in depth against a future inline
+renderer and SVG's denial-of-service surface; sniffing catches SVG declared as
+PNG. A preview opens at natural size in an in-page dialog. Anything else is an
+inert chip with name, declared type, size and the reason. There is **no
+download link**, and bytes never pass through the markdown renderer.
+
+**A file kagent only linked to is not fetched**, since the host is chosen by
+the sender.
+
+No CSP change is needed: `img-src` already has `data:`. Backstage replaces
+config arrays, so a deployment overriding `img-src` must re-list `data:`.
+
+**Only the poll renders attachments.** The first stream event of a turn with a
+file part (`StreamTurn.carriesFile`) triggers one tasks re-read for that turn.
+An image the person sent shows as a thumbnail (see
+[Images in a message](#images-in-a-message)); one the agent sent shows at up
+to 480 px high.
+
+**Unreadable messages are counted.** `skippedMessages` counts history entries
+that failed the schema (artifact and status updates excluded), and the warning
+renders even when every entry failed.
+
+#### Workspace setup notices
+
+Before a turn starts, kagent's harness can report on the session's directory
+(`Report.TurnNotice()` in kagent's `go/harness/workspace/workspace.go`). The
+report arrives as the turn's first `status-update`, an agent message of one
+text part, and stays in the task's history, but it is not the agent's reply:
+`lib/workspaceNotice.ts` recognises it and the timeline makes it a
+`workspace-notice` item, live and from history alike. It renders as an alert
+above the agent's name, one summary line per variant, with the per-repository
+reasons (git's output) folded under Technical details:
+
+| Notice text starts with                                      | Summary                                            | Severity |
+| ------------------------------------------------------------ | -------------------------------------------------- | -------- |
+| `Workspace setup failed:`                                    | Workspace setup failed                             | warning  |
+| `Workspace setup: this session's directory was set up again` | Workspace setup: directory set up again            | warning  |
+| `Workspace setup: these repositories stay at … last sync`    | Workspace setup: _n_ repositories not updated      | warning  |
+| `Workspace setup: … they are up to date now:`                | Workspace setup: _n_ repositories up to date again | info     |
+
+One notice can hold several variants, one per line; it is titled by its first
+warning, and text it does not recognise is kept and shown as kagent wrote it.
+Since it is its own kind, a notice never counts as a reply: not in a
+continuation's carried conversation, not as the answer that makes a message
+"answered", and not as the Create agent assist's proposal.
+
+kagent does not mark a notice on the wire: no metadata key or extension tells
+it from the agent's own status text. `isWorkspaceNotice` therefore recognises
+it by the `Workspace setup` prefix, and only on the message that opens the
+agent's side of its turn: an agent message of text alone, with nothing from the
+agent before it, recorded in history rather than read back from an output
+artifact or the completed task's status message. A reply that starts with the
+same words later in the turn stays a reply. One case is still misread: a model
+reply that is itself the turn's first agent message, is text alone and starts
+with `Workspace setup` renders as a notice.
+
+The code also accepts a mark, which kagent does not send today: message
+metadata `kagent.dev/notice: workspace-setup` (or the same value under
+`kagent.dev/a2a/notice`), read by `readKagentNotice` in agent-platform-common.
+A marked message is a notice wherever it sits in its turn. The key is the
+example giantswarm/giantswarm#38834 gives, not an agreed contract: if kagent
+adds a mark under another key or shape, `readKagentNotice` changes to match.
+
+#### Egress refusals
+
+A connection the egress gateway refused shows on the turn that met it, one
+warning per destination ("Outgoing connection to {host} blocked", then "{agent}
+is not allowed to reach this address · {time} · {n} attempts"), read from
+`agentgateway_atenet_egress_refusals_total` for the Session's actor
+(`useSessionEgressRefusals`). The port, scheme and origin are folded under
+Technical details.
+
+Once a refusal other than raw TCP shows, `useEgressRemedy` reads the agent;
+the remedy is picked by `egressRemedyKind` (giantswarm/giantswarm#38814) in
+this order:
+
+| Case                                                        | Remedy                                                     |
+| ----------------------------------------------------------- | ---------------------------------------------------------- |
+| Raw TCP (any scheme but HTTP(S)), any runtime, for anyone   | No egress setting allows it; use HTTPS if the host has it  |
+| Coding Harness, `get_info` reports `toolchains`             | Start a session with a toolchain, or ask the platform team |
+| Coding Harness, no toolchains                               | Ask the platform team                                      |
+| From Git, HelmRelease outside the agent's namespace         | Changed in Git                                             |
+| From Git, agent-manager cannot commit                       | Changed in Git                                             |
+| Written live, the person may not update the HelmRelease     | An editor can allow it; links the agent's page             |
+| Written live (or by pull request), the person may update it | Add the origin; links the edit page                        |
+| The agent or its runtime cannot be read                     | Neutral: ask the platform team; nothing is promised        |
+
+Raw TCP comes first because no one can allow it: kagent's egress declares
+HTTP and HTTPS origins only, and agent-manager's `harness.egress.<harness>` is
+a list of origins too. Every scheme the gateway labels other than `http`
+and `https` counts as raw TCP. Its remedy has no link and needs nothing of the
+agent, so a Session whose refusals are all raw TCP reads nothing for it; one
+test, `remedyNeedsAgent`, decides both. Where the gateway folded the host, the
+remedy is only "No egress setting can allow it." The wording
+matches klaus-gateway's Slack notice (giantswarm/klaus-gateway#564); if raw
+TCP becomes allowable, both change together.
+
+A coding Harness (every runtime but `kagent`) reaches the platform's list for
+it only (agent-manager's `guardCoding`), so it is decided next, from the
+fleet's Agent row or the namespace's Harnesses, without `get_agent`. "Outside
+agent-manager's directory" is the cheap signal from `get_agent` (`managed:
+gitops` and a HelmRelease namespace other than the agent's). While anything
+is read (muster's server list included), the warning shows without a remedy;
+where agent-manager is not on the installation or `get_info` fails, it gives
+the neutral one, and an inline Harness whose runtime the fleet's row did not
+read is unknown, never the platform's. Every word of the warning, of a dry
+run's refusal and of the form's coding-Harness line lives in
+`lib/egressCopy.ts`, for other surfaces that report the same refusal
+(klaus-gateway's Slack notice).
+
+### What it cannot show
+
+kagent stores no **tokens/second**, **team**, **trigger**, **linked work
+item**, **results** or **evaluation**; do not re-add them speculatively.
+Delegation entries are inert, because the child session id is unreliable and
+subagent sessions are filtered out.
+
+### The cost and context popover (`SessionContextPopover`)
+
+The chip shows the session's cost where it is known (below), then a divider
+and the context window; without a cost, only the context window: a ring and a share when the model's
+window is configured, else the raw count ("24.0k ctx"). Without a reading (no
+turn yet, or "Not reported" below) it shows the model's name instead, cut with
+an ellipsis past 16em ("Context n/a" when the model is not known either), and
+its Context used row "Not reported" (with the reason for a turn total). Its
+text is set in the normal weight in every state. It is always there, so
+the popover stays in reach and the chip does not come and go between turns. The
+popover adds the session's model (`spec.model`, when it resolves), its tokens
+in and out and its turns.
+
+**It shows a cost only where the cost is real** (`sessionCostOf` in
+`lib/sessionCost.ts`): what the session actually costs, or a credible estimate
+of it, never a figure the person does not pay. Without one, the chip and the
+popover show no cost at all: no "–", no "n/a", no empty slot.
+
+- **Nothing counted, nothing to price.** Before the first usage report (a new
+  session, or a first turn on a runtime that reports usage only at its end)
+  no cost shows, never `$0.00`.
+
+- **A session on a subscription shows no cost.** A model whose ModelConfig is a
+  ChatGPT login (`spec.openAI.credentialType: chatgptOAuth`, the person's own
+  or the installation's) is paid for by the subscription, not per token. A
+  gateway price for its model, or a runtime's API-equivalent figure, is not
+  what it costs. While the agent or its ModelConfig is still being read, no
+  cost shows either, so the chip does not show one and then drop it.
+- **A ModelConfig that could not be read** (or an agent the list could not
+  find) leaves a reported cost only: whether it is a subscription is not
+  known, and the estimate is not shown.
+- **A cost the runtime reports for its turns** (`costUsd`: the claude Harness,
+  omp) is shown as the **Reported cost**, and wins over an estimate. Those
+  runtimes run on an API key here, and the figure is theirs for this session's
+  calls. It counts only when every usage report that counted tokens carried
+  one: a session can delegate to an agent on another runtime (ADK) that
+  reports none, and a part is no cost of the whole. A reported 0 is a model the
+  runtime's own price table does not know, not a free session. Both fall
+  through to the estimate.
+- **Otherwise an estimate needs the price of the session's own model**: its
+  observed $/token on the installation's gateway over the last 7 days
+  (`useTokenRates`' `model` tier), applied to the session's tokens in and out,
+  shown as **Est. cost**. An agent's or the installation's blended rate (the
+  `agent` and `installation` tiers) is another mix of models and is never
+  shown, and neither is a model the gateway has not priced. The page asks
+  Mimir only for a session whose model is known and not on a subscription.
+
+The popover's cost row carries a one-line basis under it: the model, the
+installation and the window of an estimate, the tokens it does not price
+(thinking and the like, beyond tokens in and out) and the caveat that an
+average can be low for a short session; or that the runtime reported the
+figure. In a converted currency it adds that the figure was converted from
+USD at the configured rate.
+The chip rounds the cost to cents, a price tag's format, for either kind
+(`$0.04`, `$1.20`, `$12.35`, `<$0.01` for anything above zero under a cent);
+the popover keeps the finer figure (`$0.038`). Costs show in the
+installation's configured currency. The usage pages carry the costs over
+time.
+
+**Token counts are cumulative billed usage.** Every model call re-sends the
+context, so a 4-turn session reached 1.4M prompt tokens across 14 calls. There
+is no combined total, because input and output are priced differently.
+
+**Context used is the newest turn's largest model call against a configured
+window.** No platform component reports a hosted model's context window, so
+the denominator is `agentPlatform.models.contextWindows` (model-name patterns
+with `*`, the most specific match wins, served through the signed-in config).
+The numerator is `buildTimeline`'s `context`, read by `readUsageReport`:
+
+- ADK writes a usage bag per model call. A call's figure is its reported
+  total, else prompt plus output: the output is in the context from then on,
+  and both must fit the window.
+- A turn's figure is its largest call, never the sum of its calls. Each call
+  re-sends the whole context, so the sum over a long turn runs to several
+  times the window. The largest call is the newest root-agent call, and a small
+  auxiliary or sub-agent call recorded later in the turn cannot undercut it. A
+  compaction mid-turn keeps the pre-compaction size until the next turn.
+- The newest turn with a figure wins as soon as its first call reports, so the
+  indicator moves mid-turn on the API v2 line. Delegated agents' nested usage is
+  excluded.
+- The claude Harness writes one bag per turn, summed over its calls
+  (`numTurns`, with `costUsd`). Only a bag with `numTurns` exactly 1 is one
+  call's; any other, a missing or malformed count included, counts as "Not
+  reported", and the chip shows the model's name.
+
+No share shows beside a raw count, and a line under the row says why: the
+table names no window for the model, or the call was larger than the
+configured window (the setting may be too small, or the turn ran on a model the
+agent has since left). The share is never capped at 100%.
+
+Some sessions' `adk_usage_metadata` has only `promptTokenCount` and
+`candidatesTokenCount`; the total is then derived. A reported total wins,
+because it includes separately billed thinking tokens.
+
+### Work summaries and technical detail in place
+
+Each run of consecutive reasoning, tool calls and delegations folds under one
+summary (`segmentTurn`, `summarizeWork` in `SessionTimeline/helpers.ts`):
+tools counted by name, calls by call, `load_skill` as skills, delegations as
+agents; no duration, since kagent records no per-call timing. A single call
+folds too (T40). Approvals, questions, messages, attachments and turn endings
+never fold. A summary starts folded, also while its run is in progress: the
+folded line then turns and counts the steps as they land ("Used 2 tools · 5
+steps"), and opening it shows the steps so far, which keep coming. Opened or
+closed by the reader, it stays so when the turn ends.
+
+**Technical detail is a fold-out in place, never a view-wide toggle** (PO,
+2026-10-10). A row outside a summary reads plainly (`humanizeToolName`) and
+folds out its exact call. The pending approval card always shows the exact
+arguments Allow would run.
+
+**Tool activity is always there, folded** (PO). There is no switch to hide
+it: the folded summary line is quiet enough on its own. A stored
+`showToolActivity` value from the switch the page once had is ignored.
+
+**The composer is docked** (T40): `position: sticky` at the end of the
+conversation column, offset by `--agent-shell-mobile-bar-height` on phones, and
+the column is at least the view's height (`useDockedComposerLayout`).
+
+**On a phone the dock is small.** The box is one line with the context chip
+and Send beside it (`ComposerFrame`'s `inline`), and grows to six lines. At
+rest the disclaimer sits under it in small type, without the send-key hint. Scrolling back into the conversation, more
+than 240px above its end, is reading back (`useReadingBack`): the shell's
+bottom bar steps aside (`SHELL_READING_BACK_ATTRIBUTE` on `<html>`,
+agent-shell.css) and the box drops its caption but keeps the chip, until the reader is
+within 96px of the end again. Only a scroll changes it, never a reply
+arriving. The context chip shows only once a turn has reported its context:
+it never names the model, which belongs to the agent.
+
+Heading back down a long conversation, on a phone or a desktop (`useHeadingDown`: 600px down
+without turning back by more than 24px, more than 96px from the end), the
+page offers the same arrow without its dot (`JumpToBottom`'s `quiet`), never
+announced. Turning back up or reaching the end takes it away; new content
+below adds the dot.
+
+### Pin
+
+The pin toggle uses `usePinnedSessions`, the store the rail and list read.
+
+### The Notification inbox
+
+The shell's inbox (`packages/app/src/modules/agentShell/NotificationInbox`) is
+mounted once per shell, around the rail, and shows nothing on classic pages.
+
+- **Bell.** On the rail's Profile row, right of the Profile trigger (above the
+  avatar when the rail is collapsed), with a red unread count. It opens an
+  overlay of about 400 px beside the rail. On a phone the bottom bar keeps its
+  five items: the Profile item carries the count, and its menu starts with
+  "Notifications (n)", which opens the overlay as a full-width sheet.
+- **Rows.** One per session at most, derived in the browser from the shell's
+  own `session-states` read through the row rule
+  (`deriveSessionNotificationRow`, agent-platform-common) with the session's
+  Notification level and origin: Waiting (any session), Failed and Turn
+  finished (portal-started sessions, the latter at All activity only). A row
+  shows the agent's Avatar and Display name, the event, the session's name,
+  its age, a failure's reason class and a state chip (Waiting, Failed,
+  Finished), newest first. Clicking a row opens the session and marks it
+  read; its ⋯ menu has "Mute this session". "Mark all read" is one write to
+  the seen marks. No text of the conversation enters a row.
+- **MCP sign-in row.** One for the person's home installation while any of its
+  MCP servers waits for their own sign-in or grant (`auth_required` or
+  `reauth_required` in muster's per-user `auth://status`). A server that comes
+  with the portal sign-in (`kind: sso`, token forwarding or exchange) never
+  waits, not even one that refused that sign-in, because signing in cannot fix
+  it: it is out of the row, the unread count, the toast, the desktop
+  notification and the sign-in dialog's count, and its connector page says
+  what is wrong (see [Connectors](#connectors)). The row reads "2 MCP servers
+  need your sign-in", naming the servers by display name, above the session rows (it
+  has no time to sort by), with **Sign in**, which marks it read, closes the
+  overlay and then opens muster's sign-in dialog over the page (loaded on the
+  first sign-in). Muster's `McpSignInProvider` reads the status under the muster
+  plugin's query client, every five minutes and when the tab regains focus, and
+  quietly: the read never asks for the portal sign-in, stops while the portal
+  session is gone (a focus checks again), and the servers' display names are
+  read once. A server joins the row only once the status has settled, so a
+  fresh portal load, while muster is still connecting the session's servers,
+  raises nothing for servers that connect a moment later: not while muster
+  reports a server still connecting (`sso_pending`), for at most a minute
+  (`SETTLE_WINDOW_MS`), and only when a read at least three seconds after the
+  first to report the same servers waiting still does. While a server is
+  connecting the status read itself polls every 2 seconds; otherwise, while the
+  status is unsettled, it is re-read every five seconds (`SETTLE_REREAD_MS`),
+  never while the reads fail or the portal session is gone. A server that stops
+  waiting leaves at once. The dialog reads the status once when it opens and
+  counts from that read. It lists a provider App (the person's GitHub or
+  ChatGPT grant) only while it needs a sign-in, with its Connect, and counts it
+  with the servers; an App connected there reads Connected without Disconnect,
+  which is on the Profile page's Connections. A sign-in finished in the dialog or on a muster page removes the
+  row through the same read. Only the home installation is read, and the dialog
+  opens only for it: another installation's muster needs a brokered token, and
+  its servers are signed in to where they are used. The row replaces muster's
+  corner card and its "Not now": marking the row read is the way to put it
+  aside.
+- **Read.** A row is unread until its identity is the session's seen mark in the
+  notification record. The MCP sign-in row's identity is the installation and
+  the set of waiting servers; it is unread while a server waits that the seen
+  mark does not name, so a server that starts to wait makes it unread again and
+  a sign-in that leaves fewer waiting does not. A server muster then reports
+  connected leaves the mark (`replaceSeenMark`, written only while the stored
+  mark is still the one read, so a newer mark from another tab or device is
+  kept, and tried again a minute after a failed write), so a server signed in to
+  and later waiting again (an expired grant) is unread again; a server that
+  merely drops out of muster's list stays in it. The session on screen counts as
+  seen while the person works in that window (visible and focused); a session
+  parked in a background tab, or in a window behind another application, still
+  notifies. Opening a row (the MCP row: its Sign in) reports
+  `AgentPlatform.notificationOpened`, "Mark all read"
+  `AgentPlatform.notificationsMarkedRead`. The unread count prefixes the
+  document title through `ShellDocumentTitle` (`useShellDocumentTitleCount`,
+  ui-react).
+- **Rows from the upstream notifications store.** What other portal features
+  send the person through the standard Backstage notifications service
+  (`notificationService` in a backend plugin, or a template's
+  `notification:send` step) shows as a plain row: a bell icon, the title, the
+  description on one line, the age; clicking it follows the link (a link out
+  of the portal, protocol-relative ones included, opens in a new tab; a
+  same-origin URL loses the app's base path, which the router adds). The
+  upstream notifications backend stores them; the shell reads them through the
+  upstream `NotificationsClient`, registered by `agentShellNotificationsApi`
+  (`modules/agentShell/notificationsApiExtension.ts`) without the upstream
+  notifications frontend plugin, whose page and home widget the portal does
+  not ship. `useUpstreamRowSource` reads the newest 20 and the newest 50
+  unread (a notification sent again for an older scope keeps its first
+  `created`, by which the store sorts) when the inbox mounts, again on every
+  change the backend announces on the `notifications` signals channel (a
+  burst restarts one read), when the overlay opens and when the tab comes
+  back into view more than 30 s after the last read. It keeps its own query
+  client (`inboxQueryClient`), never persisted: the agent-platform client the
+  inbox renders under writes its queries to `localStorage`. These rows keep the
+  store's read state: opening one marks it read there, as does the very page
+  it links to on screen (its toast followed; a page below it does not count,
+  and a toast is still raised there), and "Mark all read" reads the store's
+  unread ids and marks those (the store has no call for all of them). A toast
+  of a row linking out of the portal opens the overlay instead, since the
+  toast's plain link would leave the shell in this tab. A notification sent
+  again for the same scope is a new, unread row. A read of the store that
+  fails leaves the session rows as they are and shows the plain rows of the
+  last read that worked.
+- **Sources.** Each source (`InboxRowSource` in `NotificationInbox/types.ts`)
+  says how its rows are read: `markRead`, `markAllRead` and `isOnScreen` (the
+  page a row is about, which both the toasts and the on-screen marking use).
+  The inbox only dispatches. "Mark all read" writes to every source with
+  unread rows, waits for all of them and reports
+  `AgentPlatform.notificationsMarkedRead` once if any marked something;
+  opening a plain row reports `AgentPlatform.notificationOpened` with
+  `kind: plain`. When "Mark all read" or a row the person opened could not be
+  marked, the overlay says so in a danger alert with Try again (not a toast,
+  which the overlay covers), and the rows stay unread; the alert goes once
+  they are read, by Try again, a later mark or another tab. Try again marks
+  only the rows the alert names, not rows that arrived since, and a "Mark all
+  read" that marked part of the rows is not reported again. A row only marked
+  because its page is on screen fails quietly and is marked again with the
+  next read.
+- **Reading.** `useNotifiableSessions` (agent-platform) reads the same query
+  keys as the rail's dots: every 10 s while the tab is visible, and on the
+  60 s baseline tier while it is hidden. A state for a session the sessions
+  list does not know reads that installation's list again, once per session,
+  so a session started elsewhere can be named in a background tab too.
+- **Interruptions.** The tab's first read is every installation's sessions and
+  states; the MCP sign-in row joins when muster answers, quietly unread if that
+  is later. Rows unread then are catch-up: one summary toast at most ("2
+  sessions need your attention", or "notifications" once a row that is not a
+  session's is among them; "Open notifications" opens the overlay) and no
+  desktop notification. The tab keeps what it read in `sessionStorage`, so a
+  return from a classic page or a reload does not catch up again. A row that
+  appears, or changes identity, after that is news when its session was already
+  read by the tab or its state changed after the first read; an old wait an
+  installation reports late stays quietly unread. News raises a toast in the
+  visible tab ("Open session"), none for the session on screen, and more than
+  three at once are one toast (the Sessions list on its Waiting filter when they
+  all wait). Every inbox toast is a brief heads-up, not something to dismiss:
+  it goes on its own after 6 s (`INBOX_TOAST_TIMEOUT_MS`, what most of the
+  portal's toasts take; a failed turn's too), held while the pointer rests on
+  it, and sooner once its row goes or is read, or its page is opened. One
+  raised while the window is visible but not focused counts its 6 s from when
+  the window has the focus again. The bell keeps the row.
+  The MCP sign-in row is news when a server starts to wait; fewer servers
+  waiting only narrows it and raises nothing. Its toast's **Sign in**
+  (`#mcp-sign-in`) opens it in place like its button, and so does its desktop
+  notification; in the address, `#mcp-sign-in` waits for the sign-in status.
+  Toasts stand above the phone's bottom bar, the session's docked composer and a
+  wizard's footer (`agent-shell.css`). The upstream toast renders its links as
+  plain anchors; the inbox follows a plain click on one inside the app instead
+  of reloading the portal, and acts on `#notifications` and `#mcp-sign-in` in
+  place.
+- **Desktop notifications.** Opt-in per browser from the switch at the foot of
+  the overlay (`localStorage`); the browser's permission prompt follows that
+  click only. Raised for news while the window does not have focus, silent,
+  with the row's identity as the `tag` so several tabs show one, and only for
+  rows still unread in the record. A hidden tab can still notify about a
+  session another tab shows; the plan accepts that duplicate.
+
+Rows are `InboxRow`s (`NotificationInbox/types.ts`), the shape the bell, the
+overlay, the title count and the interruptions read, so a later producer (the
+MCP sign-in row, any further producer) adds a source of its own. The session
+rows (`useSessionRowSource`) and the MCP sign-in row (`useMcpSignInRowSource`)
+are read through the Seen record, together (`useSeenRecordSource`, so "Mark
+all read" stays one write to the seen marks); the plain rows
+(`useUpstreamRowSource`, `kind: 'plain'`) through the upstream store.
+
+#### Sending a test notification locally
+
+No portal feature sends to the store yet. To see a plain row, send one to
+yourself through the notifications backend's API, which takes service
+credentials only. Give the local backend a static token for it: add an entry
+to `backend.auth.externalAccess` in `app-config.local.yaml`, next to any entry
+already there:
+
+```yaml
+backend:
+  auth:
+    externalAccess:
+      - type: static
+        options:
+          token: local-notifications-test-token-0123456789
+          subject: local-notifications-test
+        accessRestrictions:
+          - plugin: notifications
+```
+
+Then, with the shell open in a browser, send a notification to the entity ref
+of the user you are signed in as (or `"type": "broadcast"` for everyone):
+
+```bash
+curl -X POST http://localhost:7007/api/notifications/notifications \
+  -H 'Authorization: Bearer local-notifications-test-token-0123456789' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "recipients": { "type": "entity", "entityRef": "user:default/alex.example" },
+    "payload": {
+      "title": "Template run finished",
+      "description": "Create a Go service",
+      "link": "/create",
+      "severity": "normal",
+      "scope": "local-test"
+    }
+  }'
+```
+
+The row appears, with a toast, through the signal. Send it again with the same
+`scope` to see it turn unread again.
+
+### Notification level and the notification record
+
+The actions menu (on the page and on each Sessions-list row) has a
+**Notifications** submenu: When action is required, All activity or Muted,
+the current one ticked. When action is required (`default`, the level of a
+session without a stored one) notifies when the session waits for the person
+or fails; All activity also when a turn finishes; Muted never. The submenu
+opens beside the menu, towards the page, and over it on a phone. The composer
+has no control.
+
+The level lives in the person's **notification record**
+(`lib/notificationRecord.ts`, `hooks/useSessionNotificationRecord.ts`), kept in
+the `agent-platform` user-settings bucket as two keys, so the frequent writes
+never touch the rare ones:
+
+- `sessionNotificationSettings`: per `${installation}/${sessionId}`, `origin:
+'portal'` when the portal's `start_session` started it (`useCreateSession`
+  writes it on success; kagent's Session names no starting surface) and the
+  level (`all` or `muted`; absent is `default`). Muting a session without an
+  entry creates one without making it portal-started; `default` drops an entry
+  that held only the level.
+- `notificationSeenMarks`: per session, and per installation for its MCP
+  sign-in row, the mark of the last row the person has seen. The mark is the
+  inbox's row identity, opaque to the record. "Mark all read" is one write.
+
+Both keys are bounded per installation, under the user-settings backend's
+100 kB request limit: the newest 40 seen marks (a row exists only for the 20
+sessions the session-state reader evaluates, so no mark of a row still shown is
+older than 39 others), and the newest 200 entries that only record a portal
+start (a level the person chose is always kept).
+
+The storage writes one whole value per key, last write wins, so the app's
+user-settings storage is our own `RoamingSettingsStorage`
+(`packages/app/src/modules/app`), not upstream's `UserSettingsStorage`: a read
+the backend does not answer is "unknown", never "absent", and no read is
+cached. Every write reads the key first (`useStoredSetting`) and refuses to
+write on a read that was not answered, so a tab that wakes up offline erases
+nothing. The storage says why a read or write failed (`status`, or `network`
+when the backend could not be reached), and a write the person waits on (a
+row opened, "Mark all read"; `retry` on the update) is tried twice more, after
+250 ms and 500 ms, when that is a 5xx or the network, so a single 503 does not
+fail it. A 4xx, an answer that is not JSON, a read that timed out and a mark
+of a row on screen are not retried. A retry reads and applies again in the
+write's own place in the queue, so a write queued behind it still lands after
+it. A shown value stays until a read answers. The storage is created with
+the signals API, so a write in one tab reaches the person's other tabs, and
+the record is read again whenever a tab becomes visible. Two tabs writing the
+same key within one read-and-write still race: the backend has no
+compare-and-set.
+
+`SessionsDataProvider` prunes the entries of sessions that are gone, one
+installation at a time, when its set of sessions changes and the record names
+a session the list does not. It reads the record, then the installation's
+sessions afresh through `listSessionsIfComplete`, which answers only for a
+complete read (no row skipped, the listing not cut at the backend's 20-page
+limit, which the backend flags as `truncated`). Only entries that were in the
+record before that read started, and that it does not list, are dropped: no
+clock decides. The fresh read happens at most once per installation every 10
+minutes.
+
+### The compact header
+
+Once everything above the conversation has scrolled out of view, the header
+turns into one compact row at the top of the view: the session's name in a
+smaller font, its state, the agent, the pin and the actions menu. The
+environment and the start date are left out (`ShellPageExpandedOnly`);
+scrolling back up restores the full header.
+
+It is `ShellPage`'s `compactHeader` option, so another long page can opt in.
+It is the same header, not a copy: the h1 (the rename button) and the actions
+stay mounted once, so focus on them survives the switch and assistive tech
+never meets them twice. Compact, the header is `position: sticky` against the
+page, and a spacer after it takes the height it gives up, set before paint, so
+the conversation does not move. `useScrolledPast` watches a sentinel that
+reaches from where the content starts up past the top of the document (the
+document scrolls, not a container), so even an instant jump to the top is
+seen. The header stays expanded while focus is on a part the compact row
+leaves out. A `scroll-margin-top` on everything but the header keeps
+whatever is scrolled into view below the compact row, and its fade is off
+under `prefers-reduced-motion`. It is a margin on the content rather than a
+`scroll-padding-top` on the document: padding counts the stuck header's own
+top as hidden, so focusing a control in it scrolls the page to the top for a
+frame and back, a flicker.
+
+The header, its spacer and the sentinel are `overflow-anchor: none`:
+anchored on the sticky header, the browser would scroll the page when it turns
+back into the expanded header, which turns it compact again, a flicker. The
+compact header also expands only once the content's start is 24px back in
+view (`useScrolledPast`'s `hysteresis`), so a reflow that nudges it a few
+pixels cannot flip it.
+
+### Timestamps are absolute here
+
+The detail page shows absolute times (`28 Jul 2026, 10:07 UTC`), because
+relative times printed "1 day ago" on every turn of a three-minute session.
+
+### Renaming a session
+
+`useRenameSession` and `SessionRenameDialog`, opened from the actions menu or
+the page title (a real `<button>`, with a MUI tooltip because bui's wires only
+its own focusable components). The dialog's open state lives on the page
+because both triggers share it. kagent truncates derived titles to 20
+characters, which is why renaming matters.
+
+**The write is kagent's own rename.** `PUT /kagent/sessions/:sessionId` calls
+`SessionService/UpdateSessionName` (`KagentClient.updateSessionName`), scoped to
+the caller. The controller allows at most 200 characters, no control characters
+and no surrounding whitespace; a rejected name answers 400, and a missing or
+foreign session 404. The route and the dialog enforce the same limit
+(`SESSION_NAME_MAX_LENGTH`) and trim the name.
+
+Unlike the delete, the invalidations **refetch** and are awaited, so the dialog
+closes onto the new name.
+
+### Deleting a session
+
+`useDeleteSession` and `SessionDeleteDialog` (`ConfirmDialog` from `ui-react`).
+`DELETE /kagent/sessions/:sessionId` calls `SessionService/DeleteSession` with
+the same installation resolution, token and status mapping as the reads. The
+controller moves the session to `DELETING`, suspends the runtime and ends it
+`DELETED` (reason `user_requested`). The delete is soft: record, tasks and
+events stay in the controller's database, and every read answers 404 from then
+on. A missing session answers 404.
+
+**There is no permission gate.** A session is not a Kubernetes object, and the
+controller derives the acting user from the token, so the action is always
+offered on a loaded session and the route **requires** the token. Where
+`isUserScoped === false` (see "User scoping"), the dialog warns that the
+session may be someone else's.
+
+**Cache handling.** The sessions list is invalidated normally. This session's
+own reads are invalidated with **`refetchType: 'none'`** and disabled, because
+a refetch would race the navigation and flash "Session not found". Success
+returns to the list with a toast; failure keeps the dialog open with the
+message.
+
+### Exporting a session
+
+`useExportSession`, the actions menu's **Export session** item. Always
+offered, also mid-turn and while the session waits on the person. The file and
+its caveats: [Session export format](agent-platform-session-export.md).
+
+No backend route of its own. `KagentApi.getRawSession` reads
+`GET /kagent/sessions/:sessionId` and then `GET /kagent/sessions/:sessionId/tasks`
+with the session's ordinary read token and returns both bodies untouched
+(`totalSize`, `nextPageToken` and rows the timeline's normalizer would drop
+included). The session goes first: kagent's task listing answers 403 for a
+session that is not the caller's, the session read 404, and only a 404 tells
+the person "not found"; any other failed read says why, with the request id.
+
+**Complete or nothing.** The tasks route reads up to 1,000 tasks, fewer for a
+session with large messages. When it stopped early it answers with the
+`nextPageToken` it did not follow; that token, or a `totalSize` larger than
+the tasks returned, saves no file and points to agent-manager's
+`get_session`. A session whose context id differs from its id (an older
+controller's) is refused too, since its tasks cannot be listed. The file is
+written indented by two spaces with `saveFile` (`ui-react`), which the manifest review's
+Download and muster's tool result use too. A saved export reports
+`AgentPlatform.sessionExported` with its task count in coarse buckets.
+
+### Continuing a session
+
+`SessionComposer` and `useSendMessage`.
+
+A message is A2A v1 `SendMessage` or `SendStreamingMessage` addressed to the
+Agent (`tenant`) with the session as `message.contextId` (or the task a reply
+names); a message with neither would start a new session, and a mismatched
+context is refused. The route is `POST /kagent/sessions/:sessionId/messages`;
+`KagentClient` builds the A2A request, so the frontend never sees A2A. **One
+active task per session**: a second message during a turn is refused (409), so
+Send is withheld while the agent works.
+
+**The agent's namespace and name come from the `Agent` resource, never from
+decoding `agent_id`**, because kagent's encoding rewrites `-` to `_`
+irreversibly. `SessionRow` carries `agentNamespace` and `agentTechnicalName`; a
+session whose agent matches no CR has no addressable agent.
+
+**A unary send answers only when the turn ends**, and the turn survives a cut
+connection. `agentPlatform.kagent.turnTimeoutMs` is therefore **30 s**, short
+enough to answer before a 60 s proxy in front of Backstage fires a 502/504.
+
+On a timeout or transport failure the backend **checks instead of guessing**:
+it reads the tasks (`A2AService/ListTasks`, `hasMessageLanded`) for the
+`messageId` it generated. Present answers **202** (message recorded); absent
+or unreadable keeps the original failure. Only transport failures
+(`mapConnectError`) are verified; kagent's own answers (`NotFound`, 401, 403, a
+rejection) are decisions. This applies to unary sends and streams that fail
+before their first event, including answers to a confirmation. 202 also keeps
+accepted messages out of Sentry when their transport ends early.
+
+**A failed turn is still a 200**, with the reason in `status.message` (for
+example an unreachable MCP server, or a provider's `404 … model_not_found`). The
+timeline closes such a turn with a failed-turn entry carrying the reason, and
+the stream reducer does the same for a failing terminal `status-update`.
+
+**The turn streams as a preview, never as a second source of truth**
+(`POST /kagent/sessions/:sessionId/messages/stream`; see "Streaming the turn").
+The unary routes remain for other callers, and their verify-not-report contract
+is what a cut stream degrades to. The page sends messages over
+`…/messages/stream` and answers over `…/answer/stream`.
+
+**A 409 is explained**: the client raises `ConflictError`, and the page says the
+session is still working on the previous turn and offers to cancel the poll's
+newest task. The refused text returns to the box.
+
+**A send kagent did not take yet is sent again.** While a suspended session's
+runtime is resumed (its workspace volume attached again), kagent refuses a
+message without recording it: `FailedPrecondition` with a `google.rpc.ErrorInfo`
+whose metadata carries `reason: KAGENT_SEND_NOT_ACCEPTED` and `retryAfterMs`
+(giantswarm/giantswarm#39928). The send context (`KagentClient.sendContext`)
+reads that detail and answers a **503** `SendNotAcceptedError` with
+`Retry-After` and `retryAfterMs` in the body, logged at `info`
+(`kagentErrorHandler`); every other `FailedPrecondition` on a send stays the 409. The client names it `SendNotAcceptedError`, never `ConflictError` nor a
+transport failure to verify. `useSendMessage` sends the same message again
+(`lib/sendRetry.ts`): after 1, 2, 4, then 8 s, or kagent's delay when longer,
+for up to 45 s from the first try. Meanwhile the working row says "The agent's
+workspace is being restored. Sending again…" and nothing offers Stop, because
+no turn runs. Once the 45 s are spent the text returns to the box under
+"Message not sent", with Send again. An answer to a question or an approval
+goes the same way (`useAnswerConfirmation`), as the same answer with its id:
+the question card says the workspace is being restored while it is sent again,
+and once the retries are spent "Answer not sent", with Send again, which sends
+the answer as it was given. Fixture scenarios `send-not-accepted` and
+`send-never-accepted` show both (`docs/fixtures.md`).
+
+### A session whose runtime is lost
+
+A session whose turn ends by asking the person something is **paused**: the
+gateway has Substrate checkpoint the actor on the worker's _node_, which holds
+the only copy of the agent's working state until the person answers. The
+transcript is in kagent's database and survives. When the node goes (spot
+interruption, consolidation, node roll), the resume fails, and the gateway
+records the turn **failed** with the runtime's text (`actor "ai-…" request timed
+out`, or `failed to connect to Session runtime`). Every retry does the same, as
+on gazelle on 2026-09-15 (giantswarm/giantswarm#37795).
+
+`readRuntimeLoss` (`agent-platform-common`) recognises two cases:
+
+- **Reported.** kagent marks the `Session` with a `Failure` whose reason is
+  `RUNTIME_LOST` and ends such a turn with an A2A error starting
+  `runtime lost: <cause>`. Feature-detected; older kagent marks nothing.
+- **Suspected.** The newest turn (or a run of turns) failed with one of the
+  runtime's texts, or the send's error carries one. The text match is narrow,
+  so provider or tool failures keep rendering as themselves. `attempts` counts
+  consecutive failures.
+- **Suspected from sends that keep timing out** (`source: 'send-timeouts'`,
+  `readSendTimeoutRuntimeLoss`). A runtime that crashes on every restore
+  (giantswarm/kagent-upstream#858, giantswarm/giantswarm#38771) leaves no trace
+  kagent shows: the session stays ready, and the sends never become turns. The
+  backend gives up on a send after its 30 s wait for the first event and
+  answers 500 `UpstreamError` with `reason: "timeout"`, which the client keeps
+  on the `StreamTransportError` (`isFirstEventTimeout`). `useSendMessage`
+  counts such sends in a row whose message the history read confirms did not
+  land (`countSendTimeout`, against that read, which goes into the
+  conversation's cache). A history read that fails too ("cannot tell") does
+  not count, nor does anything else: a send that lands or fails otherwise ends
+  the run, and so does a turn created since the run began (the conversation's
+  newest task changed). From the second, while the newest turn is settled and
+  no send is in flight, the notice reads "This session may not be able to
+  continue" and offers "Send again to retry, or continue in a new session".
+  Each such failure re-reads the session, so a `RUNTIME_LOST` kagent records
+  later (about a minute after the first crash) takes the reported path. The
+  count is page state: a reload starts it over, and the second timeout after
+  it shows the way out again.
+  The portal's Gateway must allow this startup budget; the chart's default
+  `BackendTrafficPolicy` disables the request and stream duration limits.
+
+`RuntimeLostNotice` explains the loss in the portal's words, with the runtime's
+text as evidence only; the failed-turn entry does the same.
+
+**The way out is a new session with the same agent**: "Continue in a new
+session" inside the notice (`ContinueInNewSessionButton`, under the notice's
+text rather than in bui `Alert`'s `customActions`, which would squeeze the text
+at phone width), the same button an answer kagent did not take offers. While
+the loss is only suspected, since a cold worker can time out once, the box and
+Send stay for the retry and the button is secondary. Once kagent reports the
+loss the session takes no more messages: the page shows no box (only the cost
+chip under the notice), and the button is the one way on. The new session
+carries this one on, as after an answer kagent did not take (see "Carrying the
+session on in a new one"): its first message holds the conversation and the
+open question if the session waits on one, with any answer the lost runtime
+never took. Nothing the box holds goes along. A failed send the transcript does
+not hold (kagent refused it before it recorded the turn) is carried as the
+newest message, once (`withFailedSend`). The images of the message that never
+got its answer (the newest message, with no reply or request after it) go
+along, since the conversation names them. It is titled `Continued: <title>`,
+and the notice says what the first message will hold and shows the answer,
+except while the question card is up and holds it. It follows create, navigate,
+send (see "Starting a session"). `SessionDetailRoute` keys the page on the
+session, so the new one mounts fresh.
+
+**Only a reported loss marks the session** (`Runtime lost` in the header, the
+Sessions table and the rail card); the suspected reading belongs to the notice.
+
+**Deleting** a lost session fails as `Unavailable: Failed to delete Session`,
+because kagent's delete suspends a runtime on a node that no longer exists.
+`describeSessionDeleteFailure` explains this; a kagent update that skips the
+suspend for lost runtimes fixes it. A loss read from timed-out sends says
+nothing about the node, so a failed delete there keeps the backend's message.
+
+`e2e/agentlab/session-runtime-lost.spec.ts` proves this with kagent's answers
+for one session stubbed at the browser.
+
+### Streaming the turn
+
+`SendStreamingMessage` answers one `StreamResponse` per event: a `task` snapshot
+when the turn is accepted, `statusUpdate`s, `artifactUpdate`s (the Go ADK
+streams text this way, stamped `{adk,kagent}_partial`) and occasional bare
+`message`s. The backend relays each as an SSE `data:` frame with its proto3
+JSON and requests the HITL extension (`a2a-extensions` metadata) on every turn.
+
+**The backend relays; the frontend owns the schema.** The streaming route shares
+the messages route's reader, opens the stream through
+`KagentClient.streamMessage` and interprets nothing; `agent-platform-common`
+translates v1 frames and derives the `final` flag from the state. Two transport
+details are load-bearing:
+
+- Backstage's global `compression()` buffers `res.write()` until `res.end()`, so
+  the relay flush-wraps `res.write`, as `ai-chat-backend`'s router does.
+- A send's first event is awaited under `turnTimeoutMs` (30 s), including
+  runtime startup or restore. A timeout answers 202 only when the outbound
+  message is found in the task history; an absent message or unreadable
+  history keeps the transport failure. Subscriptions use the ordinary read
+  timeout (10 s). After the first event, only a
+  generous duration cap and a client hang-up abort the read; neither stops the
+  turn. A stream that dies mid-turn ends with one `{error}` frame.
+- `POST /kagent/sessions/:sessionId/tasks/:taskId/subscribe` relays
+  `A2AService/SubscribeToTask` the same way, as the person and addressed to the
+  Agent the body names, like the stream it stands in for. The controller
+  answers the task's snapshot first, then the turn's events; a task already
+  over yields its final event. The Agent in the body addresses this call only
+  and is never remembered as the session's, and a first event whose context is
+  another session's is refused as a 404. A subscription that could not open for
+  a reason a retry may fix (unavailable, slow, cancelled, as during a
+  controller rollout) answers 200 with one `{error}` frame and logs at `info`,
+  so a rollout does not reach Sentry once per running turn. A decision (401,
+  403, no such task, a task already over, a controller without the call) is
+  its 4xx.
+
+### Stopping a turn
+
+Cutting the stream does not stop a turn, so **Stop** takes Send's slot while the
+agent works and the running task is known (from the stream's `task` snapshot or
+the poll). It calls `POST /kagent/sessions/:sessionId/tasks/:taskId/cancel` →
+`A2AService/CancelTask`: the controller cancels at the harness or quiesces the
+actor and records the task cancelled, so the turn stays stopped after the tab
+closes. Cancelling a finished turn is not an error. `useCancelTask` invalidates
+the conversation. Stop is withheld while a confirmation is open. A failure shows
+as **Could not stop the turn**; a 401 (for example after a Backstage pod roll) adds that a
+reload signs the tab back in.
+
+**A stalled turn** (no progress for the 5-minute bound, see "Refreshing")
+replaces "Working…" with the time of the last progress and a cancel action;
+Send stays withheld and Stop stays. Cancelling restores the unanswered message
+as a draft (the composer's `restore` path). The page never shows an idle
+composer while the newest task is active. A stream silent for the whole bound
+counts as stalled too.
+
+**The frontend folds events into a live overlay** (`lib/kagentStreamTurn.ts`)
+of `TimelineItem`s plus a live text buffer, mirroring kagent's own UI. Both
+executors' dialects are handled: the Python flow streams text on non-final
+status-updates with a complete terminal message; the Go flow streams
+`partial: true` artifact chunks, a `partial: false` complete message and a
+`lastChunk` sentinel. A reply repeated on the terminal status-update is deduped
+by adjacent identical text, because only one copy carries a `messageId`.
+
+**The poll stays the source of truth.** A streamed item whose `messageId` a poll
+delivered is dropped, and the overlay is discarded once the send's awaited
+invalidation shows the canonical history. This also reconciles hidden tabs,
+where polling pauses but the stream continues.
+
+**A lost stream is not a lost message**, mirroring the backend's rule:
+
+- Any event means the turn was dispatched; a later failure (the 60 s gateway
+  door, a network drop, an in-band A2A error) only ends the preview.
+- A **transport** failure before any event (`StreamTransportError`: dead
+  connection, 5xx, not a stream) triggers one history read for the sent
+  `messageId`. Present resolves as dispatched; absent or unreadable keeps the
+  failure.
+- A **decision** (4xx, or a gRPC status before the first event) is reported.
+
+**A cut stream is picked up again** (`useStreamedTurn`, for messages and
+answers alike). A kagent controller rollout cuts every stream in flight (the
+gateway relays `closed pool`) while the turns run on, and a gateway's request
+timeout cuts a long one. When a stream ends before its turn has, the page
+resubscribes to the turn's task (`KagentApi.subscribeToTask`) and folds the
+events into the same preview, so it continues where it stopped. Nothing shows
+twice: the snapshot's history is not ingested, and a complete message that
+repeats one is recognised by its `messageId`. Only a half-received reply of
+Go-executor artifact chunks is dropped at the cut, because the chunks sent in
+between are gone and the complete artifact supersedes it; later chunks are
+skipped until the next complete artifact, so the preview never starts
+mid-word. As the subscription opens, the conversation is re-read for what the
+turn said in between. A stream cut before its first event is followed too
+once the history read finds the message, since that read names the task.
+
+- The working row says "The live view was interrupted. Reconnecting…" from the
+  cut until the subscription's first event. The first try follows the cut at
+  once; every later one waits at least 1 s, backing off to 2 and 4 s
+  (`RESUBSCRIBE_DELAYS_MS`) while subscriptions keep failing to open or keep
+  being cut within 15 s of opening (`STEADY_SUBSCRIPTION_MS`).
+- Four subscriptions in a row that fail to open hand the turn to the poll. One
+  that opened starts that count again however quiet the turn is, so a route
+  that cuts every stream at 60 s is followed through a long, silent tool call.
+- A turn is followed over streams for at most `STREAM_MAX_DURATION_MS`
+  (30 minutes, shared with the backend's relay) and `MAX_RESUBSCRIBES`
+  subscriptions in all, so a chain of fresh relays cannot get around the
+  relay's own bound.
+- A retry follows only a transport failure or the backend's in-band `{error}`
+  (`isResubscribeRetryable`); a decision ends the retries. A turn whose stream
+  left it waiting on the person (a v1 pause ends the stream with no final flag)
+  is not resubscribed: the answer panel moves it on.
+- A stream that ended, or a subscription refused, with a lost runtime's words
+  (`isRuntimeLostFailureText`) is not resubscribed: the turn failed with it,
+  and the re-read shows the runtime loss (see "A session whose runtime is
+  lost"), not a lost stream.
+- When the stream cannot be picked up again, the poll takes over: "Could not
+  restore the live view. Checking the result…" while the send re-reads the
+  conversation, then "Could not restore the live view. The agent is still
+  working, and its reply appears when the turn finishes." until the poll shows
+  the turn over and its result.
+- No usage data is sent about any of this: telemetry records completed writes
+  only (`docs/telemetry.md`).
+
+**Confirmations do not stream.** The answer panel works from the polled task's
+`status.message`, which is what can resume the task. Answers stream through
+`POST …/answer/stream` (`useAnswerConfirmation`).
+
+**Gateway timeouts.** agent-platform-standalone's backstage and kagent
+controller routes set `timeouts.request: "0s"`. The Backstage chart's default
+`BackendTrafficPolicy` disables request and stream duration limits. A custom
+policy must allow the startup budget. A gateway that cuts an established
+stream makes the page resubscribe to the turn.
+
+**The sent message appears at once and vanishes by recognition.** The composer
+generates the `messageId`, so the optimistic copy is dropped when a poll returns
+it (`TimelineItem.messageId`; `id` is positional). "Turns" lags by one until
+kagent confirms.
+
+**"Working…"** takes two signals, because neither spans a turn: the in-flight
+send covers the first poll's delay (up to 10 s), and `isAgentWorking`
+(`plugins/agent-platform-common/src/kagent/kagentSessionState.ts`) covers the
+rest. `isAgentWorking` requires:
+
+1. the newest task in an active state;
+2. not one of `AWAITING_INPUT_STATES`, compared on the normalised `state.key`,
+   never `state.raw`;
+3. a state change within `ACTIVE_MAX_AGE_MS`.
+
+The badge still reads "Working" in case 3, because it reports kagent's state.
+The age is judged against `dataUpdatedAt`, not `Date.now()`, so it expires
+without a re-render and never claims progress without data.
+`ACTIVE_MAX_AGE_MS` and `readNewestTaskState` live in `kagentSessionState` so
+the indicator and the poll tier agree, except that a state without any usable
+timestamp counts as working but polls on the baseline.
+
+**The composer is withheld with a reason** on a read-only shared session
+(`detail.readOnly`), when the agent cannot be found, and when a pending request
+cannot be read. During `input-required` or `auth-required` it stays disabled
+with the answer card attached, because a plain message would leave the task
+pending. During a turn only sending is withheld: the box stays editable, and a
+failed send's text goes back ahead of any new draft.
+
+**Focus.** The composer takes focus when the page was reached by starting the
+session (`autoFocus`). A question takes focus when it appears; an approval
+never does, so a stray Enter cannot approve a tool call. Focus returns to the
+composer afterwards, which is why the panel is passed as the composer's
+`attachment` instead of a separate branch.
+
+**Keys.** Enter sends, Shift+Enter inserts a newline, Cmd/Ctrl+Enter also sends,
+and an Enter committing an IME composition is ignored (`lib/sendKey.ts`, shared
+by both composers and the answer panel). The field clears on submit; on failure
+the text returns, keyed by attempt id, without overwriting an edit.
+
+**Limits.** Messages are capped at 32,000 UTF-16 code units (ours; kagent
+validates nothing), in the route and the box. The backend's JSON body limit is
+256 kB, so 32,000 CJK code units (about 96 kB) never hit a 413; the routes
+under a session's `messages` take 5 MB, for images.
+
+#### Images in a message
+
+Both composers take images, pasted or dropped on the box. They show as
+removable thumbnails above the text and go with the next message as A2A `raw`
+parts (`mediaType`, `filename`) after its text part. The session page's
+composer, the home and Sessions composer (`StartNewSession`) and the New
+session dialog take them; the meta-agent hand-offs and `CreateAgentAssist`
+stay text only. A new session's images travel to the session page with the
+prompt, held in memory under a key in the router state
+(`stashHandoffImages`, emptied once read), never in the router state itself.
+There is no button to attach images with.
+
+- **Paste** attaches only a clipboard without both plain text and HTML: a
+  spreadsheet or word processor copies a picture of the selection beside its
+  text, and there the text is pasted as before. A pasted image is called
+  "Pasted image" (browsers call each one `image.png`); a name already
+  attached gets " (2)", " (3)", … so every remove control is announced apart.
+- **Drop** reacts to drags that carry files only, so dragged text still lands
+  in the box. While the composer is on the page — also while it is disabled
+  or a session is being created — a file dropped anywhere else is refused
+  instead of opened by the browser in place of the page. Desktop only; on a
+  phone, paste remains.
+- **Types** are read from the bytes (`sniffImageType`), never the name: PNG,
+  JPEG, GIF, WebP — what the transcript previews. Anything else is refused
+  with a message naming them.
+- **Every image is drawn and encoded again** (`prepareImage`), which strips
+  its metadata (a photo's GPS position, device and times would otherwise reach
+  the model provider and the transcript, which share links show; the recorded
+  orientation is applied first) and bounds it to 2,000 px on its longer side:
+  models scale larger images down themselves, and Anthropic refuses images
+  over 2,000 px in a request with more than 20 and over 8,000 px in any.
+  PNG, JPEG and WebP keep their format, falling back to PNG where the browser
+  cannot encode one; a GIF is sent as a PNG of its first frame, all the models
+  read of one. A browser without `createImageBitmap` and canvas encoding cannot
+  attach images and says so.
+- **Caps** (`kagentMessageLimits.ts`): 2 MiB per image, 4 images and 3 MiB per
+  message, 50 images and 16 MiB per session (the person's images; a file the
+  agent produced does not count). The message cap is kagent's narrowest hop:
+  the controller relays to the runtime over gRPC with the 4 MiB default. The
+  session caps exist because every turn sends the model the whole
+  conversation, base64-encoded: Anthropic refuses a request over 32 MB or with
+  more than 100 images, and agentgateway buffers an LLM request up to 32 MiB.
+  The composer checks them as images are attached and again before sending
+  (a failed message's images put back beside newer ones can be too many
+  together, which blocks Send with the reason). The backend checks them all
+  again: each image's bytes against its type and its header's dimensions, and,
+  for a message with images, the session's own (one read of its tasks).
+- **Agents that cannot take images** (`imagesUnsupportedReason`): kagent's
+  Claude Code and Codex runtimes accept one text part per message and fail
+  the turn otherwise, and its Go ADK runtime hands images only to OpenAI,
+  Azure OpenAI, Foundry, Anthropic (also on Vertex AI) and Gemini models; its
+  Ollama, Bedrock, Mistral and SAP AI Core adapters drop them silently. The
+  composer says so on a paste or drop, from the agent's Harness runtime
+  (named or inline) and ModelConfig provider. While either is not read yet,
+  it says it cannot tell yet rather than guess. A custom (`byo`) runtime is
+  given images. Whether a given model takes images is recorded nowhere in
+  kagent: an OpenAI-compatible endpoint serving a text-only model refuses the
+  turn, and the failure path hands the text and the images back to the box.
+- **Sent again.** A stalled turn's message comes back with its images when
+  the turn is stopped, and a lost runtime's new session takes the unanswered
+  message's images with the conversation.
+- **The transcript** shows a sent image after the message, as a thumbnail
+  (at most 240 × 160 px) that opens at full size; the optimistic copy of a
+  message in flight shows its images the same way, from the composer's
+  preview. Each poll re-reads the images with the conversation, which the
+  session caps also bound. A conversation too large for one `ListTasks`
+  answer (the controller's 16 MiB) is read in halved pages; the size that
+  fitted is kept for the session's next reads, and a read makes at most 100
+  calls. The page token is the last task's id, so it holds across sizes.
+
+The chart's ingress raises `nginx.ingress.kubernetes.io/proxy-body-size` to
+`6m`, because ingress-nginx refuses a body over 1 MB by default. A deployment
+that replaces the chart's ingress annotations, or fronts the portal with
+another proxy, must allow the same.
+
+### Answering the agent's question
+
+A question is a task in `input-required`, and only an answer moves the session
+on. The detail page attaches an **answer card** to the docked composer (T40)
+and disables the box, as kagent's own UI does. The card prints the question,
+pages several questions and sends all answers together. The timeline keeps the
+question and the reply or decision.
+
+#### A reply that does not name the task strands the agent
+
+The controller decides what a message continues from the task it names
+(`SendMessageRequest.message.taskId`, set by `KagentClient` for an answer).
+Without a task id, kagent opens a new task: the agent reads the words, but the
+suspended call never gets its function response, the old task stays
+`input-required`, and the model history keeps a `tool_use` without a
+`tool_result`.
+
+**klaus-gateway had this bug when observed** (on the earlier JSON-RPC wire): it
+sent `params.taskId` (`pkg/a2a/kagent_client.go`), which no A2A version has. On
+an internal installation, three questions answered from Slack left seven tasks,
+three stranded; the same session answered here held one task. The fix is to
+move the id onto the message.
+
+Naming the task requires a matching `contextId` and a non-terminal task, so an
+ordinary reply sends **no** `taskId`.
+
+#### The wire format
+
+Human-in-the-loop is the negotiated A2A extension
+`https://kagent.dev/extensions/hitl/v1`. The backend requests it on every turn
+(gRPC metadata `a2a-extensions`). A suspended task's `status.message` then
+carries in its `metadata`, under the extension URI (also listed in
+`message.extensions`), a `tool_approval_request` (`tools[]` with `id`, the
+proposed `call_id`, `name`, `args`), an `ask_user_request` (`id`, `questions[]`
+with `question`, `choices`, `multiple`) or a `url_elicitation_request` (`id`,
+`server`, `message`, `url`, and `elicitation_id`, the MCP `elicitationId`). The
+last is an MCP server's URL elicitation, such as muster's sign-in link for a
+backend the person has not connected or its approval page for a tool call that
+asks, from a runtime that relays MCP URL elicitations (the claude and codex
+Harnesses, the Go ADK). Its reply is a `url_elicitation_response` with `action`
+`accept` (an approval: the person is done at the page) or `decline` (a
+rejection). Without the negotiation there is nothing to answer.
+
+The reply names the task (`taskId`) and carries the typed response in the same
+place. The page sends it over `SendStreamingMessage`
+(`POST /kagent/sessions/:sessionId/answer/stream`, `useAnswerConfirmation` →
+`useStreamedTurn`); the unary `…/answer` remains. Prefer the stream: a unary
+answer is held for the 30 s turn timeout and returns `202 pending`, and on the
+kagent API v2 line that deadline cancelled the resumed turn.
+
+```json
+{
+  "message": {
+    "messageId": "<uuid>",
+    "role": "ROLE_USER",
+    "taskId": "<the input-required task's id>",
+    "parts": [{ "text": "Rideable proof-of-concept" }],
+    "extensions": ["https://kagent.dev/extensions/hitl/v1"],
+    "metadata": {
+      "https://kagent.dev/extensions/hitl/v1": {
+        "type": "ask_user_response",
+        "id": "<the request's id>",
+        "answers": [{ "answer": ["Rideable proof-of-concept"] }]
+      }
+    }
+  }
+}
+```
+
+The controller validates a reply **strictly** (every tool decided once, every
+question answered, the `id` echoed), so the backend builds it from **the
+request the controller recorded** (`GetTask` first), never from the browser's
+claims. The browser sends only approve or reject and, for questions, the
+answers in order.
+
+The browser also sends `askedIn`, the `messageId` of the status message it
+answers (`PendingConfirmation.askedIn`). Slack answers the same task, so by
+the time an answer arrives the task may have been answered there and paused
+again: it keeps its id but asks in a new status message. The backend then
+refuses the answer with a 409 instead of applying it to a request the person
+never saw. An answer without `askedIn` is checked against the task's state
+alone.
+
+- **A tool approval decides every requested tool at once**: the one verdict
+  applies to every `tools[].id`. A rejection carries the reason on each; an
+  approval carries none, since the controller refuses one.
+- **`answers` is positional**, and each `answer` is an **array even for one
+  choice**. Fewer answers than questions is a 400. A question cannot be
+  rejected, because the controller refuses an empty answer.
+- **An answer carries the choice's text, not its index.**
+- **The text part is transcript-only**: the user's words, or a plain rendering
+  of the decision.
+
+`agent-platform-common` translates the typed request into the ADK-style
+confirmation call the panel and timeline read (`adk_request_confirmation`,
+`ask_user`), and the typed reply into the `decision_type` part, so nothing above
+the parsing layer knows the extension.
+
+#### What the question looks like, and what the panel does with it
+
+`readPendingConfirmation` (`lib/kagentHitl.ts`) reads the suspended task's
+`status.message`, never `history`, because a request stays in history after it
+is answered. It reads **the task whose state is the session's state**
+(`findNewestStatefulTaskIndex`), not the newest `input-required` task: sessions
+answered through klaus-gateway hold stranded `input-required` tasks behind a
+completed newest one.
+
+`originalFunctionCall.name` discriminates:
+
+- **`ask_user`** — questions, each a choice list (checkboxes when `multiple`)
+  or free text.
+- **anything else** — a tool permission, answered with Allow or Decline.
+
+Enter sends from any answer control (Shift+Enter for a newline), handled per
+control rather than on the `<form>`, where react-aria would also turn Enter on
+Decline into an approval. In the decline reason box Enter confirms the decline.
+
+**Every question gets a free-text box.** Choice lists are not exhaustive, and
+typed words reach the agent inside the `answer` array (only the message's text
+part is discarded). A question can be answered with a choice, text or both,
+sent choices first.
+
+A `url_elicitation_request` is read off the status message's metadata
+(`readUrlElicitationRequest` in `agent-platform-common`) and renders in place
+of the question card (`UrlElicitationPanel`).
+
+**Muster approval, decided in the chat.** A link to the session installation's
+muster approval page (`/approvals/<id>`, on muster's `publicUrl` else its
+endpoint origin) shows the request inline (`InlineApproval`). The muster backend
+reads it with the person's token (`POST /api/muster/approvals/view`) and the
+card shows everything muster's view and the decision's digest cover (a test
+fails when a field is neither rendered nor deliberately left out). The card is
+an `InfoCard` with `dividers`: the request's heading over a rule, Approve and
+Decline in a footer under one. Its rows are `FactList`s: agent, connector and
+tool (with the `EffectBadge` when it changes things), what changes, then the
+agent's stated reason with a note that it is only the agent's claim.
+_More details_ (`TechnicalDetailsFoldOut` with `onSurface`: outlined, on the
+card's own surface rather than bui's darker next level; closed at first, its content
+mounted only while open) holds the caller
+kind, acts for, setting, session (as muster sends it: its first eight
+characters), client, installation, expiry, the SHA-256 and the _Input_ block:
+muster's canonical arguments, indented, in a code font, every character kept
+and shown in full; a string's `\n` stays visible and breaks the line; _none_
+without arguments.
+
+A warning names the asking agent unless muster positively names the
+conversation's agent (`askerNotice`). Another agent can ask here: muster passes
+on the URL elicitations of the servers behind it, so a link in the chat can be
+any pending request of the person's, and an agent the conversation's agent
+hands work to asks in its own session binding's name. The warning says to
+approve only when the request is expected here, and otherwise to decline.
+
+The backend uses `core_approval_get` and `core_approval_decide` through the
+installation's MCP `call_tool`, with a separate client for each interaction.
+The current person's bearer and projected workload token are HTTP headers only;
+they do not enter tool arguments or a shared MCP client cache. Muster retains
+ownership, digest, expiry and one-time decision enforcement.
+The backend validates the tools' structured `view`, `status` and `refusal`
+answers, including required display fields and nested entries in the shared
+approval view contract. A malformed view offers browser recovery instead of
+reaching the card. One ten-second deadline covers discovery, initialization, the operation
+and session cleanup. Authentication failures, HTTP errors, protocol failures,
+invalid answers and timeouts retain distinct refusal reasons. After an
+unconfirmed decision, use _Open in muster_ to check the request before deciding
+again; the backend never retries it.
+The card says _Could not confirm the decision_ when it has no confirmed outcome;
+a lost response does not establish that the decision was refused.
+
+- _Approve_ and _Decline_ come last and decide only on click. They are inert
+  until in view for a second; _Approve_ does not wait for _More details_ or
+  collapsed values to be opened (the person is responsible for what they
+  approve, and the audit records it), and the digest covers the full request. Each approval link gets its own card.
+- The muster backend posts the decision (`POST /api/muster/approvals/decision`)
+  with the person's token, the portal's workload token
+  (`X-Muster-Approval-Client`) and the digest of the shown view. muster refuses
+  when the request changed, the token is not the person's own, the portal's
+  OAuth client is not in `approval.trustedClients`, the workload token is
+  missing or not allowed to `decide`, or the request is someone else's, expired
+  or decided; the card says so. On success the chat answers the elicitation
+  (`accept` or `decline`) and the agent continues.
+- Where muster shows nothing (portal not trusted, muster unreachable, an
+  installation other than the portal's own), or the request is over, the card
+  says why and offers _Open in muster_ (new tab), _Done_ for after deciding on
+  muster's page, and _Not now_, which answers `decline`. After muster refuses
+  a decision for a reason a retry may not fix (unavailable, an untrusted
+  workload, the decision could not be sent), the card offers the same three
+  beside _Approve_ and _Decline_, which stay for a retry. Until then, while
+  the card can decide, it offers no second way to. A request muster already
+  approved or declined offers _Continue_ only.
+- Fixture mode: the approval-link session on the first fixture installation
+  ("Merge the pull request once its checks are green.") is asked by the
+  session's own agent; the one on the other installations ("Hand the merge to
+  the release helper once the checks are green.") by another agent, which
+  shows the card's note on another agent.
+
+Deploy Muster's MCP approval tools before this portal backend. An older Muster,
+a hidden tool or an MCP refusal does not trigger a retry through its HTTP
+decision endpoint; the existing _Open in muster_ browser flow remains available.
+The card, kagent's A2A pause/resume and the normal connector sign-in flow keep
+their existing roles. These application tools do not claim an upstream MCP
+approval exchange or human-presence guarantee.
+
+The main-login path still presents the portal's OIDC ID token through the
+platform's trusted-issuer configuration. Moving this path and connectors to
+resource-bound OAuth access tokens is tracked in
+[giantswarm/giantswarm#39584](https://github.com/giantswarm/giantswarm/issues/39584).
+Using MCP tools does not complete that migration or establish full compliance
+with the [MCP authorization profile](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization#access-token-usage).
+
+**Any other URL elicitation** renders as one generic prompt: the server's
+`message` as heading (else "<server> asks you to open a page so the agent can
+continue."), _Open_ naming the link's full host, _Done_ (`accept`) and _Not now_
+(`decline`). muster's connector sign-in start opens at once in a new tab, other
+links go through the external URL consent dialog. The prompt decides nothing;
+the agent retries the call.
+
+**The agent's link message.** kagent also writes the wait into the
+conversation as the agent's message ("<agent> asks you to open a link to
+continue." and the whole link). While the card decides a muster approval
+here, the session page leaves that message out (`inlineApprovalMessageId`):
+the card says all of it, and the raw link would be a second way to decide.
+Everywhere else the link stays, and a link in agent prose wraps with the
+sentence (`ExternalLink display="inline"`; `WithNewTabHint` lets a long last
+word such as a bare URL break, holding only its last characters to the
+new-tab icon), so a long link never widens the page.
+
+**Return and sign-in handoff.** A link to muster's sign-in start
+(`/oauth/proxy/start`) with an `elicitation_id` opens with `redirect` set to the
+session page plus `elicitationReturn=<random value>` and the `elicitationId`;
+the tab keeps the value (`sessionStorage`) with the elicitation, task, page and
+person. The returned tab tells the others (`BroadcastChannel`), clears both from
+the address and closes; only the opening tab answers `accept`, once, for that
+elicitation, task, page and person. A visit with an `elicitationId` alone, or an
+unknown value, does nothing. The tab opens during the click and is pointed at
+the page once the portal has a one-time handoff ticket (`POST
+/api/muster/handoff`, muster `POST /handoff-tickets`), carried as `handoff` and
+redeemed once within 60 seconds. Without a ticket the start signs in as before;
+a blocked tab falls back to the consent dialog.
+
+When the session waits but the request cannot be read (unrecognised payload, or
+no task id), the panel is withheld and the page says so.
+
+#### A connector sign-in in the conversation
+
+An agent that calls `core_auth_login` gets muster's sign-in link
+(`…/oauth/proxy/start?state=…`) and passes it on, in a message or an `ask_user`
+question. `ConnectorSignInLinks` (around the session column) shows such a link
+as **Sign in to <connector>**, with the new-tab icon, in place of the URL,
+wherever `MessageMarkdown` renders it. Only a link muster issued in this session
+counts: the answer of one of the session's `core_auth_login` calls, for a server
+among the installation's MCPServer CRs (`lib/connectorSignIn.ts`). The agent's
+own text never makes a link a sign-in. A link muster no longer honours (10
+minutes) says so and asks for a new one, unless its sign-in is already under
+way: muster's limit is on starting the flow, so the wait stays (without the
+stale link to reopen). kagent stamps every item of a turn with the turn's latest
+time, so the age is counted from the earlier of that and when the tab first saw
+the link. A link first seen in history can still be older than it looks;
+muster's own page then says it expired.
+
+The link opens in a new tab with `redirect=<this session page>?connector-sign-in=<id>`.
+muster sends the browser there only after a successful callback, adding
+`server=<name>`, when the portal is on its `postLoginRedirectAllowlist` (every
+portal domain is, where the gateway runs on-behalf-of connectors). A denied
+consent or a failed code exchange ends on muster's error page instead. The
+returned tab tells the session's other tabs over a `BroadcastChannel`, removes
+the parameters and closes where the browser lets it. A return that does not
+name the link's server finishes nothing. Where muster drops the redirect,
+**I've signed in** beside the wait does the same by hand. Each link's progress
+and when the tab first saw it are kept in `sessionStorage`, so a reload keeps
+the wait.
+
+Once done, the action reads "Signed in to <connector>". When the question the
+session waits on carried that link, the tab that started the sign-in answers it
+through `useAnswerConfirmation`: with the one choice that says the person signed
+in, or a sentence for free text (`signedInAnswer`). It answers once per
+question, and only while the question card is up with no answer under way: not
+in a session the page says cannot go on. Several questions, no fitting choice
+or more than one leave the question open, and the action says why.
+
+#### An answer kagent does not take
+
+The streaming answer route waits up to `turnTimeoutMs` (30 s) for the resumed
+turn's first event. If that wait or the transport fails, the backend checks
+the answer's message ID in the task history. A recorded answer returns
+`202 pending`; an absent answer or unreadable history keeps the original
+transport failure. An approved tool can run before the agent speaks.
+
+So an answer whose stream says nothing (a 202, or a stream that ends without an
+event) is checked against the history (`useAnswerConfirmation`,
+`ANSWER_TAKEN_WAIT_MS` 15 s, read every 3 s through the conversation's own
+query). It counts as taken once it is in a task's history, or once the answered
+task has left `input-required` or asks in a different status message (a
+follow-up question keeps the task id; `PendingConfirmation.askedIn` names the
+message that asked). A read that does not show the task, or a wait whose reads
+all failed, cannot tell and leaves the turn to the poll; a read that fails
+after one that could tell does not overturn it. A task still waiting on the
+same request without the answer at the end of the wait fails the answer with
+`AnswerNotTakenError`.
+
+While that request stands, the page treats it as the end of the session, as it
+does a reported runtime loss: "Could not resume this session" replaces the
+answer card, the page shows no box, and the notice offers "Continue in a new
+session". The notice shows a question's answer and says what the new session
+will start with; the answer goes when a late resume moves the task on, and the
+notice with it. Where no new session can be offered, the notice says where else
+to go. No retry is offered, because a second answer goes the same way. Any
+other answer failure (a refusal, a 5xx, a lost connection) keeps the card with
+"Answer not sent" and its retry. kagent marks nothing, so the session keeps its
+"Waiting for you" state in the list and the rail, and a reload shows the card
+again.
+
+#### Carrying the session on in a new one
+
+A new session has an empty model history, so the new session's first message,
+after an answer kagent did not take or a lost runtime, carries the
+conversation (`buildContinuationPrompt`, `lib/continuationPrompt.ts`), built
+from the page's timeline, which holds the whole task history:
+
+- a first line naming the session it continues,
+  `[Continues session <installation>/<session id>]` (see below);
+- a short framing for the model: this continues a session that could not be
+  resumed, the earlier conversation follows, oldest first, then the open
+  question and the answer;
+- every message as `User:` or `Assistant:`, each cut at 4,000 characters;
+  questions the agent asked once (its prose echo of an `ask_user` is dropped),
+  and tool approvals with their verdict;
+- tool and agent calls **by name only**, consecutive ones on one line
+  (`[Assistant used tools: read_file, search (2×)]`): results can be any size,
+  and the new session can call a tool again rather than trust a stale result;
+- attachments by name and failed or stopped turns, one line each; not the
+  model's reasoning;
+- the open question with its choices, then the answer when there is one. An
+  approval's words are never carried, and nothing the person types: the
+  session shows no box once it cannot go on, so the person writes their next
+  message in the new session.
+
+The message stays within `MESSAGE_TEXT_MAX_LENGTH` (32,000 characters), the
+send route's bound. The question (each cut at 4,000 characters, as are its
+choices) and the answer come first; the conversation gives way from its oldest
+end and says how many messages it left out, and the notice says how many of
+them the new session gets, or that none fit; the page builds the message once,
+so the start sends what the notice counted. The framing says what the message
+ends with: the question and the answer, the question alone, or the
+conversation. The open question is found in the timeline by what it asks,
+so an answered question whose verdict the timeline could not read stays in the
+history. A session that was itself a continuation is carried on with its first
+message expanded into entries (its earlier conversation, question and answer),
+not clipped as one long message; an older continuation's `## My reply` (the
+box's text, which earlier versions carried) comes back as the person's message.
+The session is titled
+`Continued: <this session's title>`, with one prefix however often it is
+carried on.
+
+**The marker line.** The first line is one bracketed line, so it reads plainly
+to the model and wherever the raw text shows (Slack, kagent's UI). The session
+page recognises it only at the very start of the session's first user message
+(`readContinuationMarker`, `splitContinuation`), takes it out of the message
+and shows a "Continued session" banner above the conversation instead: "This
+session is a follow-up to an earlier session on <installation>", linked through
+`sessionDetailRouteRef` (the installation may differ from the session's own).
+The one-visit "Prepared by the portal" caption is not used for it. The rest of
+the message, the carried conversation, is cut like any long user message. Links
+inside any bui `Alert` in the shell are underlined and take the shell's link
+colour (`agent-shell.css`), so they read as links on every alert background. An
+installation or session id outside `[a-z0-9-]` and `[A-Za-z0-9._-]` is not
+written, so a marker always reads back as written.
+
+### Starting a session
+
+A session starts from a **composer** with a prompt and an agent; there is no
+separate new-session form. Both composers use `ComposerFrame` from `ui-react`.
+Every entry point creates through `useCreateSession`: the home screen at `/`
+(`AgentPlatformHome`), the command palette (`NewSessionDialog`), the sessions
+list's first-run card (`StartNewSession`), the agent page's dialog, a lost
+runtime's or a failed resume's "Continue in a new session", the meta-agent
+hand-offs ("<verb> with <agent>", `useMetaAgentHandoff`) and
+`CreateAgentAssist`. The composer grows with its content and never shrinks back.
+Enter starts.
+
+The home screen's composer keeps its unsent prompt and the chosen agent as a
+draft (`StartNewSession`'s `draftName`, through `useSessionDraft`):
+`sessionStorage` under `gs-draft:agent-platform-new-session:<userEntityRef>`,
+so each tab keeps its own and a reload, a sign-in that leaves the page or a
+link followed in the tab gives them back. `StartNewSession` holds the prompt
+and the composer shows it (`prompt`), so a restore sets it without remounting
+the composer. The draft is read a moment after the page renders (the person's
+identity first): what the person typed or picked meanwhile stays, the rest is
+restored. The agent kept is the one the person picked, else the restored one,
+else the composer's preselection, which never replaces a restored agent that is
+not read yet. A `?agent=` link goes ahead of the restored agent, which goes
+ahead of the installation's default agent (agent-manager's `get_info`
+`defaultAgent`; listed first in the picker, marked Default), which goes ahead
+of the last agent used. A default that arrives after the person typed or
+picked does not replace the agent shown. `?agent=` takes an agent id
+(`<installation>/<namespace>/<name>`) or `<namespace>/<name>`. A
+`<namespace>/<name>`, or an id whose installation is none of the portal's
+configured installations (the name agent-manager's `get_info` reports may
+differ), matches by namespace and name among the agents in scope
+when exactly one agent has them; when several do, none is selected. A linked
+agent that is not selected is said in a warning above the composer, by cause
+(not found, several matches, cannot start, its environment unreachable,
+switched off in Cluster access or outside the selected environment), once every
+environment has answered, until the person picks another agent or closes it.
+The warning repeats the `?agent=` value only when it reads as an agent
+reference, cut to 80 characters. A linked agent that arrives late replaces the
+agent shown even after the person typed, unless they picked one. `#prompt=` (in the
+fragment, so the brief never reaches a server) prefills the prompt (trimmed, at
+most 2000 characters, never sent by itself, marked "From a link"), puts the
+focus in the field with the caret after the text once the linked agent is
+settled, unless the person has pressed a key or a pointer on the page by then,
+wins over a stored draft with a Restore offer, and is removed
+from the address once read; Sentry breadcrumbs and event URLs filter it. The link
+format: `/?agent=<id>#prompt=<url-encoded brief>`. In agent replies, such a
+link opens in the same tab; other portal links open in a new tab. The images, the workspace and the toolchains are
+not kept. The draft is removed once the session is created; a failed start
+keeps it. A connector sign-in from the notification inbox (`McpAuthDialog`)
+never leaves the page: it opens the provider in a new tab
+(`useServerSignIn`).
+
+A start that muster refuses for want of the person's sign-in to agent-manager
+shows `ConnectAgentManagerAlert` above the box. The refusal is the error of
+`useCreateSession`'s mutation, which the caller keeps until the next start, so
+the composer clears it itself once the sign-in lands (`ServerSignIn`'s
+`onSignedIn`, once per landing: muster's status moves to connected, or a click
+on Sign in finds agent-manager connected already). Where the sign-in was made
+in this tab (`SignedIn.here`: a sign-in page this tab opened, or that click),
+the refused start goes again, as after a workspace's provider sign-in, while
+the agent and the prompt are the ones refused. A sign-in made in another tab,
+read when this one is focused again, only clears the alert: two tabs with the
+same refused prompt never start two sessions.
+
+Every other page and dialog that shows `ConnectAgentManagerAlert` (for
+agent-manager, cluster-manager or model-manager) follows one rule once the
+sign-in lands:
+
+- A read or a dry run behind the alert is read again. A query under
+  `['muster', …]` is, by itself: the sign-in invalidates every muster query.
+  A dry run made through a write hook (the node pool, model backend and
+  cluster forms and dialogs) is asked again from the alert's `onSignedIn`.
+- A write's refusal (the hook's or the mutation's failure) is cleared from
+  `onSignedIn` (`reset`), so the alert goes; the write itself is the
+  person's to press again, on the dry run they see. Nothing that deletes or
+  removes is ever sent again by itself. Only the session start goes again by
+  itself, and only in the tab the sign-in was made in.
+- The alert words a missing sign-in as one only where muster asked for it:
+  its 401 with `server_sign_in_required`, read where the error is classified
+  and kept on the failure as `signInRequired`. Any other not-connected answer
+  (a tool not found, a server down) keeps muster's answer in sight. The
+  `needsGitHub` variant takes no `onSignedIn`: agent-manager is connected
+  there, and a click finds it so without the GitHub authorization.
+
+#### Create, navigate, then send — in that order
+
+1. **agent-manager's `start_session`**, through muster as the person
+   (`AgentManagerClient.startSession`, `musterApi.callTool(…, installation)`),
+   with the agent's namespace and technical name, the title as `sessionName`
+   and a **`requestId`**, and **no message**: agent-manager creates the
+   Session (`CreateSession` on the Agent, which names its Harness) and sends
+   nothing.
+2. Navigate to the session's page with the prompt in the router state.
+3. The **detail page** sends the prompt as the first message.
+
+**One way to start a session.** Every surface (the portal, Slack, any MCP
+client) starts sessions through `start_session`, the one place where an agent
+and, optionally, a workspace grant meet, so no surface can skip a workspace's
+access check. A start in a workspace passes the grant the workspace-manager's
+`authorize_workspace` returned for the person; every other start passes
+`noWorkspace: true`, since agent-manager starts a call that names neither in
+the agent's **default workspace**. The composer and the New session dialog
+preset their workspace select to the workspace the person last chose with the
+agent in this browser, else to the agent's default (its
+`agent-platform.giantswarm.io/default-workspace` annotation), else to "No
+workspace"; a last choice of "No workspace" counts. The agent form sets the
+default (`defaultWorkspace`, `<namespace>/<name>` in the agent's namespace)
+where agent-manager's `get_info` reports the `defaultWorkspace` capability.
+The backend has no create route; reads, sends, rename and delete stay
+on the kagent proxy. Refusals are agent-manager's, classified as its other
+tools' are (`AgentManagerError` with its code); a portal without the muster
+plugin cannot start a session.
+
+**Why without a message.** `start_session` can send the first message
+itself, but then the first turn is neither streamed to the person nor sent
+with the human-in-the-loop extension, so an approval-gated tool call in it
+could not pause the way the page shows it. Creating only and sending from the
+detail page keeps the first turn exactly like every reply.
+
+**The create is idempotent.** `useCreateSession` mints one `requestId` per
+submission and reuses it when the same prompt to the same agent is retried; the
+controller answers the existing instance for a repeated `(creator, request_id)`
+and 409 for a repeat with other parameters.
+
+The composer does not send because a send lasts the whole turn (see "Continuing
+a session"): awaiting it would hold the person on the list for up to
+`turnTimeoutMs`, and not awaiting it would lose the optimistic echo, which lives
+in the unmounted component. Handing the prompt over reuses the reply machinery:
+the optimistic message, "Working…" and failure handling. The agent's namespace
+and name travel with the prompt, so the send goes out on the first render.
+
+The router state is consumed once and cleared with a replacing navigation
+(`useNewSessionHandoff`), because router state survives reload and Back and
+would otherwise start a second paid turn.
+
+A meta-agent hand-off marks its prompt `prepared`, and the detail page captions
+that first message "Prepared by the portal". kagent stores no such flag, so a
+later visit shows the message plain.
+
+A tab closed between create and send leaves an empty but working session in
+the list.
+
+#### Titles are ours to derive
+
+The controller does **not** auto-title. `deriveSessionTitle` collapses
+whitespace, cuts to 60 characters at a word boundary where that keeps most of
+it, and strips trailing punctuation before the ellipsis. It is mechanical on
+purpose (no model call), and the title is renameable (`UpdateSessionName`, at
+most 200 characters).
+
+#### The agent implies the installation
+
+An agent's identity is installation/namespace/name, so picking one picks the
+installation. The start sends the namespace and the **technical** name (the
+`Agent` resource name) as `start_session`'s `namespace` and `name`, never the
+display name.
+
+The picker offers **ready agents only**, grouped by installation when there is
+more than one, with search past eight agents. Non-ready agents are omitted,
+except on the home screen (`AgentPlatformHome`), which shows them disabled with
+the reason, groups by namespace and is always searchable. It puts a "Recent"
+group first and a "Favorites" group second: every agent starred on Customize →
+Agents, uncapped, in display order. An agent that is both is listed in both, so
+the favorites do not change with what was used last. Both groups keep what they
+held when the picker opened, so a late read of the favorites never moves rows
+under the pointer, and both give way to a flat list of matches while a search
+is typed. `isStartableAgent` is shared, so the picker and the decision to offer
+one agree.
+
+A single offered agent is preselected and the control disabled, but still named
+to confirm the target. `useEnvironmentField` does the same for one installation.
+A lone non-ready agent is never preselected.
+
+The start screen tells apart three reasons for having no composer: nothing
+could be read, nothing is deployed, or nothing deployed is ready.
+
+**Only agents appear here.** `AgentsDataProvider` lists `Agent`s only; on kagent
+API v2 there is no other workload kind. An Agent rejected by its Harness is
+`failed` and never offered.
+
+#### The default agent is the last one used
+
+`useLastUsedAgent` stores the agent's id per browser in `localStorage`
+(`use-local-storage-state`) and re-resolves it against the live fleet; a deleted
+or unready agent resolves to nothing. There is no preselection on first use:
+the first agent alphabetically would be arbitrary and could act on a cluster
+after a hasty Enter.
+
+#### What is not carried over
+
+The prototype's visibility/team selector has no kagent equivalent: a session
+has one owner, and kagent's shares (read-only and read-write, behind the
+backend's `/shares` routes) are not offered in the composer. The home picker
+offers "Recent" first and favorites second.
+
+## The agents list
+
+The list is Customize → Agents (`CustomizeAgentsPanel`, `/customize/agents`;
+the old `/agent-platform/agents` and the short `/agents`, with anything below
+them, redirect to the same place under it), showing 25 rows at a time; its
+search matches name, technical name, description and model.
+
+The list reads kagent **API v2** objects only (`api.kagent.dev/v1alpha3`). This
+is a hard cut (bumblebee-plans#51 D12): an installation still on the
+`kagent.dev` group shows no API v2 agents and is never read through a second
+code path.
+
+### What a row is
+
+An **`Agent`** is a template (model, system prompt, tool bindings,
+commit-pinned skills), inline under `spec.template` or named by
+`spec.templateRef`, paired with the **Harness** named by `spec.harnessRef`; the
+controller compiles it into a revision. The Generic chart renders one per
+release, with the display name in `ui.giantswarm.io/display-name` and an
+optional `ui.giantswarm.io/icon-url`. Unless the toolset is `preset:none`, the
+chart also renders a **`RemoteMCPServer` named after the agent**, pointing at
+the muster gateway with the toolset in the static `X-Muster-Toolset` header: the
+toolset's _carrier_. A row is an Agent **joined with its carrier**:
+`AgentsDataProvider` lists both kinds per installation (`useResources(Agent)`,
+`useResources(RemoteMCPServer)`, cluster-wide, discovery off) and `toAgentRow`
+reads the header (`lib/toolset.ts`, `toolsetOfAgent`). Both lists are sticky per
+installation, so a transient miss neither drops rows nor flips a toolset.
+
+In `kubernetes-react`, the `Agent` class (`agents`) reads the inline template,
+and `getTemplateRef` names an `AgentTemplate` used by reference.
+`RemoteMCPServer` reads `spec.headersFrom` as a literal value only (a header
+from a Secret is never guessed). `ModelConfig` is `v1alpha3` with `Accepted` and
+`ResolvedRefs`. There is no `spec.type`: a bring-your-own runtime is a Harness
+on API v2.
+
+### Readiness
+
+Readiness lives on `Agent.status`: conditions `Accepted`, `ResolvedRefs`,
+`Compatible` and `Ready`, plus `desiredRevision`, `latestSuccessfulRevision` and
+`warnings` (compile downgrades). `Harness.status` is never written, and an
+`AgentTemplate` has no status. `deriveAgentReadiness` (`Agent.ts`) matches
+agent-manager's `get_agent_status`:
+
+| Readiness  | When                                                           |
+| ---------- | -------------------------------------------------------------- |
+| `ready`    | `Ready=True`                                                   |
+| `failed`   | `Accepted=False`, `ResolvedRefs=False` or `Compatible=False`   |
+| `notReady` | `Accepted=True` and `Ready != True` (the Harness is compiling) |
+| `pending`  | no conditions yet, or a status that lags the stored generation |
+
+Polling (`getAgentsRefetchInterval`) is 5 s for an installation with a
+converging agent and 60 s otherwise, with a three-minute bound so a durably
+broken agent does not pin the fast tier.
+
+### Absence
+
+Only installations whose inventory has `api.kagent.dev`
+(`inventory.installationsWith('kagent')`) are asked, so one without kagent, or
+on `kagent.dev`, shows **no API v2 agents**, not an error. A 404 for `agents`
+reads as empty. Chat reachability is the sessions side's
+`GET /kagent/installations` probe.
+
+## The agent detail page
+
+`/customize/agents/<installation>/<namespace>/<name>`; all three segments
+are the agent's identity.
+
+Each tab is its own URL, in a `ShellPage`:
+
+| Tab      | Path                 | What it holds                                                                 |
+| -------- | -------------------- | ----------------------------------------------------------------------------- |
+| Overview | the agent URL itself | what it's for, instructions, skills, connectors; model and environment beside |
+| Sessions | `…/<name>/sessions`  | your sessions with this agent                                                 |
+| Tools    | `…/<name>/tools`     | the declared toolset and the exact tools it resolves to for you               |
+| Usage    | `…/<name>/usage`     | its spend, tokens and model calls; your sessions with it                      |
+
+The Tools tab is there only for an agent with tools (`toolsetHasTools` in
+`lib/toolset.ts`): it binds the muster gateway (`gatewayBindings`: its carrier
+`RemoteMCPServer` or the shared gateway server), which is how an agent reaches
+connectors and Platform tools, and its carrier does not declare `preset:none`.
+The wizard renders a chat-only agent without the binding. Servers bound
+directly are listed in the Overview's Connectors section. For an agent without
+tools, `…/tools` lands on the Overview. While the agent is read, the strip
+draws the Tools tab only on `…/tools`, so a deep link keeps its tab selected;
+elsewhere the tab joins once the agent is read.
+
+Skills fold into the Overview (`…/skills` lands on it), and the GitOps,
+configuration and status cards sit in a Technical details fold-out that starts
+open for an agent that is not ready. The Usage tab reads the Usage screen's
+sources for 30 days: the gateway's by-agent figures (everyone's calls) and
+kagent's session summary (yours, with any runtime-reported cost).
+
+**Overview is the index**, not a redirecting `/overview`, because the create
+flow and Update skills hand their write over in `location.state` for
+`AgentCreationProgress`. Update skills navigates to the page it is on, so
+`useAgentCreatedHandoff` picks up a handoff whenever it appears, not only at
+mount. `AgentsRouter` mounts the page at `:installation/:namespace/:name/*` and
+the edit wizard at `edit/:installation/:namespace/:name/*` (the static segment
+ranks higher); the old `…/<name>/edit` redirects. `AgentsRouter.test.tsx` holds
+both rankings.
+
+Every write goes through agent-manager over muster as the person (see the
+sections below); the plugin performs no Kubernetes write for agents.
+
+The agent is fetched with **one targeted `useResource`**, so a deep link works
+without the list. It polls 5 s while converging and 60 s otherwise
+(`isAgentConverging`, shared with the list).
+
+### Layout
+
+Creation progress sits above the tabs. Reads live in the page component, so
+switching tabs refetches nothing; the toolset's muster queries run only on
+`…/tools`.
+
+### Sections
+
+- **Creation progress** (`AgentCreationProgress`) appears only after a write
+  (consumed once) and polls `get_agent_status` until the Harness reports
+  ready, re-reading a failed verdict every 5 s.
+- **Header** — Edit and Use this agent are buttons; the actions menu offers
+  `Update all skills to latest…` and `Delete agent…` where agent-manager is
+  available, and always the **manifest dialog**: the `Agent` as YAML without `metadata.managedFields` and the
+  `last-applied-configuration` annotation. It shows what the page does not
+  (`plugins`, `promptTemplate`, labels, raw `status`).
+- **GitOps** — `GitOpsCard` from `flux-react`, only when the desired state is in
+  Git (see "GitOps provenance").
+- **Status** — readiness, the failing condition, both generations when stale,
+  the Harness and the revision it compiles, its warnings and the conditions
+  (`ConditionsList`), so a broken agent is debuggable without `kubectl`.
+- **Configuration** — Harness (`spec.harnessRef.name`), model, installation,
+  namespace, the owning HelmRelease (linked to the gs deployment page), each
+  same-namespace `RemoteMCPServer` binding with its allowlist (`tools`) and
+  `requireApproval`, the gateway carrier, and each sub-agent
+  (`subAgent.templateRef`, a same-namespace `AgentTemplate` compiled into the
+  agent's runtime).
+- **Instructions** — `spec.systemPrompt`; when it comes from
+  `spec.systemPromptFrom`, Technical details names the ConfigMap key.
+- **Toolset** — the carrier's declaration and what it resolves to for the
+  viewer: declared, implicit full access (carrier without header), no gateway
+  (`preset:none`), **not readable** (the `RemoteMCPServer`s could not be read)
+  or **gateway server missing** (no server of the bound name). The last two are
+  never mistaken for full access. `useAgentToolset` decides from the queries'
+  terminal state, not from `isLoading` or `errors` (a `RejectedError` is
+  filtered out of `errors`). A chat-only agent shows **No tools** at once.
+- **Skills** — each `spec.skills[]` entry with its repository (or OCI
+  reference, or bucket object), path and **pin** (short commit or digest), in
+  the create flow's card grid as read-only `StaticCard`s. Moving a pin is
+  explicit (agent-manager's `refreshSkills`).
+
+### Deleting an agent
+
+`AgentDeleteDialog` calls **`x_agent-manager_delete_agent`** as the person
+(`useAgentDeletion`). agent-manager deletes the **`HelmRelease`**, so
+helm-controller uninstalls it and its `Agent`, and deletes the namespace's
+shared `OCIRepository` only when nothing else references it. The portal never
+passes `force`.
+
+**agent-manager decides everything**: the owning release, the Kustomization
+guard (a live delete of a GitOps release would be undone), the suspended guard
+(Flux drops a suspended release's finalizer without uninstalling) and the
+sibling check (`internal/agents/service.go`). A refusal (`conflict:`) shows
+verbatim; a viewer gets the apiserver's `forbidden:`. The old `useDeleteAgent`
+is gone.
+
+**What is offered follows feature detection**, not an access review: Edit,
+Update skills and Delete appear when the installation's muster lists
+`agent-manager` (`useAgentManagerAvailability`) and are withheld while the
+server list loads. `View manifest` is always there.
+
+**It also follows whether the agent can be written.** `get_agent`
+(`useAgentManagerAgent`, shared with the edit page and the update-skills
+dialog) returns `managed`. An agent whose `HelmRelease` a Flux Kustomization
+applies is `managed: 'gitops'`, and agent-manager refuses live writes. With the
+`commit` capability, all three actions run in commit mode (`agentWriteMode`):
+the change becomes a pull request. Update skills then dry-runs with
+`mode: commit`, confirms through `update_agent` with `refreshSkills` and
+`mode: commit` (reported as `agentUpdated` with `mode: commit`,
+`change: skillsRefreshed`) and shows the pull request. Without the capability,
+all three are withheld.
+
+An agent whose Flux labels name a Kustomization that cannot confirm them (it
+is gone, has no inventory yet, or cannot be read) is `managed: 'unconfirmed'`:
+Flux may apply its release, so agent-manager refuses live writes. The portal
+offers no write for it at all, a pull request included, whatever the `commit`
+capability says, and the same for a `managed` value it does not know
+(`isOwnershipUncertain`): Edit, Update skills, Change Harness, Delete, the
+organization's Move, the skill page's update of its agents and the egress
+alert's edit link are withheld. An info alert above the tabs says why in plain
+words, with agent-manager's `helmRelease.gitOpsUnconfirmed` under "What
+agent-manager reports", open, since it names the Kustomization to pass on (an
+unknown value's is folded); a deep link into `EditAgentPage` gets the same
+sentence (`agentManagerAbsenceReason`). The set is "uncertain", wider than
+agent-manager's one value: a later pull request for `unconfirmed` takes it out
+of the set, and an unknown value stays read-only.
+
+A write dialog (Update skills, Change Harness, Delete) keeps the mode it
+opened with, but not past a fresh read that leaves the agent no write while it
+is open: its ownership turned uncertain, it became the platform's, or
+agent-manager went away. The page then passes `readOnly` to the dialog, which
+writes nothing, live or by pull request: it says "You can no longer change
+this agent" with the same sentence and offers only Close. While a verdict is
+read again there is no sentence, and only the confirm locks. A pull request
+the dialog already opened stays shown. In fixture mode one agent on `fennel`
+is `managed: 'unconfirmed'` (`docs/fixtures.md`, "agent-manager").
+
+Withheld actions are left out of the menu, not shown disabled; the Overview's
+"Managed through GitOps" card explains. `agentManagerAbsenceReason` remains for
+a deep link into `EditAgentPage`.
+
+Use **agent-manager's verdict**, not `isGitOpsManaged()`, which is true for
+every agent this plugin deploys. When the read settles without an answer (not
+connected, refused), the actions stay offered and agent-manager still refuses
+on confirm. While it is in flight they are withheld, so a GitOps agent is never
+briefly writable.
+
+**The dialog says one thing:** deleting ends every running session with the
+agent, including other people's, which kagent never lists for the caller.
+
+**On success** the list toasts "Deleting", not "Deleted", because the
+`HelmRelease` has a finalizer and the row may linger. `requestedBy` and
+`ociRepositoryKept` are not shown (see the toast rule in `docs/ui.md`). On
+failure the dialog stays open with the message.
+
+**Commit** (`delete_agent` with `mode: commit`, giantswarm/agent-manager#24)
+opens a pull request removing the agent's files, behind
+`get_info.capabilities.commit`. The page mounts the dialog only while it is
+open, and in commit mode it runs the pull-request check described under
+[Editing an agent](#editing-an-agent) afresh on every open. Confirm is disabled
+while the check runs, and stays disabled for a release outside agent-manager's
+directory (the explanation, with only Close) and for a GitHub authorization a
+sign-in can give (the sign-in). Any other answer enables it. Once the delete
+itself has answered, its refusal is what the dialog shows, the same two in the
+same way.
+
+The dialogs render in the **page body**, because the header slot is outside the
+plugin's `QueryClientProvider` and the mutations, dry runs and `ServerSignIn`
+need its providers.
+
+### Editing an agent
+
+Editing **is the create wizard**, prefilled.
+`/customize/agents/<installation>/<namespace>/<name>/edit` (`EditAgentPage`,
+steps `…/skills`, `…/tools`, `…/review`) reads
+**`x_agent-manager_get_agent`**, agent-manager's availability, the commit
+capability for git-applied agents and the skill catalog, then mounts the
+wizard's steps under a **second `NewAgentFormProvider` in edit mode** (`edit` +
+`initialState`), so a create draft is untouched. `useAgentWizardLinks` answers
+the edit addresses.
+
+`formStateOfAgent` (`lib/agentEdit.ts`) seeds the wizard. The model is
+preselected and limited to the agent's namespace, because an update cannot move
+the agent. Each catalog git skill is selected **at the agent's pinned commit**;
+other skills (another repository, an OCI digest) are kept as pinned unless
+removed. The technical name, installation and **Harness are fixed**, and the
+assist is not shown. An agent without a declared toolset keeps implicit full
+access until something is selected.
+
+**The review is agent-manager's dry run.** `editStateOfForm` and
+`lib/agentEdit.ts` derive the changed fields and `update_agent` arguments that
+carry **exactly those**:
+
+- an emptied string field is sent as `""` (back to the chart default; omitted
+  means unchanged);
+- `toolset`, `skills` and `egress` replace their whole list (an empty `egress`
+  removes every extra origin);
+- an empty toolset is sent as `preset:none`, never an empty list, which
+  agent-manager refuses;
+- untouched skills are written back verbatim;
+- an untouched technical name in the Name field is not a display name.
+
+The review lists the changes and asks **`validate_agent` with `update: true`**.
+
+**Save changes** calls **`x_agent-manager_update_agent`** with the changed
+fields (`useUpdateAgent`, reported as `AgentPlatform.agentUpdated`) and returns
+with `action: 'updated'`, so the progress element polls `get_agent_status`
+until the new revision is ready. agent-manager stamps the person into the
+HelmRelease's `requestedBy` annotation. A suspended agent's dry run returns
+`conflict:` and locks Save; a viewer gets `forbidden:`. A git-applied agent,
+behind the commit capability, gets **Propose changes as pull request**
+(`update_agent` with `mode: commit`), locked once its pull request is open.
+
+**A git-applied agent is checked before the form** (`useAgentCommitCheck`):
+`update_agent` with `mode: commit`, `dryRun: true` and no changed fields reads
+the repository as the person and answers what a pull request would get, writing
+nothing (about 1–4 s). It runs alongside `get_agent` when a cached reading
+already says `managed: gitops`, otherwise once the fresh reading does. An
+answer cached before the page mounted does not count, and the page stays on
+"Reading the agent…" until the fresh one lands. `classifyCommitFailure` reads
+the answer, for the page, the review and the Delete dialog alike:
+
+| Answer                                                                                                                                                                                      | The page shows                                                                                                                                                                                                                                                                                                                                                                           |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Passes                                                                                                                                                                                      | The wizard                                                                                                                                                                                                                                                                                                                                                                               |
+| `conflict` naming a release outside agent-manager's directory (`missingReleaseFile`)                                                                                                        | `MissingReleaseFileAlert` as an info empty state, "This agent cannot be edited here", that says why in plain words and to change it in the file that defines it in the repository, linked. The release, the file agent-manager looked for and its refusal are under Technical details. Where the release is defined instead is not something agent-manager reports, so it is not claimed |
+| muster not connected, or `auth_required` for a call that carried no GitHub authorization (`missingGitHubAuthorization`) while muster reports agent-manager waiting for the person's sign-in | `ConnectAgentManagerAlert`; the sign-in re-reads every muster query, and the wizard opens once the check passes                                                                                                                                                                                                                                                                          |
+| Anything else, including `auth_required` where agent-manager is already connected or GitHub refused the token (an App not installed, no push access)                                        | The wizard; the save reports its own answer                                                                                                                                                                                                                                                                                                                                              |
+
+Once the wizard is on screen the check no longer gates it, so a later re-read
+(every muster sign-in re-reads all muster queries) never takes a form away.
+Both refusals are recognised by agent-manager's wording until it reports codes
+of its own (giantswarm/agent-manager#144). The review renders them the same
+way, in case the repository or the authorization changes while the person
+edits. The check costs a GitHub read, so it runs on the edit page and in the
+Delete dialog only, never on the detail page.
+
+### Updating an agent's skills
+
+Skills never move by themselves (D8), so an agent's behaviour cannot change
+because someone pushed to a skills repository. `AgentUpdateSkillsDialog`
+moves them explicitly.
+
+The dialog dry-runs `validate_agent` with `update: true` and
+`refreshSkills: true`: agent-manager re-resolves every git skill to the head of
+its repository's **default branch** (the ref `list_skills` reads). `lib/skillRefresh.ts`
+pairs the result with `get_agent` by repository and path and shows, per git
+skill, the pinned commit and the head. Digest-pinned skills stay. With every
+skill at its head, confirm is locked. Generic chart 1.x has no
+`skills[].git.ref`, so a skill pinned from another branch is refreshed only
+through the edit flow.
+
+Confirming calls **`update_agent` with `refreshSkills: true` only**, so nothing
+else moves, and the page polls `get_agent_status` (`action: 'skills-updated'`).
+
+A repository agent-manager cannot read returns `invalid_request:` from the dry
+run (GitHub 404: missing repository, unknown ref, or a token that cannot read
+it), and nothing is written. A suspended agent returns `conflict:`. GitOps
+agents never reach the dialog. agent-manager does **not** check that a skill's
+`path` still exists at the new head; the Harness then reports
+`ResolvedRefs=False`, which the status card shows.
+
+### The model is read directly, not from the fleet list
+
+The ModelConfig is fetched by name in the agent's namespace, because
+`ModelConfigsProvider` lists across all namespaces, which is admin-only (see
+"Installation / ModelConfig querying"). A failed read shows the reference name.
+
+### GitOps provenance
+
+Provenance detection is **one implementation** in `kubernetes-react`
+(`lib/k8s/provenance.ts`): `readProvenance`, `isGitOpsManaged`,
+`provenanceReleaseId`, `isManagedByFlux`, the Kustomization label readers, and
+`getHelmReleaseName` / `getHelmReleaseNamespace`. `flux-react` and `muster`
+re-export them unchanged.
+
+`isManagedByFlux` (Kustomization labels only) is **false for agents**, which
+carry `helm.toolkit.fluxcd.io/*`. `GitOpsCard` therefore follows the owning
+`HelmRelease`'s labels to the Kustomization and GitRepository, and takes any
+`KubeObject` as `resource`.
+
+**Reconciled by Flux is not GitOps-managed.** Where the chain ends without a
+Kustomization, the card renders nothing: an agent created through the portal is
+reconciled by Flux, but no file in Git describes it. "Deployed by" stays. The
+page pre-gates on `isGitOpsManaged`; the gs cluster and deployment pages gate on
+`isManagedByFlux` and are unchanged.
+
+### Sessions are yours, not a usage metric
+
+The tab reuses `SessionsTable` (agent and installation columns hidden) over a
+**single-installation** query sharing the Sessions tab's cache key, and lists
+all sessions. kagent scopes sessions to the caller, so the copy says "your";
+on a kagent in `unsecure` mode the `/me` probe detects shared lists and the
+copy changes.
+
+### What it cannot show
+
+The prototype's stats (sessions all-time, last 30 days, success rate) have **no
+data behind them**: kagent keeps no per-agent counters and scopes sessions to
+the caller. Do not add a stats strip. The agent's Usage tab differs because it
+labels its figures as one person's own (see [the Usage tab](#the-usage-tab)).
+
+## The Usage tab
+
+`/usage` has routed tabs, Overview at the bare path; an unknown view redirects
+to Overview, and the old `/agent-platform/usage/…` addresses (`overview`, `mcp`,
+`technical`) redirect to their view. `UsageScopeBar` sets the
+environment (Usage's own choice, independent of Customize's; see
+[The installation scope](#the-installation-scope)) and the window: the last 7, 30 or 90 days, or a calendar month
+(`?window=7d`, `?window=2026-10`; `usageWindow.ts` in `gs-react`). The window control is
+`UsageWindowSelect`: a select labelled "Time range" with "Last 7 days", "Last
+30 days" and "Last 90 days", then this month so far and the two before it, the
+same label, box and height as the Environment select beside it. In a month
+still being written the gateway queries re-key with the clock every five
+minutes; `useLlmUsage` holds the previous answer across that
+(`keepPreviousAnswer`) and reports a change of scope as loading.
+
+| View          | Path                   | Source                          | Whose            |
+| ------------- | ---------------------- | ------------------------------- | ---------------- |
+| Overview      | `/usage`               | agentgateway metrics, via Mimir | everyone's       |
+| Cost          | `/usage/cost`          | agentgateway metrics, via Mimir | everyone's       |
+| Your sessions | `/usage/your-sessions` | kagent's stored conversations   | the caller's own |
+
+The tabs separate _whose_ usage each view reports; a sentence in a description
+was too easy to skip. The path is the tab's label, `your-sessions`, so it is
+not mistaken for `/sessions`; telemetry keeps reporting it as the `conversations`
+view (see [It can only ever be personal](#it-can-only-ever-be-personal)).
+
+### Where each number comes from
+
+|                                       | agentgateway (Mimir)                | kagent                   |
+| ------------------------------------- | ----------------------------------- | ------------------------ |
+| tokens, cost, models, latency, errors | exact, all users                    | tokens only, caller only |
+| per agent                             | exact                               | yes                      |
+| per model                             | exact — the model that _answered_   | no (see below)           |
+| **per user**                          | the caller's own, read server-side  | implicitly, one user     |
+| **per session**                       | **impossible** — no `session` label | yes                      |
+| sessions, turns, tool calls           | not a concept                       | yes                      |
+
+The metrics carry `gateway`, `listener`, `agent_namespace`, `agent`,
+`gen_ai_request_model`, `gen_ai_response_model`, `gen_ai_token_type`, `status`
+and `user` (the caller's email). There is no session dimension; adding one is a
+platform change. `user` is recent, so a window reaching back before a gateway
+upgrade cannot be fully attributed.
+
+`agent` is the name the runtime sends (for calls outside the platform's egress,
+the calling pod's ServiceAccount). The Cost tab therefore joins
+`agent_namespace`/`agent` to each `Agent` CR's namespace and technical name,
+not to kagent's encoded `agent_id`, which Your sessions uses. kagent names each
+agent's ServiceAccount after the agent, so both agree (checked on `gazelle`,
+2026-09-10). A label matching no CR shows as `namespace/agent`, marked
+**Removed**, and stays in the totals; the gateway's `unknown` (no Pod matched
+the caller IP) reads as Unattributed.
+
+### Tokens per second is the median call, not the mean
+
+The figure inverts the median of
+`agentgateway_gen_ai_server_time_per_output_token` (one value per streamed
+call): `1 / histogram_quantile(0.50, …)`. The mean (`_count / _sum`) is
+unweighted by reply length, so short replies dominate it: on `graveler`
+(2026-09-22, 30 days) the median call ran at 63 tok/s, but 1% of calls at
+≥ 2.5 s/token pulled the mean to **2 tok/s**. `gazelle` hid the defect (197 by
+the mean, 200 by the median).
+
+**It is a rough rate.** The histogram buckets are `0.001, 0.01, 0.025, 0.05,
+0.075, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.75, 1.0, 2.5` seconds per token, so
+`formatTokensPerSecond` prints two significant figures. The first bucket caps
+the figure at 2000 tok/s, and a median in the overflow bucket (2.5 s/token)
+renders as `<1/s`.
+
+It measures model generation only, not an agent's turn, and only streamed
+calls. With nothing streamed the quantile is `NaN` and the strip shows `—`. A
+token-weighted throughput (38 tok/s on `graveler`, 81 on `gazelle`) was
+rejected because its denominator includes prefill and the wait for the first
+token.
+
+### One cost is measured, the other is estimated — and the labels say which
+
+- **Per agent and per model** (Cost tab, Overview tiles, an agent's and a
+  model's Usage): **Spend** ("Est. spend" when converted to another currency),
+  in tiles and tables alike. The gateway prices each call from its catalogue as
+  it happens; this is measured. Every tile says whose calls it covers.
+- **Your sessions, total and per agent**: **Cost**, the gateway's price for the
+  caller's own calls (see
+  [Your sessions' cost is the caller's own](#your-sessions-cost-is-the-callers-own-read-server-side)).
+  Where it cannot be read, **Est. cost** at one rate, the installation's blend
+  across all models, because the table is one query; the footnote then names
+  why.
+
+Keep this naming: the gateway figure is as good as its catalogue, and the
+estimate cannot be exact.
+
+#### The rate tier chain, and why a known model never falls back
+
+`useTokenRates` resolves in this order; `describeCostBasis` explains the winning
+tier in a tooltip.
+
+Its one caller, the usage table's fallback estimate, asks for the installation
+only, so it lands on `installation` or `none`; the `model` and `agent` tiers
+have no caller.
+
+| tier           | when                                               | what it is                                                             |
+| -------------- | -------------------------------------------------- | ---------------------------------------------------------------------- |
+| `model`        | the session's model has observed traffic           | that model's own $/token — the only tier that prices a model correctly |
+| `none`         | the model is known and has **no** observed traffic | nothing. `—`, with the tooltip naming the unpriced model               |
+| `agent`        | no model resolvable, but this agent has traffic    | that agent's blend across whatever it ran                              |
+| `installation` | neither                                            | a fleet blend across every model                                       |
+| `none`         | nothing was priced anywhere                        | `—`                                                                    |
+
+**A known model without an observed price stops the chain.** The measured
+failure behind this rule:
+
+> Session `01a05872-…` on `gazelle` runs `grill-master`, whose ModelConfig is
+> `claude-opus-5`. It totals 59,865 input + 4,018 output = 63,883 tokens. The
+> installation's 7-day blend was $3.0376/1M — derived **entirely from
+> `claude-sonnet-4-6`**, the only model with gateway traffic — so the strip
+> read **$0.194**. The gateway's own catalogue prices Opus at $5/1M input and
+> $25/1M output, i.e. **$0.40** for this session, an effective $6.26/1M. The
+> estimate was understated 2.06x, and nothing on screen said so.
+
+The rate was another model's, and the 7-day window did not overlap the session
+(31 Aug to 7 Sep; gateway metrics begin 9 Sep).
+
+The model is `SessionRow.agentModel` ← `AgentRow.modelName` ←
+`ModelConfig.getModel()`. Do not price with `AgentRow.model`, a display label
+that falls back to the ModelConfig's resource name and never matches
+`gen_ai_response_model`. It is the agent's model now: kagent pins no model to a
+session.
+
+#### The rate counts each token once, and is the window's mix
+
+The gateway's `input` token type already holds the cache reads and writes:
+since v1.5.0, agentgateway normalises every provider's input count to include
+them (agentgateway#2880) and records them again as `input_cache_read` and
+`input_cache_write`. `deriveTokenRates` therefore divides the spend by `input`
+plus `output` (plus any type it does not know), never by the sum of all four.
+Summing them counted cached input twice and halved the rate: on `gazelle`,
+claude-sonnet-5-5 read $0.30/1M where $0.59/1M was right
+(giantswarm/giantswarm#38457).
+
+Usage requires agentgateway v1.5.0 or later with cache-inclusive token
+semantics, including for the retained metrics in the selected window. Cache
+reads and writes are always excluded from token totals, the cache-read share
+is reads divided by `input`, and fresh input is `input` minus both cache
+types, clamped to zero. Each series is extrapolated independently, so cache
+totals can exceed `input` without changing how the tokens are counted. There
+is no convention detection or tolerance. Metrics from an older gateway that
+excludes cache tokens from `input` produce understated token totals and
+inflated rate estimates.
+
+Even counted once, the blend is the window's token mix, not the session's.
+Over a week most input is cache reads, which Claude models price at a tenth of
+fresh input, so the rate undercharges a session that reads little from cache.
+The issue's one-turn session (9,800 input, 1,000 output, billed $0.0296)
+estimates at $0.0064. A long session, whose own mix is mostly cache reads like
+the window's, comes out close. Pricing the two apart takes spend by token type,
+which the cost metric does not carry (see below).
+
+The estimate stays a 7-day average, and says so wherever it shows: the Your
+sessions strip's hint (`describeCostBasis`) and its table note
+(`ByAgentTable`) call it the average cost per token over the last 7 days and
+add `AVERAGE_RATE_CAVEAT`: "An average can be low for short sessions that read
+little from cache."
+
+**A model without a usable price contributes no cost, not an error.** Only
+`agentgateway_cost_catalog_lookups_total` tells zero spend from unpriced spend,
+which is why the Cost tab has a pricing-coverage alert and an unpriced-models
+table. `deriveTokenRates` returns no rate for zero cost, so the UI shows `—`,
+never `$0.00`.
+
+**The two per-agent cost figures differ by design**: the Cost tab sums
+everyone's calls; Your sessions sums only the reader's.
+
+### Your sessions' cost is the caller's own, read server-side
+
+`GET /api/agent-platform/usage/model-cost?installation=…&days=…`
+(`agent-platform-backend/src/modelCost.ts`) answers the caller's cost from
+`agentgateway_gen_ai_client_cost_usd_total`, filtered by its `user` label. The
+client sends only the installation and the window (1 to 90 days):
+
+1. The backend asks kagent who the forwarded token belongs to
+   (`SystemService/GetCurrentUser`, as `/kagent/me` does). The claims' `email`,
+   else an email-shaped `sub`, is the person; that is the address agentgateway
+   puts in `user`. kagent's shared `unsecure` user is no one.
+2. It builds the PromQL itself, with that address escaped
+   (`promqlString`), and queries Mimir with the same token through
+   `MimirService` (now in `gs-node`, shared with the gs backend).
+3. It answers the total, the split by `agent_namespace`/`agent` (in kagent's
+   encoded agent id, so rows join the session usage directly), and `partial`
+   when some cost series in the window name no one (no `user`, or
+   `unknown`).
+
+So no parameter, header or PromQL fragment can point it at another person. The
+generic `GET /api/gs/mimir/query` proxy takes PromQL from the browser, so it
+cannot give that guarantee: anyone whose token that installation's Mimir accepts
+can still query every user's cost there, or in Grafana.
+
+The figure covers every call made as the person, including calls outside kagent
+sessions, so it can exceed what the token counts beside it would cost; the
+strip says "All your model calls" and both tooltips explain it. A call from
+outside any agent's pod (`agent="unknown"`), or through an agent with no session
+in the window, counts in the total but has no row. With the window narrowed,
+the strip's total covers the selected days and the rows kagent's full window,
+so the table's note does not compare the two.
+
+Where there is no actual cost the page falls back to the estimate, labelled
+**Est. cost**, with the reason first in its tooltip and table footnote:
+
+| `reason`              | when                                                                         |
+| --------------------- | ---------------------------------------------------------------------------- |
+| `identity-unreadable` | kagent could not be asked who the caller is                                  |
+| `no-identity`         | kagent names no person (no email, or the shared user)                        |
+| `no-mimir`            | no Mimir for the installation; the estimate's own line says so, so no reason |
+| `not-recorded`        | no cost series in the window names a person (no `user`, or only `unknown`)   |
+| `no-spend`            | none of the person's series grew in the window                               |
+| `unreadable`          | Mimir did not answer                                                         |
+
+Each is a 200, logged at `info` where something failed, so none reaches
+Sentry; only a token kagent or Mimir refused is a 401. A request that fails
+outright in the browser falls back the same way, with "could not be read just
+now". A failed refetch keeps the figure already shown. The response is
+`no-store` and its query key is kept out of the persisted query cache.
+
+The two installation-wide series counts behind `not-recorded` and `partial`
+scan every cost series over the window, so `not-recorded`'s is only asked when
+the person has no series. The query names the person, so `MimirService` leaves
+it out of its debug log (`redactQuery`).
+
+### The daily charts: one row per day of the window, and today comes from its own query
+
+- **A point is labelled by the day it covers.** A daily `counterIncrease` over
+  `[1d]` (`llmUsageQueries.ts`) at UTC midnight totals the previous day, so
+  `reduceDaily` shifts keys back one day.
+- **Today comes from a separate instant query.** A future point makes
+  `increase()` extrapolate a partial day. `dailyRangeWindow` stops at today's
+  midnight, and an instant query per chart,
+  `increase(...[<elapsed-since-midnight>])`, fills the last row
+  (`applyTodayPartial`). The Cost tab's spend change compares whole windows
+  (`previousCost`, an offset query), and only when
+  `dataBeforePreviousWindow` finds records before the previous window starts.
+- **The axis is the window.** `reduceDaily` renders every day of
+  `dailyWindowDayKeys()`, zeros included; otherwise recharts drew a one-day
+  metric as one bar across the chart. `StackedBarChart`'s `maxBarWidth` is the
+  floor for sparse frames.
+- **Query keys must be stable.** `start`, `end` and `step` are part of
+  `useMimirRangeQuery`'s key, and a moving key refetches forever (this happened
+  with raw elapsed seconds). `todayPartialRange` snaps down to five minutes.
+  `dailyWindowDayKeys` and `todayDayKey` take the range instead of reading the
+  clock, so they cannot straddle midnight.
+- **The cost metric has no `gen_ai_token_type`.** Tokens split four ways
+  (`input`, `output`, `input_cache_read`, `input_cache_write`, the two cache
+  types also counted in `input`); spend does not.
+  `deriveTokenRates` returns only `blended`; its per-type branch waits for a
+  gateway release that adds the label. Check with
+  `count by (gen_ai_token_type) (agentgateway_gen_ai_client_cost_usd_total)`.
+
+### Chart colours are validated, not chosen
+
+`assignSeriesColors` (`ui-react`) uses eight hues in a **fixed order** that
+passes colour-blindness checks against the card surfaces in light and dark
+mode; re-validate before changing it. Past seven identities the rest pool into
+a grey "Other". Some slots are below 3:1 contrast, so every chart has a legend
+and the tables repeat the figures.
+
+Numeric columns use `DataBar` (`ui-react`), scaled to **the column's own
+maximum**, coloured per _measure_ (`lib/measures.ts`, `useMeasureColor`), not
+per position. Measures that mean the same thing share a slot (`cost`, `calls`,
+`ratio`), which is safe only because they never share a table;
+`measureColors.test.tsx` pins this per table. Error counts use the status red.
+Bars grow from the left, so those columns are left-aligned. Per-column scaling
+makes bars comparable down a column only, which is why hues differ. The number
+is always rendered, and the bar is `aria-hidden`.
+
+muster's MCP tables duplicate the slot numbers (`barColors.test.ts`; `columnMax`
+from `ui-react`) rather than import them, because the plugins do not depend on
+each other; keep them in step. Its tables stack instead of sharing a row.
+
+### Why the numbers have to be derived
+
+kagent stores **no usage summary** (its only collector is `kagent_build_info`);
+tokens exist only as per-message metadata in task payloads. Totalling them
+means reading every conversation, so it happens in the backend:
+`GET /kagent/session-usage`, the second route that interprets kagent. It shares
+the fan-out machinery with the session-states route (`sessionFanOut.ts`) and
+its arithmetic with the timeline (`reduceSessionUsage` in
+`agent-platform-common`). `usageAgreesWithTimeline.test.ts` asserts both give
+equal sums on every fixture.
+
+### It can only ever be personal
+
+`SessionService/ListSessions` answers the caller's sessions only (the backend
+reads all pages), with no date filter and **no cross-user endpoint**. A team or
+fleet view needs another data source, and the copy must never imply one.
+
+On a kagent in `unsecure` mode the list is everyone's; the `/me` probe detects
+it, the copy drops "your", and a warning says the numbers are not scoped to the
+reader. It triggers only on a strict `false`.
+
+### Why input and output are two charts, not one stack
+
+Input runs about a hundred times output, so a stack or shared y-domain would
+flatten output. The charts have **independent y-scales**.
+
+### One installation at a time
+
+The scope resolves to one installation: the pinned one if it runs kagent, else
+home, else the first candidate. A pinned installation without kagent resolves
+to **nothing**, so no one's usage is misattributed.
+
+There is no fleet fan-out: each installation costs the plugin's most expensive
+read, a cross-installation total answers no question (bills and agents are per
+installation), and the MCP section cannot fan out either. A totals-only fleet
+strip would be `?installation=all` on the backend route, not a browser
+`useQueries`.
+
+### By model comes from the gateway now, not from a frontend join
+
+The Cost tab's By model table groups on `gen_ai_response_model`, the model that
+answered each call. The former frontend join (by each agent's current
+`ModelConfig`) misattributed history after a model change and was removed, with
+`toByModelRows` and `ByModelTable`. Restoring it needs kagent to record a
+per-session model first.
+
+### The honesty line
+
+- `skipped` — should have been evaluated and was not (past the cap or the pass
+  budget).
+- `unreadable` — asked and failed; only this is retryable.
+- `undatedTurns` — tasks without `status.timestamp`, counted in totals but in
+  no day bucket, so charts can sum to less than the tiles.
+
+The activity window is in neither count, as a scope decision. `evaluatedAt` is
+always shown, because the summary is cached for five minutes.
+
+### Caching
+
+`'session-usage'` is never persisted to `localStorage`: it details what one
+person ran. Server-side it is a five-minute in-process cache keyed by a hash of
+the caller's token, never `cacheService` (see
+[Caching: user-scoped data is never persisted](#caching-user-scoped-data-is-never-persisted)).
+Nothing polls it.
+
+### One window control for the whole screen
+
+The 7, 30 or 90-day select (`USAGE_WINDOW_OPTIONS`; 30 is the default and stays
+out of the URL) drives every view. Gateway views query the window directly.
+Your sessions narrows kagent's `windowDays` answer client-side (`narrowDaily`)
+and disables wider choices; its by-agent and top tables still cover kagent's
+full window. muster's MCP section passes the window to `/usage` as hours
+and buckets it by day. `windowDays` and `windowStart` travel in the response,
+so no heading hardcodes a window.
+
+**Where the records start is read from the data**, never configured. A note
+shows only when the records start after the window's first day _and_ nothing
+was recorded in the week before the window (`usageDataStart` in
+`agent-platform-common`):
+
+- Gateway views: `firstSampledDay` takes the earliest day any daily range
+  answer (cost, tokens, calls) has a point for; with none, but window totals,
+  it is today. A zero is a day the series existed, so it counts.
+  `usage.dataStart` feeds `DataStartNote` on Overview and Cost.
+- One definition of "the data reaches back to here" (`dataBefore` in
+  `llmUsageQueries.ts`): `count(last_over_time(<tokens>[7d] offset X))`,
+  scoped like the page. `dataBeforeWindow` (offset: the window) gates the
+  note; `dataBeforePreviousWindow` (offset: twice the window, only with
+  `comparePrevious`) gates the spend delta. Tokens, not cost, so unpriced
+  calls count. An answer is read from the data whenever there is any, so a
+  failed refetch keeps it; without data the note stays away and the delta is
+  dropped.
+- Connectors: muster-backend's `/usage` reads its outcome query from a week
+  before the window and returns `data_start`, the first bucket the chart
+  fills from a sample, unless the week before held one. Narrowed to some
+  connectors (`?server=`, repeatable) or to one tool (`?tool=`), it still
+  reads that query for the whole installation: a quiet connector's first call
+  is not where the records start.
+
+A series exists only from its label set's first call since the gateway or
+muster pod started. Prometheus cannot tell a source that was not exporting yet
+from one that restarted and then saw no calls, so the notes say what was
+recorded ("has recorded model calls only since …"), which is true either way.
+The week's lookback keeps a restart followed by a quiet weekend from reading as
+missing data.
+
+`sessionUsage.maxAgeMs` defaults to `windowDays` plus one day. Set explicitly,
+it does not follow `windowDays`: a value below the window drops sessions idle
+for longer than it, though their turns are inside the window. `maxSessions`
+(60) does not scale with `windowDays` either; past it the oldest sessions are
+`skipped`, so raise it with a wider window.
+
+### Your top connectors is prefix-derived
+
+muster names aggregated tools `x_{family|toolPrefix|name}_{tool}`
+(`MCPServer.getToolNamePrefix`), so the segment after `x_` is the server; a
+multi-segment prefix collapses to its family (`x_kubernetes_gazelle_*` →
+`kubernetes`). Exact resolution needs `MCPServer` CRs the backend cannot read.
+muster's Overview section resolves servers exactly from `mcpserver_name`.
+
+### The MCP section is contributed, not imported
+
+muster attaches it with `createExtension` to `page:agent-platform/usage`,
+input `sections` (declared with `PageBlueprint.makeWithOverrides` and
+`createExtensionInput`); sections render at the bottom of Overview. This is the
+mechanism muster uses for its Connectors and Workflows tabs on the app's
+Customize page (`page:app/agent-shell-customize`, input `pages`). An import
+would load muster's bundle where muster is off and leave nothing to disable.
+The id contract is commented on both ends. A second contributor should promote
+this to a blueprint exported from an `alpha` entry point, as in
+`plugins/flux-react/src/alpha/blueprints/`.
+
+The Customize page orders its tabs itself (`CUSTOMIZE_TAB_IDS`), because
+attach order cannot interleave two plugins' tabs.
+
+### What it cannot show
+
+- **Per-user spend.** The gateway's `user` label makes it possible, but showing
+  one colleague's spend to another is an unmade decision.
+- **Exact per-session cost.** No session label (see
+  [One cost is measured, the other is estimated](#one-cost-is-measured-the-other-is-estimated--and-the-labels-say-which)).
+- **Agents that bypass the gateway.** An agent calling a provider directly
+  produces no `agentgateway_*` series; only its sessions appear on Your
+  sessions, and a large gap between the two is the symptom.
+- **Tokens/second from kagent.** kagent records only
+  `promptTokenCount` and `candidatesTokenCount`. The gateway's figures cover
+  only its own calls, so neither maps to a session. `totalTokens` is still read
+  from kagent, because thinking tokens can make it exceed its parts.
+- **Time to first token.** Emitted only for streamed responses and redundant
+  with the per-output-token histogram, so it is not registered.
+
+kagent 0.10 can prune sessions older than a configured number of days,
+**deleting them**. Set below the window, Your sessions becomes silently
+incomplete. Nothing configures it on the fleet today; Mimir's retention is
+separate.
+
+## Configuration
+
+Every configuration key is in
+[Agent Platform configuration](agent-platform-configuration.md).
+
+## Provisional / placeholder aspects
+
+Agents are releases of the **`agent` chart** (`github.com/giantswarm/agent`,
+`helm/agent`, `oci://gsoci.azurecr.io/charts/giantswarm/agent`) in the `1.x`
+range, composed and validated by agent-manager against `values.schema.json`.
+The portal does not carry the values shape.
+
+- **Commit** (`mode: commit`) is offered only where
+  `get_info.capabilities.commit` is reported. The result is `pullRequestUrl`;
+  `auth_required` shows as a refusal. The shape follows
+  giantswarm/agent-manager#24 and may change.
+
+---
+
+## Open TODOs
+
+### Installation / ModelConfig querying
+
+- **The cluster-wide ModelConfig list is admin-only** (`GET …/modelconfigs`
+  across all namespaces). Non-admins get a clear warning but cannot use the
+  flow. The fix is a namespace-scoped strategy, after the platform defines the
+  RBAC a non-admin needs outside Backstage.
+- **Reachability coupling.** `useReachableInstallations` (used by
+  `ServingProvider` and `useModelBackendControls`) imports `gs`'s
+  `clusterAccessStatusApiRef` directly. Move the apiRef and types to a shared
+  package if more plugins need it.
+
+### Deployment
+
+- **The muster URL is agent-manager's** (`get_info.muster.url`). A portal
+  `musterMcpUrl` key would have no consumer, since `create_agent` takes no
+  muster argument.
+
+### Features
+
+- **Name-conflict pre-check.** A taken name is refused only at Deploy
+  (`conflict`). Asking `get_agent` from step 1 would surface it earlier.
+- **Skills.** Discovery reads the **default branch** and offers no per-skill
+  `ref`. The wizard offers no per-agent credential Secret: agents use the
+  installation's.
+- **An empty session is possible** between create and send. Avoiding it needs
+  a server-side route that dispatches a turn without waiting.
+- **The agent version is not pinned to the session.** The prototype's
+  `model-session.md` requires it, but kagent's record has only `agent_ref`, so
+  upgrading an agent changes every existing session. Raise upstream.
+- **The composer cannot offer to create an agent** when the fleet has none. A
+  link would help.
+- **Batch decisions are not supported.** Answers send the uniform
+  `decision_type: 'approve'|'reject'`, never `'batch'` with a `decisions` map,
+  because kagent suspends on one confirmation at a time and a batch key that
+  matches no `originalFunctionCall.id` **defaults to approve**. If parallel
+  calls arrive in one confirmation, use `originalFunctionCall.id` (the inner
+  ids for sub-agent HITL) and implement it deliberately.
+- **Sub-agent HITL is untested.** `toolConfirmation.payload.hitl_parts` should
+  receive the uniform decision too, but no fleet agent has produced one.
+- **Sending needs a token muster also accepts.** Agents forward `Authorization`
+  to their MCP servers (`allowedHeaders: ["authorization"]`), so a token kagent
+  accepts and muster does not fails the turn at tool-listing
+  (`failed to list MCP tools … Unauthorized`).
+- **Streaming covers only this tab's turn.** Turns started elsewhere arrive by
+  the 10 s poll; `tasks/resubscribe` exists, but knowing when to call it needs
+  incremental session reads (giantswarm/giantswarm#37361).
+- **No manual refresh on the session detail page.** The control belongs in the
+  page header, outside the plugin's `QueryClientProvider`, so it needs
+  `refresh` and `isRefreshing` on `SessionDetailView` through the `actions`
+  memo. Copy `plugins/muster`'s `FreshnessIndicator`, ported to bui and moved to
+  `ui-react`.
