@@ -167,7 +167,7 @@ const TEMPLATES: Template[] = [
     state: 'failed',
     labels: { [TEAM]: 'cabbage' },
     daysAgo: 3,
-    shows: 'An App whose release failed.',
+    shows: 'An App whose release failed, with the reason to copy.',
   },
   {
     where: 'management',

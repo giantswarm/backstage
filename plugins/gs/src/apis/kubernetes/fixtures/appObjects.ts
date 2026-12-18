@@ -71,6 +71,10 @@ function appObjectOf(app: FixtureApp): KubeObjectInterface {
       release: {
         status: APP_RELEASE_STATUS[app.state] ?? 'unknown',
         lastDeployed: app.updatedAt,
+        // A failed release carries Helm's error, as app-operator sets it.
+        ...(app.state === 'failed' && {
+          reason: `release ${app.name} failed: timed out waiting for the condition`,
+        }),
       },
     },
   } as KubeObjectInterface;

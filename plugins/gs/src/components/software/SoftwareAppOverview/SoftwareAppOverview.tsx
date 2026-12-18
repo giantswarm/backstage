@@ -21,7 +21,7 @@ import {
   FactList,
   Mono,
   namespacedNameFacts,
-  ReadErrorAlert,
+  CopyableErrorAlert,
   StatusDot,
   type StatusDotTone,
   TechnicalDetailsFoldOut,
@@ -43,7 +43,10 @@ import {
   describeAutoUpgrades,
   versionFromRevision,
 } from '../../deployments/utils/getAutoUpgradeSettings';
-import { getStatus } from '../../deployments/utils/getStatus';
+import {
+  getAggregatedStatus,
+  getStatus,
+} from '../../deployments/utils/getStatus';
 import { PlatformGitOpsPanel } from '../../platform/PlatformGitOpsPanel';
 import { PlatformLabelChips } from '../../platform/PlatformLabelChips';
 import { PlatformPanel } from '../../platform/PlatformPanel';
@@ -131,7 +134,17 @@ function resourceStateFacts(resource: App | HelmRelease): Fact[] {
       },
     ];
     if (release?.reason) {
-      facts.push({ label: 'Reason', value: <Mono>{release.reason}</Mono> });
+      // A failed release's reason is Helm's error: copyable, to paste
+      // into a ticket or a chat.
+      facts.push({
+        label: 'Reason',
+        value:
+          getAggregatedStatus(resource) === 'failed' ? (
+            <CopyableErrorAlert status="danger" message={release.reason} />
+          ) : (
+            <Mono>{release.reason}</Mono>
+          ),
+      });
     }
     return facts;
   }
@@ -154,7 +167,10 @@ function resourceStateFacts(resource: App | HelmRelease): Fact[] {
             </Text>
           )}
         </Flex>
-        {condition.message && (
+        {condition.message && condition.status === 'False' && (
+          <CopyableErrorAlert status="danger" message={condition.message} />
+        )}
+        {condition.message && condition.status !== 'False' && (
           <Text
             variant="body-medium"
             color="secondary"
@@ -237,14 +253,18 @@ function useDiagnosticsFacts(): { facts: Fact[]; error: Error | null } {
   if (severe.length > 0) {
     facts.push({
       label: 'Containers',
+      // One line per container, with its pod, to paste as it is.
       value: (
-        <Flex direction="column" gap="1">
-          {severe.map(item => (
-            <span key={`${item.pod}/${item.container}/${item.reason}`}>
-              <Mono>{item.container || item.pod}</Mono>: {item.reason}
-            </span>
-          ))}
-        </Flex>
+        <CopyableErrorAlert
+          status="danger"
+          message={severe
+            .map(item =>
+              item.container
+                ? `${item.pod} ${item.container}: ${item.reason}`
+                : `${item.pod}: ${item.reason}`,
+            )
+            .join('\n')}
+        />
       ),
     });
   }
@@ -307,7 +327,7 @@ function StatusPanel() {
     <PlatformPanel title="Status" icon={<DonutLargeIcon fontSize="inherit" />}>
       <Flex direction="column" gap="3">
         {metricsErrors.map(message => (
-          <ReadErrorAlert
+          <CopyableErrorAlert
             key={message}
             title={`Could not read the metrics of ${data.installationName}`}
             message={message}
@@ -464,7 +484,7 @@ function VersionPanel() {
     >
       <Flex direction="column" gap="3">
         {source.ref && source.read.error && (
-          <ReadErrorAlert
+          <CopyableErrorAlert
             title={`Could not read OCIRepository ${source.ref.name} in ${data.installationName}`}
             message={source.read.error.message}
           />
@@ -565,7 +585,7 @@ function ResourcesPanel() {
     >
       <Flex direction="column" gap="3">
         {usage.error && (
-          <ReadErrorAlert
+          <CopyableErrorAlert
             title={`Could not read the metrics of ${view.data.installationName}`}
             message={usage.error.message}
           />
@@ -694,7 +714,7 @@ function TechnicalDetails() {
  * source, what it uses, its labels and annotations, and how it is delivered
  * from Git, then the technical details in a fold-out. A workload alone has
  * the panels metrics fill; what is not known of it is left out. A part that
- * could not be read says so in its panel ({@link ReadErrorAlert}), its
+ * could not be read says so in its panel ({@link CopyableErrorAlert}), its
  * values a dash.
  */
 export function SoftwareAppOverview() {

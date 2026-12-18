@@ -1,9 +1,10 @@
 import { Text } from '@backstage/ui';
-import { makeStyles } from '@material-ui/core';
+import { makeStyles, Theme, useTheme } from '@material-ui/core';
+import { categoricalColors } from '../../utils/chartPalette';
 
 const BAR_HEIGHT = 8;
 
-const useStyles = makeStyles({
+const useStyles = makeStyles((theme: Theme) => ({
   root: {
     display: 'flex',
     flexDirection: 'column',
@@ -19,7 +20,13 @@ const useStyles = makeStyles({
     width: '100%',
     height: BAR_HEIGHT,
     borderRadius: BAR_HEIGHT / 2,
-    backgroundColor: 'var(--bui-bg-neutral-3)',
+    // The whole scale, in the track colour of the Usage pages' bars
+    // (`DataBar`): bui's neutral backgrounds are the card's own colour
+    // inside a card, which hid where the scale ends.
+    backgroundColor:
+      theme.palette.type === 'dark'
+        ? 'rgba(255, 255, 255, 0.08)'
+        : 'rgba(0, 0, 0, 0.06)',
   },
   fill: {
     position: 'absolute',
@@ -37,7 +44,7 @@ const useStyles = makeStyles({
     marginLeft: -1,
     backgroundColor: 'var(--bui-fg-primary)',
   },
-});
+}));
 
 export type UsageMeterProps = {
   /** What is measured, the meter's accessible name: "CPU", "Memory". */
@@ -88,7 +95,9 @@ export function UsageMeter({
   const scale = Math.max(limit ?? 0, requested ?? 0, used);
   const hasBar = Boolean(requested || limit) && scale > 0;
 
-  let color = 'var(--bui-fg-announcement)';
+  const theme = useTheme();
+  // Within the request, the first colour of the Usage pages' bars.
+  let color = categoricalColors(theme)[0];
   if (limit && used >= limit) {
     color = 'var(--bui-fg-negative)';
   } else if (requested && used > requested) {

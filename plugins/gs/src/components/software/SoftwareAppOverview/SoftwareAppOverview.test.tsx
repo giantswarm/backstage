@@ -1,7 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { screen, within } from '@testing-library/react';
 import { renderInTestApp } from '@backstage/frontend-test-utils';
-import { HelmRelease } from '@giantswarm/backstage-plugin-kubernetes-react';
+import {
+  App,
+  HelmRelease,
+} from '@giantswarm/backstage-plugin-kubernetes-react';
 import type { MimirWorkload } from '../../hooks/useMimirWorkloads';
 import { viewOfResource, viewOfWorkload } from '../softwareAppView';
 import { CurrentSoftwareAppProvider } from '../useCurrentSoftwareApp';
@@ -20,6 +23,7 @@ type Usage = {
 
 let mockUsage: Usage;
 let mockDiagnosticsError: Error | null;
+let mockWaitingReasons: { pod: string; container: string; reason: string }[];
 let mockWorkloadsError: Error | null;
 let mockSource: { resource: unknown; isLoading: boolean; error: Error | null };
 
@@ -55,7 +59,7 @@ jest.mock('../useSoftwareAppWorkloads', () => ({
 }));
 jest.mock('../../hooks/useMimirWorkloadDiagnostics', () => ({
   useMimirWorkloadDiagnostics: () => ({
-    waitingReasons: [],
+    waitingReasons: mockWaitingReasons,
     terminatedReasons: [],
     restarts: [],
     podPhases: [],
@@ -134,6 +138,7 @@ describe('SoftwareAppOverview', () => {
       error: null,
     };
     mockDiagnosticsError = null;
+    mockWaitingReasons = [];
     mockWorkloadsError = null;
     mockSource = { resource: undefined, isLoading: false, error: null };
   });
@@ -190,5 +195,82 @@ describe('SoftwareAppOverview', () => {
     expect(alert).toHaveTextContent('ocirepositories "cert-manager" not found');
     expect(screen.queryByText('n/a')).not.toBeInTheDocument();
     expect(screen.getAllByText('—')).toHaveLength(2);
+  });
+
+  it('gives a failed condition its message to copy', async () => {
+    const failed = new HelmRelease(
+      {
+        apiVersion: 'helm.toolkit.fluxcd.io/v2',
+        kind: 'HelmRelease',
+        metadata: { name: 'podinfo', namespace: 'podinfo' },
+        spec: { chart: { spec: { chart: 'podinfo' } } },
+        status: {
+          conditions: [
+            {
+              type: 'Ready',
+              status: 'False',
+              reason: 'UpgradeFailed',
+              message:
+                'Helm upgrade failed for release podinfo/podinfo with chart podinfo@6.7.1: context deadline exceeded',
+            },
+          ],
+        },
+      } as any,
+      'meadow',
+    );
+    await renderOverview(viewOfResource(failed));
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('context deadline exceeded');
+    expect(
+      within(alert).getByRole('button', { name: 'Copy error' }),
+    ).toBeInTheDocument();
+  });
+
+  it('gives a failed App release its reason to copy', async () => {
+    const failed = new App(
+      {
+        apiVersion: 'application.giantswarm.io/v1alpha1',
+        kind: 'App',
+        metadata: { name: 'kyverno', namespace: 'giantswarm' },
+        spec: {
+          name: 'kyverno',
+          namespace: 'kyverno',
+          version: '3.2.0',
+          catalog: 'giantswarm',
+          kubeConfig: { inCluster: true },
+        },
+        status: {
+          release: {
+            status: 'failed',
+            reason: 'Helm install failed: timed out waiting for the condition',
+          },
+        },
+      } as any,
+      'meadow',
+    );
+    await renderOverview(viewOfResource(failed));
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('timed out waiting for the condition');
+    expect(
+      within(alert).getByRole('button', { name: 'Copy error' }),
+    ).toBeInTheDocument();
+  });
+
+  it('gives failing containers, with their pods, to copy', async () => {
+    mockWaitingReasons = [
+      {
+        pod: 'checkout-7d9f8b6c4-x7k2p',
+        container: 'checkout',
+        reason: 'CrashLoopBackOff',
+      },
+    ];
+    await renderOverview(viewOfWorkload(checkout));
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent(
+      'checkout-7d9f8b6c4-x7k2p checkout: CrashLoopBackOff',
+    );
+    expect(
+      within(alert).getByRole('button', { name: 'Copy error' }),
+    ).toBeInTheDocument();
   });
 });

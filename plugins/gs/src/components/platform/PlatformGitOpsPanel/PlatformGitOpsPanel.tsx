@@ -13,7 +13,7 @@ import {
   type Fact,
   FactList,
   GitOpsIcon,
-  ReadErrorAlert,
+  CopyableErrorAlert,
   StatusDot,
   type StatusDotTone,
 } from '@giantswarm/backstage-plugin-ui-react';
@@ -140,7 +140,7 @@ export function PlatformGitOpsPanel({
     >
       <Flex direction="column" gap="3">
         {source.errorMessage && (
-          <ReadErrorAlert
+          <CopyableErrorAlert
             title={`Could not read the GitOps source in ${installationName}`}
             message={source.errorMessage}
           />

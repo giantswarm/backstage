@@ -67,7 +67,7 @@ export * from './PageHeaderActions';
 export * from './PageSection';
 export * from './Pager';
 export * from './PinIcon';
-export * from './ReadErrorAlert';
+export * from './CopyableErrorAlert';
 export * from './RouteTabs';
 export * from './SectionHeader';
 export * from './ShellDocumentTitle';

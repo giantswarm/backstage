@@ -54,4 +54,32 @@ describe('SoftwareAppFacts', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('—')).toBeInTheDocument();
   });
+
+  it('marks the management cluster with its icon, not in words', async () => {
+    await renderInTestApp(
+      <CurrentSoftwareAppProvider
+        value={{
+          address: {
+            installationName: 'meadow',
+            kind: 'deployment',
+            cluster: 'meadow',
+            namespace: 'kyverno',
+            name: 'kyverno',
+          },
+          view: viewOfWorkload({
+            ...checkout,
+            clusterName: 'meadow',
+            namespace: 'kyverno',
+            name: 'kyverno',
+          }),
+        }}
+      >
+        <SoftwareAppFacts />
+      </CurrentSoftwareAppProvider>,
+    );
+    expect(screen.queryByText(/\(management\)/)).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('img', { name: 'Management cluster' }),
+    ).toBeInTheDocument();
+  });
 });

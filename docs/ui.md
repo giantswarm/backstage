@@ -45,7 +45,7 @@ get rebuilt in MUI by mistake:
 | `CircularProgress` as a placeholder                  | `Skeleton`, or `isPending` on `Table`/`Alert`                                                   |
 | MUI-lab `Alert`, `Snackbar`                          | `Alert` (`status`: `info`/`success`/`warning`/`danger`)                                         |
 | `LinearProgress` for used against requested          | `UsageMeter` from ui-react: a `meter`, a tick at the request, the limit as its scale            |
-| a read's error behind "n/a" (`ErrorStatus`)          | `ReadErrorAlert` from ui-react in the part that failed (with Copy error), a dash for its values |
+| a read's error behind "n/a" (`ErrorStatus`)          | `CopyableErrorAlert` from ui-react in the part that failed (with Copy error), a dash for its values |
 
 bui moves fast and this table will lag it. The installed package is the
 authority on what exists:

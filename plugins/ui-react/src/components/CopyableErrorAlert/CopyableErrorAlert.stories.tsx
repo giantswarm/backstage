@@ -1,10 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react';
-import { ReadErrorAlert } from './ReadErrorAlert';
+import { CopyableErrorAlert } from './CopyableErrorAlert';
 import { componentDocs } from '../../storybook/docs';
 
 const meta = {
-  title: 'Components/ReadErrorAlert',
-  component: ReadErrorAlert,
+  title: 'Components/CopyableErrorAlert',
+  component: CopyableErrorAlert,
   tags: ['autodocs'],
   parameters: {
     docs: {
@@ -23,7 +23,7 @@ const meta = {
       },
     },
   },
-} satisfies Meta<typeof ReadErrorAlert>;
+} satisfies Meta<typeof CopyableErrorAlert>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;

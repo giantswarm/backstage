@@ -15,13 +15,14 @@ import {
   formatLocalDateFull,
   formatLocalDay,
   Mono,
-  ReadErrorAlert,
+  CopyableErrorAlert,
 } from '@giantswarm/backstage-plugin-ui-react';
 import {
   useCatalogEntitiesForDeployments,
   useCatalogEntityForDeployment,
   useDeploymentDetailsTemplateData,
 } from '../../hooks';
+import { ClusterTypeManagementIcon } from '../../../assets/icons/CustomIcons';
 import IconResolver from '../../UI/IconResolver/IconResolver';
 import { formatTemplateString } from '../../utils/formatTemplateString';
 import { PlatformToolTile } from '../../platform/PlatformToolTile';
@@ -184,8 +185,13 @@ export function SoftwareAppFacts() {
   }
 
   const clusterText = view.onManagementCluster
-    ? `${clusterName ?? installationName} (management)`
+    ? (clusterName ?? installationName)
     : (clusterName ?? 'Not known');
+  const clusterValue = clusterHref ? (
+    <Link href={clusterHref}>{clusterText}</Link>
+  ) : (
+    clusterText
+  );
   const facts: Fact[] = [
     {
       label: 'Environment',
@@ -197,10 +203,19 @@ export function SoftwareAppFacts() {
     },
     {
       label: 'Cluster',
-      value: clusterHref ? (
-        <Link href={clusterHref}>{clusterText}</Link>
+      // The management cluster is marked as the Platform section's cluster
+      // list marks it, with its icon, named for assistive technology and
+      // on hover.
+      value: view.onManagementCluster ? (
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+          {clusterValue}
+          <ClusterTypeManagementIcon
+            titleAccess="Management cluster"
+            style={{ fontSize: 18, flex: 'none' }}
+          />
+        </span>
       ) : (
-        clusterText
+        clusterValue
       ),
     },
     { label: 'Namespace', value: <Mono>{view.workloadNamespace}</Mono> },
@@ -231,7 +246,7 @@ export function SoftwareAppFacts() {
         <ToolLinks resource={resource} installationName={installationName} />
       )}
       {catalogError && (
-        <ReadErrorAlert
+        <CopyableErrorAlert
           title="Could not read the software catalog"
           message={catalogError.message}
         />
