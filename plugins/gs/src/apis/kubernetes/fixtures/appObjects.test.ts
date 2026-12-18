@@ -131,6 +131,7 @@ describe('appObjectsOf', () => {
       'payments-api': 2,
       checkout: 2,
       'checkout-worker': 1,
+      'shipping-label-renderer-batch-processor-primary-eu': 2,
     });
     const statefulsets = await mimir.query({
       installationName: 'meadow',
@@ -194,6 +195,81 @@ describe('appObjectsOf', () => {
       query: diagnostics.restartsQuery,
     });
     expect(Number(restarts.data.result[0].value[1])).toBe(15);
+  });
+
+  it('serves pods’ owners, which name the pods of a long-named Deployment its name pattern also finds', async () => {
+    const mimir = new MimirFixtureApi(
+      () => data,
+      () => NOW,
+    );
+    const app = data.apps.find(
+      a =>
+        a.installation === 'meadow' &&
+        a.name === 'shipping-label-renderer-batch-processor-primary-eu',
+    )!;
+    const scope = `cluster_id="${app.cluster}",namespace="shipping"`;
+    const [pods, replicaSets] = await Promise.all([
+      mimir.query({
+        installationName: 'meadow',
+        query: `kube_pod_owner{${scope}}`,
+      }),
+      mimir.query({
+        installationName: 'meadow',
+        query: `kube_replicaset_owner{${scope},owner_kind="Deployment"}`,
+      }),
+    ]);
+    const owners = {
+      pods: pods.data.result.map(({ metric }) => ({
+        pod: metric.pod,
+        ownerKind: metric.owner_kind,
+        ownerName: metric.owner_name,
+      })),
+      replicaSets: replicaSets.data.result.map(({ metric }) => ({
+        replicaSet: metric.replicaset,
+        ownerKind: metric.owner_kind,
+        ownerName: metric.owner_name,
+      })),
+    };
+    const workload = { kind: 'deployment' as const, name: app.name };
+    // Kubernetes cuts `<name>-<hash>-` to 58 characters, within the hash.
+    expect(podPatternOf([workload], owners)).toBe(
+      'shipping-label-renderer-batch-processor-primary-eu-7d9f8c6q9m4d|shipping-label-renderer-batch-processor-primary-eu-7d9f8c6x7k2p',
+    );
+    for (const pattern of [
+      podPatternOf([workload], owners),
+      podPatternOf([workload]),
+    ]) {
+      const usage = resourceUsageQueries(
+        app.cluster,
+        'shipping',
+        app.name,
+        pattern,
+      );
+      const requests = await mimir.query({
+        installationName: 'meadow',
+        query: usage.requestsQuery,
+      });
+      expect(requests.data.result).toHaveLength(2);
+    }
+  });
+
+  it('serves stalled and remediated HelmReleases as Flux reports them', () => {
+    const conditions = (name: string) =>
+      (
+        appObjectsOf(data.apps, 'meadow').find(
+          object =>
+            object.kind === 'HelmRelease' &&
+            object.metadata?.name?.endsWith(name),
+        ) as any
+      ).status.conditions.map(
+        (c: { type: string; status: string }) => `${c.type}=${c.status}`,
+      );
+    expect(conditions('loki')).toEqual(['Stalled=True', 'Ready=False']);
+    expect(conditions('blackbox-exporter')).toEqual([
+      'Ready=False',
+      'Released=False',
+      'Remediated=True',
+    ]);
   });
 
   it('serves a HelmRelease without a release name, its workload named as Flux names the release', () => {

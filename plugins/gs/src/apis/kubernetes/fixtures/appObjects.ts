@@ -94,6 +94,52 @@ function conditionsOf(app: FixtureApp) {
           lastTransitionTime: at,
         },
       ];
+    case 'stalled': {
+      const message = `HelmChart '${app.namespace}/${app.namespace}-${app.name}' is not ready: chart pull error: no '${app.chart}' chart with version matching '${app.attemptedVersion}' found`;
+      return [
+        {
+          type: 'Stalled',
+          status: 'True',
+          reason: 'ArtifactFailed',
+          message,
+          lastTransitionTime: at,
+        },
+        {
+          type: 'Ready',
+          status: 'False',
+          reason: 'ArtifactFailed',
+          message,
+          lastTransitionTime: at,
+        },
+      ];
+    }
+    case 'remediated': {
+      const release = `${app.targetNamespace}/${app.releaseName}`;
+      const rollback = `Helm rollback to previous release ${release}.v7 with chart ${app.chart}@${app.version} succeeded`;
+      return [
+        {
+          type: 'Ready',
+          status: 'False',
+          reason: 'RollbackSucceeded',
+          message: rollback,
+          lastTransitionTime: at,
+        },
+        {
+          type: 'Released',
+          status: 'False',
+          reason: 'UpgradeFailed',
+          message: `Helm upgrade failed for release ${release} with chart ${app.chart}@${app.attemptedVersion}: resource Deployment/${app.targetNamespace}/${app.releaseName} not ready. status: InProgress, message: Available: 0/1`,
+          lastTransitionTime: at,
+        },
+        {
+          type: 'Remediated',
+          status: 'True',
+          reason: 'RollbackSucceeded',
+          message: rollback,
+          lastTransitionTime: at,
+        },
+      ];
+    }
     case 'reconciling':
       return [
         {

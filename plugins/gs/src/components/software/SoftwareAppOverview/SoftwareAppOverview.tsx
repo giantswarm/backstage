@@ -23,7 +23,6 @@ import {
   namespacedNameFacts,
   CopyableErrorAlert,
   StatusDot,
-  type StatusDotTone,
   TechnicalDetailsFoldOut,
   UsageMeter,
 } from '@giantswarm/backstage-plugin-ui-react';
@@ -51,6 +50,7 @@ import { PlatformGitOpsPanel } from '../../platform/PlatformGitOpsPanel';
 import { PlatformLabelChips } from '../../platform/PlatformLabelChips';
 import { PlatformPanel } from '../../platform/PlatformPanel';
 import { PlatformRawChips } from '../../platform/PlatformRawChips';
+import { conditionTone } from '../fluxConditions';
 import { appKindLabel } from '../SoftwareAppsPanel/softwareAppColumns';
 import { SoftwareAppStatusDot } from '../SoftwareAppStatusDot';
 import { useCurrentSoftwareApp } from '../useCurrentSoftwareApp';
@@ -102,11 +102,6 @@ const SEVERE_REASONS = new Set([
   'Error',
 ]);
 
-const CONDITION_TONES: Record<string, StatusDotTone> = {
-  True: 'success',
-  False: 'danger',
-};
-
 /**
  * The state the resource reports: an App's release status and its reason, a
  * HelmRelease's conditions with their messages.
@@ -152,36 +147,51 @@ function resourceStateFacts(resource: App | HelmRelease): Fact[] {
   if (conditions.length === 0) {
     return [{ label: 'Conditions', value: <Absent>Not reported yet</Absent> }];
   }
-  return conditions.map(condition => ({
-    label: condition.type,
-    value: (
-      <Flex direction="column" gap="1">
-        <Flex align="center" gap="2" style={{ flexWrap: 'wrap' }}>
-          <StatusDot
-            tone={CONDITION_TONES[condition.status] ?? 'info'}
-            label={condition.reason ?? condition.status}
-          />
-          {condition.lastTransitionTime && (
-            <Text variant="body-medium" color="secondary">
-              <DateComponent value={condition.lastTransitionTime} relative />
+  // A message shown in an alert is not repeated under the next condition
+  // that carries it, as Flux's Ready repeats Stalled's.
+  const alerted = new Set<string>();
+  return conditions.map(condition => {
+    const tone = conditionTone(condition.type, condition.status);
+    const message = condition.message;
+    const isError = tone === 'danger' || tone === 'warning';
+    const repeated = Boolean(message && isError && alerted.has(message));
+    if (message && isError) {
+      alerted.add(message);
+    }
+    return {
+      label: condition.type,
+      value: (
+        <Flex direction="column" gap="1">
+          <Flex align="center" gap="2" style={{ flexWrap: 'wrap' }}>
+            <StatusDot
+              tone={tone}
+              label={condition.reason ?? condition.status}
+            />
+            {condition.lastTransitionTime && (
+              <Text variant="body-medium" color="secondary">
+                <DateComponent value={condition.lastTransitionTime} relative />
+              </Text>
+            )}
+          </Flex>
+          {message && isError && !repeated && (
+            <CopyableErrorAlert
+              status={tone === 'danger' ? 'danger' : 'warning'}
+              message={message}
+            />
+          )}
+          {message && !isError && (
+            <Text
+              variant="body-medium"
+              color="secondary"
+              style={{ overflowWrap: 'anywhere' }}
+            >
+              {message}
             </Text>
           )}
         </Flex>
-        {condition.message && condition.status === 'False' && (
-          <CopyableErrorAlert status="danger" message={condition.message} />
-        )}
-        {condition.message && condition.status !== 'False' && (
-          <Text
-            variant="body-medium"
-            color="secondary"
-            style={{ overflowWrap: 'anywhere' }}
-          >
-            {condition.message}
-          </Text>
-        )}
-      </Flex>
-    ),
-  }));
+      ),
+    };
+  });
 }
 
 /** "3 of 3 ready", or the replicas of each of several workloads. */
@@ -666,6 +676,7 @@ function RawEntries({
 function TechnicalDetails() {
   const { view } = useCurrentSoftwareApp();
   const { resource, workload, data } = view;
+  const { byName } = useSoftwareAppWorkloads(view);
   if (resource) {
     const facts: Fact[] = [
       ...namespacedNameFacts({
@@ -684,6 +695,18 @@ function TechnicalDetails() {
       },
       { label: 'Release name', value: <Mono>{view.podPrefix}</Mono> },
     ];
+    if (byName) {
+      // The fallback of releaseWorkloadsOf: say so, quietly.
+      facts.push({
+        label: 'Workloads',
+        value: (
+          <>
+            Told by name: the metrics carry no{' '}
+            <Mono>app.kubernetes.io/instance</Mono> label
+          </>
+        ),
+      });
+    }
     return (
       <Flex direction="column" gap="4">
         <FactList facts={facts} labelWidth={LABEL_WIDTH} size="medium" />

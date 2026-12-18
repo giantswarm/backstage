@@ -24,7 +24,15 @@ export type FixtureAppSource =
  * HelmRelease's conditions, or a workload's ready replicas.
  */
 export type FixtureAppState =
-  'deployed' | 'pending-upgrade' | 'failed' | 'reconciling' | 'scaled-down';
+  | 'deployed'
+  | 'pending-upgrade'
+  | 'failed'
+  | 'reconciling'
+  | 'scaled-down'
+  /** A HelmRelease Flux gave up on: `Stalled=True`. */
+  | 'stalled'
+  /** A HelmRelease whose failed upgrade was rolled back: `Remediated=True`. */
+  | 'remediated';
 
 export type FixtureWorkloadKind = 'deployment' | 'statefulset' | 'daemonset';
 
@@ -90,7 +98,7 @@ export type FixtureApp = FixtureShows & {
 export type FixtureAppSettings = {
   /**
    * Per installation with a management cluster: how many apps, the base
-   * set's eleven repeated with a number where there are more.
+   * set's fourteen repeated with a number where there are more.
    */
   apps?: { count?: number; nameLength?: number };
 };
@@ -305,6 +313,53 @@ const TEMPLATES: Template[] = [
     daysAgo: 6,
     shows:
       "A Deployment named like checkout's pods, all ready: neither page counts the other's pods.",
+  },
+  {
+    where: 'workload',
+    name: 'loki',
+    source: 'helmRepository',
+    targetNamespace: 'logging',
+    chart: 'loki',
+    sourceName: 'grafana',
+    version: '6.24.0',
+    attemptedVersion: '6.99.0',
+    state: 'stalled',
+    labels: { [TEAM]: 'atlas' },
+    daysAgo: 0.5,
+    shows:
+      'A HelmRelease Flux stalled on (Stalled=True): failing, its message in a red alert with Copy error.',
+  },
+  {
+    where: 'workload',
+    name: 'blackbox-exporter',
+    source: 'helmRepository',
+    targetNamespace: 'monitoring',
+    chart: 'prometheus-blackbox-exporter',
+    sourceName: 'prometheus-community',
+    version: '9.1.0',
+    attemptedVersion: '9.2.0',
+    state: 'remediated',
+    labels: { [TEAM]: 'atlas' },
+    daysAgo: 1.5,
+    shows:
+      'A HelmRelease whose failed upgrade was rolled back (Remediated=True): failing, the rollback and the upgrade error in red alerts with Copy error.',
+  },
+  {
+    where: 'workload',
+    name: 'shipping-label-renderer-batch-processor-primary-eu',
+    source: 'workload',
+    namespace: 'shipping',
+    targetNamespace: 'shipping',
+    chart: 'shipping-label-renderer',
+    sourceName: '',
+    version: '4.0.2',
+    attemptedVersion: '4.0.2',
+    state: 'deployed',
+    labels: {},
+    workload: { kind: 'deployment', desired: 2, ready: 2 },
+    daysAgo: 9,
+    shows:
+      'A Deployment with a 50-character name, whose pods Kubernetes names with the template hash cut short: its resource usage still shows.',
   },
 ];
 

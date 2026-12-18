@@ -1029,22 +1029,26 @@ modules and tests import (`giantswarm/no-fixture-imports` fails on any other imp
   the clusters run and an Organization per organization with a namespace (`gsKubernetesObjectsOf` in
   `@giantswarm/backstage-plugin-gs/fixtures`), which the Clusters pages and the
   Platform section's list and cluster pages read. Each installation with a
-  management cluster has eleven apps (`appBuilders.ts`, made from the clusters
+  management cluster has fourteen apps (`appBuilders.ts`, made from the clusters
   alone), on its management cluster and its first ready workload cluster
   outside model hosting: Apps deployed (with a friendly Service priority
   label), with a pending upgrade and failed; HelmReleases from a
   HelmRepository (reconciled and applied by the management cluster's Flux
   Kustomization, and reconciling with a StatefulSet not all ready) and from
   an OCIRepository (failed, its upgrade attempted; and one whose
-  OCIRepository is not served, `sourceMissing`); and Deployments and a
+  OCIRepository is not served, `sourceMissing`), and from a HelmRepository
+  stalled (`Stalled=True`) and remediated (`Remediated=True` after a
+  rolled-back upgrade); and Deployments and a
   StatefulSet only Mimir reports, ready, scaled to zero and with no replica
   ready, and a Deployment named like the failing one's pods
-  (`checkout-worker` beside `checkout`). The reconciling HelmRelease sets no
+  (`checkout-worker` beside `checkout`), and a Deployment with a 50-character
+  name, whose pods' names Kubernetes cuts within the template hash. The reconciling HelmRelease sets no
   `releaseName`, so its release and StatefulSet are named
   `<targetNamespace>-<name>`. gs maps them onto App, HelmRelease, HelmRepository and
   OCIRepository objects (`appObjectsOf`), and the fixture Mimir serves their
   workloads' kube-state-metrics series and their pods' (`workloadSeries`):
-  CPU and memory use, requests and limits, phases, and for a pod past the
+  CPU and memory use, requests and limits, phases, their owners
+  (`kube_pod_owner`, `kube_replicaset_owner`), and for a pod past the
   ready ones CrashLoopBackOff and restarts. The Software section's Apps list
   and app pages and the classic Deployments list read them; `many` has 120 per installation and `empty` none. Each management cluster has
   RBAC bindings (`rbacBuilders.ts`, from a seed of each installation's own),

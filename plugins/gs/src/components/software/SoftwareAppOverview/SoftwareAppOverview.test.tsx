@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { renderInTestApp } from '@backstage/frontend-test-utils';
 import {
   App,
@@ -25,6 +26,7 @@ let mockUsage: Usage;
 let mockDiagnosticsError: Error | null;
 let mockWaitingReasons: { pod: string; container: string; reason: string }[];
 let mockWorkloadsError: Error | null;
+let mockByName: boolean;
 let mockSource: { resource: unknown; isLoading: boolean; error: Error | null };
 
 jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
@@ -53,6 +55,7 @@ jest.mock('../useSoftwareAppWorkloads', () => ({
   useSoftwareAppWorkloads: (view: { workload?: MimirWorkload }) => ({
     workloads: view.workload ? [view.workload] : [],
     podPattern: 'pods',
+    byName: mockByName,
     isLoading: false,
     error: mockWorkloadsError,
   }),
@@ -140,6 +143,7 @@ describe('SoftwareAppOverview', () => {
     mockDiagnosticsError = null;
     mockWaitingReasons = [];
     mockWorkloadsError = null;
+    mockByName = false;
     mockSource = { resource: undefined, isLoading: false, error: null };
   });
 
@@ -272,5 +276,82 @@ describe('SoftwareAppOverview', () => {
     expect(
       within(alert).getByRole('button', { name: 'Copy error' }),
     ).toBeInTheDocument();
+  });
+
+  const helmRelease = (conditions: object[]) =>
+    new HelmRelease(
+      {
+        apiVersion: 'helm.toolkit.fluxcd.io/v2',
+        kind: 'HelmRelease',
+        metadata: { name: 'loki', namespace: 'logging' },
+        spec: { releaseName: 'loki', targetNamespace: 'logging' },
+        status: { conditions },
+      } as any,
+      'meadow',
+    );
+
+  it('shows a stalled HelmRelease as failing, its message once, to copy', async () => {
+    const message = "HelmChart 'logging/logging-loki' is not ready";
+    await renderOverview(
+      viewOfResource(
+        helmRelease([
+          {
+            type: 'Stalled',
+            status: 'True',
+            reason: 'ArtifactFailed',
+            message,
+          },
+          { type: 'Ready', status: 'False', reason: 'ArtifactFailed', message },
+        ]),
+      ),
+    );
+    expect(screen.getByText('Failed')).toBeInTheDocument();
+    const alerts = screen.getAllByRole('alert');
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toHaveTextContent(message);
+    expect(
+      within(alerts[0]).getByRole('button', { name: 'Copy error' }),
+    ).toBeInTheDocument();
+  });
+
+  it('shows a remediated HelmRelease as failing, with the rollback and the upgrade error to copy', async () => {
+    await renderOverview(
+      viewOfResource(
+        helmRelease([
+          {
+            type: 'Released',
+            status: 'False',
+            reason: 'UpgradeFailed',
+            message: 'Helm upgrade failed: timed out',
+          },
+          {
+            type: 'Remediated',
+            status: 'True',
+            reason: 'RollbackSucceeded',
+            message: 'Helm rollback succeeded',
+          },
+        ]),
+      ),
+    );
+    expect(screen.getByText('Failed')).toBeInTheDocument();
+    expect(
+      screen.getAllByRole('alert').map(alert => alert.textContent),
+    ).toEqual([
+      expect.stringContaining('Helm upgrade failed: timed out'),
+      expect.stringContaining('Helm rollback succeeded'),
+    ]);
+  });
+
+  it('says in Technical details where a release’s workloads were told by name', async () => {
+    mockByName = true;
+    await renderOverview(
+      viewOfResource(
+        helmRelease([{ type: 'Ready', status: 'True', reason: 'Succeeded' }]),
+      ),
+    );
+    await userEvent.click(
+      screen.getByRole('button', { name: /Technical details/ }),
+    );
+    expect(screen.getByText(/Told by name/)).toBeInTheDocument();
   });
 });

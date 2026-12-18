@@ -35,7 +35,14 @@ function getHelmReleaseStatus(helmRelease: HelmRelease) {
     return undefined;
   }
 
-  if (conditions.some(c => c.type === 'Ready' && c.status === 'False')) {
+  // helm-controller counts any Remediated condition as an error: a
+  // rollback or uninstall that followed a failed release.
+  if (
+    conditions.some(
+      c =>
+        (c.type === 'Ready' && c.status === 'False') || c.type === 'Remediated',
+    )
+  ) {
     return HelmReleaseStatuses.Failed;
   }
 

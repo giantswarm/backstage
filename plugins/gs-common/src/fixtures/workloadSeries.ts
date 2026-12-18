@@ -1,6 +1,8 @@
 import type { FixtureAppUsage } from './appBuilders';
 import {
   ContainerCpuUsageSecondsTotal,
+  KubePodOwner,
+  KubeReplicasetOwner,
   ContainerMemoryWorkingSetBytes,
   KubeDaemonsetCreated,
   KubeDaemonsetLabels,
@@ -58,15 +60,31 @@ const REQUESTS = { cpu: 0.1, memory: 128 * MI };
  * A pod's name, as its workload's controller names it: a ReplicaSet's
  * hash and a suffix for a Deployment's, an ordinal for a StatefulSet's.
  */
+/** A Deployment's ReplicaSet: `<name>-<pod template hash>`. */
+function replicaSetNameOf(name: string) {
+  return `${name}-7d9f8c6b5`;
+}
+
+/**
+ * A pod's name as its controller has Kubernetes generate it: the base
+ * (`<ReplicaSet>-` or `<DaemonSet>-`) cut to 58 characters, then 5 random
+ * ones; a StatefulSet's `<name>-<ordinal>`.
+ */
 function podNameOf(kind: FixtureWorkloadKind, name: string, index: number) {
   if (kind === 'statefulset') {
     return `${name}-${index}`;
   }
   const suffix = ['x7k2p', 'q9m4d', 'b2n8w', 'h6t4z'][index % 4];
-  return kind === 'deployment'
-    ? `${name}-7d9f8c6b5-${suffix}`
-    : `${name}-${suffix}`;
+  const base =
+    kind === 'deployment' ? `${replicaSetNameOf(name)}-` : `${name}-`;
+  return `${base.slice(0, 58)}${suffix}`;
 }
+
+const OWNER_KINDS: Record<FixtureWorkloadKind, string> = {
+  deployment: 'ReplicaSet',
+  statefulset: 'StatefulSet',
+  daemonset: 'DaemonSet',
+};
 
 /**
  * The series of an app's pods, as cAdvisor and kube-state-metrics report
@@ -118,6 +136,15 @@ function podSeriesOf(
         ],
       },
       flat({ __name__: ContainerMemoryWorkingSetBytes.name, ...own }, memory),
+      flat(
+        {
+          __name__: KubePodOwner.name,
+          pod,
+          owner_kind: OWNER_KINDS[kind],
+          owner_name: kind === 'deployment' ? replicaSetNameOf(name) : name,
+        },
+        1,
+      ),
       flat(
         {
           __name__: KubePodStatusPhase.name,
@@ -179,6 +206,19 @@ function podSeriesOf(
         ),
       );
     }
+  }
+  if (kind === 'deployment') {
+    series.push(
+      flat(
+        {
+          __name__: KubeReplicasetOwner.name,
+          replicaset: replicaSetNameOf(name),
+          owner_kind: 'Deployment',
+          owner_name: name,
+        },
+        1,
+      ),
+    );
   }
   return series;
 }
