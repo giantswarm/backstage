@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Select } from '@backstage/ui';
 import { makeStyles } from '@material-ui/core';
 import FolderOutlinedIcon from '@material-ui/icons/FolderOutlined';
@@ -57,6 +57,7 @@ export type WorkspacePickerProps = {
   value: Workspace | undefined;
   onChange: (workspace: Workspace | undefined) => void;
   isDisabled?: boolean;
+  loadingPlaceholder?: ReactNode;
 };
 
 /**
@@ -94,9 +95,10 @@ export function WorkspacePicker({
   value,
   onChange,
   isDisabled = false,
+  loadingPlaceholder,
 }: WorkspacePickerProps) {
   const classes = useStyles();
-  const { workspaces } = useSessionWorkspaces(agent.installation);
+  const { workspaces, isLoading } = useSessionWorkspaces(agent.installation);
   const { lastWorkspaceOf, rememberWorkspace } = useLastWorkspace();
   const [searchText, setSearchText] = useState('');
 
@@ -149,7 +151,7 @@ export function WorkspacePicker({
   );
 
   if (workspaces.length === 0) {
-    return null;
+    return isLoading ? (loadingPlaceholder ?? null) : null;
   }
 
   const isSearchable = searchableIf(allOptions);

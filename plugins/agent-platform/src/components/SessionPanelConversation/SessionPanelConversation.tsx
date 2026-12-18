@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Progress } from '@backstage/core-components';
 import { useRouteRef } from '@backstage/frontend-plugin-api';
 import { Alert, Flex, Text } from '@backstage/ui';
@@ -12,13 +12,12 @@ import { useKagentCapabilities } from '../../hooks/useKagentCapabilities';
 import { useSendMessage } from '../../hooks/useSendMessage';
 import { useSessionDetail } from '../../hooks/useSessionDetail';
 import { useStickToEnd } from '../../hooks/useStickToEnd';
-import { extractFencedBlocks, type FencedBlock } from '../../lib/fencedBlocks';
+import { claimFirstMessage, type FirstMessage } from '../../lib/firstMessages';
+import type { SessionTimeline as Timeline } from '../../lib/kagentTimeline';
 import { sessionDetailRouteRef } from '../../routes';
-import { useNewAgentForm } from '../NewAgentFormProvider';
 import { PendingConfirmationPanel } from '../PendingConfirmationPanel';
 import { SessionComposer } from '../SessionComposer';
 import { SessionTimeline, StreamLossPhase } from '../SessionTimeline';
-import { AssistSuggestions } from './AssistSuggestions';
 import { mergeLiveTimeline } from './mergeLiveTimeline';
 
 const useStyles = makeStyles(theme => ({
@@ -51,10 +50,10 @@ const useStyles = makeStyles(theme => ({
   },
 }));
 
-export type AssistConversationProps = {
+export type SessionPanelConversationProps = {
   installation: string;
   sessionId: string;
-  /** The assist agent's resource coordinates — where messages are sent. */
+  /** The agent's resource coordinates — where messages are sent. */
   agent: { namespace: string; name: string };
   agentName: string;
   agentAvatarUrl?: string;
@@ -62,32 +61,35 @@ export type AssistConversationProps = {
    * The prompt the session was started with. The create and the send are two
    * kagent calls and only the create happened before this mounted (see
    * "Starting a session" in docs/agent-platform.md) — this component
-   * dispatches it, once, exactly as the session detail page does on a handoff.
+   * dispatches it, once per message however often it mounts, with the
+   * message's own id.
    */
-  firstMessage: string;
+  firstMessage: FirstMessage;
+  /**
+   * What the panel shows below the conversation, from the timeline as it is
+   * on screen (the polled one with the live turn merged in): the create-agent
+   * assist's suggestion strip, for one.
+   */
+  renderAfterTimeline?: (timeline: Timeline) => ReactNode;
 };
 
 /**
- * The assist panel's chat: the same conversation the session detail page
- * renders — polled timeline, streamed live turn, composer, the agent's
- * questions (`ask_user`) answered in place — reduced to what helping with a
- * form needs. No rename/delete, no cost, no stall/cancel or lost-runtime
- * handling: for anything beyond a working conversation the footer links to
- * the full session, which has all of it.
- *
- * What makes it the *assist* conversation is the suggestion strip: the fenced
- * code blocks of the agent's newest reply, each with a "Use these
- * instructions" button into the form (see `AssistSuggestions` for why that is
- * the whole accept mechanism).
+ * A session's chat in a side panel: the same conversation the session detail
+ * page renders — polled timeline, streamed live turn, composer, the agent's
+ * questions (`ask_user`) answered in place — reduced to what a side chat
+ * needs. No rename/delete, no cost, no stall/cancel or lost-runtime handling:
+ * for anything beyond a working conversation the footer links to the full
+ * session, which has all of it.
  */
-export function AssistConversation({
+export function SessionPanelConversation({
   installation,
   sessionId,
   agent,
   agentName,
   agentAvatarUrl,
   firstMessage,
-}: AssistConversationProps) {
+  renderAfterTimeline,
+}: SessionPanelConversationProps) {
   const classes = useStyles();
   // Mounted right after the create: loading, not an error, while kagent
   // catches up with the new session (T86).
@@ -100,15 +102,13 @@ export function AssistConversation({
   // Dispatch the session's first message, once — the composer that created the
   // session could not send it, since `message/send` blocks for the whole turn.
   const { sendMessage } = send;
-  const dispatched = useRef(false);
   useEffect(() => {
-    if (dispatched.current) {
+    if (!claimFirstMessage(firstMessage)) {
       return;
     }
-    dispatched.current = true;
     // Errors surface through `send.error` and `send.failed`, exactly as for a
     // reply typed into the composer — which also hands the text back.
-    sendMessage(firstMessage).catch(() => {});
+    sendMessage(firstMessage.text, undefined, firstMessage.id).catch(() => {});
   }, [firstMessage, sendMessage]);
 
   // At most one of the two streams is in flight: the answer panel replaces the
@@ -142,55 +142,6 @@ export function AssistConversation({
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const [content, setContent] = useState<HTMLDivElement | null>(null);
   const { stickToEnd } = useStickToEnd(content, scroller);
-
-  // The newest reply that carries fenced blocks is the current proposal; an
-  // older reply's draft is superseded the moment a newer one arrives.
-  const suggestion = useMemo<
-    { messageId: string; blocks: FencedBlock[] } | undefined
-  >(() => {
-    for (let index = timeline.items.length - 1; index >= 0; index -= 1) {
-      const item = timeline.items[index];
-      if (item.kind === 'agent-message') {
-        const blocks = extractFencedBlocks(item.text);
-        if (blocks.length > 0) {
-          return { messageId: item.id, blocks };
-        }
-      }
-    }
-    return undefined;
-  }, [timeline.items]);
-
-  // Accept-into-form, with the one-step undo the artboard shows. The previous
-  // value is kept so "Undo" restores exactly what the field held — including
-  // empty, which means "use the chart's default prompt".
-  const { state: formState, setSystemMessage } = useNewAgentForm();
-  const [applied, setApplied] = useState<{
-    messageId: string;
-    index: number;
-    previous: string;
-  } | null>(null);
-  const handleUse = (index: number, code: string) => {
-    if (!suggestion) {
-      return;
-    }
-    setApplied({
-      messageId: suggestion.messageId,
-      index,
-      previous: formState.systemMessage,
-    });
-    setSystemMessage(code.trim());
-  };
-  const handleUndo = () => {
-    if (!applied) {
-      return;
-    }
-    setSystemMessage(applied.previous);
-    setApplied(null);
-  };
-  const appliedIndex =
-    applied && suggestion && applied.messageId === suggestion.messageId
-      ? applied.index
-      : undefined;
 
   // The agent asked something; a plain message cannot answer it (see the
   // session detail page). The panel goes as soon as the answer's stream has
@@ -230,14 +181,7 @@ export function AssistConversation({
             isAgentWorking={showWorking}
             streamLost={streamLost}
           />
-          {suggestion && (
-            <AssistSuggestions
-              blocks={suggestion.blocks}
-              appliedIndex={appliedIndex}
-              onUse={handleUse}
-              onUndo={handleUndo}
-            />
-          )}
+          {renderAfterTimeline?.(timeline)}
         </Flex>
       </div>
       <div className={classes.dock}>

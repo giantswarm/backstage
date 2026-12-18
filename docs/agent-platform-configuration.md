@@ -139,7 +139,7 @@ gs:
 ```
 
 Turns on `/platform` with its rail item, after Usage (in the Profile menu on a
-phone): the clusters list (see
+phone): the clusters list and the environments list (see
 [agent-platform.md](agent-platform.md#platform)). Off by default; without it
 neither the route nor the rail item exists and `/platform` renders as before.
 The key is public (`@visibility frontend`), because the app decides which pages
@@ -148,7 +148,8 @@ it mounts as it starts, before sign-in. `PortalFeatureFlags` reports it as the
 registered, so no browser can turn it on. It needs the shell
 (`app.portals.agentPlatform`) and the clusters the person reads through
 `gs.installations`; the list reads `gs.kubernetesVersions` for the end-of-life
-mark.
+mark. Environments shows each installation's `providers`, `region` and
+`baseDomain` (and the Grafana link built from it) from `gs.installations`.
 
 ## Installations: `gs.installations.<name>`
 
@@ -394,14 +395,17 @@ matched only against the agents each viewer can currently see, so an agent with
 the same namespace and name on another installation can win for a viewer who
 sees that installation but not the intended one.
 
-| Role                 | Lights up                                                                                | Consumer                                     |
-| -------------------- | ---------------------------------------------------------------------------------------- | -------------------------------------------- |
-| `generalInformation` | The Agents tab's helper banner                                                           | `AgentsHelperBanner`                         |
-| `agentManagement`    | The create flow's helper, which drafts the agent's instructions in a side chat           | `CreateAgentAssist`                          |
-| `skillEvaluation`    | A skill's **Evaluate with <agent>**, a session with this agent about the skill           | `SkillDetailPage`                            |
-| `skillCreation`      | Add and Edit skill: a hand-off into a session with this agent for complex, nested skills | `SkillCreationAssist`                        |
-| `workflowManagement` | Creating and editing workflows through a session with this agent                         | `WorkflowCreateAssist`, `WorkflowEditAssist` |
-| `platformOperations` | **Nothing yet.** No UI reads it.                                                         | —                                            |
+| Role                 | Lights up                                                                                                                 | Consumer                                     |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| `generalInformation` | The Agents tab's helper banner                                                                                            | `AgentsHelperBanner`                         |
+| `agentManagement`    | The create flow's helper, which drafts the agent's instructions in a side chat                                            | `CreateAgentAssist`                          |
+| `skillEvaluation`    | A skill's **Evaluate with <agent>**, a session with this agent about the skill                                            | `SkillDetailPage`                            |
+| `skillCreation`      | Add and Edit skill: a hand-off into a session with this agent for complex, nested skills                                  | `SkillCreationAssist`                        |
+| `workflowManagement` | Creating and editing workflows through a session with this agent                                                          | `WorkflowCreateAssist`, `WorkflowEditAssist` |
+| `platformOperations` | **Nothing yet.** No UI reads it.                                                                                          | —                                            |
+| `portalAssistant`    | The **Inspect with AI** and **Troubleshoot with AI** buttons in the shell: a session with this agent in the session panel | `PortalSessionPanel`                         |
+
+`portalAssistant` is the one role with a fallback: unset, or naming no agent a session can start with, the buttons use the installation's default agent (agent-manager's `defaultAgent`, the home installation's first), and hide only when there is none. See "The session panel" in [`agent-platform.md`](agent-platform.md).
 
 ```yaml
 agentPlatform:
@@ -410,6 +414,7 @@ agentPlatform:
     agentManagement: kagent/swarm-operator
     skillEvaluation: kagent/skill-evaluator
     skillCreation: gazelle/kagent/skill-creator
+    portalAssistant: kagent/swarmgeist
 ```
 
 Meta-agents are ordinary agents; the lab's example set is in
@@ -446,8 +451,8 @@ patterns matched case-insensitively against the ModelConfig's `spec.model` (`*`
 matches any run of characters; the most specific pattern wins); values are
 tokens. An unmatched model shows its raw token count instead of a percentage.
 
-`app-config.yaml` ships a table for the Claude models. Its values follow
-Anthropic's [context windows](https://platform.claude.com/docs/en/build-with-claude/context-windows)
+`app-config.yaml` ships a table for the Claude models and the codex GPT
+models. Claude values follow Anthropic's [context windows](https://platform.claude.com/docs/en/build-with-claude/context-windows)
 page: the models listed there with a 1M window (the 5.x families, Opus 4.6 to
 4.8, Sonnet 4.6) have it by default, without a beta header, on the Claude API,
 Bedrock and Vertex; the other Claude models have 200k. kagent and
@@ -456,6 +461,11 @@ Each family has its own pattern and there is no `claude-*` catch-all, so a
 model released after the table shows its raw count rather than a share of the
 wrong window. A leading `*` also matches Bedrock ids
 (`us.anthropic.claude-...`).
+
+It also names the GPT models the codex harness runs (`gpt-6.3-astra`,
+`gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6-luna`), with the context limit
+[models.dev](https://models.dev/) gives them for the `openai` provider. Each
+is named on its own, with no `gpt-*` catch-all.
 
 An installation's own entries merge into that table. A broader pattern there
 (say `claude-*`) only covers models the shipped table does not name, since the

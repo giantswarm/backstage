@@ -257,8 +257,23 @@ export function useCreatesAgentsNowhere(installations: string[]): {
  */
 export function useDefaultAgentIds(
   installations: string[],
-  { everywhere = false }: { everywhere?: boolean } = {},
+  options: { everywhere?: boolean } = {},
 ): Set<string> {
+  return useDefaultAgents(installations, options).ids;
+}
+
+/**
+ * {@link useDefaultAgentIds}, with whether an answer that could still change
+ * them is out: `isLoading` while it is not yet known which installations
+ * agent-manager reaches, while the home installation has not answered, and
+ * while one of the others it asks has not. A caller that takes the first
+ * default waits for it, so a later installation's default never wins over
+ * an earlier one that has yet to answer.
+ */
+export function useDefaultAgents(
+  installations: string[],
+  { everywhere = false }: { everywhere?: boolean } = {},
+): { ids: Set<string>; isLoading: boolean } {
   const musterApi = useMusterPluginApi();
   const availability = useAgentManagerAvailability(installations);
   const reachable = (installation: string) =>
@@ -280,12 +295,23 @@ export function useDefaultAgentIds(
       ...agentManagerInfoQuery(musterApi, installation),
       enabled: askOthers && reachable(installation),
     })),
-    combine: results =>
-      results.map(result => result.data?.defaultAgent?.trim() ?? ''),
+    combine: results => ({
+      defaults: results.map(result => result.data?.defaultAgent?.trim() ?? ''),
+      awaiting: results.map(isAwaitingData),
+    }),
   });
-  const ids = [homeDefault, ...otherDefaults]
+  const othersLoading =
+    askOthers &&
+    others.some(
+      (installation, index) =>
+        reachable(installation) && otherDefaults.awaiting[index],
+    );
+  const isLoading =
+    Boolean(home) && (availability.isLoading || !homeSettled || othersLoading);
+  const ids = [homeDefault, ...otherDefaults.defaults]
     .map((ref, index) => (ref ? `${installations[index]}/${ref}` : ''))
     .filter(Boolean)
     .join(',');
-  return useMemo(() => new Set(ids ? ids.split(',') : []), [ids]);
+  const idSet = useMemo(() => new Set(ids ? ids.split(',') : []), [ids]);
+  return { ids: idSet, isLoading };
 }

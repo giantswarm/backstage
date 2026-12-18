@@ -846,6 +846,43 @@ describe('AgentsDataProvider', () => {
     expect(hook.current.isLoadingMore).toBe(true);
   });
 
+  it('names the installations still loading, and not one whose read failed', async () => {
+    // beta has not answered; gaggle is unreachable, so it has answered with
+    // no agent; delta is still connecting; epsilon's session expired.
+    const entryOf = (
+      installation: string,
+      accessState: InstallationInventoryEntry['accessState'],
+      probe: InstallationInventoryEntry['probe'],
+    ): InstallationInventoryEntry => ({
+      installation,
+      home: installation === 'alpha',
+      accessState,
+      muted: false,
+      probe,
+      components: { kagent: true, muster: false, kserve: false, capi: false },
+    });
+    mockKagent = {
+      installations: ['alpha', 'beta', 'gaggle'],
+      isProbing: true,
+      home: 'alpha',
+      entries: [
+        entryOf('alpha', 'healthy', 'answered'),
+        entryOf('beta', 'healthy', 'answered'),
+        entryOf('gaggle', 'healthy', 'answered'),
+        entryOf('delta', 'connecting', 'pending'),
+        entryOf('epsilon', 'session-expired', 'pending'),
+      ],
+    };
+    mockUseResources.mockReturnValue(
+      result({ succeeded: { alpha: ['a1'] }, failed: ['gaggle'] }),
+    );
+
+    const { result: hook } = renderUseAgents();
+
+    await waitFor(() => expect(hook.current.rows).toHaveLength(1));
+    expect(hook.current.pendingInstallations).toEqual(['beta', 'delta']);
+  });
+
   it('treats a 404 (kagent not installed) as zero agents, not a failure', async () => {
     // grizzly is reachable but kagent isn't deployed there → the list 404s.
     mockUseResources.mockReturnValue(

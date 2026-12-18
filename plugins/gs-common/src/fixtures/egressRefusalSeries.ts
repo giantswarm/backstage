@@ -44,7 +44,8 @@ type Refusals = {
  * connections page shows. An origin two Sessions and someone else's met, on
  * both pods, one of which restarted; another port; raw TCP, older than a
  * week; a host the gateway folded; refusals of an actor it folded; plain
- * HTTP; and a series older than 30 days that has not risen since. None
+ * HTTP; the same origin refused to a session of the agent on a coding
+ * Harness; and a series older than 30 days that has not risen since. None
  * where the installation has no Session (the `empty` scenario).
  */
 export function egressRefusalSeriesOf(
@@ -58,6 +59,16 @@ export function egressRefusalSeriesOf(
     return [];
   }
   const [first, second = first, third = second] = sessions;
+  // A session of the agent on a coding Harness, where the data set has one.
+  const coding = sessions.find(session =>
+    data.agents.some(
+      agent =>
+        agent.seeded?.includes('codingHarness') &&
+        agent.installation === installation &&
+        agent.namespace === session.agent.namespace &&
+        agent.name === session.agent.name,
+    ),
+  );
   const actorOf = (session: (typeof sessions)[number]) => ({
     atespace: session.agent.namespace,
     actor: `session-${session.id.toLowerCase()}`,
@@ -148,6 +159,19 @@ export function egressRefusalSeriesOf(
       port: 80,
       counts: [[6 * DAY, 1]],
     },
+    // The same origin refused to the agent on a coding Harness: its remedy
+    // is a toolchain or the platform team, not an edit.
+    ...(coding
+      ? [
+          {
+            ...actorOf(coding),
+            ...https,
+            pod: POD_A,
+            host: 'registry.npmjs.org',
+            counts: [[6 * HOUR, 3]] as const,
+          },
+        ]
+      : []),
     {
       ...actorOf(third),
       ...https,

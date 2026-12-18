@@ -16,6 +16,7 @@ import {
   useWizardFrameAside,
   useWizardFrameRail,
   WizardFrame,
+  wizardAsideLayout,
 } from './WizardFrame';
 import { WizardStepHeading } from './WizardStepHeading';
 import { BUIRouterProvider } from '../../testUtils';
@@ -543,6 +544,47 @@ describe('WizardFrame', () => {
         </MemoryRouter>,
       );
       expect(frame.style.paddingRight).toBe('');
+    });
+  });
+
+  describe('the layout of a resizable side panel', () => {
+    const options = { dockWidth: 420, minWidth: 320 };
+
+    it('docks by the frame alone, and clamps a wide chosen width to what the frame gives', () => {
+      // A 1280px window less the rail: the frame keeps 400px for the step.
+      expect(wizardAsideLayout(1056, 640, options)).toEqual({
+        docked: true,
+        width: 640,
+        maxWidth: 656,
+      });
+      expect(wizardAsideLayout(1056, 960, options)).toEqual({
+        docked: true,
+        width: 656,
+        maxWidth: 656,
+      });
+      // A 1600px window.
+      expect(wizardAsideLayout(1376, 960, options)).toEqual({
+        docked: true,
+        width: 960,
+        maxWidth: 976,
+      });
+    });
+
+    it('covers the frame only where even the default width does not fit', () => {
+      expect(wizardAsideLayout(819, 320, options).docked).toBe(false);
+      expect(wizardAsideLayout(820, 960, options)).toEqual({
+        docked: true,
+        width: 420,
+        maxWidth: 420,
+      });
+    });
+
+    it('keeps the width as it is outside a measured frame', () => {
+      expect(wizardAsideLayout(undefined, 700, options)).toEqual({
+        docked: true,
+        width: 700,
+        maxWidth: undefined,
+      });
     });
   });
 

@@ -7,6 +7,7 @@ export {
 export { useOrganizationsAvailable } from './components/OrganizationDirectoryProvider';
 export { AgentTagSource, SkillTagSource } from './components/TagSources';
 export { RecentSessions } from './components/RecentSessions';
+export { SessionPanelGate } from './components/PortalSessionPanel';
 export type { RecentSessionsProps } from './components/RecentSessions';
 export { AgentAvatar } from './components/AgentAvatar';
 export { PHONE_FULL_SCREEN_DIALOG } from './components/NewSessionDialog';

@@ -103,10 +103,8 @@ export function descriptorFor(
  *    (Ollama, KServe, Lemonade — one, or several at once), whether each is
  *    healthy, and the capability flags that decide which controls render for
  *    its rows;
- * 2. `list_models` — the downloaded models of every backend, each naming its
- *    backend and already carrying its loaded state, memory footprint and the
- *    ModelConfig model-manager created for it. (`list_loaded_models` says
- *    nothing more, so it is not read here.)
+ * 2. The downloaded inventory and the KServe rollouts whose weights are
+ *    still downloading, with their serving state and ModelConfig.
  *
  * A model-manager that answers with **no backend** is a serving layer all the
  * same: it ships that way, and the Serving view is

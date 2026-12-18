@@ -773,7 +773,10 @@ export class ModelHostingFixtureState {
             m.state !== 'downloaded' &&
             backends.some(b => b.name === m.backend),
         )
-        .map(m => this.runningOf(state, m)),
+        .map(m => ({
+          ...this.runningOf(state, m),
+          ...(m.wired && { modelConfig: this.modelConfigOf(state, m) }),
+        })),
       ...(errors && { errors }),
     };
   }

@@ -6,6 +6,11 @@ export {
   WIZARD_RAIL_WIDTH,
   WIZARD_FOOTER_HEIGHT_VAR,
 } from './WizardFrame';
-export type { WizardFrameProps, WizardStep } from './WizardFrame';
+export type {
+  WizardAsideLayout,
+  WizardAsideOptions,
+  WizardFrameProps,
+  WizardStep,
+} from './WizardFrame';
 export { WizardStepHeading } from './WizardStepHeading';
 export type { WizardStepHeadingProps } from './WizardStepHeading';

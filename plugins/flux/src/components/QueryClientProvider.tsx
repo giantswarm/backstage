@@ -69,7 +69,8 @@ export const QueryClientProvider = ({ children }: { children: ReactNode }) => {
         buster: fixtureScenarioCacheBuster(),
         // Keeps the library default (successful queries only) and additionally
         // drops anything tagged NON_PERSISTED_QUERY_META, e.g. permission probes
-        // whose answer is tied to the signed-in identity.
+        // whose answer is tied to the signed-in identity, and every read
+        // through muster.
         dehydrateOptions: { shouldDehydrateQuery: shouldPersistQuery },
       }}
     >

@@ -14,8 +14,9 @@ export const ENTRY_CARD_HEIGHT = 72;
 /**
  * A way into a page from the top of another, as one link over the whole
  * row: a heading with a chevron and a line saying what is there. Neutral
- * content, not an alert. Customize › Models' Model hosting and Network
- * policies' Blocked outgoing connections.
+ * content, not an alert. Customize › Models' Model hosting, Network
+ * policies' Blocked outgoing connections and the Platform section's
+ * environments.
  */
 export function EntryCard({
   href,

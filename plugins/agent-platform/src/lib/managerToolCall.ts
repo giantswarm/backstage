@@ -29,10 +29,13 @@ export async function callManagerTool<T>(
   toolName: string,
   args: Record<string, unknown>,
   errors: ManagerErrors,
+  options?: Parameters<MusterApi['callTool']>[3],
 ): Promise<T> {
   let result: unknown;
   try {
-    result = await musterApi.callTool(toolName, args, installation);
+    result = options
+      ? await musterApi.callTool(toolName, args, installation, options)
+      : await musterApi.callTool(toolName, args, installation);
   } catch (error) {
     // The portal refusing the session token is said as that, never in its
     // words: nothing reached muster (`portalSession.ts`).

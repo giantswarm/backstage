@@ -24,6 +24,8 @@ import { KubernetesVersion, Version } from '../../UI';
 /** Where a management cluster's own `Cluster` resource lives. */
 const MANAGEMENT_CLUSTER_NAMESPACE = 'org-giantswarm';
 
+const NONE: string[] = [];
+
 /** A version cell's state for one installation. */
 export type VersionCell = { state: 'loading' } | ManagementClusterVersionCell;
 
@@ -39,6 +41,10 @@ const NOT_CONNECTED: VersionCell = {
 const NO_RELEASE: VersionCell = {
   state: 'absent',
   reason: 'The management cluster carries no Giant Swarm release',
+};
+const NOT_READ: VersionCell = {
+  state: 'absent',
+  reason: 'The release was not read',
 };
 const LOADING_CELL: VersionCell = { state: 'loading' };
 const LOADING: ManagementClusterVersions = {
@@ -109,6 +115,7 @@ function serverVersionCells(
  */
 function useBrowserReadVersions(
   names: string[],
+  withRelease: boolean,
 ): Record<string, ManagementClusterVersions> {
   const kubernetesApi = useApi(kubernetesApiRef);
 
@@ -134,15 +141,21 @@ function useBrowserReadVersions(
     combine: serverVersionCells,
   });
 
+  // Without the release, the management clusters' `Cluster` resources are
+  // not listed at all.
+  const releaseNames = withRelease ? names : NONE;
   const namespaces = useMemo(
     () =>
       Object.fromEntries(
-        names.map(name => [name, { namespace: MANAGEMENT_CLUSTER_NAMESPACE }]),
+        releaseNames.map(name => [
+          name,
+          { namespace: MANAGEMENT_CLUSTER_NAMESPACE },
+        ]),
       ),
-    [names],
+    [releaseNames],
   );
   const { resources, clustersData, errors } = useResources(
-    names,
+    releaseNames,
     Cluster,
     namespaces,
   );
@@ -155,7 +168,9 @@ function useBrowserReadVersions(
       // The release follows the API server: an installation that cannot be
       // reached says so once, in both cells, whatever its Cluster list did.
       let release: VersionCell;
-      if (kubernetes.state === 'failed') {
+      if (!withRelease) {
+        release = NOT_READ;
+      } else if (kubernetes.state === 'failed') {
         release = kubernetes;
       } else {
         const listed = clustersData.some(({ cluster }) => cluster === name);
@@ -185,10 +200,8 @@ function useBrowserReadVersions(
       result[name] = { kubernetes, release };
     });
     return result;
-  }, [names, serverVersions, resources, clustersData, errors]);
+  }, [names, withRelease, serverVersions, resources, clustersData, errors]);
 }
-
-const NONE: string[] = [];
 
 /**
  * Each management cluster's versions, read live from the installations as
@@ -200,11 +213,15 @@ const NONE: string[] = [];
  * the browser. The answer is the signed-in person's (their versions, their
  * "Access forbidden"), so it is never persisted to the browser's storage,
  * where the next person to sign in on the same browser would see it.
+ *
+ * `withRelease: false` leaves the release out of the browser's reads: the
+ * management cluster's `Cluster` in `org-giantswarm` is not listed, and the
+ * release cells say it was not read. For a page that shows only the
+ * Kubernetes version, to people who may not read that namespace.
  */
-export function useManagementClusterVersions(): Record<
-  string,
-  ManagementClusterVersions
-> {
+export function useManagementClusterVersions({
+  withRelease = true,
+}: { withRelease?: boolean } = {}): Record<string, ManagementClusterVersions> {
   const managementClustersApi = useApi(managementClustersApiRef);
   const { installations } = useInstallations();
 
@@ -221,6 +238,7 @@ export function useManagementClusterVersions(): Record<
 
   const browserVersions = useBrowserReadVersions(
     query.data?.readInBrowser ?? NONE,
+    withRelease,
   );
 
   return useMemo(() => {

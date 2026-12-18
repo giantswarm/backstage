@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef } from 'react';
 import {
   Button,
   Checkbox,
@@ -92,6 +92,7 @@ export type ToolchainPickerProps = {
    */
   onOffer?: (offer: ToolchainOffer) => void;
   isDisabled?: boolean;
+  loadingPlaceholder?: ReactNode;
   /**
    * The composer is too narrow for its controls (its own measure,
    * `useCompactLayout`): the button leaves out its caret, so the agent and
@@ -186,6 +187,7 @@ export function ToolchainPicker({
   onOffer,
   isDisabled = false,
   isCompact = false,
+  loadingPlaceholder,
 }: ToolchainPickerProps) {
   const classes = useStyles();
   // The dialog takes focus from the button that goes back to the defaults,
@@ -229,7 +231,7 @@ export function ToolchainPicker({
   }, [onOffer, agent.installation, status, toolchains]);
 
   if (!supported || toolchains.length === 0) {
-    return null;
+    return status === 'loading' ? (loadingPlaceholder ?? null) : null;
   }
 
   return (

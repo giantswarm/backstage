@@ -14,8 +14,12 @@ import {
 } from '../lib/modelManager';
 import {
   addBackendArgs,
+  legacyAddBackendArgs,
   classifyModelManagerToolError,
+  isHostBackendKind,
+  MODEL_MANAGER_LEGACY_TOOLS,
   MODEL_MANAGER_TOOLS,
+  ModelManagerToolError,
   modelManagerToolName,
   writeArgs,
   type AddBackendInput,
@@ -40,18 +44,34 @@ import {
  * word as `ModelManagerToolError` (see `classifyModelManagerToolError`).
  */
 export async function callModelManagerTool<T>(
-  musterApi: Pick<MusterApi, 'callTool'>,
+  musterApi: Pick<MusterApi, 'callTool' | 'listTools'>,
   installation: string,
-  tool: ModelManagerTool,
+  tool: string,
   args: Record<string, unknown> = {},
+  legacyArgs = args,
 ): Promise<T> {
   let result: unknown;
+  const name = modelManagerToolName(tool);
   try {
-    result = await musterApi.callTool(
-      modelManagerToolName(tool),
-      args,
-      installation,
-    );
+    try {
+      result = await musterApi.callTool(name, args, installation);
+    } catch (error) {
+      const legacy = MODEL_MANAGER_LEGACY_TOOLS[tool as ModelManagerTool];
+      // Only a missing registration can establish that a write did not run.
+      if (
+        !legacy ||
+        !(error instanceof Error) ||
+        error.message !== `tool not found: ${name}`
+      ) {
+        throw error;
+      }
+      const legacyName = modelManagerToolName(legacy);
+      const { tools } = await musterApi.listTools(installation);
+      if (!tools?.some(entry => entry.name === legacyName)) {
+        throw error;
+      }
+      result = await musterApi.callTool(legacyName, legacyArgs, installation);
+    }
   } catch (error) {
     // The portal refusing the session token is said as that, never in its
     // words: nothing reached muster (`lib/portalSession.ts`).
@@ -99,14 +119,16 @@ export class ModelManagerToolsClient {
   ) {}
 
   private call<T>(
-    tool: ModelManagerTool,
+    tool: string,
     args: Record<string, unknown>,
+    legacyArgs?: Record<string, unknown>,
   ): Promise<T> {
     return callModelManagerTool<T>(
       this.musterApi,
       this.installation,
       tool,
       args,
+      legacyArgs,
     );
   }
 
@@ -119,9 +141,19 @@ export class ModelManagerToolsClient {
     input: AddBackendInput,
     options: BackendWriteOptions = {},
   ): Promise<AddBackendResult> {
+    const legacy = legacyAddBackendArgs(input, options);
+    if (isHostBackendKind(input.kind) && input.credentialsSecret?.trim()) {
+      return Promise.reject(
+        new ModelManagerToolError(
+          'invalid_request: credentialsSecret is supported only for KServe backends',
+          'invalid_request',
+        ),
+      );
+    }
     return this.call<AddBackendResult>(
       MODEL_MANAGER_TOOLS.addBackend,
       addBackendArgs(input, options),
+      legacy,
     );
   }
 

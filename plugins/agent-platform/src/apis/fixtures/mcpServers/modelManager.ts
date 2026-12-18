@@ -42,8 +42,18 @@ export function modelManagerFixtureServer(
       state().getBackend(installation, optional(args, 'backend')),
     [MODEL_MANAGER_TOOLS.listBackends]: (_, { installation }) =>
       state().listBackends(installation),
-    [MODEL_MANAGER_TOOLS.listModels]: (args, { installation }) =>
-      state().listModels(installation, optional(args, 'backend')),
+    [MODEL_MANAGER_TOOLS.listModels]: (args, { installation }) => {
+      const inventory = state().listModels(
+        installation,
+        optional(args, 'backend'),
+      );
+      return {
+        ...inventory,
+        models: (inventory.models as Record<string, unknown>[]).filter(
+          model => model.downloaded !== false,
+        ),
+      };
+    },
     [MODEL_MANAGER_TOOLS.getModel]: (args, { installation }) => {
       const name = text(args, 'model');
       const { models } = state().listModels(
@@ -61,7 +71,9 @@ export function modelManagerFixtureServer(
     [MODEL_MANAGER_TOOLS.pullModel]: (args, { installation }) =>
       state().pullModel(installation, {
         model: text(args, 'model'),
-        ...(typeof args.wire === 'boolean' && { wire: args.wire }),
+        ...(typeof args.createModelConfig === 'boolean' && {
+          wire: args.createModelConfig,
+        }),
         preset: optional(args, 'preset'),
         node: optional(args, 'node'),
         backend: optional(args, 'backend'),
@@ -84,7 +96,7 @@ export function modelManagerFixtureServer(
     [MODEL_MANAGER_TOOLS.deleteModel]: (args, { installation }) =>
       state().deleteModel(installation, {
         model: text(args, 'model'),
-        ...(args.unwire === false && { unwire: false }),
+        ...(args.deleteModelConfig === false && { unwire: false }),
         backend: optional(args, 'backend'),
       }),
     [MODEL_MANAGER_TOOLS.wireModel]: (args, { installation }) =>
@@ -116,7 +128,12 @@ export function modelManagerFixtureServer(
     [MODEL_MANAGER_TOOLS.listNodes]: (args, { installation }) =>
       state().listNodes(installation, optional(args, 'backend')),
     [MODEL_MANAGER_TOOLS.addBackend]: (args, { installation }) =>
-      state().addBackend(installation, args),
+      state().addBackend(installation, {
+        ...args,
+        ...(args.kind === 'kserve'
+          ? (args.kserve as object)
+          : (args.host as object)),
+      }),
     [MODEL_MANAGER_TOOLS.removeBackend]: (args, { installation }) =>
       state().removeBackend(installation, args),
   };

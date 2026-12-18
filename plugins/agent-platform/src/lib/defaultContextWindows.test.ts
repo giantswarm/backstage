@@ -34,6 +34,11 @@ describe('the default table in app-config.yaml', () => {
     ['claude-sonnet-4-5', 200_000],
     ['claude-haiku-4-5@20251001', 200_000],
     ['us.anthropic.claude-haiku-4-5-20251001-v1:0', 200_000],
+    // The GPT models the codex harness runs.
+    ['gpt-6.3-astra', 1_050_000],
+    ['gpt-6.2-sol', 1_050_000],
+    ['gpt-6.1-terra', 1_050_000],
+    ['gpt-6-luna', 1_050_000],
   ])('gives %s a %d-token window', (model, tokens) => {
     expect(contextWindowFor(model, table)).toBe(tokens);
   });
@@ -42,5 +47,10 @@ describe('the default table in app-config.yaml', () => {
     // No catch-all: a newer model shows its raw count, not a share of a
     // window it does not have.
     expect(contextWindowFor('claude-opus-6', table)).toBeUndefined();
+  });
+
+  it('names no window for a GPT model it does not list', () => {
+    // No catch-all: each GPT model is named on its own.
+    expect(contextWindowFor('gpt-6.2-astra', table)).toBeUndefined();
   });
 });

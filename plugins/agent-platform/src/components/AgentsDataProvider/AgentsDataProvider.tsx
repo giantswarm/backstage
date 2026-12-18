@@ -88,6 +88,13 @@ export type AgentsContextValue = {
    * of a blocking skeleton.
    */
   isLoadingMore: boolean;
+  /**
+   * The installations in scope that may still add rows: not answered yet,
+   * or their access or inventory still settling. One that failed, or
+   * answered without kagent, is not in it. Lets a caller that only depends
+   * on some installations (the session panel's agent) wait for those alone.
+   */
+  pendingInstallations: string[];
   /** Whether any installation is configured at all. */
   hasInstallations: boolean;
   /**
@@ -222,6 +229,28 @@ export function AgentsDataProvider({ children }: { children: ReactNode }) {
         }`,
     )
     .join(',')}`;
+
+  // The installations still settling, by name (`pendingInstallations`): an
+  // entry whose inventory or access can still answer and that may run
+  // kagent. Muted ones, and those unreachable or signed out, cannot.
+  const settlingKey = isProbing
+    ? applyInstallationScope(
+        inventory.entries
+          .filter(
+            entry =>
+              !entry.muted &&
+              (entry.accessState === 'healthy' ||
+                entry.accessState === 'connecting' ||
+                entry.accessState === 'unknown') &&
+              (entry.probe === 'pending' ||
+                (entry.probe === 'answered' &&
+                  entry.components.kagent &&
+                  entry.accessState !== 'healthy')),
+          )
+          .map(entry => entry.installation),
+        scope,
+      ).join(',')
+    : '';
 
   // allInstallations/scopedInstallations are derived fresh each render; key
   // memos/effects on their contents rather than their (unstable) identity.
@@ -754,6 +783,17 @@ export function AgentsDataProvider({ children }: { children: ReactNode }) {
         !(cluster in agentsByInstallation) &&
         !erroredInstallations.includes(cluster),
     );
+    // By name, those `isProbing` stands for: in scope, access or inventory
+    // still settling, possibly running kagent.
+    const settling = settlingKey
+      ? settlingKey
+          .split(',')
+          .filter(
+            cluster =>
+              !(cluster in agentsByInstallation) &&
+              !erroredInstallations.includes(cluster),
+          )
+      : [];
 
     return {
       rows,
@@ -762,6 +802,9 @@ export function AgentsDataProvider({ children }: { children: ReactNode }) {
       isLoading: isRowsLoading,
       isLoadingMore:
         rows.length > 0 && (pendingInstallations.length > 0 || isProbing),
+      pendingInstallations: [
+        ...new Set([...pendingInstallations, ...settling]),
+      ],
       hasInstallations,
       unreachableInstallations,
       noAccessInstallations,
@@ -799,6 +842,7 @@ export function AgentsDataProvider({ children }: { children: ReactNode }) {
     kagentSwitchedOffKey,
     unknownPin,
     inventoryFailuresKey,
+    settlingKey,
     retry,
     organizations,
     platformNamespaceOf,

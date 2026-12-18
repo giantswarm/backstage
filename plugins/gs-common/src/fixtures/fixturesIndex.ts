@@ -262,7 +262,7 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
         {
           name: 'https://registry.npmjs.org',
           shows:
-            "Refused to two of your sessions and two of other people's, on two gateway pods, one restarted: each agent by display name with what allows it, your sessions named, someone else's of an agent you can see by its id and agent, the one of an agent you cannot see counted.",
+            "Refused to three of your sessions and two of other people's, on two gateway pods, one restarted: each agent by display name with what allows it, an edit for the one on the platform Harness and a toolchain for the one on Claude Code, your sessions named, someone else's of an agent you can see by its id and agent, the one of an agent you cannot see counted.",
           path: `${blocked}/https/registry.npmjs.org/443`,
         },
         ...data.sessions
@@ -323,6 +323,12 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
                   'One row for the Secret both models read, Used by both, Model references found, and Replace credential for the organization admin.',
                 path: `/customize/credentials?installation=${shared.installation}&owner=${shared.namespace}`,
               },
+              {
+                name: 'Wiki connector credential',
+                shows:
+                  'The Wiki connector’s authorization key reference, resolved by Muster, with Replace credential for the organization admin.',
+                path: `/customize/credentials?installation=${shared.installation}&owner=${shared.namespace}`,
+              },
             ]
           : []),
         ...(missing
@@ -338,7 +344,7 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
         {
           name: 'empty',
           shows:
-            'No model or network policy names a credential: No credentials yet, with Add a model.',
+            'No model, network policy or connector names a credential: No credentials yet, with Add a model.',
           path: '/customize/credentials?fixtures=empty',
         },
       ];

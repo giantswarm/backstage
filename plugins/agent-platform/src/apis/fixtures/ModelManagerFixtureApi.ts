@@ -31,7 +31,7 @@ export class ModelManagerFixtureApi extends ModelManagerApiClient {
 
   constructor(
     options: {
-      musterApi: Pick<MusterApi, 'callTool'>;
+      musterApi: Pick<MusterApi, 'callTool' | 'listTools'>;
       discoveryApi: DiscoveryApi;
       fetchApi: FetchApi;
       kubernetesApi: KubernetesApi;
