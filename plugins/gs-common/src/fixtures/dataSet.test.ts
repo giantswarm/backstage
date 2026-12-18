@@ -586,6 +586,7 @@ describe('builder settings', () => {
       agents: [],
       connectors: [],
       organizationConnectors: [],
+      connectorFamilies: [],
       sessions: [],
       workflows: [],
       executions: [],
