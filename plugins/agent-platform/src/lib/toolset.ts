@@ -440,7 +440,12 @@ export type DeclaredToolset =
   | { state: 'declared'; selectors: string[]; carrier: string }
   | { state: 'implicit-full'; carrier: string }
   | { state: 'no-gateway' }
-  | { state: 'unresolved'; carrier: string };
+  | {
+      state: 'unresolved';
+      carrier: string;
+      /** The carrier exists; its header is sourced (valueFrom) and unread. */
+      sourced?: true;
+    };
 
 /**
  * What the toolset read needs from a `RemoteMCPServer`. Structural so the read
@@ -449,7 +454,8 @@ export type DeclaredToolset =
 export type ToolsetCarrier = Pick<
   RemoteMCPServer,
   'getName' | 'getNamespace' | 'getHeaderValue'
->;
+> &
+  Partial<Pick<RemoteMCPServer, 'getHeader'>>;
 
 /**
  * Whether an MCP binding reaches the muster gateway: the Generic chart renders
@@ -508,6 +514,7 @@ export function toolsetOfAgent(
   }
   const namespace = agent.getNamespace();
   let unresolved: string | undefined;
+  let sourced: string | undefined;
   for (const binding of bindings) {
     const carrierName = binding.server.name;
     const carrier = carriers?.find(
@@ -519,6 +526,12 @@ export function toolsetOfAgent(
       continue;
     }
     const header = carrier.getHeaderValue(TOOLSET_HEADER);
+    if (header === undefined && carrier.getHeader?.(TOOLSET_HEADER)) {
+      // Sourced from a ConfigMap or Secret (valueFrom): present, so not the
+      // implicit full toolset, but its selectors are not readable here.
+      sourced ??= carrierName;
+      continue;
+    }
     if (header !== undefined) {
       return {
         state: 'declared',
@@ -526,6 +539,9 @@ export function toolsetOfAgent(
         carrier: carrierName,
       };
     }
+  }
+  if (sourced !== undefined) {
+    return { state: 'unresolved', carrier: sourced, sourced: true };
   }
   return unresolved !== undefined
     ? { state: 'unresolved', carrier: unresolved }

@@ -23,6 +23,11 @@ export {
 } from './components/CustomizeMusterProvider';
 export type { MusterCustomizeCounts } from './components/CustomizeMusterProvider';
 export { CustomizeConnectorsPanel } from './components/CustomizeConnectorsPanel';
+export {
+  PLATFORM_CONNECTORS_PARAM,
+  PlatformConnectorsMenu,
+  usePlatformConnectorsShown,
+} from './components/PlatformConnectorsMenu';
 export type { CustomizeConnectorsPanelProps } from './components/CustomizeConnectorsPanel';
 export { CustomizeWorkflowsPanel } from './components/CustomizeWorkflowsPanel';
 export type { CustomizeWorkflowsPanelProps } from './components/CustomizeWorkflowsPanel';

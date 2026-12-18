@@ -379,6 +379,41 @@ describe('AgentToolsetCard', () => {
     ).toBeInTheDocument();
   });
 
+  it('says the toolset is not shown, not missing, where its header is sourced', async () => {
+    const sourced = new RemoteMCPServer(
+      {
+        apiVersion: 'api.kagent.dev/v1alpha3',
+        kind: 'RemoteMCPServer',
+        metadata: { name: 'pr-reviewer', namespace: 'kagent' },
+        spec: {
+          description: 'gateway',
+          url: 'http://muster.agent-platform.svc.cluster.local:8090/mcp',
+          headersFrom: [
+            {
+              name: 'X-Muster-Toolset',
+              valueFrom: {
+                type: 'ConfigMap',
+                name: 'agent-tools',
+                key: 'toolset',
+              },
+            },
+          ],
+        },
+      } as never,
+      'gazelle',
+    );
+    await renderCard(makeAgent([{ mcpServer: GATEWAY }]), undefined, {
+      resources: [sourced],
+    });
+
+    expect(screen.getByText('Toolset not shown')).toBeInTheDocument();
+    expect(screen.getByText(/from a ConfigMap or Secret/)).toBeInTheDocument();
+    expect(
+      screen.queryByText('Gateway server missing'),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText('Implicit full access')).not.toBeInTheDocument();
+  });
+
   it('names the gateway server as missing when the read answered without it', async () => {
     await renderCard(makeAgent([{ mcpServer: GATEWAY }]), undefined, {
       resources: [],

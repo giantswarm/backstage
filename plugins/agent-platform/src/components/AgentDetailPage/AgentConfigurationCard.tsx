@@ -153,13 +153,24 @@ function GatewayToolsetSummary({
   // nothing, which describeToolset — written for a list cell that cannot tell
   // the two apart — would call "not readable".
   const isCarrierMissing =
-    !isReading && !isUnreadable && declared.state === 'unresolved';
-  const { summary, detail } = isCarrierMissing
-    ? {
-        summary: 'Gateway server missing',
-        detail: `${declared.carrier} does not exist`,
-      }
-    : describeToolset(declared);
+    !isReading &&
+    !isUnreadable &&
+    declared.state === 'unresolved' &&
+    !declared.sourced;
+  const isSourced = declared.state === 'unresolved' && declared.sourced;
+  let shown: { summary: string; detail?: string } = describeToolset(declared);
+  if (isSourced) {
+    shown = {
+      summary: 'Toolset not shown',
+      detail: `${declared.carrier} takes its toolset header from a ConfigMap or Secret`,
+    };
+  } else if (isCarrierMissing) {
+    shown = {
+      summary: 'Gateway server missing',
+      detail: `${declared.carrier} does not exist`,
+    };
+  }
+  const { summary, detail } = shown;
 
   return (
     <Flex direction="column" gap="1">

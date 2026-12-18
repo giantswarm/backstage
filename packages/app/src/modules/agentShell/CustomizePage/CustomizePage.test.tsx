@@ -132,6 +132,10 @@ jest.mock('@giantswarm/backstage-plugin-muster', () => {
     CustomizeMusterProvider: ({ children }: { children: ReactNode }) =>
       children,
     useMusterCustomizeCounts: () => mockMusterCounts,
+    PLATFORM_CONNECTORS_PARAM: 'platform',
+    PlatformConnectorsMenu: () => (
+      <button type="button">More connector options</button>
+    ),
     CustomizeConnectorsPanel: function MockConnectorsPanel(props: {
       search: string;
     }) {
@@ -360,6 +364,14 @@ describe('CustomizePage', () => {
       );
     },
   );
+
+  it('puts the menu that shows the platform connectors beside Add connector', async () => {
+    await renderCustomize('/customize/connectors');
+
+    expect(
+      screen.getByRole('button', { name: 'More connector options' }),
+    ).toBeInTheDocument();
+  });
 
   it('puts Add skill beside the search, as the other tabs’ create actions, where a skill can be proposed', async () => {
     mockCanAddSkill = true;
@@ -869,7 +881,7 @@ describe('CustomizePage', () => {
       ],
       [
         '/customize/connectors/internal?installation=golem',
-        '/customize/connectors?installation=golem&tags=agent-platform',
+        '/customize/connectors?installation=golem&tags=agent-platform&platform=show',
       ],
       // Infrastructure was "Families" before.
       [
@@ -878,7 +890,7 @@ describe('CustomizePage', () => {
       ],
       [
         '/customize/connectors/internal/',
-        '/customize/connectors?tags=agent-platform',
+        '/customize/connectors?tags=agent-platform&platform=show',
       ],
     ])('sends the retired sub-tab %s to %s', async (from, to) => {
       await renderCustomize(from);
@@ -888,7 +900,7 @@ describe('CustomizePage', () => {
       );
       expect(
         await screen.findByText(
-          `Connectors panel, tags ${to.split('tags=')[1]}`,
+          `Connectors panel, tags ${to.split('tags=')[1].split('&')[0]}`,
         ),
       ).toBeInTheDocument();
     });

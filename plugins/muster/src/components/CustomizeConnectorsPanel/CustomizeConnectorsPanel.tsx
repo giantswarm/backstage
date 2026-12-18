@@ -46,6 +46,7 @@ import {
   serverListEntries,
   serverListRows,
   type ServerListEntry,
+  isPlatformRow,
   isRegisteredRow,
   MUSTER_DESCRIPTION,
   connectorOwnerKey,
@@ -69,6 +70,7 @@ import {
 } from '@giantswarm/backstage-plugin-muster-react';
 import { SESSION_ENDED_DESCRIPTION } from '../../lib/sessionEnded';
 import { useMusterInstance, useMusterSession } from '../MusterInstanceProvider';
+import { usePlatformConnectorsShown } from '../PlatformConnectorsMenu';
 import {
   SessionGate,
   SignInStatusActions,
@@ -780,9 +782,31 @@ function ConnectorsTable({
     [allRows, linkedOwnersKey, installation, ownerOf],
   );
   const facets = useMemo(() => connectorFacets(ownerLabels), [ownerLabels]);
+  // The platform's own connectors (muster and the agent-platform tool group,
+  // by their label) are left out at first, so a person's connectors come
+  // first: the tab's menu beside "Add connector" shows them
+  // (`PlatformConnectorsMenu`, `?platform=show`). Hidden, they are out of the
+  // filters too, their tag and counts included, so every number on the tab
+  // is about the rows it can show. An overview filter only: their pages,
+  // links and tools are unchanged.
+  const [platformShown] = usePlatformConnectorsShown();
+  const filterItems = useMemo(
+    () =>
+      platformShown
+        ? allRows
+        : allRows.filter(row => !isPlatformRow(row.entry.row)),
+    [platformShown, allRows],
+  );
+  const filterSearched = useMemo(
+    () =>
+      platformShown
+        ? searchedRows
+        : searchedRows.filter(row => !isPlatformRow(row.entry.row)),
+    [platformShown, searchedRows],
+  );
   const filters = useCatalogFilters({
-    items: allRows,
-    searched: searchedRows,
+    items: filterItems,
+    searched: filterSearched,
     facets,
     initialSelection:
       linkedOwners.owners.length > 0
@@ -791,11 +815,12 @@ function ConnectorsTable({
   });
   const { onSelect: onSelectFilter, onClear: onClearFilters } =
     useOwnerFilterAddress(filters, linkedOwners);
+  const shownRows = filters.filtered;
   // One list by name, muster and the platform's own connectors among the
   // rest; a header click sorts by its column, a second one reverses it.
   const { tableProps } = useTable<Row>({
     mode: 'complete',
-    data: filters.filtered,
+    data: shownRows,
     sortFn: sortConnectorRows,
     initialSort: CONNECTORS_DEFAULT_SORT,
     // Every connector at once: no pages, no "Show more".
@@ -805,7 +830,7 @@ function ConnectorsTable({
   // Sign-in, which the connector's page shows, below that; and the stacked
   // rows below that and at phone width. The name never squeezes: beside the
   // side rail at ~1160px it had been cut to its icon.
-  const offersAction = filters.filtered.some(
+  const offersAction = shownRows.some(
     row => row.signInButton || familyAction(row),
   );
   const shownMinWidths = (dropped: readonly string[]) =>
@@ -838,10 +863,8 @@ function ConnectorsTable({
   // they stay by name whatever the table was sorted by.
   const stackedRows = useMemo(
     () =>
-      isPhone
-        ? sortConnectorRows(filters.filtered, CONNECTORS_DEFAULT_SORT)
-        : [],
-    [isPhone, filters.filtered],
+      isPhone ? sortConnectorRows(shownRows, CONNECTORS_DEFAULT_SORT) : [],
+    [isPhone, shownRows],
   );
   const rows = isPhone ? stackedRows : (tableProps.data ?? []);
   const hrefOf = (row: Row) =>

@@ -136,7 +136,10 @@ test('the infrastructure and agent-platform tags list the platform’s own conne
   await expect(connectorRow(admin, SHOWN.kubernetes)).toBeVisible();
   await expect(connectorRow(admin, SHOWN.fixture)).toHaveCount(0);
 
-  await open(admin, `/customize/connectors${scope}&tags=agent-platform`);
+  await open(
+    admin,
+    `/customize/connectors${scope}&tags=agent-platform&platform=show`,
+  );
   await connectToMuster(admin, admin.getByRole('grid'));
   await expect(connectorRow(admin, SHOWN.agentManager)).toBeVisible();
   const muster = connectorRow(admin, SHOWN.muster);
@@ -424,7 +427,10 @@ test("muster's own connector page lists its core tools, and one opens on its pag
   admin,
 }) => {
   test.setTimeout(120_000);
-  await open(admin, `/customize/connectors${scope}&tags=agent-platform`);
+  await open(
+    admin,
+    `/customize/connectors${scope}&tags=agent-platform&platform=show`,
+  );
   await connectToMuster(admin, admin.getByRole('grid'));
   await connectorRow(admin, SHOWN.muster).getByRole('rowheader').click();
   await expect(admin).toHaveURL(new RegExp(`${connectorPages}/muster$`));

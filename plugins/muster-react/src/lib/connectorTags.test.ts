@@ -2,6 +2,7 @@ import { TAGS_ANNOTATION } from '@giantswarm/backstage-plugin-ui-react';
 import { MCPServer, TOOL_GROUP_LABEL } from './k8s';
 import {
   connectorTags,
+  isPlatformRow,
   isRegisteredRow,
   RETIRED_CONNECTOR_GROUP_TAGS,
   rowTags,
@@ -61,6 +62,21 @@ describe('connectorTags', () => {
 describe('rowTags', () => {
   it('tags muster itself agent-platform', () => {
     expect(rowTags({ kind: 'core' })).toEqual(['agent-platform']);
+  });
+});
+
+describe('isPlatformRow', () => {
+  it('is true for muster and the agent-platform tool group only, by label', () => {
+    const row = (toolGroup?: string, tags?: string) =>
+      isPlatformRow({
+        kind: 'server',
+        server: makeServer({ name: 's', toolGroup, tags }),
+      });
+    expect(isPlatformRow({ kind: 'core' })).toBe(true);
+    expect(row('agent-platform')).toBe(true);
+    expect(row('infrastructure')).toBe(false);
+    expect(row()).toBe(false);
+    expect(row(undefined, 'agent-platform')).toBe(false);
   });
 });
 
