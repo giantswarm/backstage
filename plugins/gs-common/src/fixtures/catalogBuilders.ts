@@ -213,7 +213,16 @@ const TEMPLATES: Template[] = [
     type: 'library',
     owner: 'team-cedar',
     lifecycle: 'production',
-    tags: ['typescript', 'frontend'],
+    tags: [
+      'typescript',
+      'frontend',
+      'react',
+      'storybook',
+      'accessibility',
+      'design-tokens',
+      'css',
+    ],
+    shows: 'A component with more tags than fit its cell.',
   },
   {
     kind: 'Component',
@@ -356,6 +365,8 @@ export function buildCatalogEntities(
       namespace: template.namespace ?? 'default',
       name: rename(base),
       owner: ownerRef(template.owner),
+      // Long names make long tags too: a tag may be as long as a name.
+      tags: nameLength ? template.tags.map(rename) : template.tags,
       title: title && nameLength ? longTitle(title, nameLength) : title,
       // Only the first of each template is the one the index names.
       shows: round === 0 ? template.shows : undefined,

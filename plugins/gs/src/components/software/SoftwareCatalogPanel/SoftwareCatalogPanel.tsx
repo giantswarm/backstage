@@ -16,7 +16,10 @@ import {
   LoadingIndicator,
   Pager,
   pageCountOf,
+  ROW_TAGS_MAX,
   StackedRowList,
+  TAGS_COLUMN_MIN_WIDTH,
+  TagList,
   usePhoneLayout,
   useTableColumns,
 } from '@giantswarm/backstage-plugin-ui-react';
@@ -88,17 +91,18 @@ function nameCell(row: SoftwareCatalogRow) {
 /**
  * Each column's least width, in px: the larger of its header (the label
  * plus 44px of sort arrow and padding) and its usual content on one line
- * ("experimental", "openapi"). Free text (the name, the description, the
- * tags) gets less and ends in an ellipsis, the whole value on hover.
+ * ("experimental", "openapi"). Free text (the name, the description, an
+ * owner's whole reference) gets less and ends in an ellipsis, the whole value
+ * on hover. Tags get room for a few short ones on a line (ui-react's floor).
  */
 const MIN_WIDTHS: Record<SoftwareCatalogColumn, number> = {
   name: 160,
   kind: 104,
   type: 104,
-  owner: 120,
+  owner: 160,
   lifecycle: 128,
   description: 200,
-  tags: 120,
+  tags: TAGS_COLUMN_MIN_WIDTH,
   namespace: 128,
 };
 
@@ -139,7 +143,15 @@ const COLUMN_SPECS: Record<SoftwareCatalogColumn, ColumnSpec> = {
   tags: {
     defaultWidth: '1.2fr',
     minWidth: MIN_WIDTHS.tags,
-    cell: row => valueCell(row.tags.join(', ')),
+    // As many tags as fit on one line, then "+N": the row keeps its height.
+    cell: row =>
+      row.tags.length > 0 ? (
+        <Cell>
+          <TagList tags={row.tags} max={ROW_TAGS_MAX} oneLine />
+        </Cell>
+      ) : (
+        valueCell(undefined)
+      ),
   },
   namespace: {
     defaultWidth: '1fr',

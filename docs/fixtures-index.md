@@ -222,6 +222,7 @@ Where fixture mode's base data set shows each state, by page: the item's name, w
 | payments-api     | A component with a title, its name under it.          | `/software/catalog?kind=component&q=payments-api`     |
 | orders           | A component with a description too long for its cell. | `/software/catalog?kind=component&q=orders`           |
 | legacy-billing   | A deprecated component.                               | `/software/catalog?kind=component&q=legacy-billing`   |
+| design-system    | A component with more tags than fit its cell.         | `/software/catalog?kind=component&q=design-system`    |
 | recommendations  | An experimental component a user owns.                | `/software/catalog?kind=component&q=recommendations`  |
 | metrics-exporter | A component in a namespace other than default.        | `/software/catalog?kind=component&q=metrics-exporter` |
 | alert-router     | A component without a description.                    | `/software/catalog?kind=component&q=alert-router`     |
