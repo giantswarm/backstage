@@ -22,7 +22,11 @@ import {
   type AgentApprovalGrant,
   type SetAgentApprovalResult,
   splitAgentUpdate,
-  agentGenerationOf,
+  agentPreconditionOf,
+  PartialProposalError,
+  preconditionOf,
+  UNVERSIONED_WRITE,
+  withoutPrecondition,
   type WriteMode,
   type CommitAgentResult,
   type CreateAgentResult,
@@ -116,23 +120,26 @@ function partialWriteError(error: unknown, tool: AgentManagerTool): Error {
 }
 
 /**
- * A write after another of the same update: its precondition is the
- * generation the one before wrote, when agent-manager reported it; without
- * one, none (the first write already checked the read).
+ * A write after another of the same update: its precondition is the etag (or,
+ * from an older agent-manager, the generation) the one before wrote, whether
+ * or not the first write carried one. When that answer names neither but the
+ * save was conditioned, the write is refused rather than sent unconditioned:
+ * someone else may have saved in between. An agent-manager that names a
+ * version nowhere (neither the read nor the write) is written as before.
  */
-function chainGeneration(
+function chainPrecondition(
   args: AgentUpdate,
   previous: UpdateAgentResult,
   update: AgentUpdate,
 ): AgentUpdate {
-  if (update.expectedGeneration === undefined) {
-    return args;
+  const written = agentPreconditionOf(previous.agent);
+  if (written) {
+    return { ...withoutPrecondition(args), ...written };
   }
-  const { expectedGeneration: _, ...rest } = args;
-  const written = agentGenerationOf(previous.agent);
-  return written === undefined
-    ? rest
-    : { ...rest, expectedGeneration: written };
+  if (preconditionOf(update) || previous.conditioned) {
+    throw new AgentManagerError('conflict', UNVERSIONED_WRITE);
+  }
+  return args;
 }
 
 /**
@@ -518,12 +525,11 @@ export class AgentManagerClient {
     }
     const { describe, access } = splitAgentUpdate(update);
     // The precondition goes with the first write; each next one carries the
-    // generation the one before it wrote (`chainGeneration`).
-    if (update.expectedGeneration !== undefined) {
-      const first = describe ?? access;
-      if (first) {
-        first.expectedGeneration = update.expectedGeneration;
-      }
+    // one the write before it left (`chainPrecondition`).
+    const precondition = preconditionOf(update);
+    const first = describe ?? access;
+    if (precondition && first) {
+      Object.assign(first, precondition);
     }
     const writes: { tool: AgentManagerTool; args: AgentUpdate }[] = [];
     if (describe) {
@@ -551,14 +557,17 @@ export class AgentManagerClient {
     let merged: UpdateAgentResult | undefined;
     for (const write of writes) {
       let result: UpdateAgentResult;
-      const args = merged
-        ? chainGeneration(write.args, merged, update)
-        : write.args;
       try {
-        result = await this.call<UpdateAgentResult>(
-          write.tool,
-          await this.placed(args),
-        );
+        const args = merged
+          ? chainPrecondition(write.args, merged, update)
+          : write.args;
+        result = {
+          ...(await this.call<UpdateAgentResult>(
+            write.tool,
+            await this.placed(args),
+          )),
+          conditioned: preconditionOf(args) !== undefined,
+        };
       } catch (error) {
         throw merged ? partialWriteError(error, write.tool) : error;
       }
@@ -586,17 +595,31 @@ export class AgentManagerClient {
    */
   async commitUpdateAgent(update: AgentUpdate): Promise<CommitAgentResult> {
     const writes = await this.updateWrites(update);
+    // A pull request leaves the release as it was, so every proposal is
+    // composed from the same read and carries its precondition.
+    const precondition = preconditionOf(update);
     const results: CommitAgentResult[] = [];
     for (const write of writes) {
       try {
         results.push(
           await this.call<CommitAgentResult>(write.tool, {
-            ...(await this.placed(write.args)),
+            ...(await this.placed({ ...write.args, ...precondition })),
             mode: 'commit',
           }),
         );
       } catch (error) {
-        throw results.length > 0 ? partialWriteError(error, write.tool) : error;
+        // The pull requests opened before stay open: handed back with the
+        // refusal, never said to be saved.
+        if (results.length > 0 && error instanceof AgentManagerError) {
+          throw new PartialProposalError(
+            error.code,
+            write.tool,
+            error.message,
+            results,
+            { cause: error },
+          );
+        }
+        throw error;
       }
     }
     const last = results[results.length - 1];

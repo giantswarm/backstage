@@ -12,8 +12,10 @@ import { useHarnessChoices } from '../../hooks/useHarnessChoices';
 import { useValidateAgentUpdate } from '../../hooks/useValidateAgentUpdate';
 import type { UpdateAgentState } from '../../hooks/useUpdateAgent';
 import {
+  agentWriteRefusalMessage,
   missingReleaseFile,
   type AgentUpdate,
+  type AgentWritePrecondition,
   type CommitAgentResult,
   type WriteMode,
 } from '../../lib/agentManager';
@@ -62,6 +64,11 @@ export type AgentChangeHarnessDialogProps = {
   readOnly?: { reason?: string };
   /** The page's `useUpdateAgent`, shared with Update skills and Edit. */
   updating: UpdateAgentState;
+  /**
+   * The version of the agent the page read (`agentPreconditionOf`): the
+   * change is refused with a `conflict` when the agent moved since.
+   */
+  precondition?: AgentWritePrecondition;
   /** The agent's edit page, where a refused check is fixed. */
   editHref?: string;
   /**
@@ -75,6 +82,21 @@ export type AgentChangeHarnessDialogProps = {
     fromGeneration?: number,
   ) => void;
 };
+
+/**
+ * The write's refusal as the dialog says it: a stale etag or generation as
+ * the edit page says it, anything else in agent-manager's words; nothing
+ * when another alert of the dialog already explains it.
+ */
+function writeError(
+  failure: UpdateAgentState['failure'],
+  shownElsewhere: boolean,
+): string | undefined {
+  if (!failure || shownElsewhere) {
+    return undefined;
+  }
+  return agentWriteRefusalMessage(failure, 'change its Harness');
+}
 
 function choiceOrName(choices: HarnessChoice[], name: string): HarnessChoice {
   return (
@@ -111,6 +133,7 @@ export function AgentChangeHarnessDialog({
   mode = 'apply',
   readOnly,
   updating,
+  precondition,
   editHref,
   onChanged,
 }: AgentChangeHarnessDialogProps) {
@@ -124,6 +147,17 @@ export function AgentChangeHarnessDialog({
   const currentName = currentHarness ?? platformHarness;
   const [selected, setSelected] = useState<string>();
   const [commitResult, setCommitResult] = useState<CommitAgentResult>();
+  // The version of the agent the dialog opened on: its preview and its write
+  // are of that one, so the page's read refreshing meanwhile cannot lend the
+  // write a newer version the person never checked.
+  const [openedOn, setOpenedOn] = useState<{
+    precondition?: AgentWritePrecondition;
+  }>();
+  if (isOpen && !openedOn) {
+    setOpenedOn({ precondition });
+  } else if (!isOpen && openedOn) {
+    setOpenedOn(undefined);
+  }
   const isCommitted = commitResult?.commit !== undefined;
   const viaPullRequest = mode === 'commit';
   // The writes a fresh read took away while the dialog is open; a pull
@@ -179,12 +213,16 @@ export function AgentChangeHarnessDialog({
     if (!canConfirm || !selected || !target) {
       return;
     }
+    const write = {
+      namespace,
+      name,
+      harness: selected,
+      ...openedOn?.precondition,
+    };
     if (viaPullRequest) {
       updating.reset();
       try {
-        setCommitResult(
-          await updating.commit({ namespace, name, harness: selected }),
-        );
+        setCommitResult(await updating.commit(write));
       } catch {
         // Left to the dialog, which stays open and shows agent-manager's message.
       }
@@ -192,7 +230,7 @@ export function AgentChangeHarnessDialog({
     }
     let result;
     try {
-      result = await updating.update({ namespace, name, harness: selected });
+      result = await updating.update(write);
     } catch {
       // Left to the dialog, which stays open and shows agent-manager's message.
       return;
@@ -230,11 +268,7 @@ export function AgentChangeHarnessDialog({
       isBusy={updating.isUpdating || updating.isCommitting}
       isDone={isCommitted || Boolean(missing) || Boolean(withdrawn?.reason)}
       isConfirmDisabled={!canConfirm}
-      error={
-        updating.failure && !notConnected && !missing
-          ? updating.failure.message
-          : undefined
-      }
+      error={writeError(updating.failure, notConnected || Boolean(missing))}
       onConfirm={onConfirm}
       width="min(90vw, 720px)"
     >

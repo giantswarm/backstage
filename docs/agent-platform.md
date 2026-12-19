@@ -630,13 +630,29 @@ through agent-manager.
 - **`get_agent`**: `tools` stays the kagent bindings; settings come from
   `TOOL_LIST_FIELD` (`toolSettings`) beside `defaultApproval`, `grants` (with
   the `tools` they cover, forwarded to muster), `approvalSettings`,
-  `approvalEnforced` and `generation`. `approvalEnforcement: not-enforced`
+  `approvalEnforced`, `generation` and `etag`. `approvalEnforcement: not-enforced`
   warns, `pending` says settings apply after rollout, `unsupported` (older chart
   in the namespace) refuses settings.
-- **Stale and partial saves**: every write carries `expectedGeneration`; the
-  review re-reads first and writes nothing when list, default, grants or
-  generation moved (agent-manager's `conflict` reads the same). Partial saves
-  say what landed; `sessionsUpdated: false` or `warnings` keeps the review open.
+- **Stale and partial saves**: every write carries the agent's `etag` as read
+  (`agentPreconditionOf`), or `expectedGeneration` from an agent-manager that
+  reports no `etag` (before giantswarm/agent-manager#705), never both; each
+  chained write (`update_agent_access`, `set_agent_approval`) carries the one
+  the write before returned, and is not sent when that answer names neither
+  (a read then could already be someone else's save); in mode `commit` every
+  proposal carries the read's, as a pull request leaves the release as it
+  was. _Change Harness_ carries the version the detail page read when it
+  opened, and _Update skills_ (one agent or many from a skill) the version
+  of each agent it read; a stale one says the agent changed since it was
+  opened, in the same words for a stale `etag` and a stale
+  `expectedGeneration` (`agentWriteRefusalMessage`). The review
+  re-reads first and writes nothing when
+  list, default, grants, generation or etag moved (agent-manager's `conflict`
+  for a stale `etag` or `expectedGeneration` reads the same). Partial saves
+  say what landed; a proposal refused after earlier pull requests of the same
+  change opened (`PartialProposalError`) keeps those pull requests in sight,
+  locks the button against proposing them twice, says nothing changed live,
+  and still asks before Close or Cancel discards the unproposed rest. `sessionsUpdated: false` or `warnings` keeps
+  the review open.
   With unknown schema support an agent with settings is not saved.
 
 ### Credentials

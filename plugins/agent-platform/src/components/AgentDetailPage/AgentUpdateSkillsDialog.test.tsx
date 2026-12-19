@@ -2,7 +2,7 @@ import { analyticsApiRef } from '@backstage/frontend-plugin-api';
 import { mockApis, renderInTestApp } from '@backstage/frontend-test-utils';
 import { TestApiProvider } from '@backstage/test-utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   musterApiRef,
@@ -19,9 +19,10 @@ jest.mock('@giantswarm/backstage-plugin-muster-react', () =>
     .requireActual('@giantswarm/backstage-plugin-muster-react/testUtils')
     .musterWithSignInLands(),
 );
-import type {
-  AgentManagerAgent,
-  AgentSkillEntry,
+import {
+  withoutPrecondition,
+  type AgentManagerAgent,
+  type AgentSkillEntry,
 } from '../../lib/agentManager';
 import { AgentUpdateSkillsDialog } from './AgentUpdateSkillsDialog';
 import {
@@ -76,6 +77,12 @@ type Scenario = {
   skillCount?: number;
   /** The dialog is open in commit mode: an agent applied from git. */
   commit?: boolean;
+  /** The version get_agent reports. */
+  version?: Pick<AgentManagerAgent, 'etag' | 'generation'>;
+  /** get_agent's answers in turn, the last one repeated; else AGENT. */
+  reads?: AgentManagerAgent[];
+  /** Holds validate_agent's answer for the read with this etag. */
+  validateHeldFor?: { etag: string; held: Promise<void> };
 };
 
 // As agent-manager answers it over MCP: the code, then its wrapped error.
@@ -98,18 +105,27 @@ function makeMusterApi(scenario: Scenario = {}) {
     { name: 'incident', path: 'incident', git: { url: REPO, commit: HEAD } },
     { name: 'runbooks', oci: OCI },
   ];
+  let reads = 0;
   const callTool = jest.fn(
     async (name: string, args: Record<string, unknown>) => {
       switch (name) {
         case 'x_agent-manager_get_agent':
           await scenario.agentHeld;
-          return AGENT;
+          reads += 1;
+          if (scenario.reads) {
+            return scenario.reads[Math.min(reads, scenario.reads.length) - 1];
+          }
+          return { ...AGENT, ...scenario.version };
         case 'x_agent-manager_validate_agent':
           await scenario.validateHeld;
+          if (args.etag === scenario.validateHeldFor?.etag) {
+            await scenario.validateHeldFor?.held;
+          }
           if (scenario.validateError) {
             throw scenario.validateError;
           }
-          expect(args).toEqual({
+          // Of the version read, which the dialog's write carries too.
+          expect(withoutPrecondition(args)).toEqual({
             namespace: 'kagent',
             name: 'pr-reviewer',
             refreshSkills: true,
@@ -222,7 +238,7 @@ async function renderDialog(scenario: Scenario = {}) {
       </QueryClientProvider>
     </TestApiProvider>,
   );
-  return { callTool };
+  return { callTool, queryClient };
 }
 
 beforeEach(() => {
@@ -239,7 +255,10 @@ describe('AgentUpdateSkillsDialog', () => {
     expect(within(moving).getByTitle(PINNED)).toHaveTextContent(
       PINNED.slice(0, 7),
     );
-    expect(within(moving).getByTitle(HEAD)).toHaveTextContent(HEAD.slice(0, 7));
+    // The preview is of the version read, so it follows the read.
+    expect(await within(moving).findByTitle(HEAD)).toHaveTextContent(
+      HEAD.slice(0, 7),
+    );
     expect(moving).toHaveTextContent('Moves to the head');
 
     const current = screen.getByTestId('skill-refresh-incident');
@@ -371,6 +390,92 @@ describe('AgentUpdateSkillsDialog', () => {
     );
   });
 
+  it.each([
+    [false, { etag: 'W/"7"', generation: 7 }, { etag: 'W/"7"' }],
+    [false, { generation: 7 }, { expectedGeneration: 7 }],
+    [true, { etag: 'W/"7"', generation: 7 }, { etag: 'W/"7"' }],
+    [true, { generation: 7 }, { expectedGeneration: 7 }],
+  ])(
+    'conditions the refresh (commit mode: %s) on the version it read %j',
+    async (commit, version, sent) => {
+      const { callTool } = await renderDialog({ commit, version });
+      await screen.findByTestId('skill-refresh-pr-review');
+      const confirm = screen.getByRole('button', {
+        name: commit ? 'Open pull request' : 'Update all skills',
+      });
+      await waitFor(() => expect(confirm).toBeEnabled());
+      await userEvent.click(confirm);
+
+      await waitFor(() =>
+        expect(
+          callTool.mock.calls.find(
+            ([tool, args]) =>
+              tool === 'x_agent-manager_update_agent' && !args.dryRun,
+          )?.[1],
+        ).toEqual({
+          namespace: 'kagent',
+          name: 'pr-reviewer',
+          refreshSkills: true,
+          ...sent,
+          ...(commit ? { mode: 'commit' } : {}),
+        }),
+      );
+    },
+  );
+
+  it('waits for the plan of a newer read before it confirms, and writes that version', async () => {
+    let release = () => {};
+    const held = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    const added: AgentSkillEntry = {
+      name: 'triage',
+      path: 'triage',
+      git: { url: REPO, commit: PINNED },
+    };
+    const { callTool, queryClient } = await renderDialog({
+      reads: [
+        { ...AGENT, etag: 'W/"1"' },
+        { ...AGENT, etag: 'W/"2"', skills: [...CURRENT, added] },
+      ],
+      validateHeldFor: { etag: 'W/"2"', held },
+    });
+    const confirm = await screen.findByRole('button', {
+      name: 'Update all skills',
+    });
+    await waitFor(() => expect(confirm).toBeEnabled());
+
+    // Someone adds a skill: the page reads the agent again.
+    await act(() => queryClient.invalidateQueries());
+    await screen.findByTestId('skill-refresh-triage');
+    expect(
+      screen.getByRole('button', { name: 'Update all skills' }),
+    ).toBeDisabled();
+
+    release();
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: 'Update all skills' }),
+      ).toBeEnabled(),
+    );
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Update all skills' }),
+    );
+    await waitFor(() =>
+      expect(
+        callTool.mock.calls.find(
+          ([tool, args]) =>
+            tool === 'x_agent-manager_update_agent' && !args.dryRun,
+        )?.[1],
+      ).toEqual({
+        namespace: 'kagent',
+        name: 'pr-reviewer',
+        refreshSkills: true,
+        etag: 'W/"2"',
+      }),
+    );
+  });
+
   // The write's refusal for want of the sign-in used to hide the dialog's
   // error and show no alert. Signed in, it is cleared; the person confirms
   // again.
@@ -496,6 +601,25 @@ describe('AgentUpdateSkillsDialog', () => {
       ).toBeInTheDocument();
       expect(onOpenChange).not.toHaveBeenCalledWith(false);
       expect(analyticsApi.captureEvent).not.toHaveBeenCalled();
+    });
+
+    it('keeps the missing-file guidance for a release named etag-reader, not a stale-agent message', async () => {
+      await renderDialog({
+        commit: true,
+        commitDryRunError: new Error(
+          MISSING_RELEASE_FILE.message.replaceAll(
+            'pr-reviewer-agent',
+            'etag-reader',
+          ),
+        ),
+      });
+
+      expect(
+        await screen.findByText('Skills cannot be updated here'),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText(/^This agent changed since you opened it/),
+      ).toBeNull();
     });
 
     it('says in plain words where the skills are updated instead, under the plan, and offers only Close, when the commit dry run finds no file for the release', async () => {
@@ -759,5 +883,71 @@ describe('AgentUpdateSkillsDialog', () => {
     ).toBeInTheDocument();
     expect(onUpdated).not.toHaveBeenCalled();
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
+  });
+
+  const STALE_REFRESH =
+    'This agent changed since you opened it. Nothing was changed. Close this dialog, reload the agent and update its skills again.';
+
+  async function confirmRefused(refusal: string) {
+    await renderDialog({
+      version: { etag: 'W/"pr-reviewer-7"', generation: 7 },
+      updateError: new Error(refusal),
+    });
+    await screen.findByTestId('skill-refresh-pr-review');
+    const confirm = screen.getByRole('button', { name: 'Update all skills' });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    await userEvent.click(confirm);
+  }
+
+  it('says the agent changed since it was opened for a stale etag', async () => {
+    await confirmRefused(
+      'conflict: Operation cannot be fulfilled on helmreleases.helm.toolkit.fluxcd.io "pr-reviewer": the object has been modified; please apply your changes to the latest version and try again',
+    );
+
+    expect(await screen.findByText(STALE_REFRESH)).toBeInTheDocument();
+    expect(screen.queryByText(/has been modified/)).toBeNull();
+    expect(onUpdated).not.toHaveBeenCalled();
+  });
+
+  it('says the agent changed since it was opened for a stale generation, in the same words', async () => {
+    await confirmRefused(
+      'conflict: agent kagent/pr-reviewer changed since it was read (generation 8 now, expectedGeneration 7): read it again with get_agent and apply the change to what it holds now',
+    );
+
+    expect(await screen.findByText(STALE_REFRESH)).toBeInTheDocument();
+    expect(screen.queryByText(/expectedGeneration 7/)).toBeNull();
+    expect(onUpdated).not.toHaveBeenCalled();
+  });
+
+  async function proposalDryRunRefused(refusal: string) {
+    const { callTool } = await renderDialog({
+      commit: true,
+      version: { etag: 'W/"pr-reviewer-7"', generation: 7 },
+      commitDryRunError: new Error(refusal),
+    });
+    expect(await screen.findByText(STALE_REFRESH)).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Open pull request' }),
+    ).toBeDisabled();
+    expect(
+      callTool.mock.calls.filter(
+        ([tool, args]) =>
+          tool === 'x_agent-manager_update_agent' && !args.dryRun,
+      ),
+    ).toEqual([]);
+  }
+
+  it('offers no pull request when its dry run meets a stale etag', async () => {
+    await proposalDryRunRefused(
+      'conflict: Operation cannot be fulfilled on helmreleases.helm.toolkit.fluxcd.io "pr-reviewer": the object has been modified; please apply your changes to the latest version and try again',
+    );
+    expect(screen.queryByText(/has been modified/)).toBeNull();
+  });
+
+  it('offers no pull request when its dry run meets a stale generation, in the same words', async () => {
+    await proposalDryRunRefused(
+      'conflict: agent kagent/pr-reviewer changed since it was read (generation 8 now, expectedGeneration 7): read it again with get_agent and apply the change to what it holds now',
+    );
+    expect(screen.queryByText(/expectedGeneration 7/)).toBeNull();
   });
 });

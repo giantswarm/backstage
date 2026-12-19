@@ -17,9 +17,13 @@ import {
   useAgentManagerInfo,
 } from '../../hooks/useAgentManager';
 import {
-  agentGenerationOf,
+  agentPreconditionOf,
   isStaleWriteConflict,
   noApprovalChartRefusal,
+  PartialProposalError,
+  proposedBeforeRefusal,
+  savedBeforeRefusal,
+  STALE_AGENT_TITLE,
   supportsTags,
 } from '../../lib/agentManager';
 import { classifyCommitFailure } from '../../hooks/useAgentCommitCheck';
@@ -146,6 +150,23 @@ function WriteFailure({
   return (
     <Alert status="danger" title={heading} description={failure.message} />
   );
+}
+
+/**
+ * What the stale-agent alert says: seen before saving, or a refusal after
+ * part of the change was proposed or saved.
+ */
+function staleDescription(
+  stale: boolean,
+  failure: { message: string } | undefined,
+): string {
+  if (!stale && proposedBeforeRefusal(failure)) {
+    return 'Someone saved its tools, settings or exceptions while this change was proposed. Part of it is proposed in the pull requests below; the rest was not, and nothing changed live. Reload the agent and propose the rest of your change again.';
+  }
+  if (!stale && savedBeforeRefusal(failure)) {
+    return 'Someone saved its tools, settings or exceptions while this save ran. Part of your change was saved, as said below; the rest was not, so it does not write back what you started from. Reload the agent and make the rest of your change again.';
+  }
+  return 'Someone saved its tools, settings or exceptions meanwhile. Saving now would write back what you started from, so nothing was saved. Reload the agent and make your change again.';
 }
 
 /**
@@ -318,9 +339,13 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
   const [committed, setCommitted] = useState<{
     signature: string;
     result: CommitAgentResult;
+    /** Only part of the change was proposed: the rest is still unsent. */
+    partial?: boolean;
   }>();
   const isCommitted =
     committed?.signature === signature && committed.result.commit !== undefined;
+  // Leaving still asks first while part of the change was never proposed.
+  const isWhollyProposed = isCommitted && !committed?.partial;
 
   /**
    * Right before a write: whether the agent's list, default, grants or
@@ -339,7 +364,8 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
       return false;
     }
   }, [client, approvalActive, agent]);
-  const generation = agentGenerationOf(agent);
+  // The etag the form was read at, else (an older agent-manager) its generation.
+  const precondition = useMemo(() => agentPreconditionOf(agent), [agent]);
 
   const onSave = useCallback(async () => {
     updating.reset();
@@ -350,9 +376,7 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
     let result;
     try {
       result = await updating.update(
-        generation === undefined
-          ? save
-          : { ...save, expectedGeneration: generation },
+        precondition ? { ...save, ...precondition } : save,
       );
     } catch {
       // Left to `updating.failure`, rendered inline below.
@@ -386,7 +410,7 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
   }, [
     updating,
     save,
-    generation,
+    precondition,
     changedMeanwhile,
     detailHref,
     navigate,
@@ -401,12 +425,26 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
       return;
     }
     try {
-      const result = await updating.commit(save);
+      const result = await updating.commit(
+        precondition ? { ...save, ...precondition } : save,
+      );
       setCommitted({ signature, result });
-    } catch {
-      // Left to `updating.failure`, rendered inline below.
+    } catch (error) {
+      // The refusal is left to `updating.failure`, rendered inline below; the
+      // pull requests opened before it stay open, so they are shown too.
+      if (error instanceof PartialProposalError) {
+        const opened = error.opened;
+        setCommitted({
+          signature,
+          result: {
+            ...opened[opened.length - 1],
+            earlier: opened.slice(0, -1),
+          },
+          partial: true,
+        });
+      }
     }
-  }, [updating, save, signature, changedMeanwhile]);
+  }, [updating, save, precondition, signature, changedMeanwhile]);
 
   const isBusy = updating.isUpdating || updating.isCommitting;
   const isPhone = usePhoneLayout();
@@ -484,7 +522,11 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
   const pluginSummaries = editState.plugins.map(pluginSummary);
 
   return (
-    <AgentWizardFrame step="review" onBack={onBack} isProposed={isCommitted}>
+    <AgentWizardFrame
+      step="review"
+      onBack={onBack}
+      isProposed={isWhollyProposed}
+    >
       <Flex direction="column" gap="5">
         <WizardStepHeading title="Check and save">
           {viaPullRequest
@@ -585,8 +627,8 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
           <Flex direction="column" align="start" gap="1">
             <Alert
               status="warning"
-              title="This agent changed since you opened it"
-              description="Someone saved its tools, settings or exceptions meanwhile. Saving now would write back what you started from, so nothing was saved. Reload the agent and make your change again."
+              title={STALE_AGENT_TITLE}
+              description={staleDescription(stale, updating.failure)}
             />
             <Button
               variant="secondary"
@@ -684,6 +726,8 @@ export function EditAgentReview({ edit }: { edit: AgentWizardEdit }) {
         )}
         {committed &&
           committed.signature === signature &&
+          // A partial proposal is not the whole change: its refusal says so.
+          !proposedBeforeRefusal(updating.failure) &&
           (committed.result.earlier?.length ?? 0) > 0 && (
             <Text variant="body-small">
               This change is {(committed.result.earlier?.length ?? 0) + 1} pull
