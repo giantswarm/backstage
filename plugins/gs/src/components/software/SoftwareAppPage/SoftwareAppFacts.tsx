@@ -125,8 +125,11 @@ function WorkloadComponentValue({
   name: string;
   labels: Record<string, string>;
 }) {
-  const { catalogEntitiesMap, isLoading, error } =
-    useCatalogEntitiesForDeployments();
+  const {
+    catalogEntitiesMap,
+    isReading: isLoading,
+    error,
+  } = useCatalogEntitiesForDeployments();
   if (error) {
     return <Dash />;
   }

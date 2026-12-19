@@ -7,10 +7,9 @@ import {
   type DeploymentData,
 } from '../deployments/DeploymentsDataProvider/utils';
 import { workloadToDeploymentData } from '../deployments/DeploymentsDataProvider/mimirUtils';
-import {
-  getWorkloadNamespace,
-  getWorkloadPodPrefix,
-} from '../deployments/utils/getWorkloadIdentifiers';
+import { getWorkloadNamespace } from '../deployments/utils/getWorkloadIdentifiers';
+import { softwarePodPrefix } from './releaseNames';
+import { SOFTWARE_STATUS_OPTIONS } from './softwareStatus';
 import { ClusterTypes } from '../clusters/utils';
 import type { MimirWorkload } from '../hooks/useMimirWorkloads';
 import { appKindLabel } from './SoftwareAppsPanel/softwareAppColumns';
@@ -37,11 +36,12 @@ export function viewOfResource(resource: App | HelmRelease): SoftwareAppView {
   const data = collectDeploymentData({
     deployment: resource,
     catalogEntitiesMap: {},
+    statusOptions: SOFTWARE_STATUS_OPTIONS,
   });
   return {
     data,
     resource,
-    podPrefix: getWorkloadPodPrefix(resource),
+    podPrefix: softwarePodPrefix(resource),
     workloadNamespace: getWorkloadNamespace(resource),
     onManagementCluster: data.clusterType === ClusterTypes.Management,
   };

@@ -12,14 +12,14 @@ import {
 import { collectDeploymentData } from '../../../components/deployments/DeploymentsDataProvider/utils';
 import { findResourceByRef } from '../../../components/utils/findResourceByRef';
 import { buildWorkloadQuery } from '../../../components/hooks/useMimirWorkloads';
-import { resourceUsageQueries } from '../../../components/hooks/useMimirResourceUsage';
-import { workloadDiagnosticsQueries } from '../../../components/hooks/useMimirWorkloadDiagnostics';
+import { resourceUsageQueriesOfPods } from '../../../components/hooks/useMimirResourceUsage';
+import { workloadDiagnosticsQueriesOfPods } from '../../../components/hooks/useMimirWorkloadDiagnostics';
 import { MimirFixtureApi } from '../../mimir/fixtures/MimirFixtureApi';
 import {
   podOwnersQuery,
   podSelectionOf,
 } from '../../../components/software/softwareAppWorkloads';
-import { helmReleaseName } from '../../../components/deployments/utils/getWorkloadIdentifiers';
+import { helmReleaseName } from '../../../components/software/releaseNames';
 import { releaseRefOfResource } from '../../../components/software/releaseRefs';
 import { appObjectsOf } from './appObjects';
 import { gsKubernetesObjectsOf } from './clusterObjects';
@@ -201,12 +201,7 @@ describe('appObjectsOf', () => {
       owners: await podOwnersOf(mimir, checkout.cluster, 'shop'),
     });
     expect(pods?.named).toBeUndefined();
-    const usage = resourceUsageQueries(
-      checkout.cluster,
-      'shop',
-      'checkout',
-      pods,
-    );
+    const usage = resourceUsageQueriesOfPods(checkout.cluster, 'shop', pods!);
     const requests = await mimir.query({
       installationName: 'meadow',
       query: usage.requestsQuery,
@@ -225,11 +220,11 @@ describe('appObjectsOf', () => {
     });
     expect(Number(cpu.data.result[0].value[1])).toBeGreaterThan(0);
 
-    const diagnostics = workloadDiagnosticsQueries(
+    const diagnostics = workloadDiagnosticsQueriesOfPods(
       checkout.cluster,
       'shop',
       'checkout',
-      pods,
+      pods!,
     );
     const waiting = await mimir.query({
       installationName: 'meadow',
@@ -272,11 +267,11 @@ describe('appObjectsOf', () => {
         namespace: 'shipping',
         owners: selected,
       });
-      const usage = workloadDiagnosticsQueries(
+      const usage = workloadDiagnosticsQueriesOfPods(
         app.cluster,
         'shipping',
         app.name,
-        pods,
+        pods!,
       );
       const phases = await mimir.query({
         installationName: 'meadow',

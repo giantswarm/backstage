@@ -46,6 +46,7 @@ import {
   getAggregatedStatus,
   getStatus,
 } from '../../deployments/utils/getStatus';
+import { SOFTWARE_STATUS_OPTIONS } from '../softwareStatus';
 import { PlatformGitOpsPanel } from '../../platform/PlatformGitOpsPanel';
 import { PlatformLabelChips } from '../../platform/PlatformLabelChips';
 import { PlatformPanel } from '../../platform/PlatformPanel';
@@ -109,7 +110,7 @@ const SEVERE_REASONS = new Set([
 function resourceStateFacts(resource: App | HelmRelease): Fact[] {
   if (resource instanceof App) {
     const release = resource.getStatus()?.release;
-    const status = getStatus(resource);
+    const status = getStatus(resource, SOFTWARE_STATUS_OPTIONS);
     const facts: Fact[] = [
       {
         label: 'Release status',
@@ -134,7 +135,8 @@ function resourceStateFacts(resource: App | HelmRelease): Fact[] {
       facts.push({
         label: 'Reason',
         value:
-          getAggregatedStatus(resource) === 'failed' ? (
+          getAggregatedStatus(resource, SOFTWARE_STATUS_OPTIONS) ===
+          'failed' ? (
             <CopyableErrorAlert status="danger" message={release.reason} />
           ) : (
             <Mono>{release.reason}</Mono>
@@ -758,6 +760,7 @@ export function SoftwareAppOverview() {
         resource={resource}
         installationName={data.installationName}
         footnote="Changes to this app go through this repository."
+        copyableError
       />
     );
   }

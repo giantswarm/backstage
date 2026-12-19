@@ -86,11 +86,18 @@ export function PlatformGitOpsPanel({
   resource,
   installationName,
   footnote,
+  copyableError = false,
 }: {
   resource: App | HelmRelease;
   installationName: string;
   /** What going through the repository means for this resource. */
   footnote: string;
+  /**
+   * Whether a source that could not be read is said in an alert above the
+   * facts, with its message to copy, as the Software section's pages say
+   * it; by default in the Source fact, as the cluster page always has.
+   */
+  copyableError?: boolean;
 }) {
   const source = useGitOpsSource(resource, installationName);
   if (!source.inGit) {
@@ -114,23 +121,28 @@ export function PlatformGitOpsPanel({
   }
   facts.push({
     label: 'Source',
-    value: source.errorMessage ? (
-      // The panel's alert says why.
-      <Text variant="body-medium" color="secondary">
-        —
-      </Text>
-    ) : (
-      <AsyncValue isLoading={source.isLoading} value={source.url}>
-        {url => (
-          <span>
-            <ExternalLink href={url} display="inline">
-              {repositoryOf(url)}
-            </ExternalLink>
-            {branch && `, branch ${branch}`}
-          </span>
-        )}
-      </AsyncValue>
-    ),
+    value:
+      copyableError && source.errorMessage ? (
+        // The panel's alert says why.
+        <Text variant="body-medium" color="secondary">
+          —
+        </Text>
+      ) : (
+        <AsyncValue
+          isLoading={source.isLoading}
+          value={source.url}
+          errorMessage={copyableError ? undefined : source.errorMessage}
+        >
+          {url => (
+            <span>
+              <ExternalLink href={url} display="inline">
+                {repositoryOf(url)}
+              </ExternalLink>
+              {branch && `, branch ${branch}`}
+            </span>
+          )}
+        </AsyncValue>
+      ),
   });
   return (
     <PlatformPanel
@@ -138,15 +150,19 @@ export function PlatformGitOpsPanel({
       icon={<GitOpsIcon fontSize="inherit" />}
       footnote={footnote}
     >
-      <Flex direction="column" gap="3">
-        {source.errorMessage && (
-          <CopyableErrorAlert
-            title={`Could not read the GitOps source in ${installationName}`}
-            message={source.errorMessage}
-          />
-        )}
+      {copyableError ? (
+        <Flex direction="column" gap="3">
+          {source.errorMessage && (
+            <CopyableErrorAlert
+              title={`Could not read the GitOps source in ${installationName}`}
+              message={source.errorMessage}
+            />
+          )}
+          <FactList facts={facts} labelWidth={LABEL_WIDTH} size="medium" />
+        </Flex>
+      ) : (
         <FactList facts={facts} labelWidth={LABEL_WIDTH} size="medium" />
-      </Flex>
+      )}
     </PlatformPanel>
   );
 }

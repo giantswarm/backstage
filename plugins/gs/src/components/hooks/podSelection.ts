@@ -30,8 +30,3 @@ export function selectPods(
   }
   return parts.length === 1 ? parts[0] : `(${parts.join(' or ')})`;
 }
-
-/** The pods a legacy page asks about: any named `<name>-…`. */
-export function podsNamedAfter(name: string): PodSelection {
-  return { named: `${name}-.*` };
-}

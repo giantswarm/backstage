@@ -2,12 +2,13 @@ import {
   App,
   HelmRelease,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
+import { getWorkloadPodPrefix } from '../deployments/utils/getWorkloadIdentifiers';
 import {
   appReleaseName,
-  getWorkloadPodPrefix,
   helmReleaseName,
   shortenReleaseName,
-} from './getWorkloadIdentifiers';
+  softwarePodPrefix,
+} from './releaseNames';
 
 const release = (spec: object, status?: object) =>
   new HelmRelease(
@@ -32,8 +33,12 @@ describe('helmReleaseName', () => {
     expect(helmReleaseName(release({ targetNamespace: 'apps' }))).toBe(
       'apps-podinfo',
     );
-    expect(getWorkloadPodPrefix(release({ targetNamespace: 'apps' }))).toBe(
+    expect(softwarePodPrefix(release({ targetNamespace: 'apps' }))).toBe(
       'apps-podinfo',
+    );
+    // The classic pages read it as they always have.
+    expect(getWorkloadPodPrefix(release({ targetNamespace: 'apps' }))).toBe(
+      'podinfo',
     );
   });
 

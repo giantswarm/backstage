@@ -35,6 +35,7 @@ describe('PlatformGitOpsPanel', () => {
         resource={release}
         installationName="meadow"
         footnote="Changes to this app go through this repository."
+        copyableError
       />,
     );
     const alert = screen.getByRole('alert');
@@ -49,5 +50,20 @@ describe('PlatformGitOpsPanel', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('—')).toBeInTheDocument();
     expect(screen.queryByText('n/a')).not.toBeInTheDocument();
+  });
+
+  it('says it in the Source fact by default, as the cluster page always has', async () => {
+    await renderInTestApp(
+      <PlatformGitOpsPanel
+        resource={release}
+        installationName="meadow"
+        footnote="Changes to this cluster go through this repository."
+      />,
+    );
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(
+      screen.queryByText('Could not read the GitOps source in meadow'),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText('—')).not.toBeInTheDocument();
   });
 });

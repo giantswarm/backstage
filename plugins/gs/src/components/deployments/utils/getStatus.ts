@@ -29,18 +29,30 @@ function getAppStatus(app: App) {
   return status?.release.status;
 }
 
-function getHelmReleaseStatus(helmRelease: HelmRelease) {
+export type StatusOptions = {
+  /**
+   * Whether a HelmRelease with a `Remediated` condition is Failed, as
+   * helm-controller counts it (a rollback or uninstall that followed a
+   * failed release). The Software section's pages pass it; the classic
+   * pages read the status as they always have.
+   */
+  remediatedIsFailed?: boolean;
+};
+
+function getHelmReleaseStatus(
+  helmRelease: HelmRelease,
+  { remediatedIsFailed = false }: StatusOptions,
+) {
   const conditions = helmRelease.getStatusConditions();
   if (!conditions) {
     return undefined;
   }
 
-  // helm-controller counts any Remediated condition as an error: a
-  // rollback or uninstall that followed a failed release.
   if (
     conditions.some(
       c =>
-        (c.type === 'Ready' && c.status === 'False') || c.type === 'Remediated',
+        (c.type === 'Ready' && c.status === 'False') ||
+        (remediatedIsFailed && c.type === 'Remediated'),
     )
   ) {
     return HelmReleaseStatuses.Failed;
@@ -61,20 +73,26 @@ function getHelmReleaseStatus(helmRelease: HelmRelease) {
   return HelmReleaseStatuses.Unknown;
 }
 
-export function getStatus(deployment: App | HelmRelease) {
+export function getStatus(
+  deployment: App | HelmRelease,
+  options: StatusOptions = {},
+) {
   if (deployment instanceof App) {
     return getAppStatus(deployment);
   }
 
   if (deployment instanceof HelmRelease) {
-    return getHelmReleaseStatus(deployment);
+    return getHelmReleaseStatus(deployment, options);
   }
 
   return undefined;
 }
 
-export function getAggregatedStatus(deployment: App | HelmRelease) {
-  const status = getStatus(deployment);
+export function getAggregatedStatus(
+  deployment: App | HelmRelease,
+  options: StatusOptions = {},
+) {
+  const status = getStatus(deployment, options);
 
   if (!status) {
     return undefined;

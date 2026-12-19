@@ -11,6 +11,7 @@ jest.mock('../../hooks', () => ({
     catalogEntities: [],
     catalogEntitiesMap: {},
     isLoading: false,
+    isReading: false,
     error: new Error('The catalog answered 500'),
   }),
 }));

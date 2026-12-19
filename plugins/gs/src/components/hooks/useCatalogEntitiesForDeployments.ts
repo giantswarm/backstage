@@ -29,7 +29,10 @@ export function useCatalogEntitiesForDeployments() {
       return {
         catalogEntities: [],
         catalogEntitiesMap: {} as Record<string, Entity>,
-        isLoading,
+        // For the Software section's pages: whether the components are
+        // still being read, and why they could not be. The classic pages
+        // read none of these.
+        isReading: isLoading,
         error,
       };
     }
@@ -54,6 +57,7 @@ export function useCatalogEntitiesForDeployments() {
       catalogEntities,
       catalogEntitiesMap,
       isLoading,
+      isReading: isLoading,
       error,
     };
   }, [catalogEntities, isLoading, error]);

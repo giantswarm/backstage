@@ -40,6 +40,26 @@ export function releaseKey({
   return `${installationName}/${kind.toLowerCase()}/${namespace}/${name}`;
 }
 
+/**
+ * The HelmRelease helm-controller's labels name as having installed a
+ * workload (`helm.toolkit.fluxcd.io/name` and `/namespace`), where
+ * kube-state-metrics reports them on its labels series.
+ */
+export function fluxOwnerOf(
+  workload: MimirWorkload,
+): { name: string; namespace?: string } | undefined {
+  for (const { labels } of workload.rawMetrics) {
+    const name = labels.label_helm_toolkit_fluxcd_io_name;
+    if (name) {
+      return {
+        name,
+        namespace: labels.label_helm_toolkit_fluxcd_io_namespace,
+      };
+    }
+  }
+  return undefined;
+}
+
 /** How a workload was told to belong to its release. */
 export type ClaimedBy = 'owner' | 'instance' | 'name';
 
@@ -94,8 +114,8 @@ function nameMatch(
  * workload's cluster and namespace:
  *
  * 1. The owner relation: the HelmRelease helm-controller's labels name
- *    (`helm.toolkit.fluxcd.io/name` and `/namespace`, read into
- *    `fluxOwner`), where kube-state-metrics reports them.
+ *    (`helm.toolkit.fluxcd.io/name` and `/namespace`,
+ *    {@link fluxOwnerOf}), where kube-state-metrics reports them.
  * 2. The instance label Helm sets, `app.kubernetes.io/instance`: the
  *    release of that name.
  * 3. Without either, or with an instance label that names none of them,
@@ -153,7 +173,7 @@ export function attributeWorkloads(
         ),
       ) ?? [];
     const labels = workload.kubeLabels;
-    const { fluxOwner } = workload;
+    const fluxOwner = fluxOwnerOf(workload);
     if (fluxOwner) {
       const owner = candidates.find(
         release =>

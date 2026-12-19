@@ -1,5 +1,5 @@
-import { type PodSelection, podsNamedAfter, selectPods } from './podSelection';
 import { useMemo } from 'react';
+import { type PodSelection, selectPods } from './podSelection';
 import {
   useMimirQuery,
   MimirQueryResponse,
@@ -56,8 +56,25 @@ export function resourceUsageQueries(
   clusterName: string | undefined,
   namespace: string,
   deploymentName: string,
-  /** The pods to ask about; any pod named `<deploymentName>-…` by default. */
-  pods: PodSelection = podsNamedAfter(deploymentName),
+) {
+  const labelSelector = `cluster_id="${clusterName}",namespace="${namespace}",pod=~"${deploymentName}-.*",container!=""`;
+  return {
+    cpuUsageQuery: `sum(rate(${ContainerCpuUsageSecondsTotal.name}{${labelSelector}}[5m]))`,
+    memoryUsageQuery: `sum(avg_over_time(${ContainerMemoryWorkingSetBytes.name}{${labelSelector}}[5m]))`,
+    requestsQuery: `sum by (resource)(${KubePodContainerResourceRequests.name}{${labelSelector},resource=~"cpu|memory"})`,
+    limitsQuery: `sum by (resource)(${KubePodContainerResourceLimits.name}{${labelSelector},resource=~"cpu|memory"})`,
+  };
+}
+
+/**
+ * The same queries for the pods a selection names ({@link PodSelection}),
+ * joined on their owners or matched by name, for the Software section's
+ * pages; the classic pages keep {@link resourceUsageQueries}.
+ */
+export function resourceUsageQueriesOfPods(
+  clusterName: string | undefined,
+  namespace: string,
+  pods: PodSelection,
 ) {
   const labelSelector = `cluster_id="${clusterName}",namespace="${namespace}",container!=""`;
   const of = (select: (extra: string) => string) => selectPods(pods, select);
@@ -74,7 +91,10 @@ export function useMimirResourceUsage(options: {
   clusterName: string | undefined;
   namespace: string;
   deploymentName: string;
-  /** The pods to ask about; any pod named `<deploymentName>-…` by default. */
+  /**
+   * The pods to ask about, for the Software section's pages; by default,
+   * as the classic pages ask, any pod named `<deploymentName>-…`.
+   */
   pods?: PodSelection;
   refetchInterval?: number | false;
   enabled?: boolean;
@@ -92,8 +112,9 @@ export function useMimirResourceUsage(options: {
   const isEnabled = Boolean(
     enabled && clusterName && namespace && deploymentName,
   );
-  const { cpuUsageQuery, memoryUsageQuery, requestsQuery, limitsQuery } =
-    resourceUsageQueries(clusterName, namespace, deploymentName, pods);
+  const { cpuUsageQuery, memoryUsageQuery, requestsQuery, limitsQuery } = pods
+    ? resourceUsageQueriesOfPods(clusterName, namespace, pods)
+    : resourceUsageQueries(clusterName, namespace, deploymentName);
 
   const {
     data: cpuUsageData,

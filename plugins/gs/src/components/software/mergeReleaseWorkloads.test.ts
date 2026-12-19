@@ -1,11 +1,11 @@
-import type { MimirWorkload } from '../../hooks/useMimirWorkloads';
-import type { ReleaseRef } from '../../software/workloadAttribution';
+import type { MimirWorkload } from '../hooks/useMimirWorkloads';
+import type { DeploymentData } from '../deployments/DeploymentsDataProvider/utils';
 import {
-  mergeReleaseWorkloads,
   mergeWorkloads,
   workloadToDeploymentData,
-} from './mimirUtils';
-import type { DeploymentData } from './utils';
+} from '../deployments/DeploymentsDataProvider/mimirUtils';
+import { mergeReleaseWorkloads } from './mergeReleaseWorkloads';
+import type { ReleaseRef } from './workloadAttribution';
 
 const workload = (name: string, replicas = 1): MimirWorkload => ({
   installationName: 'meadow',
@@ -32,7 +32,6 @@ const app: DeploymentData = {
   version: '4.11.0',
   attemptedVersion: '4.11.0',
   chartName: 'ingress-nginx',
-  releaseName: 'ingress-nginx',
   apiVersion: 'application.giantswarm.io/v1alpha1',
 };
 const ref: ReleaseRef = {

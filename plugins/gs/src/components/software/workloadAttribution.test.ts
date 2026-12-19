@@ -56,7 +56,18 @@ function attribute(releases: ReleaseRef[], workloads: MimirWorkload[]) {
 describe('attributeWorkloads', () => {
   it('gives a workload to the HelmRelease helm-controller’s labels name, first', () => {
     const labelled = workload('checkout', {
-      fluxOwner: { name: 'payments', namespace: 'org-shop' },
+      // helm-controller's labels, as kube-state-metrics reports them on
+      // the workload's labels series.
+      rawMetrics: [
+        {
+          metricName: 'kube_deployment_labels',
+          labels: {
+            label_helm_toolkit_fluxcd_io_name: 'payments',
+            label_helm_toolkit_fluxcd_io_namespace: 'org-shop',
+          },
+          value: 1,
+        },
+      ],
       kubeLabels: { 'app.kubernetes.io/instance': 'checkout' },
     });
     expect(

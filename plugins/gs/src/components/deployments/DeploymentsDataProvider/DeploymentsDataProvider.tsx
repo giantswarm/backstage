@@ -27,12 +27,10 @@ import {
   findShownClusters,
   incompleteInstallationsOf,
 } from './utils';
-import {
-  mergeReleaseWorkloads,
-  mergeWorkloads,
-  workloadToDeploymentData,
-} from './mimirUtils';
+import { mergeWorkloads, workloadToDeploymentData } from './mimirUtils';
+import { mergeReleaseWorkloads } from '../../software/mergeReleaseWorkloads';
 import { releaseRefOf } from '../../software/releaseRefs';
+import { SOFTWARE_STATUS_OPTIONS } from '../../software/softwareStatus';
 import {
   App,
   HelmRelease,
@@ -105,12 +103,13 @@ type DeploymentsDataProviderProps = {
   installations?: string[];
   clusterName?: string;
   /**
-   * How workloads are matched to Apps and HelmReleases: `release`, the
-   * Software section's rule, shared with an app's page
-   * (`attributeWorkloads`); by default the Deployments list's own
-   * (`mergeWorkloads`).
+   * `software` for the Software section's Apps list: workloads matched to
+   * Apps and HelmReleases by the rule an app's page shares
+   * (`attributeWorkloads`), and statuses read as its pages read them
+   * (`SOFTWARE_STATUS_OPTIONS`). By default, the classic pages' own:
+   * `mergeWorkloads` and the status as they always read it.
    */
-  workloadMatching?: 'release';
+  variant?: 'software';
   children: ReactNode;
 };
 
@@ -119,7 +118,7 @@ export const DeploymentsDataProvider = ({
   initialInstallations,
   installations,
   clusterName,
-  workloadMatching,
+  variant,
   children,
 }: DeploymentsDataProviderProps) => {
   const [pickedInstallations, setActiveInstallations] = useState<string[]>(
@@ -269,6 +268,9 @@ export const DeploymentsDataProvider = ({
           deployment: resource,
           ociRepository,
           catalogEntitiesMap,
+          ...(variant === 'software' && {
+            statusOptions: SOFTWARE_STATUS_OPTIONS,
+          }),
         }),
       );
       return acc;
@@ -284,7 +286,7 @@ export const DeploymentsDataProvider = ({
     // Merge Mimir workloads: enrich CRD entries with metrics, keep unmatched as standalone
     const mimirData = filteredMimirWorkloads.map(workloadToDeploymentData);
 
-    if (workloadMatching === 'release') {
+    if (variant === 'software') {
       return mergeReleaseWorkloads(
         k8sData.map((data, index) => ({
           data,
@@ -296,7 +298,7 @@ export const DeploymentsDataProvider = ({
     }
     return mergeWorkloads(k8sData, mimirData, catalogEntitiesMap);
   }, [
-    workloadMatching,
+    variant,
     isLoading,
     appResources,
     helmReleaseResources,
