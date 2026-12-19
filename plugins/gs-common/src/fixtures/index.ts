@@ -9,6 +9,7 @@ export {
   AGENT_STATES,
   CONNECTOR_STATES,
   DAY,
+  FIXTURE_CONNECTOR_FAMILY,
   FOREIGN_ORGANIZATION,
   FOREIGN_PUBLIC_AGENT,
   FIXTURE_UPDATE_CONNECTOR,
@@ -167,6 +168,11 @@ export {
   type FixtureAppUsage,
   type FixtureWorkloadKind,
 } from './appBuilders';
+export {
+  buildCatalogEntities,
+  type FixtureCatalogEntity,
+  type FixtureCatalogSettings,
+} from './catalogBuilders';
 export {
   FIXTURE_INDEX_PAGES,
   type FixtureIndexPage,

@@ -670,6 +670,11 @@ describe('getTelemetryPageViewPayload', () => {
     ],
     ['/software', { page: 'Software', view: 'redirect' }, '/software'],
     ['/software/apps', { page: 'Software', view: 'apps' }, '/software/apps'],
+    [
+      '/software/catalog',
+      { page: 'Software', view: 'catalog' },
+      '/software/catalog',
+    ],
     ['/software/x', { page: 'Software', view: 'redirect' }, '/software/*'],
     [
       '/software/apps/meadow',
@@ -1065,6 +1070,7 @@ describe('getTelemetryPageViewPayload', () => {
       '/software/apps',
       '/software/apps/meadow/app/giantswarm/kyverno',
       '/software/apps/meadow/deployment/thyme-juniper/payments/payments-api',
+      '/software/catalog',
       '/customize/agents',
       '/customize/skills',
       '/customize/connectors',

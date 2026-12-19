@@ -9,16 +9,14 @@ import {
   type ColumnConfig,
   Flex,
   Link,
-  SearchField,
   type SortDescriptor,
   Table,
   Text,
 } from '@backstage/ui';
 import {
   type CatalogFacet,
-  CatalogFilterBar,
   CatalogNoMatch,
-  ColumnPicker,
+  ListToolbar,
   EmptyStateCard,
   formatLocalDateFull,
   getRelativeDate,
@@ -223,14 +221,6 @@ const MIN_WIDTHS: Record<SoftwareAppColumn, number> = {
   replicas: 104,
   updated: 152,
 };
-
-/**
- * The widest the search grows. The page is full width (`ShellPage`'s
- * `width="full"`), so the field grows past the clusters list's 360px with the
- * row, but stops at about 60 characters: a query is a few words, and a field
- * across a wide screen reads as a banner, not a search.
- */
-const SEARCH_MAX_WIDTH = 480;
 
 /** One short unit on one line: a date, a count. */
 const NO_WRAP = { whiteSpace: 'nowrap' } as const;
@@ -649,40 +639,27 @@ export function SoftwareAppsPanel() {
 
   return (
     <Flex direction="column" gap="4">
-      {showChrome && (
-        // The search on a row of its own, as on the clusters list: beside
-        // the dropdowns it pushed them onto a second row at laptop width.
-        <div style={{ maxWidth: isPhone ? undefined : SEARCH_MAX_WIDTH }}>
-          <SearchField
-            aria-label="Search apps"
-            placeholder="Search apps"
-            value={search}
-            onChange={setSearch}
-          />
-        </div>
-      )}
-      {(showChrome || !isPhone) && (
-        // The column picker at the end of the filter bar, level with its
-        // first row when the dropdowns wrap.
-        <Flex align="start" gap="2">
-          {showChrome && (
-            <CatalogFilterBar
-              dimensions={filters.dimensions}
-              onSelect={filters.select}
-              onClear={filters.clear}
-            />
-          )}
-          {!isPhone && (
-            <div style={{ marginLeft: 'auto', flex: 'none' }}>
-              <ColumnPicker
-                options={PICKER_OPTIONS}
-                visible={visibleColumns}
-                onChange={setVisibleColumns}
-              />
-            </div>
-          )}
-        </Flex>
-      )}
+      <ListToolbar
+        search={
+          showChrome
+            ? { label: 'Search apps', value: search, onChange: setSearch }
+            : undefined
+        }
+        filters={
+          showChrome
+            ? {
+                dimensions: filters.dimensions,
+                onSelect: filters.select,
+                onClear: filters.clear,
+              }
+            : undefined
+        }
+        columns={{
+          options: PICKER_OPTIONS,
+          visible: visibleColumns,
+          onChange: setVisibleColumns,
+        }}
+      />
       <UnlistedEnvironments everything={false} />
       <IncompleteEnvironments />
       {sorted.length === 0 ? (

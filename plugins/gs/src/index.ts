@@ -50,6 +50,7 @@ export {
   SoftwareAppsPanel,
   SoftwareAppsProvider,
   SoftwareLinksProvider,
+  SoftwareCatalogPanel,
   useSoftwareAppsCount,
 } from './components/software';
 export type {

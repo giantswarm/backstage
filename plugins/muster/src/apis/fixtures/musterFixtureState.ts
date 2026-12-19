@@ -187,6 +187,12 @@ type StoredConnector = {
   connectingUntil?: number;
 };
 
+/** The first tool of each name, in order. */
+function uniqueByName(tools: ToolSummary[]): ToolSummary[] {
+  const seen = new Set<string>();
+  return tools.filter(tool => !seen.has(tool.name) && seen.add(tool.name));
+}
+
 /** What muster serves in one installation now, worked out once per change. */
 export type MusterFixtureSnapshot = {
   /** The connectors in their states now. */
@@ -307,6 +313,8 @@ export class MusterFixtureState {
       const served = [
         ...connectors,
         ...inInstallation(this.data.organizationConnectors ?? [], installation),
+        // A family's instances, which the pages list as one connector.
+        ...inInstallation(this.data.connectorFamilies ?? [], installation),
       ];
       // One connector starts reviewed, so the Tools tab and the edit's Test &
       // Tools step show settings, a blocked tool and a New one.
@@ -487,7 +495,9 @@ export class MusterFixtureState {
     const value: MusterFixtureSnapshot = {
       connectors,
       served,
-      connectorTools: connectors.flatMap(connectorToolsOf),
+      // By name: a family's instances share their tools' names, which
+      // muster serves and counts once.
+      connectorTools: uniqueByName(connectors.flatMap(connectorToolsOf)),
       workflows: store.workflows,
       executions: store.executions,
       recorded: store.recorded,

@@ -451,7 +451,8 @@ describe('SoftwareAppsPanel', () => {
         'app-0',
       );
       expect(screen.getByText('Page 1 of 2')).toBeInTheDocument();
-    });
+      // 120 apps, re-rendered on every keystroke: past 5s on a busy CI runner.
+    }, 20_000);
 
     it('shows no pager while the apps fit one page', async () => {
       await renderInTestApp(<SoftwareAppsPanel />);

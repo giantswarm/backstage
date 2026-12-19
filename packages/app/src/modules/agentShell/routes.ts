@@ -57,6 +57,12 @@ export const softwareAppsRouteRef = createSubRouteRef({
   path: '/apps',
 });
 
+/** The Software section's software catalog, `/software/catalog`. */
+export const softwareCatalogRouteRef = createSubRouteRef({
+  parent: softwareRouteRef,
+  path: '/catalog',
+});
+
 /**
  * An App's or a HelmRelease's page in the Software section,
  * `/software/apps/<installation>/<kind>/<namespace>/<name>`: where its

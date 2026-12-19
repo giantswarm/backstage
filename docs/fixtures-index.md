@@ -72,6 +72,7 @@ Where fixture mode's base data set shows each state, by page: the item's name, w
 | Rush Laurel      | Deactivated: no tools, and Turn on in the connector’s menu.                                                             | `/customize/connectors/meadow/rush-laurel`      |
 | Foxglove Campion | Disconnected: its tools cannot be shown.                                                                                | `/customize/connectors/meadow/foxglove-campion` |
 | Sedge Linden     | Failed: no tools, as the server did not answer within the timeout.                                                      | `/customize/connectors/meadow/sedge-linden`     |
+| Hedgerow         | A connector of 6 instances, 5 of them connected: Partly connected above the Tools tab's search, with View instances.    | `/customize/connectors/meadow/hedgerow`         |
 
 ## An organization's connector
 
@@ -218,6 +219,23 @@ Where fixture mode's base data set shows each state, by page: the item's name, w
 | gone                                               | An address that names no App: No App gone in meadow, with Back to apps.                                                                          | `/software/apps/meadow/app/giantswarm/gone`                                                                  |
 | nowhere                                            | An environment the portal does not know: No environment, with Back to apps.                                                                      | `/software/apps/nowhere/app/giantswarm/kyverno`                                                              |
 | error                                              | Every read fails: Could not read kyverno, with Try again and Back to apps.                                                                       | `/software/apps/meadow/app/giantswarm/kyverno?fixtures=error`                                                |
+
+## Software catalog
+
+`/software/catalog`
+
+| Name             | Shows                                                 | Path                                                  |
+| ---------------- | ----------------------------------------------------- | ----------------------------------------------------- |
+| platform         | A group, an owner the Owner filter offers.            | `/software/catalog?kind=group&q=platform`             |
+| payments-api     | A component with a title, its name under it.          | `/software/catalog?kind=component&q=payments-api`     |
+| orders           | A component with a description too long for its cell. | `/software/catalog?kind=component&q=orders`           |
+| legacy-billing   | A deprecated component.                               | `/software/catalog?kind=component&q=legacy-billing`   |
+| design-system    | A component with more tags than fit its cell.         | `/software/catalog?kind=component&q=design-system`    |
+| recommendations  | An experimental component a user owns.                | `/software/catalog?kind=component&q=recommendations`  |
+| metrics-exporter | A component in a namespace other than default.        | `/software/catalog?kind=component&q=metrics-exporter` |
+| alert-router     | A component without a description.                    | `/software/catalog?kind=component&q=alert-router`     |
+| search           | A component without tags.                             | `/software/catalog?kind=component&q=search`           |
+| payments-openapi | An API.                                               | `/software/catalog?kind=api&q=payments-openapi`       |
 
 ## Organizations
 

@@ -195,11 +195,17 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
   {
     title: 'Connector',
     route: '/customize/connectors/:installation/:server',
-    rows: data =>
-      firstOfEachNote(data, data.connectors, connector => ({
+    rows: data => [
+      ...firstOfEachNote(data, data.connectors, connector => ({
         name: connector.displayName,
         path: `/customize/connectors/${connector.installation}/${connector.name}`,
       })),
+      // A family's page is at its family's name, not an instance's.
+      ...firstOfEachNote(data, data.connectorFamilies ?? [], connector => ({
+        name: connector.displayName,
+        path: `/customize/connectors/${connector.installation}/${connector.family ?? connector.name}`,
+      })),
+    ],
   },
   {
     title: "An organization's connector",
@@ -434,6 +440,22 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
         path: '/software/apps/meadow/app/giantswarm/kyverno?fixtures=error',
       },
     ],
+  },
+  {
+    // Rows do not open a page yet: each state is a row of the list, found
+    // by its kind and its name in the search, both kept in the address.
+    title: 'Software catalog',
+    route: '/software/catalog',
+    rows: data =>
+      firstOfEach(
+        data.catalogEntities.flatMap(entity =>
+          entity.shows ? [{ ...entity, shows: entity.shows }] : [],
+        ),
+        entity => ({
+          name: entity.name,
+          path: `/software/catalog?kind=${entity.kind.toLowerCase()}&q=${entity.name}`,
+        }),
+      ),
   },
   {
     // What the person may do on the list, by scenario: Create organization

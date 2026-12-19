@@ -11,3 +11,4 @@ export type {
   SoftwareAppAddress,
   WorkloadAppAddress,
 } from './softwareAppAddress';
+export { SoftwareCatalogPanel } from './SoftwareCatalogPanel';
