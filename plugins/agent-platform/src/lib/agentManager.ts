@@ -324,6 +324,8 @@ export type AgentApprovalChange = {
   default?: AgentApprovalSetting | '';
   /** As {@link AgentUpdate.expectedGeneration}. */
   expectedGeneration?: number;
+  /** As {@link AgentUpdate.etag}. */
+  etag?: string;
 };
 
 /** `set_agent_approval`: the list after it, the grants that hold, the ones dropped. */
@@ -550,6 +552,92 @@ export class AgentManagerError extends Error {
   ) {
     super(message, options);
   }
+}
+
+/** What a proposal refusal after earlier proposals of the same change begins with. */
+export const PROPOSED_BEFORE_REFUSAL_PREFIX = 'Proposed:';
+
+/**
+ * A refusal in mode `commit` after earlier writes of the same change opened
+ * their pull requests: nothing changed live, and those pull requests stay
+ * open (`opened`), so the page shows them beside the refusal.
+ */
+export class PartialProposalError extends AgentManagerError {
+  constructor(
+    code: AgentManagerErrorCode,
+    /** The tool that refused. */
+    failedTool: string,
+    /** agent-manager's refusal. */
+    reason: string,
+    /** What the earlier writes answered, each with its pull request. */
+    readonly opened: CommitAgentResult[],
+    options?: ErrorOptions,
+  ) {
+    super(
+      code,
+      `${PROPOSED_BEFORE_REFUSAL_PREFIX} ${opened.length === 1 ? 'one pull request' : `${opened.length} pull requests`} with part of the change, listed below; nothing changed live. Not proposed (${failedTool} refused it): the rest of the change. ${reason}`,
+      options,
+    );
+  }
+}
+
+const OPENED_BEFORE = Symbol('openedBefore');
+
+/**
+ * A failure in mode `commit` after earlier writes of the same change opened
+ * their pull requests, whatever it is: an agent-manager refusal becomes a
+ * {@link PartialProposalError}; anything else (muster not connected, the
+ * portal session ended, the network) stays what it is, so the page still
+ * offers the sign-in, and carries the pull requests ({@link openedBefore}).
+ */
+export function proposalFailure(
+  error: unknown,
+  failedTool: string,
+  answered: CommitAgentResult[],
+): unknown {
+  // Only an answer naming its pull request opened one: Git may already hold
+  // a write's part (a commit without a pull request), or a write may name no
+  // commit at all; neither leaves anything to show or to keep from retrying.
+  const opened = answered.filter(answer => Boolean(answer.commit?.pullRequest));
+  if (opened.length === 0) {
+    return error;
+  }
+  if (error instanceof PartialProposalError) {
+    return error;
+  }
+  if (error instanceof AgentManagerError) {
+    return new PartialProposalError(
+      error.code,
+      failedTool,
+      refusalReason(error),
+      opened,
+      { cause: error },
+    );
+  }
+  if (error instanceof Error) {
+    Object.defineProperty(error, OPENED_BEFORE, { value: opened });
+  }
+  return error;
+}
+
+/** The pull requests a proposal opened before it failed, if any. */
+export function openedBefore(error: unknown): CommitAgentResult[] | undefined {
+  if (error instanceof PartialProposalError) {
+    return error.opened;
+  }
+  if (error instanceof Error) {
+    return (error as Error & { [OPENED_BEFORE]?: CommitAgentResult[] })[
+      OPENED_BEFORE
+    ];
+  }
+  return undefined;
+}
+
+/** Whether a refusal came after earlier pull requests of the same change opened. */
+export function proposedBeforeRefusal(
+  failure: { message: string } | undefined,
+): boolean {
+  return failure?.message.startsWith(PROPOSED_BEFORE_REFUSAL_PREFIX) ?? false;
 }
 
 /**
@@ -845,10 +933,17 @@ export type AgentManagerAgent = {
   /** The agent's grants that hold. */
   grants?: AgentApprovalGrant[];
   /**
-   * The HelmRelease's `metadata.generation` as read: what a write's `expectedGeneration` names. Read through
-   * `agentGenerationOf`.
+   * The HelmRelease's `metadata.generation` as read: what a write's
+   * `expectedGeneration` names on an agent-manager without `etag`. Read
+   * through `agentPreconditionOf`.
    */
   generation?: number;
+  /**
+   * The release's opaque etag as read (giantswarm/agent-manager#705): what a
+   * write's `etag` names, in place of `expectedGeneration`. Read through
+   * `agentPreconditionOf`.
+   */
+  etag?: string;
   /** True when the agent's chart takes approval settings (`tools`, `default`). */
   approvalSettings?: boolean;
   /**
@@ -1018,9 +1113,15 @@ export type AgentUpdate = {
   tools?: AgentToolEntry[];
   /**
    * The release's generation the update was composed from: agent-manager
-   * refuses the write with a `conflict` when the release moved since.
+   * refuses the write with a `conflict` when the release moved since. Sent
+   * only to an agent-manager that reports no `etag`.
    */
   expectedGeneration?: number;
+  /**
+   * The release's etag the update was composed from: agent-manager refuses
+   * the write with a `conflict` when the release moved since.
+   */
+  etag?: string;
   /** Replaces the whole list; an empty list clears it. */
   egress?: string[];
   /** Replaces the whole list; an empty list clears it. */
@@ -1060,6 +1161,11 @@ export type UpdateAgentResult = {
   sessionsUpdated?: boolean;
   /** What agent-manager could not finish, in its words. */
   warnings?: string[];
+  /**
+   * Set by the portal's client, not agent-manager: the last write carried a
+   * precondition, so a write after it must carry one too.
+   */
+  conditioned?: boolean;
 };
 
 /**
@@ -1093,6 +1199,7 @@ export function splitAgentUpdate(update: AgentUpdate): {
       key === 'namespace' ||
       key === 'name' ||
       key === 'expectedGeneration' ||
+      key === 'etag' ||
       value === undefined
     ) {
       continue;
@@ -1137,26 +1244,109 @@ export type DeleteAgentResult = {
 };
 
 /**
- * The release generation `get_agent` reports, the precondition of a write;
- * undefined from an agent-manager that reports none (then no precondition
- * is sent). One place, so the field's final name is a one-line change.
+ * A write's precondition: the release's `etag` as read, or, from an
+ * agent-manager that reports none (before giantswarm/agent-manager#705), its
+ * generation as `expectedGeneration`. Never both.
  */
-export function agentGenerationOf(
-  agent: Pick<AgentManagerAgent, 'generation'> | undefined,
-): number | undefined {
-  return typeof agent?.generation === 'number' ? agent.generation : undefined;
+export type AgentWritePrecondition =
+  | { etag: string; expectedGeneration?: never }
+  | { expectedGeneration: number; etag?: never };
+
+/**
+ * The precondition of a write composed from what `get_agent` (or a write's
+ * answer) reports: its `etag`, else its generation; undefined from an
+ * agent-manager that reports neither (then no precondition is sent).
+ */
+export function agentPreconditionOf(
+  agent: Pick<AgentManagerAgent, 'generation' | 'etag'> | undefined,
+): AgentWritePrecondition | undefined {
+  if (typeof agent?.etag === 'string' && agent.etag !== '') {
+    return { etag: agent.etag };
+  }
+  if (typeof agent?.generation === 'number') {
+    return { expectedGeneration: agent.generation };
+  }
+  return undefined;
+}
+
+/** The precondition a write's arguments carry, if any. */
+export function preconditionOf(args: {
+  etag?: string;
+  expectedGeneration?: number;
+}): AgentWritePrecondition | undefined {
+  if (args.etag !== undefined) {
+    return { etag: args.etag };
+  }
+  if (args.expectedGeneration !== undefined) {
+    return { expectedGeneration: args.expectedGeneration };
+  }
+  return undefined;
+}
+
+/** A write's arguments without their precondition. */
+export function withoutPrecondition<
+  T extends { etag?: string; expectedGeneration?: number },
+>(args: T): Omit<T, 'etag' | 'expectedGeneration'> {
+  const { etag: _etag, expectedGeneration: _generation, ...rest } = args;
+  return rest;
+}
+
+/** How the pages head a stale-write conflict ({@link isStaleWriteConflict}). */
+export const STALE_AGENT_TITLE = 'This agent changed since you opened it';
+
+/**
+ * A write's refusal as a dialog says it: a stale etag or generation in one
+ * sentence whatever its wording, with what to do again (`retry`); anything
+ * else in agent-manager's words.
+ */
+export function agentWriteRefusalMessage(
+  failure: { code?: AgentManagerErrorCode; message: string },
+  retry: string,
+): string {
+  return isStaleWriteConflict(failure)
+    ? `${STALE_AGENT_TITLE}. Nothing was changed. Close this dialog, reload the agent and ${retry} again.`
+    : failure.message;
+}
+
+/**
+ * The refusal of a chained write whose predecessor named no version of the
+ * agent; worded so the pages read it as the stale-write conflict
+ * ({@link isStaleWriteConflict}).
+ */
+export const UNVERSIONED_WRITE =
+  'The agent may have changed since the write before, which named no version of it, so the rest was not written over a possible change by someone else. Reload the agent and make the rest of the change again.';
+
+/**
+ * The reason a message about part of a change quotes for the part refused: a
+ * stale etag or generation in one sentence whatever its wording (still read
+ * as stale by {@link isStaleWriteConflict}); anything else in
+ * agent-manager's words.
+ */
+export function refusalReason(failure: {
+  code?: AgentManagerErrorCode;
+  message: string;
+}): string {
+  return isStaleWriteConflict(failure) && failure.message !== UNVERSIONED_WRITE
+    ? `${STALE_AGENT_TITLE}: someone changed it since it was read.`
+    : failure.message;
 }
 
 /**
  * Whether a refusal is agent-manager's stale-write `conflict`: the agent
- * changed since the form read it.
+ * changed since the form read it, by a stale `expectedGeneration` or a stale
+ * `etag` (whose refusal is the Kubernetes "the object has been modified").
+ * Matched on the refusals' own sentences, never a bare word: an agent or
+ * release name such as `etag-reader` appears in other conflicts too (a
+ * release file missing from agent-manager's directory).
  */
 export function isStaleWriteConflict(
   failure: { code?: AgentManagerErrorCode; message: string } | undefined,
 ): boolean {
   return (
     failure?.code === 'conflict' &&
-    /generation|changed since/i.test(failure.message)
+    /changed since|expectedGeneration \d|the object has been modified/.test(
+      failure.message,
+    )
   );
 }
 
@@ -1193,4 +1383,15 @@ export function approvalRefusedAfterSave(
   failure: { message: string } | undefined,
 ): boolean {
   return failure?.message.startsWith(APPROVAL_AFTER_SAVE_PREFIX) ?? false;
+}
+
+/**
+ * Whether a refusal came after an earlier write of the same save landed: the
+ * client's split update (`PartialAgentWriteError`) and the approval write
+ * after an update both begin with what was saved.
+ */
+export function savedBeforeRefusal(
+  failure: { message: string } | undefined,
+): boolean {
+  return failure?.message.startsWith('Saved:') ?? false;
 }

@@ -80,6 +80,10 @@ type Scenario = {
    * calls without, and reports it in `auth://status`. Signed in by default.
    */
   signIn?: { done: boolean };
+  /** The version get_agent reports, per agent name. */
+  versions?: Record<string, Pick<AgentManagerAgent, 'etag' | 'generation'>>;
+  /** What update_agent refuses, per agent name. */
+  refusals?: Record<string, string>;
 };
 
 function makeMusterApi({
@@ -87,6 +91,8 @@ function makeMusterApi({
   canCommit = true,
   heldReads,
   signIn = { done: true },
+  versions = {},
+  refusals = {},
 }: Scenario = {}) {
   const callTool = jest.fn(
     async (tool: string, args: Record<string, unknown>) => {
@@ -111,11 +117,15 @@ function makeMusterApi({
             ready: true,
             managed: gitops.includes(name) ? 'gitops' : 'helmrelease',
             helmRelease: { name, namespace: args.namespace, ready: true },
+            ...versions[name],
           } as AgentManagerAgent;
         }
         case 'x_agent-manager_get_agent_status':
           return { agent: { generation: 1 } };
         case 'x_agent-manager_update_agent':
+          if (refusals[String(args.name)]) {
+            throw new Error(refusals[String(args.name)]);
+          }
           if (args.mode === 'commit') {
             return { mode: 'commit', commit: { pullRequest: PR } };
           }
@@ -196,6 +206,75 @@ beforeEach(() => {
 });
 
 describe('SkillUpdateAgentsDialog', () => {
+  it('conditions each refresh on the version of the agent it read', async () => {
+    const { callTool } = await renderDialog(
+      behind(row('triage-bot'), row('support-bot'), row('git-bot')),
+      {
+        gitops: ['git-bot'],
+        versions: {
+          'triage-bot': { etag: 'W/"triage-3"', generation: 3 },
+          'support-bot': { generation: 5 },
+          'git-bot': { etag: 'W/"git-2"', generation: 2 },
+        },
+      },
+    );
+
+    await userEvent.click(await confirmButton(/^Update 3 agents/));
+
+    await screen.findByText(/2 agents updated/);
+    expect(writes(callTool)).toEqual(
+      expect.arrayContaining([
+        {
+          namespace: 'kagent',
+          name: 'triage-bot',
+          refreshSkills: true,
+          etag: 'W/"triage-3"',
+        },
+        {
+          namespace: 'kagent',
+          name: 'support-bot',
+          refreshSkills: true,
+          expectedGeneration: 5,
+        },
+        {
+          namespace: 'kagent',
+          name: 'git-bot',
+          refreshSkills: true,
+          etag: 'W/"git-2"',
+          mode: 'commit',
+        },
+      ]),
+    );
+    expect(writes(callTool)).toHaveLength(3);
+  });
+
+  it('says in the same words that an agent changed meanwhile for a stale etag and a stale generation', async () => {
+    await renderDialog(behind(row('triage-bot'), row('support-bot')), {
+      versions: {
+        'triage-bot': { etag: 'W/"triage-3"', generation: 3 },
+        'support-bot': { generation: 5 },
+      },
+      refusals: {
+        'triage-bot':
+          'conflict: Operation cannot be fulfilled on helmreleases.helm.toolkit.fluxcd.io "triage-bot": the object has been modified; please apply your changes to the latest version and try again',
+        'support-bot':
+          'conflict: agent kagent/support-bot changed since it was read (generation 6 now, expectedGeneration 5): read it again with get_agent and apply the change to what it holds now',
+      },
+    });
+
+    await userEvent.click(await confirmButton('Update 2 agents'));
+
+    await screen.findByText(/2 not updated/);
+    expect(
+      screen.getAllByText(
+        'Not updated: This agent changed since you opened it. Nothing was changed. Close this dialog, reload the agent and update its skills again.',
+      ),
+    ).toHaveLength(2);
+    expect(
+      screen.queryByText(/has been modified|expectedGeneration 5/),
+    ).toBeNull();
+  });
+
   it('lists every agent behind with old → new commits, all selected, and updates each with refreshSkills', async () => {
     const { callTool } = await renderDialog(
       behind(row('triage-bot'), row('support-bot')),

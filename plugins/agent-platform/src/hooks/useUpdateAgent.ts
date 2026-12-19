@@ -6,9 +6,14 @@ import {
   APPROVAL_AFTER_SAVE_PREFIX,
   AgentManagerError,
   AgentManagerNotConnectedError,
-  agentGenerationOf,
-  type AgentManagerAgent,
+  agentPreconditionOf,
+  proposalFailure,
+  refusalReason,
+  preconditionOf,
+  UNVERSIONED_WRITE,
+  withoutPrecondition,
   type AgentApprovalChange,
+  type AgentWritePrecondition,
   type AgentUpdate,
   type CommitAgentResult,
   type UpdateAgentResult,
@@ -47,29 +52,31 @@ export type AgentUpdateOutcome = Partial<UpdateAgentResult> & {
  */
 export type AgentSave = AgentUpdate & { approval?: AgentApprovalChange };
 
-/** Whether an update carries a field beyond the agent's identity. */
+/** Fields of an update that only say which agent and which version of it. */
+const NOT_A_CHANGE = new Set([
+  'namespace',
+  'name',
+  'etag',
+  'expectedGeneration',
+]);
+
+/** Whether an update carries a field beyond the agent's identity and precondition. */
 function carriesFields(update: AgentUpdate): boolean {
-  return Object.keys(update).some(key => key !== 'namespace' && key !== 'name');
+  return Object.keys(update).some(key => !NOT_A_CHANGE.has(key));
 }
 
 /**
- * The precondition of the approval write: the generation the update before
- * it wrote, else the one the edit was composed from.
+ * The approval write with its precondition: the etag (or, from an older
+ * agent-manager, the generation) the update before it left, else the one the
+ * edit was composed from. None when the edit carried none.
  */
-function withGeneration(
+function withPrecondition(
   approval: AgentApprovalChange,
-  update: AgentUpdate,
-  result: { agent?: Pick<AgentManagerAgent, 'generation'> } | undefined,
+  precondition: AgentWritePrecondition | undefined,
 ): AgentApprovalChange {
-  if (update.expectedGeneration === undefined) {
-    return approval;
-  }
-  const generation = result
-    ? agentGenerationOf(result.agent)
-    : update.expectedGeneration;
-  return generation === undefined
-    ? approval
-    : { ...approval, expectedGeneration: generation };
+  return precondition
+    ? { ...withoutPrecondition(approval), ...precondition }
+    : approval;
 }
 
 /** The approval settings a change names, in a sentence. */
@@ -97,7 +104,7 @@ function approvalAfterSaveError(
       error.code,
       `${APPROVAL_AFTER_SAVE_PREFIX} Not saved (set_agent_approval refused it): ${approvalChangeLine(
         approval,
-      )}. ${error.message} Reload the agent before trying again.`,
+      )}. ${refusalReason(error)} Reload the agent before trying again.`,
       { cause: error },
     );
   }
@@ -210,35 +217,22 @@ export function useUpdateAgent(
         : undefined;
       if (approval) {
         try {
-          // After a write whose answer carries no generation, read it again:
-          // the settings must not go out unconditioned over a save by someone
-          // else in between.
-          let generation = agentGenerationOf(result?.agent);
-          if (
-            result &&
-            update.expectedGeneration !== undefined &&
-            generation === undefined
-          ) {
-            const after = await agentManager.getAgentStatus(
-              update.namespace,
-              update.name,
-            );
-            generation = agentGenerationOf(after.agent);
-            if (generation === undefined) {
-              throw new AgentManagerError(
-                'conflict',
-                "The agent's generation could not be read after the write, so the settings were not written over a possible change by someone else.",
-              );
-            }
+          const sent = preconditionOf(update);
+          const precondition = result
+            ? agentPreconditionOf(result.agent)
+            : sent;
+          // The settings go out conditioned on the version the write before
+          // produced, whether or not the edit carried one. A conditioned save
+          // whose write names none leaves nothing to condition them on: a
+          // read now could already be someone else's save, so they are not
+          // written.
+          if ((sent || result?.conditioned) && !precondition) {
+            throw new AgentManagerError('conflict', UNVERSIONED_WRITE);
           }
           const set = await agentManager.setAgentApproval(
             update.namespace,
             update.name,
-            withGeneration(
-              approval,
-              update,
-              generation === undefined ? result : { agent: { generation } },
-            ),
+            withPrecondition(approval, precondition),
           );
           return {
             ...result,
@@ -281,11 +275,19 @@ export function useUpdateAgent(
           update.namespace,
           update.name,
           // A pull request moves no generation until merged.
-          withGeneration(approval, update, undefined),
+          withPrecondition(approval, preconditionOf(update)),
           'commit',
         );
       } catch (error) {
-        throw result ? approvalAfterSaveError(error, approval) : error;
+        // The pull requests before it stay open: handed back with any
+        // failure, never said to be saved.
+        throw proposalFailure(
+          error,
+          'set_agent_approval',
+          result
+            ? [...(result.earlier ?? []), { ...result, earlier: undefined }]
+            : [],
+        );
       }
       return result
         ? {
