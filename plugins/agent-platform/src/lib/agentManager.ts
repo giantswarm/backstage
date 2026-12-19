@@ -592,8 +592,12 @@ const OPENED_BEFORE = Symbol('openedBefore');
 export function proposalFailure(
   error: unknown,
   failedTool: string,
-  opened: CommitAgentResult[],
+  answered: CommitAgentResult[],
 ): unknown {
+  // Only an answer naming its pull request opened one: Git may already hold
+  // a write's part (a commit without a pull request), or a write may name no
+  // commit at all; neither leaves anything to show or to keep from retrying.
+  const opened = answered.filter(answer => Boolean(answer.commit?.pullRequest));
   if (opened.length === 0) {
     return error;
   }

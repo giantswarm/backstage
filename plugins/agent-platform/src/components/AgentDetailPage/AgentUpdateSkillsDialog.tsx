@@ -330,7 +330,8 @@ export function AgentUpdateSkillsDialog({
   const withdrawn = isCommitted ? undefined : readOnly;
 
   const current = useMemo(() => agent?.skills ?? [], [agent]);
-  const validatedSkills = validated.result?.manifests.values.skills as
+  // A preview that finds violations answers no values.
+  const validatedSkills = validated.result?.manifests?.values?.skills as
     AgentSkillEntry[] | undefined;
   const validatedPlan = useMemo(
     () => skillRefreshPlan(current, validatedSkills),

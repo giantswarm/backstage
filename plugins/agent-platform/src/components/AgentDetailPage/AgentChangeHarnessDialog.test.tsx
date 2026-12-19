@@ -141,7 +141,17 @@ function makeMusterApi(scenario: Scenario = {}) {
       }
     },
   );
-  return { api: { callTool } as unknown as MusterApi, callTool };
+  // validate_agent takes the read's version; nothing else is described.
+  const describeTool = jest.fn(async (name: string) => {
+    if (name === 'x_agent-manager_validate_agent') {
+      return {
+        name,
+        inputSchema: { properties: { etag: {}, expectedGeneration: {} } },
+      };
+    }
+    throw new Error(`Tool not found: ${name}`);
+  });
+  return { api: { callTool, describeTool } as unknown as MusterApi, callTool };
 }
 
 const analyticsApi = mockApis.analytics.mock();

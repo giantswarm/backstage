@@ -560,7 +560,10 @@ through agent-manager.
   opened, and _Update skills_ (one agent or many from a skill) the version
   of each agent it read; a stale one says the agent changed since it was
   opened, in the same words for a stale `etag` and a stale
-  `expectedGeneration` (`agentWriteRefusalMessage`). The review
+  `expectedGeneration` (`agentWriteRefusalMessage`). Previews carry the
+  read's version only where `validate_agent` declares it (agent-manager 4.x
+  takes it on writes, not on the preview); a preview answering it stale as a
+  violation (`valid: false`, no values) is the same conflict. The review
   re-reads first and writes nothing when
   list, default, grants, generation or etag moved (agent-manager's `conflict`
   for a stale `etag` or `expectedGeneration` reads the same). Partial saves
@@ -569,7 +572,10 @@ through agent-manager.
   included, carries them too: `openedBefore`) keeps those pull requests in
   sight, held by the wizard across its steps (`proposal`),
   locks the button against proposing them twice, says nothing changed live,
-  and still asks before Close or Cancel discards the unproposed rest. `sessionsUpdated: false` or `warnings` keeps
+  and still asks before Close or Cancel discards the unproposed rest, as it
+  does while a proposal is still on its way. Only answers naming a pull
+  request count: one with no commit, or a commit Git already held, leaves the
+  refusal as it is and the proposal to retry. `sessionsUpdated: false` or `warnings` keeps
   the review open.
   With unknown schema support an agent with settings is not saved.
 

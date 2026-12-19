@@ -83,6 +83,8 @@ type Scenario = {
   reads?: AgentManagerAgent[];
   /** Holds validate_agent's answer for the read with this etag. */
   validateHeldFor?: { etag: string; held: Promise<void> };
+  /** validate_agent answers the version stale, as a violation. */
+  staleViolation?: string;
 };
 
 // As agent-manager answers it over MCP: the code, then its wrapped error.
@@ -123,6 +125,15 @@ function makeMusterApi(scenario: Scenario = {}) {
           }
           if (scenario.validateError) {
             throw scenario.validateError;
+          }
+          if (scenario.staleViolation) {
+            // As agent-manager answers a stale version: no values.
+            return {
+              valid: false,
+              errors: [scenario.staleViolation],
+              mode: 'update',
+              manifests: { ociRepository: '', helmRelease: '', values: null },
+            };
           }
           // Of the version read, which the dialog's write carries too.
           expect(withoutPrecondition(args)).toEqual({
@@ -182,9 +193,22 @@ function makeMusterApi(scenario: Scenario = {}) {
       }
     },
   );
+  // validate_agent takes the read's version; nothing else is described.
+  const describeTool = async (name: string) => {
+    if (name === 'x_agent-manager_validate_agent') {
+      return {
+        name,
+        inputSchema: { properties: { etag: {}, expectedGeneration: {} } },
+      };
+    }
+    throw new Error(`Tool not found: ${name}`);
+  };
   // An agent tool reads get_info first; `callTool` records only the others.
   return {
-    api: { callTool: answeringInfo(callTool) } as unknown as MusterApi,
+    api: {
+      callTool: answeringInfo(callTool),
+      describeTool,
+    } as unknown as MusterApi,
     callTool,
   };
 }
@@ -950,4 +974,38 @@ describe('AgentUpdateSkillsDialog', () => {
     );
     expect(screen.queryByText(/expectedGeneration 7/)).toBeNull();
   });
+
+  it.each([
+    [
+      'etag',
+      { etag: 'W/"pr-reviewer-7"' },
+      'agent kagent/pr-reviewer changed since it was read (etag W/"pr-reviewer-7"): read it again with get_agent and apply the change to what it holds now',
+    ],
+    [
+      'generation',
+      { generation: 7 },
+      'agent kagent/pr-reviewer changed since it was read (generation 8 now, expectedGeneration 7): read it again with get_agent and apply the change to what it holds now',
+    ],
+  ])(
+    'stays open and offers no update when the preview answers a stale %s as a violation',
+    async (_version, version, refusal) => {
+      const { callTool } = await renderDialog({
+        version,
+        staleViolation: refusal,
+      });
+
+      expect(await screen.findByText(STALE_REFRESH)).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: 'Update all skills' }),
+      ).toBeDisabled();
+      expect(screen.queryByText(/changed since it was read \(/)).toBeNull();
+      expect(onOpenChange).not.toHaveBeenCalledWith(false);
+      expect(
+        callTool.mock.calls.filter(
+          ([tool, args]) =>
+            tool === 'x_agent-manager_update_agent' && !args.dryRun,
+        ),
+      ).toEqual([]);
+    },
+  );
 });

@@ -9,6 +9,7 @@ import {
   AgentManagerError,
   agentManagerToolName,
   classifyAgentManagerError,
+  isStaleWriteConflict,
   type AgentManagerAgent,
   type AgentManagerEgressPolicy,
   type AgentManagerInfo,
@@ -513,11 +514,66 @@ export class AgentManagerClient {
     update: AgentUpdate,
     mode: WriteMode = 'apply',
   ): Promise<ValidateAgentResult> {
-    return this.call<ValidateAgentResult>(AGENT_MANAGER_TOOLS.validateAgent, {
-      ...(await this.placed(update)),
-      update: true,
-      ...(mode === 'commit' ? { mode } : {}),
-    });
+    // The read's version goes along only where validate_agent takes it: before
+    // etag, agent-manager's strict preview schema refuses expectedGeneration,
+    // which its writes take. The write itself always carries it.
+    const precondition = preconditionOf(update);
+    const takes = precondition ? await this.previewTakes() : new Set<string>();
+    const args =
+      precondition && !Object.keys(precondition).every(key => takes.has(key))
+        ? withoutPrecondition(update)
+        : update;
+    const result = await this.call<ValidateAgentResult>(
+      AGENT_MANAGER_TOOLS.validateAgent,
+      {
+        ...(await this.placed(args)),
+        update: true,
+        ...(mode === 'commit' ? { mode } : {}),
+      },
+    );
+    // agent-manager answers a stale version in the preview as a violation;
+    // the pages handle it as the conflict a write meets.
+    const stale = result.errors?.find(error =>
+      isStaleWriteConflict({ code: 'conflict', message: error }),
+    );
+    if (result.valid === false && stale) {
+      throw new AgentManagerError('conflict', stale);
+    }
+    return result;
+  }
+
+  private previewPreconditions?: Promise<ReadonlySet<string>>;
+
+  /**
+   * The preconditions validate_agent declares (`etag`, `expectedGeneration`).
+   * Read once per client; a failed read declares none and is asked again.
+   */
+  private previewTakes(): Promise<ReadonlySet<string>> {
+    if (typeof this.musterApi.describeTool !== 'function') {
+      return Promise.resolve(new Set());
+    }
+    this.previewPreconditions ??= Promise.resolve()
+      .then(() =>
+        this.musterApi.describeTool(
+          agentManagerToolName(AGENT_MANAGER_TOOLS.validateAgent),
+          this.installation,
+        ),
+      )
+      .then(
+        detail => {
+          const properties = detail?.inputSchema?.properties ?? {};
+          return new Set(
+            ['etag', 'expectedGeneration'].filter(key =>
+              Object.hasOwn(properties, key),
+            ),
+          );
+        },
+        () => {
+          this.previewPreconditions = undefined;
+          return new Set<string>();
+        },
+      );
+    return this.previewPreconditions;
   }
 
   /**
