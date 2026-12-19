@@ -5,6 +5,10 @@ import type { FixtureApp } from '@giantswarm/backstage-plugin-gs-common/fixtures
 const APPLICATION = 'application.giantswarm.io';
 const SOURCE = 'source.toolkit.fluxcd.io';
 const HELM = 'helm.toolkit.fluxcd.io';
+const KUSTOMIZE = 'kustomize.toolkit.fluxcd.io';
+
+/** Where the management cluster's Flux Kustomizations are. */
+const FLUX_NAMESPACE = 'flux-giantswarm';
 
 /** Where the fixture charts are, a made-up registry. */
 const REGISTRY = 'oci://registry.example/charts';
@@ -25,11 +29,18 @@ function metadataOf(app: FixtureApp, kind: string, name = app.name) {
   };
 }
 
-/** The labels of an app's object: its own, and the cluster it is for. */
+/**
+ * The labels of an app's object: its own, the cluster it is for, and the
+ * Flux Kustomization that applies it.
+ */
 function labelsOf(app: FixtureApp): Record<string, string> {
   return {
     ...app.labels,
     ...(!app.onManagementCluster && { [Labels.labelCluster]: app.cluster }),
+    ...(app.gitOps && {
+      [`${KUSTOMIZE}/name`]: app.gitOps,
+      [`${KUSTOMIZE}/namespace`]: FLUX_NAMESPACE,
+    }),
   };
 }
 
@@ -60,6 +71,10 @@ function appObjectOf(app: FixtureApp): KubeObjectInterface {
       release: {
         status: APP_RELEASE_STATUS[app.state] ?? 'unknown',
         lastDeployed: app.updatedAt,
+        // A failed release carries Helm's error, as app-operator sets it.
+        ...(app.state === 'failed' && {
+          reason: `release ${app.name} failed: timed out waiting for the condition`,
+        }),
       },
     },
   } as KubeObjectInterface;
@@ -79,6 +94,52 @@ function conditionsOf(app: FixtureApp) {
           lastTransitionTime: at,
         },
       ];
+    case 'stalled': {
+      const message = `HelmChart '${app.namespace}/${app.namespace}-${app.name}' is not ready: chart pull error: no '${app.chart}' chart with version matching '${app.attemptedVersion}' found`;
+      return [
+        {
+          type: 'Stalled',
+          status: 'True',
+          reason: 'ArtifactFailed',
+          message,
+          lastTransitionTime: at,
+        },
+        {
+          type: 'Ready',
+          status: 'False',
+          reason: 'ArtifactFailed',
+          message,
+          lastTransitionTime: at,
+        },
+      ];
+    }
+    case 'remediated': {
+      const release = `${app.targetNamespace}/${app.releaseName}`;
+      const rollback = `Helm rollback to previous release ${release}.v7 with chart ${app.chart}@${app.version} succeeded`;
+      return [
+        {
+          type: 'Ready',
+          status: 'False',
+          reason: 'RollbackSucceeded',
+          message: rollback,
+          lastTransitionTime: at,
+        },
+        {
+          type: 'Released',
+          status: 'False',
+          reason: 'UpgradeFailed',
+          message: `Helm upgrade failed for release ${release} with chart ${app.chart}@${app.attemptedVersion}: resource Deployment/${app.targetNamespace}/${app.releaseName} not ready. status: InProgress, message: Available: 0/1`,
+          lastTransitionTime: at,
+        },
+        {
+          type: 'Remediated',
+          status: 'True',
+          reason: 'RollbackSucceeded',
+          message: rollback,
+          lastTransitionTime: at,
+        },
+      ];
+    }
     case 'reconciling':
       return [
         {
@@ -118,6 +179,9 @@ function helmReleaseObjectsOf(app: FixtureApp): KubeObjectInterface[] {
     spec: {
       interval: '10m',
       targetNamespace: app.targetNamespace,
+      // Named after its chart, so its workloads and pods are, as Mimir
+      // reports them; without one, Flux names it `<targetNamespace>-<name>`.
+      ...(!app.noReleaseName && { releaseName: app.chart }),
       ...(!app.onManagementCluster && {
         kubeConfig: { secretRef: { name: `${app.cluster}-kubeconfig` } },
       }),
@@ -143,7 +207,7 @@ function helmReleaseObjectsOf(app: FixtureApp): KubeObjectInterface[] {
           status: 'deployed',
           firstDeployed: app.updatedAt,
           lastDeployed: app.updatedAt,
-          name: app.chart,
+          name: app.releaseName,
           namespace: app.targetNamespace,
           version: 1,
         },
@@ -170,7 +234,10 @@ function helmReleaseObjectsOf(app: FixtureApp): KubeObjectInterface[] {
           url: `https://charts.example/${app.sourceName}`,
         },
       };
-  return [release, source as KubeObjectInterface];
+  // A source that was deleted is not served: the release still names it.
+  return app.sourceMissing
+    ? [release]
+    : [release, source as KubeObjectInterface];
 }
 
 /** An app's own objects: a workload alone has none, Mimir alone reports it. */

@@ -232,6 +232,19 @@ const everyClusterColumn = everyColumn('clusters');
  * The Apps list narrowed by its Status dropdown to the failed apps, then the
  * dropdown left open: the filter bar's widest state.
  */
+/** An app page's Technical details, open. */
+const openTechnicalDetails = {
+  name: 'technical details open',
+  // The fold-out's trigger grows by its open padding, as on every page
+  // that has one (ui-react's TechnicalDetailsFoldOut).
+  shift: false,
+  run: async ({ page, skip }) => {
+    const toggle = page.getByRole('button', { name: 'Technical details' });
+    if (!(await shows(toggle))) skip('no app in this data set');
+    await toggle.click();
+  },
+};
+
 const failedApps = {
   name: 'filtered: failed',
   // The dropdowns narrow to the values left, so the filter bar reflows.
@@ -965,6 +978,34 @@ export default [
     path: '/software/apps',
     widths: [375, 768, 1024, 1160, 1280, 1600, 1920],
     states: [everyColumn('apps'), failedApps],
+  },
+  {
+    // An App on the management cluster: every panel filled, the side
+    // column with the cluster links, then the technical details open.
+    name: 'Software app',
+    path: '/software/apps/meadow/app/giantswarm/kyverno',
+    states: [openTechnicalDetails],
+  },
+  {
+    // A HelmRelease Flux applies: its conditions and the GitOps panel.
+    name: 'Software app · HelmRelease',
+    path: indexedPath('its GitOps delivery'),
+  },
+  {
+    // A HelmRelease whose OCIRepository is not served: the panel's read
+    // error with its copy button, dashes beside the values that were read.
+    name: 'Software app · source missing',
+    path: indexedPath('whose OCIRepository is gone'),
+  },
+  {
+    // A workload only Mimir reports, failing: the diagnostics' long
+    // container lines, and the resource meters.
+    name: 'Software app · workload',
+    path: indexedPath('CrashLoopBackOff'),
+  },
+  {
+    name: 'Software app · not found',
+    path: indexedPath('An address that names no App'),
   },
   {
     // Full width as Apps. Every kind, so the Kind column shows and the

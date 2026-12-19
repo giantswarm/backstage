@@ -134,6 +134,7 @@ function SoftwareAppsScope({ children }: { children: ReactNode }) {
     // and nothing loading, which read as "no apps".
     <DeploymentsDataProvider
       installations={scope.isResolving ? [] : scope.installations}
+      variant="software"
     >
       <SoftwareAppsStatusProvider scope={scope}>
         {children}

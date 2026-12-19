@@ -682,6 +682,36 @@ describe('getTelemetryPageViewPayload', () => {
       '/software/*',
     ],
     [
+      '/software/apps/meadow/app/giantswarm/kyverno',
+      { page: 'Software app' },
+      '/software/apps/:installation/app/:namespace/:name',
+    ],
+    [
+      '/software/apps/meadow/helmrelease/monitoring/grafana-agent',
+      { page: 'Software app' },
+      '/software/apps/:installation/helmrelease/:namespace/:name',
+    ],
+    [
+      '/software/apps/meadow/helmrelease/monitoring/grafana-agent/x',
+      { page: 'Software app', view: 'redirect' },
+      '/software/apps/:installation/helmrelease/:namespace/:name/*',
+    ],
+    [
+      '/software/apps/meadow/deployment/thyme-juniper/payments/payments-api',
+      { page: 'Software app' },
+      '/software/apps/:installation/deployment/:cluster/:namespace/:name',
+    ],
+    [
+      '/software/apps/meadow/statefulset/thyme-juniper/orders/orders-db/x',
+      { page: 'Software app', view: 'redirect' },
+      '/software/apps/:installation/statefulset/:cluster/:namespace/:name/*',
+    ],
+    [
+      '/software/apps/meadow/secret/a/b',
+      { page: 'Software', view: 'redirect' },
+      '/software/*',
+    ],
+    [
       '/platform/environments/meadow',
       { page: 'Platform environment' },
       '/platform/environments/:installation',
@@ -1038,6 +1068,8 @@ describe('getTelemetryPageViewPayload', () => {
       '/platform/clusters/meadow/org-fern/alder-birch/ssh-access',
       '/software',
       '/software/apps',
+      '/software/apps/meadow/app/giantswarm/kyverno',
+      '/software/apps/meadow/deployment/thyme-juniper/payments/payments-api',
       '/software/catalog',
       '/customize/agents',
       '/customize/skills',
