@@ -3232,7 +3232,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@backstage/backend-plugin-api@backstage:^::backstage=1.58.0&npm=1.12.1, @backstage/backend-plugin-api@npm:^1.10.0, @backstage/backend-plugin-api@npm:^1.10.1, @backstage/backend-plugin-api@npm:^1.12.0, @backstage/backend-plugin-api@npm:^1.12.1, @backstage/backend-plugin-api@npm:^1.9.1":
+"@backstage/backend-plugin-api@backstage:^::backstage=1.58.0&npm=1.12.1, @backstage/backend-plugin-api@npm:^1.10.0, @backstage/backend-plugin-api@npm:^1.10.1, @backstage/backend-plugin-api@npm:^1.11.0, @backstage/backend-plugin-api@npm:^1.12.0, @backstage/backend-plugin-api@npm:^1.12.1, @backstage/backend-plugin-api@npm:^1.9.1":
   version: 1.12.1
   resolution: "@backstage/backend-plugin-api@npm:1.12.1"
   dependencies:
@@ -3299,7 +3299,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@backstage/catalog-client@backstage:^::backstage=1.58.0&npm=1.16.5, @backstage/catalog-client@npm:^1.12.1, @backstage/catalog-client@npm:^1.15.2, @backstage/catalog-client@npm:^1.16.2, @backstage/catalog-client@npm:^1.16.4, @backstage/catalog-client@npm:^1.16.5":
+"@backstage/catalog-client@backstage:^::backstage=1.58.0&npm=1.16.5, @backstage/catalog-client@npm:^1.12.1, @backstage/catalog-client@npm:^1.15.2, @backstage/catalog-client@npm:^1.16.2, @backstage/catalog-client@npm:^1.16.3, @backstage/catalog-client@npm:^1.16.4, @backstage/catalog-client@npm:^1.16.5":
   version: 1.16.5
   resolution: "@backstage/catalog-client@npm:1.16.5"
   dependencies:
@@ -5011,7 +5011,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@backstage/plugin-catalog-common@backstage:^::backstage=1.58.0&npm=1.2.3, @backstage/plugin-catalog-common@npm:^1.1.7, @backstage/plugin-catalog-common@npm:^1.2.3":
+"@backstage/plugin-catalog-common@backstage:^::backstage=1.58.0&npm=1.2.3, @backstage/plugin-catalog-common@npm:^1.1.7, @backstage/plugin-catalog-common@npm:^1.2.1, @backstage/plugin-catalog-common@npm:^1.2.3":
   version: 1.2.3
   resolution: "@backstage/plugin-catalog-common@npm:1.2.3"
   dependencies:
@@ -5117,6 +5117,30 @@ __metadata:
     "@backstage/backend-test-utils":
       optional: true
   checksum: 10c0/e9afb570f8ad0e1fab24b1385a7c2ab6944e92b8bac34137f8b3915c1e14dcbe1c854cb729f8a35c3844d6ab1b01f63b0837fba4780e6e1107ef26a9ca8849db
+  languageName: node
+  linkType: hard
+
+"@backstage/plugin-catalog-node@npm:^2.2.5":
+  version: 2.2.6
+  resolution: "@backstage/plugin-catalog-node@npm:2.2.6"
+  dependencies:
+    "@backstage/backend-plugin-api": "npm:^1.11.0"
+    "@backstage/catalog-client": "npm:^1.16.3"
+    "@backstage/catalog-model": "npm:^1.10.2"
+    "@backstage/errors": "npm:^1.3.2"
+    "@backstage/plugin-catalog-common": "npm:^1.2.1"
+    "@backstage/plugin-permission-common": "npm:^0.9.12"
+    "@backstage/plugin-permission-node": "npm:^0.11.5"
+    "@backstage/types": "npm:^1.2.2"
+    "@opentelemetry/api": "npm:^1.9.0"
+    lodash: "npm:^4.17.21"
+    yaml: "npm:^2.0.0"
+  peerDependencies:
+    "@backstage/backend-test-utils": ^1.11.8
+  peerDependenciesMeta:
+    "@backstage/backend-test-utils":
+      optional: true
+  checksum: 10c0/1d08123127ab5ae8648d671a3067edb999c8d2caa33b6ad5108769559dbdfd1b41137797d0975766cbb5e0fbcbb2c0499e2a45a5bb280237f2a39791142aee90
   languageName: node
   linkType: hard
 
@@ -5736,7 +5760,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@backstage/plugin-permission-common@backstage:^::backstage=1.58.0&npm=0.9.14, @backstage/plugin-permission-common@npm:^0.9.10, @backstage/plugin-permission-common@npm:^0.9.11, @backstage/plugin-permission-common@npm:^0.9.14, @backstage/plugin-permission-common@npm:^0.9.5, @backstage/plugin-permission-common@npm:^0.9.7":
+"@backstage/plugin-permission-common@backstage:^::backstage=1.58.0&npm=0.9.14, @backstage/plugin-permission-common@npm:^0.9.10, @backstage/plugin-permission-common@npm:^0.9.11, @backstage/plugin-permission-common@npm:^0.9.12, @backstage/plugin-permission-common@npm:^0.9.14, @backstage/plugin-permission-common@npm:^0.9.5, @backstage/plugin-permission-common@npm:^0.9.7":
   version: 0.9.14
   resolution: "@backstage/plugin-permission-common@npm:0.9.14"
   dependencies:
@@ -5750,7 +5774,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@backstage/plugin-permission-node@backstage:^::backstage=1.58.0&npm=0.11.7, @backstage/plugin-permission-node@npm:^0.11.3, @backstage/plugin-permission-node@npm:^0.11.4, @backstage/plugin-permission-node@npm:^0.11.7":
+"@backstage/plugin-permission-node@backstage:^::backstage=1.58.0&npm=0.11.7, @backstage/plugin-permission-node@npm:^0.11.3, @backstage/plugin-permission-node@npm:^0.11.4, @backstage/plugin-permission-node@npm:^0.11.5, @backstage/plugin-permission-node@npm:^0.11.7":
   version: 0.11.7
   resolution: "@backstage/plugin-permission-node@npm:0.11.7"
   dependencies:
@@ -12406,6 +12430,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@octokit/openapi-types@npm:^14.0.0":
+  version: 14.0.0
+  resolution: "@octokit/openapi-types@npm:14.0.0"
+  checksum: 10c0/d122bbfd4997ea7e056c7fcf5b3240982b5b090b816671eca01829ac5ce19d2a19f6da35d126ae19a956a4203c68302d8fb33d5c00c77996b4e4a746878ea589
+  languageName: node
+  linkType: hard
+
 "@octokit/openapi-types@npm:^18.0.0":
   version: 18.1.1
   resolution: "@octokit/openapi-types@npm:18.1.1"
@@ -12676,6 +12707,15 @@ __metadata:
   dependencies:
     "@octokit/openapi-types": "npm:^24.2.0"
   checksum: 10c0/f66a401b89d653ec28e5c1529abdb7965752db4d9d40fa54c80e900af4c6bf944af6bd0a83f5b4f1eecb72e3d646899dfb27ffcf272ac243552de7e3b97a038d
+  languageName: node
+  linkType: hard
+
+"@octokit/types@npm:^8.0.0":
+  version: 8.2.1
+  resolution: "@octokit/types@npm:8.2.1"
+  dependencies:
+    "@octokit/openapi-types": "npm:^14.0.0"
+  checksum: 10c0/85a97bca714b88ea0d34066b4821e48ba4f8dda8f3970f1a00deb02b3e3f1cc315720d25430082dc651c400717510273193ac6af610268488160bb9e6a30bef8
   languageName: node
   linkType: hard
 
@@ -16773,23 +16813,32 @@ __metadata:
   linkType: hard
 
 "@roadiehq/scaffolder-backend-module-utils@npm:^4.1.1":
-  version: 4.2.1
-  resolution: "@roadiehq/scaffolder-backend-module-utils@npm:4.2.1"
+  version: 4.3.1
+  resolution: "@roadiehq/scaffolder-backend-module-utils@npm:4.3.1"
   dependencies:
     "@backstage/backend-plugin-api": "npm:^1.10.1"
+    "@backstage/catalog-model": "npm:^1.10.1"
     "@backstage/config": "npm:^1.3.9"
     "@backstage/errors": "npm:^1.3.1"
+    "@backstage/integration": "npm:^2.1.2"
+    "@backstage/plugin-catalog-node": "npm:^2.2.5"
     "@backstage/plugin-scaffolder-node": "npm:^0.13.7"
+    "@backstage/types": "npm:^1.2.2"
     adm-zip: "npm:^0.6.1"
     detect-indent: "npm:^6.1.0"
     fast-glob: "npm:^3.3.3"
     fs-extra: "npm:^10.0.0"
-    jsonata: "npm:^2.0.4"
+    globby: "npm:^11.1.0"
+    isbinaryfile: "npm:^5.0.0"
+    jsonata: "npm:^2.2.1"
     lodash: "npm:^4.17.21"
+    nunjitsu: "npm:^0.6.1"
+    octokit: "npm:^3.0.0"
+    octokit-plugin-create-pull-request: "npm:^5.0.0"
     yaml: "npm:^2.6.1"
     yawn-yaml: "npm:^2.3.0"
     zod: "npm:^3.25.76 || ^4.0.0"
-  checksum: 10c0/fec648e4e44fbd221dc6842a7f17de8a445af36dcdca265cea29a6f7c78c816f55c4b117c5041693dbeb77447c3c2b02a13149af1181eea412c11cf94fbbd736
+  checksum: 10c0/001cbd8450e5ce33ce8a6e8ab601b47a7918dc09d6409d05f7a690dba475e9a90b1c302cb9850129d5d95fa92904d51fdcbea1e414b8e71b77bd437e73a174b6
   languageName: node
   linkType: hard
 
@@ -33883,10 +33932,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"jsonata@npm:^2.0.4":
-  version: 2.2.2
-  resolution: "jsonata@npm:2.2.2"
-  checksum: 10c0/f013618a9960123013cd4807ee87c270f952a6f524e43abfd89fbdf19637284da930adfbb2f2b5c6c3ee373327f9da6de8567221390bee770f01aaac08f5c487
+"jsonata@npm:^2.2.1":
+  version: 2.3.3
+  resolution: "jsonata@npm:2.3.3"
+  checksum: 10c0/b9dbce63365348e15c62346e1216fc06f92b57001f941aefc4ff162743fa393cb2d083d7c3bf027c75d1cbe47da78daf61398ed0782ec83665b8a8adb547f69a
   languageName: node
   linkType: hard
 
@@ -37805,6 +37854,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"nunjitsu@npm:^0.6.1":
+  version: 0.6.2
+  resolution: "nunjitsu@npm:0.6.2"
+  checksum: 10c0/c768e8eb372dafa788fcd80dfad243ac38a321615cd8ab0f9dd2349f5d8607ec25e90df2dea6f8f934cd0baba789d85470ceb670c1875a11c9b7ea59b04d654a
+  languageName: node
+  linkType: hard
+
 "nunjitsu@npm:^0.7.0":
   version: 0.7.0
   resolution: "nunjitsu@npm:0.7.0"
@@ -37935,6 +37991,15 @@ __metadata:
   version: 1.1.2
   resolution: "obuf@npm:1.1.2"
   checksum: 10c0/520aaac7ea701618eacf000fc96ae458e20e13b0569845800fc582f81b386731ab22d55354b4915d58171db00e79cfcd09c1638c02f89577ef092b38c65b7d81
+  languageName: node
+  linkType: hard
+
+"octokit-plugin-create-pull-request@npm:^5.0.0":
+  version: 5.1.1
+  resolution: "octokit-plugin-create-pull-request@npm:5.1.1"
+  dependencies:
+    "@octokit/types": "npm:^8.0.0"
+  checksum: 10c0/cec36b5d69cd362ff44eacb1bc0c55a0631147fac4a218a4b922191e4bc38465f08e844bc4d936cd8c036a444fa8944a609920062bb448fc7bb2cd3b8270a3c6
   languageName: node
   linkType: hard
 
