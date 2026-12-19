@@ -48,6 +48,15 @@ export const platformClusterRouteRef = createSubRouteRef({
   path: '/clusters/:installationName/:namespace/:name',
 });
 
+/** The Software section (`/software`), where the deployment turned it on. */
+export const softwareRouteRef = createRouteRef();
+
+/** The Software section's apps list, `/software/apps`. */
+export const softwareAppsRouteRef = createSubRouteRef({
+  parent: softwareRouteRef,
+  path: '/apps',
+});
+
 /**
  * The shell's home (`/`), the new-session screen. The home plugin's own root
  * route, which the shell's home page takes over (`AgentShellHomePage`) as the

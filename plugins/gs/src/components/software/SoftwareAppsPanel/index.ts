@@ -1,0 +1,1 @@
+export { SoftwareAppsPanel } from './SoftwareAppsPanel';

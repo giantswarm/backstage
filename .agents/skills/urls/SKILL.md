@@ -49,6 +49,8 @@ change needs something the rules do not settle, it needs a decision first.
 /platform/clusters                                      gs.features.platformSection only
 /platform/clusters/new[/review]                         where a cluster-manager offers create_cluster
 /platform/clusters/<inst>/<ns>/<name>[/node-pools|/gateways|/rbac|/ssh-access]  bare = Overview; gateways where Mimir is; rbac management clusters only; ssh-access staff only
+/software                                               → /software/apps
+/software/apps                                          gs.features.softwareSection only
 /agent-platform/**  →  one-hop redirects until the end of 2026
 ```
 
@@ -90,13 +92,25 @@ How it is mounted:
   of giantswarm/giantswarm#39295; the planned tree adds
   `/platform/clusters/<inst>/<ns>/<name>/access`,
   `/platform/environments` and `/platform/environments/<inst>`.
+- `/software` is the app's page (`page:app/agent-shell-software`,
+  `packages/app/src/modules/agentShell/softwarePageExtension.tsx`), a tab per
+  area (`softwareTabIds.ts`), the bare path redirecting to the first, Apps
+  (`softwareAppsRouteRef`, a sub route of `softwareRouteRef`; the list is
+  gs's `SoftwareAppsPanel`). Only where `gs.features.softwareSection.enabled`
+  is on: its `if` reads the `software-section` flag `PortalFeatureFlags`
+  reports from that key, and `isAgentArea` counts `/software` in the shell
+  only then (`useIsAgentArea`). The list's page is a view, kept in the query
+  (`?page=<n>`, ui-react's `usePageParam`), as a filter is. Rows do not open
+  a page yet. Item 1 of
+  giantswarm/giantswarm#40048; the planned tree adds an app's page under
+  `/software/apps/…` and `/software/catalog`.
 - `/agent-platform` (`page:agent-platform`) and `/agents` are the app's
   catch-alls (`legacyPagesModule.tsx`), which call
   `legacyAgentPlatformTarget` (`legacyPaths.ts`).
 
 Every page is enabled by default and gated by `AGENT_SHELL_ON`; the Platform
-section's page also by its configuration key, which only adds the page where
-it is set. Deployments
+and Software sections' pages also by their configuration keys, which only
+add the page where they are set. Deployments
 replace `app.extensions` wholesale, so an opt-in extension silently drops out
 there; attach in code, never through config.
 
@@ -106,12 +120,13 @@ there; attach in code, never through config.
 
 The only roots are `/`, `/sessions`, `/find` (a phone's Search; `/search`
 is the classic portal's), `/usage`, `/profile`, `/customize`,
-`/organizations` and, where the deployment turns it on, `/platform`
-(giantswarm/giantswarm#39295; no classic route uses it). A new root needs a
+`/organizations` and, where the deployment turns them on, `/platform`
+(giantswarm/giantswarm#39295) and `/software`
+(giantswarm/giantswarm#40048); no classic route uses either. A new root needs a
 decision, a check that no classic route uses it, and an entry in
 `AGENT_AREA_PREFIXES` (`agentArea.ts`), which decides where the shell renders;
 a root behind configuration is added in `isAgentArea` under its setting
-instead, as `/platform` is. The rail lights an item on its own path and every path below
+instead, as `/platform` and `/software` are. The rail lights an item on its own path and every path below
 it, so a page under the right root needs no rail configuration.
 
 ### 2. A resource's pages sit under its list

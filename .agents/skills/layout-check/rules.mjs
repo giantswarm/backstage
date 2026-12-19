@@ -501,9 +501,10 @@ const SUBPIXEL = 0.5;
  * from what is behind them, a border all round, or a shadow: alerts, cards,
  * callouts, banners) that sit closer than `TOUCH_GAP_MIN`, stacked or side
  * by side, or overlap by more than `TOLERANCE` each way. Not boxes nested in
- * each other, of different layers, or placed over their neighbours; the
- * collector leaves out table cells and rows, controls, groups of controls
- * meant to join and fields' own boxes. Where boxes inside two touching
+ * each other, of different layers, or placed over their neighbours, nor two
+ * fields' own boxes (`field`), which their form spaces; the collector leaves
+ * out table cells and rows, controls and groups of controls meant to join.
+ * A field's box against any other box is a pair. Where boxes inside two touching
  * boxes touch too, the outer pair is reported alone. A box that touches two
  * or more boxes on one side (an alert over a row of stat tiles, or under
  * one) is one finding, naming the closest of them.
@@ -517,6 +518,9 @@ export function touchingRule(layout) {
       const b = surfaces[j];
       if (a.layer !== b.layer || a.placed !== b.placed) continue;
       if (a.ancestors.includes(b.id) || b.ancestors.includes(a.id)) continue;
+      // Fields are spaced by their form; a field against an alert or a
+      // card is checked like any other pair.
+      if (a.field && b.field) continue;
       if (overlapsOnPurpose(a, b)) continue;
       const p = a.box;
       const q = b.box;

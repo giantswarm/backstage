@@ -9,6 +9,7 @@ export {
   AGENT_STATES,
   CONNECTOR_STATES,
   DAY,
+  FIXTURE_CONNECTOR_FAMILY,
   FOREIGN_ORGANIZATION,
   FOREIGN_PUBLIC_AGENT,
   FIXTURE_UPDATE_CONNECTOR,
@@ -156,6 +157,15 @@ export {
 } from './rbacBuilders';
 export { clusterNodeSeries, clusterNodeSeriesOf } from './clusterNodeSeries';
 export { gatewayApiSeries, gatewayApiSeriesOf } from './gatewayApiSeries';
+export { workloadSeries, workloadSeriesOf } from './workloadSeries';
+export {
+  buildApps,
+  FIXTURE_APPS_PER_INSTALLATION,
+  type FixtureApp,
+  type FixtureAppSource,
+  type FixtureAppState,
+  type FixtureWorkloadKind,
+} from './appBuilders';
 export {
   FIXTURE_INDEX_PAGES,
   type FixtureIndexPage,

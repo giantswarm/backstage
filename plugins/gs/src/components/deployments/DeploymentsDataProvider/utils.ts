@@ -1,3 +1,6 @@
+import type { ErrorInfoUnion } from '@giantswarm/backstage-plugin-kubernetes-react';
+import type { UnlistedInstallation } from '../../clusters/ClustersDataProvider';
+import { unlistedInstallationsOf } from '../../clusters/ClustersDataProvider/utils';
 import { Entity } from '@backstage/catalog-model';
 import { formatVersion } from '../../utils/helpers';
 import {
@@ -107,4 +110,19 @@ export function collectDeploymentData({
     entity,
     app,
   };
+}
+
+/**
+ * The installations whose OCIRepositories could not be read, with why,
+ * leaving out those whose Apps or HelmReleases could not be read already:
+ * there the list says so, and the chart sources add nothing.
+ */
+export function incompleteInstallationsOf(
+  ociRepositoryErrors: ErrorInfoUnion[],
+  unlisted: UnlistedInstallation[],
+): UnlistedInstallation[] {
+  const skipped = new Set(unlisted.map(({ installation }) => installation));
+  return unlistedInstallationsOf(ociRepositoryErrors).filter(
+    ({ installation }) => !skipped.has(installation),
+  );
 }

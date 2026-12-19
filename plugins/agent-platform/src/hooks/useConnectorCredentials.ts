@@ -76,7 +76,13 @@ export function useConnectorCredentials(installations: readonly string[]) {
   });
 }
 
-function combineConnectorCredentials(
+/**
+ * A source whose reload fails keeps the rows it last loaded: React Query
+ * still holds them, and a sign-in to any muster server reloads every source.
+ * `hasError` stays true, and `hasStaleRows` says that some rows shown are
+ * from an earlier load.
+ */
+export function combineConnectorCredentials(
   results: readonly {
     data?: CredentialConnectorRow[];
     isLoading: boolean;
@@ -84,10 +90,11 @@ function combineConnectorCredentials(
   }[],
 ) {
   return {
-    rows: results.flatMap(result =>
-      result.isError ? [] : (result.data ?? []),
-    ),
+    rows: results.flatMap(result => result.data ?? []),
     isLoading: results.some(result => result.isLoading),
     hasError: results.some(result => result.isError),
+    hasStaleRows: results.some(
+      result => result.isError && result.data !== undefined,
+    ),
   };
 }
