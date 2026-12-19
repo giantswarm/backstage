@@ -670,6 +670,11 @@ describe('getTelemetryPageViewPayload', () => {
     ],
     ['/software', { page: 'Software', view: 'redirect' }, '/software'],
     ['/software/apps', { page: 'Software', view: 'apps' }, '/software/apps'],
+    [
+      '/software/catalog',
+      { page: 'Software', view: 'catalog' },
+      '/software/catalog',
+    ],
     ['/software/x', { page: 'Software', view: 'redirect' }, '/software/*'],
     [
       '/software/apps/meadow',
@@ -1033,6 +1038,7 @@ describe('getTelemetryPageViewPayload', () => {
       '/platform/clusters/meadow/org-fern/alder-birch/ssh-access',
       '/software',
       '/software/apps',
+      '/software/catalog',
       '/customize/agents',
       '/customize/skills',
       '/customize/connectors',

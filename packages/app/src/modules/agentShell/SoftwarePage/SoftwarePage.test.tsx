@@ -11,6 +11,7 @@ jest.mock('@giantswarm/backstage-plugin-gs', () => ({
     <div data-testid="apps-provider">{children}</div>
   ),
   SoftwareAppsPanel: () => <div data-testid="apps-panel" />,
+  SoftwareCatalogPanel: () => <div data-testid="catalog-panel" />,
 }));
 
 jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
@@ -57,6 +58,25 @@ describe('SoftwarePage', () => {
     expect(tab).toHaveTextContent('3');
     expect(screen.getByTestId('apps-provider')).toContainElement(
       screen.getByTestId('apps-panel'),
+    );
+  });
+
+  it('shows the Catalog tab after Apps, without a count, keeping its query', async () => {
+    await renderAt('/software/catalog?kind=api&q=orders');
+
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs).toHaveLength(2);
+    expect(tabs[0]).toHaveTextContent(/^Apps/);
+    expect(tabs[1]).toHaveTextContent(/^Catalog$/);
+    const tab = screen.getByRole('tab', { name: 'Catalog' });
+    expect(tab).toHaveAttribute('aria-selected', 'true');
+    expect(tab).not.toHaveTextContent(/\d/);
+    expect(screen.getByTestId('apps-provider')).toContainElement(
+      screen.getByTestId('catalog-panel'),
+    );
+    expect(screen.queryByTestId('apps-panel')).not.toBeInTheDocument();
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      '/software/catalog?kind=api&q=orders',
     );
   });
 

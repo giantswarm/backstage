@@ -91,6 +91,16 @@ test('a status dot counts as the cell\'s content', options, async () => {
   assert.equal(squeezedColumns(layout).size, 0);
 });
 
+test('a tag cut in its badge, whole on hover, is free text; a cut status is not', options, async () => {
+  const badge = (text, attrs = '') =>
+    `<span class="Badge" title="${text}" style="display: inline-flex; max-width: 100%"><span class="cut" ${attrs}>${text}</span></span>`;
+  const long = 'observability-observability-observability-observability-observa';
+  const tags = await measure(tablePage([['Name', 200, 'Ok'], ['Tags', 120, badge(long, 'data-free-text')]]));
+  assert.deepEqual(tableFitRule(tags), []);
+  const status = await measure(tablePage([['Name', 200, 'Ok'], ['Status', 60, badge('2 months ago')]]));
+  assert.match(tableFitRule(status)[0].message, /short value "2 months ago"/);
+});
+
 test('a neighbour truncated by an inner box keeps the room it leaves', options, async () => {
   const description =
     '<span class="cut" style="max-width: 200px">A description far longer than the two hundred pixels it is shown in</span>';

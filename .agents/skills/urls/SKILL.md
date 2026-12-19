@@ -51,6 +51,7 @@ change needs something the rules do not settle, it needs a decision first.
 /platform/clusters/<inst>/<ns>/<name>[/node-pools|/gateways|/rbac|/ssh-access]  bare = Overview; gateways where Mimir is; rbac management clusters only; ssh-access staff only
 /software                                               → /software/apps
 /software/apps                                          gs.features.softwareSection only
+/software/catalog                                       gs.features.softwareSection only
 /agent-platform/**  →  one-hop redirects until the end of 2026
 ```
 
@@ -102,8 +103,13 @@ How it is mounted:
   only then (`useIsAgentArea`). The list's page is a view, kept in the query
   (`?page=<n>`, ui-react's `usePageParam`), as a filter is. Rows do not open
   a page yet. Item 1 of
-  giantswarm/giantswarm#40048; the planned tree adds an app's page under
-  `/software/apps/…` and `/software/catalog`.
+  giantswarm/giantswarm#40048. Its Catalog tab is `/software/catalog`
+  (`softwareCatalogRouteRef`; gs's `SoftwareCatalogPanel`), which keeps its
+  whole view in the query: `?q=`, a parameter per filter (`?kind=all` for
+  every kind, no `kind` for Components), `?sort=` and `?order=desc`, and
+  `?page=`. Its rows do not open a page yet (item 5 of the epic). The
+  planned tree adds an app's page under `/software/apps/…` and an entity's
+  page under `/software/catalog/…`.
 - `/agent-platform` (`page:agent-platform`) and `/agents` are the app's
   catch-alls (`legacyPagesModule.tsx`), which call
   `legacyAgentPlatformTarget` (`legacyPaths.ts`).

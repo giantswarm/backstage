@@ -671,10 +671,12 @@ export function collectLayout(options) {
   /**
    * Whether text sits in a status badge or label: a badge's or chip's class,
    * `role=status`, `data-status-label` (ui-react's `StatusLabel`), or a
-   * status dot (`data-tone`) beside it.
+   * status dot (`data-tone`) beside it. Text marked `data-free-text` (a tag
+   * in ui-react's `TagList`, whole in its tooltip) is free text in a badge.
    */
   const isStatus = (el, cell) => {
     for (let e = el; e && e !== cell; e = e.parentElement) {
+      if (e.hasAttribute('data-free-text')) return false;
       if (e.getAttribute('role') === 'status') return true;
       if (e.hasAttribute('data-status-label')) return true;
       if ([...e.classList].some(c => BADGE_CLASS.test(c))) return true;
