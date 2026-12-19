@@ -1,6 +1,7 @@
 import {
   buildAgents,
   buildConnectors,
+  buildConnectorFamilies,
   buildOrganizationConnectors,
   buildPublicConnectors,
   buildExecutions,
@@ -79,6 +80,11 @@ import {
   type FixtureRbacBinding,
   type FixtureRbacSettings,
 } from './rbacBuilders';
+import {
+  buildApps,
+  type FixtureApp,
+  type FixtureAppSettings,
+} from './appBuilders';
 import { createRandom } from './random';
 
 /**
@@ -100,6 +106,11 @@ export type FixtureDataSet = {
    * public namespaces.
    */
   organizationConnectors: FixtureConnector[];
+  /**
+   * The instances of the connector families, in muster's namespace: listed
+   * apart from `connectors`, as the portal lists each family as one.
+   */
+  connectorFamilies: FixtureConnector[];
   sessions: FixtureSession[];
   workflows: FixtureWorkflow[];
   executions: FixtureExecution[];
@@ -119,6 +130,12 @@ export type FixtureDataSet = {
   clusters: FixtureCluster[];
   /** The RBAC bindings of each installation's management cluster. */
   rbacBindings: FixtureRbacBinding[];
+  /**
+   * The apps of each installation: Apps, HelmReleases and workloads only
+   * Mimir reports, on its management cluster and a workload cluster. Made
+   * from the clusters alone (`buildApps`).
+   */
+  apps: FixtureApp[];
   /**
    * The models (ModelConfigs) of each installation's namespaces. Made from
    * the organizations alone (`buildModels`), as agent-manager's fixture
@@ -196,7 +213,8 @@ export type FixtureDataSetSettings = {
   skills?: { count?: number; nameLength?: number };
 } & FixtureHostingSettings &
   FixtureClusterSettings &
-  FixtureRbacSettings;
+  FixtureRbacSettings &
+  FixtureAppSettings;
 
 /** The seed of the base data set. */
 export const BASE_SEED = 20261114;
@@ -349,6 +367,10 @@ export function createFixtureDataSet(
       ),
       ...buildPublicConnectors(installations, settings.connectors),
     ],
+    connectorFamilies: buildConnectorFamilies(
+      installations,
+      settings.connectors,
+    ),
     sessions: allSessions,
     workflows,
     executions,
@@ -362,6 +384,8 @@ export function createFixtureDataSet(
     clusters,
     // Each installation's from a seed of its own: they draw nothing here.
     rbacBindings: buildRbacBindings(context, installations, clusters, settings),
+    // Made from the clusters alone: they draw nothing here.
+    apps: buildApps(context, clusters, settings),
     models: buildModels(installations, organizations, agents),
     removedNamespaces: buildRemovedNamespaces(installations, organizations),
     egressPolicies: buildEgressPolicies(installations, organizations),

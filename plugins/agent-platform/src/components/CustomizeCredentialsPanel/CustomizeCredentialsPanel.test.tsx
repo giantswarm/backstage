@@ -39,6 +39,7 @@ jest.mock('../../hooks/useConnectorCredentials', () => ({
     rows: mockConnectorRows,
     isLoading: false,
     hasError: false,
+    hasStaleRows: false,
   }),
   CONNECTOR_CREDENTIALS_QUERY_KEY: [
     'muster',

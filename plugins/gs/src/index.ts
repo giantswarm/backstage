@@ -44,6 +44,11 @@ export {
   usePlatformClustersCount,
 } from './components/platform';
 export type { PlatformLinks } from './components/platform';
+export {
+  SoftwareAppsPanel,
+  SoftwareAppsProvider,
+  useSoftwareAppsCount,
+} from './components/software';
 // Helm chart OCI resolution (tags + default values from the values-schema
 // annotation), reused by the agent-platform create flow.
 export { useHelmChartTags } from './components/hooks/useHelmChartTags';

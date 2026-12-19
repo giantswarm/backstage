@@ -132,7 +132,10 @@ describe('gsKubernetesObjectsOf', () => {
     const fixtures = inInstallation(fixtureDataSet().clusters, 'meadow').filter(
       f => !f.createdByClusterManager,
     );
-    const apps = objectsOfKind('App');
+    // The cluster apps, beside the apps the Apps list reads (`appObjectsOf`).
+    const apps = objectsOfKind('App').filter(a =>
+      fixtures.some(f => f.name === a.metadata.name),
+    );
     expect(apps).toHaveLength(fixtures.length);
     const kustomizations = objectsOfKind('Kustomization');
     const repositories = objectsOfKind('GitRepository');

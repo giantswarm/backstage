@@ -194,11 +194,17 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
   {
     title: 'Connector',
     route: '/customize/connectors/:installation/:server',
-    rows: data =>
-      firstOfEachNote(data, data.connectors, connector => ({
+    rows: data => [
+      ...firstOfEachNote(data, data.connectors, connector => ({
         name: connector.displayName,
         path: `/customize/connectors/${connector.installation}/${connector.name}`,
       })),
+      // A family's page is at its family's name, not an instance's.
+      ...firstOfEachNote(data, data.connectorFamilies ?? [], connector => ({
+        name: connector.displayName,
+        path: `/customize/connectors/${connector.installation}/${connector.family ?? connector.name}`,
+      })),
+    ],
   },
   {
     title: "An organization's connector",
@@ -403,6 +409,17 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
       firstOfEachNote(data, data.clusters, cluster => ({
         name: cluster.name,
         path: `/platform/clusters/${cluster.installation}/${fixtureClusterNamespaceOf(cluster)}/${cluster.name}`,
+      })),
+  },
+  {
+    // Rows do not open a page yet: each state is a row of the list, found
+    // by its name in the search.
+    title: 'Software apps',
+    route: '/software/apps',
+    rows: data =>
+      firstOfEachNote(data, data.apps, app => ({
+        name: app.name,
+        path: '/software/apps',
       })),
   },
   {

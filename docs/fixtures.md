@@ -198,7 +198,10 @@ person's sign-in status (`auth://status`), and one connector, `wiki`, in each
 ready organization's namespace, which muster names `<namespace>/<name>` and
 whose tools it names `x_<namespace>_wiki_<tool>`, and one, `handbook`, in the
 public namespace of `quince` (agent-manager's fixture below), which the Tools
-step offers every agent with the Public badge; the catalogue, with the tools,
+step offers every agent with the Public badge, and on the first installation
+one connector family, `hedgerow`: six instances sharing `spec.family` and its
+tool prefix, all but the last connected, which the portal lists as one
+_Partly connected_ connector with a searchable Tools tab; the catalogue, with the tools,
 resources and prompts of the connectors that serve the session (Connected and
 Running), the available workflows' `workflow_<name>` tools (an unavailable
 workflow has none, as muster lists no invalid one) and muster's own `core_*`
@@ -1028,7 +1031,18 @@ modules and tests import (`giantswarm/no-fixture-imports` fails on any other imp
   revision) and GitRepository per GitOps repository, a Release per release
   the clusters run and an Organization per organization with a namespace (`gsKubernetesObjectsOf` in
   `@giantswarm/backstage-plugin-gs/fixtures`), which the Clusters pages and the
-  Platform section's list and cluster pages read. Each management cluster has
+  Platform section's list and cluster pages read. Each installation with a
+  management cluster has nine apps (`appBuilders.ts`, made from the clusters
+  alone), on its management cluster and its first ready workload cluster
+  outside model hosting: Apps deployed, with a pending upgrade and failed;
+  HelmReleases from a HelmRepository (reconciled, and reconciling with a
+  StatefulSet not all ready) and from an OCIRepository (failed, its upgrade
+  attempted); and Deployments and a StatefulSet only Mimir reports, ready,
+  scaled to zero and with no replica ready. gs maps them onto App,
+  HelmRelease, HelmRepository and OCIRepository objects (`appObjectsOf`), and
+  the fixture Mimir serves their workloads' kube-state-metrics series
+  (`workloadSeries`), which the Software section's Apps list and the classic
+  Deployments list read; `many` has 120 per installation and `empty` none. Each management cluster has
   RBAC bindings (`rbacBuilders.ts`, from a seed of each installation's own),
   which gs maps onto RoleBinding and ClusterRoleBinding objects for the
   cluster pages' RBAC tabs: in every installation the system ones Kubernetes
