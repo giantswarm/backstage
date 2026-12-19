@@ -1,5 +1,76 @@
 # backend
 
+## 0.22.0
+
+### Minor Changes
+
+- 21927b0: The Helm chart projects the portal's ServiceAccount token for muster (audience `muster`) and sets `muster.workloadTokenFile` on it with `backstage.musterWorkloadToken.enabled` (off by default), so a portal deployed on its own can decide tool approvals inline once muster binds its ServiceAccount to `muster-approval-decider`. The token lives at most a day, and the render fails if another chart already injects a volume or mount of that name.
+
+### Patch Changes
+
+- 909db04: The Helm chart's default BackendTrafficPolicy keeps each browser on one replica: Envoy Gateway hashes on the cookie `backstage-affinity` (24 h, `Path=/`, `SameSite=Lax`, `Secure`, `HttpOnly`), which it sets on the first response. The backend keeps per-person answers in each replica's memory (session refreshes, cluster access), so with two replicas half of them were computed twice. A browser whose replica goes away moves to another one and stays there. A `route.backendTrafficPolicy.spec` set by the deployment still replaces the default wholesale.
+- df69454: With `NODE_USE_ENV_PROXY=1`, the backend refuses to start on a Node version that would let native `fetch` bypass the proxy, and the error names the version it needs (24.17 or later; Node 22 and Node 25 do not qualify). On those versions, Node's own proxy support did not stay in charge of `fetch` as the earlier entry said: loading undici 8 replaced Node's proxy dispatcher with a direct one, so catalog URL reads, the scaffolder and most plugins silently went around the proxy. `configureFetchProxy` runs the check through the new `assertEnvProxySupported`.
+- Updated dependencies [9c49dce]
+- Updated dependencies [bd5f42a]
+- Updated dependencies [21927b0]
+- Updated dependencies [f100bad]
+- Updated dependencies [77d1c12]
+- Updated dependencies [28ffdfe]
+- Updated dependencies [d62e8d3]
+- Updated dependencies [dfc4bdf]
+- Updated dependencies [2432cb0]
+- Updated dependencies [9d0f295]
+- Updated dependencies [8a2faea]
+- Updated dependencies [d0f4197]
+- Updated dependencies [b3c8677]
+- Updated dependencies [371fda2]
+- Updated dependencies [baa68c7]
+- Updated dependencies [df69454]
+- Updated dependencies [25c651e]
+- Updated dependencies [21927b0]
+- Updated dependencies [21927b0]
+- Updated dependencies [c820339]
+- Updated dependencies [ddb2796]
+- Updated dependencies [91515f9]
+- Updated dependencies [b76a24c]
+- Updated dependencies [21927b0]
+- Updated dependencies [dcab50b]
+- Updated dependencies [b623ab3]
+- Updated dependencies [21927b0]
+- Updated dependencies [eccf6ce]
+- Updated dependencies [21927b0]
+- Updated dependencies [06dfa3d]
+- Updated dependencies [a05070d]
+- Updated dependencies [b10a9b6]
+- Updated dependencies [65d940b]
+- Updated dependencies [cc7cfb8]
+- Updated dependencies [c9bff16]
+- Updated dependencies [8a9fb80]
+- Updated dependencies [3bcb127]
+- Updated dependencies [371d5cd]
+- Updated dependencies [0181591]
+- Updated dependencies [719239c]
+- Updated dependencies [3d72b80]
+- Updated dependencies [f55e45f]
+- Updated dependencies [6db0bbf]
+- Updated dependencies [287e3f5]
+- Updated dependencies [47dfe35]
+- Updated dependencies [ae00960]
+- Updated dependencies [830d677]
+- Updated dependencies [f37a3f1]
+  - @giantswarm/backstage-plugin-agent-platform-backend@1.3.0
+  - @giantswarm/backstage-plugin-gs-backend@0.13.0
+  - @giantswarm/backstage-plugin-muster-backend@0.4.0
+  - @giantswarm/backstage-plugin-ai-chat-backend@0.19.0
+  - @internal/backend-common@0.6.2
+  - @giantswarm/backstage-plugin-auth-backend-module-gs@0.18.0
+  - @giantswarm/backstage-plugin-plans-backend@0.2.0
+  - @giantswarm/backstage-plugin-roadmap-backend@0.2.0
+  - @giantswarm/backstage-plugin-catalog-backend-module-gs@0.7.2
+  - @giantswarm/backstage-plugin-platform-capabilities-backend@0.1.2
+  - @giantswarm/backstage-plugin-repositories-backend@0.1.2
+  - @giantswarm/backstage-plugin-scaffolder-backend-module-gs@0.13.2
+
 ## 0.21.2
 
 ### Patch Changes
