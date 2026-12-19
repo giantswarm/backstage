@@ -2,7 +2,7 @@ import {
   App,
   HelmRelease,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
-import { findShownClusters } from './utils';
+import { findShownClusters, incompleteInstallationsOf } from './utils';
 
 const INSTALLATION = 'golem';
 
@@ -82,5 +82,25 @@ describe('findShownClusters', () => {
     expect(findShownClusters(['gaggle'], deployments)).toEqual({
       gaggle: ['gaggle'],
     });
+  });
+});
+
+describe('incompleteInstallationsOf', () => {
+  it('names each installation whose OCIRepositories failed, but not one the list already names', () => {
+    const forbidden = new Error('forbidden');
+    forbidden.name = 'ForbiddenError';
+    expect(
+      incompleteInstallationsOf(
+        [
+          { cluster: 'fennel', error: forbidden, retry: () => {} },
+          {
+            cluster: 'tarragon',
+            error: new Error('timed out'),
+            retry: () => {},
+          },
+        ],
+        [{ installation: 'tarragon', reason: 'API unreachable (timeout)' }],
+      ),
+    ).toEqual([{ installation: 'fennel', reason: 'Access forbidden' }]);
   });
 });

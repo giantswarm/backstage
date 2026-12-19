@@ -91,6 +91,16 @@ test('a status dot counts as the cell\'s content', options, async () => {
   assert.equal(squeezedColumns(layout).size, 0);
 });
 
+test('a tag cut in its badge, whole on hover, is free text; a cut status is not', options, async () => {
+  const badge = (text, attrs = '') =>
+    `<span class="Badge" title="${text}" style="display: inline-flex; max-width: 100%"><span class="cut" ${attrs}>${text}</span></span>`;
+  const long = 'observability-observability-observability-observability-observa';
+  const tags = await measure(tablePage([['Name', 200, 'Ok'], ['Tags', 120, badge(long, 'data-free-text')]]));
+  assert.deepEqual(tableFitRule(tags), []);
+  const status = await measure(tablePage([['Name', 200, 'Ok'], ['Status', 60, badge('2 months ago')]]));
+  assert.match(tableFitRule(status)[0].message, /short value "2 months ago"/);
+});
+
 test('a neighbour truncated by an inner box keeps the room it leaves', options, async () => {
   const description =
     '<span class="cut" style="max-width: 200px">A description far longer than the two hundred pixels it is shown in</span>';
@@ -256,8 +266,22 @@ test('touching: not table rows and cells, joined groups of controls, or fields s
   <div class="field" style="flex: 1"><input aria-label="Namespace"></div>
 </div>`;
   const layout = await measure(boxesPage(html));
-  assert.deepEqual(layout.surfaces, []);
+  // Only the fields' own boxes, marked as such: two of them are no pair.
+  assert.deepEqual(
+    layout.surfaces.map(s => s.field),
+    [true, true, true],
+  );
   assert.deepEqual(touchingRule(layout), []);
+});
+
+test('touching: an alert on a search field, siblings in one stack, is reported', options, async () => {
+  const html =
+    '<div class="alert" role="alert">Partly connected</div><div class="field" style="width: 360px"><input aria-label="Search tools"></div>';
+  const touching = touchingRule(await measure(boxesPage(html)));
+  assert.equal(touching.length, 1);
+  assert.match(touching[0].message, /^sits 0px above div "":/);
+  assert.equal(touching[0].elements[0].name, 'Partly connected');
+  assert.deepEqual(touchingRule(await measure(boxesPage(html, 8))), []);
 });
 
 test('overlap and touching: an avatar stack overlaps on purpose', options, async () => {

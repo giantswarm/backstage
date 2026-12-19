@@ -66,6 +66,7 @@ const loadedAgents: AgentsContextValue = {
   installations: ['gazelle'],
   isLoading: false,
   isLoadingMore: false,
+  pendingInstallations: [],
   hasInstallations: true,
   unreachableInstallations: [],
   noAccessInstallations: [],

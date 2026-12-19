@@ -64,6 +64,7 @@ function customizeItems(
     ),
     connectors: data.connectors,
     organizationConnectors: data.organizationConnectors,
+    connectorFamilies: data.connectorFamilies,
     workspaces: data.workspaces,
     toolchains: data.toolchains,
     toolchainSources: data.toolchainSources,
@@ -318,7 +319,8 @@ describe('the index of seeded states', () => {
       const seeded = agents
         .filter(agent => agent.installation === name && agent.seeded)
         .map(agent => [agent.state, agent.seeded]);
-      expect(seeded).toEqual([
+      // In any order: the seeds follow the data set's order of agents.
+      const expected = [
         ...(name === UNCONFIRMED_AGENT_INSTALLATION
           ? [
               ['ready', ['gitOpsUnconfirmed']],
@@ -328,7 +330,12 @@ describe('the index of seeded states', () => {
         ...(name === WITHOUT_TOOL_APPROVAL
           ? []
           : [['ready', ['approvalException']]]),
-      ]);
+        ...(name === FIXTURE_INSTALLATION
+          ? [['ready', ['codingHarness']]]
+          : []),
+      ];
+      expect(seeded).toHaveLength(expected.length);
+      expect(seeded).toEqual(expect.arrayContaining(expected));
     }
   });
 

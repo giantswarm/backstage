@@ -187,6 +187,12 @@ type StoredConnector = {
   connectingUntil?: number;
 };
 
+/** The first tool of each name, in order. */
+function uniqueByName(tools: ToolSummary[]): ToolSummary[] {
+  const seen = new Set<string>();
+  return tools.filter(tool => !seen.has(tool.name) && seen.add(tool.name));
+}
+
 /** What muster serves in one installation now, worked out once per change. */
 export type MusterFixtureSnapshot = {
   /** The connectors in their states now. */
@@ -307,6 +313,8 @@ export class MusterFixtureState {
       const served = [
         ...connectors,
         ...inInstallation(this.data.organizationConnectors ?? [], installation),
+        // A family's instances, which the pages list as one connector.
+        ...inInstallation(this.data.connectorFamilies ?? [], installation),
       ];
       // One connector starts reviewed, so the Tools tab and the edit's Test &
       // Tools step show settings, a blocked tool and a New one.
@@ -487,7 +495,9 @@ export class MusterFixtureState {
     const value: MusterFixtureSnapshot = {
       connectors,
       served,
-      connectorTools: connectors.flatMap(connectorToolsOf),
+      // By name: a family's instances share their tools' names, which
+      // muster serves and counts once.
+      connectorTools: uniqueByName(connectors.flatMap(connectorToolsOf)),
       workflows: store.workflows,
       executions: store.executions,
       recorded: store.recorded,
@@ -856,6 +866,66 @@ export class MusterFixtureState {
   getConnector(installation: string, args: Record<string, unknown>) {
     const { stored, namespace, organization } = this.placed(installation, args);
     return this.managedConnectorOf(stored, namespace, organization);
+  }
+
+  listCredentialConnectors(
+    installation: string,
+    args: Record<string, unknown>,
+  ) {
+    const organization = this.data.organizations.find(
+      entry =>
+        entry.installation === installation && entry.name === args.organization,
+    );
+    if (!organization?.namespace || organization.role === 'none') {
+      return { connectors: [] };
+    }
+    const namespace =
+      args.public === true
+        ? fixturePublicNamespaceOf(organization.name)
+        : organization.namespace;
+    return {
+      connectors: [...this.storeOf(installation).connectors.values()]
+        .filter(stored => stored.connector.namespace === namespace)
+        .map(stored => ({
+          ...this.managedConnectorOf(stored, namespace, organization),
+          ...(stored.connector.name === 'wiki' && {
+            credentialReferences: [
+              {
+                secret: 'tenant-credential-connector-wiki-example',
+                key: 'authorization',
+                status: 'connected',
+                rotatable: true,
+              },
+            ],
+          }),
+        })),
+    };
+  }
+
+  replaceConnectorCredential(
+    installation: string,
+    args: Record<string, unknown>,
+  ) {
+    const { connectors } = this.listCredentialConnectors(installation, args);
+    const connector = connectors.find(item =>
+      item.credentialReferences?.some(ref => ref.secret === args.name),
+    );
+    if (connector?.permissions.updateConnector !== true) {
+      throw connectorManagerError(
+        'forbidden',
+        'Only an organization admin can replace this credential',
+        403,
+      );
+    }
+    return args.mode === 'commit'
+      ? {
+          commit: {
+            pullRequest:
+              'https://github.com/example/organization-config/pull/42',
+            number: 42,
+          },
+        }
+      : { mode: 'apply' };
   }
 
   /**

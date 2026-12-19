@@ -34,6 +34,7 @@ A key works only in the channel it is meant for:
 | `app.portals.platformPortal`                              | `true`     | No                                             | —                                                                            |
 | `app.extensions: page:agent-platform`                     | enabled    | No                                             | —                                                                            |
 | `gs.features.platformSection.enabled`                     | `false`    | No                                             | No `/platform` route and no Platform item in the rail                        |
+| `gs.features.softwareSection.enabled`                     | `false`    | No                                             | No `/software` route and no Software item in the rail                        |
 | `gs.installations.<name>.baseDomain`                      | —          | Yes, per installation running the platform     | No kagent, muster, Mimir or avatar endpoint can be derived                   |
 | `gs.installations.<name>.agentPlatform`                   | unset      | Rendered by giantswarm-platform-manager        | muster and kagent are derived from `baseDomain`, also where no platform runs |
 | `gs.installations.<name>.mimirEnabled`                    | `true`     | Set `false` on installations without Mimir     | Usage metrics are requested from a Mimir that does not exist                 |
@@ -139,7 +140,7 @@ gs:
 ```
 
 Turns on `/platform` with its rail item, after Usage (in the Profile menu on a
-phone): the clusters list (see
+phone): the clusters list and the environments list (see
 [agent-platform.md](agent-platform.md#platform)). Off by default; without it
 neither the route nor the rail item exists and `/platform` renders as before.
 The key is public (`@visibility frontend`), because the app decides which pages
@@ -148,7 +149,19 @@ it mounts as it starts, before sign-in. `PortalFeatureFlags` reports it as the
 registered, so no browser can turn it on. It needs the shell
 (`app.portals.agentPlatform`) and the clusters the person reads through
 `gs.installations`; the list reads `gs.kubernetesVersions` for the end-of-life
-mark.
+mark. Environments shows each installation's `providers`, `region` and
+`baseDomain` (and the Grafana link built from it) from `gs.installations`.
+
+## The Software section: `gs.features.softwareSection`
+
+```yaml
+gs:
+  features:
+    softwareSection:
+      enabled: true
+```
+
+Turns on `/software` with its rail item, right below Platform (in the Profile menu on a phone): the Apps list (see [agent-platform.md](agent-platform.md#software)). Off by default; without it neither the route nor the rail item exists and `/software` renders as before. The key is public (`@visibility frontend`), for the same reason as `platformSection`. `PortalFeatureFlags` reports it as the `software-section` feature flag the page's extension keys on; that flag is not registered, so no browser can turn it on. It needs the shell (`app.portals.agentPlatform`) and the installations the person reads through `gs.installations`; the list reads each installation's Mimir (`mimirEnabled`) for the workloads, as the classic Deployments list does.
 
 ## Installations: `gs.installations.<name>`
 
@@ -394,14 +407,17 @@ matched only against the agents each viewer can currently see, so an agent with
 the same namespace and name on another installation can win for a viewer who
 sees that installation but not the intended one.
 
-| Role                 | Lights up                                                                                | Consumer                                     |
-| -------------------- | ---------------------------------------------------------------------------------------- | -------------------------------------------- |
-| `generalInformation` | The Agents tab's helper banner                                                           | `AgentsHelperBanner`                         |
-| `agentManagement`    | The create flow's helper, which drafts the agent's instructions in a side chat           | `CreateAgentAssist`                          |
-| `skillEvaluation`    | A skill's **Evaluate with <agent>**, a session with this agent about the skill           | `SkillDetailPage`                            |
-| `skillCreation`      | Add and Edit skill: a hand-off into a session with this agent for complex, nested skills | `SkillCreationAssist`                        |
-| `workflowManagement` | Creating and editing workflows through a session with this agent                         | `WorkflowCreateAssist`, `WorkflowEditAssist` |
-| `platformOperations` | **Nothing yet.** No UI reads it.                                                         | —                                            |
+| Role                 | Lights up                                                                                                                 | Consumer                                     |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| `generalInformation` | The Agents tab's helper banner                                                                                            | `AgentsHelperBanner`                         |
+| `agentManagement`    | The create flow's helper, which drafts the agent's instructions in a side chat                                            | `CreateAgentAssist`                          |
+| `skillEvaluation`    | A skill's **Evaluate with <agent>**, a session with this agent about the skill                                            | `SkillDetailPage`                            |
+| `skillCreation`      | Add and Edit skill: a hand-off into a session with this agent for complex, nested skills                                  | `SkillCreationAssist`                        |
+| `workflowManagement` | Creating and editing workflows through a session with this agent                                                          | `WorkflowCreateAssist`, `WorkflowEditAssist` |
+| `platformOperations` | **Nothing yet.** No UI reads it.                                                                                          | —                                            |
+| `portalAssistant`    | The **Inspect with AI** and **Troubleshoot with AI** buttons in the shell: a session with this agent in the session panel | `PortalSessionPanel`                         |
+
+`portalAssistant` is the one role with a fallback: unset, or naming no agent a session can start with, the buttons use the installation's default agent (agent-manager's `defaultAgent`, the home installation's first), and hide only when there is none. See "The session panel" in [`agent-platform.md`](agent-platform.md).
 
 ```yaml
 agentPlatform:
@@ -410,6 +426,7 @@ agentPlatform:
     agentManagement: kagent/swarm-operator
     skillEvaluation: kagent/skill-evaluator
     skillCreation: gazelle/kagent/skill-creator
+    portalAssistant: kagent/swarmgeist
 ```
 
 Meta-agents are ordinary agents; the lab's example set is in

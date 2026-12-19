@@ -260,3 +260,23 @@ export function releaseProviderOfApp(
 ): string | undefined {
   return clusterAppName?.match(/^cluster-([a-z][a-z0-9-]*)$/)?.[1];
 }
+
+/**
+ * What the cluster pages' "Inspect with AI" button asks, the classic page and
+ * the shell's alike: to troubleshoot a cluster that is not ready, to show the
+ * basic details of one that is. `title` names the session in the Agent
+ * Platform, where the prompt would title it badly.
+ */
+export function clusterAiPrompt(
+  cluster: Cluster,
+  installationName: string,
+): { troubleshoot: boolean; message: string; title: string } {
+  const name = cluster.getName();
+  const namespace = cluster.getNamespace();
+  const troubleshoot =
+    calculateClusterStatus(cluster) !== ClusterStatuses.Ready;
+  const message = troubleshoot
+    ? `Please read the cluster resource named '${name}' in namespace '${namespace}' on management cluster '${installationName}' and help me troubleshoot it.`
+    : `Please read the cluster resource named '${name}' in namespace '${namespace}' on management cluster '${installationName}', and show me basic details, so that I can ask further questions about it.`;
+  return { troubleshoot, message, title: `Cluster ${name}` };
+}

@@ -28,3 +28,11 @@ export function ShellScopeProvider({
 export function useShellScope(): boolean {
   return useContext(ShellScopeContext);
 }
+
+/**
+ * The CSS custom property, on the document's root element, holding how much
+ * room a panel docked at the window's right edge takes (agent-platform's
+ * session panel): the shell's content region (`ShellMain` in the app) keeps
+ * that much clear on its right. Unset, nothing is docked.
+ */
+export const SHELL_SIDE_PANEL_INSET = '--agent-shell-side-panel-inset';

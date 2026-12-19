@@ -671,10 +671,12 @@ export function collectLayout(options) {
   /**
    * Whether text sits in a status badge or label: a badge's or chip's class,
    * `role=status`, `data-status-label` (ui-react's `StatusLabel`), or a
-   * status dot (`data-tone`) beside it.
+   * status dot (`data-tone`) beside it. Text marked `data-free-text` (a tag
+   * in ui-react's `TagList`, whole in its tooltip) is free text in a badge.
    */
   const isStatus = (el, cell) => {
     for (let e = el; e && e !== cell; e = e.parentElement) {
+      if (e.hasAttribute('data-free-text')) return false;
       if (e.getAttribute('role') === 'status') return true;
       if (e.hasAttribute('data-status-label')) return true;
       if ([...e.classList].some(c => BADGE_CLASS.test(c))) return true;
@@ -1052,10 +1054,11 @@ export function collectLayout(options) {
   // is in them (a link styled as a card is a box, what is inside it is
   // not), anything in a table (cells and rows join by design), boxes in a
   // group of controls meant to join (a button group, a segmented control,
-  // an input group, a toolbar, tabs, radio cards), and a field's own box (an
-  // input with its attached button): fields are spaced by their form. A
-  // `role=group` that holds other things (an accordion's or disclosure's
-  // panel) is checked like the rest of the page.
+  // an input group, a toolbar, tabs, radio cards). A field's own box (an
+  // input with its attached button) is marked `field`: fields are spaced by
+  // their form, so two of them are no pair, but a field against an alert or
+  // a card is. A `role=group` that holds other things (an accordion's or
+  // disclosure's panel) is checked like the rest of the page.
   const FIELD =
     'input:not([type=hidden]):not([type=checkbox]):not([type=radio]), textarea, select, [role=combobox], [role=searchbox], [role=textbox], [role=spinbutton]';
   const NOT_LINK_CONTROL = CONTROL.split(', ')
@@ -1137,11 +1140,11 @@ export function collectLayout(options) {
     const kind = surfaceOf(el);
     if (!kind) continue;
     const field = [...el.querySelectorAll(FIELD)].find(visible);
-    if (field && r.height <= rectOf(field).height + 16) continue;
-    surfaceEls.set(el, kind);
+    const fieldBox = Boolean(field) && r.height <= rectOf(field).height + 16;
+    surfaceEls.set(el, { kind, field: fieldBox });
   }
   const surfaces = [];
-  for (const [el, kind] of surfaceEls) {
+  for (const [el, { kind, field }] of surfaceEls) {
     const ancestors = [];
     for (let e = el.parentElement; e && e !== doc; e = e.parentElement) {
       if (surfaceEls.has(e)) ancestors.push(idOf(e));
@@ -1153,6 +1156,7 @@ export function collectLayout(options) {
       ...describe(el),
       box: box(rectOf(el)),
       kind,
+      ...(field && { field: true }),
       layer: layer ? idOf(layer) : 0,
       placed: placed ? idOf(placed) : 0,
       ancestors,

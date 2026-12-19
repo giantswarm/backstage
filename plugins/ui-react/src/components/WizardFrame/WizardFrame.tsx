@@ -409,27 +409,69 @@ const WizardAsideContext = createContext<WizardAsideContextValue | undefined>(
   undefined,
 );
 
+export type WizardAsideOptions = {
+  /**
+   * The width that decides whether the panel docks, when the panel's own
+   * `width` can change (a panel resized by its edge): a person's chosen
+   * width never turns a docked panel into a modal. Defaults to `width`.
+   */
+  dockWidth?: number;
+  /** The narrowest the panel goes when the frame clamps its width. */
+  minWidth?: number;
+};
+
+export type WizardAsideLayout = {
+  docked: boolean;
+  /** The width to dock at. */
+  width: number;
+  /** The widest the frame lets the panel go; none outside a measured frame. */
+  maxWidth: number | undefined;
+};
+
+/**
+ * The layout {@link useWizardFrameAside} answers, for a frame `frameWidth`
+ * px wide (`undefined` before it is measured, or outside a frame): whether
+ * the panel docks, and the width it docks at — `width`, or less where the
+ * frame must keep {@link WIZARD_ASIDE_MIN_COLUMN} px for the step, never
+ * less than `minWidth`.
+ */
+export function wizardAsideLayout(
+  frameWidth: number | undefined,
+  width: number,
+  { dockWidth = width, minWidth = 0 }: WizardAsideOptions = {},
+): WizardAsideLayout {
+  if (frameWidth === undefined) {
+    return { docked: true, width, maxWidth: undefined };
+  }
+  const maxWidth = Math.max(minWidth, frameWidth - WIZARD_ASIDE_MIN_COLUMN);
+  return {
+    docked: frameWidth - WIZARD_ASIDE_MIN_COLUMN >= dockWidth,
+    width: Math.max(minWidth, Math.min(width, maxWidth)),
+    maxWidth,
+  };
+}
+
 /**
  * For a side panel fixed to the viewport's right edge over a
- * {@link WizardFrame} (the create-agent assist chat): reserves `width` px on
- * the frame's right while `active`, so the step and its footer — Continue
- * included — stay beside the panel instead of under it.
+ * {@link WizardFrame} (the create-agent assist chat): reserves the panel's
+ * width on the frame's right while `active`, so the step and its footer —
+ * Continue included — stay beside the panel instead of under it.
  *
- * Answers whether the panel is `docked`: false when the frame is too narrow
- * to keep {@link WIZARD_ASIDE_MIN_COLUMN} px for the step beside it — the
- * panel should then cover the frame as a modal instead — and true outside a
- * frame, or before the frame is measured.
+ * Answers whether the panel is `docked` — false when the frame is too narrow
+ * to keep {@link WIZARD_ASIDE_MIN_COLUMN} px for the step beside a panel
+ * `dockWidth` wide, and the panel should cover the frame as a modal instead;
+ * true outside a frame, or before the frame is measured — and the `width` to
+ * dock at, clamped to what the frame can give ({@link wizardAsideLayout}).
  */
 export function useWizardFrameAside(
   width: number,
   active: boolean,
-): { docked: boolean } {
+  options?: WizardAsideOptions,
+): WizardAsideLayout {
   const context = useContext(WizardAsideContext);
-  const frameWidth = context?.frameWidth;
-  const docked =
-    frameWidth === undefined || frameWidth - width >= WIZARD_ASIDE_MIN_COLUMN;
+  const layout = wizardAsideLayout(context?.frameWidth, width, options);
   const setAsideWidth = context?.setAsideWidth;
-  const reserve = active && docked ? width : 0;
+  const reserve = active && layout.docked ? layout.width : 0;
   useEffect(() => {
     if (!setAsideWidth || reserve === 0) {
       return undefined;
@@ -437,7 +479,7 @@ export function useWizardFrameAside(
     setAsideWidth(reserve);
     return () => setAsideWidth(0);
   }, [setAsideWidth, reserve]);
-  return { docked };
+  return layout;
 }
 
 const WizardRailContext = createContext(false);

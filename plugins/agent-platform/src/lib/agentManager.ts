@@ -71,6 +71,7 @@ export const AGENT_MANAGER_TOOLS = {
   deleteAgent: 'delete_agent',
   listModelConfigs: 'list_model_configs',
   listEgressPolicies: 'list_egress_policies',
+  setOrganizationEgressPolicy: 'set_organization_egress_policy',
   startSession: 'start_session',
   getToolchainUsage: 'toolchain_users',
   listAgents: 'list_agents',
@@ -1058,9 +1059,22 @@ export const EGRESS_POLICIES_CAPABILITY = 'egressPolicies';
 export type EgressDestination = {
   origin: string;
   credentialHeader?: string;
+  credentialPrefix?: string;
   credentialSecret?: string;
   credentialKey?: string;
 };
+
+export type OrganizationEgressPolicyRequest = {
+  organization: string;
+  public?: boolean;
+  name: string;
+  destinations: EgressDestination[];
+  mode?: 'commit';
+  requestId: string;
+} & (
+  | { create: true; expectedDestinations?: never }
+  | { create?: never; expectedDestinations: EgressDestination[] }
+);
 
 /** `list_egress_policies`: an EgressPolicy an agent of its namespace may pick. */
 export type AgentManagerEgressPolicy = {

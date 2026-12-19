@@ -1,3 +1,6 @@
+import type { ErrorInfoUnion } from '@giantswarm/backstage-plugin-kubernetes-react';
+import type { UnlistedInstallation } from '../../clusters/ClustersDataProvider';
+import { unlistedInstallationsOf } from '../../clusters/ClustersDataProvider/utils';
 import { Entity } from '@backstage/catalog-model';
 import { formatVersion } from '../../utils/helpers';
 import {
@@ -10,7 +13,7 @@ import {
   findTargetClusterNamespace,
   findTargetClusterType,
 } from '../utils/findTargetCluster';
-import { getAggregatedStatus } from '../utils/getStatus';
+import { getAggregatedStatus, type StatusOptions } from '../utils/getStatus';
 import { calculateDeploymentLabels } from '../utils/calculateLabels';
 import { getUpdatedTimestamp } from '../utils/getUpdatedTimestamp';
 import { getSourceKind, getSourceName } from '../utils/getSource';
@@ -74,10 +77,13 @@ export function collectDeploymentData({
   deployment,
   ociRepository,
   catalogEntitiesMap,
+  statusOptions,
 }: {
   deployment: App | HelmRelease;
   ociRepository?: OCIRepository | null;
   catalogEntitiesMap: { [deploymentName: string]: Entity };
+  /** How its status is read; as the classic pages read it by default. */
+  statusOptions?: StatusOptions;
 }): DeploymentData {
   const chartName = findHelmChartName(deployment, ociRepository);
   const entity = chartName ? catalogEntitiesMap[chartName] : undefined;
@@ -97,7 +103,7 @@ export function collectDeploymentData({
     targetNamespace: findTargetNamespace(deployment),
     version: formatVersion(version ?? ''),
     attemptedVersion: formatVersion(attemptedVersion ?? ''),
-    status: getAggregatedStatus(deployment),
+    status: getAggregatedStatus(deployment, statusOptions),
     updated: getUpdatedTimestamp(deployment),
     sourceKind: getSourceKind(deployment),
     sourceName: getSourceName(deployment),
@@ -107,4 +113,19 @@ export function collectDeploymentData({
     entity,
     app,
   };
+}
+
+/**
+ * The installations whose OCIRepositories could not be read, with why,
+ * leaving out those whose Apps or HelmReleases could not be read already:
+ * there the list says so, and the chart sources add nothing.
+ */
+export function incompleteInstallationsOf(
+  ociRepositoryErrors: ErrorInfoUnion[],
+  unlisted: UnlistedInstallation[],
+): UnlistedInstallation[] {
+  const skipped = new Set(unlisted.map(({ installation }) => installation));
+  return unlistedInstallationsOf(ociRepositoryErrors).filter(
+    ({ installation }) => !skipped.has(installation),
+  );
 }

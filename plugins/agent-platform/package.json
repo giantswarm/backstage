@@ -30,7 +30,8 @@
     "pluginPackages": [
       "@giantswarm/backstage-plugin-agent-platform",
       "@giantswarm/backstage-plugin-agent-platform-backend",
-      "@giantswarm/backstage-plugin-agent-platform-common"
+      "@giantswarm/backstage-plugin-agent-platform-common",
+      "@giantswarm/backstage-plugin-agent-platform-react"
     ]
   },
   "sideEffects": false,
@@ -53,6 +54,7 @@
     "@backstage/plugin-kubernetes-react": "backstage:^",
     "@backstage/ui": "backstage:^",
     "@giantswarm/backstage-plugin-agent-platform-common": "workspace:^",
+    "@giantswarm/backstage-plugin-agent-platform-react": "workspace:^",
     "@giantswarm/backstage-plugin-analytics-react": "workspace:^",
     "@giantswarm/backstage-plugin-cluster-manager": "workspace:^",
     "@giantswarm/backstage-plugin-flux-react": "workspace:^",
@@ -69,7 +71,7 @@
     "@tanstack/react-query": "^5.82.0",
     "@tanstack/react-query-persist-client": "^5.86.0",
     "js-yaml": "^5.0.0",
-    "lucide-react": "1.72.0",
+    "lucide-react": "1.87.0",
     "react-helmet": "6.1.0",
     "react-markdown": "^10.0.0",
     "react-use": "^17.2.4",

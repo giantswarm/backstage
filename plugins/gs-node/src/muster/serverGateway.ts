@@ -85,13 +85,83 @@ export interface MusterServerGateway {
   logout(authToken: string): Promise<string>;
 }
 
-/** The muster-backed gateway: tools addressed as `x_<prefix>_<tool>`. */
-export class MusterServerClient implements MusterServerGateway {
+function musterClient(
+  config: Config,
+  logger: LoggerService,
+  key: string,
+  name: string,
+) {
+  const installation = resolveMusterInstallation(config, logger, name);
+  if (!installation) {
+    throw new Error(
+      `${key}.muster.installation '${name}' has no resolved Muster endpoint`,
+    );
+  }
+  return new MusterMcpClient(installation, logger);
+}
+
+/** A grant in muster can belong to a provider App independently of any MCPServer. */
+export class MusterAuthClient {
   constructor(
-    private readonly client: MusterMcpClient,
+    protected readonly client: MusterMcpClient,
+    readonly target: { server: string } | { app: string },
+  ) {}
+
+  static fromAuthConfig(
+    config: Config,
+    logger: LoggerService,
+    key: string,
+  ): MusterAuthClient | undefined {
+    const muster = config.getOptionalConfig(`${key}.muster`);
+    if (!muster) {
+      return undefined;
+    }
+    if (muster.has('server') === muster.has('app')) {
+      throw new Error(`${key}.muster requires exactly one of server or app`);
+    }
+    const target = muster.has('app')
+      ? { app: muster.getString('app') }
+      : { server: muster.getString('server') };
+    return new MusterAuthClient(
+      musterClient(config, logger, key, muster.getString('installation')),
+      target,
+    );
+  }
+
+  async login(authToken: string): Promise<AuthLoginResult> {
+    const result = await this.client.callToolWithStructured(
+      AUTH_LOGIN_TOOL,
+      this.target,
+      { authToken },
+    );
+    return parseAuthLoginResult(result);
+  }
+
+  async logout(authToken: string): Promise<string> {
+    const content = await this.client.callToolContent(
+      AUTH_LOGOUT_TOOL,
+      this.target,
+      { authToken },
+    );
+    return content
+      .filter(item => item.type === 'text')
+      .map(item => item.text ?? '')
+      .join('\n');
+  }
+}
+
+/** The muster-backed gateway: tools addressed as `x_<prefix>_<tool>`. */
+export class MusterServerClient
+  extends MusterAuthClient
+  implements MusterServerGateway
+{
+  constructor(
+    client: MusterMcpClient,
     readonly server: string,
     private readonly toolPrefix: string,
-  ) {}
+  ) {
+    super(client, { server });
+  }
 
   /**
    * Builds the gateway for `<key>.muster`; undefined when the plugin is not
@@ -106,18 +176,8 @@ export class MusterServerClient implements MusterServerGateway {
     if (!serverRef) {
       return undefined;
     }
-    const installation = resolveMusterInstallation(
-      config,
-      logger,
-      serverRef.installation,
-    );
-    if (!installation) {
-      throw new Error(
-        `${key}.muster.installation '${serverRef.installation}' has no resolved Muster endpoint`,
-      );
-    }
     return new MusterServerClient(
-      new MusterMcpClient(installation, logger),
+      musterClient(config, logger, key, serverRef.installation),
       serverRef.server,
       serverRef.toolPrefix,
     );
@@ -143,27 +203,6 @@ export class MusterServerClient implements MusterServerGateway {
     return this.client.callToolContent(this.toolName(tool), args, {
       authToken,
     });
-  }
-
-  async login(authToken: string): Promise<AuthLoginResult> {
-    const result = await this.client.callToolWithStructured(
-      AUTH_LOGIN_TOOL,
-      { server: this.server },
-      { authToken },
-    );
-    return parseAuthLoginResult(result);
-  }
-
-  async logout(authToken: string): Promise<string> {
-    const content = await this.client.callToolContent(
-      AUTH_LOGOUT_TOOL,
-      { server: this.server },
-      { authToken },
-    );
-    return content
-      .filter(item => item.type === 'text')
-      .map(item => item.text ?? '')
-      .join('\n');
   }
 }
 

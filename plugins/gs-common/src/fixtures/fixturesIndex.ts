@@ -1,5 +1,6 @@
 import { fixturePublicAgentsOf } from './builders';
 import { WITHOUT_EGRESS_POLICIES } from './networkPolicyBuilders';
+import { fixtureAppPath } from './appBuilders';
 import { fixtureClusterNamespaceOf } from './clusterBuilders';
 import { FIXTURE_INSTALLATIONS } from '../fixtureMode';
 import { PLATFORM_OWNER_KEY } from '../organizationNamespace';
@@ -194,11 +195,17 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
   {
     title: 'Connector',
     route: '/customize/connectors/:installation/:server',
-    rows: data =>
-      firstOfEachNote(data, data.connectors, connector => ({
+    rows: data => [
+      ...firstOfEachNote(data, data.connectors, connector => ({
         name: connector.displayName,
         path: `/customize/connectors/${connector.installation}/${connector.name}`,
       })),
+      // A family's page is at its family's name, not an instance's.
+      ...firstOfEachNote(data, data.connectorFamilies ?? [], connector => ({
+        name: connector.displayName,
+        path: `/customize/connectors/${connector.installation}/${connector.family ?? connector.name}`,
+      })),
+    ],
   },
   {
     title: "An organization's connector",
@@ -262,7 +269,7 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
         {
           name: 'https://registry.npmjs.org',
           shows:
-            "Refused to two of your sessions and two of other people's, on two gateway pods, one restarted: each agent by display name with what allows it, your sessions named, someone else's of an agent you can see by its id and agent, the one of an agent you cannot see counted.",
+            "Refused to three of your sessions and two of other people's, on two gateway pods, one restarted: each agent by display name with what allows it, an edit for the one on the platform Harness and a toolchain for the one on Claude Code, your sessions named, someone else's of an agent you can see by its id and agent, the one of an agent you cannot see counted.",
           path: `${blocked}/https/registry.npmjs.org/443`,
         },
         ...data.sessions
@@ -323,6 +330,12 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
                   'One row for the Secret both models read, Used by both, Model references found, and Replace credential for the organization admin.',
                 path: `/customize/credentials?installation=${shared.installation}&owner=${shared.namespace}`,
               },
+              {
+                name: 'Wiki connector credential',
+                shows:
+                  'The Wiki connector’s authorization key reference, resolved by Muster, with Replace credential for the organization admin.',
+                path: `/customize/credentials?installation=${shared.installation}&owner=${shared.namespace}`,
+              },
             ]
           : []),
         ...(missing
@@ -338,7 +351,7 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
         {
           name: 'empty',
           shows:
-            'No model or network policy names a credential: No credentials yet, with Add a model.',
+            'No model, network policy or connector names a credential: No credentials yet, with Add a model.',
           path: '/customize/credentials?fixtures=empty',
         },
       ];
@@ -398,6 +411,51 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
         name: cluster.name,
         path: `/platform/clusters/${cluster.installation}/${fixtureClusterNamespaceOf(cluster)}/${cluster.name}`,
       })),
+  },
+  {
+    // Each state is an app's page, which its row in the list opens.
+    title: 'Software app',
+    route: '/software/apps/:installation/:kind/[:cluster/]:namespace/:name',
+    rows: data => [
+      ...firstOfEachNote(data, data.apps, app => ({
+        name: app.name,
+        path: fixtureAppPath(app),
+      })),
+      {
+        name: 'gone',
+        shows:
+          'An address that names no App: No App gone in meadow, with Back to apps.',
+        path: '/software/apps/meadow/app/giantswarm/gone',
+      },
+      {
+        name: 'nowhere',
+        shows:
+          'An environment the portal does not know: No environment, with Back to apps.',
+        path: '/software/apps/nowhere/app/giantswarm/kyverno',
+      },
+      {
+        name: 'error',
+        shows:
+          'Every read fails: Could not read kyverno, with Try again and Back to apps.',
+        path: '/software/apps/meadow/app/giantswarm/kyverno?fixtures=error',
+      },
+    ],
+  },
+  {
+    // Rows do not open a page yet: each state is a row of the list, found
+    // by its kind and its name in the search, both kept in the address.
+    title: 'Software catalog',
+    route: '/software/catalog',
+    rows: data =>
+      firstOfEach(
+        data.catalogEntities.flatMap(entity =>
+          entity.shows ? [{ ...entity, shows: entity.shows }] : [],
+        ),
+        entity => ({
+          name: entity.name,
+          path: `/software/catalog?kind=${entity.kind.toLowerCase()}&q=${entity.name}`,
+        }),
+      ),
   },
   {
     // What the person may do on the list, by scenario: Create organization

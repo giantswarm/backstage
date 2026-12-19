@@ -29,6 +29,7 @@ jest.mock('@giantswarm/backstage-plugin-agent-platform', () => {
       routes: { sessions: createRouteRef(), usage: createRouteRef() },
     },
     RecentSessions: () => null,
+    SessionPanelGate: () => null,
     AgentPlatformHome: ({
       manageAgentsHref,
     }: {

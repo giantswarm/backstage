@@ -63,6 +63,90 @@ The sessions list (`/sessions`) offers search once a list has
 more than eight entries, the rule every list in the shell follows. Sessions are
 always the person's own: kagent answers only for the caller.
 
+### The session panel
+
+Pages of other plugins ask an agent about what they show with
+`AgentPromptButton` (`agent-platform-react`): "Inspect with AI", or
+"Troubleshoot with AI" when something is wrong. In the shell (`useShellScope`)
+a click starts an ordinary session with the page's prompt (`useCreateSession`,
+entry point `sessionPanel`, titled by the page) and shows it in the session
+panel beside the page; a later click starts another session. On classic pages
+the button is the legacy AI chat button and opens the AI Assistant's drawer.
+
+Today the shell's cluster page has the button, in its header, with the prompt
+of the classic cluster page (`clusterAiPrompt` in the gs plugin). The other
+legacy buttons stay as they are until their pages get shell versions.
+
+The panel (`PortalSessionPanel`, behind `SessionPanelGate`) is mounted once by
+the app's layout (`AgentShellLayout`), beside the routes rather than in one, so
+it stays open, with its session, while the person moves around the portal; it
+hides on classic pages and comes back in the shell. It sits inside the shell's
+providers, so its times are local and shared components (`InfoHint`,
+`FactList`, a `TagsField`) behave as on the shell's pages. `SessionPanelGate`
+holds an error boundary: a panel that throws, or whose code fails to load (a
+chunk gone after a deploy), is reported as a notice and renders nothing,
+leaving the page and the rail as they are.
+Neither its code nor the agents load until a button is on screen. It reaches
+the buttons through `api:agent-platform/session-panel`: the buttons subscribe
+to its availability and render nothing until the panel has an agent.
+
+The agent is `agentPlatform.metaAgents.portalAssistant`, or, where that is
+unset or names no agent a session can start with, the installation's default
+agent (agent-manager's `defaultAgent`, the home installation's first): see
+"Meta-agents" in
+[`agent-platform-configuration.md`](agent-platform-configuration.md). Without
+either, the buttons hide in the shell.
+
+From 1280px the panel docks at the window's right edge, 420px wide, and the
+shell's content region keeps clear of it (`SHELL_SIDE_PANEL_INSET`); narrower,
+it covers the screen as a modal dialog, closed by Escape or Close. Closing only
+hides it; focus goes back to the button that opened it while that is still on
+the page. Only one side panel shows at a time (`useSidePanelSlot`): opening the
+create-agent assist hides the session panel, which keeps its session and
+comes back when the assist closes, and the other way round, so the page never
+loses more than one panel's width. A session that is running stays, with the
+agent it started with, while the agent is briefly unavailable; the panel never
+starts a session again on its own. The agent is offered only once nothing
+that could change the choice can still turn up, and no longer than that
+(`usePortalAssistant`, with `pendingInstallations` from `useAgents`): an
+`<installation>/<namespace>/<name>` waits for that installation alone; a
+`<namespace>/<name>` for every installation, since one answering later may
+run it too and make it ambiguous; a default for the installations listed
+ahead of it (the home installation's default for none) and for its
+agent-manager to name it. An installation whose read failed counts as
+answered, with no agent; one that has not answered 10 seconds after it
+started loading (timed again each time it does, after a new sign-in for
+one) is left out of the decision. Cancel on the public-agent notice closes the panel. The
+frame and the conversation are the create-agent assist's (`SessionSidePanel`,
+`SessionPanelConversation`).
+
+A click makes the session's first message once, with its own id
+(`lib/firstMessages.ts`), which is the A2A `messageId` it is sent with. The
+conversation sends it the first time it mounts and never again in that page,
+however often it mounts later (a remount above it, a refreshed module), and
+kagent takes a repeated `messageId` as the same turn. The create-agent assist
+does the same.
+
+Docked, a side panel's left edge resizes it (`PanelResizeHandle`, a focusable
+`separator`): drag it, or focus it and press Left or Right (16px, with Shift
+64px), Home or End; a double click returns 420px. It keeps between 320px and
+half the window, at most 960px; the page's inset follows the width live. The
+width is one for both panels and kept per browser (`useSidePanelWidth`,
+`localStorage` key `agentPlatform.sidePanelWidth`); a window too narrow for
+it shows the widest it allows, and the chosen width returns once the window
+is wide enough again. The width never decides whether a panel docks: the
+window does, and for the create-agent assist the wizard's frame (room for
+420px beside the step's 400px column); docked, the assist shows the width
+clamped to what the frame gives, never under 320px. A resize that ends at
+the width already shown (End, Left at the limit, a drag past it, where the
+window or the wizard's frame clamps the width) is not remembered, so the
+wider chosen width returns where there is room; only a width within the
+panel's range is a choice. The docked panel sits
+under bui's dialog overlay (z-index 990 against 1000), so a dialog opens over
+it; while a panel covers the screen as a modal, a bui dialog it opens (the
+public-agent notice) is raised above it (`data-session-side-panel-modal` on
+`<body>`).
+
 ## Customize
 
 `/customize` (`CustomizePage`) has the tabs Agents, Skills, Connectors, Models,
@@ -632,6 +716,14 @@ installation keeps those that are there. The Environment control describes
 kagent's installations, as on Models. A Replace open when the organization
 turns Pending erase or Erasing closes.
 
+Organization admins can add and edit policies in private and public
+organization namespaces. The form sends the entire origin list and keeps
+each existing header, prefix, Secret name and key unless the admin changes
+them. Editing is available on installations where agent-manager checks the
+original list against the target and refuses stale edits. A new credential
+is entered on the credential-api page. Changes to a GitOps-managed
+organization open a pull request, and the form shows its link.
+
 A namespace whose read failed is named in a warning with Check again, and
 the rest is listed. An installation whose agent-manager lacks the
 `egressPolicies` capability says it does not support network policies; one
@@ -978,8 +1070,8 @@ only when the records reach back before it.
 `/platform` (`PlatformPage` in the app's `agentShell` module) lists what the
 portal reads of the platform, behind `gs.features.platformSection.enabled`
 (off by default; see [Agent Platform configuration](agent-platform-configuration.md#the-platform-section-gsfeaturesplatformsection)).
-Without it there is no route and no rail item. Its one tab so far, Clusters
-(`/platform/clusters`, the bare path redirects there), is
+Without it there is no route and no rail item. It has two tabs, Clusters
+and Environments. Clusters (`/platform/clusters`, the bare path redirects there), is
 `PlatformClustersPanel` from the gs plugin: every Cluster API cluster of every
 environment the person can read and has not switched off, read by the classic
 list's `ClustersDataProvider`. Search, then Environment, Organization, Status
@@ -1001,8 +1093,49 @@ its cluster's page: its name is the link (one tab stop per row), and a click
 anywhere else on the row opens it too. Back from a cluster's page, by the
 browser or a link, the list is as it was left (search, filters, sort, and
 paged to the row opened) without reading the clusters again. At phone width the list stacks: name and state, then
-environment, organization and release. The classic `/clusters` and
+environment, organization and release. An address with
+`?environment=<installation>` (an environment's page links there) opens the
+list with that environment picked in the Environment dropdown, and the
+parameter is taken off the address. The classic `/clusters` and
 `/installations` pages are unchanged.
+
+Environments (`/platform/environments`, `PlatformEnvironmentsPanel` from the
+gs plugin) lists every installation of `gs.installations`, in its order, as
+one `EntryCard` each (the shared entry row of ui-react): its name, then a line
+with its provider in customer words (`capa` is AWS, `capz` Azure, `capv`
+vSphere, `cloud-director` Cloud Director), its region, the management cluster's
+Kubernetes version and whether the Agent Platform is available there. It
+never reads the catalog: the catalog's installations list every customer.
+An installation the person cannot reach is listed too, its failed reads
+named in the Installations page's short words ("Timed out", "Access
+forbidden", "Not signed in", …), the error's text on hover. The row opens the
+environment's page, `/platform/environments/<installation>`
+(`PlatformEnvironmentPage`, at the app's `platformEnvironmentRouteRef`): one
+`FactList` of Provider, Region, Base domain, Kubernetes version, Agent
+Platform, Grafana (`https://grafana.<installation>.<baseDomain>`, where a base
+domain is configured) and Clusters (the Clusters tab narrowed to the
+environment). A value the configuration does not give is a dash saying "Not
+configured in this portal"; an installation the portal does not know says
+"Environment not found", with a way back.
+
+- The Kubernetes version is the Installations page's read
+  (`useManagementClusterVersions`, `GET /api/gs/installations/versions` with
+  the browser as fallback), as the person, without the release: customers
+  cannot read the management cluster's `Cluster` in `org-giantswarm`, so the
+  browser does not list it (`withRelease: false`).
+- The Agent Platform's status is agent-manager's presence in the
+  installation's muster, as the person (`useMusterServerAvailability`, the
+  read the agent pages decide by): Available where muster lists it, Not
+  available where it answered without it or where the installation inventory
+  says the installation runs no muster, Not available from this portal where
+  the portal reaches muster only under a shared identity or has no muster
+  plugin, and Couldn't check with the reason where the read failed. It does
+  not read giantswarm-platform-manager, which needs the person's GitHub access
+  to Giant Swarm's repositories.
+- Left out on purpose: the pipeline (Giant Swarm's rollout order, which means
+  nothing a customer can act on), the release, the customer, the contact
+  team, the custom CA, the escalation matrix, the staff-only links and every
+  capability action of the classic installation page.
 
 **Create cluster** sits in the list's header, by the classic Clusters page's
 rule: where an environment's muster registers a cluster-manager that offers
@@ -1169,6 +1302,31 @@ does not exist but its App or HelmRelease does, the page shows the installer's
 status, as the classic page does: being created, failed to install, or being
 deleted with the installer still finalizing. Only a failed install offers
 Try again; the other two follow by themselves.
+
+## Software
+
+`/software` (`SoftwarePage` in the app's `agentShell` module) lists the apps the portal reads, behind `gs.features.softwareSection.enabled` (off by default; see [Agent Platform configuration](agent-platform-configuration.md#the-software-section-gsfeaturessoftwaresection)). Without it there is no route and no rail item; the item sits right below Platform (in the Profile menu on a phone). It has two tabs, Apps (`/software/apps`, the bare path redirects there) and Catalog (`/software/catalog`).
+
+Apps is `SoftwareAppsPanel` from the gs plugin: the workloads the classic Deployments list (`/deployments`) shows, from the same sources, read by its `DeploymentsDataProvider` over every environment the person can read and has not switched off: Apps (`application.giantswarm.io`), Flux HelmReleases with the OCIRepositories their charts come from, the Deployments, StatefulSets and DaemonSets Mimir reports (merged into their App or HelmRelease where one installs them), and the catalog's components for the Component column. Search, then the classic list's filters as dropdowns: Environment (the classic installation picker), Cluster, Cluster type, Namespace, Kind, Status, Version, Component and Label. A column picker at the end of the filter bar (Name always; Status, Environment, Cluster, Namespace, Kind, Version and Updated by default, the classic list's but Component, so they fit a laptop's width; Component, Cluster type, Chart, Source and Replicas on request, kept per browser), and headers that sort. Status is the classic list's: Successful, Pending, Failed, and Suspended for a workload scaled to zero. Sorted by Status, what needs a look comes first: Failed, Pending, Suspended, then Successful (descending reverses it), ties by name, a row without a state last. Where an upgrade did not go through, Version adds the version tried under the current one ("Attempted 3.10.0"). The page is full width (`ShellPage`'s `width="full"`): no maximum, the gutters kept, so on a wide screen the filter bar and the table use the room (the dropdowns share the row, the search grows to 480px). Past 50 apps the list has pages, under it: the range and total ("51–100 of 412"), the page of how many, and first, previous, next and last page buttons (ui-react's `Pager`). The page is kept in the address as `?page=<n>`, so a reload or a shared link opens it, and a new search, filter or sort goes back to the first page. Each row opens its app's page (the name is a link; clicking elsewhere in the row opens it too).
+
+Catalog is `SoftwareCatalogPanel` from the gs plugin: the software catalog the classic `/catalog` shows, read through the catalog API as the signed-in person. The catalog backend filters, searches, sorts and pages it (`queryEntities` with an offset, 50 entities a page), so a catalog of thousands of entities never comes to the browser whole. It opens on Components, as the classic page does. Search matches the name, the title and a user's display name, as the classic search does. The classic page's filters are dropdowns: Kind, Type, Owner, Lifecycle, Tags and Namespace. Each dropdown's values and counts come from `getEntityFacets`, counted under the other dropdowns' picks. The counts are left out while a search is typed, because the catalog cannot count under a search. Columns: Name (the entity's name, its title under it) always; Kind (left out while one kind is picked), Type, Owner, Lifecycle and Description by default; Tags and Namespace on request, kept per browser. Owner names the owner whole (`group:default/team-a`), the reference the catalog resolved, which is what it sorts by. Tags are badges on one line, as many as fit and then "+N", whose tooltip names the rest. Every column but Description and Tags sorts, on the server, by that one field. The catalog keeps its own order among equal values, and leaves an entity without a value for that field out of the sorted list (Users and Groups have no owner). The whole view is kept in the address, so a reload or a shared link opens it: `?q=` the search, a parameter per dropdown (`?tags=go&tags=helm`; `?kind=all` for every kind, no `kind` for Components), `?sort=<column>` with `&order=desc`, and `?page=`. A new search, filter or sort goes back to the first page. A failed read is an error in the list's place with Try again and, while a search or filter is in force, Clear search and filters: the search, the dropdowns and the column picker stay, so a view the catalog failed on can be changed in the page. Dropdowns keep their last values while a pick's counts are read, so the filter bar does not change shape. Dropdown values that could not be read are a warning above the list, which is still shown; an empty catalog says so. The starred and "owned by me" filters of the classic page are not there yet. Rows do not open a page yet.
+
+Environments whose Apps or HelmReleases could not be read are named in the shared `UnreachableInstallationsAlert` once every environment has answered, with Try again, and Sign in again where a sign-in expired. Environments whose OCIRepositories could not be read are named in a warning of their own: their apps are listed, but those installed from an OCI chart without their chart, replicas and component. With no app to show, a failure is the list's answer, as are a failed read of the environments themselves and an ended session: the page says "No apps yet" only once every environment answered without a failure. At phone width the list stacks: name and state, then environment, cluster and version. The classic `/deployments` page is unchanged.
+
+### An app's page
+
+`/software/apps/<inst>/<kind>/<ns>/<name>` is an App's or a HelmRelease's page, `/software/apps/<inst>/<kind>/<cluster>/<ns>/<name>` a workload's that only Mimir reports (a Deployment, StatefulSet or DaemonSet no App or HelmRelease installs: its name is only unique on its cluster). The page is gs's `SoftwareAppRoute`, which the app's `SoftwarePage` mounts under the list; an unknown kind opens the list. It reads its one app by itself, the App or HelmRelease from its environment or the workload from Mimir, and reads it again every 30 seconds while the tab is visible, metrics and diagnostics included. It does not wait for the list. An App's or a HelmRelease's workloads are the ones gs's `attributeWorkloads` gives it, the rule the Apps list uses too, so a workload is in one row only and its app's page counts it: among the Apps and HelmReleases of the workload's environment that install into its cluster and namespace, the HelmRelease helm-controller's labels name (`helm.toolkit.fluxcd.io/name` and `/namespace`), else the release of its `app.kubernetes.io/instance` label, else (without either label, as kube-state-metrics reports none by default, or with an instance label naming none of them) the longest release name it is named after (`<release>` or `<release>-…`) or the chart it is named after exactly; so release `checkout` does not take the Deployment of a release `checkout-worker`, and a Deployment named after its chart goes to the release of another name that installs it (Technical details then says the workloads were told by name). Where the page cannot list the environment's Apps or HelmReleases (a 403 for a person who may read one release but not list them), it counts only the workloads named exactly after the release or chart, not `<release>-…`, and Status says the workloads may be incomplete, with the error. The classic Deployments list keeps its own matching. An App's release is its name, less the workload cluster's ID before or after it, as app-operator names it (not `spec.name`, its chart); a HelmRelease's release is `spec.releaseName`, else `<targetNamespace>-<name>`, shortened as Flux shortens it, or the name Flux recorded. The pods counted are those workloads' own: the ones `kube_pod_owner` names as owned by them (by a Deployment's ReplicaSets, `<deployment>-<hash>`), joined in the query so it does not grow with the pods, else, where that series is missing, the names their controllers give them, with Kubernetes' cut of a generated name to 58 characters (a Deployment's template hash is cut short from a name of about 47); so `checkout` does not count the pods of `checkout-worker`. Flux's conditions read by their polarity: `Stalled` and `Remediated` (any status) are failures, with their message in a red alert, `Reconciling` is progress, `Drifted` a warning; a HelmRelease with a `Remediated` condition is Failed, as helm-controller counts it. These rules, the workload matching and the pod selection are the Software section's only: the classic Deployments list, the cluster page's apps and the catalog tab read statuses, match workloads and query pods as they always have (`getStatus` without `SOFTWARE_STATUS_OPTIONS`, `mergeWorkloads`, `resourceUsageQueries` and `workloadDiagnosticsQueries`). Where the environment serves the App or HelmRelease API only in versions the portal does not read, the page says so instead of saying the app is not there.
+
+The header names the app, with its status (the list's), a line saying what it is and where it runs ("App from giantswarm-catalog, on the management cluster of meadow."), **Inspect with AI** (or **Troubleshoot with AI** where it failed or replicas are missing), which opens the agent side panel with a first message naming the app, its kind, environment, cluster, namespace and source, and, for an App or a HelmRelease, ⋮ › **View manifest**. Its only tab is Overview:
+
+- Status: the state; an App's release status and reason, or each condition of a HelmRelease; the ready replicas, from Mimir; the containers waiting or terminated with a reason, and restarts.
+- Version and source: the version and the one last attempted, the chart, its source, and an OCIRepository's auto-upgrade.
+- Resources, where the environment has Mimir: the CPU and memory its pods used over the last five minutes, each a meter (ui-react's `UsageMeter`) to the scale of the limit, with a tick at the request: "120m of 500m requested (24%) · limit 1". Past the request the bar turns to the warning colour, at the limit to the danger colour; without a request or a limit only the numbers show ("…, no request set").
+- Labels and annotations: the friendly labels as chips.
+- GitOps delivery, for an App or a HelmRelease that Flux applies: the Kustomization, when it last applied, and its repository (the Platform cluster page's panel).
+- Technical details, folded: the resource's names, labels and annotations, or the workload's.
+
+The side column has the tool links of `gs.deploymentDetails.resources`, then the environment (its management cluster's page), the cluster (its page in Platform, where that section is on; a management cluster has the cluster list's management icon after its name, labelled "Management cluster"), the namespace, the kind, the component, and the creation and update dates. A workload alone has the panels its metrics fill; what is not known of it (chart, source, delivery) is left out. A part that could not be read says so where it is, in a warning with what could not be read and where, the reason, and **Copy error** (ui-react's `CopyableErrorAlert`): the chart's OCIRepository in Version and source, the metrics in Status and Resources, the software catalog in the side column, the GitOps source in GitOps delivery (on the Platform cluster page too). Its values show a dash, without a tooltip. A failure the app itself reports shows the same way, as a danger alert with **Copy error** where the Status panel shows it: a HelmRelease condition that is `False` (its message), a failed App release (its reason), and the containers its pods' metrics report waiting or terminated for a severe reason (one line each, with the pod). An address that names nothing says so ("No App gone in meadow"), with **Back to apps**; when the read fails, the page says which environment did not answer, with **Try again**. A workload later installed by an App or a HelmRelease has a new address, and the old one shows the same not-found state: the page checks the environment's Apps and HelmReleases with the list's rule.
 
 ## Profile and settings
 
@@ -2485,9 +2643,24 @@ Session rows, the identity probe's subject (an email) and a session's tasks
 on a shared workstation and rehydrate for the next user (with
 `staleTime: 60_000`, without even a refetch). `session-tasks` is also too big:
 a 4-turn session was about 500 KB against the 2 MB persisted budget. The
-exclusions also cover `session-states`, `session-usage` and every `muster` key.
-The filter composes with `kubernetes-react`'s `shouldPersistQuery`, so only
-successful queries persist.
+exclusions also cover `session-states`, `session-usage` and the other keys of
+`USER_SCOPED_RESOURCES`. The filter composes with `kubernetes-react`'s
+`shouldPersistQuery`, so only successful queries persist.
+
+**No client persists a read through muster.** muster answers as the person, so
+`shouldPersistQuery`, which the gs, flux and agent-platform clients all apply,
+drops every query whose key starts with `muster` (`['muster', …]`, or a root
+such as `muster-connector-names`: `isMusterQueryKey`). The rule goes by the
+key, not by a `meta` flag: every query has a key, a flag can be forgotten, and
+an entry seeded with `setQueryData` has no `meta`. A new read through muster
+keys itself `['muster', …]` like every other one; a test in muster-react and
+one in agent-platform check that every `muster*QueryKey` helper does. On
+restore, the persister drops stored entries no client writes any more (muster
+reads, `persist: false` entries, and what the plugin's own rule rejects:
+`shouldRestoreQueryKey`), so the next write removes them from a browser that
+an earlier release wrote them to. The model-manager reads
+(`['agent-platform', 'model-manager', …]`) go through muster too but describe
+the installation, the same for everyone, and stay persisted.
 
 **The blob belongs to one person.** The gs, flux and agent-platform providers
 persist through `usePluginQueryPersister`, which stores each user's cache

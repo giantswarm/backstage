@@ -19,3 +19,37 @@ export function isStartableAgent(agent: AgentRow): boolean {
     !agent.isSessionPending
   );
 }
+
+/**
+ * Whether the agent is ready and only its session check is still out: it may
+ * become startable any moment, so a choice that would pass it over waits.
+ */
+export function isAwaitingSessionCheck(agent: AgentRow): boolean {
+  return (
+    agent.readiness === 'ready' &&
+    !agent.sessionBlocker &&
+    Boolean(agent.isSessionPending)
+  );
+}
+
+/**
+ * The installations whose default agent counts, in the agents' order (the
+ * home installation's first): those with an agent a session can start with,
+ * and those whose agents are still being checked, so that an installation
+ * being checked is not overtaken by another one's default that the check
+ * then replaces. The input of `useDefaultAgentIds`, shared by the home page
+ * and the session panel.
+ */
+export function defaultAgentInstallations(agents: AgentRow[]): string[] {
+  return [
+    ...new Set(
+      agents
+        .filter(
+          agent =>
+            isStartableAgent(agent) ||
+            (agent.readiness === 'ready' && agent.isSessionPending),
+        )
+        .map(agent => agent.installation),
+    ),
+  ];
+}

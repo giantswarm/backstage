@@ -25,6 +25,19 @@ const SETTING = { type: 'string', enum: ['Allow', 'Ask', 'Block'] };
 
 /** The many scenario keeps the older connector-manager without etag. */
 const INPUT_SCHEMAS: NonNullable<FixtureMcpServer['inputSchemas']> = {
+  list_connectors: {
+    type: 'object',
+    properties: { organization: PLACE.organization, public: PLACE.public },
+  },
+  replace_connector_credential: {
+    type: 'object',
+    properties: {
+      ...PLACE,
+      mode: { type: 'string', enum: ['apply', 'commit'] },
+      requestId: { type: 'string' },
+    },
+    required: ['name', 'organization'],
+  },
   get_connector: {
     type: 'object',
     properties: PLACE,
@@ -65,6 +78,10 @@ const INPUT_SCHEMAS: NonNullable<FixtureMcpServer['inputSchemas']> = {
 export const connectorManagerFixtureServer: FixtureMcpServer = {
   server: CONNECTOR_MANAGER_SERVER,
   tools: {
+    list_connectors: (args, { installation }) =>
+      musterFixtureState().listCredentialConnectors(installation, args),
+    replace_connector_credential: (args, { installation }) =>
+      musterFixtureState().replaceConnectorCredential(installation, args),
     get_connector: (args, { installation }) =>
       musterFixtureState().getConnector(installation, args),
     set_connector_approval: (args, { installation }) =>

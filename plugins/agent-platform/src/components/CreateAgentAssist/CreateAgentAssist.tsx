@@ -34,6 +34,9 @@ export function CreateAgentAssist() {
 function CreateAgentAssistControl() {
   const assistant = useMetaAgent('agentManagement');
   const [isOpen, setOpen] = useState(false);
+  // Every press, so one while another side panel covers this one brings it
+  // back to the front.
+  const [openCount, setOpenCount] = useState(0);
   // Mounted from the first opening on, and only hidden when closed: on a
   // phone the panel is the screen, so looking at the form means closing it —
   // which must not throw away the draft or the conversation (B7).
@@ -71,6 +74,7 @@ function CreateAgentAssistControl() {
             onPress={() => {
               setMounted(true);
               setOpen(true);
+              setOpenCount(count => count + 1);
             }}
             aria-expanded={isOpen}
           >
@@ -83,6 +87,7 @@ function CreateAgentAssistControl() {
           assistant={assistant}
           isOpen={isOpen}
           onClose={() => setOpen(false)}
+          openCount={openCount}
         />
       )}
     </>

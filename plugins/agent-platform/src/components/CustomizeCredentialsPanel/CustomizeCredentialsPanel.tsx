@@ -51,6 +51,7 @@ import {
 } from '@giantswarm/backstage-plugin-ui-react';
 
 import { useCustomizePaths } from '../../hooks/useCustomizePaths';
+import { useConnectorCredentials } from '../../hooks/useConnectorCredentials';
 import { useNetworkPolicies } from '../../hooks/useNetworkPolicies';
 import { useReplaceOrganizationCredential } from '../../hooks/useReplaceOrganizationCredential';
 import { listOf } from '../../lib/listOf';
@@ -103,12 +104,17 @@ const STATUS_FACET_ID = 'status';
 const USES_FACET_ID = 'uses';
 
 function UsesCell({ row }: { row: CredentialRow }) {
-  const { modelDetail, networkPolicies } = useCustomizePaths();
+  const { modelDetail, networkPolicies, connectors } = useCustomizePaths();
   const policiesHref = networkPolicies?.({
     installation: row.installation,
     owner: row.owner,
   });
-  const kinds = (['model', 'egressPolicy'] as const).filter(kind =>
+  const kindLinks = {
+    model: undefined,
+    egressPolicy: policiesHref,
+    connector: connectors,
+  };
+  const kinds = (['model', 'egressPolicy', 'connector'] as const).filter(kind =>
     row.uses.some(use => use.kind === kind),
   );
   return (
@@ -116,8 +122,8 @@ function UsesCell({ row }: { row: CredentialRow }) {
       {kinds.map(kind => (
         <Text key={kind} as="p" variant="body-medium">
           <Text as="span" variant="body-medium" color="secondary">
-            {kind === 'egressPolicy' && policiesHref ? (
-              <Link href={policiesHref}>{CREDENTIAL_USE_LABELS[kind]}</Link>
+            {kindLinks[kind] ? (
+              <Link href={kindLinks[kind]}>{CREDENTIAL_USE_LABELS[kind]}</Link>
             ) : (
               CREDENTIAL_USE_LABELS[kind]
             )}
@@ -151,6 +157,8 @@ function StatusText({ row }: { row: CredentialRow }) {
   const hint: Record<CredentialRow['status'], string> = {
     resolved:
       'The model controller found the referenced resources. The provider checks the key when the model is used.',
+    connected: 'Muster connected with this header credential.',
+    applied: 'Flux lists the Secret in its applied inventory.',
     secretMissing:
       'The model controller could not find this Secret. Reconfigure the model to supply a credential.',
     keyMissing: 'The model controller found the Secret without this key.',
@@ -181,6 +189,12 @@ function RowAction({
 }) {
   const organization = row.organization;
   const secretMissing = row.status === 'secretMissing';
+  const connectorUses = row.uses.filter(use => use.kind === 'connector');
+  const connectorCredential = connectorUses.length > 0;
+  const connectorCanRotate =
+    !connectorCredential ||
+    (connectorUses.length === row.uses.length &&
+      connectorUses.every(use => use.rotatable));
   const { allowed, isLoading, isError } = useSelfSubjectAccessReview(
     row.installation,
     {
@@ -190,7 +204,11 @@ function RowAction({
       verb: 'update',
     },
     {
-      enabled: organization !== undefined && !row.changesOff && !secretMissing,
+      enabled:
+        organization !== undefined &&
+        !row.changesOff &&
+        !secretMissing &&
+        connectorCanRotate,
     },
   );
   if (!organization) {
@@ -244,7 +262,9 @@ function RowAction({
           installation: row.installation,
           organization,
           title: `Replace credentials in Secret ${row.secret}?`,
-          request: { kind: 'credential', secret: row.secret, key: row.key },
+          request: connectorCredential
+            ? { kind: 'connector-credential', secret: row.secret }
+            : { kind: 'credential', secret: row.secret, key: row.key },
         })
       }
     >
@@ -303,6 +323,7 @@ export function CustomizeCredentialsPanel({
   );
   useOwnersOfInstallation(scope, keepsOwner);
   const policies = useNetworkPolicies(installations, { membersOnly: true });
+  const connectorCredentials = useConnectorCredentials(installations);
 
   const changesOffOf = useCallback(
     (installation: string, namespace: string) => {
@@ -321,12 +342,20 @@ export function CustomizeCredentialsPanel({
           row => scope === ALL_INSTALLATIONS || row.installation === scope,
         ),
         policies: policies.rows,
+        connectors: connectorCredentials.rows,
         organizationsOf: directory.organizationsOf,
         platformNamespaceOf: directory.platformNamespaceOf,
         changesOffOf,
         platformLabel: PLATFORM_OWNER_LABEL,
       }),
-    [modelRows, scope, policies.rows, directory, changesOffOf],
+    [
+      modelRows,
+      scope,
+      policies.rows,
+      connectorCredentials.rows,
+      directory,
+      changesOffOf,
+    ],
   );
   const showsInstallation =
     scope === ALL_INSTALLATIONS &&
@@ -545,7 +574,10 @@ export function CustomizeCredentialsPanel({
       ),
   );
   const isLoading =
-    directory.isLoading || models.isLoading || policies.isLoading;
+    directory.isLoading ||
+    models.isLoading ||
+    policies.isLoading ||
+    connectorCredentials.isLoading;
   const shown = filters.filtered.length;
 
   let body;
@@ -618,6 +650,17 @@ export function CustomizeCredentialsPanel({
         resourceName="model credentials"
         isLoading={models.isLoading}
       />
+      {connectorCredentials.hasError && (
+        <Alert
+          status="warning"
+          title="Some connector credentials could not be listed"
+          description={
+            connectorCredentials.hasStaleRows
+              ? 'Those shown from an earlier load may be out of date.'
+              : undefined
+          }
+        />
+      )}
       {policyFailures.length > 0 && (
         <Alert
           status="warning"
@@ -640,7 +683,7 @@ export function CustomizeCredentialsPanel({
           title={`agent-manager on ${listOf(
             policies.unsupportedInstallations,
           )} does not support network policies`}
-          description="Only model credentials are listed for it."
+          description="Network policy credentials are unavailable on it."
         />
       )}
       {incompletePolicyReferences && (

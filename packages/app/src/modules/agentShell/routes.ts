@@ -15,6 +15,18 @@ export const platformClustersRouteRef = createSubRouteRef({
   path: '/clusters',
 });
 
+/** The Platform section's environments list, `/platform/environments`. */
+export const platformEnvironmentsRouteRef = createSubRouteRef({
+  parent: platformRouteRef,
+  path: '/environments',
+});
+
+/** An environment's page in the Platform section, `/platform/environments/<installation>`. */
+export const platformEnvironmentRouteRef = createSubRouteRef({
+  parent: platformRouteRef,
+  path: '/environments/:name',
+});
+
 /** The first step of creating a cluster, `/platform/clusters/new`. */
 export const platformNewClusterRouteRef = createSubRouteRef({
   parent: platformRouteRef,
@@ -34,6 +46,41 @@ export const platformNewClusterReviewRouteRef = createSubRouteRef({
 export const platformClusterRouteRef = createSubRouteRef({
   parent: platformRouteRef,
   path: '/clusters/:installationName/:namespace/:name',
+});
+
+/** The Software section (`/software`), where the deployment turned it on. */
+export const softwareRouteRef = createRouteRef();
+
+/** The Software section's apps list, `/software/apps`. */
+export const softwareAppsRouteRef = createSubRouteRef({
+  parent: softwareRouteRef,
+  path: '/apps',
+});
+
+/** The Software section's software catalog, `/software/catalog`. */
+export const softwareCatalogRouteRef = createSubRouteRef({
+  parent: softwareRouteRef,
+  path: '/catalog',
+});
+
+/**
+ * An App's or a HelmRelease's page in the Software section,
+ * `/software/apps/<installation>/<kind>/<namespace>/<name>`: where its
+ * resource lives, on the installation's management cluster.
+ */
+export const softwareAppRouteRef = createSubRouteRef({
+  parent: softwareRouteRef,
+  path: '/apps/:installationName/:kind/:namespace/:name',
+});
+
+/**
+ * The page of a workload only Mimir reports, with no App or HelmRelease,
+ * `/software/apps/<installation>/<kind>/<cluster>/<namespace>/<name>`: the
+ * cluster it runs on, as its metrics name it.
+ */
+export const softwareWorkloadRouteRef = createSubRouteRef({
+  parent: softwareRouteRef,
+  path: '/apps/:installationName/:kind/:cluster/:namespace/:name',
 });
 
 /**

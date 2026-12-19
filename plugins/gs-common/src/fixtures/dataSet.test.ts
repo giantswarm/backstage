@@ -586,6 +586,7 @@ describe('builder settings', () => {
       agents: [],
       connectors: [],
       organizationConnectors: [],
+      connectorFamilies: [],
       sessions: [],
       workflows: [],
       executions: [],
@@ -606,6 +607,9 @@ describe('builder settings', () => {
       hostedModels: [],
       clusters: [],
       rbacBindings: [],
+      apps: [],
+      // The catalog is the portal's, no installation's.
+      catalogEntities: expect.any(Array),
       removedNamespaces: [],
       egressPolicies: [],
       egressReadFailures: [],

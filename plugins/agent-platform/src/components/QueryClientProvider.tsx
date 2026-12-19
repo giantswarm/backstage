@@ -1,5 +1,5 @@
 import { ReactNode, createContext, useContext } from 'react';
-import type { QueryKey } from '@tanstack/react-query';
+import type { Query, QueryKey } from '@tanstack/react-query';
 import {
   QueryClient,
   QueryClientConfig,
@@ -8,6 +8,7 @@ import {
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { fixtureScenarioCacheBuster } from '@giantswarm/backstage-plugin-gs-common';
 import {
+  isMusterQueryKey,
   shouldPersistQuery,
   usePluginQueryPersister,
 } from '@giantswarm/backstage-plugin-kubernetes-react';
@@ -96,9 +97,16 @@ function isUserScopedQueryKey(queryKey: QueryKey): boolean {
   // catalogue itself lists only the servers they have signed in to, and the
   // muster plugin's own `auth://status` and pending-sign-in entries (its hooks
   // run under this client when rendered inline on the Tools step and the
-  // agent page) describe their session. The muster plugin never persists
-  // any of it, and neither does this client — see `lib/queryKeys.ts`.
-  if (scope === 'muster') {
+  // agent page) describe their session. No persisted client writes any of it
+  // (`shouldPersistQuery` holds the rule); it is repeated here so the restore
+  // filter below drops it as well -- see `lib/queryKeys.ts`.
+  if (isMusterQueryKey(queryKey)) {
+    return true;
+  }
+  // The connector credentials' key before they moved under `muster`
+  // (`CONNECTOR_CREDENTIALS_QUERY_KEY`): no query uses it any more, and the
+  // restore filter drops what a browser still holds under it.
+  if (scope === 'connector-credentials') {
     return true;
   }
   return (
@@ -109,9 +117,27 @@ function isUserScopedQueryKey(queryKey: QueryKey): boolean {
   );
 }
 
-/** Exported for testing: the persistence filter applied below. */
+/**
+ * This plugin's own rule for what stays off the disk, by key; applied on write
+ * and on restore, where it drops what an earlier release wrote.
+ */
 export function shouldDehydrateAgentPlatformQuery(queryKey: QueryKey): boolean {
   return !isUserScopedQueryKey(queryKey);
+}
+
+/**
+ * What this client writes to the browser's storage. Two independent reasons
+ * to keep a query out, both applied: `shouldPersistQuery` carries the shared
+ * rules — the library's "only persist successful queries" default, the
+ * `meta`-based opt-out that permission probes use and every read through
+ * muster; `shouldDehydrateAgentPlatformQuery` adds this plugin's user-scoped
+ * keys (see isUserScopedQueryKey).
+ */
+export function shouldPersistAgentPlatformQuery(query: Query): boolean {
+  return (
+    shouldPersistQuery(query) &&
+    shouldDehydrateAgentPlatformQuery(query.queryKey)
+  );
 }
 
 /**
@@ -216,6 +242,7 @@ const RootQueryClientProvider = ({ children }: { children: ReactNode }) => {
   const persister = usePluginQueryPersister({
     key: AGENT_PLATFORM_PERSISTER_KEY,
     throttleTime: PERSIST_THROTTLE_MS,
+    shouldRestoreQueryKey: shouldDehydrateAgentPlatformQuery,
   });
 
   return (
@@ -227,15 +254,8 @@ const RootQueryClientProvider = ({ children }: { children: ReactNode }) => {
         maxAge,
         // A cache of another fixture scenario is never restored either.
         buster: fixtureScenarioCacheBuster(AGENT_PLATFORM_CACHE_BUSTER),
-        // Two independent reasons to keep a query out of localStorage, both
-        // applied. `shouldPersistQuery` carries the shared rules — the library's
-        // "only persist successful queries" default plus the `meta`-based opt-out
-        // that permission probes use; `shouldDehydrateAgentPlatformQuery` adds
-        // this plugin's user-scoped key allowlist (see isUserScopedQueryKey).
         dehydrateOptions: {
-          shouldDehydrateQuery: query =>
-            shouldPersistQuery(query) &&
-            shouldDehydrateAgentPlatformQuery(query.queryKey),
+          shouldDehydrateQuery: shouldPersistAgentPlatformQuery,
         },
       }}
     >

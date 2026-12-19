@@ -66,6 +66,7 @@ export const portalEvents = defineEvents({
         'skillCreationAssist',
         'workflowEdit',
         'workflowCreateAssist',
+        'sessionPanel',
       ],
       workspace: ['picked', 'none'],
     },
@@ -208,6 +209,11 @@ export const portalEvents = defineEvents({
     description:
       "A new value of an Agent Platform organization's credential (a model key, a connector or an egress credential) was saved, as the signed-in person, in the window the portal opened for it: live, or as a pull request. Never the value.",
     attributes: { mode: ['apply', 'commit'] },
+  },
+  'AgentPlatform.organizationEgressPolicySaved': {
+    description:
+      'An organization network policy was saved by the signed-in person.',
+    attributes: { operation: ['create', 'edit'], mode: ['apply', 'commit'] },
   },
   'AgentPlatform.organizationDeleteRequested': {
     description:

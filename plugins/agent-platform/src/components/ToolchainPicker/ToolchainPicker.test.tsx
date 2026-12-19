@@ -28,10 +28,11 @@ function toolchain(name: string, versions: string[]): Toolchain {
 }
 
 let mockToolchains: Toolchain[] = [];
+let mockLoading = false;
 jest.mock('../../hooks/useToolchainManager', () => ({
   useToolchains: (installation?: string) => ({
     isAvailable: Boolean(installation),
-    isLoading: false,
+    isLoading: mockLoading,
     list: { data: installation ? { toolchains: mockToolchains } : undefined },
   }),
 }));
@@ -65,6 +66,7 @@ function Harness({ onChange }: { onChange: jest.Mock }) {
 }
 
 beforeEach(() => {
+  mockLoading = false;
   mockCapabilities = { toolchains: true };
   mockToolchains = [
     toolchain('go', ['v0.2.0', 'v0.1.0']),
@@ -73,6 +75,28 @@ beforeEach(() => {
 });
 
 describe('ToolchainPicker', () => {
+  it('replaces its loading placeholder with the toolchain control', () => {
+    mockToolchains = [];
+    mockLoading = true;
+    const props = {
+      agent,
+      value: undefined,
+      onChange: jest.fn(),
+      loadingPlaceholder: <span>Loading toolchains</span>,
+    };
+    const { rerender } = render(<ToolchainPicker {...props} />);
+    expect(screen.getByText('Loading toolchains')).toBeInTheDocument();
+
+    mockLoading = false;
+    mockToolchains = [toolchain('go', ['v0.2.0'])];
+    rerender(<ToolchainPicker {...props} />);
+
+    expect(screen.queryByText('Loading toolchains')).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Toolchains: 1 selected' }),
+    ).toBeEnabled();
+  });
+
   it("presets the agent's defaults and changes go to an older version", async () => {
     const onChange = jest.fn();
     render(<Harness onChange={onChange} />);
