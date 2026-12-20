@@ -9,6 +9,7 @@ import type { ModelRow } from '../ModelsTable';
 import {
   type CredentialSources,
   credentialRowsOf,
+  isOldStyleKeyName,
   searchCredentialRows,
 } from './credentialRows';
 
@@ -299,5 +300,25 @@ describe('searchCredentialRows', () => {
     expect(searchCredentialRows(rows, 'gpt').map(row => row.secret)).toEqual([
       'tenant-credential-modelconfig-default',
     ]);
+  });
+});
+
+describe('isOldStyleKeyName', () => {
+  it.each([
+    'tenant-credential-model-gpt-x1',
+    'tenant-credential-modelconfig-gpt-x1',
+    'tenant-credential-egresspolicy-github-x1',
+    'tenant-credential-connector-wiki-x1',
+    'tenant-credential-remotemcpserver-wiki-x1',
+  ])('reads %s as named after its kind', secret => {
+    expect(isOldStyleKeyName(secret)).toBe(false);
+  });
+
+  it('reads a key named after its object only as old style', () => {
+    expect(isOldStyleKeyName('tenant-credential-gpt')).toBe(true);
+  });
+
+  it("leaves the platform's keys alone", () => {
+    expect(isOldStyleKeyName('kagent-openai')).toBe(false);
   });
 });
