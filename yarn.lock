@@ -8836,6 +8836,7 @@ __metadata:
   resolution: "@giantswarm/backstage-plugin-gs@workspace:plugins/gs"
   dependencies:
     "@apidevtools/json-schema-ref-parser": "npm:^16.1.1"
+    "@backstage/catalog-client": "backstage:^"
     "@backstage/catalog-model": "backstage:^"
     "@backstage/cli": "backstage:^"
     "@backstage/config": "backstage:^"

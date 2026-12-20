@@ -2,13 +2,14 @@ import { HttpAuthService, LoggerService } from '@backstage/backend-plugin-api';
 import { ConfigReader } from '@backstage/config';
 import {
   AuthLoginResult,
-  MusterServerGateway,
+  MusterAuthClient,
+  MusterMcpClient,
   MusterUnreachableError,
 } from '@giantswarm/backstage-plugin-gs-node';
 import express from 'express';
 import request from 'supertest';
 import { SUBJECT_TOKEN_HEADER } from '@giantswarm/backstage-plugin-gs-common';
-import { createGithubTokenRouter } from './router';
+import { createGithubTokenRouter, GithubTokenRouterOptions } from './router';
 
 const logger = {
   error: jest.fn(),
@@ -24,8 +25,8 @@ const httpAuth = {
   }),
 } as unknown as HttpAuthService;
 
-class StubMusterGateway implements MusterServerGateway {
-  readonly server = 'github';
+class StubMusterGateway {
+  readonly target = { server: 'github' };
   loginResult: AuthLoginResult = {
     status: 'auth_required',
     authUrl: 'https://muster.example.com/oauth/proxy/start?state=abc',
@@ -33,12 +34,6 @@ class StubMusterGateway implements MusterServerGateway {
   };
   logins: string[] = [];
   logouts: string[] = [];
-  async call(): Promise<unknown> {
-    throw new Error('not used');
-  }
-  async callContent(): Promise<never[]> {
-    throw new Error('not used');
-  }
   async login(authToken: string) {
     this.logins.push(authToken);
     return this.loginResult;
@@ -63,7 +58,10 @@ const CONFIG = {
   },
 };
 
-function buildApp(github: StubMusterGateway, configData: object = CONFIG) {
+function buildApp(
+  github: GithubTokenRouterOptions['github'],
+  configData: object = CONFIG,
+) {
   const router = createGithubTokenRouter({
     config: new ConfigReader(configData),
     logger,
@@ -111,6 +109,81 @@ describe('createGithubTokenRouter', () => {
   afterEach(() => {
     jest.restoreAllMocks();
   });
+
+  describe.each([{ app: 'github' }, { server: 'github' }])(
+    'with muster target %j',
+    target => {
+      it('connects and signs out with the configured muster target', async () => {
+        const config = {
+          gs: {
+            ...CONFIG.gs,
+            installations: {
+              gazelle: {
+                baseDomain: 'gazelle.example.test',
+                agentPlatform: { muster: { enabled: true } },
+              },
+            },
+            github: {
+              brokerAudience: 'github',
+              muster: { installation: 'gazelle', ...target },
+            },
+          },
+        };
+        const github = MusterAuthClient.fromAuthConfig(
+          new ConfigReader(config),
+          logger,
+          'gs.github',
+        )!;
+        const app = buildApp(github, config)!;
+        const authUrl = 'https://muster.example.test/connect';
+        const login = jest
+          .spyOn(MusterMcpClient.prototype, 'callToolWithStructured')
+          .mockResolvedValue({ structuredContent: { authUrl } });
+        const logout = jest
+          .spyOn(MusterMcpClient.prototype, 'callToolContent')
+          .mockResolvedValue([]);
+        brokerAnswers({
+          body: {
+            error: 'invalid_target',
+            error_description: 'the requested audience cannot be served',
+          },
+          status: 400,
+        });
+
+        const response = await request(app)
+          .post('/github-token')
+          .set(SUBJECT_TOKEN_HEADER, 'dex-id-token')
+          .expect(401);
+        expect(response.body).toMatchObject({ reason: 'no_grant', authUrl });
+        const options = { authToken: 'dex-id-token' };
+        expect(login.mock.calls).toStrictEqual([
+          ['core_auth_login', target, options],
+        ]);
+
+        await request(app)
+          .post('/github-token/logout')
+          .set(SUBJECT_TOKEN_HEADER, 'dex-id-token')
+          .expect(200);
+        expect(logout.mock.calls).toStrictEqual([
+          ['core_auth_logout', target, options],
+        ]);
+      });
+    },
+  );
+
+  describe.each([{}, { app: 'github', server: 'github' }])(
+    'with invalid muster target %j',
+    target => {
+      it('rejects ambiguous or missing GitHub grant targets at startup', () => {
+        const config = new ConfigReader({
+          gs: { github: { muster: { installation: 'gazelle', ...target } } },
+        });
+        expect(() =>
+          MusterAuthClient.fromAuthConfig(config, logger, 'gs.github'),
+        ).toThrow(/gs.github.muster.*server.*app/);
+      });
+    },
+  );
 
   it('returns undefined when gs.github is not configured', () => {
     expect(

@@ -7,6 +7,8 @@ import {
   helmInstallCommand,
   isOwnershipUncertain,
   isSettledVerdict,
+  isStaleWriteConflict,
+  UNVERSIONED_WRITE,
   codingEgressRefusal,
   missingGitHubAuthorization,
   missingReleaseFile,
@@ -150,6 +152,37 @@ describe('missingReleaseFile', () => {
         message: 'HelmRelease kagent/x is suspended',
       }),
     ).toBeUndefined();
+  });
+});
+
+describe('isStaleWriteConflict', () => {
+  it.each([
+    'agent kagent/pr-reviewer changed since it was read (generation 8 now, expectedGeneration 7): read it again with get_agent and apply the change to what it holds now',
+    'Operation cannot be fulfilled on helmreleases.helm.toolkit.fluxcd.io "pr-reviewer": the object has been modified; please apply your changes to the latest version and try again',
+    UNVERSIONED_WRITE,
+  ])('reads a stale-write refusal: %s', message => {
+    expect(isStaleWriteConflict({ code: 'conflict', message })).toBe(true);
+  });
+
+  it('does not take a missing release file for an agent named etag-reader as stale', () => {
+    const failure = {
+      code: 'conflict' as const,
+      message:
+        "conflict: HelmRelease flux-giantswarm/etag-reader is not in agent-manager's directory management-clusters/gazelle/extras/agent-manager of giantswarm/giantswarm-management-clusters (no management-clusters/gazelle/extras/agent-manager/etag-reader.yaml there): change it in the file that defines it",
+    };
+    expect(isStaleWriteConflict(failure)).toBe(false);
+    expect(missingReleaseFile(failure)?.release).toBe(
+      'flux-giantswarm/etag-reader',
+    );
+  });
+
+  it('does not take a conflict naming a generation-bot agent as stale', () => {
+    expect(
+      isStaleWriteConflict({
+        code: 'conflict',
+        message: 'agent kagent/generation-bot already exists',
+      }),
+    ).toBe(false);
   });
 });
 

@@ -347,3 +347,35 @@ describe('AgentDetailPage: a write dialog open when a fresh read withdraws the w
     },
   );
 });
+
+describe('AgentDetailPage: Change Harness', () => {
+  it('proposes the change conditioned on the version the page read when the dialog opened', async () => {
+    mockManagerAgent.value = { ...MANAGED_BY_GIT, etag: 'W/"opened-on"' };
+    mockCommitUpdate.mockResolvedValue({ commit: { pullRequest: 'x' } });
+    await renderPage();
+    await screen.findByRole('heading', { level: 1, name: 'PR reviewer' });
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Agent actions' }),
+    );
+    await userEvent.click(
+      screen.getByRole('menuitem', { name: 'Change Harness…' }),
+    );
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(
+      within(dialog).getByRole('radio', { name: /Harness claude/ }),
+    );
+    // The page's read refreshes while the dialog is open.
+    act(() => answerGetAgent({ ...MANAGED_BY_GIT, etag: 'W/"read-later"' }));
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Open pull request' }),
+    );
+
+    expect(mockCommitUpdate).toHaveBeenCalledWith({
+      namespace: 'agent-platform',
+      name: 'pr-reviewer',
+      harness: 'claude',
+      etag: 'W/"opened-on"',
+    });
+  });
+});

@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { act } from '@testing-library/react';
 import { analyticsApiRef } from '@backstage/frontend-plugin-api';
 import { mockApis, renderInTestApp } from '@backstage/frontend-test-utils';
 import { TestApiProvider } from '@backstage/test-utils';
@@ -20,7 +22,10 @@ jest.mock('@giantswarm/backstage-plugin-muster-react', () =>
     .requireActual('@giantswarm/backstage-plugin-muster-react/testUtils')
     .musterWithSignInLands(),
 );
-import type { AgentManagerAgent } from '../../lib/agentManager';
+import type {
+  AgentManagerAgent,
+  AgentWritePrecondition,
+} from '../../lib/agentManager';
 import { AgentChangeHarnessDialog } from './AgentChangeHarnessDialog';
 import {
   ExternalUrlConsentManager,
@@ -76,8 +81,12 @@ type Scenario = {
   violations?: Record<string, string[]>;
   validateError?: Error;
   updateError?: Error;
+  /** What the pull request's dry run throws (validate_agent passes). */
+  commitDryRunError?: Error;
   /** The dialog is open in commit mode: an agent applied from git. */
   commit?: boolean;
+  /** The version of the agent the page read. */
+  precondition?: AgentWritePrecondition;
 };
 
 function makeMusterApi(scenario: Scenario = {}) {
@@ -103,6 +112,9 @@ function makeMusterApi(scenario: Scenario = {}) {
             throw scenario.updateError;
           }
           if (args.mode === 'commit' && args.dryRun) {
+            if (scenario.commitDryRunError) {
+              throw scenario.commitDryRunError;
+            }
             return {
               ...committedTo(),
               dryRun: true,
@@ -129,15 +141,36 @@ function makeMusterApi(scenario: Scenario = {}) {
       }
     },
   );
-  return { api: { callTool } as unknown as MusterApi, callTool };
+  // validate_agent takes the read's version; nothing else is described.
+  const describeTool = jest.fn(async (name: string) => {
+    if (name === 'x_agent-manager_validate_agent') {
+      return {
+        name,
+        inputSchema: { properties: { etag: {}, expectedGeneration: {} } },
+      };
+    }
+    throw new Error(`Tool not found: ${name}`);
+  });
+  return { api: { callTool, describeTool } as unknown as MusterApi, callTool };
 }
 
 const analyticsApi = mockApis.analytics.mock();
 const onChanged = jest.fn();
 const onOpenChange = jest.fn();
 
-function Host({ mode }: { mode: 'apply' | 'commit' }) {
+/** Hands the page's read a newer version, as its query refreshing would. */
+let refreshRead: (precondition: AgentWritePrecondition) => void = () => {};
+
+function Host({
+  mode,
+  precondition: read,
+}: {
+  mode: 'apply' | 'commit';
+  precondition?: AgentWritePrecondition;
+}) {
   const updating = useUpdateAgent('gazelle');
+  const [precondition, setPrecondition] = useState(read);
+  refreshRead = setPrecondition;
   return (
     <AgentChangeHarnessDialog
       installation="gazelle"
@@ -149,6 +182,7 @@ function Host({ mode }: { mode: 'apply' | 'commit' }) {
       mode={mode}
       onOpenChange={onOpenChange}
       updating={updating}
+      precondition={precondition}
       editHref="/agents/gazelle/kagent/pr-reviewer/edit"
       onChanged={onChanged}
     />
@@ -169,7 +203,10 @@ async function renderDialog(scenario: Scenario = {}) {
       ]}
     >
       <QueryClientProvider client={queryClient}>
-        <Host mode={scenario.commit ? 'commit' : 'apply'} />
+        <Host
+          mode={scenario.commit ? 'commit' : 'apply'}
+          precondition={scenario.precondition}
+        />
       </QueryClientProvider>
     </TestApiProvider>,
   );
@@ -336,6 +373,91 @@ describe('AgentChangeHarnessDialog', () => {
     ]);
   });
 
+  it.each([
+    [{ etag: 'W/"pr-reviewer-7"' }],
+    [{ expectedGeneration: 7 }],
+  ] as const)(
+    'moves the agent conditioned on the version the page read: %j',
+    async precondition => {
+      const { callTool } = await renderDialog({ precondition });
+
+      await userEvent.click(
+        screen.getByRole('radio', { name: /Claude Code, Harness claude/ }),
+      );
+      await screen.findByText(/Every check passes/);
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Change Harness' }),
+      );
+
+      await waitFor(() => expect(onChanged).toHaveBeenCalled());
+      expect(calls(callTool, 'update_agent')).toEqual([
+        {
+          namespace: 'kagent',
+          name: 'pr-reviewer',
+          harness: 'claude',
+          ...precondition,
+        },
+      ]);
+    },
+  );
+
+  it.each([
+    [
+      { etag: 'W/"pr-reviewer-7"' },
+      'conflict: Operation cannot be fulfilled on helmreleases.helm.toolkit.fluxcd.io "pr-reviewer": the object has been modified; please apply your changes to the latest version and try again',
+    ],
+    [
+      { expectedGeneration: 7 },
+      'conflict: agent kagent/pr-reviewer changed since it was read (generation 8 now, expectedGeneration 7): read it again with get_agent and apply the change to what it holds now',
+    ],
+  ] as const)(
+    'says the agent changed since it was opened for a stale %j',
+    async (precondition, refusal) => {
+      await renderDialog({ precondition, updateError: new Error(refusal) });
+
+      await userEvent.click(
+        screen.getByRole('radio', { name: /Claude Code, Harness claude/ }),
+      );
+      await screen.findByText(/Every check passes/);
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Change Harness' }),
+      );
+
+      expect(
+        await screen.findByText(/^This agent changed since you opened it\./),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText(/has been modified|expectedGeneration 7/),
+      ).toBeNull();
+      expect(onChanged).not.toHaveBeenCalled();
+    },
+  );
+
+  it('writes with the version it opened on, not one the page read later', async () => {
+    const { callTool } = await renderDialog({
+      precondition: { etag: 'W/"opened-on"' },
+    });
+
+    await userEvent.click(
+      screen.getByRole('radio', { name: /Claude Code, Harness claude/ }),
+    );
+    await screen.findByText(/Every check passes/);
+    act(() => refreshRead({ etag: 'W/"read-later"' }));
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Change Harness' }),
+    );
+
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    expect(calls(callTool, 'update_agent')).toEqual([
+      {
+        namespace: 'kagent',
+        name: 'pr-reviewer',
+        harness: 'claude',
+        etag: 'W/"opened-on"',
+      },
+    ]);
+  });
+
   it('keeps the dialog open with the write refused in agent-manager’s words', async () => {
     await renderDialog({
       updateError: new Error(
@@ -437,8 +559,77 @@ describe('AgentChangeHarnessDialog', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('previews the version it opened on and offers no change when that one is stale', async () => {
+    const { callTool } = await renderDialog({
+      precondition: { etag: 'W/"pr-reviewer-7"' },
+      validateError: new Error(
+        'conflict: Operation cannot be fulfilled on helmreleases.helm.toolkit.fluxcd.io "pr-reviewer": the object has been modified; please apply your changes to the latest version and try again',
+      ),
+    });
+
+    await userEvent.click(
+      screen.getByRole('radio', { name: /Claude Code, Harness claude/ }),
+    );
+
+    expect(
+      await screen.findByText(/^This agent changed since you opened it\./),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/has been modified/)).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Change Harness' }),
+    ).toBeDisabled();
+    expect(calls(callTool, 'validate_agent')[0]).toMatchObject({
+      etag: 'W/"pr-reviewer-7"',
+    });
+    expect(
+      calls(callTool, 'update_agent').filter(args => !args.dryRun),
+    ).toEqual([]);
+  });
+
+  it.each([
+    [
+      'etag',
+      'conflict: Operation cannot be fulfilled on helmreleases.helm.toolkit.fluxcd.io "pr-reviewer": the object has been modified; please apply your changes to the latest version and try again',
+    ],
+    [
+      'generation',
+      'conflict: agent kagent/pr-reviewer changed since it was read (generation 8 now, expectedGeneration 7): read it again with get_agent and apply the change to what it holds now',
+    ],
+  ])(
+    'offers no pull request when its dry run meets a stale %s',
+    async (_kind, refusal) => {
+      const { callTool } = await renderDialog({
+        commit: true,
+        precondition: { etag: 'W/"pr-reviewer-7"' },
+        commitDryRunError: new Error(refusal),
+      });
+
+      await userEvent.click(
+        screen.getByRole('radio', { name: /Claude Code, Harness claude/ }),
+      );
+
+      expect(
+        await screen.findByText(
+          'This agent changed since you opened it. Nothing was changed. Close this dialog, reload the agent and change its Harness again.',
+        ),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText(/has been modified|expectedGeneration 7/),
+      ).toBeNull();
+      expect(
+        screen.getByRole('button', { name: 'Open pull request' }),
+      ).toBeDisabled();
+      expect(
+        calls(callTool, 'update_agent').filter(args => !args.dryRun),
+      ).toEqual([]);
+    },
+  );
+
   it('opens a pull request for an agent applied from git and shows it', async () => {
-    const { callTool } = await renderDialog({ commit: true });
+    const { callTool } = await renderDialog({
+      commit: true,
+      precondition: { etag: 'W/"pr-reviewer-7"' },
+    });
 
     expect(
       screen.getByText(/agent-manager opens a pull request as you/),
@@ -464,6 +655,8 @@ describe('AgentChangeHarnessDialog', () => {
         namespace: 'kagent',
         name: 'pr-reviewer',
         harness: 'claude',
+        // The preview is of the version the write carries.
+        etag: 'W/"pr-reviewer-7"',
         update: true,
         mode: 'commit',
       },
@@ -475,6 +668,7 @@ describe('AgentChangeHarnessDialog', () => {
         namespace: 'kagent',
         name: 'pr-reviewer',
         harness: 'claude',
+        etag: 'W/"pr-reviewer-7"',
         mode: 'commit',
       },
     ]);
