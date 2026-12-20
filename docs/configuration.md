@@ -637,7 +637,9 @@ The GitHub Actions and Pull Requests tabs of a Component, and the GitHub
 Actions recent-runs card, read GitHub as the signed-in person. A portal offers
 them only where it has a GitHub login:
 
-- `gs.github`: the person's GitHub grant in muster, or
+- `gs.github`: the person's GitHub grant in muster. Set `gs.github.muster.installation`
+  and exactly one of `gs.github.muster.server` (an MCPServer) or
+  `gs.github.muster.app` (a provider App, e.g. `github`) for sign-in and sign-out, or
 - `auth.providers.github`: Backstage's own GitHub provider.
 
 A portal with neither shows none of them, without any `app.extensions` entry:

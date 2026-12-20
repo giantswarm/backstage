@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { type PodSelection, selectPods } from './podSelection';
 import {
   useMimirQuery,
   MimirQueryResponse,
@@ -65,24 +66,55 @@ export function resourceUsageQueries(
   };
 }
 
+/**
+ * The same queries for the pods a selection names ({@link PodSelection}),
+ * joined on their owners or matched by name, for the Software section's
+ * pages; the classic pages keep {@link resourceUsageQueries}.
+ */
+export function resourceUsageQueriesOfPods(
+  clusterName: string | undefined,
+  namespace: string,
+  pods: PodSelection,
+) {
+  const labelSelector = `cluster_id="${clusterName}",namespace="${namespace}",container!=""`;
+  const of = (select: (extra: string) => string) => selectPods(pods, select);
+  return {
+    cpuUsageQuery: `sum(${of(extra => `rate(${ContainerCpuUsageSecondsTotal.name}{${labelSelector}${extra}}[5m])`)})`,
+    memoryUsageQuery: `sum(${of(extra => `avg_over_time(${ContainerMemoryWorkingSetBytes.name}{${labelSelector}${extra}}[5m])`)})`,
+    requestsQuery: `sum by (resource)(${of(extra => `${KubePodContainerResourceRequests.name}{${labelSelector},resource=~"cpu|memory"${extra}}`)})`,
+    limitsQuery: `sum by (resource)(${of(extra => `${KubePodContainerResourceLimits.name}{${labelSelector},resource=~"cpu|memory"${extra}}`)})`,
+  };
+}
+
 export function useMimirResourceUsage(options: {
   installationName: string;
   clusterName: string | undefined;
   namespace: string;
   deploymentName: string;
+  /**
+   * The pods to ask about, for the Software section's pages; by default,
+   * as the classic pages ask, any pod named `<deploymentName>-…`.
+   */
+  pods?: PodSelection;
   refetchInterval?: number | false;
+  enabled?: boolean;
 }): MimirResourceUsage {
   const {
     installationName,
     clusterName,
     namespace,
     deploymentName,
+    pods,
     refetchInterval,
+    enabled = true,
   } = options;
 
-  const isEnabled = Boolean(clusterName && namespace && deploymentName);
-  const { cpuUsageQuery, memoryUsageQuery, requestsQuery, limitsQuery } =
-    resourceUsageQueries(clusterName, namespace, deploymentName);
+  const isEnabled = Boolean(
+    enabled && clusterName && namespace && deploymentName,
+  );
+  const { cpuUsageQuery, memoryUsageQuery, requestsQuery, limitsQuery } = pods
+    ? resourceUsageQueriesOfPods(clusterName, namespace, pods)
+    : resourceUsageQueries(clusterName, namespace, deploymentName);
 
   const {
     data: cpuUsageData,

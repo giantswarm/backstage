@@ -21,6 +21,7 @@ import {
   type AgentSkillEntry,
   type WriteMode,
   type AgentApprovalSetting,
+  type CommitAgentResult,
 } from '../../lib/agentManager';
 import { useAgentManagerInfo } from '../../hooks/useAgentManager';
 import type { AgentApprovalDraft } from '../../lib/agentApproval';
@@ -281,10 +282,32 @@ export type AgentWizardEdit = {
   detailHref: string | undefined;
 };
 
+/**
+ * The pull requests an edit's proposal opened, kept by the wizard rather than
+ * its review step: going back to a step and returning still shows them and
+ * keeps the proposal from being opened twice.
+ */
+export type AgentWizardProposal = {
+  /** The change it answered for. */
+  signature: string;
+  /** What it opened; none yet while it runs. */
+  result?: CommitAgentResult;
+  /**
+   * It is still running: taken before its first request, so a step away and
+   * back cannot propose the same change again meanwhile.
+   */
+  pending?: boolean;
+  /** Only part of the change was proposed: the rest is still unsent. */
+  partial?: boolean;
+};
+
 export type NewAgentFormContextValue = TagsFieldUpdaters & {
   state: NewAgentFormState;
   /** Set when the wizard edits an existing agent rather than creating one. */
   edit: AgentWizardEdit | undefined;
+  /** What the edit's last proposal opened, if any. */
+  proposal: AgentWizardProposal | undefined;
+  setProposal: (proposal: AgentWizardProposal | undefined) => void;
   setName: (name: string) => void;
   setSlug: (slug: string) => void;
   setDescription: (description: string) => void;
@@ -711,6 +734,7 @@ export function NewAgentFormProvider({
   persistDraft?: boolean;
 }) {
   const [state, setState] = useState<NewAgentFormState>(seed);
+  const [proposal, setProposal] = useState<AgentWizardProposal>();
   // The slug auto-derives from the name until the user edits it by hand — and
   // never while editing: an existing agent's technical name cannot change.
   const [slugEdited, setSlugEdited] = useState(Boolean(edit));
@@ -970,6 +994,8 @@ export function NewAgentFormProvider({
     return {
       state,
       edit,
+      proposal,
+      setProposal,
       setName: name =>
         setState(prev => ({
           ...prev,
@@ -1369,6 +1395,7 @@ export function NewAgentFormProvider({
     state,
     slugEdited,
     edit,
+    proposal,
     seed,
     isDirtyCreate,
     isDraftLoaded,

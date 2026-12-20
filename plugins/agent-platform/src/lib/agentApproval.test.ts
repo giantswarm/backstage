@@ -250,15 +250,19 @@ describe('review fixes', () => {
     );
   });
 
-  it('tells a changed list, default, grant or generation apart', () => {
+  it('tells a changed list, default, grant, generation or etag apart', () => {
     const agent = {
       toolSettings: ['server:gh'],
       defaultApproval: 'Ask',
       grants: [{ entry: 'server:gh', server: 'gh', tools: ['a'] }],
       generation: 3,
+      etag: 'W/"uid-3"',
     };
     expect(approvalStateKey(agent)).toBe(approvalStateKey({ ...agent }));
     expect(approvalStateKey({ ...agent, generation: 4 })).not.toBe(
+      approvalStateKey(agent),
+    );
+    expect(approvalStateKey({ ...agent, etag: 'W/"uid-4"' })).not.toBe(
       approvalStateKey(agent),
     );
     expect(
