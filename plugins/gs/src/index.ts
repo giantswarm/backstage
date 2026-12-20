@@ -45,9 +45,19 @@ export {
 } from './components/platform';
 export type { PlatformLinks } from './components/platform';
 export {
+  SOFTWARE_APP_PAGE_TABS,
+  SoftwareAppRoute,
   SoftwareAppsPanel,
   SoftwareAppsProvider,
+  SoftwareLinksProvider,
+  SoftwareCatalogPanel,
   useSoftwareAppsCount,
+} from './components/software';
+export type {
+  ResourceAppAddress,
+  SoftwareAppAddress,
+  SoftwareLinks,
+  WorkloadAppAddress,
 } from './components/software';
 // Helm chart OCI resolution (tags + default values from the values-schema
 // annotation), reused by the agent-platform create flow.

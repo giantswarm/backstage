@@ -608,6 +608,8 @@ describe('builder settings', () => {
       clusters: [],
       rbacBindings: [],
       apps: [],
+      // The catalog is the portal's, no installation's.
+      catalogEntities: expect.any(Array),
       removedNamespaces: [],
       egressPolicies: [],
       egressReadFailures: [],

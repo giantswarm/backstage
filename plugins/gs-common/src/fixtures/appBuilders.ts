@@ -24,9 +24,23 @@ export type FixtureAppSource =
  * HelmRelease's conditions, or a workload's ready replicas.
  */
 export type FixtureAppState =
-  'deployed' | 'pending-upgrade' | 'failed' | 'reconciling' | 'scaled-down';
+  | 'deployed'
+  | 'pending-upgrade'
+  | 'failed'
+  | 'reconciling'
+  | 'scaled-down'
+  /** A HelmRelease Flux gave up on: `Stalled=True`. */
+  | 'stalled'
+  /** A HelmRelease whose failed upgrade was rolled back: `Remediated=True`. */
+  | 'remediated';
 
 export type FixtureWorkloadKind = 'deployment' | 'statefulset' | 'daemonset';
+
+/**
+ * What an app's pods use against what they request: within it (the
+ * default), past it, or with no request or limit set at all.
+ */
+export type FixtureAppUsage = 'within-request' | 'over-request' | 'no-request';
 
 /**
  * One app of an installation: an App, a HelmRelease (with its chart's
@@ -59,12 +73,32 @@ export type FixtureApp = FixtureShows & {
   labels: Record<string, string>;
   /** Its workload as Mimir reports it. */
   workload?: { kind: FixtureWorkloadKind; desired: number; ready: number };
+  /**
+   * The Flux Kustomization that applies its App or HelmRelease: the
+   * management cluster's own, so its page shows GitOps delivery.
+   */
+  gitOps?: string;
+  /**
+   * Its Helm release's name, which its workload is named after: the chart's
+   * for an App and most HelmReleases; for a HelmRelease that sets no
+   * `releaseName`, `<targetNamespace>-<name>`, as Flux names it.
+   */
+  releaseName: string;
+  /** What its pods use against their requests. */
+  usage?: FixtureAppUsage;
+  /** A HelmRelease without `spec.releaseName`. */
+  noReleaseName?: boolean;
+  /**
+   * Its chart's OCIRepository is not served, as when it was deleted: the
+   * page cannot read the chart or its auto-upgrade.
+   */
+  sourceMissing?: boolean;
 };
 
 export type FixtureAppSettings = {
   /**
    * Per installation with a management cluster: how many apps, the base
-   * set's nine repeated with a number where there are more.
+   * set's fourteen repeated with a number where there are more.
    */
   apps?: { count?: number; nameLength?: number };
 };
@@ -78,8 +112,12 @@ type Template = Omit<
   | 'targetNamespace'
   | 'updatedAt'
   | 'onManagementCluster'
+  | 'gitOps'
+  | 'releaseName'
 > & {
   where: 'management' | 'workload';
+  /** Applied by the management cluster's Flux Kustomization. */
+  gitOps?: boolean;
   /** The namespace, on the management cluster or in the cluster's organization. */
   namespace?: string;
   targetNamespace: string;
@@ -87,6 +125,7 @@ type Template = Omit<
 };
 
 const TEAM = 'application.giantswarm.io/team';
+const SERVICE_PRIORITY = 'giantswarm.io/service-priority';
 
 /** One app of each source and state the Apps list tells apart. */
 const TEMPLATES: Template[] = [
@@ -103,11 +142,11 @@ const TEMPLATES: Template[] = [
     version: '3.4.2',
     attemptedVersion: '3.4.2',
     state: 'deployed',
-    labels: { [TEAM]: 'shield' },
+    labels: { [TEAM]: 'shield', [SERVICE_PRIORITY]: 'highest' },
     workload: { kind: 'deployment', desired: 3, ready: 3 },
     daysAgo: 12,
     shows:
-      'An App on the management cluster, deployed, with its replicas from Mimir.',
+      'An App on the management cluster, deployed, with its replicas and resource usage from Mimir and a Service priority chip.',
   },
   {
     where: 'workload',
@@ -136,7 +175,7 @@ const TEMPLATES: Template[] = [
     state: 'failed',
     labels: { [TEAM]: 'cabbage' },
     daysAgo: 3,
-    shows: 'An App whose release failed.',
+    shows: 'An App whose release failed, with the reason to copy.',
   },
   {
     where: 'management',
@@ -151,9 +190,29 @@ const TEMPLATES: Template[] = [
     state: 'deployed',
     labels: { [TEAM]: 'atlas' },
     workload: { kind: 'daemonset', desired: 4, ready: 4 },
+    usage: 'no-request',
+    gitOps: true,
     daysAgo: 30,
     shows:
-      'A HelmRelease from a HelmRepository, reconciled, with its DaemonSet from Mimir.',
+      'A HelmRelease from a HelmRepository, reconciled, with its DaemonSet from Mimir, its GitOps delivery, and no resource requests set.',
+  },
+  {
+    where: 'management',
+    name: 'cert-manager',
+    source: 'ociRepository',
+    namespace: 'cert-manager',
+    targetNamespace: 'cert-manager',
+    chart: 'cert-manager',
+    sourceName: 'cert-manager',
+    version: '1.16.2',
+    attemptedVersion: '1.16.2',
+    state: 'deployed',
+    labels: {},
+    workload: { kind: 'deployment', desired: 2, ready: 2 },
+    sourceMissing: true,
+    daysAgo: 20,
+    shows:
+      'A HelmRelease whose OCIRepository is gone: its page says the chart and auto-upgrade could not be read, and shows the rest.',
   },
   {
     where: 'workload',
@@ -182,8 +241,10 @@ const TEMPLATES: Template[] = [
     state: 'reconciling',
     labels: { [TEAM]: 'honeybadger' },
     workload: { kind: 'statefulset', desired: 3, ready: 2 },
+    noReleaseName: true,
     daysAgo: 0.02,
-    shows: 'A HelmRelease being reconciled, its StatefulSet not all ready.',
+    shows:
+      'A HelmRelease being reconciled, its StatefulSet not all ready; without a release name, so Flux names its release <target namespace>-<name>.',
   },
   {
     where: 'workload',
@@ -198,8 +259,10 @@ const TEMPLATES: Template[] = [
     state: 'deployed',
     labels: {},
     workload: { kind: 'deployment', desired: 2, ready: 2 },
+    usage: 'over-request',
     daysAgo: 45,
-    shows: 'A Deployment only Mimir reports, every replica ready.',
+    shows:
+      'A Deployment only Mimir reports, every replica ready, using more CPU and memory than it requests.',
   },
   {
     where: 'workload',
@@ -231,9 +294,112 @@ const TEMPLATES: Template[] = [
     labels: {},
     workload: { kind: 'deployment', desired: 2, ready: 0 },
     daysAgo: 6,
-    shows: 'A Deployment with no replica ready: Failed.',
+    shows:
+      'A Deployment with no replica ready: Failed, its containers in CrashLoopBackOff, restarting.',
+  },
+  {
+    where: 'workload',
+    name: 'checkout-worker',
+    source: 'workload',
+    namespace: 'shop',
+    targetNamespace: 'shop',
+    chart: 'checkout-worker',
+    sourceName: '',
+    version: '2.3.0',
+    attemptedVersion: '2.3.0',
+    state: 'deployed',
+    labels: {},
+    workload: { kind: 'deployment', desired: 1, ready: 1 },
+    daysAgo: 6,
+    shows:
+      "A Deployment named like checkout's pods, all ready: neither page counts the other's pods.",
+  },
+  {
+    where: 'workload',
+    name: 'loki',
+    source: 'helmRepository',
+    targetNamespace: 'logging',
+    chart: 'loki',
+    sourceName: 'grafana',
+    version: '6.24.0',
+    attemptedVersion: '6.99.0',
+    state: 'stalled',
+    labels: { [TEAM]: 'atlas' },
+    daysAgo: 0.5,
+    shows:
+      'A HelmRelease Flux stalled on (Stalled=True): failing, its message in a red alert with Copy error.',
+  },
+  {
+    where: 'workload',
+    name: 'blackbox-exporter',
+    source: 'helmRepository',
+    targetNamespace: 'monitoring',
+    chart: 'prometheus-blackbox-exporter',
+    sourceName: 'prometheus-community',
+    version: '9.1.0',
+    attemptedVersion: '9.2.0',
+    state: 'remediated',
+    labels: { [TEAM]: 'atlas' },
+    daysAgo: 1.5,
+    shows:
+      'A HelmRelease whose failed upgrade was rolled back (Remediated=True): failing, the rollback and the upgrade error in red alerts with Copy error.',
+  },
+  {
+    where: 'workload',
+    name: 'shipping-label-renderer-batch-processor-primary-eu',
+    source: 'workload',
+    namespace: 'shipping',
+    targetNamespace: 'shipping',
+    chart: 'shipping-label-renderer',
+    sourceName: '',
+    version: '4.0.2',
+    attemptedVersion: '4.0.2',
+    state: 'deployed',
+    labels: {},
+    workload: { kind: 'deployment', desired: 2, ready: 2 },
+    daysAgo: 9,
+    shows:
+      'A Deployment with a 50-character name, whose pods Kubernetes names with the template hash cut short: its resource usage still shows.',
   },
 ];
+
+/**
+ * An app's page in the Software section: an App's or a HelmRelease's by its
+ * resource, a workload alone's by the cluster it runs on.
+ */
+export function fixtureAppPath(app: FixtureApp): string {
+  if (app.source === 'workload' && app.workload) {
+    return `/software/apps/${app.installation}/${app.workload.kind}/${app.cluster}/${app.namespace}/${app.name}`;
+  }
+  const kind = app.source === 'app' ? 'app' : 'helmrelease';
+  return `/software/apps/${app.installation}/${kind}/${app.namespace}/${app.name}`;
+}
+
+/**
+ * The name of an app's Helm release: an App's is its name, less the
+ * workload cluster's name before it, as app-operator names it; a
+ * HelmRelease without `releaseName` is released as
+ * `<targetNamespace>-<name>`, as Flux names it; the others after their
+ * chart. A workload alone is its own.
+ */
+function releaseNameOf(
+  template: Template,
+  resourceName: string,
+  clusterPrefix: string | undefined,
+): string {
+  if (template.source === 'workload') {
+    return resourceName;
+  }
+  if (template.source === 'app') {
+    return clusterPrefix && resourceName.startsWith(clusterPrefix)
+      ? resourceName.slice(clusterPrefix.length)
+      : resourceName;
+  }
+  if (template.noReleaseName) {
+    return `${template.targetNamespace}-${resourceName}`;
+  }
+  return template.chart;
+}
 
 /** The base set's apps per installation. */
 export const FIXTURE_APPS_PER_INSTALLATION = TEMPLATES.length;
@@ -322,6 +488,18 @@ export function buildApps(
         state: template.state,
         labels: template.labels,
         workload: template.workload,
+        ...(template.gitOps &&
+          management.gitOpsRepository && {
+            gitOps: management.gitOpsRepository,
+          }),
+        ...(template.sourceMissing && { sourceMissing: true }),
+        ...(template.noReleaseName && { noReleaseName: true }),
+        ...(template.usage && { usage: template.usage }),
+        releaseName: releaseNameOf(
+          template,
+          resourceName,
+          onManagementCluster ? undefined : `${cluster.name}-`,
+        ),
         updatedAt: new Date(
           context.now - Math.round(template.daysAgo * DAY),
         ).toISOString(),

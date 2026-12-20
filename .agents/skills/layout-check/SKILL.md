@@ -164,6 +164,8 @@ finding is right as it is.
   or without a unit, a version, or a combination of them joined by `·`,
   `,` or `/` (`144 vCPUs · 1152 GiB`, `Nov 12, 2026, 14:03`, `about 2
   months ago`, `v1.29.4`, `0.4.1, 0.3.0`), in a link or a row header too.
+  Text under `data-free-text` is free text even in a badge: a tag of
+  ui-react's `TagList`, which a long tag may outgrow, whole in its tooltip.
   Everything else is free text (names, descriptions, IDs, URLs, paths),
   held to what `truncation` holds text to: cut off without an ellipsis or
   squeezed fails, an ellipsis with nothing on hover is a warning. A value

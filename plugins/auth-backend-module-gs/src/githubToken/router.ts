@@ -7,7 +7,7 @@ import {
 } from '@backstage/backend-plugin-api';
 import { InputError } from '@backstage/errors';
 import {
-  MusterServerGateway,
+  MusterAuthClient,
   MusterUnreachableError,
   reportedErrorHandler,
 } from '@giantswarm/backstage-plugin-gs-node';
@@ -48,11 +48,11 @@ export interface GithubTokenRouterOptions {
   logger: LoggerService;
   httpAuth: HttpAuthService;
   /**
-   * The muster server the grant belongs to (`gs.github.muster`): asked for
+   * The muster target the grant belongs to (`gs.github.muster`): asked for
    * the connect URL when the person holds no grant, and signed out of on
    * logout. Built by the module from config; tests pass a fake.
    */
-  github: MusterServerGateway;
+  github: Pick<MusterAuthClient, 'target' | 'login' | 'logout'>;
 }
 
 /**
@@ -71,7 +71,7 @@ export interface GithubTokenRouterOptions {
  * gets 401 with `reason: no_grant` and muster's connect URL (from
  * `core_auth_login` on `gs.github.muster`), which the frontend turns into a
  * silent full-page bounce. Broker faults are 502 like the cluster-token
- * route. The logout route runs `core_auth_logout` on the server, which
+ * route. The logout route runs `core_auth_logout` on the target, which
  * revokes the grant for every session and every server of that issuer.
  *
  * Returns undefined when `gs.github` is not configured.
@@ -81,6 +81,9 @@ export function createGithubTokenRouter(
 ): express.Router | undefined {
   const { config, logger, httpAuth, github } = options;
 
+  const { target } = github;
+  const kind = 'app' in target ? 'app' : 'server';
+  const name = 'app' in target ? target.app : target.server;
   const githubConfig = config.getOptionalConfig('gs.github');
   if (!githubConfig) {
     return undefined;
@@ -120,7 +123,7 @@ export function createGithubTokenRouter(
   };
 
   /**
-   * No grant: ask muster to connect the server for the caller. A person who
+   * No grant: ask muster to connect the target for the caller. A person who
    * consented before is connected on the spot (then the exchange is retried
    * once); otherwise the answer carries muster's connect URL.
    */
@@ -129,13 +132,13 @@ export function createGithubTokenRouter(
     subjectToken: string,
     retry: () => Promise<void>,
   ) => {
-    let login: Awaited<ReturnType<MusterServerGateway['login']>>;
+    let login: Awaited<ReturnType<MusterAuthClient['login']>>;
     try {
       login = await github.login(subjectToken);
     } catch (error) {
       const message =
         'GitHub token: the broker released no grant and muster could not be asked to connect';
-      const meta = { server: github.server, error: String(error) };
+      const meta = { ...target, error: String(error) };
       if (error instanceof MusterUnreachableError) {
         // MusterMcpClient has warned about the unreachable muster already.
         logger.info(message, meta);
@@ -154,22 +157,22 @@ export function createGithubTokenRouter(
     }
     if (login.status === 'auth_required') {
       res.status(401).json({
-        error: `Connect GitHub in muster (server '${github.server}') to use this page.`,
+        error: `Connect GitHub in muster (${kind} '${name}') to use this page.`,
         reason: 'no_grant',
-        server: github.server,
+        ...target,
         authUrl: login.authUrl,
       });
       return;
     }
-    logger.warn('GitHub token: muster refused to connect the server', {
-      server: github.server,
+    logger.warn('GitHub token: muster refused to connect the target', {
+      ...target,
       status: login.status,
       message: login.message,
     });
     res.status(502).json({
-      error: `'${github.server}' is not connected: ${login.message}`,
+      error: `'${name}' is not connected: ${login.message}`,
       reason: 'exchange_failed',
-      server: github.server,
+      ...target,
     });
   };
 
@@ -248,12 +251,12 @@ export function createGithubTokenRouter(
 
         // muster answers invalid_target both for a person without a grant and
         // for an audience the broker does not serve; muster's own login for
-        // the server tells the two apart (a grant that exists connects).
+        // the target tells the two apart (a grant that exists connects).
         if (oauthError === 'invalid_target') {
           if (afterConnect) {
             logger.warn(
-              'GitHub token exchange failed: the broker refused the audience although muster connected the server (is the grant target configured?)',
-              { ...meta, audience, server: github.server },
+              'GitHub token exchange failed: the broker refused the audience although muster connected the target (is the grant target configured?)',
+              { ...meta, audience, ...target },
             );
             res.status(502).json({
               error: 'Token exchange failed',
@@ -329,7 +332,7 @@ export function createGithubTokenRouter(
     tokenCache.delete(userEntityRef);
     const message = await github.logout(subjectToken);
     logger.info(`Signed ${userEntityRef} out of GitHub in muster`, {
-      server: github.server,
+      ...target,
     });
     res.json({ signedOut: true, message });
   });

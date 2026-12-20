@@ -3,6 +3,7 @@ import { keepPreviousData, useQueries } from '@tanstack/react-query';
 import { isAwaitingData } from '@giantswarm/backstage-plugin-ui-react';
 import {
   MimirMetricSample,
+  mimirPollingOptions,
   mimirQueryRetry,
   sanitizePromQLValue,
   useMimirQueryFn,
@@ -248,12 +249,14 @@ function mergeResults(
  */
 export function useMimirWorkloads(options: {
   clustersByInstallation: ClustersByInstallation | undefined;
+  /** Read again this often, while the tab is visible; not by default. */
+  refetchInterval?: number | false;
 }): {
   workloads: MimirWorkload[];
   isLoading: boolean;
   errors: Error[];
 } {
-  const { clustersByInstallation } = options;
+  const { clustersByInstallation, refetchInterval } = options;
 
   const queryMimir = useMimirQueryFn();
 
@@ -290,6 +293,7 @@ export function useMimirWorkloads(options: {
       placeholderData: keepPreviousData,
       staleTime: 30_000,
       retry: mimirQueryRetry,
+      ...mimirPollingOptions(refetchInterval),
     })),
   });
 

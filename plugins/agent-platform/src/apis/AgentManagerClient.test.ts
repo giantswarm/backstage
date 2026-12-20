@@ -4,7 +4,13 @@ import {
   MusterInputRequiredError,
 } from '@giantswarm/backstage-plugin-muster-react';
 
-import { AgentManagerError } from '../lib/agentManager';
+import {
+  AgentManagerError,
+  AgentManagerNotConnectedError,
+  openedBefore,
+  PartialProposalError,
+} from '../lib/agentManager';
+import { committedTo } from '../lib/__fixtures__/gitOpsCommit';
 import { KeyNotSavedError } from '../lib/resourceResults';
 import { AgentManagerClient } from './AgentManagerClient';
 import { answeringInfo } from '../lib/__testUtils__/answeringInfo';
@@ -932,6 +938,133 @@ describe('AgentManagerClient split updates (tool approval)', () => {
     ]);
   });
 
+  it('chains the etag the write before left, never a generation', async () => {
+    const written = (args: Record<string, unknown>) => ({
+      agent: {
+        name: 'helper',
+        namespace: 'kagent',
+        generation: 8,
+        etag: 'W/"8"',
+      },
+      before: {},
+      after: {},
+      changed: [String(args.description ?? 'skills')],
+      manifests: { ociRepository: '', helmRelease: '', values: {} },
+    });
+    const { client, callTool } = splitting(
+      jest.fn(async () => ({})),
+      {
+        update_agent: written,
+      },
+    );
+    await client.updateAgent({
+      namespace: 'kagent',
+      name: 'helper',
+      description: 'New.',
+      skills: [],
+      etag: 'W/"7"',
+    });
+    expect(callTool.mock.calls.map(([, args]) => args)).toEqual([
+      {
+        namespace: 'kagent',
+        name: 'helper',
+        description: 'New.',
+        etag: 'W/"7"',
+      },
+      { namespace: 'kagent', name: 'helper', skills: [], etag: 'W/"8"' },
+    ]);
+  });
+
+  describe('the access write after the description write', () => {
+    /** Runs a split save; `update_agent` answers `version` on its agent. */
+    async function save(
+      read: { etag?: string },
+      version: { etag?: string; generation?: number },
+    ) {
+      const { client, callTool } = splitting(
+        jest.fn(async () => ({})),
+        {
+          update_agent: () => ({
+            agent: { name: 'helper', namespace: 'kagent', ...version },
+            before: {},
+            after: {},
+            changed: ['agent.description'],
+            manifests: { ociRepository: '', helmRelease: '', values: {} },
+          }),
+        },
+      );
+      const write = client.updateAgent({
+        namespace: 'kagent',
+        name: 'helper',
+        description: 'New.',
+        skills: [],
+        ...read,
+      });
+      return { write, callTool };
+    }
+    const accessArgs = (callTool: jest.Mock) =>
+      callTool.mock.calls
+        .filter(([name]) => name === 'x_agent-manager_update_agent_access')
+        .map(([, args]) => args);
+
+    it.each([
+      [{}, { etag: 'W/"8"', generation: 8 }, { etag: 'W/"8"' }],
+      [{}, { generation: 8 }, { expectedGeneration: 8 }],
+      [{ etag: 'W/"7"' }, { generation: 8 }, { expectedGeneration: 8 }],
+    ])('read %j, written %j: carries %j', async (read, version, carried) => {
+      const { write, callTool } = await save(read, version);
+      await write;
+      expect(accessArgs(callTool)).toEqual([
+        { namespace: 'kagent', name: 'helper', skills: [], ...carried },
+      ]);
+    });
+
+    it('is refused when the save was conditioned and the write before named no version', async () => {
+      const { write, callTool } = await save({ etag: 'W/"7"' }, {});
+      await expect(write).rejects.toMatchObject({ code: 'conflict' });
+      await expect(write).rejects.toThrow(/^Saved: .*may have changed since/);
+      expect(accessArgs(callTool)).toEqual([]);
+    });
+
+    it('goes out as before when neither the read nor the write named a version', async () => {
+      const { write, callTool } = await save({}, {});
+      await write;
+      expect(accessArgs(callTool)).toEqual([
+        { namespace: 'kagent', name: 'helper', skills: [] },
+      ]);
+    });
+  });
+
+  it.each([{ etag: 'W/"7"' }, { expectedGeneration: 7 }])(
+    'proposes each pull request with the precondition it read: %j',
+    async precondition => {
+      const { client, callTool } = splitting(jest.fn(async () => ({})));
+      await client.commitUpdateAgent({
+        namespace: 'kagent',
+        name: 'helper',
+        description: 'New.',
+        skills: [],
+        ...precondition,
+      });
+      expect(callTool.mock.calls.map(([, args]) => args)).toEqual([
+        {
+          namespace: 'kagent',
+          name: 'helper',
+          description: 'New.',
+          ...precondition,
+          mode: 'commit',
+        },
+        {
+          namespace: 'kagent',
+          name: 'helper',
+          skills: [],
+          ...precondition,
+          mode: 'commit',
+        },
+      ]);
+    },
+  );
+
   it('says what was saved when the second write is refused', async () => {
     const { client } = splitting(
       jest.fn(async () => ({})),
@@ -950,6 +1083,90 @@ describe('AgentManagerClient split updates (tool approval)', () => {
     await expect(write).rejects.toBeInstanceOf(AgentManagerError);
     await expect(write).rejects.toThrow(
       /Saved: the agent's name, description, instructions and model\. Not saved \(update_agent_access refused it\).*skills: not pinned/,
+    );
+  });
+
+  it('hands back the pull request it opened when the second proposal finds agent-manager not connected', async () => {
+    const { client } = splitting(
+      jest.fn(async () => ({})),
+      {
+        update_agent: () => ({
+          ...committedTo('https://github.com/acme/agents/pull/41'),
+          agent: { name: 'helper', namespace: 'kagent', generation: 7 },
+        }),
+        update_agent_access: () => {
+          throw new Error(
+            'failed to connect to server agent-manager: user not authenticated to server agent-manager',
+          );
+        },
+      },
+    );
+    const write = client.commitUpdateAgent({
+      namespace: 'kagent',
+      name: 'helper',
+      description: 'New.',
+      skills: [],
+      etag: 'W/"7"',
+    });
+    const error = await write.catch(e => e);
+    // Still what it is, so the page offers the sign-in…
+    expect(error).toBeInstanceOf(AgentManagerNotConnectedError);
+    // …with the pull request already open.
+    expect(openedBefore(error)).toEqual([
+      expect.objectContaining({
+        commit: expect.objectContaining({
+          pullRequest: 'https://github.com/acme/agents/pull/41',
+        }),
+      }),
+    ]);
+  });
+
+  it('hands back the pull request it opened when the second proposal is refused', async () => {
+    const { client } = splitting(
+      jest.fn(async () => ({})),
+      {
+        update_agent: () => ({
+          agent: { name: 'helper', namespace: 'kagent', generation: 7 },
+          before: {},
+          after: {},
+          changed: ['agent.description'],
+          manifests: { ociRepository: '', helmRelease: '', values: {} },
+          mode: 'commit',
+          commit: {
+            repository: 'acme/agents',
+            base: 'main',
+            branch: 'agent-manager/helper',
+            pullRequest: 'https://github.com/acme/agents/pull/41',
+            number: 41,
+          },
+        }),
+        update_agent_access: () => {
+          throw new Error(
+            'conflict: Operation cannot be fulfilled: the object has been modified',
+          );
+        },
+      },
+    );
+    const write = client.commitUpdateAgent({
+      namespace: 'kagent',
+      name: 'helper',
+      description: 'New.',
+      skills: [],
+      etag: 'W/"7"',
+    });
+    await expect(write).rejects.toBeInstanceOf(PartialProposalError);
+    await expect(write).rejects.toMatchObject({
+      code: 'conflict',
+      opened: [
+        {
+          commit: {
+            pullRequest: 'https://github.com/acme/agents/pull/41',
+          },
+        },
+      ],
+    });
+    await expect(write).rejects.toThrow(
+      /^Proposed: one pull request with part of the change.*nothing changed live\. Not proposed \(update_agent_access refused it\): the rest of the change\. This agent changed since you opened it: someone changed it since it was read\.$/,
     );
   });
 });

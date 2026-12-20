@@ -12,12 +12,36 @@ import {
 import { collectDeploymentData } from '../../../components/deployments/DeploymentsDataProvider/utils';
 import { findResourceByRef } from '../../../components/utils/findResourceByRef';
 import { buildWorkloadQuery } from '../../../components/hooks/useMimirWorkloads';
+import { resourceUsageQueriesOfPods } from '../../../components/hooks/useMimirResourceUsage';
+import { workloadDiagnosticsQueriesOfPods } from '../../../components/hooks/useMimirWorkloadDiagnostics';
 import { MimirFixtureApi } from '../../mimir/fixtures/MimirFixtureApi';
+import {
+  podOwnersQuery,
+  podSelectionOf,
+} from '../../../components/software/softwareAppWorkloads';
+import { helmReleaseName } from '../../../components/software/releaseNames';
+import { releaseRefOfResource } from '../../../components/software/releaseRefs';
 import { appObjectsOf } from './appObjects';
 import { gsKubernetesObjectsOf } from './clusterObjects';
 
 const NOW = Date.UTC(2026, 10, 16, 12);
 const data = createFixtureDataSet({ now: NOW });
+
+/** The pod owners of a namespace, as the app page reads them. */
+async function podOwnersOf(
+  mimir: MimirFixtureApi,
+  clusterName: string,
+  namespace: string,
+) {
+  const owners = await mimir.query({
+    installationName: 'meadow',
+    query: podOwnersQuery(clusterName, namespace),
+  });
+  return owners.data.result.map(({ metric }) => ({
+    ownerKind: metric.owner_kind,
+    ownerName: metric.owner_name,
+  }));
+}
 
 /** The rows the Apps list makes of an installation's App and HelmReleases. */
 function rowsOf(installation: string) {
@@ -50,6 +74,29 @@ function rowsOf(installation: string) {
 }
 
 describe('appObjectsOf', () => {
+  it('names each App’s release as app-operator does, which its workloads are labelled and named for', () => {
+    const objects = appObjectsOf(data.apps, 'meadow');
+    const apps = data.apps.filter(
+      app => app.installation === 'meadow' && app.source === 'app',
+    );
+    const refs = objects
+      .filter(o => o.kind === 'App')
+      .map(o => releaseRefOfResource(new App(o as any, 'meadow'), []));
+    // On a workload cluster, the App is named after the cluster and its
+    // `spec.name` is its chart's: neither is the release's name.
+    const ingress = refs.find(
+      ref =>
+        ref.name.endsWith('-ingress-nginx') && ref.name !== 'ingress-nginx',
+    )!;
+    expect(ingress).toMatchObject({
+      releaseName: 'ingress-nginx',
+      chartName: 'ingress-nginx',
+    });
+    expect(refs.map(ref => [ref.name, ref.releaseName])).toEqual(
+      apps.map(app => [app.name, app.releaseName]),
+    );
+  });
+
   it('gives each installation with a management cluster one app of each source and state', () => {
     for (const installation of data.installations) {
       expect(
@@ -121,14 +168,169 @@ describe('appObjectsOf', () => {
         Number(sample.value[1]),
       ]),
     );
-    expect(desired).toEqual({ kyverno: 3, 'payments-api': 2, checkout: 2 });
+    expect(desired).toEqual({
+      kyverno: 3,
+      'cert-manager': 2,
+      'payments-api': 2,
+      checkout: 2,
+      'checkout-worker': 1,
+      'shipping-label-renderer-batch-processor-primary-eu': 2,
+    });
     const statefulsets = await mimir.query({
       installationName: 'meadow',
       query: buildWorkloadQuery('kube_statefulset_replicas', clusters),
     });
     expect(
       statefulsets.data.result.map(sample => sample.metric.statefulset).sort(),
-    ).toEqual(['orders-db', 'redis']);
+    ).toEqual(['cache-thyme-juniper-redis', 'orders-db']);
+  });
+
+  it('serves the pods of an app’s workload, for its page’s usage and diagnostics', async () => {
+    const mimir = new MimirFixtureApi(
+      () => data,
+      () => NOW,
+    );
+    const checkout = data.apps.find(
+      app => app.installation === 'meadow' && app.name === 'checkout',
+    )!;
+    // Its own pods only, not those of `checkout-worker` beside it, by
+    // their owners, joined in the query.
+    const pods = podSelectionOf([{ kind: 'deployment', name: 'checkout' }], {
+      clusterName: checkout.cluster,
+      namespace: 'shop',
+      owners: await podOwnersOf(mimir, checkout.cluster, 'shop'),
+    });
+    expect(pods?.named).toBeUndefined();
+    const usage = resourceUsageQueriesOfPods(checkout.cluster, 'shop', pods!);
+    const requests = await mimir.query({
+      installationName: 'meadow',
+      query: usage.requestsQuery,
+    });
+    expect(
+      Object.fromEntries(
+        requests.data.result.map(sample => [
+          sample.metric.resource,
+          Number(sample.value[1]),
+        ]),
+      ),
+    ).toEqual({ cpu: 0.2, memory: 2 * 128 * 1024 ** 2 });
+    const cpu = await mimir.query({
+      installationName: 'meadow',
+      query: usage.cpuUsageQuery,
+    });
+    expect(Number(cpu.data.result[0].value[1])).toBeGreaterThan(0);
+
+    const diagnostics = workloadDiagnosticsQueriesOfPods(
+      checkout.cluster,
+      'shop',
+      'checkout',
+      pods!,
+    );
+    const waiting = await mimir.query({
+      installationName: 'meadow',
+      query: diagnostics.waitingQuery,
+    });
+    expect(waiting.data.result.map(sample => sample.metric.reason)).toEqual([
+      'CrashLoopBackOff',
+      'CrashLoopBackOff',
+    ]);
+    const restarts = await mimir.query({
+      installationName: 'meadow',
+      query: diagnostics.restartsQuery,
+    });
+    expect(Number(restarts.data.result[0].value[1])).toBe(15);
+  });
+
+  it('serves pods’ owners, which name the pods of a long-named Deployment its name pattern also finds', async () => {
+    const mimir = new MimirFixtureApi(
+      () => data,
+      () => NOW,
+    );
+    const app = data.apps.find(
+      a =>
+        a.installation === 'meadow' &&
+        a.name === 'shipping-label-renderer-batch-processor-primary-eu',
+    )!;
+    const workload = { kind: 'deployment' as const, name: app.name };
+    const owners = await podOwnersOf(mimir, app.cluster, 'shipping');
+    expect(owners).toEqual([
+      {
+        ownerKind: 'ReplicaSet',
+        ownerName: `${app.name}-7d9f8c6b5`,
+      },
+    ]);
+    // By their owners, and by their names (Kubernetes cuts `<name>-<hash>-`
+    // to 58 characters, within the hash), the same two pods.
+    for (const selected of [owners, undefined]) {
+      const pods = podSelectionOf([workload], {
+        clusterName: app.cluster,
+        namespace: 'shipping',
+        owners: selected,
+      });
+      const usage = workloadDiagnosticsQueriesOfPods(
+        app.cluster,
+        'shipping',
+        app.name,
+        pods!,
+      );
+      const phases = await mimir.query({
+        installationName: 'meadow',
+        query: usage.phasesQuery,
+      });
+      expect(phases.data.result.map(sample => sample.value[1])).toEqual(['2']);
+    }
+  });
+
+  it('serves stalled and remediated HelmReleases as Flux reports them', () => {
+    const conditions = (name: string) =>
+      (
+        appObjectsOf(data.apps, 'meadow').find(
+          object =>
+            object.kind === 'HelmRelease' &&
+            object.metadata?.name?.endsWith(name),
+        ) as any
+      ).status.conditions.map(
+        (c: { type: string; status: string }) => `${c.type}=${c.status}`,
+      );
+    expect(conditions('loki')).toEqual(['Stalled=True', 'Ready=False']);
+    expect(conditions('blackbox-exporter')).toEqual([
+      'Ready=False',
+      'Released=False',
+      'Remediated=True',
+    ]);
+  });
+
+  it('serves a HelmRelease without a release name, its workload named as Flux names the release', () => {
+    const object = appObjectsOf(data.apps, 'meadow').find(
+      candidate =>
+        candidate.kind === 'HelmRelease' &&
+        Boolean(candidate.metadata.name?.endsWith('-redis')),
+    )!;
+    const redis = new HelmRelease(object as any, 'meadow');
+    expect(redis.getReleaseName()).toBeUndefined();
+    // As Flux recorded it, and as derived without that record.
+    expect(helmReleaseName(redis)).toBe('cache-thyme-juniper-redis');
+    expect(
+      helmReleaseName(
+        new HelmRelease({ ...object, status: undefined } as any, 'meadow'),
+      ),
+    ).toBe('cache-thyme-juniper-redis');
+  });
+
+  it('serves no OCIRepository for an app whose source is gone, and Flux’s labels on one it applies', () => {
+    const objects = appObjectsOf(data.apps, 'meadow');
+    const find = (kind: string, name: string) =>
+      objects.find(
+        object => object.kind === kind && object.metadata.name === name,
+      );
+    expect(find('HelmRelease', 'cert-manager')).toBeDefined();
+    expect(find('OCIRepository', 'cert-manager')).toBeUndefined();
+    expect(find('HelmRelease', 'grafana-agent')?.metadata.labels).toMatchObject(
+      {
+        'kustomize.toolkit.fluxcd.io/name': 'meadow-management-clusters',
+        'kustomize.toolkit.fluxcd.io/namespace': 'flux-giantswarm',
+      },
+    );
   });
 
   it('serves no app in a data set without clusters, and longer names where asked', () => {

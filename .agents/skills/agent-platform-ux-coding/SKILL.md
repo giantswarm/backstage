@@ -84,11 +84,11 @@ A page built from a mockup or design canvas also follows the
   the maximum and keeps the 48px gutters, so the header, the tabs, the filter
   bar and the table span the view and stay aligned. It is for data-heavy
   lists only, whose columns use a wide screen: the Software section's Apps
-  list. Text, forms, detail pages and short lists keep the content width.
+  and Catalog lists. Text, forms, detail pages and short lists keep the content width.
   Do not widen one part of a page (only the table) on its own: it falls out
   of line with the filter bar above it. On a full-width page the dropdowns
   share the row (`CatalogFilterBar`) and the search may grow past 360px to a
-  cap of its own (480px on the Apps list). Add 1600 and 1920 to its
+  cap of its own (480px, `LIST_SEARCH_MAX_WIDTH`). Add 1600 and 1920 to its
   layout-check entry.
 - `Breadcrumbs` leads with a back arrow to the nearest linked parent crumb.
   Navigate to the parent, never to browser history.
@@ -118,7 +118,9 @@ A page built from a mockup or design canvas also follows the
 - A list whose columns a person chooses puts `ColumnPicker` (`ui-react`) at
   the end of its filter bar, keeps the choice with `useTableColumns`, and
   leaves it out at phone width, where the list stacks. The Platform section's
-  clusters list is the precedent; the Software section's Apps list follows it.
+  clusters list is the precedent; the Software section's Apps and Catalog
+  lists follow it. A full-width list draws its search, dropdowns and picker
+  with `ListToolbar` (`ui-react`) rather than laying them out itself.
 - Card and row grids follow the existing presentation: avatar or tile plus
   bold name where the resource has an identity mark, stock `CellText`
   otherwise.

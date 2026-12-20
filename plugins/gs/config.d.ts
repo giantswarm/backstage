@@ -263,17 +263,17 @@ export interface Config {
        */
       brokerAudience: string;
       /**
-       * The muster installation and MCPServer whose grant this is: the
-       * server a person without a grant is asked to connect
-       * (`core_auth_login`, the sign-in URL of the bounce) and signed out of
-       * (`core_auth_logout`). Same shape as `plans.muster`.
+       * Choose exactly one of server or app for GitHub sign-in
+       * (`core_auth_login`) and sign-out (`core_auth_logout`).
        * @visibility backend
        */
       muster: {
         /** Name of a Muster installation resolved from portal configuration. */
         installation: string;
         /** Name of the MCPServer in that muster, e.g. `github`. */
-        server: string;
+        server?: string;
+        /** Name of the provider App in muster, e.g. `github`, independent of any MCPServer. */
+        app?: string;
         /** Tool prefix muster exposes the server's tools under; default: the server name. */
         toolPrefix?: string;
       };

@@ -13,6 +13,7 @@ export function useCatalogEntitiesForDeployments() {
     data: catalogEntities,
     isPending,
     fetchStatus,
+    error,
   } = useQuery({
     queryKey: ['catalog-entities', 'kind', 'component'],
     queryFn: () =>
@@ -28,6 +29,11 @@ export function useCatalogEntitiesForDeployments() {
       return {
         catalogEntities: [],
         catalogEntitiesMap: {} as Record<string, Entity>,
+        // For the Software section's pages: whether the components are
+        // still being read, and why they could not be. The classic pages
+        // read none of these.
+        isReading: isLoading,
+        error,
       };
     }
 
@@ -51,6 +57,8 @@ export function useCatalogEntitiesForDeployments() {
       catalogEntities,
       catalogEntitiesMap,
       isLoading,
+      isReading: isLoading,
+      error,
     };
-  }, [catalogEntities, isLoading]);
+  }, [catalogEntities, isLoading, error]);
 }
