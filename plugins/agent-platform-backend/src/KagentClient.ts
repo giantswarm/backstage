@@ -516,7 +516,7 @@ export class KagentClient {
           this.callOptions(options),
         );
         for (const session of response.sessions) {
-          const agent = session.agent;
+          const agent = session.agent?.ref;
           if (session.id && agent?.namespace && agent.name) {
             sessions.push({
               id: session.id,
