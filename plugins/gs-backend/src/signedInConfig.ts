@@ -19,7 +19,8 @@ import { JsonObject, JsonValue } from '@backstage/types';
  */
 export const SIGNED_IN_CONFIG_PATHS: readonly string[] = [
   // The fleet: every installation with its base domain, region and pipeline.
-  // readSignedInConfig strips the backend's platform routing settings.
+  // readSignedInConfig strips the backend's platform routing settings and
+  // keeps only the credential-api origin of `agentPlatform`.
   'gs.installations',
   // The groups whose members the portal treats as Giant Swarm staff.
   'gs.adminGroups',
@@ -156,6 +157,22 @@ export function projectConfigPaths(
 }
 
 /**
+ * An installation without its `agentPlatform` routing settings, keeping only
+ * `agentPlatform.credentialApi.origin`, which the portal compares URL
+ * elicitations against.
+ */
+function withoutPlatformRouting(installation: JsonObject): JsonObject {
+  const { agentPlatform, ...rest } = installation;
+  const credentialApi = isObject(agentPlatform)
+    ? agentPlatform.credentialApi
+    : undefined;
+  const origin = isObject(credentialApi) ? credentialApi.origin : undefined;
+  return typeof origin === 'string'
+    ? { ...rest, agentPlatform: { credentialApi: { origin } } }
+    : rest;
+}
+
+/**
  * The config the signed-in frontend reads, as `GET /api/gs/config` serves it:
  * the `SIGNED_IN_CONFIG_PATHS` of the backend's full configuration.
  */
@@ -170,11 +187,7 @@ export function readSignedInConfig(config: RootConfigService): JsonObject {
       Object.entries(gs.installations).map(([name, installation]) => [
         name,
         isObject(installation)
-          ? Object.fromEntries(
-              Object.entries(installation).filter(
-                ([key]) => key !== 'agentPlatform',
-              ),
-            )
+          ? withoutPlatformRouting(installation)
           : installation,
       ]),
     );

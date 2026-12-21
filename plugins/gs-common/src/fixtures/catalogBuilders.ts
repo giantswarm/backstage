@@ -74,6 +74,17 @@ export type FixtureCatalogEntity = {
  */
 export const UNREADABLE_CATALOG_ENTITY = 'ledger-archive';
 
+/** A template's annotations, less the Helm charts it is of. */
+function withoutHelmCharts(
+  template: Template,
+): Record<string, string> | undefined {
+  if (!template.annotations) {
+    return undefined;
+  }
+  const { 'giantswarm.io/helmcharts': _charts, ...rest } = template.annotations;
+  return rest;
+}
+
 /** A source repository's annotations, for the entities that have one. */
 function repositoryAnnotations(repository: string): Record<string, string> {
   return {
@@ -350,7 +361,11 @@ const TEMPLATES: Template[] = [
         icon: 'dashboard',
       },
     ],
-    annotations: repositoryAnnotations('payments-api'),
+    annotations: {
+      ...repositoryAnnotations('payments-api'),
+      // The Software app payments-api, a workload Mimir reports, is of it.
+      'giantswarm.io/helmcharts': 'gsoci.azurecr.io/charts/payments-api',
+    },
     tags: ['go', 'grpc'],
     shows: 'A component with a title, its name under it.',
     pageShows:
@@ -469,6 +484,11 @@ const TEMPLATES: Template[] = [
     name: 'ingress-chart',
     description: 'The Helm chart of the ingress controller.',
     type: 'helm-chart',
+    // The chart the App thyme-juniper-ingress-nginx installs.
+    annotations: {
+      'giantswarm.io/helmcharts':
+        'gsoci.azurecr.io/charts/giantswarm/ingress-nginx',
+    },
     owner: 'team-cedar',
     lifecycle: 'production',
     tags: ['helm'],
@@ -616,6 +636,10 @@ export function buildCatalogEntities(
       // Long names make long tags too: a tag may be as long as a name.
       tags: nameLength ? template.tags.map(rename) : template.tags,
       title: title && nameLength ? longTitle(title, nameLength) : title,
+      // Only the first of each template is of a chart, so a larger catalog
+      // does not move an app's Component to a copy.
+      annotations:
+        round === 0 ? template.annotations : withoutHelmCharts(template),
       // Only the first of each template is the one the index names.
       shows: round === 0 ? template.shows : undefined,
       pageShows: round === 0 ? template.pageShows : undefined,
