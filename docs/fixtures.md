@@ -1067,8 +1067,22 @@ modules and tests import (`giantswarm/no-fixture-imports` fails on any other imp
   `CatalogApiOverride`), so the Software section's Catalog list and the
   classic `/catalog` show it. `many` has 150 components and APIs, `long-names`
   names of 63 characters, `empty` no entity at all, and `error` fails the
-  Catalog list's calls (`queryEntities`, `getEntityFacets`) while the other
-  pages' catalog reads answer. Each management cluster has
+  Catalog list's calls and an entity page's read (`queryEntities`,
+  `getEntityFacets`, `getEntityByRef`) while the other pages' catalog
+  reads answer. The templates name their relations as a YAML file would
+  (system, domain, subdomain, subcomponent, provided and consumed APIs,
+  dependencies, a group's parent, a user's groups), and the client turns
+  them into the catalog's relations, both ways, so the entity pages (the
+  Software section's and the classic ones) show them. Two references
+  name an entity that is not there: `payments-cache` is missing, and
+  `ledger-archive` (`UNREADABLE_CATALOG_ENTITY`) fails `getEntitiesByRefs`,
+  a partial read of the `orders` page. `legacy-billing` carries a
+  processing error in `status.items`. Some entities have links, a source
+  location, an edit URL and a GitHub project slug, an API a definition, a
+  template its steps; a template's `pageShows` puts its page in the index
+  of seeded states. The client expands a filter of several values into
+  one per value, which `InMemoryCatalogClient` does not, so the Ownership
+  counts differ per owner. Each management cluster has
   RBAC bindings (`rbacBuilders.ts`, from a seed of each installation's own),
   which gs maps onto RoleBinding and ClusterRoleBinding objects for the
   cluster pages' RBAC tabs: in every installation the system ones Kubernetes

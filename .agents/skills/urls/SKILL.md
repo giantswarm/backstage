@@ -54,6 +54,7 @@ change needs something the rules do not settle, it needs a decision first.
 /software/apps/<inst>/<app|helmrelease>/<ns>/<name>     an App's or a HelmRelease's page; bare = Overview
 /software/apps/<inst>/<deployment|statefulset|daemonset>/<cluster>/<ns>/<name>  a workload Mimir alone reports; bare = Overview
 /software/catalog                                       gs.features.softwareSection only
+/software/catalog/<kind>/<ns>/<name>[/dependencies|/definition|/graph]  an entity's page; bare = Overview; dependencies a component's, definition an API's, graph a system's
 /agent-platform/**  →  one-hop redirects until the end of 2026
 ```
 
@@ -116,9 +117,17 @@ How it is mounted:
   (`softwareCatalogRouteRef`; gs's `SoftwareCatalogPanel`), which keeps its
   whole view in the query: `?q=`, a parameter per filter (`?kind=all` for
   every kind, no `kind` for Components), `?sort=` and `?order=desc`, and
-  `?page=`. Its rows do not open a page yet (item 5 of the epic). The
-  planned tree adds the app page's other tabs and an entity's page under
-  `/software/catalog/…`.
+  `?page=`. Each row opens its entity's page, kind first and the
+  namespace always: `/software/catalog/<kind>/<ns>/<name>`
+  (`softwareCatalogEntityRouteRef`, a sub route of `softwareRouteRef`;
+  the kind lowercase, as the catalog's references write it). The page is
+  gs's `SoftwareCatalogEntityRoute`, which writes an uppercase kind in
+  lowercase, sends an address without a namespace or a name to the list
+  of its kind, and links through `useSoftwareLinks`' `entity(ref)`. Its
+  tabs are the bare path (Overview), `dependencies` (a component's),
+  `definition` (an API's) and `graph` (a system's); a tab the entity does
+  not have goes to the bare path. Item 6 of the epic. The planned tree
+  adds the app page's other tabs.
 - `/agent-platform` (`page:agent-platform`) and `/agents` are the app's
   catch-alls (`legacyPagesModule.tsx`), which call
   `legacyAgentPlatformTarget` (`legacyPaths.ts`).
@@ -218,7 +227,8 @@ against two).
   `usePlatformLinks` (gs, from the app's Platform page); `useSoftwareLinks`
   (gs, from the app's Software page), whose `app(address)` builds an app's
   page from the `SoftwareAppAddress` that `appAddressOf(row)` reads off a
-  list row.
+  list row, `entity(ref)` a catalog entity's page from its reference, and
+  `catalog` the Catalog list (gs's `catalogListHref` adds a view to it).
 - Every route ref is exported in its plugin's `routes`, so the app and the
   other plugin can bind and link to it.
 - Splat paths (skills) are built through one helper (`useSkillPaths` on

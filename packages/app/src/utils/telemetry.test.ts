@@ -712,6 +712,31 @@ describe('getTelemetryPageViewPayload', () => {
       '/software/*',
     ],
     [
+      '/software/catalog/component/default/payments-api',
+      { page: 'Software catalog entity' },
+      '/software/catalog/component/:namespace/:name',
+    ],
+    [
+      '/software/catalog/api/default/payments-openapi/definition',
+      { page: 'Software catalog entity', view: 'definition' },
+      '/software/catalog/api/:namespace/:name/definition',
+    ],
+    [
+      '/software/catalog/system/default/checkout/x',
+      { page: 'Software catalog entity', view: 'redirect' },
+      '/software/catalog/system/:namespace/:name/*',
+    ],
+    [
+      '/software/catalog/customkind/default/thing',
+      { page: 'Software catalog entity' },
+      '/software/catalog/:kind/:namespace/:name',
+    ],
+    [
+      '/software/catalog/component',
+      { page: 'Software', view: 'redirect' },
+      '/software/*',
+    ],
+    [
       '/platform/environments/meadow',
       { page: 'Platform environment' },
       '/platform/environments/:installation',
@@ -1071,6 +1096,8 @@ describe('getTelemetryPageViewPayload', () => {
       '/software/apps/meadow/app/giantswarm/kyverno',
       '/software/apps/meadow/deployment/thyme-juniper/payments/payments-api',
       '/software/catalog',
+      '/software/catalog/component/default/payments-api',
+      '/software/catalog/component/default/payments-api/dependencies',
       '/customize/agents',
       '/customize/skills',
       '/customize/connectors',

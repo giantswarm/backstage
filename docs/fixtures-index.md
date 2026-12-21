@@ -237,6 +237,26 @@ Where fixture mode's base data set shows each state, by page: the item's name, w
 | search           | A component without tags.                             | `/software/catalog?kind=component&q=search`           |
 | payments-openapi | An API.                                               | `/software/catalog?kind=api&q=payments-openapi`       |
 
+## Software catalog entity
+
+`/software/catalog/:kind/:namespace/:name`
+
+| Name             | Shows                                                                                                                                   | Path                                                              |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| platform         | A department: its subgroups, no members of its own, and what it owns.                                                                   | `/software/catalog/group/default/platform`                        |
+| fern             | A person in two teams who owns a component and an API.                                                                                  | `/software/catalog/user/default/fern`                             |
+| payments         | A domain: its system and its subdomain.                                                                                                 | `/software/catalog/domain/default/payments`                       |
+| checkout         | A system: its components, resources and APIs, and the Graph tab.                                                                        | `/software/catalog/system/default/checkout`                       |
+| orders-db        | A resource: its system and the components that depend on it.                                                                            | `/software/catalog/resource/default/orders-db`                    |
+| go-service       | A template: the steps it asks for, and Use template.                                                                                    | `/software/catalog/template/default/go-service`                   |
+| payments-api     | A component with a system, an API it provides, links, a source repository, and a dependency the catalog does not hold (payments-cache). | `/software/catalog/component/default/payments-api`                |
+| orders           | A partial read: one of the entities it depends on cannot be read, so its relations show without links and a warning says why.           | `/software/catalog/component/default/orders`                      |
+| legacy-billing   | A deprecated component the catalog reports an error for: Troubleshoot with AI.                                                          | `/software/catalog/component/default/legacy-billing`              |
+| alert-router     | A subcomponent, in a namespace other than default.                                                                                      | `/software/catalog/component/platform/alert-router`               |
+| payments-openapi | An OpenAPI API: its provider and consumer, and the Definition tab.                                                                      | `/software/catalog/api/default/payments-openapi`                  |
+| gone             | An address that names no entity: No component gone in namespace default, with Back to catalog.                                          | `/software/catalog/component/default/gone`                        |
+| error            | The read of the entity fails: Could not read payments-api, with Try again and Back to catalog.                                          | `/software/catalog/component/default/payments-api?fixtures=error` |
+
 ## Organizations
 
 `/organizations`

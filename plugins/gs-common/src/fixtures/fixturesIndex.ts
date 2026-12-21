@@ -442,8 +442,8 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
     ],
   },
   {
-    // Rows do not open a page yet: each state is a row of the list, found
-    // by its kind and its name in the search, both kept in the address.
+    // Each state is a row of the list, found by its kind and its name in
+    // the search, both kept in the address.
     title: 'Software catalog',
     route: '/software/catalog',
     rows: data =>
@@ -456,6 +456,36 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
           path: `/software/catalog?kind=${entity.kind.toLowerCase()}&q=${entity.name}`,
         }),
       ),
+  },
+  {
+    // An entity's page, kind first, the namespace always.
+    title: 'Software catalog entity',
+    route: '/software/catalog/:kind/:namespace/:name',
+    rows: data => [
+      ...data.catalogEntities.flatMap(entity =>
+        entity.pageShows
+          ? [
+              {
+                name: entity.name,
+                shows: entity.pageShows,
+                path: `/software/catalog/${entity.kind.toLowerCase()}/${entity.namespace}/${entity.name}`,
+              },
+            ]
+          : [],
+      ),
+      {
+        name: 'gone',
+        shows:
+          'An address that names no entity: No component gone in namespace default, with Back to catalog.',
+        path: '/software/catalog/component/default/gone',
+      },
+      {
+        name: 'error',
+        shows:
+          'The read of the entity fails: Could not read payments-api, with Try again and Back to catalog.',
+        path: '/software/catalog/component/default/payments-api?fixtures=error',
+      },
+    ],
   },
   {
     // What the person may do on the list, by scenario: Create organization

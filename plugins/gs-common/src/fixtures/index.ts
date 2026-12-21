@@ -172,6 +172,7 @@ export {
   buildCatalogEntities,
   type FixtureCatalogEntity,
   type FixtureCatalogSettings,
+  UNREADABLE_CATALOG_ENTITY,
 } from './catalogBuilders';
 export {
   FIXTURE_INDEX_PAGES,
