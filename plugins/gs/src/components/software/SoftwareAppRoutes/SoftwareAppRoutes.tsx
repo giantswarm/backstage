@@ -324,12 +324,15 @@ export function SoftwareAppRoutesContent({
               </Text>
             }
           />
-          <Text variant="body-small" color="secondary">
-            A hostname&apos;s certificate is the one cert-manager issues for the
-            Gateway listener its route attaches to (
-            <code>gateway-&lt;gateway&gt;-&lt;listener&gt;</code>). Changes can
-            take a minute or two to appear.
-          </Text>
+          {/* Without a hostname there is no certificate to explain. */}
+          {(isLoading || hostnames.length > 0) && (
+            <Text variant="body-small" color="secondary">
+              A hostname&apos;s certificate is the one cert-manager issues for
+              the Gateway listener its route attaches to (
+              <code>gateway-&lt;gateway&gt;-&lt;listener&gt;</code>). Changes
+              can take a minute or two to appear.
+            </Text>
+          )}
         </>
       )}
     </Flex>
