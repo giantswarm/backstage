@@ -255,6 +255,11 @@ export function useMimirWorkloads(options: {
   workloads: MimirWorkload[];
   isLoading: boolean;
   errors: Error[];
+  /**
+   * Whether every query answered once: react-query keeps the last answer
+   * when a re-read fails, so an error with this true is a re-read's.
+   */
+  hasRead: boolean;
 } {
   const { clustersByInstallation, refetchInterval } = options;
 
@@ -315,5 +320,8 @@ export function useMimirWorkloads(options: {
     return mergeResults(queryDefs, samples);
   }, [queryDefs, queryResults]);
 
-  return { workloads, isLoading, errors };
+  const hasRead =
+    queryResults.length > 0 && queryResults.every(q => q.data !== undefined);
+
+  return { workloads, isLoading, errors, hasRead };
 }

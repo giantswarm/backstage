@@ -697,6 +697,16 @@ describe('getTelemetryPageViewPayload', () => {
       '/software/apps/:installation/helmrelease/:namespace/:name',
     ],
     [
+      '/software/apps/meadow/helmrelease/monitoring/grafana-agent/routes',
+      { page: 'Software app', view: 'routes' },
+      '/software/apps/:installation/helmrelease/:namespace/:name/routes',
+    ],
+    [
+      '/software/apps/meadow/deployment/thyme-juniper/shop/checkout/routes',
+      { page: 'Software app', view: 'routes' },
+      '/software/apps/:installation/deployment/:cluster/:namespace/:name/routes',
+    ],
+    [
       '/software/apps/meadow/helmrelease/monitoring/grafana-agent/x',
       { page: 'Software app', view: 'redirect' },
       '/software/apps/:installation/helmrelease/:namespace/:name/*',
@@ -713,6 +723,31 @@ describe('getTelemetryPageViewPayload', () => {
     ],
     [
       '/software/apps/meadow/secret/a/b',
+      { page: 'Software', view: 'redirect' },
+      '/software/*',
+    ],
+    [
+      '/software/catalog/component/default/payments-api',
+      { page: 'Software catalog entity' },
+      '/software/catalog/component/:namespace/:name',
+    ],
+    [
+      '/software/catalog/api/default/payments-openapi/definition',
+      { page: 'Software catalog entity', view: 'definition' },
+      '/software/catalog/api/:namespace/:name/definition',
+    ],
+    [
+      '/software/catalog/system/default/checkout/x',
+      { page: 'Software catalog entity', view: 'redirect' },
+      '/software/catalog/system/:namespace/:name/*',
+    ],
+    [
+      '/software/catalog/customkind/default/thing',
+      { page: 'Software catalog entity' },
+      '/software/catalog/:kind/:namespace/:name',
+    ],
+    [
+      '/software/catalog/component',
       { page: 'Software', view: 'redirect' },
       '/software/*',
     ],
@@ -1074,8 +1109,11 @@ describe('getTelemetryPageViewPayload', () => {
       '/software',
       '/software/apps',
       '/software/apps/meadow/app/giantswarm/kyverno',
+      '/software/apps/meadow/app/giantswarm/kyverno/routes',
       '/software/apps/meadow/deployment/thyme-juniper/payments/payments-api',
       '/software/catalog',
+      '/software/catalog/component/default/payments-api',
+      '/software/catalog/component/default/payments-api/dependencies',
       '/customize/agents',
       '/customize/skills',
       '/customize/connectors',

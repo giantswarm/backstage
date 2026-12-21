@@ -16,6 +16,7 @@ import { SOFTWARE_TAB_IDS } from '../modules/agentShell/softwareTabIds';
 import {
   PLATFORM_CLUSTER_PAGE_TABS,
   SOFTWARE_APP_PAGE_TABS,
+  SOFTWARE_CATALOG_ENTITY_PAGE_TABS,
 } from '@giantswarm/backstage-plugin-gs';
 
 /** The `/customize/:tab` tabs, a fixed set safe to report as a view. */
@@ -43,6 +44,32 @@ const PLATFORM_CLUSTER_TABS: ReadonlySet<string> = new Set(
 const SOFTWARE_APP_TABS: ReadonlySet<string> = new Set(
   SOFTWARE_APP_PAGE_TABS.map(tab => tab.path as string).filter(Boolean),
 );
+
+/**
+ * A Software catalog entity page's tabs below its own address (Overview,
+ * the index, left out), from the page's own list.
+ */
+const SOFTWARE_CATALOG_ENTITY_TABS: ReadonlySet<string> = new Set(
+  SOFTWARE_CATALOG_ENTITY_PAGE_TABS.map(tab => tab.path as string).filter(
+    Boolean,
+  ),
+);
+
+/**
+ * The catalog's own kinds, safe to report in an entity page's route; any
+ * other kind (a catalog may define its own) reports as `:kind`.
+ */
+const CATALOG_KINDS: ReadonlySet<string> = new Set([
+  'component',
+  'api',
+  'system',
+  'domain',
+  'resource',
+  'group',
+  'user',
+  'template',
+  'location',
+]);
 
 /**
  * The kinds of a workload only Mimir reports, whose address in the Software
@@ -1033,6 +1060,25 @@ export function getTelemetryPageViewPayload(rawPathname: string): {
               view: SOFTWARE_APP_TABS.has(tab) ? tab : 'redirect',
             };
       route = tabRoute(base, tab, SOFTWARE_APP_TABS);
+      break;
+    }
+
+    // A catalog entity's page in the Software section: its kind in the
+    // route where it is one of the catalog's own, the namespace and name in
+    // no attribute; its tab goes in `view`, a closed set; Overview, the
+    // index, carries none.
+    case /^\/software\/catalog\/[^/]+\/[^/]+\/[^/]+(\/.*)?$/.test(pathname): {
+      const kind = segments[2];
+      const base = `/software/catalog/${CATALOG_KINDS.has(kind) ? kind : ':kind'}/:namespace/:name`;
+      const tab = segments.slice(5).join('/');
+      payload =
+        tab === ''
+          ? { page: 'Software catalog entity' }
+          : {
+              page: 'Software catalog entity',
+              view: SOFTWARE_CATALOG_ENTITY_TABS.has(tab) ? tab : 'redirect',
+            };
+      route = tabRoute(base, tab, SOFTWARE_CATALOG_ENTITY_TABS);
       break;
     }
 

@@ -14,7 +14,17 @@ import {
   mockDesktopLayout,
 } from '@giantswarm/backstage-plugin-ui-react/testUtils';
 import { FixtureCatalogClient } from '../../../apis/catalog/fixtures/CatalogFixtureApi';
+import { type SoftwareLinks, SoftwareLinksProvider } from '../SoftwareLinks';
 import { SoftwareCatalogPanel } from './SoftwareCatalogPanel';
+
+const LINKS: SoftwareLinks = {
+  software: '/software',
+  apps: '/software/apps',
+  app: () => '/software/apps/x',
+  catalog: '/software/catalog',
+  entity: ref =>
+    `/software/catalog/${ref.kind.toLowerCase()}/${ref.namespace}/${ref.name}`,
+};
 
 let mockSessionEnd: Date | undefined;
 jest.mock('@giantswarm/backstage-plugin-gs-react', () => ({
@@ -78,8 +88,13 @@ const MANY: Entity[] = Array.from({ length: 120 }, (_, i) =>
 );
 
 function Location() {
-  const { search } = useLocation();
-  return <div data-testid="location">{search}</div>;
+  const { pathname, search } = useLocation();
+  return (
+    <>
+      <div data-testid="location">{search}</div>
+      <div data-testid="pathname">{pathname}</div>
+    </>
+  );
 }
 
 let layout: MockedLayout;
@@ -93,15 +108,25 @@ afterEach(() => layout.restore());
 async function renderPanel(
   catalogApi: Partial<CatalogApi>,
   path = '/software/catalog',
+  links?: SoftwareLinks,
 ) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
+  const panel = (
+    <>
+      <SoftwareCatalogPanel />
+      <Location />
+    </>
+  );
   return renderInTestApp(
     <TestApiProvider apis={[[catalogApiRef, catalogApi as CatalogApi]]}>
       <QueryClientProvider client={client}>
-        <SoftwareCatalogPanel />
-        <Location />
+        {links ? (
+          <SoftwareLinksProvider links={links}>{panel}</SoftwareLinksProvider>
+        ) : (
+          panel
+        )}
       </QueryClientProvider>
     </TestApiProvider>,
     { initialRouteEntries: [path] },
@@ -114,6 +139,46 @@ const rowNames = () =>
     .map(cell => cell.textContent?.split(/(?=[A-Z])/)[0]);
 
 describe('SoftwareCatalogPanel', () => {
+  it('links each name to its entity and each owner to the owner', async () => {
+    await renderPanel(
+      new FixtureCatalogClient({ entities: ENTITIES }),
+      '/software/catalog',
+      LINKS,
+    );
+
+    expect(
+      await screen.findByRole('link', { name: 'payments-api' }),
+    ).toHaveAttribute(
+      'href',
+      '/software/catalog/component/default/payments-api',
+    );
+    expect(
+      screen.getAllByRole('link', { name: 'group:default/team-a' })[0],
+    ).toHaveAttribute('href', '/software/catalog/group/default/team-a');
+  });
+
+  it('opens an entity on a click elsewhere on its row', async () => {
+    await renderPanel(
+      new FixtureCatalogClient({ entities: ENTITIES }),
+      '/software/catalog',
+      LINKS,
+    );
+
+    await userEvent.click(await screen.findByText('Takes card payments.'));
+    expect(screen.getByTestId('pathname')).toHaveTextContent(
+      '/software/catalog/component/default/payments-api',
+    );
+  });
+
+  it('links nothing outside the Software section', async () => {
+    await renderPanel(new FixtureCatalogClient({ entities: ENTITIES }));
+
+    expect(await screen.findByText('payments-api')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: 'payments-api' }),
+    ).not.toBeInTheDocument();
+  });
+
   it('opens on Components, without a Kind column, title under the name', async () => {
     await renderPanel(new FixtureCatalogClient({ entities: ENTITIES }));
 

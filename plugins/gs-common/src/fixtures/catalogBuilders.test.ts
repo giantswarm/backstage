@@ -38,6 +38,30 @@ describe('buildCatalogEntities', () => {
     }
   });
 
+  it('names related entities of the catalog, but for the two meant to be missing', () => {
+    for (const settings of [{}, { catalog: { nameLength: MAX_NAME_LENGTH } }]) {
+      const entities = buildCatalogEntities(settings);
+      const names = new Set(entities.map(entity => entity.name));
+      const named = entities.flatMap(entity =>
+        [
+          entity.system,
+          entity.domain,
+          entity.subdomainOf,
+          entity.subcomponentOf,
+          entity.parent,
+          ...(entity.providesApis ?? []),
+          ...(entity.consumesApis ?? []),
+          ...(entity.dependsOn ?? []),
+          ...(entity.memberOf ?? []),
+        ].flatMap(ref => (ref ? [ref.replace(/^.*[:/]/, '')] : [])),
+      );
+      const missing = [...new Set(named.filter(name => !names.has(name)))];
+      expect(missing).toHaveLength(2);
+      expect(missing.join()).toMatch(/payments-cache/);
+      expect(missing.join()).toMatch(/ledger-archive/);
+    }
+  });
+
   it('makes every reference unique', () => {
     const entities = buildCatalogEntities({ catalog: { count: 150 } });
     expect(new Set(entities.map(refOf)).size).toBe(entities.length);

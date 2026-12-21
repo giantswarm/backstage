@@ -46,7 +46,9 @@ export {
 export type { PlatformLinks } from './components/platform';
 export {
   SOFTWARE_APP_PAGE_TABS,
+  SOFTWARE_CATALOG_ENTITY_PAGE_TABS,
   SoftwareAppRoute,
+  SoftwareCatalogEntityRoute,
   SoftwareAppsPanel,
   SoftwareAppsProvider,
   SoftwareLinksProvider,
@@ -56,6 +58,7 @@ export {
 export type {
   ResourceAppAddress,
   SoftwareAppAddress,
+  SoftwareCatalogEntityContent,
   SoftwareLinks,
   WorkloadAppAddress,
 } from './components/software';

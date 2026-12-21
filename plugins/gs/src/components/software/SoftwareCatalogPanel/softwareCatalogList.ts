@@ -460,3 +460,20 @@ export function catalogRowOf(entity: Entity): SoftwareCatalogRow {
 export function isOneKind(selection: CatalogFilterSelection): boolean {
   return (selection[KIND_FACET_ID] ?? []).length === 1;
 }
+
+/**
+ * The Catalog list's address with the given picks and nothing else
+ * (`/software/catalog?kind=api&owner=group%3Adefault%2Fteam-a`), for links
+ * into it from an entity's page. No kind picked is every kind.
+ */
+export function catalogListHref(
+  catalog: string,
+  selection: CatalogFilterSelection,
+): string {
+  const search = withView(new URLSearchParams(), {
+    search: '',
+    selection: { [KIND_FACET_ID]: [], ...selection },
+    sort: SOFTWARE_CATALOG_DEFAULT_SORT,
+  }).toString();
+  return search ? `${catalog}?${search}` : catalog;
+}

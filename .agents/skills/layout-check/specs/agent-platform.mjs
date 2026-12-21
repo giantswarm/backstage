@@ -1004,6 +1004,42 @@ export default [
     path: indexedPath('CrashLoopBackOff'),
   },
   {
+    // The Routes tab: hostnames that link out, their certificates, the
+    // route beside them; narrower the route under the hostname, then stacked.
+    name: 'Software app · Routes',
+    path: indexedPath('Only its own route, matched by its backend Service'),
+  },
+  {
+    // Every route of the namespace, where the cluster names no backends.
+    name: 'Software app · Routes · by namespace',
+    path: indexedPath('whose metrics name no route backends'),
+  },
+  {
+    // The Overview's Status panel with the routes line.
+    name: 'Software app · routes line',
+    path: indexedPath("The Overview's Status panel: Routes"),
+  },
+  {
+    // A certificate that expires soon: the warning above the table and in
+    // its rows.
+    name: 'Software app · Routes · expiring certificate',
+    path: indexedPath('whose certificate expires in 5 days'),
+  },
+  {
+    // The routes read failed: the copyable warning in the table's place.
+    name: 'Software app · Routes · read failed',
+    path: indexedPath('The routes could not be read'),
+  },
+  {
+    // The certificates could not be read: the warning above the hostnames.
+    name: 'Software app · Routes · certificates not read',
+    path: indexedPath('but not their certificates'),
+  },
+  {
+    name: 'Software app · Routes · none',
+    path: indexedPath('No routes in its namespace'),
+  },
+  {
     name: 'Software app · not found',
     path: indexedPath('An address that names no App'),
   },
@@ -1014,6 +1050,67 @@ export default [
     path: '/software/catalog?kind=all',
     widths: [375, 768, 1024, 1160, 1280, 1600, 1920],
     states: [everyColumn('entities')],
+  },
+  {
+    // A component with every part: links, the facts column, a provided
+    // API, then the technical details open.
+    name: 'Catalog entity · component',
+    path: indexedPath('A component with a system, an API it provides'),
+    states: [openTechnicalDetails],
+  },
+  {
+    // Its dependencies, one the catalog does not hold.
+    name: 'Catalog entity · dependencies',
+    path: `${indexedPath('A component with a system, an API it provides')}/dependencies`,
+  },
+  {
+    // A partial read: each panel's warning, the references without links.
+    name: 'Catalog entity · partial read',
+    path: indexedPath('A partial read'),
+  },
+  {
+    // The catalog's error above the tabs, Troubleshoot with AI.
+    name: 'Catalog entity · processing error',
+    path: indexedPath('the catalog reports an error for'),
+  },
+  {
+    // api-docs draws an OpenAPI definition with swagger-ui, whose own
+    // controls (an operation's collapse arrow) the portal does not style.
+    name: 'Catalog entity · API definition',
+    path: `${indexedPath('An OpenAPI API')}/definition`,
+    ignore: ['.swagger-ui'],
+  },
+  {
+    name: 'Catalog entity · system',
+    path: indexedPath('A system: its components'),
+  },
+  {
+    name: 'Catalog entity · system graph',
+    path: `${indexedPath('A system: its components')}/graph`,
+  },
+  {
+    name: 'Catalog entity · domain',
+    path: indexedPath('A domain: its system'),
+  },
+  {
+    name: 'Catalog entity · resource',
+    path: indexedPath('A resource: its system'),
+  },
+  {
+    name: 'Catalog entity · group',
+    path: indexedPath('A department: its subgroups'),
+  },
+  {
+    name: 'Catalog entity · user',
+    path: indexedPath('A person in two teams'),
+  },
+  {
+    name: 'Catalog entity · template',
+    path: indexedPath('A template: the steps'),
+  },
+  {
+    name: 'Catalog entity · not found',
+    path: indexedPath('An address that names no entity'),
   },
   {
     // A reachable environment with every field; `tarragon` names no region

@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, useContext } from 'react';
+import type { CompoundEntityRef } from '@backstage/catalog-model';
 import type { ClusterAddress } from '../../clusters/ClusterDetailsPage/useClusterFromUrl';
 import type { SoftwareAppAddress } from '../softwareAppAddress';
 
@@ -18,6 +19,18 @@ export type SoftwareLinks = {
    * workload only Mimir reports.
    */
   app: (address: SoftwareAppAddress) => string;
+  /**
+   * The catalog list, `/software/catalog`; undefined where the section's
+   * catalog is not mounted, and its pages link nowhere.
+   */
+  catalog?: string;
+  /**
+   * A catalog entity's page,
+   * `/software/catalog/<kind>/<namespace>/<name>`, the kind in lowercase;
+   * undefined where the section's catalog is not mounted, and an entity is
+   * named without a link.
+   */
+  entity?: (ref: CompoundEntityRef) => string;
   /**
    * A cluster's page in the Platform section, where the deployment turned it
    * on; undefined otherwise, and a page names the cluster without a link.
