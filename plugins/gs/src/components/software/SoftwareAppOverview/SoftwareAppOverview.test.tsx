@@ -52,6 +52,16 @@ jest.mock('../../hooks', () => ({
   }),
   useFriendlyItemsConfiguration: () => undefined,
 }));
+// The routes line has tests of its own: here it marks where it goes, and
+// whether the panel asked for it.
+let mockRoutesFact: { label: string; value: string } | undefined;
+const mockRoutesFactEnabled = jest.fn();
+jest.mock('../SoftwareAppRoutes/useRoutesSummaryFact', () => ({
+  useRoutesSummaryFact: (enabled: boolean) => {
+    mockRoutesFactEnabled(enabled);
+    return mockRoutesFact;
+  },
+}));
 jest.mock('../useSoftwareAppWorkloads', () => ({
   useSoftwareAppWorkloads: (view: { workload?: MimirWorkload }) => ({
     workloads: view.workload ? [view.workload] : [],
@@ -132,6 +142,7 @@ function renderOverview(view: ReturnType<typeof viewOfWorkload>) {
 
 describe('SoftwareAppOverview', () => {
   beforeEach(() => {
+    mockRoutesFact = undefined;
     mockUsage = {
       cpuUsage: 0.15,
       cpuRequests: 0.1,
@@ -376,5 +387,16 @@ describe('SoftwareAppOverview', () => {
     expect(
       screen.getByRole('button', { name: 'Copy error' }),
     ).toBeInTheDocument();
+  });
+});
+
+describe('SoftwareAppOverview routes line', () => {
+  it('asks for the routes line where the environment has Mimir, and shows it in Status', async () => {
+    mockRoutesFact = { label: 'Routes', value: '4 hostnames' };
+    await renderOverview(viewOfWorkload(checkout));
+    expect(mockRoutesFactEnabled).toHaveBeenCalledWith(true);
+    const status = screen.getByRole('region', { name: 'Status' });
+    expect(within(status).getByText('Routes')).toBeInTheDocument();
+    expect(within(status).getByText('4 hostnames')).toBeInTheDocument();
   });
 });

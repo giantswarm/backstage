@@ -1,4 +1,6 @@
 import {
+  CertmanagerCertificateExpirationTimestampSeconds,
+  CertmanagerCertificateReadyStatus,
   EnvoyGatewayBackendTrafficPolicyCreated,
   EnvoyGatewayBackendTrafficPolicyStatusAncestorAccepted,
   EnvoyGatewayBackendTrafficPolicyTargetInfo,
@@ -24,6 +26,8 @@ import {
   gatewayClustersOf,
   hasOlderGatewayBundles,
 } from './clusterBuilders';
+import { FIXTURE_INSTALLATIONS } from '../fixtureMode';
+import { DAY } from './builders';
 import type { FixtureDataSet } from './dataSet';
 import type { FixtureCounterSeries } from './gatewayUsage';
 import { fitName, MAX_NAME_LENGTH } from './names';
@@ -150,7 +154,16 @@ function gatewaysOf(cluster: string, longSuffix?: string): FixtureGateways {
       className: 'giantswarm-default',
       accepted: ok('Accepted'),
       programmed: failed('AddressNotAssigned'),
-      listeners: [{ listener_name: 'http', protocol: 'HTTP', port: '8080' }],
+      listeners: [
+        { listener_name: 'http', protocol: 'HTTP', port: '8080' },
+        {
+          listener_name: 'https',
+          protocol: 'HTTPS',
+          port: '8443',
+          hostname: `*.legacy.${baseDomain}`,
+          tls_mode: 'Terminate',
+        },
+      ],
     },
   };
 }
@@ -180,8 +193,10 @@ const RESOLVED = ok('ResolvedRefs');
  * two rules and a second Gateway whose listener doesn't take its hostname, a
  * rule with as many backends as the metric exports, a route without status,
  * a route a ListenerSet rejects, a route with only a redirect, the main
- * Gateway's own HTTP to HTTPS redirect, two routes on the internal Gateway
- * and one on the Gateway that is not programmed.
+ * Gateway's own HTTP to HTTPS redirect, two routes on the internal Gateway,
+ * a route with two hostnames for the shipping labels, one on the Gateway
+ * that is not programmed, and the routes to the Services of the Software
+ * apps checkout, checkout-worker and payments-api.
  */
 function routesOf(baseDomain: string, gw: FixtureGateways): FixtureRoute[] {
   const https = (
@@ -322,6 +337,23 @@ function routesOf(baseDomain: string, gw: FixtureGateways): FixtureRoute[] {
       rules: [{ path: '/', backends: [{ name: 'settlement', port: 8080 }] }],
     },
     {
+      namespace: 'shipping',
+      name: 'label-api',
+      hostnames: [`labels.${baseDomain}`, `labels-eu.${baseDomain}`],
+      parents: [https(ACCEPTED, RESOLVED)],
+      rules: [
+        {
+          path: '/',
+          backends: [
+            {
+              name: 'shipping-label-renderer-batch-processor-primary-eu',
+              port: 8080,
+            },
+          ],
+        },
+      ],
+    },
+    {
       namespace: 'shop',
       name: 'legacy-storefront',
       hostnames: [`legacy.${baseDomain}`],
@@ -330,7 +362,57 @@ function routesOf(baseDomain: string, gw: FixtureGateways): FixtureRoute[] {
         { path: '/', backends: [{ name: 'storefront-legacy', port: 80 }] },
       ],
     },
+    // The Services of the Software apps checkout, checkout-worker and
+    // payments-api: their Routes tabs tell them apart by backend.
+    {
+      namespace: 'shop',
+      name: 'checkout-web',
+      hostnames: [`pay.${baseDomain}`, `pay-eu.${baseDomain}`],
+      parents: [https(ACCEPTED, RESOLVED)],
+      rules: [{ path: '/', backends: [{ name: 'checkout', port: 8080 }] }],
+    },
+    {
+      namespace: 'shop',
+      name: 'checkout-worker-hooks',
+      hostnames: [`hooks.${baseDomain}`],
+      parents: [https(ACCEPTED, RESOLVED)],
+      rules: [
+        { path: '/', backends: [{ name: 'checkout-worker', port: 8080 }] },
+      ],
+    },
+    {
+      namespace: 'shop',
+      name: 'checkout-worker-callbacks',
+      hostnames: [`callbacks.legacy.${baseDomain}`],
+      parents: [onListener(gw.legacy, 'https', ACCEPTED, RESOLVED)],
+      rules: [
+        { path: '/', backends: [{ name: 'checkout-worker', port: 8080 }] },
+      ],
+    },
+    {
+      namespace: 'payments',
+      name: 'payments-api',
+      hostnames: [
+        `payments.internal.${baseDomain}`,
+        `payments-eu.internal.${baseDomain}`,
+      ],
+      parents: [onListener(gw.internal, 'internal-https', ACCEPTED, RESOLVED)],
+      rules: [{ path: '/', backends: [{ name: 'payments-api', port: 8080 }] }],
+    },
   ];
+}
+
+/**
+ * Whether the cluster at this place of `gatewayClustersOf` exports no
+ * HTTPRoute rule backends, though it runs the current bundles otherwise:
+ * the first of the second installation, where its Software apps run, so
+ * their Routes tabs fall back to listing the namespace's routes.
+ */
+export function exportsNoRouteBackends(
+  installation: string,
+  index: number,
+): boolean {
+  return installation === FIXTURE_INSTALLATIONS[1] && index === 0;
 }
 
 /** The namespace of the bundle's Gateway, kept in `long-names`. */
@@ -423,8 +505,10 @@ function teamGateways(baseDomain: string, count: number): FixtureGateway[] {
  * cluster runs older bundles: the routes' conditions, the policies' targets
  * and status, and the rules' backends are missing there, as the metrics are,
  * so the tab shows that they are not available. The management cluster, and
- * a cluster being created or deleted, has no Gateway. Info series and
- * gauges, each a single point from the time the cluster was created.
+ * a cluster being created or deleted, has no Gateway. Each HTTPS listener
+ * has the cert-manager Certificate its gateway-shim names after it
+ * ({@link certificateSeries}). Info series and gauges, each a single point
+ * from the time the cluster was created.
  */
 export function gatewayApiSeriesOf(
   data: FixtureDataSet,
@@ -438,6 +522,7 @@ export function gatewayApiSeriesOf(
 
   workloadClusters.forEach((cluster, index) => {
     const olderBundles = hasOlderGatewayBundles(index);
+    const noRouteBackends = exportsNoRouteBackends(installation, index);
     const isLong = cluster.name.length >= MAX_NAME_LENGTH - 3;
     const gateways = gatewaysOf(
       cluster.name,
@@ -452,8 +537,9 @@ export function gatewayApiSeriesOf(
       routes = manyRoutes(routes, MANY_ROUTES);
       all.push(...teamGateways(`${cluster.name}.example.com`, MANY_GATEWAYS));
     }
-    clusterSeries(series, cluster, all, routes, olderBundles);
+    clusterSeries(series, cluster, all, routes, olderBundles, noRouteBackends);
     policySeries(series, cluster, gateways, routes, olderBundles);
+    certificateSeries(series, cluster, all, gateways, data.now);
   });
   return series;
 }
@@ -491,6 +577,7 @@ function clusterSeries(
   gateways: FixtureGateway[],
   routes: FixtureRoute[],
   olderBundles: boolean,
+  noRouteBackends: boolean,
 ) {
   const add = seriesAdder(series, cluster);
 
@@ -555,7 +642,7 @@ function clusterSeries(
     for (const hostname of route.hostnames) {
       add(GatewayApiHttprouteHostnameInfo.name, { ...id, hostname });
     }
-    if (olderBundles) continue;
+    if (olderBundles || noRouteBackends) continue;
     for (const rule of route.rules) {
       const labels: Record<string, string> = {
         ...id,
@@ -574,6 +661,95 @@ function clusterSeries(
       add(GatewayApiHttprouteRuleBackendInfo.name, labels);
     }
   }
+}
+
+/** How long a listener's certificate is valid for from the data set's time. */
+const CERTIFICATE_VALID_DAYS = 62;
+
+/** How long the internal Gateway's certificate has left: under two weeks. */
+const EXPIRING_CERTIFICATE_DAYS = 5;
+
+/**
+ * The cert-manager series of the Certificates gateway-shim makes for the
+ * Gateways' HTTPS listeners (`gateway-<gateway>-<listener>` in the Gateway's
+ * namespace), as cert-manager exports them: ready, and valid for
+ * {@link CERTIFICATE_VALID_DAYS} days, but the internal Gateway's, which
+ * expires in {@link EXPIRING_CERTIFICATE_DAYS}, so a page shows one
+ * certificate close to its expiry, and the Gateway that is not programmed,
+ * whose Certificate is not issued yet (an expiry of 0, not ready). `exported_namespace` is the
+ * Certificate's, `namespace` the controller's.
+ */
+function certificateSeries(
+  series: FixtureCounterSeries[],
+  cluster: FixtureCluster,
+  gateways: FixtureGateway[],
+  { internal, legacy }: FixtureGateways,
+  now: number,
+) {
+  const add = seriesAdder(series, cluster);
+  for (const gateway of gateways) {
+    const days =
+      gateway === internal ? EXPIRING_CERTIFICATE_DAYS : CERTIFICATE_VALID_DAYS;
+    // Not issued yet: cert-manager exports an expiry of 0 and Ready False.
+    const issuing = gateway === legacy;
+    for (const listener of gateway.listeners) {
+      if (listener.protocol !== 'HTTPS' || !listener.hostname) continue;
+      const id = {
+        namespace: 'cert-manager',
+        exported_namespace: gateway.namespace,
+        name: `gateway-${gateway.name}-${listener.listener_name}`,
+      };
+      add(
+        CertmanagerCertificateExpirationTimestampSeconds.name,
+        {
+          ...id,
+          issuer_name: 'letsencrypt-giantswarm',
+          issuer_kind: 'ClusterIssuer',
+          issuer_group: 'cert-manager.io',
+        },
+        issuing ? 0 : Math.round((now + days * DAY) / 1000),
+      );
+      const current = issuing ? 'False' : 'True';
+      for (const condition of ['True', 'False', 'Unknown']) {
+        add(
+          CertmanagerCertificateReadyStatus.name,
+          { ...id, condition },
+          condition === current ? 1 : 0,
+        );
+      }
+    }
+  }
+}
+
+/**
+ * The HTTPRoute reads fixture Mimir fails, by the namespace they select, so
+ * a Software app's Routes tab can show a read that failed and one that
+ * failed in part: in `cache` (redis's) the routes themselves, in `shipping`
+ * (the shipping label renderer's) their parents, so their certificates
+ * cannot be found. The Gateways tabs select by cluster only, and read on.
+ */
+const FAILING_ROUTE_READS: ReadonlyArray<{
+  metric: string;
+  namespace: string;
+}> = [
+  { metric: GatewayApiHttprouteHostnameInfo.name, namespace: 'cache' },
+  { metric: GatewayApiHttprouteParentInfo.name, namespace: 'shipping' },
+];
+
+/**
+ * Why fixture Mimir fails a query, as Mimir words a query that ran out of
+ * time, or undefined where it answers it: the reads of
+ * {@link FAILING_ROUTE_READS}.
+ */
+export function fixtureMimirQueryFailure(query: string): string | undefined {
+  const failing = FAILING_ROUTE_READS.find(
+    ({ metric, namespace }) =>
+      query.startsWith(`${metric}{`) &&
+      query.includes(`namespace="${namespace}"`),
+  );
+  return failing
+    ? `execution: query timed out in expression evaluation: ${failing.metric} in namespace ${failing.namespace}`
+    : undefined;
 }
 
 const POLICY_METRICS = {

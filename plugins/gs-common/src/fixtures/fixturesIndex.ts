@@ -1,6 +1,6 @@
 import { fixturePublicAgentsOf } from './builders';
 import { WITHOUT_EGRESS_POLICIES } from './networkPolicyBuilders';
-import { fixtureAppPath } from './appBuilders';
+import { fixtureAppPath, onClusterName } from './appBuilders';
 import { fixtureClusterNamespaceOf } from './clusterBuilders';
 import { FIXTURE_INSTALLATIONS } from '../fixtureMode';
 import { PLATFORM_OWNER_KEY } from '../organizationNamespace';
@@ -110,6 +110,66 @@ function hostedModelName(data: FixtureDataSet, model: FixtureHostedModel) {
     model.name
   );
 }
+
+/**
+ * The states of a Software app's Routes tab, by the app (its name before a
+ * workload cluster's prefix) whose namespace has them, in the first
+ * installation unless another is named; `overview` for the line on its
+ * Overview.
+ */
+const SOFTWARE_ROUTE_STATES: ReadonlyArray<{
+  app: string;
+  shows: string;
+  installation?: string;
+  overview?: boolean;
+}> = [
+  {
+    app: 'checkout',
+    shows:
+      "Only its own route, matched by its backend Service: two hostnames, each a link that opens in a new tab, with its certificate; not checkout-worker's route in the same namespace.",
+  },
+  {
+    app: 'checkout-worker',
+    shows:
+      "Only its own routes (hooks.…, callbacks.legacy.…), not checkout's, though both run in shop; callbacks' certificate is being issued (neutral, no alert).",
+  },
+  {
+    app: 'checkout',
+    installation: FIXTURE_INSTALLATIONS[1],
+    shows:
+      'A cluster whose metrics name no route backends: every route of shop, with the line above the table saying so; the one on a plain HTTP listener has no certificate.',
+  },
+  {
+    app: 'shop-frontend',
+    shows:
+      'A chart that names its Deployment storefront, not after the release: the routes to the Services storefront, storefront-next and storefront-legacy.',
+  },
+  {
+    app: 'payments-api',
+    shows:
+      'Two hostnames whose certificate expires in 5 days: a warning in their rows and above the table.',
+  },
+  {
+    app: 'payments-api',
+    overview: true,
+    shows:
+      "The Overview's Status panel: Routes, 2 hostnames (a link to the Routes tab) · 1 certificate expires in 5 days.",
+  },
+  {
+    app: 'orders-db',
+    shows: 'No routes in its namespace: a one-line empty state.',
+  },
+  {
+    app: 'redis',
+    shows:
+      'The routes could not be read: a warning with the error and Copy error.',
+  },
+  {
+    app: 'shipping-label-renderer-batch-processor-primary-eu',
+    shows:
+      'The routes were read but not their certificates: a warning with Copy error, the hostnames listed with a dash for the certificate.',
+  },
+];
 
 /**
  * The pages of the index. An area whose items carry notes adds its page
@@ -440,6 +500,37 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
         path: '/software/apps/meadow/app/giantswarm/kyverno?fixtures=error',
       },
     ],
+  },
+  {
+    // Each state is an app's Routes tab: the HTTPRoutes of the namespace it
+    // runs in on its cluster (`gatewayApiSeries` in gs-common), the
+    // environment's first.
+    title: 'Software app routes',
+    route:
+      '/software/apps/:installation/:kind/[:cluster/]:namespace/:name/routes',
+    rows: data =>
+      SOFTWARE_ROUTE_STATES.flatMap(
+        ({ app: name, shows, installation, overview }) => {
+          const app = data.apps.find(
+            candidate =>
+              candidate.installation ===
+                (installation ?? FIXTURE_INSTALLATIONS[0]) &&
+              (candidate.name === name ||
+                candidate.name === onClusterName(candidate.cluster, name)),
+          );
+          return app
+            ? [
+                {
+                  name: app.name,
+                  shows,
+                  path: overview
+                    ? fixtureAppPath(app)
+                    : `${fixtureAppPath(app)}/routes`,
+                },
+              ]
+            : [];
+        },
+      ),
   },
   {
     // Rows do not open a page yet: each state is a row of the list, found

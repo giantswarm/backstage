@@ -86,6 +86,12 @@ export type FixtureApp = FixtureShows & {
   releaseName: string;
   /** What its pods use against their requests. */
   usage?: FixtureAppUsage;
+  /**
+   * The name its chart gives its workload where that is not the release's,
+   * as a chart's `fullnameOverride` does: Helm's instance label still names
+   * the release.
+   */
+  workloadName?: string;
   /** A HelmRelease without `spec.releaseName`. */
   noReleaseName?: boolean;
   /**
@@ -346,6 +352,23 @@ const TEMPLATES: Template[] = [
   },
   {
     where: 'workload',
+    name: 'shop-frontend',
+    source: 'helmRepository',
+    targetNamespace: 'shop',
+    chart: 'shop-frontend',
+    sourceName: 'giantswarm',
+    version: '1.4.0',
+    attemptedVersion: '1.4.0',
+    state: 'deployed',
+    labels: {},
+    workload: { kind: 'deployment', desired: 2, ready: 2 },
+    workloadName: 'storefront',
+    daysAgo: 4,
+    shows:
+      'A HelmRelease whose chart names its Deployment storefront (fullnameOverride), not after the release: Helm’s instance label gives it to the release, and its Routes tab lists the routes to the Services storefront and storefront-legacy.',
+  },
+  {
+    where: 'workload',
     name: 'shipping-label-renderer-batch-processor-primary-eu',
     source: 'workload',
     namespace: 'shipping',
@@ -495,6 +518,7 @@ export function buildApps(
         ...(template.sourceMissing && { sourceMissing: true }),
         ...(template.noReleaseName && { noReleaseName: true }),
         ...(template.usage && { usage: template.usage }),
+        ...(template.workloadName && { workloadName: template.workloadName }),
         releaseName: releaseNameOf(
           template,
           resourceName,
