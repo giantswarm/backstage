@@ -49,6 +49,11 @@ change needs something the rules do not settle, it needs a decision first.
 /platform/clusters                                      gs.features.platformSection only
 /platform/clusters/new[/review]                         where a cluster-manager offers create_cluster
 /platform/clusters/<inst>/<ns>/<name>[/node-pools|/gateways|/rbac|/ssh-access]  bare = Overview; gateways where Mimir is; rbac management clusters only; ssh-access staff only
+/software                                               → /software/apps
+/software/apps                                          gs.features.softwareSection only
+/software/apps/<inst>/<app|helmrelease>/<ns>/<name>     an App's or a HelmRelease's page; bare = Overview
+/software/apps/<inst>/<deployment|statefulset|daemonset>/<cluster>/<ns>/<name>  a workload Mimir alone reports; bare = Overview
+/software/catalog                                       gs.features.softwareSection only
 /agent-platform/**  →  one-hop redirects until the end of 2026
 ```
 
@@ -90,13 +95,37 @@ How it is mounted:
   of giantswarm/giantswarm#39295; the planned tree adds
   `/platform/clusters/<inst>/<ns>/<name>/access`,
   `/platform/environments` and `/platform/environments/<inst>`.
+- `/software` is the app's page (`page:app/agent-shell-software`,
+  `packages/app/src/modules/agentShell/softwarePageExtension.tsx`), a tab per
+  area (`softwareTabIds.ts`), the bare path redirecting to the first, Apps
+  (`softwareAppsRouteRef`, a sub route of `softwareRouteRef`; the list is
+  gs's `SoftwareAppsPanel`). Only where `gs.features.softwareSection.enabled`
+  is on: its `if` reads the `software-section` flag `PortalFeatureFlags`
+  reports from that key, and `isAgentArea` counts `/software` in the shell
+  only then (`useIsAgentArea`). The list's page is a view, kept in the query
+  (`?page=<n>`, ui-react's `usePageParam`), as a filter is. Each row opens
+  its app's page, kind first: `/software/apps/<inst>/<kind>/…`
+  (`softwareAppRouteRef` for an App or a HelmRelease, `<ns>/<name>` of the
+  resource; `softwareWorkloadRouteRef` for a workload only Mimir reports,
+  `<cluster>/<ns>/<name>`, since a workload is only unique on its cluster;
+  both sub routes of `softwareRouteRef`). The page is gs's
+  `SoftwareAppRoute`, which reads the kind, routes the rest by it, sends an
+  unknown kind to the list, and links through the `SoftwareLinks` the app's
+  page provides. Its only tab is Overview, the bare path. Items 1 and 2 of
+  giantswarm/giantswarm#40048. Its Catalog tab is `/software/catalog`
+  (`softwareCatalogRouteRef`; gs's `SoftwareCatalogPanel`), which keeps its
+  whole view in the query: `?q=`, a parameter per filter (`?kind=all` for
+  every kind, no `kind` for Components), `?sort=` and `?order=desc`, and
+  `?page=`. Its rows do not open a page yet (item 5 of the epic). The
+  planned tree adds the app page's other tabs and an entity's page under
+  `/software/catalog/…`.
 - `/agent-platform` (`page:agent-platform`) and `/agents` are the app's
   catch-alls (`legacyPagesModule.tsx`), which call
   `legacyAgentPlatformTarget` (`legacyPaths.ts`).
 
 Every page is enabled by default and gated by `AGENT_SHELL_ON`; the Platform
-section's page also by its configuration key, which only adds the page where
-it is set. Deployments
+and Software sections' pages also by their configuration keys, which only
+add the page where they are set. Deployments
 replace `app.extensions` wholesale, so an opt-in extension silently drops out
 there; attach in code, never through config.
 
@@ -106,12 +135,13 @@ there; attach in code, never through config.
 
 The only roots are `/`, `/sessions`, `/find` (a phone's Search; `/search`
 is the classic portal's), `/usage`, `/profile`, `/customize`,
-`/organizations` and, where the deployment turns it on, `/platform`
-(giantswarm/giantswarm#39295; no classic route uses it). A new root needs a
+`/organizations` and, where the deployment turns them on, `/platform`
+(giantswarm/giantswarm#39295) and `/software`
+(giantswarm/giantswarm#40048); no classic route uses either. A new root needs a
 decision, a check that no classic route uses it, and an entry in
 `AGENT_AREA_PREFIXES` (`agentArea.ts`), which decides where the shell renders;
 a root behind configuration is added in `isAgentArea` under its setting
-instead, as `/platform` is. The rail lights an item on its own path and every path below
+instead, as `/platform` and `/software` are. The rail lights an item on its own path and every path below
 it, so a page under the right root needs no rail configuration.
 
 ### 2. A resource's pages sit under its list
@@ -130,6 +160,8 @@ The shapes:
 | connectors, tools, workflows (muster resources) | `<inst>/<name>` |
 | an organization's connector (outside muster's namespace) | `<inst>/-/<ns>/<name>` |
 | clusters (Platform) | `<inst>/<ns>/<name>` |
+| apps (Software): an App or a HelmRelease | `<inst>/<kind>/<ns>/<name>` |
+| apps (Software): a workload alone | `<inst>/<kind>/<cluster>/<ns>/<name>` |
 | sessions | `<inst>/<id>` |
 | skills | the `<owner>/<repo>[/<dir…>]` splat, or `-/<host>/<repo path>[/-/<dir…>]` |
 
@@ -167,7 +199,10 @@ catch-all that does this.
 `new` (under agents, connectors, models and clusters), `edit`, `hosting` (under
 models), and the Connectors tab's retired sub-tab names (`infrastructure`,
 `internal`, `families`), which redirect to the list with `?tags=` until the
-end of 2026. A new static segment is checked against them and
+end of 2026. Under `/software/apps/<inst>/`, the kinds (`app`,
+`helmrelease`, `deployment`, `statefulset`, `daemonset`) are the segment
+that says how the rest is read: a new kind is added to gs's
+`softwareAppAddress.ts`, never guessed from the depth. A new static segment is checked against them and
 against the dynamic segment it sits beside: at the same depth a static
 segment outranks an installation name, so it makes that name unusable.
 The retired sub-tabs stay apart from connector pages by depth (one segment
@@ -180,7 +215,10 @@ against two).
   `useCustomizePaths`, `useSkillPaths`, `useNewSessionHref`
   (agent-platform); `useServerPageLinks`, `useWorkflowPageLinks`,
   `useConnectorListPaths`, `useConnectorWizardLinks` (muster);
-  `usePlatformLinks` (gs, from the app's Platform page).
+  `usePlatformLinks` (gs, from the app's Platform page); `useSoftwareLinks`
+  (gs, from the app's Software page), whose `app(address)` builds an app's
+  page from the `SoftwareAppAddress` that `appAddressOf(row)` reads off a
+  list row.
 - Every route ref is exported in its plugin's `routes`, so the app and the
   other plugin can bind and link to it.
 - Splat paths (skills) are built through one helper (`useSkillPaths` on

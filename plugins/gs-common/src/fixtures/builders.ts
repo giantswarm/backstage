@@ -1,5 +1,6 @@
 import { FIXTURE_INSTALLATION, FIXTURE_INSTALLATIONS } from '../fixtureMode';
 import {
+  capitalize,
   createNamer,
   fitName,
   fixtureSentence,
@@ -256,6 +257,12 @@ export type FixtureConnector = FixtureShows & {
   url: string;
   state: ConnectorState;
   toolsCount: number;
+  /**
+   * The family it is an instance of (`spec.family.name`): muster serves the
+   * instances' tools once, under the family's name, which the portal lists
+   * as one connector.
+   */
+  family?: string;
 };
 
 export type FixtureSession = FixtureShows & {
@@ -1037,6 +1044,48 @@ export function buildPublicConnectors(
     shows: installation.connectorManager
       ? "Another organization's connector (Quince's), shared with everyone: Change tool settings is off, as Quince is none of your organizations, and connector-manager finds a connector only by its organization."
       : "Another organization's connector (Quince's), shared with everyone: Edit is off, and no Change tool settings, as no connector-manager runs here to save them.",
+  }));
+}
+
+/**
+ * The connector family of the first installation: one connector of several
+ * instances (MCPServers sharing `spec.family`), as a connector per
+ * management cluster is. All but the last instance connect, so the family is
+ * *Partly connected*, and it has tools enough for the Tools tab's search.
+ * Drawn from no random number, so adding it left every other list as it was.
+ */
+export const FIXTURE_CONNECTOR_FAMILY = {
+  name: 'hedgerow',
+  displayName: 'Hedgerow',
+  instances: ['alder', 'birch', 'cedar', 'hazel', 'larch', 'rowan'],
+  toolsCount: 12,
+} as const;
+
+/** The instances of {@link FIXTURE_CONNECTOR_FAMILY}, in muster's namespace. */
+export function buildConnectorFamilies(
+  installations: readonly FixtureInstallation[],
+  settings: BuilderSettings<ConnectorState> = {},
+): FixtureConnector[] {
+  const installation = installations[0];
+  if (settings.count === 0 || !installation) {
+    return [];
+  }
+  const { name, displayName, instances, toolsCount } = FIXTURE_CONNECTOR_FAMILY;
+  return instances.map((instance, index) => ({
+    installation: installation.name,
+    name: `${name}-${instance}`,
+    displayName,
+    description: `${displayName} on ${capitalize(instance)}.`,
+    url: `https://${name}.${instance}.example.com/mcp`,
+    state:
+      index === instances.length - 1
+        ? ('Failed' as const)
+        : ('Connected' as const),
+    toolsCount,
+    family: name,
+    shows: `A connector of ${instances.length} instances, ${
+      instances.length - 1
+    } of them connected: Partly connected above the Tools tab's search, with View instances.`,
   }));
 }
 

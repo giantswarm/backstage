@@ -6,6 +6,7 @@ import type { NetworkPoliciesState } from '../../hooks/useNetworkPolicies';
 import type { CredentialConnectorRow } from '../../hooks/useConnectorCredentials';
 import type { ModelRow } from '../ModelsTable';
 import { CustomizeCredentialsPanel } from './CustomizeCredentialsPanel';
+import { OLD_STYLE_KEY_NOTE } from './credentialRows';
 
 const BRAMBLE = { namespace: 'agents-bramble', organization: 'bramble' };
 
@@ -39,8 +40,13 @@ jest.mock('../../hooks/useConnectorCredentials', () => ({
     rows: mockConnectorRows,
     isLoading: false,
     hasError: false,
+    hasStaleRows: false,
   }),
-  CONNECTOR_CREDENTIALS_QUERY_KEY: ['connector-credentials'],
+  CONNECTOR_CREDENTIALS_QUERY_KEY: [
+    'muster',
+    'agent-platform',
+    'connector-credentials',
+  ],
 }));
 jest.mock('../CustomizeDataProvider', () => ({
   useCustomizeData: () => ({ modelRows: mockModels }),
@@ -231,6 +237,22 @@ describe('CustomizeCredentialsPanel', () => {
       },
       expect.anything(),
     );
+  });
+
+  it('marks an old-style organization key and leaves a key named after its kind alone', async () => {
+    mockModels = [
+      model({ name: 'GPT' }),
+      model({ name: 'legacy', apiKeySecret: 'tenant-credential-legacy' }),
+    ];
+    await renderInTestApp(<CustomizeCredentialsPanel search="" />);
+    expect(
+      within(rowOf('tenant-credential-legacy')).getByText(OLD_STYLE_KEY_NOTE),
+    ).toBeVisible();
+    expect(
+      within(rowOf('tenant-credential-modelconfig-default')).queryByText(
+        OLD_STYLE_KEY_NOTE,
+      ),
+    ).not.toBeInTheDocument();
   });
 
   it("shows an editor the organization's keys with no Replace", async () => {

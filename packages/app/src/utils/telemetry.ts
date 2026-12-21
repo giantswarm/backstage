@@ -12,13 +12,20 @@ import {
 import { ORGANIZATION_CONNECTOR_SEGMENT } from '@giantswarm/backstage-plugin-muster-react';
 import { CUSTOMIZE_TAB_IDS } from '../modules/agentShell/customizeTabIds';
 import { PLATFORM_TAB_IDS } from '../modules/agentShell/platformTabIds';
-import { PLATFORM_CLUSTER_PAGE_TABS } from '@giantswarm/backstage-plugin-gs';
+import { SOFTWARE_TAB_IDS } from '../modules/agentShell/softwareTabIds';
+import {
+  PLATFORM_CLUSTER_PAGE_TABS,
+  SOFTWARE_APP_PAGE_TABS,
+} from '@giantswarm/backstage-plugin-gs';
 
 /** The `/customize/:tab` tabs, a fixed set safe to report as a view. */
 const CUSTOMIZE_TABS: ReadonlySet<string> = new Set(CUSTOMIZE_TAB_IDS);
 
 /** The `/platform/:tab` tabs, a fixed set safe to report as a view. */
 const PLATFORM_TABS: ReadonlySet<string> = new Set(PLATFORM_TAB_IDS);
+
+/** The `/software/:tab` tabs, a fixed set safe to report as a view. */
+const SOFTWARE_TABS: ReadonlySet<string> = new Set(SOFTWARE_TAB_IDS);
 
 /**
  * A Platform cluster page's tabs below its own address (Overview, the index,
@@ -28,6 +35,26 @@ const PLATFORM_TABS: ReadonlySet<string> = new Set(PLATFORM_TAB_IDS);
 const PLATFORM_CLUSTER_TABS: ReadonlySet<string> = new Set(
   PLATFORM_CLUSTER_PAGE_TABS.map(tab => tab.path).filter(Boolean),
 );
+
+/**
+ * A Software app page's tabs below its own address (Overview, the index,
+ * left out), from the page's own list.
+ */
+const SOFTWARE_APP_TABS: ReadonlySet<string> = new Set(
+  SOFTWARE_APP_PAGE_TABS.map(tab => tab.path as string).filter(Boolean),
+);
+
+/**
+ * The kinds of a workload only Mimir reports, whose address in the Software
+ * section names its cluster (`<installation>/<kind>/<cluster>/<namespace>/
+ * <name>`); an App's or a HelmRelease's names none. Every kind is a fixed
+ * set, safe to report in the route.
+ */
+const SOFTWARE_WORKLOAD_KINDS: ReadonlySet<string> = new Set([
+  'deployment',
+  'statefulset',
+  'daemonset',
+]);
 
 /** The steps of creating a cluster after its first, `/platform/clusters/new/<step>`. */
 const NEW_CLUSTER_STEPS: ReadonlySet<string> = new Set(['review']);
@@ -976,6 +1003,45 @@ export function getTelemetryPageViewPayload(rawPathname: string): {
         view: PLATFORM_TABS.has(tab) ? tab : 'redirect',
       };
       route = tabRoute('/platform', tab, PLATFORM_TABS);
+      break;
+    }
+
+    // An app's page in the Software section: its kind, a fixed set, in the
+    // route, the other segments in no attribute; its tab goes in `view`, a
+    // closed set; Overview, the index, carries none.
+    case /^\/software\/apps\/[^/]+\/(app|helmrelease)\/[^/]+\/[^/]+(\/.*)?$/.test(
+      pathname,
+    ) ||
+      /^\/software\/apps\/[^/]+\/(deployment|statefulset|daemonset)\/[^/]+\/[^/]+\/[^/]+(\/.*)?$/.test(
+        pathname,
+      ): {
+      const kind = segments[3];
+      const isWorkload = SOFTWARE_WORKLOAD_KINDS.has(kind);
+      const base = isWorkload
+        ? `/software/apps/:installation/${kind}/:cluster/:namespace/:name`
+        : `/software/apps/:installation/${kind}/:namespace/:name`;
+      const tab = segments.slice(isWorkload ? 7 : 6).join('/');
+      payload =
+        tab === ''
+          ? { page: 'Software app' }
+          : {
+              page: 'Software app',
+              view: SOFTWARE_APP_TABS.has(tab) ? tab : 'redirect',
+            };
+      route = tabRoute(base, tab, SOFTWARE_APP_TABS);
+      break;
+    }
+
+    // The shell's Software section, where a deployment turned it on: the
+    // bare path redirects to its first tab, Apps. Any other address only
+    // redirects to it.
+    case pathname === '/software' || pathname.startsWith('/software/'): {
+      const tab = segments.slice(1).join('/');
+      payload = {
+        page: 'Software',
+        view: SOFTWARE_TABS.has(tab) ? tab : 'redirect',
+      };
+      route = tabRoute('/software', tab, SOFTWARE_TABS);
       break;
     }
 

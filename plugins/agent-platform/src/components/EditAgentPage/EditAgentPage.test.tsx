@@ -20,7 +20,9 @@ import type {
   AgentManagerInfo,
   AgentSkillEntry,
   AgentUpdate,
+  CommitAgentResult,
 } from '../../lib/agentManager';
+import { STALE_AGENT_TITLE } from '../../lib/agentManager';
 import { committedTo } from '../../lib/__fixtures__/gitOpsCommit';
 import { signInLands } from '@giantswarm/backstage-plugin-muster-react/testUtils';
 import {
@@ -277,6 +279,7 @@ const INFO: Partial<AgentManagerInfo> = {
 };
 
 const PULL_REQUEST = 'https://github.com/giantswarm/agents/pull/42';
+const ACCESS_PULL_REQUEST = 'https://github.com/giantswarm/agents/pull/43';
 
 type Scenario = {
   agent?: AgentManagerAgent;
@@ -290,6 +293,8 @@ type Scenario = {
   approvalPreviewUnconfirmed?: boolean;
   approvalPreviewSchemaUnread?: boolean;
   approvalPreviewUnsupported?: boolean;
+  /** validate_agent declares no etag or expectedGeneration (agent-manager 4.x). */
+  previewTakesNoPrecondition?: boolean;
   /** What `/installations` reports for example; true unless said otherwise. */
   requiresAuth?: boolean;
   /** What the empty commit dry run fails with; it passes otherwise. */
@@ -489,6 +494,12 @@ function makeMusterApi(scenario: Scenario = {}) {
             default: {},
             connectors: {},
             ...(!scenario.approvalPreviewUnsupported && { approval: {} }),
+            // validate_agent before etag (agent-manager 4.x) declares neither.
+            ...(name === 'x_agent-manager_validate_agent' &&
+              !scenario.previewTakesNoPrecondition && {
+                etag: {},
+                expectedGeneration: {},
+              }),
           },
         },
       };
@@ -1310,31 +1321,45 @@ describe('EditAgentPage', () => {
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
   });
 
-  it('proposes the change as a pull request for an agent applied from git', async () => {
-    const user = userEvent.setup();
-    const { callTool } = await renderEdit(BASE, {
-      agent: GITOPS_AGENT,
-      info: { ...INFO, capabilities: { commit: true } },
-    });
+  it.each([
+    [{}, {}],
+    [
+      { etag: 'W/"pr-reviewer-7"', generation: 7 },
+      { etag: 'W/"pr-reviewer-7"' },
+    ],
+    [{ generation: 7 }, { expectedGeneration: 7 }],
+  ])(
+    'proposes the change as a pull request with the precondition it read: %j',
+    async (read, sent) => {
+      const user = userEvent.setup();
+      const { callTool } = await renderEdit(BASE, {
+        agent: { ...GITOPS_AGENT, ...read },
+        info: { ...INFO, capabilities: { commit: true } },
+      });
 
-    await changeDescriptionAndReview(user);
-    const propose = await screen.findByRole('button', {
-      name: 'Propose changes as pull request',
-    });
-    await waitFor(() => expect(propose).toBeEnabled());
-    await user.click(propose);
+      await changeDescriptionAndReview(user);
+      const propose = await screen.findByRole('button', {
+        name: 'Propose changes as pull request',
+      });
+      await waitFor(() => expect(propose).toBeEnabled());
+      await user.click(propose);
 
-    expect(
-      await screen.findByRole('button', { name: 'Proposed' }),
-    ).toBeDisabled();
-    const [, written] = callsOf(callTool, 'x_agent-manager_update_agent').find(
-      ([, args]) => !args.dryRun,
-    )!;
-    expect(written).toMatchObject({
-      mode: 'commit',
-      description: 'Reviews every pull request.',
-    });
-  });
+      expect(
+        await screen.findByRole('button', { name: 'Proposed' }),
+      ).toBeDisabled();
+      const [, written] = callsOf(
+        callTool,
+        'x_agent-manager_update_agent',
+      ).find(([, args]) => !args.dryRun)!;
+      expect(written).toEqual({
+        namespace: 'kagent',
+        name: 'pr-reviewer',
+        mode: 'commit',
+        description: 'Reviews every pull request.',
+        ...sent,
+      });
+    },
+  );
 
   it('keeps the pull-request footer to one row at phone width', async () => {
     const layout = mockPhoneLayout();
@@ -1792,6 +1817,32 @@ describe('EditAgentPage: tool approval', () => {
     );
     expect(callsOf(callTool, 'x_agent-manager_set_agent_approval')).toEqual([]);
   });
+
+  it('sends the etag it read in place of expectedGeneration', async () => {
+    const user = userEvent.setup();
+    const { callTool } = await renderEdit(BASE, {
+      approval: true,
+      agent: { ...APPROVAL_AGENT, etag: 'W/"pr-reviewer-7"' },
+    });
+    await changeDescriptionAndReview(user);
+
+    const save = screen.getByRole('button', { name: 'Save changes' });
+    await waitFor(() => expect(save).toBeEnabled());
+    await user.click(save);
+    await screen.findByText(/agent detail/);
+    expect(callsOf(callTool, 'x_agent-manager_update_agent')).toEqual([
+      [
+        'x_agent-manager_update_agent',
+        {
+          namespace: 'kagent',
+          name: 'pr-reviewer',
+          description: 'Reviews every pull request.',
+          etag: 'W/"pr-reviewer-7"',
+        },
+        'example',
+      ],
+    ]);
+  });
 });
 
 describe('EditAgentPage: tool approval saves', () => {
@@ -1810,6 +1861,569 @@ describe('EditAgentPage: tool approval saves', () => {
     await user.click(screen.getByRole('button', { name: 'To review' }));
     await screen.findByRole('heading', { name: 'Check and save' });
   }
+
+  it('conditions each write on the etag the write before it returned', async () => {
+    const user = userEvent.setup();
+    const read = { ...APPROVAL_AGENT, etag: 'W/"as-read"' };
+    const { callTool } = await renderEdit(BASE, {
+      approval: true,
+      agent: read,
+    });
+    await changeAllAndReview(user);
+    const original = callTool.getMockImplementation()!;
+    const written: Record<string, string> = {
+      'x_agent-manager_update_agent': 'W/"after-description"',
+      'x_agent-manager_update_agent_access': 'W/"after-access"',
+    };
+    callTool.mockImplementation(
+      async (name: string, args: Record<string, unknown>) => {
+        const answer = (await original(name, args)) as Record<string, unknown>;
+        return name in written
+          ? { ...answer, agent: { ...read, etag: written[name] } }
+          : answer;
+      },
+    );
+    const save = screen.getByRole('button', { name: 'Save changes' });
+    await waitFor(() => expect(save).toBeEnabled());
+    await user.click(save);
+    await screen.findByText(/agent detail/);
+
+    const etagOf = (tool: string) => callsOf(callTool, tool).at(-1)?.[1].etag;
+    expect(etagOf('x_agent-manager_update_agent')).toBe('W/"as-read"');
+    expect(etagOf('x_agent-manager_update_agent_access')).toBe(
+      'W/"after-description"',
+    );
+    expect(etagOf('x_agent-manager_set_agent_approval')).toBe(
+      'W/"after-access"',
+    );
+    for (const tool of [
+      'x_agent-manager_update_agent',
+      'x_agent-manager_update_agent_access',
+      'x_agent-manager_set_agent_approval',
+    ]) {
+      expect(callsOf(callTool, tool).at(-1)?.[1]).not.toHaveProperty(
+        'expectedGeneration',
+      );
+    }
+  });
+
+  it('writes no settings after a conditioned access write that named no version', async () => {
+    const user = userEvent.setup();
+    // Read with no version; the description write answers an etag, the
+    // access write conditioned on it answers none.
+    const read = { ...APPROVAL_AGENT, generation: undefined };
+    const { callTool } = await renderEdit(BASE, {
+      approval: true,
+      agent: read,
+    });
+    await changeAllAndReview(user);
+    const original = callTool.getMockImplementation()!;
+    callTool.mockImplementation(
+      async (name: string, args: Record<string, unknown>) => {
+        const answer = (await original(name, args)) as Record<string, unknown>;
+        if (name === 'x_agent-manager_update_agent') {
+          return { ...answer, agent: { ...read, etag: 'W/"described"' } };
+        }
+        if (name === 'x_agent-manager_update_agent_access') {
+          return { ...answer, agent: read };
+        }
+        return answer;
+      },
+    );
+    const save = screen.getByRole('button', { name: 'Save changes' });
+    await waitFor(() => expect(save).toBeEnabled());
+    await user.click(save);
+
+    expect(await screen.findByText(STALE_AGENT_TITLE)).toBeInTheDocument();
+    expect(
+      callsOf(callTool, 'x_agent-manager_update_agent_access').at(-1)?.[1],
+    ).toMatchObject({ etag: 'W/"described"' });
+    expect(callsOf(callTool, 'x_agent-manager_set_agent_approval')).toEqual([]);
+  });
+
+  it('keeps the pull request it opened in sight when the next proposal meets a stale etag', async () => {
+    const user = userEvent.setup();
+    const { callTool } = await renderEdit(BASE, {
+      approval: true,
+      agent: { ...APPROVAL_AGENT, managed: 'gitops', etag: 'W/"as-read"' },
+      info: { ...INFO, capabilities: { commit: true } },
+    });
+    await changeAllAndReview(user);
+    const original = callTool.getMockImplementation()!;
+    callTool.mockImplementation(
+      async (name: string, args: Record<string, unknown>) => {
+        if (
+          name === 'x_agent-manager_update_agent_access' &&
+          args.mode === 'commit'
+        ) {
+          throw new Error(
+            'conflict: Operation cannot be fulfilled on helmreleases "pr-reviewer": the object has been modified; please apply your changes to the latest version and try again',
+          );
+        }
+        return original(name, args);
+      },
+    );
+    const propose = await screen.findByRole('button', {
+      name: 'Propose changes as pull request',
+    });
+    await waitFor(() => expect(propose).toBeEnabled());
+    await user.click(propose);
+
+    expect(await screen.findByText(STALE_AGENT_TITLE)).toBeInTheDocument();
+    expect(
+      screen.getByText(/^Someone saved .* while this change was proposed\./),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: /Review pull request/ }),
+    ).toHaveAttribute('href', PULL_REQUEST);
+    expect(screen.queryByText(/Part of your change was saved/)).toBeNull();
+    expect(screen.queryByText(/^Saved:/)).toBeNull();
+    expect(screen.queryByText(/merge them in the order below/)).toBeNull();
+    expect(
+      callsOf(callTool, 'x_agent-manager_update_agent_access').at(-1)?.[1],
+    ).toMatchObject({ mode: 'commit', etag: 'W/"as-read"' });
+    expect(callsOf(callTool, 'x_agent-manager_set_agent_approval')).toEqual([]);
+  });
+
+  it('keeps the pull requests it opened in sight when the settings proposal meets a stale etag', async () => {
+    const user = userEvent.setup();
+    const { callTool } = await renderEdit(BASE, {
+      approval: true,
+      agent: { ...APPROVAL_AGENT, managed: 'gitops', etag: 'W/"as-read"' },
+      info: { ...INFO, capabilities: { commit: true } },
+    });
+    await changeAllAndReview(user);
+    const original = callTool.getMockImplementation()!;
+    callTool.mockImplementation(
+      async (name: string, args: Record<string, unknown>) => {
+        if (
+          name === 'x_agent-manager_set_agent_approval' &&
+          args.mode === 'commit'
+        ) {
+          throw new Error(
+            'conflict: Operation cannot be fulfilled on helmreleases "pr-reviewer": the object has been modified; please apply your changes to the latest version and try again',
+          );
+        }
+        if (
+          name === 'x_agent-manager_update_agent_access' &&
+          args.mode === 'commit'
+        ) {
+          return committedTo(ACCESS_PULL_REQUEST);
+        }
+        return original(name, args);
+      },
+    );
+    const propose = await screen.findByRole('button', {
+      name: 'Propose changes as pull request',
+    });
+    await waitFor(() => expect(propose).toBeEnabled());
+    await user.click(propose);
+
+    expect(await screen.findByText(STALE_AGENT_TITLE)).toBeInTheDocument();
+    expect(
+      screen.getByText(/^Someone saved .* while this change was proposed\./),
+    ).toBeInTheDocument();
+    expect(
+      screen
+        .getAllByRole('link', { name: /Review pull request/ })
+        .map(link => link.getAttribute('href')),
+    ).toEqual([PULL_REQUEST, ACCESS_PULL_REQUEST]);
+    expect(screen.queryByText(/Part of your change was saved/)).toBeNull();
+    expect(screen.queryByText(/^Saved:/)).toBeNull();
+    expect(
+      callsOf(callTool, 'x_agent-manager_set_agent_approval').at(-1)?.[1],
+    ).toMatchObject({ mode: 'commit', etag: 'W/"as-read"' });
+
+    // No second proposal of the part already open.
+    expect(screen.getByRole('button', { name: 'Proposed' })).toBeDisabled();
+    // The settings were never proposed: leaving still asks first.
+    await user.click(screen.getByRole('link', { name: 'Close' }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent(
+      'Discard your changes?',
+    );
+  });
+
+  /** A GitOps agent whose access proposal opens #42, then `fails`. */
+  async function proposeSplitThen(
+    user: ReturnType<typeof userEvent.setup>,
+    fails: () => Promise<never>,
+    /** What update_agent's proposal answers instead, from what it would. */
+    firstAnswers?: (answer: CommitAgentResult) => CommitAgentResult,
+  ) {
+    const { callTool } = await renderEdit(BASE, {
+      approval: true,
+      agent: { ...APPROVAL_AGENT, managed: 'gitops', etag: 'W/"as-read"' },
+      info: { ...INFO, capabilities: { commit: true } },
+    });
+    await changeAllAndReview(user);
+    const original = callTool.getMockImplementation()!;
+    callTool.mockImplementation(
+      async (name: string, args: Record<string, unknown>) => {
+        if (
+          name === 'x_agent-manager_update_agent_access' &&
+          args.mode === 'commit'
+        ) {
+          return fails();
+        }
+        if (
+          firstAnswers &&
+          name === 'x_agent-manager_update_agent' &&
+          args.mode === 'commit' &&
+          !args.dryRun
+        ) {
+          return firstAnswers(
+            (await original(name, args)) as CommitAgentResult,
+          );
+        }
+        return original(name, args);
+      },
+    );
+    const propose = await screen.findByRole('button', {
+      name: 'Propose changes as pull request',
+    });
+    await waitFor(() => expect(propose).toBeEnabled());
+    await user.click(propose);
+    return callTool;
+  }
+
+  const proposals = (callTool: jest.Mock) =>
+    callTool.mock.calls.filter(
+      ([name, args]) =>
+        /update_agent|set_agent_approval/.test(name) &&
+        args.mode === 'commit' &&
+        !args.dryRun,
+    );
+
+  it('keeps the opened pull request and the lock after going back to Tools and returning', async () => {
+    const user = userEvent.setup();
+    const callTool = await proposeSplitThen(user, () => {
+      throw new Error(
+        'conflict: Operation cannot be fulfilled on helmreleases "pr-reviewer": the object has been modified; please apply your changes to the latest version and try again',
+      );
+    });
+    await screen.findByText(STALE_AGENT_TITLE);
+    const sent = proposals(callTool).length;
+
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    await user.click(await screen.findByRole('button', { name: 'To review' }));
+    await screen.findByRole('heading', { name: 'Check and save' });
+
+    expect(
+      screen.getByRole('link', { name: /Review pull request/ }),
+    ).toHaveAttribute('href', PULL_REQUEST);
+    expect(
+      screen.getByText('Only part of this change is proposed'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Proposed' })).toBeDisabled();
+    expect(proposals(callTool)).toHaveLength(sent);
+  });
+
+  it.each([
+    [
+      'a commit Git already held, with no pull request',
+      (answer: CommitAgentResult) => ({
+        ...answer,
+        commit: answer.commit && {
+          ...answer.commit,
+          pullRequest: undefined,
+          number: undefined,
+        },
+      }),
+    ],
+    [
+      'no commit',
+      (answer: CommitAgentResult) => ({ ...answer, commit: undefined }),
+    ],
+  ])(
+    'shows the refusal and offers the proposal again when the first write answered %s',
+    async (_answer, firstAnswers) => {
+      const user = userEvent.setup();
+      const callTool = await proposeSplitThen(
+        user,
+        () => {
+          throw new Error('backend_error: GitHub answered 502');
+        },
+        firstAnswers,
+      );
+
+      expect(
+        await screen.findByText(/GitHub answered 502/),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/^Proposed:/)).toBeNull();
+      expect(
+        screen.queryByText('Only part of this change is proposed'),
+      ).toBeNull();
+      expect(
+        screen.queryByRole('link', { name: /Review pull request/ }),
+      ).toBeNull();
+      const propose = screen.getByRole('button', {
+        name: 'Propose changes as pull request',
+      });
+      await waitFor(() => expect(propose).toBeEnabled());
+      const sent = proposals(callTool).length;
+      await user.click(propose);
+      await waitFor(() =>
+        expect(proposals(callTool).length).toBeGreaterThan(sent),
+      );
+    },
+  );
+
+  it('stays locked after a whole split proposal whose last write named no pull request', async () => {
+    const user = userEvent.setup();
+    // update_agent opens #42; update_agent_access and set_agent_approval
+    // answer with no commit.
+    const { callTool } = await renderEdit(BASE, {
+      approval: true,
+      agent: { ...APPROVAL_AGENT, managed: 'gitops', etag: 'W/"as-read"' },
+      info: { ...INFO, capabilities: { commit: true } },
+    });
+    await changeAllAndReview(user);
+    const propose = await screen.findByRole('button', {
+      name: 'Propose changes as pull request',
+    });
+    await waitFor(() => expect(propose).toBeEnabled());
+    await user.click(propose);
+
+    expect(
+      await screen.findByRole('link', { name: /Review pull request/ }),
+    ).toHaveAttribute('href', PULL_REQUEST);
+    const sent = proposals(callTool).length;
+    const proposed = screen.getByRole('button', { name: 'Proposed' });
+    expect(proposed).toBeDisabled();
+    await user.click(proposed);
+    expect(proposals(callTool)).toHaveLength(sent);
+  });
+
+  it('stays locked after a refused settings proposal whose access write named no pull request', async () => {
+    const user = userEvent.setup();
+    const { callTool } = await renderEdit(BASE, {
+      approval: true,
+      agent: { ...APPROVAL_AGENT, managed: 'gitops', etag: 'W/"as-read"' },
+      info: { ...INFO, capabilities: { commit: true } },
+      // update_agent opens #42; update_agent_access answers no commit.
+      approvalError:
+        'conflict: Operation cannot be fulfilled on helmreleases "pr-reviewer": the object has been modified; please apply your changes to the latest version and try again',
+    });
+    await changeAllAndReview(user);
+    const propose = await screen.findByRole('button', {
+      name: 'Propose changes as pull request',
+    });
+    await waitFor(() => expect(propose).toBeEnabled());
+    await user.click(propose);
+
+    expect(
+      await screen.findByRole('link', { name: /Review pull request/ }),
+    ).toHaveAttribute('href', PULL_REQUEST);
+    const sent = proposals(callTool).length;
+    const proposed = screen.getByRole('button', { name: 'Proposed' });
+    expect(proposed).toBeDisabled();
+    await user.click(proposed);
+    expect(proposals(callTool)).toHaveLength(sent);
+  });
+
+  it('proposes nothing again when Review is left and opened again while a split proposal runs', async () => {
+    const user = userEvent.setup();
+    let refuse: () => void = () => {};
+    const held = new Promise<void>(resolve => (refuse = resolve));
+    const callTool = await proposeSplitThen(user, () =>
+      held.then(() => {
+        throw new Error(
+          'conflict: Operation cannot be fulfilled on helmreleases "pr-reviewer": the object has been modified; please apply your changes to the latest version and try again',
+        );
+      }),
+    );
+    await waitFor(() =>
+      expect(
+        callsOf(callTool, 'x_agent-manager_update_agent_access').some(
+          ([, args]) => args.mode === 'commit',
+        ),
+      ).toBe(true),
+    );
+    const sent = proposals(callTool).length;
+
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    await user.click(await screen.findByRole('button', { name: 'To review' }));
+    await screen.findByRole('heading', { name: 'Check and save' });
+    const proposing = await screen.findByRole('button', {
+      name: 'Proposing…',
+    });
+    expect(proposing).toBeDisabled();
+    await user.click(proposing);
+    expect(proposals(callTool)).toHaveLength(sent);
+
+    refuse();
+    expect(
+      await screen.findByRole('link', { name: /Review pull request/ }),
+    ).toHaveAttribute('href', PULL_REQUEST);
+    expect(screen.getByRole('button', { name: 'Proposed' })).toBeDisabled();
+    expect(proposals(callTool)).toHaveLength(sent);
+  });
+
+  it('asks before Close or Cancel discards approval settings a refused proposal left unsent, with the rest of the form restored', async () => {
+    const user = userEvent.setup();
+    const { callTool } = await renderEdit(BASE, {
+      approval: true,
+      agent: { ...APPROVAL_AGENT, managed: 'gitops', etag: 'W/"as-read"' },
+      info: { ...INFO, capabilities: { commit: true } },
+    });
+    const description = await screen.findByLabelText(/^What is it for\?/);
+    await user.clear(description);
+    await user.type(description, 'Reviews every pull request.');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await screen.findByRole('checkbox', { name: 'Skill PR review' });
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await user.click(
+      await screen.findByRole('button', { name: 'Default Block' }),
+    );
+    await user.click(screen.getByRole('button', { name: 'To review' }));
+    await screen.findByRole('heading', { name: 'Check and save' });
+    const original = callTool.getMockImplementation()!;
+    callTool.mockImplementation(
+      async (name: string, args: Record<string, unknown>) => {
+        if (
+          name === 'x_agent-manager_set_agent_approval' &&
+          args.mode === 'commit'
+        ) {
+          throw new Error(
+            'conflict: Operation cannot be fulfilled on helmreleases "pr-reviewer": the object has been modified; please apply your changes to the latest version and try again',
+          );
+        }
+        return original(name, args);
+      },
+    );
+    const propose = await screen.findByRole('button', {
+      name: 'Propose changes as pull request',
+    });
+    await waitFor(() => expect(propose).toBeEnabled());
+    await user.click(propose);
+    await screen.findByRole('link', { name: /Review pull request/ });
+
+    // The description back as it was: only the unsent default differs.
+    await user.click(screen.getByRole('link', { name: 'Details' }));
+    const restored = await screen.findByLabelText(/^What is it for\?/);
+    await user.clear(restored);
+    await user.type(restored, APPROVAL_AGENT.description!);
+
+    await user.click(screen.getByRole('link', { name: 'Close' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('Discard your changes?');
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Keep editing' }),
+    );
+    await user.click(screen.getByRole('link', { name: 'Cancel' }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent(
+      'Discard your changes?',
+    );
+  });
+
+  it('asks before Close or Cancel leaves while the approval settings are still being proposed, with the rest of the form restored', async () => {
+    const user = userEvent.setup();
+    const { callTool } = await renderEdit(BASE, {
+      approval: true,
+      agent: { ...APPROVAL_AGENT, managed: 'gitops', etag: 'W/"as-read"' },
+      info: { ...INFO, capabilities: { commit: true } },
+    });
+    const description = await screen.findByLabelText(/^What is it for\?/);
+    await user.clear(description);
+    await user.type(description, 'Reviews every pull request.');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await screen.findByRole('checkbox', { name: 'Skill PR review' });
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await user.click(
+      await screen.findByRole('button', { name: 'Default Block' }),
+    );
+    await user.click(screen.getByRole('button', { name: 'To review' }));
+    await screen.findByRole('heading', { name: 'Check and save' });
+    let refuse: () => void = () => {};
+    const held = new Promise<void>(resolve => (refuse = resolve));
+    const original = callTool.getMockImplementation()!;
+    callTool.mockImplementation(
+      async (name: string, args: Record<string, unknown>) => {
+        if (
+          name === 'x_agent-manager_set_agent_approval' &&
+          args.mode === 'commit'
+        ) {
+          await held;
+          throw new Error(
+            'conflict: Operation cannot be fulfilled on helmreleases "pr-reviewer": the object has been modified; please apply your changes to the latest version and try again',
+          );
+        }
+        return original(name, args);
+      },
+    );
+    const propose = await screen.findByRole('button', {
+      name: 'Propose changes as pull request',
+    });
+    await waitFor(() => expect(propose).toBeEnabled());
+    await user.click(propose);
+    // update_agent opened its pull request; the settings' one is on its way.
+    await waitFor(() =>
+      expect(
+        callsOf(callTool, 'x_agent-manager_set_agent_approval').some(
+          ([, args]) => args.mode === 'commit',
+        ),
+      ).toBe(true),
+    );
+
+    await user.click(screen.getByRole('link', { name: 'Details' }));
+    const restored = await screen.findByLabelText(/^What is it for\?/);
+    await user.clear(restored);
+    await user.type(restored, APPROVAL_AGENT.description!);
+
+    await user.click(screen.getByRole('link', { name: 'Close' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('Discard your changes?');
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Keep editing' }),
+    );
+    await user.click(screen.getByRole('link', { name: 'Cancel' }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent(
+      'Discard your changes?',
+    );
+    refuse();
+  });
+
+  it('keeps the opened pull request and asks for the sign-in when a later proposal finds agent-manager not connected', async () => {
+    const user = userEvent.setup();
+    await proposeSplitThen(user, () => {
+      throw new MusterUnauthorizedError(
+        "auth_required: server 'agent-manager' requires authentication; sign in to it to use its tools.",
+        'server_sign_in_required',
+        'agent-manager',
+        'example',
+      );
+    });
+
+    expect(
+      await screen.findByText('Only part of this change is proposed'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: /Review pull request/ }),
+    ).toHaveAttribute('href', PULL_REQUEST);
+    expect(screen.getByRole('button', { name: 'Proposed' })).toBeDisabled();
+    expect(screen.getByText('Sign in to agent-manager')).toBeInTheDocument();
+  });
+
+  it('leaves without asking once the whole change is proposed', async () => {
+    const user = userEvent.setup();
+    await renderEdit(BASE, {
+      agent: { ...GITOPS_AGENT, etag: 'W/"as-read"' },
+      info: { ...INFO, capabilities: { commit: true } },
+    });
+    await changeDescriptionAndReview(user);
+    const propose = await screen.findByRole('button', {
+      name: 'Propose changes as pull request',
+    });
+    await waitFor(() => expect(propose).toBeEnabled());
+    await user.click(propose);
+    expect(
+      await screen.findByRole('button', { name: 'Proposed' }),
+    ).toBeDisabled();
+
+    await user.click(screen.getByRole('link', { name: 'Close' }));
+    expect(await screen.findByText('agent detail')).toBeInTheDocument();
+    expect(screen.queryByText('Discard your changes?')).toBeNull();
+  });
 
   it('writes what the agent is, what it reaches, then its settings, in that order', async () => {
     const user = userEvent.setup();
@@ -1967,17 +2581,16 @@ describe('EditAgentPage: tool approval saves', () => {
     expect(save).toBeDisabled();
   });
 
-  it("shows agent-manager's stale-write refusal as the same conflict", async () => {
+  /** Saves a description change that agent-manager refuses with `refusal`. */
+  async function saveRefusedWith(agent: AgentManagerAgent, refusal: string) {
     const user = userEvent.setup();
-    const { callTool } = await renderEdit(BASE, { approval: true });
+    const { callTool } = await renderEdit(BASE, { approval: true, agent });
     await changeDescriptionAndReview(user);
     const original = callTool.getMockImplementation()!;
     callTool.mockImplementation(
       async (name: string, args: Record<string, unknown>) => {
         if (name === 'x_agent-manager_update_agent') {
-          throw new Error(
-            'conflict: agent kagent/pr-reviewer changed since it was read (generation 8 now, expectedGeneration 7): read it again with get_agent and apply the change to what it holds now',
-          );
+          throw new Error(refusal);
         }
         return original(name, args);
       },
@@ -1985,9 +2598,208 @@ describe('EditAgentPage: tool approval saves', () => {
     const save = screen.getByRole('button', { name: 'Save changes' });
     await waitFor(() => expect(save).toBeEnabled());
     await user.click(save);
+  }
+
+  /** What a stale refusal shows, whatever its wording: only the shared alert. */
+  async function expectOnlyTheStaleAlert(raw: RegExp) {
     expect(
       await screen.findByText('This agent changed since you opened it'),
     ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Someone saved its tools, settings or exceptions meanwhile. Saving now would write back what you started from, so nothing was saved. Reload the agent and make your change again.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Could not save the change')).toBeNull();
+    expect(screen.queryByText(raw)).toBeNull();
+  }
+
+  it('shows a stale expectedGeneration refusal as a conflict', async () => {
+    await saveRefusedWith(
+      APPROVAL_AGENT,
+      'conflict: agent kagent/pr-reviewer changed since it was read (generation 8 now, expectedGeneration 7): read it again with get_agent and apply the change to what it holds now',
+    );
+    await expectOnlyTheStaleAlert(/expectedGeneration 7/);
+    expect(
+      screen.getByRole('button', { name: 'Reload the agent' }),
+    ).toBeInTheDocument();
+  });
+
+  it('shows a stale etag refusal as the same conflict', async () => {
+    await saveRefusedWith(
+      { ...APPROVAL_AGENT, etag: 'W/"pr-reviewer-7"' },
+      'conflict: Operation cannot be fulfilled on helmreleases.helm.toolkit.fluxcd.io "pr-reviewer": the object has been modified; please apply your changes to the latest version and try again: read it again with get_agent and apply the change to what it holds now',
+    );
+    await expectOnlyTheStaleAlert(/has been modified/);
+    expect(
+      screen.getByRole('button', { name: 'Reload the agent' }),
+    ).toBeInTheDocument();
+  });
+
+  it('previews the version it read, and offers no save when that one is stale', async () => {
+    const user = userEvent.setup();
+    const { callTool } = await renderEdit(BASE, {
+      approval: true,
+      agent: { ...APPROVAL_AGENT, etag: 'W/"as-read"' },
+    });
+    const original = callTool.getMockImplementation()!;
+    callTool.mockImplementation(
+      async (name: string, args: Record<string, unknown>) => {
+        if (name === 'x_agent-manager_validate_agent') {
+          throw new Error(
+            'conflict: Operation cannot be fulfilled on helmreleases.helm.toolkit.fluxcd.io "pr-reviewer": the object has been modified; please apply your changes to the latest version and try again',
+          );
+        }
+        return original(name, args);
+      },
+    );
+    await changeDescriptionAndReview(user);
+
+    await expectOnlyTheStaleAlert(/has been modified/);
+    expect(screen.queryByText('Could not check the change')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+    expect(
+      callsOf(callTool, 'x_agent-manager_validate_agent').at(-1)?.[1],
+    ).toMatchObject({ etag: 'W/"as-read"' });
+    expect(
+      callsOf(callTool, 'x_agent-manager_update_agent').filter(
+        ([, args]) => !args.dryRun,
+      ),
+    ).toEqual([]);
+  });
+
+  it('previews without the generation where validate_agent takes none, and saves with it', async () => {
+    const user = userEvent.setup();
+    const { callTool } = await renderEdit(BASE, {
+      approval: true,
+      previewTakesNoPrecondition: true,
+      agent: APPROVAL_AGENT,
+    });
+    await changeDescriptionAndReview(user);
+
+    const save = screen.getByRole('button', { name: 'Save changes' });
+    await waitFor(() => expect(save).toBeEnabled());
+    for (const [, args] of callsOf(
+      callTool,
+      'x_agent-manager_validate_agent',
+    )) {
+      expect(args).not.toHaveProperty('expectedGeneration');
+      expect(args).not.toHaveProperty('etag');
+    }
+    await user.click(save);
+    await screen.findByText(/agent detail/);
+    expect(callsOf(callTool, 'x_agent-manager_update_agent')).toEqual([
+      [
+        'x_agent-manager_update_agent',
+        {
+          namespace: 'kagent',
+          name: 'pr-reviewer',
+          description: 'Reviews every pull request.',
+          expectedGeneration: 7,
+        },
+        'example',
+      ],
+    ]);
+  });
+
+  it.each([
+    [
+      'etag',
+      { etag: 'W/"as-read"' },
+      'agent kagent/pr-reviewer changed since it was read (etag W/"as-read"): read it again with get_agent and apply the change to what it holds now',
+    ],
+    [
+      'generation',
+      {},
+      'agent kagent/pr-reviewer changed since it was read (generation 8 now, expectedGeneration 7): read it again with get_agent and apply the change to what it holds now',
+    ],
+  ])(
+    'offers no save when the preview answers a stale %s as a violation',
+    async (_version, read, refusal) => {
+      const user = userEvent.setup();
+      const { callTool } = await renderEdit(BASE, {
+        approval: true,
+        agent: { ...APPROVAL_AGENT, ...read },
+      });
+      const original = callTool.getMockImplementation()!;
+      callTool.mockImplementation(
+        async (name: string, args: Record<string, unknown>) => {
+          if (name === 'x_agent-manager_validate_agent') {
+            // As agent-manager answers it: no values, the reason a violation.
+            return {
+              valid: false,
+              errors: [refusal],
+              mode: 'update',
+              manifests: { ociRepository: '', helmRelease: '', values: null },
+            };
+          }
+          return original(name, args);
+        },
+      );
+      await changeDescriptionAndReview(user);
+
+      await expectOnlyTheStaleAlert(/changed since it was read \(/);
+      expect(
+        screen.getByRole('button', { name: 'Save changes' }),
+      ).toBeDisabled();
+      expect(
+        callsOf(callTool, 'x_agent-manager_update_agent').filter(
+          ([, args]) => !args.dryRun,
+        ),
+      ).toEqual([]);
+    },
+  );
+
+  /** A save whose access write, after the first landed, is refused stale. */
+  async function partlySavedThenRefused(
+    agent: AgentManagerAgent,
+    refusal: string,
+  ) {
+    const user = userEvent.setup();
+    const { callTool } = await renderEdit(BASE, { approval: true, agent });
+    await changeAllAndReview(user);
+    const original = callTool.getMockImplementation()!;
+    callTool.mockImplementation(
+      async (name: string, args: Record<string, unknown>) => {
+        if (name === 'x_agent-manager_update_agent_access') {
+          throw new Error(refusal);
+        }
+        return original(name, args);
+      },
+    );
+    const save = screen.getByRole('button', { name: 'Save changes' });
+    await waitFor(() => expect(save).toBeEnabled());
+    await user.click(save);
+
+    expect(
+      await screen.findByText('This agent changed since you opened it'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Part of your change was saved, as said below/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/so nothing was saved/)).toBeNull();
+    // What landed and what not, with the stale refusal in the shared words.
+    expect(
+      screen.getByText(
+        "Saved: the agent's name, description, instructions and model. Not saved (update_agent_access refused it): what it can reach and its approval settings. This agent changed since you opened it: someone changed it since it was read.",
+      ),
+    ).toBeInTheDocument();
+  }
+
+  it('says what landed when a stale etag stops a later write of the save', async () => {
+    await partlySavedThenRefused(
+      { ...APPROVAL_AGENT, etag: 'W/"pr-reviewer-7"' },
+      'conflict: Operation cannot be fulfilled on helmreleases.helm.toolkit.fluxcd.io "pr-reviewer": the object has been modified; please apply your changes to the latest version and try again',
+    );
+    expect(screen.queryByText(/has been modified/)).toBeNull();
+  });
+
+  it('says what landed in the same words when a stale generation stops a later write of the save', async () => {
+    await partlySavedThenRefused(
+      APPROVAL_AGENT,
+      'conflict: agent kagent/pr-reviewer changed since it was read (generation 8 now, expectedGeneration 7): read it again with get_agent and apply the change to what it holds now',
+    );
+    expect(screen.queryByText(/expectedGeneration 7/)).toBeNull();
   });
 
   it("saves nothing for an agent with settings while agent-manager's support cannot be told", async () => {

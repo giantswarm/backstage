@@ -33,6 +33,7 @@ import {
   agentManagerFixtureState,
   ORGANIZATION_PULL_REQUEST_INSTALLATION,
   refusal,
+  WITHOUT_AGENT_ETAG,
   type AgentManagerFixtureState,
   type FixtureMemberRequest,
 } from '../agentManagerFixtureState';
@@ -81,6 +82,22 @@ const agentWriteSchema = (installation: string) => ({
 });
 
 /**
+ * The preconditions the four agent write tools take (`update_agent`,
+ * `update_agent_access`, `set_agent_approval`, `validate_agent`): with tool
+ * approval `expectedGeneration`, and `etag` too except on
+ * {@link WITHOUT_AGENT_ETAG}; none before tool approval.
+ */
+const versionArgs = (installation: string) =>
+  takesToolApproval(installation)
+    ? {
+        expectedGeneration: { type: 'integer' },
+        ...(installation !== WITHOUT_AGENT_ETAG && {
+          etag: { type: 'string' },
+        }),
+      }
+    : {};
+
+/**
  * `update_agent`'s arguments: everything on the older agent-manager, what an
  * agent is once it has tool approval (the rest is `update_agent_access`'s).
  */
@@ -88,21 +105,51 @@ const updateSchema = (installation: string) =>
   takesToolApproval(installation)
     ? {
         type: 'object',
-        properties: Object.fromEntries(
-          ['namespace', 'name', ...DESCRIBING_ARGS].map(field => [field, {}]),
-        ),
+        properties: {
+          ...Object.fromEntries(
+            ['namespace', 'name', ...DESCRIBING_ARGS].map(field => [field, {}]),
+          ),
+          ...versionArgs(installation),
+        },
       }
     : agentWriteSchema(installation);
 
 const accessSchema = (installation: string) => ({
   type: 'object',
-  properties: Object.fromEntries(
-    ['namespace', 'name', ...ACCESS_ARGS]
-      .filter(
-        field => field !== 'connectors' || installation !== WITHOUT_CONNECTORS,
-      )
-      .map(field => [field, {}]),
-  ),
+  properties: {
+    ...Object.fromEntries(
+      ['namespace', 'name', ...ACCESS_ARGS]
+        .filter(
+          field =>
+            field !== 'connectors' || installation !== WITHOUT_CONNECTORS,
+        )
+        .map(field => [field, {}]),
+    ),
+    ...versionArgs(installation),
+  },
+});
+
+/** `set_agent_approval`'s arguments, as agent-manager declares them. */
+const approvalSchema = (installation: string) => ({
+  type: 'object',
+  properties: {
+    ...Object.fromEntries(
+      [
+        'organization',
+        'namespace',
+        'name',
+        'settings',
+        'default',
+        'mode',
+        'dryRun',
+        'force',
+        'repository',
+        'branch',
+        'path',
+      ].map(field => [field, {}]),
+    ),
+    ...versionArgs(installation),
+  },
 });
 
 /** The tools an agent-manager before tool approval does not serve. */
@@ -688,10 +735,12 @@ export function agentManagerFixtureServer(
           ...(takesToolApproval(installation) && {
             approval: { type: 'object' },
           }),
+          ...versionArgs(installation),
         },
       }),
       [AGENT_MANAGER_TOOLS.updateAgent]: updateSchema,
       [AGENT_MANAGER_TOOLS.updateAgentAccess]: accessSchema,
+      [AGENT_MANAGER_TOOLS.setAgentApproval]: approvalSchema,
       [AGENT_MANAGER_TOOLS.setOrganizationModel]: installation => ({
         type: 'object',
         properties: Object.fromEntries(

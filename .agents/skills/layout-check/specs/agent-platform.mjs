@@ -204,11 +204,11 @@ const openUpdateSkills = async ({ page, skip }) => {
 };
 
 /** Turns on every column of the Platform section's clusters list. */
-const everyClusterColumn = {
+const everyColumn = noun => ({
   name: 'every column',
   run: async ({ page, skip }) => {
     const button = page.locator('button[aria-label="Columns"]');
-    if (!(await shows(button))) skip('no column picker: no clusters listed, or phone width');
+    if (!(await shows(button))) skip(`no column picker: no ${noun} listed, or phone width`);
     await button.click();
     const group = page.getByRole('group', { name: 'Columns' });
     await group.waitFor();
@@ -223,6 +223,38 @@ const everyClusterColumn = {
     if ((await headers.count()) !== (await group.getByRole('checkbox').count())) {
       throw new Error('the column picker did not show every column');
     }
+  },
+});
+
+const everyClusterColumn = everyColumn('clusters');
+
+/**
+ * The Apps list narrowed by its Status dropdown to the failed apps, then the
+ * dropdown left open: the filter bar's widest state.
+ */
+/** An app page's Technical details, open. */
+const openTechnicalDetails = {
+  name: 'technical details open',
+  // The fold-out's trigger grows by its open padding, as on every page
+  // that has one (ui-react's TechnicalDetailsFoldOut).
+  shift: false,
+  run: async ({ page, skip }) => {
+    const toggle = page.getByRole('button', { name: 'Technical details' });
+    if (!(await shows(toggle))) skip('no app in this data set');
+    await toggle.click();
+  },
+};
+
+const failedApps = {
+  name: 'filtered: failed',
+  // The dropdowns narrow to the values left, so the filter bar reflows.
+  shift: false,
+  run: async ({ page, skip }) => {
+    const trigger = page.getByRole('button', { name: /Filter by status$/ });
+    if (!(await shows(trigger))) skip('no filter bar: too few apps listed');
+    await trigger.click();
+    await page.getByRole('option', { name: /^Failed/ }).click();
+    await page.keyboard.press('Escape');
   },
 };
 
@@ -719,6 +751,25 @@ export default [
     '/instances',
     '/details',
   ]),
+  // A connector family some of whose instances connect: its Partly connected
+  // alert stands above the Tools tab's search (#3691's touching boxes).
+  {
+    name: 'Connector, partly connected',
+    path: '/customize/connectors',
+    setup: async ({ page, skip }) => {
+      // A table row, or a stacked row at narrow widths (the state filter's
+      // hidden option has the label too).
+      const row = page.locator('tr, [role=row], li').filter({ hasText: 'Partly connected' });
+      if (!(await shows(row, 10000))) skip('no connector is partly connected');
+      const href = await row
+        .first()
+        .locator('a[href^="/customize/connectors/"]')
+        .first()
+        .getAttribute('href');
+      await page.goto(new URL(href, page.url()).href);
+      await page.getByRole('searchbox', { name: 'Search tools' }).waitFor();
+    },
+  },
   // An organization's connector, at `<inst>/-/<namespace>/<name>`.
   ...record(
     'Organization connector',
@@ -919,6 +970,50 @@ export default [
   {
     name: 'Platform · Environments',
     path: '/platform/environments',
+  },
+  {
+    // A full-width page (ShellPage's width="full"): the wide screens too,
+    // where the filter bar and the table grow past the content width.
+    name: 'Software · Apps',
+    path: '/software/apps',
+    widths: [375, 768, 1024, 1160, 1280, 1600, 1920],
+    states: [everyColumn('apps'), failedApps],
+  },
+  {
+    // An App on the management cluster: every panel filled, the side
+    // column with the cluster links, then the technical details open.
+    name: 'Software app',
+    path: '/software/apps/meadow/app/giantswarm/kyverno',
+    states: [openTechnicalDetails],
+  },
+  {
+    // A HelmRelease Flux applies: its conditions and the GitOps panel.
+    name: 'Software app · HelmRelease',
+    path: indexedPath('its GitOps delivery'),
+  },
+  {
+    // A HelmRelease whose OCIRepository is not served: the panel's read
+    // error with its copy button, dashes beside the values that were read.
+    name: 'Software app · source missing',
+    path: indexedPath('whose OCIRepository is gone'),
+  },
+  {
+    // A workload only Mimir reports, failing: the diagnostics' long
+    // container lines, and the resource meters.
+    name: 'Software app · workload',
+    path: indexedPath('CrashLoopBackOff'),
+  },
+  {
+    name: 'Software app · not found',
+    path: indexedPath('An address that names no App'),
+  },
+  {
+    // Full width as Apps. Every kind, so the Kind column shows and the
+    // column picker's every column is a header.
+    name: 'Software · Catalog',
+    path: '/software/catalog?kind=all',
+    widths: [375, 768, 1024, 1160, 1280, 1600, 1920],
+    states: [everyColumn('entities')],
   },
   {
     // A reachable environment with every field; `tarragon` names no region

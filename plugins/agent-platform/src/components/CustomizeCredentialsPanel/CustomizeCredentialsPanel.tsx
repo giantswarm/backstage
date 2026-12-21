@@ -72,6 +72,8 @@ import {
   type CredentialUse,
   credentialOrganizationOf,
   credentialRowsOf,
+  isOldStyleKeyName,
+  OLD_STYLE_KEY_NOTE,
   searchCredentialRows,
   sortCredentialRows,
   usesText,
@@ -454,6 +456,11 @@ export function CustomizeCredentialsPanel({
                 >
                   {under}
                 </Text>
+                {row.organization && isOldStyleKeyName(row.secret) && (
+                  <Text as="p" variant="body-medium" color="warning">
+                    {OLD_STYLE_KEY_NOTE}
+                  </Text>
+                )}
               </Flex>
             </Cell>
           );
@@ -654,6 +661,11 @@ export function CustomizeCredentialsPanel({
         <Alert
           status="warning"
           title="Some connector credentials could not be listed"
+          description={
+            connectorCredentials.hasStaleRows
+              ? 'Those shown from an earlier load may be out of date.'
+              : undefined
+          }
         />
       )}
       {policyFailures.length > 0 && (

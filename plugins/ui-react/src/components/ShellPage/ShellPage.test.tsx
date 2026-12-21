@@ -121,6 +121,29 @@ describe('ShellPage', () => {
     expect(actions).toHaveStyle({ maxWidth: '100%', minWidth: '0' });
   });
 
+  it('stops at the content width, unless the page asks for the full width', () => {
+    const { unmount } = renderAt(
+      '/connectors/jira',
+      <ShellPage title="Connectors">
+        <p>Rows</p>
+      </ShellPage>,
+    );
+    const root = () =>
+      screen.getByRole('heading', { level: 1 }).closest('[data-width]')!;
+    expect(root()).toHaveAttribute('data-width', 'content');
+    expect(root()).toHaveStyle({ maxWidth: '1080px' });
+    unmount();
+
+    renderAt(
+      '/connectors/jira',
+      <ShellPage title="Apps" width="full">
+        <p>Rows</p>
+      </ShellPage>,
+    );
+    expect(root()).toHaveAttribute('data-width', 'full');
+    expect(root()).toHaveStyle({ maxWidth: 'none' });
+  });
+
   it('draws routed tabs below the page, keeping the query string', () => {
     renderAt(
       '/connectors/jira/settings',

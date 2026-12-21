@@ -1,5 +1,6 @@
 import { LEGACY_SHARED_PERSISTER_KEY } from '@giantswarm/backstage-plugin-kubernetes-react';
 import type { Query } from '@tanstack/react-query';
+import { connectorNamesQueryKey } from '@giantswarm/backstage-plugin-muster-react';
 import { GS_PERSISTER_KEY, shouldPersistGsQuery } from './QueryClientProvider';
 
 describe('GS_PERSISTER_KEY', () => {
@@ -11,7 +12,7 @@ describe('GS_PERSISTER_KEY', () => {
   });
 });
 
-function successfulQuery(queryKey: unknown[], meta?: object): Query {
+function successfulQuery(queryKey: readonly unknown[], meta?: object): Query {
   return {
     queryKey,
     meta,
@@ -32,6 +33,10 @@ describe('shouldPersistGsQuery', () => {
     ).toBe(false);
     expect(
       shouldPersistGsQuery(successfulQuery(['muster', 'installations'])),
+    ).toBe(false);
+    // `useConnectorLabels`' query, by its key alone.
+    expect(
+      shouldPersistGsQuery(successfulQuery(connectorNamesQueryKey('meadow'))),
     ).toBe(false);
   });
 

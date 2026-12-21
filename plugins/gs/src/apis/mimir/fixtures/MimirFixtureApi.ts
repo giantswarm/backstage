@@ -11,6 +11,7 @@ import {
   labelKey,
   namespaceSeries,
   withFixtureScenario,
+  workloadSeries,
   type FixtureCounterSeries,
   type FixtureDataSet,
 } from '@giantswarm/backstage-plugin-gs-common/fixtures';
@@ -41,7 +42,8 @@ const PARSED_LIMIT = 500;
  * agent gateway series (`gatewaySeries` in gs-common) and the series of its
  * clusters' nodes and Karpenter pools (`clusterNodeSeries`), their Gateway
  * API and Envoy Gateway series (`gatewayApiSeries`), and kube-state-metrics'
- * series of the namespaces it has (`namespaceSeries`) and the egress
+ * series of the namespaces it has (`namespaceSeries`) and of its apps'
+ * workloads (`workloadSeries`), and the egress
  * gateway's refusals of its Sessions (`egressRefusalSeries`), built from the data
  * set of the page's scenario, which the other fixture APIs read, so the usage pages count the agents,
  * people and model the rest of the portal shows. The queries are evaluated
@@ -183,6 +185,7 @@ export class MimirFixtureApi implements MimirApi {
         ...gatewayApiSeries(data, installation),
         ...namespaceSeries(data, installation),
         ...egressRefusalSeries(data, installation),
+        ...workloadSeries(data, installation),
       ];
       byInstallation.set(installation, series);
     }

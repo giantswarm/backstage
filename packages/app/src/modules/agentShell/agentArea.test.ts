@@ -48,6 +48,8 @@ describe('isAgentArea', () => {
     '/profiles',
     '/platform',
     '/platform/clusters',
+    '/software',
+    '/software/apps',
   ])('keeps %s classic', pathname => {
     expect(isAgentArea(pathname)).toBe(false);
   });
@@ -61,6 +63,26 @@ describe('isAgentArea', () => {
 
   it('keeps an address that only starts like the Platform section classic', () => {
     expect(isAgentArea('/platforms', { platformSection: true })).toBe(false);
+  });
+
+  it.each(['/software', '/software/apps'])(
+    'counts %s as the agent area where the Software section is on',
+    pathname => {
+      expect(isAgentArea(pathname, { softwareSection: true })).toBe(true);
+    },
+  );
+
+  it('keeps an address that only starts like the Software section classic', () => {
+    expect(isAgentArea('/softwares', { softwareSection: true })).toBe(false);
+  });
+
+  it('keeps each section to its own setting', () => {
+    expect(isAgentArea('/software/apps', { platformSection: true })).toBe(
+      false,
+    );
+    expect(isAgentArea('/platform/clusters', { softwareSection: true })).toBe(
+      false,
+    );
   });
 });
 

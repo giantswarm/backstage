@@ -34,6 +34,7 @@ A key works only in the channel it is meant for:
 | `app.portals.platformPortal`                              | `true`     | No                                             | —                                                                            |
 | `app.extensions: page:agent-platform`                     | enabled    | No                                             | —                                                                            |
 | `gs.features.platformSection.enabled`                     | `false`    | No                                             | No `/platform` route and no Platform item in the rail                        |
+| `gs.features.softwareSection.enabled`                     | `false`    | No                                             | No `/software` route and no Software item in the rail                        |
 | `gs.installations.<name>.baseDomain`                      | —          | Yes, per installation running the platform     | No kagent, muster, Mimir or avatar endpoint can be derived                   |
 | `gs.installations.<name>.agentPlatform`                   | unset      | Rendered by giantswarm-platform-manager        | muster and kagent are derived from `baseDomain`, also where no platform runs |
 | `gs.installations.<name>.mimirEnabled`                    | `true`     | Set `false` on installations without Mimir     | Usage metrics are requested from a Mimir that does not exist                 |
@@ -150,6 +151,17 @@ registered, so no browser can turn it on. It needs the shell
 `gs.installations`; the list reads `gs.kubernetesVersions` for the end-of-life
 mark. Environments shows each installation's `providers`, `region` and
 `baseDomain` (and the Grafana link built from it) from `gs.installations`.
+
+## The Software section: `gs.features.softwareSection`
+
+```yaml
+gs:
+  features:
+    softwareSection:
+      enabled: true
+```
+
+Turns on `/software` with its rail item, right below Platform (in the Profile menu on a phone): the Apps list (see [agent-platform.md](agent-platform.md#software)). Off by default; without it neither the route nor the rail item exists and `/software` renders as before. The key is public (`@visibility frontend`), for the same reason as `platformSection`. `PortalFeatureFlags` reports it as the `software-section` feature flag the page's extension keys on; that flag is not registered, so no browser can turn it on. It needs the shell (`app.portals.agentPlatform`) and the installations the person reads through `gs.installations`; the list reads each installation's Mimir (`mimirEnabled`) for the workloads, as the classic Deployments list does.
 
 ## Installations: `gs.installations.<name>`
 
