@@ -51,6 +51,9 @@ function props(
 ): SoftwareAppRoutesContentProps {
   return {
     installationName: 'meadow',
+    appName: 'checkout',
+    matching: 'backends',
+    backendsError: null,
     clusterName: 'thyme-juniper',
     namespace: 'shop',
     hostnames: HOSTNAMES,
@@ -100,7 +103,7 @@ describe('SoftwareAppRoutesContent', () => {
     );
     expect(
       screen.getByText(/HTTPRoutes in namespace shop on thyme-juniper/),
-    ).toHaveTextContent("another app's in shop show here too");
+    ).toHaveTextContent('that send traffic to a Service of checkout');
   });
 
   it('says a certificate close to its expiry in its row and above the table', async () => {
@@ -130,13 +133,44 @@ describe('SoftwareAppRoutesContent', () => {
     expect(screen.getByText('*.example.com')).toBeInTheDocument();
   });
 
-  it('says there are no routes', async () => {
+  it('says no route sends traffic to the app', async () => {
     await renderInTestApp(
       <SoftwareAppRoutesContent {...props({ hostnames: [] })} />,
     );
     expect(
-      screen.getByText('No routes in namespace shop on thyme-juniper.'),
+      screen.getByText(
+        'No route in namespace shop on thyme-juniper sends traffic to a Service of checkout.',
+      ),
     ).toBeInTheDocument();
+  });
+
+  it('lists every route of the namespace where the cluster names no backends, and says so', async () => {
+    await renderInTestApp(
+      <SoftwareAppRoutesContent {...props({ matching: 'namespace' })} />,
+    );
+    expect(
+      screen.getByText(/every Gateway API HTTPRoute in namespace shop/),
+    ).toHaveTextContent(
+      "thyme-juniper’s metrics name no route backends, so another app's routes in shop show here too.",
+    );
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('lists every route of the namespace where the backends could not be read, with the error', async () => {
+    await renderInTestApp(
+      <SoftwareAppRoutesContent
+        {...props({
+          matching: 'namespace',
+          backendsError: new Error('timed out'),
+        })}
+      />,
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Could not read the backends of the routes in namespace shop on thyme-juniper',
+    );
+    expect(screen.getByText(/every Gateway API HTTPRoute/)).toHaveTextContent(
+      'the routes’ backends could not be read',
+    );
   });
 
   it('shows a pending table while the routes are read', async () => {
@@ -210,7 +244,11 @@ describe('SoftwareAppRoutesContent', () => {
   it('keeps an empty result as last read when a re-read fails', async () => {
     await renderInTestApp(
       <SoftwareAppRoutesContent
-        {...props({ hostnames: [], error: new Error('timed out') })}
+        {...props({
+          hostnames: [],
+          error: new Error('timed out'),
+          matching: 'namespace',
+        })}
       />,
     );
     expect(screen.getByRole('alert')).toHaveTextContent(

@@ -781,9 +781,13 @@ backends, one with two hostnames in `shipping`); Envoy Gateway policies
 and cert-manager's series of the Certificate gateway-shim makes for each HTTPS
 listener (`gateway-<gateway>-<listener>`), ready and valid for 62 days but the
 internal Gateway's, which expires in 5. The apps' namespaces on the workload
-cluster give a Software app's Routes tab its states: `shop` several
-hostnames and routes, `payments` the certificate that expires soon, `orders`
-none, and two reads fail as a query that timed out (`fixtureMimirQueryFailure`
+cluster give a Software app's Routes tab its states: in `shop`, routes to
+the Services `checkout` and `checkout-worker`, which the two apps' tabs tell
+apart by backend; in `payments` a route to `payments-api` on the internal
+Gateway, whose certificate expires soon; `orders` none; the second
+installation's app cluster exports no rule backends (only those series,
+`exportsNoRouteBackends`), so its apps' tabs list every route of their
+namespace; and two reads fail as a query that timed out (`fixtureMimirQueryFailure`
 in gs-common): the routes of `cache` (redis's), and the parents of the routes
 in `shipping`, so their certificates cannot be found. The Gateways tabs read
 by cluster and are not affected. Every third ready workload

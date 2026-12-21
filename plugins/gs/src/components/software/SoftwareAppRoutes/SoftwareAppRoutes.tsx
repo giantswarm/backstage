@@ -16,13 +16,13 @@ import {
   StatusDot,
   useFittingColumns,
 } from '@giantswarm/backstage-plugin-ui-react';
-import {
-  type HttpRouteHostname,
-  useMimirHttpRouteHostnames,
-} from '../../hooks/useMimirHttpRouteHostnames';
+import type { HttpRouteHostname } from '../../hooks/useMimirHttpRouteHostnames';
 import { PlatformCellLines } from '../../platform/PlatformCellLines';
 import { useGatewayTableStyles } from '../../platform/hooks';
-import { APP_REFRESH_MS } from '../SoftwareAppPage/useSoftwareAppRead';
+import {
+  type RouteMatching,
+  useSoftwareAppRoutes,
+} from '../useSoftwareAppRoutes';
 import {
   certificateDescription,
   certificateStateOf,
@@ -251,6 +251,12 @@ function ExpiryAlerts({
 
 export type SoftwareAppRoutesContentProps = {
   installationName: string;
+  /** The app's name, which the routes are matched to. */
+  appName: string;
+  /** By the routes' backend Services, or every route of the namespace. */
+  matching: RouteMatching;
+  /** The routes' backends could not be read. */
+  backendsError: Error | null;
   clusterName: string | undefined;
   namespace: string;
   hostnames: HttpRouteHostname[];
@@ -273,6 +279,9 @@ export type SoftwareAppRoutesContentProps = {
  */
 export function SoftwareAppRoutesContent({
   installationName,
+  appName,
+  matching,
+  backendsError,
   clusterName,
   namespace,
   hostnames,
@@ -302,11 +311,28 @@ export function SoftwareAppRoutesContent({
 
   return (
     <Flex direction="column" gap="4">
-      <Text variant="body-small" color="secondary">
-        The hostnames of the Gateway API HTTPRoutes in {where}, from{' '}
-        {installationName}&apos;s metrics. The routes are the namespace&apos;s,
-        so another app&apos;s in {namespace} show here too.
-      </Text>
+      {matching === 'backends' ? (
+        <Text variant="body-small" color="secondary">
+          The hostnames of the Gateway API HTTPRoutes in {where} that send
+          traffic to a Service of {appName}, from {installationName}&apos;s
+          metrics.
+        </Text>
+      ) : (
+        <Text variant="body-small" color="secondary">
+          The hostnames of every Gateway API HTTPRoute in {where}, from{' '}
+          {installationName}&apos;s metrics:{' '}
+          {backendsError
+            ? 'the routes’ backends could not be read'
+            : `${clusterName}’s metrics name no route backends`}
+          , so another app&apos;s routes in {namespace} show here too.
+        </Text>
+      )}
+      {backendsError && (
+        <CopyableErrorAlert
+          title={`Could not read the backends of the routes in ${where}`}
+          message={backendsError.message}
+        />
+      )}
       {error && !hasRead ? (
         <CopyableErrorAlert
           title={`Could not read the routes in ${where}`}
@@ -342,7 +368,9 @@ export function SoftwareAppRoutesContent({
             now={now}
             emptyState={
               <Text variant="body-medium" color="secondary">
-                No routes in {where}.
+                {matching === 'backends'
+                  ? `No route in ${where} sends traffic to a Service of ${appName}.`
+                  : `No routes in ${where}.`}
               </Text>
             }
           />
@@ -364,43 +392,25 @@ export function SoftwareAppRoutesContent({
 /**
  * The Routes tab of a Software app's page
  * (`/software/apps/<inst>/<kind>/…/<name>/routes`): the classic deployment
- * page's "Hostnames and certificates", from the same Mimir reads, matched
- * to the app as the classic card matches them: by its cluster and the
- * namespace it runs in. Read again every 30 seconds.
+ * page's "Hostnames and certificates", from the same Mimir reads, kept
+ * where a route sends traffic to a Service of the app
+ * ({@link useSoftwareAppRoutes}); where the cluster names no backends,
+ * every route of the namespace, as the classic card lists them.
  */
 export function SoftwareAppRoutes() {
   const { view } = useCurrentSoftwareApp();
-  const { installationName, clusterName } = view.data;
-  const namespace = view.workloadNamespace;
+  const { installationName, clusterName, name } = view.data;
   // The page's time, so an expiry reads the same until the page is left.
   const [now] = useState(() => Date.now());
-  const {
-    hostnames,
-    isLoading,
-    error,
-    hasRead,
-    certificatesLoading,
-    certificatesError,
-    certificatesRead,
-  } = useMimirHttpRouteHostnames({
-    installationName,
-    clusterName,
-    namespace,
-    refetchInterval: APP_REFRESH_MS,
-  });
+  const routes = useSoftwareAppRoutes(view);
   return (
     <SoftwareAppRoutesContent
       installationName={installationName}
+      appName={name}
       clusterName={clusterName}
-      namespace={namespace}
-      hostnames={hostnames}
-      isLoading={isLoading}
-      error={error as Error | null}
-      hasRead={hasRead}
-      certificatesLoading={certificatesLoading}
-      certificatesError={certificatesError as Error | null}
-      certificatesRead={certificatesRead}
+      namespace={view.workloadNamespace}
       now={now}
+      {...routes}
     />
   );
 }

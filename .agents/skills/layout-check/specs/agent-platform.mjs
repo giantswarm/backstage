@@ -1007,7 +1007,17 @@ export default [
     // The Routes tab: hostnames that link out, their certificates, the
     // route beside them; narrower the route under the hostname, then stacked.
     name: 'Software app · Routes',
-    path: indexedPath('Several hostnames of several routes'),
+    path: indexedPath('Only its own route, matched by its backend Service'),
+  },
+  {
+    // Every route of the namespace, where the cluster names no backends.
+    name: 'Software app · Routes · by namespace',
+    path: indexedPath('whose metrics name no route backends'),
+  },
+  {
+    // The Overview's Status panel with the routes line.
+    name: 'Software app · routes line',
+    path: indexedPath("The Overview's Status panel: Routes"),
   },
   {
     // A certificate that expires soon: the warning above the table and in

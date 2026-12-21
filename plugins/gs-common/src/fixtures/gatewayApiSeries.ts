@@ -26,6 +26,7 @@ import {
   gatewayClustersOf,
   hasOlderGatewayBundles,
 } from './clusterBuilders';
+import { FIXTURE_INSTALLATIONS } from '../fixtureMode';
 import { DAY } from './builders';
 import type { FixtureDataSet } from './dataSet';
 import type { FixtureCounterSeries } from './gatewayUsage';
@@ -184,8 +185,9 @@ const RESOLVED = ok('ResolvedRefs');
  * rule with as many backends as the metric exports, a route without status,
  * a route a ListenerSet rejects, a route with only a redirect, the main
  * Gateway's own HTTP to HTTPS redirect, two routes on the internal Gateway,
- * a route with two hostnames for the shipping labels, and one on the
- * Gateway that is not programmed.
+ * a route with two hostnames for the shipping labels, one on the Gateway
+ * that is not programmed, and the routes to the Services of the Software
+ * apps checkout, checkout-worker and payments-api.
  */
 function routesOf(baseDomain: string, gw: FixtureGateways): FixtureRoute[] {
   const https = (
@@ -351,7 +353,48 @@ function routesOf(baseDomain: string, gw: FixtureGateways): FixtureRoute[] {
         { path: '/', backends: [{ name: 'storefront-legacy', port: 80 }] },
       ],
     },
+    // The Services of the Software apps checkout, checkout-worker and
+    // payments-api: their Routes tabs tell them apart by backend.
+    {
+      namespace: 'shop',
+      name: 'checkout-web',
+      hostnames: [`pay.${baseDomain}`, `pay-eu.${baseDomain}`],
+      parents: [https(ACCEPTED, RESOLVED)],
+      rules: [{ path: '/', backends: [{ name: 'checkout', port: 8080 }] }],
+    },
+    {
+      namespace: 'shop',
+      name: 'checkout-worker-hooks',
+      hostnames: [`hooks.${baseDomain}`],
+      parents: [https(ACCEPTED, RESOLVED)],
+      rules: [
+        { path: '/', backends: [{ name: 'checkout-worker', port: 8080 }] },
+      ],
+    },
+    {
+      namespace: 'payments',
+      name: 'payments-api',
+      hostnames: [
+        `payments.internal.${baseDomain}`,
+        `payments-eu.internal.${baseDomain}`,
+      ],
+      parents: [onListener(gw.internal, 'internal-https', ACCEPTED, RESOLVED)],
+      rules: [{ path: '/', backends: [{ name: 'payments-api', port: 8080 }] }],
+    },
   ];
+}
+
+/**
+ * Whether the cluster at this place of `gatewayClustersOf` exports no
+ * HTTPRoute rule backends, though it runs the current bundles otherwise:
+ * the first of the second installation, where its Software apps run, so
+ * their Routes tabs fall back to listing the namespace's routes.
+ */
+export function exportsNoRouteBackends(
+  installation: string,
+  index: number,
+): boolean {
+  return installation === FIXTURE_INSTALLATIONS[1] && index === 0;
 }
 
 /** The namespace of the bundle's Gateway, kept in `long-names`. */
@@ -461,6 +504,7 @@ export function gatewayApiSeriesOf(
 
   workloadClusters.forEach((cluster, index) => {
     const olderBundles = hasOlderGatewayBundles(index);
+    const noRouteBackends = exportsNoRouteBackends(installation, index);
     const isLong = cluster.name.length >= MAX_NAME_LENGTH - 3;
     const gateways = gatewaysOf(
       cluster.name,
@@ -475,7 +519,7 @@ export function gatewayApiSeriesOf(
       routes = manyRoutes(routes, MANY_ROUTES);
       all.push(...teamGateways(`${cluster.name}.example.com`, MANY_GATEWAYS));
     }
-    clusterSeries(series, cluster, all, routes, olderBundles);
+    clusterSeries(series, cluster, all, routes, olderBundles, noRouteBackends);
     policySeries(series, cluster, gateways, routes, olderBundles);
     certificateSeries(series, cluster, all, gateways.internal, data.now);
   });
@@ -515,6 +559,7 @@ function clusterSeries(
   gateways: FixtureGateway[],
   routes: FixtureRoute[],
   olderBundles: boolean,
+  noRouteBackends: boolean,
 ) {
   const add = seriesAdder(series, cluster);
 
@@ -579,7 +624,7 @@ function clusterSeries(
     for (const hostname of route.hostnames) {
       add(GatewayApiHttprouteHostnameInfo.name, { ...id, hostname });
     }
-    if (olderBundles) continue;
+    if (olderBundles || noRouteBackends) continue;
     for (const rule of route.rules) {
       const labels: Record<string, string> = {
         ...id,

@@ -21,6 +21,13 @@ import {
 import { resolveHostnameCert } from '../../../components/hooks/resolveHostnameCert';
 import { samplesOf } from '../../../components/hooks/mimirSamples';
 import { httpRouteHostnameQueries } from '../../../components/hooks/useMimirHttpRouteHostnames';
+import type { MimirWorkload } from '../../../components/hooks/useMimirWorkloads';
+import {
+  routeServicesOf,
+  routesToServices,
+  servicesOfApp,
+  workloadClaimantKey,
+} from '../../../components/software/routeOwnership';
 import { MimirFixtureApi } from './MimirFixtureApi';
 
 const NOW = Date.UTC(2026, 10, 16, 12);
@@ -222,8 +229,11 @@ describe('the fixture HTTPRoute series, as a Software app’s Routes tab reads t
     const routes = await routesIn('shop');
     expect(routes.map(r => r.hostname)).toEqual([
       `checkout.${appCluster}.example.com`,
+      `hooks.${appCluster}.example.com`,
       `legacy.${appCluster}.example.com`,
       `old-shop.${appCluster}.example.com`,
+      `pay-eu.${appCluster}.example.com`,
+      `pay.${appCluster}.example.com`,
       `shop.${appCluster}.example.com`,
     ]);
     const checkout = routes[0].cert!;
@@ -235,15 +245,15 @@ describe('the fixture HTTPRoute series, as a Software app’s Routes tab reads t
     });
     expect(checkout.expirationSeconds! * 1000 - NOW).toBe(62 * 86_400_000);
     // On the Gateway's plain HTTP listener: no certificate.
-    expect(routes[1].cert).toBeUndefined();
+    expect(routes[2].cert).toBeUndefined();
   });
 
   it('gives the payments routes a certificate that expires in five days', async () => {
     const routes = await routesIn('payments');
-    expect(routes.map(r => r.cert?.certName)).toEqual([
-      'gateway-payments-internal-internal-https',
-      'gateway-payments-internal-internal-https',
-    ]);
+    expect(new Set(routes.map(r => r.cert?.certName))).toEqual(
+      new Set(['gateway-payments-internal-internal-https']),
+    );
+    expect(routes).toHaveLength(4);
     expect(routes[0].cert!.expirationSeconds! * 1000 - NOW).toBe(
       5 * 86_400_000,
     );
@@ -285,5 +295,96 @@ describe('the fixture HTTPRoute series, as a Software app’s Routes tab reads t
         query: shipping.parentsQuery,
       }),
     ).rejects.toThrow(/query timed out/);
+  });
+});
+
+describe('the fixture route backends, as a Software app’s Routes tab matches them', () => {
+  /** The fixture apps no App or HelmRelease installs, as Mimir reports them. */
+  function workloadsOn(inst: string, cluster: string): MimirWorkload[] {
+    return data.apps
+      .filter(
+        app =>
+          app.installation === inst &&
+          app.cluster === cluster &&
+          app.source === 'workload' &&
+          app.workload,
+      )
+      .map(app => ({
+        installationName: inst,
+        kind: app.workload!.kind,
+        name: app.name,
+        namespace: app.namespace,
+        clusterName: cluster,
+        desiredReplicas: 1,
+        readyReplicas: 1,
+        createdTimestamp: undefined,
+        kubeLabels: {},
+        rawMetrics: [],
+      }));
+  }
+
+  async function routesOfApp(inst: string, name: string) {
+    const app = data.apps.find(
+      a => a.installation === inst && a.name === name,
+    )!;
+    const backendSamples = samplesOf(
+      await mimir.query({
+        installationName: inst,
+        query: `${GatewayApiHttprouteRuleBackendInfo.name}{cluster_id="${app.cluster}"}`,
+      }),
+    );
+    if (backendSamples.length === 0) return undefined;
+    const workloads = workloadsOn(inst, app.cluster);
+    const self = workloads.find(w => w.name === name)!;
+    const routeServices = routeServicesOf(backendSamples);
+    const services = servicesOfApp({
+      self: {
+        key: workloadClaimantKey(self),
+        installationName: inst,
+        kind: self.kind,
+        name,
+        namespace: self.namespace,
+        clusterName: self.clusterName,
+        workloadNamespace: self.namespace,
+        releaseName: name,
+      },
+      releases: [],
+      workloads,
+      services: [...routeServices.values()]
+        .flat()
+        .filter(s => s.namespace === self.namespace)
+        .map(s => s.name),
+      byPrefix: true,
+    });
+    return [...routesToServices(routeServices, self.namespace, services)];
+  }
+
+  it('gives checkout and checkout-worker each their own route', async () => {
+    expect(await routesOfApp(installation, 'checkout')).toEqual([
+      'shop/checkout-web',
+    ]);
+    expect(await routesOfApp(installation, 'checkout-worker')).toEqual([
+      'shop/checkout-worker-hooks',
+    ]);
+    expect(await routesOfApp(installation, 'payments-api')).toEqual([
+      'payments/payments-api',
+    ]);
+  });
+
+  it('exports no route backends on the second installation’s app cluster, so its tab falls back', async () => {
+    expect(
+      await routesOfApp(FIXTURE_INSTALLATIONS[1], 'checkout'),
+    ).toBeUndefined();
+    // Its routes are still there for the namespace rule.
+    const fennel = data.apps.find(
+      a => a.installation === FIXTURE_INSTALLATIONS[1] && a.name === 'checkout',
+    )!;
+    const hostnames = samplesOf(
+      await mimir.query({
+        installationName: FIXTURE_INSTALLATIONS[1],
+        query: httpRouteHostnameQueries(fennel.cluster, 'shop').hostnamesQuery,
+      }),
+    );
+    expect(hostnames.length).toBeGreaterThan(3);
   });
 });

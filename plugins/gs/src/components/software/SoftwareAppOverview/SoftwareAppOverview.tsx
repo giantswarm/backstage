@@ -55,6 +55,7 @@ import { conditionTone } from '../fluxConditions';
 import { appKindLabel } from '../SoftwareAppsPanel/softwareAppColumns';
 import { SoftwareAppStatusDot } from '../SoftwareAppStatusDot';
 import { useCurrentSoftwareApp } from '../useCurrentSoftwareApp';
+import { useRoutesSummaryFact } from '../SoftwareAppRoutes/useRoutesSummaryFact';
 import { APP_REFRESH_MS } from '../SoftwareAppPage/useSoftwareAppRead';
 
 /** The label column's width in this tab's fact lists, as on the cluster page. */
@@ -302,6 +303,8 @@ function StatusPanel() {
   const mimirAvailable = useMimirAvailable(data.installationName);
   const diagnostics = useDiagnosticsFacts();
   const workloads = useSoftwareAppWorkloads(view);
+  // Only where the Routes tab is: the environment has Mimir.
+  const routes = useRoutesSummaryFact(mimirAvailable === true);
   // A workload alone was read with the page; an App's or a HelmRelease's
   // workloads, and every app's diagnostics, are read here.
   const metricsErrors = messagesOf(
@@ -333,6 +336,9 @@ function StatusPanel() {
           <ResourceReplicasValue />
         ),
     });
+  }
+  if (routes) {
+    facts.push(routes);
   }
   facts.push(...diagnostics.facts);
   return (

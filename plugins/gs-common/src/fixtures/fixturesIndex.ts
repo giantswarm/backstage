@@ -113,18 +113,42 @@ function hostedModelName(data: FixtureDataSet, model: FixtureHostedModel) {
 
 /**
  * The states of a Software app's Routes tab, by the app (its name before a
- * workload cluster's prefix) whose namespace has them.
+ * workload cluster's prefix) whose namespace has them, in the first
+ * installation unless another is named; `overview` for the line on its
+ * Overview.
  */
-const SOFTWARE_ROUTE_STATES: ReadonlyArray<{ app: string; shows: string }> = [
+const SOFTWARE_ROUTE_STATES: ReadonlyArray<{
+  app: string;
+  shows: string;
+  installation?: string;
+  overview?: boolean;
+}> = [
   {
     app: 'checkout',
     shows:
-      'Several hostnames of several routes in shop, each a link that opens in a new tab, with its certificate; the one on a plain HTTP listener has none.',
+      "Only its own route, matched by its backend Service: two hostnames, each a link that opens in a new tab, with its certificate; not checkout-worker's route in the same namespace.",
+  },
+  {
+    app: 'checkout-worker',
+    shows:
+      "Only its own route (hooks.…), not checkout's, though both run in shop.",
+  },
+  {
+    app: 'checkout',
+    installation: FIXTURE_INSTALLATIONS[1],
+    shows:
+      'A cluster whose metrics name no route backends: every route of shop, with the line above the table saying so; the one on a plain HTTP listener has no certificate.',
   },
   {
     app: 'payments-api',
     shows:
       'Two hostnames whose certificate expires in 5 days: a warning in their rows and above the table.',
+  },
+  {
+    app: 'payments-api',
+    overview: true,
+    shows:
+      "The Overview's Status panel: Routes, 2 hostnames (a link to the Routes tab) · 1 certificate expires in 5 days.",
   },
   {
     app: 'orders-db',
@@ -480,17 +504,28 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
     route:
       '/software/apps/:installation/:kind/[:cluster/]:namespace/:name/routes',
     rows: data =>
-      SOFTWARE_ROUTE_STATES.flatMap(({ app: name, shows }) => {
-        const app = data.apps.find(
-          candidate =>
-            candidate.installation === FIXTURE_INSTALLATIONS[0] &&
-            (candidate.name === name ||
-              candidate.name === onClusterName(candidate.cluster, name)),
-        );
-        return app
-          ? [{ name: app.name, shows, path: `${fixtureAppPath(app)}/routes` }]
-          : [];
-      }),
+      SOFTWARE_ROUTE_STATES.flatMap(
+        ({ app: name, shows, installation, overview }) => {
+          const app = data.apps.find(
+            candidate =>
+              candidate.installation ===
+                (installation ?? FIXTURE_INSTALLATIONS[0]) &&
+              (candidate.name === name ||
+                candidate.name === onClusterName(candidate.cluster, name)),
+          );
+          return app
+            ? [
+                {
+                  name: app.name,
+                  shows,
+                  path: overview
+                    ? fixtureAppPath(app)
+                    : `${fixtureAppPath(app)}/routes`,
+                },
+              ]
+            : [];
+        },
+      ),
   },
   {
     // Rows do not open a page yet: each state is a row of the list, found
