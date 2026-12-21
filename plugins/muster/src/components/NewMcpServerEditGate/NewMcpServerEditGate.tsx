@@ -276,7 +276,7 @@ export function NewMcpServerEditGate({
         ? organizations[0]
         : undefined));
   const gitOpsManaged = server ? isGitOpsManaged(server) : false;
-  // Who writes it: connector-manager at its location where it runs, else
+  // Who writes it: connector-manager under its owner where it runs, else
   // muster.
   const writer = useConnectorWriter(server, editInstallation, {
     enabled: authenticated,
@@ -349,7 +349,7 @@ export function NewMcpServerEditGate({
       startEdit(
         server,
         writer.kind === 'connector-manager'
-          ? { location: writer.location, etag: writer.etag }
+          ? { ref: writer.ref, etag: writer.etag }
           : undefined,
       );
     }

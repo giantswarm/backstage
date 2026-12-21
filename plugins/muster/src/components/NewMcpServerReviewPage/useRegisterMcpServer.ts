@@ -34,7 +34,7 @@ import {
 import {
   connectorSpecOf,
   CREATE_CONNECTOR_TOOL,
-  type ConnectorLocation,
+  type ConnectorOwner,
   writeThroughConnectorManager,
 } from '../../lib/connectorManager';
 import { connectorManagerWrites } from '../../hooks/useConnectorWriter';
@@ -69,7 +69,7 @@ export type McpServerRegistration = {
    * Where connector-manager writes it: the organization, and `public` for its
    * public namespace; none for the platform's Public connectors.
    */
-  location?: Omit<ConnectorLocation, 'name'>;
+  owner?: ConnectorOwner;
   /**
    * The version an update starts from (`get_connector`'s, or the last
    * save's), where connector-manager writes it.
@@ -128,7 +128,7 @@ async function installationGovernanceMode(
 
 /**
  * The wizard's write. Where connector-manager writes the installation's
- * connectors, through it as the person at the selected location:
+ * connectors, through it as the person at the selected owner:
  * `create_connector` with the spec and the preset the governance mode
  * pre-selects, or `update_connector` of the fields the wizard owns with the
  * `etag` of the version the run started from. muster's approval of the write
@@ -165,7 +165,7 @@ export function useRegisterMcpServer() {
       definition: composed,
       installation,
       isEdit,
-      location,
+      owner,
       etag,
       clientCredentials: handedOver,
     }: McpServerRegistration): Promise<
@@ -179,8 +179,8 @@ export function useRegisterMcpServer() {
             "Connectors on this installation don't store a client typed in here. Nothing was saved; choose Existing Secret to name a Secret that holds the client instead.",
           );
         }
-        const connectorLocation = {
-          ...location,
+        const ref = {
+          ...owner,
           name: String(composed.name),
         };
         const spec = connectorSpecOf(composed);
@@ -188,7 +188,7 @@ export function useRegisterMcpServer() {
           ? await updateThroughConnectorManager(
               queryClient,
               musterApi,
-              connectorLocation,
+              ref,
               spec,
               etag,
               installation,
@@ -196,7 +196,7 @@ export function useRegisterMcpServer() {
           : await writeThroughConnectorManager(
               musterApi,
               CREATE_CONNECTOR_TOOL,
-              connectorLocation,
+              ref,
               {
                 spec,
                 preset: defaultPresetFor(
@@ -212,7 +212,7 @@ export function useRegisterMcpServer() {
         const written = result.connector;
         return {
           ...spec,
-          name: connectorLocation.name,
+          name: ref.name,
           // Any namespace but muster's own is part of the connector's key.
           ...(written?.namespace &&
             written.namespace !== MUSTER_NAMESPACE && {
@@ -221,9 +221,9 @@ export function useRegisterMcpServer() {
           ...(written?.etag && { etag: written.etag }),
         } as McpServerDefinition & { namespace?: string; etag?: string };
       }
-      if (location?.organization) {
+      if (owner?.organization) {
         throw new Error(
-          "This installation doesn't run Connector Manager, so connectors can't be added to an organization.",
+          "Connectors can't be added to an organization on this installation.",
         );
       }
       const tool = isEdit ? CONNECTOR_UPDATE_TOOL : 'core_mcpserver_create';

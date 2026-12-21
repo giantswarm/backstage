@@ -625,7 +625,7 @@ const ACME = {
 
 /**
  * connector-manager 0.4.0 behind muster: its tools' schemas, `get_connector`
- * answering the connector in `answeredNamespace` (by default where the location
+ * answering the connector in `answeredNamespace` (by default where the owner
  * is: acme's namespaces, else muster's) with the person's `permissions` and
  * an etag, or `getConnector`'s answer; `set_connector_approval` answering
  * `setApproval`; agent-manager listing `organizations`.
@@ -649,20 +649,20 @@ function withConnectorManager({
 }) {
   const plain = describeTool.getMockImplementation()!;
   describeTool.mockImplementation((name: string) => {
-    const location = {
+    const ref = {
       name: { type: 'string' },
       organization: { type: 'string' },
       public: { type: 'boolean' },
     };
     if (name === 'x_connector-manager_get_connector') {
-      return Promise.resolve({ name, inputSchema: { properties: location } });
+      return Promise.resolve({ name, inputSchema: { properties: ref } });
     }
     if (name === 'x_connector-manager_set_connector_approval') {
       return Promise.resolve({
         name,
         inputSchema: {
           properties: {
-            ...location,
+            ...ref,
             approval: {
               type: 'object',
               properties: {
@@ -1589,8 +1589,8 @@ describe('NewConnectorTestPage: Test & Tools', () => {
       ['public-agents-acme', { organization: 'acme', public: true }],
       // One of the platform's Public connectors: by its name alone.
       ['public-agents', {}],
-    ])('connector in %s', (namespace, location) => {
-      it('saves at its location with only ifMatch on older versions', async () => {
+    ])('connector in %s', (namespace, ref) => {
+      it('saves under its owner with only ifMatch on older versions', async () => {
         wikiConnected(namespace);
         withConnectorManager({
           permissions: { updateConnector: true },
@@ -1611,7 +1611,7 @@ describe('NewConnectorTestPage: Test & Tools', () => {
           'x_connector-manager_set_connector_approval',
           {
             name: 'wiki',
-            ...location,
+            ...ref,
             approval: {
               rule: 'Allow',
               tools: { search: 'Allow', edit_page: 'Allow' },
@@ -1793,7 +1793,7 @@ describe('NewConnectorTestPage: Test & Tools', () => {
 
     it('writes nothing where connector-manager reads another connector than the one shown', async () => {
       wikiConnected();
-      // As one older than 0.3.0 does: the location ignored, muster's namespace.
+      // As one older than 0.3.0 does: the owner ignored, muster's namespace.
       withConnectorManager({
         permissions: { updateConnector: true },
         organizations: [ACME],
@@ -1863,7 +1863,7 @@ describe('NewConnectorTestPage: Test & Tools', () => {
       );
     }
 
-    it('keeps a changed draft where connector-manager stops taking the location, never saving it through muster', async () => {
+    it('keeps a changed draft where connector-manager stops taking the owner, never saving it through muster', async () => {
       twoWikis();
       await changeEditPage();
 

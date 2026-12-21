@@ -377,7 +377,7 @@ function ConnectorPageContent({
   // Edit opens the connector wizard on this connector (its `edit` address),
   // the flow that added it; the wizard's edit gate seeds it from the server
   // list. Who writes it: connector-manager where muster serves one that
-  // takes `organization`, at the connector's location, else muster.
+  // takes `organization`, at the connector's owner, else muster.
   const writer = useConnectorWriter(singular, installation, {
     enabled: authenticated,
   });
@@ -457,7 +457,7 @@ function ConnectorPageContent({
         // The version the edit starts from, kept while the dialog is open.
         setJsonEdit(
           writer.kind === 'connector-manager'
-            ? { location: writer.location, etag: writer.etag }
+            ? { ref: writer.ref, etag: writer.etag }
             : undefined,
         );
         setJsonOpen(true);
@@ -467,7 +467,7 @@ function ConnectorPageContent({
   // Offered whenever the settings can be changed here, enabled unless
   // connector-manager said the person may not (as Edit is): where that is not
   // known a refused save explains itself, and the settings step says when
-  // muster takes no tool settings. An organization's connector whose location
+  // muster takes no tool settings. An organization's connector whose owner
   // is not known says why its settings are not offered.
   if (singular && settingsHref) {
     menu.push({
@@ -479,7 +479,7 @@ function ConnectorPageContent({
     });
   } else if (
     singular &&
-    (settingsBlock?.cause === 'location-unknown' ||
+    (settingsBlock?.cause === 'owner-unknown' ||
       settingsBlock?.cause === 'platform-server')
   ) {
     menu.push({

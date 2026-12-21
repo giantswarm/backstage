@@ -1076,8 +1076,8 @@ describe('ConnectorPage', () => {
     it.each([
       ["one of the platform's Public connectors", 'jira', { name: 'jira' }],
     ])(
-      'turns off and removes %s through connector-manager at its location',
-      async (_case, name, location) => {
+      'turns off and removes %s through connector-manager under its owner',
+      async (_case, name, ref) => {
         const api = withConnectorManager(approved(), {
           permissions: { updateConnector: true, deleteConnector: true },
         });
@@ -1094,7 +1094,7 @@ describe('ConnectorPage', () => {
         await waitFor(() =>
           expect(api.callTool).toHaveBeenCalledWith(
             'x_connector-manager_suspend_connector',
-            { ...location, suspended: true },
+            { ...ref, suspended: true },
             'gazelle',
             { urlElicitation: true },
           ),
@@ -1208,7 +1208,7 @@ describe('ConnectorPage', () => {
         ],
       ])(
         'offers Edit and them in %s, asking connector-manager at its organization',
-        async (namespace, location) => {
+        async (namespace, ref) => {
           mockServers = [...makeServers(), acmeWiki(namespace)];
           const api = withConnectorManager(approved(), {
             permissions: { updateConnector: true },
@@ -1217,7 +1217,7 @@ describe('ConnectorPage', () => {
           await renderAt(`${BASE}/-/${namespace}/wiki`, { api });
           await waitFor(() => expect(getConnectorCalls(api)).toHaveLength(1));
           expect(getConnectorCalls(api)).toEqual([
-            ['x_connector-manager_get_connector', location, 'gazelle'],
+            ['x_connector-manager_get_connector', ref, 'gazelle'],
           ]);
           // Edited where connector-manager writes it.
           await waitFor(() =>
@@ -1230,7 +1230,7 @@ describe('ConnectorPage', () => {
               name: 'Change tool settings',
             }),
           ).toHaveAttribute('href', `${BASE}/-/${namespace}/wiki/edit/test`);
-          // Removed through connector-manager at its location, which muster
+          // Removed through connector-manager under its owner, which muster
           // could not.
           await userEvent.click(
             screen.getByRole('menuitem', { name: 'Remove…' }),
@@ -1241,7 +1241,7 @@ describe('ConnectorPage', () => {
           await waitFor(() =>
             expect(api.callTool).toHaveBeenCalledWith(
               'x_connector-manager_delete_connector',
-              location,
+              ref,
               'gazelle',
               { urlElicitation: true },
             ),

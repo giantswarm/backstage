@@ -400,7 +400,7 @@ export function NewConnectorSignInPage() {
         authMode,
         isEdit,
         startedFromEdit,
-        location: state.connectorLocation,
+        owner: state.connectorOwner,
         etag: registeredEtag,
         clientCredentials: clientCredentials
           ? new OneTimeClientCredentials(clientCredentials)

@@ -8,13 +8,18 @@ import {
   TagsField,
   useFieldValidation,
   useProvidePageHeaderActions,
+  type Visibility,
+  VisibilityField,
+  visibilitiesOf,
+  visibilityOf,
   WizardStepHeading,
 } from '@giantswarm/backstage-plugin-ui-react';
 import { musterOwnServer } from '@giantswarm/backstage-plugin-muster-react';
 import {
   useConnectorManagerWrites,
-  PLATFORM_LOCATION_OPTION,
-  useConnectorLocationOptions,
+  connectorOwnerOf,
+  PLATFORM_OWNER,
+  useConnectorOwnerChoices,
 } from '../../hooks/useConnectorWriter';
 import { useMusterInstance } from '../MusterInstanceProvider';
 import { ActiveInstallationNote } from '../ActiveInstallationNote';
@@ -150,7 +155,7 @@ export function NewConnectorConnectPage() {
     setTagDraft,
     commitTagDraft,
     setInstallation,
-    setConnectorLocation,
+    setConnectorOwner,
     setUrl,
     setTransport,
     detailsErrors,
@@ -185,14 +190,41 @@ export function NewConnectorConnectPage() {
   const managerWrites = useConnectorManagerWrites(
     registeredInstallation ?? state.installation,
   );
-  const showLocation = !registeredName && managerWrites === true;
-  const locations = useConnectorLocationOptions(
-    state.installation,
-    showLocation,
-  );
-  const selectedLocation = state.connectorLocation
-    ? `${state.connectorLocation.public ? 'public' : 'organization'}/${state.connectorLocation.organization}`
-    : PLATFORM_LOCATION_OPTION.id;
+  const showOwner = !registeredName && managerWrites === true;
+  // Owner and Visibility, as New agent and New model ask for them.
+  const owners = useConnectorOwnerChoices(state.installation, showOwner);
+  const pickedId = state.connectorOwner
+    ? `organization/${state.connectorOwner.organization}`
+    : PLATFORM_OWNER.id;
+  const picked =
+    owners.choices.find(choice => choice.id === pickedId) ?? owners.choices[0];
+  const pickedVisibility: Visibility | undefined = state.connectorOwner?.public
+    ? 'public'
+    : 'organization';
+  const pickedOwner = picked
+    ? connectorOwnerOf(picked, pickedVisibility)
+    : undefined;
+  // One owner is always picked: the one chosen where it is offered, else the
+  // first, with a visibility it offers.
+  useEffect(() => {
+    if (!showOwner || !pickedOwner) {
+      return;
+    }
+    const current = state.connectorOwner;
+    if (
+      current?.organization !== pickedOwner.organization ||
+      Boolean(current?.public) !== Boolean(pickedOwner.public)
+    ) {
+      setConnectorOwner(
+        pickedOwner.organization
+          ? {
+              organization: pickedOwner.organization,
+              ...(pickedOwner.public && { public: true as const }),
+            }
+          : undefined,
+      );
+    }
+  }, [showOwner, pickedOwner, state.connectorOwner, setConnectorOwner]);
   const updateTakesDisplayName =
     managerWrites === false && musterUpdateTakesDisplayName;
   const family = musterOwnServer(
@@ -289,21 +321,51 @@ export function NewConnectorConnectPage() {
       </WizardStepHeading>
 
       <ActiveInstallationNote />
-      {showLocation && (
-        <Select
-          label="Location"
-          selectedKey={selectedLocation}
-          options={locations.options}
-          onSelectionChange={key => {
-            const option = locations.options.find(entry => entry.id === key);
-            if (option) setConnectorLocation(option.location);
-          }}
-          description={
-            locations.isError
-              ? 'Could not load your organizations, so only the platform is offered.'
-              : 'Who can use the connector.'
-          }
-        />
+      {showOwner && (
+        <>
+          <Select
+            label="Owner"
+            selectedKey={picked?.id ?? null}
+            options={owners.choices.map(({ id, label }) => ({ id, label }))}
+            onSelectionChange={key => {
+              const choice = owners.choices.find(entry => entry.id === key);
+              if (choice) {
+                const owner = connectorOwnerOf(choice, pickedVisibility);
+                setConnectorOwner(
+                  owner.organization
+                    ? {
+                        organization: owner.organization,
+                        ...(owner.public && { public: true as const }),
+                      }
+                    : undefined,
+                );
+              }
+            }}
+            description={
+              owners.isError
+                ? 'Could not read your organizations, so only the platform is offered.'
+                : undefined
+            }
+          />
+          {picked && (
+            <VisibilityField
+              subject="connector"
+              installation={state.installation ?? 'this installation'}
+              owner={picked}
+              offered={visibilitiesOf(picked)}
+              value={visibilityOf(picked, pickedVisibility)}
+              onChange={visibility => {
+                const owner = connectorOwnerOf(picked, visibility);
+                if (owner.organization) {
+                  setConnectorOwner({
+                    organization: owner.organization,
+                    ...(owner.public && { public: true as const }),
+                  });
+                }
+              }}
+            />
+          )}
+        </>
       )}
 
       <Flex direction="column" gap="2">

@@ -62,7 +62,7 @@ import {
   noEditRightsMessage,
   noEditRightsReason,
   PLATFORM_SERVER_EDIT_BLOCK,
-  unknownLocationReason,
+  unknownOwnerReason,
 } from '../ConnectorPage/connectorEdit';
 import { useMusterInstance, useMusterSession } from '../MusterInstanceProvider';
 import { useNewMcpServerForm } from '../NewMcpServerFormProvider';
@@ -345,7 +345,7 @@ export function NewConnectorTestPage() {
   // settings to unblock them.
   const settingsOffered =
     toolsQuery.isSuccess && (tools.length > 0 || stored !== undefined);
-  // Who saves them: connector-manager at the connector's location where muster
+  // Who saves them: connector-manager at the connector's owner where muster
   // serves one that takes `organization`, else muster. A connector not read
   // yet is muster's own, as before.
   const asked = useConnectorWriter(cr, installation, {
@@ -364,8 +364,8 @@ export function NewConnectorTestPage() {
     organizationBlock = notListedReason(installation);
   } else if (registeredNamespace && writer.kind === 'muster') {
     organizationBlock = connectorManagerUnavailableReason(installation);
-  } else if (writer.kind === 'location-unknown') {
-    organizationBlock = `${unknownLocationReason(writer.namespace)} ${CHANGES_KEPT}`;
+  } else if (writer.kind === 'owner-unknown') {
+    organizationBlock = `${unknownOwnerReason(writer.namespace)} ${CHANGES_KEPT}`;
   } else if (writer.kind === 'platform-server') {
     organizationBlock = PLATFORM_SERVER_EDIT_BLOCK.reason;
   }
@@ -385,7 +385,7 @@ export function NewConnectorTestPage() {
     ),
   });
   // Unknown while the writer is asked; one without the tool cannot save, and
-  // nothing saves a connector whose location is not known.
+  // nothing saves a connector whose owner is not known.
   let canSave: boolean | undefined;
   if (organizationBlock) {
     canSave = false;
@@ -464,7 +464,7 @@ export function NewConnectorTestPage() {
             writer.kind === 'connector-manager'
               ? {
                   kind: 'connector-manager',
-                  location: writer.location,
+                  ref: writer.ref,
                   namespace,
                   versionArgument: (['etag', 'ifMatch'] as const).find(
                     argument =>

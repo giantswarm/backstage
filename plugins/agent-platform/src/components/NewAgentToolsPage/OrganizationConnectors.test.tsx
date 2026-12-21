@@ -350,9 +350,7 @@ describe('OrganizationConnectors', () => {
     await renderSection({ tenant: 'org-alpha' });
 
     expect(
-      await within(section()).findByText(
-        /pick this organization as\s+its location/,
-      ),
+      await within(section()).findByText(/pick this organization as\s+its ref/),
     ).toBeInTheDocument();
     expect(within(section()).queryByText(/Add one/)).toBeNull();
     expect(within(section()).queryByRole('link')).toBeNull();

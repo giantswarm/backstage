@@ -89,7 +89,7 @@ export type NewMcpServerFormState = {
    * for its public namespace. Undefined for the platform's Public
    * connectors, and where muster writes.
    */
-  connectorLocation?: { organization: string; public?: true };
+  connectorOwner?: { organization: string; public?: true };
   /**
    * Display name; the slug derives from it. Sent as `displayName` where it
    * differs from the slug (see {@link displayNameArgument}).

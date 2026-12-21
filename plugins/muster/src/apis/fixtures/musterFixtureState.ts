@@ -773,7 +773,7 @@ export class MusterFixtureState {
   }
 
   /**
-   * The connector connector-manager finds at the location `args` names: by its
+   * The connector connector-manager finds for the connector `args` names: by its
    * name alone in muster's namespace (the platform's Public connectors), or
    * in an organization's namespace (`public`: its public namespace), the
    * organization one of the person's in the data set. Refused in
@@ -938,7 +938,7 @@ export class MusterFixtureState {
   }
 
   /**
-   * The connector at the location `args` names, for a connector-manager write:
+   * The connector for the connector `args` names, for a connector-manager write:
    * refused, in its words, where the person may not change it (an
    * organization's, by their role; not known counts as no).
    */

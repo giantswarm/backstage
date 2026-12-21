@@ -99,3 +99,4 @@ export * from './YamlEditor';
 export * from './YamlEditorFormField';
 export * from './UnreachableInstallationsAlert';
 export * from './UserEntityLink';
+export * from './VisibilityField';

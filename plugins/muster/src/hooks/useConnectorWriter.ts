@@ -9,9 +9,16 @@ import {
   type MusterApi,
 } from '@giantswarm/backstage-plugin-muster-react';
 import {
-  type ConnectorLocation,
+  type OwnerChoice,
+  type Visibility,
+  visibilityOf,
+  withDistinctLabels,
+} from '@giantswarm/backstage-plugin-ui-react';
+import {
+  type ConnectorOwner,
+  type ConnectorRef,
   connectorListPermissions,
-  connectorLocationOf,
+  connectorRefOf,
   getConnectorManagerConnector,
   GET_CONNECTOR_TOOL,
   isPlatformServer,
@@ -29,7 +36,7 @@ import { toolArgumentsQuery } from '../components/shared/hooks/useToolTakesArgum
  * to change it.
  */
 export type ConnectorWriter =
-  /** Not known yet: whether connector-manager is used, or the location. */
+  /** Not known yet: whether connector-manager is used, or the owner. */
   | { kind: 'pending' }
   /**
    * muster (`core_mcpserver_*`, `core_service_*`), in its own namespace:
@@ -44,13 +51,13 @@ export type ConnectorWriter =
    */
   | { kind: 'platform-server' }
   /**
-   * connector-manager, at the connector's location. `updateConnector` and
+   * connector-manager, at the connector's owner. `updateConnector` and
    * `deleteConnector` are `get_connector`'s hints: undefined while it is
    * read, when it could not be, and when connector-manager does not know.
    */
   | {
       kind: 'connector-manager';
-      location: ConnectorLocation;
+      ref: ConnectorRef;
       updateConnector: boolean | undefined;
       deleteConnector: boolean | undefined;
       /** `get_connector` is still being asked. */
@@ -70,10 +77,10 @@ export type ConnectorWriter =
   /**
    * connector-manager is used, but no organization the person's
    * `list_organizations` names has the connector's namespace, or the list
-   * could not be read: the location is not known, so nothing is sent to either
+   * could not be read: the owner is not known, so nothing is sent to either
    * writer.
    */
-  | { kind: 'location-unknown'; namespace: string };
+  | { kind: 'owner-unknown'; namespace: string };
 
 /** muster writes the settings. */
 export const MUSTER_WRITER: ConnectorWriter = { kind: 'muster' };
@@ -94,14 +101,14 @@ function organizationNamespacesOf(result: unknown): OrganizationNamespaces[] {
     ? answer.organizations
     : [];
   return listed.flatMap(entry => {
-    const { name, namespace, publicNamespace } = (entry ?? {}) as Record<
-      string,
-      unknown
-    >;
+    const { name, displayName, namespace, publicNamespace } = (entry ??
+      {}) as Record<string, unknown>;
     return typeof name === 'string'
       ? [
           {
             name,
+            ...(typeof displayName === 'string' &&
+              displayName && { displayName }),
             ...(typeof namespace === 'string' && { namespace }),
             ...(typeof publicNamespace === 'string' && { publicNamespace }),
           },
@@ -115,7 +122,7 @@ function organizationNamespacesOf(result: unknown): OrganizationNamespaces[] {
  * serves a `get_connector` whose input schema takes `organization`. Picked
  * per installation, never after a write was refused.
  */
-function takesLocationArguments(inputSchema: unknown): boolean {
+function takesOwnerArguments(inputSchema: unknown): boolean {
   return takesArgument(
     inputSchema as Parameters<typeof takesArgument>[0],
     'organization',
@@ -136,7 +143,7 @@ export async function connectorManagerWrites(
     const detail = await queryClient.fetchQuery(
       toolArgumentsQuery(musterApi, GET_CONNECTOR_TOOL, installation),
     );
-    return takesLocationArguments(detail?.inputSchema);
+    return takesOwnerArguments(detail?.inputSchema);
   } catch (error) {
     if (isMusterAuthError(error)) {
       throw error;
@@ -159,13 +166,13 @@ export function useConnectorManagerWrites(
     enabled: enabled && Boolean(installation),
   });
   if (description.isSuccess) {
-    return takesLocationArguments(description.data?.inputSchema);
+    return takesOwnerArguments(description.data?.inputSchema);
   }
   // No connector-manager there, or one muster cannot describe.
   return description.isError ? false : undefined;
 }
 
-/** `list_organizations` as the location of a connector needs it. */
+/** `list_organizations` as a connector's owner needs it. */
 function organizationsQuery(
   musterApi: MusterApi,
   installation: string | undefined,
@@ -181,88 +188,107 @@ function organizationsQuery(
   };
 }
 
-/** A location a connector can be created at, as the wizard offers it. */
-export type ConnectorLocationOption = {
-  id: string;
-  label: string;
-  /**
-   * The organization (`public` for its public namespace); undefined for the
-   * platform's Public connectors.
-   */
-  location: { organization: string; public?: true } | undefined;
-};
-
-/** The platform's Public connectors, every installation's first location. */
-export const PLATFORM_LOCATION_OPTION: ConnectorLocationOption = {
+/** The platform as an owner, which New agent and New model offer first too. */
+export const PLATFORM_OWNER: OwnerChoice = {
   id: 'platform',
-  label: 'Platform public (everyone)',
-  location: undefined,
+  label: 'Platform',
+  isOrganization: false,
 };
 
 /**
- * The locations the person may create a connector at on `installation`: the
- * platform's Public connectors, then each organization's own and public
- * namespace, without those where `list_connectors` answers that the person
- * may not create (`permissions.createConnectors` false; not known keeps
- * it: the create is checked as them).
+ * The owner and visibility `choice` stands for, as connector-manager's tools
+ * take them: none for the platform; an organization, with `public` for its
+ * public namespace.
  */
-export function useConnectorLocationOptions(
+export function connectorOwnerOf(
+  choice: OwnerChoice,
+  visibility: Visibility | undefined,
+): ConnectorOwner {
+  if (!choice.isOrganization || !choice.name) {
+    return {};
+  }
+  return {
+    organization: choice.name,
+    ...(visibilityOf(choice, visibility) === 'public' && {
+      public: true as const,
+    }),
+  };
+}
+
+/**
+ * The owners the person may add a connector for on `installation`, as New
+ * agent and New model offer theirs: the platform, then each organization by
+ * its display name ({@link withDistinctLabels}), each with the namespaces
+ * `list_connectors` does not answer `permissions.createConnectors` false for
+ * (not known keeps it: the create is checked as the person). An owner left
+ * with none is not offered.
+ */
+export function useConnectorOwnerChoices(
   installation: string | undefined,
   enabled: boolean,
-): { options: ConnectorLocationOption[]; isError: boolean } {
+): { choices: OwnerChoice[]; isError: boolean } {
   const musterApi = useApi(musterApiRef);
   const organizations = useQuery({
     ...organizationsQuery(musterApi, installation),
     enabled,
   });
-  const candidates: ConnectorLocationOption[] = (
-    organizations.data ?? []
-  ).flatMap(organization => [
-    ...(organization.namespace
-      ? [
-          {
-            id: `organization/${organization.name}`,
-            label: `${organization.name} (members only)`,
-            location: { organization: organization.name },
-          },
-        ]
-      : []),
-    ...(organization.publicNamespace
-      ? [
-          {
-            id: `public/${organization.name}`,
-            label: `${organization.name} public (everyone)`,
-            location: {
-              organization: organization.name,
-              public: true as const,
-            },
-          },
-        ]
-      : []),
-  ]);
+  const owners: ConnectorOwner[] = [
+    {},
+    ...(organizations.data ?? []).flatMap(organization => [
+      ...(organization.namespace ? [{ organization: organization.name }] : []),
+      ...(organization.publicNamespace
+        ? [{ organization: organization.name, public: true as const }]
+        : []),
+    ]),
+  ];
   const rights = useQueries({
-    queries: candidates.map(candidate => ({
+    queries: owners.map(owner => ({
       queryKey: [
         'muster',
         'connector-manager',
         'list-permissions',
         installation,
-        candidate.id,
+        owner.organization ?? null,
+        owner.public ?? false,
       ],
-      queryFn: () =>
-        connectorListPermissions(musterApi, candidate.location!, installation),
+      queryFn: () => connectorListPermissions(musterApi, owner, installation),
       enabled,
       staleTime: 60_000,
       retry: false,
     })),
   });
-  const options = [
-    PLATFORM_LOCATION_OPTION,
-    ...candidates.filter(
-      (_, index) => rights[index]?.data?.createConnectors !== false,
-    ),
-  ];
-  return { options, isError: organizations.isError };
+  const mayCreate = (owner: ConnectorOwner) =>
+    rights[owners.indexOf(owner)]?.data?.createConnectors !== false;
+  const choices: OwnerChoice[] = [];
+  if (mayCreate(owners[0])) {
+    choices.push(PLATFORM_OWNER);
+  }
+  for (const organization of organizations.data ?? []) {
+    const own = owners.find(
+      owner => owner.organization === organization.name && !owner.public,
+    );
+    const shared = owners.find(
+      owner => owner.organization === organization.name && owner.public,
+    );
+    const namespace =
+      own && mayCreate(own) ? organization.namespace : undefined;
+    const publicNamespace =
+      shared && mayCreate(shared) ? organization.publicNamespace : undefined;
+    if (namespace || publicNamespace) {
+      choices.push({
+        id: `organization/${organization.name}`,
+        label: organization.displayName ?? organization.name,
+        name: organization.name,
+        isOrganization: true,
+        ...(namespace && { namespace }),
+        ...(publicNamespace && { publicNamespace }),
+      });
+    }
+  }
+  return {
+    choices: withDistinctLabels(choices),
+    isError: organizations.isError,
+  };
 }
 
 /**
@@ -290,15 +316,12 @@ export function useConnectorWriter(
     ...organizationsQuery(musterApi, installation),
     enabled: sent && ofOrganization,
   });
-  const location =
-    sent && server
-      ? connectorLocationOf(server, organizations.data)
-      : undefined;
+  const ref =
+    sent && server ? connectorRefOf(server, organizations.data) : undefined;
   const connector = useQuery<ConnectorManagerConnector>({
-    queryKey: connectorManagerConnectorQueryKey(installation, location),
-    queryFn: () =>
-      getConnectorManagerConnector(musterApi, location!, installation),
-    enabled: Boolean(location),
+    queryKey: connectorManagerConnectorQueryKey(installation, ref),
+    queryFn: () => getConnectorManagerConnector(musterApi, ref!, installation),
+    enabled: Boolean(ref),
     retry: false,
   });
 
@@ -312,15 +335,15 @@ export function useConnectorWriter(
     if (!sent) {
       return 'platform-server';
     }
-    if (!location) {
-      return organizations.isPending ? 'pending' : 'location-unknown';
+    if (!ref) {
+      return organizations.isPending ? 'pending' : 'owner-unknown';
     }
     return 'connector-manager';
   })();
   const namespace = server?.getNamespace() ?? '';
-  const name = location?.name;
-  const organization = location?.organization;
-  const inPublic = location?.public;
+  const name = ref?.name;
+  const organization = ref?.organization;
+  const inPublic = ref?.public;
   // A failed read is not known, never a refusal, even after an earlier
   // answer.
   const granted = connector.isError
@@ -340,7 +363,7 @@ export function useConnectorWriter(
     if (kind === 'connector-manager' && name !== undefined) {
       return {
         kind,
-        location: {
+        ref: {
           name,
           ...(organization !== undefined && { organization }),
           ...(inPublic && { public: true }),
@@ -352,7 +375,7 @@ export function useConnectorWriter(
         etag,
       };
     }
-    if (kind === 'location-unknown') {
+    if (kind === 'owner-unknown') {
       return { kind, namespace };
     }
     if (kind === 'platform-server') {

@@ -666,15 +666,15 @@ describe('useRegisterMcpServer', () => {
     });
 
     it.each([
-      { location: undefined, namespace: 'public-agents' },
-      { location: { organization: 'acme' }, namespace: 'agents-acme' },
+      { owner: undefined, namespace: 'public-agents' },
+      { owner: { organization: 'acme' }, namespace: 'agents-acme' },
       {
-        location: { organization: 'acme', public: true as const },
+        owner: { organization: 'acme', public: true as const },
         namespace: 'public-agents-acme',
       },
     ])(
-      'creates at the selected location, once, asking in the consent dialog, and keeps the namespace $namespace',
-      async ({ location, namespace }) => {
+      'creates at the selected owner, once, asking in the consent dialog, and keeps the namespace $namespace',
+      async ({ owner, namespace }) => {
         const fixtureCall = fixtureApi.callTool.bind(fixtureApi);
         const calls = jest
           .spyOn(fixtureApi, 'callTool')
@@ -693,7 +693,7 @@ describe('useRegisterMcpServer', () => {
               ...registration,
               installation: INSTALLATION,
               definition,
-              location,
+              owner,
             }),
           ).resolves.toMatchObject({
             name: definition.name,
@@ -708,7 +708,7 @@ describe('useRegisterMcpServer', () => {
         expect(creates).toEqual([
           [
             'x_connector-manager_create_connector',
-            expect.objectContaining({ name: definition.name, ...location }),
+            expect.objectContaining({ name: definition.name, ...owner }),
             INSTALLATION,
             { urlElicitation: true },
           ],

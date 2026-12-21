@@ -46,7 +46,7 @@ import {
 } from '../../lib/mcpServerDefinition';
 import { useEditArgumentSupport, useToolTakesArgument } from '../shared/hooks';
 import { useConnectorManagerWrites } from '../../hooks/useConnectorWriter';
-import type { ConnectorLocation } from '../../lib/connectorManager';
+import type { ConnectorRef } from '../../lib/connectorManager';
 
 export type NewMcpServerFormContextValue = TagsFieldUpdaters & {
   state: NewMcpServerFormState;
@@ -54,9 +54,7 @@ export type NewMcpServerFormContextValue = TagsFieldUpdaters & {
   setSlug: (slug: string) => void;
   setDescription: (description: string) => void;
   setInstallation: (installation: string | undefined) => void;
-  setConnectorLocation: (
-    location: NewMcpServerFormState['connectorLocation'],
-  ) => void;
+  setConnectorOwner: (ref: NewMcpServerFormState['connectorOwner']) => void;
   setUrl: (url: string) => void;
   setTransport: (transport: McpServerTransport) => void;
   setAuthMode: (authMode: McpServerAuthMode) => void;
@@ -161,13 +159,13 @@ export type NewMcpServerFormContextValue = TagsFieldUpdaters & {
    * the registration form pre-filled. Saving is then an update to that server
    * that keeps every field the wizard does not model. An unfinished new
    * registration is set aside, and {@link reset} brings it back. `connectorManagerEdit`
-   * is where connector-manager writes it: its location, and the version the
+   * is where connector-manager writes it: its owner, and the version the
    * edit starts from.
    */
   startEdit: (
     server: MCPServer,
     connectorManagerEdit?: {
-      location: ConnectorLocation;
+      ref: ConnectorRef;
       etag: string | undefined;
     },
   ) => void;
@@ -391,7 +389,7 @@ export function NewMcpServerFormProvider({
     (
       server: MCPServer,
       connectorManagerEdit?: {
-        location: ConnectorLocation;
+        ref: ConnectorRef;
         etag: string | undefined;
       },
     ) => {
@@ -407,13 +405,13 @@ export function NewMcpServerFormProvider({
           slugEdited: current.slugEdited,
         };
       }
-      const organization = connectorManagerEdit?.location.organization;
+      const organization = connectorManagerEdit?.ref.organization;
       const form: NewMcpServerFormState = {
         ...formStateFromServer(server),
         ...(organization !== undefined && {
-          connectorLocation: {
+          connectorOwner: {
             organization,
-            ...(connectorManagerEdit?.location.public && {
+            ...(connectorManagerEdit?.ref.public && {
               public: true as const,
             }),
           },
@@ -538,10 +536,10 @@ export function NewMcpServerFormProvider({
         setState(prev => ({
           ...prev,
           installation,
-          connectorLocation: undefined,
+          connectorOwner: undefined,
         })),
-      setConnectorLocation: connectorLocation =>
-        setState(prev => ({ ...prev, connectorLocation })),
+      setConnectorOwner: connectorOwner =>
+        setState(prev => ({ ...prev, connectorOwner })),
       setUrl: url => setState(prev => ({ ...prev, url })),
       setTransport: transport => setState(prev => ({ ...prev, transport })),
       // Switching auth mode drops the other mode's fields: they are mutually

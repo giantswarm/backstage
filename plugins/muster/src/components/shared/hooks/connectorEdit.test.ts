@@ -28,12 +28,12 @@ describe('writeConnectorEdit', () => {
   const queryClient = () =>
     new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
-  it("saves the JSON edit of a stored connector through connector-manager's update_connector at its location, with the version it was opened at", async () => {
+  it("saves the JSON edit of a stored connector through connector-manager's update_connector under its owner, with the version it was opened at", async () => {
     const api = musterFixtureApi([]);
-    const location = { name: storedConnector().getName() };
+    const ref = { name: storedConnector().getName() };
     const { etag } = (await api.callTool(
       'x_connector-manager_get_connector',
-      location,
+      ref,
       INSTALLATION,
     )) as { etag: string };
     const calls = jest.spyOn(api, 'callTool');
@@ -44,12 +44,12 @@ describe('writeConnectorEdit', () => {
     };
 
     await writeConnectorEdit(queryClient(), api, edited, INSTALLATION, {
-      location,
+      ref,
       etag,
     });
     expect(calls).toHaveBeenCalledWith(
       'x_connector-manager_update_connector',
-      expect.objectContaining({ ...location, etag }),
+      expect.objectContaining({ ...ref, etag }),
       INSTALLATION,
       { urlElicitation: true },
     );

@@ -170,7 +170,7 @@ export function OrganizationConnectors() {
       <Text variant="body-small" color="secondary">
         This organization has no connectors yet. To add one, open Customize,
         select Connectors, choose Add connector, and pick this organization as
-        its location.
+        its ref.
       </Text>
     );
   } else {

@@ -11,7 +11,7 @@ import {
   ORGANIZATION_EDIT_REASON,
   PLATFORM_SERVER_EDIT_BLOCK,
   SESSION_EDIT_REASON,
-  unknownLocationReason,
+  unknownOwnerReason,
 } from './connectorEdit';
 
 const HELM = { 'app.kubernetes.io/managed-by': 'Helm' };
@@ -105,7 +105,7 @@ describe('connectorEditBlock', () => {
       );
     const connectorManagerWriter: ConnectorWriter = {
       kind: 'connector-manager',
-      location: { name: 'wiki', organization: 'acme' },
+      ref: { name: 'wiki', organization: 'acme' },
       updateConnector: true,
       deleteConnector: true,
       connectorReadPending: false,
@@ -113,7 +113,7 @@ describe('connectorEditBlock', () => {
       etag: 'e1',
     };
 
-    it("lets the wizard edit an organization's connector where connector-manager writes it at its location", () => {
+    it("lets the wizard edit an organization's connector where connector-manager writes it under its owner", () => {
       const row: ServerPageRow = {
         kind: 'server',
         server: organizationServer(),
@@ -134,19 +134,19 @@ describe('connectorEditBlock', () => {
       });
     });
 
-    it('says why where the location is not known, and for a Platform server', () => {
+    it('says why where the owner is not known, and for a Platform server', () => {
       const row: ServerPageRow = {
         kind: 'server',
         server: organizationServer(),
       };
       expect(
         connectorEditBlock(row, true, {
-          kind: 'location-unknown',
+          kind: 'owner-unknown',
           namespace: 'org-acme',
         }),
       ).toEqual({
-        cause: 'location-unknown',
-        reason: unknownLocationReason('org-acme'),
+        cause: 'owner-unknown',
+        reason: unknownOwnerReason('org-acme'),
       });
       expect(
         connectorEditBlock(

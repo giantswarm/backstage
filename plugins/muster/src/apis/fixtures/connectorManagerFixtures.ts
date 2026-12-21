@@ -3,8 +3,8 @@ import { fixtureScenario } from '@giantswarm/backstage-plugin-gs-common/fixtures
 import type { FixtureMcpServer } from '@giantswarm/backstage-plugin-muster-react';
 import { musterFixtureState } from './musterFixtureState';
 
-/** A connector's location, as connector-manager's tools take it. */
-const LOCATION = {
+/** A connector's owner and name, as connector-manager's tools take it. */
+const REF = {
   name: {
     type: 'string',
     description: 'Name of the connector (the MCPServer)',
@@ -61,14 +61,14 @@ const INPUT_SCHEMAS: NonNullable<FixtureMcpServer['inputSchemas']> = {
   list_connectors: {
     type: 'object',
     properties: {
-      organization: LOCATION.organization,
-      public: LOCATION.public,
+      organization: REF.organization,
+      public: REF.public,
     },
   },
   replace_connector_credential: {
     type: 'object',
     properties: {
-      ...LOCATION,
+      ...REF,
       mode: { type: 'string', enum: ['apply', 'commit'] },
       requestId: { type: 'string' },
     },
@@ -76,13 +76,13 @@ const INPUT_SCHEMAS: NonNullable<FixtureMcpServer['inputSchemas']> = {
   },
   get_connector: {
     type: 'object',
-    properties: LOCATION,
+    properties: REF,
     required: ['name'],
   },
   create_connector: {
     type: 'object',
     properties: {
-      ...LOCATION,
+      ...REF,
       spec: SPEC,
       preset: PRESET,
       approval: { type: 'object' },
@@ -92,18 +92,18 @@ const INPUT_SCHEMAS: NonNullable<FixtureMcpServer['inputSchemas']> = {
   },
   update_connector: {
     type: 'object',
-    properties: { ...LOCATION, spec: SPEC, etag: ETAG, ...WRITE },
+    properties: { ...REF, spec: SPEC, etag: ETAG, ...WRITE },
     required: ['name', 'spec'],
   },
   delete_connector: {
     type: 'object',
-    properties: { ...LOCATION, ...WRITE },
+    properties: { ...REF, ...WRITE },
     required: ['name'],
   },
   suspend_connector: {
     type: 'object',
     properties: {
-      ...LOCATION,
+      ...REF,
       suspended: {
         type: 'boolean',
         default: true,
@@ -115,13 +115,13 @@ const INPUT_SCHEMAS: NonNullable<FixtureMcpServer['inputSchemas']> = {
   },
   restart_connector: {
     type: 'object',
-    properties: { ...LOCATION, ...WRITE },
+    properties: { ...REF, ...WRITE },
     required: ['name'],
   },
   set_connector_approval: () => ({
     type: 'object',
     properties: {
-      ...LOCATION,
+      ...REF,
       approval: {
         type: 'object',
         properties: {

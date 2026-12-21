@@ -18,7 +18,7 @@ import {
   type WriteToolSchema,
 } from '../../../lib/connectorWrites';
 import {
-  type ConnectorLocation,
+  type ConnectorRef,
   type ConnectorWriteResult,
   connectorSpecOf,
   connectorManagerConnectorQueryKey,
@@ -28,7 +28,7 @@ import {
 import { toolArgumentsQuery } from './useToolTakesArgument';
 
 /**
- * Updates the spec of the connector at `location` through connector-manager's
+ * Updates the spec of the connector at `owner` through connector-manager's
  * `update_connector`, as the person: the fields `spec` holds replace theirs,
  * others stay. `etag` is the version the person edited from: a change made
  * since is refused (`conflict`), never overwritten. A refusal rejects with
@@ -37,7 +37,7 @@ import { toolArgumentsQuery } from './useToolTakesArgument';
 export async function updateThroughConnectorManager(
   queryClient: QueryClient,
   musterApi: MusterApi,
-  location: ConnectorLocation,
+  ref: ConnectorRef,
   spec: Record<string, unknown>,
   etag: string | undefined,
   installation: string | undefined,
@@ -45,12 +45,12 @@ export async function updateThroughConnectorManager(
   const result = await writeThroughConnectorManager(
     musterApi,
     UPDATE_CONNECTOR_TOOL,
-    location,
+    ref,
     { spec, ...(etag && { etag }) },
     installation,
   );
   await queryClient.invalidateQueries({
-    queryKey: connectorManagerConnectorQueryKey(installation, location),
+    queryKey: connectorManagerConnectorQueryKey(installation, ref),
   });
   return result;
 }
@@ -83,17 +83,17 @@ export async function connectToolSchema(
 
 /**
  * The connector an edit goes to where connector-manager writes it: its
- * location and the version (`etag`) the person edited from.
+ * owner and the version (`etag`) the person edited from.
  */
 export type ConnectorManagerEdit = {
-  location: ConnectorLocation;
+  ref: ConnectorRef;
   etag: string | undefined;
 };
 
 /**
  * Writes an edit of a registered connector, in muster's flat argument shape.
  * With `connectorManagerEdit`, through connector-manager's `update_connector` at its
- * location (the spec of `args`); else through muster's split write tools
+ * owner (the spec of `args`); else through muster's split write tools
  * ({@link connectorEditWrites}): the connection through
  * `core_mcpserver_connect`, the rest through `core_mcpserver_update`. When
  * muster's second write fails after the first went through, the error says
@@ -111,7 +111,7 @@ export async function writeConnectorEdit(
     return updateThroughConnectorManager(
       queryClient,
       musterApi,
-      connectorManagerEdit.location,
+      connectorManagerEdit.ref,
       connectorSpecOf(args),
       connectorManagerEdit.etag,
       installation,

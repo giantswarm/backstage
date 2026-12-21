@@ -165,7 +165,7 @@ export function ConfirmActionDialog({
  * Ad-hoc server edit dialog: a JSON editor seeded from the existing server,
  * validated via `core_mcpserver_validate` and saved with `writeConnectorEdit`:
  * with `connectorManagerEdit`, through connector-manager's `update_connector` at the
- * connector's location and with the version it was opened at; else through
+ * connector's owner and with the version it was opened at; else through
  * muster's split writes (the connection via `core_mcpserver_connect`, the
  * rest via `core_mcpserver_update`; one update on an older muster). New
  * servers are added through the "Register server" flow instead.
@@ -236,7 +236,7 @@ type ServerLiveActions = {
  * call its confirm dialog runs, through the installation's writer: muster's
  * `core_service_*` and `core_mcpserver_delete`, or connector-manager's
  * `suspend_connector`, `restart_connector` and `delete_connector` at the
- * connector's location (mode `commit` for one connectorManagerEdit in git, without
+ * connector's owner (mode `commit` for one connectorManagerEdit in git, without
  * Reconnect). None for a Platform server where connector-manager writes, nor
  * while the writer is not known. Activate and Deactivate are two directions of
  * one switch, so exactly one is set; Reconnect exists only for an active
@@ -307,11 +307,11 @@ function connectorManagerLiveActions(
   server: MCPServer,
   writer: Extract<ConnectorWriter, { kind: 'connector-manager' }>,
 ): ServerLiveActions {
-  const { location } = writer;
+  const { ref } = writer;
   const commit = Boolean(writer.kustomization);
-  const args = commit ? { ...location, mode: 'commit' } : { ...location };
+  const args = commit ? { ...ref, mode: 'commit' } : { ...ref };
   const remove: LiveAction = {
-    label: `Delete ${location.name}`,
+    label: `Delete ${ref.name}`,
     tool: DELETE_CONNECTOR_TOOL,
     args,
     destructive: true,
@@ -320,7 +320,7 @@ function connectorManagerLiveActions(
   if (server.getSuspended()) {
     return {
       activate: {
-        label: `Activate ${location.name}`,
+        label: `Activate ${ref.name}`,
         tool: SUSPEND_CONNECTOR_TOOL,
         args: { ...args, suspended: false },
         description: commit
@@ -335,7 +335,7 @@ function connectorManagerLiveActions(
     server.getAuth()?.type === 'oauth' && server.getState() === 'Auth Required';
   return {
     deactivate: {
-      label: `Deactivate ${location.name}`,
+      label: `Deactivate ${ref.name}`,
       tool: SUSPEND_CONNECTOR_TOOL,
       args: { ...args, suspended: true },
       description: commit
@@ -345,7 +345,7 @@ function connectorManagerLiveActions(
     },
     ...(!commit && {
       reconnect: {
-        label: `Reconnect ${location.name}`,
+        label: `Reconnect ${ref.name}`,
         tool: RESTART_CONNECTOR_TOOL,
         args,
         description:

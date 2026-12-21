@@ -9,7 +9,7 @@ import {
 } from '@giantswarm/backstage-plugin-muster-react';
 import { TOOL_APPROVAL_SAVED } from '../../lib/connectorToolEvents';
 import {
-  type ConnectorLocation,
+  type ConnectorRef,
   getConnectorManagerConnector,
   isPreconditionFailed,
   connectorManagerConnectorQueryKey,
@@ -24,14 +24,14 @@ export type ToolApprovalSave = {
   installation: string | undefined;
   /**
    * Who writes them: muster, for a connector of its own namespace, or
-   * connector-manager at the connector's location. Never the other one when it
+   * connector-manager at the connector's owner. Never the other one when it
    * refuses.
    */
   writer:
     | { kind: 'muster'; takesExpectedGeneration: boolean }
     | {
         kind: 'connector-manager';
-        location: ConnectorLocation;
+        ref: ConnectorRef;
         versionArgument: 'etag' | 'ifMatch' | undefined;
         /** The connector's namespace, which `get_connector` must answer. */
         namespace: string;
@@ -49,7 +49,7 @@ export type ToolApprovalSave = {
 
 /**
  * connector-manager answered for another connector than the one the step
- * shows (one older than 0.3.0 ignores the location and reads muster's
+ * shows (one older than 0.3.0 ignores the owner and reads muster's
  * namespace): nothing was written.
  */
 export class ToolApprovalOtherConnectorError extends Error {
@@ -95,7 +95,7 @@ export class ToolApprovalConflictError extends Error {
 /**
  * Saves a connector's tool approval as the person, so the connector-admin
  * check is Kubernetes RBAC on that write: through connector-manager's
- * `set_connector_approval` at the connector's location where it is used, else
+ * `set_connector_approval` at the connector's owner where it is used, else
  * through muster's `core_mcpserver_set_approval`. Always explicit settings,
  * never a `preset`: the wizard expanded the preset already and the person
  * saw each setting before saving.
@@ -123,16 +123,9 @@ export function useSaveToolApproval() {
     }: ToolApprovalSave) => {
       if (writer.kind === 'connector-manager') {
         const read = await queryClient.fetchQuery({
-          queryKey: connectorManagerConnectorQueryKey(
-            installation,
-            writer.location,
-          ),
+          queryKey: connectorManagerConnectorQueryKey(installation, writer.ref),
           queryFn: () =>
-            getConnectorManagerConnector(
-              musterApi,
-              writer.location,
-              installation,
-            ),
+            getConnectorManagerConnector(musterApi, writer.ref, installation),
           staleTime: 0,
         });
         // Written only to the connector the step shows: the etag and the
@@ -154,7 +147,7 @@ export function useSaveToolApproval() {
           return await musterApi.callTool(
             SET_CONNECTOR_APPROVAL_TOOL,
             {
-              ...writer.location,
+              ...writer.ref,
               approval,
               ...(writer.versionArgument &&
                 read.etag && { [writer.versionArgument]: read.etag }),
@@ -168,7 +161,7 @@ export function useSaveToolApproval() {
               queryClient.invalidateQueries({
                 queryKey: connectorManagerConnectorQueryKey(
                   installation,
-                  writer.location,
+                  writer.ref,
                 ),
               }),
               queryClient.invalidateQueries({

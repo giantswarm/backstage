@@ -10,7 +10,7 @@ import { isGitOpsManaged } from '../../lib/gitops';
 import { wizardEditBlocker } from '../../lib/mcpServerDefinition';
 /**
  * Why Edit (or the tool settings) is unavailable, by cause; the page's menu
- * offers what fits each. `location-unknown`: the tool settings of an
+ * offers what fits each. `owner-unknown`: the tool settings of an
  * organization's connector whose organization is not known.
  */
 export type ConnectorEditBlock = {
@@ -20,7 +20,7 @@ export type ConnectorEditBlock = {
     | 'organization'
     | 'session'
     | 'wizard'
-    | 'location-unknown'
+    | 'owner-unknown'
     | 'platform-server';
   reason: string;
 };
@@ -83,7 +83,7 @@ export function noEditRightsMessage(namespace: string): string {
  * not among the person's organizations agent-manager lists (or the list
  * could not be read): connector-manager finds it only by its organization.
  */
-export function unknownLocationReason(namespace: string): string {
+export function unknownOwnerReason(namespace: string): string {
   return `The portal can't find the organization of the namespace ${namespace} among your organizations, so it can't change this connector's tool settings.`;
 }
 
@@ -105,7 +105,7 @@ export const SESSION_ACTIONS_REASON =
  * the wizard can represent, not applied from Git, that `writer` writes, plus
  * the live muster session the save runs through. Where connector-manager
  * writes, a Platform server is not written at all, and an organization's
- * connector is written at its location, or not at all while that location
+ * connector is written under its owner, or not at all while that owner
  * is not known. Muster itself (`core`) has no Edit at all.
  */
 export function connectorEditBlock(
@@ -127,10 +127,10 @@ export function connectorEditBlock(
   if (writer.kind === 'platform-server') {
     return PLATFORM_SERVER_EDIT_BLOCK;
   }
-  if (writer.kind === 'location-unknown') {
+  if (writer.kind === 'owner-unknown') {
     return {
-      cause: 'location-unknown',
-      reason: unknownLocationReason(writer.namespace),
+      cause: 'owner-unknown',
+      reason: unknownOwnerReason(writer.namespace),
     };
   }
   if (isOrganizationServer(row.server) && writer.kind !== 'connector-manager') {
