@@ -683,13 +683,32 @@ export function classifyMargeError(error: unknown): Error {
 }
 
 /**
- * marge answers this for a team it has no policy file for: `no team file for
- * "x": giantswarm/github@main has no team/x.yaml, or it cannot be read`
- * (internal/policy/load.go). The catalog names the team, giantswarm/github
- * does not, which is a gap to report once, not a refusal per team.
+ * marge answers this for a team without a repository list: `no team file for
+ * "x": giantswarm/github@main has no repositories/team-x.yaml, or it cannot
+ * be read` (internal/policy/load.go). The "team file" is the team's
+ * repository list, not its channels file under `teams/`. The catalog names
+ * the team, giantswarm/github lists no repositories for it, which is a gap to
+ * report once, not a refusal per team.
  */
 const UNKNOWN_TEAM_PATTERN = /no team file for/i;
 
 export function looksUnknownTeam(error: Error | null | undefined): boolean {
   return Boolean(error) && UNKNOWN_TEAM_PATTERN.test(error!.message);
+}
+
+const MISSING_FILE_PATTERN = /has no (\S+\.ya?ml)/i;
+
+/**
+ * The file marge looked for and did not find, as its refusal names it; the
+ * path marge reads (`repositories/team-<name>.yaml`) when the message names
+ * none.
+ */
+export function missingRepositoryListOf(
+  team: string,
+  error: Error | null | undefined,
+): string {
+  return (
+    error?.message.match(MISSING_FILE_PATTERN)?.[1] ??
+    `repositories/team-${team}.yaml`
+  );
 }
