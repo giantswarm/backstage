@@ -124,8 +124,13 @@ function FilterDropdown({
               <span style={OPTION_LABEL_STYLE} title={option.label}>
                 {option.label}
               </span>
-            )}{' '}
-            <span style={OPTION_COUNT_STYLE}>{option.count}</span>
+            )}
+            {option.count !== undefined && (
+              <>
+                {' '}
+                <span style={OPTION_COUNT_STYLE}>{option.count}</span>
+              </>
+            )}
           </span>
         </SelectItem>
       )}

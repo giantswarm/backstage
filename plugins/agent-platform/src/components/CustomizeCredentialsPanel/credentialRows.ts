@@ -298,6 +298,25 @@ function statusOf(uses: readonly CredentialUse[]): CredentialReferenceStatus {
     : 'unknown';
 }
 
+/**
+ * Whether an organization key's name does not say which kind uses it:
+ * `tenant-credential-<name>` instead of `tenant-credential-<kind>-…`.
+ * Nothing new may start using such a key, and the ones in use stop being
+ * accepted in a coming release (giantswarm/giantswarm#40002).
+ */
+export function isOldStyleKeyName(secret: string): boolean {
+  return (
+    secret.startsWith('tenant-credential-') &&
+    !/^tenant-credential-(model|modelconfig|egresspolicy|connector|remotemcpserver)-/.test(
+      secret,
+    )
+  );
+}
+
+/** What the Credentials page says under an old-style key's name. */
+export const OLD_STYLE_KEY_NOTE =
+  "Old-style key: its name doesn't say what uses it. Nothing new can use it, and it will stop working in a coming release. Move what uses it to a new key.";
+
 export const CREDENTIAL_STATUS_LABELS: Record<
   CredentialReferenceStatus,
   string

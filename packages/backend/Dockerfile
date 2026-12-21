@@ -25,7 +25,7 @@
 # reviewable PRs instead of appearing unannounced. Both stages must use the
 # same pinned ref so the native modules run on the exact base they were built
 # against.
-FROM node:26.15.1-trixie-slim@sha256:4c639e467eb49f2898bf18c790355d70dbc50d4b179af2370e202e30e57d96bf AS build
+FROM node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS build
 
 # Set Python interpreter for `node-gyp` to use
 ENV PYTHON=/usr/bin/python3
@@ -122,7 +122,7 @@ RUN --mount=type=bind,source=packages/backend/prune-node-modules.cjs,target=/tmp
 
 # The runtime stage starts fresh from the same pinned base, leaving the apt
 # build toolchain (~370 MB) behind in the build stage.
-FROM node:26.15.1-trixie-slim@sha256:4c639e467eb49f2898bf18c790355d70dbc50d4b179af2370e202e30e57d96bf
+FROM node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
 
 # Install python for `techdocs.generator.runIn: local` — the only runtime apt
 # dependency (python3-venv so the venv below can bootstrap its own pip).

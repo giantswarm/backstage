@@ -1,5 +1,6 @@
 import { fixturePublicAgentsOf } from './builders';
 import { WITHOUT_EGRESS_POLICIES } from './networkPolicyBuilders';
+import { fixtureAppPath } from './appBuilders';
 import { fixtureClusterNamespaceOf } from './clusterBuilders';
 import { FIXTURE_INSTALLATIONS } from '../fixtureMode';
 import { PLATFORM_OWNER_KEY } from '../organizationNamespace';
@@ -412,15 +413,49 @@ export const FIXTURE_INDEX_PAGES: readonly FixtureIndexPage[] = [
       })),
   },
   {
-    // Rows do not open a page yet: each state is a row of the list, found
-    // by its name in the search.
-    title: 'Software apps',
-    route: '/software/apps',
-    rows: data =>
-      firstOfEachNote(data, data.apps, app => ({
+    // Each state is an app's page, which its row in the list opens.
+    title: 'Software app',
+    route: '/software/apps/:installation/:kind/[:cluster/]:namespace/:name',
+    rows: data => [
+      ...firstOfEachNote(data, data.apps, app => ({
         name: app.name,
-        path: '/software/apps',
+        path: fixtureAppPath(app),
       })),
+      {
+        name: 'gone',
+        shows:
+          'An address that names no App: No App gone in meadow, with Back to apps.',
+        path: '/software/apps/meadow/app/giantswarm/gone',
+      },
+      {
+        name: 'nowhere',
+        shows:
+          'An environment the portal does not know: No environment, with Back to apps.',
+        path: '/software/apps/nowhere/app/giantswarm/kyverno',
+      },
+      {
+        name: 'error',
+        shows:
+          'Every read fails: Could not read kyverno, with Try again and Back to apps.',
+        path: '/software/apps/meadow/app/giantswarm/kyverno?fixtures=error',
+      },
+    ],
+  },
+  {
+    // Rows do not open a page yet: each state is a row of the list, found
+    // by its kind and its name in the search, both kept in the address.
+    title: 'Software catalog',
+    route: '/software/catalog',
+    rows: data =>
+      firstOfEach(
+        data.catalogEntities.flatMap(entity =>
+          entity.shows ? [{ ...entity, shows: entity.shows }] : [],
+        ),
+        entity => ({
+          name: entity.name,
+          path: `/software/catalog?kind=${entity.kind.toLowerCase()}&q=${entity.name}`,
+        }),
+      ),
   },
   {
     // What the person may do on the list, by scenario: Create organization
