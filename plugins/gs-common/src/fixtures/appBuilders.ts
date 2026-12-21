@@ -167,7 +167,7 @@ const TEMPLATES: Template[] = [
     labels: { [TEAM]: 'cabbage' },
     daysAgo: 1,
     shows:
-      'An App on a workload cluster whose upgrade is pending, with the version it last attempted.',
+      'An App on a workload cluster whose upgrade is pending, with the version it last attempted, and its Component (ingress-chart) a link to its Catalog page.',
   },
   {
     where: 'workload',
@@ -268,7 +268,7 @@ const TEMPLATES: Template[] = [
     usage: 'over-request',
     daysAgo: 45,
     shows:
-      'A Deployment only Mimir reports, every replica ready, using more CPU and memory than it requests.',
+      'A Deployment only Mimir reports, every replica ready, using more CPU and memory than it requests, and its Component (Payments API) a link to its Catalog page.',
   },
   {
     where: 'workload',
