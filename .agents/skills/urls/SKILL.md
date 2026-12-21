@@ -54,7 +54,7 @@ change needs something the rules do not settle, it needs a decision first.
 /software/apps/<inst>/<app|helmrelease>/<ns>/<name>[/routes]     an App's or a HelmRelease's page; bare = Overview; routes where Mimir is
 /software/apps/<inst>/<deployment|statefulset|daemonset>/<cluster>/<ns>/<name>[/routes]  a workload Mimir alone reports; bare = Overview; routes where Mimir is
 /software/catalog                                       gs.features.softwareSection only
-/software/catalog/<kind>/<ns>/<name>[/dependencies|/definition|/graph]  an entity's page; bare = Overview; dependencies a component's, definition an API's, graph a system's
+/software/catalog/<kind>/<ns>/<name>[/deployments|/dependencies|/definition|/graph]  an entity's page; bare = Overview; deployments an entity tagged helmchart's, dependencies a component's, definition an API's, graph a system's
 /agent-platform/**  →  one-hop redirects until the end of 2026
 ```
 
@@ -129,7 +129,9 @@ How it is mounted:
   lowercase, sends an address without a namespace or a name to the list
   of its kind, and links through `useSoftwareLinks`' `entity(ref)`, as
   the app page's Component fact does (`CatalogEntityRefLink`). Its
-  tabs are the bare path (Overview), `dependencies` (a component's),
+  tabs are the bare path (Overview), `deployments` (an entity tagged
+  `helmchart`'s: the Apps list's rows of its charts, each opening its
+  app's page), `dependencies` (a component's),
   `definition` (an API's) and `graph` (a system's); a tab the entity does
   not have goes to the bare path. Item 6 of the epic. The planned tree
   adds the app page's other tabs.

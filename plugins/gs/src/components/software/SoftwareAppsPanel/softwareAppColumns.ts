@@ -70,10 +70,12 @@ export const DEFAULT_SOFTWARE_APP_COLUMNS: readonly SoftwareAppColumn[] = [
  */
 export function visibleAppColumnsOf(
   saved: readonly string[],
+  defaults: readonly SoftwareAppColumn[] = DEFAULT_SOFTWARE_APP_COLUMNS,
+  offered: readonly SoftwareAppColumn[] = SOFTWARE_APP_COLUMNS,
 ): SoftwareAppColumn[] {
-  const known = SOFTWARE_APP_COLUMNS.filter(id => saved.includes(id));
+  const known = offered.filter(id => saved.includes(id));
   if (known.length === 0) {
-    return [...DEFAULT_SOFTWARE_APP_COLUMNS];
+    return [...defaults];
   }
   return known.filter(id => id !== 'name');
 }

@@ -732,6 +732,11 @@ describe('getTelemetryPageViewPayload', () => {
       '/software/catalog/component/:namespace/:name',
     ],
     [
+      '/software/catalog/component/default/ingress-chart/deployments',
+      { page: 'Software catalog entity', view: 'deployments' },
+      '/software/catalog/component/:namespace/:name/deployments',
+    ],
+    [
       '/software/catalog/api/default/payments-openapi/definition',
       { page: 'Software catalog entity', view: 'definition' },
       '/software/catalog/api/:namespace/:name/definition',
