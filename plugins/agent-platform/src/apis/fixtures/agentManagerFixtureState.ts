@@ -1989,6 +1989,47 @@ export class AgentManagerFixtureState {
     );
   }
 
+  setDefaultModel(
+    installation: string,
+    namespace: string,
+    name: string,
+    mode: 'apply' | 'commit',
+    dryRun: boolean,
+  ) {
+    this.modelTarget(installation, namespace);
+    const models = this.modelsIn(installation, namespace);
+    const model = models.find(candidate => candidate.name === name);
+    if (!model) {
+      throw refusal('not_found', `ModelConfig ${namespace}/${name}`);
+    }
+    const previous = models.filter(
+      candidate => candidate !== model && candidate.default,
+    );
+    const result = { name, namespace, mode, dryRun };
+    if (model.default && previous.length === 0) {
+      return result;
+    }
+    for (const candidate of [model, ...previous]) {
+      this.mustNotBeHelms(candidate);
+    }
+    if (mode === 'commit') {
+      const commit = organizationPullRequest('update', name);
+      return {
+        ...result,
+        commit: {
+          ...commit,
+          branch: `model-manager/set-default-${name}`,
+          ...(dryRun && { pullRequest: undefined, number: undefined }),
+        },
+      };
+    }
+    if (!dryRun) {
+      this.markDefault(installation, model);
+      this.changed();
+    }
+    return result;
+  }
+
   /** `delete_organization_object` for a model: the ModelConfig and its key. */
   deleteOrganizationObject(
     installation: string,

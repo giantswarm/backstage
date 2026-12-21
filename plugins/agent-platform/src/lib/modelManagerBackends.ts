@@ -40,6 +40,7 @@ export const MODEL_MANAGER_TOOLS = {
   listBackends: 'list_serving_backends',
   listModels: 'list_downloaded_models',
   listAgentModels: 'list_models',
+  setDefaultModel: 'set_default_model',
   getModel: 'get_downloaded_model',
   listLoadedModels: 'list_served_models',
   pullModel: 'download_model',

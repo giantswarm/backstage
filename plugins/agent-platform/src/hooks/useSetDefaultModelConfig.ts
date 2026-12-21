@@ -5,6 +5,7 @@ import { callModelManagerTool } from '../apis/ModelManagerToolsClient';
 import {
   modelManagerToolName,
   classifyModelManagerToolError,
+  MODEL_MANAGER_TOOLS,
 } from '../lib/modelManagerBackends';
 import { isToolNotFound } from '../lib/musterTools';
 import type { ModelConfig } from '@giantswarm/backstage-plugin-kubernetes-react';
@@ -67,7 +68,7 @@ export function useSetDefaultModelConfig() {
           ),
         );
         if (musterApi) {
-          const tool = 'set_default_model';
+          const tool = MODEL_MANAGER_TOOLS.setDefaultModel;
           const detail = await musterApi
             .describeTool(modelManagerToolName(tool), installation)
             .catch(error => {

@@ -66,6 +66,19 @@ export function modelManagerFixtureServer(
         })),
       };
     },
+    [MODEL_MANAGER_TOOLS.setDefaultModel]: (args, { installation }) => {
+      const agents = agentManagerFixtureState();
+      const { namespace } = organizationPlace(agents, installation, args, {
+        optional: true,
+      });
+      return agents.setDefaultModel(
+        installation,
+        namespace,
+        text(args, 'name'),
+        args.mode === 'commit' ? 'commit' : 'apply',
+        args.dryRun === true,
+      );
+    },
     [MODEL_MANAGER_TOOLS.listModels]: (args, { installation }) => {
       const inventory = state().listModels(
         installation,
@@ -165,6 +178,17 @@ export function modelManagerFixtureServer(
     server: MODEL_MANAGER_SERVER,
     tools: asJson(tools),
     inputSchemas: {
+      [MODEL_MANAGER_TOOLS.setDefaultModel]: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          organization: { type: 'string' },
+          public: { type: 'boolean' },
+          dryRun: { type: 'boolean' },
+          mode: { type: 'string', enum: ['apply', 'commit'] },
+        },
+        required: ['name'],
+      },
       [MODEL_MANAGER_TOOLS.listAgentModels]: {
         type: 'object',
         properties: {
