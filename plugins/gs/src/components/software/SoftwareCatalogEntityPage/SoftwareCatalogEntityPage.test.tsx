@@ -305,6 +305,46 @@ describe('SoftwareCatalogEntityPage', () => {
     );
   });
 
+  it('makes no link of a URL that is not a web address', async () => {
+    const unsafe = {
+      apiVersion: 'backstage.io/v1alpha1',
+      kind: 'Component',
+      metadata: {
+        name: 'unsafe',
+        namespace: 'default',
+        links: [
+          { url: 'javascript:alert(1)', title: 'Script' },
+          { url: 'data:text/html,<b>x</b>', title: 'Data' },
+          { url: '/relative', title: 'Relative' },
+        ],
+        annotations: {
+          'backstage.io/source-location': 'url:javascript:alert(1)',
+          'backstage.io/edit-url': 'javascript:alert(1)',
+          'github.com/project-slug': '../evil',
+        },
+      },
+      spec: { type: 'service', owner: 'team-alder', lifecycle: 'production' },
+    };
+    await renderPage(
+      '/software/catalog/component/default/unsafe',
+      new FixtureCatalogClient({ entities: [unsafe] }),
+    );
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'unsafe' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Links' })).toBeNull();
+    for (const link of screen.queryAllByRole('link')) {
+      expect(link.getAttribute('href')).not.toMatch(/^(javascript|data):/i);
+    }
+    await userEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    expect(
+      await screen.findByRole('menuitem', { name: 'View entity YAML' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: /View source/ })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: /^Edit/ })).toBeNull();
+  });
+
   it('says an entity is not there, with a way back', async () => {
     await renderPage('/software/catalog/component/default/gone');
 

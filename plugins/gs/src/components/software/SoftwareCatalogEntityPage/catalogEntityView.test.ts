@@ -3,6 +3,9 @@ import {
   catalogEntityAiPrompt,
   catalogEntityTabsOf,
   displayNameOf,
+  editUrlOf,
+  emailOf,
+  githubSlugOf,
   linksOf,
   processingErrorsOf,
   refLabel,
@@ -169,5 +172,75 @@ describe('catalogEntityAiPrompt', () => {
       'The catalog reports an error for it:\n- Broken',
     );
     expect(prompt.message).toContain('Please help me troubleshoot it.');
+  });
+});
+
+describe('URLs from catalog-info.yaml', () => {
+  const UNSAFE = [
+    'javascript:alert(document.domain)',
+    ' JavaScript:alert(1)',
+    'data:text/html,<script>alert(1)</script>',
+    'vbscript:msgbox(1)',
+    '/relative/path',
+    '//evil.example.com/path',
+    'example.com/no-scheme',
+    'https://',
+  ];
+  const annotated = (annotations: Record<string, string>): Entity => ({
+    ...entity('Component'),
+    metadata: { name: 'thing', annotations },
+  });
+
+  it('leaves out every link that is not an absolute web address', () => {
+    expect(
+      linksOf({
+        ...entity('Component'),
+        metadata: {
+          name: 'thing',
+          links: [
+            ...UNSAFE.map(url => ({ url, title: url })),
+            { url: 'http://example.com/ok', title: 'OK' },
+          ],
+        },
+      }).map(link => link.url),
+    ).toEqual(['http://example.com/ok']);
+  });
+
+  it.each(UNSAFE)('gives no source or edit URL for %j', url => {
+    expect(
+      sourceUrlOf(annotated({ 'backstage.io/source-location': `url:${url}` })),
+    ).toBeUndefined();
+    expect(
+      editUrlOf(annotated({ 'backstage.io/edit-url': url })),
+    ).toBeUndefined();
+  });
+
+  it('takes a GitHub slug only as owner/repository', () => {
+    const slug = (value: string) =>
+      githubSlugOf(annotated({ 'github.com/project-slug': value }));
+    expect(slug('example/payments-api')).toBe('example/payments-api');
+    expect(slug('example/repo.js')).toBe('example/repo.js');
+    for (const bad of [
+      'example',
+      'example/repo/extra',
+      '../evil',
+      'example/..',
+      'example/repo?x=1',
+      'example/repo#x',
+      'javascript:alert(1)',
+      '@evil.example.com/x',
+    ]) {
+      expect(slug(bad)).toBeUndefined();
+    }
+  });
+
+  it('takes an email only as one address, without a query', () => {
+    const email = (value: unknown) =>
+      emailOf(entity('User', { profile: { email: value } }));
+    expect(email('fern@example.com')).toBe('fern@example.com');
+    expect(email('fern@example.com?cc=all@example.com')).toBeUndefined();
+    expect(email('a@example.com,b@example.com')).toBeUndefined();
+    expect(email('javascript:alert(1)')).toBeUndefined();
+    expect(email(42)).toBeUndefined();
   });
 });

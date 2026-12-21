@@ -20,6 +20,7 @@ import { catalogListHref } from '../SoftwareCatalogPanel/softwareCatalogList';
 import { CatalogEntityRefLink } from './CatalogEntityRefLink';
 import {
   displayNameOf,
+  emailOf,
   githubSlugOf,
   kindOf,
   linksOf,
@@ -169,9 +170,8 @@ export function SoftwareCatalogEntityFacts() {
       />,
     );
   }
-  const email = (entity.spec as { profile?: { email?: unknown } } | undefined)
-    ?.profile?.email;
-  if (typeof email === 'string' && email) {
+  const email = emailOf(entity);
+  if (email) {
     push(
       'Email',
       <ExternalLink href={`mailto:${email}`} display="inline">

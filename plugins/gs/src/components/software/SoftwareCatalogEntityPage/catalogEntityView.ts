@@ -5,6 +5,7 @@ import {
   RELATION_OWNED_BY,
   stringifyEntityRef,
 } from '@backstage/catalog-model';
+import { safeWebURL } from '@giantswarm/backstage-plugin-ui-react';
 
 /**
  * An entity page's routed tabs, in strip order; Overview is the page's own
@@ -140,18 +141,25 @@ export function refLabel(
 /** A link of the entity's `metadata.links`. */
 export type CatalogEntityLink = { url: string; title: string; icon?: string };
 
-/** `metadata.links` that have a URL. */
+/**
+ * `metadata.links` whose URL is an absolute web address (`safeWebURL`):
+ * a catalog-info.yaml is written by anyone with a repository, so a
+ * `javascript:`, `data:` or relative URL never becomes a link.
+ */
 export function linksOf(entity: Entity): CatalogEntityLink[] {
-  return (entity.metadata.links ?? [])
-    .filter(link => typeof link.url === 'string' && link.url)
-    .map(link => ({
-      url: link.url,
-      title: link.title?.trim() || link.url,
-      icon: link.icon,
-    }));
+  return (entity.metadata.links ?? []).flatMap(link => {
+    const url = safeWebURL(typeof link.url === 'string' ? link.url : undefined);
+    if (!url) {
+      return [];
+    }
+    return [{ url, title: link.title?.trim() || url, icon: link.icon }];
+  });
 }
 
-/** The source location annotation's URL (`url:` prefix dropped). */
+/**
+ * The source location annotation's URL (`url:` prefix dropped), where it
+ * is an absolute web address.
+ */
 export function sourceUrlOf(entity: Entity): string | undefined {
   const annotations = entity.metadata.annotations ?? {};
   const location =
@@ -160,17 +168,45 @@ export function sourceUrlOf(entity: Entity): string | undefined {
   if (!location?.startsWith('url:')) {
     return undefined;
   }
-  return location.slice('url:'.length);
+  return safeWebURL(location.slice('url:'.length));
 }
 
-/** The edit URL annotation. */
+/** The edit URL annotation, where it is an absolute web address. */
 export function editUrlOf(entity: Entity): string | undefined {
-  return entity.metadata.annotations?.['backstage.io/edit-url'] || undefined;
+  return safeWebURL(entity.metadata.annotations?.['backstage.io/edit-url']);
 }
 
-/** The GitHub repository the entity names (`github.com/project-slug`). */
+/** An owner and a repository name, as GitHub writes them. */
+const GITHUB_SLUG = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
+
+/**
+ * The GitHub repository the entity names (`github.com/project-slug`),
+ * where it is `<owner>/<repository>`: the page builds github.com URLs
+ * from it, so nothing else (`..`, `?`, `#`, a further path) gets in.
+ */
 export function githubSlugOf(entity: Entity): string | undefined {
-  return entity.metadata.annotations?.['github.com/project-slug'] || undefined;
+  const slug = entity.metadata.annotations?.['github.com/project-slug']?.trim();
+  return slug && GITHUB_SLUG.test(slug) && !slug.includes('..')
+    ? slug
+    : undefined;
+}
+
+/** One address, without spaces, separators or a query. */
+const EMAIL = /^[^\s@,;:?&#/<>"'()]+@[^\s@,;:?&#/<>"'()]+$/;
+
+/**
+ * The email address of a group's or a person's profile, where it is one
+ * address: the page makes a `mailto:` link of it, so a query (`?cc=`,
+ * `?body=`) or a list of addresses never gets in.
+ */
+export function emailOf(entity: Entity): string | undefined {
+  const email = (entity.spec as { profile?: { email?: unknown } } | undefined)
+    ?.profile?.email;
+  if (typeof email !== 'string') {
+    return undefined;
+  }
+  const trimmed = email.trim();
+  return EMAIL.test(trimmed) ? trimmed : undefined;
 }
 
 /** The errors the catalog reports for the entity (`status.items`). */
