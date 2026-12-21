@@ -132,7 +132,10 @@ import { useConnectorUsage } from './hooks/useConnectorUsage';
 import { CONNECTOR_USAGE_DAYS, rowServers } from './utils/connectorUsage';
 import {
   connectorEditBlock,
+  noDeleteRightsReason,
   noEditRightsReason,
+  ACTIONS_PENDING_REASON,
+  PLATFORM_EDIT_BLOCK,
   SESSION_ACTIONS_REASON,
   toolSettingsBlock,
 } from './connectorEdit';
@@ -375,18 +378,22 @@ function ConnectorPageContent({
   // Edit opens the connector wizard on this connector (its `edit` address),
   // the flow that added it; the wizard's edit gate seeds it from the server
   // list.
-  const editBlock = connectorEditBlock(row, authenticated);
+  // Who writes it: connector-manager where muster serves one that takes
+  // `organization`, at the connector's place, else muster. Nothing writes a
+  // Platform server where connector-manager writes.
+  const writer = useConnectorWriter(singular, installation, {
+    enabled: authenticated,
+  });
+  const editBlock =
+    writer.kind === 'platform'
+      ? PLATFORM_EDIT_BLOCK
+      : connectorEditBlock(row, authenticated);
   const wizardLinks = useConnectorWizardLinks();
   const editHref =
     singular && !editBlock
       ? wizardLinks('connect', { name: singular.getName(), installation })
       : undefined;
   const gitOpsManaged = singular ? isGitOpsManaged(singular) : false;
-  // Who writes its tool settings: connector-manager where muster serves one
-  // that takes `organization`, at the connector's place, else muster.
-  const writer = useConnectorWriter(singular, installation, {
-    enabled: authenticated,
-  });
   // Tool approval: its settings change at the edit's Test & Tools step, and
   // the tools it blocks are listed although muster hides them. An
   // organization's connector has that step alone, where connector-manager
@@ -463,7 +470,10 @@ function ConnectorPageContent({
       isDisabled: noEditRights,
       ...(noEditRights && { disabledReason: noEditRightsText }),
     });
-  } else if (singular && settingsBlock?.cause === 'unplaced') {
+  } else if (
+    singular &&
+    (settingsBlock?.cause === 'unplaced' || settingsBlock?.cause === 'platform')
+  ) {
     menu.push({
       id: 'change-tool-settings',
       label: 'Change tool settings',
@@ -478,13 +488,26 @@ function ConnectorPageContent({
       onAction: () => signIn.signOut(),
     });
   }
-  if (singular && authenticated && !gitOpsManaged) {
-    const live = serverLiveActions(singular);
+  // connector-manager's writes wait for its read of the connector, which
+  // says whether they open a pull request; a connector the portal sees in
+  // git that connector-manager does not is left to Git.
+  const managerWrites = writer.kind === 'connector-manager';
+  const actionsOffered = managerWrites
+    ? !writer.permissionPending &&
+      (!gitOpsManaged || Boolean(writer.managedInGit))
+    : !gitOpsManaged;
+  const noUpdateRights = managerWrites && writer.updateConnector === false;
+  const noDeleteRights = managerWrites && writer.deleteConnector === false;
+  const noRightsReason = (denied: boolean, reason: string) =>
+    denied ? { isDisabled: true, disabledReason: reason } : {};
+  if (singular && authenticated && actionsOffered) {
+    const live = serverLiveActions(singular, writer);
     if (live.reconnect && !live.reconnectGate) {
       const reconnect = live.reconnect;
       menu.push({
         id: 'reconnect',
         label: 'Reconnect…',
+        ...noRightsReason(noUpdateRights, noEditRightsText),
         onAction: () =>
           openAction({
             ...reconnect,
@@ -497,6 +520,7 @@ function ConnectorPageContent({
       menu.push({
         id: 'turn-off',
         label: 'Turn off…',
+        ...noRightsReason(noUpdateRights, noEditRightsText),
         onAction: () =>
           openAction({
             ...deactivate,
@@ -510,6 +534,7 @@ function ConnectorPageContent({
       menu.push({
         id: 'turn-on',
         label: 'Turn on…',
+        ...noRightsReason(noUpdateRights, noEditRightsText),
         onAction: () =>
           openAction({
             ...activate,
@@ -524,6 +549,10 @@ function ConnectorPageContent({
         id: 'remove',
         label: 'Remove…',
         danger: true,
+        ...noRightsReason(
+          noDeleteRights,
+          noDeleteRightsReason(singular.getNamespace() ?? MUSTER_NAMESPACE),
+        ),
         onAction: () =>
           openAction({
             ...remove,
@@ -788,9 +817,12 @@ function ConnectorPageContent({
   if (menu.length > 0) {
     menuAction = <MoreActionsMenu items={menu} />;
   } else if (singular) {
-    // Only without a muster session: every action runs through it.
+    // Without a muster session, every action runs through it; with one, only
+    // while the installation's writer is asked.
     menuAction = (
-      <DisabledAction reason={SESSION_ACTIONS_REASON}>
+      <DisabledAction
+        reason={authenticated ? ACTIONS_PENDING_REASON : SESSION_ACTIONS_REASON}
+      >
         {describedBy => (
           <ButtonIcon
             icon={<MoreVertIcon />}
@@ -948,7 +980,7 @@ function ConnectorPageContent({
             onClose={() => setJsonOpen(false)}
           />
         )}
-        {singular && !gitOpsManaged && (
+        {singular && actionsOffered && (
           <ConfirmActionDialog
             server={singular}
             action={action}
@@ -956,7 +988,7 @@ function ConnectorPageContent({
             onClose={() => setActionOpen(false)}
             onDone={done => {
               const away = listPath ?? serversRoute?.();
-              if (done.destructive && away) {
+              if (done.destructive && !done.commit && away) {
                 // Leaving the page takes the dialog's own confirmation with
                 // it, so the removal is acknowledged as the platform's other
                 // deletes are: a toast on the list it returns to.

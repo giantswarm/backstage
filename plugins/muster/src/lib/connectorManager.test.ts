@@ -1,7 +1,9 @@
 import { setFixtureScenarioForTests } from '@giantswarm/backstage-plugin-gs-common/fixtures';
 import { musterFixtureApi } from '../apis/fixtures/MusterFixtureApi';
 import {
+  connectorSpecOf,
   getManagedConnector,
+  pullRequestOf,
   SET_CONNECTOR_APPROVAL_TOOL,
 } from './connectorManager';
 
@@ -26,5 +28,51 @@ describe('connector-manager in fixture mode', () => {
     const current = await read();
     expect(current.spec?.approval?.rule).toBe('Block');
     expect(current.etag).not.toBe(etag);
+  });
+});
+
+describe('connectorSpecOf', () => {
+  it("keeps the spec fields of muster's flat definition, without what connector-manager does not take", () => {
+    expect(
+      connectorSpecOf({
+        name: 'jira',
+        displayName: 'Jira',
+        tags: ['ops'],
+        clientCredentials: { clientId: 'id', clientSecret: 'secret' },
+        preset: 'recommended',
+        approval: { rule: 'Ask' },
+        type: 'streamable-http',
+        url: 'https://jira.example.com/mcp',
+        requestMeta: {},
+      }),
+    ).toEqual({
+      type: 'streamable-http',
+      url: 'https://jira.example.com/mcp',
+      requestMeta: {},
+    });
+  });
+});
+
+describe('pullRequestOf', () => {
+  const commit = { pullRequest: 'https://github.com/example/config/pull/7' };
+
+  it('is the pull request a commit opened', () => {
+    expect(pullRequestOf({ mode: 'commit', dryRun: false, commit })).toBe(
+      commit.pullRequest,
+    );
+  });
+
+  it.each([
+    ['an applied write', { mode: 'apply' as const, dryRun: false }],
+    [
+      'a dry run in mode commit',
+      { mode: 'commit' as const, dryRun: true, commit },
+    ],
+    [
+      'a commit git already held',
+      { mode: 'commit' as const, dryRun: false, commit: {} },
+    ],
+  ])('is none for %s', (_case, result) => {
+    expect(pullRequestOf(result)).toBeUndefined();
   });
 });

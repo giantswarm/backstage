@@ -12,9 +12,18 @@ import {
   mutationErrorMessage,
 } from '@giantswarm/backstage-plugin-muster-react';
 import { MCP_SERVER_UPDATED } from '../../lib/connectorToolEvents';
+import {
+  type ConnectorWriteResult,
+  DELETE_CONNECTOR_TOOL,
+  pullRequestOf,
+  RESTART_CONNECTOR_TOOL,
+  SUSPEND_CONNECTOR_TOOL,
+} from '../../lib/connectorManager';
+import type { ConnectorWriter } from '../../hooks/useConnectorWriter';
 import { toMcpServerDefinition } from '../../lib/gitops';
 import { parseJsonDefinition } from '../../lib/definitionParsers';
 import { DefinitionEditorDialog } from '../shared';
+import { ConnectorCommitOutcome } from '../shared/ConnectorCommitOutcome';
 import { useConnectorEditWrite } from '../shared/hooks';
 import {
   type ConnectorActionTool,
@@ -47,6 +56,11 @@ export type LiveAction = {
    * action and "Confirm" otherwise.
    */
   confirmLabel?: string;
+  /**
+   * connector-manager's mode `commit`: the action opens a pull request, and
+   * the connector changes once it merges.
+   */
+  commit?: boolean;
 };
 
 /**
@@ -80,6 +94,11 @@ export function ConfirmActionDialog({
       mutation.mutate(action);
     }
   };
+  const result =
+    typeof mutation.data === 'object'
+      ? (mutation.data as ConnectorWriteResult)
+      : undefined;
+  const pullRequest = pullRequestOf(result);
 
   return (
     <ConfirmDialog
@@ -100,12 +119,20 @@ export function ConfirmActionDialog({
       onConfirm={run}
     >
       <Text as="p" variant="body-medium">
-        {action?.destructive ? (
+        {action?.destructive && action.commit && (
+          <>
+            Opens a pull request that removes the connector{' '}
+            <code>{server.getName()}</code>. It is removed once the pull request
+            merges.
+          </>
+        )}
+        {action?.destructive && !action.commit && (
           <>
             Permanently removes the connector <code>{server.getName()}</code>{' '}
             from muster. This cannot be undone.
           </>
-        ) : (
+        )}
+        {!action?.destructive && (
           <>
             {action?.description ? `${action.description} ` : ''}
             Runs <code>{action?.tool}</code> against{' '}
@@ -114,7 +141,14 @@ export function ConfirmActionDialog({
           </>
         )}
       </Text>
-      {mutation.isSuccess && (
+      {mutation.isSuccess && action?.commit && (
+        <ConnectorCommitOutcome
+          pullRequest={pullRequest}
+          commit={result?.commit}
+          next={result?.next}
+        />
+      )}
+      {mutation.isSuccess && !action?.commit && (
         <Alert
           status="success"
           description="Done. The connection status may take a few seconds to settle."
@@ -178,21 +212,40 @@ export const OAUTH_SIGN_IN_GATE =
   'This connector signs in per user session (OAuth), which reconnecting ' +
   'cannot do. Use “Sign in” in the page header.';
 
-/**
- * The live lifecycle and CRUD actions muster offers for an ad-hoc server, each
- * as the tool call its confirm dialog runs. Activate and Deactivate are two
- * directions of one switch, so exactly one is set; Reconnect exists only for an
- * active server (muster refuses it while suspended) and carries the reason it
- * is refused for an OAuth server waiting on a per-user sign-in.
- */
-export function serverLiveActions(server: MCPServer): {
+type ServerLiveActions = {
   activate?: LiveAction;
   deactivate?: LiveAction;
   reconnect?: LiveAction;
   reconnectGate?: string;
-  /** None for an organization's server, which muster does not delete. */
+  /**
+   * None for an organization's server where muster writes, which deletes
+   * only its own.
+   */
   remove?: LiveAction;
-} {
+};
+
+/**
+ * The live lifecycle and CRUD actions for an ad-hoc server, each as the tool
+ * call its confirm dialog runs, through the installation's writer: muster's
+ * `core_service_*` and `core_mcpserver_delete`, or connector-manager's
+ * `suspend_connector`, `restart_connector` and `delete_connector` at the
+ * connector's place (mode `commit` for one managed in git, without
+ * Reconnect). None for a Platform server where connector-manager writes, nor
+ * while the writer is not known. Activate and Deactivate are two directions of
+ * one switch, so exactly one is set; Reconnect exists only for an active
+ * server (muster refuses it while suspended) and carries the reason it is
+ * refused for an OAuth server waiting on a per-user sign-in.
+ */
+export function serverLiveActions(
+  server: MCPServer,
+  writer: ConnectorWriter = { kind: 'muster' },
+): ServerLiveActions {
+  if (writer.kind === 'connector-manager') {
+    return connectorManagerLiveActions(server, writer);
+  }
+  if (writer.kind !== 'muster') {
+    return {};
+  }
   // muster's key: the `core_service_*` tools take an organization's server
   // as `<namespace>/<name>`.
   const name = connectorAuthName(server);
@@ -238,6 +291,61 @@ export function serverLiveActions(server: MCPServer): {
         'Muster opens a fresh session to it and re-runs tool discovery.',
     },
     reconnectGate: oauthSignInGated ? OAUTH_SIGN_IN_GATE : undefined,
+    remove,
+  };
+}
+
+/** {@link serverLiveActions} where connector-manager writes. */
+function connectorManagerLiveActions(
+  server: MCPServer,
+  writer: Extract<ConnectorWriter, { kind: 'connector-manager' }>,
+): ServerLiveActions {
+  const { place } = writer;
+  const commit = Boolean(writer.managedInGit);
+  const args = commit ? { ...place, mode: 'commit' } : { ...place };
+  const remove: LiveAction = {
+    label: `Delete ${place.name}`,
+    tool: DELETE_CONNECTOR_TOOL,
+    args,
+    destructive: true,
+    commit,
+  };
+  if (server.getSuspended()) {
+    return {
+      activate: {
+        label: `Activate ${place.name}`,
+        tool: SUSPEND_CONNECTOR_TOOL,
+        args: { ...args, suspended: false },
+        description: commit
+          ? 'Opens a pull request that turns it on; Muster connects it again once the pull request merges.'
+          : 'Muster connects it again and keeps it connected.',
+        commit,
+      },
+      remove,
+    };
+  }
+  const oauthSignInGated =
+    server.getAuth()?.type === 'oauth' && server.getState() === 'Auth Required';
+  return {
+    deactivate: {
+      label: `Deactivate ${place.name}`,
+      tool: SUSPEND_CONNECTOR_TOOL,
+      args: { ...args, suspended: true },
+      description: commit
+        ? 'Opens a pull request that turns it off; Muster disconnects it once the pull request merges.'
+        : 'Muster disconnects it and keeps it off until it is activated again.',
+      commit,
+    },
+    ...(!commit && {
+      reconnect: {
+        label: `Reconnect ${place.name}`,
+        tool: RESTART_CONNECTOR_TOOL,
+        args,
+        description:
+          'Muster opens a fresh session to it and re-runs tool discovery.',
+      },
+      reconnectGate: oauthSignInGated ? OAUTH_SIGN_IN_GATE : undefined,
+    }),
     remove,
   };
 }

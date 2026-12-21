@@ -45,6 +45,7 @@ import {
   type NewMcpServerFormState,
 } from '../../lib/mcpServerDefinition';
 import { useEditArgumentSupport, useToolTakesArgument } from '../shared/hooks';
+import { useConnectorManagerUsed } from '../../hooks/useConnectorWriter';
 
 export type NewMcpServerFormContextValue = TagsFieldUpdaters & {
   state: NewMcpServerFormState;
@@ -420,11 +421,17 @@ export function NewMcpServerFormProvider({
     [storedTags],
   );
 
-  const takesTags = useToolTakesArgument(
+  // connector-manager writes the spec alone: no tags (an annotation) there,
+  // and the request metadata under its own name.
+  const managerUsed = useConnectorManagerUsed(
+    registeredName ? registeredInstallation : state.installation,
+  );
+  const musterTakesTags = useToolTakesArgument(
     registeredName ? 'core_mcpserver_update' : 'core_mcpserver_create',
     registeredName ? registeredInstallation : state.installation,
     'tags',
   );
+  const takesTags = managerUsed === false && musterTakesTags;
   // An edit sends it through `core_mcpserver_connect` (the one update of an
   // older muster).
   const createTakesRequestMeta = useToolTakesArgument(
@@ -438,9 +445,12 @@ export function NewMcpServerFormProvider({
     'requestMeta',
     { enabled: Boolean(registeredName) },
   );
-  const takesRequestMeta = registeredName
+  let takesRequestMeta = registeredName
     ? editTakesRequestMeta === true
     : createTakesRequestMeta;
+  if (managerUsed) {
+    takesRequestMeta = true;
+  }
 
   const value = useMemo<NewMcpServerFormContextValue>(() => {
     const detailsProblems = mcpServerDetailsProblems(state, {

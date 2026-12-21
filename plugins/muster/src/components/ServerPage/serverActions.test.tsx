@@ -15,12 +15,28 @@ import {
 } from '@giantswarm/backstage-plugin-muster-react';
 import { MusterInstanceContext } from '../MusterInstanceProvider';
 import { makeTestMusterInstance } from '../MusterInstanceProvider/testInstance';
+import type { ConnectorWriter } from '../../hooks/useConnectorWriter';
 import {
   ConfirmActionDialog,
   LiveAction,
   OAUTH_SIGN_IN_GATE,
   serverLiveActions,
 } from './serverActions';
+
+/** connector-manager writing the connector at `place`. */
+function managerWriter(
+  place: { name: string; organization?: string; public?: true },
+  managedInGit?: string,
+): ConnectorWriter {
+  return {
+    kind: 'connector-manager',
+    place,
+    updateConnector: true,
+    deleteConnector: true,
+    permissionPending: false,
+    managedInGit,
+  };
+}
 
 const analyticsApi = mockApis.analytics.mock();
 
@@ -91,15 +107,79 @@ describe('serverLiveActions', () => {
   });
 });
 
+describe('serverLiveActions where connector-manager writes', () => {
+  it.each([
+    ["one of the platform's Public connectors", { name: 'miro' }],
+    ["an organization's connector", { name: 'miro', organization: 'acme' }],
+    [
+      "an organization's public connector",
+      { name: 'miro', organization: 'acme', public: true as const },
+    ],
+  ])('acts on %s at its place through connector-manager', (_case, place) => {
+    const live = serverLiveActions(
+      makeServer({ state: 'Connected' }),
+      managerWriter(place),
+    );
+    expect(live.deactivate).toMatchObject({
+      tool: 'x_connector-manager_suspend_connector',
+      args: { ...place, suspended: true },
+    });
+    expect(live.reconnect).toMatchObject({
+      tool: 'x_connector-manager_restart_connector',
+      args: place,
+    });
+    expect(live.remove).toMatchObject({
+      tool: 'x_connector-manager_delete_connector',
+      args: place,
+      destructive: true,
+    });
+    expect(
+      serverLiveActions(
+        makeServer({ state: 'Disconnected', suspended: true }),
+        managerWriter(place),
+      ).activate,
+    ).toMatchObject({
+      tool: 'x_connector-manager_suspend_connector',
+      args: { ...place, suspended: false },
+    });
+  });
+
+  it('opens pull requests for a connector managed in git, without Reconnect', () => {
+    const live = serverLiveActions(
+      makeServer({ state: 'Connected' }),
+      managerWriter({ name: 'miro' }, 'flux-system/connectors'),
+    );
+    expect(live.deactivate).toMatchObject({
+      args: { name: 'miro', mode: 'commit', suspended: true },
+      commit: true,
+    });
+    expect(live.remove).toMatchObject({
+      args: { name: 'miro', mode: 'commit' },
+      commit: true,
+    });
+    expect(live.reconnect).toBeUndefined();
+  });
+
+  it('offers nothing for a Platform server, which connector-manager does not write', () => {
+    expect(
+      serverLiveActions(makeServer({ state: 'Connected' }), {
+        kind: 'platform',
+      }),
+    ).toEqual({});
+  });
+});
+
 /** Two buttons standing in for the header's menu, one dialog. */
 function Harness({
   server,
   onDone,
+  writer,
 }: {
   server: MCPServer;
   onDone?: (action: LiveAction) => void;
+  writer?: ConnectorWriter;
 }) {
-  const live = serverLiveActions(server);
+  const live = serverLiveActions(server, writer);
   const [action, setAction] = useState<LiveAction | undefined>();
   const [open, setOpen] = useState(false);
   return (
@@ -137,6 +217,7 @@ async function renderDialog(
   options: {
     callTool?: jest.Mock;
     onDone?: (action: LiveAction) => void;
+    writer?: ConnectorWriter;
   } = {},
 ) {
   const retry = jest.fn();
@@ -159,6 +240,7 @@ async function renderDialog(
           <Harness
             server={makeServer({ state: 'Connected' })}
             onDone={options.onDone}
+            writer={options.writer}
           />
         </MusterInstanceContext.Provider>
       </QueryClientProvider>
@@ -255,5 +337,83 @@ describe('ConfirmActionDialog', () => {
     expect(retry).not.toHaveBeenCalled();
     expect(onDone).not.toHaveBeenCalled();
     expect(analyticsApi.captureEvent).not.toHaveBeenCalled();
+  });
+
+  it("runs connector-manager's tool and shows the pull request a commit opened", async () => {
+    const onDone = jest.fn();
+    const callTool = jest.fn(async () =>
+      JSON.stringify({
+        mode: 'commit',
+        dryRun: false,
+        commit: {
+          repository: 'example/platform-config',
+          base: 'main',
+          pullRequest: 'https://github.com/example/platform-config/pull/7',
+          number: 7,
+          author: 'jane',
+        },
+        next: 'Flux applies the change once the pull request merges.',
+      }),
+    );
+    await renderDialog({
+      callTool,
+      onDone,
+      writer: managerWriter({ name: 'miro' }, 'flux-system/connectors'),
+    });
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'open deactivate' }),
+    );
+    expect(
+      await screen.findByText(/Opens a pull request that turns it off/),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+
+    expect(
+      await screen.findByText('Pull request #7 opened as jane'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: /Review pull request/ }),
+    ).toHaveAttribute(
+      'href',
+      'https://github.com/example/platform-config/pull/7',
+    );
+    expect(
+      screen.getByText(/Flux applies the change once the pull request merges/),
+    ).toBeInTheDocument();
+    expect(callTool).toHaveBeenCalledWith(
+      'x_connector-manager_suspend_connector',
+      { name: 'miro', mode: 'commit', suspended: true },
+      'gazelle',
+    );
+    expect(onDone).toHaveBeenCalledWith(
+      expect.objectContaining({ commit: true }),
+    );
+  });
+
+  it("shows connector-manager's own refusal", async () => {
+    await renderDialog({
+      callTool: jest.fn(() =>
+        Promise.reject(
+          new Error(
+            'forbidden: you may not update connectors (mcpservers.muster.giantswarm.io) in namespace org-acme',
+          ),
+        ),
+      ),
+      writer: managerWriter({ name: 'miro', organization: 'acme' }),
+    });
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'open deactivate' }),
+    );
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Confirm' }),
+    );
+
+    expect(
+      await screen.findByText(
+        'forbidden: you may not update connectors (mcpservers.muster.giantswarm.io) in namespace org-acme',
+      ),
+    ).toBeInTheDocument();
   });
 });

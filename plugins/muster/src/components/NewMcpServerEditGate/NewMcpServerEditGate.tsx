@@ -26,9 +26,14 @@ import {
   newMcpServerTestRouteRef,
 } from '../../routes';
 import { isGitOpsManaged } from '../../lib/gitops';
-import { useConnectorWriter } from '../../hooks/useConnectorWriter';
+import {
+  useConnectorManagerUsed,
+  useConnectorWriter,
+} from '../../hooks/useConnectorWriter';
+import { isPlatformServer } from '../../lib/connectorManager';
 import {
   connectorEditBlock,
+  PLATFORM_EDIT_BLOCK,
   SESSION_EDIT_REASON,
   toolSettingsBlock,
 } from '../ConnectorPage/connectorEdit';
@@ -273,6 +278,10 @@ export function NewMcpServerEditGate({
     editInstallation,
     { enabled: authenticated },
   );
+  const platformServer = Boolean(server && isPlatformServer(server));
+  const managerUsed = useConnectorManagerUsed(editInstallation, {
+    enabled: authenticated && platformServer,
+  });
   // What people call the connector; the URL keeps its resource name.
   const shownName = editName
     ? wizardServerDisplayName(
@@ -301,6 +310,12 @@ export function NewMcpServerEditGate({
     // Not before the session is known, nor while the writer is asked.
     deciding = sessionPending || (authenticated && writer.kind === 'pending');
     blocker = authenticated ? block?.reason : SESSION_EDIT_REASON;
+  } else if (server && !gitOpsManaged && platformServer) {
+    // Nothing writes a Platform server where connector-manager writes.
+    deciding = authenticated && managerUsed === undefined;
+    blocker = managerUsed
+      ? PLATFORM_EDIT_BLOCK.reason
+      : connectorEditBlock({ kind: 'server', server }, true)?.reason;
   } else if (server && !gitOpsManaged) {
     blocker = connectorEditBlock({ kind: 'server', server }, true)?.reason;
   }

@@ -11,6 +11,7 @@ import {
   WizardStepHeading,
 } from '@giantswarm/backstage-plugin-ui-react';
 import { musterOwnServer } from '@giantswarm/backstage-plugin-muster-react';
+import { useConnectorManagerUsed } from '../../hooks/useConnectorWriter';
 import { useMusterInstance } from '../MusterInstanceProvider';
 import { ActiveInstallationNote } from '../ActiveInstallationNote';
 import { useNewMcpServerForm } from '../NewMcpServerFormProvider';
@@ -172,12 +173,18 @@ export function NewConnectorConnectPage() {
   // Until the schema is read the name stays read-only, as it was before
   // muster took a display name. A family's members are named together (the
   // name they agree on), so one member is not renamed on its own.
-  const updateTakesDisplayName = useToolTakesArgument(
+  const musterUpdateTakesDisplayName = useToolTakesArgument(
     'core_mcpserver_update',
     registeredInstallation,
     'displayName',
     { enabled: Boolean(registeredName) },
   );
+  // connector-manager takes no display name (an annotation).
+  const managerUsed = useConnectorManagerUsed(registeredInstallation, {
+    enabled: Boolean(registeredName),
+  });
+  const updateTakesDisplayName =
+    managerUsed === false && musterUpdateTakesDisplayName;
   const family = musterOwnServer(
     mcpServers,
     registeredInstallation,

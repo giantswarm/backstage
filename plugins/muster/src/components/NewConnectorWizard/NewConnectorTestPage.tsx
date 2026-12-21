@@ -61,6 +61,7 @@ import {
 import {
   noEditRightsMessage,
   noEditRightsReason,
+  PLATFORM_EDIT_BLOCK,
   unplacedConnectorReason,
 } from '../ConnectorPage/connectorEdit';
 import { useMusterInstance, useMusterSession } from '../MusterInstanceProvider';
@@ -364,6 +365,8 @@ export function NewConnectorTestPage() {
     organizationBlock = connectorManagerUnavailableReason(installation);
   } else if (writer.kind === 'unplaced') {
     organizationBlock = `${unplacedConnectorReason(writer.namespace)} ${CHANGES_KEPT}`;
+  } else if (writer.kind === 'platform') {
+    organizationBlock = PLATFORM_EDIT_BLOCK.reason;
   }
   // Done held a changed draft that could not be saved.
   const [held, setHeld] = useState(false);

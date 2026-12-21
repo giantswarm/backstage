@@ -929,6 +929,198 @@ export class MusterFixtureState {
   }
 
   /**
+   * The connector at the place `args` names, for a connector-manager write:
+   * refused, in its words, where the person may not change it (an
+   * organization's, by their role; not known counts as no).
+   */
+  private managedTarget(
+    installation: string,
+    args: Record<string, unknown>,
+    verb: 'update' | 'delete',
+  ) {
+    const placed = this.placed(installation, args);
+    if (this.updateConnectorOf(placed.organization) !== true) {
+      throw connectorManagerError(
+        'forbidden',
+        `you may not ${verb} connectors (mcpservers.muster.giantswarm.io) in namespace ${placed.namespace}`,
+        403,
+      );
+    }
+    return { ...placed, key: connectorKeyOf(placed.stored.connector) };
+  }
+
+  /**
+   * A connector-manager write's answer: mode `commit` opens a pull request
+   * (none on a dry run) and writes nothing here, a dry run writes nothing,
+   * else `apply` writes.
+   */
+  private managedOutcome(
+    args: Record<string, unknown>,
+    apply: () => Record<string, unknown>,
+  ): Record<string, unknown> {
+    const dryRun = args.dryRun === true;
+    if (args.mode === 'commit') {
+      return {
+        mode: 'commit',
+        dryRun,
+        commit: {
+          repository: 'example/platform-config',
+          base: 'main',
+          directory: 'connectors',
+          branch: 'connector-manager/fixture',
+          files: [],
+          author: 'fixture-user',
+          ...(!dryRun && {
+            pullRequest: 'https://github.com/example/platform-config/pull/7',
+            number: 7,
+          }),
+        },
+        next: dryRun
+          ? 'Nothing was written: the pull request above is what a commit would open.'
+          : 'Flux applies the change once the pull request merges.',
+      };
+    }
+    if (dryRun) {
+      return {
+        mode: 'apply',
+        dryRun,
+        next: 'Nothing was written: the API server admitted the write.',
+      };
+    }
+    return { mode: 'apply', dryRun, ...apply(), next: 'Written.' };
+  }
+
+  /**
+   * connector-manager's `create_connector`, of the platform's Public
+   * connectors: `spec` and `preset` or `approval`, as muster's create.
+   */
+  createConnector(installation: string, args: Record<string, unknown>) {
+    if (args.organization !== undefined) {
+      throw connectorManagerError(
+        'invalid_request',
+        "the fixture creates the platform's Public connectors only",
+        400,
+      );
+    }
+    const spec = args.spec;
+    if (!spec || typeof spec !== 'object') {
+      throw connectorManagerError(
+        'invalid_request',
+        'spec is required, a JSON object (a muster MCPServer spec)',
+        400,
+      );
+    }
+    if (args.preset === undefined && args.approval === undefined) {
+      throw connectorManagerError(
+        'invalid_request',
+        'needs preset or approval',
+        400,
+      );
+    }
+    const name = stringOf(args.name);
+    return this.managedOutcome(args, () => {
+      this.create(installation, {
+        autoStart: true,
+        ...(spec as Record<string, unknown>),
+        name,
+        preset: args.preset,
+        approval: args.approval,
+      });
+      return { connector: this.getConnector(installation, { name }) };
+    });
+  }
+
+  /**
+   * The etag check of connector-manager's writes: refused when `etag` (or
+   * `ifMatch`, its older name) is not the connector's now.
+   */
+  private checkETag(
+    args: Record<string, unknown>,
+    current: { etag: string },
+    namespace: string,
+    name: string,
+  ) {
+    if (args.etag !== undefined && args.etag !== current.etag) {
+      throw connectorManagerError(
+        'conflict',
+        `connector ${namespace}/${name} has changed since you read it`,
+        409,
+      );
+    }
+    if (args.ifMatch !== undefined && args.ifMatch !== current.etag) {
+      throw connectorManagerError(
+        'precondition_failed',
+        `connector ${namespace}/${name} has changed since you read it (ifMatch is not its etag now): read it again with get_connector and make your change on what it holds now`,
+        412,
+      );
+    }
+  }
+
+  /** connector-manager's `update_connector`: the spec fields passed. */
+  updateConnector(installation: string, args: Record<string, unknown>) {
+    const { stored, namespace, organization, key } = this.managedTarget(
+      installation,
+      args,
+      'update',
+    );
+    this.checkETag(
+      args,
+      this.managedConnectorOf(stored, namespace, organization),
+      namespace,
+      stored.connector.name,
+    );
+    const spec = args.spec;
+    if (!spec || typeof spec !== 'object') {
+      throw connectorManagerError(
+        'invalid_request',
+        'spec is required, a JSON object (a muster MCPServer spec)',
+        400,
+      );
+    }
+    return this.managedOutcome(args, () => {
+      this.write(installation, { ...(spec as object), name: key });
+      return {
+        connector: this.managedConnectorOf(
+          this.storeOf(installation).connectors.get(key)!,
+          namespace,
+          organization,
+        ),
+      };
+    });
+  }
+
+  /** connector-manager's `delete_connector`. */
+  deleteConnector(installation: string, args: Record<string, unknown>) {
+    const { key } = this.managedTarget(installation, args, 'delete');
+    return this.managedOutcome(args, () => {
+      this.delete(installation, { name: key });
+      return { deleted: true };
+    });
+  }
+
+  /** connector-manager's `suspend_connector`: `suspended` false resumes. */
+  suspendConnector(installation: string, args: Record<string, unknown>) {
+    const { key } = this.managedTarget(installation, args, 'update');
+    return this.managedOutcome(args, () => {
+      if (args.suspended === false) {
+        this.start(installation, { name: key });
+      } else {
+        this.stop(installation, { name: key });
+      }
+      return {};
+    });
+  }
+
+  /** connector-manager's `restart_connector`. */
+  restartConnector(installation: string, args: Record<string, unknown>) {
+    const { key } = this.managedTarget(installation, args, 'update');
+    return this.managedOutcome(args, () => {
+      this.restart(installation, { name: key });
+      return {};
+    });
+  }
+
+  /**
    * connector-manager's `set_connector_approval`: as `setApproval`, checked
    * as the person (refused where they may not update the connector, and
    * where their right is not known) and against `etag` or `ifMatch`.
@@ -942,21 +1134,12 @@ export class MusterFixtureState {
         403,
       );
     }
-    const current = this.managedConnectorOf(stored, namespace, organization);
-    if (args.etag !== undefined && args.etag !== current.etag) {
-      throw connectorManagerError(
-        'conflict',
-        `connector ${namespace}/${stored.connector.name} has changed since you read it`,
-        409,
-      );
-    }
-    if (args.ifMatch !== undefined && args.ifMatch !== current.etag) {
-      throw connectorManagerError(
-        'precondition_failed',
-        `connector ${namespace}/${stored.connector.name} has changed since you read it (ifMatch is not its etag now): read it again with get_connector and make your change on what it holds now`,
-        412,
-      );
-    }
+    this.checkETag(
+      args,
+      this.managedConnectorOf(stored, namespace, organization),
+      namespace,
+      stored.connector.name,
+    );
     const approval = approvalArgOf(
       { preset: args.preset, approval: args.approval },
       this.viewOf(stored, this.stateOf(stored, this.now())),

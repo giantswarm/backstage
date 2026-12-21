@@ -195,6 +195,17 @@ const TOOLS = [
   { name: 'x_kubernetes_get_pods', summary: 'List pods' },
 ];
 
+/**
+ * Opens the page's menu once it has items: the connector's writes wait for
+ * the installation's writer to be known.
+ */
+async function openMenu() {
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'More actions' })).toBeEnabled(),
+  );
+  await userEvent.click(screen.getByRole('button', { name: 'More actions' }));
+}
+
 function makeApi() {
   return {
     filterTools: jest.fn(async () => ({
@@ -850,12 +861,14 @@ describe('ConnectorPage', () => {
         absent = false,
         getError,
         organizations = [],
+        managedInGit,
       }: {
-        permissions?: { updateConnector?: boolean };
+        permissions?: { updateConnector?: boolean; deleteConnector?: boolean };
         older?: boolean;
         absent?: boolean;
         getError?: Error;
         organizations?: object[];
+        managedInGit?: string;
       },
     ) => {
       api.describeTool.mockImplementation(async (name: string) => {
@@ -885,6 +898,7 @@ describe('ConnectorPage', () => {
             spec: {},
             etag: '"e1"',
             ...(permissions && { permissions }),
+            ...(managedInGit && { managedInGit }),
           };
         }
         if (tool === 'x_agent-manager_list_organizations') {
@@ -992,7 +1006,7 @@ describe('ConnectorPage', () => {
       },
     );
 
-    it('never asks connector-manager about a Platform server', async () => {
+    it('offers no write of a Platform server where connector-manager writes, saying where its settings come from, and never asks it', async () => {
       mockServers = [
         ...makeServers(),
         makeServer({
@@ -1005,6 +1019,43 @@ describe('ConnectorPage', () => {
       });
       await renderAt(`${BASE}/agent-manager`, { api });
       await waitFor(() =>
+        expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled(),
+      );
+
+      expect(
+        screen.getByRole('button', { name: 'Edit' }),
+      ).toHaveAccessibleDescription(
+        /The Agent Platform installs this connector, so its settings come from the platform's configuration/,
+      );
+      await userEvent.click(
+        screen.getByRole('button', { name: 'More actions' }),
+      );
+      const item = screen.getByRole('menuitem', {
+        name: 'Change tool settings',
+      });
+      expect(item).toHaveAttribute('aria-disabled', 'true');
+      expect(item).toHaveAccessibleDescription(
+        /The Agent Platform installs this connector/,
+      );
+      for (const name of ['Turn off…', 'Reconnect…', 'Remove…']) {
+        expect(
+          screen.queryByRole('menuitem', { name }),
+        ).not.toBeInTheDocument();
+      }
+      expect(getConnectorCalls(api)).toEqual([]);
+    });
+
+    it('keeps the writes of a Platform server with muster where connector-manager is not used', async () => {
+      mockServers = [
+        ...makeServers(),
+        makeServer({
+          name: 'agent-manager',
+          labels: { [TOOL_GROUP_LABEL]: 'agent-platform' },
+        }),
+      ];
+      const api = withConnectorManager(approved(), { absent: true });
+      await renderAt(`${BASE}/agent-manager`, { api });
+      await waitFor(() =>
         expect(api.describeTool).toHaveBeenCalledWith(
           'x_connector-manager_get_connector',
           'gazelle',
@@ -1012,7 +1063,108 @@ describe('ConnectorPage', () => {
       );
 
       expect(screen.getByRole('button', { name: 'Edit' })).toBeEnabled();
-      expect(getConnectorCalls(api)).toEqual([]);
+      await openMenu();
+      expect(
+        screen.getByRole('menuitem', { name: 'Turn off…' }),
+      ).toBeInTheDocument();
+    });
+
+    it.each([
+      ["one of the platform's Public connectors", 'jira', { name: 'jira' }],
+    ])(
+      'turns off and removes %s through connector-manager at its place',
+      async (_case, name, place) => {
+        const api = withConnectorManager(approved(), {
+          permissions: { updateConnector: true, deleteConnector: true },
+        });
+        await renderAt(`${BASE}/${name}`, { api });
+        await screen.findByText('search_issues');
+
+        await openMenu();
+        await userEvent.click(
+          screen.getByRole('menuitem', { name: 'Turn off…' }),
+        );
+        await userEvent.click(
+          await screen.findByRole('button', { name: 'Turn off' }),
+        );
+        await waitFor(() =>
+          expect(api.callTool).toHaveBeenCalledWith(
+            'x_connector-manager_suspend_connector',
+            { ...place, suspended: true },
+            'gazelle',
+          ),
+        );
+        expect(api.callTool).not.toHaveBeenCalledWith(
+          'core_service_stop',
+          expect.anything(),
+          expect.anything(),
+        );
+      },
+    );
+
+    it('disables Remove, naming the right, when connector-manager says the person may not delete it', async () => {
+      const api = withConnectorManager(approved(), {
+        permissions: { updateConnector: true, deleteConnector: false },
+      });
+      await renderAt(`${BASE}/jira`, { api });
+      await screen.findByText('search_issues');
+
+      await openMenu();
+      const remove = await screen.findByRole('menuitem', { name: 'Remove…' });
+      expect(remove).toHaveAttribute('aria-disabled', 'true');
+      expect(remove).toHaveAccessibleDescription(
+        /delete MCP servers in the namespace agent-platform/,
+      );
+    });
+
+    it('removes a connector managed in git through a pull request, staying on the page', async () => {
+      const api = withConnectorManager(approved(), {
+        permissions: { updateConnector: true, deleteConnector: true },
+        managedInGit: 'flux-system/connectors',
+      });
+      const read = api.callTool.getMockImplementation()!;
+      api.callTool.mockImplementation(async (tool: string, args?: unknown) => {
+        if (tool === 'x_connector-manager_delete_connector') {
+          return {
+            mode: 'commit',
+            dryRun: false,
+            commit: {
+              pullRequest: 'https://github.com/example/config/pull/3',
+              number: 3,
+            },
+            next: 'Flux removes it once the pull request merges.',
+          };
+        }
+        return read(tool, args);
+      });
+      await renderAt(`${BASE}/jira`, { api });
+      await screen.findByText('search_issues');
+
+      await openMenu();
+      expect(
+        screen.queryByRole('menuitem', { name: 'Reconnect…' }),
+      ).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Remove…' }));
+      expect(
+        await screen.findByText(
+          /Opens a pull request that removes the connector/,
+        ),
+      ).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
+
+      expect(
+        await screen.findByText('Pull request #3 opened'),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('link', { name: /Review pull request/ }),
+      ).toHaveAttribute('href', 'https://github.com/example/config/pull/3');
+      expect(
+        screen.getByText('Flux removes it once the pull request merges.'),
+      ).toBeInTheDocument();
+      // Still on the connector's page, under the dialog.
+      expect(
+        screen.getByRole('heading', { level: 1, hidden: true }),
+      ).toBeInTheDocument();
     });
 
     it('offers Change tool settings, enabled, for a connector that lists no tool (a Block rule hides them all)', async () => {
@@ -1064,14 +1216,27 @@ describe('ConnectorPage', () => {
           ]);
           expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled();
 
-          await userEvent.click(
-            screen.getByRole('button', { name: 'More actions' }),
-          );
+          await openMenu();
           expect(
             await screen.findByRole('menuitem', {
               name: 'Change tool settings',
             }),
           ).toHaveAttribute('href', `${BASE}/-/${namespace}/wiki/edit/test`);
+          // Removed through connector-manager at its place, which muster
+          // could not.
+          await userEvent.click(
+            screen.getByRole('menuitem', { name: 'Remove…' }),
+          );
+          await userEvent.click(
+            await screen.findByRole('button', { name: 'Remove' }),
+          );
+          await waitFor(() =>
+            expect(api.callTool).toHaveBeenCalledWith(
+              'x_connector-manager_delete_connector',
+              place,
+              'gazelle',
+            ),
+          );
         },
       );
 
@@ -1135,9 +1300,7 @@ describe('ConnectorPage', () => {
         });
         await renderAt(`${BASE}/-/public-agents-quince/wiki`, { api });
 
-        await userEvent.click(
-          screen.getByRole('button', { name: 'More actions' }),
-        );
+        await openMenu();
         const item = await screen.findByRole('menuitem', {
           name: 'Change tool settings',
         });
@@ -1720,7 +1883,7 @@ describe('ConnectorPage', () => {
       );
     });
 
-    it('reconnects and turns it off by its key, and offers neither Remove nor Edit', async () => {
+    it('reconnects and turns it off by its key where muster writes, and offers neither Remove nor Edit', async () => {
       mockServers = [...makeServers(), golemWiki(), orgWiki()];
       const api = makeApi();
       await renderAt(`${BASE}/-/org-gazelle/wiki`, { api });
@@ -1731,9 +1894,7 @@ describe('ConnectorPage', () => {
         /organization's namespace, where it is changed/,
       );
 
-      await userEvent.click(
-        screen.getByRole('button', { name: 'More actions' }),
-      );
+      await openMenu();
       expect(
         screen.queryByRole('menuitem', { name: 'Remove…' }),
       ).not.toBeInTheDocument();

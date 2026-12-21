@@ -1,0 +1,5 @@
+---
+'@giantswarm/backstage-plugin-muster': minor
+---
+
+Where connector-manager runs, every connector write goes through it as the person, at the connector's place (the platform's Public connectors by name, an organization's with `organization` and `public`): the wizard creates and edits with `create_connector` and `update_connector` (a dry run first, the edit with the `etag` of a fresh read), Edit as JSON with `update_connector`, and Turn off, Turn on, Reconnect and Remove with `suspend_connector`, `restart_connector` and `delete_connector`. An organization's connector can now be removed there. A connector connector-manager reports as managed in git is turned off, on or removed through a pull request, whose link the dialog shows. A Platform server is not changed there: Edit, its tool settings and its actions say its settings come from the platform's configuration. connector-manager's own refusal text is shown. Where connector-manager does not run, muster's tools write as before. connector-manager takes no display name, tags or typed client secret, so the wizard does not offer them there.

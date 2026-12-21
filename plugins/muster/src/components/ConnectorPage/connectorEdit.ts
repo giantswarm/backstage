@@ -12,8 +12,25 @@ import { wizardEditBlocker } from '../../lib/mcpServerDefinition';
  */
 export type ConnectorEditBlock = {
   cause:
-    'gitops' | 'instances' | 'organization' | 'session' | 'wizard' | 'unplaced';
+    | 'gitops'
+    | 'instances'
+    | 'organization'
+    | 'session'
+    | 'wizard'
+    | 'unplaced'
+    | 'platform';
   reason: string;
+};
+
+/**
+ * Why a Platform server (`agent-platform.giantswarm.io/tool-group`) is not
+ * changed here where connector-manager writes connectors: connector-manager
+ * does not write it, its settings come from the agent-platform chart's values.
+ */
+export const PLATFORM_EDIT_BLOCK: ConnectorEditBlock = {
+  cause: 'platform',
+  reason:
+    "The Agent Platform installs this connector, so its settings come from the platform's configuration and can't be changed here.",
 };
 
 export const GITOPS_EDIT_REASON =
@@ -44,6 +61,14 @@ export function noEditRightsReason(namespace: string): string {
   return `You don't have rights to change this connector: that needs the right to update MCP servers in the namespace ${namespace}. Ask someone who has it.`;
 }
 
+/**
+ * Why Remove is disabled when connector-manager's review as the person
+ * (`permissions.deleteConnector`) says they may not delete the connector.
+ */
+export function noDeleteRightsReason(namespace: string): string {
+  return `You don't have rights to remove this connector: that needs the right to delete MCP servers in the namespace ${namespace}. Ask someone who has it.`;
+}
+
 /** A save refused because the person may not update the connector. */
 export function noEditRightsMessage(namespace: string): string {
   return `You don't have rights to change this connector, so nothing was saved: that needs the right to update MCP servers in the namespace ${namespace}. Ask someone who has it.`;
@@ -61,6 +86,10 @@ export function unplacedConnectorReason(namespace: string): string {
 
 export const SESSION_EDIT_REASON =
   'Editing needs your Muster session, which is not connected.';
+
+/** Why the connector page's menu is empty while its writer is asked. */
+export const ACTIONS_PENDING_REASON =
+  'Checking which actions you can take on this connector…';
 
 /** Why the connector page's menu is empty: its every action is a live write. */
 export const SESSION_ACTIONS_REASON =

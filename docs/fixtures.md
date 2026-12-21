@@ -249,9 +249,13 @@ arguments and refuse each other's in muster's words before writing
 - connector-manager (`plugins/muster/src/apis/fixtures/connectorManagerFixtures.ts`)
   runs behind every installation's muster but the second
   (`connectorManager` on the data set's installation): `get_connector` answers
-  a connector with its etag and the guest's `permissions`, and
+  a connector with its etag and the guest's `permissions`,
   `set_connector_approval` writes the same `spec.approval` as muster, refusing
-  a stale `etag` (`conflict`) or `ifMatch` (`precondition_failed`). The
+  a stale `etag` (`conflict`) or `ifMatch` (`precondition_failed`), and
+  `create_connector` (the platform's Public connectors only),
+  `update_connector`, `suspend_connector`, `restart_connector` and
+  `delete_connector` write the connectors muster's fixture keeps; `dryRun`
+  writes nothing, and mode `commit` answers a pull request and writes nothing. The
   `many` scenario advertises only the older `ifMatch` argument for this check.
   The guest may update muster's own
   connectors; of an organization's `wiki`, as its admin yes, as a user no, as

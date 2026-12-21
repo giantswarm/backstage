@@ -40,6 +40,7 @@ import {
   type McpServerAuthMode,
 } from '../../lib/mcpServerDefinition';
 import { musterOAuthCallbackUrl } from '../../lib/oauthCallback';
+import { useConnectorManagerUsed } from '../../hooks/useConnectorWriter';
 import { useMusterInstance, useMusterSession } from '../MusterInstanceProvider';
 import { useNewMcpServerForm } from '../NewMcpServerFormProvider';
 import {
@@ -256,7 +257,17 @@ export function NewConnectorSignInPage() {
     'clientCredentials',
     { enabled: Boolean(registeredName) && state.authMode === 'own-account' },
   );
-  const takesClient = registeredName ? editTakesClient : createTakesClient;
+  // connector-manager takes no credential value: a client is named in an
+  // existing Secret there.
+  const managerUsed = useConnectorManagerUsed(state.installation, {
+    enabled: state.authMode === 'own-account',
+  });
+  let takesClient: boolean | undefined;
+  if (managerUsed) {
+    takesClient = false;
+  } else if (managerUsed === false) {
+    takesClient = registeredName ? editTakesClient : createTakesClient;
+  }
   const cannotStoreClient = takesClient === false;
   const [replacing, setReplacing] = useState(false);
   // A client muster stored for this connector. It is used only while an
@@ -435,8 +446,9 @@ export function NewConnectorSignInPage() {
   let newSecretText =
     'When you enter a client, Muster stores it in a new Kubernetes Secret of type Opaque, which belongs to the connector and is deleted with it.';
   if (cannotStoreClient && !clientSecretStored) {
-    newSecretText =
-      'Muster on this installation cannot store a client yet. To use your own client, choose Existing Secret and name a Secret that holds it.';
+    newSecretText = managerUsed
+      ? "Connectors on this installation don't store a client typed in here. To use your own client, choose Existing Secret and name a Secret that holds it."
+      : 'Muster on this installation cannot store a client yet. To use your own client, choose Existing Secret and name a Secret that holds it.';
   } else if (!enteringCredentials) {
     newSecretText =
       'Muster keeps the client in a Kubernetes Secret of type Opaque, which belongs to the connector and is deleted with it.';

@@ -17,7 +17,58 @@ import {
   editTakesArgument,
   type WriteToolSchema,
 } from '../../../lib/connectorWrites';
+import {
+  type ConnectorPlace,
+  type ConnectorWriteResult,
+  connectorSpecOf,
+  getManagedConnector,
+  managedConnectorQueryKey,
+  UPDATE_CONNECTOR_TOOL,
+  writeManagedConnector,
+} from '../../../lib/connectorManager';
+import { connectorManagerUsed } from '../../../hooks/useConnectorWriter';
 import { toolArgumentsQuery } from './useToolTakesArgument';
+
+/**
+ * Updates the spec of the connector at `place` through connector-manager's
+ * `update_connector`, as the person: the fields `spec` holds replace theirs,
+ * others stay. Sent with the `etag` of a read made right before, so a change
+ * made since is refused, and as a dry run first, which the API server checks
+ * as the person without writing. A refusal rejects with connector-manager's
+ * own text.
+ */
+export async function updateManagedConnector(
+  queryClient: QueryClient,
+  musterApi: MusterApi,
+  place: ConnectorPlace,
+  spec: Record<string, unknown>,
+  installation: string | undefined,
+): Promise<ConnectorWriteResult> {
+  const read = await queryClient.fetchQuery({
+    queryKey: managedConnectorQueryKey(installation, place),
+    queryFn: () => getManagedConnector(musterApi, place, installation),
+    staleTime: 0,
+  });
+  const args = { spec, ...(read.etag && { etag: read.etag }) };
+  await writeManagedConnector(
+    musterApi,
+    UPDATE_CONNECTOR_TOOL,
+    place,
+    { ...args, dryRun: true },
+    installation,
+  );
+  const result = await writeManagedConnector(
+    musterApi,
+    UPDATE_CONNECTOR_TOOL,
+    place,
+    args,
+    installation,
+  );
+  await queryClient.invalidateQueries({
+    queryKey: managedConnectorQueryKey(installation, place),
+  });
+  return result;
+}
 
 /**
  * `core_mcpserver_connect`'s input schema, or undefined on a muster that has
@@ -46,11 +97,15 @@ export async function connectToolSchema(
 }
 
 /**
- * Writes an edit of a registered connector through muster's split write tools
+ * Writes an edit of a registered connector of muster's own namespace, in
+ * muster's flat argument shape. Where connector-manager writes the
+ * installation's connectors, through its `update_connector` (the spec of
+ * `args`, by the connector's name: one of the platform's Public
+ * connectors); else through muster's split write tools
  * ({@link connectorEditWrites}): the connection through
  * `core_mcpserver_connect`, the rest through `core_mcpserver_update`. When
- * the second write fails after the first went through, the error says which
- * part was saved, so the person does not take the whole edit for lost.
+ * muster's second write fails after the first went through, the error says
+ * which part was saved, so the person does not take the whole edit for lost.
  * Resolves to the last call's result.
  */
 export async function writeConnectorEdit(
@@ -59,6 +114,15 @@ export async function writeConnectorEdit(
   args: Record<string, unknown>,
   installation: string | undefined,
 ): Promise<unknown> {
+  if (await connectorManagerUsed(queryClient, musterApi, installation)) {
+    return updateManagedConnector(
+      queryClient,
+      musterApi,
+      { name: String(args.name) },
+      connectorSpecOf(args),
+      installation,
+    );
+  }
   const writes = connectorEditWrites(
     args,
     await connectToolSchema(queryClient, musterApi, installation),

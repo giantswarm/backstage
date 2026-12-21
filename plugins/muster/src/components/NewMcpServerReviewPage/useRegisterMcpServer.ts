@@ -1,8 +1,9 @@
 import { useApi } from '@backstage/core-plugin-api';
-import { useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useTrackedMutation } from '@giantswarm/backstage-plugin-analytics-react';
 import {
   musterApiRef,
+  type MusterApi,
   isMusterAuthError,
   defaultPresetFor,
   musterServerListQueryKey,
@@ -26,8 +27,15 @@ import {
 import {
   connectToolSchema,
   toolArgumentsQuery,
+  updateManagedConnector,
   writeConnectorEdit,
 } from '../shared/hooks';
+import {
+  connectorSpecOf,
+  CREATE_CONNECTOR_TOOL,
+  writeManagedConnector,
+} from '../../lib/connectorManager';
+import { connectorManagerUsed } from '../../hooks/useConnectorWriter';
 
 /**
  * Client credentials handed to exactly one write. React Query keeps a
@@ -72,7 +80,48 @@ export type McpServerRegistration = {
 };
 
 /**
- * The wizard's write, through muster's own core tools over the per-user MCP
+ * The installation's governance mode, for the preset a create carries: muster
+ * stores only the preset's rule then (no tools are listed yet); the Test &
+ * Tools step writes each tool's setting once it lists them. A mode that
+ * cannot be read gives Recommended, never Allow all.
+ */
+async function installationGovernanceMode(
+  queryClient: QueryClient,
+  musterApi: MusterApi,
+  installation: string | undefined,
+) {
+  const list = await queryClient
+    .fetchQuery({
+      queryKey: musterServerListQueryKey(installation),
+      queryFn: () => musterApi.listServers(installation),
+      staleTime: 30_000,
+      retry: false,
+    })
+    .catch(() => undefined);
+  const fromList = governanceModeOf(list);
+  if (fromList) {
+    return fromList;
+  }
+  return governanceModeOf(
+    await queryClient
+      .fetchQuery({
+        queryKey: musterServerInfoQueryKey(installation),
+        queryFn: () => musterApi.getServerInfo(installation),
+        staleTime: 10 * 60_000,
+        retry: false,
+      })
+      .catch(() => undefined),
+  );
+}
+
+/**
+ * The wizard's write. Where connector-manager writes the installation's
+ * connectors, through it as the person, one of the platform's Public
+ * connectors by its name: `create_connector` with the spec and the preset the
+ * governance mode pre-selects, or `update_connector` of the fields the wizard
+ * owns with the `etag` of a fresh read, each a dry run first. It takes no
+ * display name, tags or client secret: the wizard does not offer them there.
+ * Elsewhere through muster's own core tools over the per-user MCP
  * session — the same live write path the raw-JSON dialog and the CLI use.
  * Validate runs as a dry-run first, so the definition is checked by the
  * authority that will apply it; then create, or an edit when this wizard run
@@ -104,9 +153,53 @@ export function useRegisterMcpServer() {
       isEdit,
       clientCredentials: handedOver,
     }: McpServerRegistration): Promise<McpServerDefinition> => {
-      const tool = isEdit ? CONNECTOR_UPDATE_TOOL : 'core_mcpserver_create';
       // Taken at once, so the values live only in this call's scope.
       const clientCredentials = handedOver?.take();
+      if (await connectorManagerUsed(queryClient, musterApi, installation)) {
+        if (clientCredentials) {
+          throw new Error(
+            'connector-manager takes no client secret. Nothing was saved; choose Existing Secret to name a Secret that holds the client instead.',
+          );
+        }
+        const place = { name: String(composed.name) };
+        const spec = connectorSpecOf(composed);
+        if (isEdit) {
+          await updateManagedConnector(
+            queryClient,
+            musterApi,
+            place,
+            spec,
+            installation,
+          );
+        } else {
+          const args = {
+            spec,
+            preset: defaultPresetFor(
+              await installationGovernanceMode(
+                queryClient,
+                musterApi,
+                installation,
+              ),
+            ),
+          };
+          await writeManagedConnector(
+            musterApi,
+            CREATE_CONNECTOR_TOOL,
+            place,
+            { ...args, dryRun: true },
+            installation,
+          );
+          await writeManagedConnector(
+            musterApi,
+            CREATE_CONNECTOR_TOOL,
+            place,
+            args,
+            installation,
+          );
+        }
+        return { ...spec, name: place.name } as McpServerDefinition;
+      }
+      const tool = isEdit ? CONNECTOR_UPDATE_TOOL : 'core_mcpserver_create';
       const definition = clientCredentials
         ? withoutClientSecretRef(composed)
         : composed;
@@ -132,37 +225,16 @@ export function useRegisterMcpServer() {
             );
           });
       // A create carries the preset the governance mode pre-selects, where
-      // muster takes one (it requires one once it has tool approval). muster
-      // stores only the preset's rule then (no tools are listed yet); the
-      // Test & Tools step writes each tool's setting once it lists them. A
-      // mode that cannot be read sends Recommended, never Allow all.
-      const governanceMode = async () => {
-        const list = await queryClient
-          .fetchQuery({
-            queryKey: musterServerListQueryKey(installation),
-            queryFn: () => musterApi.listServers(installation),
-            staleTime: 30_000,
-            retry: false,
-          })
-          .catch(() => undefined);
-        const fromList = governanceModeOf(list);
-        if (fromList) {
-          return fromList;
-        }
-        return governanceModeOf(
-          await queryClient
-            .fetchQuery({
-              queryKey: musterServerInfoQueryKey(installation),
-              queryFn: () => musterApi.getServerInfo(installation),
-              staleTime: 10 * 60_000,
-              retry: false,
-            })
-            .catch(() => undefined),
-        );
-      };
+      // muster takes one (it requires one once it has tool approval).
       const preset =
         tool === 'core_mcpserver_create'
-          ? defaultPresetFor(await governanceMode())
+          ? defaultPresetFor(
+              await installationGovernanceMode(
+                queryClient,
+                musterApi,
+                installation,
+              ),
+            )
           : undefined;
       const definitionFor = async (
         name: string,

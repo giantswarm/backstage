@@ -418,11 +418,28 @@ set on the MCPServer directly, for example in its GitOps source or with
 `kubectl annotate mcpserver <name> -n <namespace> ui.giantswarm.io/display-name="<Display name>"`;
 an edit that does not change the name keeps it.
 
-An edit of a connector (_Save changes_, the JSON edit) uses muster's split
-writes: the connection (type, URL, sign-in, client, headers, request metadata)
-through `core_mcpserver_connect` first, the rest (description, display name,
-tags, autoStart, timeout) through `core_mcpserver_update`, tool approval only
-through `core_mcpserver_set_approval`. The split is read from
+Where connector-manager runs (see _Who writes them_ below), every connector
+write goes through it as the person, at the connector's place, never through
+muster: the wizard's create with `create_connector` (the spec and the
+governance mode's preset), its edit and the JSON edit with `update_connector`
+(the spec fields only, with the `etag` of a read right before), each a dry run
+first; tool settings with `set_connector_approval`; _Turn off_ and _Turn on_
+with `suspend_connector` (`suspended` false resumes), _Reconnect_ with
+`restart_connector`, _Remove_ with `delete_connector`, which also removes an
+organization's connector. A connector connector-manager reports as
+`managedInGit` is turned off, on or removed in mode `commit`: the dialog shows
+the pull request's link, and the page stays until it merges; it has no
+_Reconnect_. connector-manager takes no display name, tags or typed client
+secret, so the wizard does not offer them there. A Platform server is not
+written there: its Edit, tool settings and actions are off and say its settings
+come from the platform's configuration. A refusal shows connector-manager's
+own text.
+
+Elsewhere an edit of a connector (_Save changes_, the JSON edit) uses muster's
+split writes: the connection (type, URL, sign-in, client, headers, request
+metadata) through `core_mcpserver_connect` first, the rest (description,
+display name, tags, autoStart, timeout) through `core_mcpserver_update`, tool
+approval only through `core_mcpserver_set_approval`. The split is read from
 `core_mcpserver_connect`'s input schema; a muster without that tool gets one
 `core_mcpserver_update`. A failure after the connect names the fields not
 saved. Turning a connector off and on (`core_service_stop`, `_start`) is not a
@@ -529,8 +546,10 @@ settings; it decides nothing.
   connector-manager, where muster lists `x_connector-manager_get_connector` and
   its input schema declares `organization` (0.3.0 and later); else muster
   (`core_mcpserver_set_approval`, in its own namespace). connector-manager 0.2.x
-  ignores `organization` and is not used. A Platform server (label
-  `agent-platform.giantswarm.io/tool-group`) is never sent to connector-manager.
+  ignores `organization` and is not used. The writer is picked per
+  installation, never after a refusal. A Platform server (label
+  `agent-platform.giantswarm.io/tool-group`) is never sent to connector-manager;
+  where connector-manager runs, nothing writes it from the portal.
 - **The connector's place**: one in muster's namespace or `public-agents` is
   asked about by its name alone; an organization's with `organization`, and
   `public: true` in its public namespace, found by its namespace in
