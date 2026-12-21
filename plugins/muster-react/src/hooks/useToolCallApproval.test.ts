@@ -60,3 +60,30 @@ describe('useToolCallApproval', () => {
     await expect(second).resolves.toBe('cancel');
   });
 });
+
+describe('useToolCallApproval cancelAll', () => {
+  it('answers cancel to the request on screen and every one waiting', async () => {
+    const { result } = renderHook(() => useToolCallApproval('meadow'));
+    let first!: Promise<unknown>;
+    let second!: Promise<unknown>;
+    act(() => {
+      first = result.current.approvalPage(page('A'));
+      second = result.current.approvalPage(page('B'));
+    });
+    await waitFor(() => expect(result.current.pending).toBeDefined());
+    await act(async () => {});
+
+    act(() => result.current.cancelAll());
+    await expect(first).resolves.toBe('cancel');
+    await expect(second).resolves.toBe('cancel');
+    expect(result.current.pending).toBeUndefined();
+
+    // A request after it is the only one on screen.
+    act(() => {
+      void result.current.approvalPage(page('C'));
+    });
+    await waitFor(() =>
+      expect(result.current.pending?.url).toBe(page('C').url),
+    );
+  });
+});

@@ -24,12 +24,14 @@ export type ToolCallApprovalProps = {
  * arguments under Technical details, write-only ones hidden by muster), and
  * Approve or Decline, which decide it as the person with the digest of the
  * view shown. A decision muster refuses is shown in its words, with Cancel.
+ * Each request starts afresh: the next one in a queue never shows the one
+ * before's refusal.
  */
-export function ToolCallApproval({
-  pending,
-  onSettled,
-  summary,
-}: ToolCallApprovalProps) {
+export function ToolCallApproval(props: ToolCallApprovalProps) {
+  return <ApprovalCard key={props.pending.url} {...props} />;
+}
+
+function ApprovalCard({ pending, onSettled, summary }: ToolCallApprovalProps) {
   const musterApi = useMusterPluginApi();
   const [deciding, setDeciding] = useState<'approve' | 'decline'>();
   const [refusal, setRefusal] = useState<string>();

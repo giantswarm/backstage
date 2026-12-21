@@ -143,7 +143,10 @@ export function useDeployAppForm({
   const { info } = useClusterManagerInfo(target);
   const client = useClusterManagerClient(target);
   const queryClient = useQueryClient();
-  const approval = useToolCallApproval(target);
+  // The dry runs' approvals (Configuration) and the write's (Review): each
+  // shows on its own step, and goes with it.
+  const checkApproval = useToolCallApproval(target);
+  const writeApproval = useToolCallApproval(target);
   const [verdicts, setVerdicts] = useState<ModeVerdicts>();
   const [reviewed, setReviewed] = useState<DeployAppInput>();
   const [mode, setMode] = useState<WriteMode>();
@@ -153,6 +156,11 @@ export function useDeployAppForm({
   const [failure, setFailure] = useState<NodePoolWriteFailure>();
   /** The person withheld muster's approval of the write: nothing was written. */
   const [withheld, setWithheld] = useState(false);
+  /**
+   * The person withheld muster's approval of a dry run: nothing was checked
+   * or written, and the review stopped there.
+   */
+  const [checkDeclined, setCheckDeclined] = useState(false);
   // Moves on with every change to the form: a dry run answered for an
   // earlier state of it is dropped.
   const generation = useRef(0);
@@ -239,10 +247,20 @@ export function useDeployAppForm({
         }
       : undefined;
 
-  /** Anything chosen since the review: it is no longer about the form. */
-  const invalidateReview = () => {
+  /**
+   * The dry runs running are no longer wanted: their answers are dropped,
+   * and the approvals they wait for are cancelled, so none shows later.
+   */
+  const cancelChecks = () => {
     generation.current += 1;
     setJudging(false);
+    checkApproval.cancelAll();
+  };
+
+  /** Anything chosen since the review: it is no longer about the form. */
+  const invalidateReview = () => {
+    cancelChecks();
+    setCheckDeclined(false);
     setVerdicts(undefined);
     setReviewed(undefined);
     setMode(undefined);
@@ -281,7 +299,7 @@ export function useDeployAppForm({
     if (!client) {
       return false;
     }
-    generation.current += 1;
+    cancelChecks();
     const started = generation.current;
     const isCurrent = () => generation.current === started;
     setJudging(true);
@@ -289,16 +307,29 @@ export function useDeployAppForm({
     setCommitted(undefined);
     setFailure(undefined);
     setWithheld(false);
+    setCheckDeclined(false);
     try {
-      const answers = await judgeModes(
-        dryRunMode =>
-          client.checkAppDeployment(judged, dryRunMode, {
-            checkTool,
-            approvalPage: approval.approvalPage,
-          }),
-        commitOffered,
-        { sequential: !checkTool },
-      );
+      let answers: ModeVerdicts;
+      try {
+        answers = await judgeModes(
+          dryRunMode =>
+            client.checkAppDeployment(judged, dryRunMode, {
+              checkTool,
+              approvalPage: checkApproval.approvalPage,
+            }),
+          commitOffered,
+          {
+            sequential: !checkTool,
+            stopOn: error => error instanceof MusterInputNotAcceptedError,
+          },
+        );
+      } catch (error) {
+        // A check the person did not approve: no verdict, and no other.
+        if (isCurrent() && error instanceof MusterInputNotAcceptedError) {
+          setCheckDeclined(true);
+        }
+        return false;
+      }
       if (!isCurrent()) {
         return false;
       }
@@ -311,18 +342,6 @@ export function useDeployAppForm({
         setJudging(false);
       }
     }
-  };
-
-  /** Review: every field's problem shown, or the dry runs asked. */
-  const review = async (): Promise<boolean> => {
-    if (judging) {
-      return false;
-    }
-    if (!input) {
-      validation.reveal();
-      return false;
-    }
-    return judge(input);
   };
 
   const write = useTrackedMutation({
@@ -361,6 +380,19 @@ export function useDeployAppForm({
   });
   const { mutateAsync } = write;
 
+  /** Review: every field's problem shown, or the dry runs asked. */
+  const review = async (): Promise<boolean> => {
+    // A write waiting for its approval keeps the review as it is.
+    if (judging || write.isPending) {
+      return false;
+    }
+    if (!input) {
+      validation.reveal();
+      return false;
+    }
+    return judge(input);
+  };
+
   /**
    * Deploy or Commit, and Continue after a partial Deploy: the input the dry
    * runs checked, in the chosen mode. The result, or `undefined` where it
@@ -374,7 +406,7 @@ export function useDeployAppForm({
       const result = await mutateAsync({
         input: reviewed,
         mode,
-        approvalPage: approval.approvalPage,
+        approvalPage: writeApproval.approvalPage,
       });
       if (mode === 'commit') {
         setCommitted(result);
@@ -385,7 +417,7 @@ export function useDeployAppForm({
     } catch {
       return undefined;
     }
-  }, [reviewed, mode, mutateAsync, approval.approvalPage]);
+  }, [reviewed, mode, mutateAsync, writeApproval.approvalPage]);
 
   /** Signed in to cluster-manager: refused dry runs ask again. */
   const onSignedIn = () => {
@@ -463,7 +495,10 @@ export function useDeployAppForm({
     withheld,
     notConnected,
     onSignedIn,
-    approval,
+    checkApproval,
+    writeApproval,
+    checkDeclined,
+    cancelChecks,
     isWriting: write.isPending,
     isBusy: write.isPending || judging,
     isDone: Boolean((applied && !applied.partial) || committed),

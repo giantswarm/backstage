@@ -77,6 +77,23 @@ describe('judgeModes', () => {
     expect(preferredMode(verdicts)).toBe('commit');
   });
 
+  it('stops at a dry run whose error stopOn takes, asking no other, and throws it', async () => {
+    const withheld = new Error('withheld');
+    const dryRun = jest.fn(async (mode: WriteMode) => {
+      if (mode === 'commit') {
+        throw withheld;
+      }
+      return { ...RESULT, mode };
+    });
+    await expect(
+      judgeModes(dryRun, true, {
+        sequential: true,
+        stopOn: error => error === withheld,
+      }),
+    ).rejects.toBe(withheld);
+    expect(dryRun).toHaveBeenCalledTimes(1);
+  });
+
   it('runs Deploy alone when sequential and Commit is not offered', async () => {
     const dryRun = jest.fn(answering({}));
     const verdicts = await judgeModes(dryRun, false, { sequential: true });

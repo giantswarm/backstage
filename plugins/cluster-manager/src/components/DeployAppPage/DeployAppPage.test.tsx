@@ -4,7 +4,7 @@ import { mockApis, TestApiProvider } from '@backstage/test-utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Route, Routes, useParams } from 'react-router-dom';
+import { Route, Routes, useNavigate, useParams } from 'react-router-dom';
 import {
   MusterInputNotAcceptedError,
   musterApiRef,
@@ -123,6 +123,15 @@ const LINKS: DeployAppLinks = {
 
 const APPROVAL_URL = 'https://muster.inst-1.example.com/approvals/abc123';
 
+/**
+ * The approval requests muster made, by link: the call's arguments, and how
+ * the call's approval page answered.
+ */
+const mockRequests = new Map<
+  string,
+  { args: Record<string, unknown>; action?: string }
+>();
+
 function result(args: Record<string, unknown>): AppWriteResult {
   return {
     cluster: 'wc1',
@@ -196,9 +205,10 @@ function makeMusterApi() {
         case 'x_cluster-manager_deploy_app': {
           // muster asks for every call, a dry run too; the client ends a
           // call whose approval was withheld so.
-          const action = await options?.approvalPage?.({
-            url: `${APPROVAL_URL}-${String(args.mode)}`,
-          });
+          const url = `${APPROVAL_URL}-${String(args.mode)}-${mockRequests.size + 1}`;
+          mockRequests.set(url, { args });
+          const action = await options?.approvalPage?.({ url });
+          mockRequests.get(url)!.action = action;
           if (action !== 'accept') {
             throw new MusterInputNotAcceptedError(action ?? 'cancel', {
               cause: new Error(
@@ -213,7 +223,7 @@ function makeMusterApi() {
       }
     },
   );
-  const getApproval = jest.fn(async () => ({
+  const getApproval = jest.fn(async (url: string) => ({
     view: {
       id: 'abc123',
       status: 'pending',
@@ -222,7 +232,9 @@ function makeMusterApi() {
       tool: { title: 'Deploy app', name: 'deploy_app', kind: 'tool' },
       connector: { displayName: 'cluster-manager', server: 'cluster-manager' },
       changesData: true,
-      arguments: [{ key: 'cluster', label: 'cluster', value: 'wc1' }],
+      arguments: Object.entries(mockRequests.get(url)?.args ?? {}).map(
+        ([key, value]) => ({ key, label: key, value: JSON.stringify(value) }),
+      ),
       why: { setting: 'ask', source: 'connector' },
       actsFor: { subject: 'guest', issuer: 'dex' },
       callerKind: 'person',
@@ -242,6 +254,16 @@ function makeMusterApi() {
     callTool,
     decideApproval,
   };
+}
+
+/** The browser's Back, which the wizard's own Back buttons do not stop. */
+function BrowserBack() {
+  const navigate = useNavigate();
+  return (
+    <button type="button" onClick={() => navigate(-1)}>
+      Browser back
+    </button>
+  );
 }
 
 function AppPageStub() {
@@ -270,6 +292,7 @@ async function renderPage() {
         }
       >
         <PageHeaderActionsProvider>
+          <BrowserBack />
           <Routes>
             <Route
               path="/software/apps/deploy/*"
@@ -325,6 +348,7 @@ beforeEach(() => {
   mockOffers = offered([CHART], () => ['inst-1']);
   mockInfo = { checkTool: true, commit: false };
   mockCheckGate = undefined;
+  mockRequests.clear();
 });
 
 describe('DeployAppPage', () => {
@@ -355,7 +379,7 @@ describe('DeployAppPage', () => {
     expect(await screen.findByText('Approve this action')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Approve' }));
     expect(decideApproval).toHaveBeenCalledWith(
-      `${APPROVAL_URL}-apply`,
+      expect.stringMatching(/-apply-\d+$/),
       'approve',
       'd',
       'inst-1',
@@ -439,7 +463,7 @@ describe('DeployAppPage', () => {
     await user.click(await screen.findByRole('button', { name: 'Approve' }));
     await waitFor(() =>
       expect(decideApproval).toHaveBeenCalledWith(
-        `${APPROVAL_URL}-commit`,
+        expect.stringMatching(/-commit-1$/),
         'approve',
         'd',
         'inst-1',
@@ -450,7 +474,7 @@ describe('DeployAppPage', () => {
       await screen.findByRole('heading', { name: 'Review and deploy' }),
     ).toBeInTheDocument();
     expect(decideApproval).toHaveBeenLastCalledWith(
-      `${APPROVAL_URL}-apply`,
+      expect.stringMatching(/-apply-2$/),
       'approve',
       'd',
       'inst-1',
@@ -564,5 +588,111 @@ describe('DeployAppPage', () => {
     ).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Sign-in lands' }));
     expect(mockOffers.refresh).toHaveBeenCalledWith('inst-1');
+  });
+
+  /** Version and Cluster filled in: on Configuration, its Values box. */
+  async function toConfiguration(user: ReturnType<typeof userEvent.setup>) {
+    await screen.findByRole('heading', { name: 'Choose the version' });
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(
+      await screen.findByRole('button', {
+        name: /Choose a workload cluster\s*Workload cluster/,
+      }),
+    );
+    await user.click(await screen.findByRole('option', { name: /wc1/ }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    return screen.findByRole('textbox', { name: 'Values' });
+  }
+
+  it('cancels the approval of a dry run left behind, so only the current ones are asked', async () => {
+    mockInfo = { checkTool: false, commit: true };
+    const user = userEvent.setup();
+    const { decideApproval } = await renderPage();
+    await toConfiguration(user);
+    await user.click(screen.getByRole('button', { name: 'Review' }));
+    expect(
+      await screen.findByText(/^Check, without writing anything/),
+    ).toBeInTheDocument();
+
+    // Back to Cluster while Commit's dry run waits, and the name changed.
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    const name = await screen.findByRole('textbox', { name: 'Name' });
+    await user.clear(name);
+    await user.type(name, 'wc1-logs');
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await screen.findByRole('textbox', { name: 'Values' });
+    await user.click(screen.getByRole('button', { name: 'Review' }));
+
+    await user.click(await screen.findByRole('button', { name: 'Approve' }));
+    await user.click(await screen.findByRole('button', { name: 'Approve' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Review and deploy' }),
+    ).toBeInTheDocument();
+
+    const requests = [...mockRequests.values()];
+    expect(requests[0]).toMatchObject({
+      args: { name: 'wc1-loki', mode: 'commit' },
+      action: 'cancel',
+    });
+    // Two decisions, both about the form as it stands.
+    expect(decideApproval).toHaveBeenCalledTimes(2);
+    expect(requests.slice(1).map(r => [r.args.mode, r.args.name])).toEqual([
+      ['commit', 'wc1-logs'],
+      ['apply', 'wc1-logs'],
+    ]);
+  });
+
+  it('stops the review when a dry run’s approval is declined, saying nothing was checked', async () => {
+    mockInfo = { checkTool: false, commit: true };
+    const user = userEvent.setup();
+    await renderPage();
+    await toConfiguration(user);
+    await user.click(screen.getByRole('button', { name: 'Review' }));
+    await user.click(await screen.findByRole('button', { name: 'Decline' }));
+
+    expect(
+      await screen.findByText('Not checked: the check was not approved'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/cluster-manager refused/)).toBeNull();
+    expect(
+      screen.getByRole('heading', { name: 'Configure the app' }),
+    ).toBeInTheDocument();
+    // Deploy's dry run was not asked after the declined one.
+    expect([...mockRequests.values()].map(r => r.args.mode)).toEqual([
+      'commit',
+    ]);
+
+    await user.click(screen.getByRole('button', { name: 'Check again' }));
+    expect(
+      await screen.findByRole('button', { name: 'Approve' }),
+    ).toBeInTheDocument();
+    expect(mockRequests.size).toBe(2);
+  });
+
+  it('cancels the write’s approval when Review is left, and never shows it on Configuration', async () => {
+    const user = userEvent.setup();
+    const { callTool, analyticsApi } = await renderPage();
+    await toReview(user);
+    await user.click(screen.getByRole('button', { name: 'Deploy' }));
+    expect(
+      await screen.findByText('Deploy wc1-loki to cluster wc1 on inst-1 now.'),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Browser back' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Configure the app' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Approve this action')).toBeNull();
+    await waitFor(() =>
+      expect([...mockRequests.values()][0]).toMatchObject({
+        args: { mode: 'apply' },
+        action: 'cancel',
+      }),
+    );
+    // Nothing written: the only deploy_app call never got past its approval.
+    expect(
+      callTool.mock.calls.filter(([n]) => n === 'x_cluster-manager_deploy_app'),
+    ).toHaveLength(1);
+    expect(analyticsApi.captureEvent).not.toHaveBeenCalled();
   });
 });

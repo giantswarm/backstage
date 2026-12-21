@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import {
@@ -13,7 +14,10 @@ import {
   useSearchParams,
 } from 'react-router-dom';
 import { Alert, Button, ButtonLink, Flex } from '@backstage/ui';
-import { ToolCallApproval } from '@giantswarm/backstage-plugin-muster-react';
+import {
+  ToolCallApproval,
+  type PendingToolCallApproval,
+} from '@giantswarm/backstage-plugin-muster-react';
 import {
   EmptyStateCard,
   LoadingIndicator,
@@ -423,6 +427,11 @@ function ConfigurationStep(props: StepProps) {
     }
   }, [toReview, form.isReviewing, navigate, hrefOf]);
 
+  // Leaving the step while its dry runs run drops them and their approvals.
+  const leave = useRef(form.cancelChecks);
+  leave.current = form.judging ? form.cancelChecks : () => {};
+  useEffect(() => () => leave.current(), []);
+
   const onReview = useCallback(async () => {
     if (!stepComplete.configuration) {
       validation.reveal();
@@ -455,11 +464,27 @@ function ConfigurationStep(props: StepProps) {
       </WizardStepHeading>
       <Flex direction="column" gap="4">
         <DeployAppConfigurationFields form={form} />
-        {form.approval.pending && (
+        {form.checkDeclined && (
+          <Alert
+            status="warning"
+            title="Not checked: the check was not approved"
+            description="cluster-manager checks a deployment here only through deploy_app, which asks for approval even for its dry run. Nothing was checked or written."
+            customActions={
+              <Button
+                size="small"
+                variant="secondary"
+                onPress={() => void onReview()}
+              >
+                Check again
+              </Button>
+            }
+          />
+        )}
+        {form.checkApproval.pending && (
           <ToolCallApproval
-            pending={form.approval.pending}
-            onSettled={form.approval.settle}
-            summary="This cluster-manager checks a deployment only through deploy_app, which asks for approval even for its dry run. Nothing is written by the check."
+            pending={form.checkApproval.pending}
+            onSettled={form.checkApproval.settle}
+            summary={approvalSummary(form, form.checkApproval.pending)}
           />
         )}
       </Flex>
@@ -491,6 +516,19 @@ function ReviewStep(props: StepProps) {
   const onBack = useCallback(
     () => navigate(hrefOf('configuration')),
     [navigate, hrefOf],
+  );
+
+  // The write's approval is this step's: leaving it (the browser's Back
+  // too) cancels the request, and nothing is written.
+  const { cancelAll: cancelWrite } = form.writeApproval;
+  const leave = useRef(form.cancelChecks);
+  leave.current = form.judging ? form.cancelChecks : () => {};
+  useEffect(
+    () => () => {
+      cancelWrite();
+      leave.current();
+    },
+    [cancelWrite],
   );
 
   const actions = useMemo(() => {
@@ -534,11 +572,18 @@ function ReviewStep(props: StepProps) {
           />
         )}
         <DeployAppReview form={form} />
-        {form.approval.pending && (
+        {form.checkApproval.pending && (
           <ToolCallApproval
-            pending={form.approval.pending}
-            onSettled={form.approval.settle}
-            summary={approvalSummary(form)}
+            pending={form.checkApproval.pending}
+            onSettled={form.checkApproval.settle}
+            summary={approvalSummary(form, form.checkApproval.pending)}
+          />
+        )}
+        {form.writeApproval.pending && (
+          <ToolCallApproval
+            pending={form.writeApproval.pending}
+            onSettled={form.writeApproval.settle}
+            summary={approvalSummary(form, form.writeApproval.pending)}
           />
         )}
         <DeployAppOutcome form={form} onContinue={onWrite} />
@@ -547,10 +592,37 @@ function ReviewStep(props: StepProps) {
   );
 }
 
-/** What the person approves, in the page's words. */
-function approvalSummary(form: DeployAppForm): string {
-  const { reviewed, mode } = form;
-  const what = `${reviewed?.name ?? 'the app'} to cluster ${reviewed?.cluster ?? ''}`;
+/** An argument of the request as muster shows it, its JSON parsed. */
+function requestArgument(
+  pending: PendingToolCallApproval,
+  key: string,
+): unknown {
+  const shown = pending.view.arguments.find(a => a.key === key)?.value;
+  try {
+    return shown === undefined ? undefined : JSON.parse(shown);
+  } catch {
+    return shown;
+  }
+}
+
+/**
+ * What the person approves, in the page's words, read from the request
+ * itself: a dry run (`dryRun: true`) checks and writes nothing; anything
+ * else is the write, in the mode the request names.
+ */
+function approvalSummary(
+  form: DeployAppForm,
+  pending: PendingToolCallApproval,
+): string {
+  const mode =
+    requestArgument(pending, 'mode') === 'commit' ? 'commit' : 'apply';
+  const name = requestArgument(pending, 'name');
+  const cluster = requestArgument(pending, 'cluster');
+  const what =
+    `${typeof name === 'string' ? name : 'the app'} to cluster ${typeof cluster === 'string' ? cluster : ''}`.trim();
+  if (requestArgument(pending, 'dryRun') === true) {
+    return `Check, without writing anything, what ${mode === 'commit' ? 'the pull request' : 'Deploy'} would do for ${what}. This cluster-manager checks a deployment only through deploy_app, which asks for approval even for its dry run.`;
+  }
   return mode === 'commit'
     ? `Open the pull request that deploys ${what}.`
     : `Deploy ${what} on ${form.target ?? 'the environment'} now.`;

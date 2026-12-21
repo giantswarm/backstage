@@ -25,6 +25,12 @@ export type ToolCallApprovalState = {
   approvalPage: NonNullable<MusterCallOptions['approvalPage']>;
   /** Ends the wait with the person's answer: the call goes on, or fails. */
   settle: (action: MusterElicitationAction) => void;
+  /**
+   * Answers `cancel` to every request waiting, the one on screen too: the
+   * calls that asked are no longer wanted (the form they were for changed,
+   * or the page they belong to was left). Nothing of them runs.
+   */
+  cancelAll: () => void;
 };
 
 type QueuedApproval = PendingToolCallApproval & {
@@ -64,6 +70,13 @@ export function useToolCallApproval(installation: string | undefined) {
     },
     [show],
   );
+
+  const cancelAll = useCallback(() => {
+    const waiting = queue.current;
+    queue.current = [];
+    setPending(undefined);
+    waiting.forEach(request => request.resolve('cancel'));
+  }, []);
 
   useEffect(
     () => () => {
@@ -106,5 +119,10 @@ export function useToolCallApproval(installation: string | undefined) {
     [musterApi, installation, show],
   );
 
-  return { pending, approvalPage, settle } satisfies ToolCallApprovalState;
+  return {
+    pending,
+    approvalPage,
+    settle,
+    cancelAll,
+  } satisfies ToolCallApprovalState;
 }
