@@ -546,7 +546,9 @@ reports (`approval {setting, source, new, unavailable}` per tool from
 `filter_tools`, `approval` on `core_mcpserver_list`) and writes explicit
 settings; it decides nothing.
 
-- **Who writes them** (`hooks/useConnectorWriter.ts`, `lib/connectorManager.ts`):
+- **Who writes them** (`hooks/useConnectorWriter.ts`, `lib/connectorManager.ts`,
+  `apis/ConnectorManagerClient.ts`, a method per connector-manager tool, as
+  the agent-platform plugin's manager clients):
   connector-manager, where muster lists `x_connector-manager_get_connector` and
   its input schema declares `organization` (0.3.0 and later); else muster
   (`core_mcpserver_set_approval`, in its own namespace). connector-manager 0.2.x

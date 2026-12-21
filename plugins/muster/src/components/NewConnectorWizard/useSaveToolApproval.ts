@@ -1,4 +1,5 @@
 import { useApi } from '@backstage/core-plugin-api';
+import { ConnectorManagerClient } from '../../apis/ConnectorManagerClient';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTrackedMutation } from '@giantswarm/backstage-plugin-analytics-react';
 import {
@@ -10,10 +11,8 @@ import {
 import { TOOL_APPROVAL_SAVED } from '../../lib/connectorToolEvents';
 import {
   type ConnectorRef,
-  getConnectorManagerConnector,
   isPreconditionFailed,
-  connectorManagerConnectorQueryKey,
-  SET_CONNECTOR_APPROVAL_TOOL,
+  connectorQueryKey,
 } from '../../lib/connectorManager';
 /** muster's tool that writes a connector's approval settings. */
 export const SET_APPROVAL_TOOL = 'core_mcpserver_set_approval';
@@ -123,9 +122,11 @@ export function useSaveToolApproval() {
     }: ToolApprovalSave) => {
       if (writer.kind === 'connector-manager') {
         const read = await queryClient.fetchQuery({
-          queryKey: connectorManagerConnectorQueryKey(installation, writer.ref),
+          queryKey: connectorQueryKey(installation, writer.ref),
           queryFn: () =>
-            getConnectorManagerConnector(musterApi, writer.ref, installation),
+            new ConnectorManagerClient(musterApi, installation).getConnector(
+              writer.ref,
+            ),
           staleTime: 0,
         });
         // Written only to the connector the step shows: the etag and the
@@ -144,25 +145,19 @@ export function useSaveToolApproval() {
           throw new ToolApprovalConflictError();
         }
         try {
-          return await musterApi.callTool(
-            SET_CONNECTOR_APPROVAL_TOOL,
-            {
-              ...writer.ref,
-              approval,
-              ...(writer.versionArgument &&
-                read.etag && { [writer.versionArgument]: read.etag }),
-            },
+          return await new ConnectorManagerClient(
+            musterApi,
             installation,
-            { urlElicitation: true },
-          );
+          ).setConnectorApproval(writer.ref, {
+            approval,
+            ...(writer.versionArgument &&
+              read.etag && { [writer.versionArgument]: read.etag }),
+          });
         } catch (error) {
           if (isPreconditionFailed(error)) {
             await Promise.all([
               queryClient.invalidateQueries({
-                queryKey: connectorManagerConnectorQueryKey(
-                  installation,
-                  writer.ref,
-                ),
+                queryKey: connectorQueryKey(installation, writer.ref),
               }),
               queryClient.invalidateQueries({
                 queryKey: musterServerListQueryKey(installation),

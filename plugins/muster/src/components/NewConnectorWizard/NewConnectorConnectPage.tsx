@@ -17,7 +17,7 @@ import {
 import { musterOwnServer } from '@giantswarm/backstage-plugin-muster-react';
 import {
   useConnectorManagerWrites,
-  connectorOwnerOf,
+  connectorOwnerArguments,
   PLATFORM_OWNER,
   useConnectorOwnerChoices,
 } from '../../hooks/useConnectorWriter';
@@ -202,7 +202,7 @@ export function NewConnectorConnectPage() {
     ? 'public'
     : 'organization';
   const pickedOwner = picked
-    ? connectorOwnerOf(picked, pickedVisibility)
+    ? connectorOwnerArguments(picked, pickedVisibility)
     : undefined;
   // One owner is always picked: the one chosen where it is offered, else the
   // first, with a visibility it offers.
@@ -330,7 +330,7 @@ export function NewConnectorConnectPage() {
             onSelectionChange={key => {
               const choice = owners.choices.find(entry => entry.id === key);
               if (choice) {
-                const owner = connectorOwnerOf(choice, pickedVisibility);
+                const owner = connectorOwnerArguments(choice, pickedVisibility);
                 setConnectorOwner(
                   owner.organization
                     ? {
@@ -355,7 +355,7 @@ export function NewConnectorConnectPage() {
               offered={visibilitiesOf(picked)}
               value={visibilityOf(picked, pickedVisibility)}
               onChange={visibility => {
-                const owner = connectorOwnerOf(picked, visibility);
+                const owner = connectorOwnerArguments(picked, visibility);
                 if (owner.organization) {
                   setConnectorOwner({
                     organization: owner.organization,

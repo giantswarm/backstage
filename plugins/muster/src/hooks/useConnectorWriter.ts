@@ -7,6 +7,7 @@ import {
   type MCPServer,
   musterApiRef,
   type MusterApi,
+  PLATFORM_OWNER_LABEL,
 } from '@giantswarm/backstage-plugin-muster-react';
 import {
   type OwnerChoice,
@@ -17,18 +18,17 @@ import {
 import {
   type ConnectorOwner,
   type ConnectorRef,
-  connectorListPermissions,
   connectorRefOf,
-  getConnectorManagerConnector,
   GET_CONNECTOR_TOOL,
   isPlatformServer,
   LIST_ORGANIZATIONS_TOOL,
-  type ConnectorManagerConnector,
-  connectorManagerConnectorQueryKey,
+  type Connector,
+  connectorQueryKey,
   type OrganizationNamespaces,
   PLATFORM_PUBLIC_NAMESPACE,
 } from '../lib/connectorManager';
 import { takesArgument } from '../lib/mcpServerDefinition';
+import { ConnectorManagerClient } from '../apis/ConnectorManagerClient';
 import { toolArgumentsQuery } from '../components/shared/hooks/useToolTakesArgument';
 
 /**
@@ -191,7 +191,7 @@ function organizationsQuery(
 /** The platform as an owner, which New agent and New model offer first too. */
 export const PLATFORM_OWNER: OwnerChoice = {
   id: 'platform',
-  label: 'Platform',
+  label: PLATFORM_OWNER_LABEL,
   isOrganization: false,
 };
 
@@ -200,7 +200,7 @@ export const PLATFORM_OWNER: OwnerChoice = {
  * take them: none for the platform; an organization, with `public` for its
  * public namespace.
  */
-export function connectorOwnerOf(
+export function connectorOwnerArguments(
   choice: OwnerChoice,
   visibility: Visibility | undefined,
 ): ConnectorOwner {
@@ -251,7 +251,13 @@ export function useConnectorOwnerChoices(
         owner.organization ?? null,
         owner.public ?? false,
       ],
-      queryFn: () => connectorListPermissions(musterApi, owner, installation),
+      queryFn: async () =>
+        (
+          await new ConnectorManagerClient(
+            musterApi,
+            installation,
+          ).listConnectors(owner)
+        ).permissions,
       enabled,
       staleTime: 60_000,
       retry: false,
@@ -318,9 +324,10 @@ export function useConnectorWriter(
   });
   const ref =
     sent && server ? connectorRefOf(server, organizations.data) : undefined;
-  const connector = useQuery<ConnectorManagerConnector>({
-    queryKey: connectorManagerConnectorQueryKey(installation, ref),
-    queryFn: () => getConnectorManagerConnector(musterApi, ref!, installation),
+  const connector = useQuery<Connector>({
+    queryKey: connectorQueryKey(installation, ref),
+    queryFn: () =>
+      new ConnectorManagerClient(musterApi, installation).getConnector(ref!),
     enabled: Boolean(ref),
     retry: false,
   });

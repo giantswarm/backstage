@@ -6,7 +6,6 @@ export {
 } from './useToolTakesArgument';
 export {
   connectToolSchema,
-  updateThroughConnectorManager,
   useConnectorEditWrite,
   useEditArgumentSupport,
   writeConnectorEdit,

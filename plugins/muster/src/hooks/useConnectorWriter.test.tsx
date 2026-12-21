@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { TestApiProvider } from '@backstage/test-utils';
 import { musterApiRef } from '@giantswarm/backstage-plugin-muster-react';
 import {
-  connectorOwnerOf,
+  connectorOwnerArguments,
   PLATFORM_OWNER,
   useConnectorOwnerChoices,
 } from './useConnectorWriter';
@@ -107,7 +107,7 @@ describe('useConnectorOwnerChoices', () => {
   });
 });
 
-describe('connectorOwnerOf', () => {
+describe('connectorOwnerArguments', () => {
   const acme = {
     id: 'organization/acme',
     label: 'Acme Corp',
@@ -118,11 +118,11 @@ describe('connectorOwnerOf', () => {
   };
 
   it('names an organization, with public for its public namespace, and nothing for the platform', () => {
-    expect(connectorOwnerOf(PLATFORM_OWNER, 'public')).toEqual({});
-    expect(connectorOwnerOf(acme, 'organization')).toEqual({
+    expect(connectorOwnerArguments(PLATFORM_OWNER, 'public')).toEqual({});
+    expect(connectorOwnerArguments(acme, 'organization')).toEqual({
       organization: 'acme',
     });
-    expect(connectorOwnerOf(acme, 'public')).toEqual({
+    expect(connectorOwnerArguments(acme, 'public')).toEqual({
       organization: 'acme',
       public: true,
     });

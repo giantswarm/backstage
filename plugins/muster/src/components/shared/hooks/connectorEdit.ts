@@ -19,41 +19,11 @@ import {
 } from '../../../lib/connectorWrites';
 import {
   type ConnectorRef,
-  type ConnectorWriteResult,
   connectorSpecOf,
-  connectorManagerConnectorQueryKey,
-  UPDATE_CONNECTOR_TOOL,
-  writeThroughConnectorManager,
+  connectorQueryKey,
 } from '../../../lib/connectorManager';
 import { toolArgumentsQuery } from './useToolTakesArgument';
-
-/**
- * Updates the spec of the connector at `owner` through connector-manager's
- * `update_connector`, as the person: the fields `spec` holds replace theirs,
- * others stay. `etag` is the version the person edited from: a change made
- * since is refused (`conflict`), never overwritten. A refusal rejects with
- * connector-manager's own text.
- */
-export async function updateThroughConnectorManager(
-  queryClient: QueryClient,
-  musterApi: MusterApi,
-  ref: ConnectorRef,
-  spec: Record<string, unknown>,
-  etag: string | undefined,
-  installation: string | undefined,
-): Promise<ConnectorWriteResult> {
-  const result = await writeThroughConnectorManager(
-    musterApi,
-    UPDATE_CONNECTOR_TOOL,
-    ref,
-    { spec, ...(etag && { etag }) },
-    installation,
-  );
-  await queryClient.invalidateQueries({
-    queryKey: connectorManagerConnectorQueryKey(installation, ref),
-  });
-  return result;
-}
+import { ConnectorManagerClient } from '../../../apis/ConnectorManagerClient';
 
 /**
  * `core_mcpserver_connect`'s input schema, or undefined on a muster that has
@@ -108,14 +78,18 @@ export async function writeConnectorEdit(
   connectorManagerEdit?: ConnectorManagerEdit,
 ): Promise<unknown> {
   if (connectorManagerEdit) {
-    return updateThroughConnectorManager(
-      queryClient,
+    const { ref, etag } = connectorManagerEdit;
+    const result = await new ConnectorManagerClient(
       musterApi,
-      connectorManagerEdit.ref,
-      connectorSpecOf(args),
-      connectorManagerEdit.etag,
       installation,
-    );
+    ).updateConnector(ref, {
+      spec: connectorSpecOf(args),
+      ...(etag && { etag }),
+    });
+    await queryClient.invalidateQueries({
+      queryKey: connectorQueryKey(installation, ref),
+    });
+    return result;
   }
   const writes = connectorEditWrites(
     args,

@@ -27,7 +27,6 @@ import {
   isOrganizationServer,
   type MCPServer,
   type MCPServerApproval,
-  type MusterApi,
   TOOL_GROUP_LABEL,
 } from '@giantswarm/backstage-plugin-muster-react';
 
@@ -129,7 +128,7 @@ export function connectorRefOf(
 }
 
 /** A connector as `get_connector` answers it, the parts the portal reads. */
-export type ConnectorManagerConnector = {
+export type Connector = {
   name: string;
   namespace: string;
   spec?: { approval?: MCPServerApproval };
@@ -154,24 +153,8 @@ export type ConnectorListPermissions = {
   createConnectors?: boolean;
 };
 
-/**
- * `list_connectors`' rights at `owner` (no name: the owner alone), as
- * the person.
- */
-export async function connectorListPermissions(
-  api: MusterApi,
-  owner: ConnectorOwner,
-  installation: string | undefined,
-): Promise<ConnectorListPermissions> {
-  return (
-    parsed<{ permissions?: ConnectorListPermissions } | undefined>(
-      await api.callTool(LIST_CONNECTORS_TOOL, { ...owner }, installation),
-    )?.permissions ?? {}
-  );
-}
-
 /** The query key of `get_connector` for a connector under its owner. */
-export function connectorManagerConnectorQueryKey(
+export function connectorQueryKey(
   installation: string | undefined,
   ref: ConnectorRef | undefined,
 ) {
@@ -184,21 +167,6 @@ export function connectorManagerConnectorQueryKey(
     ref?.public ?? false,
     ref?.name,
   ] as const;
-}
-
-function parsed<T>(result: unknown): T {
-  return (typeof result === 'string' ? JSON.parse(result) : result) as T;
-}
-
-/** `get_connector` for the connector at `owner`, as the person. */
-export async function getConnectorManagerConnector(
-  api: MusterApi,
-  ref: ConnectorRef,
-  installation: string | undefined,
-): Promise<ConnectorManagerConnector> {
-  return parsed<ConnectorManagerConnector>(
-    await api.callTool(GET_CONNECTOR_TOOL, { ...ref }, installation),
-  );
 }
 
 /** connector-manager's refusal by its code (`<code>: <text>`). */
@@ -219,6 +187,12 @@ export function isConnectorManagerForbidden(error: unknown): boolean {
   return refusedWith(error, 'forbidden');
 }
 
+/** `list_connectors`' answer: an owner's connectors, and the person's rights there. */
+export type ConnectorListing = {
+  connectors: Connector[];
+  permissions: ConnectorListPermissions;
+};
+
 /** How a connector-manager write lands: live, or as a pull request. */
 export type ConnectorWriteMode = 'apply' | 'commit';
 
@@ -227,7 +201,7 @@ export type ConnectorWriteResult = {
   mode?: ConnectorWriteMode;
   dryRun?: boolean;
   /** As written, or as the API server admitted it on a dry run. */
-  connector?: ConnectorManagerConnector;
+  connector?: Connector;
   deleted?: boolean;
   /** The pull request of mode `commit`; none on a dry run. */
   commit?: Partial<GitOpsCommit>;
@@ -236,31 +210,6 @@ export type ConnectorWriteResult = {
   /** What follows. */
   next?: string;
 };
-
-/**
- * A connector-manager write of the connector at `owner`, as the person:
- * `args` beside the owner (`spec`, `etag`, `suspended`, `mode`, ...).
- * The call declares URL elicitation, so muster's approval of the write, a
- * page the person opens, is put to them in the consent dialog and the call
- * is sent again with their answer (MCP 2025-11-25, URL mode elicitation).
- * Resolves to its answer; a refusal rejects with connector-manager's own
- * `<code>: <text>`.
- */
-export async function writeThroughConnectorManager(
-  api: MusterApi,
-  tool: string,
-  ref: ConnectorRef,
-  args: Record<string, unknown>,
-  installation: string | undefined,
-): Promise<ConnectorWriteResult> {
-  return (
-    parsed<ConnectorWriteResult | undefined>(
-      await api.callTool(tool, { ...ref, ...args }, installation, {
-        urlElicitation: true,
-      }),
-    ) ?? {}
-  );
-}
 
 /**
  * The arguments of muster's flat definition that are not MCPServer spec

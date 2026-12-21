@@ -28,16 +28,15 @@ import {
 import {
   connectToolSchema,
   toolArgumentsQuery,
-  updateThroughConnectorManager,
   writeConnectorEdit,
 } from '../shared/hooks';
 import {
   connectorSpecOf,
-  CREATE_CONNECTOR_TOOL,
   type ConnectorOwner,
-  writeThroughConnectorManager,
+  type ConnectorWriteResult,
 } from '../../lib/connectorManager';
 import { connectorManagerWrites } from '../../hooks/useConnectorWriter';
+import { ConnectorManagerClient } from '../../apis/ConnectorManagerClient';
 
 /**
  * Client credentials handed to exactly one write. React Query keeps a
@@ -185,30 +184,26 @@ export function useRegisterMcpServer() {
         };
         const spec = connectorSpecOf(composed);
         const result = isEdit
-          ? await updateThroughConnectorManager(
+          ? ((await writeConnectorEdit(
               queryClient,
               musterApi,
-              ref,
-              spec,
-              etag,
+              composed,
               installation,
-            )
-          : await writeThroughConnectorManager(
+              { ref, etag },
+            )) as ConnectorWriteResult)
+          : await new ConnectorManagerClient(
               musterApi,
-              CREATE_CONNECTOR_TOOL,
-              ref,
-              {
-                spec,
-                preset: defaultPresetFor(
-                  await installationGovernanceMode(
-                    queryClient,
-                    musterApi,
-                    installation,
-                  ),
-                ),
-              },
               installation,
-            );
+            ).createConnector(ref, {
+              spec,
+              preset: defaultPresetFor(
+                await installationGovernanceMode(
+                  queryClient,
+                  musterApi,
+                  installation,
+                ),
+              ),
+            });
         const written = result.connector;
         return {
           ...spec,

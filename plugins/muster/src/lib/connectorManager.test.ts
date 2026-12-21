@@ -1,11 +1,7 @@
 import { setFixtureScenarioForTests } from '@giantswarm/backstage-plugin-gs-common/fixtures';
 import { musterFixtureApi } from '../apis/fixtures/MusterFixtureApi';
-import {
-  connectorSpecOf,
-  getConnectorManagerConnector,
-  pullRequestOf,
-  SET_CONNECTOR_APPROVAL_TOOL,
-} from './connectorManager';
+import { ConnectorManagerClient } from '../apis/ConnectorManagerClient';
+import { connectorSpecOf, pullRequestOf } from './connectorManager';
 
 describe('connector-manager in fixture mode', () => {
   afterEach(() => setFixtureScenarioForTests(undefined));
@@ -14,14 +10,11 @@ describe('connector-manager in fixture mode', () => {
     const api = musterFixtureApi([]);
     const installation = 'meadow';
     const ref = { name: 'moss-aster' };
-    const read = () => getConnectorManagerConnector(api, ref, installation);
+    const client = new ConnectorManagerClient(api, installation);
+    const read = () => client.getConnector(ref);
     const { etag } = await read();
     const save = (rule: string) =>
-      api.callTool(
-        SET_CONNECTOR_APPROVAL_TOOL,
-        { ...ref, approval: { rule }, etag },
-        installation,
-      );
+      client.setConnectorApproval(ref, { approval: { rule }, etag });
 
     await save('Block');
     await expect(save('Ask')).rejects.toThrow(/^conflict: /);

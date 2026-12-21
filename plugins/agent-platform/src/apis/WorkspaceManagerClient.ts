@@ -21,7 +21,10 @@ import {
   type WorkspacePreview,
   type WorkspaceProvider,
 } from '../lib/workspaceManager';
-import { callManagerTool, type ManagerErrors } from '../lib/managerToolCall';
+import {
+  callManagerTool,
+  type ManagerErrors,
+} from '@giantswarm/backstage-plugin-muster-react';
 
 const WORKSPACE_MANAGER_ERRORS: ManagerErrors = {
   classify: classifyWorkspaceManagerError,
