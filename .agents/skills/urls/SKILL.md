@@ -51,8 +51,8 @@ change needs something the rules do not settle, it needs a decision first.
 /platform/clusters/<inst>/<ns>/<name>[/node-pools|/gateways|/rbac|/ssh-access]  bare = Overview; gateways where Mimir is; rbac management clusters only; ssh-access staff only
 /software                                               → /software/apps
 /software/apps                                          gs.features.softwareSection only
-/software/apps/<inst>/<app|helmrelease>/<ns>/<name>     an App's or a HelmRelease's page; bare = Overview
-/software/apps/<inst>/<deployment|statefulset|daemonset>/<cluster>/<ns>/<name>  a workload Mimir alone reports; bare = Overview
+/software/apps/<inst>/<app|helmrelease>/<ns>/<name>[/routes]     an App's or a HelmRelease's page; bare = Overview; routes where Mimir is
+/software/apps/<inst>/<deployment|statefulset|daemonset>/<cluster>/<ns>/<name>[/routes]  a workload Mimir alone reports; bare = Overview; routes where Mimir is
 /software/catalog                                       gs.features.softwareSection only
 /software/catalog/<kind>/<ns>/<name>[/dependencies|/definition|/graph]  an entity's page; bare = Overview; dependencies a component's, definition an API's, graph a system's
 /agent-platform/**  →  one-hop redirects until the end of 2026
@@ -112,7 +112,11 @@ How it is mounted:
   both sub routes of `softwareRouteRef`). The page is gs's
   `SoftwareAppRoute`, which reads the kind, routes the rest by it, sends an
   unknown kind to the list, and links through the `SoftwareLinks` the app's
-  page provides. Its only tab is Overview, the bare path. Items 1 and 2 of
+  page provides. Its tabs are Overview, the bare path, and Routes
+  (`routes`, `SOFTWARE_APP_PAGE_TABS`), which exists only where the
+  installation has Mimir (`useMimirAvailable`), as the Platform cluster
+  page's Gateways tab: without, there is no such tab and its path opens
+  Overview; while that is read, the path stays. Items 1 to 3 of
   giantswarm/giantswarm#40048. Its Catalog tab is `/software/catalog`
   (`softwareCatalogRouteRef`; gs's `SoftwareCatalogPanel`), which keeps its
   whole view in the query: `?q=`, a parameter per filter (`?kind=all` for

@@ -156,7 +156,11 @@ export {
   type FixtureRbacSubject,
 } from './rbacBuilders';
 export { clusterNodeSeries, clusterNodeSeriesOf } from './clusterNodeSeries';
-export { gatewayApiSeries, gatewayApiSeriesOf } from './gatewayApiSeries';
+export {
+  fixtureMimirQueryFailure,
+  gatewayApiSeries,
+  gatewayApiSeriesOf,
+} from './gatewayApiSeries';
 export { workloadSeries, workloadSeriesOf } from './workloadSeries';
 export {
   buildApps,

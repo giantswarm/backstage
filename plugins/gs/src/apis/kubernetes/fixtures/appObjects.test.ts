@@ -172,6 +172,8 @@ describe('appObjectsOf', () => {
       kyverno: 3,
       'cert-manager': 2,
       'payments-api': 2,
+      // shop-frontend's, which its chart names otherwise.
+      storefront: 2,
       checkout: 2,
       'checkout-worker': 1,
       'shipping-label-renderer-batch-processor-primary-eu': 2,

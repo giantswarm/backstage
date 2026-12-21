@@ -1004,6 +1004,42 @@ export default [
     path: indexedPath('CrashLoopBackOff'),
   },
   {
+    // The Routes tab: hostnames that link out, their certificates, the
+    // route beside them; narrower the route under the hostname, then stacked.
+    name: 'Software app · Routes',
+    path: indexedPath('Only its own route, matched by its backend Service'),
+  },
+  {
+    // Every route of the namespace, where the cluster names no backends.
+    name: 'Software app · Routes · by namespace',
+    path: indexedPath('whose metrics name no route backends'),
+  },
+  {
+    // The Overview's Status panel with the routes line.
+    name: 'Software app · routes line',
+    path: indexedPath("The Overview's Status panel: Routes"),
+  },
+  {
+    // A certificate that expires soon: the warning above the table and in
+    // its rows.
+    name: 'Software app · Routes · expiring certificate',
+    path: indexedPath('whose certificate expires in 5 days'),
+  },
+  {
+    // The routes read failed: the copyable warning in the table's place.
+    name: 'Software app · Routes · read failed',
+    path: indexedPath('The routes could not be read'),
+  },
+  {
+    // The certificates could not be read: the warning above the hostnames.
+    name: 'Software app · Routes · certificates not read',
+    path: indexedPath('but not their certificates'),
+  },
+  {
+    name: 'Software app · Routes · none',
+    path: indexedPath('No routes in its namespace'),
+  },
+  {
     name: 'Software app · not found',
     path: indexedPath('An address that names no App'),
   },

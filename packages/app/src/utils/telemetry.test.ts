@@ -692,6 +692,16 @@ describe('getTelemetryPageViewPayload', () => {
       '/software/apps/:installation/helmrelease/:namespace/:name',
     ],
     [
+      '/software/apps/meadow/helmrelease/monitoring/grafana-agent/routes',
+      { page: 'Software app', view: 'routes' },
+      '/software/apps/:installation/helmrelease/:namespace/:name/routes',
+    ],
+    [
+      '/software/apps/meadow/deployment/thyme-juniper/shop/checkout/routes',
+      { page: 'Software app', view: 'routes' },
+      '/software/apps/:installation/deployment/:cluster/:namespace/:name/routes',
+    ],
+    [
       '/software/apps/meadow/helmrelease/monitoring/grafana-agent/x',
       { page: 'Software app', view: 'redirect' },
       '/software/apps/:installation/helmrelease/:namespace/:name/*',
@@ -1094,6 +1104,7 @@ describe('getTelemetryPageViewPayload', () => {
       '/software',
       '/software/apps',
       '/software/apps/meadow/app/giantswarm/kyverno',
+      '/software/apps/meadow/app/giantswarm/kyverno/routes',
       '/software/apps/meadow/deployment/thyme-juniper/payments/payments-api',
       '/software/catalog',
       '/software/catalog/component/default/payments-api',

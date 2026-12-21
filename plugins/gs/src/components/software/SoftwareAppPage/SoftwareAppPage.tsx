@@ -9,6 +9,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, Flex, Link } from '@backstage/ui';
 import { AgentPromptButton } from '@giantswarm/backstage-plugin-agent-platform-react';
+import { useMimirAvailable } from '@giantswarm/backstage-plugin-gs-react';
 import {
   ErrorsProvider,
   toKubectlYaml,
@@ -29,6 +30,7 @@ import { useDisabledInstallations } from '../../hooks/useDisabledInstallations';
 import { useSoftwareAppWorkloads } from '../useSoftwareAppWorkloads';
 import { appKindLabel } from '../SoftwareAppsPanel/softwareAppColumns';
 import { SoftwareAppOverview } from '../SoftwareAppOverview';
+import { SoftwareAppRoutes } from '../SoftwareAppRoutes';
 import { SoftwareAppStatusDot } from '../SoftwareAppStatusDot';
 import { useSoftwareLinks } from '../SoftwareLinks';
 import {
@@ -54,14 +56,32 @@ import { useRereadSoftwareApp, useSoftwareAppRead } from './useSoftwareAppRead';
 
 /**
  * The app page's routed tabs, in strip order; Overview is the page's own
- * address. The app's telemetry reads the tabs' paths from here. Item 3 of
- * giantswarm/giantswarm#40048 adds Routes (`routes`).
+ * address. The app's telemetry reads the tabs' paths from here.
  */
 export const SOFTWARE_APP_PAGE_TABS = [
   { id: 'overview', path: '', title: 'Overview' },
+  { id: 'routes', path: 'routes', title: 'Routes' },
 ] as const;
 
-const TABS = [...SOFTWARE_APP_PAGE_TABS];
+type AppPageTab = (typeof SOFTWARE_APP_PAGE_TABS)[number];
+
+/**
+ * The tabs that show Mimir's metrics only, as the Platform cluster page's
+ * Gateways tab: an installation without Mimir (`mimirEnabled: false`) has
+ * none.
+ */
+const MIMIR_TAB_IDS: ReadonlySet<string> = new Set(['routes']);
+
+/**
+ * The tabs while it is not known whether the installation has Mimir:
+ * Mimir's left out until it is, so they appear rather than vanish.
+ */
+const TABS: AppPageTab[] = SOFTWARE_APP_PAGE_TABS.filter(
+  tab => !MIMIR_TAB_IDS.has(tab.id),
+);
+
+/** The tabs of an app whose installation has Mimir: all of them. */
+const TABS_WITH_MIMIR: AppPageTab[] = [...SOFTWARE_APP_PAGE_TABS];
 
 /** The frame of every state of the page: breadcrumbs back to the list. */
 function useFrame(name: string) {
@@ -206,6 +226,7 @@ function AppPage({ refreshError }: { refreshError: Error | null }) {
   const { view } = useCurrentSoftwareApp();
   const { data, resource } = view;
   const { frame } = useFrame(data.name);
+  const mimirAvailable = useMimirAvailable(data.installationName);
   const basePath = useSplatBasePath();
   const { pathname, search } = useLocation();
   const [isManifestOpen, setManifestOpen] = useState(false);
@@ -239,7 +260,7 @@ function AppPage({ refreshError }: { refreshError: Error | null }) {
           />
         ) : undefined
       }
-      tabs={TABS}
+      tabs={mimirAvailable === true ? TABS_WITH_MIMIR : TABS}
       tabsBasePath={basePath}
       aside={isOverview ? <SoftwareAppFacts /> : undefined}
     >
@@ -255,6 +276,11 @@ function AppPage({ refreshError }: { refreshError: Error | null }) {
         )}
         <Routes>
           <Route index element={<SoftwareAppOverview />} />
+          {/* Without Mimir there is no Routes tab: its address opens
+              Overview. While that is read, the tab's address stays. */}
+          {mimirAvailable !== false && (
+            <Route path="routes" element={<SoftwareAppRoutes />} />
+          )}
           {/* A tab the page does not have lands on Overview. */}
           <Route
             path="*"
@@ -451,8 +477,9 @@ function hideClassicErrors(): boolean {
  * `/software/apps/<installation>/<kind>/<namespace>/<name>`, a workload only
  * Mimir reports at
  * `/software/apps/<installation>/<kind>/<cluster>/<namespace>/<name>`, each
- * with its routed tabs under it. Its state, a column of facts on Overview,
- * and an ask for an agent. Reads through the query client of the
+ * with its routed tabs under it: Overview, and Routes where the
+ * installation has Mimir. Its state, a column of facts on Overview, and an
+ * ask for an agent. Reads through the query client of the
  * `SoftwareAppsProvider` above it, which the Apps list reads through too.
  */
 export function SoftwareAppPage({ address }: { address: SoftwareAppAddress }) {
